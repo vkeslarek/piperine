@@ -3,16 +3,25 @@
 //! factory then being the module's `data`) fills a `Module` with thunks that
 //! cut the frame into the lenses' slices, call the device inside `catch_unwind`, and turn its
 //! result into a status and a note. No function unwinds across the boundary.
+//!
+//! The same entries serve the authoring surface (ABI §8): `DeviceType::implemented_by::<D>` over a
+//! `DeviceImplementation` and `DeviceType::made_by` over a `DeviceFactory` fill today's `Module`. A parameter
+//! value reaches the device by its discrete pin, a write by its authored position (a stimulus strength spans the
+//! cells `RE` and `IM`), a commit through its commit site; a panic is a `FAULT`, and a device's request for
+//! another shape is a `RESHAPE` only from `evaluate`.
 
 use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use crate::device::{Device, DeviceEval, Factory, DeviceFlow, Fault, DeviceReact, DeviceValues};
-use crate::raw::{
-    self, Created, CallInstance, Library, List, MINOR, CallModule, NOTE_TEXT, Note, RawShape, Str, CallValue, role, status,
+use crate::device::{
+    Device, DeviceEval, DeviceFactory, DeviceImplementation, Factory, DeviceFlow, Fault, DeviceReact, DeviceValues, ReactionOutcome,
 };
+use crate::lens::{FunctionFrameLens, ReactionFrameLens, WriteStarts};
+use crate::raw::{self, Created, CallInstance, Library, List, CallModule, NOTE_TEXT, Note, RawShape, Str, CallValue, role, status};
 use crate::shape::ShapeRef;
+use crate::shape::builder::SharedShape;
+use crate::shape::index::{FunctionIndex, ReactionIndex};
 use crate::validate::{Access, Validator};
 
 /// An instance as the thunks see it: the device and the hold on its shape.
@@ -41,13 +50,7 @@ pub fn module<D: Device>(name: &'static str) -> CallModule {
 /// The value `piperine_abi_1()` returns, over modules built once (for example
 /// behind a `OnceLock`).
 pub fn library(name: &'static str, build: &'static str, modules: &'static [CallModule]) -> Library {
-    Library {
-        size: size_of::<Library>() as u32,
-        minor: MINOR,
-        name: Str::from_static(name),
-        build: Str::from_static(build),
-        modules: List::from_slice(modules),
-    }
+    Library::of(name, build, modules)
 }
 
 /// Entry `create` of `module::<D>`: makes an instance of `D` from the given values.
@@ -85,28 +88,116 @@ unsafe extern "C" fn destroy_with<F: Factory>(instance: *mut CallInstance) {
 unsafe extern "C" fn eval<D: Device>(instance: *mut CallInstance, k: u32, frame: *const raw::CallEval) -> u32 {
     // SAFETY: abi.md §3 "Every pointer is non-null" and §12 "No two calls on
     // one instance overlap": `instance` is a live `ThunkInstance<D>` from `create::<D>`.
-    unsafe { Thunk::<D>::eval_on(instance, k, frame, D::eval) }
+    unsafe { Thunk::<D>::eval_on(instance, k, frame, |device, k, mut cx| D::eval(device, k, &mut cx)) }
 }
 
 /// Entry `eval` of `Thunk::<F>::module_with`: runs function `k` of a factory's instance.
 unsafe extern "C" fn eval_with<F: Factory>(instance: *mut CallInstance, k: u32, frame: *const raw::CallEval) -> u32 {
     // SAFETY: as in `eval::<D>`; `instance` is a live `ThunkInstance<F::Instance>` from
     // `create_with::<F>`.
-    unsafe { Thunk::<F::Instance>::eval_on(instance, k, frame, F::eval) }
+    unsafe { Thunk::<F::Instance>::eval_on(instance, k, frame, |device, k, mut cx| F::eval(device, k, &mut cx)) }
 }
 
 /// Entry `react` of `module::<D>`: runs reaction `k` of an instance of `D` on a frame.
 unsafe extern "C" fn react<D: Device>(instance: *mut CallInstance, k: u32, frame: *const raw::CallReact) -> u32 {
     // SAFETY: abi.md §3 "Every pointer is non-null" and §12 "No two calls on
     // one instance overlap": `instance` is a live `ThunkInstance<D>` from `create::<D>`.
-    unsafe { Thunk::<D>::react_on(instance, k, frame, D::react) }
+    unsafe { Thunk::<D>::react_on(instance, k, frame, |device, k, mut cx| D::react(device, k, &mut cx)) }
 }
 
 /// Entry `react` of `Thunk::<F>::module_with`: runs reaction `k` of a factory's instance.
 unsafe extern "C" fn react_with<F: Factory>(instance: *mut CallInstance, k: u32, frame: *const raw::CallReact) -> u32 {
     // SAFETY: as in `react::<D>`; `instance` is a live `ThunkInstance<F::Instance>`
     // from `create_with::<F>`.
-    unsafe { Thunk::<F::Instance>::react_on(instance, k, frame, F::react) }
+    unsafe { Thunk::<F::Instance>::react_on(instance, k, frame, |device, k, mut cx| F::react(device, k, &mut cx)) }
+}
+
+/// Entry `create` of `DeviceType::implemented_by::<D>`: makes an instance of `D` from the given values.
+unsafe extern "C" fn create_implemented<D: DeviceImplementation>(module: *const CallModule, values: List<CallValue>, note: *mut Note) -> Created {
+    // SAFETY: abi.md §12 "The library and its prototypes live until the
+    // process ends": `module` and its prototype are valid.
+    unsafe { Thunk::<AuthoredInstance<D>>::create_from(module, values, note, |values| Thunk::<D>::create_instance(values)) }
+}
+
+/// Entry `create` of `DeviceType::made_by::<F>`: makes an instance through the device type's factory.
+unsafe extern "C" fn create_made<F: DeviceFactory>(module: *const CallModule, values: List<CallValue>, note: *mut Note) -> Created {
+    // SAFETY: abi.md §12 "The library and its prototypes live until the
+    // process ends": `module` is valid, and `made::<F>` set its `data` to a `&'static F`.
+    let factory: &'static F = unsafe { &*(*module).data.cast::<F>() };
+    // SAFETY: as above, `module` and its prototype are valid.
+    unsafe { Thunk::<AuthoredInstance<F::Instance>>::create_from(module, values, note, |values| Thunk::<F>::make_instance(factory, values)) }
+}
+
+/// Entry `destroy` of a device type of the authoring surface: frees an instance holding a `T`.
+unsafe extern "C" fn destroy_authored<T>(instance: *mut CallInstance) {
+    // SAFETY: abi.md §2 "destroy(instance) frees the instance": `instance` came from
+    // `create_implemented` or `create_made`, a `ThunkInstance<AuthoredInstance<T>>`, destroyed once.
+    unsafe { Thunk::<AuthoredInstance<T>>::destroy_instance(instance) }
+}
+
+/// Entry `eval` of `DeviceType::implemented_by::<D>`: runs function `k` of an instance of `D` through its lens.
+unsafe extern "C" fn evaluate_implemented<D: DeviceImplementation>(instance: *mut CallInstance, k: u32, frame: *const raw::CallEval) -> u32 {
+    // SAFETY: as in `eval::<D>`; `instance` is a live `ThunkInstance<AuthoredInstance<D>>` from `create_implemented`.
+    unsafe { Thunk::<AuthoredInstance<D>>::eval_on(instance, k, frame, |authored, k, cx| authored.evaluate(k, cx, D::evaluate)) }
+}
+
+/// Entry `eval` of `DeviceType::made_by::<F>`: runs function `k` of a factory's instance through its lens.
+unsafe extern "C" fn evaluate_made<F: DeviceFactory>(instance: *mut CallInstance, k: u32, frame: *const raw::CallEval) -> u32 {
+    // SAFETY: as in `eval::<D>`; `instance` is a live `ThunkInstance<AuthoredInstance<F::Instance>>` from `create_made`.
+    unsafe { Thunk::<AuthoredInstance<F::Instance>>::eval_on(instance, k, frame, |authored, k, cx| authored.evaluate(k, cx, F::evaluate)) }
+}
+
+/// Entry `react` of `DeviceType::implemented_by::<D>`: runs reaction `k` of an instance of `D` through its lens.
+unsafe extern "C" fn react_implemented<D: DeviceImplementation>(instance: *mut CallInstance, k: u32, frame: *const raw::CallReact) -> u32 {
+    // SAFETY: as in `react::<D>`; `instance` is a live `ThunkInstance<AuthoredInstance<D>>` from `create_implemented`.
+    unsafe { Thunk::<AuthoredInstance<D>>::react_on(instance, k, frame, |authored, k, cx| authored.react(k, cx, D::react)) }
+}
+
+/// Entry `react` of `DeviceType::made_by::<F>`: runs reaction `k` of a factory's instance through its lens.
+unsafe extern "C" fn react_made<F: DeviceFactory>(instance: *mut CallInstance, k: u32, frame: *const raw::CallReact) -> u32 {
+    // SAFETY: as in `react::<D>`; `instance` is a live `ThunkInstance<AuthoredInstance<F::Instance>>` from `create_made`.
+    unsafe { Thunk::<AuthoredInstance<F::Instance>>::react_on(instance, k, frame, |authored, k, cx| authored.react(k, cx, F::react)) }
+}
+
+/// A device of the authoring surface as the thunks hold it: the device, and where the writes of each of its
+/// functions start among the cells of the present frame, taken once from the shape it was created with.
+struct AuthoredInstance<T> {
+    device: T,
+    starts: Vec<WriteStarts>,
+}
+
+impl<T> AuthoredInstance<T> {
+    /// The device created with `shape`.
+    fn of(device: T, shape: &SharedShape) -> Self {
+        Self { device, starts: shape.raw().functions.iter().map(WriteStarts::of).collect() }
+    }
+
+    /// Runs function `k` through a lens over `frame`.
+    fn evaluate(
+        &self,
+        k: u32,
+        frame: DeviceEval<'_>,
+        run: impl FnOnce(&T, FunctionIndex, &mut FunctionFrameLens<'_>) -> Result<(), Fault>,
+    ) -> Result<(), Fault> {
+        let Some(starts) = self.starts.get(k as usize) else {
+            return Err(Fault::new(0, format!("function {k} does not exist")));
+        };
+        run(&self.device, FunctionIndex::at(k), &mut FunctionFrameLens::new(frame, starts))
+    }
+
+    /// Runs reaction `k` through a lens over `frame`; a request for another shape is a fault here.
+    fn react(
+        &self,
+        k: u32,
+        frame: DeviceReact<'_>,
+        run: impl FnOnce(&T, ReactionIndex, &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault>,
+    ) -> Result<DeviceFlow, Fault> {
+        let outcome = run(&self.device, ReactionIndex::at(k), &mut ReactionFrameLens::new(frame));
+        match outcome.map_err(|fault| Thunk::<T>::without_reshape(fault, "react"))? {
+            ReactionOutcome::Continue => Ok(DeviceFlow::Continue),
+            ReactionOutcome::Finish => Ok(DeviceFlow::Finish),
+        }
+    }
 }
 
 /// The bodies of the `extern "C"` entry points over `T`: a device, a factory, or the instance either
@@ -132,6 +223,52 @@ impl<F: Factory> Thunk<F> {
     }
 }
 
+impl<D: DeviceImplementation> Thunk<D> {
+    /// The device type of `D`: its default shape as the prototype, and the entries over its lenses.
+    pub fn implemented(name: &'static str) -> CallModule {
+        CallModule {
+            name: Str::from_static(name),
+            prototype: D::default_shape().present().as_raw(),
+            data: core::ptr::null(),
+            create: create_implemented::<D>,
+            destroy: destroy_authored::<D>,
+            eval: evaluate_implemented::<D>,
+            react: react_implemented::<D>,
+        }
+    }
+
+    /// The body of `create_implemented`: the values by discrete pin, the device, and where its writes start.
+    fn create_instance(values: &DeviceValues<'_>) -> Result<(AuthoredInstance<D>, ShapeRef), Fault> {
+        let parameters = values.by_discrete_pin(D::default_shape())?;
+        let (device, shape) = D::create(&parameters).map_err(|fault| Self::without_reshape(fault, "create"))?;
+        Ok((AuthoredInstance::of(device, &shape), shape.present().clone()))
+    }
+}
+
+impl<F: DeviceFactory> Thunk<F> {
+    /// The device type of a `&'static` factory: its default shape as the prototype, the factory as the data, and
+    /// the entries over its lenses.
+    pub fn made(name: &'static str, factory: &'static F) -> CallModule {
+        CallModule {
+            name: Str::from_static(name),
+            prototype: factory.default_shape().present().as_raw(),
+            data: (factory as *const F).cast::<c_void>(),
+            create: create_made::<F>,
+            destroy: destroy_authored::<F::Instance>,
+            eval: evaluate_made::<F>,
+            react: react_made::<F>,
+        }
+    }
+
+    /// The body of `create_made`: the values by discrete pin, the instance the factory makes, and where its
+    /// writes start.
+    fn make_instance(factory: &F, values: &DeviceValues<'_>) -> Result<(AuthoredInstance<F::Instance>, ShapeRef), Fault> {
+        let parameters = values.by_discrete_pin(factory.default_shape())?;
+        let (instance, shape) = factory.create(&parameters).map_err(|fault| Self::without_reshape(fault, "create"))?;
+        Ok((AuthoredInstance::of(instance, &shape), shape.present().clone()))
+    }
+}
+
 impl<T> Thunk<T> {
     /// Writes `fault` into `note`, the message cut to the note's capacity at a
     /// character boundary.
@@ -148,6 +285,15 @@ impl<T> Thunk<T> {
             // shape says": a non-null `note` is one writable `Note` for this call.
             unsafe { note.write(filled) };
         }
+    }
+
+    /// A request for another shape from an entry other than `evaluate`, made a fault: only `evaluate` returns
+    /// `RESHAPE` (ABI §8.2, §8.5).
+    fn without_reshape(fault: Fault, entry: &str) -> Fault {
+        if !fault.reshape {
+            return fault;
+        }
+        Fault::new(fault.code, format!("{entry} asked for another shape, which only evaluate may: {}", fault.message))
     }
 
     /// The message of a panic payload.
@@ -309,7 +455,7 @@ impl<T> Thunk<T> {
         instance: *mut CallInstance,
         k: u32,
         frame: *const raw::CallEval,
-        run: impl FnOnce(&T, u32, &mut DeviceEval<'_>) -> Result<(), Fault>,
+        run: impl FnOnce(&T, u32, DeviceEval<'_>) -> Result<(), Fault>,
     ) -> u32 {
         // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `raw::CallEval`.
         let note = unsafe { (*frame).note };
@@ -338,8 +484,7 @@ impl<T> Thunk<T> {
                 // SAFETY: abi.md §3 Eval: `seed` and `jac` hold `[partials.len]`.
                 unsafe { (core::slice::from_raw_parts(frame.seed, n), core::slice::from_raw_parts_mut(frame.jacobian, n)) }
             };
-            let mut cx = DeviceEval::new(input, output, seed, jac);
-            run(&inst.device, k, &mut cx)?;
+            run(&inst.device, k, DeviceEval::new(input, output, seed, jac))?;
             Ok(status::OK)
         })
     }
@@ -355,7 +500,7 @@ impl<T> Thunk<T> {
         instance: *mut CallInstance,
         k: u32,
         frame: *const raw::CallReact,
-        run: impl FnOnce(&T, u32, &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault>,
+        run: impl FnOnce(&T, u32, DeviceReact<'_>) -> Result<DeviceFlow, Fault>,
     ) -> u32 {
         // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `raw::CallReact`.
         let note = unsafe { (*frame).note };
@@ -402,8 +547,8 @@ impl<T> Thunk<T> {
                     commit_element(host_data, statement, element, declared.offset + offset, bytes.len() as u32, bytes.as_ptr(), after)
                 }
             };
-            let mut cx = DeviceReact::with_elements(input, &mut sink, &mut element_sink);
-            Ok(match run(&inst.device, k, &mut cx)? {
+            let cx = DeviceReact::with_elements(input, &mut sink, &mut element_sink);
+            Ok(match run(&inst.device, k, cx)? {
                 DeviceFlow::Continue => status::OK,
                 DeviceFlow::Finish => status::FINISH,
             })

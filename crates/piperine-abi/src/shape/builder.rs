@@ -4,13 +4,14 @@
 //! a frozen shape is the present raw `Shape`, written by [`Lowering`].
 
 use std::fmt;
+use std::sync::Arc;
 
 use crate::raw::{ArrayView, RawShape};
 use crate::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, ReactionIndex,
     SmallSignalSourceIndex, TermIndex, TraceIndex,
 };
-use crate::shape::lowering::Lowering;
+use crate::shape::lowering::{LoweredPins, Lowering};
 use crate::shape::specification::{
     Aspect, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification,
     LimitSpecification, OperatingPointVariableSpecification, Read, ReactionSpecification, SmallSignalSourceSpecification, TermSpecification,
@@ -116,9 +117,9 @@ impl<'a> ShapeBuilder<'a> {
     /// read and write must have the byte length its aspect gives (ABI §7.1).
     pub fn freeze(self) -> Result<SharedShape, ShapeRefused> {
         let lowered = Lowering::of(&self)?;
-        Validator::validate(lowered.shape()).map_err(ShapeRefused::Validation)?;
+        Validator::validate(lowered.buffer.shape()).map_err(ShapeRefused::Validation)?;
         AspectLengths { builder: &self }.check()?;
-        Ok(SharedShape { present: lowered.freeze() })
+        Ok(SharedShape { present: lowered.buffer.freeze(), pins: Arc::new(lowered.pins) })
     }
 }
 
@@ -278,10 +279,12 @@ impl fmt::Display for ShapeRefused {
 impl std::error::Error for ShapeRefused {}
 
 /// A frozen shape, shared by every instance of equal structure. Until the raw layout flips it holds the present raw
-/// shape that [`Lowering`] wrote.
+/// shape that [`Lowering`] wrote, and the numbering of its pins: the present list alone does not say which row of
+/// its table a pin was, and the thunks need that to hand a parameter's value to the device by its discrete pin.
 #[derive(Clone, Debug)]
 pub struct SharedShape {
     present: ShapeRef,
+    pins: Arc<LoweredPins>,
 }
 
 impl SharedShape {
@@ -293,6 +296,11 @@ impl SharedShape {
     /// The raw shape.
     pub fn raw(&self) -> &RawShape<'_> {
         self.present.shape()
+    }
+
+    /// The discrete pin that lowered to the present pin `present`; `None` for a pin of another table, or none.
+    pub fn discrete_pin_at(&self, present: u32) -> Option<DiscretePinIndex> {
+        self.pins.discrete_pin_at(present)
     }
 }
 

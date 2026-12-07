@@ -109,6 +109,19 @@ impl<'a> DeviceValues<'a> {
         self.entries.iter().find(|(p, _)| *p == pin).map(|(_, b)| *b)
     }
 
+    /// The same values, each by the discrete pin of `shape` its present pin lowered from. A value whose pin is no
+    /// discrete pin of the shape is a fault.
+    pub fn by_discrete_pin(&self, shape: &SharedShape) -> Result<ParameterValues<'a>, Fault> {
+        let mut entries = Vec::with_capacity(self.entries.len());
+        for (pin, bytes) in &self.entries {
+            let Some(discrete) = shape.discrete_pin_at(*pin) else {
+                return Err(Fault::new(0, format!("value for pin {pin}, which is no discrete pin of the default shape")));
+            };
+            entries.push((discrete, *bytes));
+        }
+        Ok(ParameterValues::new(entries))
+    }
+
     /// The `F64` at byte 0 of the bytes given for `pin`, if any.
     pub fn f64(&self, pin: u32) -> Option<f64> {
         let b = self.get(pin)?;
@@ -328,10 +341,11 @@ impl<'a> Deref for DeviceReact<'a> {
 }
 
 /// A device written in Rust against the authoring surface: the shape is built with `ShapeBuilder`, and the code
-/// is run through copying lenses. Written beside [`Device`] until the thunks move to it.
+/// is run through copying lenses. `DeviceType::implemented_by::<D>` turns it into the C entry points.
 pub trait DeviceImplementation: Sized + Send + 'static {
-    /// The shape at default values.
-    fn default_shape() -> &'static RawShape<'static>;
+    /// The shape at default values, frozen once. A frozen shape, not a raw one, because until the raw layout flips
+    /// only the frozen shape says which discrete pin a parameter value names.
+    fn default_shape() -> &'static SharedShape;
     /// An instance and its shape for these parameter values.
     fn create(values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault>;
     /// Runs function `function`.
@@ -343,12 +357,13 @@ pub trait DeviceImplementation: Sized + Send + 'static {
 }
 
 /// A device whose library carries data: `create` reads a value in place of a type, so one Rust type serves many
-/// device types. The counterpart of [`Factory`] for the authoring surface.
+/// device types. The counterpart of [`Factory`] for the authoring surface; `DeviceType::made_by` turns a `&'static`
+/// factory into the C entry points.
 pub trait DeviceFactory: Sized + Send + Sync + 'static {
     /// What `create` makes; `destroy` drops it.
     type Instance: Send + 'static;
-    /// The shape at default values.
-    fn default_shape(&self) -> &RawShape<'_>;
+    /// The shape at default values, frozen once (as [`DeviceImplementation::default_shape`]).
+    fn default_shape(&self) -> &SharedShape;
     /// An instance and its shape for these parameter values.
     fn create(&self, values: &ParameterValues<'_>) -> Result<(Self::Instance, SharedShape), Fault>;
     /// Runs function `function` of `instance`.

@@ -1,0 +1,266 @@
+//! The C entries over the authoring surface: `DeviceType::implemented_by::<D>` and `DeviceType::made_by` fill
+//! today's `Module`, and the present `Handle` creates, evaluates and reacts to the device through them. A
+//! parameter value reaches the device by its discrete pin, a write after a stimulus strength lands past the two
+//! cells `RE` and `IM`, a commit site commits or fires, a panic in each entry is a `FAULT` with its text, and a
+//! request for another shape is a `RESHAPE` from `evaluate` and a `FAULT` from `create` and `react`.
+
+use std::sync::OnceLock;
+
+use piperine_abi::caller::{CallerCommit, Handle};
+use piperine_abi::device::{DeviceFactory, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::layout::{BIT, F64, HIGH};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::{CallModule, DeviceType, Library, MINOR, status};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, ContinuousPinSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage,
+    Read, ReactionSpecification, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write,
+};
+use piperine_abi::thunk::Thunk;
+
+/// A device on the authoring surface: two parameters whose table order is not the order of their names, a term,
+/// a stimulus, and reactions that commit and fire.
+struct Tap {
+    gain: f64,
+    bias: f64,
+}
+
+impl Tap {
+    /// The discrete pin of the parameter `gain`, the first row of its table and the second parameter by name.
+    const GAIN: DiscretePinIndex = DiscretePinIndex::at(0);
+    /// The discrete pin of the parameter `bias`.
+    const BIAS: DiscretePinIndex = DiscretePinIndex::at(1);
+    /// The value of `gain` that makes `create` panic.
+    const PANICKING_GAIN: f64 = 13.0;
+    /// The value of `gain` for which `create` asks for another shape.
+    const RESHAPING_GAIN: f64 = 14.0;
+
+    /// The default of `gain`.
+    const GAIN_DEFAULT: [u8; 8] = 3.0f64.to_le_bytes();
+    /// The default of `bias`.
+    const BIAS_DEFAULT: [u8; 8] = 1.0f64.to_le_bytes();
+
+    /// The shape every tap shares.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.discrete_pin(DiscretePinSpecification::new("gain", &F64, Linkage::parameter()).initial_value(&Self::GAIN_DEFAULT));
+        builder.discrete_pin(DiscretePinSpecification::new("bias", &F64, Linkage::parameter()).initial_value(&Self::BIAS_DEFAULT));
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let clock = builder.event_pin(EventPinSpecification::new("clock", Linkage::port(2)));
+        let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::private()));
+        let done = builder.event_pin(EventPinSpecification::new("done", Linkage::private()));
+        let term = builder.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Pin(n)));
+        let drive = builder.small_signal_source(SmallSignalSourceSpecification::new("drive", SmallSignalSourceKind::Stimulus));
+        let mut current = FunctionSpecification::new("current");
+        let read_p = current.read::<f64>(Read::continuous_pin_value(p));
+        let read_n = current.read::<f64>(Read::continuous_pin_value(n));
+        current.read::<f64>(Read::discrete_pin_value(Self::GAIN));
+        current.write::<[f64; 2]>(Write::small_signal_source_strength(drive));
+        let written = current.write::<f64>(Write::term_value(term));
+        current.partial(written, read_p);
+        current.partial(written, read_n);
+        builder.function(current);
+        builder.function(FunctionSpecification::new("broken"));
+        builder.function(FunctionSpecification::new("reshaping"));
+        let mut edge = ReactionSpecification::new("edge");
+        edge.triggered_by(clock);
+        edge.read::<u8>(Read::event_pin_fired(clock));
+        edge.commit_site(CommitSiteSpecification::discrete_pin(q, 0, 1));
+        edge.commit_site(CommitSiteSpecification::event_pin(done));
+        builder.reaction(edge);
+        for name in ["broken", "reshaping", "finishing"] {
+            let mut reaction = ReactionSpecification::new(name);
+            reaction.triggered_by(clock);
+            builder.reaction(reaction);
+        }
+        builder.freeze().expect("the tap's shape freezes")
+    }
+
+    /// The instance for these values, as both `create`s make it.
+    fn of(values: &ParameterValues<'_>) -> Result<(Tap, SharedShape), Fault> {
+        let gain = values.real(Self::GAIN).unwrap_or(3.0);
+        if gain == Self::PANICKING_GAIN {
+            panic!("gain {gain} panicked on purpose");
+        }
+        if gain == Self::RESHAPING_GAIN {
+            return Err(Fault::needs_another_shape("gain 14 needs another shape"));
+        }
+        Ok((Tap { gain, bias: values.real(Self::BIAS).unwrap_or(1.0) }, Tap::default_shape().clone()))
+    }
+
+    /// Function `current`: the stimulus `[gain, bias]`, then `gain·(p − n)` and its two partials.
+    fn current(&self, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (p, n, gain) = (frame.read::<f64>(ReadPosition::at(0))?, frame.read::<f64>(ReadPosition::at(1))?, frame.read::<f64>(ReadPosition::at(2))?);
+        assert_eq!(gain, self.gain, "the parameter net holds the created value");
+        frame.write(WritePosition::at(0), &[self.gain, self.bias])?;
+        frame.write(WritePosition::at(1), &(gain * (p - n)))?;
+        frame.partials(&[gain, -gain])
+    }
+
+    /// Reaction `edge`: commits a high `q` a nanosecond later and fires `done`.
+    fn edge(frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        assert_eq!(frame.read::<u8>(ReadPosition::at(0))?, 1, "the clock fired");
+        frame.commit_site(CommitSiteIndex::at(0)).commit(&HIGH, 1e-9)?;
+        frame.commit_site(CommitSiteIndex::at(1)).fire(0.0)?;
+        Ok(ReactionOutcome::Continue)
+    }
+
+    /// The device type of `Tap`, built once.
+    fn device_type() -> &'static CallModule {
+        static DEVICE_TYPE: OnceLock<CallModule> = OnceLock::new();
+        DEVICE_TYPE.get_or_init(|| DeviceType::implemented_by::<Tap>("tap"))
+    }
+}
+
+impl DeviceImplementation for Tap {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        SHAPE.get_or_init(Tap::shape)
+    }
+
+    fn create(values: &ParameterValues<'_>) -> Result<(Tap, SharedShape), Fault> {
+        Tap::of(values)
+    }
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        match function.position() {
+            0 => self.current(frame),
+            1 => panic!("function broken of gain {} panicked on purpose", self.gain),
+            _ => Err(Fault::needs_another_shape("function reshaping needs another shape")),
+        }
+    }
+
+    fn react(&self, reaction: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        match reaction.position() {
+            0 => Tap::edge(frame),
+            1 => panic!("reaction broken of gain {} panicked on purpose", self.gain),
+            2 => Err(Fault::needs_another_shape("reaction reshaping needs another shape")),
+            _ => Ok(ReactionOutcome::Finish),
+        }
+    }
+}
+
+/// A factory of taps: one type, its data the scale of `bias`.
+struct TapFactory {
+    scale: f64,
+}
+
+impl DeviceFactory for TapFactory {
+    type Instance = Tap;
+
+    fn default_shape(&self) -> &SharedShape {
+        Tap::default_shape()
+    }
+
+    fn create(&self, values: &ParameterValues<'_>) -> Result<(Tap, SharedShape), Fault> {
+        let (tap, shape) = Tap::of(values)?;
+        Ok((Tap { bias: tap.bias * self.scale, ..tap }, shape))
+    }
+
+    fn evaluate(instance: &Tap, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        instance.evaluate(function, frame)
+    }
+
+    fn react(instance: &Tap, reaction: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        DeviceImplementation::react(instance, reaction, frame)
+    }
+}
+
+/// The calls the tests make through the present `Handle`.
+struct TapCalls;
+
+impl TapCalls {
+    /// Evaluates `current` at `p` and `n` with the parameter net at `gain`: the three written cells and the partials.
+    fn current(handle: &Handle, p: f64, n: f64, gain: f64) -> ([f64; 3], [f64; 2]) {
+        let (p, n, gain) = (p.to_le_bytes(), n.to_le_bytes(), gain.to_le_bytes());
+        let (mut real, mut imaginary, mut term) = ([0u8; 8], [0u8; 8], [0u8; 8]);
+        let mut jacobian = [0.0; 2];
+        handle.eval(0, &[&p, &n, &gain], &mut [&mut real, &mut imaginary, &mut term], &[1, 1], &mut jacobian).expect("current evaluates");
+        ([f64::from_le_bytes(real), f64::from_le_bytes(imaginary), f64::from_le_bytes(term)], jacobian)
+    }
+
+    /// Evaluates a function that reads and writes nothing.
+    fn call(handle: &Handle, function: u32) -> Result<(), piperine_abi::caller::CallError> {
+        handle.eval(function, &[], &mut [], &[], &mut [])
+    }
+}
+
+#[test]
+fn a_device_on_the_new_traits_is_created_evaluated_and_runs_its_reactions_through_the_present_handle() {
+    let device_type = Tap::device_type();
+    assert_eq!(device_type.name().as_str(), "tap");
+    let names: Vec<&str> = device_type.prototype().pins.iter().map(|pin| pin.name.as_str()).collect();
+    assert_eq!(names, ["bias", "gain", "p", "n", "clock", "q", "done"], "parameters by name, then ports, then the rest");
+    let handle = Handle::create(device_type, &[(1, &5.0f64.to_le_bytes()), (0, &7.0f64.to_le_bytes())]).expect("the tap is created");
+    let (written, partials) = TapCalls::current(&handle, 2.0, 0.5, 5.0);
+    assert_eq!(written, [5.0, 7.0, 7.5], "RE and IM of the stimulus, then the term one cell later");
+    assert_eq!(partials, [5.0, -5.0]);
+    let mut handle = handle;
+    let mut seen = Vec::new();
+    let flow = handle
+        .react(0, &[&[1]], &mut |commit: CallerCommit<'_>| {
+            seen.push((commit.statement, commit.element, commit.bytes.to_vec(), commit.after));
+            status::OK
+        })
+        .expect("edge reacts");
+    assert_eq!(flow, piperine_abi::device::DeviceFlow::Continue);
+    assert_eq!(seen, [(0, None, HIGH.to_vec(), 1e-9), (1, None, vec![], 0.0)]);
+    let finished = handle.react(3, &[], &mut |_: CallerCommit<'_>| status::OK).expect("finishing reacts");
+    assert_eq!(finished, piperine_abi::device::DeviceFlow::Finish);
+}
+
+#[test]
+fn a_parameter_left_out_keeps_its_default_and_a_value_for_no_discrete_pin_is_refused() {
+    let handle = Handle::create(Tap::device_type(), &[]).expect("the tap is created at defaults");
+    assert_eq!(TapCalls::current(&handle, 1.0, 0.0, 3.0).0, [3.0, 1.0, 3.0]);
+    let refused = Handle::create(Tap::device_type(), &[(2, &1.0f64.to_le_bytes())]).err().expect("pin 2 is no parameter");
+    assert_eq!(refused.status, status::FAULT);
+}
+
+#[test]
+fn a_panic_in_each_entry_returns_fault_with_its_text() {
+    let refused = Handle::create(Tap::device_type(), &[(1, &Tap::PANICKING_GAIN.to_le_bytes())]).err().expect("create panics");
+    assert_eq!(refused.status, status::FAULT);
+    assert!(refused.message.contains("gain 13 panicked on purpose"), "{}", refused.message);
+    let mut handle = Handle::create(Tap::device_type(), &[]).expect("the tap is created");
+    let evaluated = TapCalls::call(&handle, 1).expect_err("evaluate panics");
+    assert_eq!(evaluated.status, status::FAULT);
+    assert!(evaluated.message.contains("function broken of gain 3 panicked on purpose"), "{}", evaluated.message);
+    let reacted = handle.react(1, &[], &mut |_: CallerCommit<'_>| status::OK).expect_err("react panics");
+    assert_eq!(reacted.status, status::FAULT);
+    assert!(reacted.message.contains("reaction broken of gain 3 panicked on purpose"), "{}", reacted.message);
+}
+
+#[test]
+fn another_shape_is_reshape_from_evaluate_only() {
+    let mut handle = Handle::create(Tap::device_type(), &[]).expect("the tap is created");
+    let evaluated = TapCalls::call(&handle, 2).expect_err("evaluate asks for another shape");
+    assert_eq!((evaluated.status, evaluated.message.as_str()), (status::RESHAPE, "function reshaping needs another shape"));
+    let reacted = handle.react(2, &[], &mut |_: CallerCommit<'_>| status::OK).expect_err("react asks for another shape");
+    assert_eq!(reacted.status, status::FAULT);
+    assert!(reacted.message.contains("react asked for another shape, which only evaluate may"), "{}", reacted.message);
+    let created = Handle::create(Tap::device_type(), &[(1, &Tap::RESHAPING_GAIN.to_le_bytes())]).err().expect("create asks for another shape");
+    assert_eq!(created.status, status::FAULT);
+    assert!(created.message.contains("create asked for another shape, which only evaluate may"), "{}", created.message);
+}
+
+#[test]
+fn made_by_carries_the_factory_as_the_data_of_its_device_type() {
+    static FACTORY: TapFactory = TapFactory { scale: 10.0 };
+    let device_type: &'static CallModule = Box::leak(Box::new(DeviceType::made_by("scaled tap", &FACTORY)));
+    assert_eq!(device_type.data(), (&FACTORY as *const TapFactory).cast());
+    let handle = Handle::create(device_type, &[(0, &2.0f64.to_le_bytes())]).expect("the factory makes a tap");
+    assert_eq!(TapCalls::current(&handle, 1.0, 0.0, 3.0).0, [3.0, 20.0, 3.0], "bias 2 scaled by the factory's 10");
+    assert_eq!(TapCalls::call(&handle, 1).expect_err("evaluate panics").status, status::FAULT);
+}
+
+#[test]
+fn library_of_fills_its_header_over_device_types() {
+    static DEVICE_TYPES: OnceLock<[CallModule; 1]> = OnceLock::new();
+    let device_types = DEVICE_TYPES.get_or_init(|| [Thunk::<Tap>::implemented("tap")]);
+    let library = Library::of("taps", "build 1", device_types);
+    assert_eq!((library.size as usize, library.minor), (size_of::<Library>(), MINOR));
+    assert_eq!((library.name.as_str(), library.build.as_str(), library.modules.len()), ("taps", "build 1", 1));
+}

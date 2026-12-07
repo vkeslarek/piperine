@@ -13,6 +13,7 @@ use crate::raw::{
     reaction_flag, role, statement_flag, watch,
 };
 use crate::shape::builder::{ShapeBuilder, ShapeRefused};
+use crate::shape::index::DiscretePinIndex;
 use crate::shape::specification::{
     Aspect, CommitSiteSpecification, ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, EventPinSpecification,
     FunctionSpecification, LinkageKind, Linkage, PartialSpecification, Read, ReactionSpecification, SmallSignalSourceKind, TermEnd,
@@ -31,9 +32,10 @@ enum TablePin {
     Event(usize),
 }
 
-/// Where each row of the three pin tables lands in the present list of pins.
-#[derive(Clone, Debug, Default)]
-struct LoweredPins {
+/// Where each row of the three pin tables lands in the present list of pins: the numbering a frozen shape keeps,
+/// because the present list alone does not say which row of its table a pin was.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LoweredPins {
     /// The present index of each continuous pin.
     continuous: Vec<u32>,
     /// The present index of each discrete pin.
@@ -47,6 +49,19 @@ impl LoweredPins {
     fn of(list: &[u32], table: &'static str, entry: &str, position: u32) -> Result<u32, ShapeRefused> {
         list.get(position as usize).copied().ok_or_else(|| ShapeRefused::IndexOutOfRange { entry: entry.to_string(), table, position })
     }
+
+    /// The discrete pin that lowered to the present pin `present`; `None` for a pin of another table or none.
+    pub(crate) fn discrete_pin_at(&self, present: u32) -> Option<DiscretePinIndex> {
+        self.discrete.iter().position(|lowered| *lowered == present).map(|row| DiscretePinIndex::at(row as u32))
+    }
+}
+
+/// What the lowering wrote: the present shape and the numbering of its pins.
+pub struct PresentShape {
+    /// The present raw shape.
+    pub(crate) buffer: ShapeBuffer,
+    /// Where each row of the three pin tables landed.
+    pub(crate) pins: LoweredPins,
 }
 
 /// The writes of one function lowered to cells, with the present position of each write's first cell.
@@ -72,7 +87,7 @@ impl<'b, 'a> Lowering<'b, 'a> {
     const IMAGINARY_OFFSET: u32 = 8;
 
     /// Writes what `builder` holds as a present raw shape, every table in the order of proposal §7.2.
-    pub fn of(builder: &'b ShapeBuilder<'a>) -> Result<ShapeBuffer, ShapeRefused> {
+    pub fn of(builder: &'b ShapeBuilder<'a>) -> Result<PresentShape, ShapeRefused> {
         let mut lowering = Lowering { builder, buffer: ShapeBuffer::new(), pins: LoweredPins::default() };
         lowering.lower_pins()?;
         lowering.lower_terms()?;
@@ -84,7 +99,7 @@ impl<'b, 'a> Lowering<'b, 'a> {
         for reaction in &builder.reactions {
             lowering.lower_reaction(reaction)?;
         }
-        Ok(lowering.buffer)
+        Ok(PresentShape { buffer: lowering.buffer, pins: lowering.pins })
     }
 
     // ─── Pins ───────────────────────────────────────────────────────────────
@@ -452,7 +467,7 @@ mod tests {
     use super::*;
     use crate::layout::{BIT, BYTE, HIGH};
     use crate::raw::{Pin, RawShape};
-    use crate::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
+    use crate::shape::index::{ContinuousPinIndex, EventPinIndex};
     use crate::shape::specification::{
         CrossingSpecification, LimitSpecification, OperatingPointVariableSpecification, SmallSignalSourceSpecification, TermSpecification,
         TraceSpecification,
@@ -465,7 +480,7 @@ mod tests {
 
     impl Lowered {
         fn of(builder: &ShapeBuilder<'_>) -> Lowered {
-            Lowered { buffer: Lowering::of(builder).expect("the shape lowers") }
+            Lowered { buffer: Lowering::of(builder).expect("the shape lowers").buffer }
         }
 
         fn shape(&self) -> &RawShape<'_> {

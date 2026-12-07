@@ -1308,9 +1308,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] a device on the new traits is created, evaluated and reacted to through the present `Handle`
-- [ ] a panic in each entry returns `FAULT` with the text
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`)
+- [x] a device on the new traits is created, evaluated and reacted to through the present `Handle`
+- [x] a panic in each entry returns `FAULT` with the text
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`)
 
 **Tests**: integration
 **Gate**: quick

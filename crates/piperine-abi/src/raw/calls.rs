@@ -23,6 +23,19 @@ pub struct Library {
     pub modules: List<'static, CallModule>,
 }
 
+impl Library {
+    /// The value `piperine_abi_1()` returns, over device types built once (for example behind a `OnceLock`).
+    pub fn of(name: &'static str, build: &'static str, device_types: &'static [DeviceType]) -> Library {
+        Library {
+            size: size_of::<Library>() as u32,
+            minor: super::MINOR,
+            name: Str::from_static(name),
+            build: Str::from_static(build),
+            modules: List::from_slice(device_types),
+        }
+    }
+}
+
 /// `create` of abi.md §2.
 pub type CreateFn = for<'a> unsafe extern "C" fn(*const CallModule, List<'a, CallValue<'a>>, *mut Note) -> Created;
 /// `destroy` of abi.md §2.
@@ -46,6 +59,10 @@ pub type CommitElementFn = unsafe extern "C" fn(
 ) -> u32;
 /// The reader of an [`ArrayView`]: the bytes of one element of the call's snapshot, for a `part::*`.
 pub type ArrayReadFn = unsafe extern "C" fn(context: *const c_void, element: u64, part: u32) -> *const u8;
+
+/// The name of the contract (ABI §2, annex F) for the present `Module`: the device types a library exports. The
+/// struct itself is renamed when the raw layout flips (step D).
+pub type DeviceType = CallModule;
 
 /// A named factory in a library.
 #[repr(C)]
@@ -85,6 +102,18 @@ impl CallModule {
         react: ReactFn,
     ) -> CallModule {
         CallModule { name, prototype, data, create, destroy, eval, react }
+    }
+
+    /// The device type of a device written against the authoring surface: its default shape and the C entries
+    /// over [`DeviceImplementation`](crate::device::DeviceImplementation).
+    pub fn implemented_by<D: crate::device::DeviceImplementation>(name: &'static str) -> CallModule {
+        crate::thunk::Thunk::<D>::implemented(name)
+    }
+
+    /// The device type of a `&'static` factory written against the authoring surface: the factory is the device
+    /// type's data, its default shape the prototype.
+    pub fn made_by<F: crate::device::DeviceFactory>(name: &'static str, factory: &'static F) -> CallModule {
+        crate::thunk::Thunk::<F>::made(name, factory)
     }
 
     /// The module's name.
