@@ -34,8 +34,8 @@ pub struct Comparator;
 static COMPARATOR: OnceLock<CallModule> = OnceLock::new();
 
 impl Comparator {
-    /// The shape of `Comparator`, built once and shared by every instance.
-    fn shape() -> SharedShape {
+    /// The builder of the shape of `Comparator`, every row given: what the reading view of the shape is held to.
+    pub fn builder() -> ShapeBuilder {
         let mut builder = ShapeBuilder::new();
         let inp = builder.continuous_pin(ContinuousPinSpecification::new("inp", Linkage::port(0)));
         let inn = builder.continuous_pin(ContinuousPinSpecification::new("inn", Linkage::port(1)));
@@ -57,7 +57,12 @@ impl Comparator {
             reaction.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1));
             builder.reaction(reaction);
         }
-        builder.freeze().expect("the Comparator shape freezes")
+        builder
+    }
+
+    /// The shape of `Comparator`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        Self::builder().freeze().expect("the Comparator shape freezes")
     }
 
     /// The module of `Comparator`, built once from its shape.

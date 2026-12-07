@@ -46,6 +46,45 @@ impl CallError {
     fn frame(message: String) -> CallError {
         CallError { status: status::FAULT, code: 0, message }
     }
+
+    /// The status the call returned, in the vocabulary a consumer matches on; `None` for a status the contract does
+    /// not have.
+    pub fn call_status(&self) -> Option<CallStatus> {
+        CallStatus::of(self.status)
+    }
+}
+
+/// The status of a call (ABI §8), as a consumer matches on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CallStatus {
+    /// The call did what was asked.
+    Ok,
+    /// The call failed; the note says why.
+    Fault,
+    /// The instance needs another shape for the values it was given.
+    Reshape,
+    /// A reaction ends the run after the present instant.
+    Finish,
+}
+
+impl CallStatus {
+    /// Every status, in the order of their constants.
+    const ALL: [CallStatus; 4] = [CallStatus::Ok, CallStatus::Fault, CallStatus::Reshape, CallStatus::Finish];
+
+    /// The contract's `status::*` constant.
+    pub const fn value(self) -> u32 {
+        match self {
+            CallStatus::Ok => status::OK,
+            CallStatus::Fault => status::FAULT,
+            CallStatus::Reshape => status::RESHAPE,
+            CallStatus::Finish => status::FINISH,
+        }
+    }
+
+    /// The status whose constant is `value`; `None` for a value the contract does not have.
+    pub fn of(value: u32) -> Option<CallStatus> {
+        Self::ALL.into_iter().find(|candidate| candidate.value() == value)
+    }
 }
 
 /// One commit a reaction made, as the solver receives it (abi.md §6).

@@ -7,7 +7,7 @@
 use std::cell::Cell as StdCell;
 use std::sync::OnceLock;
 
-use piperine_abi::caller::{CallerCommit, Handle};
+use piperine_abi::caller::{CallStatus, CallerCommit, Handle};
 use piperine_abi::device::{DeviceFlow, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
@@ -110,6 +110,7 @@ fn handle_reports_fault_and_reshape_as_errors() {
     assert_eq!(reshape.message, "needs another shape");
     let fault = h.eval(2, &[], &mut [], &[], &mut []).expect_err("FAULT");
     assert_eq!((fault.status, fault.code, fault.message.as_str()), (status::FAULT, 41, "out of range"));
+    assert_eq!((reshape.call_status(), fault.call_status()), (Some(CallStatus::Reshape), Some(CallStatus::Fault)));
 
     let err = Handle::create(AmplifierDevice::amplifier_module(), &[(1, &[0u8; 8])]).expect_err("a value for a port");
     assert_eq!(err.status, status::FAULT);
@@ -228,4 +229,13 @@ impl AmplifierDevice {
 
     /// The assert send helper `assert_send`.
     fn assert_send<T: Send>() {}
+}
+
+#[test]
+fn each_call_status_is_its_constant_and_no_other_value_is_a_status() {
+    let pairs = [(CallStatus::Ok, status::OK), (CallStatus::Fault, status::FAULT), (CallStatus::Reshape, status::RESHAPE), (CallStatus::Finish, status::FINISH)];
+    for (call_status, constant) in pairs {
+        assert_eq!((call_status.value(), CallStatus::of(constant)), (constant, Some(call_status)));
+    }
+    assert_eq!((CallStatus::of(0), CallStatus::of(5)), (None, None));
 }

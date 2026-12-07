@@ -19,7 +19,7 @@ use crate::shape::lowering::{LoweredPins, Lowering, TablePin};
 use crate::shape::ShapeBuffer;
 use crate::shape::specification::{
     Aspect, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification,
-    LimitSpecification, OperatingPointVariableSpecification, Read, ReactionSpecification, SmallSignalSourceSpecification, TermSpecification,
+    LimitSpecification, OperatingPointVariableSpecification, Read, ReactionSpecification, ShapeTables, SmallSignalSourceKind, SmallSignalSourceSpecification, TermSpecification,
     TraceSpecification, TypedRead, TypedWrite, Write,
 };
 use crate::shape::ShapeRef;
@@ -129,12 +129,12 @@ impl ShapeBuilder {
 
     /// The byte length a read of `read` has (ABI §7.1); `None` when the row it names does not exist.
     pub fn read_length(&self, read: Read) -> Option<u32> {
-        AspectLengths { builder: self }.of(read.aspect(), read.index(), read.element_number())
+        AspectLengths::length_of(self, read.aspect(), read.index(), read.element_number())
     }
 
     /// The byte length a write of `write` has (ABI §7.1); `None` when the row it names does not exist.
     pub fn write_length(&self, write: Write) -> Option<u32> {
-        AspectLengths { builder: self }.of(write.aspect(), write.index(), 0)
+        AspectLengths::length_of(self, write.aspect(), write.index(), 0)
     }
 
     /// The pins, in the order of the calls that added them, each with its index.
@@ -189,6 +189,23 @@ impl ShapeBuilder {
         self.reactions.iter().map(KeptReaction::view).collect()
     }
 
+    /// Every table, each in index order.
+    pub fn tables(&self) -> ShapeTables<'_> {
+        ShapeTables {
+            continuous_pins: self.continuous_pins.iter().map(KeptContinuousPin::view).collect(),
+            discrete_pins: self.discrete_pins.iter().map(KeptDiscretePin::view).collect(),
+            event_pins: self.event_pins.iter().map(KeptEventPin::view).collect(),
+            terms: self.terms(),
+            limits: self.limits(),
+            small_signal_sources: self.small_signal_sources(),
+            crossings: self.crossings(),
+            operating_point_variables: self.operating_point_variables(),
+            traces: self.traces(),
+            functions: self.functions(),
+            reactions: self.reactions(),
+        }
+    }
+
     /// Checks the shape and shares it: the rows are lowered to the present layout and validated, and every typed
     /// read and write must have the byte length its aspect gives (ABI §7.1).
     pub fn freeze(&self) -> Result<SharedShape, ShapeRefused> {
@@ -210,9 +227,40 @@ pub enum AuthoredPin<'a> {
     Event(EventPinIndex, EventPinSpecification<'a>),
 }
 
+/// The rows of a shape whose entries give an aspect its byte length (ABI §7.1): what the builder and the reading view
+/// both answer, so the two give every aspect the same length.
+pub(crate) trait SizedRows {
+    /// The byte length of the value of the discrete pin at `row`; `None` past its table.
+    fn discrete_pin_size(&self, row: usize) -> Option<u32>;
+    /// The kind of the small-signal source at `row`; `None` past its table.
+    fn small_signal_source_kind(&self, row: usize) -> Option<SmallSignalSourceKind>;
+    /// The byte length of the operating-point variable at `row`; `None` past its table.
+    fn operating_point_variable_size(&self, row: usize) -> Option<u32>;
+    /// The byte length of the record of the trace at `row`; `None` past its table.
+    fn trace_size(&self, row: usize) -> Option<u32>;
+}
+
+impl SizedRows for ShapeBuilder {
+    fn discrete_pin_size(&self, row: usize) -> Option<u32> {
+        self.discrete_pins.get(row).map(|pin| pin.view().layout.size)
+    }
+
+    fn small_signal_source_kind(&self, row: usize) -> Option<SmallSignalSourceKind> {
+        self.small_signal_sources.get(row).map(|source| source.view().kind)
+    }
+
+    fn operating_point_variable_size(&self, row: usize) -> Option<u32> {
+        self.operating_point_variables.get(row).map(|variable| variable.variable_view().layout.size)
+    }
+
+    fn trace_size(&self, row: usize) -> Option<u32> {
+        self.traces.get(row).map(|trace| trace.trace_view().layout.size)
+    }
+}
+
 /// The byte lengths the aspects of one shape give (ABI §7.1), and the check of every typed read and write against
 /// them.
-struct AspectLengths<'b> {
+pub(crate) struct AspectLengths<'b> {
     /// The shape whose tables give the lengths.
     builder: &'b ShapeBuilder,
 }
@@ -238,7 +286,7 @@ impl AspectLengths<'_> {
     /// Each read of an entry has its aspect's byte length.
     fn check_reads(&self, entry: &str, origin: &str, reads: &[TypedRead]) -> Result<(), ShapeRefused> {
         for (position, typed) in reads.iter().enumerate() {
-            let length = self.of(typed.read.aspect(), typed.read.index(), typed.read.element_number());
+            let length = Self::length_of(self.builder, typed.read.aspect(), typed.read.index(), typed.read.element_number());
             self.compare(ByteLengthMismatch::named(entry, origin, "read", position), typed.read.aspect(), length, typed.byte_length)?;
         }
         Ok(())
@@ -247,7 +295,7 @@ impl AspectLengths<'_> {
     /// Each write of an entry has its aspect's byte length.
     fn check_writes(&self, entry: &str, origin: &str, writes: &[TypedWrite]) -> Result<(), ShapeRefused> {
         for (position, typed) in writes.iter().enumerate() {
-            let length = self.of(typed.write.aspect(), typed.write.index(), 0);
+            let length = Self::length_of(self.builder, typed.write.aspect(), typed.write.index(), 0);
             self.compare(ByteLengthMismatch::named(entry, origin, "write", position), typed.write.aspect(), length, typed.byte_length)?;
         }
         Ok(())
@@ -261,15 +309,15 @@ impl AspectLengths<'_> {
         }
     }
 
-    /// The byte length of an aspect of the row `index` of its table; `None` when the row does not exist.
-    fn of(&self, aspect: Aspect, index: u32, element: u64) -> Option<u32> {
+    /// The byte length of an aspect of the row `index` of its table in `rows`; `None` when the row does not exist.
+    pub(crate) fn length_of(rows: &impl SizedRows, aspect: Aspect, index: u32, element: u64) -> Option<u32> {
         let row = index as usize;
         match aspect {
             Aspect::DiscretePinValue | Aspect::DiscretePinPrevious if element == Read::WHOLE_ARRAY => Some(size_of::<ArrayView>() as u32),
-            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious => self.builder.discrete_pins.get(row).map(|pin| pin.view().layout.size),
-            Aspect::SmallSignalSourceStrength => self.builder.small_signal_sources.get(row).map(|source| source.view().kind.strength_bytes()),
-            Aspect::OperatingPointVariableValue => self.builder.operating_point_variables.get(row).map(|variable| variable.variable_view().layout.size),
-            Aspect::TraceRecord => self.builder.traces.get(row).map(|trace| trace.trace_view().layout.size),
+            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious => rows.discrete_pin_size(row),
+            Aspect::SmallSignalSourceStrength => rows.small_signal_source_kind(row).map(SmallSignalSourceKind::strength_bytes),
+            Aspect::OperatingPointVariableValue => rows.operating_point_variable_size(row),
+            Aspect::TraceRecord => rows.trace_size(row),
             Aspect::DiscretePinChanged | Aspect::EventPinFired | Aspect::LimitAge | Aspect::Equilibrium => Some(Self::FLAG),
             _ => Some(Self::REAL),
         }

@@ -1823,12 +1823,14 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] for each of the six examples the view of the lowered shape lists what the builder was given
-- [ ] the translation is a bijection on every fixture's shape
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`)
+- [x] for each of the six examples the view of the lowered shape lists what the builder was given
+- [x] the translation is a bijection on every fixture's shape
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`)
 
 **Tests**: unit
 **Gate**: quick
+
+**Handoff**: `ShapeView::of` returns `Result<ShapeView, UnreadableShape>`, not `ShapeView` (design.md amended): until the flip the view reads the present layout, which can hold what the builder cannot write (a cell no aspect names, a where condition on another pin, an unknown kind), and such an entry is refused by name rather than read as something else. A pin's row in its table is its rank among the present pins of its kind; it is the builder's row whenever each table gives its parameters first and its ports in position order, which every producer of the tree does (the six examples are held to it). `ShapeTables` (the eleven tables as lists, with equality) is what both `ShapeBuilder::tables` and `ShapeView::tables` give; the statuses are `CallStatus` (`CallError::call_status`). **Open**: `InstanceHandle::evaluate` is not in this commit. The rename of `caller::Handle` to `InstanceHandle` breaks the naming guard: `piperine-ir` already declares `InstanceHandle` (`model/reading.rs`, from the code-clarity rename map `Instance -> InstanceHandle`), and no bare type name may be declared twice. Which of the two takes another name is the coordinator's call; the rename itself is mechanical (46 imports in 41 files, `eval` -> `evaluate`, `eval_packed` -> `evaluate_packed`).
 
 **Commit**: `feat(abi): a reading view of a shape in the new vocabulary`
 

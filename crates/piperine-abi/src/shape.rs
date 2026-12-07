@@ -9,7 +9,9 @@ pub mod builder;
 pub mod index;
 mod kept;
 pub mod lowering;
+pub mod present_numbering;
 pub mod specification;
+pub mod view;
 
 use std::marker::PhantomData;
 use std::sync::Arc;

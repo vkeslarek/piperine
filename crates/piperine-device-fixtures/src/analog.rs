@@ -1306,6 +1306,41 @@ impl DeviceImplementation for ChargeDiode {
 }
 
 impl FixtureModules {
+    /// Every module, in the order of the fields.
+    pub fn each(&self) -> [&'static CallModule; 29] {
+        [
+            self.resistor,
+            self.diode,
+            self.capacitor,
+            self.flip_flop,
+            self.comparator,
+            self.digital_to_analog,
+            self.cubic,
+            self.bad_limit,
+            self.source,
+            self.counted,
+            self.probe,
+            self.faulty,
+            self.plain_diode,
+            self.voltage_source,
+            self.clamp,
+            self.owner,
+            self.reader,
+            self.tracker,
+            self.delay_line,
+            self.trio,
+            self.ac_voltage_source,
+            self.noisy,
+            self.split,
+            self.flicker,
+            self.cap_watch_device,
+            self.tracer,
+            self.sample_hold,
+            self.charge_diode,
+            self.tight_capacitor,
+        ]
+    }
+
     /// One module per fixture type, built once.
     pub fn all() -> FixtureModules {
         static M: [OnceLock<CallModule>; 29] = [const { OnceLock::new() }; 29];

@@ -218,7 +218,7 @@ Rules of the text:
   - `trait DeviceImplementation { fn default_shape() -> &'static Shape; fn create(&ParameterValues) -> Result<(Self, SharedShape), Fault>; fn evaluate(&self, FunctionIndex, &mut FunctionFrameLens) -> Result<(), Fault>; fn react(&self, ReactionIndex, &mut ReactionFrameLens) -> Result<ReactionOutcome, Fault>; }` (the last with a default body, as `code-clarity` T33 gives `react`)
   - `DeviceType::implemented_by::<D>(name) -> DeviceType`, `DeviceType::made_by(name, &'static F) -> DeviceType`, `Library::of(name, build, device_types) -> Library`
   - `FunctionKind::of(&Function) -> FunctionKind` with the variants `FunctionKind::Analog`, `FunctionKind::Digital`, `FunctionKind::Neither`
-  - `ShapeView::of(&Shape) -> ShapeView`: the eleven tables as iterators, `function_kind(FunctionIndex)`, the byte length of any read and write
+  - `ShapeView::of(&Shape) -> Result<ShapeView, UnreadableShape>`: the eleven tables as iterators (and together as `ShapeTables`, what `ShapeBuilder::tables` also gives), `function_kind(FunctionIndex)`, the byte length of any read and write. Until the flip the view reads the present layout, which can hold what the builder cannot write (a cell no aspect names, a where condition on another pin); such an entry is refused by name, never read as something else
   - `InstanceHandle::create(...)` (which makes the caller's checks of ABI §8.2), `.evaluate(...)`, `.react(...)`
 - **Dependencies**: none.
 - **Reuses**: the present builder's storage, thunks, caller, validator, verifier.

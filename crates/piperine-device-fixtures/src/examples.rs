@@ -55,8 +55,8 @@ impl LimitingDiode {
     /// The origin of the limit, the sources and the operating-point variable.
     const ORIGIN: &'static str = "ABI §11.2";
 
-    /// The shape every instance of this device shares.
-    pub fn shape() -> SharedShape {
+    /// The builder of the shape of `LimitingDiode`, every row given: what the reading view of the shape is held to.
+    pub fn builder() -> ShapeBuilder {
         let mut builder = ShapeBuilder::new();
         let saturation = builder.discrete_pin(DiscretePinSpecification::new("is", &F64, Linkage::parameter()));
         let emission = builder.discrete_pin(DiscretePinSpecification::new("n", &F64, Linkage::parameter()));
@@ -110,7 +110,12 @@ impl LimitingDiode {
         let mut operating_point = Self::junction_function("op", parts, None);
         operating_point.write::<f64>(Write::operating_point_variable_value(conductance));
         builder.function(operating_point);
-        builder.freeze().expect("the diode freezes")
+        builder
+    }
+
+    /// The shape every instance of this device shares.
+    pub fn shape() -> SharedShape {
+        Self::builder().freeze().expect("the diode freezes")
     }
 
     /// A function that reads the junction (`vd`, `is`, `n`, `temperature`) and, when given, `extra`.
@@ -240,8 +245,8 @@ impl DeviceImplementation for LimitingDiode {
 pub struct DigitalToAnalog;
 
 impl DigitalToAnalog {
-    /// The shape every instance of this device shares.
-    pub fn shape() -> SharedShape {
+    /// The builder of the shape of `DigitalToAnalog`, every row given: what the reading view of the shape is held to.
+    pub fn builder() -> ShapeBuilder {
         let mut builder = ShapeBuilder::new();
         let reference = builder.discrete_pin(DiscretePinSpecification::new("vref", &F64, Linkage::parameter()));
         let code = builder.discrete_pin(DiscretePinSpecification::new("code", &BYTE, Linkage::port(0)));
@@ -258,7 +263,12 @@ impl DigitalToAnalog {
         dac.partial(second, read_out);
         dac.partial(second, read_reference);
         builder.function(dac);
-        builder.freeze().expect("the DAC freezes")
+        builder
+    }
+
+    /// The shape every instance of this device shares.
+    pub fn shape() -> SharedShape {
+        Self::builder().freeze().expect("the DAC freezes")
     }
 }
 

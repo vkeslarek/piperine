@@ -209,8 +209,8 @@ pub struct DataFlipFlop;
 static DFF: OnceLock<CallModule> = OnceLock::new();
 
 impl DataFlipFlop {
-    /// The shape of `DataFlipFlop`, built once and shared by every instance.
-    fn shape() -> SharedShape {
+    /// The builder of the shape of `DataFlipFlop`, every row given: what the reading view of the shape is held to.
+    pub fn builder() -> ShapeBuilder {
         let mut builder = ShapeBuilder::new();
         let clk = builder.discrete_pin(DiscretePinSpecification::new("clk", &BIT, Linkage::port(0)));
         let data = builder.discrete_pin(DiscretePinSpecification::new("d", &BIT, Linkage::port(1)));
@@ -227,7 +227,12 @@ impl DataFlipFlop {
         sample_reaction.read::<u8>(Read::discrete_pin_value(data));
         sample_reaction.commit_site(CommitSiteSpecification::discrete_pin(stored, 0, 1));
         builder.reaction(sample_reaction);
-        builder.freeze().expect("the dff shape freezes")
+        builder
+    }
+
+    /// The shape of `DataFlipFlop`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        Self::builder().freeze().expect("the dff shape freezes")
     }
 
     /// The module of the device.

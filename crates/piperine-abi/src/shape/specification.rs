@@ -190,7 +190,7 @@ impl Linkage {
 }
 
 /// A row of the continuous pin table (ABI §4.1).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ContinuousPinSpecification<'a> {
     /// The pin's name.
     pub name: &'a str,
@@ -308,8 +308,17 @@ impl<'a> DiscretePinSpecification<'a> {
     }
 }
 
+impl PartialEq for DiscretePinSpecification<'_> {
+    /// Two discrete pins are equal when every field is, the layouts by rule P4 (the names of their fields aside).
+    fn eq(&self, other: &Self) -> bool {
+        (self.name, self.origin, self.unit, self.linkage, self.flags, self.initial_value, self.element_count)
+            == (other.name, other.origin, other.unit, other.linkage, other.flags, other.initial_value, other.element_count)
+            && self.layout.equals(other.layout)
+    }
+}
+
 /// A row of the event pin table (ABI §4.3).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EventPinSpecification<'a> {
     /// The pin's name.
     pub name: &'a str,
@@ -399,7 +408,7 @@ impl ToleranceSource {
 }
 
 /// A row of the term table (ABI §6.1).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TermSpecification<'a> {
     /// The term's name.
     pub name: &'a str,
@@ -451,7 +460,7 @@ impl<'a> TermSpecification<'a> {
 }
 
 /// A row of the limit table (ABI §6.2).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LimitSpecification<'a> {
     /// The limit's name.
     pub name: &'a str,
@@ -500,7 +509,7 @@ impl SmallSignalSourceKind {
 }
 
 /// A row of the small-signal source table (ABI §6.3).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SmallSignalSourceSpecification<'a> {
     /// The source's name.
     pub name: &'a str,
@@ -524,7 +533,7 @@ impl<'a> SmallSignalSourceSpecification<'a> {
 }
 
 /// A row of the crossing table (ABI §6.4).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CrossingSpecification<'a> {
     /// The crossing's name.
     pub name: &'a str,
@@ -593,6 +602,13 @@ impl<'a> OperatingPointVariableSpecification<'a> {
     }
 }
 
+impl PartialEq for OperatingPointVariableSpecification<'_> {
+    /// Two variables are equal when their names and origins are, and their layouts by rule P4.
+    fn eq(&self, other: &Self) -> bool {
+        (self.name, self.origin) == (other.name, other.origin) && self.layout.equals(other.layout)
+    }
+}
+
 /// A row of the trace table (ABI §6.6).
 #[derive(Clone, Debug)]
 pub struct TraceSpecification<'a> {
@@ -614,6 +630,13 @@ impl<'a> TraceSpecification<'a> {
     pub fn origin(mut self, origin: &'a str) -> Self {
         self.origin = origin;
         self
+    }
+}
+
+impl PartialEq for TraceSpecification<'_> {
+    /// Two traces are equal when their names and origins are, and their layouts by rule P4.
+    fn eq(&self, other: &Self) -> bool {
+        (self.name, self.origin) == (other.name, other.origin) && self.layout.equals(other.layout)
     }
 }
 
@@ -936,7 +959,7 @@ pub struct PartialSpecification {
 }
 
 /// A function: what it reads, writes and declares (ABI §7).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FunctionSpecification<'a> {
     /// The function's name.
     pub name: &'a str,
@@ -1059,7 +1082,7 @@ impl CommitSiteSpecification {
 }
 
 /// A reaction: what triggers it, what it reads and where it commits (ABI §7).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ReactionSpecification<'a> {
     /// The reaction's name.
     pub name: &'a str,
@@ -1124,6 +1147,34 @@ impl<'a> ReactionSpecification<'a> {
     pub fn irreversible(&mut self) {
         self.irreversible = true;
     }
+}
+
+/// The eleven tables of a shape, each a list of the specifications of its rows in index order: what a builder was
+/// given, and what the reading view reads back.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShapeTables<'a> {
+    /// The continuous pin table.
+    pub continuous_pins: Vec<ContinuousPinSpecification<'a>>,
+    /// The discrete pin table.
+    pub discrete_pins: Vec<DiscretePinSpecification<'a>>,
+    /// The event pin table.
+    pub event_pins: Vec<EventPinSpecification<'a>>,
+    /// The term table.
+    pub terms: Vec<TermSpecification<'a>>,
+    /// The limit table.
+    pub limits: Vec<LimitSpecification<'a>>,
+    /// The small-signal source table.
+    pub small_signal_sources: Vec<SmallSignalSourceSpecification<'a>>,
+    /// The crossing table.
+    pub crossings: Vec<CrossingSpecification<'a>>,
+    /// The operating-point variable table.
+    pub operating_point_variables: Vec<OperatingPointVariableSpecification<'a>>,
+    /// The trace table.
+    pub traces: Vec<TraceSpecification<'a>>,
+    /// The function table.
+    pub functions: Vec<FunctionSpecification<'a>>,
+    /// The reaction table.
+    pub reactions: Vec<ReactionSpecification<'a>>,
 }
 
 #[cfg(test)]

@@ -126,14 +126,19 @@ static R_MODULE: OnceLock<CallModule> = OnceLock::new();
 const R_DEFAULT: [u8; 8] = 1.0e3_f64.to_le_bytes();
 
 impl Resistor {
-    /// The shape of `Resistor`, built once and shared by every instance.
-    fn shape() -> SharedShape {
+    /// The builder of the shape of `Resistor`, every row given: what the reading view of the shape is held to.
+    pub fn builder() -> ShapeBuilder {
         let mut builder = ShapeBuilder::new();
         let r = ShapeParts::real_parameter(&mut builder, "r", Some(&R_DEFAULT));
         let ports = Terminals::add(&mut builder);
         let i = builder.term(ShapeParts::flow_between("i", ports.positive, ports.negative));
         ports.through(&mut builder, "i", i, r);
-        builder.freeze().expect("the resistor freezes")
+        builder
+    }
+
+    /// The shape of `Resistor`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        Self::builder().freeze().expect("the resistor freezes")
     }
 
     /// The module of `Resistor`, built once from its shape.
@@ -248,14 +253,19 @@ static C_MODULE: OnceLock<CallModule> = OnceLock::new();
 const C_DEFAULT: [u8; 8] = 1.0e-6_f64.to_le_bytes();
 
 impl Capacitor {
-    /// The shape of `Capacitor`, built once and shared by every instance.
-    fn shape() -> SharedShape {
+    /// The builder of the shape of `Capacitor`, every row given: what the reading view of the shape is held to.
+    pub fn builder() -> ShapeBuilder {
         let mut builder = ShapeBuilder::new();
         let c = ShapeParts::real_parameter(&mut builder, "c", Some(&C_DEFAULT));
         let ports = Terminals::add(&mut builder);
         let q = builder.term(ShapeParts::term_between("q", TermOperator::TimeDerivative, TermEnd::Pin(ports.positive), TermEnd::Pin(ports.negative)));
         ports.through(&mut builder, "q", q, c);
-        builder.freeze().expect("the capacitor freezes")
+        builder
+    }
+
+    /// The shape of `Capacitor`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        Self::builder().freeze().expect("the capacitor freezes")
     }
 
     /// The module of `Capacitor`, built once from its shape.
