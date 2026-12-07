@@ -1330,7 +1330,7 @@ T84 → T85 → T86 → T87
 **Done when**:
 
 - [ ] six comparisons pass, each naming the entry on a difference
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`, `cargo test -p piperine-device-fixtures`)
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`, `cargo test -p piperine-device-fixtures`)
 
 **Tests**: integration
 **Gate**: quick
@@ -2942,6 +2942,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - T84's `AGENTS.md` part is satisfied by `CLAUDE.md` (`AGENTS.md` is a pointer); T84's commit says so.
 - T66 renames the adapter `DigitalSide` to `DigitalSolverAdapter` before `DiscreteSide` becomes `DigitalSide`; T69 renames `BindSite` (code-clarity's `Site`) to `BoundNet`, `Ground` variant included.
 - `capabilities.tsv` marks the rows whose tests are the nearest ones with `approximate: <what is missing>` in its sixth column; C98's fall back to 1.0 is left for the Verifier unless Phase 2 has room for a focused test.
+- T59 to T65 (the chapter-18 Book tasks): `docs/book/content.html` around line 10187 still names `commit_element` on a commit site. On the new surface a commit site has one `commit`: `element(n)` before `commit` targets one element of an array pin, and `fire` fires an event pin. The chapter says so, and a listing that holds it runs.
 **Dispatched:** none
 **Walked:** none
 

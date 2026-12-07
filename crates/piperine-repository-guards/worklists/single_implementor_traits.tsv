@@ -2,4 +2,3 @@ crates/piperine-language/src/msl/parser/tokens.rs::In	kept: a trait alias for ch
 crates/piperine-numbers/src/limbs.rs::Limbs	kept: it extends the foreign slice `[u64]`, which takes no inherent method; the reason is on the trait
 crates/piperine-solver/src/protocol/step.rs::NetRead	kept: erases the discrete side's type behind `StepView` (reason on the trait)
 crates/piperine-abi/src/device.rs::DeviceFactory	kept: the authoring counterpart of Factory, which the thunks of `DeviceType::made_by` consume; the producers of step B that carry data (T28 onwards) implement it
-crates/piperine-abi/src/device.rs::DeviceImplementation	kept: the authoring counterpart of Device, which the thunks of `DeviceType::implemented_by` consume; the worked examples of T21 and the producers of step B (T28 onwards) implement it
