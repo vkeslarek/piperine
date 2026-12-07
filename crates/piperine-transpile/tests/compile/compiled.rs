@@ -175,8 +175,8 @@ fn a_shape_that_differs_from_its_plan_is_refused() {
     let err = t.compile(&settings).expect_err("the library's shape differs from the plan's");
     let TranspileError::ShapeMismatch { body, entry } = &err else { panic!("{err:?}") };
     assert_eq!(body, "Resistor");
-    assert!(entry.starts_with("pin 1:"), "the entry is named: {entry}");
-    assert!(entry.contains("`p`") && entry.contains("`pp`"), "both sides are shown: {entry}");
+    assert!(entry.starts_with("continuous_pins 0:"), "the entry is named: {entry}");
+    assert!(entry.contains("\"p\"") && entry.contains("\"pp\""), "both sides are shown: {entry}");
     assert!(err.to_string().contains("transpiler defect"), "{err}");
 }
 
