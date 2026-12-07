@@ -51,13 +51,13 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 428 | 0 | 1 | 12808 | 135 |
-| `piperine-abi` | 2 | 60 | 113 | 0 | 2852 | 0 |
+| `piperine-abi` | 2 | 60 | 113 | 0 | 2872 | 0 |
 | `piperine-abi-macros` | 0 | 0 | 41 | 0 | 172 | 0 |
-| `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2202 | 0 |
+| `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2208 | 0 |
 | `piperine-api` | 6 | 232 | 88 | 1 | 6577 | 172 |
 | `piperine-cli` | 3 | 142 | 14 | 0 | 3819 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 526 | 0 |
-| `piperine-digital-solver` | 3 | 159 | 2 | 0 | 4681 | 0 |
+| `piperine-digital-solver` | 3 | 159 | 2 | 0 | 4672 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-interpreter` | 1 | 57 | 15 | 0 | 2711 | 0 |
 | `piperine-ir` | 2 | 162 | 1 | 0 | 8107 | 0 |

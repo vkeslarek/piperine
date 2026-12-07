@@ -1608,8 +1608,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the three crates' tests pass with no assertion edited
-- [ ] Gate check passes: Quick over the three crates
+- [x] the three crates' tests pass with no assertion edited
+- [x] Gate check passes: Quick over the three crates
 
 **Tests**: integration
 **Gate**: quick

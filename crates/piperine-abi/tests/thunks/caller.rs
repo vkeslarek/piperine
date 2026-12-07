@@ -1,5 +1,5 @@
 //! The solver-side caller: `Handle`
-//! builds the frames of abi.md §3, passes them to the module's pointers and
+//! builds the frames of ABI §3, passes them to the module's pointers and
 //! returns the status as a `Result`; `FAULT` and `RESHAPE` are errors with
 //! code and message; dropping a handle destroys its instance; `Handle` is
 //! `Send`.
@@ -8,11 +8,17 @@ use std::cell::Cell as StdCell;
 use std::sync::OnceLock;
 
 use piperine_abi::caller::{CallerCommit, Handle};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
+use piperine_abi::device::{DeviceFlow, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH};
-use piperine_abi::raw::{ShapeCell, DEFAULT, GROUND, CallModule, Partial, RawShape, ShapeStatement, cell, op, part, role, status};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef, TermSpec};
-use piperine_abi::thunk::module;
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::{CallModule, status};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, ContinuousPinSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read,
+    ReactionSpecification, TermEnd, TermOperator, TermSpecification, Write,
+};
+use piperine_device_fixtures::examples::ShapeParts;
 
 thread_local! {
     static DROPS: StdCell<usize> = const { StdCell::new(0) };
@@ -26,24 +32,26 @@ impl Drop for Amplifier {
     }
 }
 
-impl Device for Amplifier {
-    fn prototype() -> &'static RawShape<'static> {
-        static PROTO: OnceLock<ShapeRef> = OnceLock::new();
-        PROTO.get_or_init(AmplifierDevice::amplifier_shape).shape()
+impl DeviceImplementation for Amplifier {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, AmplifierDevice::amplifier_shape)
     }
-    fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Amplifier, AmplifierDevice::amplifier_shape()))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Amplifier, Self::default_shape().clone()))
     }
-    fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-        match k {
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        match function.position() {
             0 => {
-                let (x, g) = (cx.f64(0), cx.f64(1));
-                cx.set(0, g * x);
-                if cx.wanted(0) {
-                    cx.jacobian()[0] = g;
+                let (x, g) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?);
+                frame.write(WritePosition::at(0), &(g * x))?;
+                if frame.wanted(0) {
+                    frame.partial(0, g)?;
                 }
-                if cx.wanted(1) {
-                    cx.jacobian()[1] = x;
+                if frame.wanted(1) {
+                    frame.partial(1, x)?;
                 }
                 Ok(())
             }
@@ -51,14 +59,15 @@ impl Device for Amplifier {
             _ => Err(Fault::new(41, "out of range")),
         }
     }
-    fn react(&self, k: u32, cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-        if k == 1 {
-            return Ok(DeviceFlow::Finish);
+
+    fn react(&self, reaction: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        if reaction.position() == 1 {
+            return Ok(ReactionOutcome::Finish);
         }
-        if cx.f64(0) > 0.0 {
-            cx.commit(0, &HIGH, 2e-9)?;
+        if frame.read::<f64>(ReadPosition::at(0))? > 0.0 {
+            frame.commit_site(CommitSiteIndex::at(0)).commit(&HIGH, 2e-9)?;
         }
-        Ok(DeviceFlow::Continue)
+        Ok(ReactionOutcome::Continue)
     }
 }
 
@@ -130,20 +139,17 @@ fn a_shared_handle_is_one_instance_destroyed_with_its_last_share() {
     static CREATES: AtomicUsize = AtomicUsize::new(0);
     static DESTROYS: AtomicUsize = AtomicUsize::new(0);
     struct Counted;
-    impl piperine_abi::device::Device for Counted {
-        fn prototype() -> &'static piperine_abi::raw::RawShape<'static> {
-            static S: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
-            S.get_or_init(|| piperine_abi::shape::ShapeBuffer::new().freeze()).shape()
+    impl DeviceImplementation for Counted {
+        fn default_shape() -> &'static SharedShape {
+            static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+            ShapeParts::shape_of(&SHAPE, || ShapeBuilder::new().freeze().expect("an empty shape freezes"))
         }
-        fn create(_: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
+        fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
             CREATES.fetch_add(1, Ordering::SeqCst);
-            Ok((Counted, std::sync::Arc::new(piperine_abi::shape::ShapeBuffer::new())))
+            Ok((Counted, Self::default_shape().clone()))
         }
-        fn eval(&self, _: u32, _: &mut piperine_abi::device::DeviceEval) -> Result<(), piperine_abi::device::Fault> {
+        fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
             Ok(())
-        }
-        fn react(&self, _: u32, _: &mut piperine_abi::device::DeviceReact) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
-            Ok(piperine_abi::device::DeviceFlow::Continue)
         }
     }
     impl Drop for Counted {
@@ -151,8 +157,8 @@ fn a_shared_handle_is_one_instance_destroyed_with_its_last_share() {
             DESTROYS.fetch_add(1, Ordering::SeqCst);
         }
     }
-    static MODULE: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
-    let module = MODULE.get_or_init(|| piperine_abi::thunk::module::<Counted>("counted"));
+    static MODULE: OnceLock<CallModule> = OnceLock::new();
+    let module = ShapeParts::module_of::<Counted>(&MODULE, "counted");
     let a = Handle::create(module, &[]).expect("create");
     let b = a.share();
     assert_eq!(CREATES.load(Ordering::SeqCst), 1, "sharing creates nothing");
@@ -164,7 +170,7 @@ fn a_shared_handle_is_one_instance_destroyed_with_its_last_share() {
 
 #[test]
 fn a_commit_reaches_the_owner() {
-    // abi.md §2 entry 6: `commit` reaches the owner's closure with the statement, the bytes and
+    // ABI §2 entry 6: `commit` reaches the owner's closure with the statement, the bytes and
     // the delay; it is the host's one entry
     let mut h = Handle::create(AmplifierDevice::amplifier_module(), &[]).expect("create");
     let x = 1.5f64.to_le_bytes();
@@ -187,38 +193,37 @@ impl AmplifierDevice {
     /// fn 1 "reshape": returns RESHAPE.  fn 2 "fault": returns a Fault with code 41.
     /// reaction 0 "drive": on [e] reads [x] writes [S0 {q}]: commits HIGH after 2 ns
     /// reaction 1 "stop": on [e] returns Finish
-    fn amplifier_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let g = s.pin(PinSpec::discrete("g", role::PARAM, &F64));
-        let x = s.pin(PinSpec::continuous("x", role::PORT));
-        let q = s.pin(PinSpec::discrete("q", role::PORT, &BIT));
-        let e = s.pin(PinSpec::event("e", role::PRIVATE));
-        let t0 = s.term(TermSpec { name: "out", origin: "", op: op::FLOW, plus: x, minus: GROUND, abstol: DEFAULT, max: DEFAULT });
-        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
-        s.function(ShapeFunctionSpec {
-            name: "out",
-            reads: vec![pin(x), pin(g)],
-            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
-            partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.function(ShapeFunctionSpec { name: "reshape", ..ShapeFunctionSpec::default() });
-        s.function(ShapeFunctionSpec { name: "fault", ..ShapeFunctionSpec::default() });
-        s.reaction(ReactionSpec {
-            name: "drive",
-            on: vec![e],
-            reads: vec![pin(x)],
-            writes: vec![ShapeStatement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
-            ..ReactionSpec::default()
-        });
-        s.reaction(ReactionSpec { name: "stop", on: vec![e], ..ReactionSpec::default() });
-        s.freeze()
+    fn amplifier_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let g = builder.discrete_pin(DiscretePinSpecification::new("g", &F64, Linkage::parameter()));
+        let x = builder.continuous_pin(ContinuousPinSpecification::new("x", Linkage::port(0)));
+        let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::port(1)));
+        let e = builder.event_pin(EventPinSpecification::new("e", Linkage::private()));
+        let out = builder.term(TermSpecification::new("out", TermOperator::Direct, TermEnd::Pin(x), TermEnd::Ground));
+        let mut code = FunctionSpecification::new("out");
+        let read_x = code.read::<f64>(Read::continuous_pin_value(x));
+        let read_g = code.read::<f64>(Read::discrete_pin_value(g));
+        let write = code.write::<f64>(Write::term_value(out));
+        code.partial(write, read_x);
+        code.partial(write, read_g);
+        builder.function(code);
+        builder.function(FunctionSpecification::new("reshape"));
+        builder.function(FunctionSpecification::new("fault"));
+        let mut drive = ReactionSpecification::new("drive");
+        drive.triggered_by(e);
+        drive.read::<f64>(Read::continuous_pin_value(x));
+        drive.commit_site(CommitSiteSpecification::discrete_pin(q, 0, 1));
+        builder.reaction(drive);
+        let mut stop = ReactionSpecification::new("stop");
+        stop.triggered_by(e);
+        builder.reaction(stop);
+        builder.freeze().expect("the amplifier freezes")
     }
 
     /// The amp module helper `amp_module`.
     fn amplifier_module() -> &'static CallModule {
         static MODULE: OnceLock<CallModule> = OnceLock::new();
-        MODULE.get_or_init(|| module::<Amplifier>("amp"))
+        ShapeParts::module_of::<Amplifier>(&MODULE, "amp")
     }
 
     /// The assert send helper `assert_send`.

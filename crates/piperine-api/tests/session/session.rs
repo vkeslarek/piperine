@@ -558,7 +558,7 @@ const PASSED: &str = "enum Mode { Fast, Slow }\n#[derive(Repr, PartialEq)]\nstru
 
 #[test]
 fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
-    // F38, HII-10: `Session::describe` and `Session::open` apply a host value through the one write path (`Pins`), so the child of every
+    // F38, HII-10: `Session::describe` and `Session::open` apply a host value through the one write path (`PinPins`), so the child of every
     // param a placement passes down reads the same in the description as in the run: an integer, an enum, an `Option`, a leaf of a
     // composite, a scalar a placement scales, and an integer above 2^53
     let (_dir, file) = LoneSource::lone(PASSED);

@@ -12,13 +12,19 @@ use piperine_device_fixtures::examples::{K_B, Q};
 use piperine_analog_solver::device::AnalogBinding::{Absent, Discrete, Ground};
 use piperine_analog_solver::device::{AnalogPlan, Assembly, Rising};
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{ShapeCell, CallModule, Partial, RawShape, cell, part, role, watch};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, WatchSpec};
-use piperine_abi::thunk::module;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::CallModule;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ToleranceSource,
+    Write,
+};
+use piperine_device_fixtures::examples::ShapeParts;
 
 #[test]
 fn a_var_watch_is_readable_at_an_accepted_solution() {
@@ -199,24 +205,22 @@ fn a_cap_of_minus_infinity_or_nan_is_e0509() {
 /// watches: W0 CROSS "rise" → up, ttol and etol from pins 0 and 1
 /// fn 0: reads [inp, inn] writes [W0] partials (0←0) (0←1)
 struct ToleranceWatchComparator;
-static TOL_COMPARATOR: OnceLock<ShapeRef> = OnceLock::new();
+static TOL_COMPARATOR: OnceLock<SharedShape> = OnceLock::new();
 static TOL_MODULE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for ToleranceWatchComparator {
-    fn prototype() -> &'static RawShape<'static> {
-        TOL_COMPARATOR.get_or_init(WatchCircuits::tolerance_comparator_shape).shape()
+impl DeviceImplementation for ToleranceWatchComparator {
+    fn default_shape() -> &'static SharedShape {
+        ShapeParts::shape_of(&TOL_COMPARATOR, WatchCircuits::tolerance_comparator_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((ToleranceWatchComparator, Arc::clone(TOL_COMPARATOR.get_or_init(WatchCircuits::tolerance_comparator_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((ToleranceWatchComparator, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let e = cx.f64(0) - cx.f64(1);
-        cx.set(0, e);
-        cx.jacobian().copy_from_slice(&[1.0, -1.0]);
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let e = frame.read::<f64>(ReadPosition::at(0))? - frame.read::<f64>(ReadPosition::at(1))?;
+        frame.write(WritePosition::at(0), &e)?;
+        frame.partials(&[1.0, -1.0])
     }
 }
 
@@ -284,7 +288,7 @@ fn rising_reports_a_sign_change_without_accepting() {
 
 #[test]
 fn a_nan_cross_watch_is_unknown_and_never_fires() {
-    // FIX-05 AC 3 (abi.md A4): an unknown value fires neither at its solution nor at the next.
+    // FIX-05 AC 3 (ABI A4): an unknown value fires neither at its solution nor at the next.
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
     let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(0), Absent, Absent]);
@@ -306,7 +310,7 @@ fn a_nan_cross_watch_is_unknown_and_never_fires() {
 
 #[test]
 fn an_infinite_cross_watch_fails_the_solve() {
-    // FIX-05 AC 4: plus or minus infinity fails the solve naming the watch (abi.md A4).
+    // FIX-05 AC 4: plus or minus infinity fails the solve naming the watch (ABI A4).
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
     for inf in [f64::INFINITY, f64::NEG_INFINITY] {
@@ -336,26 +340,28 @@ pub struct WatchCircuits;
 
 impl WatchCircuits {
     /// The tol comparator shape helper `tolerance_comparator_shape`.
-    fn tolerance_comparator_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let ttol = s.pin(PinSpec::discrete("ttol", role::PARAM, &F64));
-        let etol = s.pin(PinSpec::discrete("etol", role::PARAM, &F64));
-        let inp = s.pin(PinSpec::continuous("inp", role::PORT));
-        let inn = s.pin(PinSpec::continuous("inn", role::PORT));
-        let up = s.pin(PinSpec::event("up", role::PRIVATE));
-        let w0 = s.watch(WatchSpec { name: "rise", origin: "assembly_watch.rs", kind: watch::CROSS, layout: &F64, event: up, ttol, etol });
-        s.function(ShapeFunctionSpec {
-            name: "e",
-            reads: vec![ShapeCell { kind: cell::PIN, index: inp, part: part::VALUE }, ShapeCell { kind: cell::PIN, index: inn, part: part::VALUE }],
-            writes: vec![ShapeCell { kind: cell::WATCH, index: w0, part: part::VALUE }],
-            partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    fn tolerance_comparator_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let ttol = builder.discrete_pin(DiscretePinSpecification::new("ttol", &F64, Linkage::parameter()));
+        let etol = builder.discrete_pin(DiscretePinSpecification::new("etol", &F64, Linkage::parameter()));
+        let inp = builder.continuous_pin(ContinuousPinSpecification::new("inp", Linkage::port(0)));
+        let inn = builder.continuous_pin(ContinuousPinSpecification::new("inn", Linkage::port(1)));
+        let up = builder.event_pin(EventPinSpecification::new("up", Linkage::private()));
+        let rise = builder.crossing(
+            CrossingSpecification::new("rise", up).origin("assembly_watch.rs").time_tolerance(ToleranceSource::Pin(ttol)).value_tolerance(ToleranceSource::Pin(etol)),
+        );
+        let mut code = FunctionSpecification::new("e");
+        let read_inp = code.read::<f64>(Read::continuous_pin_value(inp));
+        let read_inn = code.read::<f64>(Read::continuous_pin_value(inn));
+        let write = code.write::<f64>(Write::crossing_value(rise));
+        code.partial(write, read_inp);
+        code.partial(write, read_inn);
+        builder.function(code);
+        builder.freeze().expect("the tolerance comparator freezes")
     }
 
     /// The tol comparator helper `tolerance_comparator`.
     fn tolerance_comparator() -> &'static CallModule {
-        TOL_MODULE.get_or_init(|| module::<ToleranceWatchComparator>("TolComparator"))
+        ShapeParts::module_of::<ToleranceWatchComparator>(&TOL_MODULE, "TolComparator")
     }
 }

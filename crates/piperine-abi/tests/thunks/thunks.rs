@@ -9,14 +9,19 @@ use std::cell::{Cell as StdCell, RefCell};
 use std::ffi::c_void;
 use std::sync::{Arc, OnceLock, Weak};
 
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{
-    self, Bytes, ShapeCell, Created, DEFAULT, GROUND, Host, List, MINOR, CallModule, NOTE_TEXT, Note, Partial, RawShape, ShapeStatement,
-    CallValue, cell, op, part, pin_flag, role, status,
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::{self, Bytes, CallModule, CallValue, Created, DeviceType, Host, List, MINOR, NOTE_TEXT, Note, RawShape, status};
+use piperine_abi::shape::ShapeBuffer;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, ContinuousPinSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read,
+    ReactionSpecification, TermEnd, TermOperator, TermSpecification, Write,
 };
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef, TermSpec};
-use piperine_abi::thunk::{library, module};
+use piperine_abi::thunk::library;
+use piperine_device_fixtures::examples::ShapeParts;
 
 thread_local! {
     static EVALS: StdCell<usize> = const { StdCell::new(0) };
@@ -36,49 +41,48 @@ impl Drop for Probe {
     }
 }
 
-impl Device for Probe {
-    fn prototype() -> &'static RawShape<'static> {
-        static PROTO: OnceLock<ShapeRef> = OnceLock::new();
-        PROTO.get_or_init(ProbeCalls::probe_shape).shape()
+impl DeviceImplementation for Probe {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ProbeCalls::probe_shape)
     }
 
-    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        let gain = values.f64(0).unwrap_or(2.0);
+    fn create(values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        let gain = values.real(DiscretePinIndex::at(0)).unwrap_or(2.0);
         if gain < 0.0 {
             panic!("negative gain {gain}");
         }
         let shape = ProbeCalls::probe_shape();
-        LAST_SHAPE.with(|w| *w.borrow_mut() = Arc::downgrade(&shape));
+        LAST_SHAPE.with(|w| *w.borrow_mut() = Arc::downgrade(shape.present()));
         Ok((Probe { gain }, shape))
     }
 
-    fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         EVALS.with(|n| n.set(n.get() + 1));
-        match k {
+        match function.position() {
             0 => {
-                let (x, g) = (cx.f64(0), cx.f64(1));
+                let (x, g) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?);
                 assert_eq!(g, self.gain, "the solver seeds the param net with the created value");
-                cx.set(0, g * x);
-                cx.jacobian().copy_from_slice(&[g, x]);
-                Ok(())
+                frame.write(WritePosition::at(0), &(g * x))?;
+                frame.partials(&[g, x])
             }
             1 => panic!("probe panicked on purpose"),
             _ => Err(Fault::new(77, ProbeCalls::long_message())),
         }
     }
 
-    fn react(&self, k: u32, cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-        match k {
+    fn react(&self, reaction: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        match reaction.position() {
             0 => {
-                let level = if cx.f64(0) > 0.0 { HIGH } else { LOW };
-                cx.commit(0, &level, 1e-9)?;
-                Ok(DeviceFlow::Continue)
+                let level = if frame.read::<f64>(ReadPosition::at(0))? > 0.0 { HIGH } else { LOW };
+                frame.commit_site(CommitSiteIndex::at(0)).commit(&level, 1e-9)?;
+                Ok(ReactionOutcome::Continue)
             }
             1 => {
-                cx.commit(0, &[], 0.0)?;
-                Ok(DeviceFlow::Continue)
+                frame.commit_site(CommitSiteIndex::at(0)).fire(0.0)?;
+                Ok(ReactionOutcome::Continue)
             }
-            _ => Ok(DeviceFlow::Finish),
+            _ => Ok(ReactionOutcome::Finish),
         }
     }
 }
@@ -94,7 +98,7 @@ struct Recorder {
 unsafe extern "C" fn record(data: *mut c_void, statement: u32, offset: u32, len: u32, bytes: *const u8, after: f64) -> u32 {
     // SAFETY: `data` is the `Recorder` passed as `host_data` by `react_with`.
     let rec = unsafe { &mut *data.cast::<Recorder>() };
-    // SAFETY: abi.md §2 entry 6: `bytes` holds `len` bytes.
+    // SAFETY: ABI §2 entry 6: `bytes` holds `len` bytes.
     let b = if len == 0 { Vec::new() } else { unsafe { std::slice::from_raw_parts(bytes, len as usize) }.to_vec() };
     rec.seen.push((statement, offset, len, b, after));
     rec.answer
@@ -110,9 +114,9 @@ static GAIN_NEG: [u8; 8] = [0, 0, 0, 0, 0, 0, 0xF0, 0xBF]; // -1.0f64
 #[test]
 fn module_pointers_call_the_device() {
     assert_eq!(f64::from_le_bytes(GAIN_3), 3.0);
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     assert_eq!(m.name().as_str(), "probe");
-    assert_eq!(m.prototype_pointer(), Probe::prototype() as *const RawShape);
+    assert_eq!(m.prototype_pointer(), Probe::default_shape().raw() as *const RawShape);
     assert!(m.data().is_null());
 
     let mut note = ProbeCalls::empty_note();
@@ -138,7 +142,7 @@ fn module_pointers_call_the_device() {
 
 #[test]
 fn destroy_drops_the_device_and_releases_the_shape() {
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let drops = DROPS.with(StdCell::get);
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
@@ -154,7 +158,7 @@ fn destroy_drops_the_device_and_releases_the_shape() {
 
 #[test]
 fn a_panic_is_a_fault_with_its_message() {
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let (s, _, _) = ProbeCalls::eval_with(&m, &inst, 1, &[], &mut note);
@@ -172,7 +176,7 @@ fn a_panic_is_a_fault_with_its_message() {
 
 #[test]
 fn a_fault_carries_its_code_and_a_cut_message() {
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let msg = ProbeCalls::long_message();
@@ -188,7 +192,7 @@ fn a_fault_carries_its_code_and_a_cut_message() {
 
 #[test]
 fn commit_reaches_the_host_once() {
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let x = 0.5f64.to_le_bytes();
@@ -200,7 +204,7 @@ fn commit_reaches_the_host_once() {
 
 #[test]
 fn an_event_statement_commits_zero_bytes() {
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let (s, seen) = ProbeCalls::react_with(&m, &inst, 1, &[], status::OK, &mut note);
@@ -211,7 +215,7 @@ fn an_event_statement_commits_zero_bytes() {
 
 #[test]
 fn a_refused_commit_is_an_error() {
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let x = (-1.0f64).to_le_bytes();
@@ -225,7 +229,7 @@ fn a_refused_commit_is_an_error() {
 
 #[test]
 fn finish_is_a_status() {
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     let (s, seen) = ProbeCalls::react_with(&m, &inst, 2, &[], status::OK, &mut note);
@@ -236,7 +240,7 @@ fn finish_is_a_status() {
 
 #[test]
 fn a_value_for_a_non_param_pin_is_refused() {
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     for pin in [1u32, 99] {
         let mut note = ProbeCalls::empty_note();
         let value = CallValue { pin, bytes: Bytes::from_static(&GAIN_3) };
@@ -250,7 +254,7 @@ fn a_value_for_a_non_param_pin_is_refused() {
 #[test]
 fn library_fills_its_header() {
     static MODULES: OnceLock<[CallModule; 1]> = OnceLock::new();
-    let modules = MODULES.get_or_init(|| [module::<Probe>("probe")]);
+    let modules = MODULES.get_or_init(|| [DeviceType::implemented_by::<Probe>("probe")]);
     let lib = library("probes", "test", modules);
     assert_eq!(lib.size as usize, size_of::<piperine_abi::raw::Library>());
     assert_eq!(lib.minor, MINOR);
@@ -260,7 +264,7 @@ fn library_fills_its_header() {
 
 #[test]
 fn an_unreadable_value_list_is_a_fault() {
-    let m = module::<Probe>("probe");
+    let m = DeviceType::implemented_by::<Probe>("probe");
     let values = [ProbeCalls::gain_value(&GAIN_3)];
     // An older host compiled `Value` smaller: its stride is below this one's.
     // SAFETY: the pointer is live for the call; the list is refused, never read.
@@ -278,32 +282,34 @@ struct EvalOnly;
 
 impl EvalOnly {
     /// The shape of a device with one reaction, on one event pin, that its code never writes.
-    fn shape() -> ShapeRef {
-        let mut buffer = ShapeBuffer::new();
-        let event = buffer.pin(PinSpec::event("e", role::PRIVATE));
-        buffer.reaction(ReactionSpec { name: "react", on: vec![event], ..ReactionSpec::default() });
-        buffer.freeze()
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let event = builder.event_pin(EventPinSpecification::new("e", Linkage::private()));
+        let mut reaction = ReactionSpecification::new("react");
+        reaction.triggered_by(event);
+        builder.reaction(reaction);
+        builder.freeze().expect("the eval-only shape freezes")
     }
 }
 
-impl Device for EvalOnly {
-    fn prototype() -> &'static RawShape<'static> {
-        static PROTOTYPE: OnceLock<ShapeRef> = OnceLock::new();
-        PROTOTYPE.get_or_init(EvalOnly::shape).shape()
+impl DeviceImplementation for EvalOnly {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, EvalOnly::shape)
     }
 
-    fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
         Ok((EvalOnly, EvalOnly::shape()))
     }
 
-    fn eval(&self, _k: u32, _cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
 }
 
 #[test]
 fn a_device_that_only_evaluates_reacts_and_continues() {
-    let m = module::<EvalOnly>("eval_only");
+    let m = DeviceType::implemented_by::<EvalOnly>("eval_only");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     assert_eq!(inst.status, status::OK, "{}", ProbeCalls::note_text(&note));
@@ -324,55 +330,36 @@ impl ProbeCalls {
     /// reaction 0 "drive": on [e] reads [x] writes [S0 {q}]
     /// reaction 1 "tick":  on [e] writes [S0 {e}] (an event statement)
     /// reaction 2 "stop":  on [e] returns Finish
-    fn probe_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let gain = s.pin(PinSpec {
-            flags: pin_flag::HAS_INIT,
-            initial_value: &GAIN_DEFAULT,
-            origin: "probe:1:1",
-            ..PinSpec::discrete("gain", role::PARAM, &F64)
-        });
-        let x = s.pin(PinSpec { origin: "probe:2:1", ..PinSpec::continuous("x", role::PORT) });
-        let q = s.pin(PinSpec { origin: "probe:3:1", ..PinSpec::discrete("q", role::PORT, &BIT) });
-        let e = s.pin(PinSpec { origin: "probe:4:1", ..PinSpec::event("e", role::PRIVATE) });
-        let t0 = s.term(TermSpec {
-            name: "out",
-            origin: "probe:5:1",
-            op: op::FLOW,
-            plus: x,
-            minus: GROUND,
-            abstol: DEFAULT,
-            max: DEFAULT,
-        });
-        let pin = |index, part| ShapeCell { kind: cell::PIN, index, part };
-        s.function(ShapeFunctionSpec {
-            name: "out",
-            origin: "probe:5:1",
-            reads: vec![pin(x, part::VALUE), pin(gain, part::VALUE)],
-            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
-            partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..ShapeFunctionSpec::default()
-        });
+    fn probe_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let gain = builder.discrete_pin(DiscretePinSpecification::new("gain", &F64, Linkage::parameter()).initial_value(&GAIN_DEFAULT).origin("probe:1:1"));
+        let x = builder.continuous_pin(ContinuousPinSpecification::new("x", Linkage::port(0)).origin("probe:2:1"));
+        let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::port(1)).origin("probe:3:1"));
+        let e = builder.event_pin(EventPinSpecification::new("e", Linkage::private()).origin("probe:4:1"));
+        let out = builder.term(TermSpecification::new("out", TermOperator::Direct, TermEnd::Pin(x), TermEnd::Ground).origin("probe:5:1"));
+        let mut code = FunctionSpecification::new("out").origin("probe:5:1");
+        let read_x = code.read::<f64>(Read::continuous_pin_value(x));
+        let read_gain = code.read::<f64>(Read::discrete_pin_value(gain));
+        let write = code.write::<f64>(Write::term_value(out));
+        code.partial(write, read_x);
+        code.partial(write, read_gain);
+        builder.function(code);
         for name in ["boom", "fault"] {
-            s.function(ShapeFunctionSpec { name, origin: "probe:6:1", ..ShapeFunctionSpec::default() });
+            builder.function(FunctionSpecification::new(name).origin("probe:6:1"));
         }
-        s.reaction(ReactionSpec {
-            name: "drive",
-            origin: "probe:7:1",
-            on: vec![e],
-            reads: vec![pin(x, part::VALUE)],
-            writes: vec![ShapeStatement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
-            ..ReactionSpec::default()
-        });
-        s.reaction(ReactionSpec {
-            name: "tick",
-            origin: "probe:8:1",
-            on: vec![e],
-            writes: vec![ShapeStatement { pin: e, offset: 0, len: 0, flags: 0, min_after: 0.0 }],
-            ..ReactionSpec::default()
-        });
-        s.reaction(ReactionSpec { name: "stop", origin: "probe:9:1", on: vec![e], ..ReactionSpec::default() });
-        s.freeze()
+        let mut drive = ReactionSpecification::new("drive").origin("probe:7:1");
+        drive.triggered_by(e);
+        drive.read::<f64>(Read::continuous_pin_value(x));
+        drive.commit_site(CommitSiteSpecification::discrete_pin(q, 0, 1));
+        builder.reaction(drive);
+        let mut tick = ReactionSpecification::new("tick").origin("probe:8:1");
+        tick.triggered_by(e);
+        tick.commit_site(CommitSiteSpecification::event_pin(e));
+        builder.reaction(tick);
+        let mut stop = ReactionSpecification::new("stop").origin("probe:9:1");
+        stop.triggered_by(e);
+        builder.reaction(stop);
+        builder.freeze().expect("the probe freezes")
     }
 
     /// A message of 300 bytes whose 2-byte `é` straddles byte 248.

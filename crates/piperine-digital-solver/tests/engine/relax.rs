@@ -1,4 +1,4 @@
-//! Relaxation below the language (spec §8.2.3 steps 1 and 4, §5.2.12; abi.md §9 D1 and its drive presence field, design D3): a relaxing cycle starts with
+//! Relaxation below the language (spec §8.2.3 steps 1 and 4, §5.2.12; ABI §9 D1 and its drive presence field, design D3): a relaxing cycle starts with
 //! every drive absent, stops within the drive count plus one passes, keeps no level of an earlier
 //! microstep once released, leaves an absent drive out of what `resolve` receives and passes a
 //! present one of any value, ends with a plain `driving` byte; a loop that never settles is `E0511`
@@ -7,14 +7,17 @@
 
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use std::cell::RefCell;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use piperine_abi::caller::Handle;
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::{BIT, HIGH, LOW};
-use piperine_abi::raw::{ShapeCell, ShapeField, ShapeLayout, List, CallModule, RawShape, Str, cell, leaf, part, pin_flag, role};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef};
-use piperine_abi::thunk::module;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::{CallModule, List, ShapeField, ShapeLayout, Str, leaf};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, Write};
+use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::ObservationBuffer;
@@ -32,7 +35,7 @@ static DRIVE_FIELDS: [ShapeField; 2] = [
     ShapeField { name: VALUE, leaf: leaf::BOOL, offset: 0, count: 1 },
     ShapeField { name: DRIVING, leaf: leaf::BOOL, offset: 1, count: 1 },
 ];
-/// A drive net's layout (abi.md §9 D1): the value's layout followed by `driving`, size 2.
+/// A drive net's layout (ABI §9 D1): the value's layout followed by `driving`, size 2.
 static DRIVE: ShapeLayout = ShapeLayout { size: 2, align: 1, fields: List::from_slice(&DRIVE_FIELDS) };
 
 /// The bytes of a drive: its value, then `driving`.
@@ -48,6 +51,16 @@ impl Drive {
     /// cycle starts from, are absent.
     fn is_present(bytes: &[u8]) -> bool {
         bytes[1] != 0
+    }
+}
+
+/// Writes a drive into the first write of a function.
+struct DriveWrite;
+
+impl DriveWrite {
+    /// Copies the two bytes of `drive` into write 0.
+    fn put(frame: &mut FunctionFrameLens<'_>, drive: [u8; 2]) -> Result<(), Fault> {
+        frame.with_write_bytes(WritePosition::at(0), |bytes| bytes.copy_from_slice(&drive))
     }
 }
 
@@ -71,59 +84,47 @@ impl Received {
     }
 }
 
-/// The index of a pin as a shape cell.
-struct Pins;
-
-impl Pins {
-    /// The value part of pin `index`.
-    fn cell(index: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
-    }
-}
-
 /// Writes a drive from its enable and its value: present with the value when `en` is true.
 ///
 /// pins: en=0, a=1 (PORT BIT); y=2 (PORT DRIVE, RELAX).  fn 0 "drive": reads [en, a] writes [y]
 struct Driver;
-static DRIVER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+static DRIVER_SHAPE: OnceLock<SharedShape> = OnceLock::new();
 static DRIVER: OnceLock<CallModule> = OnceLock::new();
 
 impl Driver {
     /// The shape every `Driver` shares.
-    fn shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let en = s.pin(PinSpec::discrete("en", role::PORT, &BIT));
-        let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
-        let y = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("y", role::PORT, &DRIVE) });
-        s.function(ShapeFunctionSpec {
-            name: "drive",
-            reads: vec![Pins::cell(en), Pins::cell(a)],
-            writes: vec![Pins::cell(y)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let en = builder.discrete_pin(DiscretePinSpecification::new("en", &BIT, Linkage::port(0)));
+        let a = builder.discrete_pin(DiscretePinSpecification::new("a", &BIT, Linkage::port(1)));
+        let y = builder.discrete_pin(DiscretePinSpecification::new("y", &DRIVE, Linkage::port(2)).flag(DiscretePinFlag::RelaxedLoopAllowed));
+        let mut code = FunctionSpecification::new("drive");
+        code.read::<u8>(Read::discrete_pin_value(en));
+        code.read::<u8>(Read::discrete_pin_value(a));
+        code.write_bytes(Write::discrete_pin_value(y), 2);
+        builder.function(code);
+        builder.freeze().expect("the driver freezes")
     }
 
     /// A live instance.
     fn handle() -> Handle {
-        Handle::create(DRIVER.get_or_init(|| module::<Driver>("driver")), &[]).expect("a stub creates")
+        Handle::create(ShapeParts::module_of::<Driver>(&DRIVER, "driver"), &[]).expect("a stub creates")
     }
 }
 
-impl Device for Driver {
-    fn prototype() -> &'static RawShape<'static> {
-        DRIVER_SHAPE.get_or_init(Driver::shape).shape()
+impl DeviceImplementation for Driver {
+    fn default_shape() -> &'static SharedShape {
+        ShapeParts::shape_of(&DRIVER_SHAPE, Driver::shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Driver, Arc::clone(DRIVER_SHAPE.get_or_init(Driver::shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Driver, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let (en, a) = (cx.bytes(0), cx.bytes(1));
-        cx.out_bytes(0).copy_from_slice(&if en[0] != 0 { Drive::present(a[0]) } else { [0; 2] });
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let enabled = frame.read::<u8>(ReadPosition::at(0))? != 0;
+        let a = frame.read::<u8>(ReadPosition::at(1))?;
+        DriveWrite::put(frame, if enabled { Drive::present(a) } else { [0; 2] })
     }
 }
 
@@ -131,44 +132,40 @@ impl Device for Driver {
 ///
 /// pins: a=0 (PORT BIT); y=1 (PORT DRIVE, RELAX).  fn 0 "keep": reads [a] writes [y]
 struct Keeper;
-static KEEPER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+static KEEPER_SHAPE: OnceLock<SharedShape> = OnceLock::new();
 static KEEPER: OnceLock<CallModule> = OnceLock::new();
 
 impl Keeper {
     /// The shape every `Keeper` shares.
-    fn shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
-        let y = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("y", role::PORT, &DRIVE) });
-        s.function(ShapeFunctionSpec {
-            name: "keep",
-            reads: vec![Pins::cell(a)],
-            writes: vec![Pins::cell(y)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let a = builder.discrete_pin(DiscretePinSpecification::new("a", &BIT, Linkage::port(0)));
+        let y = builder.discrete_pin(DiscretePinSpecification::new("y", &DRIVE, Linkage::port(1)).flag(DiscretePinFlag::RelaxedLoopAllowed));
+        let mut code = FunctionSpecification::new("keep");
+        code.read::<u8>(Read::discrete_pin_value(a));
+        code.write_bytes(Write::discrete_pin_value(y), 2);
+        builder.function(code);
+        builder.freeze().expect("the keeper freezes")
     }
 
     /// A live instance.
     fn handle() -> Handle {
-        Handle::create(KEEPER.get_or_init(|| module::<Keeper>("keeper")), &[]).expect("a stub creates")
+        Handle::create(ShapeParts::module_of::<Keeper>(&KEEPER, "keeper"), &[]).expect("a stub creates")
     }
 }
 
-impl Device for Keeper {
-    fn prototype() -> &'static RawShape<'static> {
-        KEEPER_SHAPE.get_or_init(Keeper::shape).shape()
+impl DeviceImplementation for Keeper {
+    fn default_shape() -> &'static SharedShape {
+        ShapeParts::shape_of(&KEEPER_SHAPE, Keeper::shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Keeper, Arc::clone(KEEPER_SHAPE.get_or_init(Keeper::shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Keeper, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let level = cx.bytes(0)[0];
-        cx.out_bytes(0).copy_from_slice(&Drive::present(level));
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let level = frame.read::<u8>(ReadPosition::at(0))?;
+        DriveWrite::put(frame, Drive::present(level))
     }
 }
 
@@ -178,28 +175,27 @@ impl Device for Keeper {
 ///
 /// pins: d0=0, d1=1 (PORT DRIVE, RELAX); v=2 (PORT BIT).  fn 0 "resolve": reads [d0, d1] writes [v]
 struct Resolver;
-static RESOLVER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+static RESOLVER_SHAPE: OnceLock<SharedShape> = OnceLock::new();
 static RESOLVER: OnceLock<CallModule> = OnceLock::new();
 
 impl Resolver {
     /// The shape every `Resolver` shares.
-    fn shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let d0 = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("d0", role::PORT, &DRIVE) });
-        let d1 = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("d1", role::PORT, &DRIVE) });
-        let v = s.pin(PinSpec::discrete("v", role::PORT, &BIT));
-        s.function(ShapeFunctionSpec {
-            name: "resolve",
-            reads: vec![Pins::cell(d0), Pins::cell(d1)],
-            writes: vec![Pins::cell(v)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let d0 = builder.discrete_pin(DiscretePinSpecification::new("d0", &DRIVE, Linkage::port(0)).flag(DiscretePinFlag::RelaxedLoopAllowed));
+        let d1 = builder.discrete_pin(DiscretePinSpecification::new("d1", &DRIVE, Linkage::port(1)).flag(DiscretePinFlag::RelaxedLoopAllowed));
+        let v = builder.discrete_pin(DiscretePinSpecification::new("v", &BIT, Linkage::port(2)));
+        let mut code = FunctionSpecification::new("resolve");
+        code.read_bytes(Read::discrete_pin_value(d0), 2);
+        code.read_bytes(Read::discrete_pin_value(d1), 2);
+        code.write::<u8>(Write::discrete_pin_value(v));
+        builder.function(code);
+        builder.freeze().expect("the resolver freezes")
     }
 
     /// A live instance.
     fn handle() -> Handle {
-        Handle::create(RESOLVER.get_or_init(|| module::<Resolver>("resolver")), &[]).expect("a stub creates")
+        Handle::create(ShapeParts::module_of::<Resolver>(&RESOLVER, "resolver"), &[]).expect("a stub creates")
     }
 
     /// The fold over the present drives' values, as a `BIT`.
@@ -209,21 +205,25 @@ impl Resolver {
     }
 }
 
-impl Device for Resolver {
-    fn prototype() -> &'static RawShape<'static> {
-        RESOLVER_SHAPE.get_or_init(Resolver::shape).shape()
+impl DeviceImplementation for Resolver {
+    fn default_shape() -> &'static SharedShape {
+        ShapeParts::shape_of(&RESOLVER_SHAPE, Resolver::shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Resolver, Arc::clone(RESOLVER_SHAPE.get_or_init(Resolver::shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Resolver, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let present: Vec<u8> = (0..2).map(|i| cx.bytes(i)).filter(|b| Drive::is_present(b)).map(|b| b[0]).collect();
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let mut present: Vec<u8> = Vec::new();
+        for position in 0..2 {
+            let drive = frame.with_bytes(ReadPosition::at(position), |bytes| (Drive::is_present(bytes), bytes[0]))?;
+            if drive.0 {
+                present.push(drive.1);
+            }
+        }
         Received::note(present.len());
-        cx.out_bytes(0).copy_from_slice(&Resolver::fold(&present));
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+        frame.write(WritePosition::at(0), &Resolver::fold(&present)[0])
     }
 }
 
@@ -232,44 +232,40 @@ impl Device for Resolver {
 ///
 /// pins: a=0 (PORT BIT); y=1 (PORT DRIVE, RELAX).  fn 0 "flip": reads [a] writes [y]
 struct Oscillator;
-static OSCILLATOR_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+static OSCILLATOR_SHAPE: OnceLock<SharedShape> = OnceLock::new();
 static OSCILLATOR: OnceLock<CallModule> = OnceLock::new();
 
 impl Oscillator {
     /// The shape every `Oscillator` shares.
-    fn shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
-        let y = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("y", role::PORT, &DRIVE) });
-        s.function(ShapeFunctionSpec {
-            name: "flip",
-            reads: vec![Pins::cell(a)],
-            writes: vec![Pins::cell(y)],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let a = builder.discrete_pin(DiscretePinSpecification::new("a", &BIT, Linkage::port(0)));
+        let y = builder.discrete_pin(DiscretePinSpecification::new("y", &DRIVE, Linkage::port(1)).flag(DiscretePinFlag::RelaxedLoopAllowed));
+        let mut code = FunctionSpecification::new("flip");
+        code.read::<u8>(Read::discrete_pin_value(a));
+        code.write_bytes(Write::discrete_pin_value(y), 2);
+        builder.function(code);
+        builder.freeze().expect("the oscillator freezes")
     }
 
     /// A live instance.
     fn handle() -> Handle {
-        Handle::create(OSCILLATOR.get_or_init(|| module::<Oscillator>("oscillator")), &[]).expect("a stub creates")
+        Handle::create(ShapeParts::module_of::<Oscillator>(&OSCILLATOR, "oscillator"), &[]).expect("a stub creates")
     }
 }
 
-impl Device for Oscillator {
-    fn prototype() -> &'static RawShape<'static> {
-        OSCILLATOR_SHAPE.get_or_init(Oscillator::shape).shape()
+impl DeviceImplementation for Oscillator {
+    fn default_shape() -> &'static SharedShape {
+        ShapeParts::shape_of(&OSCILLATOR_SHAPE, Oscillator::shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Oscillator, Arc::clone(OSCILLATOR_SHAPE.get_or_init(Oscillator::shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Oscillator, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let level = cx.bytes(0)[0] == 0;
-        cx.out_bytes(0).copy_from_slice(&Drive::present(level as u8));
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let level = frame.read::<u8>(ReadPosition::at(0))? == 0;
+        DriveWrite::put(frame, Drive::present(level as u8))
     }
 }
 
@@ -422,7 +418,7 @@ fn an_absent_drive_is_left_out_and_a_present_one_is_passed_whatever_its_value() 
 
 #[test]
 fn an_unsettled_loop_is_e0511_naming_its_drives() {
-    // §8.2.3 step 4, abi.md §9 D1: a loop still moving after its last pass stops the run with
+    // §8.2.3 step 4, ABI §9 D1: a loop still moving after its last pass stops the run with
     // `E0511`, not a level made up: it names the loop's drives, in name order
     let mut run = Loop::oscillating();
     run.dirty = DirtySet::all(&run.plan);
@@ -433,7 +429,7 @@ fn an_unsettled_loop_is_e0511_naming_its_drives() {
 
 #[test]
 fn a_drive_pin_ends_with_a_plain_driving_byte() {
-    // EU-16 AC 3, abi.md §9 D1: a drive pin is the bytes of its driven type, then `driving: BOOL`,
+    // EU-16 AC 3, ABI §9 D1: a drive pin is the bytes of its driven type, then `driving: BOOL`,
     // 0 for absent; nothing else is in it. A present drive of a zero value is `[0, 1]`, an absent
     // one is `[0, 0]`: the byte, not the value, says whether it drives
     let mut run = Loop::new();

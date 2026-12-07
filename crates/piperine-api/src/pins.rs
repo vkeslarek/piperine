@@ -1,4 +1,4 @@
-//! `Pins`: where a written param lands. A run writes through its bound circuit; a description
+//! `PinPins`: where a written param lands. A run writes through its bound circuit; a description
 //! (`Session::describe`) binds no circuit and writes nowhere, yet applies a host value through the same
 //! code (`Session::set_param`, `set_leaf`, `set_text_param`: the checks, the recompute of what a
 //! placement derives from it, the table), so what it shows is what a run reads.

@@ -1,10 +1,18 @@
-//! Running the discrete functions (abi.md §4 F3, §3.1 P2, §9 D1): dirty-driven evaluation
+//! Running the discrete functions (ABI §4 F3, §3.1 P2, §9 D1): dirty-driven evaluation
 //! in the levelized order, relaxation of cycles through `RELAX` nets, and a
 //! device fault carried with its code, tick and instance.
 
 use piperine_device_fixtures::digital::{And2, CallCounts, DataFlipFlop, BitFaulty, Inverter, DriveDisjunction, Successor};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
-use piperine_abi::layout::{HIGH, LOW};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::layout::{F64, HIGH, LOW};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, Write,
+};
+use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
 use piperine_digital_solver::plan::DigitalPlan;
@@ -160,7 +168,7 @@ fn a_relax_group_settles_within_its_bound() {
 
 #[test]
 fn a_moving_loop_is_e0511_not_a_value_made_up() {
-    // C17, abi.md §9 D1: v = d | LOW, d = not v never settles; a loop that still moves after the
+    // C17, ABI §9 D1: v = d | LOW, d = not v never settles; a loop that still moves after the
     // bounded passes is `E0511`, never a value made up
     let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
         ("res", DriveDisjunction::handle(), vec![("d0", "d"), ("d1", "e"), ("v", "v")]),
@@ -240,49 +248,41 @@ fn changed_is_zero_one_microstep_later() {
 /// fn 0 "env": reads [GMIN, SOURCE_SCALE] writes [fg, fs]
 /// reaction 0 "env": on [start] reads [GMIN, SOURCE_SCALE] writes [S0 {rg}, S1 {rs}]
 struct Environment;
-static ENV_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
 static ENV_MODULE: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
 
-impl piperine_abi::device::Device for Environment {
-    fn prototype() -> &'static piperine_abi::raw::RawShape<'static> {
-        ENV_SHAPE.get_or_init(FunctionDesigns::environment_shape).shape()
+impl DeviceImplementation for Environment {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: std::sync::OnceLock<SharedShape> = std::sync::OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, FunctionDesigns::environment_shape)
     }
-    fn create(
-        _: &piperine_abi::device::DeviceValues<'_>,
-    ) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
-        Ok((Environment, std::sync::Arc::clone(ENV_SHAPE.get_or_init(FunctionDesigns::environment_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Environment, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut piperine_abi::device::DeviceEval) -> Result<(), piperine_abi::device::Fault> {
-        let (g, s) = (cx.f64(0), cx.f64(1));
-        cx.set(0, g);
-        cx.set(1, s);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (g, s) = (frame.read::<f64>(ReadPosition::at(0))?, frame.read::<f64>(ReadPosition::at(1))?);
+        frame.write(WritePosition::at(0), &g)?;
+        frame.write(WritePosition::at(1), &s)
     }
-    fn react(
-        &self,
-        _k: u32,
-        cx: &mut piperine_abi::device::DeviceReact,
-    ) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
-        let (g, s) = (cx.f64(0), cx.f64(1));
-        cx.commit(0, &g.to_le_bytes(), 0.0)?;
-        cx.commit(1, &s.to_le_bytes(), 0.0)?;
-        Ok(piperine_abi::device::DeviceFlow::Continue)
+
+    fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        let (g, s) = (frame.read::<f64>(ReadPosition::at(0))?, frame.read::<f64>(ReadPosition::at(1))?);
+        frame.commit_site(CommitSiteIndex::at(0)).commit(&g, 0.0)?;
+        frame.commit_site(CommitSiteIndex::at(1)).commit(&s, 0.0)?;
+        Ok(ReactionOutcome::Continue)
     }
 }
 
 #[test]
 fn reactions_and_functions_read_the_continuation_values() {
-    // ENV-02 (abi.md §4.2): a reaction and a discrete function read GMIN and SOURCE_SCALE as the
+    // ENV-02 (ABI §4.2): a reaction and a discrete function read GMIN and SOURCE_SCALE as the
     // owner set them; 0 and 1 until it does
     use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
     use piperine_digital_solver::landing::TimePointRule;
     use piperine_digital_solver::limits::DigitalLimits;
     let read = |set: Option<(f64, f64)>| {
-        let handle = piperine_abi::caller::Handle::create(
-            ENV_MODULE.get_or_init(|| piperine_abi::thunk::module::<Environment>("Environment")),
-            &[],
-        )
-        .expect("creates");
+        let handle = piperine_abi::caller::Handle::create(ShapeParts::module_of::<Environment>(&ENV_MODULE, "Environment"), &[]).expect("creates");
         let plan = PlanBinding::bind_by_name(vec![("env", handle, vec![])], TickResolution::default()).expect("binds");
         let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
         if let Some((g, s)) = set {
@@ -317,31 +317,26 @@ impl FunctionDesigns {
     }
 
     /// The environment shape helper `environment_shape`.
-    fn environment_shape() -> piperine_abi::shape::ShapeRef {
-        use piperine_abi::layout::F64;
-        use piperine_abi::raw::{ShapeCell, ShapeStatement, ambient, cell, global, part, role};
-        use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer};
-        let mut s = ShapeBuffer::new();
-        let [fg, fs, rg, rs] = ["fg", "fs", "rg", "rs"].map(|n| s.pin(PinSpec::discrete(n, role::PORT, &F64)));
-        let start = s.pin(PinSpec { global: global::START, ..PinSpec::event("start", role::GLOBAL) });
-        let amb = |index| ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE };
-        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
-        s.function(ShapeFunctionSpec {
-            name: "env",
-            origin: "functions.rs",
-            reads: vec![amb(ambient::GMIN), amb(ambient::SOURCE_SCALE)],
-            writes: vec![pin(fg), pin(fs)],
-            ..ShapeFunctionSpec::default()
+    fn environment_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let [fg, fs, rg, rs] = ["fg", "fs", "rg", "rs"].map(|name| {
+            let position = match name { "fg" => 0, "fs" => 1, "rg" => 2, _ => 3 };
+            builder.discrete_pin(DiscretePinSpecification::new(name, &F64, Linkage::port(position)))
         });
-        let st = |pin| ShapeStatement { pin, offset: 0, len: 8, flags: 0, min_after: 0.0 };
-        s.reaction(ReactionSpec {
-            name: "env",
-            origin: "functions.rs",
-            on: vec![start],
-            reads: vec![amb(ambient::GMIN), amb(ambient::SOURCE_SCALE)],
-            writes: vec![st(rg), st(rs)],
-            ..ReactionSpec::default()
-        });
-        s.freeze()
+        let start = builder.event_pin(EventPinSpecification::new("start", Linkage::start()));
+        let mut env = FunctionSpecification::new("env").origin("functions.rs");
+        env.read::<f64>(Read::minimum_conductance());
+        env.read::<f64>(Read::source_scale());
+        env.write::<f64>(Write::discrete_pin_value(fg));
+        env.write::<f64>(Write::discrete_pin_value(fs));
+        builder.function(env);
+        let mut reaction = ReactionSpecification::new("env").origin("functions.rs");
+        reaction.triggered_by(start);
+        reaction.read::<f64>(Read::minimum_conductance());
+        reaction.read::<f64>(Read::source_scale());
+        reaction.commit_site(CommitSiteSpecification::discrete_pin(rg, 0, 8));
+        reaction.commit_site(CommitSiteSpecification::discrete_pin(rs, 0, 8));
+        builder.reaction(reaction);
+        builder.freeze().expect("the environment freezes")
     }
 }
