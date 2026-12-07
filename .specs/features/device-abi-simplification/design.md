@@ -58,7 +58,7 @@ S: days, one crate. M: one to two weeks, several crates. L: a batch of its own.
 | 12 Specification of record | T78–T83 (6) | M | single | annex E, `abi.md` retired, 601 citations re-pointed |
 | 13 Close | T84–T87 (4) | S | single | documents, publication, final verification |
 
-87 tasks. Honest reading: this is a feature of the size of a `code-clarity` batch pair (B5 plus B9), about five to seven weeks of agent work on two lanes. Phase 8 holds the one task that cannot be made small (T53, the flip).
+88 tasks (T88, the second half of the flip, runs between T53 and T54). Honest reading: this is a feature of the size of a `code-clarity` batch pair (B5 plus B9), about five to seven weeks of agent work on two lanes. Phase 8 holds the one task that cannot be made small (T53, the flip).
 
 ### Lanes
 
@@ -184,7 +184,7 @@ Rules of the text:
 | --- | --- |
 | `raw/views.rs` | `Str`, `Bytes`, `List<T>`, `Layout`, `Field` |
 | `raw/library.rs` | `Library`, `DeviceType`, `ParameterValue`, `Created`, `Instance`, `FailureMessage` |
-| `raw/shape.rs` | `Shape` |
+| `raw/shape.rs` | `RawShape` (the specification's `Shape`: every struct of the raw layout carries the prefix `Raw`, because the naming guard allows one declaration of a type name and the authoring surface owns the bare names, `Read`, `Write`, `Function` and the rest) |
 | `raw/pins.rs` | `ContinuousPin`, `DiscretePin`, `EventPin`, `Linkage` |
 | `raw/analog_tables.rs` | `Term`, `Limit`, `SmallSignalSource`, `Crossing`, `OperatingPointVariable`, `Trace` |
 | `raw/code.rs` | `Read`, `Write`, `Partial`, `Function`, `Reaction`, `CommitSite` |
@@ -215,10 +215,10 @@ Rules of the text:
   - `ReactionSpecification::new(name)`, `.triggered_by(EventPinIndex)`, `.read::<T>(Read) -> ReadPosition`, `.commit_site(CommitSiteSpecification) -> CommitSiteIndex`, `.irreversible()`
   - `FunctionFrameLens::read::<T: PlainData>(position) -> Result<T, Fault>`, `.write::<T: PlainData>(position, &T) -> Result<(), Fault>`, `.partials(&[f64]) -> Result<(), Fault>`, `.wanted(partial) -> bool`, `.array(position) -> Result<ArrayView, Fault>`
   - `ReactionFrameLens::read::<T>(position)`, `.commit_site(CommitSiteIndex) -> CommitSiteHandle`; `CommitSiteHandle::commit(&self, &T, after)`, the one commit, routed by the target's element count (ABI §8.6); `.element(self, element) -> CommitSiteHandle` names the element of an array target, and an element for a single value is a `Fault`; `.fire(&self, after)` for an event target
-  - `trait DeviceImplementation { fn default_shape() -> &'static Shape; fn create(&ParameterValues) -> Result<(Self, SharedShape), Fault>; fn evaluate(&self, FunctionIndex, &mut FunctionFrameLens) -> Result<(), Fault>; fn react(&self, ReactionIndex, &mut ReactionFrameLens) -> Result<ReactionOutcome, Fault>; }` (the last with a default body, as `code-clarity` T33 gives `react`)
+  - `trait DeviceImplementation { fn default_shape() -> &'static SharedShape; fn create(&ParameterValues) -> Result<(Self, SharedShape), Fault>; fn evaluate(&self, FunctionIndex, &mut FunctionFrameLens) -> Result<(), Fault>; fn react(&self, ReactionIndex, &mut ReactionFrameLens) -> Result<ReactionOutcome, Fault>; }` (the last with a default body, as `code-clarity` T33 gives `react`)
   - `DeviceType::implemented_by::<D>(name) -> DeviceType`, `DeviceType::made_by(name, &'static F) -> DeviceType`, `Library::of(name, build, device_types) -> Library`
   - `FunctionKind::of(&Function) -> FunctionKind` with the variants `FunctionKind::Analog`, `FunctionKind::Digital`, `FunctionKind::Neither`
-  - `ShapeView::of(&Shape) -> Result<ShapeView, UnreadableShape>`: the eleven tables as iterators (and together as `ShapeTables`, what `ShapeBuilder::tables` also gives), `function_kind(FunctionIndex)`, the byte length of any read and write. Until the flip the view reads the present layout, which can hold what the builder cannot write (a cell no aspect names, a where condition on another pin); such an entry is refused by name, never read as something else
+  - `ShapeView::of(&RawShape) -> Result<ShapeView, UnreadableShape>`: the eleven tables as iterators (and together as `ShapeTables`, what `ShapeBuilder::tables` also gives), `function_kind(FunctionIndex)`, the byte length of any read and write. Until the flip the view reads the present layout, which can hold what the builder cannot write (a cell no aspect names, a where condition on another pin); such an entry is refused by name, never read as something else
   - `DeviceHandle::create(...)` (which makes the caller's checks of ABI §8.2), `.evaluate(...)`, `.react(...)`
 - **Dependencies**: none.
 - **Reuses**: the present builder's storage, thunks, caller, validator, verifier.
@@ -231,7 +231,7 @@ Enumerations of the binary contract are `u32` constants (ABI §1.2). The authori
 - **Location**: `crates/piperine-abi/src/shape/lowering.rs` (step A) and `crates/piperine-abi/src/shape/present_numbering.rs` (step C)
 - **Interfaces**:
   - `Lowering::of(&ShapeBuilder) -> PresentShape`: the table of proposal §7.2, item by item: the three pin tables as one list (parameters in the order they were declared, which is the order of their builder calls, then every other pin in the order of the builder calls across the three tables, the ports among them filling the places of the ports sorted by position, which keeps a producer's present interleaving of private pins and ports; a parameter is linked and written by its name, and two of one name are refused); the linkage as `role` and `global`; the presence bits as `HAS_INIT`; `WHERE_CONDITION` as `HAS_CHECK` with `check` pointing at the pin itself; `limits` and `small_signal_sources` as `inputs`; `crossings`, then one `CAP` watch per `STEP_BOUND` write (named `step_bound:<function>:<write>`, in function and write order), then `operating_point_variables` and `traces`, as `watches`; a stimulus strength as the two cells `RE` and `IM`, with every later write index of that function and every `Partial.write` moved by one
-  - `PresentNumbering::of(&Shape)`: both numberings of pins, the index of a pin in its table and the present pin index it lowers to, with the translation each way
+  - `PresentNumbering::of(&RawShape)`: both numberings of pins, the index of a pin in its table and the present pin index it lowers to, with the translation each way
 - **Dependencies**: the present raw layout.
 - **Reuses**: nothing; written to be deleted. T58's guard proves it is gone.
 
@@ -239,7 +239,7 @@ Enumerations of the binary contract are `u32` constants (ABI §1.2). The authori
 
 - **Purpose**: the nine rules of ABI §10, in order.
 - **Location**: `crates/piperine-abi/src/validate.rs`
-- **Interfaces**: `Validator::check(&Shape) -> Result<(), Refusal>`; `Refusal { rule: Rule, table, name, origin, detail }`; `Rule::UnreadableList` … `Rule::LimitCorrection`; `AccessTable`, the table of ABI §7.3 as data (rows of aspect × {analog function, digital function, reaction} × {read, write, commit target} and the three conditions)
+- **Interfaces**: `Validator::check(&RawShape) -> Result<(), Refusal>`; `Refusal { rule: Rule, table, name, origin, detail }`; `Rule::UnreadableList` … `Rule::LimitCorrection`; `AccessTable`, the table of ABI §7.3 as data (rows of aspect × {analog function, digital function, reaction} × {read, write, commit target} and the three conditions)
 - **Dependencies**: `raw`, `FunctionKind`.
 - **Reuses**: the present `Validator`'s walk. The test of V8 takes the allowed cells from the specification's table and tries every cell, so `AccessTable` and ABI §7.3 cannot differ.
 
@@ -425,7 +425,7 @@ impl Resistor {
 }
 
 impl DeviceImplementation for Resistor {
-    fn default_shape() -> &'static Shape { /* the shape above, built once */ }
+    fn default_shape() -> &'static SharedShape { /* the shape above, built once */ }
     fn create(values: &ParameterValues<'_>) -> Result<(Resistor, SharedShape), Fault> { /* … */ }
     fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         self.evaluate_function(function, frame)
@@ -616,7 +616,7 @@ No tolerance moves, `crates/piperine-parity/src/contract.rs` is not edited, and 
 | The proposal cites `origin/main` at its snapshot; `code-clarity` moves most of what it cites | proposal passim; `code-clarity` T34, T77, T78, T83, T132, T137 | a task names a file that no longer exists | T1 re-takes every path and count on the merged `main` and corrects `tasks.md` before any code; the three documents name the post-`code-clarity` tree |
 | The device count differs already: 187 implementations at `97d327d58`, two of them in `piperine-plan`'s tests, against the proposal's 180 in six crates | `crates/piperine-plan/tests` | a producer is missed by step B | T1's inventory; T58's guard fails on any use of the previous authoring surface |
 | `AbiSource::FILES` lists the ABI's files by hand and writes them flat | `crates/piperine-transpile/src/abi_source.rs:17`, `:31` | a new file compiles in the workspace and is missing from generated builds | every task that adds a file edits the table; `tests/compile/abi_source.rs` fails otherwise. The write holds directories after `code-clarity` T78 (T1 checked: `create_dir_all` of each parent, `raw/` is written) |
-| The flip (T53) is one commit over the whole of `piperine-abi` | `crates/piperine-abi/src/**` | a large diff that is hard to review | T50 lands the new structs and T51, T52 the new validator before it, each tested alone; T53 is then rewiring and deletion. Opus implements it; the consumers do not change, because they read the view |
+| The flip is two commits over `piperine-abi` and what reads its raw layout: the shape (T53), then the frames (T88) | `crates/piperine-abi/src/**`, and the crates that name a raw struct, a present constant or the present validator | a large diff that is hard to review | T50 lands the new structs and T51, T52 the new validator before it, each tested alone; T53 and T88 are then rewiring and deletion. Opus implements both. The consumers read the view, but they still name present constants, the present validator, `CallModule` and the frame map, and tests read the raw shape, so each half moves them to the new names, the view or the new raw layout, with no expected value changed (split approved 2026-12-07) |
 | C4 (T47) crosses three crates in one commit | `solver/src/circuit/bind.rs`, `analog-solver/src/device/plan.rs`, `digital-solver/src/plan.rs` | no intermediate state compiles | the proposal accepts it; Opus implements; the Solvers gate runs on it |
 | A stimulus strength is one write of 16 bytes over a layout that has two cells | proposal §7.2 | a wrong write index after the split | the lowering translates write indices and `Partial.write`; T17 tests a function with a write after a stimulus strength, which no producer of the tree has |
 | Attribute functions take one parameter per read; clippy's `too_many_arguments` fires above seven and `#[allow]` is not available | new | a diode-sized function cannot be written flat in this tree | a gradient is one array parameter per write; a multi-field pin is one `PlainData` read; a function may be written against the lens by hand beside attribute functions. The Book says so. Clarification (2026-11-28, rule 5 as amended; user: "#[allow] é permitido em casos específicos onde não tem jeito MESMO"): where none of the three applies, the authored function may carry an item-scoped `#[expect(clippy::too_many_arguments, reason = "…")]` that the guard lists, as the last resort and in T30, T40 and T63 only; an expansion never emits one |

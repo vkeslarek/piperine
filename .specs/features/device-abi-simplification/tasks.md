@@ -152,7 +152,7 @@ T43 → T44 → T45 → T46 → T47 → T48 → T49
 Lane c. Reads `docs/abi/` (phase 2). Wave 4.
 
 ```
-T50 → T51 → T52 → T53 → T54 → T55 → T56 → T57 → T58
+T50 → T51 → T52 → T53 → T88 → T54 → T55 → T56 → T57 → T58
 ```
 
 ### Phase 9: Book: Writing a device
@@ -338,7 +338,7 @@ T43 → T44 → T45 → T46 → T47 → T48 → T49
 Lane c. Reads `docs/abi/` (phase 2). Wave 4.
 
 ```
-T50 → T51 → T52 → T53 → T54 → T55 → T56 → T57 → T58
+T50 → T51 → T52 → T53 → T88 → T54 → T55 → T56 → T57 → T58
 ```
 
 ### Phase 9: Book: Writing a device
@@ -664,7 +664,7 @@ T43 → T44 → T45 → T46 → T47 → T48 → T49
 Lane c. Reads `docs/abi/` (phase 2). Wave 4.
 
 ```
-T50 → T51 → T52 → T53 → T54 → T55 → T56 → T57 → T58
+T50 → T51 → T52 → T53 → T88 → T54 → T55 → T56 → T57 → T58
 ```
 
 ### Phase 9: Book: Writing a device
@@ -850,7 +850,7 @@ T43 → T44 → T45 → T46 → T47 → T48 → T49
 Lane c. Reads `docs/abi/` (phase 2). Wave 4.
 
 ```
-T50 → T51 → T52 → T53 → T54 → T55 → T56 → T57 → T58
+T50 → T51 → T52 → T53 → T88 → T54 → T55 → T56 → T57 → T58
 ```
 
 ### Phase 9: Book: Writing a device
@@ -1637,7 +1637,7 @@ T84 → T85 → T86 → T87
 
 **Commit**: `refactor(solver): the inline test devices on the new surface`
 
-**Handoff**: the check "nothing outside `piperine-abi` names the present authoring surface" holds only for the devices this phase moved. These items keep the present raw surface on purpose until step D, and T53's Done when checks each: the deliberately malformed devices `BadLimit` (`crates/piperine-device-fixtures/src/analog.rs`), `Rogue` (`crates/piperine-device-fixtures/src/digital.rs`) and `BrokenGain` (`crates/piperine-abi/tests/thunks/factory.rs`); the raw modules of `crates/piperine-abi/tests/thunks/eval_allocation.rs` and `crates/piperine-analog-solver/tests/numerics/allocation.rs`; the shape and validator tests of `crates/piperine-abi/tests/contract/` and `crates/piperine-digital-solver/tests/plan/bind.rs`; the `HolderDevice` and `ResolverDevice` stubs of `crates/piperine-plan/tests/shape/digital_shape.rs`; and the raw producers left in `piperine-plan` (`BodyPlan::shape`, the present `ShapeRef` it hands the transpiler and the interpreter) and `piperine-transpile` (`shape_check.rs`, the `DeviceReact` frames of the tests of `runtime/commits.rs`, and the present names reserved in `print/text.rs`).
+**Handoff**: the check "nothing outside `piperine-abi` names the present authoring surface" holds only for the devices this phase moved. These items keep the present raw surface on purpose until step D, and the Done when of T53 or T88 checks each (the shapes, the validator tests and the raw producers in T53; the call entries, the raw modules, the frames and the reserved names in T88): the deliberately malformed devices `BadLimit` (`crates/piperine-device-fixtures/src/analog.rs`), `Rogue` (`crates/piperine-device-fixtures/src/digital.rs`) and `BrokenGain` (`crates/piperine-abi/tests/thunks/factory.rs`); the raw modules of `crates/piperine-abi/tests/thunks/eval_allocation.rs` and `crates/piperine-analog-solver/tests/numerics/allocation.rs`; the shape and validator tests of `crates/piperine-abi/tests/contract/` and `crates/piperine-digital-solver/tests/plan/bind.rs`; the `HolderDevice` and `ResolverDevice` stubs of `crates/piperine-plan/tests/shape/digital_shape.rs`; and the raw producers left in `piperine-plan` (`BodyPlan::shape`, the present `ShapeRef` it hands the transpiler and the interpreter) and `piperine-transpile` (`shape_check.rs`, the `DeviceReact` frames of the tests of `runtime/commits.rs`, and the present names reserved in `print/text.rs`).
 
 ---
 
@@ -2026,26 +2026,49 @@ T84 → T85 → T86 → T87
 
 ---
 
-#### T53: The flip (Opus)
+#### T53: The flip of the shape (Opus)
 
-**What**: In `piperine-abi`, one commit: the builder writes the new raw structs and the view reads them; `Thunk`, `DeviceHandle` and the verifier use the new frames, the one `commit` entry and a 16-byte stimulus strength; `Lowering`, `PresentNumbering`, the present raw structs, the present authoring surface and the present validator with its tests are deleted; `AbiSource::FILES` follows. No other crate changes.
-**Where**: `crates/piperine-abi/src`
+**What**: In `piperine-abi`: the builder writes the raw shape of the specification and the view reads it directly; `DeviceHandle::shape` and `SharedShape::raw` give it. `RawShapeTables` takes the name `RawShape`, and the present `RawShape` and its structs (`Pin`, `ShapeTerm`, `Input`, `Watch`, `ShapeCell`, `ShapeFunction`, `ShapeReaction`, `ShapeStatement`) and the present shape-building surface (`ShapeBuffer`, `ShapeRef`, `PinSpec`, `ShapeFunctionSpec`, `ReactionSpec`) are deleted. `RawValidator`, `RawRule` and `RawRefusal` take the names `Validator`, `Rule` and `Refusal`; the present validator and its tests (above "The validator of the specification" in `tests/contract/validate.rs`) are deleted. The call path keeps the present frames: the lowering survives inside `piperine-abi` only to give a call its cells, and `PresentFrameMap` stays for its two consumers. Every producer and consumer of a shape moves with it: the plan's raw producer, the transpiler's shape comparison, the consumers' calls of the validator, and every test that reads a shape.
+**Where**: `crates/piperine-abi/src`, and the crates that read or write a raw shape
 **Depends on**: T52
+**Reuses**: T50 to T52; proposal §7.2 step D
+**Requirement**: ABI-01, ABI-10
+
+**Done when**:
+
+- [ ] consumers and tests change only to the new names, the view, or the new raw layout; no assertion value, expected number or tolerance changes
+- [ ] the items of T34's Handoff that this task takes are gone or speak only the raw layout of the specification: the shapes of the malformed devices `BadLimit`, `Rogue` and `BrokenGain`; the shape and validator tests of `crates/piperine-abi/tests/contract/` and `crates/piperine-digital-solver/tests/plan/bind.rs`; the `HolderDevice` and `ResolverDevice` stubs of `crates/piperine-plan/tests/shape/digital_shape.rs`; the raw producers of `piperine-plan` (`BodyPlan::shape`, the present `ShapeRef`) and the transpiler's `shape_check.rs`
+- [ ] a search outside `crates/piperine-abi` for `ShapeBuffer`, `ShapeRef`, `PinSpec`, `ShapeCell`, `ShapeFunctionSpec`, `ReactionSpec`, `ShapeStatement` and `RawShapeTables` finds nothing
+- [ ] `cargo build --workspace --all-targets` builds with no warning
+- [ ] Gate check passes: Golden and Solvers, and the buck targets one at a time
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `feat(abi)!: the shape of the specification`
+
+---
+
+#### T88: The flip of the frames (Opus)
+
+**What**: The second half of the flip, numbered after the last task because task numbers are whole (it runs between T53 and T54). In `piperine-abi`: `CallModule`, `CallEval` and `CallReact` give way to `RawDeviceType`, `RawFunctionFrame` and `RawReactionFrame`, and the alias `DeviceType = CallModule` goes; a reaction commits through the one `commit` entry; a stimulus strength is one 16-byte write. `Thunk`, `DeviceHandle` and the verifier use the new frames. `Lowering`, `PresentNumbering`, `PresentFrameMap`, the present constants and the present authoring surface are deleted; the analog plan and the sensitivity analyses index a frame by position; the consumers name the constant groups of the specification. The printer, the interpreter and the goldens move by identifiers. `AbiSource::FILES` follows.
+**Where**: `crates/piperine-abi/src`, and the crates that call a device or name a present constant
+**Depends on**: T53
 **Reuses**: T50 to T52; proposal §7.2 step D
 **Requirement**: ABI-01, ABI-05, ABI-10
 
 **Done when**:
 
-- [ ] no crate other than `piperine-abi`, the transpiler's file table and the items named on T34's Handoff is in the diff
-- [ ] every crate's tests pass unedited, but for the items named on T34's Handoff, which move with the flip; the goldens move by identifiers only
-- [ ] `cargo test --workspace --no-run` builds
-- [ ] every item named on T34's Handoff is gone or speaks only the raw layout of the specification, and a search for the present authoring surface's names (`Device`, `Factory`, `DeviceEval`, `DeviceReact`, `DeviceValues`, `Thunk::module_with`, `module::<`) outside `crates/piperine-abi` finds nothing
-- [ ] Gate check passes: Golden and Solvers
+- [ ] consumers and tests change only to the new names, the view, or the new raw layout; no assertion value, expected number or tolerance changes; the goldens move by identifiers only
+- [ ] the items of T34's Handoff that this task takes are gone or speak only the raw layout of the specification: the entries of the malformed devices `BadLimit`, `Rogue` and `BrokenGain`; the raw modules of `crates/piperine-abi/tests/thunks/eval_allocation.rs` and `crates/piperine-analog-solver/tests/numerics/allocation.rs`; the `DeviceReact` frames of the tests of the transpiler's `runtime/commits.rs`, and the present names reserved in `print/text.rs`
+- [ ] a search for the present authoring surface's names (`Device`, `Factory`, `DeviceEval`, `DeviceReact`, `DeviceValues`, `Thunk::module_with`, `module::<`) and for `CallModule`, `CallEval`, `CallReact`, `Lowering`, `PresentNumbering` and `PresentFrameMap` outside `crates/piperine-abi` finds nothing
+- [ ] `cargo build --workspace --all-targets` builds with no warning
+- [ ] Gate check passes: Golden and Solvers, and the buck targets one at a time
 
 **Tests**: integration
 **Gate**: golden
 
-**Commit**: `feat(abi)!: the raw layout of the specification`
+**Commit**: `feat(abi)!: the frames of the specification`
 
 ---
 
@@ -2053,7 +2076,7 @@ T84 → T85 → T86 → T87
 
 **What**: `DeviceHandle::create` validates the returned shape and checks its parameters against the default shape before any other call; a status the entry or the context does not allow is a fault naming the instance, the entry and the status.
 **Where**: `crates/piperine-abi/src/caller.rs`
-**Depends on**: T53
+**Depends on**: T88
 **Reuses**: ABI §8.2, §3.3
 **Requirement**: ABI-06, ABI-05
 
@@ -2781,7 +2804,7 @@ Proof: run abidoc | shape::index::ContinuousPinIndex compile fail ... ok
 **C4** - A lens reads and writes by copy through a pointer that is not aligned, and offers no typed borrow. (ABI-02, AC 4)
 Proof: run abicontract | test lens::a_value_is_read_and_written_through_an_unaligned_pointer ... ok
 
-**C5** - Each of the 22 cases of V1 to V7 and V9 is refused with its rule, the entry's table and name, and its origin. (ABI-03, AC 5)
+**C5** - Each of the 23 cases of V1 to V7 and V9 is refused with its rule, the entry's table and name, and its origin. (ABI-03, AC 5)
 Proof: run abicontract | test validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin ... ok
 
 **C6** - Every cell outside the access table of ABI §7.3, each of its three conditions, and a function that writes a pin and an analog table are refused with `AccessNotAllowed`. (ABI-03, AC 6)
@@ -3010,7 +3033,8 @@ Within a lane execution is strictly sequential. Batches are whole phases; no pha
 | T11: The informative annexes A to D and F | five informative annexes, text only | ⚠️ kept whole, with the reason |
 | T28: B1: the plan, the printer and the interpreter | three crates, one commit: the loader compares the printed shape with the plan's (proposal B1) | ⚠️ kept whole, with the reason |
 | T47: C4: one binding vector per pin table | three crates, one commit: one type crosses them (proposal C4) | ⚠️ kept whole, with the reason |
-| T53: The flip | one crate, one commit: the raw layout and everything in the crate that reads it | ⚠️ kept whole, with the reason |
+| T53: The flip of the shape | the raw shape and everything that reads or writes it, in one commit: no intermediate state compiles | ⚠️ kept whole, with the reason |
+| T88: The flip of the frames | the call frames and everything that calls a device, in one commit: no intermediate state compiles | ⚠️ kept whole, with the reason |
 | T80: Citations re-pointed: `piperine-abi`, `piperine-plan`, `piperine-ir`, `piperine-language`, `piperine-api`, `piperine-parity` | mechanical re-pointing over six crates | ⚠️ kept whole, with the reason |
 | T82: Citations re-pointed: the three solver crates | mechanical re-pointing over three crates | ⚠️ kept whole, with the reason |
 | T84: The project's documents | the project's documents, text only | ⚠️ kept whole, with the reason |
@@ -3041,7 +3065,7 @@ Every task depends on the task before it in its phase, and the first task of a p
 | Tasks | Code Layer | Matrix Requires | Task Says | Status |
 | ----- | ---------- | --------------- | --------- | ------ |
 | T13, T14, T15, T16, T17, T18, T19, T23, T24, T25, T26, T27, T29, T35, T36, T37, T38, T39, T43, T51, T52 | the contract, the authoring surface, the expanders | unit | unit | ✅ OK |
-| T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T20, T21, T22, T28, T30, T31, T32, T33, T34, T40, T41, T42, T44, T45, T46, T47, T48, T49, T50, T53, T54, T55, T56, T57, T58, T59, T60, T61, T62, T63, T64, T65, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80, T81, T82, T83, T84, T85 | call path, migrations, bind checks, attributes in use, guards, the specification's text, the Book | integration | integration | ✅ OK |
+| T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T20, T21, T22, T28, T30, T31, T32, T33, T34, T40, T41, T42, T44, T45, T46, T47, T48, T49, T50, T53, T88, T54, T55, T56, T57, T58, T59, T60, T61, T62, T63, T64, T65, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80, T81, T82, T83, T84, T85 | call path, migrations, bind checks, attributes in use, guards, the specification's text, the Book | integration | integration | ✅ OK |
 | T1, T86, T87 | tracking files with no guard, publication, the final run | none | none | ✅ OK |
 
 No task defers its tests: a guard lands in the task that creates what it guards (as a ratchet where later tasks extend it), and a refusal's test lands with the refusal.
