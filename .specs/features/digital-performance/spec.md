@@ -2,8 +2,8 @@
 
 **Status**: REFINED 2026-12-07, waiting to start. V1 item 4 of `ROADMAP.md` (user, 2026-11-29: "super
 importante"): after `device-abi-simplification`, before `spice-models` and `spec-closure`. It starts when
-`device-abi-simplification` is on `main`. Design direction: `design.md`. No tasks yet. Four questions wait
-for the user ("Open questions for the user" below).
+`device-abi-simplification` is on `main`. Design direction: `design.md`. No tasks yet. No question is
+open: OQ1 to OQ4 and the rewording of DP-P3 AC 5 are answered ("User answers (2026-12-07)" below).
 
 **Approved**: 2026-11-22 - user: "Q1 Sim Q2 Isso, o ABI suporta já Q3 Sim Q4 Ok Q5 Perfeito" (every open question takes its recommended option; the feature stays POSTPONED until after spec-closure and code-clarity).
 
@@ -66,11 +66,12 @@ one microstep are settled by a quadratic scan, and each look-ahead instant copie
 
 - [ ] A digital-only run of any length runs in bounded memory and streams its records (defect fix).
 - [ ] The cost per flop update does not grow with the number of flops.
-- [ ] The event engine's cost per device call falls from 0.9-2.7 us to at most 300 ns (500 ns for
-      the DPWM), with no heap allocation on the call path.
+- [ ] The event engine's cost per device call falls well below the 0.9-2.7 us of 2026-11-22, printed
+      against the baseline of the feature's first run, with no heap allocation on the call path.
 - [ ] Per-microstep work is proportional to what moved, not to the size of the design.
-- [ ] Synchronous digital logic of one compiled unit runs as straight-line code in a static topological
-      order over a flat state, within 50x of Verilator per cycle on register-heavy designs.
+- [ ] Synchronous digital logic of one compiled unit, its monitors and records included, runs as
+      straight-line code in a static topological order over a flat state, and its cost per cycle grows
+      with design size as Verilator's does (the same trend), with 2x to 3x of Verilator as the aim.
 - [ ] Nothing observable changes: every record, observation and error of every existing design is
       byte-identical.
 
@@ -118,14 +119,14 @@ These bind every story; each is also an acceptance criterion (DP-01 to DP-05).
 
 | Assumption / decision | Chosen default | Rationale | Confirmed? |
 | --------------------- | -------------- | --------- | ---------- |
-| Reference machine for absolute gates | AMD Ryzen 5 4600H (the diagnosis machine), release build, best of 3 runs; the load is printed beside the figure | Absolute ns depend on the machine; the diagnosis numbers are from it. **That machine is no longer the development machine (OQ3)** | n |
-| Verilator ratios | Measured in the same session with `verilator/run.sh` (Verilator 5.043, flags of the diagnosis §4), so they are robust to the machine | A ratio cancels the machine; the twins already exist | n |
+| Machine of record | The development machine of the day (an Intel Core i5-13420H on 2026-12-07), release build, best of 3 runs; the load is printed beside the figure. The bench runs on it once before the feature's work (the baseline) and once after it | User, OQ3: "fazer um run antes e um depois". The diagnosis machine (AMD Ryzen 5 4600H) is gone | y (OQ3) |
+| Verilator comparison | Verilator (5.043 or the version the install gives, printed) and gdb are installed; the twins run in the same session with `verilator/run.sh` (flags of the diagnosis §4) | User, OQ3: "Vamos instalar o verilator e o GDB" | y (OQ3) |
+| Gates against Verilator | Trend gates: per series (`flops`, `pipeline`, `chain`, 100 to 100 000) our ratio to Verilator per cycle at every size is at most 1.5x the ratio at 100, i.e. our cost grows like Verilator's. The constant factor is printed, with 2x to 3x as the aim; absolute ns per call are printed, not gated | User, OQ3: "O importante aqui é o resultado assintotico (trend) [...] Mesmo se formos um 2 ou 3 vezes mais lentos que o verilator e nos comportarmos assintoticamente igual, estarei SUPER feliz." The 1.5x over three decades (a log-log slope at most 0.06 above Verilator's) is this refinement's choice: the same tolerance the flat-cost gates of DP-P2 use | y (OQ3; the 1.5x is delegated) |
 | Streaming granularity of a digital-only run | Records of an instant reach the sink when that instant finishes; the journal is released at the same point | A digital-only run is never rewound, so nothing can retake a finished instant | n |
-| Per-call target | 300 ns per device call (500 ns for the DPWM, 7 to 9 commits per edge) | Diagnosis §5 L3: "from 1 to 2.7 us per call to a few hundred ns" | n |
-| Default pass bound of fused evaluation | 100 passes, configurable as a run option (the tree has no `SolverConfig` today: run options are `RequestOptions`, beside `maxmicro`) | Verilator's default `--converge-limit` is 100; a levelized domain settles in 1 pass, so the bound only matters for combinational loops. **How it relates to the event engine's bound of 1000 microsteps is OQ1** | n |
-| Non-convergence of a fused domain | The run fails with the error the event engine gives for the same design (`E0501`, naming the carriers still changing) | Non-negotiable 1: same outcome as the oracle, no new error | n |
-| Constructs fusion does not cover | A reaction or definition that reads `HORIZON`, commits with a nonzero `after`, drives a resolved net, or is under unknown control that needs `MERGE` stays on the event engine; it is never approximated | Exactness first; the design measures how much this leaves out. Two of the four clauses match no MSL code today (Refinement record R7); the design's first cut leaves out more (OQ4) | n |
-| What "watches" a net (DP-P3 AC 6, DP-P5 AC 10) | A probe of the run (a printed signal), a record stream the run keeps, the analog boundary, a host waiter or write, and a solver `Sink` that did not say what it reads (it reads everything) | Today every change, firing and commit builds an observation whether or not anything reads it; the host library reads only printed nets, records and traces. **OQ2** | n |
+| Pass bound of fused evaluation | No bound of its own: the passes of a fused unit are microsteps of the instant and count against the session's microstep bound (`maxmicro`, default 1000). The separate 100 of 2026-11-22 is dropped | User, OQ1: the bound counts against `maxmicro`; Part V I7, "Raising a bound never changes a result that did not hit it" | y (OQ1) |
+| Non-convergence of a fused domain | The run fails with the error the event engine gives for the same design (`E0501` at the same microstep, naming the same nets) | Non-negotiable 1: same outcome as the oracle, no new error | n |
+| Constructs fusion does not cover | A reaction or definition that reads `HORIZON`, commits with a nonzero `after`, drives a resolved net, or is under unknown control that needs `MERGE`, and an instance with an analog part, stays on the event engine; it is never approximated. Records join fusion | User, OQ4: records fused; "O restante estamos ok em deixar separado". Two of the clauses match no MSL code today (Refinement record R7) | y (OQ4) |
+| What "watches" a net (DP-P3 AC 6, DP-P5 AC 10) | A probe of the run (a printed signal), a record stream the run keeps, the analog boundary, a host waiter or write, and a solver `Sink` that did not say what it reads (it reads everything, and then nothing is filtered or fused) | User, OQ2 (a) | y (OQ2) |
 
 **Open questions:** none - answered 2026-11-22, every recommendation accepted (user: "Q1 Sim Q2 Isso, o ABI suporta já Q3 Sim Q4 Ok Q5 Perfeito"). The table records the questions and the chosen option:
 
@@ -137,10 +138,13 @@ These bind every story; each is also an acceptance criterion (DP-01 to DP-05).
 | Q4 | How is DP-P6's per-domain choice (full re-evaluation vs change tracking) made? | (a) a static rule at compile time (e.g. the share of the domain's state written every edge) with an override in `SolverConfig`; (b) measured at run time and switched; (c) always full re-evaluation | **(a).** Deterministic, testable, and the override lets the bench force both modes to check the rule's choice |
 | Q5 | Order of delivery inside the feature | (a) DP-P1 to DP-P4 first, measured, then DP-P5/DP-P6; (b) DP-P5 directly, skipping the event-engine work | **(a).** DP-P1 is a defect; the event engine is the oracle of DP-P5 and must be fast enough to verify it on the large cases |
 
-### Open questions for the user (refinement, 2026-12-07)
+Q3 (the 50x and 100x ratio gates) is superseded by the answer to OQ3 below: the gates against Verilator
+are trends.
 
-Each would change an approved decision or a number the user accepted, so none is applied. The design
-direction is written so that either answer lands without a redesign.
+### Open questions for the user (refinement, 2026-12-07) - all answered
+
+Each would have changed an approved decision or a number the user accepted. The answers are in the
+next table and are applied through this file and `design.md`. The questions are kept as asked.
 
 | # | Question | What the code shows | Options | Recommendation |
 | - | -------- | ------------------- | ------- | -------------- |
@@ -153,10 +157,11 @@ direction is written so that either answer lands without a redesign.
 
 | # | Answer (user, verbatim where quoted) | Effect |
 | - | ------------------------------------ | ------ |
-| OQ1 | "O número de passos são reruns do mesmo design até estabilizar [...] o Verilator [...] faz a avaliação em ordem topologica A B C e depois volta pra outra back edge e reavalia até os resultados estarem estáveis ou estourar o tempo. Assim aproveita a localidade de cache mesmo que execute várias vezes. Entre módulos, pode continuar do jeito que está, ainda é correto." | Inside one fused unit the passes are re-runs of the whole static order, in one call, until no value changes or the bound is reached (Verilator-style, for cache locality). This overrides design.md §8.6's reading of DP-P5 AC 3 as one pass per engine microstep. Between units and devices, the event engine's microsteps stay as today. The bound is counted against the session's microstep bound (`maxmicro`), so no design that runs today fails fused (Part V I7). An intra-instant change of a net the sink reads must still reach the sink as the event engine delivers it; the DP-P5 differential test (fusion on vs off) holds that. |
+| OQ1 | "O número de passos são reruns do mesmo design até estabilizar [...] o Verilator [...] faz a avaliação em ordem topologica A B C e depois volta pra outra back edge e reavalia até os resultados estarem estáveis ou estourar o tempo. Assim aproveita a localidade de cache mesmo que execute várias vezes. Entre módulos, pode continuar do jeito que está, ainda é correto." | Inside one fused unit the passes are re-runs of the whole static order, in one call, until no value changes or the bound is reached (Verilator-style, for cache locality). This overrides design.md §8.6's reading of DP-P5 AC 3 as one pass per engine microstep. Between units and devices, the event engine's microsteps stay as today. The bound is counted against the session's microstep bound (`maxmicro`), so no design that runs today fails fused (Part V I7). An intra-instant change of a net the sink reads must still reach the sink as the event engine delivers it; the DP-P5 differential test (fusion on vs off) holds that. Applied in DP-P5 AC 3 and 4 and design.md §8.4: each pass's effects land at the microstep where the event engine would apply them, and a pass that reads a value another unit or device may change in the instant runs at its own microstep, through the engine ("entre módulos"). |
 | OQ2 | (a), as recommended | A `Sink` states what it reads; stating nothing means everything, and then nothing is filtered or fused. |
 | OQ3 | "Vamos instalar o verilator e o GDB, fazer um run antes e um depois. O importante aqui é o resultado assintotico (trend) e comparar com o run do Verilator. Mesmo se formos um 2 ou 3 vezes mais lentos que o verilator e nos comportarmos assintoticamente igual, estarei SUPER feliz." | Install Verilator and gdb. The bench runs once before the feature's work and once after it, on this machine, against the Verilator twins of the same session. The gates of record become trends: our cost per cycle must grow with design size like Verilator's (the same slope over the `flops`/`pipeline`/`chain` series, 100 to 100 000), not a fixed ratio. The constant factor is printed, with 2x to 3x of Verilator as the aim. The absolute ns-per-call figures are printed, not gated. |
-| OQ4 | Open: the user asked for the consequences of fusing reactions that emit records ("Isso é comum até no design digital para verificação, pq não deixar?"). The other exclusions (analog part, `after`, `HORIZON`, resolved nets) stay as designed: "O restante estamos ok em deixar separado". | Pending the user's answer on records. |
+| OQ4 | The user asked why records stay out ("Isso é comum até no design digital para verificação, pq não deixar?"), kept the other exclusions ("O restante estamos ok em deixar separado") and approved the recommendation to fuse records: "topo suas decisões" | Reactions that emit records join fusion in the first cut. The analog part, `after`, `HORIZON` and resolved nets stay out. A fused record keeps its member's stream path and site, so the host decodes it as today and it is delivered in the same order; records are byte-identical in the differential test, a monitor-in-instance bench case holds the gain, and the buck's `Dpwm` and its `Never` monitor are fused (DP-P5 AC 13 and 14, design.md §8.5). |
+| DP-P3 AC 5 | The refined wording is confirmed: "topo suas decisões" | No lock on a call of an instance only the digital side holds; at most one lock per instant for an instance shared with the analog side; the unwind guard stays one per entry on the device side, as the ABI requires (ABI §15). The approved text ("lock and unwind guard at most once per instant") would need a new ABI entry, which Q2(a) rules out. |
 
 ---
 
@@ -221,17 +226,18 @@ constant, so that the event engine is three to ten times faster on every design.
 
 **Acceptance Criteria**:
 
-1. WHEN the bench runs every case THEN it SHALL print a ns-per-call of at most 300 ns for every case except `dpwm`.
-2. WHEN the bench runs `dpwm` THEN it SHALL print a ns-per-call of at most 500 ns.
+1. WHEN the bench runs every case THEN it SHALL print its ns-per-call and ns-per-cycle beside the baseline of the feature's first run on the same machine, and the factor between them. Printed, not gated (user, OQ3). *(rewritten 2026-12-07; the approved text was: "a ns-per-call of at most 300 ns for every case except `dpwm`")*
+2. WHEN the bench runs `dpwm` THEN it SHALL print its ns-per-call and its commits per edge beside the baseline. Printed, not gated (user, OQ3). *(rewritten 2026-12-07; the approved text was: "a ns-per-call of at most 500 ns")*
 3. WHEN `counter64` and `dpwm` run 10 000 cycles after 1 000 warm-up cycles with a sink that drops records THEN the counting-allocator line SHALL print fewer than 0.01 heap allocations per device call over those 10 000 cycles. The line counts the allocations of the host process: the solver, the caller and the host library. *(refined, R6: the device library is a `cdylib` with its own allocator, which the bench's counter does not see)*
 4. The engine SHALL compute the cell lengths and offsets of every device's shape once at bind, and SHALL NOT walk or validate a shape on a call.
-5. The solver SHALL take no lock on a call of an instance that only the digital side holds, and SHALL take the lock of an instance shared with the analog side at most once per instant. The device side keeps one unwind guard per entry, as the ABI requires (no call unwinds across the boundary). *(refined, R6; the approved text was: "The engine SHALL take the device-call lock and the unwind guard at most once per instant, not once per call.")*
+5. The solver SHALL take no lock on a call of an instance that only the digital side holds, and SHALL take the lock of an instance shared with the analog side at most once per instant. The device side keeps one unwind guard per entry, as the ABI requires (no call unwinds across the boundary). *(refined, R6, and confirmed by the user 2026-12-07; the approved text was: "The engine SHALL take the device-call lock and the unwind guard at most once per instant, not once per call.")*
 6. WHERE no probe, record, analog boundary or host watches a net, the engine SHALL NOT build an observation for a change of that net.
 7. WHEN the entries of a device type made with `DeviceImplementation` run a function, and a reaction that makes one commit of at most 16 bytes, under a counting allocator in the same process, THEN the thunk, the lens and the generated runtime's commit list SHALL allocate nothing. *(added by the refinement, R6: the device-side half of AC 3)*
 
-**Derived ns/cycle gates** (from the calls per cycle of the diagnosis §2.1; the bench prints both):
+**Derived ns/cycle figures** (from the calls per cycle of the diagnosis §2.1). They were gates; since
+OQ3 they are printed beside the baseline and the after-run, not gated. Kept as the scale of the aim:
 
-| case | ns/cycle measured 2026-11-22 (to re-measure) | gate ns/cycle |
+| case | ns/cycle measured 2026-11-22 (to re-measure) | aim ns/cycle (was the gate) |
 | ---- | -------------- | ------------- |
 | counter64 | 10 504 | 2 100 |
 | fsm | 12 807 | 2 100 |
@@ -246,8 +252,8 @@ constant, so that the event engine is three to ten times faster on every design.
 | chain1000 | 896 327 | 302 100 |
 | dpwm | 35 361 | 6 500 |
 
-**Independent Test**: one full bench run plus the allocation-count run; every ns-per-call and
-allocation line passes.
+**Independent Test**: one full bench run plus the allocation-count run; the ns-per-call lines print
+beside the baseline and every allocation line passes.
 
 ---
 
@@ -286,19 +292,22 @@ because the event engine of DP-P1 to DP-P4 is its exactness oracle.
 
 1. WHEN a unit is compiled THEN the compiler SHALL compute a static topological order of the unit's fusable definitions and reactions and SHALL store it in the compiled unit.
 2. WHEN a fused domain is triggered THEN the unit SHALL evaluate the domain's reactions two-phase (every next value computed from the registered state, then every commit applied) followed by its definitions in the static order, over one flat contiguous state.
-3. WHEN one pass of a fused domain changes any value its own order reads THEN the unit SHALL run the order again, until a pass changes nothing or the pass bound (default 100, set as a run option) is reached. *(the bound's relation to the microstep bound: OQ1)*
-4. IF a fused domain still changes after the pass bound THEN the run SHALL fail with the error the event engine gives for the same design (`E0501`, naming the carriers still changing).
-5. IF a definition or reaction reads `HORIZON`, commits with a nonzero `after`, drives a resolved net or needs a `MERGE` under unknown control THEN the compiler SHALL leave it on the event engine and SHALL print it in the unit's fusion report.
+3. WHEN one pass of a fused domain fires a reaction of the domain again (a register of the domain that triggers another member in the same instant) THEN the unit SHALL run the whole order again within the same call, until a pass changes nothing or the session's microstep bound (`maxmicro`) is reached; the effects of pass k SHALL land at the microstep at which the event engine would apply them (k microsteps after the trigger), and a pass that reads a net another unit or device may change within the instant, faults or finishes the run SHALL run at its own microstep through the event engine instead. *(rewritten 2026-12-07 after OQ1: the user's Verilator-style re-run in one call; the approved text had a bound of 100 of its own)*
+4. IF a fused domain still changes at the session's microstep bound THEN the run SHALL fail with the error the event engine gives for the same design: `E0501` at the same microstep, naming the same nets. *(rewritten 2026-12-07 after OQ1)*
+5. IF a definition or reaction reads `HORIZON`, commits with a nonzero `after`, drives a resolved net or needs a `MERGE` under unknown control, or its instance has an analog part, THEN the compiler SHALL leave its instance on the event engine and SHALL print it and the reason in the unit's fusion report. A reaction that emits a record SHALL NOT be left out for that reason (OQ4).
 6. The fused unit SHALL appear to the solver as one device honoring the ABI, and a foreign device SHALL NOT be fused.
-7. WHEN the same design runs fused and with fusion off THEN every record, observation and error SHALL be byte-identical between the two runs, for every design of the digital test corpus, every bench case and the buck. *(which observations a run has: OQ2)*
+7. WHEN the same design runs fused and with fusion off THEN every record, every observation the run's sink reads and every error SHALL be byte-identical and in the same order between the two runs, for every design of the digital test corpus, every bench case and the buck. A sink that states nothing reads everything and runs unfused (OQ2(a)).
 8. WHERE fusion is turned off by the run option the engine SHALL run every device on the event engine, as the exactness oracle.
 9. WHILE a fused unit runs in a mixed-signal transient the unit SHALL honor the owner protocol's checkpoint and rewind of its whole flat state.
 10. WHERE no probe, record, analog boundary or host watches a net of a fused domain, the unit SHALL NOT emit an observation for it.
-11. WHEN the bench runs `flops1000`, `flops10000`, `pipeline100` and `pipeline1000` with the Verilator twins in the same session THEN it SHALL print a ratio to Verilator per cycle of at most 50x for each (Q3).
-12. WHEN the bench runs `counter64`, `fsm`, `dpwm` and the `chain*` cases with the Verilator twins in the same session THEN it SHALL print a ratio to Verilator per cycle of at most 100x for each (Q3).
+11. WHEN the bench runs the `flops`, `pipeline` and `chain` series at 100, 1 000, 10 000 and 100 000 elements with their Verilator twins in the same session THEN, for each series, the ratio to Verilator per cycle at every size SHALL be at most 1.5x the ratio at 100 (our cost grows with design size like Verilator's), and the bench SHALL print the series' log-log slope of our cost and of Verilator's. *(rewritten 2026-12-07 after OQ3, user: "O importante aqui é o resultado assintotico (trend) e comparar com o run do Verilator"; the approved text was a ratio of at most 50x for `flops1000`, `flops10000`, `pipeline100`, `pipeline1000`)*
+12. WHEN the bench runs every case with its Verilator twin in the same session THEN it SHALL print the ratio to Verilator per cycle (the constant factor) beside the aim of 2x to 3x, not gated. *(rewritten 2026-12-07 after OQ3, user: "Mesmo se formos um 2 ou 3 vezes mais lentos que o verilator e nos comportarmos assintoticamente igual, estarei SUPER feliz"; the approved text was a ratio of at most 100x for `counter64`, `fsm`, `dpwm` and `chain*`)*
+13. WHEN a member reaction of a fused domain emits a record THEN the run SHALL deliver it under the member's stream path, with the member's reaction and statement as its site, at the instant and in the order the event engine delivers it, and SHALL deliver it once. *(added 2026-12-07 after OQ4)*
+14. WHEN the bench's `dpwm` case, the buck and the monitor case `pipeline100_require` (each stage's own reaction holds a `require`) are compiled THEN the fusion report SHALL list the `Dpwm` instance, its `Never` monitor and every stage of `pipeline100_require` as fused, and the bench SHALL print `pipeline100_require`'s ns-per-cycle and ratio to Verilator beside `pipeline100`'s. *(added 2026-12-07 after OQ4)*
 
-**Independent Test**: the differential run (fusion on against fusion off) over the digital corpus is
-byte-identical; the bench prints the ratio lines and they pass.
+**Independent Test**: the differential run (fusion on against fusion off) over the digital corpus, the
+bench cases and the buck is byte-identical, records included; the bench prints the trend lines and
+they pass, and the fusion report lists the monitors as fused.
 
 ---
 
@@ -329,16 +338,18 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 3. The engine SHALL NOT reintroduce a hidden known flag or an implicit unknown in the generated digital code.
 4. WHEN the bench runs THEN it SHALL print, for every case, its figures, the gate each figure is held to and `PASS` or `FAIL` beside it.
 5. WHERE `DIGITAL_BENCH_GATE=1` is set, IF any printed gate is `FAIL` THEN the bench SHALL exit non-zero.
-6. WHERE `verilator` is not on `PATH` the bench SHALL print the ratio gates as `SKIPPED (no verilator)` and SHALL NOT count them as passed.
+6. WHERE `verilator` is not on `PATH` the bench SHALL print the trend gates and the ratio lines as `SKIPPED (no verilator)` and SHALL NOT count them as passed.
 
 ---
 
 ## Edge Cases
 
 - IF a digital-only run is stopped by the host before its stop time THEN the engine SHALL have delivered the records of every finished instant.
-- IF a fused domain's combinational part is a loop that settles in more than one pass THEN the unit SHALL give the values the event engine gives (DP-P5 AC 7).
+- IF a fused domain takes more than one pass in an instant (a register of the domain that triggers another member, such as a derived clock) THEN the unit SHALL give the values, at the microsteps, that the event engine gives (DP-P5 AC 3, 7). A combinational loop cannot be inside a domain: outside `RELAX` it is refused at bind, and `RELAX` nets are resolved drives, which stay out. *(reworded 2026-12-07, R12)*
 - WHEN a design has no fusable logic THEN the unit SHALL run entirely on the event engine and the fusion report SHALL say so.
 - WHEN a unit holds two clock domains THEN each SHALL be a separate fused domain with its own trigger.
+- IF a pass after the first of a fused domain would fault or emit a `sim` record that finishes the run THEN the unit SHALL stop before it, and that pass SHALL run at its own microstep through the event engine, so the fault or the finish comes at the microstep and with the instance path the event engine gives. *(added 2026-12-07, OQ1)*
+- WHEN a fused domain reads a boundary net that another unit or device may change within the instant THEN its passes after the first SHALL each run at their own microstep through the event engine, and the fusion report SHALL say so for the domain. *(added 2026-12-07, OQ1)*
 - IF a digital-only run reaches an instant the look-ahead does not run (an `IRREVERSIBLE` reaction, a host waiter, a `FINISH`) THEN the engine SHALL have delivered the records of every instant before it when that instant runs. *(added by the refinement: the look-ahead of a digital-only run stops there today, `engine/advance.rs`)*
 - IF a reaction reads `HORIZON` in a digital-only run THEN it SHALL read the value it reads today: the cap of a look-ahead stays the step's end, whatever the granularity records are delivered at. *(added by the refinement: only hand-written devices read `HORIZON` today)*
 
@@ -346,7 +357,7 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 
 | Dimension | Resolution |
 | --------- | ---------- |
-| Input validation & bounds | Pass bound (DP-P5 AC 3, 4), memory bound (DP-P1). |
+| Input validation & bounds | Pass bound = the session's microstep bound (DP-P5 AC 3, 4), memory bound (DP-P1). |
 | Failure / partial-failure | Non-convergence fails as the oracle does (DP-P5 AC 4); a stopped run keeps finished records (Edge Cases). |
 | Idempotency / retry | N/A because a run is deterministic and the feature adds no retried operation. |
 | Auth / rate limits | N/A because the engine has no caller identity. |
@@ -375,7 +386,7 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-11 | P1: DP-P2 `HORIZON` caps O(J log J), re-call only readers | - | Refined, no task |
 | DP-12 | P1: DP-P2 transport per push independent of pending | - | Refined, no task |
 | DP-13 | P1: DP-P2 net layout and observation by id | - | Refined, no task |
-| DP-14 | P1: DP-P3 ns-per-call gates | - | Refined, no task |
+| DP-14 | P1: DP-P3 ns-per-call printed beside the baseline (not gated, OQ3) | - | Refined, no task |
 | DP-15 | P1: DP-P3 allocation-free call path | - | Refined, no task |
 | DP-16 | P1: DP-P3 shapes bound once, lock once per instant | - | Refined, no task |
 | DP-17 | P1: DP-P3 observations only for watched nets | - | Refined, no task |
@@ -383,13 +394,13 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-19 | P2: DP-P4 worklists for functions, reactions, changes | - | Refined, no task |
 | DP-20 | P2: DP-P5 static topological order in the unit | - | Refined, no task |
 | DP-21 | P2: DP-P5 two-phase flat-state evaluation | - | Refined, no task |
-| DP-22 | P2: DP-P5 re-evaluate to convergence or pass bound | - | Refined, no task |
-| DP-23 | P2: DP-P5 non-convergence fails as the oracle | - | Refined, no task |
-| DP-24 | P2: DP-P5 unfusable constructs stay on the event engine | - | Refined, no task |
+| DP-22 | P2: DP-P5 re-run the order in one call to convergence or `maxmicro`, each pass at its microstep (OQ1) | - | Refined, no task |
+| DP-23 | P2: DP-P5 non-convergence fails as the oracle, same microstep | - | Refined, no task |
+| DP-24 | P2: DP-P5 unfusable constructs stay on the event engine; records do not (OQ4) | - | Refined, no task |
 | DP-25 | P2: DP-P5 one device under the ABI, no foreign fusion | - | Refined, no task |
 | DP-26 | P2: DP-P5 byte-identical to the event engine oracle | - | Refined, no task |
 | DP-27 | P2: DP-P5 checkpoint/rewind of the flat state | - | Refined, no task |
-| DP-28 | P2: DP-P5 Verilator ratio gates (50x / 100x) | - | Refined, no task |
+| DP-28 | P2: DP-P5 trend against Verilator per series; constant factor printed (AC 11, 12; OQ3) | - | Refined, no task |
 | DP-29 | P3: DP-P6 per-domain mode, forced modes, identical output | - | Refined, no task |
 | DP-30 | P3: DP-P6 chosen mode within 1.1x of the faster | - | Refined, no task |
 | DP-31 | P1: DP-P1 the host's recorder holds a bounded number of changes (AC 7) | - | Refined, no task |
@@ -397,8 +408,10 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-33 | P1: DP-P3 the device side of a call allocates nothing (AC 7) | - | Refined, no task |
 | DP-34 | P2: DP-P4 per-instant work independent of the design's size (AC 5) | - | Refined, no task |
 | DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | - | Refined, no task |
+| DP-36 | P2: DP-P5 a fused record keeps its stream, site, instant and order, once (AC 13; OQ4) | - | Refined, no task |
+| DP-37 | P2: DP-P5 the DPWM, its `Never` and the monitor bench case are fused (AC 14; OQ4) | - | Refined, no task |
 
-**Coverage:** 35 total, 0 mapped to tasks (no task planned yet).
+**Coverage:** 37 total, 0 mapped to tasks (no task planned yet).
 
 ## Refinement record (2026-12-07)
 
@@ -418,6 +431,10 @@ What changed against the approved text of 2026-11-22, and the evidence. Sections
 | R9 | No text changed: the bench of record must be rewritten before it can print a gate | The harness of 2026-11-22 does not compile against `main` (renamed host types, three free functions, `known_or`) and lacks `sparse10000` and the 100 000-flop case | §8, N4 to N6 |
 | R10 | Figures labelled "measured 2026-11-22, to re-measure" | Nothing was run for this refinement, and the machine changed (OQ3) | §8, N7 |
 | R11 | DP-P2 AC 9 added (DP-35) | `HORIZON` exists for run-ahead devices, chiefly the MCU emulators of `arduino-simulator` and `esp32-simulator` (through `device-plugins`), which run their firmware ahead to the horizon. No MSL design reads it today, so without this criterion the fixed point's cost with one such device in a large design would go unmeasured, and a design with one MCU would fall back to today's cost. The bench case adds one hand-written `HORIZON`-reading device (a fixture, like the Book's run-ahead counter) to `flops10000`. The known `HORIZON` run-ahead defect (abi.md R5: the horizon is the end of the tentative step, also with a `cross`) stays owned by `device-plugins` | user, 2026-12-07; `.specs/features/arduino-simulator/discussion.md`; `.specs/features/device-plugins/idea.md` |
+| R12 | DP-P5 AC 3 and 4 rewritten, two edge cases added; the pass bound of 100 dropped | User, OQ1: the passes are re-runs of the order in one call (Verilator style), the bound is `maxmicro`. Exactness kept by landing pass k at the microstep the engine would, and by running at its own microstep, through the engine, a pass that reads a net another device may change within the instant ("entre módulos") or that faults or finishes. Inside a domain the definitions are acyclic (every combinational cycle outside `RELAX` is refused at bind, and `RELAX` nets are resolved drives, which stay out), so a pass after the first comes only from a register that triggers another member in the same instant | user, 2026-12-07; `crates/piperine-digital-solver/src/dag.rs:61-68`; `crates/piperine-plan/src/digital/carriers.rs:180`; the sink sees the tick and the order, not the microstep: `crates/piperine-solver/src/analyses/adapters.rs:376-395`, `protocol/sink.rs:73-86` |
+| R13 | DP-P3 AC 1 and 2 and the derived ns/cycle table printed, not gated; DP-P5 AC 11 and 12 rewritten as trend gates and a printed constant factor; the machine-of-record and Verilator rows of the assumptions | User, OQ3. The tolerance of the trend (1.5x of the ratio at 100, over three decades) is delegated and matches DP-P2's flat-cost gates | user, 2026-12-07 |
+| R14 | DP-P5 AC 5 no longer leaves out a reaction that emits a record; AC 13 and 14 added (DP-36, DP-37) | User, OQ4 ("topo suas decisões"). A record is a commit to a `RECORD` net observed where it is made, named `{instance path}.{pin}` and keyed `(3, stream)` within a microstep; the host decodes it through its site in the member's body. A fused unit keeps all three through a static site table | `crates/piperine-digital-solver/src/run.rs:711-726`, `:945-953`; `observe.rs:60-68`, `:91-94`; `crates/piperine-api/src/record.rs:226-229`; `crates/piperine-language/std/monitor.msl:8-25`; `examples/buck/src/dpwm.msl` (`Never(clk, hs & ls)`) |
+| R15 | DP-P3 AC 5 as refined (R6) confirmed | User, 2026-12-07: "topo suas decisões" | ABI §15, `abi:crates/piperine-abi/src/thunk.rs:159-167` |
 
 ## Sources
 
@@ -431,7 +448,9 @@ What changed against the approved text of 2026-11-22, and the evidence. Sections
   and the feature's first task writes it again against the code of the day (Refinement record R9).
 - `~/Git/piperine-abi`, branch `feature/device-abi-simplification` at `0d894a025` - the device ABI the
   call path is designed against.
-- `.specs/features/digital-performance/verilator/` - the Verilator twins (`gen.py`, `run.sh`).
+- `.specs/features/digital-performance/verilator/` - the Verilator twins (`gen.py`, `run.sh`). The first
+  task adds the twins the trend gates and AC 14 need: the series at 10 000 and 100 000 elements, and
+  `pipeline100_require`.
 - `.specs/features/digital-performance/profile/` - the gdb-sampling profile scripts.
 - `docs/spec/part_v_execution.md` - `E0501` (the microstep loop bound) and the instant loop.
 - User decisions of 2026-11-22 quoted above.
@@ -439,6 +458,6 @@ What changed against the approved text of 2026-11-22, and the evidence. Sections
 ## Success Criteria
 
 - [ ] A 20 M-cycle digital-only run completes under a 2 GiB cap.
-- [ ] Every bench gate prints `PASS` on the reference machine.
-- [ ] The fused and event-engine runs of every digital design are byte-identical.
-- [ ] Register-heavy designs run within 50x of Verilator per cycle (aim: 10x, printed, not gated).
+- [ ] Every bench gate prints `PASS` in the after-run on the machine of record, with Verilator installed.
+- [ ] The fused and event-engine runs of every digital design are byte-identical, records included.
+- [ ] Over the `flops`, `pipeline` and `chain` series (100 to 100 000) our cost per cycle grows like Verilator's (aim: within 2x to 3x of it, printed, not gated).

@@ -1,8 +1,8 @@
 # Digital Performance - Design Direction
 
 Written 2026-12-07 from `static-analysis.md` (cited as SA §n). **A direction, not tasks**: it fixes the
-approach, the types and the order of work per story; the task breakdown follows the user's answers to
-OQ1 to OQ4 of `spec.md`. Nothing here was built or run. Type names are proposals under the code rules
+approach, the types and the order of work per story; the user's answers to OQ1 to OQ4 of `spec.md`
+(2026-12-07) are applied, and the task breakdown follows from it. Nothing here was built or run. Type names are proposals under the code rules
 (full words, one purpose, no free function); a task may rename one, never merge two.
 
 It is written against the device ABI **as it will be after `device-abi-simplification` merges**
@@ -29,7 +29,7 @@ Q5(a) is kept: DP-P1 to DP-P4, measured, then DP-P5 and DP-P6.
 
 | Step | Work | Why here |
 | ---- | ---- | -------- |
-| 0 | The bench of record, rewritten; the baseline re-measured | Nothing can be gated before it prints (SA §8 N4 to N7) |
+| 0 | Verilator and gdb installed; the bench of record rewritten; the baseline run ("um run antes", OQ3) | Nothing can be gated before it prints (SA §8 N4 to N7) |
 | 1 | DP-P1 bounded memory and streaming | A defect; the long cases of every later story need it |
 | 2 | DP-P2 quadratic paths | `flops10000` takes 1.9 s per cycle (measured 2026-11-22, to re-measure): no large case is usable before it |
 | 3 | DP-P3 the call path | The largest constant factor; needs ids for observations, which DP-P2 brings |
@@ -47,17 +47,31 @@ idea, **the engine works in net ids and positions; names are for the edge**. Ste
 
 - `BenchCase` (a name, its MSL source, cycles, the probe and its expected value, calls per cycle),
   `BenchCases` (the table: the twelve cases of 2026-11-22 with the FSM rewritten without `known_or`,
-  plus `sparse10000` and `flops100000`), `BenchRun` (compile once, run, best of three), `BenchGate`
+  plus `sparse10000`, `flops10000_horizon`, `pipeline100_require`, and the three series `flops`,
+  `pipeline`, `chain` at 100, 1 000, 10 000 and 100 000 elements), `BenchRun` (compile once, run, best of three), `BenchGate`
   (figure, bound, `PASS` / `FAIL` / `SKIPPED`), `BenchReport` (prints; exits non-zero under
-  `DIGITAL_BENCH_GATE=1`), `VerilatorTwins` (runs `verilator/run.sh`, parses its table).
+  `DIGITAL_BENCH_GATE=1`), `VerilatorTwins` (runs `verilator/run.sh`, parses its table; `gen.py` gains the series sizes up to
+  100 000 and `pipeline100_require`, whose `require` becomes an assertion-free flag as the DPWM's
+  `Never` does), `BenchTrend` (one series: our ns/cycle and Verilator's per size, the ratio per size,
+  the log-log slope of each by least squares, and the trend gate).
 - The allocation line needs a **count**: `HeapCounter` gains an allocation counter beside its byte
   counters (SA §8 N6). It is installed only in a second on-demand target, `digital_bench_allocations`,
   so the timed target runs on the system allocator.
 - Printed per case, one line:
-  `case cycles compile_s run_s ns/cycle ns/call calls/cycle peak_MiB probe=value`, then one line per
-  gate: `GATE <criterion> <case> <figure> <= <bound> PASS|FAIL|SKIPPED (<reason>)`.
-- First output of the feature: the baseline table on the machine of the day, committed into
-  `diagnosis.md` as a dated section. OQ3 decides what the absolute gates become.
+  `case cycles compile_s run_s ns/cycle ns/call calls/cycle peak_MiB baseline_ns/cycle factor
+  verilator_ns/cycle ratio probe=value`, then one line per gate:
+  `GATE <criterion> <case> <figure> <= <bound> PASS|FAIL|SKIPPED (<reason>)`. A figure that is printed
+  and not gated (ns per call, the constant factor against Verilator and its aim of 2x to 3x) has a
+  `PRINT <criterion> <case> <figure> (aim <aim>)` line, which the exit code never reads.
+- Per series, after its cases: `SERIES <name> slope_ours=<b> slope_verilator=<b>` and
+  `GATE DP-P5.11 <series> ratio(N)/ratio(100) <= 1.5` for N = 1 000, 10 000, 100 000 (the trend of
+  OQ3), `SKIPPED (no verilator)` without it.
+- First output of the feature: the baseline run, Verilator included, on the machine of the day,
+  committed into `diagnosis.md` as a dated section (OQ3: "um run antes"). The after-run, at final
+  verification, is the run of record; both tables stay side by side.
+- Compile time: a series case of 100 000 elements (`chain100000` most of all) is a large unit. Its
+  compile time is printed; one that does not compile in reasonable time is reported to the user as a
+  finding, never dropped from the series silently.
 
 ## 4. DP-P1 - bounded memory and streaming
 
@@ -100,7 +114,7 @@ order is kept; `RecordDelivery` and the parity sinks read nothing else.
 | Transport in the queue (§4.2) | Pending commits are also indexed by their target `(net, element)`; a push visits the pending commits of its own target only. The journal's `Undo` entries are unchanged, so rewind is too. `take_due` moves the due list into the journal entry instead of cloning it | `PendingByTarget` inside `Queue` |
 | Settling due commits (§4.5) | A scratch table indexed by net id, stamped per microstep, gives each due commit its slot in O(1) | `SettleSlots` |
 | Crossing test by name (§4.4) | `ObserveObservation` carries a `NetId` (and an instance position, a statement index). The name is attached at `DigitalSide::drain`, from the plan. The crossing flag is read by id | `ObserveObservation` fields |
-| The per-microstep sort by name (§4.4) | The plan computes once the rank of every net name and instance path in the order the sort uses today; the flush sorts by `(kind, rank, statement)`. Same order, integer keys | `NameRanks` in `DigitalPlan` |
+| The per-microstep sort by name (§4.4) | The plan computes once the rank of every net name, instance path and record stream path (`{instance path}.{pin}`) in the order the sort uses today; the flush sorts by `(kind, rank, statement)` (a record keeps statement 0 in its key, as today, so records of one stream keep their push order). Same order, integer keys | `NameRanks` in `DigitalPlan` |
 | Host write by name (§4.3) | A name index and a layout per net, built at bind | `NetNames`, `DigitalPlan::layouts` |
 
 Measured: `flops100`, `flops1000`, `flops10000`, `flops100000`, `pipeline100`, `pipeline1000`; lines
@@ -159,17 +173,17 @@ The frame of the new ABI is one pointer per read and per write. The lens copies 
   `queue_commit` build an observation only when the flag is set.
 - Who sets it: `Sink::interest() -> SinkInterest`, default `SinkInterest::Everything` (then every flag
   is set and nothing is filtered: every existing solver test is unchanged). `RecordDelivery` answers
-  with the run's probes and streams. This is OQ2(a); under OQ2(b) the `WatchSet` is always full and
-  AC 6 is void.
+  with the run's probes and streams. This is OQ2(a), the user's answer.
 - Observation bytes go into one arena per microstep (`ObservationBytes`), not one `Vec` per change.
 
-Measured: every case, `GATE DP-P3.1 <case> ns/call <= 300` (`dpwm` 500), the derived ns/cycle gates;
-the allocation target prints `GATE DP-P3.3 counter64 allocations/call < 0.01`; AC 7 is a unit test of
+Measured: every case, `PRINT DP-P3.1 <case> ns/call` and ns/cycle beside the baseline and the factor
+(OQ3: printed, not gated; `dpwm` with its commits per edge, AC 2); the allocation target prints `GATE DP-P3.3 counter64 allocations/call < 0.01`; AC 7 is a unit test of
 `piperine-abi` and of the runtime under `HeapCounter` in process, no library load.
 
 Risks: (1) aliasing, when a function reads a net it also writes: writes go to scratch and land after
-the call, so the read stays valid; an array read lends a view as today. (2) 300 ns was set on another
-machine (OQ3). (3) The `&mut self` on `evaluate` reaches the analog side's call sites; they keep
+the call, so the read stays valid; an array read lends a view as today. (2) With the ns gates gone
+(OQ3), the allocation gate and the trend gates of DP-P5 are what hold this step; a regression of the
+constant factor shows in the printed factor against the baseline. (3) The `&mut self` on `evaluate` reaches the analog side's call sites; they keep
 `evaluate_packed`.
 
 ## 7. DP-P4 - work proportional to activity
@@ -192,11 +206,22 @@ backwards (old engine binary against new, on the corpus, during the task).
 ### 8.1 What a fused domain is
 
 A **domain** is the set of placed instances of MSL bodies, in one compiled design, whose reactions are
-triggered by one event net (one clock edge), together with the undelayed drives (definitions) that read
-only nets of the set. An instance joins whole or not at all in the first cut (OQ4). It stays out, with
-its reason in the fusion report, when any of its reactions or definitions: reads `HORIZON`; commits
-with a nonzero `after`; touches a resolved net; emits a record; has an analog part; is foreign. Two
-clock edges are two domains.
+triggered by one event net from outside the set (one clock edge), or by events the set computes from
+its own state, together with the undelayed drives (definitions) of those instances. An instance joins
+whole or not at all in the first cut. It stays out, with its reason in the fusion report, when any of
+its reactions or definitions reads `HORIZON`, commits with a nonzero `after`, or touches a resolved
+net, or when it has an analog part or is foreign (OQ4: "O restante estamos ok em deixar separado").
+**A reaction that emits a record joins** (OQ4, §8.5). Two clock edges are two domains.
+
+Inside a domain the definitions are acyclic: every combinational cycle that does not pass through a
+`RELAX` net is refused at bind (`dag.rs:61-68`), and `RELAX` nets are the drives of resolved nets
+(`piperine-plan/src/digital/carriers.rs:180`), which stay out. So one straight run of the order
+settles the definitions, and a second pass comes only from a register of the domain that triggers
+another member in the same instant (a derived clock, an `on q.changed()` chain, a ripple counter).
+
+The buck's DPWM is one domain: `Dpwm` (no `after`, no `HORIZON`, no analog part; `run`, `duty`, `oc`,
+`sink_oc` are boundary inputs) and its monitor `Never(clk, hs & ls)` (`std/monitor.msl:19-25`) both
+react to `clk.rise()`. Its oscillator `Osc` commits with `after` and stays out.
 
 ### 8.2 Where the order is computed
 
@@ -204,13 +229,21 @@ At compile time, in `piperine-plan`, from the `Ir` (which has the flat instance 
 plan): `FusionPlan::of(&Ir, &PlanNetlist)` yields `FusedDomain`s, each with
 
 - `FusedState`: the layout of one flat byte block holding every net of the domain (name, offset,
-  length), registers first, then derived values in evaluation order;
+  length), registers first, then derived values in evaluation order, then the domain's pass flags
+  (the member triggers and `ahead`, §8.4);
 - `FusedOrder`: the domain's definitions in topological order, by the same rule `Dag::build` uses at
   bind (strongly connected components, ties by smallest member), so the static order **is** the order
   the event engine would walk;
 - `FusedBoundary`: the nets that something outside the domain reads or writes (an unfused instance, the
-  analog boundary, a port of the design);
-- `FusionReport`: every instance left out and why; later the mode of DP-P6.
+  analog boundary, a port of the design, a member's record pin);
+- `InputStability`: for each boundary input, whether it is **stable within an instant**: every writer
+  of the net lands its changes at the instant's first microstep (a commit with a nonzero `after`, the
+  analog boundary, a host write) or it has no writer. Any other input, and any doubt, is unstable;
+  that costs speed, never exactness. A domain whose boundary inputs are all stable is **closed**;
+- `FusedSites`: per statement of the unit's reaction, the member it stands for: instance path, member
+  reaction index, member statement index, and for an `emit` the member's record pin (§8.5);
+- `FusionReport`: every instance left out and why, whether each domain is closed (and if not, the
+  unstable inputs that make it so); later the mode of DP-P6.
 
 It is a side table of the plan. The POM and the authored instance tree are not touched (the
 unbreakable rule); the `Ir` is not rewritten either: the netlist places the domain *instead of* its
@@ -224,33 +257,79 @@ any other, with:
 - one private discrete pin, the **state pin**, whose value is the `FusedState` block. The state lives
   in the solver's store: journal, checkpoint and rewind cover it with no new code (AC 9), and R3
   ("a reaction has no memory") holds;
-- one discrete pin per `FusedBoundary` net, bound to the real net;
-- **one reaction**, triggered by the domain's event: it reads the state pin and the boundary inputs,
-  computes every member reaction's next values from that one snapshot, straight-line, in instance
-  order, and makes **one commit** of the new register block at the next microstep, plus a commit per
-  boundary net whose value changes;
-- **one function**, the definitions in `FusedOrder`, straight-line over the state: reads the state pin
-  and boundary inputs, writes the derived part and the boundary outputs.
+- one discrete pin per `FusedBoundary` net, bound to the real net; a member's record pin is one of
+  them, bound to the member's own record net;
+- one private event pin, **`resume`**, fired by the function (below);
+- **one reaction**, `on <domain event> or resume`: it reads the state pin and the boundary inputs and
+  runs the passes of §8.4, straight-line, member reactions in (instance, reaction) order, each body
+  keeping its own commit order. Its commits come in **pass groups**: each group opens with one commit
+  of the register block to the state pin, followed by that pass's boundary commits and records;
+- **one function**, the definitions in `FusedOrder` and the members' event functions, straight-line
+  over the state: it reads the state pin and boundary inputs, writes the derived part, the pass flags
+  and the boundary outputs, and fires `resume` when a member trigger fired at this microstep and the
+  state's `ahead` flag is clear.
 
 So one clock edge of a domain of 10 000 flops is two device calls and one commit, where the event
 engine makes 10 000 calls and 10 000 commits. The two-phase rule of AC 2 is the engine's own: the
 reaction reads the snapshot, the commit lands at the next microstep, the function runs after it.
 
-### 8.4 Passes, convergence, the bound
+### 8.4 Passes, convergence, the bound (OQ1)
 
-A pass of a domain is one microstep: commits applied, definitions in order, reactions on the snapshot.
-If a pass changes something the domain's trigger or order reads, the engine's microstep loop runs it
-again, as it does for the unfused design; it stops when a microstep changes nothing, or at the bound
-with `E0501` naming the carriers still changing (the names come from `FusedState`). Under OQ1(a) the
-bound is the session's microstep bound, and fused and unfused runs count the same microsteps, so AC 4
-and AC 7 hold by construction. A levelized domain takes one pass.
+The user's answer: inside one fused unit the passes are re-runs of the whole order **in one call**,
+until nothing changes or the bound, as Verilator does, for cache locality; between units and devices
+the microsteps stay as today; the bound counts against `maxmicro`.
 
-A combinational cycle inside a domain (a `Relax` step of the order) keeps its members out of the
-domain in the first cut; the `E0511` loop stays the event engine's.
+**A pass.** Pass k of a domain triggered at microstep n is what the event engine does for its members
+at microstep n + k - 1: the member reactions whose triggers fired there, on that microstep's snapshot,
+two-phase. Pass 1 reads the store, on which the engine has just run the unit's function for microstep
+n. Pass k + 1 reads the snapshot the event engine would have at n + k: pass k's register values, the
+definitions run again in `FusedOrder` over them, and the boundary inputs; a member trigger, and a
+`changed()` flag, is computed from what pass k changed (a stable input changes only at the instant's
+first microstep, so after it its `changed()` is false).
 
-Under OQ1(b) (a separate bound of 100) the unit would need a fallback run of the instant on the event
-engine: both forms of the state alive at once. The design does not plan for it unless the user chooses
-it.
+**The loop in one call.** The reaction runs pass 1, then, while the domain is closed, pass 2, 3, …
+over a private copy of the state, re-running the whole order each time. It stops when
+
+1. no member trigger fires (converged: a single-clock synchronous domain stops after pass 1);
+2. the domain is not closed (after pass 1): a later pass reads a net another unit or device may change
+   within the instant, so it runs at its own microstep through the engine ("entre módulos, pode
+   continuar do jeito que está");
+3. the next pass would fault, or would make a `sim` record that finishes the run: that pass is
+   discarded, records included, and runs again at its own microstep through the engine, where the
+   fault names its member's instance path, or the finish is seen, exactly as unfused;
+4. the passes reach `maxmicro` (an instance parameter set at bind from `RequestOptions::maxmicro`).
+
+Each group but the last sets `ahead` in the state block it commits; the last clears it. When the
+loop stopped for reason 2 or 3, the member triggers still fire in the state the last group leaves, and
+the function fires `resume` at that microstep: the engine calls the reaction there, which runs the
+pass on the store and may loop again from it. When `ahead` is set, the next pass is already committed
+and `resume` does not fire. So every pass runs exactly once, in a call or at its microstep.
+
+**Landing at the right microstep.** The engine knows a fused unit from the plan (its state pin and its
+`FusedSites`). It makes pass group k of a call made at microstep n due at (t, n + k), and holds the
+group's records and their observation for microstep n + k - 1, where the member made them
+(`PassStamps`, `HeldObservations`: kept with the queue and its journal, so a rewound instant forgets
+them). `CommitCheck` accepts one state commit per group. This is a rule of the solver over a side table
+of the plan, not an ABI entry (Q2(a)): the raw layout, the reaction entry and its commit callback do
+not change.
+
+**Why it is exact.**
+
+- What a pass reads has the value it has unfused: pass 1 is the engine's own call on the same
+  snapshot; a later in-call pass reads the domain's state, which nothing outside writes, and stable
+  inputs, unchanged since the instant's first microstep.
+- What a pass changes lands at the microstep where it lands unfused, so every other device, unit and
+  host waiter sees each change at the same microstep, and the sink receives the same observations in
+  the same order: the watched slices of the state are compared when group k lands at n + k (§8.5),
+  the derived ones when the function runs there. The sink sees the tick and the order of delivery,
+  not the microstep (`adapters.rs:376-395`, `sink.rs:73-86`); both are the event engine's.
+- The engine walks the same microsteps, so `maxmicro` is reached at the same microstep with the same
+  commits due, and `E0501` names the same nets: the members' carriers of the due group, by
+  `FusedSites`. No design that runs today fails fused (Part V I7), and no separate bound exists.
+
+The differential test of §8.5 holds all of this byte for byte, including a domain with a derived clock,
+a `changed()` chain inside one instant, a non-closed domain, a pass that faults, a finishing `sim`
+record in a later pass, and a domain that hits `maxmicro`.
 
 ### 8.5 Byte-identity and the oracle
 
@@ -261,6 +340,25 @@ it.
   before and after a write of the state pin and reports a change under the net's own name, in name
   order, exactly as the unfused run reports it. Unwatched slices report nothing (AC 10). The watch set
   is a run-time fact: probing another net needs no recompile.
+- **Records (OQ4).** Today a record is a commit to a `RECORD` net, observed where it is made with
+  stream `{instance path}.{pin}` and site `(reaction, statement)` (`run.rs:711-713`, `:951-953`),
+  ordered in its microstep by `(3, stream)` with a stable sort (`observe.rs:60-68`, `:91-94`); the
+  host decodes it through `ir.record_at(path, reaction, statement)`, which finds the member's `emit`
+  and its text fields (`piperine-api/src/record.rs:226-229`). A fused unit keeps the three:
+  - *identity*: the unit commits the record bytes to the member's record net, through a statement whose
+    `FusedSites` entry names the member's path, reaction, statement and pin; the engine builds the
+    `Record` observation from the entry, so the host decodes it unchanged;
+  - *order*: one stream belongs to one instance, so its records of one microstep come in (reaction,
+    body order); the unit inlines member reactions in (instance, reaction) order with each body's
+    commit order, and the stable sort by stream (by rank, with `NameRanks`) gives today's sequence;
+    each record is observed at the microstep its pass stands for (§8.4);
+  - *once*: a pass runs once (`ahead`, §8.4); the `HORIZON` fixed point never calls the unit again (it
+    reads no `HORIZON`, and only the latest call's commits are queued, `run.rs:839-876`); a discarded
+    pass drops its records with its commits, as a faulting body commits nothing today (SA §5.3);
+  - *finish*: a member's `sim` record with `finish` makes the reaction return `DeviceFlow::Finish`
+    (`print/record.rs:221-224`, `run.rs:918-921`); only pass 1 may return it (§8.4, stop 3);
+  - *cost*: one record buffer and one commit per `emit` made, as unfused; nothing for a record not
+    emitted.
 - **Commit observations** of member instances cannot be reproduced without undoing the fusion. A sink
   that reads commits (`SinkInterest::Everything`) turns fusion off for the run, by name in the fusion
   report. This is OQ2(a).
@@ -269,8 +367,10 @@ it.
   library holds both forms; the choice is at bind.
 - **The differential target** (`crates/piperine-parity`, with the other differential work): every
   design of the digital corpus, every bench case and the buck, run with fusion on and off through
-  `Session`, records and errors compared byte for byte. The interpreter backend does not fuse: it is
-  the reference, and the existing twin targets then hold fused transpiled code to it as well.
+  `Session`, records and errors compared byte for byte, in order. The corpus gains the cases of §8.4's
+  last paragraph and a monitor written inside its logic's own reaction (`AckWithin` of
+  `std/monitor.msl:8-17` is one). The interpreter backend does not fuse: it is the reference, and the
+  existing twin targets then hold fused transpiled code to it as well.
 
 ### 8.6 Risks
 
@@ -280,19 +380,29 @@ it.
    may not be. If the bench shows it, the look-ahead takes no sub-mark for an instant it can prove is
    not a landing.
 2. **Coverage.** The oscillator of every bench case commits with `after`, so it stays an event-engine
-   instance: about four calls per cycle of fixed cost remain. The Verilator gates of AC 11 and AC 12
-   decide whether that is acceptable; the out-of-scope row "a cycle-based clock" forbids removing it.
-3. **Records inside a domain** (the buck's DPWM monitor) keep their instance out. If the fusion report
-   of the buck shows the DPWM mostly unfused, records become the first extension (OQ4).
-4. **Compile time.** One function of 10 000 flops is a large Rust function at `opt-level=2`. The
-   printer splits the straight-line body into methods of bounded size.
-5. **A reading of AC 3.** "The unit SHALL run the order again" is realised by the engine's microstep
-   loop calling the unit again, not by a loop inside one call. It is the only reading that keeps other
-   devices' view of each microstep exact. It is stated in OQ1.
+   instance: about four calls per cycle of fixed cost remain. It is a constant per cycle, so it moves
+   the printed constant factor and not the trend gates; the out-of-scope row "a cycle-based clock"
+   forbids removing it.
+3. **Closed domains.** The in-call loop runs only for a closed domain. A domain with an unstable input
+   runs its passes after the first through the engine, one call per pass: exact, and as fast as the
+   unit's straight-line order, but without the in-call loop. It matters only for domains that take
+   more than one pass; the fusion report names them. If real designs show many, the extension is a
+   stability test per pass (the inputs the next pass reads) instead of per domain.
+4. **Records at the host.** A fused monitor costs its `emit`s, and the host decodes each record
+   (`Streams::decode`) as today. `pipeline100_require` prints that cost beside `pipeline100`; host
+   decoding is not this feature's to remove.
+5. **Compile time.** One function of 10 000 flops is a large Rust function at `opt-level=2`. The
+   printer splits the straight-line body into methods of bounded size. The series at 100 000 make it
+   larger still (§3).
+6. **A rule the ABI does not state.** Stamping pass groups is the solver reading the plan's side
+   table; a foreign device never gets it (it is never fused). The rule lives in one type
+   (`PassStamps`) with the unit's `FusedSites`, never in the raw layout.
 
-Measured: the Verilator ratio lines, `GATE DP-P5.11 flops10000 ratio_to_verilator <= 50` and
-`GATE DP-P5.12 counter64 ratio_to_verilator <= 100` (and the other cases), `SKIPPED (no verilator)`
-without it; the fusion report per case (domains, instances fused, instances left and why).
+Measured: `SERIES` and `GATE DP-P5.11 <series> ratio(N)/ratio(100) <= 1.5` per series and size;
+`PRINT DP-P5.12 <case> ratio_to_verilator (aim 2..3)` for every case; `GATE DP-P5.14 <case> fused
+<instance>` for `Dpwm` and `Never` in `dpwm` and the buck, and each stage of `pipeline100_require`; all
+`SKIPPED (no verilator)` where they need it and it is missing; the fusion report per case (domains,
+closed or not, instances fused, instances left and why).
 
 ## 9. DP-P6 - the mode of a domain
 
@@ -310,7 +420,8 @@ differential run of §8.5.
 
 ## 10. What the feature does not change
 
-The raw ABI layout; the `Ir`; the POM; the spec's semantics (one amendment may follow OQ1: none under
-option (a)); the analog side; every tolerance. `GAPS.md` gains owners for what fusion leaves out
-(records in a domain, partial instances, combinational cycles), each refused by name in the fusion
-report, never silently slow without saying so.
+The raw ABI layout and the reaction entry; the `Ir`; the POM; the spec's semantics (no amendment: under
+OQ1 the passes are microsteps of the instant and the bound is `maxmicro`); the analog side; every
+tolerance. `GAPS.md` gains owners for what fusion leaves out (partial instances, instances with an
+analog part, `after`, `HORIZON`, resolved nets, non-closed domains' in-call loop), each named in the
+fusion report, never silently slow without saying so. Records are fused (OQ4).
