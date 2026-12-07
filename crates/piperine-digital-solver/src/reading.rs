@@ -3,9 +3,10 @@
 //! owner's bindings are. The engine never reads the raw shape again: the plan, the function and reaction runs, the
 //! landing and the shadow take what they need from an `InstanceReading`.
 
+use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::raw::{RawShape, WHOLE, part};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
-use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification, Linkage, LinkageKind, TypedRead, TypedWrite, Write};
+use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification, Linkage, LinkageKind, TypedRead, TypedWrite};
 use piperine_abi::shape::view::ShapeView;
 
 use crate::pin_tables::{PinPlace, PinTables};
@@ -242,7 +243,7 @@ impl InstanceReading {
     /// One function: its reads and writes as cells.
     fn function(specification: &FunctionSpecification<'_>) -> FunctionReading {
         let writes = specification.writes.iter().map(Self::written).collect();
-        let discrete = !specification.writes.is_empty() && specification.writes.iter().all(|typed| Self::writes_a_pin(typed.write));
+        let discrete = FunctionKind::of(specification) == FunctionKind::Digital;
         FunctionReading {
             name: specification.name.into(),
             discrete,
@@ -252,11 +253,6 @@ impl InstanceReading {
             write_lengths: specification.writes.iter().map(|write| write.byte_length as usize).collect(),
             partials: specification.partials.len(),
         }
-    }
-
-    /// Whether a write is a pin's.
-    fn writes_a_pin(write: Write) -> bool {
-        matches!(write.aspect(), Aspect::DiscretePinValue | Aspect::EventPinFired)
     }
 
     /// The cell a write names: a pin's value, or the firing of an event pin.

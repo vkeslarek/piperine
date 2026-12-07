@@ -12,6 +12,7 @@
 use std::collections::HashMap;
 
 use piperine_abi::caller::DeviceHandle;
+use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::raw::{ShapeLayout, CallModule, global, leaf};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, ToleranceSource};
@@ -632,8 +633,7 @@ impl InstanceBinding {
             }
         };
         for (_, function) in view.functions() {
-            let analog = !function.writes.is_empty() && function.writes.iter().all(|typed| !matches!(typed.write.aspect(), Aspect::DiscretePinValue | Aspect::EventPinFired));
-            if analog {
+            if FunctionKind::of(function) == FunctionKind::Analog {
                 for typed in &function.reads {
                     Self::mark_read_pin(typed.read.aspect(), typed.read.index(), &mut mark);
                 }

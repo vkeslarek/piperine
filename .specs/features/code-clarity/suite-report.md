@@ -53,7 +53,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine` | 4 | 428 | 0 | 1 | 12808 | 135 |
 | `piperine-abi` | 2 | 65 | 125 | 0 | 3045 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 73 | 0 | 2684 | 0 |
-| `piperine-analog-solver` | 3 | 66 | 45 | 0 | 2211 | 0 |
+| `piperine-analog-solver` | 3 | 67 | 45 | 0 | 2273 | 0 |
 | `piperine-api` | 6 | 232 | 88 | 1 | 6577 | 172 |
 | `piperine-cli` | 3 | 142 | 14 | 0 | 3819 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 526 | 0 |
@@ -69,7 +69,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-parity` | 11 | 608 | 49 | 0 | 16210 | 472 |
 | `piperine-plan` | 2 | 63 | 6 | 1 | 3188 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
-| `piperine-repository-guards` | 9 | 96 | 83 | 1 | 3002 | 27 |
+| `piperine-repository-guards` | 9 | 97 | 83 | 1 | 3032 | 27 |
 | `piperine-solver` | 7 | 300 | 38 | 1 | 9923 | 1 |
 | `piperine-transpile` | 5 | 117 | 63 | 0 | 8578 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
@@ -84,7 +84,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine` | -22 | +6 | -136 |
 | `piperine-abi` | -9 | +13 | +0 |
 | `piperine-abi-macros` | +0 | +0 | +0 |
-| `piperine-analog-solver` | -10 | +0 | +0 |
+| `piperine-analog-solver` | -10 | +1 | +0 |
 | `piperine-api` | -20 | +4 | -211 |
 | `piperine-cli` | -7 | -53 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
@@ -100,7 +100,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-parity` | -51 | +12 | -152 |
 | `piperine-plan` | -7 | +2 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
-| `piperine-repository-guards` | +9 | +96 | +27 |
+| `piperine-repository-guards` | +9 | +97 | +27 |
 | `piperine-solver` | -49 | -44 | -2 |
 | `piperine-transpile` | -24 | +0 | -85 |
 | `piperine-python` | +0 | +0 | +0 |

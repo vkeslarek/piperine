@@ -12,6 +12,7 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{RawShape, input, op, watch};
 use piperine_abi::shape::index::{ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, SmallSignalSourceIndex, TraceIndex, WritePosition};
 use piperine_abi::shape::present_numbering::PresentFrameMap;
+use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::shape::specification::{Aspect, FunctionSpecification, Read, SmallSignalSourceKind, TermEnd, TermOperator, ToleranceSource, Write};
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
@@ -385,14 +386,10 @@ impl<'v, 'a> ShapeReading<'v, 'a> {
 }
 
 impl AnalogPlan {
-    /// Whether a write is a pin's (a discrete pin's value or an event pin's firing).
-    fn writes_a_pin(write: Write) -> bool {
-        matches!(write.aspect(), Aspect::DiscretePinValue | Aspect::EventPinFired)
-    }
-
-    /// Whether a function is analog (F2): it writes, and writes no pin.
-    fn is_analog(specification: &FunctionSpecification<'_>) -> bool {
-        !specification.writes.is_empty() && specification.writes.iter().all(|typed| !Self::writes_a_pin(typed.write))
+    /// Whether the solve ever calls a function: an analog function that writes something other than a trace (ABI
+    /// §6.6: a trace never causes a call).
+    fn is_called(specification: &FunctionSpecification<'_>) -> bool {
+        FunctionKind::of(specification) == FunctionKind::Analog && specification.writes.iter().any(|typed| typed.write.aspect() != Aspect::TraceRecord)
     }
 
     /// The column a continuous pin read reaches: `None` for ground and for any other read.
@@ -660,7 +657,7 @@ impl AnalogPlan {
     fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>) -> Result<Vec<FnPlan>, AnalogError> {
         let mut functions = Vec::new();
         for (function, specification) in reading.view.functions() {
-            if !Self::is_analog(specification) {
+            if !Self::is_called(specification) {
                 continue;
             }
             tables.claim_writes(reading, function, specification, functions.len())?;

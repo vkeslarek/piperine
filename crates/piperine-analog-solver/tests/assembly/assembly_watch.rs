@@ -13,6 +13,7 @@ use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{AnalogPlan, Assembly, Rising};
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
@@ -21,8 +22,8 @@ use piperine_abi::raw::CallModule;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{EventPinIndex, FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
-    ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ToleranceSource,
-    Write,
+    ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, TermEnd,
+    TermOperator, TermSpecification, ToleranceSource, TraceSpecification, Write,
 };
 use piperine_device_fixtures::examples::ShapeParts;
 
@@ -364,4 +365,65 @@ impl WatchCircuits {
     fn tolerance_comparator() -> &'static CallModule {
         ShapeParts::module_of::<ToleranceWatchComparator>(&TOL_MODULE, "TolComparator")
     }
+}
+
+/// A conductance with a second function that writes only a trace.
+/// pins: p=0 (PORT continuous)   terms: T0 FLOW {p, GROUND}   traces: "seen" (F64)
+/// fn 0 "g": reads [p] writes [T0]    fn 1 "only_trace": reads [p] writes [seen]
+struct TraceOnlyFunction;
+static TRACE_ONLY_SHAPE: OnceLock<SharedShape> = OnceLock::new();
+static TRACE_ONLY_MODULE: OnceLock<CallModule> = OnceLock::new();
+/// How often the function that writes only a trace was called.
+static TRACE_ONLY_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+impl TraceOnlyFunction {
+    /// The shape of the device.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let g = builder.term(TermSpecification::new("g", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Ground));
+        let seen = builder.trace(TraceSpecification::new("seen", &F64).origin("assembly_watch.rs"));
+        let mut flow = FunctionSpecification::new("g");
+        let read = flow.read::<f64>(Read::continuous_pin_value(p));
+        let write = flow.write::<f64>(Write::term_value(g));
+        flow.partial(write, read);
+        builder.function(flow);
+        let mut only = FunctionSpecification::new("only_trace");
+        only.read::<f64>(Read::continuous_pin_value(p));
+        only.write::<f64>(Write::trace_record(seen));
+        builder.function(only);
+        builder.freeze().expect("the device freezes")
+    }
+}
+
+impl DeviceImplementation for TraceOnlyFunction {
+    fn default_shape() -> &'static SharedShape {
+        ShapeParts::shape_of(&TRACE_ONLY_SHAPE, TraceOnlyFunction::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((TraceOnlyFunction, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let v = frame.read::<f64>(ReadPosition::at(0))?;
+        if function.position() == 1 {
+            TRACE_ONLY_CALLS.fetch_add(1, Ordering::SeqCst);
+            return frame.write(WritePosition::at(0), &v);
+        }
+        frame.write(WritePosition::at(0), &v)?;
+        frame.partials(&[1.0])
+    }
+}
+
+#[test]
+fn a_function_that_writes_only_traces_is_never_called() {
+    let module = ShapeParts::module_of::<TraceOnlyFunction>(&TRACE_ONLY_MODULE, "TraceOnly");
+    let (net, n) = Circuits::netlist(1, &[]);
+    let instance = Circuits::instance("top.t", module, vec![Circuits::at(&n[0])], vec![]);
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![instance], &net).expect("bind"));
+    assembly.assemble_dc(&[0.7], AssemblySolves::at_rest()).expect("assemble");
+    assembly.accept(&[0.7], AssemblySolves::at_rest()).expect("accept");
+    assert_eq!(TRACE_ONLY_CALLS.load(Ordering::SeqCst), 0, "a trace never causes a call (ABI 6.6)");
+    assert!(assembly.drain_traces().is_empty(), "so it records nothing");
 }
