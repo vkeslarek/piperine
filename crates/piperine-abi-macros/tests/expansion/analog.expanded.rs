@@ -12,9 +12,7 @@ pub struct AnalogTables {
 }
 impl AnalogTables {
     /// Adds the entry of each field to `shape`, in field order, and returns where each one is.
-    pub fn declare(
-        shape: &mut ::piperine_abi::shape::builder::ShapeBuilder<'_>,
-    ) -> Self {
+    pub fn declare(shape: &mut ::piperine_abi::shape::builder::ShapeBuilder) -> Self {
         let input = shape
             .continuous_pin(
                 ::piperine_abi::shape::specification::ContinuousPinSpecification::new(

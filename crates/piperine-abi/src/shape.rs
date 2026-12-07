@@ -7,6 +7,7 @@
 
 pub mod builder;
 pub mod index;
+mod kept;
 pub mod lowering;
 pub mod specification;
 
@@ -258,7 +259,7 @@ impl ShapeBuffer {
     }
 
     /// Copies a layout and its field names into this buffer and returns its raw view.
-    fn layout(&mut self, l: &ShapeLayout<'_>) -> ShapeLayout<'static> {
+    pub(crate) fn layout(&mut self, l: &ShapeLayout<'_>) -> ShapeLayout<'static> {
         assert!(l.fields.is_readable(), "ShapeBuffer: a layout whose field list is unreadable (stride {})", l.fields.stride());
         let fields: Vec<ShapeField<'static>> = l
             .fields

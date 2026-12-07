@@ -11,7 +11,12 @@ use crate::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, ReactionIndex,
     SmallSignalSourceIndex, TermIndex, TraceIndex,
 };
+use crate::shape::kept::{
+    KeptContinuousPin, KeptCrossing, KeptDiscretePin, KeptEventPin, KeptFunction, KeptLayoutRow, KeptLimit, KeptReaction, KeptSmallSignalSource,
+    KeptTerm,
+};
 use crate::shape::lowering::{LoweredPins, Lowering, TablePin};
+use crate::shape::ShapeBuffer;
 use crate::shape::specification::{
     Aspect, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification,
     LimitSpecification, OperatingPointVariableSpecification, Read, ReactionSpecification, SmallSignalSourceSpecification, TermSpecification,
@@ -20,26 +25,29 @@ use crate::shape::specification::{
 use crate::shape::ShapeRef;
 use crate::validate::{ShapeError, Validator};
 
-/// The rows of every table of a shape, as the author gave them.
-#[derive(Clone, Debug, Default)]
-pub struct ShapeBuilder<'a> {
-    pub(super) continuous_pins: Vec<ContinuousPinSpecification<'a>>,
-    pub(super) discrete_pins: Vec<DiscretePinSpecification<'a>>,
-    pub(super) event_pins: Vec<EventPinSpecification<'a>>,
-    pub(super) terms: Vec<TermSpecification<'a>>,
-    pub(super) limits: Vec<LimitSpecification<'a>>,
-    pub(super) small_signal_sources: Vec<SmallSignalSourceSpecification<'a>>,
-    pub(super) crossings: Vec<CrossingSpecification<'a>>,
-    pub(super) operating_point_variables: Vec<OperatingPointVariableSpecification<'a>>,
-    pub(super) traces: Vec<TraceSpecification<'a>>,
-    pub(super) functions: Vec<FunctionSpecification<'a>>,
-    pub(super) reactions: Vec<ReactionSpecification<'a>>,
+/// The rows of every table of a shape, each copied from the specification the author lent at the call. The
+/// layouts live in `storage`, the owned buffer of the present layout; the typed indices are the only thing new.
+#[derive(Debug, Default)]
+pub struct ShapeBuilder {
+    pub(super) continuous_pins: Vec<KeptContinuousPin>,
+    pub(super) discrete_pins: Vec<KeptDiscretePin>,
+    pub(super) event_pins: Vec<KeptEventPin>,
+    pub(super) terms: Vec<KeptTerm>,
+    pub(super) limits: Vec<KeptLimit>,
+    pub(super) small_signal_sources: Vec<KeptSmallSignalSource>,
+    pub(super) crossings: Vec<KeptCrossing>,
+    pub(super) operating_point_variables: Vec<KeptLayoutRow>,
+    pub(super) traces: Vec<KeptLayoutRow>,
+    pub(super) functions: Vec<KeptFunction>,
+    pub(super) reactions: Vec<KeptReaction>,
     /// The row each pin call added, in call order across the three pin tables: the order of the pins that are
     /// neither parameters nor ports.
     pub(super) pin_calls: Vec<TablePin>,
+    /// Where the copied layouts live.
+    storage: ShapeBuffer,
 }
 
-impl<'a> ShapeBuilder<'a> {
+impl ShapeBuilder {
     /// An empty shape.
     pub fn new() -> Self {
         Self::default()
@@ -51,71 +59,71 @@ impl<'a> ShapeBuilder<'a> {
     }
 
     /// Adds a continuous pin; returns its index.
-    pub fn continuous_pin(&mut self, pin: ContinuousPinSpecification<'a>) -> ContinuousPinIndex {
-        self.continuous_pins.push(pin);
+    pub fn continuous_pin(&mut self, pin: ContinuousPinSpecification<'_>) -> ContinuousPinIndex {
+        self.continuous_pins.push(KeptContinuousPin::keep(&pin));
         self.pin_calls.push(TablePin::Continuous(self.continuous_pins.len() - 1));
         ContinuousPinIndex::at(Self::next_position(self.continuous_pins.len() - 1))
     }
 
     /// Adds a discrete pin; returns its index.
-    pub fn discrete_pin(&mut self, pin: DiscretePinSpecification<'a>) -> DiscretePinIndex {
-        self.discrete_pins.push(pin);
+    pub fn discrete_pin(&mut self, pin: DiscretePinSpecification<'_>) -> DiscretePinIndex {
+        self.discrete_pins.push(KeptDiscretePin::keep(&pin, &mut self.storage));
         self.pin_calls.push(TablePin::Discrete(self.discrete_pins.len() - 1));
         DiscretePinIndex::at(Self::next_position(self.discrete_pins.len() - 1))
     }
 
     /// Adds an event pin; returns its index.
-    pub fn event_pin(&mut self, pin: EventPinSpecification<'a>) -> EventPinIndex {
-        self.event_pins.push(pin);
+    pub fn event_pin(&mut self, pin: EventPinSpecification<'_>) -> EventPinIndex {
+        self.event_pins.push(KeptEventPin::keep(&pin));
         self.pin_calls.push(TablePin::Event(self.event_pins.len() - 1));
         EventPinIndex::at(Self::next_position(self.event_pins.len() - 1))
     }
 
     /// Adds a term; returns its index.
-    pub fn term(&mut self, term: TermSpecification<'a>) -> TermIndex {
-        self.terms.push(term);
+    pub fn term(&mut self, term: TermSpecification<'_>) -> TermIndex {
+        self.terms.push(KeptTerm::keep(&term));
         TermIndex::at(Self::next_position(self.terms.len() - 1))
     }
 
     /// Adds a limit; returns its index.
-    pub fn limit(&mut self, limit: LimitSpecification<'a>) -> LimitIndex {
-        self.limits.push(limit);
+    pub fn limit(&mut self, limit: LimitSpecification<'_>) -> LimitIndex {
+        self.limits.push(KeptLimit::keep(&limit));
         LimitIndex::at(Self::next_position(self.limits.len() - 1))
     }
 
     /// Adds a small-signal source; returns its index.
-    pub fn small_signal_source(&mut self, source: SmallSignalSourceSpecification<'a>) -> SmallSignalSourceIndex {
-        self.small_signal_sources.push(source);
+    pub fn small_signal_source(&mut self, source: SmallSignalSourceSpecification<'_>) -> SmallSignalSourceIndex {
+        self.small_signal_sources.push(KeptSmallSignalSource::keep(&source));
         SmallSignalSourceIndex::at(Self::next_position(self.small_signal_sources.len() - 1))
     }
 
     /// Adds a crossing; returns its index.
-    pub fn crossing(&mut self, crossing: CrossingSpecification<'a>) -> CrossingIndex {
-        self.crossings.push(crossing);
+    pub fn crossing(&mut self, crossing: CrossingSpecification<'_>) -> CrossingIndex {
+        self.crossings.push(KeptCrossing::keep(&crossing));
         CrossingIndex::at(Self::next_position(self.crossings.len() - 1))
     }
 
     /// Adds an operating-point variable; returns its index.
-    pub fn operating_point_variable(&mut self, variable: OperatingPointVariableSpecification<'a>) -> OperatingPointVariableIndex {
-        self.operating_point_variables.push(variable);
+    pub fn operating_point_variable(&mut self, variable: OperatingPointVariableSpecification<'_>) -> OperatingPointVariableIndex {
+        self.operating_point_variables.push(KeptLayoutRow::variable(&variable, &mut self.storage));
         OperatingPointVariableIndex::at(Self::next_position(self.operating_point_variables.len() - 1))
     }
 
     /// Adds a trace; returns its index.
-    pub fn trace(&mut self, trace: TraceSpecification<'a>) -> TraceIndex {
-        self.traces.push(trace);
+    pub fn trace(&mut self, trace: TraceSpecification<'_>) -> TraceIndex {
+        self.traces.push(KeptLayoutRow::trace(&trace, &mut self.storage));
         TraceIndex::at(Self::next_position(self.traces.len() - 1))
     }
 
     /// Adds a function; returns its index.
-    pub fn function(&mut self, function: FunctionSpecification<'a>) -> FunctionIndex {
-        self.functions.push(function);
+    pub fn function(&mut self, function: FunctionSpecification<'_>) -> FunctionIndex {
+        self.functions.push(KeptFunction::keep(function));
         FunctionIndex::at(Self::next_position(self.functions.len() - 1))
     }
 
     /// Adds a reaction; returns its index.
-    pub fn reaction(&mut self, reaction: ReactionSpecification<'a>) -> ReactionIndex {
-        self.reactions.push(reaction);
+    pub fn reaction(&mut self, reaction: ReactionSpecification<'_>) -> ReactionIndex {
+        self.reactions.push(KeptReaction::keep(reaction));
         ReactionIndex::at(Self::next_position(self.reactions.len() - 1))
     }
 
@@ -131,12 +139,12 @@ impl<'a> ShapeBuilder<'a> {
 
 /// The byte lengths the aspects of one shape give (ABI §7.1), and the check of every typed read and write against
 /// them.
-struct AspectLengths<'b, 'a> {
+struct AspectLengths<'b> {
     /// The shape whose tables give the lengths.
-    builder: &'b ShapeBuilder<'a>,
+    builder: &'b ShapeBuilder,
 }
 
-impl AspectLengths<'_, '_> {
+impl AspectLengths<'_> {
     /// The byte length of a real, an `I64` or a step bound.
     const REAL: u32 = 8;
     /// The byte length of a flag.
@@ -144,11 +152,11 @@ impl AspectLengths<'_, '_> {
 
     /// Every typed read and write of every function and reaction has its aspect's byte length.
     fn check(&self) -> Result<(), ShapeRefused> {
-        for function in &self.builder.functions {
+        for function in self.builder.functions.iter().map(KeptFunction::view) {
             self.check_reads(&format!("function {}", function.name), function.origin, &function.reads)?;
             self.check_writes(&format!("function {}", function.name), function.origin, &function.writes)?;
         }
-        for reaction in &self.builder.reactions {
+        for reaction in self.builder.reactions.iter().map(KeptReaction::view) {
             self.check_reads(&format!("reaction {}", reaction.name), reaction.origin, &reaction.reads)?;
         }
         Ok(())
@@ -185,10 +193,10 @@ impl AspectLengths<'_, '_> {
         let row = index as usize;
         match aspect {
             Aspect::DiscretePinValue | Aspect::DiscretePinPrevious if element == Read::WHOLE_ARRAY => Some(size_of::<ArrayView>() as u32),
-            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious => self.builder.discrete_pins.get(row).map(|pin| pin.layout.size),
-            Aspect::SmallSignalSourceStrength => self.builder.small_signal_sources.get(row).map(|source| source.kind.strength_bytes()),
-            Aspect::OperatingPointVariableValue => self.builder.operating_point_variables.get(row).map(|variable| variable.layout.size),
-            Aspect::TraceRecord => self.builder.traces.get(row).map(|trace| trace.layout.size),
+            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious => self.builder.discrete_pins.get(row).map(|pin| pin.view().layout.size),
+            Aspect::SmallSignalSourceStrength => self.builder.small_signal_sources.get(row).map(|source| source.view().kind.strength_bytes()),
+            Aspect::OperatingPointVariableValue => self.builder.operating_point_variables.get(row).map(|variable| variable.variable_view().layout.size),
+            Aspect::TraceRecord => self.builder.traces.get(row).map(|trace| trace.trace_view().layout.size),
             Aspect::DiscretePinChanged | Aspect::EventPinFired | Aspect::LimitAge | Aspect::Equilibrium => Some(Self::FLAG),
             _ => Some(Self::REAL),
         }
@@ -320,7 +328,7 @@ mod tests {
     struct Resistor;
 
     impl Resistor {
-        fn shape<'a>(current: CurrentFunction) -> ShapeBuilder<'a> {
+        fn shape(current: CurrentFunction) -> ShapeBuilder {
             let mut builder = ShapeBuilder::new();
             let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
             let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));

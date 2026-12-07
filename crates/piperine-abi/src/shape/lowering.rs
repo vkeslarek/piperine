@@ -14,6 +14,7 @@ use crate::raw::{
 };
 use crate::shape::builder::{ShapeBuilder, ShapeRefused};
 use crate::shape::index::DiscretePinIndex;
+use crate::shape::kept::{KeptCrossing, KeptFunction, KeptLayoutRow, KeptLimit, KeptReaction, KeptSmallSignalSource, KeptTerm};
 use crate::shape::specification::{
     Aspect, CommitSiteSpecification, ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, EventPinSpecification,
     FunctionSpecification, LinkageKind, Linkage, PartialSpecification, Read, ReactionSpecification, SmallSignalSourceKind, TermEnd,
@@ -73,31 +74,31 @@ struct LoweredWrites {
 }
 
 /// The lowering of one shape: the present buffer being written and the numbering of pins it uses.
-pub struct Lowering<'b, 'a> {
+pub struct Lowering<'b> {
     /// The shape as the author built it.
-    builder: &'b ShapeBuilder<'a>,
+    builder: &'b ShapeBuilder,
     /// The present shape being written.
     buffer: ShapeBuffer,
     /// The present index of every pin.
     pins: LoweredPins,
 }
 
-impl<'b, 'a> Lowering<'b, 'a> {
+impl<'b> Lowering<'b> {
     /// The byte where the imaginary part of a stimulus strength starts.
     const IMAGINARY_OFFSET: u32 = 8;
 
     /// Writes what `builder` holds as a present raw shape, every table in the order of proposal §7.2.
-    pub fn of(builder: &'b ShapeBuilder<'a>) -> Result<PresentShape, ShapeRefused> {
+    pub fn of(builder: &'b ShapeBuilder) -> Result<PresentShape, ShapeRefused> {
         let mut lowering = Lowering { builder, buffer: ShapeBuffer::new(), pins: LoweredPins::default() };
         lowering.lower_pins()?;
         lowering.lower_terms()?;
         lowering.lower_inputs();
         lowering.lower_watches()?;
-        for function in &builder.functions {
-            lowering.lower_function(function)?;
+        for function in builder.functions.iter().map(KeptFunction::view) {
+            lowering.lower_function(&function)?;
         }
-        for reaction in &builder.reactions {
-            lowering.lower_reaction(reaction)?;
+        for reaction in builder.reactions.iter().map(KeptReaction::view) {
+            lowering.lower_reaction(&reaction)?;
         }
         Ok(PresentShape { buffer: lowering.buffer, pins: lowering.pins })
     }
@@ -126,15 +127,15 @@ impl<'b, 'a> Lowering<'b, 'a> {
 
     /// Every row of the three pin tables with its linkage and name, in the order of the builder calls that added
     /// them, across the three tables.
-    fn every_pin(&self) -> Vec<(TablePin, Linkage, &'a str)> {
+    fn every_pin(&self) -> Vec<(TablePin, Linkage, &'b str)> {
         let builder = self.builder;
         builder
             .pin_calls
             .iter()
             .map(|pin| match *pin {
-                TablePin::Continuous(row) => (*pin, builder.continuous_pins[row].linkage, builder.continuous_pins[row].name),
-                TablePin::Discrete(row) => (*pin, builder.discrete_pins[row].linkage, builder.discrete_pins[row].name),
-                TablePin::Event(row) => (*pin, builder.event_pins[row].linkage, builder.event_pins[row].name),
+                TablePin::Continuous(row) => (*pin, builder.continuous_pins[row].view().linkage, builder.continuous_pins[row].view().name),
+                TablePin::Discrete(row) => (*pin, builder.discrete_pins[row].view().linkage, builder.discrete_pins[row].view().name),
+                TablePin::Event(row) => (*pin, builder.event_pins[row].view().linkage, builder.event_pins[row].view().name),
             })
             .collect()
     }
@@ -156,9 +157,9 @@ impl<'b, 'a> Lowering<'b, 'a> {
         let builder = self.builder;
         for pin in order {
             match pin {
-                TablePin::Continuous(row) => self.lower_continuous_pin(&builder.continuous_pins[row]),
-                TablePin::Discrete(row) => self.lower_discrete_pin(&builder.discrete_pins[row], self.pins.discrete[row]),
-                TablePin::Event(row) => self.lower_event_pin(&builder.event_pins[row]),
+                TablePin::Continuous(row) => self.lower_continuous_pin(&builder.continuous_pins[row].view()),
+                TablePin::Discrete(row) => self.lower_discrete_pin(&builder.discrete_pins[row].view(), self.pins.discrete[row]),
+                TablePin::Event(row) => self.lower_event_pin(&builder.event_pins[row].view()),
             }
         }
         Ok(())
@@ -251,7 +252,8 @@ impl<'b, 'a> Lowering<'b, 'a> {
 
     /// Every term, its operator, ends and tolerances in present form.
     fn lower_terms(&mut self) -> Result<(), ShapeRefused> {
-        for term in &self.builder.terms {
+        let builder = self.builder;
+        for term in builder.terms.iter().map(KeptTerm::view) {
             let entry = format!("term {}", term.name);
             let op = match term.operator {
                 TermOperator::Direct => op::FLOW,
@@ -267,10 +269,11 @@ impl<'b, 'a> Lowering<'b, 'a> {
 
     /// The limits, then the small-signal sources, as one list of inputs.
     fn lower_inputs(&mut self) {
-        for limit in &self.builder.limits {
+        let builder = self.builder;
+        for limit in builder.limits.iter().map(KeptLimit::view) {
             self.buffer.input(InputSpec { name: limit.name, origin: limit.origin, kind: input::LIMIT });
         }
-        for source in &self.builder.small_signal_sources {
+        for source in builder.small_signal_sources.iter().map(KeptSmallSignalSource::view) {
             let kind = match source.kind {
                 SmallSignalSourceKind::Noise => input::NOISE,
                 SmallSignalSourceKind::Stimulus => input::STIM,
@@ -286,7 +289,8 @@ impl<'b, 'a> Lowering<'b, 'a> {
 
     /// The crossings, then the operating-point variables, then the traces, as one list of watches.
     fn lower_watches(&mut self) -> Result<(), ShapeRefused> {
-        for crossing in &self.builder.crossings {
+        let builder = self.builder;
+        for crossing in builder.crossings.iter().map(KeptCrossing::view) {
             let entry = format!("crossing {}", crossing.name);
             let event = LoweredPins::of(&self.pins.event, "event_pins", &entry, crossing.event_pin.position())?;
             let (ttol, etol) = (self.tolerance(crossing.time_tolerance, &entry)?, self.tolerance(crossing.value_tolerance, &entry)?);
@@ -294,10 +298,10 @@ impl<'b, 'a> Lowering<'b, 'a> {
         }
         // Only a `CROSS` watch reads `event`. A `VAR` writes 0 there, as the worked example of the previous contract
         // (abi.md §11.2, the present diode) does; `TRACE` and `CAP` write `DEFAULT`, as the plan does.
-        for variable in &self.builder.operating_point_variables {
+        for variable in builder.operating_point_variables.iter().map(KeptLayoutRow::variable_view) {
             self.buffer.watch(WatchSpec { event: 0, ..Self::watch_of(variable.name, variable.origin, watch::VAR, variable.layout) });
         }
-        for trace in &self.builder.traces {
+        for trace in builder.traces.iter().map(KeptLayoutRow::trace_view) {
             self.buffer.watch(Self::watch_of(trace.name, trace.origin, watch::TRACE, trace.layout));
         }
         Ok(())
@@ -399,7 +403,7 @@ impl<'b, 'a> Lowering<'b, 'a> {
     fn strength_cells(&self, entry: &str, index: u32) -> Result<Vec<ShapeCell>, ShapeRefused> {
         let input = self.source(entry, index)?;
         let at = |part: u32| ShapeCell { kind: cell::INPUT, index: input, part };
-        match self.builder.small_signal_sources[index as usize].kind {
+        match self.builder.small_signal_sources[index as usize].view().kind {
             SmallSignalSourceKind::Noise => Ok(vec![at(part::PSD)]),
             SmallSignalSourceKind::Stimulus => Ok(vec![at(part::RE), at(part::IM)]),
         }
@@ -488,7 +492,7 @@ mod tests {
     }
 
     impl Lowered {
-        fn of(builder: &ShapeBuilder<'_>) -> Lowered {
+        fn of(builder: &ShapeBuilder) -> Lowered {
             Lowered { buffer: Lowering::of(builder).expect("the shape lowers").buffer }
         }
 

@@ -92,7 +92,7 @@ impl ShapeTablesExpansion {
             #item
             impl #implementation_generics #name #type_generics #where_clause {
                 #[doc = " Adds the entry of each field to `shape`, in field order, and returns where each one is."]
-                #visibility fn declare(#shape: &mut ::piperine_abi::shape::builder::ShapeBuilder<'_>) -> Self {
+                #visibility fn declare(#shape: &mut ::piperine_abi::shape::builder::ShapeBuilder) -> Self {
                     #(#declarations)*
                     Self { #(#fields),* }
                 }
