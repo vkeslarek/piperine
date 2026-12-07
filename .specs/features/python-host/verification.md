@@ -7,7 +7,9 @@
 
 Round 1: the binding behaved as the spec says in every probe except the two `py init` edge cases
 (F2, F3); the verdict failed on a red guard (F1), those edge cases and checks looser than their
-criteria. Round 2 is below, before `## Final verification (HEAD 7eadc1cf0)
+criteria. The final verification and round 2 follow; the round-1 detail and every finding are further down.
+
+## Final verification (HEAD 7eadc1cf0)
 
 Main was merged in at 35367bd94; that merge brought in b612dab69 (code-clarity). The worklist fixes are 7f7942686
 and 87749463e. Read since round 2: the closures of R1 and R2, the code diff from 6ce2fea32 to HEAD under
@@ -20,7 +22,7 @@ and 87749463e. Read since round 2: the closures of R1 and R2, the code diff from
 | The merge of main | It renames and moves the `piperine-api` sources (`host.rs` and `source.rs` move under `session/`). The parity gate reads `rglob("*.rs")`, and `test_request_keys.py` reads `request/overrides.rs`, which still exists. Both are green in the Python lane at 3e4ffa506. The `piperine-python` sources change only in doc text and `lib.rs` lines (2 lines each) |
 | `proofs.md` | All 35 checks have rows, every row passes, every `Run` group and the five `**Build**` commands exit 0, and C33's new R1 proof is present. 7eadc1cf0 differs from 3e4ffa506 only in `proofs.md` |
 | `cargo test -p piperine-repository-guards` at 7eadc1cf0 | exit 0: every target passes, including `worklists`, over the final `proofs.md` (run through `/var/tmp/piperine-lowmem.sh 2500M`) |
-| Every check exercises its criterion | yes - the `## Checks` table above, with the round-2 updates to C2, C4, C5, C7, C10, C17, C18, C21, C28, C30, C34 and C35, and C33's new test |
+| Every check exercises its criterion | yes - the `## Checks` table below, with the round-2 updates to C2, C4, C5, C7, C10, C17, C18, C21, C28, C30, C34 and C35, and C33's new test |
 | long-run C47 `grid::a_skipped_reference_still_runs_the_twin` (70/1) | agreed: not python-host's. Python-host changes nothing in `piperine-parity` except a comment in `source_carriers/nets.rs`. The failure is how the line is printed, not the test's verdict. A likely cause: `piperine-lowmem.sh` sets `RUST_TEST_THREADS=1`, and on one thread libtest prints `test … ` before the body runs, so the test's own SKIP line always lands inside `... ok` under `--nocapture`. It is for main to fix |
 
 Gate note: `validate_verification.py` compares the `**HEAD**` of `proofs.md` with HEAD. It refuses 7eadc1cf0, and it will
@@ -82,7 +84,6 @@ stay within ngspice/analytic tolerance"):
   The repin is acceptable. Whether a soft-start waveform with no reference may be repinned at all
   is the user's call.
 
-## Findings`.
 
 ## What was run beyond the proofs
 
