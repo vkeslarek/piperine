@@ -441,7 +441,7 @@ const ON_DEMAND_TARGETS: [(&str, &str, &str); 12] = [
     ("crates/piperine-api", "buck_long", "the 600 us start of `examples/buck` through the host library; run by name (MD-77)"),
     ("crates/piperine-cli", "buck", "the binary on `examples/buck`'s `idle` and `startup` runs; run by name (MD-77)"),
     (".", "buck_scenarios", "SPEC S2 to S10 of `examples/buck` under a Rust host; run by name (MD-77)"),
-    (".", "book_buck", "the 2 us run of the Book's `cli#44` buck bench, which compiles the whole converter; run by name (MD-77)"),
+    (".", "book_buck", "the 2 us run of the Book's `cli#53` buck bench, which compiles the whole converter; run by name (MD-77)"),
     ("crates/piperine-cli", "book_buck", "the Book's buck listing held to `piperine run startup`, the 600 us start; run by name (MD-77)"),
 ];
 

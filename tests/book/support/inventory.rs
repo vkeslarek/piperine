@@ -94,11 +94,11 @@ impl Verdict {
     }
 
     /// Whether a block row may carry this verdict: `msl` blocks run, are refused or are a
-    /// fragment; a listing (`data-cli-output`) is held; a `diag` block holds, diverges, is
+    /// fragment; a listing (`data-cli-output`, or `data-host-run` and `data-host-output` of the host chapter) is held; a `diag` block holds, diverges, is
     /// unraised or disputed; `sh`, `toml`, other `text` and `rust` blocks are shown; any block may
     /// be pending.
     pub fn fits(&self, block: &Block) -> bool {
-        let listing = block.attribute("data-cli-output").is_some();
+        let listing = ["data-cli-output", "data-host-run", "data-host-output"].iter().any(|name| block.attribute(name).is_some());
         match self {
             Verdict::Pending => true,
             Verdict::Held => listing,

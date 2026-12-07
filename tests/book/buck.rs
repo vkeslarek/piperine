@@ -43,7 +43,7 @@ impl BuckStart {
 
 #[test]
 fn the_buck_bench_starts_with_the_supervisor_off() {
-    // cli#44 (run): the buck's `benches/startup.msl`, which the package of examples/buck runs as `startup`:
+    // cli#53 (run): the buck's `benches/startup.msl`, which the package of examples/buck runs as `startup`:
     // the first rows of its table (a short run of the same top) have the supervisor off (mode `Off`) and the
     // reference at 0, as the chapter says of the listing
     let mut buck = BuckStart::open("startup", RequestOverrides { stop: Some(2e-6), ..RequestOverrides::default() });

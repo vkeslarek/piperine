@@ -1,0 +1,4 @@
+# Built extension modules from maturin and pytest's cache are never tracked.
+*.so
+*.pyd
+.pytest_cache/

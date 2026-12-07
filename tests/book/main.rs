@@ -30,6 +30,7 @@ mod core_std;
 mod digital;
 mod errors;
 mod generics;
+mod host;
 mod inventory_guard;
 mod language;
 mod mixed_design;

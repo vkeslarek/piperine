@@ -1,0 +1,275 @@
+# Rust host item	Python member	kind	reason
+# Every current public host item is either bound or an exact reviewed exception.
+ApiHeld	-	exception	held-param bytes are internal to the analysis runner
+ApiHeld::bytes_at	-	exception	held-param bytes are internal to the analysis runner
+ApiHeld::cell_at	-	exception	held-param bytes are internal to the analysis runner
+ApiHeld::new	-	exception	held-param bytes are internal to the analysis runner
+ApiHeld::value_at	-	exception	held-param bytes are internal to the analysis runner
+ApiProject	Project	bound	the project facade
+ApiProject::at	Project.open	bound	the Python constructor opens a package directory
+ApiProject::check	Project.check	bound	a Checked dataclass; several failures as ExceptionGroup
+ApiProject::design	-	exception	the elaborated Design is internal to session and check
+ApiProject::directory	Project.directory	bound	a property as pathlib.Path
+ApiProject::discover	-	exception	package discovery upward is the CLI project search; Project.open opens the named path
+ApiProject::faults	-	exception	check and request already return the structured faults
+ApiProject::file	Project.open	bound	the Python constructor opens a lone file
+ApiProject::name	Project.name	bound	a property
+ApiProject::request	Project.session	bound	selects the run and opens a session
+ApiProject::runs	Project.runs	bound	a property listing the run names
+ApiRecordField	-	exception	record fields arrive as typed Python values, not mirror classes
+ApiVerdict	Verdict	bound	the judged verdict
+ApiVerdict	Verdict.checks	bound	a field of the judged verdict
+ApiVerdict	Verdict.failed	bound	a field of the judged verdict
+ApiVerdict	Verdict.fatal	bound	a field of the judged verdict
+ApiVerdict	Verdict.passed	bound	a field of the judged verdict
+ApiVerdict	Verdict.targets	bound	a field of the judged verdict
+ApiVerdict::checks	Verdict.checks	bound	the method's value is the field on the judged verdict
+ApiVerdict::failed	Verdict.failed	bound	the method's value is the field on the judged verdict
+ApiVerdict::fatal	Verdict.fatal	bound	the method's value is the field on the judged verdict
+ApiVerdict::is_fatal	-	exception	the fatal record is read through Verdict.fatal
+ApiVerdict::judge	Session.verdict	bound	the verdict of the completed run
+ApiVerdict::new	-	exception	verdict construction is internal to ApiVerdict::judge
+ApiVerdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
+ApiVerdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
+Backend	Backend	bound	the backend name type
+Backend	Backend.INTERPRETER	bound	the `interp` variant as its name
+Backend	Backend.RUST	bound	the `rust` variant as its name
+Backend::ALL	Backend.ALL	bound	the backend names in Rust order
+Backend::choose	-	exception	the session applies the flag, variable, key and default precedence
+Backend::name	Backend.name	bound	the name property
+Backend::parse	Backend.parse	bound	the Rust P0010 on an unknown name
+CellShape	-	exception	composite layout decoding is internal to the typed value adapter
+CellShape::can_hold_leaf	-	exception	composite layout decoding is internal to the typed value adapter
+CellShape::decode	-	exception	composite layout decoding is internal to the typed value adapter
+CellShape::is_unit_enum	-	exception	composite layout decoding is internal to the typed value adapter
+CellShape::leaf_type	-	exception	composite layout decoding is internal to the typed value adapter
+CellShape::logic_levels	-	exception	composite layout decoding is internal to the typed value adapter
+CellShape::logic_planes	-	exception	composite layout decoding is internal to the typed value adapter
+CellShape::of	-	exception	composite layout decoding is internal to the typed value adapter
+CellShape::width	-	exception	composite layout decoding is internal to the typed value adapter
+Changed	-	exception	param-change bytes are internal to a host set
+Changed::label	-	exception	param-change bytes are internal to a host set
+Changed::old_value	-	exception	param-change bytes are internal to a host set
+Changed::param_value	-	exception	param-change bytes are internal to a host set
+Changed::scheduled	-	exception	param-change bytes are internal to a host set
+Changed::shown	-	exception	param-change bytes are internal to a host set
+Checked	Checked	bound	the checked-result dataclass
+Checked	Checked.crates	bound	a dataclass field of the checked result
+Checked	Checked.package	bound	a dataclass field of the checked result
+Checked	Checked.runs	bound	a dataclass field of the checked result
+Checked	Checked.typed	bound	a dataclass field of the checked result
+Column	-	exception	probe column classification is internal to the result runner
+CompositeCell	-	exception	composite values are converted to Python tuples and mappings
+CompositeCell::json	-	exception	composite values are converted to Python tuples and mappings
+CompositeCell::leaf	-	exception	composite values are converted to Python tuples and mappings
+CompositeCell::leaves	-	exception	composite values are converted to Python tuples and mappings
+CompositeCell::literal	-	exception	composite values are converted to Python tuples and mappings
+Derive	-	exception	the derived-param writer is internal to a host set
+Failure	Failure	bound	the base exception
+Failure	IoError.for_path	bound	the CSV presentation builds an IoError for a failed write
+Failure::from_fault	-	exception	solver faults are constructed in the host and arrive as mapped exceptions
+Failure::logic_pattern	-	exception	pattern faults are constructed in the host and arrive as mapped exceptions
+Failure::report	Failure.report	bound	the uncoloured report as an attribute
+Failure::stage	Failure.stage	bound	the Rust stage as an attribute
+FloatCell	-	exception	exact floats are converted to Python scalars or ExactFloat
+FloatCell::from_bytes	-	exception	exact floats are converted to Python scalars or ExactFloat
+FloatCell::is_finite	-	exception	exact floats are converted to Python scalars or ExactFloat
+FloatCell::nearest_f64	-	exception	exact floats are converted to Python scalars or ExactFloat
+FloatCell::parse	-	exception	exact floats are converted to Python scalars or ExactFloat
+FloatCell::text	-	exception	exact floats are converted to Python scalars or ExactFloat
+FloatCell::to_bytes	-	exception	exact floats are converted to Python scalars or ExactFloat
+FloatFormat	-	exception	the float format is carried by the converted value
+FloatFormat::binary	-	exception	the float format is carried by the converted value
+FloatFormat::bytes	-	exception	the float format is carried by the converted value
+FloatFormat::of	-	exception	the float format is carried by the converted value
+LeafInput	-	exception	leaf input text and numbers are internal to a host param write
+LeafInput::shown	-	exception	leaf input text and numbers are internal to a host param write
+LogicPattern	-	exception	four-state patterns are text on drive_pattern
+Metadata	Metadata	bound	the declared metadata
+Metadata	Metadata.params	bound	a field of the declared metadata
+Metadata	Metadata.ports	bound	a field of the declared metadata
+Metadata	Metadata.streams	bound	a field of the declared metadata
+NodeSource	NodeSource	bound	the node source
+NodeSource	NodeSource.ac	bound	a field of the node source
+NodeSource	NodeSource.corners	bound	a field of the node source
+NodeSource	NodeSource.dc	bound	a field of the node source
+NodeSource::dc	NodeSource.__init__	bound	the Python constructor takes the DC value
+NodeSource::with_ac	NodeSource.with_ac	bound	the AC builder
+NodeSource::with_corners	NodeSource.with_corners	bound	the corner builder
+NoiseOutput	-	exception	noise output resolution is internal; Python reads the report
+NoiseProbe	-	exception	noise output and input resolution is internal; Python reads the report
+NoiseProbe::resolve	-	exception	the probe is resolved by the Rust run
+NoiseProbe::unit	-	exception	the unit is read from the report
+NoiseReport	NoiseReport	bound	the noise report beside its table
+NoiseReport	NoiseReport.frequencies	bound	a field of the noise report
+NoiseReport	NoiseReport.groups	bound	a field of the noise report
+NoiseReport	NoiseReport.input	bound	a field of the noise report
+NoiseReport	NoiseReport.input_total	bound	a field of the noise report
+NoiseReport	NoiseReport.output	bound	a field of the noise report
+NoiseReport	NoiseReport.output_total	bound	a field of the noise report
+NoiseReport	NoiseReport.unit	bound	a field of the noise report
+NoiseReport::of	-	exception	the report is constructed by the Rust run
+NumberCell	-	exception	number-width decoding is internal to the value adapter
+NumberCell::decode	-	exception	number-width decoding is internal to the value adapter
+NumberCell::is_number_width	-	exception	number-width decoding is internal to the value adapter
+ParamInfo	ParamInfo	bound	the declared parameter
+ParamInfo	ParamInfo.check	bound	a field of the declared parameter
+ParamInfo	ParamInfo.name	bound	a field of the declared parameter
+ParamInfo	ParamInfo.path	bound	a field of the declared parameter
+ParamInfo	ParamInfo.structural	bound	a field of the declared parameter
+ParamInfo	ParamInfo.value	bound	a field of the declared parameter
+ParamInfo	ParamInfo.value_type	bound	a field of the declared parameter
+ParamPath	-	exception	resolved param paths are internal to request and action validation
+ParamPath::derived	-	exception	resolved param paths are internal to request and action validation
+ParamPath::is_structural	-	exception	resolved param paths are internal to request and action validation
+ParamPath::label	-	exception	resolved param paths are internal to request and action validation
+ParamPath::refuse_structural	-	exception	resolved param paths are internal to request and action validation
+ParamPath::resolve	-	exception	resolved param paths are internal to request and action validation
+ParamTarget	-	exception	resolved param targets are internal to a host param write
+ParamTarget::label	-	exception	resolved param targets are internal to a host param write
+ParamTarget::resolve	-	exception	resolved param targets are internal to a host param write
+ParamTarget::resolve_text	-	exception	resolved param targets are internal to a host param write
+ParamText	-	exception	param text is read by the request and set_text
+ParamText::leaves	-	exception	param text is read by the request and set_text
+ParamText::read	-	exception	param text is read by the request and set_text
+ParamValue	-	exception	drive accepts a Python bool, integer or real
+Params	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::apply	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::apply_leaf	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::changes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::changes_composite	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::changes_exact	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::changes_integer	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::composite_bytes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::exact_bytes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::exact_integer	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::get	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::leaf_change	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::leaves	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::of	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::plan	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::refuse_unfit	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::set	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::write_changes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Plot	-	exception	CLI SVG geometry is presentation; Python plots with Matplotlib (MD-89)
+Plot::of	Table.plot	bound	Python Matplotlib presentation (MD-89)
+PortInfo	PortInfo	bound	the top port
+PortInfo	PortInfo.direction	bound	a field of the top port
+PortInfo	PortInfo.name	bound	a field of the top port
+PortInfo	PortInfo.value_type	bound	a field of the top port
+Probe	-	exception	probe resolution is internal to the result runner
+Probe::column	-	exception	probe resolution is internal to the result runner
+Probe::column_with	-	exception	probe resolution is internal to the result runner
+Probe::defaults	-	exception	probe resolution is internal to the result runner
+Probe::label	-	exception	probe resolution is internal to the result runner
+Probe::resolve	-	exception	probe resolution is internal to the result runner
+Probe::resolve_all	-	exception	probe resolution is internal to the result runner
+Record	Record	bound	the delivered record
+Record	Record.analysis	bound	a field of the delivered record
+Record	Record.fields	bound	a field of the delivered record
+Record	Record.instance	bound	a field of the delivered record
+Record	Record.iteration	bound	a field of the delivered record
+Record	Record.stream	bound	a field of the delivered record
+Record	Record.time	bound	a field of the delivered record
+Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
+Record::is_passing_check	-	exception	verdict judging is internal to ApiVerdict
+RecordSink	-	exception	the sink is internal; Python sees the delivered record order
+RequestAnalysis	-	exception	the analysis is a request keyword, not a Python class
+RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
+RequestAnalysis::name	-	exception	the analysis name is a request keyword
+RequestGrid	-	exception	the frequency grid is a request key
+RequestGrid::steps	-	exception	the grid is a request key
+RequestOverrides	-	exception	request keys arrive as Python keywords; `test_request_keys.py` compares every field with the keywords
+RunSpec	-	exception	the validated request is internal; Python supplies the same keys
+RunSpec::from_flags	-	exception	flags are Python keywords on the session
+RunSpec::merged	-	exception	request merging is internal to ApiProject::request
+RunSpec::read	-	exception	the run table is read by ApiProject::request
+RuntimeSelection	-	exception	environment and settings selection is applied by the session
+RuntimeSelection::backend_from_environment	-	exception	the session applies the backend selection
+RuntimeSelection::backend_resolve	-	exception	the session applies the backend precedence
+RuntimeSelection::from_environment	-	exception	the session applies the runtime selection
+RuntimeSelection::resolve	-	exception	the session applies the runtime selection
+SelectionError	-	exception	selection failures arrive as BackendError or RequestError
+Session	Session	bound	the session facade
+Session	Session.__enter__	bound	the context manager enter
+Session	Session.__exit__	bound	the context manager exit closes
+Session	Session.close	bound	the idempotent close
+Session	Session.closed	bound	the idempotent lifecycle property
+Session::backend	Session.backend	bound	a property of type Backend
+Session::built	Session.built	bound	a property of type Built
+Session::circuit	-	exception	the bound circuit is internal
+Session::context	-	exception	the solver analysis context is internal
+Session::describe	-	exception	metadata without a session is the CLI info path
+Session::drive	Session.drive	bound	the discrete drive action
+Session::drive_pattern	Session.drive_pattern	bound	the four-state pattern action
+Session::ir	-	exception	the elaborated IR is internal
+Session::metadata	Session.metadata	bound	the Metadata view
+Session::noise_probe	-	exception	the probe is resolved by the run; Python reads the report
+Session::noise_report	Session.noise_report	bound	the report of a completed noise run
+Session::open	Session.__init__	bound	the Session(path, ...) shorthand
+Session::open_announced	-	exception	the compiling callback is CLI announcement plumbing
+Session::plot	-	exception	CLI SVG presentation; Python plots with Matplotlib (MD-89)
+Session::probes	-	exception	resolved probes are internal to the run
+Session::run	Session.records	bound	the delivered records as a snapshot
+Session::run	Session.run	bound	the one-shot run returning a Table
+Session::set_at	Session.set_at	bound	the timed param set
+Session::set_text	Session.set_text	bound	the text param set
+Session::source	Session.source	bound	the node source action
+Session::source_at	Session.source_at	bound	the timed node source jump
+Session::spec	-	exception	the validated request is internal to the session
+Session::statistics	Session.statistics	bound	a property: the transient's step counts, `None` before the run and for another analysis
+Session::subscribe	Session.subscribe	bound	the stream subscription
+Session::top	Session.top	bound	a property
+SessionBuilt	Built	bound	the build-provenance dataclass
+SessionBuilt	Built.kind	bound	compiled, cached or interpreted
+SessionBuilt	Built.source	bound	the generated source, when there is one
+Settings	-	exception	compiler and cache settings are read from the environment by the session
+StreamInfo	StreamInfo	bound	the record stream
+StreamInfo	StreamInfo.fields	bound	a field of the record stream
+StreamInfo	StreamInfo.path	bound	a field of the record stream
+Streams	-	exception	stream selection is internal; subscribe narrows it
+Streams::decode	-	exception	stream selection is internal; subscribe narrows it
+Streams::finish_of	-	exception	stream selection is internal; subscribe narrows it
+Streams::keep	-	exception	stream selection is internal; subscribe narrows it
+Streams::of	-	exception	stream selection is internal; subscribe narrows it
+Streams::paths	-	exception	stream selection is internal; subscribe narrows it
+Table	Table	bound	the typed result table
+Table	Table.__getitem__	bound	a column by name as a read-only NumPy snapshot
+Table	Table.__len__	bound	len(table) is the row count
+Table	Table.column	bound	a column by position
+Table	Table.columns	bound	the column names as a property
+Table	Table.row_count	bound	the row count as a property
+Table	Table.to_pandas	bound	Python pandas presentation (MD-89)
+Table	Table.to_polars	bound	Python Polars presentation (MD-89)
+Table::expanded	Table.to_csv	bound	Python CSV presentation over the expanded composite columns (MD-89)
+Table::frequency	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::noise	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::on_grid	-	exception	the print grid is CLI output shaping; Python receives the accepted rows
+Table::operating_point	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::plotted	-	exception	the CLI plot rows are presentation; Python plots the typed table (MD-89)
+Table::point	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::roots	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::sensitivities	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::summary	-	exception	the noise summary is read from the report, not a second table
+Table::sweep	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::transfer	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::transient	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::transient_with	-	exception	the Rust analysis constructs the table; Python receives the finished table
+TableCell	-	exception	table cells are converted to typed Python values
+TableCell::decode	-	exception	table cells are converted to typed Python values
+TableCell::decode_param	-	exception	table cells are converted to typed Python values
+TransientStatistics	TransientStatistics	bound	a frozen dataclass of the protocol count and the analog count
+TransientStatistics::analog	TransientStatistics.analog	bound	AnalogCounts: iterations, accepted and rejected attempts with their causes, jump steps
+TransientStatistics::new	-	exception	the session builds the counts; a host never constructs them
+TransientStatistics::steps	TransientStatistics.steps	bound	StepCounts: accepted steps, instants, retaken steps, zero-width solves
+VariantShape	-	exception	variant layout decoding is internal to the typed value adapter
+WideCell	-	exception	wide integers are converted to exact Python ints
+WideCell::from_bytes	-	exception	wide integers are converted to exact Python ints
+WideCell::limb_count	-	exception	wide integers are converted to exact Python ints
+WideCell::masked	-	exception	wide integers are converted to exact Python ints
+WideCell::nearest_f64	-	exception	wide integers are converted to exact Python ints
+WideCell::parse	-	exception	wide integers are converted to exact Python ints
+WideCell::text	-	exception	wide integers are converted to exact Python ints
+WideCell::to_bytes	-	exception	wide integers are converted to exact Python ints
+SideAnalysisKind	-	exception	the record's analysis arrives as the name `op` or `transient`; the enum is matched in the binding
+TypeFieldsForm	-	exception	a struct or variant's field form is matched in the binding: tuple or mapping

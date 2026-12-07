@@ -57,6 +57,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CircuitNet` naming. |
 | `piperine-analog-solver` | MNA + linear algebra, `ConvergencePlan` (gmin/source stepping, Newton), `TrBdf2` + LTE, device assembly. |
 | `piperine-digital-solver` | Byte-net event engine: commit queue, levelized order, instants, time advance. |
+| `piperine-python` | The Python host (`piperine` on PyPI-style wheels): PyO3/maturin abi3-py311 extension plus a pure-Python facade over `piperine-api`; outside `default-members`, built by `maturin` with the `python` feature. Tested by installed-package `pytest`; held to the Rust host by `host_surface.tsv`. |
 | `piperine-api` | The host library: `ApiProject`, `Session`, `Params`, `Probe`, `Record`, `ApiVerdict`, `Failure`. Every rule of what a run prints or judges lives here. Root package `piperine` re-exports it. |
 | `piperine-cli` | The `piperine` binary, a thin shell over `piperine-api`. |
 | `piperine-project` | `Piperine.toml`, dependencies, lockfile. |
@@ -106,7 +107,7 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
    Only where there is truly no other way, an item-scoped `#[expect(lint, reason = "…")]`
    is allowed: the reason says why no design avoids it, and the guard lists each one.
 6. **Doc comments on every item.**
-7. **No macros** (`macro_rules!`, proc-macro codegen): data tables and methods instead. One exception (MD-86):
+7. **No macros** (`macro_rules!`, proc-macro codegen): data tables and methods instead. One exception (MD-90):
    the crate `piperine-abi-macros` defines the device-authoring attributes; they are used only in its own
    tests and in the Book's listings, never in generated code, the solvers or the fixtures.
 8. **No language special cases:** builtins follow the same rules as user items and are

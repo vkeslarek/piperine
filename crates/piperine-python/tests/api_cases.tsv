@@ -1,0 +1,116 @@
+# Rust host item	Python member	test	outcome
+# Every bound operation names a real pytest test and its asserted outcome.
+ApiProject	Project	test_a_package_opens_and_lists_its_runs_in_manifest_order	a package opens as a Project
+ApiProject::at	Project.open	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory opens
+ApiProject::check	Project.check	test_a_passing_check_reports_what_it_covered	a passing check returns Checked
+ApiProject::directory	Project.directory	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory is resolved
+ApiProject::file	Project.open	test_a_lone_file_opens_with_no_run_table	a lone file opens
+ApiProject::name	Project.name	test_a_package_opens_and_lists_its_runs_in_manifest_order	the name is rc
+ApiProject::request	Project.session	test_a_named_run_is_selected	the named run opens
+ApiProject::runs	Project.runs	test_a_package_opens_and_lists_its_runs_in_manifest_order	the runs are op, step
+ApiVerdict	Verdict	test_a_passing_run_reports_its_checks	a verdict is Verdict
+ApiVerdict	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
+ApiVerdict	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
+ApiVerdict	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
+ApiVerdict	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
+ApiVerdict	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
+ApiVerdict::checks	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
+ApiVerdict::failed	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
+ApiVerdict::fatal	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
+ApiVerdict::passed	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
+ApiVerdict::targets	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
+ApiVerdict::judge	Session.verdict	test_a_passing_run_reports_its_checks	the Rust verdict
+Backend	Backend	test_backend_names_parse_and_session_type	Backend is the selected backend type
+Backend	Backend.INTERPRETER	test_backend_names_parse_and_session_type	interp is the interpreter
+Backend	Backend.RUST	test_backend_names_parse_and_session_type	rust is the compiled backend
+Backend::ALL	Backend.ALL	test_backend_names_parse_and_session_type	ALL is interp, rust
+Backend::name	Backend.name	test_backend_names_parse_and_session_type	name is the Rust name
+Backend::parse	Backend.parse	test_backend_names_parse_and_session_type	parse returns the variant or P0010
+Checked	Checked	test_a_passing_check_reports_what_it_covered	Checked carries package, crates, runs and typed
+Checked	Checked.crates	test_a_passing_check_reports_what_it_covered	the crate count
+Checked	Checked.package	test_a_passing_check_reports_what_it_covered	the package name
+Checked	Checked.runs	test_a_passing_check_reports_what_it_covered	the checked run count
+Checked	Checked.typed	test_a_passing_check_reports_what_it_covered	the typed flag
+Failure	Failure	test_every_failure_variant_has_its_exception	every subclass is a Failure
+Failure	IoError.for_path	test_a_write_failure_is_io_error_naming_the_path	a failed CSV write is IoError
+Failure::report	Failure.report	test_the_cli_report_is_the_exception_text	report is the CLI text
+Failure::stage	Failure.stage	test_every_failure_variant_has_its_exception	the Rust stage is kept
+Metadata	Metadata	test_metadata_keeps_parameter_order_where_text_and_structural_flags	metadata is Metadata
+Metadata	Metadata.params	test_metadata_keeps_parameter_order_where_text_and_structural_flags	params in order
+Metadata	Metadata.ports	test_metadata_lists_ports_and_streams	the top ports
+Metadata	Metadata.streams	test_metadata_lists_ports_and_streams	the record streams
+NodeSource	NodeSource	test_a_dc_source_sets_the_operating_point	a source is NodeSource
+NodeSource	NodeSource.ac	test_an_ac_source_sets_the_stimulus	the AC stimulus
+NodeSource	NodeSource.corners	test_a_pwl_source_lands_on_every_corner	the PWL corners
+NodeSource	NodeSource.dc	test_a_dc_source_sets_the_operating_point	the DC value
+NodeSource::dc	NodeSource.__init__	test_a_dc_source_sets_the_operating_point	the constructor sets DC
+NodeSource::with_ac	NodeSource.with_ac	test_an_ac_source_sets_the_stimulus	the AC builder
+NodeSource::with_corners	NodeSource.with_corners	test_a_pwl_source_lands_on_every_corner	the corner builder
+NoiseReport	NoiseReport	test_noise_has_its_table_and_the_rust_report	the report is NoiseReport
+NoiseReport	NoiseReport.frequencies	test_noise_has_its_table_and_the_rust_report	the frequencies
+NoiseReport	NoiseReport.groups	test_noise_has_its_table_and_the_rust_report	the thermal group
+NoiseReport	NoiseReport.input	test_noise_has_its_table_and_the_rust_report	the input-referred density
+NoiseReport	NoiseReport.input_total	test_noise_has_its_table_and_the_rust_report	the input total
+NoiseReport	NoiseReport.output	test_noise_has_its_table_and_the_rust_report	the output density
+NoiseReport	NoiseReport.output_total	test_noise_has_its_table_and_the_rust_report	the output total
+NoiseReport	NoiseReport.unit	test_noise_has_its_table_and_the_rust_report	the unit
+ParamInfo	ParamInfo	test_metadata_keeps_parameter_order_where_text_and_structural_flags	a param is ParamInfo
+ParamInfo	ParamInfo.check	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the where text
+ParamInfo	ParamInfo.name	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the param name
+ParamInfo	ParamInfo.path	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the full path
+ParamInfo	ParamInfo.structural	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the structural flag
+ParamInfo	ParamInfo.value	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the set value
+ParamInfo	ParamInfo.value_type	test_metadata_keeps_parameter_order_where_text_and_structural_flags	the written type
+Plot::of	Table.plot	test_the_rc_transient_plot_has_the_expected_labels_and_values	the RC plot
+PortInfo	PortInfo	test_metadata_lists_ports_and_streams	a port is PortInfo
+PortInfo	PortInfo.direction	test_metadata_lists_ports_and_streams	the direction
+PortInfo	PortInfo.name	test_metadata_lists_ports_and_streams	the port name
+PortInfo	PortInfo.value_type	test_metadata_lists_ports_and_streams	the port type
+Record	Record	test_records_keep_delivery_order_and_source_fields	a record is Record
+Record	Record.analysis	test_records_keep_delivery_order_and_source_fields	the analysis name
+Record	Record.fields	test_records_keep_delivery_order_and_source_fields	the ordered fields
+Record	Record.instance	test_records_keep_delivery_order_and_source_fields	the instance path
+Record	Record.iteration	test_records_keep_delivery_order_and_source_fields	the iteration
+Record	Record.stream	test_records_keep_delivery_order_and_source_fields	the stream name
+Record	Record.time	test_records_keep_delivery_order_and_source_fields	the delivery time
+Record::holds	Record.field	test_record_fields_use_the_value_contract	field looks up the typed value
+Session	Session	test_a_named_run_is_selected	the session facade
+Session	Session.__enter__	test_a_session_is_a_context_manager	the context manager enters
+Session	Session.__exit__	test_a_session_is_a_context_manager	the context manager closes
+Session	Session.close	test_records_remain_after_close	close is idempotent
+Session	Session.closed	test_records_remain_after_close	closed is true after close
+Session::backend	Session.backend	test_a_named_run_is_selected	the backend name
+Session::built	Session.built	test_built_reports_the_compiled_source	the build provenance
+Session::drive	Session.drive	test_a_drive_and_a_set_at_at_zero_mix_before_the_analysis	a drive at 0 sets the input
+Session::drive_pattern	Session.drive_pattern	test_drive_pattern_drives_a_four_state_port	the pattern is the port value
+Session::metadata	Session.metadata	test_metadata_keeps_parameter_order_where_text_and_structural_flags	metadata before a run
+Session::noise_report	Session.noise_report	test_noise_has_its_table_and_the_rust_report	the noise report
+Session::open	Session.__init__	test_session_path_is_the_project_session_alias	Session(path, ...) opens
+Session::run	Session.records	test_a_record_snapshot_never_consumes_the_records	records are snapshots
+Session::run	Session.run	test_records_keep_delivery_order_and_source_fields	run returns a Table
+Session::set_at	Session.set_at	test_a_timed_set_applies_after_the_step_to_its_time	the timed set applies after its step
+Session::set_text	Session.set_text	test_set_text_writes_a_logic_param	the text is read by the type
+Session::source	Session.source	test_a_dc_source_sets_the_operating_point	the source sets the port
+Session::source_at	Session.source_at	test_a_timed_source_change_is_a_jump	the jump lands at its time
+Session::subscribe	Session.subscribe	test_subscribe_narrows_the_streams	subscription narrows the streams
+Session::top	Session.top	test_a_named_run_is_selected	the top name
+SessionBuilt	Built	test_built_reports_the_compiled_source	built is compiled or cached
+SessionBuilt	Built.kind	test_built_reports_the_compiled_source	the kind is compiled or cached
+SessionBuilt	Built.source	test_built_reports_the_compiled_source	the source exists
+StreamInfo	StreamInfo	test_metadata_lists_ports_and_streams	a stream is StreamInfo
+StreamInfo	StreamInfo.fields	test_metadata_lists_ports_and_streams	the fields and types
+StreamInfo	StreamInfo.path	test_metadata_lists_ports_and_streams	the stream path
+Table	Table	test_columns_preserve_names_and_order	the table facade
+Table	Table.__getitem__	test_each_value_contract_row_has_its_exact_value_and_dtype	a column by name
+Table	Table.__len__	test_columns_preserve_names_and_order	len is the row count
+Table	Table.column	test_empty_missing_and_ambiguous_columns	a column by position
+Table	Table.columns	test_columns_preserve_names_and_order	the columns in order
+Table	Table.row_count	test_columns_preserve_names_and_order	the row count
+Table	Table.to_pandas	test_pandas_preserves_column_order_dtypes_and_typed_objects	the pandas frame
+Table	Table.to_polars	test_polars_preserves_column_order_dtypes_and_typed_objects	the Polars frame
+Table::expanded	Table.to_csv	test_csv_expands_composites_keeps_types_and_never_reruns	CSV expands composites
+ApiProject::request	Project.session	test_a_twin_matches_the_rust_host_values	the seven twins match the Rust host typed values
+Session::statistics	Session.statistics	test_statistics_are_none_before_the_run_and_after_an_operating_point	None before the run and for an operating point
+TransientStatistics	TransientStatistics	test_a_transient_reports_its_steps_and_their_causes	a frozen dataclass of the two counts
+TransientStatistics::steps	TransientStatistics.steps	test_a_transient_reports_its_steps_and_their_causes	accepted steps are at least the printed intervals
+TransientStatistics::analog	TransientStatistics.analog	test_a_transient_reports_its_steps_and_their_causes	rejections equal their two causes

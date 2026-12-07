@@ -478,7 +478,7 @@ fn a_tran_with_both_sides_on_one_net_settles_on_the_level() {
 
 #[test]
 fn a_match_over_options_and_a_resolve_walking_option_drives_run() {
-    // digital#20's compiler fix: a tuple pattern whose fields are `Option`s tests each as flag and payload (`(Some(1), Some(2))` is
+    // digital#25's compiler fix: a tuple pattern whose fields are `Option`s tests each as flag and payload (`(Some(1), Some(2))` is
     // 3, `(None, Some(4))` is 104, `(Some(3), None)` is 3, `(None, None)` is 7), and a closure or a `for` loop over `Option` drives
     // binds the flag and the payload (5, 7 and a `None` add to 12)
     let options = Model::of("options.msl");

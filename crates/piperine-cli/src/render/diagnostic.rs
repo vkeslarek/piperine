@@ -1,7 +1,5 @@
 //! `DiagnosticReport`: a failure as the text a user reads on standard error.
-//! Every diagnostic is a `miette` graphical report with its code, file, line and source
-//! excerpt (never colored: the handler of `piperine-language` is the no-color one, so a report is
-//! the same bytes on a terminal and in a file), then one `error:` line naming the stage.
+//! The report itself is the host library's (`Failure::report`); this shell only writes its bytes.
 
 use std::io::{self, Write};
 
@@ -11,33 +9,12 @@ use piperine_api::Failure;
 pub struct DiagnosticReport;
 
 impl DiagnosticReport {
-    /// The reports of `failure`, then `error: <the failure's own message>`; a message such as
-    /// `parse failed with 2 diagnostic(s)` names the stage. Package errors and a malformed run
-    /// table are rendered against the manifest they point into; the language's diagnostics
+    /// Writes [`Failure::report`]: every diagnostic with its code, file, line and source excerpt
+    /// (never colored), then one `error:` line naming the stage. Package errors and a malformed
+    /// run table are rendered against the manifest they point into; the language's diagnostics
     /// against the file of the design that holds them.
     pub fn write(failure: &Failure, err: &mut dyn Write) -> io::Result<()> {
-        match failure {
-            Failure::Package(errors) => {
-                for error in errors {
-                    writeln!(err, "{}", error.render())?;
-                }
-            }
-            Failure::Diagnostics { design, found, .. } => {
-                let files = design.files();
-                for d in found {
-                    match files.get(d.file.index()) {
-                        Some(file) => writeln!(err, "{}", d.diagnostic.render(file.name(), file.text()))?,
-                        None => writeln!(err, "error[{}]: {}", d.diagnostic.code, d.diagnostic.message)?,
-                    }
-                }
-            }
-            Failure::Request { diagnostic, file, text } => {
-                let name = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
-                writeln!(err, "{}", diagnostic.render(&name, text))?;
-            }
-            Failure::NoRun { .. } | Failure::Host { .. } | Failure::Backend(_) | Failure::Solver { .. } | Failure::Io { .. } => {}
-        }
-        writeln!(err, "error: {failure}")
+        err.write_all(failure.report().as_bytes())
     }
 }
 

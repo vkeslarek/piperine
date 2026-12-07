@@ -15,6 +15,7 @@
 //! - [`record`]: an `emit` record, its decoding, and where a session hands it.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
+//! - [`settings`]: the one runtime selection of a backend and the compiler settings.
 //!
 //! - [`composite`], [`number_cell`], [`leaf_input`]: the values a host reads and writes that are not one float: a composite
 //!   cell, the wide numbers, one leaf of a composite param.
@@ -47,6 +48,7 @@ pub mod record;
 mod recorder;
 pub mod request;
 pub mod session;
+pub mod settings;
 use session::{host, source};
 pub mod statistics;
 pub mod table;
@@ -64,12 +66,15 @@ pub use project::{Checked, ApiProject};
 pub use record::{ApiRecordField, Record, RecordSink, Streams};
 pub use request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
+pub use settings::{RuntimeSelection, SelectionError, Settings};
 pub use source::NodeSource;
 pub use statistics::TransientStatistics;
 pub use leaf_input::LeafInput;
 pub use param_text::ParamText;
 pub use params::{Changed, Derive, Params};
 pub use piperine_solver::prelude::ParamValue;
+pub use piperine_solver::protocol::SideAnalysisKind;
+pub use piperine_ir::TypeFieldsForm;
 pub use number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
 pub use table::{TableCell, Table};
 pub use verdict::ApiVerdict;

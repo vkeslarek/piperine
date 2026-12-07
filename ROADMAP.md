@@ -39,7 +39,7 @@ Opus or Fable; a feature merges to `main` and upstream when its verifier passes.
 | --- | --- | --- | --- |
 | 1 | `explicit-unknowns` phase A (B4–B7) | No hidden known flag: values are what their type says, `Default` decides whether a carrier may start without a value (`E0187`), `analog` reads binary carriers directly, the ABI without known bytes (still major 1), `E0511`; the spec and Book amendment (B1–B3) merges to `main` first (MD-78, user 2026-11-21) | composite-values |
 | 2 | `generics` | Generic structs, enums, functions and traits, const generics, `Fn` values (phases A to C delivered: L4, L7, L8, L9, L30, L31, X6 and S3 closed; phase D delivered: L29 and L32 closed; L78 to L80, found by the phase D verification, closed by its fix round 2, which found L81; phase E delivered: L40, L58's generics group, L77, L88 and L89 closed; left: nothing; the wrap of `idtmod`, S9, closed by `fix/idtmod-wrap`); tasks amended for value semantics and explicit unknowns (`impl` on natures) | explicit-unknowns A |
-| 2C | `generics` phase C (`tasks-c.md`, T53–T82 plus T116 and T117, batches B9–B13; generic modules and generation behind an interim gate until T71/T77/T80, amendment 2026-11-23) | L70, then `cast`/`same` compiled from `std/values.msl` (moved from `explicit-unknowns` T48, user 2026-11-23), then GN-32 (`encode`/`decode` of every layout, generic hand-written `Repr`, default levels: L69, L70); then generic modules (S3), placement inference, `Short`, structural params, generation `for`/`if` in a body and a `digital` block, recursion by generation, the ladder (L30, L31); flips digital#21, cheatsheet#2, cheatsheet#3, core-std#8, modules#1, #2, #6, #8 and their claims | B9: nothing (may start now); B10 on: `composite-values` phase C on `main` |
+| 2C | `generics` phase C (`tasks-c.md`, T53–T82 plus T116 and T117, batches B9–B13; generic modules and generation behind an interim gate until T71/T77/T80, amendment 2026-11-23) | L70, then `cast`/`same` compiled from `std/values.msl` (moved from `explicit-unknowns` T48, user 2026-11-23), then GN-32 (`encode`/`decode` of every layout, generic hand-written `Repr`, default levels: L69, L70); then generic modules (S3), placement inference, `Short`, structural params, generation `for`/`if` in a body and a `digital` block, recursion by generation, the ladder (L30, L31); flips digital#26, cheatsheet#2, cheatsheet#3, core-std#8, modules#1, #2, #6, #8 and their claims | B9: nothing (may start now); B10 on: `composite-values` phase C on `main` |
 | 2D | `generics` phase D (`tasks-d.md`, T83–T102, batches B14–B16) | Templates as values, placement through a template or a binning function, `Fn(P)` bounds, trait impls on module types (the swappable MOSFET; `E0130` leaves the spec), L32; `temperature()` (core) and `multiplicity()` (a stdlib MSL function over `simparam("multiplicity")`, with `DEFAULT_MULTIPLICITY = 1.0`; no core row, no `--multiplicity` key, no `E0802`, no IR/ABI read — user decision 2026-11-23: "É, melhor voltar Option") as `Option<f64>` run settings the model reads, no implicit params (user decision 2026-11-23, L29); T99–T101 need `analog-operators`' `simparam -> Option<f64>` on `main`; flips modules#12 and modules~1faf8c12; `resolved-nets-bundles` owns modules#10 and cheatsheet#8; one multiplicity per run, an instance combines its own `m` param as `m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY)` (user 2026-11-23) | generics C; delivered: templates and `Fn(P)` bounds (B14 and B15, T83–T93, L32 closed) and the run settings `temperature()` and `multiplicity()` (B16 (T94–T102), L29 closed); the verification's fix round 1 added `inst.name` in the placing module, templates of generic modules and a module `impl` through the bound, and left L78 to L80 to `spec-closure`; fix round 2 closed L80 (a param default reads the params before it, §8.1.16) and L79 (the type `Name<G>` of a template carries its arguments, §8.4.3) and L78 (an item of a child placed through a template read as a value, §8.4.8), and found L81 (a `let` over the solve or a carrier of a child's child) for `spec-closure`. |
 | 2E | `generics` phase E (`tasks-e.md`, T103–T120, batches B17–B18; delivered) | The L58 generics group against §22 (`merge` struck, MD-78), `std` under the whole-model check; closes the feature (`checks.md`, Verifier) | generics D, `analog-operators` B4–B7 (user 2026-11-23) |
 | 3 | `explicit-unknowns` phase B (B8) | Operator traits, `Logic<N>` from source in `std/logic.msl` (L68: `Logic`, `logic`, `matches_bits`) | generics A |
@@ -58,10 +58,10 @@ Opus or Fable; a feature merges to `main` and upstream when its verifier passes.
 
 | Listings | Refused today with | Made to run by |
 | --- | --- | --- |
-| welcome#17, analog#9, modules#9, mixed#8, mixed#10, mixed#14, values#21 (`analog` reads a discrete carrier directly) | `E0150` | `explicit-unknowns` phase A (T20, closed by T40) |
+| welcome#17, analog#13, modules#9, mixed#12, mixed#14, mixed#18, values#25 (`analog` reads a discrete carrier directly) | `E0150` | `explicit-unknowns` phase A (T20, closed by T40) |
 | The `E0187` and `Default` initial-value sentences of the values chapter | not raised | `explicit-unknowns` phase A (T21, T22, T30) |
-| values#14 (`Option` as a carried type) | `E0112` | `explicit-unknowns` phase A |
-| values#18 and the other `Logic<4>` listings | `P0001` | `explicit-unknowns` phase B (T48) |
+| values#18 (`Option` as a carried type) | `E0112` | `explicit-unknowns` phase A |
+| values#22 and the other `Logic<4>` listings | `P0001` | `explicit-unknowns` phase B (T48) |
 
 **The automatic run stops after item 13** for the user's review of the closure, the spec and the
 code (user, 2026-11-18 and 2026-11-21).
@@ -81,7 +81,7 @@ code (user, 2026-11-18 and 2026-11-21).
 9. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
 10. `foreign-models`
 11. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-12. `python-host`
+12. `python-host` (delivered 2026-12-06)
 13. `lang-server`
 14. `arduino-simulator`, then `esp32-simulator`
 
@@ -107,7 +107,7 @@ Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI 
 | `device-plugins` | A plugin scheme for devices not written in MSL: a separately built library implementing the device ABI, in its own repository and package (licence boundary: a GPL plugin is fine beside MIT Piperine), placed from MSL through `extern "cosim"` / `#[link]` and loaded via Session/CLI | idea in `.specs/features/device-plugins/idea.md`; **much later** (user, 2026-11-24) |
 | `arduino-simulator` | An Arduino / AVR firmware co-simulated with the circuit: our own Rust AVR core (based on avr8js, MIT; per-core facts distilled from datasheets and simavr), pins through the device ABI, ADC/UART/interrupts | discussion + proof of concept in `.specs/features/arduino-simulator/discussion.md`; **depends on `device-plugins`**; **much later** (user, 2026-11-24: "coloca lá para depois, bem depois") |
 | `esp32-simulator` | An ESP32 firmware co-simulated with the circuit through Renode (MIT, to confirm; QEMU fork as the alternative) behind a device plugin: GPIO, LEDC, ADC, DAC, UART; pull-on-read sync with validity windows | idea in `.specs/features/esp32-simulator/idea.md`; **depends on `device-plugins`**; **much later** (user, 2026-11-24) |
-| `python-host` | A Python host | deferred until the host features are done (user, 2026-11-18) |
+| `python-host` | The Python host over the current host library: `piperine` package, `piperine py init`, typed tables and failures, a mapping gate to the Rust host. `host-iii` capabilities (force/release, waits, `run_until`, continuations) stay deferred | delivered on `feature/python-host` for the current host (B4 current-host part); the `host-iii` Python counterpart follows `host-iii` (PYH-16) |
 | `lang-server` | The language server, rebuilt on the POM's reflection (the old crate and the VS Code extension were removed by `code-clarity`) | last (user) |
 
 ---

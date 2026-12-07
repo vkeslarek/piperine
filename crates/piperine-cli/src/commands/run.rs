@@ -7,8 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Backend, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Table, ApiVerdict};
-use piperine_transpile::Settings;
+use piperine_api::{Backend, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, RuntimeSelection, SelectionError, Session, Settings, Table, ApiVerdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
@@ -21,8 +20,6 @@ use crate::render::record::RecordLine;
 use crate::render::svg::SvgPlot;
 use crate::render::table::TextTable;
 
-/// The variable that names a backend when the flag does not.
-const BACKEND_VARIABLE: &str = "PIPERINE_BACKEND";
 
 /// `piperine run`: the project, the run asked for, and the settings the flags gave.
 pub struct RunCommand {
@@ -171,10 +168,7 @@ impl RunCommand {
         }
         let project = self.discover()?;
         let name = if self.lone().is_some() { None } else { self.target.as_deref() };
-        let spec = project.request(name, &RequestOverrides { backend: None, ..self.overrides.clone() })?;
-        let mut spec = spec;
-        spec.backend = Some(Self::backend(self.overrides.backend.as_deref(), &spec)?.name().into());
-        let settings = Settings::from_environment().map_err(|e| Failure::Backend(e.to_string()))?;
+        let (spec, settings) = self.selected(&project, name)?;
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let mut session = Session::open_announced(&project, &spec, &settings, &mut |top| Self::announce(err, &spec.name, top))?;
         let base = self.base(&project)?;
@@ -221,6 +215,27 @@ impl RunCommand {
         Ok(fatal)
     }
 
+    /// The run's request and the selected settings: the flag, then `PIPERINE_BACKEND`, then the
+    /// run's `backend` key, then `rust`; the API selects both.
+    fn selected(&self, project: &ApiProject, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
+        let mut spec = project.request(name, &RequestOverrides { backend: None, ..self.overrides.clone() })?;
+        let selection = RuntimeSelection::from_environment(self.overrides.backend.as_deref(), spec.backend.as_deref()).map_err(|error| match error {
+            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
+            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
+        })?;
+        spec.backend = Some(selection.backend.name().into());
+        Ok((spec, selection.settings))
+    }
+
+    /// For a command that already holds its settings: the flag, then
+    /// `PIPERINE_BACKEND`, then the run's `backend` key, then `rust`; the API selects it.
+    pub(crate) fn backend(flag: Option<&str>, spec: &RunSpec) -> Result<Backend, CommandRunStop> {
+        RuntimeSelection::backend_from_environment(flag, spec.backend.as_deref()).map_err(|error| match error {
+            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
+            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
+        })
+    }
+
     /// The line on standard error that says the run's design is being compiled, flushed before
     /// the compiler starts; a closed standard error leaves nothing to tell.
     pub(crate) fn announce(err: &mut dyn Write, run: &str, top: &str) {
@@ -257,13 +272,4 @@ impl RunCommand {
         self.target.as_deref().map(Path::new).filter(|p| p.extension().is_some_and(|e| e == "msl"))
     }
 
-    /// The flag, then `PIPERINE_BACKEND`, then the run's `backend` key, then
-    /// `rust`. A flag that names no backend is a usage error; the variable or the key, a failure.
-    pub(crate) fn backend(flag: Option<&str>, spec: &RunSpec) -> Result<Backend, CommandRunStop> {
-        if let Some(flag) = flag {
-            Backend::parse(flag).map_err(CommandRunStop::Usage)?;
-        }
-        let variable = std::env::var(BACKEND_VARIABLE).ok().filter(|v| !v.is_empty());
-        Ok(Backend::choose(flag, variable.as_deref(), spec.backend.as_deref())?)
-    }
 }

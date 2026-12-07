@@ -192,6 +192,7 @@ const KEPT_CRATES: &[&str] = &[
     "piperine-numbers",
     "piperine-numbers-fixtures",
     "piperine-project",
+    "piperine-python",
     "piperine-solver",
     "piperine-analog-solver",
     "piperine-digital-solver",
@@ -285,7 +286,7 @@ fn state_records_the_device_abi_decision() {
 fn the_device_abi_guard_refuses_a_state_file_without_the_record() {
     let planted = "### MD-85: another decision\n\nnothing about the ABI\n\n## Handoff Snapshot\n";
     assert_eq!(StateRecord::missing_device_abi_phrases(planted), StateRecord::device_abi_phrases().to_vec());
-    let partial = "### MD-86: the device ABI is rewritten in place as `docs/abi/`\n\nonly `docs/abi/` here\n";
+    let partial = "### MD-90: the device ABI is rewritten in place as `docs/abi/`\n\nonly `docs/abi/` here\n";
     assert!(StateRecord::missing_device_abi_phrases(partial).contains(&"piperine-abi-macros"));
 }
 
@@ -299,4 +300,42 @@ fn the_root_package_is_a_reexport_and_nothing_else() {
     let text = std::fs::read_to_string(root.join("lib.rs")).expect("read src/lib.rs");
     let items: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("//")).collect();
     assert_eq!(items, ["#![deny(missing_docs)]", "pub use piperine_api::*;"], "src/lib.rs");
+}
+
+/// Reads the manifest of the Python extension for the guard below.
+struct PythonManifest;
+
+impl PythonManifest {
+    /// The lines of the `[dependencies]` and `[features]` sections of `piperine-python`.
+    fn lines(section: &str) -> Vec<String> {
+        SourceTree::manifest_section(&SourceTree::crate_manifest("piperine-python"), section).lines().map(|line| line.trim().to_string()).collect()
+    }
+}
+
+#[test]
+fn the_python_binding_library_stays_optional_behind_the_python_feature() {
+    // PYH-01.2: `cargo build --workspace --all-targets` and the Rust tests run without Python tooling,
+    // because the extension crate compiles without `pyo3` unless its `python` feature is on
+    let dependencies = PythonManifest::lines("dependencies");
+    let pyo3 = dependencies.iter().find(|line| line.starts_with("pyo3")).expect("the extension depends on pyo3");
+    assert!(pyo3.contains("optional = true"), "pyo3 must stay optional: {pyo3}");
+    let api = dependencies.iter().find(|line| line.starts_with("piperine-api")).expect("the extension depends on piperine-api");
+    assert!(api.contains("optional = true"), "piperine-api is reached only through the python feature: {api}");
+    let features = PythonManifest::lines("features");
+    assert!(features.iter().any(|line| line == "default = []"), "the default features are empty: {features:?}");
+    let enabling: Vec<&String> = features.iter().filter(|line| line.contains("dep:pyo3")).collect();
+    assert_eq!(enabling.len(), 1, "exactly one feature enables pyo3: {features:?}");
+    assert!(enabling[0].starts_with("python = "), "{}", enabling[0]);
+}
+
+#[test]
+fn only_the_python_crate_manifest_names_the_python_library() {
+    // the root manifest only lists the member; no crate's manifest names pyo3 or the extension
+    for path in SourceTree::manifest_paths() {
+        if path.ends_with("crates/piperine-python/Cargo.toml") || path == SourceTree::workspace_root().join("Cargo.toml") {
+            continue;
+        }
+        let manifest = std::fs::read_to_string(&path).expect("read a manifest");
+        assert!(!manifest.contains("pyo3") && !manifest.contains("piperine-python"), "{} reaches the Python extension", path.display());
+    }
 }

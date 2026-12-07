@@ -1,0 +1,95 @@
+//! `_piperine`: the private native extension of the Python host. The public facade is
+//! `python/piperine/`; this crate owns the PyO3 boundary only, and the `python` feature enables
+//! it. A build with the feature off leaves the ordinary Rust workspace free of Python.
+//!
+//! - `binding`: the `#[pymodule]` registration, with the `python` feature.
+//! - `failure`: the typed failure mapping and the Python exception factory.
+//! - `project`: opening a package or a lone file and checking it.
+//! - `request`: the Python keyword overrides to the Rust request.
+//! - `session`: opening a selected run over the host's backend and settings selection.
+//! - `record`: the collector and the Python mirror of one delivered record.
+//! - `table`: the typed result table as columns of cells.
+//! - `value`: one typed cell or record field as its Python value.
+//! - `verdict`: the Rust verdict of a completed run.
+//! - `analyses`: the nine analyses and the noise report of a session.
+//! - `metadata`: the params, ports and record streams of a session's design.
+//! - `source`: the node sources a session schedules.
+//!
+//! The binding exposes the import surface, the failure mapping and the result path.
+//!
+//! Data path: `NativeProject` → `NativeSession` → `NativeTable`, whose failures are a `Failure`.
+
+#![deny(missing_docs)]
+
+#[cfg(any(feature = "python", test))]
+mod failure;
+
+/// The native project mirror.
+#[cfg(feature = "python")]
+mod project;
+
+/// The request keyword adapter.
+#[cfg(feature = "python")]
+mod request;
+
+/// The native session mirror.
+#[cfg(feature = "python")]
+mod session;
+
+/// The record collector and the native record mirror.
+#[cfg(feature = "python")]
+mod record;
+
+/// The native metadata of a session.
+#[cfg(feature = "python")]
+mod metadata;
+
+/// The native node source.
+#[cfg(feature = "python")]
+mod source;
+
+/// The native backend names.
+#[cfg(feature = "python")]
+mod backend;
+
+/// The analysis results beyond the table.
+#[cfg(feature = "python")]
+mod analyses;
+
+/// The native result table.
+#[cfg(feature = "python")]
+mod table;
+
+/// The typed value conversion.
+#[cfg(feature = "python")]
+mod value;
+
+/// The verdict of a completed run.
+#[cfg(feature = "python")]
+mod verdict;
+
+/// The binding module `piperine._piperine`, built only with the `python` feature.
+#[cfg(feature = "python")]
+mod binding {
+    use pyo3::prelude::*;
+
+    /// The module the facade imports; its version is the workspace package version.
+    #[pymodule]
+    fn _piperine(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add("__version__", env!("CARGO_PKG_VERSION"))?;
+        crate::project::NativeProject::register(module)?;
+        crate::project::NativeChecked::register(module)?;
+        crate::session::NativeSession::register(module)?;
+        crate::record::NativeRecord::register(module)?;
+        crate::metadata::NativeMetadata::register(module)?;
+        crate::metadata::NativeParamInfo::register(module)?;
+        crate::metadata::NativePortInfo::register(module)?;
+        crate::metadata::NativeStreamInfo::register(module)?;
+        crate::source::NativeNodeSource::register(module)?;
+        crate::backend::NativeBackend::register(module)?;
+        crate::analyses::NativeNoiseReport::register(module)?;
+        crate::table::NativeTable::register(module)?;
+        crate::verdict::NativeVerdict::register(module)?;
+        Ok(())
+    }
+}

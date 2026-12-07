@@ -1,4 +1,4 @@
-//! The macro exception of rule 7 (MD-86): no source defines a `macro_rules!` macro, only the crate
+//! The macro exception of rule 7 (MD-90): no source defines a `macro_rules!` macro, only the crate
 //! `piperine-abi-macros` is a proc-macro crate, and only its own tests and the Book's listings use
 //! its attributes. The crate does not exist yet, so both guards hold trivially until it does.
 

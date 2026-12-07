@@ -1989,9 +1989,65 @@ rules once the feature has landed, from the approved `.specs/features/code-clari
 **Scope:** every crate; `docs/spec` for the language changes of phases 15 to 17.
 **Status:** Accepted (2026-11-26), from the approved `code-clarity` feature (spec Assumptions 1 to 17).
 
-### MD-86: the device ABI is rewritten in place as `docs/abi/`; one crate may define macros for device authoring
+### MD-86: Only the repository owner integrates into `main`
 
-`device-abi-simplification` (2026-12-06; the number follows MD-85; a collision at merge is renumbered by whoever merges second).
+Agents work on their assigned branches and worktrees. They may read or fetch `origin/main` as
+a baseline, and bring it into an assigned branch; that does not authorize changing `main` itself.
+Only the repository owner merges into `main`. An agent must not change the local or remote
+`main` ref, commit or push to it, merge a pull request into it, or enable auto-merge. Verification
+and approval to work on a branch end in a handoff, never an agent merge into `main`.
+
+**Scope:** All features, fixes and documentation, including delegated agents.
+**Status:** Locked by the user, 2026-11-30, during the `python-host` design review.
+
+### MD-87: PyO3 is the approved binding for `piperine-python`
+
+`python-host` (2026-11-30). The Python host uses PyO3 and maturin. The binding annotations
+`#[pyclass]`, `#[pymethods]`, `#[pyfunction]` and `#[pymodule]` are approved only in
+`crates/piperine-python`. This is not a general exception to the no-macro rule: the core, generated
+device code, language, solver and test guards keep their current rules. The design keeps the
+extension outside `default-members` and keeps the ordinary Rust build Python-free; that is the
+packaging design built on the approved binding.
+
+**Scope:** `crates/piperine-python` and its Python packaging only.
+**Status:** The PyO3 binding is approved by the user, 2026-11-30; the crate layout is the design's
+packaging choice.
+
+### MD-88: The Python host is a paired binding of the current Rust host; no solver changes
+
+`python-host` (2026-11-30). `piperine-python` depends on `piperine-api` and exposes the current host
+with the same look and feel: same concepts, operations, defaults, validation, ordering, precision,
+failure classification and outcomes. Pythonic spelling may differ only in shape (`snake_case`,
+properties, keyword arguments, exceptions instead of `Result`, context managers, iterables), and
+every adaptation or exception is explicit, reviewed and kept current by a mechanical parity gate.
+There is no Python-only simulation capability and no silently missing current Rust capability. A
+Rust host change and its Python counterpart land in the same feature or branch; a missing, changed
+or stale mapping fails.
+
+The feature does not modify the solver, device ABI, analyses, numerical behavior, run control or
+transpiler. `host-iii` is not being done now; `force`, `release`, waits, `run_until`, continued
+transients, reads/probes at an instant and interruption of a running simulation remain with
+`host-iii` and its solver owners. They are not stubbed, faked or exposed by this feature.
+
+**Scope:** `python-host` and future host/Python bindings; the `piperine-api` host surface,
+`piperine-python`, packaging and parity tests.
+**Status:** Locked by the user, 2026-11-30; the `host-iii` deferral and no-solver constraint are
+recorded in `.specs/features/python-host/spec.md`.
+
+### MD-89: Python presentation is Python's; typed tables are the parity oracle
+
+`python-host` (2026-11-30). CSV, DataFrames and plots in the Python host use Python libraries (NumPy
+columns, pandas, Polars, Matplotlib). They do not need to match the CLI's CSV or SVG bytes; the typed
+`Table` and the records, with their order and precision, are what the Rust and Python hosts must agree
+on. A document or test never claims byte-identical CSV or SVG between the two. The libraries are optional
+extras of the package (`piperine[plot]`, `piperine[pandas]`, `piperine[polars]`); NumPy is required.
+
+**Scope:** `crates/piperine-python` presentation methods and their tests.
+**Status:** Approved by the user, 2026-11-30 (spec table "CSV/plot presentation").
+
+### MD-90: the device ABI is rewritten in place as `docs/abi/`; one crate may define macros for device authoring
+
+`device-abi-simplification` (2026-12-06; numbered MD-86 on its branch, renumbered MD-90 when main brought MD-86 to MD-89).
 The user accepted proposal v6 of the device ABI ("Fio, aceito a proposta do piperine device abi." and, in the form the spec
 quotes it, "aceito a proposta do piperine device abi"); every decision of its Part IV takes the recommended side:
 

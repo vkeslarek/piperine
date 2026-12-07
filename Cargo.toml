@@ -14,6 +14,7 @@ members = [
     "crates/piperine-language-fixtures",
     "crates/piperine-language",
     "crates/piperine-project",
+    "crates/piperine-python",
     "crates/piperine-repository-guards",
     "crates/piperine-numbers",
     "crates/piperine-numbers-fixtures",
