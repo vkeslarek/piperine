@@ -373,43 +373,43 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 
 | Requirement ID | Story | Phase | Status |
 | -------------- | ----- | ----- | ------ |
-| DP-01 | DP-NN: records/observations/errors unchanged | - | Refined, no task |
-| DP-02 | DP-NN: parity, goldens, twins, buck unchanged | - | Refined, no task |
-| DP-03 | DP-NN: explicit-unknowns model kept | - | Refined, no task |
-| DP-04 | DP-NN: bench prints gates, exit on fail | - | Refined, no task |
-| DP-05 | DP-NN: Verilator missing is skipped, not passed | - | Refined, no task |
-| DP-06 | P1: DP-P1 long run completes under cap | - | Refined, no task |
-| DP-07 | P1: DP-P1 constant memory (counter, flops) | - | Refined, no task |
-| DP-08 | P1: DP-P1 records streamed per instant | - | Refined, no task |
-| DP-09 | P1: DP-P1 journal released; mixed runs unchanged | - | Refined, no task |
-| DP-10 | P1: DP-P2 flat per-flop and per-stage cost | - | Refined, no task |
-| DP-11 | P1: DP-P2 `HORIZON` caps O(J log J), re-call only readers | - | Refined, no task |
-| DP-12 | P1: DP-P2 transport per push independent of pending | - | Refined, no task |
-| DP-13 | P1: DP-P2 net layout and observation by id | - | Refined, no task |
-| DP-14 | P1: DP-P3 ns-per-call printed beside the baseline (not gated, OQ3) | - | Refined, no task |
-| DP-15 | P1: DP-P3 allocation-free call path | - | Refined, no task |
-| DP-16 | P1: DP-P3 shapes bound once, lock once per instant | - | Refined, no task |
-| DP-17 | P1: DP-P3 observations only for watched nets | - | Refined, no task |
-| DP-18 | P2: DP-P4 `sparse10000` within 1.2x of `counter64` | - | Refined, no task |
-| DP-19 | P2: DP-P4 worklists for functions, reactions, changes | - | Refined, no task |
-| DP-20 | P2: DP-P5 static topological order in the unit | - | Refined, no task |
-| DP-21 | P2: DP-P5 two-phase flat-state evaluation | - | Refined, no task |
-| DP-22 | P2: DP-P5 re-run the order in one call to convergence or `maxmicro`, each pass at its microstep (OQ1) | - | Refined, no task |
-| DP-23 | P2: DP-P5 non-convergence fails as the oracle, same microstep | - | Refined, no task |
-| DP-24 | P2: DP-P5 unfusable constructs stay on the event engine; records do not (OQ4) | - | Refined, no task |
-| DP-25 | P2: DP-P5 one device under the ABI, no foreign fusion | - | Refined, no task |
-| DP-26 | P2: DP-P5 byte-identical to the event engine oracle | - | Refined, no task |
-| DP-27 | P2: DP-P5 checkpoint/rewind of the flat state | - | Refined, no task |
-| DP-28 | P2: DP-P5 trend against Verilator per series; constant factor printed (AC 11, 12; OQ3) | - | Refined, no task |
-| DP-29 | P3: DP-P6 per-domain mode, forced modes, identical output | - | Refined, no task |
-| DP-30 | P3: DP-P6 chosen mode within 1.1x of the faster | - | Refined, no task |
-| DP-31 | P1: DP-P1 the host's recorder holds a bounded number of changes (AC 7) | - | Refined, no task |
-| DP-32 | P1: DP-P2 the commits due at a microstep settle in O(K) (AC 8) | - | Refined, no task |
-| DP-33 | P1: DP-P3 the device side of a call allocates nothing (AC 7) | - | Refined, no task |
-| DP-34 | P2: DP-P4 per-instant work independent of the design's size (AC 5) | - | Refined, no task |
-| DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | - | Refined, no task |
-| DP-36 | P2: DP-P5 a fused record keeps its stream, site, instant and order, once (AC 13; OQ4) | - | Refined, no task |
-| DP-37 | P2: DP-P5 the DPWM, its `Never` and the monitor bench case are fused (AC 14; OQ4) | - | Refined, no task |
+| DP-01 | DP-NN: records/observations/errors unchanged | T2, T31, T32, T58, T65, T68, T69 | Tasks written, not approved |
+| DP-02 | DP-NN: parity, goldens, twins, buck unchanged | T59, T69 | Tasks written, not approved |
+| DP-03 | DP-NN: explicit-unknowns model kept | T44 | Tasks written, not approved |
+| DP-04 | DP-NN: bench prints gates, exit on fail | T1, T4, T5, T10, T67 | Tasks written, not approved |
+| DP-05 | DP-NN: Verilator missing is skipped, not passed | T6 | Tasks written, not approved |
+| DP-06 | P1: DP-P1 long run completes under cap | T5, T15 | Tasks written, not approved |
+| DP-07 | P1: DP-P1 constant memory (counter, flops) | T7, T15 | Tasks written, not approved |
+| DP-08 | P1: DP-P1 records streamed per instant | T12, T13 | Tasks written, not approved |
+| DP-09 | P1: DP-P1 journal released; mixed runs unchanged | T11, T13 | Tasks written, not approved |
+| DP-10 | P1: DP-P2 flat per-flop and per-stage cost | T22 | Tasks written, not approved |
+| DP-11 | P1: DP-P2 `HORIZON` caps O(J log J), re-call only readers | T16 | Tasks written, not approved |
+| DP-12 | P1: DP-P2 transport per push independent of pending | T17 | Tasks written, not approved |
+| DP-13 | P1: DP-P2 net layout and observation by id | T19, T20, T21 | Tasks written, not approved |
+| DP-14 | P1: DP-P3 ns-per-call printed beside the baseline (not gated, OQ3) | T10, T33, T67 | Tasks written, not approved |
+| DP-15 | P1: DP-P3 allocation-free call path | T3, T7, T23, T27, T28, T29, T33 | Tasks written, not approved |
+| DP-16 | P1: DP-P3 shapes bound once, lock once per instant | T23, T24, T28, T29 | Tasks written, not approved |
+| DP-17 | P1: DP-P3 observations only for watched nets | T30, T31, T32, T52 | Tasks written, not approved |
+| DP-18 | P2: DP-P4 `sparse10000` within 1.2x of `counter64` | T37 | Tasks written, not approved |
+| DP-19 | P2: DP-P4 worklists for functions, reactions, changes | T34, T35, T36 | Tasks written, not approved |
+| DP-20 | P2: DP-P5 static topological order in the unit | T39, T41, T46 | Tasks written, not approved |
+| DP-21 | P2: DP-P5 two-phase flat-state evaluation | T40, T44, T45, T46, T47 | Tasks written, not approved |
+| DP-22 | P2: DP-P5 re-run the order in one call to convergence or `maxmicro`, each pass at its microstep (OQ1) | T42, T48, T53, T58 | Tasks written, not approved |
+| DP-23 | P2: DP-P5 non-convergence fails as the oracle, same microstep | T47, T48, T53, T54, T58 | Tasks written, not approved |
+| DP-24 | P2: DP-P5 unfusable constructs stay on the event engine; records do not (OQ4) | T38, T39, T42, T56, T60 | Tasks written, not approved |
+| DP-25 | P2: DP-P5 one device under the ABI, no foreign fusion | T2, T38, T43, T49, T50, T55, T68 | Tasks written, not approved |
+| DP-26 | P2: DP-P5 byte-identical to the event engine oracle | T51, T52, T55, T56, T57, T58 | Tasks written, not approved |
+| DP-27 | P2: DP-P5 checkpoint/rewind of the flat state | T51, T53, T59 | Tasks written, not approved |
+| DP-28 | P2: DP-P5 trend against Verilator per series; constant factor printed (AC 11, 12; OQ3) | T6, T61, T67 | Tasks written, not approved |
+| DP-29 | P3: DP-P6 per-domain mode, forced modes, identical output | T62, T63, T64, T65 | Tasks written, not approved |
+| DP-30 | P3: DP-P6 chosen mode within 1.1x of the faster | T66 | Tasks written, not approved |
+| DP-31 | P1: DP-P1 the host's recorder holds a bounded number of changes (AC 7) | T14 | Tasks written, not approved |
+| DP-32 | P1: DP-P2 the commits due at a microstep settle in O(K) (AC 8) | T18 | Tasks written, not approved |
+| DP-33 | P1: DP-P3 the device side of a call allocates nothing (AC 7) | T25, T26 | Tasks written, not approved |
+| DP-34 | P2: DP-P4 per-instant work independent of the design's size (AC 5) | T34 | Tasks written, not approved |
+| DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | T8, T9, T16, T22 | Tasks written, not approved |
+| DP-36 | P2: DP-P5 a fused record keeps its stream, site, instant and order, once (AC 13; OQ4) | T41, T45, T47, T54, T58 | Tasks written, not approved |
+| DP-37 | P2: DP-P5 the DPWM, its `Never` and the monitor bench case are fused (AC 14; OQ4) | T59, T60, T61 | Tasks written, not approved |
 
 **Coverage:** 37 total, 0 mapped to tasks (no task planned yet).
 
