@@ -25,7 +25,7 @@ fn a_nan_param_default_is_the_librarys_nan() {
     let negative_nan = f64::from_bits(0xfff8_0000_0000_0000);
     let ir = NanBody::ir(negative_nan);
     let plan = BodyPlan::build(ir.bodies().next().expect("a body")).expect("the body plans");
-    let shape = plan.shape().shape();
-    let pin = shape.pins.iter().find(|pin| pin.name.as_str() == "lo").expect("the param pin");
+    let shape = plan.shape();
+    let pin = shape.discrete_pins.iter().find(|pin| pin.name.as_str() == "lo").expect("the parameter pin");
     assert_eq!(pin.initial_value.as_slice(), f64::NAN.to_le_bytes().as_slice());
 }

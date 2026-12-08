@@ -1,4 +1,4 @@
-//! Host writes, the parameter cone and the shadow (abi.md §3.1 P5 and P6, §6 C6): a host write is a commit at microstep 0, a `STRUCTURAL`
+//! Host writes, the parameter cone and the shadow (ABI §5.2, §9.3, §9.4, §4.3, §6.4): a host write is a commit at microstep 0, a `STRUCTURAL`
 //! write mid-run is refused, a param write is checked on a copy of the store
 //! first.
 
@@ -107,7 +107,7 @@ fn reshape_on_the_shadow_names_the_instance_and_changes_nothing() {
 
 #[test]
 fn a_waited_event_suspends_its_instant_until_the_host_answers() {
-    // abi.md §5 R7: a host waiter is an IRREVERSIBLE reaction on its event net.
+    // ABI Annex D: a host waiter is an IRREVERSIBLE reaction on its event net.
     let mut d = EngineBinding::started(HostEngine::engine_with(
         vec![
             ("set", Setter::handle(), vec![("up", "up"), ("out", "out")]),

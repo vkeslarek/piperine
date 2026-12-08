@@ -92,7 +92,7 @@ impl Bench {
 
 #[test]
 fn a_pattern_lays_out_its_two_planes_highest_level_first() {
-    // §22.1.4 rule 3, abi.md P3: `10xz` is levels 3 to 0 equal to 1, 0, X, Z; `binary` has the levels that are 0 or 1 (levels 3
+    // §22.1.4 rule 3, ABI §4.2: `10xz` is levels 3 to 0 equal to 1, 0, X, Z; `binary` has the levels that are 0 or 1 (levels 3
     // and 2), `value` the levels that are 1 or Z (levels 3 and 0)
     let pattern = LogicPattern::parse_with_width("10xz", 4).expect("a pattern");
     assert_eq!(pattern.bytes(1), vec![0b1100, 0b1001]);

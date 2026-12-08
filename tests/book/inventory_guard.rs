@@ -85,7 +85,8 @@ impl Guard<'_> {
         offences
     }
 
-    /// The test of a `run` row names the row and runs the model.
+    /// The test of a `run` row of an `msl` block names the row and runs the model. A `rust` block that runs is a
+    /// region of a compiled file, and `listing_guard` holds its test to the module of that file.
     fn run_tests_that_do_not_run(&self) -> Vec<String> {
         self.rows_whose_test_lacks(Verdict::Run, ".run(", "run the model with `.run(`")
     }
@@ -95,12 +96,16 @@ impl Guard<'_> {
         self.rows_whose_test_lacks(Verdict::Refused, "Refusal::expect(", "assert the refusal with `Refusal::expect(`")
     }
 
-    /// The rows of `verdict` whose covering test does not name the row's id or does not contain
+    /// The rows of `verdict` over `msl` blocks whose covering test does not name the row's id or does not contain
     /// `call`; `what` says what the test must do.
     fn rows_whose_test_lacks(&self, verdict: Verdict, call: &str, what: &str) -> Vec<String> {
         let mut offences = Vec::new();
         for row in self.inventory.blocks().into_iter().filter(|row| row.verdict == verdict) {
+            let block = BlockId::parse(&row.id).and_then(|id| self.book.blocks().iter().find(|block| *block.id() == id));
             let Ok(test) = self.coverage.resolve(&row.covered_by) else { continue };
+            if block.is_some_and(|block| block.language() != "msl") {
+                continue;
+            }
             if !test.body().contains(&row.id) {
                 offences.push(format!("{}: its test `{}` never names the row", row.id, row.covered_by));
             }
@@ -226,11 +231,11 @@ impl Tree {
 
 #[test]
 fn the_book_reads_every_block() {
-    // RE-01 AC 1: the Book has 23 chapters and 369 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`) (a mermaid diagram is not one), 122 of
+    // RE-01 AC 1: the Book has 23 chapters and 369 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape) (a mermaid diagram is not one), 122 of
     // them `msl`; every block has a distinct id that reads back, and every chapter has prose
     let book = Book::read();
     assert_eq!(book.chapters().len(), 23, "the chapters of the Book: {:?}", book.chapters());
-    assert_eq!(book.blocks().len(), 369, "the code blocks of the Book");
+    assert_eq!(book.blocks().len(), 371, "the code blocks of the Book");
     assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 128, "the `msl` blocks of the Book");
     let mut seen = Vec::new();
     for block in book.blocks() {

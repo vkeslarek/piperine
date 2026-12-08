@@ -228,3 +228,12 @@ under_src	below the `src` directory of a package
 py	the Python host, and the `piperine py` submenu of the command line
 venv	a Python virtual environment
 init	the setup subcommand of `piperine py`
+unrecognized	the word of ABI 10 rule V2, UnrecognizedConstant
+applicable	the word of ABI 10 rule V4, NotApplicable
+clk	the clock pin of a flip-flop or a counter, as the Book's listings of "Writing a device" name it
+p	the positive port of a two-terminal device, as the Book's listings of "Writing a device" name it
+n	the negative port of a two-terminal device, as the Book's listings of "Writing a device" name it
+r	the resistance of a resistor, as the Book's listings of "Writing a device" name it
+i	the current of a term, as the Book's listings of "Writing a device" name it
+d	the data pin of a flip-flop, as the Book's listings of "Writing a device" name it
+q	the stored output of a flip-flop, as the Book's listings of "Writing a device" name it

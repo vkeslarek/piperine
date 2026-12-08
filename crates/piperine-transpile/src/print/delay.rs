@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
+use crate::print::frame::FrameAccess;
 use crate::TranspileError;
 use crate::print::{AnalogPrinter, Text};
 
@@ -114,7 +115,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
         t.line(&format!("// function {k} `delay{site}.max`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(&reads)?;
         body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_arguments(&reads)));
         // an explicit bound must be positive (D5); without one the bound is `td`, which may be 0
@@ -125,7 +126,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         });
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::DelayMaximum(_) => body.push(format!("cx_.set({j}, value_);")),
+                PlanTarget::DelayMaximum(_) => body.push(FrameAccess::write(j, "value_")),
                 other => return Err(printer.unsupported(&format!("the write {other:?} of the maximum of delay site {site}"))),
             }
         }

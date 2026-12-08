@@ -6,7 +6,7 @@
 //! `max(|c|, |Σ|)` of `-c`, exactly 0 at `dc = 0`, with inexact points present.
 #![cfg(unix)]
 
-use piperine_abi::raw::{RawShape, ambient};
+use piperine_abi::raw::RawShape;
 
 use crate::backend_pair;
 
@@ -62,7 +62,7 @@ fn a_compiled_affine_constant_leaves_at_most_one_ulp() {
     let shape = handle.shape();
     let k = TermCount::terms(shape);
     let f = shape.functions.get(k as usize).expect("terms");
-    assert!(f.reads.iter().any(|c| c.kind == piperine_abi::raw::cell::AMBIENT && c.index == ambient::SOURCE_SCALE), "the sweep's last read is SOURCE_SCALE");
+    assert!(f.reads.iter().any(|c| c.aspect == piperine_abi::raw::aspect::SOURCE_SCALE), "the sweep's last read is SOURCE_SCALE");
     let mut rng = RandomNumberGenerator(0x2545_f491_4f6c_dd1d);
     let mut inexact = 0;
     for i in 0..2000 {

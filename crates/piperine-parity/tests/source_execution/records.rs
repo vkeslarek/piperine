@@ -2,7 +2,7 @@
 //! a reaction, and `log` from two reactions of one body (`tests/digital/records.msl`). A `Sink` of
 //! this file decodes each record the solver delivers: a commit to a `RECORD` pin arrives as a
 //! `Record` observation carrying its pin path, the reaction and the statement that made it
-//! (abi.md C5) and the field bytes, and `Ir::record_at` gives the instance and the stream and
+//! (ABI §4.2) and the field bytes, and `Ir::record_at` gives the instance and the stream and
 //! text fields of that site, which never cross the ABI. The fix round (F1): three `log`s over
 //! two reactions at different statement indices keep their own texts. Expected instants and values are written from std/monitor.msl, std/io.msl and
 //! `docs/spec/part_vi_io.md` §19, not read back.
@@ -45,7 +45,7 @@ struct Decoded {
 }
 
 /// A sink that decodes the records of the transient with `Ir::record_at`: each `Record`
-/// observation carries the reaction and the statement that made it (abi.md C5), so it is decoded
+/// observation carries the reaction and the statement that made it (ABI §4.2), so it is decoded
 /// on its own, whatever order the records and commits of one microstep arrive in.
 struct Decoder {
     ir: Arc<Ir>,
@@ -145,7 +145,7 @@ fn records_of_two_reactions_are_told_apart() {
     // 12 ns: rising edges 1 and 2 at 2.5 and 7.5 ns. `TwoTalk` has two reactions on the same
     // edge, each a `log` at its statement 0: `Warning` (1) with the text `first`, then `Error`
     // (2) with `second` (part VI §19, std/io.msl). The site of a record is the reaction and the
-    // statement of its commit (abi.md C5): keyed on the statement alone, both would read
+    // statement of its commit (ABI §4.2): keyed on the statement alone, both would read
     // `first`. Reactions of one instant run in source order (§12.1.2), so each edge gives the
     // first reaction's record, then the second's.
     let all = DecodedRecords::records(&BuiltDesign::of(&Source::project(), "TwoBench"), 12e-9);

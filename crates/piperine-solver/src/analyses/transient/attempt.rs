@@ -1,6 +1,6 @@
 //! The analog side of a transient of devices, as the owner protocol calls it: the operating point, re-entry, each attempt, its acceptance and the delivery of the discrete side's boundary.
 
-use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot, JumpPosition, Rising};
+use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -186,7 +186,7 @@ impl TransientSolver<'_> {
     pub(crate) fn device_op_round(
         &mut self,
         run: &mut DeviceRun,
-    ) -> crate::circuit::result::Result<(ndarray::Array1<f64>, AssemblyAmbient)> {
+    ) -> crate::circuit::result::Result<(ndarray::Array1<f64>, SolveEnvironment)> {
         let uic_clamps: Vec<UicClamp> = self
             .initial_seeds()
             .into_iter()
@@ -217,7 +217,7 @@ impl TransientSolver<'_> {
         };
         self.system.uic_clamps = uic_clamps;
         run.op = Some(x.clone());
-        let amb = AssemblyAmbient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() };
         Ok((x, amb))
     }
 
@@ -375,8 +375,8 @@ impl TransientSolver<'_> {
         run: &mut DeviceRun,
         to: f64,
         landing: bool,
-    ) -> crate::circuit::result::Result<crate::protocol::Attempt> {
-        use crate::protocol::Attempt;
+    ) -> crate::circuit::result::Result<crate::protocol::AttemptOutcome> {
+        use crate::protocol::AttemptOutcome;
         if let Some(e) = run.failed.take() {
             return Err(e);
         }
@@ -399,13 +399,13 @@ impl TransientSolver<'_> {
                 if run.locates && !kind.reads_jump()
                     && let Some(landing) = self.device_locate(run, t_next)?
                 {
-                    return Ok(Attempt::LandedEarlier(landing));
+                    return Ok(AttemptOutcome::LandedEarlier(landing));
                 }
-                return Ok(Attempt::Converged);
+                return Ok(AttemptOutcome::Converged);
             }
             self.trace_rejection(run, &prediction, assessment.milne);
             self.cut_after_failure(run, &prediction, StepControlRejection::Truncation);
-            return Ok(Attempt::Rejected);
+            return Ok(AttemptOutcome::Rejected);
         }
         // A Newton failure: ngspice cuts the step to an eighth; one that would fall to the floor is
         // retaken there once, and the attempt at the floor that fails again is "Timestep too small".
@@ -413,7 +413,7 @@ impl TransientSolver<'_> {
         if spent && let Err(e) = outcome {
             run.failed = Some(run.floor_error(e, t_next, prediction.kind.reads_jump()));
         }
-        Ok(Attempt::Rejected)
+        Ok(AttemptOutcome::Rejected)
     }
 
     /// What the step to `t_next` is expected to be, and the jump position the system reads it from. A step that does not
@@ -499,7 +499,7 @@ impl TransientSolver<'_> {
 
     /// Accepts the converged attempt: `accept_step`'s bookkeeping without the
     /// old discrete engine; the restart comes with `device_deliver`.
-    pub(crate) fn device_accept(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<crate::protocol::SideAccepted> {
+    pub(crate) fn device_accept(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<crate::protocol::AcceptedSolution> {
         let PendingStep { prediction, snapshot, milne, over_error_at_floor } =
             run.pending.take().expect("accept follows a converged attempt");
         run.retaking = false;
@@ -526,7 +526,7 @@ impl TransientSolver<'_> {
         st.min_time_step_seen = st.min_time_step_seen.min(dt_actual);
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = AssemblyAmbient { time: run.time_loop.origin + t_next, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: run.time_loop.origin + t_next, ..self.system.ambient() };
         let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
         run.cap = cap;
         let st = &mut run.time_loop;
@@ -583,7 +583,7 @@ impl TransientSolver<'_> {
     pub(crate) fn device_zero_width(
         &mut self,
         run: &mut DeviceRun,
-    ) -> crate::circuit::result::Result<Option<crate::protocol::SideAccepted>> {
+    ) -> crate::circuit::result::Result<Option<crate::protocol::AcceptedSolution>> {
         let time = run.time_loop.origin + run.time_loop.current_time;
         self.system.phase = TrBdf2Phase::Trapezoidal;
         self.system.time_step = Self::ZERO_WIDTH_TICKS * run.sample_point / TrBdf2::GAMMA;
@@ -601,7 +601,7 @@ impl TransientSolver<'_> {
         let snapshot = self.snapshot(time);
         self.record_step(&mut run.steps, time, snapshot);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = AssemblyAmbient { time, ..self.system.ambient() };
+        let amb = SolveEnvironment { time, ..self.system.ambient() };
         let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
         run.cap = cap;
         run.time_loop.sets_just_applied = true;
@@ -618,19 +618,19 @@ impl TransientSolver<'_> {
     pub(crate) fn device_deliver(
         &mut self,
         run: &mut DeviceRun,
-        boundary: &[crate::protocol::SideBoundary],
+        boundary: &[crate::protocol::DeliveredChange],
         restart: crate::protocol::Restart,
     ) {
         use crate::protocol::Restart;
         let bound = &mut self.system.circuit.abi;
         for b in boundary {
-            bound.analog.set_discrete(b.slot, &b.bytes);
+            bound.analog.set_discrete(b.slot.0, &b.bytes);
         }
         run.delivered = match restart {
             Restart::None => Vec::new(),
             Restart::Integrator | Restart::IntegratorSmall => boundary
                 .iter()
-                .filter_map(|b| bound.names.slot_nets.get(b.slot as usize))
+                .filter_map(|b| bound.names.slot_nets.get(b.slot.position()))
                 .filter_map(|net| run.net_names.get(net.0 as usize).cloned())
                 .collect(),
         };

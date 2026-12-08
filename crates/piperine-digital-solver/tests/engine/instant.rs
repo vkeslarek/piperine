@@ -1,10 +1,19 @@
-//! The microstep loop, the start and the settle phase (`docs/spec/part_v_execution.md` §15 and §15.1; abi.md §6, §9): apply, functions, reactions, repeat; the bound;
+//! The microstep loop, the start and the settle phase (`docs/spec/part_v_execution.md` §15 and §15.1; ABI §6, §9): apply, functions, reactions, repeat; the bound;
 //! `QUIET`; `START`; `SETTLE`; what an instant reports to the owner.
 
 use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{And2, CallCounts, Counter, DataFlipFlop, Inverter, Odd, PulseGenerator, Sampler, Setter, SettleEvent, SettleRecorder, Settler, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
-use piperine_abi::layout::{BIT, HIGH, LOW};
+use piperine_abi::device::{DeviceFactory, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::layout::{BIT, F64, HIGH, LOW};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::{RawDeviceType, ShapeLayout};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, Write,
+};
+use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::observe::ObserveObservation;
@@ -31,7 +40,7 @@ fn start_commits_initializers_and_fires_start() {
     assert_eq!(d.read(EngineBinding::net(&d, "q")), LOW, "q's init");
     assert_eq!(d.read(EngineBinding::net(&d, "clk")), LOW, "the timer's out init");
     assert_eq!(d.read(EngineBinding::net(&d, "clock.half")), 1e-8f64.to_le_bytes(), "the param's default");
-    assert!(out.fired.contains(&EngineBinding::net(&d, "global:7")), "START fired");
+    assert!(out.fired.contains(&EngineBinding::net(&d, "global:11")), "START fired");
     assert_eq!(d.read(EngineBinding::net(&d, "d")), [0], "the dropped commit never applied");
     // the timer reacted to START: its edge and its tick are due at 10 ns
     assert_eq!(d.next_due(), Some(DigitalTick(10 * NS)));
@@ -50,7 +59,7 @@ fn start_at_commits_initial_value_at_its_tick() {
     assert_eq!(d.next_due(), Some(start), "inits and START are due at the start tick");
     let out = EngineBinding::instant(&mut d, start);
     assert_eq!(d.read(EngineBinding::net(&d, "q")), LOW, "q's init");
-    assert!(out.fired.contains(&EngineBinding::net(&d, "global:7")), "START fired");
+    assert!(out.fired.contains(&EngineBinding::net(&d, "global:11")), "START fired");
     assert_eq!(d.next_due(), Some(DigitalTick(15 * NS)), "the timer commits at start plus its half period");
 }
 
@@ -283,7 +292,7 @@ fn settle_records_carry_the_last_microstep_index() {
     assert_eq!(out.microsteps, 2, "the loop ran microsteps 0 and 1");
     let seen = d.drain_observations();
     let at = (DigitalTick(2), 1);
-    assert!(seen.contains(&ObserveObservation::Fire { net: "global:8".into(), at }), "SETTLE fires at (t, n): {seen:?}");
+    assert!(seen.contains(&ObserveObservation::Fire { net: "global:12".into(), at }), "SETTLE fires at (t, n): {seen:?}");
     assert!(seen.contains(&ObserveObservation::Fire { net: "s.seen".into(), at }), "the settle event fires at (t, n): {seen:?}");
     assert!(
         seen.iter().any(|o| matches!(o, ObserveObservation::Commit { instance, made, .. } if instance == "s" && *made == at)),
@@ -429,29 +438,21 @@ fn a_settled_change_is_one_observation() {
 /// Copies the `PREVIOUS` of its input `x` to `p`.
 /// pins: x=0, p=1 (PORT F64);  fn 0 "prev": reads [x.VALUE, x.PREVIOUS] writes [p]
 struct Previous;
-static PREVIOUS_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
-static PREVIOUS_MODULE: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
+static PREVIOUS_MODULE: std::sync::OnceLock<piperine_abi::raw::RawDeviceType> = std::sync::OnceLock::new();
 
-impl piperine_abi::device::Device for Previous {
-    fn prototype() -> &'static piperine_abi::raw::RawShape<'static> {
-        PREVIOUS_SHAPE.get_or_init(MicrostepReading::previous_shape).shape()
+impl DeviceImplementation for Previous {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: std::sync::OnceLock<SharedShape> = std::sync::OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, MicrostepReading::previous_shape)
     }
-    fn create(
-        _: &piperine_abi::device::DeviceValues<'_>,
-    ) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
-        Ok((Previous, std::sync::Arc::clone(PREVIOUS_SHAPE.get_or_init(MicrostepReading::previous_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Previous, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut piperine_abi::device::DeviceEval) -> Result<(), piperine_abi::device::Fault> {
-        let previous = cx.f64(1);
-        cx.set(0, previous);
-        Ok(())
-    }
-    fn react(
-        &self,
-        _k: u32,
-        _cx: &mut piperine_abi::device::DeviceReact,
-    ) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let previous = frame.read::<f64>(ReadPosition::at(1))?;
+        frame.write(WritePosition::at(0), &previous)
     }
 }
 
@@ -459,11 +460,7 @@ impl piperine_abi::device::Device for Previous {
 fn previous_is_the_value_before_the_microstep() {
     // DSV-01 AC 3 (§8.2.3): x holds 1.0; 2.0 then 3.0 in one microstep settle to 3.0, and
     // PREVIOUS reads 1.0, the value before the microstep, not 2.0, the commit before the last
-    let handle = piperine_abi::caller::Handle::create(
-        PREVIOUS_MODULE.get_or_init(|| piperine_abi::thunk::module::<Previous>("Previous")),
-        &[],
-    )
-    .expect("creates");
+    let handle = piperine_abi::caller::DeviceHandle::create(ShapeParts::module_of::<Previous>(&PREVIOUS_MODULE, "Previous"), &[]).expect("creates");
     let mut d = EngineBinding::engine(vec![("pv", handle, vec![("x", "x"), ("p", "p")])]);
     d.start().unwrap();
     EngineBinding::instant(&mut d, DigitalTick(0));
@@ -489,56 +486,58 @@ fn previous_is_the_value_before_the_microstep() {
 /// pins: go=0 (PORT event); out=1 (PORT BIT)   reaction 0: on [go] writes [S0 {out}, S1 {out}, ..]
 struct Driver {
     commits: Vec<Vec<u8>>,
-    shape: piperine_abi::shape::ShapeRef,
+    shape: SharedShape,
 }
 
 impl Driver {
     /// A driver of `commits` to a `BIT`, leaked so its module can borrow it.
-    fn handle(commits: &[[u8; 1]]) -> piperine_abi::caller::Handle {
+    fn handle(commits: &[[u8; 1]]) -> piperine_abi::caller::DeviceHandle {
         Driver::on(&BIT, commits.iter().map(|value| value.to_vec()).collect())
     }
 
     /// A driver of `commits` to a pin of `layout`.
-    fn on(layout: &'static piperine_abi::raw::ShapeLayout<'static>, commits: Vec<Vec<u8>>) -> piperine_abi::caller::Handle {
-        use piperine_abi::raw::{ShapeStatement, role};
-        use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuffer};
-        let mut shape = ShapeBuffer::new();
-        let go = shape.pin(PinSpec::event("go", role::PORT));
-        let out = shape.pin(PinSpec::discrete("out", role::PORT, layout));
-        shape.reaction(ReactionSpec {
-            name: "drive",
-            on: vec![go],
-            writes: commits.iter().map(|value| ShapeStatement { pin: out, offset: 0, len: value.len() as u32, flags: 0, min_after: 0.0 }).collect(),
-            ..ReactionSpec::default()
-        });
-        let driver: &'static Driver = Box::leak(Box::new(Driver { commits, shape: shape.freeze() }));
-        let module: &'static piperine_abi::raw::CallModule = Box::leak(Box::new(piperine_abi::thunk::Thunk::module_with("Driver", driver)));
-        piperine_abi::caller::Handle::create(module, &[]).expect("creates")
+    fn on(layout: &'static ShapeLayout<'static>, commits: Vec<Vec<u8>>) -> piperine_abi::caller::DeviceHandle {
+        let mut builder = ShapeBuilder::new();
+        let go = builder.event_pin(EventPinSpecification::new("go", Linkage::port(0)));
+        let out = builder.discrete_pin(DiscretePinSpecification::new("out", layout, Linkage::port(1)));
+        let mut drive = ReactionSpecification::new("drive");
+        drive.triggered_by(go);
+        for value in &commits {
+            drive.commit_site(CommitSiteSpecification::discrete_pin(out, 0, value.len() as u32));
+        }
+        builder.reaction(drive);
+        let driver: &'static Driver = Box::leak(Box::new(Driver { commits, shape: builder.freeze().expect("the driver freezes") }));
+        let module: &'static piperine_abi::raw::RawDeviceType = Box::leak(Box::new(RawDeviceType::made_by("Driver", driver)));
+        piperine_abi::caller::DeviceHandle::create(module, &[]).expect("creates")
     }
 }
 
-impl piperine_abi::device::Factory for Driver {
+impl DeviceFactory for Driver {
     type Instance = Vec<Vec<u8>>;
-    fn prototype(&self) -> &piperine_abi::raw::RawShape<'_> {
-        self.shape.shape()
+
+    fn default_shape(&self) -> &SharedShape {
+        &self.shape
     }
-    fn create(&self, _: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self::Instance, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
-        Ok((self.commits.clone(), std::sync::Arc::clone(&self.shape)))
+
+    fn create(&self, _: &ParameterValues<'_>) -> Result<(Self::Instance, SharedShape), Fault> {
+        Ok((self.commits.clone(), self.shape.clone()))
     }
-    fn eval(_: &Self::Instance, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
+
+    fn evaluate(_: &Self::Instance, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(commits: &Self::Instance, _: u32, cx: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
+
+    fn react(commits: &Self::Instance, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
         for (statement, value) in commits.iter().enumerate() {
-            cx.commit(statement as u32, value, 0.0)?;
+            frame.commit_site(CommitSiteIndex::at(statement as u32)).commit_bytes_at(0, value, 0.0)?;
         }
-        Ok(piperine_abi::device::DeviceFlow::Continue)
+        Ok(ReactionOutcome::Continue)
     }
 }
 
 #[test]
 fn the_last_plain_commit_of_a_microstep_is_the_value() {
-    // abi.md §6 C2: the commits of one microstep apply in statement order and the later one wins
+    // ABI §9.2: the commits of one microstep apply in statement order and the later one wins
     assert_eq!(MicrostepReading::driven(HIGH, &[LOW]).0, LOW);
     assert_eq!(MicrostepReading::driven(LOW, &[LOW, HIGH]).0, HIGH, "the later commit wins");
     assert_eq!(MicrostepReading::driven(LOW, &[HIGH, LOW]).0, LOW, "the later commit wins");
@@ -558,10 +557,10 @@ fn a_commit_equal_to_the_value_fires_no_change() {
 
 #[test]
 fn a_plain_commit_to_a_layout_without_a_known_byte_writes_its_bytes() {
-    // abi.md §3.1: an `F64` pin holds the value only; a commit writes its eight bytes, as every
+    // ABI §3.1: an `F64` pin holds the value only; a commit writes its eight bytes, as every
     // commit does
     let value = 1.0f64.to_le_bytes().to_vec();
-    let handle = Driver::on(&piperine_abi::layout::F64, vec![value.clone()]);
+    let handle = Driver::on(&F64, vec![value.clone()]);
     let mut d = EngineBinding::engine(vec![("d", handle, vec![("go", "go"), ("out", "q")])]);
     d.start().unwrap();
     EngineBinding::instant(&mut d, DigitalTick(0));
@@ -667,7 +666,11 @@ fn a_pulse_of_an_element_of_an_array_net_is_passing_as_its_windows() {
         let pulser = piperine_digital_solver::plan::DigitalInstancePlan {
             path: "p".into(),
             handle: PulseGenerator::handle(),
-            pins: vec![piperine_digital_solver::plan::DigitalBinding::Net(go), piperine_digital_solver::plan::DigitalBinding::ArrayElement { net: lines, element: 1 }, piperine_digital_solver::plan::DigitalBinding::Net(rise)],
+            pins: piperine_digital_solver::pin_tables::PinTables {
+                continuous: Vec::new(),
+                discrete: vec![piperine_digital_solver::plan::DigitalBinding::ArrayElement { net: lines, element: 1 }],
+                event: vec![piperine_digital_solver::plan::DigitalBinding::Net(go), piperine_digital_solver::plan::DigitalBinding::Net(rise)],
+            },
         };
         let plan = piperine_digital_solver::plan::DigitalPlan::bind(nets, vec![pulser], TickResolution::default()).expect("binds");
         let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
@@ -870,21 +873,16 @@ impl MicrostepReading {
     }
 
     /// The previous shape helper `previous_shape`.
-    fn previous_shape() -> piperine_abi::shape::ShapeRef {
-        use piperine_abi::layout::F64;
-        use piperine_abi::raw::{ShapeCell, cell, part, role};
-        use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer};
-        let mut s = ShapeBuffer::new();
-        let x = s.pin(PinSpec::discrete("x", role::PORT, &F64));
-        let p = s.pin(PinSpec::discrete("p", role::PORT, &F64));
-        s.function(ShapeFunctionSpec {
-            name: "prev",
-            origin: "instant.rs",
-            reads: vec![ShapeCell { kind: cell::PIN, index: x, part: part::VALUE }, ShapeCell { kind: cell::PIN, index: x, part: part::PREVIOUS }],
-            writes: vec![ShapeCell { kind: cell::PIN, index: p, part: part::VALUE }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    fn previous_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let x = builder.discrete_pin(DiscretePinSpecification::new("x", &F64, Linkage::port(0)));
+        let p = builder.discrete_pin(DiscretePinSpecification::new("p", &F64, Linkage::port(1)));
+        let mut code = FunctionSpecification::new("prev").origin("instant.rs");
+        code.read::<f64>(Read::discrete_pin_value(x));
+        code.read::<f64>(Read::discrete_pin_previous(x));
+        code.write::<f64>(Write::discrete_pin_value(p));
+        builder.function(code);
+        builder.freeze().expect("the previous device freezes")
     }
 
     /// The value of net `q` after one reaction made `commits` to it, in statement order, in one

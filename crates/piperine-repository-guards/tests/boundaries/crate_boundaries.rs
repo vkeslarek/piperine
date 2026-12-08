@@ -22,6 +22,27 @@ impl SolverCrates {
         found
     }
 
+    /// The lines of `text` that test whether a write is a pin's (`write.aspect()` against `DiscretePinValue` or
+    /// `EventPinFired`) or that negate a comparison of a write (`write.aspect() !=`, the shape of the trace test of
+    /// `is_called`): the kind of a function, and whether it is called, are decided in the ABI crate alone.
+    fn pin_write_tests(text: &str) -> Vec<String> {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//") && line.contains("write.aspect()") && (line.contains("DiscretePinValue") || line.contains("EventPinFired") || line.contains("write.aspect() !=")))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// `file: line` for every test of a pin write in the sources of `crate_name`.
+    fn pin_write_tests_in_crate(crate_name: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        for file in SourceTree::rust_files_under(&SourceTree::crate_directory(crate_name).join("src")) {
+            let text = std::fs::read_to_string(&file).expect("read source");
+            found.extend(Self::pin_write_tests(&text).into_iter().map(|line| format!("{}: {line}", file.display())));
+        }
+        found
+    }
+
     /// The `piperine-*` dependency keys of a manifest, in any table: a key line
     /// (`piperine-x = ...`) and a table header (`[dependencies.piperine-x]`,
     /// `[dev-dependencies.piperine-x]`, `[build-dependencies.piperine-x]`).
@@ -180,4 +201,14 @@ fn the_manifest_scan_reads_table_form_dependencies() {
     assert_eq!(SolverCrates::workspace_dependencies(planted), vec!["piperine-language", "piperine-ir"]);
     assert_eq!(SolverCrates::workspace_dependencies("[dependencies]\npiperine-a = { path = \"a\" }\n"), vec!["piperine-a"]);
     assert!(SolverCrates::workspace_dependencies("[dependencies]\nfaer = \"1\"\n").is_empty());
+}
+
+#[test]
+fn the_function_kind_is_decided_in_the_abi_crate() {
+    for crate_name in [ANALOG, DIGITAL, OWNER] {
+        let found = SolverCrates::pin_write_tests_in_crate(crate_name);
+        assert!(found.is_empty(), "{crate_name} tests whether a write is a pin's; use `FunctionKind::of`:\n{}", found.join("\n"));
+    }
+    let planted = "let analog = writes.iter().all(|typed| !matches!(typed.write.aspect(), Aspect::DiscretePinValue));\nlet name = typed.write.aspect().name();\nlet called = writes.iter().any(|typed| typed.write.aspect() != Aspect::TraceRecord);";
+    assert_eq!(SolverCrates::pin_write_tests(planted).len(), 2, "a planted test of a pin write and a planted trace test are found");
 }

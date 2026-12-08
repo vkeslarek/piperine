@@ -17,7 +17,8 @@ Ir                  piperine-ir     arenas + typed ids, check, printer/parser
 device library      piperine-transpile  IR ─► Rust ─► rustc ─► cdylib exporting piperine_abi_1 (cached)
                     piperine-interpreter     reference interpreter over the same plan (differential oracle)
   ▼
-piperine-abi        the device ABI (#[repr(C)] contract, Device trait) — the only device contract
+piperine-abi        the device ABI (#[repr(C)] contract, DeviceImplementation trait) — the only device contract,
+                    specified in docs/abi/ and cited ABI §n.m; piperine-abi-macros writes a device's bookkeeping
   ▼
 piperine-solver     owner: analyses + owner protocol ─┬─ piperine-analog-solver  (MNA, Newton, TR-BDF2)
                                                      └─ piperine-digital-solver (byte nets, events)
@@ -26,7 +27,7 @@ piperine-api        ApiProject, Session, params, probes, records ◄── piper
 ```
 
 The owner type of each step (`ARCHITECTURE.md` has the table): `File` (the `.msl` syntax tree), `Design` (the POM), `Types`
-(the check), `Elaborator`, `Ir`, `BodyPlan`, `Transpiler` and `Interpreter`, the ABI's `Device`, the solver's `Protocol`,
+(the check), `Elaborator`, `Ir`, `BodyPlan`, `Transpiler` and `Interpreter`, the ABI's `DeviceImplementation`, the solver's `Protocol`,
 `Session` in the api and `Cli`.
 
 Dependency arrows are part of the design — breaking one is a regression:
@@ -52,7 +53,8 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-plan` | What both backends share: a body's ABI shape and function table; the design's circuit. |
 | `piperine-transpile` | Compiled backend: IR printed as Rust, built by `rustc`, cached by hash, loaded. |
 | `piperine-interpreter` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
-| `piperine-abi` | Device ABI: raw layout, shapes, `Device` trait, thunks, `caller::Handle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
+| `piperine-abi` | Device ABI: raw layout, shapes, `DeviceImplementation` and `DeviceFactory` traits, thunks, `caller::DeviceHandle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
+| `piperine-abi-macros` | The device-authoring attributes (`shape_tables`, `device_code`, `function`, `reaction`): the one crate that may define macros; a proc-macro crate, used only by its own tests and the Book's listings. |
 | `piperine-numbers` | Integers of any width, exact `f16`, correctly rounded `f128`; also embedded as runtime source. |
 | `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CircuitNet` naming. |
 | `piperine-analog-solver` | MNA + linear algebra, `ConvergencePlan` (gmin/source stepping, Newton), `TrBdf2` + LTE, device assembly. |
@@ -107,7 +109,9 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
    Only where there is truly no other way, an item-scoped `#[expect(lint, reason = "…")]`
    is allowed: the reason says why no design avoids it, and the guard lists each one.
 6. **Doc comments on every item.**
-7. **No macros** (`macro_rules!`, proc-macro codegen): data tables and methods instead.
+7. **No macros** (`macro_rules!`, proc-macro codegen): data tables and methods instead. One exception (MD-90):
+   the crate `piperine-abi-macros` defines the device-authoring attributes; they are used only in its own
+   tests and in the Book's listings, never in generated code, the solvers or the fixtures.
 8. **No language special cases:** builtins follow the same rules as user items and are
    declared in the MSL prelude (`std/`); no hidden peephole for one spelling.
 9. **No `unwrap`/`expect` on user-input paths.**
@@ -131,6 +135,8 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
 ## Documentation and tracking
 
 - `docs/spec/` — the MSL specification (Parts I–VIII, appendices A–H; `index.md` is the map).
+- `docs/abi/` — the device ABI specification, the one document of record of the device contract (cited
+  `ABI §n.m`; chapters 1–13 and Annexes A–F; `index.md` is the map).
 - `docs/book/` — the Book (`content.html`, built by `build.py`). Every listing is held by a test
   in `tests/book/` and a row in `tests/book/inventory.tsv` (runs / holds / refused + owner).
 - `GAPS.md` — what is refused or wrong today (L-numbers, each with an owner).

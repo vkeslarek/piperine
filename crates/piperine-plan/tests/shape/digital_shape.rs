@@ -1,18 +1,20 @@
 //! The shapes of the digital and mixed bodies: carriers as discrete
 //! pins, drives and events as discrete functions, reactions and their statements, `cross`
 //! watches and analog reads of carriers. Expected entries are written from the transpiler spec and
-//! abi.md (§3.1 P3, §4, §5, §6, §11.4, §11.5), cited at each assertion; the bodies are the
+//! the device ABI specification (ABI §4.2, §6.4, §7, §8.5, §8.6), cited at each assertion; the bodies are the
 //! hand-built buck slice of `piperine-ir/tests/support/digital.rs`.
 
 use super::shape_entry::ShapeEntry;
-use piperine_abi::layout::{BIT, BYTE, F64, LOW, NONE};
-use piperine_abi::raw::{ShapeCell, ShapeLayout, Pin, RawShape, cell, global, kind, leaf, part, pin_flag, role};
+use piperine_abi::layout::{BIT, BYTE, F64, LOW};
+use piperine_abi::raw::{RawDiscretePin, RawRead, RawShape, RawWrite, ShapeLayout, aspect, discrete_pin_flag, leaf, linkage_kind};
+use piperine_abi::validate::Validator;
 use piperine_ir::{
     BodyId, BodySpec, CarrierRole, TypeConstant, Event, EventSource, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, Stream, StreamField, ValueType,
 };
 use piperine_digital_solver::dag::{Dag, DagStep};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::plan::FnNode;
+use piperine_abi::shape::builder::SharedShape;
 use piperine_plan::{BodyPlan, PlanMode, RecordLayout, PlanSource, PlanTarget};
 
 use piperine_ir_fixtures::digital;
@@ -71,9 +73,32 @@ impl Find {
 struct DigitalShapeProbe;
 
 impl DigitalShapeProbe {
-    /// A cell of a pin.
-    fn pin(index: u32, part: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index, part }
+    /// The presence bit of a discrete pin's initial value (ABI §4.2).
+    const INITIAL_VALUE_PRESENT: u32 = 1;
+
+    /// The read of `aspect` of the pin at row `index` of the table the aspect names.
+    fn pin(index: u32, aspect: u32) -> RawRead {
+        ShapeEntry::read(aspect, index)
+    }
+
+    /// The firing of the event pin at row `index`.
+    fn fire(index: u32) -> RawWrite {
+        ShapeEntry::write(aspect::EVENT_PIN_FIRED, index)
+    }
+
+    /// The write of the value of the discrete pin at row `index`.
+    fn set(index: u32) -> RawWrite {
+        ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, index)
+    }
+
+    /// A commit site on the value of the discrete pin at row `index`, as `ShapeEntry::reaction` lists it.
+    fn commit(index: u32, length: u32, minimum_delay: f64) -> (RawWrite, u32, u32, u32, f64) {
+        (DigitalShapeProbe::set(index), 0, length, 0, minimum_delay)
+    }
+
+    /// The name of the discrete pin at row `index`.
+    fn discrete_name<'s>(shape: &'s RawShape<'_>, index: u32) -> &'s str {
+        shape.discrete_pins.get(index as usize).map_or("?", |p| p.name.as_str())
     }
 
     /// A layout as the assertions read it: size, align and, per field, name, leaf, offset and count.
@@ -87,29 +112,35 @@ impl DigitalShapeProbe {
         (width, width, vec![("v".to_string(), leaf, 0, 1)])
     }
 
-    /// Whether the shape has a pin called `name`.
+    /// Whether the shape has a pin called `name`, in any of its three tables.
     fn has_pin(shape: &RawShape<'_>, name: &str) -> bool {
-        shape.pins.iter().any(|p| p.name.as_str() == name)
+        shape.continuous_pins.iter().any(|p| p.name.as_str() == name)
+            || shape.discrete_pins.iter().any(|p| p.name.as_str() == name)
+            || shape.event_pins.iter().any(|p| p.name.as_str() == name)
     }
 }
 
-/// A pin as the assertions read it.
+/// A discrete pin as the assertions read it.
 #[derive(Debug, PartialEq)]
 struct PinView {
+    /// The pin's name.
     name: String,
-    kind: u32,
-    role: u32,
+    /// The kind of its linkage.
+    linkage_kind: u32,
+    /// Its discrete pin flags.
     flags: u32,
+    /// Its initial value, empty when it has none.
     initial_value: Vec<u8>,
+    /// Its origin.
     origin: String,
 }
 
 impl PinView {
-    fn of(p: &Pin<'_>) -> PinView {
+    /// The view of a discrete pin.
+    fn of(p: &RawDiscretePin<'_>) -> PinView {
         PinView {
             name: p.name.as_str().to_string(),
-            kind: p.kind,
-            role: p.role,
+            linkage_kind: p.linkage.linkage_kind,
             flags: p.flags,
             initial_value: p.initial_value.as_slice().to_vec(),
             origin: p.origin.as_str().to_string(),
@@ -121,7 +152,7 @@ impl PinView {
 struct ShapeBodies;
 
 impl ShapeBodies {
-    // EU-16 AC 4 (C68), abi.md P3 and P5: the pin `piperine-plan` lays out for a carrier of `Option<u8>` is a `BOOL`
+    // EU-16 AC 4 (C68), ABI §4.2, ABI §5.2: the pin `piperine-plan` lays out for a carrier of `Option<u8>` is a `BOOL`
     // presence field `some` at 0 and the payload `value` (`U8`) at 1, two bytes with no field that holds a flag; an
     // `Option<f64>` is the presence byte then the eight bytes of the real
     fn options(b: &mut IrBuilder) -> BodyId {
@@ -203,7 +234,7 @@ impl ShapeBodies {
         body
     }
 
-    // abi.md §6 C1 and RS-12 AC 4: `LATER` with `min_after` only when the delay is a literal
+    // ABI §8.6 and RS-12 AC 4: `LATER` with `min_after` only when the delay is a literal
     // constant greater than 0. A body committing `q` six ways, and a drive with a literal delay:
     //   on clk.changed() {
     //       q <- x after 2n;  q <- x after 0.0;  q <- x after -1n;  q <- x;
@@ -266,13 +297,14 @@ impl ShapeBodies {
 fn an_option_carrier_pin_is_presence_then_payload() {
     let (ir, body) = Alone::design(ShapeBodies::options);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let pins: Vec<&Pin<'_>> = plan.shape().shape().pins.iter().collect();
+    let shape = plan.shape();
+    let pins: Vec<&RawDiscretePin<'_>> = shape.discrete_pins.iter().collect();
     assert_eq!(pins.len(), 2, "one pin per carrier");
+    assert!(shape.continuous_pins.is_empty() && shape.event_pins.is_empty(), "each a discrete pin");
     let some = ("some".to_string(), leaf::BOOL, 0, 1);
     assert_eq!(DigitalShapeProbe::layout(&pins[0].layout), (2, 1, vec![some.clone(), ("value".to_string(), leaf::U8, 1, 1)]), "`Option<u8>`");
     assert_eq!(DigitalShapeProbe::layout(&pins[1].layout), (9, 1, vec![some, ("value".to_string(), leaf::F64, 1, 1)]), "`Option<f64>`: the payload follows the presence byte");
     for pin in pins {
-        assert_eq!(pin.kind, kind::DISCRETE, "pin {}", pin.name.as_str());
         assert!(pin.layout.fields.iter().all(|f| f.name.as_str() == "some" || f.name.as_str() == "value"), "pin {}: the value only", pin.name.as_str());
     }
 }
@@ -281,11 +313,13 @@ fn an_option_carrier_pin_is_presence_then_payload() {
 fn carriers_are_discrete_pins_that_hold_the_value_only() {
     let (ir, body) = Alone::design(ShapeBodies::widths);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let pins: Vec<&Pin<'_>> = shape.pins.iter().collect();
+    let shape = plan.shape();
+    let pins: Vec<&RawDiscretePin<'_>> = shape.discrete_pins.iter().collect();
     assert_eq!(pins.len(), 16, "one pin per carrier, nothing else");
+    // a discrete pin (RS-12 AC 1): no other table holds a pin
+    assert!(shape.continuous_pins.is_empty() && shape.event_pins.is_empty());
 
-    // RS-12 AC 1: the layouts. `BIT`, `F64` and `BYTE` are abi.md P3's shipped layouts; the
+    // RS-12 AC 1: the layouts. `BIT`, `F64` and `BYTE` are ABI §4.2's shipped layouts; the
     // rest is the narrowest leaf that holds N bits.
     let expected = [
         DigitalShapeProbe::layout(&BIT),
@@ -307,20 +341,18 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     ];
     for (p, want) in pins.iter().zip(&expected) {
         assert_eq!(&DigitalShapeProbe::layout(&p.layout), want, "pin {}: layout", p.name.as_str());
-        // a `DISCRETE` pin (RS-12 AC 1)
-        assert_eq!(p.kind, kind::DISCRETE, "pin {}: kind", p.name.as_str());
     }
 
-    // RS-12 AC 1: `PORT` for `in` and `out`, `PRIVATE` for a signal; declaration order.
+    // RS-12 AC 1: a port for `in` and `out`, private for a signal; declaration order.
     let names: Vec<&str> = pins.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["b", "r", "u1", "u8", "u9", "u16", "u17", "u32", "u33", "u64", "i1", "i8", "i9", "i32", "i33", "i64"]);
-    assert_eq!(pins[0].role, role::PORT);
-    assert_eq!(pins[1].role, role::PORT);
-    assert_eq!(pins[2].role, role::PORT);
-    assert!(pins[3..].iter().all(|p| p.role == role::PRIVATE));
+    assert_eq!(pins[0].linkage.linkage_kind, linkage_kind::PORT);
+    assert_eq!(pins[1].linkage.linkage_kind, linkage_kind::PORT);
+    assert_eq!(pins[2].linkage.linkage_kind, linkage_kind::PORT);
+    assert!(pins[3..].iter().all(|p| p.linkage.linkage_kind == linkage_kind::PRIVATE));
 
-    // RS-12 AC 1: an initial value gives `HAS_INIT` with its bytes; abi.md P3: the value
-    // little-endian and nothing else. No initial value: no flag, no bytes.
+    // RS-12 AC 1: an initial value is present with its bytes; ABI §3: the value little-endian and nothing else.
+    // No initial value: not present, no bytes.
     let init = |i: usize| pins[i].initial_value.as_slice().to_vec();
     assert_eq!(init(1), 1.5f64.to_le_bytes(), "r = 1.5");
     assert_eq!(init(2), [1], "u1 = 1");
@@ -333,8 +365,8 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     assert_eq!(init(15), [0, 0, 0, 0, 0, 0, 0, 128], "i64 = -2^63");
     for (i, p) in pins.iter().enumerate() {
         let given = !p.initial_value.is_empty();
-        assert_eq!(p.flags & pin_flag::HAS_INIT != 0, given, "pin {}: HAS_INIT exactly when it has an initial value", p.name.as_str());
-        assert_eq!(p.flags & !pin_flag::HAS_INIT, 0, "pin {}: no other flag", p.name.as_str());
+        assert_eq!(p.present & DigitalShapeProbe::INITIAL_VALUE_PRESENT != 0, given, "pin {}: present exactly when it has an initial value", p.name.as_str());
+        assert_eq!((p.present & !DigitalShapeProbe::INITIAL_VALUE_PRESENT, p.flags), (0, 0), "pin {}: nothing else present, no flag", p.name.as_str());
         if given {
             assert_eq!(p.initial_value.len(), p.layout.size as usize, "pin {}: init fills the layout", p.name.as_str());
         }
@@ -342,26 +374,32 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     }
     assert!([0, 5, 6, 7, 8, 13, 14].iter().all(|i| pins[*i].initial_value.is_empty()));
 
-    // Carrier pins come after the M1 pins, and every M1 pin keeps its index: in the switch
+    // Carrier pins come after the M1 pins, and every M1 pin keeps its row: in the switch
     // (params `ron`, `roff` with a `where` each, ports `p`, `n`, carrier `g`) the M1 order of
     // `plan.rs` is params, nodes, check pins; `g` follows them.
     let (ir, body) = Alone::design(Buck::switch);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let pins: Vec<PinView> = plan.shape().shape().pins.iter().map(PinView::of).collect();
+    let pins: Vec<PinView> = plan.shape().discrete_pins.iter().map(PinView::of).collect();
     let names: Vec<&str> = pins.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["ron", "roff", "p", "n", "check:ron", "check:roff", "g"]);
-    assert_eq!(pins[6], PinView { name: "g".into(), kind: kind::DISCRETE, role: role::PORT, flags: 0, initial_value: vec![], origin: "switch.msl:1:52".into() });
-    assert_eq!(DigitalShapeProbe::layout(&plan.shape().shape().pins.get(6).expect("pin g").layout), DigitalShapeProbe::layout(&BIT));
+    assert_eq!(names, ["ron", "roff", "check:ron", "check:roff", "g"]);
+    let nodes: Vec<&str> = plan.shape().continuous_pins.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(nodes, ["p", "n"]);
+    assert_eq!(pins[4], PinView { name: "g".into(), linkage_kind: linkage_kind::PORT, flags: 0, initial_value: vec![], origin: "switch.msl:1:52".into() });
+    assert_eq!(DigitalShapeProbe::layout(&plan.shape().discrete_pins.get(4).expect("pin g").layout), DigitalShapeProbe::layout(&BIT));
 
     // The Dpwm: ports first, then signals, each with its `= 0` or `= false`.
     let (ir, body) = Alone::design(Buck::dpwm);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let carrier_pins: Vec<PinView> =
-        shape.pins.iter().filter(|p| p.kind == kind::DISCRETE && p.role != role::PARAM && p.role != role::GLOBAL).map(PinView::of).collect();
+    let shape = plan.shape();
+    let carrier_pins: Vec<PinView> = shape
+        .discrete_pins
+        .iter()
+        .filter(|p| matches!(p.linkage.linkage_kind, linkage_kind::PORT | linkage_kind::PRIVATE))
+        .map(PinView::of)
+        .collect();
     assert!(!DigitalShapeProbe::has_pin(shape, "resolution"), "no reaction decides on an unknown, so no `RESOLUTION` pin");
-    let summary: Vec<(&str, u32, Vec<u8>)> = carrier_pins.iter().map(|p| (p.name.as_str(), p.role, p.initial_value.clone())).collect();
-    let (port, private) = (role::PORT, role::PRIVATE);
+    let summary: Vec<(&str, u32, Vec<u8>)> = carrier_pins.iter().map(|p| (p.name.as_str(), p.linkage_kind, p.initial_value.clone())).collect();
+    let (port, private) = (linkage_kind::PORT, linkage_kind::PRIVATE);
     assert_eq!(
         summary,
         [
@@ -390,11 +428,12 @@ fn a_drive_is_a_discrete_function() {
     // reading the pins of its dependency set (`reference`, `target`) and writing the carrier's.
     let (ir, body) = Alone::design(Buck::ref_ramp);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (target, reference, at_target) = (ShapeEntry::pin(shape, "target"), ShapeEntry::pin(shape, "reference"), ShapeEntry::pin(shape, "at_target"));
+    let shape = plan.shape();
+    let (target, reference, at_target) = (ShapeEntry::discrete_pin(shape, "target"), ShapeEntry::discrete_pin(shape, "reference"), ShapeEntry::discrete_pin(shape, "at_target"));
     let (reads, writes, partials) = ShapeEntry::function(shape, "drive:at_target");
-    assert_eq!(reads, [DigitalShapeProbe::pin(target, part::VALUE), DigitalShapeProbe::pin(reference, part::VALUE)], "reads the VALUE of each carrier it reaches");
-    assert_eq!(writes, [DigitalShapeProbe::pin(at_target, part::VALUE)], "writes the carrier's pin");
+    let value = aspect::DISCRETE_PIN_VALUE;
+    assert_eq!(reads, [DigitalShapeProbe::pin(target, value), DigitalShapeProbe::pin(reference, value)], "reads the value of each carrier it reaches");
+    assert_eq!(writes, [DigitalShapeProbe::set(at_target)], "writes the carrier's pin");
     assert_eq!(partials, [], "no real field: no partial");
     let f = shape.functions.iter().find(|f| f.name.as_str() == "drive:at_target").expect("drive:at_target");
     assert_eq!(f.origin.as_str(), "control.msl:24:5", "the drive's origin");
@@ -402,69 +441,68 @@ fn a_drive_is_a_discrete_function() {
     assert_eq!(plan.functions()[k].mode, PlanMode::Drive(0));
     assert_eq!(plan.functions()[k].writes, [PlanTarget::Carrier(4)]);
     // A discrete function writes a discrete pin (F2): no term, input or watch.
-    assert!(shape.pins.get(at_target as usize).is_some_and(|p| p.kind == kind::DISCRETE));
+    assert!(shape.discrete_pins.get(at_target as usize).is_some_and(|p| p.name.as_str() == "at_target"));
 
     // The Dpwm's `sample = count == SAMPLE_COUNT;` (dpwm.msl:51) reads `count` alone.
     let (ir, body) = Alone::design(Buck::dpwm);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     let (reads, writes, _) = ShapeEntry::function(shape, "drive:sample");
-    assert_eq!(reads, [DigitalShapeProbe::pin(ShapeEntry::pin(shape, "count"), part::VALUE)]);
-    assert_eq!(writes, [DigitalShapeProbe::pin(ShapeEntry::pin(shape, "sample"), part::VALUE)]);
+    assert_eq!(reads, [DigitalShapeProbe::pin(ShapeEntry::discrete_pin(shape, "count"), aspect::DISCRETE_PIN_VALUE)]);
+    assert_eq!(writes, [DigitalShapeProbe::set(ShapeEntry::discrete_pin(shape, "sample"))]);
 }
 
 #[test]
 fn an_event_is_an_event_pin_and_its_function() {
-    // abi.md §11.4, the D flip-flop:
+    // the D flip-flop of the device ABI (ABI §8.5, §8.6):
     //   pins: clk, d (PORT BIT);  q (PORT BIT, init LOW);  rise (PRIVATE event)
     //   fn 0 "rise":  reads [clk.VALUE, clk.PREVIOUS, clk.CHANGED]   writes [rise]
     // The IR's `rise()` is `changed` guarded by `high()` (RS-12 AC 3: the function reads `VALUE`
     // and `CHANGED` of its carrier and the guard's pins); `PREVIOUS` is msl-digital's A7.
     let (ir, body) = Alone::design(Buck::dff);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     let pins: Vec<(u32, u32, u32, Vec<u8>)> =
-        shape.pins.iter().map(|p| (p.kind, p.role, p.flags, p.initial_value.as_slice().to_vec())).collect();
-    let (discrete, event, port, private) = (kind::DISCRETE, kind::EVENT, role::PORT, role::PRIVATE);
-    assert_eq!(
-        pins,
-        [(discrete, port, 0, vec![]), (discrete, port, 0, vec![]), (discrete, port, pin_flag::HAS_INIT, LOW.to_vec()), (event, private, 0, vec![])],
-        "clk, d, q (init LOW), rise"
-    );
-    for p in shape.pins.iter().take(3) {
+        shape.discrete_pins.iter().map(|p| (p.linkage.linkage_kind, p.flags, p.present, p.initial_value.as_slice().to_vec())).collect();
+    let (port, initial) = (linkage_kind::PORT, DigitalShapeProbe::INITIAL_VALUE_PRESENT);
+    assert_eq!(pins, [(port, 0, 0, vec![]), (port, 0, 0, vec![]), (port, 0, initial, LOW.to_vec())], "clk, d, q (init LOW)");
+    for p in shape.discrete_pins.iter() {
         assert_eq!(DigitalShapeProbe::layout(&p.layout), DigitalShapeProbe::layout(&BIT), "{}: BIT", p.name.as_str());
     }
-    let rise = shape.pins.get(3).expect("the event pin");
-    assert_eq!(DigitalShapeProbe::layout(&rise.layout), DigitalShapeProbe::layout(&NONE), "an event pin holds nothing");
-    assert_eq!(rise.name.as_str(), "event:0");
+    // the event pin `rise`: an event pin holds nothing, so its table has no layout
+    assert_eq!(shape.event_pins.len(), 1);
+    let rise = shape.event_pins.get(0).expect("the event pin");
+    assert_eq!((rise.name.as_str(), rise.linkage.linkage_kind), ("event:0", linkage_kind::PRIVATE));
     assert_eq!(Find::function_names(shape), ["event:0"], "one function: the event's");
     let (reads, writes, partials) = ShapeEntry::function(shape, "event:0");
-    assert_eq!(reads, [DigitalShapeProbe::pin(0, part::VALUE), DigitalShapeProbe::pin(0, part::CHANGED)]);
-    assert_eq!(writes, [DigitalShapeProbe::pin(3, part::CHANGED)], "fires the event pin: abi.md §4.1, an event pin is written through CHANGED");
+    assert_eq!(reads, [DigitalShapeProbe::pin(0, aspect::DISCRETE_PIN_VALUE), DigitalShapeProbe::pin(0, aspect::DISCRETE_PIN_CHANGED)]);
+    assert_eq!(writes, [DigitalShapeProbe::fire(0)], "fires the event pin: ABI §7.1, an event pin is written by firing it");
     assert_eq!(partials, []);
     assert_eq!(plan.functions()[0].mode, PlanMode::Event(0));
 
     // The oscillator's bare `clk.changed()` (no guard) reads the same two cells of `clk`.
     let (ir, body) = Alone::design(Buck::oscillator);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let clk = ShapeEntry::pin(shape, "clk");
+    let shape = plan.shape();
+    let clk = ShapeEntry::discrete_pin(shape, "clk");
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
-    assert_eq!(reads, [DigitalShapeProbe::pin(clk, part::VALUE), DigitalShapeProbe::pin(clk, part::CHANGED)]);
-    assert_eq!(writes, [DigitalShapeProbe::pin(ShapeEntry::pin(shape, "event:0"), part::CHANGED)]);
+    assert_eq!(reads, [DigitalShapeProbe::pin(clk, aspect::DISCRETE_PIN_VALUE), DigitalShapeProbe::pin(clk, aspect::DISCRETE_PIN_CHANGED)]);
+    assert_eq!(writes, [DigitalShapeProbe::fire(ShapeEntry::event_pin(shape, "event:0"))]);
 
     let (ir, body) = Alone::design(ShapeBodies::event_guarded);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (k, clk, en) = (ShapeEntry::pin(shape, "k"), ShapeEntry::pin(shape, "clk"), ShapeEntry::pin(shape, "en"));
+    let shape = plan.shape();
+    let (k, clk, en) = (ShapeEntry::discrete_pin(shape, "k"), ShapeEntry::discrete_pin(shape, "clk"), ShapeEntry::discrete_pin(shape, "en"));
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
     let mut got = reads.clone();
-    got.sort_by_key(|c| (c.index, c.part));
-    let mut want = vec![DigitalShapeProbe::pin(k, part::VALUE), DigitalShapeProbe::pin(clk, part::VALUE), DigitalShapeProbe::pin(clk, part::CHANGED), DigitalShapeProbe::pin(en, part::VALUE)];
-    want.sort_by_key(|c| (c.index, c.part));
-    assert_eq!(got, want, "the carrier's VALUE and CHANGED and every pin of the guard, once each");
-    assert_eq!(writes, [DigitalShapeProbe::pin(ShapeEntry::pin(shape, "event:0"), part::CHANGED)]);
-    assert!(shape.pins.get(ShapeEntry::pin(shape, "event:0") as usize).is_some_and(|p| p.kind == kind::EVENT && p.role == role::PRIVATE));
+    got.sort_by_key(|c| (c.index, c.aspect));
+    let (value, changed) = (aspect::DISCRETE_PIN_VALUE, aspect::DISCRETE_PIN_CHANGED);
+    let mut want = vec![DigitalShapeProbe::pin(k, value), DigitalShapeProbe::pin(clk, value), DigitalShapeProbe::pin(clk, changed), DigitalShapeProbe::pin(en, value)];
+    want.sort_by_key(|c| (c.index, c.aspect));
+    assert_eq!(got, want, "the carrier's value and changed byte and every pin of the guard, once each");
+    let event = ShapeEntry::event_pin(shape, "event:0");
+    assert_eq!(writes, [DigitalShapeProbe::fire(event)]);
+    assert!(shape.event_pins.get(event as usize).is_some_and(|p| p.linkage.linkage_kind == linkage_kind::PRIVATE));
     assert_eq!(plan.functions()[0].reads.iter().filter(|r| matches!(r, PlanSource::CarrierChanged(_))).count(), 1);
 }
 
@@ -475,52 +513,54 @@ fn a_delayed_drive_is_a_pin_an_event_and_a_reaction() {
     // value to `hs_gate` after `tpd`.
     let (ir, body) = Alone::design(Buck::gate_driver);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (tpd, hs_cmd, ls_cmd, hs_gate) = (ShapeEntry::pin(shape, "tpd"), ShapeEntry::pin(shape, "hs_cmd"), ShapeEntry::pin(shape, "ls_cmd"), ShapeEntry::pin(shape, "hs_gate"));
-    let now = ShapeEntry::pin(shape, "drive:hs_gate.now");
-    let changed = ShapeEntry::pin(shape, "drive:hs_gate.changed");
-    let now_pin = shape.pins.get(now as usize).expect("the undelayed pin");
-    assert_eq!((now_pin.kind, now_pin.role, now_pin.flags), (kind::DISCRETE, role::PRIVATE, 0), "a private discrete pin");
+    let shape = plan.shape();
+    let (tpd, hs_cmd, ls_cmd, hs_gate) =
+        (ShapeEntry::discrete_pin(shape, "tpd"), ShapeEntry::discrete_pin(shape, "hs_cmd"), ShapeEntry::discrete_pin(shape, "ls_cmd"), ShapeEntry::discrete_pin(shape, "hs_gate"));
+    let now = ShapeEntry::discrete_pin(shape, "drive:hs_gate.now");
+    let changed = ShapeEntry::event_pin(shape, "drive:hs_gate.changed");
+    let now_pin = shape.discrete_pins.get(now as usize).expect("the undelayed pin");
+    assert_eq!((now_pin.linkage.linkage_kind, now_pin.flags), (linkage_kind::PRIVATE, 0), "a private discrete pin");
     assert_eq!(DigitalShapeProbe::layout(&now_pin.layout), DigitalShapeProbe::layout(&BIT), "in the carrier's layout");
-    let event_pin = shape.pins.get(changed as usize).expect("the event pin");
-    assert_eq!((event_pin.kind, event_pin.role), (kind::EVENT, role::PRIVATE));
+    let event_pin = shape.event_pins.get(changed as usize).expect("the event pin");
+    assert_eq!(event_pin.linkage.linkage_kind, linkage_kind::PRIVATE, "a private event pin");
 
     // The drive's function writes the undelayed pin, not the carrier.
+    let (value, changed_byte) = (aspect::DISCRETE_PIN_VALUE, aspect::DISCRETE_PIN_CHANGED);
     let (reads, writes, _) = ShapeEntry::function(shape, "drive:hs_gate");
-    assert_eq!(reads, [DigitalShapeProbe::pin(hs_cmd, part::VALUE), DigitalShapeProbe::pin(ls_cmd, part::VALUE)]);
-    assert_eq!(writes, [DigitalShapeProbe::pin(now, part::VALUE)]);
-    // The `changed` event on it: VALUE and CHANGED of the undelayed pin (RS-12 AC 3).
+    assert_eq!(reads, [DigitalShapeProbe::pin(hs_cmd, value), DigitalShapeProbe::pin(ls_cmd, value)]);
+    assert_eq!(writes, [DigitalShapeProbe::set(now)]);
+    // The `changed` event on it: the value and changed byte of the undelayed pin (RS-12 AC 3).
     let (reads, writes, _) = ShapeEntry::function(shape, "drive:hs_gate.changed");
-    assert_eq!(reads, [DigitalShapeProbe::pin(now, part::VALUE), DigitalShapeProbe::pin(now, part::CHANGED)]);
-    assert_eq!(writes, [DigitalShapeProbe::pin(changed, part::CHANGED)]);
+    assert_eq!(reads, [DigitalShapeProbe::pin(now, value), DigitalShapeProbe::pin(now, changed_byte)]);
+    assert_eq!(writes, [DigitalShapeProbe::fire(changed)]);
     // The reaction: on that event, reading the undelayed value and what the delay reads (`tpd`),
-    // one statement on the whole of `hs_gate` (2 bytes, `BIT`); `tpd` is no literal: no `LATER`.
+    // one commit site on the whole of `hs_gate` (`BIT`); `tpd` is no literal: no minimum delay.
     let (on, reads, statements) = ShapeEntry::reaction(shape, "drive:hs_gate");
     assert_eq!(on, [changed]);
     let mut got = reads.clone();
     got.sort_by_key(|c| c.index);
-    assert_eq!(got, [DigitalShapeProbe::pin(tpd, part::VALUE), DigitalShapeProbe::pin(now, part::VALUE)]);
-    assert_eq!(statements, [(hs_gate, 0, 1, 0, 0.0)]);
+    assert_eq!(got, [DigitalShapeProbe::pin(tpd, value), DigitalShapeProbe::pin(now, value)]);
+    assert_eq!(statements, [DigitalShapeProbe::commit(hs_gate, 1, 0.0)]);
     assert_eq!(shape.reactions.len(), 2, "one reaction per delayed drive");
     assert!(plan.reactions().iter().all(|r| r.statements.len() == 1), "one statement each");
 
     // Nothing writes `hs_gate` but that reaction: no function writes the carrier's pin (P1).
-    assert!(shape.functions.iter().all(|f| f.writes.iter().all(|w| w.index != hs_gate || w.kind != cell::PIN)));
+    assert!(shape.functions.iter().all(|f| f.writes.iter().all(|w| *w != DigitalShapeProbe::set(hs_gate))));
 }
 
 #[test]
 fn a_reaction_lists_its_events_reads_and_statements() {
-    // abi.md §11.4, reaction 0 of the D flip-flop: `on [rise]  reads [d]  writes [S0 {q}]`; the
+    // reaction 0 of the D flip-flop (ABI §8.5): `on [rise]  reads [d]  writes [S0 {q}]`; the
     // statement commits the whole `BIT` of `q` (offset 0, 2 bytes) at the next microstep, so
     // without `LATER` (RS-12 AC 4).
     let (ir, body) = Alone::design(Buck::dff);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     assert_eq!(shape.reactions.len(), 1);
     let (on, reads, statements) = ShapeEntry::reaction(shape, "reaction:0");
-    assert_eq!(on, [3], "on the event pin `rise`");
-    assert_eq!(reads, [DigitalShapeProbe::pin(1, part::VALUE)], "reads `d`");
-    assert_eq!(statements, [(2, 0, 1, 0, 0.0)], "S0 {{q}}");
+    assert_eq!(on, [0], "on the event pin `rise`");
+    assert_eq!(reads, [DigitalShapeProbe::pin(1, aspect::DISCRETE_PIN_VALUE)], "reads `d`");
+    assert_eq!(statements, [DigitalShapeProbe::commit(2, 1, 0.0)], "S0 {{q}}");
     assert_eq!(shape.reactions.get(0).map(|r| (r.origin.as_str(), r.flags)), Some(("dff.msl:2:5", 0)));
 
     // The Dpwm's `on clk.rise()` (dpwm.msl:56-70): it reads the carriers its MSL text names and
@@ -529,21 +569,22 @@ fn a_reaction_lists_its_events_reads_and_statements() {
     // under `if wrap`, frame and cut. Pin order would put `hs`, `ls`, `cut` first.
     let (ir, body) = Alone::design(Buck::dpwm);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     let (on, reads, statements) = ShapeEntry::reaction(shape, "reaction:0");
-    assert_eq!(on, [ShapeEntry::pin(shape, "event:0")]);
+    assert_eq!(on, [ShapeEntry::event_pin(shape, "event:0")]);
     let mut read: Vec<&str> = reads
         .iter()
         .map(|c| {
-            assert_eq!((c.kind, c.part), (cell::PIN, part::VALUE), "a reaction reads pin VALUEs");
-            shape.pins.get(c.index as usize).map_or("?", |p| p.name.as_str())
+            assert_eq!(c.aspect, aspect::DISCRETE_PIN_VALUE, "a reaction reads pin values");
+            DigitalShapeProbe::discrete_name(shape, c.index)
         })
         .collect();
     read.sort_unstable();
     let mut named = ["count", "run", "duty", "frame", "width", "hs_cut", "hs", "oc", "ls_cut", "ls", "sink_oc", "hs_off"];
     named.sort_unstable();
     assert_eq!(read, named);
-    let committed: Vec<&str> = statements.iter().map(|st| shape.pins.get(st.0 as usize).map_or("?", |p| p.name.as_str())).collect();
+    assert!(statements.iter().all(|st| st.0.aspect == aspect::DISCRETE_PIN_VALUE), "each commit site writes a pin's value");
+    let committed: Vec<&str> = statements.iter().map(|st| DigitalShapeProbe::discrete_name(shape, st.0.index)).collect();
     assert_eq!(committed, ["count", "width", "hs_off", "hs_cut", "ls_cut", "hs", "ls", "frame", "cut"]);
     // each statement covers its carrier's whole pin: `u9` is 2 bytes, `u3` and `bool` 1
     let lens: Vec<u32> = statements.iter().map(|st| st.2).collect();
@@ -555,24 +596,24 @@ fn a_reaction_lists_its_events_reads_and_statements() {
     // RefRamp: three commits to `reference` in one `if`/`else if` chain are three statements.
     let (ir, body) = Alone::design(Buck::ref_ramp);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let reference = ShapeEntry::pin(shape, "reference");
+    let shape = plan.shape();
+    let reference = ShapeEntry::discrete_pin(shape, "reference");
     let (_, reads, statements) = ShapeEntry::reaction(shape, "reaction:0");
-    assert_eq!(reads, [DigitalShapeProbe::pin(ShapeEntry::pin(shape, "run"), part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "target"), part::VALUE), DigitalShapeProbe::pin(reference, part::VALUE)]);
-    assert_eq!(statements, [(reference, 0, 2, 0, 0.0); 3]);
+    let value = |name| DigitalShapeProbe::pin(ShapeEntry::discrete_pin(shape, name), aspect::DISCRETE_PIN_VALUE);
+    assert_eq!(reads, [value("run"), value("target"), value("reference")]);
+    assert_eq!(statements, [DigitalShapeProbe::commit(reference, 2, 0.0); 3]);
 }
 
 #[test]
 fn an_if_lists_its_then_statement_before_its_else() {
     let (ir, body) = Alone::design(ShapeBodies::arms);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let later = piperine_abi::raw::statement_flag::LATER;
-    let b = ShapeEntry::pin(shape, "b");
-    // `b`'s `Bit<u8>` pin is 1 byte; statement 0 is the `then` commit (1 ns), statement 1 the
-    // `else` commit (2 ns)
+    let shape = plan.shape();
+    let b = ShapeEntry::discrete_pin(shape, "b");
+    // `b`'s `Bit<u8>` pin is 1 byte; commit site 0 is the `then` commit (at least 1 ns later), site 1 the `else`
+    // commit (at least 2 ns later)
     let (_, _, statements) = ShapeEntry::reaction(shape, "reaction:0");
-    assert_eq!(statements, [(b, 0, 1, later, 1e-9), (b, 0, 1, later, 2e-9)]);
+    assert_eq!(statements, [DigitalShapeProbe::commit(b, 1, 1e-9), DigitalShapeProbe::commit(b, 1, 2e-9)]);
     let mins: Vec<(PlanTarget, Option<f64>)> = plan.reactions()[0].statements.iter().map(|st| (st.target, st.min_after)).collect();
     assert_eq!(mins, [(PlanTarget::Carrier(2), Some(1e-9)), (PlanTarget::Carrier(2), Some(2e-9))]);
 }
@@ -581,21 +622,20 @@ fn an_if_lists_its_then_statement_before_its_else() {
 fn only_a_literal_positive_delay_is_later() {
     let (ir, body) = Alone::design(ShapeBodies::delays);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let later = piperine_abi::raw::statement_flag::LATER;
+    let shape = plan.shape();
     let (_, _, statements) = ShapeEntry::reaction(shape, "reaction:0");
     let flags: Vec<(u32, f64)> = statements.iter().map(|st| (st.3, st.4)).collect();
-    assert_eq!(flags, [(later, 2e-9), (0, 0.0), (0, 0.0), (0, 0.0), (0, 0.0), (0, 0.0)]);
+    assert_eq!(flags, [(0, 2e-9), (0, 0.0), (0, 0.0), (0, 0.0), (0, 0.0), (0, 0.0)], "a minimum delay for the literal positive delay alone");
     let mins: Vec<Option<f64>> = plan.reactions()[0].statements.iter().map(|st| st.min_after).collect();
     assert_eq!(mins, [Some(2e-9), None, None, None, None, None]);
     // the delayed drive's reaction follows the same rule
     let (_, _, statements) = ShapeEntry::reaction(shape, "drive:y");
-    assert_eq!(statements, [(ShapeEntry::pin(shape, "y"), 0, 1, later, 3e-9)]);
-    // the oscillator's `after 0.5 / f` reads a param: no flag
+    assert_eq!(statements, [DigitalShapeProbe::commit(ShapeEntry::discrete_pin(shape, "y"), 1, 3e-9)]);
+    // the oscillator's `after 0.5 / f` reads a param: no minimum delay
     let (ir, body) = Alone::design(Buck::oscillator);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let (_, _, statements) = ShapeEntry::reaction(plan.shape().shape(), "reaction:0");
-    assert_eq!(statements.iter().map(|st| st.3).collect::<Vec<_>>(), [0]);
+    let (_, _, statements) = ShapeEntry::reaction(plan.shape(), "reaction:0");
+    assert_eq!(statements.iter().map(|st| (st.3, st.4)).collect::<Vec<_>>(), [(0, 0.0)]);
 }
 
 #[test]
@@ -604,30 +644,27 @@ fn a_probing_reaction_reads_the_continuous_pin() {
     // the reaction, beside the params its body reads (`vref`; `tconv`, `tstrobe` in the delays).
     let (ir, body) = Alone::design(Buck::adc);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let ain = ShapeEntry::pin(shape, "ain");
-    assert!(shape.pins.get(ain as usize).is_some_and(|p| p.kind == kind::CONTINUOUS));
+    let shape = plan.shape();
+    let ain = ShapeEntry::continuous_pin(shape, "ain");
     let (on, reads, statements) = ShapeEntry::reaction(shape, "reaction:0");
-    assert_eq!(on, [ShapeEntry::pin(shape, "event:0")]);
-    assert_eq!(
-        reads,
-        [DigitalShapeProbe::pin(ain, part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "vref"), part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "tconv"), part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "tstrobe"), part::VALUE)]
-    );
+    assert_eq!(on, [ShapeEntry::event_pin(shape, "event:0")]);
+    let parameter = |name| DigitalShapeProbe::pin(ShapeEntry::discrete_pin(shape, name), aspect::DISCRETE_PIN_VALUE);
+    assert_eq!(reads, [DigitalShapeProbe::pin(ain, aspect::CONTINUOUS_PIN_VALUE), parameter("vref"), parameter("tconv"), parameter("tstrobe")]);
     assert!(plan.reactions()[0].reads.contains(&PlanSource::Node(0)));
     // code (a `u10`: 4 bytes), done, done: the three commits in source order
-    let (code, done) = (ShapeEntry::pin(shape, "code"), ShapeEntry::pin(shape, "done"));
-    assert_eq!(statements, [(code, 0, 2, 0, 0.0), (done, 0, 1, 0, 0.0), (done, 0, 1, 0, 0.0)]);
+    let (code, done) = (ShapeEntry::discrete_pin(shape, "code"), ShapeEntry::discrete_pin(shape, "done"));
+    assert_eq!(statements, [DigitalShapeProbe::commit(code, 2, 0.0), DigitalShapeProbe::commit(done, 1, 0.0), DigitalShapeProbe::commit(done, 1, 0.0)]);
     // a reaction that probes nothing reads no continuous pin: the flip-flop's
     let (ir, body) = Alone::design(Buck::dff);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     let (_, reads, _) = ShapeEntry::reaction(shape, "reaction:0");
-    assert!(reads.iter().all(|c| shape.pins.get(c.index as usize).is_some_and(|p| p.kind != kind::CONTINUOUS)));
+    assert!(reads.iter().all(|c| c.aspect != aspect::CONTINUOUS_PIN_VALUE));
 }
 
 #[test]
 fn a_cross_event_is_a_watch_with_partials() {
-    // abi.md §11.5, the comparator: two `CROSS` watches, each firing its `PRIVATE` event pin,
+    // the comparator (ABI §6.4): two `CROSS` watches, each firing its `PRIVATE` event pin,
     // written by an analog function with a partial against each continuous pin it reads; one
     // reaction per event, committing `HIGH` or `LOW` to `out` (init `LOW`) with no reads. The
     // buck's comparator is std `A2D` (convert.msl:9-13): one node `a` and the params `vth`,
@@ -635,49 +672,50 @@ fn a_cross_event_is_a_watch_with_partials() {
     // library's).
     let (ir, body) = Alone::design(Buck::comparator);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (a, vth, hyst, d) = (ShapeEntry::pin(shape, "a"), ShapeEntry::pin(shape, "vth"), ShapeEntry::pin(shape, "hyst"), ShapeEntry::pin(shape, "d"));
-    let (up, down) = (ShapeEntry::pin(shape, "event:0"), ShapeEntry::pin(shape, "event:1"));
-    let d_pin = shape.pins.get(d as usize).expect("d");
-    assert_eq!((d_pin.kind, d_pin.role, d_pin.initial_value.as_slice()), (kind::DISCRETE, role::PORT, &LOW[..]), "out (PORT BIT, init LOW)");
+    let shape = plan.shape();
+    let (a, vth, hyst, d) =
+        (ShapeEntry::continuous_pin(shape, "a"), ShapeEntry::discrete_pin(shape, "vth"), ShapeEntry::discrete_pin(shape, "hyst"), ShapeEntry::discrete_pin(shape, "d"));
+    let (up, down) = (ShapeEntry::event_pin(shape, "event:0"), ShapeEntry::event_pin(shape, "event:1"));
+    let d_pin = shape.discrete_pins.get(d as usize).expect("d");
+    assert_eq!((d_pin.linkage.linkage_kind, d_pin.initial_value.as_slice()), (linkage_kind::PORT, &LOW[..]), "out (PORT BIT, init LOW)");
     for e in [up, down] {
-        let p = shape.pins.get(e as usize).expect("event pin");
-        assert_eq!((p.kind, p.role), (kind::EVENT, role::PRIVATE), "up, down (PRIVATE event)");
+        let p = shape.event_pins.get(e as usize).expect("event pin");
+        assert_eq!(p.linkage.linkage_kind, linkage_kind::PRIVATE, "up, down (private event pins)");
     }
-    // watches: W0 CROSS -> up, W1 CROSS -> down; a CROSS watch holds one F64 (abi.md §3)
-    let watches: Vec<(String, u32, u32, u32, u32)> =
-        shape.watches.iter().map(|w| (w.name.as_str().to_string(), w.kind, w.event, w.ttol, w.etol)).collect();
-    let (cross, default) = (piperine_abi::raw::watch::CROSS, piperine_abi::raw::DEFAULT);
-    assert_eq!(watches, [("cross:0".into(), cross, up, default, default), ("cross:1".into(), cross, down, default, default)]);
-    for w in shape.watches.iter() {
-        assert_eq!(DigitalShapeProbe::layout(&w.layout), DigitalShapeProbe::layout(&piperine_abi::layout::F64));
-    }
-    // the analog functions: each writes its watch, with a partial against `a` only (the one
+    // crossings: C0 -> up, C1 -> down, each at the session's tolerances; a crossing's value is one F64 (ABI §5)
+    let crossings: Vec<(String, u32, u32, u32)> =
+        shape.crossings.iter().map(|w| (w.name.as_str().to_string(), w.event_pin, w.time_tolerance, w.value_tolerance)).collect();
+    let default = piperine_abi::raw::SESSION_DEFAULT;
+    assert_eq!(crossings, [("cross:0".into(), up, default, default), ("cross:1".into(), down, default, default)]);
+    // the analog functions: each writes its crossing's value, with a partial against `a` only (the one
     // continuous pin of its set); `vth` and `hyst` are read, not differentiated
-    let watch = |w: u32| ShapeCell { kind: cell::WATCH, index: w, part: part::VALUE };
+    let watch = |w: u32| ShapeEntry::write(aspect::CROSSING_VALUE, w);
+    let parameter = |pin: u32| DigitalShapeProbe::pin(pin, aspect::DISCRETE_PIN_VALUE);
     for (k, w) in [(0, 0), (1, 1)] {
         let (reads, writes, partials) = ShapeEntry::function(shape, &format!("cross:{k}"));
-        assert_eq!(reads, [DigitalShapeProbe::pin(a, part::VALUE), DigitalShapeProbe::pin(vth, part::VALUE), DigitalShapeProbe::pin(hyst, part::VALUE)]);
+        assert_eq!(reads, [DigitalShapeProbe::pin(a, aspect::CONTINUOUS_PIN_VALUE), parameter(vth), parameter(hyst)]);
         assert_eq!(writes, [watch(w)]);
         assert_eq!(partials, [(0, 0)], "(0 <- a)");
     }
     assert_eq!(Find::function_names(shape), ["cross:0", "cross:1"], "no function writes an event pin: the watches do (P1)");
     assert_eq!(plan.functions()[0].mode, PlanMode::Cross(0));
     // reaction 0: on [up] writes [S0 {out}]; reaction 1: on [down] writes [S0 {out}]
-    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![up], vec![], vec![(d, 0, 1, 0, 0.0)]));
-    assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![down], vec![], vec![(d, 0, 1, 0, 0.0)]));
+    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![up], vec![], vec![DigitalShapeProbe::commit(d, 1, 0.0)]));
+    assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![down], vec![], vec![DigitalShapeProbe::commit(d, 1, 0.0)]));
 
     let (ir, body) = Alone::design(ShapeBodies::watch_guarded);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (a, en, event, crossed) = (ShapeEntry::pin(shape, "a"), ShapeEntry::pin(shape, "en"), ShapeEntry::pin(shape, "event:0"), ShapeEntry::pin(shape, "cross:0"));
-    assert!(shape.pins.get(crossed as usize).is_some_and(|p| p.kind == kind::EVENT && p.role == role::PRIVATE));
-    assert_eq!(shape.watches.get(0).map(|w| w.event), Some(crossed), "the watch fires its own pin");
-    assert_eq!(ShapeEntry::function(shape, "cross:0"), (vec![DigitalShapeProbe::pin(a, part::VALUE)], vec![watch(0)], vec![(0, 0)]));
+    let shape = plan.shape();
+    let (a, en) = (ShapeEntry::continuous_pin(shape, "a"), ShapeEntry::discrete_pin(shape, "en"));
+    let (event, crossed) = (ShapeEntry::event_pin(shape, "event:0"), ShapeEntry::event_pin(shape, "cross:0"));
+    assert!(shape.event_pins.get(crossed as usize).is_some_and(|p| p.linkage.linkage_kind == linkage_kind::PRIVATE));
+    assert_eq!(shape.crossings.get(0).map(|w| w.event_pin), Some(crossed), "the crossing fires its own pin");
+    let watch = |w: u32| ShapeEntry::write(aspect::CROSSING_VALUE, w);
+    assert_eq!(ShapeEntry::function(shape, "cross:0"), (vec![DigitalShapeProbe::pin(a, aspect::CONTINUOUS_PIN_VALUE)], vec![watch(0)], vec![(0, 0)]));
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
-    assert_eq!(reads, [DigitalShapeProbe::pin(en, part::VALUE), DigitalShapeProbe::pin(crossed, part::CHANGED)]);
-    assert_eq!(writes, [DigitalShapeProbe::pin(event, part::CHANGED)]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(reads, [DigitalShapeProbe::pin(en, aspect::DISCRETE_PIN_VALUE), DigitalShapeProbe::pin(crossed, aspect::EVENT_PIN_FIRED)]);
+    assert_eq!(writes, [DigitalShapeProbe::fire(event)]);
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -687,11 +725,12 @@ fn an_analog_read_of_a_carrier_is_a_read_of_terms() {
     // partial against it (a discrete value is no differentiable read); the term stays affine.
     let (ir, body) = Alone::design(Buck::switch);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (p, n, ron, roff, g) = (ShapeEntry::pin(shape, "p"), ShapeEntry::pin(shape, "n"), ShapeEntry::pin(shape, "ron"), ShapeEntry::pin(shape, "roff"), ShapeEntry::pin(shape, "g"));
+    let shape = plan.shape();
+    let node = |name| DigitalShapeProbe::pin(ShapeEntry::continuous_pin(shape, name), aspect::CONTINUOUS_PIN_VALUE);
+    let value = |name| DigitalShapeProbe::pin(ShapeEntry::discrete_pin(shape, name), aspect::DISCRETE_PIN_VALUE);
     let (reads, writes, partials) = ShapeEntry::function(shape, "terms");
-    assert_eq!(reads, [DigitalShapeProbe::pin(p, part::VALUE), DigitalShapeProbe::pin(n, part::VALUE), DigitalShapeProbe::pin(ron, part::VALUE), DigitalShapeProbe::pin(roff, part::VALUE), DigitalShapeProbe::pin(g, part::VALUE)]);
-    assert_eq!(writes, [ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }]);
+    assert_eq!(reads, [node("p"), node("n"), value("ron"), value("roff"), value("g")]);
+    assert_eq!(writes, [ShapeEntry::write(aspect::TERM_VALUE, 0)]);
     assert_eq!(partials, [(0, 0), (0, 1)], "against p and n only");
     let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("terms");
     assert_eq!(terms.reads.last(), Some(&PlanSource::Carrier(0)));
@@ -718,18 +757,15 @@ fn every_buck_slice_shape_validates() {
     for (name, make) in bodies {
         let (ir, body) = Alone::design(make);
         let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-        let shape = plan.shape().shape();
-        assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()), "{name}");
+        let shape = plan.shape();
+        assert_eq!(Validator::check(shape), Ok(()), "{name}");
         // the plan's tables run parallel to the shape's lists
         assert_eq!(plan.functions().len(), shape.functions.len(), "{name}: functions");
         assert_eq!(plan.reactions().len(), shape.reactions.len(), "{name}: reactions");
-        // every event pin has exactly one writer (P1): a function or a watch
-        for (i, p) in shape.pins.iter().enumerate() {
-            if p.kind != kind::EVENT {
-                continue;
-            }
-            let by_functions = shape.functions.iter().filter(|f| f.writes.iter().any(|w| w.kind == cell::PIN && w.index == i as u32)).count();
-            let by_watches = shape.watches.iter().filter(|w| w.event == i as u32).count();
+        // every event pin has exactly one writer (P1): a function or a crossing
+        for (i, p) in shape.event_pins.iter().enumerate() {
+            let by_functions = shape.functions.iter().filter(|f| f.writes.iter().any(|w| *w == DigitalShapeProbe::fire(i as u32))).count();
+            let by_watches = shape.crossings.iter().filter(|w| w.event_pin == i as u32).count();
             assert_eq!(by_functions + by_watches, 1, "{name}: event pin {} has one writer", p.name.as_str());
         }
     }
@@ -738,7 +774,7 @@ fn every_buck_slice_shape_validates() {
 #[test]
 fn every_record_layout_holds_its_declared_fields_only() {
     // §19 rule 1 (EU-15 AC 1): a record layout is the stream's declared fields and no other; each
-    // is a carrier (abi.md P3: the value byte, then its known byte) at the next offset its
+    // is a carrier (ABI §4.2: the value byte, then its known byte) at the next offset its
     // alignment allows, the size rounded up to the largest alignment, so the last field of the
     // pin is the stream's last field, for a stream of any shape.
     let streams: [(&str, Vec<(&str, ValueType)>); 3] = [
@@ -765,7 +801,7 @@ fn every_record_layout_holds_its_declared_fields_only() {
         body
     });
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     // (field names, the size, the alignment) of each stream's pin
     let want = [
         (vec![], 0, 1),
@@ -775,11 +811,11 @@ fn every_record_layout_holds_its_declared_fields_only() {
         (vec!["code", "ok", "count"], 8, 4),
     ];
     for ((name, _), (names, size, align)) in streams.iter().zip(want.clone()) {
-        let p = shape.pins.get(ShapeEntry::pin(shape, name) as usize).expect("the record pin");
+        let p = shape.discrete_pins.get(ShapeEntry::discrete_pin(shape, name) as usize).expect("the record pin");
         let fields: Vec<String> = p.layout.fields.iter().map(|f| f.name.as_str().to_string()).collect();
         assert_eq!(fields.iter().map(String::as_str).collect::<Vec<_>>(), names, "{name}: the declared fields and nothing after them");
         assert_eq!((p.layout.size, p.layout.align), (size, align), "{name}");
-        assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()), "{name}");
+        assert_eq!(Validator::check(shape), Ok(()), "{name}");
     }
     // the plan's own layout names the same size, one field per field of the stream
     for (stream, (_, size, _)) in ir.body(body).streams().iter().zip(want) {
@@ -845,17 +881,17 @@ fn a_guard_or_a_decision_adds_no_read_and_no_resolution_pin() {
     ] {
         let (ir, body) = Alone::design(make);
         let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-        let shape = plan.shape().shape();
+        let shape = plan.shape();
         assert_eq!(plan.reactions()[0].reads, [], "{name}");
         assert_eq!(ShapeEntry::reaction(shape, "reaction:0").1, [], "{name}");
         assert!(!DigitalShapeProbe::has_pin(shape, "resolution"), "{name}");
     }
     let (ir, body) = Alone::design(|b| Merging::deciding(b, "Known"));
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     assert_eq!(plan.reactions()[0].reads, [PlanSource::Carrier(1)]);
     assert!(!DigitalShapeProbe::has_pin(shape, "resolution"));
-    assert_eq!(shape.pins.len(), 4, "go, en, q and the event pin");
+    assert_eq!((shape.discrete_pins.len(), shape.event_pins.len()), (3, 1), "go, en, q and the event pin");
 }
 
 /// Bodies with a `settle` event (§13 rule 17): an `in ready: Bit` and an `out q: Bit`.
@@ -883,37 +919,37 @@ impl Settling {
 #[test]
 fn a_settle_event_reads_the_global_settle_pin() {
     // §13 rule 17, design D5: the event function of `settle` reads the `CHANGED` byte of the
-    // `GLOBAL` `SETTLE` pin (abi.md §4) and writes the event's own pin; a guard adds its reads
+    // event pin linked to SETTLE (ABI §4.1) and fires the event's own pin; a guard adds its reads
     let (ir, body) = Alone::design(|b| Settling::body(b, false));
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let settle = ShapeEntry::pin(shape, "settle");
-    let view = shape.pins.get(settle as usize).expect("the settle pin");
-    assert_eq!((view.kind, view.role, view.global), (kind::EVENT, role::GLOBAL, global::SETTLE));
-    let event = ShapeEntry::pin(shape, "event:0");
+    let shape = plan.shape();
+    let settle = ShapeEntry::event_pin(shape, "settle");
+    let view = shape.event_pins.get(settle as usize).expect("the settle pin");
+    assert_eq!(view.linkage.linkage_kind, linkage_kind::SETTLE);
+    let event = ShapeEntry::event_pin(shape, "event:0");
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
-    assert_eq!(reads, [DigitalShapeProbe::pin(settle, part::CHANGED)], "an unguarded settle reads the settle pin alone");
-    assert_eq!(writes, [DigitalShapeProbe::pin(event, part::CHANGED)]);
+    assert_eq!(reads, [DigitalShapeProbe::pin(settle, aspect::EVENT_PIN_FIRED)], "an unguarded settle reads the settle pin alone");
+    assert_eq!(writes, [DigitalShapeProbe::fire(event)]);
     assert_eq!(plan.functions()[0].reads, [PlanSource::Settle]);
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0").0, vec![event], "the reaction listens to the event pin, never to SETTLE");
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 
     let (ir, body) = Alone::design(|b| Settling::body(b, true));
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (ready, settle) = (ShapeEntry::pin(shape, "ready"), ShapeEntry::pin(shape, "settle"));
+    let shape = plan.shape();
+    let (ready, settle) = (ShapeEntry::discrete_pin(shape, "ready"), ShapeEntry::event_pin(shape, "settle"));
     let (reads, _, _) = ShapeEntry::function(shape, "event:0");
-    assert_eq!(reads, [DigitalShapeProbe::pin(ready, part::VALUE), DigitalShapeProbe::pin(settle, part::CHANGED)], "§13 rule 1: the guard is read in the same microstep");
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(reads, [DigitalShapeProbe::pin(ready, aspect::DISCRETE_PIN_VALUE), DigitalShapeProbe::pin(settle, aspect::EVENT_PIN_FIRED)], "§13 rule 1: the guard is read in the same microstep");
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
 fn a_body_without_settle_has_no_settle_pin() {
-    // abi.md §4: a `GLOBAL` pin exists only for a body that asks for it
+    // ABI §5.3: a session-net pin exists only for a body that asks for it
     for make in [Buck::dff, Buck::oscillator] {
         let (ir, body) = Alone::design(make);
         let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-        assert!(!DigitalShapeProbe::has_pin(plan.shape().shape(), "settle"));
+        assert!(!DigitalShapeProbe::has_pin(plan.shape(), "settle"));
     }
 }
 
@@ -945,20 +981,27 @@ impl Guarding {
 }
 
 /// The levelized order of a shape's discrete functions, by the dag the digital solver runs them in
-/// (abi.md §9 D1): every pin is a net, a function reads and writes the nets of its cells.
+/// (ABI §9.1): every discrete and event pin is a net, a function reads and writes the nets of its pins.
 struct Levelized;
 
 impl Levelized {
     /// The names of the functions of `shape` in the order the dag runs them.
     fn order(shape: &RawShape<'_>) -> Vec<String> {
-        let nets: Vec<DigitalNetSpec> = shape.pins.iter().map(|p| DigitalNetSpec::discrete(p.name.as_str(), 1, 1)).collect();
+        let discrete = shape.discrete_pins.len() as u32;
+        let names = shape.discrete_pins.iter().map(|p| p.name.as_str()).chain(shape.event_pins.iter().map(|p| p.name.as_str()));
+        let nets: Vec<DigitalNetSpec> = names.map(|name| DigitalNetSpec::discrete(name, 1, 1)).collect();
+        let net = |aspect: u32, index: u32| match aspect {
+            aspect::DISCRETE_PIN_VALUE | aspect::DISCRETE_PIN_PREVIOUS | aspect::DISCRETE_PIN_CHANGED => Some(DigitalNetId(index)),
+            aspect::EVENT_PIN_FIRED => Some(DigitalNetId(discrete + index)),
+            _ => None,
+        };
         let nodes: Vec<FnNode> = shape
             .functions
             .iter()
             .enumerate()
             .map(|(k, f)| {
-                let reads = f.reads.iter().filter(|c| c.kind == cell::PIN).map(|c| DigitalNetId(c.index)).collect();
-                let writes = f.writes.iter().filter(|c| c.kind == cell::PIN).map(|c| DigitalNetId(c.index)).collect();
+                let reads = f.reads.iter().filter_map(|c| net(c.aspect, c.index)).collect();
+                let writes = f.writes.iter().filter_map(|c| net(c.aspect, c.index)).collect();
                 FnNode::over_whole_nets(f.name.as_str(), 0, k as u32, reads, writes)
             })
             .collect();
@@ -977,23 +1020,23 @@ impl Levelized {
 fn an_event_function_reading_another_event_runs_after_it() {
     // §13 rule 9, design D8: the guarded event is declared first (`event:0`) and reads the
     // `CHANGED` byte of the event its guard names, declared after it (`PlanSource::Fired(1)`, `event:1`),
-    // so the order of the shape's functions is the wrong one; the dependency of abi.md D1, from
+    // so the order of the shape's functions is the wrong one; the dependency of ABI §9.1, from
     // what each function reads and writes, runs `event:1` first; the shape validates (no cycle)
     let (ir, body) = Alone::design(Guarding::body);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (guarded, read) = (ShapeEntry::pin(shape, "event:0"), ShapeEntry::pin(shape, "event:1"));
+    let shape = plan.shape();
+    let (guarded, read) = (ShapeEntry::event_pin(shape, "event:0"), ShapeEntry::event_pin(shape, "event:1"));
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
-    assert!(reads.contains(&DigitalShapeProbe::pin(read, part::CHANGED)), "the guarded event reads the other event's pin: {reads:?}");
-    assert_eq!(writes, [DigitalShapeProbe::pin(guarded, part::CHANGED)]);
+    assert!(reads.contains(&DigitalShapeProbe::pin(read, aspect::EVENT_PIN_FIRED)), "the guarded event reads the other event's pin: {reads:?}");
+    assert_eq!(writes, [DigitalShapeProbe::fire(guarded)]);
     let (_, writes, _) = ShapeEntry::function(shape, "event:1");
-    assert_eq!(writes, [DigitalShapeProbe::pin(read, part::CHANGED)], "the read event writes its own pin");
+    assert_eq!(writes, [DigitalShapeProbe::fire(read)], "the read event writes its own pin");
     assert_eq!(plan.functions()[0].reads.iter().filter(|s| **s == PlanSource::Fired(1)).count(), 1, "{:?}", plan.functions()[0].reads);
     let declared = Find::function_names(shape);
     assert!(declared.iter().position(|n| n == "event:0") < declared.iter().position(|n| n == "event:1"), "declaration order is the wrong one: {declared:?}");
     let levelized = Levelized::order(shape);
     assert!(levelized.iter().position(|n| n == "event:1") < levelized.iter().position(|n| n == "event:0"), "the dependency order runs the read event first: {levelized:?}");
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 /// Bodies of resolved nets, each beside the MSL it transcribes:
@@ -1052,53 +1095,54 @@ impl Resolved {
 
 #[test]
 fn a_resolved_carrier_has_value_drive_and_others_pins() {
-    // RN-03 (abi.md §9 D1): a resolved carrier is its value pin (`V`, read), one drive pin (`RELAX`, written) and,
+    // RN-03 (ABI §9.1): a resolved carrier is its value pin (`V`, read), one drive pin (`RELAX`, written) and,
     // because the body calls `others()`, one others pin (`V`, read); a definition of the carrier writes the drive pin.
     let (ir, body) = Alone::design(Resolved::holder);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let (value, drive, others) = (ShapeEntry::pin(shape, "w"), ShapeEntry::pin(shape, "w.drive"), ShapeEntry::pin(shape, "w.others"));
+    let shape = plan.shape();
+    let (value, drive, others) = (ShapeEntry::discrete_pin(shape, "w"), ShapeEntry::discrete_pin(shape, "w.drive"), ShapeEntry::discrete_pin(shape, "w.others"));
     assert!(value < drive && drive < others, "the value pin is the carrier's own; the drive and others pins follow every body pin");
-    assert_eq!(shape.pins.iter().filter(|p| p.name.as_str() == "seen.drive" || p.name.as_str() == "seen.others").count(), 0, "a signal that is not resolved has neither");
+    assert_eq!(shape.discrete_pins.iter().filter(|p| p.name.as_str() == "seen.drive" || p.name.as_str() == "seen.others").count(), 0, "a signal that is not resolved has neither");
 
-    let (value_pin, drive_pin, others_pin) = (PinView::of(shape.pins.get(value as usize).expect("the pin")), PinView::of(shape.pins.get(drive as usize).expect("the pin")), PinView::of(shape.pins.get(others as usize).expect("the pin")));
-    assert_eq!((value_pin.kind, value_pin.role, value_pin.flags), (kind::DISCRETE, role::PORT, 0), "the value pin is a port the net's reader binds");
-    assert_eq!((drive_pin.kind, drive_pin.role, drive_pin.flags), (kind::DISCRETE, role::PORT, pin_flag::RELAX), "the drive pin is a relaxing port");
-    assert_eq!((others_pin.kind, others_pin.role, others_pin.flags), (kind::DISCRETE, role::PORT, 0), "the others pin is a port");
-    assert_eq!(DigitalShapeProbe::layout(&shape.pins.get(value as usize).expect("the pin").layout), DigitalShapeProbe::integer(leaf::U8, 1), "the value pin holds `V`");
-    assert_eq!(DigitalShapeProbe::layout(&shape.pins.get(others as usize).expect("the pin").layout), DigitalShapeProbe::integer(leaf::U8, 1), "the others pin holds `V`");
+    let pin = |row: u32| shape.discrete_pins.get(row as usize).expect("the pin");
+    let (value_pin, drive_pin, others_pin) = (PinView::of(pin(value)), PinView::of(pin(drive)), PinView::of(pin(others)));
+    assert_eq!((value_pin.linkage_kind, value_pin.flags), (linkage_kind::PORT, 0), "the value pin is a port the net's reader binds");
+    assert_eq!((drive_pin.linkage_kind, drive_pin.flags), (linkage_kind::PORT, discrete_pin_flag::RELAXED_LOOP_ALLOWED), "the drive pin is a relaxing port");
+    assert_eq!((others_pin.linkage_kind, others_pin.flags), (linkage_kind::PORT, 0), "the others pin is a port");
+    assert_eq!(DigitalShapeProbe::layout(&pin(value).layout), DigitalShapeProbe::integer(leaf::U8, 1), "the value pin holds `V`");
+    assert_eq!(DigitalShapeProbe::layout(&pin(others).layout), DigitalShapeProbe::integer(leaf::U8, 1), "the others pin holds `V`");
     assert_eq!(
-        DigitalShapeProbe::layout(&shape.pins.get(drive as usize).expect("the pin").layout),
+        DigitalShapeProbe::layout(&pin(drive).layout),
         (2, 1, vec![("v".to_string(), leaf::BOOL, 0, 1), ("driving".to_string(), leaf::BOOL, 1, 1)]),
         "the drive pin holds `X` and a plain `driving` byte"
     );
 
     let (_, writes, _) = ShapeEntry::function(shape, "drive:w");
-    assert_eq!(writes, [DigitalShapeProbe::pin(drive, part::VALUE)], "a definition of a resolved carrier writes its drive pin, not the value pin");
+    assert_eq!(writes, [DigitalShapeProbe::set(drive)], "a definition of a resolved carrier writes its drive pin, not the value pin");
     let k = Find::function_names(shape).iter().position(|n| n == "drive:w").expect("its index");
     assert_eq!(plan.functions()[k].writes, [PlanTarget::ResolvedDrive(0)]);
     let (reads, _, _) = ShapeEntry::function(shape, "drive:seen");
-    assert_eq!(reads, [DigitalShapeProbe::pin(others, part::VALUE)], "`w.others()` reads the others pin");
+    assert_eq!(reads, [DigitalShapeProbe::pin(others, aspect::DISCRETE_PIN_VALUE)], "`w.others()` reads the others pin");
     let k = Find::function_names(shape).iter().position(|n| n == "drive:seen").expect("its index");
     assert_eq!(plan.functions()[k].reads, [PlanSource::Others(0)]);
 }
 
 #[test]
 fn the_drive_layout_appends_a_plain_driving_byte() {
-    // abi.md §9 D1: the layout of a drive net is the driven type's fields followed by `driving: BOOL`; the resolver
+    // ABI §9.1: the layout of a drive net is the driven type's fields followed by `driving: BOOL`; the resolver
     // reads each drive through a pin of that layout, so the nets of a resolved carrier have equal layouts (P4).
     let (ir, body) = Alone::design(Resolved::resolver);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     for name in ["d0", "d1"] {
-        let drive = shape.pins.get(ShapeEntry::pin(shape, name) as usize).expect("the pin");
+        let drive = shape.discrete_pins.get(ShapeEntry::discrete_pin(shape, name) as usize).expect("the pin");
         assert_eq!(
             DigitalShapeProbe::layout(&drive.layout),
             (2, 1, vec![("v".to_string(), leaf::BOOL, 0, 1), ("driving".to_string(), leaf::BOOL, 1, 1)]),
             "{name}: the drive input of a resolver is a drive layout"
         );
     }
-    assert_eq!(DigitalShapeProbe::layout(&shape.pins.get(ShapeEntry::pin(shape, "v") as usize).expect("the pin").layout), DigitalShapeProbe::integer(leaf::U8, 1), "the value output is `V` alone");
+    assert_eq!(DigitalShapeProbe::layout(&shape.discrete_pins.get(ShapeEntry::discrete_pin(shape, "v") as usize).expect("the pin").layout), DigitalShapeProbe::integer(leaf::U8, 1), "the value output is `V` alone");
 
     // the layout is a function of the driven type: an `f64` aligns the byte to 8 and rounds the size to 16
     let wide = piperine_plan::DriveLayout::of(&ir, &ValueType::F64).expect("an f64 is driven");
@@ -1116,52 +1160,46 @@ fn the_drive_layout_appends_a_plain_driving_byte() {
 /// the plan declared; neither runs anything.
 struct Stub;
 
-static HOLDER_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
-static RESOLVER_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
-static HOLDER: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
-static RESOLVER: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
+static HOLDER_SHAPE: std::sync::OnceLock<SharedShape> = std::sync::OnceLock::new();
+static RESOLVER_SHAPE: std::sync::OnceLock<SharedShape> = std::sync::OnceLock::new();
+static HOLDER: std::sync::OnceLock<piperine_abi::raw::RawDeviceType> = std::sync::OnceLock::new();
+static RESOLVER: std::sync::OnceLock<piperine_abi::raw::RawDeviceType> = std::sync::OnceLock::new();
 
 /// The stub of the holder body.
 struct HolderDevice;
 /// The stub of the resolver body.
 struct ResolverDevice;
 
-impl piperine_abi::device::Device for HolderDevice {
-    fn prototype() -> &'static RawShape<'static> {
-        HOLDER_SHAPE.get().expect("the holder plan is set before its module").shape()
+impl piperine_abi::device::DeviceImplementation for HolderDevice {
+    fn default_shape() -> &'static SharedShape {
+        HOLDER_SHAPE.get().expect("the holder plan is set before its module")
     }
-    fn create(_: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
-        Ok((HolderDevice, std::sync::Arc::clone(HOLDER_SHAPE.get().expect("set"))))
+    fn create(_: &piperine_abi::device::ParameterValues<'_>) -> Result<(Self, SharedShape), piperine_abi::device::Fault> {
+        Ok((HolderDevice, HOLDER_SHAPE.get().expect("set").clone()))
     }
-    fn eval(&self, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
+    fn evaluate(&self, _: piperine_abi::shape::index::FunctionIndex, _: &mut piperine_abi::lens::FunctionFrameLens<'_>) -> Result<(), piperine_abi::device::Fault> {
         Ok(())
-    }
-    fn react(&self, _: u32, _: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
-impl piperine_abi::device::Device for ResolverDevice {
-    fn prototype() -> &'static RawShape<'static> {
-        RESOLVER_SHAPE.get().expect("the resolver plan is set before its module").shape()
+impl piperine_abi::device::DeviceImplementation for ResolverDevice {
+    fn default_shape() -> &'static SharedShape {
+        RESOLVER_SHAPE.get().expect("the resolver plan is set before its module")
     }
-    fn create(_: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
-        Ok((ResolverDevice, std::sync::Arc::clone(RESOLVER_SHAPE.get().expect("set"))))
+    fn create(_: &piperine_abi::device::ParameterValues<'_>) -> Result<(Self, SharedShape), piperine_abi::device::Fault> {
+        Ok((ResolverDevice, RESOLVER_SHAPE.get().expect("set").clone()))
     }
-    fn eval(&self, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
+    fn evaluate(&self, _: piperine_abi::shape::index::FunctionIndex, _: &mut piperine_abi::lens::FunctionFrameLens<'_>) -> Result<(), piperine_abi::device::Fault> {
         Ok(())
-    }
-    fn react(&self, _: u32, _: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
 impl piperine_plan::Modules for Stub {
-    fn module(&self, body: BodyId) -> Option<&'static piperine_abi::raw::CallModule> {
+    fn module(&self, body: BodyId) -> Option<&'static piperine_abi::raw::RawDeviceType> {
         // body 0 is the resolver and body 1 the holder: the order `Resolved::design` adds them in
         match body.index() {
-            0 => Some(RESOLVER.get_or_init(|| piperine_abi::thunk::module::<ResolverDevice>("resolver"))),
-            1 => Some(HOLDER.get_or_init(|| piperine_abi::thunk::module::<HolderDevice>("holder"))),
+            0 => Some(RESOLVER.get_or_init(|| piperine_abi::raw::RawDeviceType::implemented_by::<ResolverDevice>("resolver"))),
+            1 => Some(HOLDER.get_or_init(|| piperine_abi::raw::RawDeviceType::implemented_by::<HolderDevice>("holder"))),
             _ => None,
         }
     }
@@ -1199,18 +1237,18 @@ impl Resolved {
 
 #[test]
 fn a_resolved_net_binds_drives_value_and_others() {
-    // RN-04 (abi.md §9 D1, spec §5.2.11): the holder's drive pin is the net of its drive and its others pin the net of that
+    // RN-04 (ABI §9.1, spec §5.2.11): the holder's drive pin is the net of its drive and its others pin the net of that
     // drive's others; the resolver reads each drive net and writes the value net, which every reader's value pin meets.
     let ir = Resolved::design();
     for (cell, body) in [(&HOLDER_SHAPE, "Source"), (&RESOLVER_SHAPE, "Count$resolve~2")] {
         let body = ir.bodies().find(|b| b.name() == body).expect("the body");
-        let _ = cell.set(std::sync::Arc::clone(BodyPlan::build(body).expect("the body plans").shape()));
+        let _ = cell.set(BodyPlan::build(body).expect("the body plans").shared_shape().clone());
     }
     let circuit = piperine_plan::PlanNetlist::new(&ir).circuit(&Stub).unwrap_or_else(|e| panic!("circuit: {e}"));
     let names = &circuit.bound().names;
     let net_of = |instance: &str, pin: &str| -> String {
         let i = names.instances.iter().position(|p| p == instance).unwrap_or_else(|| panic!("no instance {instance}"));
-        let k = names.pin_names[i].iter().position(|n| n == pin).unwrap_or_else(|| panic!("no pin {pin} on {instance}"));
+        let k = names.pin_names[i].iter().find(|(_, n)| *n == pin).map(|(place, _)| place).unwrap_or_else(|| panic!("no pin {pin} on {instance}"));
         // a site is a net when it prints as `Net(<id>)`; the design-wide net of that name is the one it prints as
         let site = format!("{:?}", names.pins[i][k]);
         names.nets.iter().find(|(_, id)| format!("Net({id:?})") == site).map(|(name, _)| name.trim_start_matches("net:").to_string()).unwrap_or(site)

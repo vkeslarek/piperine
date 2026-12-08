@@ -8,7 +8,7 @@ use core::mem::{align_of, size_of};
 // The three views below and `Module` keep their pointer fields private, and
 // each view carries the lifetime `'a` of what it points to (a zero-sized
 // `PhantomData`, so the C layout is unchanged): a view built in safe code
-// (`from_static`, `from_slice`, `empty`, a `ShapeBuffer`, `module::<D>`) borrows
+// (`from_static`, `from_slice`, `empty`, a written shape, `module::<D>`) borrows
 // its memory for `'a` and cannot outlive it; one built from foreign memory
 // goes through an `unsafe` constructor whose caller promises `'a`, or an
 // `unsafe` dereference of the producer's pointer. That is the trust boundary,
@@ -70,7 +70,7 @@ impl<'a> BytesMut<'a> {
 }
 
 /// A list whose elements lie `stride` bytes apart: the element size as the
-/// producer compiled it. A consumer reads the fields it knows (abi.md §3, §12
+/// producer compiled it. A consumer reads the fields it knows (ABI §11
 /// "Versioning").
 #[repr(C)]
 #[derive(Debug)]
@@ -88,16 +88,16 @@ impl<T> Clone for List<'_, T> {
 }
 impl<T> Copy for List<'_, T> {}
 
-// SAFETY: abi.md §3 "The complete, immutable description": the text a `Str`
+// SAFETY: ABI §12.4 "A shape, a library and a device type are immutable": the text a `Str`
 // points to is never written after it is produced.
 unsafe impl Send for Str<'_> {}
 // SAFETY: as for `Send` above; shared reads of immutable bytes do not race.
 unsafe impl Sync for Str<'_> {}
-// SAFETY: abi.md §3: the bytes of a `Value` or `init` are immutable once produced.
+// SAFETY: ABI §12.4: the bytes of a `Value` or `init` are immutable once produced.
 unsafe impl Send for Bytes<'_> {}
 // SAFETY: as for `Send` above.
 unsafe impl Sync for Bytes<'_> {}
-// SAFETY: abi.md §3 "immutable description": a list's elements are never
+// SAFETY: ABI §12.4 "immutable": a list's elements are never
 // written after it is produced, so sharing it is sharing `&T`.
 unsafe impl<T: Sync> Send for List<'_, T> {}
 // SAFETY: as for `Send` above.
@@ -125,7 +125,7 @@ impl<'a> Str<'a> {
     /// # Safety
     ///
     /// `ptr` is non-null and points to `len` bytes of UTF-8 that stay valid
-    /// and unchanged as long as the `Str` (or any copy) is read (abi.md §12).
+    /// and unchanged as long as the `Str` (or any copy) is read (ABI §12.4).
     pub const unsafe fn from_raw_parts(pointer: *const u8, len: usize) -> Str<'a> {
         Str { pointer, len, life: PhantomData }
     }
@@ -150,12 +150,12 @@ impl<'a> Str<'a> {
         if self.len == 0 {
             return &[];
         }
-        // SAFETY: abi.md §12 "Ownership": a `Str` of a shape, library or frame
+        // SAFETY: ABI §8.1.2 and §12.4: a `Str` of a shape, library or frame
         // points to `len` readable bytes for as long as its owner lives.
         unsafe { core::slice::from_raw_parts(self.pointer, self.len) }
     }
 
-    /// The text, or `"<invalid utf-8>"` when the producer broke abi.md §3 ("UTF-8").
+    /// The text, or `"<invalid utf-8>"` when the producer broke ABI §1.6 ("UTF-8").
     pub fn as_str(&self) -> &'a str {
         core::str::from_utf8(self.as_bytes()).unwrap_or("<invalid utf-8>")
     }
@@ -183,7 +183,7 @@ impl<'a> Bytes<'a> {
     /// # Safety
     ///
     /// `ptr` is non-null and points to `len` bytes that stay valid and
-    /// unchanged as long as the `Bytes` (or any copy) is read (abi.md §12).
+    /// unchanged as long as the `Bytes` (or any copy) is read (ABI §12.4).
     pub const unsafe fn from_raw_parts(pointer: *const u8, len: usize) -> Bytes<'a> {
         Bytes { pointer, len, life: PhantomData }
     }
@@ -208,7 +208,7 @@ impl<'a> Bytes<'a> {
         if self.len == 0 {
             return &[];
         }
-        // SAFETY: abi.md §12 "Ownership": a `Bytes` points to `len` readable
+        // SAFETY: ABI §8.1.2 and §12.4: a `Bytes` points to `len` readable
         // bytes for as long as its owner lives.
         unsafe { core::slice::from_raw_parts(self.pointer, self.len) }
     }
@@ -226,7 +226,7 @@ impl<'a, T> List<'a, T> {
     ///
     /// `ptr` is non-null and `len` elements of at least `stride` bytes each
     /// lie at `ptr + i * stride`, valid and unchanged as long as the list (or
-    /// any copy) is read (abi.md §3, §12). A stride below `size_of::<T>()` is
+    /// any copy) is read (ABI §1.6, ABI §12.4). A stride below `size_of::<T>()` is
     /// allowed here and refused by `is_readable`.
     pub const unsafe fn from_raw_parts(pointer: *const T, len: usize, stride: usize) -> List<'a, T> {
         List { pointer, len, stride, life: PhantomData }
@@ -260,8 +260,8 @@ impl<'a, T> List<'a, T> {
         List { pointer: items.as_ptr(), len: items.len(), stride: size_of::<T>(), life: PhantomData }
     }
 
-    /// A list over storage the crate keeps alive by other means (a `ShapeBuffer`
-    /// owns its boxes until its last `ShapeRef` is dropped); the `'static` is
+    /// A list over storage the crate keeps alive by other means (a written shape
+    /// owns its boxes until the last clone of its `SharedShape` is dropped); the `'static` is
     /// that owner's promise, never handed out but as a borrow of it.
     pub(crate) fn detached(items: &[T]) -> List<'static, T> {
         if items.is_empty() {
@@ -272,7 +272,7 @@ impl<'a, T> List<'a, T> {
 
     /// Whether this consumer can read the elements: the stride holds at least
     /// a `T` and keeps its alignment, and the pointer is aligned. A producer of
-    /// an older minor (abi.md §12 "Versioning") may compile a smaller element;
+    /// an older minor (ABI §11.2 "Versioning") may compile a smaller element;
     /// such a list is refused, never read past its elements.
     pub fn is_readable(&self) -> bool {
         self.stride >= size_of::<T>()
@@ -286,7 +286,7 @@ impl<'a, T> List<'a, T> {
         if i >= self.len || !self.is_readable() {
             return None;
         }
-        // SAFETY: abi.md §3 "stride = element size as the producer compiled it"
+        // SAFETY: ABI §11.2 "stride = element size as the producer compiled it"
         // and §12 "Ownership": `len` elements lie `stride` bytes apart and live
         // as long as the list's owner; `is_readable` checked that each holds a
         // whole aligned `T`.
@@ -315,7 +315,7 @@ impl<'a, T> List<'a, T> {
 // ─── Typed access ───────────────────────────────────────────────────────────
 
 /// A type every byte pattern of whose size is a valid value, with no padding:
-/// what typed access to a cell may return (abi.md §12 "Typed access in the
+/// what typed access to a cell may return (ABI §8.1.3 "Typed access in the
 /// lens requires `PlainOldData`").
 ///
 /// # Safety
@@ -328,7 +328,7 @@ pub unsafe trait PlainOldData: Copy + 'static {
         if bytes.len() < size_of::<Self>() || bytes.as_ptr().align_offset(align_of::<Self>()) != 0 {
             return None;
         }
-        // SAFETY: abi.md §12 "Typed access in the lens requires Pod": `Self` is
+        // SAFETY: ABI §8.1.3, the lens requires `PlainOldData`: `Self` is
         // `PlainOldData`, and the bytes are enough and aligned (checked above).
         Some(unsafe { &*bytes.as_ptr().cast::<Self>() })
     }
@@ -342,15 +342,25 @@ pub unsafe trait PlainOldData: Copy + 'static {
         Some(unsafe { &mut *bytes.as_mut_ptr().cast::<Self>() })
     }
 
+    /// A copy of the first `size_of::<Self>()` bytes of `bytes`, whatever their address: `None` when they are too few.
+    fn copy_from_bytes(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < size_of::<Self>() {
+            return None;
+        }
+        // SAFETY: `Self` is `PlainOldData`, so every bit pattern is a value; the bytes are enough (checked above)
+        // and `read_unaligned` asks for no alignment.
+        Some(unsafe { bytes.as_ptr().cast::<Self>().read_unaligned() })
+    }
+
     /// The bytes of a `PlainOldData` value.
     fn as_bytes(&self) -> &[u8] {
-        // SAFETY: abi.md §12: a `PlainOldData` has no padding, so all `size_of::<Self>()`
+        // SAFETY: ABI §8.1.3: a `PlainOldData` has no padding, so all `size_of::<Self>()`
         // bytes behind `self` are initialized.
         unsafe { core::slice::from_raw_parts((self as *const Self).cast::<u8>(), size_of::<Self>()) }
     }
 }
 
-// SAFETY: abi.md §12 "Typed access in the lens requires Pod": every bit
+// SAFETY: ABI §8.1.3, the lens requires `PlainOldData`: every bit
 // pattern of a numeric leaf is a value and none has padding.
 unsafe impl PlainOldData for u8 {}
 // SAFETY: as for `u8`.

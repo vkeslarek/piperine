@@ -1,4 +1,4 @@
-//! `FLOW` terms (abi.md A1, design `FLOW`): a term `{plus, minus}` of value
+//! `FLOW` terms (ABI §6.1, design `FLOW`): a term `{plus, minus}` of value
 //! `v` with partials `g_j` against continuous pins `j` adds the Norton form
 //! of its linearization at the iterate: `g_j` at (`plus`, `j`), `−g_j` at
 //! (`minus`, `j`), `−(v − Σ g_j·x_j)` to the right side of `plus` and its
@@ -7,10 +7,8 @@
 use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
 
-use piperine_abi::raw::input;
-
 use super::assembly::InstanceState;
-use super::plan::{DeviceInstancePlan, TermPlan};
+use super::plan::{DeviceInstancePlan, HeldRead, TermPlan};
 
 /// A term at the iterate: its value, and a view over its partials against continuous pins (one
 /// per declared partial, zeros included, so the positions are the same in every solve). The
@@ -57,10 +55,13 @@ impl<'a> Linear<'a> {
         written.flat_map(move |(FlowSource { term, instance, state }, writer)| {
             let jac = &state.functions[writer].jacobian;
             let direct = term.direct.iter().map(move |(p, column)| (column, weight * jac[*p]));
-            let through = term.via.iter().flat_map(move |(p, input)| {
-                let x = &instance.inputs[*input];
-                let proposer = x.proposed.filter(|_| x.kind == input::LIMIT);
-                proposer.into_iter().flat_map(move |(proposer, _)| {
+            let through = term.via.iter().flat_map(move |(p, held)| {
+                let limit = match held {
+                    HeldRead::Limit(limit) => Some(&instance.limits[*limit]),
+                    HeldRead::Source(_) => None,
+                };
+                let proposer = limit.and_then(|x| x.proposed.map(|(proposer, _)| (x, proposer)));
+                proposer.into_iter().flat_map(move |(x, proposer)| {
                     let g = jac[*p];
                     x.partial.iter().map(move |(pp, column)| (column, weight * (g * state.functions[proposer].jacobian[*pp])))
                 })

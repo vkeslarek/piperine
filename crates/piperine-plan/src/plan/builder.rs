@@ -3,11 +3,14 @@
 //! the digital pins), then the terms, the inputs and the functions, in the order the shape lists them.
 
 use piperine_abi::layout::{BIT, F64};
-use piperine_abi::raw::{DEFAULT, GROUND, global, input, op, pin_flag, role};
-use piperine_abi::shape::{InputSpec, PinSpec, ShapeBuffer, TermSpec};
+use piperine_abi::raw::GROUND;
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, Linkage, LimitSpecification, SmallSignalSourceKind,
+    SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, ToleranceSource,
+};
 use piperine_ir::{ValueAnalysisKind, Body, BranchKind, TypeConstant, DependencyTarget as Query, ValueType};
 
-use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
+use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
 use crate::digital::{CarrierLayout, PlanDigital};
 use crate::error::PlanError;
 use crate::pin::PinLayout;
@@ -22,14 +25,14 @@ struct GlobalPins {
 /// The plan of one body under construction: the shape being filled, and what each branch receives.
 pub(super) struct BodyPlanBuilder<'a> {
     body: Body<'a>,
-    shape: ShapeBuffer,
+    shape: PlanShape,
     received: Vec<PlanReceived>,
 }
 
 impl<'a> BodyPlanBuilder<'a> {
     /// A builder of `body`'s plan, with an empty shape.
     pub(super) fn new(body: Body<'a>) -> Self {
-        BodyPlanBuilder { body, shape: ShapeBuffer::new(), received: BodyPlan::received(body) }
+        BodyPlanBuilder { body, shape: PlanShape::new(), received: BodyPlan::received(body) }
     }
 
     /// Plans the body, or names what it holds that has no layout.
@@ -39,7 +42,12 @@ impl<'a> BodyPlanBuilder<'a> {
         self.inputs();
         let functions = self.functions(&pins, &terms);
         let reactions = PlanDigital::reactions(&mut self.shape, &pins, self.body);
-        Ok(BodyPlan { shape: self.shape.freeze(), functions, reactions })
+        if let Some(refused) = self.shape.refusal() {
+            return Err(PlanError::new(self.body.name(), refused.to_string()));
+        }
+        let builder = self.shape.into_builder();
+        let shape = builder.freeze().map_err(|refused| PlanError::new(self.body.name(), format!("the shape is refused: {refused}")))?;
+        Ok(BodyPlan { shape, builder, functions, reactions })
     }
 
     /// The `file:line:col` text of the origin of branch `b`: where it was first written, else the body.
@@ -52,14 +60,14 @@ impl<'a> BodyPlanBuilder<'a> {
     /// Every pin of the shape, in the order it lists them.
     fn pins(&mut self) -> Result<PlanPins, PlanError> {
         let body = self.body;
-        let check_pins = self.param_pins();
+        self.param_pins();
         let nodes = body.params().len() as u32;
         self.node_pins();
         let branches = self.branch_pins();
         let derivatives = self.derivative_pins();
         let delays = BodyPlan::delay_pins(&mut self.shape, body);
         let globals = self.global_pins();
-        let checks = self.check_pins(&check_pins);
+        let checks = self.check_pins();
         let s = &mut self.shape;
         let carriers = PlanDigital::carrier_pins(s, body)?;
         let events = PlanDigital::event_pins(s, body);
@@ -77,7 +85,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let resolved = PlanDigital::resolved_pins(s, body)?;
         let session_parameters = BodyPlan::session_parameter_pins(s, body);
         let watches = PlanDigital::watches(s, body, &events, &crossed, &tolerances);
-        let caps = PlanDigital::cap_watches(s, body);
+        let caps = PlanDigital::step_bound_watches(s, body);
         let traces = PlanDigital::trace_watches(s, body)?;
         Ok(PlanPins {
             nodes,
@@ -129,23 +137,12 @@ impl<'a> BodyPlanBuilder<'a> {
             .collect()
     }
 
-    /// Params, in declaration order (P5), each with its default as `init`. A param with a `where`
-    /// names its check pin, the last pins of the shape (P6): the pins before them keep their indices.
-    /// Returns the check pin of each param.
-    fn param_pins(&mut self) -> Vec<Option<u32>> {
+    /// Params, in declaration order (P5), each with its default as its initial value. A param with
+    /// a `where` has a check pin, among the last pins of the shape (P6), which `check_pins` adds.
+    fn param_pins(&mut self) {
         let body = self.body;
         let ir = body.ir();
         let defaults = self.param_defaults();
-        let pin_count = body.params().len()
-            + body.nodes().len()
-            + body.branches().iter().filter(|b| b.kind != BranchKind::Flow).count()
-            + body.derivatives().len()
-            + body.delays().len()
-            + usize::from(BodyPlan::reads_temperature(body))
-            + usize::from(BodyPlan::reads_temperature_given(body))
-            + BodyPlan::reads_analysis(body).len();
-        let mut next_check = pin_count as u32;
-        let mut check_pins = Vec::with_capacity(body.params().len());
         for (p, init) in body.params().iter().zip(&defaults) {
             let composite = match PinLayout::in_ir(ir, &p.value_type) {
                 Some(layout @ PinLayout::Composite(_)) => Some(layout),
@@ -161,20 +158,16 @@ impl<'a> BodyPlanBuilder<'a> {
                 _ => &F64,
             };
             let layout = composite_layout.as_ref().unwrap_or(scalar);
-            let mut flags = if init.is_empty() { 0 } else { pin_flag::HAS_INIT };
-            if p.structural {
-                flags |= pin_flag::STRUCTURAL;
-            }
-            let check = p.check.map(|_| {
-                flags |= pin_flag::HAS_CHECK;
-                next_check += 1;
-                next_check - 1
-            });
-            check_pins.push(check);
             let at = BodyPlan::origin_text(&p.origin);
-            self.shape.pin(PinSpec { origin: &at, flags, initial_value: init, check: check.unwrap_or(0), ..PinSpec::discrete(&p.name, role::PARAM, layout) });
+            let mut pin = DiscretePinSpecification::new(&p.name, layout, Linkage::parameter()).origin(&at);
+            if !init.is_empty() {
+                pin = pin.initial_value(init);
+            }
+            if p.structural {
+                pin = pin.flag(DiscretePinFlag::Structural);
+            }
+            self.shape.discrete_pin(pin);
         }
-        check_pins
     }
 
     /// Body nodes, ports and signals alike, with their nature's tolerances.
@@ -184,10 +177,16 @@ impl<'a> BodyPlanBuilder<'a> {
         let inits: Vec<Vec<u8>> = body.nodes().iter().map(|n| n.initial_value.map_or_else(Vec::new, |r| BodyPlan::real_bytes(r.get()))).collect();
         for (n, init) in body.nodes().iter().zip(&inits) {
             let nature = ir.nature(n.nature);
-            let abstol = [nature.potential().abstol.get(), nature.flow().map_or(0.0, |q| q.abstol.get())];
-            let flags = if init.is_empty() { 0 } else { pin_flag::HAS_INIT };
             let at = BodyPlan::origin_text(&n.origin);
-            self.shape.pin(PinSpec { origin: &at, flags, initial_value: init, abstol, ..PinSpec::continuous(&n.name, role::PORT) });
+            let linkage = self.shape.next_port();
+            let mut pin = ContinuousPinSpecification::new(&n.name, linkage)
+                .origin(&at)
+                .potential_tolerance(nature.potential().abstol.get())
+                .flow_tolerance(nature.flow().map_or(0.0, |q| q.abstol.get()));
+            if let Ok(bytes) = <[u8; 8]>::try_from(init.as_slice()) {
+                pin = pin.hold_potential(f64::from_le_bytes(bytes));
+            }
+            self.shape.continuous_pin(pin);
         }
     }
 
@@ -201,15 +200,17 @@ impl<'a> BodyPlanBuilder<'a> {
                 // A switch branch has a potential branch's private flow unknown (§11 rule 2).
                 BranchKind::Potential | BranchKind::Switch => {
                     let at = self.branch_origin(b);
-                    let abstol = BodyPlan::branch_abstol(body, branch);
-                    Some(self.shape.pin(PinSpec { origin: &at, abstol, ..PinSpec::continuous(&format!("b{b}.flow"), role::PRIVATE) }))
+                    let [potential, flow] = BodyPlan::branch_abstol(body, branch);
+                    let name = format!("b{b}.flow");
+                    let pin = ContinuousPinSpecification::new(&name, Linkage::private()).origin(&at);
+                    Some(self.shape.continuous_pin(pin.potential_tolerance(potential).flow_tolerance(flow)))
                 }
             });
         }
         branches
     }
 
-    /// One private rate pin per derivative site, after the branch flow pins (abi.md A1).
+    /// One private rate pin per derivative site, after the branch flow pins (ABI §6.1).
     fn derivative_pins(&mut self) -> Vec<u32> {
         let shape = &mut self.shape;
         self.body
@@ -218,7 +219,7 @@ impl<'a> BodyPlanBuilder<'a> {
             .enumerate()
             .map(|(k, site)| {
                 let at = BodyPlan::origin_text(&site.origin);
-                shape.pin(PinSpec { origin: &at, ..PinSpec::continuous(&format!("d{k}.rate"), role::PRIVATE) })
+                shape.continuous_pin(ContinuousPinSpecification::new(&format!("d{k}.rate"), Linkage::private()).origin(&at))
             })
             .collect()
     }
@@ -230,31 +231,31 @@ impl<'a> BodyPlanBuilder<'a> {
         let at = BodyPlan::origin_text(body.origin());
         let shape = &mut self.shape;
         let temperature = BodyPlan::reads_temperature(body).then(|| {
-            shape.pin(PinSpec { origin: &at, global: global::TEMPERATURE, ..PinSpec::discrete("temperature", role::GLOBAL, &F64) })
+            shape.discrete_pin(DiscretePinSpecification::new("temperature", &F64, Linkage::temperature()).origin(&at))
         });
         // The `GLOBAL` `BIT` pin of whether the run set its temperature (`temperature()`'s given half).
         let temperature_given = BodyPlan::reads_temperature_given(body).then(|| {
-            shape.pin(PinSpec { origin: &at, global: global::TEMPERATURE_GIVEN, ..PinSpec::discrete("temperature_given", role::GLOBAL, &BIT) })
+            shape.discrete_pin(DiscretePinSpecification::new("temperature_given", &BIT, Linkage::temperature_given()).origin(&at))
         });
         let analysis: Vec<(ValueAnalysisKind, u32)> = BodyPlan::reads_analysis(body)
             .into_iter()
             .map(|kind| {
-                let (global, name) = BodyPlan::analysis_pin(kind);
-                (kind, shape.pin(PinSpec { origin: &at, global, ..PinSpec::discrete(name, role::GLOBAL, &BIT) }))
+                let (linkage, name) = BodyPlan::analysis_pin(kind);
+                (kind, shape.discrete_pin(DiscretePinSpecification::new(name, &BIT, linkage).origin(&at)))
             })
             .collect();
         GlobalPins { temperature, temperature_given, analysis }
     }
 
-    /// The check pins: a private `BIT` per `where`, written by `check:<p>`.
-    fn check_pins(&mut self, expected: &[Option<u32>]) -> Vec<Option<u32>> {
-        let mut checks = Vec::with_capacity(expected.len());
-        for (p, check) in self.body.params().iter().zip(expected) {
-            checks.push(check.map(|expected| {
+    /// The check pins: a private `BIT` per `where`, written by `check:<p>`: a where condition (ABI `WHERE_CONDITION`).
+    fn check_pins(&mut self) -> Vec<Option<u32>> {
+        let mut checks = Vec::with_capacity(self.body.params().len());
+        for p in self.body.params() {
+            checks.push(p.check.map(|_| {
                 let at = BodyPlan::origin_text(&p.origin);
-                let pin = self.shape.pin(PinSpec { origin: &at, ..PinSpec::discrete(&format!("check:{}", p.name), role::PRIVATE, &BIT) });
-                debug_assert_eq!(pin, expected);
-                pin
+                let name = format!("check:{}", p.name);
+                let pin = DiscretePinSpecification::new(&name, &BIT, Linkage::private()).origin(&at);
+                self.shape.discrete_pin(pin.flag(DiscretePinFlag::WhereCondition))
             }));
         }
         checks
@@ -273,33 +274,34 @@ impl<'a> BodyPlanBuilder<'a> {
     }
 
     /// The terms of each branch: a flow branch has a `FLOW` term for its direct addends and a `DDT`
-    /// term for its `ddt` addends; a potential branch has the two `FLOW` terms of abi.md A1.
+    /// term for its `ddt` addends; a potential branch has the two `FLOW` terms of ABI §6.1.
     fn branch_terms(&mut self, pins: &PlanPins, terms: &mut Vec<PlanTerm>) -> Result<(), PlanError> {
         let body = self.body;
         for (b, branch) in body.branches().iter().enumerate() {
             let at = self.branch_origin(b);
             let (plus, minus) = (pins.terminal(body, branch.plus)?, pins.terminal(body, branch.minus)?);
             let shape = &mut self.shape;
-            let mut term = |name: String, operator: u32, plus: u32, minus: u32, what: PlanTerm| {
-                shape.term(TermSpec { name: &name, origin: &at, op: operator, plus, minus, abstol: DEFAULT, max: DEFAULT });
+            let mut term = |name: String, operator: TermOperator, plus: u32, minus: u32, what: PlanTerm| {
+                let (plus, minus) = (shape.term_end(plus), shape.term_end(minus));
+                shape.term(TermSpecification::new(&name, operator, plus, minus).origin(&at));
                 terms.push(what);
             };
             let received = &self.received[b];
             let b32 = b as u32;
             match (branch.kind, pins.branches[b]) {
                 (BranchKind::Potential | BranchKind::Switch, Some(f)) => {
-                    term(format!("b{b}.flow"), op::FLOW, plus, minus, PlanTerm::Current(b32));
-                    term(format!("b{b}.eq"), op::FLOW, f, GROUND, PlanTerm::Eq(b32));
+                    term(format!("b{b}.flow"), TermOperator::Direct, plus, minus, PlanTerm::Current(b32));
+                    term(format!("b{b}.eq"), TermOperator::Direct, f, GROUND, PlanTerm::Eq(b32));
                     if received.ddt {
-                        term(format!("b{b}.charge"), op::DDT, f, GROUND, PlanTerm::Charge(b32));
+                        term(format!("b{b}.charge"), TermOperator::TimeDerivative, f, GROUND, PlanTerm::Charge(b32));
                     }
                 }
                 _ => {
                     if received.direct {
-                        term(format!("b{b}.flow"), op::FLOW, plus, minus, PlanTerm::Flow(b32));
+                        term(format!("b{b}.flow"), TermOperator::Direct, plus, minus, PlanTerm::Flow(b32));
                     }
                     if received.ddt {
-                        term(format!("b{b}.charge"), op::DDT, plus, minus, PlanTerm::Charge(b32));
+                        term(format!("b{b}.charge"), TermOperator::TimeDerivative, plus, minus, PlanTerm::Charge(b32));
                     }
                 }
             }
@@ -311,14 +313,15 @@ impl<'a> BodyPlanBuilder<'a> {
     fn derivative_terms(&mut self, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
         for (k, site) in self.body.derivatives().iter().enumerate() {
             let (k, at) = (k as u32, BodyPlan::origin_text(&site.origin));
-            let rate = pins.derivative(k);
+            let rate = self.shape.term_end(pins.derivative(k));
+            let tolerance = self.shape.tolerance(pins.derivative_abstol(k));
             let shape = &mut self.shape;
-            let mut term = |name: &str, operator: u32, abstol: u32, what: PlanTerm| {
-                shape.term(TermSpec { name, origin: &at, op: operator, plus: rate, minus: GROUND, abstol, max: DEFAULT });
+            let mut term = |name: &str, operator: TermOperator, tolerance: ToleranceSource, what: PlanTerm| {
+                shape.term(TermSpecification::new(name, operator, rate, TermEnd::Ground).origin(&at).state_tolerance(tolerance));
                 terms.push(what);
             };
-            term(&format!("d{k}.rate"), op::FLOW, DEFAULT, PlanTerm::DerivativeRate(k));
-            term(&format!("d{k}.state"), op::DDT, pins.derivative_abstol(k), PlanTerm::DerivativeState(k));
+            term(&format!("d{k}.rate"), TermOperator::Direct, ToleranceSource::SessionDefault, PlanTerm::DerivativeRate(k));
+            term(&format!("d{k}.state"), TermOperator::TimeDerivative, tolerance, PlanTerm::DerivativeState(k));
         }
     }
 
@@ -327,11 +330,11 @@ impl<'a> BodyPlanBuilder<'a> {
         let body = self.body;
         for site in body.limits() {
             let at = BodyPlan::origin_text(&site.origin);
-            self.shape.input(InputSpec { name: &site.name, origin: &at, kind: input::LIMIT });
+            self.shape.limit(LimitSpecification::new(&site.name).origin(&at));
         }
         for site in body.stimuli() {
             let at = BodyPlan::origin_text(&site.origin);
-            self.shape.input(InputSpec { name: &site.name, origin: &at, kind: input::STIM });
+            self.shape.small_signal_source(SmallSignalSourceSpecification::new(&site.name, SmallSignalSourceKind::Stimulus).origin(&at));
         }
         BodyPlan::noise_inputs(&mut self.shape, body);
     }

@@ -1,7 +1,7 @@
 //! The function of a `limit` site: `PROPOSED` is the
 //! site's input `x` with its partials against the pins, `LIMITED` is `f(x, old)`; `old` is the
-//! seed (or `x` with no seed) when `AGE` is 0 or `STATIC` and `AGE` is 1, else `LAST` (abi.md
-//! A2); starting from the seed, a limited value below it is raised to it (§18 rule 2).
+//! seed (or `x` with no seed) when `AGE` is 0 or `STATIC` and `AGE` is 1, else `LAST` (ABI
+//! §6.2); starting from the seed, a limited value below it is raised to it (§18 rule 2).
 
 use crate::models;
 
@@ -72,7 +72,7 @@ struct LimitFunctions;
 
 impl LimitFunctions {
     fn index(m: &Models, body: &str, name: &str) -> u32 {
-        let names = View { shape: m.module(body).prototype() }.function_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let names = View { shape: m.module(body).default_shape() }.function_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
         names.iter().position(|n| n == name).unwrap_or_else(|| panic!("{body} has no {name}")) as u32
     }
 }

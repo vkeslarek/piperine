@@ -94,7 +94,7 @@ impl Sums {
     }
 }
 
-/// What a `limit` site's function reads besides its dependency set (abi.md §4.1, A2).
+/// What a `limit` site's function reads besides its dependency set (ABI §7.1, §6.2).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct WalkHeld {
     /// `LAST`: the value held.

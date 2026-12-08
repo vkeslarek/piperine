@@ -5,7 +5,7 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::solver_entry::{BadElement};
 
-use piperine_solver::abi::{AnalogReference, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, BindPort};
 use piperine_solver::prelude::*;
 
 #[test]

@@ -1,4 +1,4 @@
-//! The levelized order of the discrete functions (abi.md §9 D1): every
+//! The levelized order of the discrete functions (ABI §9.1): every
 //! function after the writers of what it reads, a strongly connected group of
 //! functions that passes through a `RELAX` net as one relaxation step, any
 //! other cycle refused.
@@ -6,7 +6,7 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use crate::net::{DigitalNetId, DigitalNetSpec};
+use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::plan::FnNode;
 use crate::error::DigitalError;
 
@@ -50,6 +50,7 @@ impl Dag {
         // net that one function writes and another reads are an edge only when they share an element
         let edges: Vec<Vec<usize>> = functions.iter().map(|f| Self::successors(&functions, &readers, f, |_| true)).collect();
 
+        Self::refuse_loops_through_event_nets(&functions, &readers, nets, &edges)?;
         Self::refuse_cycles_outside_relax(&functions, &readers, nets)?;
 
         let comps = Self::components(&edges);
@@ -58,7 +59,26 @@ impl Dag {
         Ok(Dag { functions, order, readers })
     }
 
-    /// abi.md §9 D1: every directed cycle passes through a RELAX net. Takes the edges through RELAX nets away; what
+    /// ABI §9.1: a dependency loop is legal only through nets flagged `RELAXED_LOOP_ALLOWED`, which an event net can
+    /// never be: a loop in which a function writes an event net that a function of the same loop reads is refused,
+    /// the `event loop` bind error naming the loop's functions and the event net, even when the loop also passes
+    /// through a relax net.
+    fn refuse_loops_through_event_nets(functions: &[FnNode], readers: &[Vec<usize>], nets: &[DigitalNetSpec], edges: &[Vec<usize>]) -> Result<(), DigitalError> {
+        for members in Self::components(edges) {
+            let cyclic = members.len() > 1 || edges[members[0]].contains(&members[0]);
+            let through = members.iter().flat_map(|member| &functions[*member].writes).find(|written| {
+                nets[written.0 as usize].kind == DigitalNetKind::Event && readers[written.0 as usize].iter().any(|reader| members.contains(reader))
+            });
+            if let (true, Some(event)) = (cyclic, through) {
+                let mut what: Vec<String> = members.iter().map(|member| functions[*member].name.clone()).collect();
+                what.push(format!("through the event net `{}`", nets[event.0 as usize].name));
+                return Err(DigitalError::Bind { rule: "event loop", what });
+            }
+        }
+        Ok(())
+    }
+
+    /// ABI §9.1: every directed cycle passes through a RELAX net. Takes the edges through RELAX nets away; what
     /// remains must have no cycle, else the `cycle` bind error naming its functions.
     fn refuse_cycles_outside_relax(functions: &[FnNode], readers: &[Vec<usize>], nets: &[DigitalNetSpec]) -> Result<(), DigitalError> {
         let strict: Vec<Vec<usize>> = functions.iter().map(|f| Self::successors(functions, readers, f, |net| !nets[net.0 as usize].relax)).collect();

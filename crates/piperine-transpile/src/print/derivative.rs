@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
+use crate::print::frame::FrameAccess;
 use crate::TranspileError;
 use crate::print::{AnalogPrinter, Text};
 
@@ -90,12 +91,12 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
             writes.join(", "),
             printer.function_origin(k)
         ));
-        t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(&reads)?;
         body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::DerivativeAbstol(_) => body.push(format!("cx_.set({j}, value_);")),
+                PlanTarget::DerivativeAbstol(_) => body.push(FrameAccess::write(j, "value_")),
                 other => return Err(printer.unsupported(&format!("the write {other:?} of the abstol of derivative site {site}"))),
             }
         }

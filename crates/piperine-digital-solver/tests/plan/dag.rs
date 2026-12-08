@@ -1,4 +1,4 @@
-//! The levelized order of the discrete functions (abi.md §3.1 P7, §9 D1):
+//! The levelized order of the discrete functions (ABI §4.2, §9.1):
 //! every function after the writers of what it reads, cycles refused unless
 //! they pass through a `RELAX` net, a stable order.
 
@@ -112,7 +112,7 @@ fn readers_lists_the_functions_that_read_a_net() {
 
 #[test]
 fn an_inner_cycle_through_no_relax_net_inside_a_relax_component_is_refused() {
-    // round-1 finding 3, abi.md §9 D1: every directed cycle needs a RELAX net. g1 <-> g2 passes
+    // round-1 finding 3, ABI §9.1: every directed cycle needs a RELAX net. g1 <-> g2 passes
     // through n1 and n2 only; the loop through r passes through n3, which is RELAX.
     let fns = vec![DagDesigns::function("g1", 0, 0, &[2], &[1]), DagDesigns::function("g2", 1, 0, &[1, 3], &[2]), DagDesigns::function("r", 2, 0, &[2], &[3])];
     match Dag::build(&fns, &DagDesigns::nets(4, &[3])) {
@@ -131,7 +131,7 @@ fn an_inner_cycle_through_no_relax_net_inside_a_relax_component_is_refused() {
 
 #[test]
 fn definitions_of_different_elements_of_one_array_net_chain_without_a_cycle() {
-    // abi.md §9 D1 at element granularity (part III §8.2.1): `z[1] = z[0] + 1` reads element 0 and writes element 1 of one
+    // ABI §9.1 at element granularity (part III §8.2.1): `z[1] = z[0] + 1` reads element 0 and writes element 1 of one
     // net, so it runs after `z[0] = y[1]` and is no cycle; `z[0]` reads `y[1]`, written by `y1`
     let fns = vec![DagDesigns::element_function("z1", 2, &[(1, 0)], &[(1, 1)]), DagDesigns::element_function("z0", 1, &[(0, 1)], &[(1, 0)]), DagDesigns::element_function("y1", 0, &[(2, 0)], &[(0, 1)])];
     let dag = Dag::build(&fns, &DagDesigns::nets(3, &[])).expect("different elements make no cycle");

@@ -9636,7 +9636,7 @@ assert_eq!(front.port("q").unwrap().writers().len(), 1); // the commit `q <- d;`
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>This chapter and the next describe the device ABI as the feature <code>device-abi-simplification</code> is building it: the design is approved and the implementation is on its way. Until that feature lands, the listings marked <em>rust</em> in these two chapters do not compile against the crate <code>piperine-abi</code> of the tree, whose names are older. The MSL listings are not affected and run today. The symbol stays <code>piperine_abi_1</code> and the version stays 1.0: the contract has not been released, so it is corrected in place.</p>
+  <p>This chapter describes the device ABI of the feature <code>device-abi-simplification</code>. The listings marked <em>rust</em> in this chapter are regions of the source of the crate <code>piperine-abi</code> (the directory <code>src/raw</code>), so they compile with it; the listings of chapter 19 are compiled and run by the test suite. The MSL listings run too. The symbol stays <code>piperine_abi_1</code> and the version stays 1.0: the contract has not been released, so it is corrected in place. The specification of record is <code>docs/abi/</code>, published as the page <a href="https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT">The Piperine device ABI</a>; this chapter cites it as <code>ABI §n.m</code>.</p>
 </div>
 
 <h3>What a device is</h3>
@@ -9697,7 +9697,7 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }</pre>
 
 <p>The compiler turns it into a device with this shape. Read it as a form with five sections; the sections that a resistor leaves empty are not shown.</p>
 
-<pre data-lang="text">continuous_pins   p         linkage PORT, position 0
+<pre data-lang="text" data-held="tests/book/listings/device_shapes.txt">continuous_pins   p         linkage PORT, position 0
                   n         linkage PORT, position 1
 discrete_pins     r         linkage PARAMETER   layout F64   initial value 1000.0
 terms             i         operator DIRECT     positive p   negative n
@@ -9714,7 +9714,7 @@ functions         current   reads     p (CONTINUOUS_PIN_VALUE)
 <pre data-lang="msl">module Dff(in clk: Bit, in d: Bit, out q: Bit = false) {}
 digital for Dff { on clk.rise() { q <- d; } }</pre>
 
-<pre data-lang="text">discrete_pins     clk       linkage PORT, position 0   layout BIT
+<pre data-lang="text" data-held="tests/book/listings/device_shapes.txt">discrete_pins     clk       linkage PORT, position 0   layout BIT
                   d         linkage PORT, position 1   layout BIT
                   q         linkage PORT, position 2   layout BIT   initial value false
 event_pins        rise      linkage PRIVATE
@@ -9917,18 +9917,22 @@ flowchart TB
 
 <p>Suppose the resistor had been declared with <code>r: f64 = 1k where r &gt; 0.0</code>. The compiler would have added two entries to its shape: a private boolean discrete pin marked as a <strong>where condition</strong>, and a digital function, in the parameter cone, that computes it from <code>r</code>. After the cone has run on the shadow store, the solver reads every where condition of every instance. If any is false the write is refused, nothing changes, and the refusal names the instance and the pin of the condition. Write −5 to <code>r</code> and that is what happens; write 5000 and the condition holds, so the write is made for real.</p>
 
+<p>For an instance called <code>x</code>, the refusal reads like this; <code>ok</code> is the name of the pin of the condition:</p>
+
+<pre data-lang="text" data-held="tests/book/listings/host_write_refusal.txt">Device: `x.r`: the write is refused, where condition x.ok is false</pre>
+
 <p>Two more outcomes exist for devices whose structure depends on a parameter. A parameter may be marked <code>STRUCTURAL</code>: every change of it needs another shape, so the owner destroys and creates the instances again on each accepted write, and refuses such a write during a run. And a digital function of the parameter cone may return the status <code>RESHAPE</code> when one particular value does not fit the present shape; only the device can know this. Between analyses the owner then creates the instance again with the new value; inside a transient the write is refused.</p>
 
 <h3>The data types</h3>
 
-<p>This section goes through the data of the interface, table by table. Every structure is fixed in memory: fields in the listed order, at the listed offsets, the same whatever language produced them. The marker <code>#[repr(C)]</code> on each listing is how that promise is spelled in Rust: it tells the compiler to lay the fields out in the order written, with the layout rules of the C language, which every systems language can reproduce. The comment after each field is its offset in bytes on a 64-bit machine.</p>
+<p>This section goes through the data of the interface, table by table. Every structure is fixed in memory: fields in the listed order, at the listed offsets, the same whatever language produced them. The marker <code>#[repr(C)]</code> on each listing is how that promise is spelled in Rust: it tells the compiler to lay the fields out in the order written, with the layout rules of the C language, which every systems language can reproduce. Each field starts after the one before it, with the padding its type's alignment needs and the first at offset 0, as the C language lays out a structure on a 64-bit machine; the specification gives the offset of every field and the size of every structure. The doc comment above each field says what it holds. In the crate each structure has the prefix <code>Raw</code> in its name (<code>RawShape</code> for the shape), which tells it from the safe types that build it.</p>
 
 <h4>Conventions</h4>
 
 <p>Four small conventions hold everywhere, and knowing them makes every listing easier to read.</p>
 
 <ul>
-<li><strong>Text and lists are views.</strong> <code>Str</code> is a pointer and a length over text; <code>Bytes</code> is the same over bytes; <code>List&lt;T&gt;</code> is a pointer, a length and a stride over elements, where the stride is the distance from one element to the next.</li>
+<li><strong>Text and lists are views.</strong> <code>Str</code> is a pointer and a length over text; <code>Bytes</code> is the same over bytes; <code>List&lt;T&gt;</code> is a pointer, a length and a stride over elements, where the stride is the distance from one element to the next. In the listings a view carries a lifetime, written <code>'a</code> or <code>'static</code>: how long the memory the view points to stays valid, which the Rust compiler checks.</li>
 <li><strong>An index is a position in a named table of the same shape,</strong> counted from 0 and stored as a 32-bit unsigned number. When the term <code>i</code> names its positive pin, it stores the position of <code>p</code> in the table of continuous pins.</li>
 <li><strong>An enumeration is a 32-bit number with named constants, and the first constant is always 1.</strong> A zero where an enumeration is expected is never valid, so a forgotten field is caught.</li>
 <li><strong>Every entry of every table begins with a name and an origin.</strong> The origin is the position in the source, as <code>file:line:column</code>, that the entry came from. An error about an entry can therefore point at the line of the model that made it.</li>
@@ -9953,87 +9957,155 @@ flowchart TB
 
 <h4>The library and the device type</h4>
 
-<pre data-lang="rust">#[repr(C)] pub struct Library {
-    pub size: u32,                          // @0
-    pub minor: u32,                         // @4
-    pub name: Str,                          // @8
-    pub build: Str,                         // @24
-    pub device_types: List<DeviceType>,     // @40      size 64
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/library.rs#library">/// What the symbol `piperine_abi_1` returns (ABI §2).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawLibrary {
+    /// The size of this descriptor in bytes.
+    pub size: u32,
+    /// The minor version the library implements.
+    pub minor: u32,
+    /// The library's name.
+    pub name: Str&lt;'static&gt;,
+    /// The library's build identifier.
+    pub build: Str&lt;'static&gt;,
+    /// The device types the library exports.
+    pub device_types: List&lt;'static, RawDeviceType&gt;,
 }
 
-#[repr(C)] pub struct DeviceType {
-    pub name: Str,                          // @0
-    pub default_shape: *const Shape,        // @16
-    pub data: *const c_void,                // @24
-    pub create: CreateFunction,             // @32
-    pub destroy: DestroyFunction,           // @40
-    pub evaluate: EvaluateFunction,         // @48
-    pub react: ReactFunction,               // @56      size 64
+/// A device type: a default shape and the four entries that build and run its instances (ABI §2). Its fields are
+/// crate-visible only: safe code builds a device type through the authoring surface
+/// ([`implemented_by`](Self::implemented_by), [`made_by`](Self::made_by)), and foreign parts go through the
+/// `unsafe` [`from_raw_parts`](Self::from_raw_parts).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawDeviceType {
+    /// The device type's name, the key a host looks it up by.
+    pub(crate) name: Str&lt;'static&gt;,
+    /// The shape of an instance created with an empty list of values.
+    pub(crate) default_shape: *const RawShape&lt;'static&gt;,
+    /// The producer's own data, not interpreted by the solver.
+    pub(crate) data: *const c_void,
+    /// Builds an instance.
+    pub(crate) create: CreateFunction,
+    /// Frees an instance.
+    pub(crate) destroy: DestroyFunction,
+    /// Runs a function.
+    pub(crate) evaluate: EvaluateFunction,
+    /// Runs a reaction.
+    pub(crate) react: ReactFunction,
 }</pre>
 
 <p><strong>A library</strong> is what the function <code>piperine_abi_1</code> hands over. <code>size</code> is the size of the structure as the library was built, and <code>minor</code> its minor version; a loader refuses a library that is shorter than it expects or newer than it knows. The major version is the <code>1</code> in the symbol's name. <code>name</code> and <code>build</code> identify the library to a person, and <code>device_types</code> is the list of what it offers.</p>
 
-<p><strong>A device type</strong> is a name, a pointer to its default shape, and the four entry points as pointers to code. A pointer written <code>*const Shape</code> is an address of a <code>Shape</code> that the holder may read and may not change. <code>data</code> is the producer's own: the solver passes it along and never interprets it. None of the four entry points may be missing; a device type with no reaction points <code>react</code> at code that answers <code>FAULT</code>.</p>
+<p><strong>A device type</strong> is a name, a pointer to its default shape, and the four entry points as pointers to code. A pointer written <code>*const RawShape&lt;'static&gt;</code> is an address of a shape that the holder may read and may not change. <code>data</code> is the producer's own: the solver passes it along and never interprets it. None of the four entry points may be missing; a device type with no reaction points <code>react</code> at code that answers <code>FAULT</code>.</p>
 
 <h4>The shape</h4>
 
 <p>The shape is the eleven tables, each a list, in three groups. Its first field is its own size in bytes, so that a reader built for an older, shorter shape knows where to stop.</p>
 
-<pre data-lang="rust">#[repr(C)] pub struct Shape {
-    pub size: u32,                                                   // @0
-    // pins
-    pub continuous_pins: List<ContinuousPin>,                        // @8
-    pub discrete_pins: List<DiscretePin>,                            // @32
-    pub event_pins: List<EventPin>,                                  // @56
-    // the analog tables
-    pub terms: List<Term>,                                           // @80
-    pub limits: List<Limit>,                                         // @104
-    pub small_signal_sources: List<SmallSignalSource>,               // @128
-    pub crossings: List<Crossing>,                                   // @152
-    pub operating_point_variables: List<OperatingPointVariable>,     // @176
-    pub traces: List<Trace>,                                         // @200
-    // code
-    pub functions: List<Function>,                                   // @224
-    pub reactions: List<Reaction>,                                   // @248      size 272
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/shape.rs#shape">/// The complete, immutable description of an instance (ABI §3): the specification's `Shape`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawShape&lt;'a&gt; {
+    /// The size of this descriptor in bytes.
+    pub size: u32,
+    /// The continuous pin table.
+    pub continuous_pins: List&lt;'a, RawContinuousPin&lt;'a&gt;&gt;,
+    /// The discrete pin table.
+    pub discrete_pins: List&lt;'a, RawDiscretePin&lt;'a&gt;&gt;,
+    /// The event pin table.
+    pub event_pins: List&lt;'a, RawEventPin&lt;'a&gt;&gt;,
+    /// The term table.
+    pub terms: List&lt;'a, RawTerm&lt;'a&gt;&gt;,
+    /// The limit table.
+    pub limits: List&lt;'a, RawLimit&lt;'a&gt;&gt;,
+    /// The small-signal source table.
+    pub small_signal_sources: List&lt;'a, RawSmallSignalSource&lt;'a&gt;&gt;,
+    /// The crossing table.
+    pub crossings: List&lt;'a, RawCrossing&lt;'a&gt;&gt;,
+    /// The operating-point variable table.
+    pub operating_point_variables: List&lt;'a, RawOperatingPointVariable&lt;'a&gt;&gt;,
+    /// The trace table.
+    pub traces: List&lt;'a, RawTrace&lt;'a&gt;&gt;,
+    /// The function table.
+    pub functions: List&lt;'a, RawFunction&lt;'a&gt;&gt;,
+    /// The reaction table.
+    pub reactions: List&lt;'a, RawReaction&lt;'a&gt;&gt;,
 }</pre>
 
 <p>A shape must be complete: how many bytes every read and write has, and whether every index is valid, can be decided from the shape alone, without calling the device. That is what lets the solver check a shape before it trusts it.</p>
 
 <h4>The three pins and the linkage</h4>
 
-<pre data-lang="rust">#[repr(C)] pub struct ContinuousPin {
-    pub name: Str,                  // @0
-    pub origin: Str,                // @16
-    pub unit: Str,                  // @32
-    pub linkage: Linkage,           // @48
-    pub present: u32,               // @60
-    pub hold_potential: f64,        // @64   optional 0
-    pub potential_tolerance: f64,   // @72   optional 1
-    pub flow_tolerance: f64,        // @80   optional 2      size 88
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/pins.rs#pins">/// A continuous pin: one unknown of the circuit (ABI §4.1).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawContinuousPin&lt;'a&gt; {
+    /// The pin's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The unit of the pin.
+    pub unit: Str&lt;'a&gt;,
+    /// The net the pin is on.
+    pub linkage: RawLinkage,
+    /// Bit n set: optional field n holds a value.
+    pub present: u32,
+    /// Optional 0: where Newton starts, and the hold of an operating point.
+    pub hold_potential: f64,
+    /// Optional 1: the absolute tolerance on a node.
+    pub potential_tolerance: f64,
+    /// Optional 2: the absolute tolerance on a branch unknown.
+    pub flow_tolerance: f64,
 }
 
-#[repr(C)] pub struct DiscretePin {
-    pub name: Str,                  // @0
-    pub origin: Str,                // @16
-    pub unit: Str,                  // @32
-    pub layout: Layout,             // @48
-    pub linkage: Linkage,           // @80
-    pub present: u32,               // @92
-    pub flags: u32,                 // @96   discrete_pin_flag::*
-    pub initial_value: Bytes,       // @104  optional 0
-    pub element_count: u64,         // @120  optional 1      size 128
+/// A discrete pin: a net of bytes that change only at a microstep (ABI §4.2).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawDiscretePin&lt;'a&gt; {
+    /// The pin's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The unit of the pin.
+    pub unit: Str&lt;'a&gt;,
+    /// The layout of the bytes the net holds.
+    pub layout: ShapeLayout&lt;'a&gt;,
+    /// The net the pin is on.
+    pub linkage: RawLinkage,
+    /// Bit n set: optional field n holds a value.
+    pub present: u32,
+    /// `discrete_pin_flag::*` bits.
+    pub flags: u32,
+    /// Optional 0: what the net holds when an analysis starts from initial values.
+    pub initial_value: Bytes&lt;'a&gt;,
+    /// Optional 1: the pin is an array of this many elements.
+    pub element_count: u64,
 }
 
-#[repr(C)] pub struct EventPin {
-    pub name: Str,                  // @0
-    pub origin: Str,                // @16
-    pub linkage: Linkage,           // @32      size 48
+/// An event pin: a net that holds no bytes and fires (ABI §4.3).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawEventPin&lt;'a&gt; {
+    /// The pin's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The net the pin is on.
+    pub linkage: RawLinkage,
 }
 
-#[repr(C)] pub struct Linkage {
-    pub linkage_kind: u32,      // @0   linkage_kind::*
-    pub port_position: u32,     // @4   PORT only
-    pub flags: u32,             // @8   linkage_flag::OPTIONAL 1      size 12
+/// The net a pin is on (ABI §5).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawLinkage {
+    /// A `linkage_kind::*` constant.
+    pub linkage_kind: u32,
+    /// The connection number of a `PORT`; 0 under every other kind.
+    pub port_position: u32,
+    /// `linkage_flag::*` bits.
+    pub flags: u32,
 }</pre>
 
 <p><strong>A continuous pin</strong> has three optional values beside its name, unit and linkage. <code>hold_potential</code> is the value an MSL node is given with <code>= value</code>: it is where Newton's method starts, and during the operating point of a transient the node is tied to that potential, which is how an initial condition is imposed. <code>potential_tolerance</code> and <code>flow_tolerance</code> are the absolute tolerances of the pin's nature; each can tighten the session's tolerance and never loosens it.</p>
@@ -10054,37 +10126,87 @@ flowchart TB
 
 <h4>The six analog tables</h4>
 
-<pre data-lang="rust">#[repr(C)] pub struct Term {
-    pub name: Str,              // @0
-    pub origin: Str,            // @16
-    pub operator: u32,          // @32  term_operator::DIRECT 1 | TIME_DERIVATIVE 2 | DELAY 3
-    pub positive: u32,          // @36  a continuous pin, or GROUND
-    pub negative: u32,          // @40  a continuous pin, or GROUND
-    pub state_tolerance: u32,   // @44  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
-    pub maximum_delay: u32,     // @48  a discrete pin holding a real at byte 0, or SESSION_DEFAULT      size 56
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/analog_tables.rs#analog_tables">/// A term: a value added to the equation of one unknown and subtracted from another's (ABI §6.1).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawTerm&lt;'a&gt; {
+    /// The term's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// A `term_operator::*` constant.
+    pub operator: u32,
+    /// A continuous pin, or `GROUND`.
+    pub positive: u32,
+    /// A continuous pin, or `GROUND`.
+    pub negative: u32,
+    /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
+    pub state_tolerance: u32,
+    /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
+    pub maximum_delay: u32,
 }
 
-#[repr(C)] pub struct Limit { pub name: Str /* @0 */, pub origin: Str /* @16 */ }   // size 32
-
-#[repr(C)] pub struct SmallSignalSource {
-    pub name: Str,                      // @0
-    pub origin: Str,                    // @16
-    pub small_signal_source_kind: u32,  // @32  small_signal_source_kind::NOISE 1 | STIMULUS 2      size 40
+/// A limit: a value held between Newton iterations (ABI §6.2).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawLimit&lt;'a&gt; {
+    /// The limit's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
 }
 
-#[repr(C)] pub struct Crossing {
-    pub name: Str,              // @0
-    pub origin: Str,            // @16
-    pub event_pin: u32,         // @32  index into event_pins
-    pub time_tolerance: u32,    // @36  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
-    pub value_tolerance: u32,   // @40  a discrete pin holding a real at byte 0, or SESSION_DEFAULT      size 48
+/// A small-signal source: read as zero in every solve, injected by its own analysis (ABI §6.3).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawSmallSignalSource&lt;'a&gt; {
+    /// The source's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// A `small_signal_source_kind::*` constant.
+    pub small_signal_source_kind: u32,
 }
 
-#[repr(C)] pub struct OperatingPointVariable {
-    pub name: Str /* @0 */, pub origin: Str /* @16 */, pub layout: Layout /* @32 */ }   // size 64
+/// A crossing: a real value whose rise through zero fires an event (ABI §6.4).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawCrossing&lt;'a&gt; {
+    /// The crossing's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// An index into `event_pins`.
+    pub event_pin: u32,
+    /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
+    pub time_tolerance: u32,
+    /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
+    pub value_tolerance: u32,
+}
 
-#[repr(C)] pub struct Trace {
-    pub name: Str /* @0 */, pub origin: Str /* @16 */, pub layout: Layout /* @32 */ }   // size 64</pre>
+/// An operating-point variable: a value the host reads by name at each accepted solution (ABI §6.5).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawOperatingPointVariable&lt;'a&gt; {
+    /// The variable's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The layout of the value.
+    pub layout: ShapeLayout&lt;'a&gt;,
+}
+
+/// A trace: records of evaluations, not of solutions (ABI §6.6).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawTrace&lt;'a&gt; {
+    /// The trace's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// The layout of a record.
+    pub layout: ShapeLayout&lt;'a&gt;,
+}</pre>
 
 <p><strong>A term</strong> names the two pins whose equations it enters. <code>positive</code> is the pin whose equation the value is added to and <code>negative</code> the one it is subtracted from; either may be <code>GROUND</code>. Written out, the equation the solver keeps for an unknown is the sum of its direct terms, plus the time derivative of the sum of its time-derivative terms, plus the sum of its delay terms, equal to zero. The last two fields are each used by one operator only. <code>state_tolerance</code> is the tolerance against which a time-derivative term is tested for a step that was too long. <code>maximum_delay</code> is how far back a delay term may look, so that the solver knows how much history to keep. Each is not a number but an <em>index of a discrete pin</em> that holds the number, because a tolerance is usually computed from parameters, and a discrete pin computed by a digital function is how the interface says "computed from parameters".</p>
 
@@ -10098,34 +10220,92 @@ flowchart TB
 
 <h4>Code: functions, reactions and what they touch</h4>
 
-<pre data-lang="rust">#[repr(C)] pub struct Read    { pub aspect: u32 /* @0 */, pub index: u32 /* @4 */, pub element: u64 /* @8 */ }  // size 16
-#[repr(C)] pub struct Write   { pub aspect: u32 /* @0 */, pub index: u32 /* @4 */ }                              // size 8
-#[repr(C)] pub struct Partial { pub write: u32, pub write_offset: u32, pub read: u32, pub read_offset: u32 }     // size 16
-
-#[repr(C)] pub struct Function {
-    pub name: Str,              // @0
-    pub origin: Str,            // @16
-    pub flags: u32,             // @32  function_flag::OWNS_LIMIT_CORRECTION 1
-    pub reads: List<Read>,      // @40
-    pub writes: List<Write>,    // @64
-    pub partials: List<Partial>,// @88      size 112
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/code.rs#code">/// One read of a function or a reaction: one facet of one entry of one table (ABI §7.1).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RawRead {
+    /// An `aspect::*` constant.
+    pub aspect: u32,
+    /// The index in the aspect's table; 0 for an aspect with no table.
+    pub index: u32,
+    /// The element of an array, or `WHOLE_ARRAY`; 0 where the aspect takes none.
+    pub element: u64,
 }
 
-#[repr(C)] pub struct Reaction {
-    pub name: Str,                      // @0
-    pub origin: Str,                    // @16
-    pub flags: u32,                     // @32  reaction_flag::IRREVERSIBLE 1
-    pub triggering_events: List<u32>,   // @40  indices into event_pins
-    pub reads: List<Read>,              // @64
-    pub commit_sites: List<CommitSite>, // @88      size 112
+/// One write of a function, or the target of a commit site.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RawWrite {
+    /// An `aspect::*` constant.
+    pub aspect: u32,
+    /// The index in the aspect's table; 0 for an aspect with no table.
+    pub index: u32,
 }
 
-#[repr(C)] pub struct CommitSite {
-    pub target: Write,          // @0   aspect DISCRETE_PIN_VALUE or EVENT_PIN_FIRED
-    pub offset: u32,            // @8   the first byte commits through the site may write
-    pub length: u32,            // @12  the number of such bytes; an event pin has none
-    pub flags: u32,             // @16  commit_site_flag::REPLACES_PENDING 1
-    pub minimum_delay: f64,     // @24  seconds      size 32
+/// A declared partial: the derivative of a write's byte against a read's byte (ABI §7.4).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RawPartial {
+    /// The position of the write differentiated.
+    pub write: u32,
+    /// The byte of the write, the start of a real.
+    pub write_offset: u32,
+    /// The position of the read it is differentiated against.
+    pub read: u32,
+    /// The byte of the read, the start of a real.
+    pub read_offset: u32,
+}
+
+/// A function of the shape (ABI §7).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawFunction&lt;'a&gt; {
+    /// The function's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// `function_flag::*` bits.
+    pub flags: u32,
+    /// What it reads.
+    pub reads: List&lt;'a, RawRead&gt;,
+    /// What it writes.
+    pub writes: List&lt;'a, RawWrite&gt;,
+    /// The derivatives it declares.
+    pub partials: List&lt;'a, RawPartial&gt;,
+}
+
+/// A reaction of the shape (ABI §7).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawReaction&lt;'a&gt; {
+    /// The reaction's name.
+    pub name: Str&lt;'a&gt;,
+    /// The source position.
+    pub origin: Str&lt;'a&gt;,
+    /// `reaction_flag::*` bits.
+    pub flags: u32,
+    /// The indices into `event_pins` of the events that trigger it.
+    pub triggering_events: List&lt;'a, u32&gt;,
+    /// What it reads.
+    pub reads: List&lt;'a, RawRead&gt;,
+    /// The sites it commits through.
+    pub commit_sites: List&lt;'a, RawCommitSite&gt;,
+}
+
+/// A place a reaction commits through (ABI §7.5).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawCommitSite {
+    /// The pin written: aspect `DISCRETE_PIN_VALUE` or `EVENT_PIN_FIRED`.
+    pub target: RawWrite,
+    /// The first byte commits through the site may write.
+    pub offset: u32,
+    /// The number of such bytes; an event pin has none.
+    pub length: u32,
+    /// `commit_site_flag::*` bits.
+    pub flags: u32,
+    /// The least delay of every commit through the site, in seconds.
+    pub minimum_delay: f64,
 }</pre>
 
 <p><strong>A read</strong> is an aspect and an index: "the value of continuous pin 0". Its third field, <code>element</code>, picks one element when the pin is an array and is 0 otherwise. <strong>A write</strong> is an aspect and an index.</p>
@@ -10142,35 +10322,57 @@ flowchart TB
 
 <p>A frame is what one call receives. It is built by the solver for the duration of the call and is gone after it.</p>
 
-<pre data-lang="rust">#[repr(C)] pub struct FunctionFrame {
-    pub size: u32,                      // @0
-    pub reads: *const *const u8,        // @8   one pointer per read
-    pub writes: *const *mut u8,         // @16  one pointer per write
-    pub wanted: *const u8,              // @24  one byte per partial: 1 when the caller wants it
-    pub partials: *mut f64,             // @32  one real per partial, zeroed
-    pub message: *mut FailureMessage,   // @40      size 48
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/frames.rs#frames">/// What `evaluate` receives (ABI §8).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawFunctionFrame {
+    /// The size of this frame in bytes.
+    pub size: u32,
+    /// One pointer per read.
+    pub reads: *const *const u8,
+    /// One pointer per write.
+    pub writes: *const *mut u8,
+    /// One byte per partial: 1 when the caller wants it.
+    pub wanted: *const u8,
+    /// One real per partial, zeroed.
+    pub partials: *mut f64,
+    /// Where a fault leaves its text.
+    pub message: *mut RawFailureMessage,
 }
 
-#[repr(C)] pub struct ReactionFrame {
-    pub size: u32,                          // @0
-    pub reads: *const *const u8,            // @8
-    pub commit_queue: *const CommitQueue,   // @16
-    pub commit_queue_context: *mut c_void,  // @24
-    pub message: *mut FailureMessage,       // @32      size 40
+/// What `react` receives (ABI §8).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawReactionFrame {
+    /// The size of this frame in bytes.
+    pub size: u32,
+    /// One pointer per read.
+    pub reads: *const *const u8,
+    /// Where the reaction's commits go.
+    pub commit_queue: *const RawCommitQueue,
+    /// The context `commit` receives.
+    pub commit_queue_context: *mut c_void,
+    /// Where a fault leaves its text.
+    pub message: *mut RawFailureMessage,
 }
 
-#[repr(C)] pub struct CommitQueue {
-    pub size: u32,                      // @0
-    pub commit: CommitFunction,         // @8       size 16
+/// The reaction's handle on the commit queue (ABI §8, annex C).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawCommitQueue {
+    /// The size of this struct in bytes.
+    pub size: u32,
+    /// Asks for a commit.
+    pub commit: CommitFunction,
 }</pre>
 
 <p><strong>A function frame</strong> has one pointer per read, each to a buffer the solver filled, and one pointer per write, each to a buffer the function fills. <code>wanted</code> has one byte per declared partial, 1 when this call needs that derivative, and <code>partials</code> has one real per declared partial for the answers. A function may compute an unwanted partial anyway; the solver ignores it.</p>
 
 <p>The read and write buffers have exactly the length the shape gives their aspect, and one property that matters in any language: <em>they carry no alignment</em>. A real may start at an odd address. A device therefore copies the bytes out of a read buffer into a variable of its own and copies results back, and never treats a buffer as if it were a variable in place.</p>
 
-<p><strong>A reaction frame</strong> has the reads and, in place of writes, the <code>CommitQueue</code>: the solver's side of the conversation, holding the one call <code>commit</code>. A reaction passes it the number of one of its commit sites, the bytes, and a delay in seconds. With no delay the commit is due at the next microstep; with a delay it is due at the tick nearest to the present time plus the delay.</p>
+<p><strong>A reaction frame</strong> has the reads and, in place of writes, the <code>RawCommitQueue</code>: the solver's side of the conversation, holding the one call <code>commit</code>. A reaction passes it the context it was given, the number of one of its commit sites, the element of an array pin (0 otherwise), the offset and the length of the bytes within the value, the bytes, and a delay in seconds. With no delay the commit is due at the next microstep; with a delay it is due at the tick nearest to the present time plus the delay.</p>
 
-<p>One more small structure appears when code reads an array pin whole, not one fixed element of it. The read buffer then holds an <code>ArrayView</code>: the number of elements, the size of one, and a call through which the code asks the solver for the bytes of the element it wants. An array of a million elements costs nothing to pass this way.</p>
+<p>One more small structure appears when code reads an array pin whole, not one fixed element of it. The read buffer then holds a <code>RawArrayView</code>: the number of elements, the size of one, and a call through which the code asks the solver for the bytes of the element it wants. An array of a million elements costs nothing to pass this way.</p>
 
 <p>Both frames end with <code>message</code>, a small buffer in which a device that fails writes a code of its own choosing and a line of text. Every call returns a <strong>status</strong>: <code>OK</code>; <code>FAULT</code>, with the message filled in; <code>RESHAPE</code>, only from a digital function that is trying out a parameter value; or <code>FINISH</code>, only from a reaction, which ends the analysis after the present instant. No error of the device's language may travel across the call: a failure is a status, never an exception.</p>
 
@@ -10178,7 +10380,7 @@ flowchart TB
 
 <p>The tables below collect what the chapter introduced. The normative text, with the size of every structure and the exact rule behind every row, is the specification <em>The Piperine Device ABI</em>, which the same feature publishes beside the language specification.</p>
 
-<h4>The nine kinds</h4>
+<h4>The nine kinds (ABI §2 to §7)</h4>
 
 <div class="table-wrap"><table>
 <thead><tr><th>#</th><th>Kind</th><th>What it is</th></tr></thead>
@@ -10194,7 +10396,7 @@ flowchart TB
 <tr><td>9</td><td>Aspect</td><td>The one notation by which code names what it reads and writes: a facet of a table, and an index.</td></tr>
 </tbody></table></div>
 
-<h4>The eleven tables and what the solver promises for each</h4>
+<h4>The eleven tables and what the solver promises for each (ABI §3.4)</h4>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Table</th><th>For each entry, the solver must</th></tr></thead>
@@ -10213,7 +10415,7 @@ flowchart TB
 <tr><td><code>reactions</code></td><td>Call the code when an event that triggers it fires, and queue its commits.</td></tr>
 </tbody></table></div>
 
-<h4>The thirteen linkages</h4>
+<h4>The thirteen linkages (ABI §5)</h4>
 
 <div class="table-wrap"><table>
 <thead><tr><th><code>linkage_kind</code></th><th>Value</th><th>The net</th><th>Allowed on</th></tr></thead>
@@ -10233,7 +10435,7 @@ flowchart TB
 <tr><td><code>SESSION_PARAMETER</code></td><td>13</td><td>the session parameter whose name is the pin's name</td><td>a discrete pin</td></tr>
 </tbody></table></div>
 
-<h4>The twenty-four aspects</h4>
+<h4>The twenty-four aspects (ABI §7.1)</h4>
 
 <p>The column <em>Bytes</em> is the length of the buffer a read or a write of the aspect has. A dash means the aspect cannot be read, or cannot be written.</p>
 
@@ -10268,7 +10470,7 @@ flowchart TB
 
 <p>In MSL the first five of the call environment are <code>now()</code>, <code>freq()</code>, <code>analysis(Static)</code>, <code>gmin()</code> and <code>source_scale()</code>, and the step bound is <code>bound_step(dt)</code>.</p>
 
-<h4>Who may use an aspect</h4>
+<h4>Who may use an aspect (ABI §7.3)</h4>
 
 <p>Not every kind of code may use every aspect. An analog function may not look at an event, because analog code runs between instants, where events do not exist. A digital function may not read a potential, because it would then depend on something that moves continuously. A shape that breaks this table is refused before it is used.</p>
 
@@ -10292,7 +10494,7 @@ flowchart TB
 
 <p>Three conditions complete the table. A digital function that reads a changed mark or a fired mark may write nothing but events: a change is visible for one microstep only, so a value computed from it would outlive what it was computed from. No function reads a discrete pin marked <code>UNTRACKED</code> or <code>RECORD_STREAM</code>. And an analog function does not read a discrete pin that is an array.</p>
 
-<h4>The entry points and the statuses</h4>
+<h4>The entry points and the statuses (ABI §8)</h4>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Entry</th><th>Provided by</th><th>What it does</th><th>Statuses</th></tr></thead>
@@ -10308,7 +10510,7 @@ flowchart TB
 
 <p>The four statuses are numbered <code>OK</code> 1, <code>FAULT</code> 2, <code>RESHAPE</code> 3 and <code>FINISH</code> 4.</p>
 
-<h4>The nine rules a shape must pass</h4>
+<h4>The nine rules a shape must pass (ABI §10)</h4>
 
 <p>Before the solver uses a shape it validates it against nine rules, in this order, and refuses the shape at the first one it breaks. A refusal names the rule, the table and the name of the entry, its origin and a detail, so the author of the device is told exactly which entry is wrong.</p>
 
@@ -10326,6 +10528,18 @@ flowchart TB
 <tr><td><code>LimitCorrection</code></td><td>a function writes a limit and a term without saying it owns the correction, or says so and still declares a partial against that limit</td></tr>
 </tbody></table></div>
 
+<p>Each rule is shown with the refusal of a small shape that breaks it and nothing else, in the order of the table:</p>
+
+<pre data-lang="text" data-held="tests/book/listings/validation_refusals.txt">: shape `terms` (V1 UnreadableList): its stride or pointer does not fit its element
+book.msl:7:1: terms `i` (V2 UnrecognizedConstant): operator 9
+book.msl:7:1: terms `i` (V3 IndexOutOfRange): positive 7 of 2
+book.msl:1:1: continuous_pins `p` (V4 NotApplicable): hold_potential is set and its presence bit is clear
+book.msl:1:1: continuous_pins `p` (V5 LinkageNotAllowed): linkage kind 3 is not allowed in continuous_pins
+book.msl:4:1: discrete_pins `r` (V6 LinkageRepeated): another parameter has this name
+book.msl:9:1: functions `current` (V7 ValueNotAsRequired): partial 0 write byte 4 is not the start of a real
+book.msl:9:1: functions `current` (V8 AccessNotAllowed): read 2 of aspect 4 is not allowed to AnalogFunction
+book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a term without OWNS_LIMIT_CORRECTION</pre>
+
 <p>Some checks need more than one shape and are made at bind: that each net has one writer, that the pins on one net agree on its layout, that a loop of digital functions passes only through nets that allow it.</p>
 
 <h3>Where does X go?</h3>
@@ -10336,7 +10550,8 @@ flowchart TB
 <thead><tr><th>You have</th><th>It goes in</th></tr></thead>
 <tbody>
 <tr><td>a port</td><td>a pin whose linkage is <code>PORT</code></td></tr>
-<tr><td>an internal node; the current through a voltage source</td><td>a continuous pin whose linkage is <code>PRIVATE</code></td></tr>
+<tr><td>an internal node</td><td>a continuous pin whose linkage is <code>PORT</code>, which the circuit wires to a node of its own</td></tr>
+<tr><td>the current through a voltage source</td><td>a continuous pin whose linkage is <code>PRIVATE</code></td></tr>
 <tr><td>the initial condition of a node</td><td><code>hold_potential</code> of its continuous pin</td></tr>
 <tr><td>a parameter; its default</td><td>a discrete pin whose linkage is <code>PARAMETER</code>; its <code>initial_value</code></td></tr>
 <tr><td>a parameter whose every change alters the structure</td><td>the same pin, flagged <code>STRUCTURAL</code></td></tr>
@@ -10381,7 +10596,7 @@ flowchart TB
 <tr><td><code>on clk.rise() { … }</code></td><td>a <strong>reaction</strong> triggered by an event pin, which a digital function fires at the edge</td></tr>
 <tr><td><code>q &lt;- d</code>, with or without <code>after td</code></td><td>a <strong>commit site</strong>, and a commit through it with its delay</td></tr>
 <tr><td>a param <code>r: f64</code>; its <code>where</code></td><td>a discrete pin linked as a <code>PARAMETER</code>; a where condition and the digital function that computes it</td></tr>
-<tr><td>a <code>signal</code>; an internal node</td><td>a private discrete pin; a private continuous pin</td></tr>
+<tr><td>a <code>signal</code>; an internal node</td><td>a private discrete pin; a <code>PORT</code> continuous pin that the circuit wires to a node of its own</td></tr>
 <tr><td><code>temperature()</code>, <code>settle</code></td><td>a pin linked to a session net</td></tr>
 <tr><td><code>emit</code> in a reaction</td><td>a commit to a discrete pin flagged <code>RECORD_STREAM</code></td></tr>
 </tbody></table></div>
@@ -10420,7 +10635,7 @@ flowchart TB
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>The listings of this chapter are written against the device ABI that the feature <code>device-abi-simplification</code> is implementing, with the names its approved design fixes. Until that feature lands they do not compile against the tree, and no test runs them yet; when it lands, each listing becomes a piece of a file that the test suite compiles and runs. The examples are in Rust, the language the solver and the compiled backend are written in. The interface itself is bytes and calls, so a device can be written in any language that can produce them.</p>
+  <p>Every listing of this chapter is a piece of a file that the test suite compiles and runs, or lines of a file that a test holds to the text, and the values the chapter states are asserted by those tests. The examples are in Rust, the language the solver and the compiled backend are written in. The interface itself is bytes and calls, so a device can be written in any language that can produce them.</p>
 </div>
 
 <h3>Three ideas before any code</h3>
@@ -10441,7 +10656,7 @@ flowchart TB
 
 <p>Start with the entries that hold values: the pins and the term. Each call to the builder adds one entry to one table of the shape and hands back the <em>index</em> of that entry, which is its position in the table. You need those indices later, to say what the code reads and writes, so keep them together in a structure.</p>
 
-<pre data-lang="rust">/// A resistor. It keeps nothing: its resistance is on a pin.
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#tables">/// A resistor. It keeps nothing: its resistance is on a pin.
 pub struct Resistor;
 
 /// Where each entry of a resistor's shape is.
@@ -10454,13 +10669,13 @@ pub struct ResistorTables {
 
 impl ResistorTables {
     /// Adds the pins and the term of a resistor to `shape`.
-    fn declare(shape: &mut ShapeBuilder) -> ResistorTables {
-        let p = shape.continuous_pin(ContinuousPinSpecification::new("p").linkage(Linkage::port(0)));
-        let n = shape.continuous_pin(ContinuousPinSpecification::new("n").linkage(Linkage::port(1)));
+    fn declare(shape: &amp;mut ShapeBuilder) -&gt; ResistorTables {
+        let p = shape.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = shape.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
         let r = shape.discrete_pin(
-            DiscretePinSpecification::new("r", &F64).linkage(Linkage::parameter()).initial_value(&1.0e3_f64),
+            DiscretePinSpecification::new("r", &amp;F64, Linkage::parameter()).initial_value(1.0e3_f64.as_bytes()),
         );
-        let i = shape.term(TermSpecification::new("i", TermOperator::Direct).positive(p).negative(n));
+        let i = shape.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Pin(n)));
         ResistorTables { p, n, r, i }
     }
 }</pre>
@@ -10471,25 +10686,25 @@ impl ResistorTables {
 <li><strong><code>pub struct Resistor;</code></strong> declares a type with no fields. Each instance of the device is a value of this type, and it holds nothing.</li>
 <li><strong><code>impl ResistorTables { … }</code></strong> An <code>impl</code> block holds the functions that belong to a type. <code>declare</code> belongs to <code>ResistorTables</code> and is called as <code>ResistorTables::declare(…)</code>.</li>
 <li><strong><code>shape: &amp;mut ShapeBuilder</code></strong> The mark <code>&amp;mut</code> before a type means that the function receives the caller's own value and may change it. Here it changes the builder by adding entries to it.</li>
-<li><strong><code>ContinuousPinSpecification::new("p").linkage(Linkage::port(0))</code></strong> A <em>specification</em> is the description of one entry before it is added. This one describes a continuous pin named <code>p</code> whose linkage is a port at position 0. <code>shape.continuous_pin(…)</code> adds it and hands back its index.</li>
-<li><strong><code>DiscretePinSpecification::new("r", &amp;F64)</code></strong> A discrete pin needs a layout; <code>F64</code> is the shipped layout of one real number. Its linkage is a parameter, and its initial value, 1000, is the parameter's default.</li>
-<li><strong><code>TermSpecification::new("i", TermOperator::Direct).positive(p).negative(n)</code></strong> A term named <code>i</code> that is added directly: a current, out of <code>p</code> and into <code>n</code>. <code>positive</code> takes a <code>ContinuousPinIndex</code> and nothing else.</li>
+<li><strong><code>ContinuousPinSpecification::new("p", Linkage::port(0))</code></strong> A <em>specification</em> is the description of one entry before it is added. This one describes a continuous pin named <code>p</code> whose linkage is a port at position 0. <code>shape.continuous_pin(…)</code> adds it and hands back its index.</li>
+<li><strong><code>DiscretePinSpecification::new("r", &amp;F64, Linkage::parameter()).initial_value(1.0e3_f64.as_bytes())</code></strong> A discrete pin needs a layout; <code>F64</code> is the shipped layout of one real number. Its linkage is a parameter, and its initial value, 1000, is the parameter's default, given as the bytes of the number.</li>
+<li><strong><code>TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Pin(n))</code></strong> A term named <code>i</code> that is added directly: a current, out of <code>p</code> and into <code>n</code>. <code>TermEnd::Pin</code> takes a <code>ContinuousPinIndex</code> and nothing else; the other end a term may have is <code>TermEnd::Ground</code>.</li>
 </ol>
 
-<p>The last point is worth a second look. Each table has its own type of index: <code>ContinuousPinIndex</code>, <code>DiscretePinIndex</code>, <code>TermIndex</code> and so on. If you write <code>.positive(r)</code>, giving a discrete pin where a term needs a continuous one, the program does not compile. A whole family of mistakes, "index 2 of the wrong table", cannot be written.</p>
+<p>The last point is worth a second look. Each table has its own type of index: <code>ContinuousPinIndex</code>, <code>DiscretePinIndex</code>, <code>TermIndex</code> and so on. If you write <code>TermEnd::Pin(r)</code>, giving a discrete pin where a term needs a continuous one, the program does not compile. A whole family of mistakes, "index 2 of the wrong table", cannot be written.</p>
 
 <h4>Step 2: what the function reads and writes</h4>
 
 <p>Now describe the function <code>current</code>. Its description is a <code>FunctionSpecification</code>: the reads in order, the writes in order, and the partials.</p>
 
-<pre data-lang="rust">impl Resistor {
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#specification">impl Resistor {
     /// What `current` reads, writes and differentiates.
-    fn current_specification(tables: &ResistorTables) -> FunctionSpecification {
+    fn current_specification(tables: &amp;ResistorTables) -&gt; FunctionSpecification&lt;'static&gt; {
         let mut specification = FunctionSpecification::new("current");
-        let p = specification.read::<f64>(Read::continuous_pin_value(tables.p));
-        let n = specification.read::<f64>(Read::continuous_pin_value(tables.n));
-        let r = specification.read::<f64>(Read::discrete_pin_value(tables.r));
-        let i = specification.write::<f64>(Write::term_value(tables.i));
+        let p = specification.read::&lt;f64&gt;(Read::continuous_pin_value(tables.p));
+        let n = specification.read::&lt;f64&gt;(Read::continuous_pin_value(tables.n));
+        let r = specification.read::&lt;f64&gt;(Read::discrete_pin_value(tables.r));
+        let i = specification.write::&lt;f64&gt;(Write::term_value(tables.i));
         specification.partial(i, p);
         specification.partial(i, n);
         specification.partial(i, r);
@@ -10505,9 +10720,9 @@ impl ResistorTables {
 
 <p>The physics is an ordinary method with ordinary parameters. Nothing in it knows about frames or buffers.</p>
 
-<pre data-lang="rust">impl Resistor {
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#code">impl Resistor {
     /// The current through the resistor and its gradient against `p`, `n` and `r`.
-    fn current(&self, p: f64, n: f64, r: f64, i: &mut f64, gradient: &mut [f64; 3]) -> Result<(), Fault> {
+    fn current(&amp;self, p: f64, n: f64, r: f64, i: &amp;mut f64, gradient: &amp;mut [f64; 3]) -&gt; Result&lt;(), Fault&gt; {
         let v = p - n;
         *i = v / r;
         *gradient = [1.0 / r, -1.0 / r, -v / (r * r)];
@@ -10523,17 +10738,17 @@ impl ResistorTables {
 
 <p>The solver does not call <code>current</code> directly; it calls <code>evaluate</code> with a frame (chapter 18). Something must take the values out of the frame, call the method, and put the results back. In Rust the frame is seen through a <em>lens</em>, <code>FunctionFrameLens</code>: a safe view of the frame that copies values out and in.</p>
 
-<pre data-lang="rust">impl Resistor {
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#frame">impl Resistor {
     /// Unpacks the frame of `current`, calls it and stores its results.
-    fn current_from_frame(&self, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
-        let p = frame.read::<f64>(0)?;
-        let n = frame.read::<f64>(1)?;
-        let r = frame.read::<f64>(2)?;
+    fn current_from_frame(&amp;self, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        let p = frame.read::&lt;f64&gt;(ReadPosition::at(0))?;
+        let n = frame.read::&lt;f64&gt;(ReadPosition::at(1))?;
+        let r = frame.read::&lt;f64&gt;(ReadPosition::at(2))?;
         let mut i = f64::default();
         let mut gradient = [0.0_f64; 3];
-        self.current(p, n, r, &mut i, &mut gradient)?;
-        frame.write(0, &i)?;
-        frame.partials(&gradient)
+        self.current(p, n, r, &amp;mut i, &amp;mut gradient)?;
+        frame.write(WritePosition::at(0), &amp;i)?;
+        frame.partials(&amp;gradient)
     }
 }</pre>
 
@@ -10547,20 +10762,20 @@ impl ResistorTables {
 
 <p>Three small pieces remain. The first adds the function to the shape and remembers where it is. The second sends a call for function number <em>k</em> to the right method.</p>
 
-<pre data-lang="rust">impl Resistor {
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#wiring">impl Resistor {
     /// The position of `current` in `functions`.
     const CURRENT: FunctionIndex = FunctionIndex::at(0);
 
     /// Adds the code of a resistor to `shape`.
-    fn declare_code(shape: &mut ShapeBuilder, tables: &ResistorTables) {
+    fn declare_code(shape: &amp;mut ShapeBuilder, tables: &amp;ResistorTables) {
         shape.function(Resistor::current_specification(tables));
     }
 
     /// Runs the function at `function`.
-    fn evaluate_function(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    fn evaluate_function(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
         match function {
-            Resistor::CURRENT => self.current_from_frame(frame),
-            other => Err(Fault::no_such_function(other)),
+            Resistor::CURRENT =&gt; self.current_from_frame(frame),
+            other =&gt; Err(Fault::unknown_function(other)),
         }
     }
 }</pre>
@@ -10569,20 +10784,25 @@ impl ResistorTables {
 
 <p>The third piece is the shape itself and the promise that makes <code>Resistor</code> a device.</p>
 
-<pre data-lang="rust">impl Resistor {
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#shape">impl Resistor {
     /// The shape every resistor shares.
-    fn shape() -> Result<SharedShape, ShapeRefused> {
+    fn shape() -&gt; Result&lt;SharedShape, ShapeRefused&gt; {
         let mut shape = ShapeBuilder::new();
-        let tables = ResistorTables::declare(&mut shape);
-        Resistor::declare_code(&mut shape, &tables);
+        let tables = ResistorTables::declare(&amp;mut shape);
+        Resistor::declare_code(&amp;mut shape, &amp;tables);
         shape.freeze()
     }
 }
 
 impl DeviceImplementation for Resistor {
-    fn default_shape() -> &'static Shape { /* the shape above, built once */ }
-    fn create(values: &ParameterValues<'_>) -> Result<(Resistor, SharedShape), Fault> { /* … */ }
-    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    fn default_shape() -&gt; &amp;'static SharedShape {
+        static SHAPE: OnceLock&lt;SharedShape&gt; = OnceLock::new();
+        SHAPE.get_or_init(|| Resistor::shape().expect("the shape of a resistor passes validation"))
+    }
+    fn create(_values: &amp;ParameterValues&lt;'_&gt;) -&gt; Result&lt;(Resistor, SharedShape), Fault&gt; {
+        Ok((Resistor, Resistor::default_shape().clone()))
+    }
+    fn evaluate(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
         self.evaluate_function(function, frame)
     }
 }</pre>
@@ -10595,7 +10815,7 @@ impl DeviceImplementation for Resistor {
 <li><code>default_shape</code> hands over the shape of an instance with no parameter given. A resistor builds its one shape the first time it is asked and keeps it for as long as the library is loaded.</li>
 <li><code>create</code> makes an instance for the given parameter values and hands it back with its shape. A resistor ignores the values, since they change no structure, and hands back a <code>Resistor</code> and the shared shape. The solver puts the values on the parameter pins itself.</li>
 <li><code>evaluate</code> runs one function. It passes the call to <code>evaluate_function</code>.</li>
-<li><code>react</code> runs one reaction. The trait supplies a version that fails with a fault, for devices that have none, so the resistor does not write it.</li>
+<li><code>react</code> runs one reaction. The trait supplies a version that continues, for devices that have none, so the resistor does not write it.</li>
 </ul>
 
 <p>There is no <code>destroy</code> to write: the instance is an ordinary value, and it is released when the solver is done with it.</p>
@@ -10610,7 +10830,7 @@ impl DeviceImplementation for Resistor {
 
 <p>An <strong>attribute</strong> is a note in square brackets, written <code>#[…]</code>, placed just before a declaration. By itself a note does nothing. A tool that runs inside the compiler may read it and add code beside the declaration. The attributes of <code>piperine-abi-macros</code> are read by such a tool, and what it adds is exactly the bookkeeping. Here is the whole resistor again:</p>
 
-<pre data-lang="rust">/// A resistor. It keeps nothing: its resistance is on a pin.
+<pre data-lang="rust" data-listing="resistor_with_attributes.rs#tables">/// A resistor. It keeps nothing: its resistance is on a pin.
 pub struct Resistor;
 
 /// Where each entry of a resistor's shape is.
@@ -10631,13 +10851,13 @@ impl Resistor {
     /// The current through the resistor and its gradient against `p`, `n` and `r`.
     #[function]
     fn current(
-        &self,
+        &amp;self,
         #[read(continuous_pin_value(tables.p))] p: f64,
         #[read(continuous_pin_value(tables.n))] n: f64,
         #[read(discrete_pin_value(tables.r))] r: f64,
-        #[write(term_value(tables.i))] i: &mut f64,
-        #[partials(of = i, against(p, n, r))] gradient: &mut [f64; 3],
-    ) -> Result<(), Fault> {
+        #[write(term_value(tables.i))] i: &amp;mut f64,
+        #[partials(of = i, against(p, n, r))] gradient: &amp;mut [f64; 3],
+    ) -&gt; Result&lt;(), Fault&gt; {
         let v = p - n;
         *i = v / r;
         *gradient = [1.0 / r, -1.0 / r, -v / (r * r)];
@@ -10679,7 +10899,7 @@ impl Resistor {
 
 <p>The resistor was all analog. The flip-flop of chapter 18 is all digital, and it brings the other half of the interface: a function that fires an event, a reaction, and a commit site.</p>
 
-<pre data-lang="rust">/// A D flip-flop. Its stored bit is the pin `q`.
+<pre data-lang="rust" data-listing="flip_flop_with_attributes.rs#code">/// A D flip-flop. Its stored bit is the pin `q`.
 pub struct FlipFlop;
 
 /// Where each entry of a flip-flop's shape is.
@@ -10689,7 +10909,7 @@ pub struct FlipFlopTables {
     clk: DiscretePinIndex,
     #[discrete_pin(linkage = port(1), layout = BIT)]
     d: DiscretePinIndex,
-    #[discrete_pin(linkage = port(2), layout = BIT, initial_value = false)]
+    #[discrete_pin(linkage = port(2), layout = BIT, initial_value = LOW)]
     q: DiscretePinIndex,
     #[event_pin(linkage = private)]
     rise: EventPinIndex,
@@ -10700,25 +10920,25 @@ impl FlipFlop {
     /// Fires `rise` in the microstep in which the clock goes from low to high.
     #[function]
     fn rising_edge(
-        &self,
-        #[read(discrete_pin_value(tables.clk))] now: bool,
-        #[read(discrete_pin_previous(tables.clk))] before: bool,
-        #[read(discrete_pin_changed(tables.clk))] changed: bool,
-        #[write(event_pin_fired(tables.rise))] fired: &mut bool,
-    ) -> Result<(), Fault> {
-        *fired = changed && now && !before;
+        &amp;self,
+        #[read(discrete_pin_value(tables.clk))] now: u8,
+        #[read(discrete_pin_previous(tables.clk))] before: u8,
+        #[read(discrete_pin_changed(tables.clk))] changed: u8,
+        #[write(event_pin_fired(tables.rise))] fired: &amp;mut u8,
+    ) -&gt; Result&lt;(), Fault&gt; {
+        *fired = u8::from(changed == 1 &amp;&amp; now == 1 &amp;&amp; before == 0);
         Ok(())
     }
 
     /// At a rising edge, asks for `q` to take the value of `d`.
     #[reaction(triggering_events(tables.rise))]
     fn capture(
-        &self,
-        #[read(discrete_pin_value(tables.d))] d: bool,
-        #[commit_site(discrete_pin_value(tables.q))] q: CommitSiteHandle<'_>,
-    ) -> Result<ReactionOutcome, Fault> {
-        q.commit(&d, 0.0)?;
-        Ok(ReactionOutcome::ContinueAnalysis)
+        &amp;self,
+        #[read(discrete_pin_value(tables.d))] d: u8,
+        #[commit_site(discrete_pin_value(tables.q), length = 1)] q: CommitSiteHandle&lt;'_, '_&gt;,
+    ) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        q.commit(&amp;d, 0.0)?;
+        Ok(ReactionOutcome::Continue)
     }
 }</pre>
 
@@ -10726,25 +10946,25 @@ impl FlipFlop {
 
 <p><strong>The reaction.</strong> <code>#[reaction(triggering_events(tables.rise))]</code> declares a reaction and the event pins that trigger it. A reaction has reads, like a function, and it has no writes. In their place it has <strong>commit sites</strong>. The parameter <code>q</code> is one: <code>#[commit_site(discrete_pin_value(tables.q))]</code> declares that this reaction may commit to the value of the pin <code>q</code>, and gives the method a <code>CommitSiteHandle</code>, which is a handle on that one site.</p>
 
-<p><code>q.commit(&amp;d, 0.0)</code> asks: set this pin to the value of <code>d</code>, after a delay of 0 seconds. The solver queues the request. With no delay it is due at the next microstep, and until then <code>q</code> keeps its value. A handle has two more methods: <code>commit_element</code>, for one element of an array pin, and <code>fire</code>, for a site whose target is an event pin.</p>
+<p><code>q.commit(&amp;d, 0.0)</code> asks: set this pin to the value of <code>d</code>, after a delay of 0 seconds. The solver queues the request. With no delay it is due at the next microstep, and until then <code>q</code> keeps its value. A handle has two more methods: <code>element</code>, which hands back the handle of one element of an array pin, and <code>fire</code>, for a site whose target is an event pin.</p>
 
-<p>A reaction returns <code>Result&lt;ReactionOutcome, Fault&gt;</code>. <code>ReactionOutcome::ContinueAnalysis</code> is the ordinary answer. <code>ReactionOutcome::FinishAnalysis</code> ends the run after the present instant: it is the status <code>FINISH</code>.</p>
+<p>A reaction returns <code>Result&lt;ReactionOutcome, Fault&gt;</code>. <code>ReactionOutcome::Continue</code> is the ordinary answer. <code>ReactionOutcome::Finish</code> ends the run after the present instant: it is the status <code>FINISH</code>.</p>
 
 <p>Here is what the attributes wrote for the reaction, so that you can see there is nothing more to it than there was for the function:</p>
 
-<pre data-lang="rust">impl FlipFlop {
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#reaction">impl FlipFlop {
     /// What `capture` is triggered by, reads and may commit to.
-    fn capture_specification(tables: &FlipFlopTables) -> ReactionSpecification {
+    fn capture_specification(tables: &amp;FlipFlopTables) -&gt; ReactionSpecification&lt;'static&gt; {
         let mut specification = ReactionSpecification::new("capture");
         specification.triggered_by(tables.rise);
-        specification.read::<bool>(Read::discrete_pin_value(tables.d));
-        specification.commit_site(CommitSiteSpecification::new(Write::discrete_pin_value(tables.q)));
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.d));
+        specification.commit_site(CommitSiteSpecification::discrete_pin(tables.q, 0, 1));
         specification
     }
 
     /// Unpacks the frame of `capture` and calls it.
-    fn capture_from_frame(&self, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
-        let d = frame.read::<bool>(0)?;
+    fn capture_from_frame(&amp;self, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        let d = frame.read::&lt;u8&gt;(ReadPosition::at(0))?;
         let q = frame.commit_site(CommitSiteIndex::at(0));
         self.capture(d, q)
     }
@@ -10752,13 +10972,28 @@ impl FlipFlop {
 
 <p>The trait implementation gains one method, because this device has a reaction. <code>run_reaction</code> is the counterpart of <code>evaluate_function</code> and is added by <code>#[device_code]</code> in the same way.</p>
 
-<pre data-lang="rust">impl DeviceImplementation for FlipFlop {
-    fn default_shape() -> &'static Shape { /* the shape, built once */ }
-    fn create(values: &ParameterValues<'_>) -> Result<(FlipFlop, SharedShape), Fault> { /* … */ }
-    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#wiring">impl FlipFlop {
+    /// The shape every flip-flop shares.
+    fn shape() -&gt; SharedShape {
+        let mut shape = ShapeBuilder::new();
+        let tables = FlipFlopTables::declare(&amp;mut shape);
+        FlipFlop::declare_code(&amp;mut shape, &amp;tables);
+        shape.freeze().expect("the flip-flop's shape follows the rules")
+    }
+}
+
+impl DeviceImplementation for FlipFlop {
+    fn default_shape() -&gt; &amp;'static SharedShape {
+        static SHAPE: OnceLock&lt;SharedShape&gt; = OnceLock::new();
+        SHAPE.get_or_init(FlipFlop::shape)
+    }
+    fn create(_values: &amp;ParameterValues&lt;'_&gt;) -&gt; Result&lt;(FlipFlop, SharedShape), Fault&gt; {
+        Ok((FlipFlop, FlipFlop::default_shape().clone()))
+    }
+    fn evaluate(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
         self.evaluate_function(function, frame)
     }
-    fn react(&self, reaction: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+    fn react(&amp;self, reaction: ReactionIndex, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
         self.run_reaction(reaction, frame)
     }
 }</pre>
@@ -10782,7 +11017,7 @@ impl FlipFlop {
 
 <p>The diode has three functions. One limits. One computes the current at the held voltage. One says how strong the noise is.</p>
 
-<pre data-lang="rust">/// The thermal voltage at 300.15 K, in volts.
+<pre data-lang="rust" data-listing="diode.rs#tables">/// The thermal voltage at 300.15 K, in volts.
 const THERMAL_VOLTAGE: f64 = 0.025_865;
 /// The elementary charge, in coulombs.
 const ELEMENTARY_CHARGE: f64 = 1.602_176_634e-19;
@@ -10811,39 +11046,18 @@ pub struct DiodeTables {
     current: TermIndex,
 }</pre>
 
-<pre data-lang="rust">#[device_code(tables = DiodeTables)]
+<pre data-lang="rust" data-listing="diode.rs#code">#[device_code(tables = DiodeTables)]
 impl Diode {
-    /// Proposes the junction voltage and chooses the one to compute with in this iteration.
-    #[function]
-    #[expect(clippy::too_many_arguments, reason = "one parameter per read and write: two pins and the four aspects of a limit")]
-    fn limit_junction(
-        &self,
-        #[read(continuous_pin_value(tables.anode))] anode: f64,
-        #[read(continuous_pin_value(tables.cathode))] cathode: f64,
-        #[read(limit_previous(tables.junction_voltage))] previous: f64,
-        #[read(limit_age(tables.junction_voltage))] age: u8,
-        #[write(limit_proposed(tables.junction_voltage))] proposed: &mut f64,
-        #[write(limit_value(tables.junction_voltage))] held: &mut f64,
-        #[partials(of = proposed, against(anode, cathode))] gradient: &mut [f64; 2],
-    ) -> Result<(), Fault> {
-        *proposed = anode - cathode;
-        *gradient = [1.0, -1.0];
-        let step = *proposed - previous;
-        let too_far = age != 0 && *proposed > CRITICAL_VOLTAGE && step.abs() > LARGEST_MOVE;
-        *held = if too_far { previous + LARGEST_MOVE.copysign(step) } else { *proposed };
-        Ok(())
-    }
-
     /// The current through the junction, computed at the held voltage.
     #[function]
     fn conduct(
-        &self,
+        &amp;self,
         #[read(limit_value(tables.junction_voltage))] voltage: f64,
         #[read(discrete_pin_value(tables.saturation_current))] saturation_current: f64,
         #[read(small_signal_source_value(tables.shot_noise))] noise: f64,
-        #[write(term_value(tables.current))] current: &mut f64,
-        #[partials(of = current, against(voltage, saturation_current, noise))] gradient: &mut [f64; 3],
-    ) -> Result<(), Fault> {
+        #[write(term_value(tables.current))] current: &amp;mut f64,
+        #[partials(of = current, against(voltage, saturation_current, noise))] gradient: &amp;mut [f64; 3],
+    ) -&gt; Result&lt;(), Fault&gt; {
         let exponential = (voltage / THERMAL_VOLTAGE).exp();
         *current = saturation_current * (exponential - 1.0) + noise;
         *gradient = [saturation_current * exponential / THERMAL_VOLTAGE, exponential - 1.0, 1.0];
@@ -10853,14 +11067,78 @@ impl Diode {
     /// The spectral density of the shot noise: twice the elementary charge times the current.
     #[function]
     fn shot_noise_density(
-        &self,
+        &amp;self,
         #[read(limit_value(tables.junction_voltage))] voltage: f64,
         #[read(discrete_pin_value(tables.saturation_current))] saturation_current: f64,
-        #[write(small_signal_source_strength(tables.shot_noise))] density: &mut f64,
-    ) -> Result<(), Fault> {
+        #[write(small_signal_source_strength(tables.shot_noise))] density: &amp;mut f64,
+    ) -&gt; Result&lt;(), Fault&gt; {
         let current = saturation_current * ((voltage / THERMAL_VOLTAGE).exp() - 1.0);
         *density = 2.0 * ELEMENTARY_CHARGE * current.abs();
         Ok(())
+    }
+}
+
+impl Diode {
+    /// The position of `limit_junction` in `functions`: after the two that the attributes declared.
+    const LIMIT_JUNCTION: FunctionIndex = FunctionIndex::at(2);
+
+    /// The voltage to compute with in this iteration: the proposed one, unless the junction is forward biased and the
+    /// proposal jumped by more than the largest move since the previous iteration.
+    fn held_voltage(proposed: f64, previous: f64, age: u8) -&gt; f64 {
+        let step = proposed - previous;
+        let too_far = age != 0 &amp;&amp; proposed &gt; CRITICAL_VOLTAGE &amp;&amp; step.abs() &gt; LARGEST_MOVE;
+        if too_far { previous + LARGEST_MOVE.copysign(step) } else { proposed }
+    }
+
+    /// What `limit_junction` reads, writes and differentiates.
+    fn limit_junction_specification(tables: &amp;DiodeTables) -&gt; FunctionSpecification&lt;'static&gt; {
+        let mut specification = FunctionSpecification::new("limit_junction");
+        let anode = specification.read::&lt;f64&gt;(Read::continuous_pin_value(tables.anode));
+        let cathode = specification.read::&lt;f64&gt;(Read::continuous_pin_value(tables.cathode));
+        specification.read::&lt;f64&gt;(Read::limit_previous(tables.junction_voltage));
+        specification.read::&lt;u8&gt;(Read::limit_age(tables.junction_voltage));
+        let proposed = specification.write::&lt;f64&gt;(Write::limit_proposed(tables.junction_voltage));
+        specification.write::&lt;f64&gt;(Write::limit_value(tables.junction_voltage));
+        specification.partial(proposed, anode);
+        specification.partial(proposed, cathode);
+        specification
+    }
+
+    /// Proposes the junction voltage and chooses the one to compute with in this iteration.
+    fn limit_junction_from_frame(&amp;self, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        let anode = frame.read::&lt;f64&gt;(ReadPosition::at(0))?;
+        let cathode = frame.read::&lt;f64&gt;(ReadPosition::at(1))?;
+        let previous = frame.read::&lt;f64&gt;(ReadPosition::at(2))?;
+        let age = frame.read::&lt;u8&gt;(ReadPosition::at(3))?;
+        let proposed = anode - cathode;
+        frame.write(WritePosition::at(0), &amp;proposed)?;
+        frame.write(WritePosition::at(1), &amp;Diode::held_voltage(proposed, previous, age))?;
+        frame.partials(&amp;[1.0, -1.0])
+    }
+
+    /// The shape every diode shares: the attributes' functions first, then the one written by hand.
+    fn shape() -&gt; SharedShape {
+        let mut shape = ShapeBuilder::new();
+        let tables = DiodeTables::declare(&amp;mut shape);
+        Diode::declare_code(&amp;mut shape, &amp;tables);
+        shape.function(Diode::limit_junction_specification(&amp;tables));
+        shape.freeze().expect("the diode's shape follows the rules")
+    }
+}
+
+impl DeviceImplementation for Diode {
+    fn default_shape() -&gt; &amp;'static SharedShape {
+        static SHAPE: OnceLock&lt;SharedShape&gt; = OnceLock::new();
+        SHAPE.get_or_init(Diode::shape)
+    }
+    fn create(_values: &amp;ParameterValues&lt;'_&gt;) -&gt; Result&lt;(Diode, SharedShape), Fault&gt; {
+        Ok((Diode, Diode::default_shape().clone()))
+    }
+    fn evaluate(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        match function {
+            Diode::LIMIT_JUNCTION =&gt; self.limit_junction_from_frame(frame),
+            other =&gt; self.evaluate_function(other, frame),
+        }
     }
 }</pre>
 
@@ -10874,7 +11152,7 @@ impl Diode {
 
 <p><strong>The noise.</strong> A noise source has two aspects. Its <em>value</em> reads as 0 in every solve. <code>conduct</code> adds it to the current all the same and declares a partial against it, the last entry of the gradient, which is 1: this is how the device says "the noise enters here, as a current, with this gain". Its <em>strength</em> is the spectral density, and <code>shot_noise_density</code> writes it. An ordinary solve never needs that write, so it never calls the function; a noise analysis does. The report of the analysis then has one row for this source, under the name <code>shot_noise</code> and the path of the instance.</p>
 
-<p><strong>The parameter count.</strong> <code>limit_junction</code> has seven parameters beside <code>&amp;self</code>, and the project's checker, Clippy, objects to more than seven in all. The line <code>#[expect(clippy::too_many_arguments, reason = "…")]</code> records the exception and the reason for it. Before reaching for it, try the three ways to need fewer parameters: take the gradient of one write as a single array, as every listing here does; read a pin that has several fields as one structure; or write that one function against the lens by hand, as the counter below does. A device may mix the two forms freely.</p>
+<p><strong>The parameter count.</strong> <code>limit_junction</code> would have seven parameters beside <code>&amp;self</code>, and the project's checker, Clippy, objects to more than seven in all, which the project does not silence. There are three ways to need fewer parameters: take the gradient of one write as a single array, as every listing here does; read a pin that has several fields as one structure; or write that one function against the lens by hand, as the counter below does. This diode has no pin with several fields, so <code>limit_junction</code> is the function written by hand, after <code>conduct</code> and <code>shot_noise_density</code>, and the shape adds its specification after the ones <code>declare_code</code> added. A device may mix the two forms freely.</p>
 
 <p>One flag exists for devices that would rather do the correction themselves. A function marked <code>owns_limit_correction</code> writes the limit and the terms that depend on it in one call, declares no partial against the limit, and hands over values that are already corrected. The solver then only applies the convergence test. Models translated from other simulators often arrive in that form.</p>
 
@@ -10884,7 +11162,7 @@ impl Diode {
 
 <p>Analog code cannot fire an event: the analog solver works between instants. What analog code can do is write a real value into a crossing. The solver follows that value from one accepted solution to the next, and when it passes from non-positive to positive it locates the moment and fires the event pin that the crossing names. A crossing detects one direction only, so a comparator that switches both ways declares two.</p>
 
-<pre data-lang="rust">/// A comparator: `out` is high while `plus` is above `minus`.
+<pre data-lang="rust" data-listing="comparator.rs#code">/// A comparator: `out` is high while `plus` is above `minus`.
 pub struct Comparator;
 
 /// Where each entry of a comparator's shape is.
@@ -10894,7 +11172,7 @@ pub struct ComparatorTables {
     plus: ContinuousPinIndex,
     #[continuous_pin(linkage = port(1))]
     minus: ContinuousPinIndex,
-    #[discrete_pin(linkage = port(2), layout = BIT, initial_value = false)]
+    #[discrete_pin(linkage = port(2), layout = BIT, initial_value = LOW)]
     out: DiscretePinIndex,
     #[event_pin(linkage = start)]
     start: EventPinIndex,
@@ -10913,12 +11191,12 @@ impl Comparator {
     /// The two values whose passage through zero the solver locates.
     #[function]
     fn difference(
-        &self,
+        &amp;self,
         #[read(continuous_pin_value(tables.plus))] plus: f64,
         #[read(continuous_pin_value(tables.minus))] minus: f64,
-        #[write(crossing_value(tables.rising))] rising: &mut f64,
-        #[write(crossing_value(tables.falling))] falling: &mut f64,
-    ) -> Result<(), Fault> {
+        #[write(crossing_value(tables.rising))] rising: &amp;mut f64,
+        #[write(crossing_value(tables.falling))] falling: &amp;mut f64,
+    ) -&gt; Result&lt;(), Fault&gt; {
         *rising = plus - minus;
         *falling = minus - plus;
         Ok(())
@@ -10927,16 +11205,16 @@ impl Comparator {
     /// Sets the output: by the direction of the crossing, or at the start by comparing.
     #[reaction(triggering_events(tables.start, tables.rose, tables.fell))]
     fn decide(
-        &self,
-        #[read(event_pin_fired(tables.rose))] rose: bool,
-        #[read(event_pin_fired(tables.fell))] fell: bool,
+        &amp;self,
+        #[read(event_pin_fired(tables.rose))] rose: u8,
+        #[read(event_pin_fired(tables.fell))] fell: u8,
         #[read(continuous_pin_value(tables.plus))] plus: f64,
         #[read(continuous_pin_value(tables.minus))] minus: f64,
-        #[commit_site(discrete_pin_value(tables.out))] out: CommitSiteHandle<'_>,
-    ) -> Result<ReactionOutcome, Fault> {
-        let high = if rose { true } else if fell { false } else { plus > minus };
-        out.commit(&high, 0.0)?;
-        Ok(ReactionOutcome::ContinueAnalysis)
+        #[commit_site(discrete_pin_value(tables.out), length = 1)] out: CommitSiteHandle&lt;'_, '_&gt;,
+    ) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        let high = if rose == 1 { 1_u8 } else if fell == 1 { 0_u8 } else { u8::from(plus &gt; minus) };
+        out.commit(&amp;high, 0.0)?;
+        Ok(ReactionOutcome::Continue)
     }
 }</pre>
 
@@ -10956,7 +11234,7 @@ impl Comparator {
 
 <p>A small device shows both answers: a counter in the style of a microcontroller's timer. It counts from 0 up to a value <code>top</code>, one count every <code>period</code> seconds. When it passes <code>top</code> it starts again from 0 and toggles its output. A rising edge on <code>reset</code> starts the count again. And it is <em>programmable</em>: each time it wraps, it samples an analog control voltage and takes its next <code>top</code> from it, one count per 100 mV.</p>
 
-<pre data-lang="rust">/// A counter with a clock of its own. Its registers are private pins.
+<pre data-lang="rust" data-listing="counter.rs#tables">/// A counter with a clock of its own. Its registers are private pins.
 pub struct Counter;
 
 /// Where each entry of a counter's shape is.
@@ -10964,7 +11242,7 @@ pub struct Counter;
 pub struct CounterTables {
     #[discrete_pin(linkage = port(0), layout = BIT)]
     reset: DiscretePinIndex,
-    #[discrete_pin(linkage = port(1), layout = BIT, initial_value = false)]
+    #[discrete_pin(linkage = port(1), layout = BIT, initial_value = LOW)]
     out: DiscretePinIndex,
     #[continuous_pin(linkage = port(2))]
     control: ContinuousPinIndex,
@@ -10994,31 +11272,31 @@ pub struct CounterTables {
 
 <p>Two small pieces of code use the attributes. The first is the edge detector of the flip-flop again, on <code>reset</code>. The second is the reaction that programs <code>top</code>.</p>
 
-<pre data-lang="rust">#[device_code(tables = CounterTables)]
+<pre data-lang="rust" data-listing="counter.rs#code">#[device_code(tables = CounterTables)]
 impl Counter {
     /// Fires `restart` in the microstep in which `reset` goes from low to high.
     #[function]
     fn reset_rose(
-        &self,
-        #[read(discrete_pin_value(tables.reset))] now: bool,
-        #[read(discrete_pin_previous(tables.reset))] before: bool,
-        #[read(discrete_pin_changed(tables.reset))] changed: bool,
-        #[write(event_pin_fired(tables.restart))] fired: &mut bool,
-    ) -> Result<(), Fault> {
-        *fired = changed && now && !before;
+        &amp;self,
+        #[read(discrete_pin_value(tables.reset))] now: u8,
+        #[read(discrete_pin_previous(tables.reset))] before: u8,
+        #[read(discrete_pin_changed(tables.reset))] changed: u8,
+        #[write(event_pin_fired(tables.restart))] fired: &amp;mut u8,
+    ) -&gt; Result&lt;(), Fault&gt; {
+        *fired = u8::from(changed == 1 &amp;&amp; now == 1 &amp;&amp; before == 0);
         Ok(())
     }
 
     /// Reads the control voltage and programs the top of the count: one count per 100 mV.
     #[reaction(triggering_events(tables.sample))]
     fn program(
-        &self,
+        &amp;self,
         #[read(continuous_pin_value(tables.control))] control: f64,
-        #[commit_site(discrete_pin_value(tables.top))] top: CommitSiteHandle<'_>,
-    ) -> Result<ReactionOutcome, Fault> {
+        #[commit_site(discrete_pin_value(tables.top), length = 1)] top: CommitSiteHandle&lt;'_, '_&gt;,
+    ) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
         let counts = (control / 0.1).round().clamp(1.0, 255.0) as u8;
-        top.commit(&counts, 0.0)?;
-        Ok(ReactionOutcome::ContinueAnalysis)
+        top.commit(&amp;counts, 0.0)?;
+        Ok(ReactionOutcome::Continue)
     }
 }</pre>
 
@@ -11026,52 +11304,52 @@ impl Counter {
 
 <p>The main reaction, <code>run</code>, is written by hand against the builder and the lens. It has ten reads and five commit sites, far too many to be parameters of one method, and it shows the hand-written form of a reaction in full.</p>
 
-<pre data-lang="rust">impl Counter {
+<pre data-lang="rust" data-listing="counter.rs#specification">impl Counter {
     /// The position of `run` in `reactions`: after `program`, the one reaction the attributes declared.
     const RUN: ReactionIndex = ReactionIndex::at(1);
 
     /// What `run` is triggered by, reads and may commit to.
-    fn run_specification(tables: &CounterTables) -> ReactionSpecification {
+    fn run_specification(tables: &amp;CounterTables) -&gt; ReactionSpecification&lt;'static&gt; {
         let mut specification = ReactionSpecification::new("run");
         specification.triggered_by(tables.start);
         specification.triggered_by(tables.restart);
         specification.triggered_by(tables.wake);
-        specification.read::<u8>(Read::discrete_pin_value(tables.count));              // read 0
-        specification.read::<f64>(Read::discrete_pin_value(tables.counted_until));     // read 1
-        specification.read::<u8>(Read::discrete_pin_value(tables.top));                // read 2
-        specification.read::<bool>(Read::discrete_pin_value(tables.out));              // read 3
-        specification.read::<f64>(Read::discrete_pin_value(tables.period));            // read 4
-        specification.read::<f64>(Read::discrete_pin_value(tables.resolution));        // read 5
-        specification.read::<bool>(Read::event_pin_fired(tables.restart));             // read 6
-        specification.read::<f64>(Read::time());                                       // read 7
-        specification.read::<i64>(Read::tick());                                       // read 8
-        specification.read::<i64>(Read::horizon());                                    // read 9
-        specification.commit_site(CommitSiteSpecification::new(Write::discrete_pin_value(tables.count)));          // site 0
-        specification.commit_site(CommitSiteSpecification::new(Write::discrete_pin_value(tables.counted_until)));  // site 1
-        specification.commit_site(CommitSiteSpecification::new(Write::discrete_pin_value(tables.out)));            // site 2
-        specification.commit_site(CommitSiteSpecification::new(Write::event_pin_fired(tables.sample)));            // site 3
-        specification.commit_site(CommitSiteSpecification::new(Write::event_pin_fired(tables.wake)).replaces_pending()); // site 4
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.count));              // read 0
+        specification.read::&lt;f64&gt;(Read::discrete_pin_value(tables.counted_until));     // read 1
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.top));                // read 2
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.out));              // read 3
+        specification.read::&lt;f64&gt;(Read::discrete_pin_value(tables.period));            // read 4
+        specification.read::&lt;f64&gt;(Read::discrete_pin_value(tables.resolution));        // read 5
+        specification.read::&lt;u8&gt;(Read::event_pin_fired(tables.restart));             // read 6
+        specification.read::&lt;f64&gt;(Read::time());                                       // read 7
+        specification.read::&lt;i64&gt;(Read::tick());                                       // read 8
+        specification.read::&lt;i64&gt;(Read::horizon());                                    // read 9
+        specification.commit_site(CommitSiteSpecification::discrete_pin(tables.count, 0, 1));          // site 0
+        specification.commit_site(CommitSiteSpecification::discrete_pin(tables.counted_until, 0, 8));  // site 1
+        specification.commit_site(CommitSiteSpecification::discrete_pin(tables.out, 0, 1));            // site 2
+        specification.commit_site(CommitSiteSpecification::event_pin(tables.sample));            // site 3
+        specification.commit_site(CommitSiteSpecification::event_pin(tables.wake).replaces_pending()); // site 4
         specification
     }
 }</pre>
 
 <p>The last three reads are aspects of the call environment and name no pin: the time of the instant in seconds, its tick, and the horizon. The last commit site is the timer, marked <code>replaces_pending</code>.</p>
 
-<pre data-lang="rust">impl Counter {
+<pre data-lang="rust" data-listing="counter.rs#frame">impl Counter {
     /// Runs the counter's own clock as far as it safely can, and asks to be woken for the rest.
-    fn run_from_frame(&self, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
-        let mut count = frame.read::<u8>(0)?;
-        let mut counted_until = frame.read::<f64>(1)?;
-        let top = frame.read::<u8>(2)?;
-        let out = frame.read::<bool>(3)?;
-        let period = frame.read::<f64>(4)?;
-        let resolution = frame.read::<f64>(5)?;
-        let restarted = frame.read::<bool>(6)?;
-        let time = frame.read::<f64>(7)?;
-        let tick = frame.read::<i64>(8)?;
-        let horizon = frame.read::<i64>(9)?;
+    fn run_from_frame(&amp;self, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        let mut count = frame.read::&lt;u8&gt;(ReadPosition::at(0))?;
+        let mut counted_until = frame.read::&lt;f64&gt;(ReadPosition::at(1))?;
+        let top = frame.read::&lt;u8&gt;(ReadPosition::at(2))?;
+        let out = frame.read::&lt;u8&gt;(ReadPosition::at(3))?;
+        let period = frame.read::&lt;f64&gt;(ReadPosition::at(4))?;
+        let resolution = frame.read::&lt;f64&gt;(ReadPosition::at(5))?;
+        let restarted = frame.read::&lt;u8&gt;(ReadPosition::at(6))?;
+        let time = frame.read::&lt;f64&gt;(ReadPosition::at(7))?;
+        let tick = frame.read::&lt;i64&gt;(ReadPosition::at(8))?;
+        let horizon = frame.read::&lt;i64&gt;(ReadPosition::at(9))?;
 
-        if restarted {
+        if restarted == 1 {
             count = 0;
             counted_until = time;
         }
@@ -11080,9 +11358,9 @@ impl Counter {
         // so its own clock may run that far. A commit lands on the nearest tick: allow half of one.
         let safe_until = time + (horizon - tick) as f64 * resolution + 0.5 * resolution;
         let mut wrapped_at = None;
-        while wrapped_at.is_none() && counted_until + period <= safe_until {
+        while wrapped_at.is_none() &amp;&amp; counted_until + period &lt;= safe_until {
             counted_until += period;
-            if count >= top {
+            if count &gt;= top {
                 count = 0;
                 wrapped_at = Some(counted_until);      // the first visible action: stop here
             } else {
@@ -11091,13 +11369,13 @@ impl Counter {
         }
 
         if let Some(at) = wrapped_at {
-            frame.commit_site(CommitSiteIndex::at(2)).commit(&!out, at - time)?;   // the edge keeps its exact time
+            frame.commit_site(CommitSiteIndex::at(2)).commit(&amp;(1 - out), at - time)?;   // the edge keeps its exact time
             frame.commit_site(CommitSiteIndex::at(3)).fire(at - time)?;            // sample the control voltage then
         }
-        frame.commit_site(CommitSiteIndex::at(0)).commit(&count, 0.0)?;
-        frame.commit_site(CommitSiteIndex::at(1)).commit(&counted_until, 0.0)?;
+        frame.commit_site(CommitSiteIndex::at(0)).commit(&amp;count, 0.0)?;
+        frame.commit_site(CommitSiteIndex::at(1)).commit(&amp;counted_until, 0.0)?;
         frame.commit_site(CommitSiteIndex::at(4)).fire(counted_until + period - time)?;   // wake me for the next count
-        Ok(ReactionOutcome::ContinueAnalysis)
+        Ok(ReactionOutcome::Continue)
     }
 }</pre>
 
@@ -11116,24 +11394,29 @@ impl Counter {
 
 <p>The shape is built as before, with one more line for the reaction written by hand, and <code>react</code> sends each index to the right place.</p>
 
-<pre data-lang="rust">impl Counter {
+<pre data-lang="rust" data-listing="counter.rs#wiring">impl Counter {
     /// The shape every counter shares.
-    fn shape() -> Result<SharedShape, ShapeRefused> {
+    fn shape() -&gt; Result&lt;SharedShape, ShapeRefused&gt; {
         let mut shape = ShapeBuilder::new();
-        let tables = CounterTables::declare(&mut shape);
-        Counter::declare_code(&mut shape, &tables);              // `reset_rose`, and `program` as reaction 0
-        shape.reaction(Counter::run_specification(&tables));     // `run` as reaction 1
+        let tables = CounterTables::declare(&amp;mut shape);
+        Counter::declare_code(&amp;mut shape, &amp;tables);              // `reset_rose`, and `program` as reaction 0
+        shape.reaction(Counter::run_specification(&amp;tables));     // `run` as reaction 1
         shape.freeze()
     }
 }
 
 impl DeviceImplementation for Counter {
-    fn default_shape() -> &'static Shape { /* the shape, built once */ }
-    fn create(values: &ParameterValues<'_>) -> Result<(Counter, SharedShape), Fault> { /* … */ }
-    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    fn default_shape() -&gt; &amp;'static SharedShape {
+        static SHAPE: OnceLock&lt;SharedShape&gt; = OnceLock::new();
+        SHAPE.get_or_init(|| Counter::shape().expect("the shape of a counter passes validation"))
+    }
+    fn create(_values: &amp;ParameterValues&lt;'_&gt;) -&gt; Result&lt;(Counter, SharedShape), Fault&gt; {
+        Ok((Counter, Counter::default_shape().clone()))
+    }
+    fn evaluate(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
         self.evaluate_function(function, frame)
     }
-    fn react(&self, reaction: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+    fn react(&amp;self, reaction: ReactionIndex, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
         if reaction == Counter::RUN { self.run_from_frame(frame) } else { self.run_reaction(reaction, frame) }
     }
 }</pre>
@@ -11150,7 +11433,7 @@ impl DeviceImplementation for Counter {
 
 <p>Take the most common: a parameter that was given no attribute.</p>
 
-<pre data-lang="rust">#[function]
+<pre data-lang="rust" data-held="tests/book/listings/compile_errors.txt">#[function]
 fn current(
     &self,
     #[read(continuous_pin_value(tables.p))] p: f64,
@@ -11161,7 +11444,7 @@ fn current(
     Ok(())
 }</pre>
 
-<pre data-lang="text">error: `n` is neither read nor written: add #[read(...)], #[write(...)], #[partials(...)] or #[commit_site(...)]
+<pre data-lang="text" data-held="tests/book/listings/compile_errors.txt">error: `n` is neither read nor written: add #[read(...)], #[write(...)], #[partials(...)] or #[commit_site(...)]
   --> src/resistor.rs:5:5
    |
  5 |     n: f64,
@@ -11176,8 +11459,8 @@ fn current(
 <tr><td>two attributes on one parameter</td><td><code>`n` has two ABI attributes; a parameter is one entry of one list</code></td></tr>
 <tr><td><code>#[partials(of = w, against(r))]</code> where <code>w</code> is not a <code>#[write]</code> parameter of this function, or <code>r</code> is not a <code>#[read]</code> one</td><td><code>`w` is not a #[write] parameter of `current`</code></td></tr>
 <tr><td>a gradient whose array is not as long as its list of reads</td><td><code>the gradient of `i` lists 3 reads and its type holds 2</code></td></tr>
-<tr><td><code>#[write]</code> or <code>#[partials]</code> on a parameter that is not <code>&amp;mut T</code>; or <code>#[read]</code> on a reference</td><td><code>a write is a `&amp;mut T`: the function fills it</code>; <code>a read is taken by value: the frame gives no alignment</code></td></tr>
-<tr><td><code>#[commit_site]</code> in a function; or <code>#[write]</code> or <code>#[partials]</code> in a reaction</td><td><code>a function writes, a reaction commits</code></td></tr>
+<tr><td><code>#[write]</code> or <code>#[partials]</code> on a parameter that is not <code>&amp;mut T</code>; or <code>#[read]</code> on a reference</td><td><code>a write is a `&amp;mut T`: the function fills it</code>; <code>a read is taken by value: the frame gives no alignment (ABI §8.1)</code></td></tr>
+<tr><td><code>#[commit_site]</code> in a function; or <code>#[write]</code> or <code>#[partials]</code> in a reaction</td><td><code>a function writes, a reaction commits (ABI §7)</code></td></tr>
 <tr><td><code>#[reaction]</code> with no <code>triggering_events(…)</code></td><td><code>a reaction names the event pins that trigger it: #[reaction(triggering_events(...))]</code></td></tr>
 <tr><td>another return type</td><td><code>a function returns Result&lt;(), Fault&gt;</code>; <code>a reaction returns Result&lt;ReactionOutcome, Fault&gt;</code></td></tr>
 <tr><td>a method with no <code>&amp;self</code>, or one that is generic, <code>async</code> or <code>unsafe</code></td><td><code>an ABI function is a plain method taking &amp;self</code></td></tr>
@@ -11186,9 +11469,9 @@ fn current(
 
 <p>Everything else is caught by the Rust compiler with its own messages, because of the second rule: the attributes pass your words through. Give a read the index of the wrong table and you get an ordinary type error, pointing at the index:</p>
 
-<pre data-lang="rust">#[read(continuous_pin_value(tables.r))] r: f64,     // `r` is a DiscretePinIndex</pre>
+<pre data-lang="rust" data-held="tests/book/listings/compile_errors.txt">#[read(continuous_pin_value(tables.r))] r: f64,     // `r` is a DiscretePinIndex</pre>
 
-<pre data-lang="text">error[E0308]: mismatched types
+<pre data-lang="text" data-held="tests/book/listings/compile_errors.txt">error[E0308]: mismatched types
   --> src/resistor.rs:22:37
    |
 22 |     #[read(continuous_pin_value(tables.r))] r: f64,
@@ -11206,7 +11489,7 @@ fn current(
 
 <p><strong>The gradient is the derivative.</strong> A wrong partial is the most common fault in a hand-written device, and the hardest to see: the simulation still runs, and merely converges badly or not at all. Check each partial against a <em>finite difference</em>: move one read a little up and a little down, and divide the change of the result by the size of the move.</p>
 
-<pre data-lang="rust">#[test]
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#testing">#[test]
 fn the_shape_of_a_resistor_is_accepted() {
     Resistor::shape().expect("the shape passes validation");
 }
@@ -11214,8 +11497,8 @@ fn the_shape_of_a_resistor_is_accepted() {
 #[test]
 fn a_resistor_carries_one_milliampere_per_volt_at_one_kilohm() {
     let (mut i, mut gradient) = (0.0, [0.0; 3]);
-    Resistor.current(3.0, 2.0, 1.0e3, &mut i, &mut gradient).expect("the current");
-    assert!((i - 1.0e-3).abs() < 1.0e-15);
+    Resistor.current(3.0, 2.0, 1.0e3, &amp;mut i, &amp;mut gradient).expect("the current");
+    assert!((i - 1.0e-3).abs() &lt; 1.0e-15);
 }
 
 #[test]
@@ -11223,19 +11506,19 @@ fn the_gradient_of_the_current_is_its_derivative() {
     // The current at a point, without its gradient.
     let current_at = |p: f64, n: f64, r: f64| {
         let (mut i, mut gradient) = (0.0, [0.0; 3]);
-        Resistor.current(p, n, r, &mut i, &mut gradient).expect("the current");
+        Resistor.current(p, n, r, &amp;mut i, &amp;mut gradient).expect("the current");
         i
     };
     let (p, n, r, move_by) = (3.0, 2.0, 1.0e3, 1.0e-6);
     let (mut i, mut gradient) = (0.0, [0.0; 3]);
-    Resistor.current(p, n, r, &mut i, &mut gradient).expect("the current");
+    Resistor.current(p, n, r, &amp;mut i, &amp;mut gradient).expect("the current");
 
     let against_p = (current_at(p + move_by, n, r) - current_at(p - move_by, n, r)) / (2.0 * move_by);
     let against_n = (current_at(p, n + move_by, r) - current_at(p, n - move_by, r)) / (2.0 * move_by);
     let against_r = (current_at(p, n, r + move_by) - current_at(p, n, r - move_by)) / (2.0 * move_by);
-    assert!((gradient[0] - against_p).abs() < 1.0e-9);
-    assert!((gradient[1] - against_n).abs() < 1.0e-9);
-    assert!((gradient[2] - against_r).abs() < 1.0e-9);
+    assert!((gradient[0] - against_p).abs() &lt; 1.0e-9);
+    assert!((gradient[1] - against_n).abs() &lt; 1.0e-9);
+    assert!((gradient[2] - against_r).abs() &lt; 1.0e-9);
 }</pre>
 
 <p>The mark <code>#[test]</code> is an attribute of the language itself: it makes a function a test. <code>.expect("…")</code> stops the test with that text if the call failed. <code>current_at</code> is a small function declared in place, between two bars, for use in this test only.</p>
@@ -11288,11 +11571,11 @@ fn the_gradient_of_the_current_is_its_derivative() {
 <tr><td><code>ReactionFrameLens::read::&lt;T&gt;(position)</code></td><td>copies one read out of the frame</td></tr>
 <tr><td><code>.commit_site(CommitSiteIndex)</code></td><td>the handle of one commit site</td></tr>
 <tr><td><code>CommitSiteHandle::commit(&amp;value, after)</code></td><td>asks for the pin to take the value after that many seconds</td></tr>
-<tr><td><code>.commit_element(element, &amp;value, after)</code></td><td>the same for one element of an array pin</td></tr>
+<tr><td><code>.element(element)</code></td><td>the handle of one element of an array pin</td></tr>
 <tr><td><code>.fire(after)</code></td><td>asks for the event pin to fire after that many seconds</td></tr>
 </tbody></table></div>
 
-<p>A type can be read and written through a lens when it is <em>plain data</em>: a number, a boolean, or a structure of those with a fixed arrangement in memory. The crate marks such types with the trait <code>PlainData</code>.</p>
+<p>A type can be read and written through a lens when it is <em>plain data</em>: a number, or a structure of those with a fixed arrangement in memory. The crate marks such types with the trait <code>PlainOldData</code>.</p>
 
 <h4>The seventeen attributes</h4>
 
@@ -11343,6 +11626,7 @@ fn the_gradient_of_the_current_is_its_derivative() {
 </section>
 
 <!-- ===================================================== 20 -->
+
 <section id="solver" class="chapter">
 <p class="ch-num">Chapter 20</p>
 <h2>The solver</h2>
@@ -11832,7 +12116,7 @@ flowchart TD
   SOLVER --> DIGITAL["piperine-digital-solver<br/>nets, microsteps"]
 </pre>
 
-<p>Each step has one owner, the type that builds the next step's input. The syntax tree of a file is a <code>File</code> and the object model a <code>Design</code>; <code>Types</code> holds the check, and the <code>Elaborator</code> produces the <code>Ir</code>. A <code>BodyPlan</code> serves both the <code>Interpreter</code> and the <code>Transpiler</code>, and both give the solver a <code>Device</code>. The solver's <code>Protocol</code> owns time, a <code>Session</code> of the api binds a run, and the <code>Cli</code> prints it. <code>ARCHITECTURE.md</code> in the repository lists the same path with the crate of each owner.</p>
+<p>Each step has one owner, the type that builds the next step's input. The syntax tree of a file is a <code>File</code> and the object model a <code>Design</code>; <code>Types</code> holds the check, and the <code>Elaborator</code> produces the <code>Ir</code>. A <code>BodyPlan</code> serves both the <code>Interpreter</code> and the <code>Transpiler</code>, and both give the solver a <code>DeviceImplementation</code>. The solver's <code>Protocol</code> owns time, a <code>Session</code> of the api binds a run, and the <code>Cli</code> prints it. <code>ARCHITECTURE.md</code> in the repository lists the same path with the crate of each owner.</p>
 
 <h3>The crates</h3>
 
@@ -11847,7 +12131,8 @@ flowchart TD
 <tr><td><code>piperine-plan</code></td><td>Turns each body into the shape the solver expects: its pins, terms, functions and the order of their reads. Both backends use the same plan, so they cannot disagree on it.</td></tr>
 <tr><td><code>piperine-interpreter</code></td><td>The reference backend. It walks a body at every call and computes values with their derivatives. It needs no compiler, and every other backend is checked against it.</td></tr>
 <tr><td><code>piperine-transpile</code></td><td>The compiled backend. It prints the design as Rust, compiles it once with <code>rustc</code>, keeps the result in a cache and loads it. The generated source stays on disk for you to read.</td></tr>
-<tr><td><code>piperine-abi</code></td><td>The device interface of chapter 18: what a device is, how the solver calls it and what it may read and write. It depends on nothing else, so any device, compiled from MSL or not, plugs in the same way.</td></tr>
+<tr><td><code>piperine-abi</code></td><td>The device interface of chapter 18: what a device is, how the solver calls it and what it may read and write. It depends on nothing else, so any device, compiled from MSL or not, plugs in the same way. Its specification is <code>docs/abi/</code>, published as the page <a href="https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT">The Piperine device ABI</a>.</td></tr>
+<tr><td><code>piperine-abi-macros</code></td><td>The attributes that write the bookkeeping of a device written in Rust (chapter 19). It is the one crate that defines macros, and no generated code, solver or test fixture uses them.</td></tr>
 <tr><td><code>piperine-solver</code></td><td>Owns time and events, runs the analyses of chapter 20 and alternates between the two sides below.</td></tr>
 <tr><td><code>piperine-analog-solver</code></td><td>The continuous side: Newton iterations, linear algebra, TR-BDF2 integration and the location of crossings. It knows nothing digital.</td></tr>
 <tr><td><code>piperine-digital-solver</code></td><td>The discrete side: nets, the commit queue, instants and microsteps. It knows nothing analog.</td></tr>

@@ -6,8 +6,8 @@
 use std::any::TypeId;
 use std::sync::Arc;
 
-use piperine_abi::caller::Handle;
-use piperine_abi::raw::CallModule;
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::raw::RawDeviceType;
 use piperine_interpreter::Interpreter;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::{BodyPlan, Modules, PlanNetlist};
@@ -30,12 +30,15 @@ fn the_interpreter_and_the_plan_crate_share_one_body_plan() {
     for body in interp.ir().bodies() {
         let Some(module) = interp.module(body.id()) else { continue };
         let plan = BodyPlan::build(body).expect("the body plans");
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create `{}`: {e}", body.name()));
-        let (served, planned) = (View { shape: handle.shape() }, View { shape: plan.shape().shape() });
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create `{}`: {e}", body.name()));
+        let (served, planned) = (View { shape: handle.shape() }, View { shape: plan.shape() });
         let name = body.name();
-        assert_eq!(served.pin_names(), planned.pin_names(), "{name}: pins");
+        assert_eq!(served.continuous_pin_names(), planned.continuous_pin_names(), "{name}: continuous pins");
+        assert_eq!(served.discrete_pin_names(), planned.discrete_pin_names(), "{name}: discrete pins");
+        assert_eq!(served.event_pin_names(), planned.event_pin_names(), "{name}: event pins");
         assert_eq!(served.terms(), planned.terms(), "{name}: terms");
-        assert_eq!(served.inputs(), planned.inputs(), "{name}: inputs");
+        assert_eq!(served.limit_names(), planned.limit_names(), "{name}: limits");
+        assert_eq!(served.small_signal_sources(), planned.small_signal_sources(), "{name}: small-signal sources");
         assert_eq!(served.function_names(), planned.function_names(), "{name}: functions");
         for f in planned.function_names() {
             assert_eq!(served.function(f), planned.function(f), "{name}: function `{f}`");
@@ -56,7 +59,7 @@ struct Supplier {
 }
 
 impl Modules for Supplier {
-    fn module(&self, body: BodyId) -> Option<&'static CallModule> {
+    fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
         let name = self.from.ir().body(body).name();
         if self.withheld.contains(&name) { None } else { self.from.module(body) }
     }

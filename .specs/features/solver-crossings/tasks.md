@@ -396,7 +396,7 @@ Proof: run parity | test parity_rc_transient ... ok
 Proof: run analog | test rising_reports_a_sign_change_without_accepting ... ok
 
 **C20** - A reaction or a discrete function that reads `GMIN` or `SOURCE_SCALE` validates; `FREQ` in a reaction and `TIME` in a discrete function are still refused (ENV-01, AC 1)
-Proof: run abi | test a_reaction_may_read_gmin_and_source_scale ... ok
+Proof: run abi | test validate::every_cell_outside_the_access_table_of_the_specification_is_refused ... ok
 
 **C21** - On the engine, a reaction and a discrete function read the values `set_continuation` gave (2e-12, 0.25), and 0 and 1 before (ENV-02, AC 2)
 Proof: run env | test reactions_and_functions_read_the_continuation_values ... ok

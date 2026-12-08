@@ -11,6 +11,7 @@ pub mod derivative;
 pub mod digital;
 pub use digital::{cross, reaction};
 pub mod expression;
+pub mod frame;
 pub mod library;
 pub mod lift;
 pub mod noise;

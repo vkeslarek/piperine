@@ -1,7 +1,7 @@
 //! The generated code of the forms the IR amendments of msl-digital add (design "Amendments behind the IR"; spec), on hand-built IR compiled once
 //! and run on the solver: `now()` and `is_static()`, hoisted names, timers, records, the
 //! flow of a potential branch and the previous value of a carrier. Every expected instant and
-//! value is written from the rule cited at its assertion (`docs/spec/`, abi.md), never read
+//! value is written from the rule cited at its assertion (`docs/spec/`, the ABI specification), never read
 //! back from the printed source.
 #![cfg(unix)]
 
@@ -337,14 +337,14 @@ fn now_is_the_time_of_the_instant_and_of_the_solve() {
     let built = BuiltDesign::new(w.finish());
     let (seen, result) = built.run_with(20e-9, 1e-9);
 
-    // part IV §12.1.12: `now()` in a reaction is the time of its instant. abi.md §4.2: `TIME` is
+    // part IV §12.1.12: `now()` in a reaction is the time of its instant. ABI §7.1: `TIME` is
     // the time of the instant, which is a tick of the session's resolution (one femtosecond by
     // default), so the reaction fired by the clock's change at 15 ns commits 15e-9 as that tick
     // in seconds; the commit applies at the next microstep of the same instant
     let fifteen = seen.transient("t").into_iter().find(|(at, _)| *at == 15 * NS);
     assert_eq!(fifteen, Some((15 * NS, PinBytes::real_pin_bytes((15 * NS) as f64 * TICK))), "t at 15 ns: {:?}", seen.transient("t"));
 
-    // abi.md §4.2: in `analog`, `TIME` is the time of the solve: `v(x) +> now()` holds the node
+    // ABI §7.1: in `analog`, `TIME` is the time of the solve: `v(x) +> now()` holds the node
     // at the time of each accepted point
     let x = DesignNode::node(&built.ir, "x");
     let points: Vec<(f64, f64)> =
@@ -370,7 +370,7 @@ fn static_is_true_only_in_the_equilibrium() {
     let built = BuiltDesign::new(w.finish());
     let (seen, result) = built.run_with(6e-9, 1e-9);
 
-    // abi.md §4.2: `STATIC` is true in an equilibrium solve and in its instants. The clock's
+    // ABI §7.1: `STATIC` is true in an equilibrium solve and in its instants. The clock's
     // initial value is a change at (0, 0) of the operating point, so the reaction commits true
     // there; its first change in the transient (2.5 ns) commits false
     let at_rest: Vec<Vec<u8>> = seen
@@ -436,7 +436,7 @@ fn at_fires_once_at_its_time() {
 
 #[test]
 fn a_rearmed_at_drops_the_earlier_firing() {
-    // part IV §13: `at(t)` re-arms when `t` changes; abi.md C3: the arming statement is `REPLACE`,
+    // part IV §13: `at(t)` re-arms when `t` changes; ABI §9.2: the arming statement is `REPLACE`,
     // so the firing armed for 15 ns is removed when `dt <- 20n` at 12 ns re-arms the timer for
     // t0 + dt = 30 ns: no firing at 15 ns, one at 30 ns
     assert_eq!(ClockedRuns::counted(true), [(30 * NS, vec![1])]);
@@ -469,7 +469,7 @@ fn a_past_time_does_not_fire() {
     let seen = BuiltDesign::new(w.finish()).run(12e-9, 1e-9);
     // part IV §13: a time before the instant that arms it (0 armed at 5 ns) never fires
     assert_eq!(seen.transient("past_hit"), []);
-    // a time equal to the instant fires at its next microstep (abi.md C1: a delay of 0), so
+    // a time equal to the instant fires at its next microstep (ABI §8.6: a delay of 0), so
     // within the same instant, 5 ns
     assert_eq!(seen.transient("now_hit"), [(5 * NS, HIGH.to_vec())]);
     // the control: the same arming at 5 ns for 8 ns fires at 8 ns
@@ -480,7 +480,7 @@ fn a_past_time_does_not_fire() {
 fn an_emit_commits_one_record_and_adds_no_microstep() {
     let emitting = ClockedRuns::probed(true);
     let seen = emitting.run(4e-9, 1e-9);
-    // abi.md C5: the sink delivers each commit to a RECORD pin as a record of the stream
+    // ABI §4.2: the sink delivers each commit to a RECORD pin as a record of the stream
     // `<instance path>.<pin name>`, stamped with the instant it was made: the reaction runs once
     // in the transient, at the clock's rise (2.5 ns)
     let records: Vec<(i64, Vec<u8>)> = seen
@@ -511,7 +511,7 @@ fn an_emit_commits_one_record_and_adds_no_microstep() {
 
 #[test]
 fn the_inductor_functions_pass_verify_partials() {
-    use piperine_abi::caller::Handle;
+    use piperine_abi::caller::DeviceHandle;
     use piperine_abi::verify::VerifyVerdict;
     use piperine_plan::Modules;
 
@@ -542,11 +542,11 @@ fn the_inductor_functions_pass_verify_partials() {
     let mut checked = 0;
     for (name, body) in [("Inductor", inductor), ("Vcvs", vcvs), ("FlowResistor", resistor)] {
         let module = Modules::module(&built.compiled, body).unwrap_or_else(|| panic!("{name} has a module"));
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         for (k, f) in handle.shape().functions.iter().enumerate() {
             for point in &points {
                 let input: Vec<Vec<u8>> = (0..f.reads.len()).map(|i| point[i % point.len()].to_le_bytes().to_vec()).collect();
-                // abi.md §8 (F5): every declared partial agrees with its finite difference
+                // ABI §7.4: every declared partial agrees with its finite difference
                 match VerifyVerdict::of_partials(&handle, k as u32, &input, 1e-6) {
                     Ok(VerifyVerdict::Exact) => {}
                     other => panic!("{name} {} at {point:?}: {other:?}", f.name.as_str()),
@@ -557,8 +557,12 @@ fn the_inductor_functions_pass_verify_partials() {
         // the flow read is a differentiable read: the terms function of a body that reads it
         // declares a partial against the flow pin for every term that reads it
         let terms = handle.shape().functions.iter().find(|f| f.name.as_str() == "terms").expect("a terms function");
-        let flow_pin = handle.shape().pins.iter().position(|p| p.name.as_str() == "b0.flow").expect("the flow pin") as u32;
-        let slot = terms.reads.iter().position(|c| c.index == flow_pin).expect("terms reads the flow pin") as u32;
+        let flow_pin = handle.shape().continuous_pins.iter().position(|p| p.name.as_str() == "b0.flow").expect("the flow pin") as u32;
+        let slot = terms
+            .reads
+            .iter()
+            .position(|c| c.aspect == piperine_abi::raw::aspect::CONTINUOUS_PIN_VALUE && c.index == flow_pin)
+            .expect("terms reads the flow pin") as u32;
         let against: Vec<u32> = terms.partials.iter().filter(|p| p.read == slot).map(|p| p.write).collect();
         let expected: &[u32] = match name {
             // KCL (b0.flow) and the charge `l·f` (b0.charge)

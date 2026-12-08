@@ -14,9 +14,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_solver::protocol::{
-    SideAnalysisKind, Attempt, SideObservation, ObservationKind, Protocol, ProtocolOptions, Sink, StepObserver, StepView,
+    SideAnalysisKind, AttemptOutcome, SideObservation, ObservationKind, Protocol, ProtocolOptions, Sink, StepObserver, StepView,
 };
-use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{
     CircuitBuilder, CircuitInstance, AnalysisContext, Keep, ProbeSelection, Solver, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
 };
@@ -90,7 +90,7 @@ fn a_rejected_or_retaken_attempt_is_never_observed() {
     let d = ScriptedDiscrete::new(&log);
     let mut a = ScriptedAnalog::new(&log);
     a.proposals.extend([2.0, 2.0, 2.0]);
-    a.attempts.extend([Attempt::Rejected, Attempt::LandedEarlier(0.5)]);
+    a.attempts.extend([AttemptOutcome::Rejected, AttemptOutcome::LandedEarlier(0.5)]);
     let (rig, _sink, observer) = ObservedRun::rig();
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_step_observer(observer);
     p.transient(1.0).unwrap();
@@ -126,7 +126,7 @@ impl StepObserver for Reader {
         let mut seen = self.seen.borrow_mut();
         seen.times.push(step.time());
         seen.solutions.push((0..).map_while(|i| step.unknown(i)).collect());
-        seen.nets.push((0..self.net_count).map(|id| step.net(id).expect("a net of the plan").to_vec()).collect());
+        seen.nets.push((0..self.net_count).map(|id| step.net(piperine_solver::protocol::NetId(id)).expect("a net of the plan").to_vec()).collect());
     }
 }
 

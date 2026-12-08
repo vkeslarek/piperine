@@ -1,8 +1,8 @@
-//! The owner's one sink (abi.md C5, A5, §12 "Watch it"). Observations of the
+//! The owner's one sink (ABI §4.2, §6.6, §12). Observations of the
 //! discrete side wait in a buffer the checkpoint covers and reach the host's
 //! `Sink` only after the acceptance that makes them final, in instant order;
 //! an undone instant leaves nothing. Trace records of the analog side are kept
-//! after every attempt, rejected or not (abi.md A5), and delivered once an
+//! after every attempt, rejected or not (ABI §6.6), and delivered once an
 //! acceptance reaches their time, so the host reads one stream in time order;
 //! at one time the solve's traces come before its instant. With no sink
 //! nothing is kept.
@@ -55,7 +55,7 @@ impl SinkDelivery {
     }
 
     /// Keeps the trace records `drain` yields, whatever happens to the step
-    /// (abi.md A5: traces of a rejected attempt are delivered too).
+    /// (ABI §6.6: traces of a rejected attempt are delivered too).
     pub(super) fn keep_traces(&mut self, analysis: SideAnalysisKind, drain: impl FnOnce(&mut Vec<SideObservation>)) {
         drain(&mut self.scratch);
         if self.sink.is_none() {

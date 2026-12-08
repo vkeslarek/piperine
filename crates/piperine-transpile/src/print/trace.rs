@@ -4,7 +4,7 @@
 //! takes a buffer `traces_` with one slot per site; the statement fills its slot with the record
 //! (`RecordPrinter` prints it: a `BOOL` presence byte set, each value field where the watch's
 //! layout puts it) wherever it executes, and `terms` copies each filled slot into the site's
-//! `TRACE` watch. A slot left empty is the empty record (abi.md A5), which the solver does not
+//! `TRACE` watch. A slot left empty is the empty record (ABI §6.6), which the solver does not
 //! deliver. A trace changes no row, so the terms are what they would be without it.
 
 use std::collections::{BTreeSet, HashSet};

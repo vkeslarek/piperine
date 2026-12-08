@@ -849,7 +849,7 @@ pub enum ValueEnvironment {
     /// Scale factor for independent sources, including the current continuation step.
     SourceScale,
     /// `now()`: the simulation time, an `f64`. Read by `analog` and by reactions, never by a
-    /// drive, an event guard or an `at` argument (abi.md §4.2).
+    /// drive, an event guard or an `at` argument (ABI §7.1).
     Time,
     /// `is_static()`: whether the analysis has no time axis, a `bool`. Read where `Time` is.
     Static,

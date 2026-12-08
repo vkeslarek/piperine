@@ -4,7 +4,7 @@
 //! Carriers: one `DISCRETE` pin per carrier, in declaration order, after every M1
 //! pin; `PORT` for an `in` or `out` port and for a `signal` a child's carrier port is bound to (`Body::child_carriers`: part II §5, the parent's signal is the net its children meet on, so the netlist binds it to that net like a port), `PRIVATE` for any other
 //! `signal`. Its layout is one field `v`
-//! holding the value and nothing else (abi.md P3): `BIT` for `bool`, `F64` for `f64`, and for
+//! holding the value and nothing else (ABI §4.2): `BIT` for `bool`, `F64` for `f64`, and for
 //! `UInt<N>`/`Int<N>` the narrowest of `U8` to `U64` or `I8` to `I64` that holds `N` bits, the
 //! size the value's own. An initial value gives `HAS_INIT` with its bytes: the value
 //! little-endian. An integer param takes the same layout and default bytes as a carrier of its
@@ -24,16 +24,16 @@
 //! params, and the continuous pins it probes), with one statement per commit in source order
 //! (a depth-first walk of its statements, `then` before `else`). A statement commits the whole
 //! of its carrier's pin. It is `LATER` with `min_after` the delay only when the delay is a real
-//! literal greater than 0 (abi.md §6 C1: a bound the generator can state); a delay that reads
+//! literal greater than 0 (ABI §8.6: a bound the generator can state); a delay that reads
 //! anything, or none, gives no flag. The reaction of a delayed drive follows the same rule.
-//! Crossings (abi.md §11.5): a `cross` event is a `CROSS` watch `cross:<k>`
+//! Crossings (ABI §6.4): a `cross` event is a `CROSS` watch `cross:<k>`
 //! (one `F64`, default tolerances) firing the event's pin, its value written by the analog
 //! function `cross:<k>` with a partial against each continuous pin of its dependency set. A
 //! guarded `cross` fires a private event pin `cross:<k>` instead (after the event pins), and the
 //! event function `event:<k>` reads its `CHANGED` and the guard's pins and fires the event pin.
 //! An analog read of a carrier is in the dependency set of the term that reads it:
 //! `terms` reads the carrier's `VALUE`, with no partial (it is no differentiable read).
-//! Timers (msl-digital A3; abi.md R1: "a timer is a delayed commit to an event pin"): an `at(t)`
+//! Timers (msl-digital A3; ABI §8.5: "a timer is a delayed commit to an event pin"): an `at(t)`
 //! event `k` is fired by its own **arming reaction** `at:<k>`, which listens to the `GLOBAL`
 //! `START` pin (one per body, `start`) and to one private event pin `at:<k>.<carrier>` per
 //! carrier `t` reads, each fired by the discrete function of the same name when that carrier
@@ -47,7 +47,7 @@
 //! `GLOBAL` `SETTLE` pin (`settle`, after every other pin), and the event function `event:<k>` of
 //! each `settle` event reads its `CHANGED` byte (`PlanSource::Settle`) and the guard's pins, as a
 //! `changed` event reads its carrier's.
-//! Records (msl-digital A4; abi.md P7, C5): each stream of a body is one `PRIVATE` `DISCRETE`
+//! Records (msl-digital A4; ABI §4.2): each stream of a body is one `PRIVATE` `DISCRETE`
 //! pin named by the stream and flagged `RECORD` (so `QUIET`: no reader, never a microstep). Its
 //! layout holds one field per value field of the stream, in the stream's order, each laid out
 //! as a carrier of its type (its value bytes) at the next offset its alignment allows, the size

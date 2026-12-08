@@ -1,4 +1,4 @@
-//! Integer time of the ABI engine (abi.md §6 C1): the tick count, the session resolution, the nearest
+//! Integer time of the ABI engine (ABI §8.6): the tick count, the session resolution, the nearest
 //! tick of a delay and the three ways a delay is not a time (E0502, E0435,
 //! `+inf`).
 

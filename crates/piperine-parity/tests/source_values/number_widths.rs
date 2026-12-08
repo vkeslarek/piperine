@@ -305,7 +305,7 @@ impl Conversions {
     }
 
     /// The bytes of a carrier of an integer type of `bits` bits holding `value` (two's complement; the narrowest of 1, 2, 4, 8
-    /// bytes up to 64 bits, `U64` limbs past it, abi.md §3.1).
+    /// bytes up to 64 bits, `U64` limbs past it, ABI §4.2).
     fn integer_bytes(value: &BigInt, bits: u32) -> Vec<u8> {
         let length = if bits > 64 { 8 * bits.div_ceil(64) as usize } else { [1usize, 2, 4, 8].into_iter().find(|bytes| bits <= 8 * *bytes as u32).unwrap_or(8) };
         let modulus = BigInt::from(1) << (8 * length);
@@ -578,7 +578,7 @@ impl PinReading {
 
 #[test]
 fn a_carried_f32_is_the_f32_leaf() {
-    // CV-29 AC 2, abi.md §3.1 P3: a `Bit<f32>` pin is the `F32` leaf of count 1, and the value committed reads back as the
+    // CV-29 AC 2, ABI §4.2: a `Bit<f32>` pin is the `F32` leaf of count 1, and the value committed reads back as the
     // four little-endian bytes of the `f32` (the table's `add` is `2.5 + 0.1`)
     assert_eq!(PinReading::fields("f32.msl", "xa"), (ValueType::F32, vec![(leaf::F32, 1)]));
     let committed = widths::WidthBench::first_commits("f32.msl", &["add"]);

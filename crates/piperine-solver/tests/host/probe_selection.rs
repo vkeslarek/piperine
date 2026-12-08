@@ -13,7 +13,7 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::probe_selection::{StateAndVariableProbe};
 
-use piperine_solver::abi::BindPort;
+use piperine_solver::device_authoring::BindPort;
 use piperine_solver::prelude::{
     CircuitBuilder, CircuitInstance, ProbeSelection, Solver, TransientAnalysisOptions,
 };

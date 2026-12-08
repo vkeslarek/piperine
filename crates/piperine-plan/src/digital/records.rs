@@ -1,11 +1,12 @@
 //! Records: the layout of a stream and its record and trace pins.
 
-use piperine_abi::raw::{DEFAULT, ShapeField, ShapeLayout, List, Str, leaf, pin_flag, role, watch};
-use piperine_abi::shape::{PinSpec, ShapeBuffer, WatchSpec};
+use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
+use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, Linkage, TraceSpecification};
 use piperine_ir::{Body, Ir, Stream, ValueType};
 
 use crate::error::PlanError;
 use crate::pin::PinLayout;
+use crate::plan::PlanShape;
 use crate::digital::{CarrierLayout, PlanDigital};
 
 /// The layout of a stream's `RECORD` pin: each value field laid out as a pin of its type
@@ -83,7 +84,7 @@ impl RecordLayout {
     }
 
     /// Where the record starts in a `TRACE` watch: after the `BOOL` presence byte, at the
-    /// record's own alignment (abi.md A5).
+    /// record's own alignment (ABI §6.6).
     pub fn trace_start(&self) -> u32 {
         1u32.next_multiple_of(self.align)
     }
@@ -105,7 +106,7 @@ impl RecordLayout {
 impl PlanDigital {
     /// Adds one `PRIVATE` `RECORD` pin per stream of `body`, named by the stream; returns their
     /// indices. The body passes `check()`, so every field holds `bool`, `f64` or an integer.
-    pub(crate) fn record_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Result<Vec<u32>, PlanError> {
+    pub(crate) fn record_pins(s: &mut PlanShape, body: Body<'_>) -> Result<Vec<u32>, PlanError> {
         let at = Self::at(body.origin());
         body.streams()
             .iter()
@@ -115,16 +116,17 @@ impl PlanDigital {
                 };
                 let fields = record.abi_fields();
                 let layout = ShapeLayout { size: record.size, align: record.align, fields: List::from_slice(&fields) };
-                Ok(s.pin(PinSpec { origin: &at, flags: pin_flag::RECORD, ..PinSpec::discrete(&stream.name, role::PRIVATE, &layout) }))
+                let pin = DiscretePinSpecification::new(&stream.name, &layout, Linkage::private()).origin(&at);
+                Ok(s.discrete_pin(pin.flag(DiscretePinFlag::RecordStream)))
             })
             .collect()
     }
 
     /// Adds one `TRACE` watch per trace site of the `analog` block, `trace:<k>`, after the `CAP`
-    /// watches: its layout is a `BOOL` presence byte (0 for "not written in this evaluation", abi.md
-    /// A5) followed by the record layout of the site's stream, whose fields the site leaves out
+    /// watches: its layout is a `BOOL` presence byte (0 for "not written in this evaluation", ABI
+    /// §6.6) followed by the record layout of the site's stream, whose fields the site leaves out
     /// stay zero. Returns each site's watch.
-    pub(crate) fn trace_watches(s: &mut ShapeBuffer, body: Body<'_>) -> Result<Vec<u32>, PlanError> {
+    pub(crate) fn trace_watches(s: &mut PlanShape, body: Body<'_>) -> Result<Vec<u32>, PlanError> {
         body.traces()
             .iter()
             .enumerate()
@@ -139,15 +141,8 @@ impl PlanDigital {
                 let mut fields = vec![ShapeField { name: Str::from_str("present"), leaf: leaf::BOOL, offset: 0, count: 1 }];
                 fields.extend(record.abi_fields().into_iter().map(|f| ShapeField { offset: f.offset + start, ..f }));
                 let layout = ShapeLayout { size: record.trace_size(), align: record.align, fields: List::from_slice(&fields) };
-                Ok(s.watch(WatchSpec {
-                    name: &format!("trace:{k}"),
-                    origin: &Self::at(&site.origin),
-                    kind: watch::TRACE,
-                    layout: &layout,
-                    event: DEFAULT,
-                    ttol: DEFAULT,
-                    etol: DEFAULT,
-                }))
+                let at = Self::at(&site.origin);
+                Ok(s.trace(TraceSpecification::new(&format!("trace:{k}"), &layout).origin(&at)))
             })
             .collect()
     }

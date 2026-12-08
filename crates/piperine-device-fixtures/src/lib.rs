@@ -8,7 +8,7 @@
 //!   devices of the protocol tests (comparator, converters, clock, tracers).
 //! - `analog`: the analog assembly's own devices, built for one rule each, and `assembly`: the netlists and
 //!   solves it tests with; `analyses`: the doubles of the small-signal unit tests.
-//! - `examples`: the worked examples of abi.md section 11 that exist nowhere else (the limiting diode, the
+//! - `examples`: the worked examples of ABI §11 that exist nowhere else (the limiting diode, the
 //!   DAC) and the `ShapeParts` every shape is built from.
 //! - `binding` binds placed devices into a digital plan, `circuits` places the `circuit` devices on a circuit
 //!   builder, `scripted` holds the scripted stand-ins of the two sub-solvers.

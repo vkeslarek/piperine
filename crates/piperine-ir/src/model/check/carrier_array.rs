@@ -108,7 +108,7 @@ impl TypeCheck<'_> {
                 value_type.clone()
             }
             (Some(_), None) => {
-                // the ABI commits through an element (abi.md §3): a statement's range is inside one element
+                // the ABI commits through an element (ABI §8.6): a statement's range is inside one element
                 self.wrong(walk, origin.clone(), format!("a whole array of carriers (carrier {carrier}) cannot be committed or defined; name an element"));
                 return None;
             }

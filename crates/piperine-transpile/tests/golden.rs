@@ -2,7 +2,7 @@
 //! design alone, print as the pinned files of `tests/golden/` (`PIPERINE_UPDATE_GOLDEN=1` rewrites them); a second transpilation gives the
 //! same bytes; every module, function, shape entry and function arm sits under a comment with its
 //! IR path and `file:line:col`; each IR function is a generic `fn` and each running body a `mod`
-//! with a `Device` impl; a keyword name is raw in Rust and unchanged as an ABI name; a design
+//! with a `DeviceImplementation` impl; a keyword name is raw in Rust and unchanged as an ABI name; a design
 //! with nothing to run has no module, builds a library of 0 modules and gives a circuit with no
 //! device, and a body with no `analog` block no `terms` function.
 
@@ -125,7 +125,19 @@ impl PrintedLine {
             Some("mod")
         } else if t.starts_with("fn ") || t.starts_with("pub fn ") || t.starts_with("pub extern \"C\" fn ") {
             Some("fn")
-        } else if ["s.pin(", "s.term(", "s.input(", "s.watch(", "s.function(", "s.reaction("].iter().any(|c| t.starts_with(c)) {
+        } else if [
+            "s.continuous_pin(",
+            "s.discrete_pin(",
+            "s.event_pin(",
+            "s.term(",
+            "s.limit(",
+            "s.small_signal_source(",
+            "s.crossing(",
+            "s.operating_point_variable(",
+            "s.trace(",
+            "s.function(",
+            "s.reaction(",
+        ].iter().any(|c| t.starts_with(c)) {
             Some("shape entry")
         } else if t.split_once(" => Self::").is_some_and(|(k, _)| k.parse::<u32>().is_ok()) {
             Some("function arm")
@@ -192,18 +204,18 @@ fn each_function_is_a_generic_fn_and_each_body_a_device_mod() {
         let prefix = format!("fn {}<R: RuntimeReal>(", f.name());
         assert!(fns.iter().any(|l| l.starts_with(&prefix)), "no `{prefix}…` in {fns:?}");
     }
-    // one module per running body, each with its type and its Device impl
+    // one module per running body, each with its type and its DeviceImplementation impl
     let mods: Vec<&str> = text.lines().filter(|l| l.starts_with("pub mod ") && l.ends_with('{')).collect();
     assert_eq!(mods, ["pub mod diode {"]);
-    assert!(text.contains("    pub struct Diode;\n") && text.contains("    impl Device for Diode {\n"), "{text}");
+    assert!(text.contains("    pub struct Diode;\n") && text.contains("    impl DeviceImplementation for Diode {\n"), "{text}");
 
     // a design of several bodies: one mod each, in body order, each registered by its MSL name
     let text = PrintedSource::source(HandCircuits::diode());
     let mods: Vec<&str> = text.lines().filter(|l| l.starts_with("pub mod ") && l.ends_with('{')).collect();
     assert_eq!(mods, ["pub mod vsource {", "pub mod resistor {", "pub mod diode {"]);
     for (module, ty, abi) in [("vsource", "Vsource", "Vsource"), ("resistor", "Resistor", "Resistor"), ("diode", "Diode", "Diode")] {
-        assert!(text.contains(&format!("impl Device for {ty} {{")), "{ty}");
-        assert!(text.contains(&format!("module::<{module}::{ty}>({abi:?}),")), "{ty}");
+        assert!(text.contains(&format!("impl DeviceImplementation for {ty} {{")), "{ty}");
+        assert!(text.contains(&format!("Thunk::<{module}::{ty}>::implemented({abi:?}),")), "{ty}");
     }
 }
 
@@ -215,10 +227,10 @@ fn a_keyword_identifier_is_raw_and_the_abi_name_is_not() {
     assert!(text.contains("fn terms_block<R: RuntimeReal>(r#fn: R, r#in: R, r#type: R) -> [R; 1] {"), "{text}");
     assert!(text.contains("let b0_flow_ = (r#fn - r#in) / r#type;"), "{text}");
     // in the ABI: the MSL names as written (edge case 4)
-    assert!(text.contains("PinSpec::discrete(\"type\", role::PARAM, &F64)"), "{text}");
-    assert!(text.contains("PinSpec::continuous(\"fn\", role::PORT)"), "{text}");
-    assert!(text.contains("PinSpec::continuous(\"in\", role::PORT)"), "{text}");
-    assert!(text.contains("module::<r#loop::Loop>(\"loop\"),"), "{text}");
+    assert!(text.contains("DiscretePinSpecification::new(\"type\", &F64, Linkage::parameter())"), "{text}");
+    assert!(text.contains("ContinuousPinSpecification::new(\"fn\", Linkage::port(0))"), "{text}");
+    assert!(text.contains("ContinuousPinSpecification::new(\"in\", Linkage::port(1))"), "{text}");
+    assert!(text.contains("Thunk::<r#loop::Loop>::implemented(\"loop\"),"), "{text}");
 }
 
 #[test]
@@ -252,7 +264,7 @@ fn a_design_with_nothing_to_run_has_no_module() {
     let mods: Vec<&str> = text.lines().filter(|l| l.trim_start().starts_with("pub mod ")).collect();
     assert_eq!(mods, ["pub mod runtime;"], "{text}");
     assert!(!text.contains("impl Device"), "{text}");
-    assert!(text.contains("static MODULES: OnceLock<[CallModule; 0]> = OnceLock::new();"), "{text}");
+    assert!(text.contains("static MODULES: OnceLock<[RawDeviceType; 0]> = OnceLock::new();"), "{text}");
     assert!(text.contains("let modules = MODULES.get_or_init(|| []);"), "{text}");
 
     // verification F8: the library is built and loads with 0 modules, and the circuit made from
@@ -278,9 +290,9 @@ fn a_body_without_analog_prints_no_terms_function() {
     let held = &held[..end];
     assert!(!held.contains("fn terms"), "{held}");
     assert!(!held.contains(" => Self::"), "{held}");
-    assert!(held.contains("impl Device for RcHeld {"), "{held}");
-    assert!(held.contains("fn eval(&self, k: u32, _cx: &mut DeviceEval<'_>) -> Result<(), Fault> {"), "{held}");
+    assert!(held.contains("impl DeviceImplementation for RcHeld {"), "{held}");
+    assert!(held.contains("fn evaluate(&self, function: FunctionIndex, _cx: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {"), "{held}");
     assert!(held.contains("// pin 1 `out` @ "), "{held}");
     // the bodies that have one keep their terms function
-    assert_eq!(text.matches("fn terms(cx_: &mut DeviceEval<'_>)").count(), 3, "Vsource, Resistor, Capacitor");
+    assert_eq!(text.matches("fn terms(cx_: &mut FunctionFrameLens<'_>)").count(), 3, "Vsource, Resistor, Capacitor");
 }

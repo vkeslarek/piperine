@@ -7,7 +7,7 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::live_params::{Mute};
 
-use piperine_solver::abi::{AnalogReference, ParamValue, BindPort, IntrospectValue};
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort, IntrospectValue};
 use piperine_solver::prelude::{
     CircuitBuilder, CircuitInstance, AnalysisContext, DcAnalysisResult, TransientAnalysisOptions,
 };

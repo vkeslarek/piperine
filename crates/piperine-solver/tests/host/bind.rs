@@ -6,8 +6,8 @@
 
 use piperine_device_fixtures::solver_devices::bind::{BoundValuesProbe, CREATES, CreateCounter};
 
-use piperine_abi::raw::CallModule;
-use piperine_solver::abi::{ParamValue, BindPort, BindSite};
+use piperine_abi::raw::RawDeviceType;
+use piperine_solver::device_authoring::{ParamValue, BindPort, BoundNet};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, Tolerances};
 
 #[test]
@@ -33,12 +33,12 @@ fn pins_bind_by_role() {
     let (names, plan) = (&bound.names, bound.digital.plan());
 
     // PORT pins bind by position: the continuous ones to the nodes, the discrete ones to named nets.
-    assert_eq!(names.pins[0][1], BindSite::Unknown(n1));
-    assert_eq!(names.pins[0][2], BindSite::Unknown(n2.clone()));
-    assert_eq!(names.pins[1][1], BindSite::Unknown(n2));
-    assert_eq!(names.pins[1][2], BindSite::Ground);
-    assert_eq!(names.pins[0][3], names.pins[1][3], "ports of one name share a net");
-    assert_ne!(names.pins[0][4], names.pins[1][4]);
+    assert_eq!(names.pins[0].continuous[0], BoundNet::Unknown(n1));
+    assert_eq!(names.pins[0].continuous[1], BoundNet::Unknown(n2.clone()));
+    assert_eq!(names.pins[1].continuous[0], BoundNet::Unknown(n2));
+    assert_eq!(names.pins[1].continuous[1], BoundNet::Ground);
+    assert_eq!(names.pins[0].discrete[1], names.pins[1].discrete[1], "ports of one name share a net");
+    assert_ne!(names.pins[0].discrete[2], names.pins[1].discrete[2]);
 
     // The circuit keeps the values each instance was created with, by name, and no others.
     assert_eq!(circuit.given("x1"), Some(&[("r".to_string(), ParamValue::Real(2.0e3))][..]));
@@ -51,15 +51,15 @@ fn pins_bind_by_role() {
     assert_eq!(seed("x2"), 1.0e3);
 
     // A GLOBAL binds by constant to one design-wide net, a NAMED one by name.
-    assert_eq!(names.pins[0][5], names.pins[1][5]);
-    let BindSite::Net(temp) = names.pins[0][5] else { panic!("temp is a net") };
+    assert_eq!(names.pins[0].discrete[3], names.pins[1].discrete[3]);
+    let BoundNet::Net(temp) = names.pins[0].discrete[3] else { panic!("temp is a net") };
     assert_eq!(BoundProbe::real(&plan.nets[temp.0 as usize].initial_value), Tolerances::default().temperature);
-    let BindSite::Net(k) = names.pins[0][6] else { panic!("k is a net") };
-    assert_eq!(names.pins[1][6], BindSite::Net(k));
+    let BoundNet::Net(k) = names.pins[0].discrete[4] else { panic!("k is a net") };
+    assert_eq!(names.pins[1].discrete[4], BoundNet::Net(k));
     assert_eq!(BoundProbe::real(&plan.nets[k.0 as usize].initial_value), 7.0);
 
     // A PRIVATE pin is allocated: a branch unknown of its own per instance.
-    let (BindSite::Unknown(i1), BindSite::Unknown(i2)) = (&names.pins[0][7], &names.pins[1][7]) else {
+    let (BoundNet::Unknown(i1), BoundNet::Unknown(i2)) = (&names.pins[0].continuous[2], &names.pins[1].continuous[2]) else {
         panic!("i is an unknown");
     };
     assert!(i1.is_branch() && i2.is_branch() && i1 != i2);
@@ -105,19 +105,19 @@ fn ports_on_one_net_share_one_unknown() {
     let names = &circuit.bound().names;
 
     let unknown = |inst: usize, pin: usize| -> AnalogReference {
-        match &names.pins[inst][pin] {
-            BindSite::Unknown(r) => r.clone(),
-            other => panic!("pin {pin} of instance {inst} is {other:?}"),
+        match &names.pins[inst].continuous[pin] {
+            BoundNet::Unknown(r) => r.clone(),
+            other => panic!("continuous pin {pin} of instance {inst} is {other:?}"),
         }
     };
+    assert_eq!(unknown(0, 0), unknown(1, 0));
     assert_eq!(unknown(0, 1), unknown(1, 1));
-    assert_eq!(unknown(0, 2), unknown(1, 2));
     // Each private continuous pin is an unknown of its own, allocated in instance order.
-    let (p1, p2) = (unknown(0, 7), unknown(1, 7));
+    let (p1, p2) = (unknown(0, 2), unknown(1, 2));
     assert!(p1.is_branch() && p2.is_branch());
     assert_ne!(p1, p2);
     assert!(p1.index() < p2.index());
-    assert!(p1.index() > unknown(0, 2).index(), "private pins come after the nodes");
+    assert!(p1.index() > unknown(0, 1).index(), "private pins come after the nodes");
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn a_pin_abstol_tightens_its_node() {
     let circuit = b.build().expect("bind");
     let bound = circuit.bound();
     let id = |r: &AnalogReference| match r.variable().as_ref() {
-        piperine_solver::abi::AnalogVariable::Node(id) => id.clone(),
+        piperine_solver::device_authoring::AnalogVariable::Node(id) => id.clone(),
         other => panic!("{other:?}"),
     };
 
@@ -224,13 +224,13 @@ fn bind_creates_each_placement_once_for_both_sides() {
 fn a_window_outside_its_nets_bytes_is_an_error_naming_the_net_and_the_window() {
     // a seed of 2 elements of 2 bytes holds elements 0 and 1: the window of elements 1..3 is outside it, and an empty copy would hide it
     let seed = [1u8, 2, 3, 4];
-    let inside = piperine_solver::abi::NameMap::window_bytes("mem", Some((1, 1)), &seed, 2).expect("element 1 is inside");
+    let inside = piperine_solver::device_authoring::NameMap::window_bytes("mem", Some((1, 1)), &seed, 2).expect("element 1 is inside");
     assert_eq!(inside, [3, 4]);
-    let error = piperine_solver::abi::NameMap::window_bytes("mem", Some((1, 2)), &seed, 2).expect_err("element 2 is outside");
+    let error = piperine_solver::device_authoring::NameMap::window_bytes("mem", Some((1, 2)), &seed, 2).expect_err("element 2 is outside");
     let text = error.to_string();
     assert!(text.contains("`mem`") && text.contains("1..3") && text.contains("4 bytes"), "{text}");
     // a net with no seed has none to cut
-    assert_eq!(piperine_solver::abi::NameMap::window_bytes("mem", Some((1, 2)), &[], 2).expect("no seed, no bytes"), Vec::<u8>::new());
+    assert_eq!(piperine_solver::device_authoring::NameMap::window_bytes("mem", Some((1, 2)), &[], 2).expect("no seed, no bytes"), Vec::<u8>::new());
 }
 
 /// A probe bound to a net, and the real it reads.
@@ -239,7 +239,7 @@ struct BoundProbe;
 impl BoundProbe {
 
     /// The probe helper `probe`.
-    fn probe() -> &'static CallModule {
+    fn probe() -> &'static RawDeviceType {
         BoundValuesProbe::module()
     }
 

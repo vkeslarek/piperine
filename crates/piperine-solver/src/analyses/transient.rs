@@ -32,15 +32,15 @@ use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::AsIndex;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
-use piperine_analog_solver::device::AssemblyAmbient;
+use piperine_analog_solver::device::SolveEnvironment;
 use crate::prelude::{TransientAnalysisResult, TransientStep};
 use std::collections::HashMap;
 
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
-use crate::analyses::adapters::{DigitalSide, Settled, TransientSide};
+use crate::analyses::adapters::{DigitalSolverAdapter, Settled, TransientSide};
 use crate::circuit::result::{ReentryState, Result};
-use crate::protocol::{Ended, Protocol, ProtocolOptions, StepStatistics};
+use crate::protocol::{Ended, NetId, Protocol, ProtocolOptions, StepStatistics};
 
 use scheduled_sets::{HostCommits, ScheduledWrite};
 use step_control::TimeLoop;
@@ -244,14 +244,14 @@ impl<'a> TransientSolver<'a> {
     fn push_initial(&mut self, ivs: Vec<InitialValue<AnalogReference, f64>>) -> crate::circuit::result::Result<()> {
         self.solver.push_initial_conditions(ivs);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = AssemblyAmbient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() };
         let bound = &mut self.system.circuit.abi;
         bound.analog.push_stage(&x, amb)?;
         Ok(())
     }
 
     /// The `(plus, minus, ic)` seeds of the circuit: a continuous pin's `init`
-    /// (abi.md §3.1).
+    /// (ABI §4).
     fn initial_seeds(&self) -> Vec<(Option<AnalogReference>, Option<AnalogReference>, f64)> {
         let bound = &self.system.circuit.abi;
         bound.holds.iter().map(|h| (Some(h.reference.clone()), None, h.value)).collect()
@@ -390,7 +390,7 @@ impl<'a> TransientSolver<'a> {
 }
 
 /// The protocol a transient of devices runs: the discrete side and this solver's analog side.
-type TransientProtocol<'s, 'a> = Protocol<DigitalSide, TransientSide<'s, 'a>>;
+type TransientProtocol<'s, 'a> = Protocol<DigitalSolverAdapter, TransientSide<'s, 'a>>;
 
 /// Where a run starts: a captured step and the state of the instances it carries (a re-entry), or
 /// nothing (an operating point at the start time); and the host writes made since the capture,
@@ -399,7 +399,7 @@ struct RunStart {
     /// The captured step and the state of the instances it carries, or nothing.
     resume: Option<(TransientStep, std::sync::Arc<ReentryState>)>,
     /// The `(net, bytes)` of each host write the captured state does not hold.
-    rewrites: Vec<(u32, Vec<u8>)>,
+    rewrites: Vec<(NetId, Vec<u8>)>,
 }
 
 impl RunStart {
@@ -442,7 +442,7 @@ struct RunEnd {
 }
 
 impl TransientSolver<'_> {
-    /// A transient of a circuit of devices, through the protocol (abi.md §5,
+    /// A transient of a circuit of devices, through the protocol (ABI §8.5, Annex D,
     /// §10): the operating point with every continuous `init` held, then the
     /// step loop. The digital engine leaves the circuit for the run and comes
     /// back after it, whatever the outcome.
@@ -501,15 +501,15 @@ impl TransientSolver<'_> {
     /// The two sides of the protocol: the digital engine taken out of the circuit for the run (at
     /// rest, at the captured state on a re-entry), and the analog side's run state; with where the
     /// run starts.
-    fn sides(&mut self, resume: Option<(TransientStep, std::sync::Arc<ReentryState>)>) -> Result<(DigitalSide, DeviceRun, Settled, RunStart)> {
+    fn sides(&mut self, resume: Option<(TransientStep, std::sync::Arc<ReentryState>)>) -> Result<(DigitalSolverAdapter, DeviceRun, Settled, RunStart)> {
         let bound = &mut self.system.circuit.abi;
         let spt = bound.digital.plan().resolution.seconds_per_tick;
-        let mut digital = std::mem::replace(&mut bound.digital, DigitalSide::empty_digital(spt)?);
+        let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
         // Reactions and discrete functions read the continuation values at rest: every
-        // instant runs after the last solve of its sequence (abi.md §4.2).
+        // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
-        let mut side = DigitalSide::new(digital, bound, piperine_abi::raw::global::TRAN)?;
+        let mut side = DigitalSolverAdapter::new(digital, bound, piperine_abi::shape::specification::LinkageKind::AnalysisTransient)?;
         let settled = Settled::default();
         if self.options.reenters_every_step() {
             side.record_settled(settled.clone());
@@ -518,11 +518,11 @@ impl TransientSolver<'_> {
         let mut rewrites = Vec::new();
         if let Some((_, state)) = &resume {
             for (slot, bytes) in side.resume(&state.digital, state.nets.bytes())? {
-                bound.analog.set_discrete(slot, &bytes);
+                bound.analog.set_discrete(slot.0, &bytes);
             }
             for (net, bytes) in &bound.host_writes {
                 if state.nets.get(net.0 as usize) != Some(bytes.as_slice()) {
-                    rewrites.push((net.0, bytes.clone()));
+                    rewrites.push((NetId(net.0), bytes.clone()));
                 }
             }
         }
@@ -533,7 +533,7 @@ impl TransientSolver<'_> {
 
     /// Runs the protocol from `start` to the stop time, the scheduled `commits` committed after the
     /// start; the digital engine comes back to the circuit whatever the outcome.
-    fn run_protocol(&mut self, side: DigitalSide, analog: TransientRun, start: &RunStart, commits: &HostCommits) -> RunEnd {
+    fn run_protocol(&mut self, side: DigitalSolverAdapter, analog: TransientRun, start: &RunStart, commits: &HostCommits) -> RunEnd {
         let (begin, stop) = (self.options.start_time, self.options.stop_time);
         let hooks = self.host.clone();
         let nets = hooks.nets(&self.system.circuit.abi);

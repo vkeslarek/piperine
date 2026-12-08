@@ -1,74 +1,74 @@
-//! The finite-difference verifier of declared partials (abi.md §8): exact partials verify; a partial
+//! The finite-difference verifier of declared partials (ABI §8): exact partials verify; a partial
 //! off by 1 % is reported with its index, declared value and finite
 //! difference; a point where a written limit is active is skipped.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
-use piperine_abi::caller::Handle;
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{ShapeCell, DEFAULT, CallModule, Partial, RawShape, cell, input, op, part, role};
-use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
-use piperine_abi::thunk::module;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, WritePosition};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification,
+    Write,
+};
 use piperine_abi::verify::VerifyVerdict;
+use piperine_device_fixtures::examples::ShapeParts;
 
-/// abi.md §11.1, the resistor: `i = v / r`.
+static FLOW_SHAPE: OnceLock<SharedShape> = OnceLock::new();
+static DDT_SHAPE: OnceLock<SharedShape> = OnceLock::new();
+
+/// ABI §11.1, the resistor: `i = v / r`.
 struct Resistor;
-/// abi.md §11.3, the capacitor: `q = c · v`.
+/// ABI §11.3, the capacitor: `q = c · v`.
 struct Capacitor;
 /// The capacitor with `∂q/∂v(n)` declared 1 % too large.
 struct SkewedCapacitor;
 
-static FLOW_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static DDT_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+impl DeviceImplementation for Resistor {
+    fn default_shape() -> &'static SharedShape {
+        CheckedDevices::shared(&FLOW_SHAPE, TermOperator::Direct)
+    }
 
-impl Device for Resistor {
-    fn prototype() -> &'static RawShape<'static> {
-        CheckedDevices::shared(&FLOW_SHAPE, op::FLOW).shape()
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Resistor, Self::default_shape().clone()))
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Resistor, Arc::clone(CheckedDevices::shared(&FLOW_SHAPE, op::FLOW))))
-    }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-        let (v, r) = (cx.f64(0) - cx.f64(1), cx.f64(2));
-        cx.set(0, v / r);
-        cx.jacobian().copy_from_slice(&[1.0 / r, -1.0 / r, -v / (r * r)]);
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (v, r) = (ShapeParts::real(frame, 0)? - ShapeParts::real(frame, 1)?, ShapeParts::real(frame, 2)?);
+        frame.write(WritePosition::at(0), &(v / r))?;
+        frame.partials(&[1.0 / r, -1.0 / r, -v / (r * r)])
     }
 }
 
-impl Device for Capacitor {
-    fn prototype() -> &'static RawShape<'static> {
-        CheckedDevices::shared(&DDT_SHAPE, op::DDT).shape()
+impl DeviceImplementation for Capacitor {
+    fn default_shape() -> &'static SharedShape {
+        CheckedDevices::shared(&DDT_SHAPE, TermOperator::TimeDerivative)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Capacitor, Arc::clone(CheckedDevices::shared(&DDT_SHAPE, op::DDT))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Capacitor, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-        CheckedDevices::capacitor_eval(cx, 1.0);
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        CheckedDevices::capacitor_eval(frame, 1.0)
     }
 }
 
-impl Device for SkewedCapacitor {
-    fn prototype() -> &'static RawShape<'static> {
-        CheckedDevices::shared(&DDT_SHAPE, op::DDT).shape()
+impl DeviceImplementation for SkewedCapacitor {
+    fn default_shape() -> &'static SharedShape {
+        CheckedDevices::shared(&DDT_SHAPE, TermOperator::TimeDerivative)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((SkewedCapacitor, Arc::clone(CheckedDevices::shared(&DDT_SHAPE, op::DDT))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((SkewedCapacitor, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-        CheckedDevices::capacitor_eval(cx, 1.01);
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        CheckedDevices::capacitor_eval(frame, 1.01)
     }
 }
 
@@ -77,29 +77,27 @@ impl Device for SkewedCapacitor {
 /// partials (0←0)=1 (0←1)=-1; LIMITED clamps PROPOSED to LAST ± 0.1.
 struct Limiter;
 
-impl Device for Limiter {
-    fn prototype() -> &'static RawShape<'static> {
-        CheckedDevices::limiter_shape().shape()
+impl DeviceImplementation for Limiter {
+    fn default_shape() -> &'static SharedShape {
+        CheckedDevices::limiter_shape()
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Limiter, Arc::clone(CheckedDevices::limiter_shape())))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Limiter, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-        let (v, last) = (cx.f64(0) - cx.f64(1), cx.f64(2));
-        cx.set(0, v);
-        cx.set(1, v.clamp(last - 0.1, last + 0.1));
-        cx.jacobian().copy_from_slice(&[1.0, -1.0]);
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (v, last) = (ShapeParts::real(frame, 0)? - ShapeParts::real(frame, 1)?, ShapeParts::real(frame, 2)?);
+        frame.write(WritePosition::at(0), &v)?;
+        frame.write(WritePosition::at(1), &v.clamp(last - 0.1, last + 0.1))?;
+        frame.partials(&[1.0, -1.0])
     }
 }
 
 #[test]
 fn exact_partials_verify() {
-    let r = Handle::create(CheckedDevices::leaked::<Resistor>("r"), &[]).unwrap();
-    let c = Handle::create(CheckedDevices::leaked::<Capacitor>("c"), &[]).unwrap();
+    let r = DeviceHandle::create(CheckedDevices::leaked::<Resistor>("r"), &[]).unwrap();
+    let c = DeviceHandle::create(CheckedDevices::leaked::<Capacitor>("c"), &[]).unwrap();
     for at in [[1.2, -0.3, 1e3], [0.0, 0.0, 47.0], [-5.0, 2.0, 0.5]] {
         assert_eq!(VerifyVerdict::of_partials(&r, 0, &CheckedDevices::point(&at), 1e-6), Ok(VerifyVerdict::Exact), "resistor at {at:?}");
     }
@@ -110,7 +108,7 @@ fn exact_partials_verify() {
 
 #[test]
 fn a_wrong_partial_is_reported_with_its_index() {
-    let c = Handle::create(CheckedDevices::leaked::<SkewedCapacitor>("c_skew"), &[]).unwrap();
+    let c = DeviceHandle::create(CheckedDevices::leaked::<SkewedCapacitor>("c_skew"), &[]).unwrap();
     let cap = 2e-9;
     let verdict = VerifyVerdict::of_partials(&c, 0, &CheckedDevices::point(&[0.7, 0.1, cap]), 1e-3).unwrap();
     let VerifyVerdict::Mismatch(found) = verdict else { panic!("a 1 % error is not found: {verdict:?}") };
@@ -123,7 +121,7 @@ fn a_wrong_partial_is_reported_with_its_index() {
 
 #[test]
 fn a_point_where_the_limit_is_active_is_skipped() {
-    let h = Handle::create(CheckedDevices::leaked::<Limiter>("lim"), &[]).unwrap();
+    let h = DeviceHandle::create(CheckedDevices::leaked::<Limiter>("lim"), &[]).unwrap();
     // v = 0.9 against LAST = 0.5: clamped to 0.6, so LIMITED != PROPOSED.
     assert_eq!(VerifyVerdict::of_partials(&h, 0, &CheckedDevices::point(&[1.0, 0.1, 0.5]), 1e-6), Ok(VerifyVerdict::Skipped { limit: 0 }));
     // v = 0.55 against LAST = 0.5: inside the band, the partials are compared.
@@ -136,45 +134,41 @@ fn a_point_where_the_limit_is_active_is_skipped() {
 struct NanJacobian;
 struct WrongLog;
 
-impl Device for NanJacobian {
-    fn prototype() -> &'static RawShape<'static> {
-        CheckedDevices::one_port().shape()
+impl DeviceImplementation for NanJacobian {
+    fn default_shape() -> &'static SharedShape {
+        CheckedDevices::one_port()
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((NanJacobian, Arc::clone(CheckedDevices::one_port())))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((NanJacobian, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-        let x = cx.f64(0);
-        cx.set(0, x * x);
-        cx.jacobian()[0] = f64::NAN;
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let x = ShapeParts::real(frame, 0)?;
+        frame.write(WritePosition::at(0), &(x * x))?;
+        frame.partials(&[f64::NAN])
     }
 }
 
-impl Device for WrongLog {
-    fn prototype() -> &'static RawShape<'static> {
-        CheckedDevices::one_port().shape()
+impl DeviceImplementation for WrongLog {
+    fn default_shape() -> &'static SharedShape {
+        CheckedDevices::one_port()
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((WrongLog, Arc::clone(CheckedDevices::one_port())))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((WrongLog, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
-        let x = cx.f64(0);
-        cx.set(0, x.ln());
-        cx.jacobian()[0] = 5.0 / x;
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let x = ShapeParts::real(frame, 0)?;
+        frame.write(WritePosition::at(0), &x.ln())?;
+        frame.partials(&[5.0 / x])
     }
 }
 
 #[test]
 fn a_non_finite_partial_is_a_mismatch() {
-    let h = Handle::create(CheckedDevices::leaked::<NanJacobian>("nan"), &[]).unwrap();
+    let h = DeviceHandle::create(CheckedDevices::leaked::<NanJacobian>("nan"), &[]).unwrap();
     let verdict = VerifyVerdict::of_partials(&h, 0, &CheckedDevices::point(&[2.0]), 1e-6).unwrap();
     let VerifyVerdict::Mismatch(found) = verdict else { panic!("a NaN partial verified: {verdict:?}") };
     assert_eq!(found.len(), 1);
@@ -183,7 +177,7 @@ fn a_non_finite_partial_is_a_mismatch() {
     assert!((found[0].finite - 4.0).abs() < 1e-6, "the finite difference is 2x = 4: {}", found[0].finite);
 
     // x − h < 0: the finite difference is NaN, which is not a pass either.
-    let h = Handle::create(CheckedDevices::leaked::<WrongLog>("log"), &[]).unwrap();
+    let h = DeviceHandle::create(CheckedDevices::leaked::<WrongLog>("log"), &[]).unwrap();
     let verdict = VerifyVerdict::of_partials(&h, 0, &CheckedDevices::point(&[1e-7]), 1e-6).unwrap();
     let VerifyVerdict::Mismatch(found) = verdict else { panic!("a NaN finite difference verified: {verdict:?}") };
     assert_eq!(found[0].partial, 0);
@@ -195,66 +189,62 @@ fn a_non_finite_partial_is_a_mismatch() {
 struct CheckedDevices;
 
 impl CheckedDevices {
-    /// The pin helper `pin`.
-    fn pin(index: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
-    }
-
     /// Two-terminal shape, `PARAM` first: k=0 (PARAM F64), p=1, n=2; term T0
-    /// `op` {p, n}; fn 0: reads [p, n, k] writes [T0] partials (0←0) (0←1) (0←2).
-    fn two_terminal(op: u32) -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let k = s.pin(PinSpec::discrete("k", role::PARAM, &F64));
-        let p = s.pin(PinSpec::continuous("p", role::PORT));
-        let n = s.pin(PinSpec::continuous("n", role::PORT));
-        let t = s.term(TermSpec { name: "t", origin: "", op, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        s.function(ShapeFunctionSpec {
-            name: "f",
-            reads: vec![CheckedDevices::pin(p), CheckedDevices::pin(n), CheckedDevices::pin(k)],
-            writes: vec![ShapeCell { kind: cell::TERM, index: t, part: part::VALUE }],
-            partials: (0..3).map(|read| Partial { write: 0, to: 0, read, at: 0 }).collect(),
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    /// `operator` {p, n}; fn 0: reads [p, n, k] writes [T0] partials (0←0) (0←1) (0←2).
+    fn two_terminal(operator: TermOperator) -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let k = builder.discrete_pin(DiscretePinSpecification::new("k", &F64, Linkage::parameter()));
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = builder.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let t = builder.term(TermSpecification::new("t", operator, TermEnd::Pin(p), TermEnd::Pin(n)));
+        let mut code = FunctionSpecification::new("f");
+        let read_p = code.read::<f64>(Read::continuous_pin_value(p));
+        let read_n = code.read::<f64>(Read::continuous_pin_value(n));
+        let read_k = code.read::<f64>(Read::discrete_pin_value(k));
+        let write = code.write::<f64>(Write::term_value(t));
+        code.partial(write, read_p);
+        code.partial(write, read_n);
+        code.partial(write, read_k);
+        builder.function(code);
+        builder.freeze().expect("the two-terminal shape freezes")
     }
 
-    /// The shared helper `shared`.
-    fn shared(cell: &'static OnceLock<ShapeRef>, op: u32) -> &'static ShapeRef {
-        cell.get_or_init(|| CheckedDevices::two_terminal(op))
+    /// The shape of `operator`, built once in `slot`.
+    fn shared(slot: &'static OnceLock<SharedShape>, operator: TermOperator) -> &'static SharedShape {
+        slot.get_or_init(|| CheckedDevices::two_terminal(operator))
     }
 
     /// The capacitor eval helper `capacitor_eval`.
-    fn capacitor_eval(cx: &mut DeviceEval<'_>, skew: f64) {
-        let (v, c) = (cx.f64(0) - cx.f64(1), cx.f64(2));
-        cx.set(0, c * v);
-        cx.jacobian().copy_from_slice(&[c, -c * skew, v]);
+    fn capacitor_eval(frame: &mut FunctionFrameLens<'_>, skew: f64) -> Result<(), Fault> {
+        let (v, c) = (ShapeParts::real(frame, 0)? - ShapeParts::real(frame, 1)?, ShapeParts::real(frame, 2)?);
+        frame.write(WritePosition::at(0), &(c * v))?;
+        frame.partials(&[c, -c * skew, v])
     }
 
     /// The limiter shape helper `limiter_shape`.
-    fn limiter_shape() -> &'static ShapeRef {
-        static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+    fn limiter_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
         SHAPE.get_or_init(|| {
-            let mut s = ShapeBuffer::new();
-            let a = s.pin(PinSpec::continuous("a", role::PORT));
-            let k = s.pin(PinSpec::continuous("k", role::PORT));
-            let i0 = s.input(InputSpec { name: "vd", origin: "", kind: input::LIMIT });
-            s.function(ShapeFunctionSpec {
-                name: "limit",
-                reads: vec![CheckedDevices::pin(a), CheckedDevices::pin(k), ShapeCell { kind: cell::INPUT, index: i0, part: part::LAST }],
-                writes: vec![
-                    ShapeCell { kind: cell::INPUT, index: i0, part: part::PROPOSED },
-                    ShapeCell { kind: cell::INPUT, index: i0, part: part::LIMITED },
-                ],
-                partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-                ..ShapeFunctionSpec::default()
-            });
-            s.freeze()
+            let mut builder = ShapeBuilder::new();
+            let a = builder.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(0)));
+            let k = builder.continuous_pin(ContinuousPinSpecification::new("k", Linkage::port(1)));
+            let vd = builder.limit(LimitSpecification::new("vd"));
+            let mut code = FunctionSpecification::new("limit");
+            let read_a = code.read::<f64>(Read::continuous_pin_value(a));
+            let read_k = code.read::<f64>(Read::continuous_pin_value(k));
+            code.read::<f64>(Read::limit_previous(vd));
+            let proposed = code.write::<f64>(Write::limit_proposed(vd));
+            code.write::<f64>(Write::limit_value(vd));
+            code.partial(proposed, read_a);
+            code.partial(proposed, read_k);
+            builder.function(code);
+            builder.freeze().expect("the limiter freezes")
         })
     }
 
     /// The leaked helper `leaked`.
-    fn leaked<D: Device>(name: &'static str) -> &'static CallModule {
-        Box::leak(Box::new(module::<D>(name)))
+    fn leaked<D: DeviceImplementation>(name: &'static str) -> &'static RawDeviceType {
+        Box::leak(Box::new(RawDeviceType::implemented_by::<D>(name)))
     }
 
     /// The point helper `point`.
@@ -263,20 +253,18 @@ impl CheckedDevices {
     }
 
     /// The one port helper `one_port`.
-    fn one_port() -> &'static ShapeRef {
-        static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
+    fn one_port() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
         SHAPE.get_or_init(|| {
-            let mut s = ShapeBuffer::new();
-            let p = s.pin(PinSpec::continuous("p", role::PORT));
-            let t = s.term(TermSpec { name: "t", origin: "", op: op::FLOW, plus: p, minus: piperine_abi::raw::GROUND, abstol: DEFAULT, max: DEFAULT });
-            s.function(ShapeFunctionSpec {
-                name: "f",
-                reads: vec![CheckedDevices::pin(p)],
-                writes: vec![ShapeCell { kind: cell::TERM, index: t, part: part::VALUE }],
-                partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }],
-                ..ShapeFunctionSpec::default()
-            });
-            s.freeze()
+            let mut builder = ShapeBuilder::new();
+            let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+            let t = builder.term(TermSpecification::new("t", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Ground));
+            let mut code = FunctionSpecification::new("f");
+            let read = code.read::<f64>(Read::continuous_pin_value(p));
+            let write = code.write::<f64>(Write::term_value(t));
+            code.partial(write, read);
+            builder.function(code);
+            builder.freeze().expect("the one-port shape freezes")
         })
     }
 }

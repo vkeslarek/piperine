@@ -177,7 +177,7 @@ impl Ir {
     }
 
     /// Decodes one record the solver delivered: `pin` is its path (`<instance path>.<stream>`,
-    /// abi.md C5) and `reaction`/`statement` the site the record carries. Gives the instance
+    /// ABI §4.2) and `reaction`/`statement` the site the record carries. Gives the instance
     /// that made it and the stream and text fields of its `emit`; `None` when no instance has
     /// that path, the statement is no emit, or the emit writes another stream. The one decoder a
     /// host needs: it reads nothing but the record, so it holds whatever order the records of

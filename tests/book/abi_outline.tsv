@@ -1,0 +1,67 @@
+# The entries the chapter "The device ABI" defines: the nine kinds and, from the structures and the reference on, the
+# four closed catalogues (3 pins, 13 linkages, 6 analog tables, 24 aspects). Tab-separated, one entry per line:
+#   group  name  value  how
+# how: `heading` (the chapter has an `<h4>` of `<value>. <name>` followed by a paragraph that opens with its question),
+# `strong` (the chapter sets the name in bold where it defines it), `row` (a table of the chapter has a row whose
+# first cell is `<code><name></code>` and whose second cell is the value).
+kind	Library and device type	1	heading
+kind	Instance	2	heading
+kind	Shape	3	heading
+kind	Layout	4	heading
+kind	Pin	5	heading
+kind	Linkage	6	heading
+kind	Analog table	7	heading
+kind	Code	8	heading
+kind	Aspect	9	heading
+phase	Load	-	section
+phase	Create and bind	-	section
+phase	A DC solve	-	section
+phase	A transient step	-	section
+phase	AC and noise	-	section
+phase	Host writes and where conditions	-	section
+pin	continuous pin	-	strong
+pin	discrete pin	-	strong
+pin	event pin	-	strong
+linkage	PRIVATE	1	row
+linkage	PORT	2	row
+linkage	PARAMETER	3	row
+linkage	TEMPERATURE	4	row
+linkage	TEMPERATURE_GIVEN	5	row
+linkage	RESOLUTION	6	row
+linkage	ANALYSIS_DC	7	row
+linkage	ANALYSIS_TRANSIENT	8	row
+linkage	ANALYSIS_AC	9	row
+linkage	ANALYSIS_NOISE	10	row
+linkage	START	11	row
+linkage	SETTLE	12	row
+linkage	SESSION_PARAMETER	13	row
+table	term	-	strong
+table	limit	-	strong
+table	small-signal source	-	strong
+table	crossing	-	strong
+table	operating-point variable	-	strong
+table	trace	-	strong
+aspect	CONTINUOUS_PIN_VALUE	1	row
+aspect	DISCRETE_PIN_VALUE	2	row
+aspect	DISCRETE_PIN_PREVIOUS	3	row
+aspect	DISCRETE_PIN_CHANGED	4	row
+aspect	EVENT_PIN_FIRED	5	row
+aspect	TERM_VALUE	6	row
+aspect	TERM_DELAY	7	row
+aspect	LIMIT_VALUE	8	row
+aspect	LIMIT_PREVIOUS	9	row
+aspect	LIMIT_AGE	10	row
+aspect	LIMIT_PROPOSED	11	row
+aspect	SMALL_SIGNAL_SOURCE_VALUE	12	row
+aspect	SMALL_SIGNAL_SOURCE_STRENGTH	13	row
+aspect	CROSSING_VALUE	14	row
+aspect	OPERATING_POINT_VARIABLE_VALUE	15	row
+aspect	TRACE_RECORD	16	row
+aspect	TIME	17	row
+aspect	FREQUENCY	18	row
+aspect	EQUILIBRIUM	19	row
+aspect	MINIMUM_CONDUCTANCE	20	row
+aspect	SOURCE_SCALE	21	row
+aspect	TICK	22	row
+aspect	HORIZON	23	row
+aspect	STEP_BOUND	24	row

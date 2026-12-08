@@ -264,7 +264,7 @@ impl DigitalNets {
 }
 
 /// What a transient of a circuit of devices re-enters from besides the
-/// solution (abi.md §5 checkpoint): the discrete engine's checkpoint and every
+/// solution (ABI §8.5, Annex D): the discrete engine's checkpoint and every
 /// net's bytes in it, the assembly's term histories and limit states, and the
 /// step bound of the accepted solution.
 #[derive(Debug, Clone)]

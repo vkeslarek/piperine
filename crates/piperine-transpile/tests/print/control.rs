@@ -12,8 +12,8 @@ use std::sync::{Mutex, OnceLock};
 
 use single_body::Alone;
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
-use piperine_abi::caller::{CallerCommit, Handle};
-use piperine_abi::raw::{CallModule, cell, status};
+use piperine_abi::caller::{DeviceHandle, RequestedCommit};
+use piperine_abi::raw::{RawDeviceType, aspect, status};
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Expression, ExpressionId, FunctionId, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, Place, Statement, StatementId, ValueType};
 use piperine_plan::Modules;
 use piperine_transpile::print::ExpressionPrinter;
@@ -475,7 +475,7 @@ impl Design {
         })
     }
 
-    fn module() -> &'static CallModule {
+    fn module() -> &'static RawDeviceType {
         let design = Design::shared().lock().unwrap_or_else(|e| e.into_inner());
         let body = design.ir.bodies().find(|b| b.name() == "Looper").expect("the body").id();
         Modules::module(&design.compiled, body).expect("Looper has a module")
@@ -493,13 +493,13 @@ impl LooperReaction {
 
     /// Runs the reaction with `stop` and returns what it committed: statement, bytes, delay.
     fn run_reaction(stop: u8) -> Vec<(u32, Vec<u8>, f64)> {
-        let mut handle = Handle::create(Design::module(), &[]).expect("an instance");
+        let mut handle = DeviceHandle::create(Design::module(), &[]).expect("an instance");
         let shape = handle.shape();
         let reaction = *shape.reactions.get(0).expect("one reaction");
         let mut input: Vec<Vec<u8>> = Vec::new();
         for c in (0..reaction.reads.len()).map(|i| *reaction.reads.get(i).expect("a read")) {
-            assert_eq!(c.kind, cell::PIN, "a reaction of this body reads pins");
-            let name = shape.pins.get(c.index as usize).expect("a pin").name.as_str().to_string();
+            assert_eq!(c.aspect, aspect::DISCRETE_PIN_VALUE, "a reaction of this body reads discrete pins");
+            let name = shape.discrete_pins.get(c.index as usize).expect("a pin").name.as_str().to_string();
             input.push(match name.as_str() {
                 "clk" => LooperReaction::pin(1),
                 "stop" => LooperReaction::pin(stop),
@@ -509,8 +509,8 @@ impl LooperReaction {
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let mut made = Vec::new();
         handle
-            .react(0, &reads, &mut |c: CallerCommit<'_>| {
-                made.push((c.statement, c.bytes.to_vec(), c.after));
+            .react(0, &reads, &mut |c: RequestedCommit<'_>| {
+                made.push((c.commit_site, c.bytes.to_vec(), c.after));
                 status::OK
             })
             .expect("the reaction runs");

@@ -7,7 +7,7 @@
 //! (p6-cleanup-architecture D2). The sweep, output/reference nodes and input
 //! source travel on [`NoiseAnalysisOptions`], and the shared
 //! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
-use piperine_analog_solver::device::AssemblyAmbient;
+use piperine_analog_solver::device::SolveEnvironment;
 use piperine_analog_solver::math::integration::Integrator;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
 use crate::analyses::AnalysisContext;
@@ -197,7 +197,7 @@ impl<'a> NoiseSolver<'a> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
-        let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::raw::global::NOISE)?;
+        let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::shape::specification::LinkageKind::AnalysisNoise)?;
         dc_solver.host = host;
         let dc_point = dc_solver.solve()?;
 
@@ -349,7 +349,7 @@ impl<'a> NoiseSolver<'a> {
         functional: &OutputFunctional,
     ) -> crate::circuit::result::Result<Vec<(String, String, NoiseKind, f64)>> {
         let op = crate::analyses::ac::AcSystem::operating_vector(self.circuit, &self.dc_point);
-        let amb = AssemblyAmbient {
+        let amb = SolveEnvironment {
             time: 0.0,
             frequency: f_hz,
             is_static: false,
@@ -382,9 +382,9 @@ impl<'a> NoiseSolver<'a> {
     }
 
     /// The operating point as the assembly's solution vector, and the ambient at `frequency`.
-    fn small_signal_point(circuit: &CircuitInstance, dc_point: &DcAnalysisResult, frequency: f64, context: &AnalysisContext) -> (Vec<f64>, AssemblyAmbient) {
+    fn small_signal_point(circuit: &CircuitInstance, dc_point: &DcAnalysisResult, frequency: f64, context: &AnalysisContext) -> (Vec<f64>, SolveEnvironment) {
         let operating_point = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
-        let ambient = AssemblyAmbient { time: 0.0, frequency, is_static: false, gmin: context.tolerances.gmin, source_scale: 1.0 };
+        let ambient = SolveEnvironment { time: 0.0, frequency, is_static: false, gmin: context.tolerances.gmin, source_scale: 1.0 };
         (operating_point, ambient)
     }
 
@@ -491,7 +491,7 @@ impl<'a> NoiseSolver<'a> {
         context: &AnalysisContext,
     ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let op = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
-        let amb = AssemblyAmbient {
+        let amb = SolveEnvironment {
             time: 0.0,
             frequency: f_hz,
             is_static: false,

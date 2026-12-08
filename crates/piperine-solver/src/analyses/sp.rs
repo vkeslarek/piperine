@@ -91,7 +91,7 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for SpSystem<'a> {
     ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let mut stamps = Vec::new();
         let op = crate::analyses::ac::AcSystem::operating_vector(self.circuit, &self.dc_point);
-        let amb = piperine_analog_solver::device::AssemblyAmbient {
+        let amb = piperine_analog_solver::device::SolveEnvironment {
             time: 0.0,
             frequency: self.frequency,
             is_static: false,

@@ -2,7 +2,7 @@
 //! commits `temperature()`, `gmin()` and `source_scale()` and whose three drives hold the same
 //! three reads, placed under a top behind the compiled oscillator and run on a session at a
 //! host temperature and `gmin` that are not the defaults. Expected values are the session's own
-//! numbers written here (docs/spec part_iv §12.1.12; abi.md §4.2: `GMIN` holds the session's
+//! numbers written here (docs/spec part_iv §12.1.12; ABI §7.1: `GMIN` holds the session's
 //! `gmin` and `SOURCE_SCALE` holds 1.0 at every instant), never read back from the model.
 #![cfg(unix)]
 

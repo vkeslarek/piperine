@@ -1,0 +1,229 @@
+# Part II. Pins, linkage and the analog tables
+
+This part is normative. The words MUST, MUST NOT, MAY and SHOULD are used as in RFC 2119. "The solver" means the three solver crates together; "the producer" is whoever built a library or a shape; "the caller" is the code that calls an entry point. A section is cited as `ABI §n.m`.
+
+## 4. Pins
+
+A **pin** is the instance's end of one net of the circuit. The three tables are the three sorts of net.
+
+```rust
+#[repr(C)] pub struct ContinuousPin {
+    pub name: Str,                  // @0
+    pub origin: Str,                // @16
+    pub unit: Str,                  // @32
+    pub linkage: Linkage,           // @48
+    pub present: u32,               // @60
+    pub hold_potential: f64,        // @64   optional 0
+    pub potential_tolerance: f64,   // @72   optional 1
+    pub flow_tolerance: f64,        // @80   optional 2      size 88
+}
+
+#[repr(C)] pub struct DiscretePin {
+    pub name: Str,                  // @0
+    pub origin: Str,                // @16
+    pub unit: Str,                  // @32
+    pub layout: Layout,             // @48
+    pub linkage: Linkage,           // @80
+    pub present: u32,               // @92
+    pub flags: u32,                 // @96   discrete_pin_flag::*
+    pub initial_value: Bytes,       // @104  optional 0
+    pub element_count: u64,         // @120  optional 1      size 128
+}
+
+#[repr(C)] pub struct EventPin {
+    pub name: Str,                  // @0
+    pub origin: Str,                // @16
+    pub linkage: Linkage,           // @32      size 48
+}
+```
+
+**4.1 Continuous pin.** Its net is one unknown of the circuit: a node potential or a branch flow. It
+has one equation, to which terms contribute (section 6.1).
+
+- `hold_potential` is the value of the language's `= value` on a node: it is where Newton starts, and
+  during the operating point of a transient the unknown is tied to that potential by a potential
+  source to ground, the *hold*, which is removed as the first step begins
+  ([the operating point of a transient](../spec/part_v_execution.md)).
+- `potential_tolerance` is the absolute tolerance that applies when the pin is on a node, and
+  `flow_tolerance` the one that applies when it is on a branch unknown. Each tightens the session's
+  value and never loosens it. On a node shared by several instances the smallest applies. A private
+  pin, and a port that the netlist leaves unconnected, is on a branch unknown of its own. A private
+  pin is never a node: an internal node of a body is a `PORT` pin, wired by the netlist.
+
+**4.2 Discrete pin.** Its net holds bytes of `layout`, which change only at a microstep. With
+`element_count` present the net is an array of that many values of the layout, of which the solver
+stores only those written; `element_count` MUST then be at least 1.
+
+`initial_value` is what the net holds when an analysis starts from initial values; the owner commits it
+at instant (0, 0). For an array it is one element, which every element starts with, or every element.
+
+| `discrete_pin_flag::` | Bit | Meaning |
+| --- | --- | --- |
+| `UNTRACKED` | 1 | The store keeps no previous value and no change for the net. No function reads it. A commit to it never prolongs an instant. |
+| `RECORD_STREAM` | 2 | Every commit to the net is delivered to the host as a record of the stream `<instance path>.<name>`, and the store tracks nothing for it. The flag is a strict superset of `UNTRACKED`: it does all that `UNTRACKED` does, and delivers records. |
+| `RELAXED_LOOP_ALLOWED` | 4 | A dependency loop among digital functions MAY pass through the net and is solved by relaxation. |
+| `STRUCTURAL` | 8 | The net refuses a host write during a run. On a parameter it states that every change selects a shape, and the owner re-creates the instances on each accepted write (9.3). |
+| `WHERE_CONDITION` | 16 | The pin is a **where condition**: it MUST have a boolean at byte 0, and it *holds* when that byte is nonzero. Section 9.4 says when where conditions are read. |
+
+The first four flags and the initial value describe the *net*. When several pins are on one net, the
+net has a flag when any of them sets it, and takes its initial value from the first pin that has one
+and is not a parameter.
+
+**4.3 Event pin.** Its net holds no bytes. It *fires* at a microstep: whenever a commit to it applies
+(a reaction's, the host's, or the one the solver makes for an accepted crossing), and whenever a
+digital function writes a nonzero byte to it. An event pin has no options: it is always tracked, and no
+dependency loop passes through it.
+
+## 5. Linkage
+
+```rust
+#[repr(C)] pub struct Linkage {
+    pub linkage_kind: u32,      // @0   linkage_kind::*
+    pub port_position: u32,     // @4   PORT only
+    pub flags: u32,             // @8   linkage_flag::OPTIONAL 1      size 12
+}
+```
+
+The linkage of a pin names the net it is on. Thirteen nets can be named: one that belongs to the
+instance, one that the netlist chooses, one that the host addresses by name, and the ten that the
+session provides for the whole design, which are the **session nets**.
+
+| `linkage_kind::` | Value | The net | Allowed in |
+| --- | --- | --- | --- |
+| `PRIVATE` | 1 | a net of the instance's own, which no other instance and no host write reaches | the three pin tables |
+| `PORT` | 2 | the net of the netlist's connection number `port_position`: a **port**. The netlist may wire a port to a node of its own, as it does for the internal node of an MSL body | the three pin tables |
+| `PARAMETER` | 3 | a net that the host writes under the pin's name, one per instance or one shared by several (a model card): a **parameter** | `discrete_pins` |
+| `TEMPERATURE` | 4 | the run's temperature | `discrete_pins` |
+| `TEMPERATURE_GIVEN` | 5 | whether the run set its temperature | `discrete_pins` |
+| `RESOLUTION` | 6 | the time resolution, in seconds | `discrete_pins` |
+| `ANALYSIS_DC` | 7 | the analysis in course is a DC analysis | `discrete_pins` |
+| `ANALYSIS_TRANSIENT` | 8 | … a transient | `discrete_pins` |
+| `ANALYSIS_AC` | 9 | … an AC analysis | `discrete_pins` |
+| `ANALYSIS_NOISE` | 10 | … a noise analysis | `discrete_pins` |
+| `START` | 11 | fires once when an analysis starts from initial values | `event_pins` |
+| `SETTLE` | 12 | fires in the settle phase of a time point | `event_pins` |
+| `SESSION_PARAMETER` | 13 | the session parameter whose name is the pin's name | `discrete_pins` |
+
+`Linkage` is a tagged union and is specified as one: `port_position` belongs to the kind `PORT` and
+MUST be 0 under every other kind. Two kinds use the pin's `name` as data: `PARAMETER` and
+`SESSION_PARAMETER`. Under every other kind the name is descriptive.
+
+**5.1 Ports.** The values of `port_position` in a shape, over the three tables together, MUST be the
+integers from 0 to one less than the number of ports, each once. The netlist binds its *i*-th
+connection to the port of position *i*. It MAY bind a discrete port to a whole net, or to a window of
+consecutive elements of an array net: one element for a single-valued pin, `element_count` elements for
+an array pin. Bind refuses a window of another length and an array net of another element count. A port that the netlist leaves unconnected gets a net of its own.
+
+**5.2 Parameters.** The parameter's name is the pin's name, its layout the pin's layout, and its
+default the pin's initial value; a value the netlist or the host gives replaces the default. The host
+writes a parameter by name; nothing else writes it. No two parameters of a shape have one name.
+
+**5.3 Session nets.** Several pins, of one instance or of many, MAY be linked to one session net. The
+layout of the pin MUST be one into which the owner can encode the net's value: a real for `TEMPERATURE`
+and `RESOLUTION`; a boolean or a real for an `ANALYSIS_*` net, which the owner sets to true or to 1.0. A `SESSION_PARAMETER` that the session does not provide is an error at
+bind.
+
+**5.4 `OPTIONAL`.** The flag says what happens when nothing provides the net: the pin is then
+**absent**, and reads as zero bytes, in place of the outcome above (a net of its own for an unconnected
+port; an error for a missing session parameter). Every other linkage always provides a net, and a
+continuous pin is never absent, because an unconnected one is its own unknown; there the flag changes
+nothing.
+
+## 6. The analog tables
+
+```rust
+#[repr(C)] pub struct Term {
+    pub name: Str,              // @0
+    pub origin: Str,            // @16
+    pub operator: u32,          // @32  term_operator::DIRECT 1 | TIME_DERIVATIVE 2 | DELAY 3
+    pub positive: u32,          // @36  a continuous pin, or GROUND
+    pub negative: u32,          // @40  a continuous pin, or GROUND
+    pub state_tolerance: u32,   // @44  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
+    pub maximum_delay: u32,     // @48  a discrete pin holding a real at byte 0, or SESSION_DEFAULT      size 56
+}
+
+#[repr(C)] pub struct Limit { pub name: Str /* @0 */, pub origin: Str /* @16 */ }   // size 32
+
+#[repr(C)] pub struct SmallSignalSource {
+    pub name: Str,                      // @0
+    pub origin: Str,                    // @16
+    pub small_signal_source_kind: u32,  // @32  small_signal_source_kind::NOISE 1 | STIMULUS 2      size 40
+}
+
+#[repr(C)] pub struct Crossing {
+    pub name: Str,              // @0
+    pub origin: Str,            // @16
+    pub event_pin: u32,         // @32  index into event_pins
+    pub time_tolerance: u32,    // @36  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
+    pub value_tolerance: u32,   // @40  a discrete pin holding a real at byte 0, or SESSION_DEFAULT      size 48
+}
+
+#[repr(C)] pub struct OperatingPointVariable {
+    pub name: Str /* @0 */, pub origin: Str /* @16 */, pub layout: Layout /* @32 */ }   // size 64
+
+#[repr(C)] pub struct Trace {
+    pub name: Str /* @0 */, pub origin: Str /* @16 */, pub layout: Layout /* @32 */ }   // size 64
+```
+
+Two named values stand where an index is expected and there is none. `GROUND` is `u32::MAX` and stands
+for the reference node, which has no equation. `SESSION_DEFAULT` is `u32::MAX − 1` and stands for the
+session's own tolerance or bound. Neither can be mistaken for an index.
+
+**6.1 Terms.** The equation of an unknown *x* is
+
+> Σ (direct terms) + d/dt Σ (time-derivative terms) + Σ (delay terms) = 0
+
+over every term of every instance that names a pin on *x*, each counted with a plus sign where it names
+the pin as `positive` and a minus sign where it names it as `negative`.
+
+| `term_operator::` | The solver does | Reads |
+| --- | --- | --- |
+| `DIRECT` | adds the value | — |
+| `TIME_DERIVATIVE` | differentiates the value in time, keeps its history, and tests truncation against `state_tolerance` | `state_tolerance` |
+| `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay` | `maximum_delay` |
+
+Both index fields are validated whatever the operator, and each is read only by the operator that the
+table gives. A delay greater than `maximum_delay` fails the solve.
+
+**6.2 Limits.** A limit has four aspects (section 7): the value `x̂` held for the present iteration,
+the value held before it, its age, and the proposed value `x`. A function that limits reads the
+previous value and the age and writes the proposed value and the value. Every other function reads the
+value, computes at `x̂`, and declares a partial *g* against it; the solver adds *g·(x − x̂)* to the term
+and uses *g·∂x/∂unknowns* as the derivative. The solve has not converged while `|x̂ − x|` exceeds the
+limiting tolerance. A limit that no function wrote in an iteration is answered with the held value for
+all three. In a small-signal analysis `x̂ = x`.
+
+An analog function flagged `OWNS_LIMIT_CORRECTION` writes a limit and the terms that depend on it in
+one call, declares no partial against that limit, and reports values already linearized; the solver
+then applies only the convergence test. On a function that writes no limit the flag says nothing.
+
+**6.3 Small-signal sources.** The value of a small-signal source reads as 0 in every solve. A function
+adds it where the source acts and declares a partial against it. At most one function of the shape
+writes its strength; bind refuses a second writer, as it refuses a second writer of a term's value. The
+analysis that the kind names injects the strength through the declared partials.
+
+| `small_signal_source_kind::` | Value | The strength | Injected by |
+| --- | --- | --- | --- |
+| `NOISE` | 1 | one real: a spectral density. The source is a **noise source**. | a noise analysis, as one column per source; the report is keyed by `<instance path>.<name>` |
+| `STIMULUS` | 2 | two reals: the real and the imaginary part of a phasor. The source is a **stimulus source**. | an AC analysis |
+
+A strength that no function writes is 0.
+
+**6.4 Crossings.** A crossing has a real value. When it goes from non-positive at one accepted
+solution to positive at the next, the solver commits a firing of `event_pin` at microstep 0 of the
+accepted tick, having located the crossing in time within `time_tolerance` and in value within
+`value_tolerance`. A value that is not a number does not fire.
+
+**6.5 Operating-point variables.** At each accepted solution the solver stores the value that the
+variable's function wrote, and the host reads it by instance path and name.
+
+**6.6 Traces.** A trace records evaluations, not solutions, and four rules follow from that.
+
+1. Before every call of a function, the caller MUST zero the write buffer of each trace the function
+   writes.
+2. After the call, a buffer that is not all zero is a record. It is delivered to the host with the
+   number of the Newton iteration. A producer SHOULD begin the layout with a boolean that it sets.
+3. A trace record is not part of a checkpoint. A restore keeps it, and the host receives the records of
+   rejected attempts too, once an acceptance reaches their time.
+4. A trace never causes a call. A function is called because a solve needs another of its writes; a
+   function whose only writes are traces is never called.

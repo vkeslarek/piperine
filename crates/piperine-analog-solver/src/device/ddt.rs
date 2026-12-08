@@ -1,4 +1,4 @@
-//! `DDT` terms (abi.md §4.3, design `DDT`): the solver owns the companion.
+//! `DDT` terms (ABI §6, design `DDT`): the solver owns the companion.
 //! Each `DDT` term keeps a ring of its accepted values `q`, pushed once per
 //! converged solve at the points the Newton state buffer gains a row, so
 //! lookback `k` here is `states.view(k)` there. A transient stage adds the

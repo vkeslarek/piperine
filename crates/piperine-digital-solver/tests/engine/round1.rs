@@ -36,14 +36,14 @@ fn a_settled_relax_group_leaves_nothing_due_after_its_instant() {
 
 #[test]
 fn replace_with_an_infinite_delay_removes_the_pending_commits() {
-    // finding 4, abi.md §6 C3: a REPLACE statement removes every pending commit of itself even when
+    // finding 4, ABI §9.2: a REPLACE statement removes every pending commit of itself even when
     // its own commit never comes due (a statement that is not REPLACE keeps the earlier ones)
     let mut d = EngineBinding::engine(vec![("clock", Timer::handle(), vec![("out", "clk"), ("tick", "t")])]);
     d.start().unwrap();
     RearmingTimer::instant(&mut d, DigitalTick(0));
     assert_eq!(d.next_due(), Some(DigitalTick(10 * NS)), "the start armed the edge and the tick");
     d.host_commit(EngineBinding::net(&d, "clock.half"), 0, &f64::INFINITY.to_le_bytes(), DigitalTick(5)).unwrap();
-    d.fire(EngineBinding::net(&d, "global:7"), DigitalTick(5)).unwrap();
+    d.fire(EngineBinding::net(&d, "global:11"), DigitalTick(5)).unwrap();
     RearmingTimer::instant(&mut d, DigitalTick(5));
     d.drain_observations();
     d.advance(DigitalTick(11 * NS)).unwrap();
@@ -92,7 +92,7 @@ fn a_host_write_outside_its_net_fails_loud_and_changes_nothing() {
 
 #[test]
 fn horizon_counts_the_commits_other_reactions_make_in_the_same_microstep() {
-    // finding 1, abi.md R5: the timer fires `t` again at 20 ns in the microstep in which the clockwatch,
+    // finding 1, ABI §7.1, Annex D: the timer fires `t` again at 20 ns in the microstep in which the clockwatch,
     // listening to `t`, runs; the clockwatch may not run its clock through 20 ns, whatever the order
     // the two reactions are called in
     assert_eq!(RearmingTimer::horizon_with_a_rearming_timer(false), 20 * NS - 1);

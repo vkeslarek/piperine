@@ -1,4 +1,4 @@
-//! Look-ahead (abi.md §5, protocol step 2): run the discrete instants before
+//! Look-ahead (ABI §8.5, Annex D): run the discrete instants before
 //! a target time, each under a sub-checkpoint, and stop before the first one
 //! that touches the analog side.
 

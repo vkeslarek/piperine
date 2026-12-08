@@ -9,22 +9,29 @@ use piperine_device_fixtures::analog::{FixtureModules};
 use piperine_device_fixtures::assembly::Circuits;
 use piperine_device_fixtures::assembly::{AssemblySolves};
 use piperine_device_fixtures::examples::{K_B, Q};
-use piperine_analog_solver::device::AnalogBinding::{Absent, Discrete, Ground};
+use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{AnalogPlan, Assembly, Rising};
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{ShapeCell, CallModule, Partial, RawShape, cell, part, role, watch};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, WatchSpec};
-use piperine_abi::thunk::module;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{EventPinIndex, FunctionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, TermEnd,
+    TermOperator, TermSpecification, ToleranceSource, TraceSpecification, Write,
+};
+use piperine_device_fixtures::examples::ShapeParts;
 
 #[test]
 fn a_var_watch_is_readable_at_an_accepted_solution() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let d = Circuits::instance("top.d1", m.diode, vec![Discrete(0), Discrete(1), Discrete(2), Circuits::at(&n[0]), Ground, Discrete(3)]);
+    let d = Circuits::instance("top.d1", m.diode, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![d], &net).expect("bind"));
     let (is, t) = (1e-14, 300.15);
     for (slot, v) in [(0, is), (1, 1.0), (2, 0.0), (3, t)] {
@@ -45,7 +52,7 @@ fn a_var_watch_is_readable_at_an_accepted_solution() {
 fn an_instance_lists_its_terms_and_var_watches_and_reads_a_term() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let d = Circuits::instance("top.d1", m.diode, vec![Discrete(0), Discrete(1), Discrete(2), Circuits::at(&n[0]), Ground, Discrete(3)]);
+    let d = Circuits::instance("top.d1", m.diode, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![d], &net).expect("bind"));
     let (names_terms, names_vars) = assembly.observable_names("top.d1").expect("the instance");
     assert!(!names_terms.is_empty() && names_vars.contains(&"gd"), "{names_terms:?} {names_vars:?}");
@@ -66,11 +73,11 @@ fn an_instance_lists_its_terms_and_var_watches_and_reads_a_term() {
 fn a_cross_watch_fires_on_a_rising_sign_change() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
-    let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(0), Absent, Absent]);
+    let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
-    // W0 = inp − inn fires `up` (pin 3); W1 = −W0 fires `down` (pin 4).
-    let (up, down) = (vec![(0, 3)], vec![(0, 4)]);
-    let steps: [(f64, Vec<(usize, u32)>, &str); 6] = [
+    // W0 = inp − inn fires `up` (event pin 0); W1 = −W0 fires `down` (event pin 1).
+    let (up, down) = (vec![(0, EventPinIndex::at(0))], vec![(0, EventPinIndex::at(1))]);
+    let steps: [(f64, Vec<(usize, EventPinIndex)>, &str); 6] = [
         (-0.1, vec![], "no previous accepted value"),
         (0.0, vec![], "≤ 0 to 0 is no rise"),
         (0.2, up.clone(), "0 to > 0 rises"),
@@ -88,14 +95,14 @@ fn a_cross_watch_fires_on_a_rising_sign_change() {
 fn accept_reports_the_smallest_cap() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let c = Circuits::instance("cap", m.cap_watch_device, vec![Discrete(0), Discrete(1), Circuits::at(&n[0])]);
+    let c = Circuits::instance("cap", m.cap_watch_device, vec![Circuits::at(&n[0])], vec![Discrete(0), Discrete(1)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
     assembly.set_discrete(1, &Circuits::real_bytes(5e-6));
     assert_eq!(assembly.accept(&[0.5], AssemblySolves::at_rest()).expect("accept").cap, 3e-6, "min(2e-6·1.5, 5e-6)");
     assert_eq!(assembly.accept(&[2.0], AssemblySolves::at_rest()).expect("accept").cap, 5e-6, "min(6e-6, 5e-6)");
 
-    let r = Circuits::instance("r1", m.resistor, vec![Discrete(0), Circuits::at(&n[0]), Ground]);
+    let r = Circuits::instance("r1", m.resistor, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![r], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1e3));
     assert_eq!(assembly.accept(&[0.5], AssemblySolves::at_rest()).expect("accept").cap, f64::INFINITY, "no CAP watch");
@@ -105,7 +112,7 @@ fn accept_reports_the_smallest_cap() {
 fn a_trace_record_survives_a_rejected_step() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let t = Circuits::instance("top.tr", m.tracer, vec![Circuits::at(&n[0])]);
+    let t = Circuits::instance("top.tr", m.tracer, vec![Circuits::at(&n[0])], vec![]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![t], &net).expect("bind"));
     let snap = assembly.snapshot();
     assembly.assemble_dc(&[0.7], AssemblySolves::at_rest()).expect("iteration 0");
@@ -130,10 +137,10 @@ fn a_trace_record_survives_a_rejected_step() {
 fn samples_are_the_continuous_pins_reactions_read() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(3, &[]);
-    let s1 = Circuits::instance("sh1", m.sample_hold, vec![Circuits::at(&n[2]), Absent, Discrete(0)]);
-    let r = Circuits::instance("r1", m.resistor, vec![Discrete(1), Circuits::at(&n[0]), Ground]);
-    let s2 = Circuits::instance("sh2", m.sample_hold, vec![Ground, Absent, Discrete(2)]);
-    let s3 = Circuits::instance("sh3", m.sample_hold, vec![Circuits::at(&n[1]), Absent, Discrete(3)]);
+    let s1 = Circuits::instance("sh1", m.sample_hold, vec![Circuits::at(&n[2])], vec![Discrete(0)]);
+    let r = Circuits::instance("r1", m.resistor, vec![Circuits::at(&n[0]), Ground], vec![Discrete(1)]);
+    let s2 = Circuits::instance("sh2", m.sample_hold, vec![Ground], vec![Discrete(2)]);
+    let s3 = Circuits::instance("sh3", m.sample_hold, vec![Circuits::at(&n[1])], vec![Discrete(3)]);
     let assembly = Assembly::new(AnalogPlan::bind(vec![s1, r, s2, s3], &net).expect("bind"));
     assert_eq!(assembly.samples(&[0.1, 0.2, 0.3]), vec![0.3, 0.0, 0.2]);
 }
@@ -146,15 +153,15 @@ fn accept_fails_with_e0509_on_an_invalid_cap() {
     let (net, n) = Circuits::netlist(1, &[]);
     // (`+∞` is no longer one of them: it caps nothing, see `a_cap_of_infinity_caps_nothing`)
     for bad in [0.0, -1e-9, f64::NAN] {
-        let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Discrete(0), Discrete(1), Circuits::at(&n[0])]);
+        let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Circuits::at(&n[0])], vec![Discrete(0), Discrete(1)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
         assembly.set_discrete(1, &Circuits::real_bytes(bad));
         let err = assembly.accept(&[0.5], AssemblySolves::at_rest()).expect_err("an invalid cap").to_string();
-        assert!(err.contains("E0509") && err.contains("top.cap") && err.contains("`b`"), "cap {bad}: {err}");
+        assert!(err.contains("E0509") && err.contains("top.cap") && err.contains("`step_bound:caps:1`"), "cap {bad}: {err}");
     }
     // the smallest positive cap still bounds the step
-    let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Discrete(0), Discrete(1), Circuits::at(&n[0])]);
+    let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Circuits::at(&n[0])], vec![Discrete(0), Discrete(1)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
     assembly.set_discrete(1, &Circuits::real_bytes(1e-12));
@@ -163,13 +170,13 @@ fn accept_fails_with_e0509_on_an_invalid_cap() {
 
 #[test]
 fn a_cap_of_infinity_caps_nothing() {
-    // abi.md, the `CAP` row: a watch of `+∞` is a `bound_step` not executed at this solution, so it
+    // ABI §7.1, the `STEP_BOUND` aspect: a watch of `+∞` is a `bound_step` not executed at this solution, so it
     // caps nothing and fails nothing. The capper's watches are W0 = a·(1 + v) and W1 = b (pins 0
     // and 1): with `a = 2e-6`, `b = +∞` and `v = 0.5` only W0 binds, 2e-6·1.5 = 3e-6; with both
     // infinite no watch binds and the cap stays the identity of the minimum, `+∞`.
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Discrete(0), Discrete(1), Circuits::at(&n[0])]);
+    let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Circuits::at(&n[0])], vec![Discrete(0), Discrete(1)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
     assembly.set_discrete(1, &Circuits::real_bytes(f64::INFINITY));
@@ -185,12 +192,12 @@ fn a_cap_of_minus_infinity_or_nan_is_e0509() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
     for bad in [f64::NEG_INFINITY, f64::NAN, 0.0, -1e-9] {
-        let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Discrete(0), Discrete(1), Circuits::at(&n[0])]);
+        let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Circuits::at(&n[0])], vec![Discrete(0), Discrete(1)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
         assembly.set_discrete(1, &Circuits::real_bytes(bad));
         let err = assembly.accept(&[0.5], AssemblySolves::at_rest()).expect_err("an invalid cap").to_string();
-        assert!(err.contains("E0509") && err.contains("top.cap") && err.contains("`b`"), "cap {bad}: {err}");
+        assert!(err.contains("E0509") && err.contains("top.cap") && err.contains("`step_bound:caps:1`"), "cap {bad}: {err}");
     }
 }
 
@@ -199,24 +206,22 @@ fn a_cap_of_minus_infinity_or_nan_is_e0509() {
 /// watches: W0 CROSS "rise" → up, ttol and etol from pins 0 and 1
 /// fn 0: reads [inp, inn] writes [W0] partials (0←0) (0←1)
 struct ToleranceWatchComparator;
-static TOL_COMPARATOR: OnceLock<ShapeRef> = OnceLock::new();
-static TOL_MODULE: OnceLock<CallModule> = OnceLock::new();
+static TOL_COMPARATOR: OnceLock<SharedShape> = OnceLock::new();
+static TOL_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
-impl Device for ToleranceWatchComparator {
-    fn prototype() -> &'static RawShape<'static> {
-        TOL_COMPARATOR.get_or_init(WatchCircuits::tolerance_comparator_shape).shape()
+impl DeviceImplementation for ToleranceWatchComparator {
+    fn default_shape() -> &'static SharedShape {
+        ShapeParts::shape_of(&TOL_COMPARATOR, WatchCircuits::tolerance_comparator_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((ToleranceWatchComparator, Arc::clone(TOL_COMPARATOR.get_or_init(WatchCircuits::tolerance_comparator_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((ToleranceWatchComparator, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        let e = cx.f64(0) - cx.f64(1);
-        cx.set(0, e);
-        cx.jacobian().copy_from_slice(&[1.0, -1.0]);
-        Ok(())
-    }
-    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
-        Ok(DeviceFlow::Continue)
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let e = frame.read::<f64>(ReadPosition::at(0))? - frame.read::<f64>(ReadPosition::at(1))?;
+        frame.write(WritePosition::at(0), &e)?;
+        frame.partials(&[1.0, -1.0])
     }
 }
 
@@ -227,7 +232,7 @@ fn accept_fails_with_e0510_on_an_invalid_tolerance() {
     let (net, n) = Circuits::netlist(2, &[]);
     for (which, slot) in [("ttol", 0), ("etol", 1)] {
         for bad in [0.0, -1e-12, f64::NAN, f64::INFINITY] {
-            let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
+            let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
             let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
             assembly.set_discrete(0, &Circuits::real_bytes(1e-12));
             assembly.set_discrete(1, &Circuits::real_bytes(1e-6));
@@ -240,7 +245,7 @@ fn accept_fails_with_e0510_on_an_invalid_tolerance() {
         }
     }
     // positive and finite tolerances accept
-    let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
+    let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1e-12));
     assembly.set_discrete(1, &Circuits::real_bytes(1e-6));
@@ -255,7 +260,7 @@ fn rising_reports_a_sign_change_without_accepting() {
     // still fires `up`
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
-    let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(0), Absent, Absent]);
+    let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assert!(assembly.has_crossings());
     assert!(assembly.rising(&[-0.1, 0.0], AssemblySolves::at_time(0.0)).expect("rising").is_empty(), "no accepted solution yet");
@@ -264,10 +269,10 @@ fn rising_reports_a_sign_change_without_accepting() {
     assert_eq!(assembly.rising(&[0.2, 0.0], AssemblySolves::at_time(1e-6)).expect("rising"), vec![up.clone()]);
     assert_eq!(assembly.rising(&[0.2, 0.0], AssemblySolves::at_time(1e-6)).expect("rising"), vec![up], "nothing moved");
     assert!(assembly.rising(&[-0.05, 0.0], AssemblySolves::at_time(1e-6)).expect("rising").is_empty(), "still ≤ 0");
-    assert_eq!(assembly.accept(&[0.2, 0.0], AssemblySolves::at_time(1e-6)).expect("accept").fired, vec![(0, 3)], "the accept still fires up");
+    assert_eq!(assembly.accept(&[0.2, 0.0], AssemblySolves::at_time(1e-6)).expect("accept").fired, vec![(0, EventPinIndex::at(0))], "the accept still fires up");
 
     // a watch's own tolerances come with it
-    let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
+    let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1e-12));
     assembly.set_discrete(1, &Circuits::real_bytes(1e-6));
@@ -278,16 +283,16 @@ fn rising_reports_a_sign_change_without_accepting() {
     AssemblySolves::close(got[0].now, 0.2, 1e-15, "e = inp − inn");
 
     // a design with no CROSS watch has none
-    let r = Circuits::instance("r1", m.resistor, vec![Discrete(0), Circuits::at(&n[0]), Ground]);
+    let r = Circuits::instance("r1", m.resistor, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0)]);
     assert!(!Assembly::new(AnalogPlan::bind(vec![r], &net).expect("bind")).has_crossings());
 }
 
 #[test]
 fn a_nan_cross_watch_is_unknown_and_never_fires() {
-    // FIX-05 AC 3 (abi.md A4): an unknown value fires neither at its solution nor at the next.
+    // FIX-05 AC 3 (ABI A4): an unknown value fires neither at its solution nor at the next.
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
-    let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(0), Absent, Absent]);
+    let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     // NaN first, then a positive value: nothing before, so nothing fires.
     let acc = assembly.accept(&[f64::NAN, 0.0], AssemblySolves::at_time(0.0)).expect("a NaN watch is accepted");
@@ -295,22 +300,22 @@ fn a_nan_cross_watch_is_unknown_and_never_fires() {
     let acc = assembly.accept(&[0.2, 0.0], AssemblySolves::at_time(1e-6)).expect("accept");
     assert_eq!(acc.fired, vec![], "NaN then positive: the next solution does not fire either");
     // negative, NaN, positive: the unknown between them fires at neither step.
-    let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(0), Absent, Absent]);
+    let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assert_eq!(assembly.accept(&[-0.1, 0.0], AssemblySolves::at_time(0.0)).expect("accept").fired, vec![]);
     assert_eq!(assembly.accept(&[f64::NAN, 0.0], AssemblySolves::at_time(1e-6)).expect("accept").fired, vec![], "at the NaN");
     assert_eq!(assembly.accept(&[0.3, 0.0], AssemblySolves::at_time(2e-6)).expect("accept").fired, vec![], "and at the next");
     // known again: the other watch (W1 = -W0) rises as usual, from -0.3 to 0.1.
-    assert_eq!(assembly.accept(&[-0.1, 0.0], AssemblySolves::at_time(3e-6)).expect("accept").fired, vec![(0, 4)]);
+    assert_eq!(assembly.accept(&[-0.1, 0.0], AssemblySolves::at_time(3e-6)).expect("accept").fired, vec![(0, EventPinIndex::at(1))]);
 }
 
 #[test]
 fn an_infinite_cross_watch_fails_the_solve() {
-    // FIX-05 AC 4: plus or minus infinity fails the solve naming the watch (abi.md A4).
+    // FIX-05 AC 4: plus or minus infinity fails the solve naming the watch (ABI A4).
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
     for inf in [f64::INFINITY, f64::NEG_INFINITY] {
-        let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(0), Absent, Absent]);
+        let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
         let err = assembly.accept(&[inf, 0.0], AssemblySolves::at_time(0.0)).expect_err("an infinite watch fails").to_string();
         assert!(err.contains("watch `up`") && err.contains("not finite") && err.contains(&format!("{inf}")), "{err}");
@@ -323,7 +328,7 @@ fn a_tolerance_the_discrete_side_has_not_written_is_the_default() {
     // they are unknown, not zero: no E0510 and the default tolerances. A pin written with 0 is
     // still E0510 (`accept_fails_with_e0510_on_an_invalid_tolerance`).
     let (net, n) = Circuits::netlist(2, &[]);
-    let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
+    let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assembly.accept(&[0.0, 0.1], AssemblySolves::at_rest()).expect("unwritten tolerances are unknown, not invalid");
     let got = assembly.rising(&[0.3, 0.1], AssemblySolves::at_time(1e-6)).expect("rising");
@@ -336,26 +341,89 @@ pub struct WatchCircuits;
 
 impl WatchCircuits {
     /// The tol comparator shape helper `tolerance_comparator_shape`.
-    fn tolerance_comparator_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        let ttol = s.pin(PinSpec::discrete("ttol", role::PARAM, &F64));
-        let etol = s.pin(PinSpec::discrete("etol", role::PARAM, &F64));
-        let inp = s.pin(PinSpec::continuous("inp", role::PORT));
-        let inn = s.pin(PinSpec::continuous("inn", role::PORT));
-        let up = s.pin(PinSpec::event("up", role::PRIVATE));
-        let w0 = s.watch(WatchSpec { name: "rise", origin: "assembly_watch.rs", kind: watch::CROSS, layout: &F64, event: up, ttol, etol });
-        s.function(ShapeFunctionSpec {
-            name: "e",
-            reads: vec![ShapeCell { kind: cell::PIN, index: inp, part: part::VALUE }, ShapeCell { kind: cell::PIN, index: inn, part: part::VALUE }],
-            writes: vec![ShapeCell { kind: cell::WATCH, index: w0, part: part::VALUE }],
-            partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    fn tolerance_comparator_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let ttol = builder.discrete_pin(DiscretePinSpecification::new("ttol", &F64, Linkage::parameter()));
+        let etol = builder.discrete_pin(DiscretePinSpecification::new("etol", &F64, Linkage::parameter()));
+        let inp = builder.continuous_pin(ContinuousPinSpecification::new("inp", Linkage::port(0)));
+        let inn = builder.continuous_pin(ContinuousPinSpecification::new("inn", Linkage::port(1)));
+        let up = builder.event_pin(EventPinSpecification::new("up", Linkage::private()));
+        let rise = builder.crossing(
+            CrossingSpecification::new("rise", up).origin("assembly_watch.rs").time_tolerance(ToleranceSource::Pin(ttol)).value_tolerance(ToleranceSource::Pin(etol)),
+        );
+        let mut code = FunctionSpecification::new("e");
+        let read_inp = code.read::<f64>(Read::continuous_pin_value(inp));
+        let read_inn = code.read::<f64>(Read::continuous_pin_value(inn));
+        let write = code.write::<f64>(Write::crossing_value(rise));
+        code.partial(write, read_inp);
+        code.partial(write, read_inn);
+        builder.function(code);
+        builder.freeze().expect("the tolerance comparator freezes")
     }
 
     /// The tol comparator helper `tolerance_comparator`.
-    fn tolerance_comparator() -> &'static CallModule {
-        TOL_MODULE.get_or_init(|| module::<ToleranceWatchComparator>("TolComparator"))
+    fn tolerance_comparator() -> &'static RawDeviceType {
+        ShapeParts::module_of::<ToleranceWatchComparator>(&TOL_MODULE, "TolComparator")
     }
+}
+
+/// A conductance with a second function that writes only a trace.
+/// pins: p=0 (PORT continuous)   terms: T0 FLOW {p, GROUND}   traces: "seen" (F64)
+/// fn 0 "g": reads [p] writes [T0]    fn 1 "only_trace": reads [p] writes [seen]
+struct TraceOnlyFunction;
+static TRACE_ONLY_SHAPE: OnceLock<SharedShape> = OnceLock::new();
+static TRACE_ONLY_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+/// How often the function that writes only a trace was called.
+static TRACE_ONLY_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+impl TraceOnlyFunction {
+    /// The shape of the device.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let p = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let g = builder.term(TermSpecification::new("g", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Ground));
+        let seen = builder.trace(TraceSpecification::new("seen", &F64).origin("assembly_watch.rs"));
+        let mut flow = FunctionSpecification::new("g");
+        let read = flow.read::<f64>(Read::continuous_pin_value(p));
+        let write = flow.write::<f64>(Write::term_value(g));
+        flow.partial(write, read);
+        builder.function(flow);
+        let mut only = FunctionSpecification::new("only_trace");
+        only.read::<f64>(Read::continuous_pin_value(p));
+        only.write::<f64>(Write::trace_record(seen));
+        builder.function(only);
+        builder.freeze().expect("the device freezes")
+    }
+}
+
+impl DeviceImplementation for TraceOnlyFunction {
+    fn default_shape() -> &'static SharedShape {
+        ShapeParts::shape_of(&TRACE_ONLY_SHAPE, TraceOnlyFunction::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((TraceOnlyFunction, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let v = frame.read::<f64>(ReadPosition::at(0))?;
+        if function.position() == 1 {
+            TRACE_ONLY_CALLS.fetch_add(1, Ordering::SeqCst);
+            return frame.write(WritePosition::at(0), &v);
+        }
+        frame.write(WritePosition::at(0), &v)?;
+        frame.partials(&[1.0])
+    }
+}
+
+#[test]
+fn a_function_that_writes_only_traces_is_never_called() {
+    let module = ShapeParts::module_of::<TraceOnlyFunction>(&TRACE_ONLY_MODULE, "TraceOnly");
+    let (net, n) = Circuits::netlist(1, &[]);
+    let instance = Circuits::instance("top.t", module, vec![Circuits::at(&n[0])], vec![]);
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![instance], &net).expect("bind"));
+    assembly.assemble_dc(&[0.7], AssemblySolves::at_rest()).expect("assemble");
+    assembly.accept(&[0.7], AssemblySolves::at_rest()).expect("accept");
+    assert_eq!(TRACE_ONLY_CALLS.load(Ordering::SeqCst), 0, "a trace never causes a call (ABI 6.6)");
+    assert!(assembly.drain_traces().is_empty(), "so it records nothing");
 }

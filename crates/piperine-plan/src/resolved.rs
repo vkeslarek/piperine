@@ -1,8 +1,8 @@
-//! The pins of a resolved net (abi.md §9 D1): a carrier of a resolved nature is the value pin
+//! The pins of a resolved net (ABI §9.1): a carrier of a resolved nature is the value pin
 //! (the nature's `V`, read), one drive pin (`<carrier>.drive`, the driven type `X` followed by a plain `driving: BOOL`
 //! byte, `RELAX`, written) and, when the body calls `others()`, one others pin (`<carrier>.others`, `V`, read). A
 //! resolver body reads each drive net through a pin of the same drive layout, so the nets of a resolved carrier have
-//! equal layouts on every pin (abi.md P4).
+//! equal layouts on every pin (ABI §10).
 
 use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_ir::{Ir, ValueType};
@@ -10,7 +10,7 @@ use piperine_ir::{Ir, ValueType};
 use crate::pin::PinLayout;
 
 /// The layout of a drive net: the fields of the driven type `X`, then `driving: BOOL` at the next offset (a driver
-/// writes it 1 with every value it writes; 0 is a drive absent, abi.md §9 D1).
+/// writes it 1 with every value it writes; 0 is a drive absent, ABI §9.1).
 #[derive(Clone, Debug)]
 pub struct DriveLayout {
     value: PinLayout,

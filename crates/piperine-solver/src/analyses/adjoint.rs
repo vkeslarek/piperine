@@ -111,7 +111,7 @@ impl<'a> AdjointSolver<'a> {
         ctx: &AnalysisContext,
     ) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         let bound = &mut circuit.abi;
-        let amb = piperine_analog_solver::device::AssemblyAmbient {
+        let amb = piperine_analog_solver::device::SolveEnvironment {
             time: 0.0,
             frequency: 0.0,
             is_static: true,

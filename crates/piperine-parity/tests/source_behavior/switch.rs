@@ -182,7 +182,7 @@ fn an_ac_sweep_takes_the_switch_kind_with_static_false() {
 
 #[test]
 fn a_limit_under_an_untaken_branch_neither_vetoes_nor_moves() {
-    // AS-06 AC 1 (§14.7.4, abi.md A3): `Stubborn` limits to the last iterate whenever its limit runs,
+    // AS-06 AC 1 (§14.7.4, ABI §6.2): `Stubborn` limits to the last iterate whenever its limit runs,
     // so a solve that runs it is vetoed at every iterate and never converges. With `en` low the call is
     // not evaluated: it writes PROPOSED = LIMITED = LAST, the solver sees no gap, and the operating
     // point is the plain 1 mA into 1 kOhm: 1.0 V.
@@ -215,7 +215,7 @@ fn a_junction_enabled_after_the_operating_point_reaches_the_resistor_and_diode_s
 
 #[test]
 fn a_limit_reads_a_carrier_through_known_or() {
-    // AS-06 AC 3 (abi.md F2): `limit(lv.known_or(0.0) + 0.5 * v(a), ..) * 1m` with `lv` = 2.0 into
+    // AS-06 AC 3 (ABI §7.2): `limit(lv.known_or(0.0) + 0.5 * v(a), ..) * 1m` with `lv` = 2.0 into
     // 1 kOhm: the value input is the sum of a carrier and a probe, which the limiter (a damped step with
     // the input as its fixed point) settles at, so v(a) = 1 kOhm * 1 mA * (2.0 + 0.5 v(a)): v = 4.0 V.
     // The carrier alone would give 2.0 V.

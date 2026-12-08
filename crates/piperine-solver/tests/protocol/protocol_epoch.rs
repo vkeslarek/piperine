@@ -9,7 +9,7 @@ use piperine_device_fixtures::scripted::Call;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
-use piperine_solver::protocol::{Attempt, Ended, SideOrigin, Protocol, ProtocolOptions};
+use piperine_solver::protocol::{AttemptOutcome, Ended, SideOrigin, Protocol, ProtocolOptions};
 
 /// One second per tick: a time and its tick are the same number.
 const SPT: f64 = 1.0;
@@ -64,7 +64,7 @@ fn past_2_52_ticks_the_analog_side_is_told_small_times_since_the_epoch() {
 fn a_step_of_one_tick_is_one_tick_long_past_2_52_ticks() {
     let (mut protocol, log) = Epoch::resumed_at(BEYOND + 7, |analog| {
         analog.proposals.push_back(10.0);
-        analog.attempts.push_back(Attempt::LandedEarlier(1.0));
+        analog.attempts.push_back(AttemptOutcome::LandedEarlier(1.0));
     });
 
     protocol.transient((BEYOND + 20) as f64).expect("the run");

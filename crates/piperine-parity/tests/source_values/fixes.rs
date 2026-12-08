@@ -186,7 +186,7 @@ fn absdelta_fires_every_two_tenths_of_a_volt() {
 
 #[test]
 fn a_cross_over_a_nan_of_known_values_fails_the_solve() {
-    // FIX-05 (Q2 amends abi.md A4 for an unknown value only): only an unknown value is NaN to the solver; `ln` of a negative
+    // FIX-05 (Q2 amends ABI §9.5 for an unknown value only): only an unknown value is NaN to the solver; `ln` of a negative
     // number, from known inputs, is a defect and fails the transient loud, naming the watch.
     let built = BuiltDesign::of(&FixesModels::project("cross_nan.msl"), "NanBench");
     let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
@@ -194,7 +194,7 @@ fn a_cross_over_a_nan_of_known_values_fails_the_solve() {
     options.max_time_step = 0.1e-6;
     let mut solver = piperine_solver::prelude::Solver::new(circuit).with_tran_opts(options).build();
     let err = solver.tran().and_then(|mut t| t.solve()).err().expect("the run fails").to_string();
-    assert!(err.contains("not finite") && err.contains("abi.md A4"), "{err}");
+    assert!(err.contains("not finite") && err.contains("ABI §9.5"), "{err}");
 }
 
 #[test]

@@ -5,14 +5,14 @@
 //! An exhausted list answers with the neutral value (`Reached`, no boundary,
 //! an empty `Outcome`, `Accept`, `Converged`, the stop time).
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell as StdCell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
-    SideAccepted, SideAdvance, AnalogSide, Attempt, SideBoundary, DiscreteSide, SideHorizon, InstantMode, SideObservation, SideOrigin, SideOutcome,
-    ProposalBound, Restart, SideShadow, Tick,
+    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, SideHorizon, InstantMode, SideObservation, SideOrigin, InstantOutcome,
+    ProposalBound, Restart, ShadowOutcome, Tick,
 };
 
 /// One recorded call.
@@ -63,7 +63,7 @@ pub enum Call {
     /// The analog side proposed a step.
     Propose(f64, f64),
     /// Boundaries were delivered with a restart.
-    Deliver(Vec<SideBoundary>, Restart),
+    Deliver(Vec<DeliveredChange>, Restart),
     /// An attempt at a time.
     Attempt {
         /// The time attempted.
@@ -117,11 +117,11 @@ pub struct ScriptedDiscrete {
     /// The log this side records into.
     pub log: Log,
     /// The answers to `advance`, in order.
-    pub advances: VecDeque<SideAdvance>,
+    pub advances: VecDeque<AdvanceOutcome>,
     /// The outcomes of `run_instant`, in order.
-    pub instants: VecDeque<SideOutcome>,
+    pub instants: VecDeque<InstantOutcome>,
     /// The shadows the side hands out.
-    pub shadows: RefCell<VecDeque<SideShadow>>,
+    pub shadows: RefCell<VecDeque<ShadowOutcome>>,
     /// Observations made by each `advance`, in order.
     pub advance_observations: VecDeque<Vec<SideObservation>>,
     /// Observations made by each `run_instant`, in order.
@@ -131,7 +131,7 @@ pub struct ScriptedDiscrete {
     /// The net names behind boundary slots; an unnamed slot reads `slot <n>`.
     pub names: Vec<(u32, String)>,
     buffer: Vec<SideObservation>,
-    marks: Cell<u32>,
+    marks: StdCell<u32>,
 }
 
 impl ScriptedDiscrete {
@@ -147,7 +147,7 @@ impl ScriptedDiscrete {
             next: None,
             names: Vec::new(),
             buffer: Vec::new(),
-            marks: Cell::new(0),
+            marks: StdCell::new(0),
         }
     }
 
@@ -156,7 +156,7 @@ impl ScriptedDiscrete {
     }
 }
 
-impl DiscreteSide for ScriptedDiscrete {
+impl DigitalSide for ScriptedDiscrete {
     type Mark = u32;
 
     fn start(&mut self, _at: Tick) -> Result<()> {
@@ -166,16 +166,16 @@ impl DiscreteSide for ScriptedDiscrete {
     fn next_due(&self) -> Option<Tick> {
         self.next
     }
-    fn advance(&mut self, to: Tick) -> Result<SideAdvance> {
+    fn advance(&mut self, to: Tick) -> Result<AdvanceOutcome> {
         self.record(Call::Advance(to));
         self.buffer.extend(self.advance_observations.pop_front().unwrap_or_default());
-        Ok(self.advances.pop_front().unwrap_or(SideAdvance::Reached))
+        Ok(self.advances.pop_front().unwrap_or(AdvanceOutcome::Reached))
     }
-    fn fire(&mut self, net: u32, at: Tick) -> Result<()> {
-        self.record(Call::Fire(net, at));
+    fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()> {
+        self.record(Call::Fire(net.0, at));
         Ok(())
     }
-    fn run_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<SideOutcome> {
+    fn run_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<InstantOutcome> {
         self.record(Call::RunInstant { at, samples: samples.to_vec(), limit, mode });
         self.buffer.extend(self.instant_observations.pop_front().unwrap_or_default());
         Ok(self.instants.pop_front().unwrap_or_default())
@@ -196,19 +196,19 @@ impl DiscreteSide for ScriptedDiscrete {
         self.record(Call::DiscreteRestore(*mark));
         self.buffer.clear();
     }
-    fn shadow(&self, net: u32, _offset: u32, bytes: &[u8]) -> Result<SideShadow> {
-        self.record(Call::Shadow(net, bytes.to_vec()));
-        Ok(self.shadows.borrow_mut().pop_front().unwrap_or(SideShadow::Accept))
+    fn shadow(&self, net: NetId, _offset: u32, bytes: &[u8]) -> Result<ShadowOutcome> {
+        self.record(Call::Shadow(net.0, bytes.to_vec()));
+        Ok(self.shadows.borrow_mut().pop_front().unwrap_or(ShadowOutcome::Accept))
     }
-    fn host_commit(&mut self, net: u32, offset: u32, bytes: &[u8], at: Tick) -> Result<()> {
-        self.record(Call::HostCommit { net, offset, bytes: bytes.to_vec(), at });
+    fn host_commit(&mut self, net: NetId, offset: u32, bytes: &[u8], at: Tick) -> Result<()> {
+        self.record(Call::HostCommit { net: net.0, offset, bytes: bytes.to_vec(), at });
         Ok(())
     }
-    fn net_name(&self, slot: u32) -> String {
-        self.names.iter().find(|(s, _)| *s == slot).map(|(_, n)| n.clone()).unwrap_or_else(|| format!("slot {slot}"))
+    fn net_name(&self, slot: AnalogCopySlot) -> String {
+        self.names.iter().find(|(s, _)| *s == slot.0).map(|(_, n)| n.clone()).unwrap_or_else(|| format!("slot {}", slot.0))
     }
-    fn wait(&mut self, net: u32) {
-        self.record(Call::Wait(net));
+    fn wait(&mut self, net: EventNetId) {
+        self.record(Call::Wait(net.0));
     }
     fn drain(&mut self, out: &mut Vec<SideObservation>) {
         self.record(Call::Drain);
@@ -229,16 +229,16 @@ pub struct ScriptedAnalog {
     /// The `next_due` each `propose` was given, in order.
     pub next_dues: Vec<Option<f64>>,
     /// The answers to `attempt`, in order.
-    pub attempts: VecDeque<Attempt>,
+    pub attempts: VecDeque<AttemptOutcome>,
     /// The acceptances, in order.
-    pub accepts: VecDeque<SideAccepted>,
+    pub accepts: VecDeque<AcceptedSolution>,
     /// The equilibrium answers, in order.
-    pub equilibria: VecDeque<SideAccepted>,
+    pub equilibria: VecDeque<AcceptedSolution>,
     /// Trace records produced by each `attempt`, in order.
     pub traces: VecDeque<Vec<SideObservation>>,
     last_bound: ProposalBound,
     buffer: Vec<SideObservation>,
-    marks: Cell<u32>,
+    marks: StdCell<u32>,
 }
 
 impl ScriptedAnalog {
@@ -256,7 +256,7 @@ impl ScriptedAnalog {
             equilibria: VecDeque::new(),
             traces: VecDeque::new(),
             buffer: Vec::new(),
-            marks: Cell::new(0),
+            marks: StdCell::new(0),
         }
     }
 
@@ -280,26 +280,26 @@ impl AnalogSide for ScriptedAnalog {
     fn proposal_bound(&self) -> ProposalBound {
         self.last_bound
     }
-    fn deliver(&mut self, boundary: &[SideBoundary], restart: Restart) {
+    fn deliver(&mut self, boundary: &[DeliveredChange], restart: Restart) {
         self.record(Call::Deliver(boundary.to_vec(), restart));
     }
     fn rebase(&mut self, origin: SideOrigin) {
         self.record(Call::ChangeOrigin(origin));
     }
-    fn attempt(&mut self, to: f64, landing: bool) -> Result<Attempt> {
+    fn attempt(&mut self, to: f64, landing: bool) -> Result<AttemptOutcome> {
         self.record(Call::Attempt { to, landing });
         self.buffer.extend(self.traces.pop_front().unwrap_or_default());
-        Ok(self.attempts.pop_front().unwrap_or(Attempt::Converged))
+        Ok(self.attempts.pop_front().unwrap_or(AttemptOutcome::Converged))
     }
-    fn accept(&mut self) -> Result<SideAccepted> {
+    fn accept(&mut self) -> Result<AcceptedSolution> {
         self.record(Call::Accept);
         Ok(self.accepts.pop_front().unwrap_or_default())
     }
-    fn zero_width(&mut self) -> Result<Option<SideAccepted>> {
+    fn zero_width(&mut self) -> Result<Option<AcceptedSolution>> {
         self.record(Call::ZeroWidth);
         Ok(Some(self.accepts.pop_front().unwrap_or_default()))
     }
-    fn equilibrium(&mut self) -> Result<SideAccepted> {
+    fn equilibrium(&mut self) -> Result<AcceptedSolution> {
         self.record(Call::Equilibrium);
         Ok(self.equilibria.pop_front().unwrap_or_default())
     }

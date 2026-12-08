@@ -125,7 +125,7 @@ impl Sink for SeenSink {
             ObservationKind::Record { site: Some((reaction, statement)), bytes }
                 if o.path == format!("{NEVER}.checks") && o.analysis == SideAnalysisKind::Transient =>
             {
-                // the record names its own site (abi.md C5): decoded on its own, no pairing
+                // the record names its own site (ABI §4.2): decoded on its own, no pairing
                 let (_, site) = self.ir.record_at(&o.path, *reaction, *statement).expect("a record decodes to its emit");
                 let texts = site.texts.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
                 kept.checks.push((ClosedLoopReading::ticks(o.time), bytes.clone(), texts));

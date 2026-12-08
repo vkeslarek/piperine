@@ -1,4 +1,4 @@
-//! Crossings, samples and step caps on the transient of a circuit of devices (abi.md C6, R2, §4.3): a `CROSS` watch that fired is a
+//! Crossings, samples and step caps on the transient of a circuit of devices (ABI §4.3, §6.4, §8.5): a `CROSS` watch that fired is a
 //! commit to its event pin at microstep 0 of the landing; a reaction reads the
 //! accepted solution; the smallest of several `CAP` watches bounds the next
 //! step, whatever their order. A crossing is located inside its step (docs/spec §17.3): within `ttol` plus one tick
@@ -12,8 +12,8 @@ use piperine_device_fixtures::digital;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_abi::raw::CallModule;
-use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_abi::raw::RawDeviceType;
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
@@ -443,7 +443,7 @@ impl SineCrossings {
     }
 
     /// The saturating helper `saturating`.
-    fn saturating() -> &'static CallModule {
+    fn saturating() -> &'static RawDeviceType {
         Saturating::module()
     }
 
@@ -471,7 +471,7 @@ struct ToleranceComparison;
 
 impl ToleranceComparison {
     /// The tol comparator helper `tolerance_comparator`.
-    fn tolerance_comparator() -> &'static CallModule {
+    fn tolerance_comparator() -> &'static RawDeviceType {
         ToleranceComparator::module()
     }
 }

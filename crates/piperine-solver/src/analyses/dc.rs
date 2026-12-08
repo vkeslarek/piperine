@@ -1,7 +1,8 @@
 //! DC operating point (`.op`): the Newton driver (`DcSystem`/`DcSolver`) over
 //! the device assembly, with gmin/source-stepping homotopy escalation, and the
 //! operating point of a mixed design through the owner protocol.
-use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot};
+use piperine_abi::shape::specification::LinkageKind;
+use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::AnalysisContext;
@@ -66,7 +67,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
     }
 
     /// Every Newton iteration but the first ends here: each limit's `LAST`
-    /// becomes the `x̂` of the iteration just assembled (abi.md A2).
+    /// becomes the `x̂` of the iteration just assembled (ABI §6.2).
     fn before_iter_callback(&mut self, _state: &CircularArrayBuffer2<f64>, iteration_number: usize) {
         if iteration_number > 0 {
             self.circuit.abi.analog.end_iteration();
@@ -86,7 +87,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
 }
 
 impl DcSystem<'_> {
-    /// The stamps of an equilibrium solve of a circuit of devices (abi.md §10):
+    /// The stamps of an equilibrium solve of a circuit of devices (ABI Annex D):
     /// the assembly's `FLOW`/`DELAY` rows at the iterate, with the homotopy's
     /// continuation values as the `GMIN` and `SOURCE_SCALE` ambient inputs,
     /// then the solver's own shunts and the hold clamps. There is no stamp
@@ -109,10 +110,10 @@ impl DcSystem<'_> {
         Ok(all_stamps)
     }
 
-    /// The coordinates of an equilibrium solve (abi.md §4.2): `STATIC`, with
+    /// The coordinates of an equilibrium solve (ABI §7.1): `STATIC`, with
     /// the homotopy's continuation values as `GMIN` and `SOURCE_SCALE`.
-    pub(crate) fn ambient(&self) -> AssemblyAmbient {
-        AssemblyAmbient {
+    pub(crate) fn ambient(&self) -> SolveEnvironment {
+        SolveEnvironment {
             time: self.time,
             frequency: 0.0,
             is_static: true,
@@ -168,9 +169,9 @@ pub struct DcSolver<'a> {
     homotopy_strategy: Option<&'static str>,
     /// The host's sink and waiters, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks,
-    /// The analysis global (`global::DC`, `TRAN`, `AC` or `NOISE`) the operating point's
-    /// digital side carries: the analysis the operating point is for.
-    analysis: u32,
+    /// The analysis linkage (`AnalysisDc`, `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`) the operating
+    /// point's digital side carries: the analysis the operating point is for.
+    analysis: LinkageKind,
     /// Another point of a sweep follows this one, so the settle commits it holds are kept for it
     /// (§15 S6); otherwise `solve` drops them.
     more_points: bool,
@@ -210,7 +211,7 @@ impl<'a> DcSolver<'a> {
             plan: std::sync::Arc::new(ConvergencePlan::default()),
             homotopy_strategy: None,
             host: Default::default(),
-            analysis: piperine_abi::raw::global::DC,
+            analysis: LinkageKind::AnalysisDc,
             more_points: false,
         };
         // every analysis that takes an operating point of its own builds this solver, so the
@@ -233,9 +234,9 @@ impl<'a> DcSolver<'a> {
         start
     }
 
-    /// The operating point of another analysis (`global::AC` or `global::NOISE`): the same solve,
+    /// The operating point of another analysis (`AnalysisAc` or `AnalysisNoise`): the same solve,
     /// its digital side carrying the caller's analysis global instead of `DC` (§11.1.1).
-    pub fn under(circuit: &'a mut CircuitInstance, context: AnalysisContext, analysis: u32) -> crate::circuit::result::Result<Self> {
+    pub fn under(circuit: &'a mut CircuitInstance, context: AnalysisContext, analysis: LinkageKind) -> crate::circuit::result::Result<Self> {
         let mut dc = Self::new(circuit, context)?;
         dc.analysis = analysis;
         Ok(dc)
@@ -287,21 +288,21 @@ impl<'a> DcSolver<'a> {
     }
 
     /// The operating point of a circuit of devices, through the protocol
-    /// (abi.md §10): the digital engine leaves the circuit for the run and
+    /// (ABI Annex D): the digital engine leaves the circuit for the run and
     /// comes back after it, whatever the outcome.
     pub fn solve(&mut self) -> crate::circuit::result::Result<DcAnalysisResult> {
-        use crate::analyses::adapters::{DigitalSide, EquilibriumSide};
+        use crate::analyses::adapters::{DigitalSolverAdapter, EquilibriumSide};
         use crate::protocol::{Protocol, ProtocolOptions};
         self.solver.reset_iteration_counter();
         self.newton_calls = 0;
         let more_points = self.more_points;
         let bound = &mut self.system.circuit.abi;
         let spt = bound.digital.plan().resolution.seconds_per_tick;
-        let mut digital = std::mem::replace(&mut bound.digital, DigitalSide::empty_digital(spt)?);
+        let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
         // Reactions and discrete functions read the continuation values at rest: every
-        // instant runs after the last solve of its sequence (abi.md §4.2).
+        // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
-        let side = DigitalSide::new(digital, bound, self.analysis)?;
+        let side = DigitalSolverAdapter::new(digital, bound, self.analysis)?;
         let hooks = self.host.clone();
         let nets = hooks.nets(bound);
         let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(spt) };

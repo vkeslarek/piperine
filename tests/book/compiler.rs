@@ -148,7 +148,7 @@ fn the_rust_backend_prints_one_source_file_and_loads_the_library_it_builds() {
     assert_eq!(sources.len(), 1, "one source file for the whole design: {:?}", built.files);
     assert_eq!(built.of_the_design("libdesign.so").len(), 1, "and the library compiled from it, beside it");
     let source = std::fs::read_to_string(sources[0]).expect("the generated source");
-    assert!(source.contains("use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};"), "the library is loaded through the device ABI");
+    assert!(source.contains("use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};"), "the library is loaded through the device ABI");
     assert!(source.contains("// Resistor.analog @ devices.msl:4:1"), "every item names the MSL it came from, as the listing of compiler#3 says");
     assert!(source.contains("// contribution to i(p, n), branch b0 @ devices.msl:8:34"), "and the position of the contribution inside it");
     assert!(source.contains("fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {"), "the block is generic over a number type");

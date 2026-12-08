@@ -1,5 +1,4 @@
-//! The host's two entries into the protocol (abi.md R7, P5, P6, §10 "Host
-//! actions"). A host waiter is an `IRREVERSIBLE` reaction on an event net: the
+//! The host's two entries into the protocol (ABI Annex D, §5.2, §9.3, §9.4). A host waiter is an `IRREVERSIBLE` reaction on an event net: the
 //! discrete side stops before an instant that fires it, the owner lands there,
 //! runs the instant after the acceptance, calls the waiter once and queues what
 //! it writes at the next microstep. A host write to a net is checked on the
@@ -7,7 +6,7 @@
 
 use piperine_analog_solver::error::Result;
 
-use super::super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, SideOutcome, Restart, SideShadow, Tick};
+use super::super::sides::{EventNetId, NetId, AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon, InstantMode, InstantOutcome, Restart, ShadowOutcome, Tick};
 use super::Protocol;
 
 /// What became of a host write.
@@ -20,7 +19,7 @@ pub enum SetOutcome {
         /// Explanation of the failed check or transient reshape.
         reason: String,
     },
-    /// Outside a transient, the write needs `instance` re-created (abi.md P6);
+    /// Outside a transient, the write needs `instance` re-created (ABI §9.3, §9.4);
     /// nothing was committed.
     Reshape {
         /// Instance that must be recreated for the write.
@@ -29,12 +28,12 @@ pub enum SetOutcome {
 }
 
 /// A host write `(net, offset, bytes)` as the protocol performs it.
-type Write<'a> = dyn FnMut(u32, u32, &[u8]) -> Result<SetOutcome> + 'a;
+type Write<'a> = dyn FnMut(NetId, u32, &[u8]) -> Result<SetOutcome> + 'a;
 
 /// What a waiter sees: the instant, the event that fired, and a way to write.
 pub struct HostContext<'a> {
     time: f64,
-    event: u32,
+    event: EventNetId,
     write: &'a mut Write<'a>,
 }
 
@@ -45,12 +44,12 @@ impl HostContext<'_> {
     }
 
     /// The event net that fired.
-    pub fn event(&self) -> u32 {
+    pub fn event(&self) -> EventNetId {
         self.event
     }
 
     /// Writes `bytes` at `offset` of `net`, due at the next microstep.
-    pub fn set(&mut self, net: u32, offset: u32, bytes: &[u8]) -> Result<SetOutcome> {
+    pub fn set(&mut self, net: NetId, offset: u32, bytes: &[u8]) -> Result<SetOutcome> {
         (self.write)(net, offset, bytes)
     }
 }
@@ -59,31 +58,30 @@ impl HostContext<'_> {
 pub type Waiter = Box<dyn FnMut(&mut HostContext<'_>)>;
 
 
-impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     /// Checks a host write on the shadow, then commits it at `at`.
     pub(super) fn host_write(
         discrete: &mut D,
         in_transient: bool,
-        net: u32,
+        net: NetId,
         offset: u32,
         bytes: &[u8],
         at: Tick,
     ) -> Result<SetOutcome> {
         Ok(match discrete.shadow(net, offset, bytes)? {
-            SideShadow::Accept => {
+            ShadowOutcome::Accept => {
                 discrete.host_commit(net, offset, bytes, at)?;
                 SetOutcome::Committed
             }
-            SideShadow::Refused { check } => SetOutcome::Refused { reason: format!("check {check} is false") },
-            SideShadow::Reshape { instance } if in_transient => {
+            ShadowOutcome::Refused { check } => SetOutcome::Refused { reason: format!("where condition {check} is false") },
+            ShadowOutcome::Reshape { instance } if in_transient => {
                 SetOutcome::Refused { reason: format!("instance {instance} would need another shape inside a transient") }
             }
-            SideShadow::Reshape { instance } => SetOutcome::Reshape { instance },
+            ShadowOutcome::Reshape { instance } => SetOutcome::Reshape { instance },
         })
     }
 
-    /// Writes `bytes` at `offset` of `net` from the host (abi.md §10 "Host
-    /// actions"): checked on the discrete side's shadow first (P6), then queued
+    /// Writes `bytes` at `offset` of `net` from the host (ABI Annex D): checked on the discrete side's shadow first (P6), then queued
     /// as a host commit at `at` (a scheduled write) or at the current time.
     /// A false `check` refuses it; a `RESHAPE` is refused inside a transient and
     /// reported outside one, with nothing committed.
@@ -93,7 +91,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     /// what it changed reaches the analog side with the restart the next step
     /// starts from (the small one after a param write). The next transient
     /// then steps forward, never zero-length.
-    pub fn set(&mut self, net: u32, offset: u32, bytes: &[u8], at: Option<f64>) -> Result<SetOutcome> {
+    pub fn set(&mut self, net: NetId, offset: u32, bytes: &[u8], at: Option<f64>) -> Result<SetOutcome> {
         let now_tick = self.now_tick;
         let tick = at.map_or(now_tick, |t| self.tick(t)).max(now_tick);
         let outcome = Self::host_write(&mut self.discrete, self.in_transient, net, offset, bytes, tick)?;
@@ -118,15 +116,15 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// Calls `waiter` once each time event net `net` fires at an accepted instant.
-    pub fn on_event(&mut self, net: u32, waiter: Waiter) {
+    pub fn on_event(&mut self, net: EventNetId, waiter: Waiter) {
         self.discrete.wait(net);
         self.waiters.push((net, waiter));
     }
 
     /// Runs the instant `at` to its end, calling the waiters of each host event
     /// it fires and queuing their writes at the next microstep.
-    pub(super) fn run_whole_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<SideOutcome> {
-        let mut whole = SideOutcome::default();
+    pub(super) fn run_whole_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<InstantOutcome> {
+        let mut whole = InstantOutcome::default();
         loop {
             let part = self.discrete.run_instant(at, samples, limit, mode)?;
             whole.boundary.extend(part.boundary);
@@ -143,7 +141,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
             let Protocol { discrete, waiters, .. } = self;
             for event in part.host_events {
                 for (net, waiter) in waiters.iter_mut().filter(|(net, _)| *net == event) {
-                    let mut write = |n: u32, offset: u32, bytes: &[u8]| Self::host_write(discrete, in_transient, n, offset, bytes, at);
+                    let mut write = |n: NetId, offset: u32, bytes: &[u8]| Self::host_write(discrete, in_transient, n, offset, bytes, at);
                     waiter(&mut HostContext { time, event: *net, write: &mut write });
                 }
             }

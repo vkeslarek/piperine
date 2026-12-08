@@ -63,6 +63,8 @@ Notes on single rows:
 
 How the Piperine solver meets Part V. Every number is a default the host may change.
 
+The device contract the solver runs against is the device ABI of [`docs/abi/`](../abi/index.md).
+
 | Part V guarantee | Piperine algorithm | Status |
 | --- | --- | --- |
 | microstep loop (§15) | two-phase delta cycle: combinational cells in topological order, then sequential evaluation over one snapshot; commits sorted by (instant made, source index); at most 1000 microsteps per instant; relaxation passes per loop of resolved drives bounded by its drive count plus one | |

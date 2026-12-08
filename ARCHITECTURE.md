@@ -18,12 +18,12 @@ MSL source (.msl) → POM → types → elaboration → IR → plan → transpil
 | plan | `BodyPlan` | `piperine-plan` | The ABI shape of one body and what each function computes; `PlanNetlist` builds the design's circuit. |
 | transpile | `Transpiler` | `piperine-transpile` | Prints each planned body as Rust, builds a `cdylib` with `rustc`, caches it and loads it. |
 | interpreter | `Interpreter` | `piperine-interpreter` | The reference backend over the same plan: walks a body over dual numbers. |
-| ABI | `Device` | `piperine-abi` | The only device contract: `#[repr(C)]` shapes, the `Device` trait and its thunks. |
+| ABI | `DeviceImplementation` | `piperine-abi` | The only device contract: `#[repr(C)]` shapes, the `DeviceImplementation` and `DeviceFactory` traits and their thunks. Its specification is `docs/abi/`, cited `ABI §n.m`. |
 | solver | `Protocol` | `piperine-solver` | Owns time and events: analyses over a `CircuitInstance`, alternating the analog and digital sides. |
 | api | `Session` | `piperine-api` | One run request from source to a bound circuit and its results, with every rule of what a run shows. |
 | cli | `Cli` | `piperine-cli` | The `piperine` command: parses arguments, calls the api, lays out text, returns an exit code. |
 
-The owner of `.msl` is the syntax tree of one file; of the POM, the `Design`. `Elaborator::run` calls the stages of the language in this order: it checks the `Design` into `Types`, then elaborates to an `Ir`. `plan` reads the `Ir` once per body, and the two backends read the same `BodyPlan`, so pins, read order and partial order cannot drift between them. Both backends meet the solver through `Device`, the only door into it. Inside the solver, the analog and digital sides never call each other: everything that crosses is an event the owner of time carries.
+The owner of `.msl` is the syntax tree of one file; of the POM, the `Design`. `Elaborator::run` calls the stages of the language in this order: it checks the `Design` into `Types`, then elaborates to an `Ir`. `plan` reads the `Ir` once per body, and the two backends read the same `BodyPlan`, so pins, read order and partial order cannot drift between them. Both backends meet the solver through `DeviceImplementation`, the only door into it. Inside the solver, the analog and digital sides never call each other: everything that crosses is an event the owner of time carries.
 
 ## The crates
 
@@ -31,6 +31,7 @@ The owner of `.msl` is the syntax tree of one file; of the POM, the `Design`. `E
 | --- | --- |
 | `piperine` | Root package: re-exports `piperine-api` unchanged. |
 | `piperine-abi` | The device ABI; a leaf crate. |
+| `piperine-abi-macros` | The attributes that write the bookkeeping of a device; the one crate that may define macros. |
 | `piperine-analog-solver` | The continuous side: MNA, Newton, TR-BDF2, crossings. |
 | `piperine-api` | The host library; every rule of what a run prints or judges. |
 | `piperine-cli` | The `piperine` binary, a shell over the api. |

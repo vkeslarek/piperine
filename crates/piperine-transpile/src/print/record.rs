@@ -28,7 +28,7 @@ pub struct RecordPrinter {
     /// of the reaction's statements in the shape.
     committed: RefCell<Vec<StatementPlan>>,
     /// Whether the code printed so far holds an `emit` on the stream `sim` that sets `finish`:
-    /// the reaction then asks its `Commits` for the flow (`Commits::finish`, `Commits::flow`, §19 Resolution).
+    /// the reaction then asks its `Commits` for the outcome (`Commits::finish`, `Commits::outcome`, §19 Resolution).
     finishes: Cell<bool>,
 }
 
@@ -132,7 +132,7 @@ impl RecordPrinter {
     /// A trace (`emit` in `analog`, §19 rule 4): the record of its stream, its `BOOL` presence byte
     /// set and each value field written where the layout puts it, stored in the `traces_` buffer of
     /// the site; `terms` copies the buffer to the site's `TRACE` watch. A statement that does not
-    /// execute leaves the buffer empty, which is the empty record (abi.md A5). The text fields stay
+    /// execute leaves the buffer empty, which is the empty record (ABI §6.6). The text fields stay
     /// in the IR.
     pub(crate) fn trace(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, site: u32, fields: &[EmitField]) -> Result<String, TranspileError> {
         let origin = fields
@@ -178,7 +178,7 @@ impl RecordPrinter {
     }
 
     /// An emit site (msl-digital A4): the record's bytes in its stream's layout (`RecordLayout`),
-    /// all zero first so a field the site leaves out has its zero (abi.md C5), each value
+    /// all zero first so a field the site leaves out has its zero (ABI §4.2), each value
     /// field written where the layout puts it, and the record committed through the site's
     /// statement. The text fields stay in the IR (`Body::record_site`): a comment names them.
     pub(crate) fn emit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, stream: u32, fields: &[EmitField]) -> Result<String, TranspileError> {

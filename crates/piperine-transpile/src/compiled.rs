@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::{BodyPlan, DerivePlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
@@ -42,12 +42,12 @@ pub struct Compiled {
     pub(crate) loaded: Loaded,
     pub(crate) report: CompiledReport,
     /// One module per body, by body index; `None` for a body with nothing to run.
-    modules: Vec<Option<&'static CallModule>>,
+    modules: Vec<Option<&'static RawDeviceType>>,
 }
 
 impl Compiled {
     /// Binds each running body of `ir` (one with a plan) to the module of the library that
-    /// carries its name, after checking that module's prototype against the plan's shape entry
+    /// carries its name, after checking that module's default shape against the plan's shape entry
     /// by entry: a mismatch is a transpiler defect, named here instead of simulated wrongly.
     pub(crate) fn bind(
         ir: Arc<Ir>,
@@ -66,7 +66,7 @@ impl Compiled {
             let module = loaded
                 .module(body.name())
                 .ok_or_else(|| mismatch(format!("a module named `{}` (the library has {:?})", body.name(), loaded.names())))?;
-            if let Some(difference) = ShapeCheck::first_difference(plan.shape().shape(), module.prototype()) {
+            if let Some(difference) = ShapeCheck::first_difference(plan.shape(), module.default_shape()) {
                 return Err(mismatch(difference));
             }
             modules.push(Some(module));
@@ -123,7 +123,7 @@ impl Compiled {
 }
 
 impl Modules for Compiled {
-    fn module(&self, body: BodyId) -> Option<&'static CallModule> {
+    fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
         self.modules.get(body.index()).copied().flatten()
     }
 }

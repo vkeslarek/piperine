@@ -7,7 +7,7 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::temperature::{Thermal};
 
-use piperine_solver::abi::{AnalogReference, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, Solver, Tolerances};
 
 /// When the solver enters an analysis, the `TEMPERATURE` global

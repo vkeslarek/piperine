@@ -19,7 +19,7 @@ use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
 use piperine_plan::{PlanNetlist, DeriveParamReads};
-use piperine_solver::abi::InitialValue;
+use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
     TransientAnalysisOptions,
@@ -358,7 +358,7 @@ impl Session {
         // the `where` of the param is checked where a device pin holds it; a param no pin holds is not written when others derive from it
         if circuit.holds(&path.instance, &path.param) {
             circuit.check(&path.instance, &path.param, &value).map_err(|text| {
-                if text.contains("is refused, check") {
+                if text.contains("is refused, where condition") {
                     Failure::Host { code: "E0317", message: format!("the `where` of the param `{}.{}` is false for the value {shown} written at `{label}`", path.instance, path.param) }
                 } else {
                     Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {shown}: {text}") }

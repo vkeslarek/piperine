@@ -22,7 +22,7 @@ fn a_noise_input_is_one_column_with_its_psd() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
     let r = 2.0e3;
-    let res = Circuits::instance("r1", m.noisy, vec![Discrete(0), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+    let res = Circuits::instance("r1", m.noisy, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![res], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(r));
     let cols = assembly.noise_sources(&[0.3, 0.1], AssemblySolves::at_frequency(1e3)).expect("noise");
@@ -40,7 +40,7 @@ fn one_noise_input_on_two_terms_is_correlated() {
     let (net, n) = Circuits::netlist(1, &[]);
     let r = 1.0e3;
     for (shared, want) in [(1.0, 0.0), (0.0, 4.0 * K_B * T_NOISE * r)] {
-        let s = Circuits::instance("s1", m.split, vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Ground]);
+        let s = Circuits::instance("s1", m.split, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(1)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![s], &net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(r));
         assembly.set_discrete(1, &Circuits::real_bytes(shared));
@@ -61,7 +61,7 @@ fn one_noise_input_on_two_terms_is_correlated() {
 fn a_psd_that_reads_frequency_is_evaluated_per_frequency() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
-    let fl = Circuits::tagged("fl", m.flicker, 701, vec![Discrete(0), Circuits::at(&n[0])]);
+    let fl = Circuits::tagged("fl", m.flicker, 701, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![fl], &net).expect("bind"));
     assembly.assemble_dc(&[0.2], AssemblySolves::at_rest()).expect("dc");
     let stage = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: 1e-9, prev_time_step: 0.0, jump: JumpPosition::None };

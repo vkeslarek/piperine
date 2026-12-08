@@ -17,6 +17,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run guards**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run owner**: `cargo test -p piperine-solver`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
+**Run contract**: `cargo test -p piperine-abi --test contract`
 
 Executors: Sonnet sub-agents by default, one commit per task; verifier: Opus. The orchestrator may have Opus implement instead (a different Opus then verifies): Phase 3 is protocol-delicate, nothing here is numerically delicate. Work in `/home/keslarek/Git/piperine-solver-completeness`, branch `feature/solver-completeness`. Never pass `--workspace`, never run `cargo clean`, do not set `CARGO_TARGET_DIR`, do not push. Five kept crates do not compile (`piperine-project`, `piperine-cli`, `piperine-lang-server`, `piperine-api`, the root shell) and stay that way.
 
@@ -476,7 +477,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run abi | test resistor_shape_reads_back_through_raw_pointers ... ok
 
 **C8** - Each of the twenty shape-local rules (the spec's twelve, the three settled mid-build, `UnreadableList` and the four §3 rules of round 1) refuses its planted defect, naming rule and entry (SAC-09, AC 1)
-Proof: run abi | test every_shape_local_rule_is_enforced ... ok
+Proof: run contract | test validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin ... ok
 
 **C9** - The pointers of `module::<D>` call the device (SAC-04, AC 1)
 Proof: run abi | test module_pointers_call_the_device ... ok
@@ -491,7 +492,7 @@ Proof: run abi | test a_panic_is_a_fault_with_its_message ... ok
 Proof: run abi | test a_fault_carries_its_code_and_a_cut_message ... ok
 
 **C13** - A typed access that does not fit its cell is `None` (SAC-06, AC 6)
-Proof: run abi | test typed_access_that_does_not_fit_is_none ... ok
+Proof: run abi | test typed_access_that_does_not_fit_is_a_fault ... ok
 
 **C14** - `cx.commit` calls `Host.commit` once with the statement, offset 0, the length and `after` (SAC-06, AC 5)
 Proof: run abi | test commit_reaches_the_host_once ... ok

@@ -1,13 +1,14 @@
 //! Reactions and the functions of the discrete half: what a reaction runs, its statements, and the `drive:*`, `event:*` and `at:*` functions.
 
-use piperine_abi::raw::{GROUND, ShapeStatement, part, statement_flag};
-use piperine_abi::shape::{ReactionSpec, ShapeBuffer};
+use piperine_abi::raw::{GROUND, aspect};
+use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
+use piperine_abi::shape::specification::{CommitSiteSpecification, ReactionSpecification};
 use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Projection, Statement, DependencyTarget as Query, ValueType};
 
 use crate::array::ArrayPin;
 use crate::pin::PinLayout;
 use crate::digital::{PlanDigital, RecordLayout};
-use crate::plan::{BodyPlan, FunctionPlan, PlanMode, PlanPins, ReadSet, PlanSource, PlanTarget};
+use crate::plan::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, ReadSet, PlanSource, PlanTarget};
 
 /// What a reaction of the shape runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +42,7 @@ pub struct StatementPlan {
     pub target: PlanTarget,
     /// `Some`: the statement is `LATER` with this `min_after`, in seconds.
     pub min_after: Option<f64>,
-    /// The statement is `REPLACE` (abi.md C3): a commit through it removes every pending one.
+    /// The statement is `REPLACE` (ABI §9.2, ABI §7.5): a commit through it removes every pending one.
     pub replace: bool,
     /// The byte range `(offset, len)` the statement commits inside the pin, or inside one element of an array pin
     /// (`ArrayPin::range`); `None`: the whole pin, or the whole element.
@@ -56,7 +57,7 @@ impl StatementPlan {
 
     /// The statement of a commit to `carrier` (an element of type `ty`, an array of `count` of them when `Some`) delayed
     /// by `after`, through the steps `path` into its value: over the whole element, or over the byte range of the field
-    /// or value-array element the path names (abi.md §3).
+    /// or value-array element the path names (ABI §4.2).
     pub fn commit_through(ir: &Ir, carrier: u32, ty: &ValueType, count: Option<u64>, after: Option<ExpressionId>, path: &[Projection]) -> StatementPlan {
         let range = if count.is_some() || !path.is_empty() { ArrayPin::range(ir, ty, path) } else { None };
         StatementPlan { range, ..Self::commit(ir, carrier, after) }
@@ -95,7 +96,7 @@ impl StatementPlan {
     }
 
     /// The `min_after` of a commit delayed by `after`: the delay itself when it is a real
-    /// literal greater than 0, else none (abi.md §6 C1).
+    /// literal greater than 0, else none (ABI §8.6).
     pub fn min_after(ir: &Ir, after: ExpressionId) -> Option<f64> {
         match ir.expression(after) {
             Expression::Real(r) if r.get() > 0.0 => Some(r.get()),
@@ -107,7 +108,7 @@ impl StatementPlan {
 impl PlanDigital {
     /// Declares the discrete functions of `body`: `cross:*`, `ttol:*`, `etol:*`, `drive:*`,
     /// `event:*`, `drive:*.changed`, `at:*.*`.
-    pub(crate) fn functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>) -> Vec<FunctionPlan> {
+    pub(crate) fn functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>) -> Vec<FunctionPlan> {
         let mut functions = Vec::new();
         Self::cross_functions(s, pins, body, &mut functions);
         Self::tolerance_functions(s, pins, body, &mut functions);
@@ -119,13 +120,13 @@ impl PlanDigital {
     }
 
     /// Declares `plan` as function `name` of `body` and appends it to `functions`.
-    fn declare_function(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>, name: String, origin: &IrOrigin, plan: FunctionPlan) {
+    fn declare_function(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>, name: String, origin: &IrOrigin, plan: FunctionPlan) {
         BodyPlan::declare(s, pins, &[], body, &name, &Self::at(origin), &plan);
         functions.push(plan);
     }
 
     /// The `cross:*` functions, one per crossing event.
-    fn cross_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn cross_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let EventSource::Cross { .. } = e.source else { continue };
             let k = k as u32;
@@ -136,7 +137,7 @@ impl PlanDigital {
     }
 
     /// The `ttol:*` and `etol:*` functions of the crossing events that carry a tolerance.
-    fn tolerance_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn tolerance_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let k = k as u32;
             let EventSource::Cross { ttol, etol, .. } = e.source else { continue };
@@ -154,7 +155,7 @@ impl PlanDigital {
     }
 
     /// The `drive:*` functions, one per drive.
-    fn drive_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn drive_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, d) in body.drives().iter().enumerate() {
             let k = k as u32;
             let set = ReadSet::target(body, Query::Drive(k));
@@ -171,7 +172,7 @@ impl PlanDigital {
     }
 
     /// The `event:*` functions, one per event a function has to gate.
-    fn event_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn event_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let k = k as u32;
             let mut set = ReadSet::target(body, Query::Guard(k));
@@ -195,7 +196,7 @@ impl PlanDigital {
                 }
                 // `lines[k].changed()` (§13 rule 9): the element's value and `CHANGED` byte, gated by the guard
                 EventSource::ElementChanged { carrier, element } => {
-                    set.0.extend([PlanSource::Element(carrier, element, part::VALUE), PlanSource::Element(carrier, element, part::CHANGED)]);
+                    set.0.extend([PlanSource::Element(carrier, element, aspect::DISCRETE_PIN_VALUE), PlanSource::Element(carrier, element, aspect::DISCRETE_PIN_CHANGED)]);
                 }
             }
             let plan = BodyPlan::function(PlanMode::Event(k), &set, vec![(PlanTarget::EventPin(k), None)]);
@@ -204,7 +205,7 @@ impl PlanDigital {
     }
 
     /// The `drive:*.changed` functions of the delayed drives.
-    fn delayed_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn delayed_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, d) in body.drives().iter().enumerate() {
             if d.after.is_none() {
                 continue;
@@ -218,7 +219,7 @@ impl PlanDigital {
     }
 
     /// The `at:*.*` functions that re-arm an event when a carrier changes.
-    fn rearm_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn rearm_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let event = k as u32;
             for &(carrier, _) in pins.rearms.get(k).map_or(&[][..], Vec::as_slice) {
@@ -245,14 +246,14 @@ impl PlanDigital {
     }
 
     /// Declares the reactions of `body`: its own, then one per drive with `after`.
-    pub(crate) fn reactions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>) -> Vec<ReactionPlan> {
+    pub(crate) fn reactions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>) -> Vec<ReactionPlan> {
         let ir = body.ir();
         let mut reactions = Vec::new();
         for (k, r) in body.reactions().iter().enumerate() {
             let plan = ReactionPlan {
                 mode: ReactionMode::Reaction(k as u32),
                 on: r.on.iter().map(|e| pins.events.get(*e as usize).copied().unwrap_or(u32::MAX)).collect(),
-                // abi.md §4.2: a reaction reads no `FREQ`; the `freq()` of a function it calls is 0
+                // ABI §7.1: a reaction reads no `FREQ`; the `freq()` of a function it calls is 0
                 // (§14.4.4), which the printer binds
                 reads: Self::reaction_reads(body, k as u32).0.into_iter().filter(|s| *s != PlanSource::Frequency).collect(),
                 statements: StatementPlan::of_reaction(body, k as u32),
@@ -297,46 +298,48 @@ impl PlanDigital {
         reactions
     }
 
-    /// Adds `plan` to the shape as reaction `name`: each statement commits the whole of its
-    /// carrier's pin, or fires an event pin (`len` 0, abi.md C4).
-    pub(super) fn declare(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, name: &str, origin: &str, plan: &ReactionPlan) {
+    /// Adds `plan` to the shape as reaction `name`: each statement is a commit site that commits the whole of its
+    /// carrier's pin, or fires an event pin (no bytes, ABI §4.3).
+    pub(super) fn declare(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, name: &str, origin: &str, plan: &ReactionPlan) {
         let limits = body.limits().len() as u32;
         let stims = body.stimuli().len() as u32;
-        let writes = plan
-            .statements
-            .iter()
-            .map(|st| {
-                let (pin, len) = match st.target {
-                    PlanTarget::Carrier(c) => {
-                        (pins.carrier(c), body.carriers().get(c as usize).and_then(|x| PinLayout::in_ir(body.ir(), &x.value_type)).map_or(0, |l| l.size()))
-                    }
-                    PlanTarget::ResolvedDrive(c) => (pins.resolved_drive(c), Self::drive_size(body, c)),
-                    PlanTarget::EventPin(k) => (pins.events.get(k as usize).copied().unwrap_or(GROUND), 0),
-                    PlanTarget::Timer(k) => (pins.timer(k), 0),
-                    PlanTarget::Record(r) => {
-                        (pins.record(r), body.streams().get(r as usize).and_then(|stream| RecordLayout::in_ir(body.ir(), stream)).map_or(0, |l| l.size))
-                    }
-                    _ => (GROUND, 0),
-                };
-                let (mut flags, min_after) = match st.min_after {
-                    Some(m) => (statement_flag::LATER, m),
-                    None => (0, 0.0),
-                };
-                if st.replace {
-                    flags |= statement_flag::REPLACE;
-                }
-                let (offset, len) = st.range.unwrap_or((0, len));
-                ShapeStatement { pin, offset, len, flags, min_after }
-            })
-            .collect();
-        s.reaction(ReactionSpec {
-            name,
-            origin,
-            on: plan.on.clone(),
-            reads: plan.reads.iter().map(|r| BodyPlan::read(pins, limits, stims, *r)).collect(),
-            writes,
-            elements: BodyPlan::elements(&plan.reads),
-            ..ReactionSpec::default()
-        });
+        let mut reaction = ReactionSpecification::new(name).origin(origin);
+        for on in &plan.on {
+            reaction.triggered_by(s.event(*on).unwrap_or(EventPinIndex::at(u32::MAX)));
+        }
+        for r in &plan.reads {
+            let read = BodyPlan::read(s, pins, limits, stims, *r).element(r.element());
+            reaction.read_bytes(read, s.read_length(read));
+        }
+        for statement in &plan.statements {
+            reaction.commit_site(Self::commit_site(s, pins, body, statement));
+        }
+        s.reaction(reaction);
+    }
+
+    /// The commit site of one statement: its target, its byte range, `REPLACES_PENDING` and its least delay.
+    fn commit_site(s: &PlanShape, pins: &PlanPins, body: Body<'_>, statement: &StatementPlan) -> CommitSiteSpecification {
+        let discrete = |pin: u32, length: u32| {
+            let (offset, length) = statement.range.unwrap_or((0, length));
+            CommitSiteSpecification::discrete_pin(s.discrete(pin).unwrap_or(DiscretePinIndex::at(u32::MAX)), offset, length)
+        };
+        let event = |pin: u32| CommitSiteSpecification::event_pin(s.event(pin).unwrap_or(EventPinIndex::at(u32::MAX)));
+        let site = match statement.target {
+            PlanTarget::Carrier(c) => {
+                discrete(pins.carrier(c), body.carriers().get(c as usize).and_then(|x| PinLayout::in_ir(body.ir(), &x.value_type)).map_or(0, |l| l.size()))
+            }
+            PlanTarget::ResolvedDrive(c) => discrete(pins.resolved_drive(c), Self::drive_size(body, c)),
+            PlanTarget::EventPin(k) => event(pins.events.get(k as usize).copied().unwrap_or(GROUND)),
+            PlanTarget::Timer(k) => event(pins.timer(k)),
+            PlanTarget::Record(r) => {
+                discrete(pins.record(r), body.streams().get(r as usize).and_then(|stream| RecordLayout::in_ir(body.ir(), stream)).map_or(0, |l| l.size))
+            }
+            _ => discrete(GROUND, 0),
+        };
+        let site = if statement.replace { site.replaces_pending() } else { site };
+        match statement.min_after {
+            Some(seconds) => site.minimum_delay(seconds),
+            None => site,
+        }
     }
 }

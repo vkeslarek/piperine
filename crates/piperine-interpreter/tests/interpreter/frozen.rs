@@ -407,7 +407,7 @@ impl Added {
 
     /// The message of the fault the `terms` function of body `Row` gives.
     fn terms(m: Models) -> String {
-        let view = View { shape: m.module("Row").prototype() };
+        let view = View { shape: m.module("Row").default_shape() };
         let k = view.function_names().iter().position(|n| *n == "terms").expect("a terms function") as u32;
         let reads = view.function("terms").0.len();
         let h = m.instance("Row");

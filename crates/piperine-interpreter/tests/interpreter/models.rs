@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-use piperine_abi::caller::{CallError, Handle};
-use piperine_abi::raw::CallModule;
+use piperine_abi::caller::{CallError, DeviceHandle};
+use piperine_abi::raw::RawDeviceType;
 use piperine_interpreter::Interpreter;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, Local, NodeRole, Operator, IrOrigin,
@@ -36,7 +36,7 @@ impl Models {
         ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body `{name}`")).id()
     }
 
-    pub fn module(&self, name: &str) -> &'static CallModule {
+    pub fn module(&self, name: &str) -> &'static RawDeviceType {
         self.interpreter.module(self.body(name)).unwrap_or_else(|| panic!("body `{name}` has no module"))
     }
 
@@ -89,8 +89,8 @@ impl Models {
     }
 
     /// An instance of `name` at its defaults.
-    pub fn instance(&self, name: &str) -> Handle {
-        Handle::create(self.module(name), &[]).unwrap_or_else(|e| panic!("create `{name}`: {e}"))
+    pub fn instance(&self, name: &str) -> DeviceHandle {
+        DeviceHandle::create(self.module(name), &[]).unwrap_or_else(|e| panic!("create `{name}`: {e}"))
     }
 }
 
@@ -109,10 +109,15 @@ pub enum In {
 
 impl Models {
     /// Runs function `k` of `h` on `input`, every partial seeded unless `seed` is given. Every
-    /// write is an `F64` (terms, `PROPOSED`/`LIMITED`, `RE`/`IM`).
-    pub fn eval(h: &Handle, k: u32, input: &[In], seed: Option<&[u8]>) -> Result<Out, CallError> {
+    /// write is one or more `F64`s (terms, `PROPOSED`/`LIMITED`, a strength's `RE` then `IM`), read
+    /// out in write order.
+    pub fn eval(h: &DeviceHandle, k: u32, input: &[In], seed: Option<&[u8]>) -> Result<Out, CallError> {
         let f = h.shape().functions.get(k as usize).unwrap_or_else(|| panic!("no function {k}"));
-        let (writes, partials) = (f.writes.len(), f.partials.len());
+        let view = piperine_abi::shape::view::ShapeView::of(h.shape()).unwrap_or_else(|refused| panic!("{refused}"));
+        let frames = piperine_abi::shape::frame_lengths::FrameLengths::of(&view);
+        let lengths = frames.write_lengths_of(piperine_abi::shape::index::FunctionIndex::at(k)).expect("the function has writes");
+        assert!(lengths.iter().all(|length| *length > 0 && *length % 8 == 0), "every write of these bodies is a whole number of f64s");
+        let partials = f.partials.len();
         let bytes: Vec<Vec<u8>> = input
             .iter()
             .map(|x| match x {
@@ -121,13 +126,14 @@ impl Models {
             })
             .collect();
         let input: Vec<&[u8]> = bytes.iter().map(|b| b.as_slice()).collect();
-        let mut out = vec![[0u8; 8]; writes];
-        let mut output: Vec<&mut [u8]> = out.iter_mut().map(|b| &mut b[..]).collect();
+        let mut out: Vec<Vec<u8>> = lengths.iter().map(|length| vec![0u8; *length]).collect();
+        let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
         let all = vec![1u8; partials];
         let seed = seed.unwrap_or(&all);
         let mut jac = vec![0.0; partials];
-        h.eval(k, &input, &mut output, seed, &mut jac)?;
-        Ok(Out { values: out.iter().map(|b| f64::from_le_bytes(*b)).collect(), jacobian: jac })
+        h.evaluate(k, &input, &mut output, seed, &mut jac)?;
+        let values = out.iter().flat_map(|write| write.chunks_exact(8).map(|real| f64::from_le_bytes(real.try_into().expect("eight bytes")))).collect();
+        Ok(Out { values, jacobian: jac })
     }
 
     /// The bytes of `eval`'s writes and partials, for bit-for-bit comparison.

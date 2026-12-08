@@ -14,7 +14,10 @@
 //!   and the rules they judge;
 //! - `naming_rules`, `rename_map`, `documentation_rules`: the glossary, the dictionary, the map of names to rename
 //!   and the doc-comment rules;
+//! - `abi_citations`: the citations of the device ABI specification, the retired document that nothing may cite, and the
+//!   map from its sections to the specification's;
 //! - `renamed_names`: a source file cut into code, comments and literals, and the retired names a comment still spells;
+//! - `seam_rules`: the retired names of the owner-to-sub-solver seam and the integers its traits no longer take;
 //! - `member_paths`: the members each workspace type declares, and the `Type::member` paths of comments that name none;
 //! - `suite_census`, `worklist`, `worklist_rules`, `unnamed_tests`: the census of the suite and the
 //!   inventories that tasks give verdicts to;
@@ -23,6 +26,7 @@
 //! Data path: `SourceTree` → `ItemScan` → a rule's `Findings` → the allowance's verdict (`AllowanceVerdict`).
 #![deny(missing_docs)]
 
+mod abi_citations;
 mod allowance;
 mod cargo_command;
 mod documentation_rules;
@@ -37,6 +41,7 @@ mod renamed_names;
 mod rename_map;
 mod repoint;
 mod scan_visitor;
+mod seam_rules;
 mod source_tree;
 mod suite_census;
 mod structure_rules;
@@ -45,6 +50,7 @@ mod unnamed_tests;
 mod worklist;
 mod worklist_rules;
 
+pub use abi_citations::{AbiCiteRules, AbiSections, CitingFile, SectionMap};
 pub use member_paths::DeclaredMembers;
 pub use item_scan::{FreeFunctionPermit, ScannedKind, ItemScan, CodeOrigin, ScannedItem};
 pub use module_declaration::ModuleDeclaration;
@@ -56,6 +62,7 @@ pub use repoint::{RepointMap, RepointRow, Repointer, RetiredRow, TestReference};
 pub use test_targets::{PackageTests, TestTarget, TestTargets};
 pub use allowance::{Allowance, Findings, AllowanceVerdict};
 pub use ownership_rules::OwnershipRules;
+pub use seam_rules::SeamRules;
 pub use structure_rules::StructureRules;
 pub use documentation_rules::DocumentationRules;
 pub use naming_rules::{Dictionary, Glossary, NameWords, NamingRules};

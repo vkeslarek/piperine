@@ -297,7 +297,7 @@ impl ModuleTyping<'_, '_> {
     /// What makes the assignment `write` of `decl` depend on the run: an assignment in a closure, the value it writes, or a condition
     /// around it inside the body that declares `decl` (an `if`, a `match`, a loop's condition or range, and every condition inside
     /// a loop around it, which may end the loop early).
-    fn write_reads_the_run(&self, decl: DeclarationId, write: crate::types::value::assign::Write, followed: &mut Vec<DeclarationId>) -> Option<String> {
+    fn write_reads_the_run(&self, decl: DeclarationId, write: crate::types::value::assign::WrittenValue, followed: &mut Vec<DeclarationId>) -> Option<String> {
         if write.in_closure {
             return Some("an assignment inside a closure".to_string());
         }

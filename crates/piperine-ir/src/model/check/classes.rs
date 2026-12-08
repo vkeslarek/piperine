@@ -86,7 +86,7 @@ impl ClassCheck<'_> {
             for read in self.reach_calls(&[e]) {
                 if matches!(self.reader.ir.expressions.get(read.index()).map(|d| &d.kind), Some(Expression::Probe { .. })) {
                     let at = self.reader.expression_origin(read);
-                    self.findings.report(item.to_string(), at, "an `at` argument reads a probe: a discrete function reads no input (abi.md §4.2)".to_string());
+                    self.findings.report(item.to_string(), at, "an `at` argument reads a probe: a discrete function reads no input (ABI §7.1)".to_string());
                 }
             }
         }
@@ -204,7 +204,7 @@ impl ClassCheck<'_> {
         }
     }
 
-    /// abi.md §4.2: no discrete function reads an input, so `time()` and `static()` are read by
+    /// ABI §7.1: no discrete function reads an input, so `time()` and `static()` are read by
     /// `analog` and by reactions, never by a drive, an event guard or an `at` argument.
     fn ambient_reads(&mut self, body: &BodyData) {
         let item = format!("body {}", body.name);
@@ -233,7 +233,7 @@ impl ClassCheck<'_> {
                         _ => "static()",
                     };
                     let at = self.reader.ir.expressions.get(e.index()).map_or_else(|| origin.clone(), |d| d.origin.clone());
-                    self.findings.report(position.clone(), at, format!("reads {what}: a drive, an event guard and an `at` argument read no input (abi.md §4.2)"));
+                    self.findings.report(position.clone(), at, format!("reads {what}: a drive, an event guard and an `at` argument read no input (ABI §7.1)"));
                 }
             }
         }

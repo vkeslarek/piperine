@@ -7,7 +7,7 @@ use piperine_device_fixtures::solver_devices::abi_ac::{REACTIONS, Spy};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use std::sync::atomic::Ordering;
 
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, CircuitBuilder, AnalysisContext};
 
 #[test]

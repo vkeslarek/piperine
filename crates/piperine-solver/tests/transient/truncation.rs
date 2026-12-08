@@ -6,9 +6,9 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::truncation::{CubicCapacitor, FAULTED, FaultOnce, StepSource};
 use std::f64::consts::PI;
 
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_analog_solver::netlist::BranchIdentifier;
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, TransientAnalysisOptions};
 
 const FREQUENCY: f64 = 1.0e5;
@@ -123,7 +123,7 @@ struct TruncationRuns;
 impl TruncationRuns {
 
     /// The cubic capacitor helper `cubic_capacitor`.
-    fn cubic_capacitor() -> &'static CallModule {
+    fn cubic_capacitor() -> &'static RawDeviceType {
         CubicCapacitor::module()
     }
 
@@ -147,12 +147,12 @@ impl TruncationRuns {
     }
 
     /// The step source helper `step_source`.
-    fn step_source() -> &'static CallModule {
+    fn step_source() -> &'static RawDeviceType {
         StepSource::module()
     }
 
     /// The source across a 1 nF capacitor, run to `stop` with the step cap at 100 ns.
-    fn run_corner(at: f64, width: f64, dt_min: f64, stop: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::AnalogError> {
+    fn run_corner(at: f64, width: f64, dt_min: f64, stop: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::device_authoring::AnalogError> {
         let mut b = CircuitBuilder::new("Top");
         let gnd = b.ground();
         let top = b.node("top");
@@ -168,7 +168,7 @@ impl TruncationRuns {
 
     /// A 1 kHz sine across 1 nF and the once-faulting conductance, run to 1 us at steps of 100 ns
     /// (the cap and the first step) with the floor at `dt_min`.
-    fn run_once_faulting(dt_min: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::AnalogError> {
+    fn run_once_faulting(dt_min: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::device_authoring::AnalogError> {
         FAULTED.with(|faulted| faulted.set(false));
         let mut b = CircuitBuilder::new("Top");
         let gnd = b.ground();

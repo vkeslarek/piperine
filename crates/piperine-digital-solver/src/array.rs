@@ -1,4 +1,4 @@
-//! One array net (part II §5.1.8, abi.md §3.1 P4a): `count` elements of one layout whose
+//! One array net (part II §5.1.8, ABI §4.2, §5.1): `count` elements of one layout whose
 //! storage is proportional to the elements written, never to `count`.
 //!
 //! An element no commit has written reads the array's initial bytes and its `PREVIOUS` is the same bytes; it is
@@ -19,7 +19,7 @@ pub enum ArrayInitialValue {
 
 impl ArrayInitialValue {
     /// The init a net of `size`-byte elements carries in `bytes`: one element's bytes repeat, `count` elements' bytes
-    /// are each given, and nothing is all zero (abi.md §3.1 P3).
+    /// are each given, and nothing is all zero (ABI §4.2).
     pub fn of(bytes: &[u8], size: u32) -> ArrayInitialValue {
         match bytes.len() {
             0 => ArrayInitialValue::Repeat(vec![0; size as usize]),

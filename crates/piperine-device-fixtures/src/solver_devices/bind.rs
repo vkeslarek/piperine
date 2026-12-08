@@ -1,11 +1,19 @@
 //! The devices of the solver target `bind`, one type per device.
 
-use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::{BYTE, F64};
-use piperine_abi::raw::{ShapeCell, DEFAULT, CallModule, RawShape, cell, global, op, part, pin_flag, role};
-use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
-use piperine_abi::thunk::module;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, WritePosition};
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
+};
+
+use crate::examples::ShapeParts;
 
 const R_DEFAULT: [u8; 8] = 1.0e3_f64.to_le_bytes();
 
@@ -15,19 +23,20 @@ const R_DEFAULT: [u8; 8] = 1.0e3_f64.to_le_bytes();
 /// terms: T0 FLOW{a, b}
 /// fn 0 "i": reads [a, b, r, code, temp, k, i] writes [T0]   (`other` is read by no function)
 pub struct BoundValuesProbe;
-static PROBE: OnceLock<ShapeRef> = OnceLock::new();
-static MODULE: OnceLock<CallModule> = OnceLock::new();
+static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
-impl Device for BoundValuesProbe {
-    fn prototype() -> &'static RawShape<'static> {
-        PROBE.get_or_init(BindShapes::probe_shape).shape()
+impl DeviceImplementation for BoundValuesProbe {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, BindShapes::probe_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((BoundValuesProbe, Arc::clone(PROBE.get_or_init(BindShapes::probe_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((BoundValuesProbe, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
-        cx.set(0, 0.0_f64);
-        Ok(())
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        frame.write(WritePosition::at(0), &0.0_f64)
     }
 }
 
@@ -36,36 +45,39 @@ impl Device for BoundValuesProbe {
 // ---------------------------------------------------------------------------
 
 /// The `create` calls `CreateCounter` has received in this process.
-pub static CREATES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub static CREATES: AtomicUsize = AtomicUsize::new(0);
 
 /// pins: a=0 (PORT continuous), nothing else; counts its `create` calls.
 pub struct CreateCounter;
-static COUNTING_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static COUNTING_MODULE: OnceLock<CallModule> = OnceLock::new();
+static COUNTING_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
 
-impl Device for CreateCounter {
-    fn prototype() -> &'static RawShape<'static> {
-        COUNTING_SHAPE.get_or_init(BindShapes::counting_shape).shape()
+impl DeviceImplementation for CreateCounter {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, BindShapes::counting_shape)
     }
-    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        CREATES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Ok((CreateCounter, Arc::clone(COUNTING_SHAPE.get_or_init(BindShapes::counting_shape))))
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        CREATES.fetch_add(1, Ordering::SeqCst);
+        Ok((CreateCounter, Self::default_shape().clone()))
     }
-    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         Ok(())
     }
 }
+
 impl CreateCounter {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
-        COUNTING_MODULE.get_or_init(|| module::<CreateCounter>("counting"))
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<CreateCounter>(&COUNTING_MODULE, "counting")
     }
 }
 
 impl BoundValuesProbe {
     /// The module of the device, built once.
-    pub fn module() -> &'static CallModule {
-        MODULE.get_or_init(|| module::<BoundValuesProbe>("probe"))
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<BoundValuesProbe>(&MODULE, "probe")
     }
 }
 
@@ -73,36 +85,35 @@ impl BoundValuesProbe {
 pub struct BindShapes;
 
 impl BindShapes {
-    /// The cell of the value of pin `index`.
-    pub fn pin(index: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
-    }
-
     /// The shape of `BoundValuesProbe`, built once and shared by every instance.
-    pub fn probe_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &R_DEFAULT, ..PinSpec::discrete("r", role::PARAM, &F64) });
-        let a = s.pin(PinSpec { abstol: [1.0e-9, 0.0], ..PinSpec::continuous("a", role::PORT) });
-        let b = s.pin(PinSpec { abstol: [4.0e-10, 0.0], ..PinSpec::continuous("b", role::PORT) });
-        s.pin(PinSpec::discrete("code", role::PORT, &BYTE));
-        s.pin(PinSpec::discrete("other", role::PORT, &BYTE));
-        s.pin(PinSpec { global: global::TEMPERATURE, ..PinSpec::discrete("temp", role::GLOBAL, &F64) });
-        s.pin(PinSpec { global: global::NAMED, ..PinSpec::discrete("k", role::GLOBAL, &F64) });
-        s.pin(PinSpec::continuous("i", role::PRIVATE));
-        let t0 = s.term(TermSpec { name: "i", origin: "bind.rs", op: op::FLOW, plus: a, minus: b, abstol: DEFAULT, max: DEFAULT });
-        s.function(ShapeFunctionSpec {
-            name: "i",
-            reads: vec![BindShapes::pin(a), BindShapes::pin(b), BindShapes::pin(0), BindShapes::pin(3), BindShapes::pin(5), BindShapes::pin(6), BindShapes::pin(7)],
-            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
-            ..ShapeFunctionSpec::default()
-        });
-        s.freeze()
+    pub fn probe_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let r = ShapeParts::real_parameter(&mut builder, "r", Some(&R_DEFAULT));
+        let a = builder.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(0)).potential_tolerance(1.0e-9));
+        let b = builder.continuous_pin(ContinuousPinSpecification::new("b", Linkage::port(1)).potential_tolerance(4.0e-10));
+        let code = builder.discrete_pin(DiscretePinSpecification::new("code", &BYTE, Linkage::port(2)));
+        builder.discrete_pin(DiscretePinSpecification::new("other", &BYTE, Linkage::port(3)));
+        let temp = builder.discrete_pin(DiscretePinSpecification::new("temp", &F64, Linkage::temperature()));
+        let k = builder.discrete_pin(DiscretePinSpecification::new("k", &F64, Linkage::session_parameter()));
+        let i = builder.continuous_pin(ContinuousPinSpecification::new("i", Linkage::private()));
+        let current = builder.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(a), TermEnd::Pin(b)).origin("bind.rs"));
+        let mut code_function = FunctionSpecification::new("i");
+        code_function.read::<f64>(Read::continuous_pin_value(a));
+        code_function.read::<f64>(Read::continuous_pin_value(b));
+        code_function.read::<f64>(Read::discrete_pin_value(r));
+        code_function.read::<u8>(Read::discrete_pin_value(code));
+        code_function.read::<f64>(Read::discrete_pin_value(temp));
+        code_function.read::<f64>(Read::discrete_pin_value(k));
+        code_function.read::<f64>(Read::continuous_pin_value(i));
+        code_function.write::<f64>(Write::term_value(current));
+        builder.function(code_function);
+        builder.freeze().expect("the bound-values probe freezes")
     }
 
     /// The shape of `CreateCounter`, built once and shared by every instance.
-    pub fn counting_shape() -> ShapeRef {
-        let mut s = ShapeBuffer::new();
-        s.pin(PinSpec::continuous("a", role::PORT));
-        s.freeze()
+    pub fn counting_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(0)));
+        builder.freeze().expect("the create counter freezes")
     }
 }

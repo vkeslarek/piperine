@@ -78,7 +78,7 @@ fn a_logic_bit_rises_into_one_and_falls_into_zero() {
     assert_eq!(edges, wanted);
 }
 
-/// A `Logic<N>` as its pin holds it (abi.md §3.1): the plane `binary` then the plane `value`, each `N` bits in the
+/// A `Logic<N>` as its pin holds it (ABI §4.2): the plane `binary` then the plane `value`, each `N` bits in the
 /// smallest of one, two, four or eight bytes, little endian.
 struct Pin;
 

@@ -10,12 +10,12 @@ use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{
     CircuitBuilder, AnalysisContext, SolverStats, TransientAnalysisOptions, TransientAnalysisResult,
 };
 use piperine_solver::protocol::{
-    SideAdvance, Attempt, Ended, SideLandingCause, ProposalBound, Protocol, ProtocolOptions, StepEnd, StepStatistics,
+    AdvanceOutcome, AttemptOutcome, Ended, SideLandingCause, ProposalBound, Protocol, ProtocolOptions, StepEnd, StepStatistics,
 };
 
 /// One second per tick: a time and its tick are the same number.
@@ -103,17 +103,17 @@ fn the_protocol_counts_one_landing_of_each_cause() {
         SideLandingCause::HostWaiter,
     ];
     for (index, cause) in causes.iter().enumerate() {
-        discrete.advances.push_back(SideAdvance::Landing { tick: index as i64 + 1, cause: *cause });
+        discrete.advances.push_back(AdvanceOutcome::Landing { tick: index as i64 + 1, cause: *cause });
     }
     // after the five landings (now = 5): a crossing step, a step at max_step, a capped step, the
     // controller's own and the stop
-    discrete.advances.extend([SideAdvance::Reached; 5]);
+    discrete.advances.extend([AdvanceOutcome::Reached; 5]);
     analog.proposals.extend([10.0, 10.0, 10.0, 10.0, 10.0, 7.0, 7.0, 8.0, 9.0, 10.0]);
     analog.bounds.extend([ProposalBound::Controller; 6]);
     analog.bounds.extend([ProposalBound::MaxStep, ProposalBound::Cap, ProposalBound::Controller, ProposalBound::Stop]);
     // the sixth step is proposed to 7 and located at 6
-    analog.attempts.extend([Attempt::Converged; 5]);
-    analog.attempts.push_back(Attempt::LandedEarlier(6.0));
+    analog.attempts.extend([AttemptOutcome::Converged; 5]);
+    analog.attempts.push_back(AttemptOutcome::LandedEarlier(6.0));
 
     let statistics = Scenario::statistics_of(discrete, analog, 10.0);
 
@@ -132,7 +132,7 @@ fn the_protocol_counts_one_landing_of_each_cause() {
 fn a_rejected_attempt_adds_no_end() {
     let (discrete, mut analog) = Scenario::sides();
     analog.proposals.extend([4.0, 4.0]);
-    analog.attempts.extend([Attempt::Rejected, Attempt::Converged]);
+    analog.attempts.extend([AttemptOutcome::Rejected, AttemptOutcome::Converged]);
     analog.bounds.extend([ProposalBound::Stop, ProposalBound::Stop]);
 
     let statistics = Scenario::statistics_of(discrete, analog, 4.0);
@@ -147,7 +147,7 @@ fn a_step_retaken_toward_a_crossing_is_counted_once() {
     let (discrete, mut analog) = Scenario::sides();
     analog.proposals.push_back(8.0);
     analog.bounds.extend([ProposalBound::Stop; 2]);
-    analog.attempts.push_back(Attempt::LandedEarlier(5.0));
+    analog.attempts.push_back(AttemptOutcome::LandedEarlier(5.0));
 
     let statistics = Scenario::statistics_of(discrete, analog, 8.0);
 

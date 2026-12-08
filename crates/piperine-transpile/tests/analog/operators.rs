@@ -1,12 +1,12 @@
 //! The generated code of each `analog-operators` form, on hand-built IR compiled once with
 //! `rustc` and evaluated through the device ABI: delay sites, noise sources,
 //! session parameters and traces. Every expected value is derived by hand from
-//! the rule cited at its assertion (`docs/spec/` part IV §14, abi.md), never read back from the
+//! the rule cited at its assertion (`docs/spec/` part IV §14, the ABI specification), never read back from the
 //! printed source.
 #![cfg(unix)]
 
 use piperine_abi::raw::status;
-use piperine_abi::caller::{CallerCommit, Handle};
+use piperine_abi::caller::{DeviceHandle, RequestedCommit};
 use piperine_ir::{BinaryOp, IrOrigin, Carrier, CarrierRole, TypeConstant, ValueEnvironment, Event, EventSource, Expression, Ir, NoiseSource, DigitalReaction, Statement, ValueType};
 use piperine_plan::Modules;
 use piperine_transpile::{Settings, Transpiler};
@@ -160,11 +160,11 @@ fn a_reaction_reads_noise_as_zero() {
     let ir = Arc::new(ir);
     let body = ir.bodies().find(|b| b.name() == "Op").expect("Op").id();
     let compiled = Transpiler::new(ir).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
-    let mut handle = Handle::create(Modules::module(&compiled, body).expect("a module"), &[]).expect("an instance");
+    let mut handle = DeviceHandle::create(Modules::module(&compiled, body).expect("a module"), &[]).expect("an instance");
     let reaction = *handle.shape().reactions.get(0).expect("one reaction");
     assert_eq!(reaction.reads.len(), 0, "the reaction reads no cell, so no input");
     let mut made = Vec::new();
-    handle.react(0, &[], &mut |c: CallerCommit<'_>| {
+    handle.react(0, &[], &mut |c: RequestedCommit<'_>| {
         made.push(c.bytes.to_vec());
         status::OK
     }).expect("the reaction runs");
@@ -186,7 +186,7 @@ fn a_session_parameter_reads_its_pin_or_none() {
 
 #[test]
 fn a_trace_writes_its_watch_only_where_it_executes() {
-    // abi.md A5: the watch's record is a `BOOL` presence byte, then the stream's fields; where the
+    // ABI §6.6: the watch's record is a `BOOL` presence byte, then the stream's fields; where the
     // statement does not execute the record is empty (all zero). With `a = 0.75` the arm runs and
     // the record is presence 1, padding, `x = 0.75` at offset 8; with `a = 0.25` it is all zero.
     let device = CompiledDevice::of_body(Bodies::traced_above_half(), "Op");

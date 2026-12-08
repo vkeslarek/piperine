@@ -9,7 +9,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
 use piperine_device_fixtures::mixed_design;
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, PssAnalysisOptions};
 
 /// Converged orbit: `|x(T)−x(0)| < shoot_tolerance` (residual reported in stats)
@@ -93,7 +93,7 @@ fn digital_divider_reports_count_times_period() {
 fn a_result_with_no_step_has_no_final_step_error() {
     let empty = piperine_solver::prelude::TransientAnalysisResult::new(Vec::new());
     match empty.final_step() {
-        Err(piperine_solver::abi::AnalogError::Simple { domain: piperine_solver::abi::SolverDomain::Transient, detail }) => {
+        Err(piperine_solver::device_authoring::AnalogError::Simple { domain: piperine_solver::device_authoring::SolverDomain::Transient, detail }) => {
             assert!(detail.contains("no step"), "{detail}")
         }
         other => panic!("no step is the transient's error: {other:?}"),

@@ -1,16 +1,17 @@
 //! Compiled reactions and drives, called through the ABI (checks C40, C71, C73, C74; and C109, the environment read by a reaction and a drive, planned and compiled): each test compiles small hand-built bodies, the one
-//! design shared by the five, and calls a reaction (or a drive) through `caller::Handle`,
+//! design shared by the five, and calls a reaction (or a drive) through `caller::DeviceHandle`,
 //! recording each commit the reaction makes as the solver would receive it. Expected commits are
-//! written from the source forms the bodies transcribe and from abi.md §5 and §6, never from
+//! written from the source forms the bodies transcribe and from ABI §8.5 and §8.6, never from
 //! the printer's text.
 #![cfg(unix)]
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use piperine_abi::caller::{CallError, CallerCommit, Handle};
-use piperine_abi::device::Access;
-use piperine_abi::raw::{ShapeCell, List, CallModule, ShapeStatement, cell, status, statement_flag};
-use piperine_abi::raw::{ambient, part};
+use piperine_abi::caller::{CallError, DeviceHandle, RequestedCommit};
+use piperine_abi::raw::{List, RawCommitSite, RawDeviceType, RawRead, RawShape, aspect, status};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::frame_lengths::FrameLengths;
+use piperine_abi::shape::view::ShapeView;
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, ValueType};
 use piperine_plan::{PlanMode, Modules, PlanSource};
 use piperine_transpile::{Compiled, Settings, Transpiler};
@@ -234,7 +235,7 @@ impl ReactionRun {
     }
 
     /// The module of body `name`.
-    fn module(name: &str) -> &'static CallModule {
+    fn module(name: &str) -> &'static RawDeviceType {
         let design = ReactionRun::design().lock().unwrap_or_else(|e| e.into_inner());
         let body = design.ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body {name}")).id();
         Modules::module(&design.compiled, body).unwrap_or_else(|| panic!("`{name}` has no module"))
@@ -244,55 +245,67 @@ impl ReactionRun {
         (0..list.len()).map(|i| *list.get(i).expect("a readable element")).collect()
     }
 
+    /// The name of the pin a read of a pin's aspect names.
+    fn pin_of_read(shape: &RawShape<'_>, read: &RawRead) -> String {
+        let name = match read.aspect {
+            aspect::CONTINUOUS_PIN_VALUE => ReactionRun::items(&shape.continuous_pins)[read.index as usize].name,
+            aspect::DISCRETE_PIN_VALUE | aspect::DISCRETE_PIN_PREVIOUS | aspect::DISCRETE_PIN_CHANGED => ReactionRun::items(&shape.discrete_pins)[read.index as usize].name,
+            aspect::EVENT_PIN_FIRED => ReactionRun::items(&shape.event_pins)[read.index as usize].name,
+            other => panic!("a read of the aspect {other}, which names no pin"),
+        };
+        name.as_str().to_string()
+    }
+
     /// Runs reaction `k` of `handle` with each read cell given by the name of its pin; returns what
     /// it committed in order, or the call's error. The reads a reaction declares are found in the
     /// shape, so the test does not depend on their order.
-    fn react(handle: &mut Handle, k: u32, given: &[(&str, Vec<u8>)]) -> (Result<(), CallError>, Vec<Made>) {
+    fn react(handle: &mut DeviceHandle, k: u32, given: &[(&str, Vec<u8>)]) -> (Result<(), CallError>, Vec<Made>) {
         let shape = handle.shape();
         let reaction = ReactionRun::items(&shape.reactions)[k as usize];
         let mut input: Vec<Vec<u8>> = Vec::new();
         for c in ReactionRun::items(&reaction.reads) {
-            assert_eq!(c.kind, cell::PIN, "a reaction of these bodies reads pins");
-            let name = ReactionRun::items(&shape.pins)[c.index as usize].name.as_str().to_string();
+            assert_eq!(c.aspect, aspect::DISCRETE_PIN_VALUE, "a reaction of these bodies reads discrete pins");
+            let name = ReactionRun::pin_of_read(shape, &c);
             let bytes = given.iter().find(|(n, _)| *n == name).unwrap_or_else(|| panic!("the reaction reads `{name}`: not given"));
             input.push(bytes.1.clone());
         }
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let mut made: Vec<Made> = Vec::new();
         let result = handle
-            .react(k, &reads, &mut |c: CallerCommit<'_>| {
-                made.push((c.statement, c.bytes.to_vec(), c.after));
+            .react(k, &reads, &mut |c: RequestedCommit<'_>| {
+                made.push((c.commit_site, c.bytes.to_vec(), c.after));
                 status::OK
             })
             .map(|_| ());
         (result, made)
     }
 
-    fn instance(name: &str) -> Handle {
-        Handle::create(ReactionRun::module(name), &[]).unwrap_or_else(|e| panic!("create {name}: {e}"))
+    fn instance(name: &str) -> DeviceHandle {
+        DeviceHandle::create(ReactionRun::module(name), &[]).unwrap_or_else(|e| panic!("create {name}: {e}"))
     }
 
     /// Runs the event function `name` of `handle`, each cell it reads given by the name of its pin and
-    /// its part (`CHANGED` is one `bool` byte, a carrier's `VALUE` its pin bytes); returns the
-    /// `CHANGED` byte of the event pin it writes.
-    fn run_event(handle: &Handle, name: &str, given: &[(&str, u32, Vec<u8>)]) -> u8 {
+    /// its aspect (whether an event pin fired is one `bool` byte, a carrier's value its pin bytes); returns
+    /// the byte of the event pin it fires.
+    fn run_event(handle: &DeviceHandle, name: &str, given: &[(&str, u32, Vec<u8>)]) -> u8 {
         let shape = handle.shape();
         let k = ReactionRun::items(&shape.functions).iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no function `{name}`"));
         let function = ReactionRun::items(&shape.functions)[k];
-        let pins = ReactionRun::items(&shape.pins);
         let input: Vec<Vec<u8>> = ReactionRun::items(&function.reads)
             .iter()
             .map(|c| {
-                let pin = pins[c.index as usize].name.as_str();
-                let (_, _, bytes) = given.iter().find(|(n, part, _)| *n == pin && *part == c.part).unwrap_or_else(|| panic!("the function reads `{pin}`: not given"));
+                let pin = ReactionRun::pin_of_read(shape, c);
+                let (_, _, bytes) = given.iter().find(|(n, read, _)| *n == pin && *read == c.aspect).unwrap_or_else(|| panic!("the function reads `{pin}`: not given"));
                 bytes.clone()
             })
             .collect();
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
-        let lens = shape.cell_lens(&function.writes, Access::FunctionWrite).expect("write lens");
+        let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("{refused}"));
+        let frames = FrameLengths::of(&view);
+        let lens = frames.write_lengths_of(FunctionIndex::at(k as u32)).expect("write lens").to_vec();
         let mut cells: Vec<Vec<u8>> = lens.iter().map(|len| vec![0u8; *len]).collect();
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
-        handle.eval(k as u32, &reads, &mut writes, &[], &mut []).unwrap_or_else(|e| panic!("{e}"));
+        handle.evaluate(k as u32, &reads, &mut writes, &[], &mut []).unwrap_or_else(|e| panic!("{e}"));
         cells[0][0]
     }
 }
@@ -306,16 +319,17 @@ struct Design {
 
 #[test]
 fn a_reaction_commits_in_source_order() {
-    // abi.md §6: statement `i` is the `i`-th commit of a depth-first walk, `then` before `else`:
-    // a (0), b <- 2 (1), b <- 3 (2), c (3); the reaction is flagged `LATER` only where the delay
+    // ABI §8.6: commit site `i` is the `i`-th commit of a depth-first walk, `then` before `else`:
+    // a (0), b <- 2 (1), b <- 3 (2), c (3); a site has a minimum delay only where the delay
     // is a literal constant above 0
     let mut h = ReactionRun::instance("Order");
     let shape = h.shape();
     let reaction = ReactionRun::items(&shape.reactions)[0];
-    let statements: Vec<ShapeStatement> = ReactionRun::items(&reaction.writes);
-    let pins: Vec<String> = statements.iter().map(|s| ReactionRun::items(&shape.pins)[s.pin as usize].name.as_str().to_string()).collect();
-    assert_eq!(pins, ["a", "b", "b", "c"], "one statement per commit, in source order");
-    let later: Vec<(bool, f64)> = statements.iter().map(|s| (s.flags & statement_flag::LATER != 0, s.min_after)).collect();
+    let sites: Vec<RawCommitSite> = ReactionRun::items(&reaction.commit_sites);
+    assert!(sites.iter().all(|s| s.target.aspect == aspect::DISCRETE_PIN_VALUE), "every site commits to a discrete pin");
+    let pins: Vec<String> = sites.iter().map(|s| ReactionRun::items(&shape.discrete_pins)[s.target.index as usize].name.as_str().to_string()).collect();
+    assert_eq!(pins, ["a", "b", "b", "c"], "one commit site per commit, in source order");
+    let later: Vec<(bool, f64)> = sites.iter().map(|s| (s.minimum_delay > 0.0, s.minimum_delay)).collect();
     assert_eq!(later, [(false, 0.0), (false, 0.0), (false, 0.0), (true, 1e-9)]);
 
     // clk high: the `then` arm; every commit in the order the source makes them, the bytes of
@@ -384,13 +398,13 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
     let shape = h.shape();
     let function = ReactionRun::items(&shape.functions)[0];
     let lens: Vec<usize> = ReactionRun::items(&function.writes).iter().map(|w| {
-        let pin = ReactionRun::items(&shape.pins)[w.index as usize];
+        let pin = ReactionRun::items(&shape.discrete_pins)[w.index as usize];
         pin.layout.size as usize
     }).collect();
     let call = |a: u8, b: u8| -> Result<Vec<u8>, CallError> {
         let reads: Vec<Vec<u8>> = ReactionRun::items(&function.reads)
             .iter()
-            .map(|c: &ShapeCell| match ReactionRun::items(&shape.pins)[c.index as usize].name.as_str() {
+            .map(|c: &RawRead| match ReactionRun::pin_of_read(shape, c).as_str() {
                 "a" => PinBytes::pin_bytes(&[a]),
                 _ => PinBytes::pin_bytes(&[b]),
             })
@@ -398,7 +412,7 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
         let reads: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
         let mut out = vec![vec![0u8; lens[0]]];
         let mut writes: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
-        h.eval(0, &reads, &mut writes, &[], &mut [])?;
+        h.evaluate(0, &reads, &mut writes, &[], &mut [])?;
         Ok(out.remove(0))
     };
     let error = call(8, 0).expect_err("a division by zero is a fault");
@@ -447,11 +461,11 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
 
     let transpiler = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}"));
     let plan = transpiler.plan(body).expect("the body runs");
-    let shape = plan.shape().shape();
-    let temperature = ReactionRun::items(&shape.pins).iter().position(|p| p.name.as_str() == "temperature").expect("a temperature pin") as u32;
-    let value = |kind: u32, index: u32| ShapeCell { kind, index, part: part::VALUE };
+    let shape = plan.shape();
+    let temperature = ReactionRun::items(&shape.discrete_pins).iter().position(|p| p.name.as_str() == "temperature").expect("a temperature pin") as u32;
+    let value = |aspect: u32, index: u32| RawRead { aspect, index, element: 0 };
     let (temperature_read, gmin_read, scale_read) =
-        (value(cell::PIN, temperature), value(cell::AMBIENT, ambient::GMIN), value(cell::AMBIENT, ambient::SOURCE_SCALE));
+        (value(aspect::DISCRETE_PIN_VALUE, temperature), value(aspect::MINIMUM_CONDUCTANCE, 0), value(aspect::SOURCE_SCALE, 0));
 
     // the reaction reads the three, as the plan's sources and as the cells of its shape
     let reaction = &plan.reactions()[0];
@@ -479,11 +493,11 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
 #[test]
 fn a_settle_event_function_fires_on_the_settle_pin_and_its_guard() {
     // §13 rule 17 and rule 1: the event of `settle && ready` fires in a microstep exactly
-    // when the `SETTLE` pin fired (its `CHANGED` byte, abi.md §4) and the guard holds there
+    // when the `SETTLE` pin fired (its `CHANGED` byte, ABI §7) and the guard holds there
     let handle = ReactionRun::instance("Settling");
     let fire = |settle: u8, ready_high: bool| {
         let ready = PinBytes::pin_bytes(&[u8::from(ready_high)]);
-        ReactionRun::run_event(&handle, "event:0", &[("ready", part::VALUE, ready), ("settle", part::CHANGED, vec![settle])])
+        ReactionRun::run_event(&handle, "event:0", &[("ready", aspect::DISCRETE_PIN_VALUE, ready), ("settle", aspect::EVENT_PIN_FIRED, vec![settle])])
     };
     assert_eq!(fire(1, true), 1, "the settle phase, the guard holds");
     assert_eq!(fire(1, false), 0, "the settle phase, the guard is false");

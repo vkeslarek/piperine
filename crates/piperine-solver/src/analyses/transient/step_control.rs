@@ -1,7 +1,7 @@
 //! The step controller of a transient: the TR-BDF2 step, its truncation test, the next step's size, the cut after a failure and the crossing locator.
 
 use piperine_analog_solver::crossing::{CrossDirection, Prediction};
-use piperine_analog_solver::device::AssemblyAmbient;
+use piperine_analog_solver::device::SolveEnvironment;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
@@ -346,7 +346,7 @@ impl TransientSolver<'_> {
             run.located = None;
         }
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = AssemblyAmbient { time: run.time_loop.origin + t1, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: run.time_loop.origin + t1, ..self.system.ambient() };
         let (ttol, etol) = (self.options.ttol, self.system.context.tolerances.vntol);
         let rising = self.device_bound().analog.rising(&x, amb)?;
         let (from, attempt) = ((t0 / run.sample_point).round(), (t1 / run.sample_point).round());

@@ -272,7 +272,7 @@ impl<'a> PoleZeroSolver<'a> {
 
         let mut g = Array2::<f64>::zeros((size, size));
         let bound = &mut circuit.abi;
-        let amb = piperine_analog_solver::device::AssemblyAmbient {
+        let amb = piperine_analog_solver::device::SolveEnvironment {
             time: 0.0,
             frequency: 0.0,
             is_static: true,
@@ -300,7 +300,7 @@ impl<'a> PoleZeroSolver<'a> {
     ) -> crate::circuit::result::Result<Array2<Complex<f64>>> {
         let mut y = Array2::<Complex<f64>>::zeros((size, size));
         let op = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
-        let amb = piperine_analog_solver::device::AssemblyAmbient {
+        let amb = piperine_analog_solver::device::SolveEnvironment {
             time: 0.0,
             frequency: omega / (2.0 * std::f64::consts::PI),
             is_static: false,

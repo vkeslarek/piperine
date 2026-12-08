@@ -7,7 +7,7 @@
 //!
 //! - constants, params and environment reads are `Constant`; a probe is `Affine`;
 //! - a `limit` read is the site alone, `Affine`: the backend holds the limited iterate as an
-//!   input that stands in for its input `x` (abi.md A2), so `x`, the function and the seed are
+//!   input that stands in for its input `x` (ABI §6.2, ABI §6.3), so `x`, the function and the seed are
 //!   the site's own dependencies (`Target::Limit`), not its readers';
 //! - a `limit` under a condition also reads what its `enabled` reads, and a `bound_step` what its
 //!   `when` reads (`Target::Limit`, `Target::BoundStep`);

@@ -49,7 +49,7 @@ impl Solver {
     }
 
     /// Sends every observation of the analyses of a circuit of devices to
-    /// `sink` (abi.md C5, A5): changes, commits, fired crossings, records and
+    /// `sink` (ABI §4.2, §6.6): changes, commits, fired crossings, records and
     /// traces, in instant order, each with its path, analysis kind and time.
     pub fn with_sink(mut self, sink: Box<dyn crate::protocol::Sink>) -> Self {
         self.host.sink = Some(std::rc::Rc::new(std::cell::RefCell::new(sink)));
@@ -65,7 +65,7 @@ impl Solver {
     }
 
     /// Calls `waiter` once each time the event net `net` fires at an accepted
-    /// instant of an analysis of a circuit of devices (abi.md §5 R7): the
+    /// instant of an analysis of a circuit of devices (ABI Annex D): the
     /// owner lands there, and what the waiter writes is due at the next
     /// microstep.
     pub fn on_event(&mut self, net: &str, waiter: crate::protocol::Waiter) -> &mut Self {

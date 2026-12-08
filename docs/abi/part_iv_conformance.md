@@ -1,0 +1,95 @@
+# Part IV. Conformance: validation, versioning, threading, error reporting
+
+This part is normative. The words MUST, MUST NOT, MAY and SHOULD are used as in RFC 2119. "The solver" means the three solver crates together; "the producer" is whoever built a library or a shape; "the caller" is the code that calls an entry point. A section is cited as `ABI §n.m`.
+
+## 10. Validation
+
+A shape MUST pass every rule below before the solver interprets it. The rules are checked in this
+order, so that no list is walked before it is known to be readable and no constant is interpreted
+before it is known. Each rule is one sort of defect, and the right column lists every case of it.
+
+| # | Rule | A shape is refused when |
+| --- | --- | --- |
+| V1 | `UnreadableList` | a list's stride is under the element's size, breaks its alignment, or its pointer is misaligned |
+| V2 | `UnrecognizedConstant` | a constant is outside the group its field allows, or a flag or presence bit is not defined |
+| V3 | `IndexOutOfRange` | an index is past the end of what it indexes: (a) a table; (b) the elements of an array, which includes `WHOLE_ARRAY` on a single value; (c) the bytes of a layout, for a field or for the byte range of a commit site |
+| V4 | `NotApplicable` | something is set where the listing says it MUST be zero: (a) an optional field whose presence bit is clear; (b) `Read.element` on an aspect that is not of a discrete pin; (c) an index on an aspect that names no table; (d) `port_position` on a linkage that is not `PORT` |
+| V5 | `LinkageNotAllowed` | a linkage kind is used in a table that the table of section 5 does not give it |
+| V6 | `LinkageRepeated` | (a) the port positions are not the integers from 0, each once; (b) two parameters have one name |
+| V7 | `ValueNotAsRequired` | bytes do not have the form their use requires: (a) a partial's write or read byte is not the start of a real; (b) a tolerance or bound of a term or a crossing names a discrete pin without a real at byte 0; (c) a `WHERE_CONDITION` pin has no boolean at byte 0; (d) an array's initial value is neither one element nor every element long; (e) an element count is 0 |
+| V8 | `AccessNotAllowed` | a read, a write or a commit target is outside the table and the three conditions of 7.3; or a function writes both a pin and an analog table (7.2) |
+| V9 | `LimitCorrection` | a function writes a limit and a term (a) without `OWNS_LIMIT_CORRECTION`, or (b) with it and a partial against that limit |
+
+That is nine rules. Eight of them have twenty-three cases between them, counting the three of V1 and the
+three of V2; the ninth, V8, is the table of 7.3, of thirteen rows and three conditions, and one
+sentence of 7.2.
+
+**Checks that need more than one shape** are made elsewhere:
+
+- by the caller when `create` returns: the parameters of the created shape against those of the default
+  shape (3.3, 8.2);
+- at bind: one writer per net; one writer per term value and per strength of a small-signal source; equal layouts on a net; an array
+  pin on an array net of the same element count, and on a window of its own length (5.1); loops only
+  through nets flagged `RELAXED_LOOP_ALLOWED`; the encodability of session nets (5.3).
+
+## 11. Versioning
+
+**11.1** The major version is the suffix of the symbol `piperine_abi_1`. The minor version is
+`Library.minor`. Until the first release the contract is unreleased: it is at major 1 and minor 0 and changes in
+place. A compiled library can never be loaded against another contract than the
+one it was built with: the sources of `piperine-abi` are hashed into the keys of the transpiler's cache, and a library is opened only if its bytes hash to what the cache recorded.
+
+**11.2** After the first release, a minor version MAY append a field to a struct of the first two
+classes below, add a constant to a group, and add a table at the end of `Shape`. It MUST NOT change
+anything else.
+
+| Class | Members | Rule |
+| --- | --- | --- |
+| Passed by pointer, with `size` | `Library`, `Shape`, `FunctionFrame`, `ReactionFrame`, `CommitQueue` | A reader MUST NOT read a field at or beyond `size`. A field not reached is absent, and the version that appends a field MUST state what its absence means. |
+| Element of a `List` | every table entry, `DeviceType`, `Read`, `Partial`, `CommitSite`, `ParameterValue` | The producer's `stride` governs. A reader skips what lies beyond the element it knows, and MUST refuse a list whose stride is under that element (V1). |
+| Embedded by value, without `size` | `Str`, `Bytes`, `List`, `Layout`, `Linkage`, `Write`, `Created`, `ArrayView` | Frozen. A change is a major version. |
+
+**11.3** A loader MUST refuse a library whose `size` is under the `Library` it reads, or whose `minor`
+is newer than its own. An unrecognized constant from a newer producer is refused by V2, naming it. An
+older device never receives a constant it does not know, because everything it is given was declared by
+its own shape.
+
+**11.4 Two worked cases**, for a field appended to `CommitQueue` after a release.
+
+- *Older solver, newer device.* The solver passes a `CommitQueue` whose `size` stops before the new
+  field. The device sees that `size` does not reach it and treats it as absent; a device that cannot
+  work without it returns `FAULT` with a message.
+- *Newer solver, older device.* The device was compiled with the shorter struct and never reads the
+  new field. The solver MUST NOT depend on the device using it.
+
+For a field appended to a table entry, an older solver reads a newer library by skipping the tail of
+each element; a newer solver refuses an older library's list. This asymmetry is the rule.
+
+## 12. Threading
+
+**12.1** No two calls on one instance overlap. The caller serializes them.
+
+**12.2** Calls on different instances MAY run on different threads at the same time. A library MUST
+NOT have mutable global state.
+
+**12.3** `commit` and `ArrayView.read` are called only inside the call that received them, on the
+thread of that call.
+
+**12.4** A shape, a library and a device type are immutable and MAY be read from any thread.
+
+## 13. Error reporting
+
+| Where | What is reported |
+| --- | --- |
+| A shape refused by validation | the rule, the entry (table and name), its origin, and a detail |
+| A shape refused against the default shape | the instance path, the parameter number and what differs |
+| `FAULT` from `create` | the build of the circuit fails with the device type, the code and the text of the message |
+| `FAULT` from `evaluate`, on an analog function | the analysis fails with the instance path, the function's name and origin, the code and the text |
+| `FAULT` from `evaluate` on a digital function, or from `react` | the analysis fails with the tick, the instance path, the code and the text |
+| A status that the entry or the context does not allow | a fault that names the instance, the entry and the status |
+| A refused commit | the reaction fails with the instance path, the commit site and the reason |
+| A non-finite value | error `E0507`, with the instance path, the entry and its origin |
+| A refused host write | the instance path and the name of the where condition that does not hold; or the instance that would need another shape |
+
+A device written in Rust with the crate's helpers meets 8.1.1 without effort: the generated entry
+catches a panic and returns `FAULT` with code 0 and the panic's text.

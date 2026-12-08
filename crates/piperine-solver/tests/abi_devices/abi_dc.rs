@@ -10,7 +10,7 @@ use piperine_device_fixtures::circuits::Counting;
 use std::sync::Arc;
 
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
-use piperine_solver::abi::BindPort;
+use piperine_solver::device_authoring::BindPort;
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, AnalysisContext};
 
 #[test]

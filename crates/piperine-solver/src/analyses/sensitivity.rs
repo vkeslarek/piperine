@@ -16,11 +16,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use piperine_abi::device::Access;
-use piperine_abi::raw::{ShapeCell, cell, leaf, part, pin_flag, role};
-use piperine_analog_solver::device::AssemblyAmbient;
+use piperine_abi::raw::leaf;
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
+use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
+use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification};
+use piperine_abi::shape::view::ShapeView;
+use piperine_analog_solver::device::SolveEnvironment;
 use piperine_digital_solver::net::DigitalNetId;
-use crate::circuit::bind::{BindBound, BindSite};
+use crate::circuit::bind::{BindBound, BoundNet};
+use crate::circuit::bind_pins::BindShapePins;
 
 use crate::analyses::context::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogReference;
@@ -191,9 +195,9 @@ impl<'a> ParamStampCollector<'a> {
         let Some(inst) = bound.names.instances.iter().position(|p| *p == req.label) else {
             return Err(sens(format!("no instance `{}`", req.label)));
         };
-        let shape = bound.analog.plan().shape(inst);
-        let params: Vec<&str> = shape.pins.iter().filter(|p| p.role == role::PARAM).map(|p| p.name.as_str()).collect();
-        let Some(pin) = shape.pins.iter().find(|p| p.role == role::PARAM && p.name.as_str() == req.param) else {
+        let facts = BindShapePins::of(bound.analog.plan().shape(inst)).map_err(|e| sens(format!("`{}`: {e}", req.label)))?;
+        let params = facts.parameter_names();
+        let Some((_, pin)) = facts.parameter(&req.param) else {
             return Err(sens(format!(
                 "`{}` declares no parameter `{}`; available: {}",
                 req.label,
@@ -201,7 +205,7 @@ impl<'a> ParamStampCollector<'a> {
                 if params.is_empty() { "(none)".to_string() } else { params.join(", ") }
             )));
         };
-        if pin.flags & pin_flag::STRUCTURAL != 0 {
+        if pin.has(DiscretePinFlag::Structural) {
             return Err(sens(format!(
                 "`{}.{}` is STRUCTURAL — sensitivities are only defined for params a host may write during a run",
                 req.label, req.param
@@ -217,15 +221,16 @@ impl<'a> ParamStampCollector<'a> {
 
     /// The analytic derivative: the declared partials chained from the param's net to every pin it reaches, handed to
     /// each instance's `param_stamps`. Empty when no declared path reaches a term.
-    fn analytic_stamps(bound: &mut BindBound, net: DigitalNetId, op: &[f64], amb: AssemblyAmbient) -> Result<Vec<Stamp<AnalogReference, f64>>> {
+    fn analytic_stamps(bound: &mut BindBound, net: DigitalNetId, op: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         let derivs = Self::net_derivatives(bound, net)?;
         let mut stamps = Vec::new();
         for j in 0..bound.names.instances.len() {
-            let wrt: Vec<(u32, f64)> = bound.names.pins[j]
+            let wrt: Vec<(DiscretePinIndex, f64)> = bound.names.pins[j]
+                .discrete
                 .iter()
                 .enumerate()
-                .filter_map(|(pi, site)| match site {
-                    BindSite::Net(n) => derivs.get(n).map(|d| (pi as u32, *d)),
+                .filter_map(|(row, site)| match site {
+                    BoundNet::Net(n) => derivs.get(n).map(|d| (DiscretePinIndex::at(row as u32), *d)),
                     _ => None,
                 })
                 .collect();
@@ -244,46 +249,7 @@ impl<'a> ParamStampCollector<'a> {
         let plan = bound.digital.plan();
         let mut edges: Vec<(DigitalNetId, DigitalNetId, f64)> = Vec::new();
         for node in plan.analysis().functions() {
-            let inst = &plan.instances[node.instance as usize];
-            let shape = inst.handle.shape();
-            let f = shape.functions.get(node.function_index as usize).expect("an analyzed function");
-            if f.partials.is_empty() {
-                continue;
-            }
-            let net_of = |c: &ShapeCell| match (c.kind == cell::PIN).then(|| bound.names.pins[node.instance as usize].get(c.index as usize)) {
-                Some(Some(BindSite::Net(n))) => Some(*n),
-                _ => None,
-            };
-            let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
-            let reads = shape.cell_lens(&f.reads, Access::FunctionRead).ok_or_else(|| sens(format!("{}: bad read cells", inst.path)))?;
-            let writes = shape.cell_lens(&f.writes, Access::FunctionWrite).ok_or_else(|| sens(format!("{}: bad write cells", inst.path)))?;
-            let inputs: Vec<Vec<u8>> = f
-                .reads
-                .iter()
-                .zip(&reads)
-                .map(|(c, len)| match net_of(c).filter(|_| c.part == part::VALUE) {
-                    Some(n) => {
-                        let mut b = bound.digital.read(n).to_vec();
-                        b.resize(*len, 0);
-                        b
-                    }
-                    None => vec![0; *len],
-                })
-                .collect();
-            let input: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
-            let mut out: Vec<Vec<u8>> = writes.iter().map(|n| vec![0; *n]).collect();
-            let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
-            let mut jac = vec![0.0; f.partials.len()];
-            let seed = vec![1u8; f.partials.len()];
-            inst.handle
-                .eval(node.function_index, &input, &mut output, &seed, &mut jac)
-                .map_err(|e| sens(format!("instance `{}`: function `{}`: {e}", inst.path, f.name.as_str())))?;
-            for (pi, p) in f.partials.iter().enumerate() {
-                let (Some(r), Some(w)) = (f.reads.get(p.read as usize), f.writes.get(p.write as usize)) else { continue };
-                if let (Some(rn), Some(wn)) = (net_of(r), net_of(w)) {
-                    edges.push((rn, wn, jac[pi]));
-                }
-            }
+            edges.extend(Self::function_edges(bound, node.instance as usize, node.function_index)?);
         }
         let mut derivs: HashMap<DigitalNetId, f64> = HashMap::from([(net, 1.0)]);
         for _ in 0..=edges.len() {
@@ -299,6 +265,75 @@ impl<'a> ParamStampCollector<'a> {
             derivs = next;
         }
         Ok(derivs)
+    }
+
+    /// The net a pin is bound to through `sites`: the pin the read or write of `aspect` at table row `index`
+    /// names, when it names one on a net.
+    fn site_net(sites: &PinTables<BoundNet>, aspect: Aspect, index: u32) -> Option<DigitalNetId> {
+        let place = match aspect {
+            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged => PinPlace::Discrete(DiscretePinIndex::at(index)),
+            Aspect::EventPinFired => PinPlace::Event(EventPinIndex::at(index)),
+            Aspect::ContinuousPinValue => PinPlace::Continuous(ContinuousPinIndex::at(index)),
+            _ => return None,
+        };
+        match sites.get(place) {
+            Some(BoundNet::Net(n)) => Some(*n),
+            _ => None,
+        }
+    }
+
+    /// The input bytes of function `f`: each `DiscretePinValue` read the engine's present bytes of its net, zero for any other.
+    fn function_inputs(bound: &BindBound, sites: &PinTables<BoundNet>, f: &FunctionSpecification<'_>) -> Vec<Vec<u8>> {
+        f.reads
+            .iter()
+            .map(|typed| {
+                let len = typed.byte_length as usize;
+                let (aspect, index) = (typed.read.aspect(), typed.read.index());
+                match Self::site_net(sites, aspect, index).filter(|_| aspect == Aspect::DiscretePinValue) {
+                    Some(n) => {
+                        let mut bytes = bound.digital.read(n).to_vec();
+                        bytes.resize(len, 0);
+                        bytes
+                    }
+                    None => vec![0; len],
+                }
+            })
+            .collect()
+    }
+
+    /// The edges of function `function_index` of instance `instance`: `(read net, written net, partial)` for each declared
+    /// partial between two nets, the function evaluated at the engine's present net values with every partial seeded.
+    /// The frame is indexed by position: one buffer per read and per write, and a partial's value at its own
+    /// position.
+    fn function_edges(bound: &BindBound, instance: usize, function_index: u32) -> Result<Vec<(DigitalNetId, DigitalNetId, f64)>> {
+        let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
+        let inst = &bound.digital.plan().instances[instance];
+        let shape = inst.handle.shape();
+        let view = ShapeView::of(shape).map_err(|e| sens(format!("{}: {e}", inst.path)))?;
+        let (_, f) = view.functions().nth(function_index as usize).ok_or_else(|| sens(format!("{}: an analyzed function is gone", inst.path)))?;
+        if f.partials.is_empty() {
+            return Ok(Vec::new());
+        }
+        let sites = &bound.names.pins[instance];
+        let inputs = Self::function_inputs(bound, sites, f);
+        let input: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
+        let mut out: Vec<Vec<u8>> = f.writes.iter().map(|typed| vec![0; typed.byte_length as usize]).collect();
+        let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
+        let mut jac = vec![0.0; f.partials.len()];
+        let seed = vec![1u8; f.partials.len()];
+        inst.handle
+            .evaluate(function_index, &input, &mut output, &seed, &mut jac)
+            .map_err(|e| sens(format!("instance `{}`: function `{}`: {e}", inst.path, f.name)))?;
+        let mut edges = Vec::new();
+        for (position, p) in f.partials.iter().enumerate() {
+            let (Some(r), Some(w)) = (f.reads.get(p.read.position() as usize), f.writes.get(p.write.position() as usize)) else { continue };
+            let reads = Self::site_net(sites, r.read.aspect(), r.read.index());
+            let writes = Self::site_net(sites, w.write.aspect(), w.write.index());
+            if let (Some(rn), Some(wn)) = (reads, writes) {
+                edges.push((rn, wn, jac[position]));
+            }
+        }
+        Ok(edges)
     }
 
     /// Prepares a collector over the circuit and its analysis context.
@@ -326,7 +361,7 @@ impl<'a> ParamStampCollector<'a> {
     /// path and `PARAM` pin name. The declared route seeds the partials against
     /// the param's pin and, chained through the declared partials of the
     /// discrete functions between it and the terms, against every pin the
-    /// param reaches (abi.md §10 "Host procedures"); where no declared path
+    /// param reaches (ABI Annex D); where no declared path
     /// reaches a term the derivative is a finite difference by re-evaluation at
     /// the same operating point (F5). A `STRUCTURAL` param fails loud: a
     /// derivative across a rebuild is not a sensitivity.
@@ -335,7 +370,7 @@ impl<'a> ParamStampCollector<'a> {
         let ref_map = Self::index_refs(self.circuit.netlist().all_references());
         let bound = &mut self.circuit.abi;
         let net = Self::requested_net(bound, req)?;
-        let amb = AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
+        let amb = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
 
         if !self.force_fallback {
             let stamps = Self::analytic_stamps(bound, net, op, amb)?;

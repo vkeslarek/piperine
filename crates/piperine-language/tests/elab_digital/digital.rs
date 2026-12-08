@@ -379,7 +379,7 @@ fn changed_rise_fall_and_cross_lower_to_events() {
 #[test]
 fn a_guard_splits_into_its_discrete_and_continuous_parts() {
     // DIG-09 AC 7, C81: `on x.changed() && en && is_static()` keeps `en` on
-    // the event and wraps the body in `if static` (abi.md F2: a probing guard is no discrete
+    // the event and wraps the body in `if static` (ABI §7.2: a probing guard is no discrete
     // function).
     let src = "module M(a: Electrical, in x: Bit, in en: Bit, out q: Bit = false) { }\n\
                digital for M {\n\
@@ -435,7 +435,7 @@ fn an_or_head_is_one_reaction_or_one_per_disjunct() {
     assert_eq!(m.reactions()[0].on, [0, 1]);
     assert_eq!((&m.events()[0].source, &m.events()[1].source), (&EventSource::Changed(x), &EventSource::Changed(y)));
     // A head with a disjunct whose guard probes is one reaction on every disjunct's event, run
-    // once per microstep (abi.md R1), its body under `(fired(e₂) && ..) || (fired(e₃) && v(a) > 0.0)`.
+    // once per microstep (ABI §8.5), its body under `(fired(e₂) && ..) || (fired(e₃) && v(a) > 0.0)`.
     assert_eq!(m.reactions().len(), 2, "one reaction for the first head, one for the second");
     assert_eq!(m.reactions()[1].on, [2, 3]);
     assert!(matches!(m.events()[2].source, EventSource::Cross { .. }));

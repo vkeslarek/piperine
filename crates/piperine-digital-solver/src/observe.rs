@@ -1,4 +1,4 @@
-//! What the engine reports (abi.md §6 C5): every applied change, every event
+//! What the engine reports (ABI §4.2): every applied change, every event
 //! fired, every commit made and every record, in (instant, instance path,
 //! statement) order. Observations name nets and instances by their text, never
 //! by an index, so two builds of one design in different insertion orders
@@ -39,7 +39,7 @@ pub enum ObserveObservation {
         due: Option<Instant>,
     },
     /// A commit to a `RECORD` net, stamped with the instant it was made, with the reaction and
-    /// the statement that made it (abi.md C5): a record names its own site, whatever order the
+    /// the statement that made it (ABI §4.2): a record names its own site, whatever order the
     /// records and commits of one microstep are delivered in.
     Record {
         /// The name of the record net.

@@ -1,4 +1,4 @@
-//! Integer time (abi.md §6 C1). Every scheduled time is a signed 64-bit count
+//! Integer time (ABI §8.6). Every scheduled time is a signed 64-bit count
 //! of ticks; the tick length is a session option.
 
 use crate::error::DigitalError;

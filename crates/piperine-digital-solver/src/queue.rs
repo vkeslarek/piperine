@@ -1,4 +1,4 @@
-//! Pending commits (abi.md §6): ordered by due instant, ordered within an
+//! Pending commits (ABI §8.6): ordered by due instant, ordered within an
 //! instant (C2) and transported (C3).
 
 use std::collections::BTreeMap;
@@ -168,7 +168,7 @@ impl Queue {
     }
 
     /// A `REPLACE` commit that never comes due: removes every pending commit of its statement and
-    /// inserts nothing (abi.md §6 C3). A host commit removes nothing.
+    /// inserts nothing (ABI §9.2). A host commit removes nothing.
     pub fn cancel(&mut self, pending: &Pending) {
         if pending.writer == QueueWriter::Host {
             return;

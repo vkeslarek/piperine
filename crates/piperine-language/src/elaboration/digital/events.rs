@@ -6,8 +6,8 @@
 //!
 //! `cross(e)` is `Cross(e)` and `at(t)` is `At(t)`. A guard `ev && g₁ && g₂` is split at its
 //! top-level `&&` into conjuncts, each lowered on its own: one that reads a probe, `now()` or
-//! `is_static()` is **continuous** and becomes an `if` around the reaction's body (abi.md
-//! F2: only the discrete part of a guard is a discrete function); the others stay on the event.
+//! `is_static()` is **continuous** and becomes an `if` around the reaction's body (ABI
+//! §7.2: only the discrete part of a guard is a discrete function); the others stay on the event.
 //!
 //! | Head | Reactions |
 //! | --- | --- |
@@ -95,8 +95,8 @@ impl DigitalLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, AnalogForm::LetInGuardOfHeadSplitPer);
             return;
         }
-        // One reaction on every disjunct's event, run once per microstep whichever fired (abi.md
-        // R1), its body under `(fired(e₁) && c₁) || (fired(e₂) && c₂) || …`: `cₖ` the disjunct's
+        // One reaction on every disjunct's event, run once per microstep whichever fired (ABI
+        // §8.5), its body under `(fired(e₁) && c₁) || (fired(e₂) && c₂) || …`: `cₖ` the disjunct's
         // continuous conjuncts.
         let mut on = Vec::new();
         let mut arms = Vec::new();

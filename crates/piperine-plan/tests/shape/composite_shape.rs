@@ -1,7 +1,7 @@
-//! Scope: the ABI layout of an IR aggregate type (spec §2, abi.md P3 and P4): the leaves a composite pin lists, the equality of two pins of one
+//! Scope: the ABI layout of an IR aggregate type (spec §2, ABI §4.2, ABI §10): the leaves a composite pin lists, the equality of two pins of one
 //! net, a one-variant enum's payload-only layout and the zero levels of an empty struct. Each
 //! expected offset is the byte offset §2's table gives: the parts' value bytes one after another,
-//! the first lowest, and nothing else (abi.md P3).
+//! the first lowest, and nothing else (ABI §4.2).
 
 use piperine_abi::raw::ShapeLayout;
 use piperine_abi::raw::leaf;
@@ -141,7 +141,7 @@ fn composite_layouts_list_their_leaves() {
 
 #[test]
 fn two_pins_of_a_composite_net_have_equal_layouts() {
-    // abi.md P4: the layout is a function of the type alone, so the pin of an `out` port and the
+    // ABI §10: the layout is a function of the type alone, so the pin of an `out` port and the
     // pin of the `in` port it meets are equal, whatever their names (CV-20 AC 3)
     let (ir, t) = Design::of(|_, _| {});
     let ty = ValueType::Struct(t.pair);
@@ -172,7 +172,7 @@ fn an_empty_struct_is_carried_with_zero_levels() {
 
 #[test]
 fn a_constant_is_the_bytes_the_layout_names() {
-    // the bytes of a default (abi.md P3): the value bytes at the leaves' offsets, an enum's
+    // the bytes of a default (ABI §4.2): the value bytes at the leaves' offsets, an enum's
     // unused payload zero
     let (ir, t, pair_value, data_value) = {
         let mut ids = None;

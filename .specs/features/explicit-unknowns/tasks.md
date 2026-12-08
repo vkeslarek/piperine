@@ -1437,7 +1437,7 @@ Proof: run abi | test the_shipped_layouts_hold_the_value_only ... ok
 **C67** - `Host` offers `commit` and no `commit_with`; no `commit_flag` exists (EU-16, AC 3; T35)
 
 *Amendment (composite-values phase C, QC1, approved by the user 2026-11-23):* `Host` is 24 bytes: it gains `commit_element` (an array pin's element commit, `piperine-abi` `the_host_has_one_commit` pins it), so EU-16 AC 2's "Host is 16 bytes, one commit" is superseded.
-Proof: run abicontract | test the_host_has_one_commit ... ok
+Proof: run abicontract | test the_commit_queue_has_one_commit ... ok
 
 **C68** - An `Option<u8>` pin is a `BOOL` presence field then `U8` (EU-16, AC 4; T36)
 Proof: run plan | test an_option_carrier_pin_is_presence_then_payload ... ok

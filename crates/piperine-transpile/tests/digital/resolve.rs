@@ -1,4 +1,4 @@
-//! Resolved nets printed and run (part II §4 rule 8, abi.md §9 D1): a resolver body reads each
+//! Resolved nets printed and run (part II §4 rule 8, ABI §9.1): a resolver body reads each
 //! drive net through a pin that holds the driven type and a plain `driving` byte, and calls the instance of the
 //! nature's `resolve` for the count of present drives; a body that drives a resolved carrier writes the value and sets
 //! `driving` to 1. The bodies are hand-built and compiled with `rustc`; each expected value is written from the rule
@@ -85,7 +85,7 @@ impl DriveBytes {
 
 #[test]
 fn resolve_calls_the_instance_of_the_present_count() {
-    // abi.md §9 D1: an absent drive (`driving` 0) is left out of what `resolve` receives, whatever its value bytes hold;
+    // ABI §9.1: an absent drive (`driving` 0) is left out of what `resolve` receives, whatever its value bytes hold;
     // a present drive of any value, zero included, is passed. `resolve~k` adds `1000 * k` to the sum, so the result names
     // the count the function was called with.
     let device = CompiledDevice::of_body(Alone::design(ResolveBodies::resolver).0, "Sum$resolve~2");
@@ -99,7 +99,7 @@ fn resolve_calls_the_instance_of_the_present_count() {
 
 #[test]
 fn a_drive_write_marks_the_drive_present() {
-    // abi.md §9 D1: a driver writes `driving` 1 with every value it writes; the drive pin holds the driven type's bytes,
+    // ABI §9.1: a driver writes `driving` 1 with every value it writes; the drive pin holds the driven type's bytes,
     // then the byte. `w.others()` reads the others pin, which holds `V`.
     let device = CompiledDevice::of_body(Alone::design(ResolveBodies::source).0, "Source");
     let (cells, _) = device.run_cells("drive:w", &[]).expect("the drive runs");

@@ -1,4 +1,4 @@
-//! The byte store of the ABI engine (abi.md §3.1 P2, P3, P7, §4.1): bytes per net that start at zero, a change
+//! The byte store of the ABI engine (ABI §4.2, §7.1): bytes per net that start at zero, a change
 //! as a bytewise difference, `PREVIOUS`, `CHANGED` for one microstep, event
 //! nets that fire without bytes, `QUIET` nets that keep no previous.
 

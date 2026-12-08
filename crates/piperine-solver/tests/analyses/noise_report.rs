@@ -9,7 +9,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use std::result::Result;
 
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{
     AcSweepAnalysisOptions, BranchIdentifier, CircuitBuilder, AnalysisContext, FlowOutput, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, Tolerances,
 };

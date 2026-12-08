@@ -1,4 +1,4 @@
-//! The shipped layouts and the byte rule of abi.md §3.1: `BIT`, `BYTE` and `F64` hold the value only, with their stated
+//! The shipped layouts and the byte rule of ABI §4.2: `BIT`, `BYTE` and `F64` hold the value only, with their stated
 //! fields; layout equality ignores names and nothing else (P4); an `Option<T>` pin is a presence
 //! field then the payload (P3, P5).
 
@@ -8,7 +8,7 @@ use piperine_abi::validate::Validator;
 
 #[test]
 fn the_shipped_layouts_hold_the_value_only() {
-    // abi.md §3.1 P3: `BIT` is `{ v: BOOL @0 }`, `BYTE` is `{ v: U8 @0 }`, `F64` is
+    // ABI §4.2: `BIT` is `{ v: BOOL @0 }`, `BYTE` is `{ v: U8 @0 }`, `F64` is
     // `{ v: F64 @0 }`; no layout has a byte beside its value
     assert_eq!((BIT.size, BIT.align), (1, 1));
     assert_eq!(LayoutReading::fields_of(&BIT), [("v".to_string(), leaf::BOOL, 0, 1)]);
@@ -19,7 +19,7 @@ fn the_shipped_layouts_hold_the_value_only() {
     // `LOW` and `HIGH` are the bytes of `false` and `true`
     assert_eq!(LOW, [0]);
     assert_eq!(HIGH, [1]);
-    // Leaf sizes, little-endian scalars of abi.md §3.
+    // Leaf sizes, little-endian scalars of ABI §1.
     let sizes = [
         (leaf::BOOL, 1), (leaf::U8, 1), (leaf::U16, 2), (leaf::U32, 4), (leaf::U64, 8),
         (leaf::I8, 1), (leaf::I16, 2), (leaf::I32, 4), (leaf::I64, 8), (leaf::F32, 4),
@@ -55,7 +55,7 @@ fn layout_equality_ignores_names() {
 
 #[test]
 fn an_option_pin_is_presence_then_payload() {
-    // EU-16 AC 4, abi.md P3 and P5: an `Option<u8>` pin is `{ some: BOOL @0, v: U8 @1 }`, two
+    // EU-16 AC 4, ABI §4.2, ABI §5.2: an `Option<u8>` pin is `{ some: BOOL @0, v: U8 @1 }`, two
     // bytes; `None` is both bytes zero, `Some(7)` is `[1, 7]`, and the layout is a valid one
     let fields = [LayoutReading::field("some", leaf::BOOL, 0, 1), LayoutReading::field("v", leaf::U8, 1, 1)];
     let option = LayoutReading::layout(2, 1, &fields);
@@ -105,11 +105,11 @@ impl LayoutReading {
 
     /// The result of validating a pin whose layout is `layout`: the abi crate's own shape rules.
     fn validate_layout(layout: &ShapeLayout<'_>) -> Result<(), String> {
-        use piperine_abi::raw::role;
-        use piperine_abi::shape::{PinSpec, ShapeBuffer};
-        let mut shape = ShapeBuffer::new();
-        shape.pin(PinSpec::discrete("o", role::PORT, layout));
-        let frozen = shape.freeze();
-        Validator::validate(frozen.shape()).map_err(|e| e.to_string())
+        use piperine_abi::shape::builder::ShapeBuilder;
+        use piperine_abi::shape::specification::{DiscretePinSpecification, Linkage};
+        let mut shape = ShapeBuilder::new();
+        shape.discrete_pin(DiscretePinSpecification::new("o", layout, Linkage::port(0)));
+        let written = shape.written_unchecked();
+        Validator::check(written.raw()).map_err(|e| e.to_string())
     }
 }

@@ -27,7 +27,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::checkpoint_restore::{AGES, AgedDiode};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, Policy, Solver, TransientAnalysisOptions};
 
 /// The sine-driven RC low-pass naturally overshoots its
@@ -127,7 +127,7 @@ struct DiodeCircuit;
 impl DiodeCircuit {
 
     /// The diode circuit helper `diode_circuit`.
-    fn diode_circuit() -> (piperine_solver::prelude::CircuitInstance, piperine_solver::abi::AnalogReference) {
+    fn diode_circuit() -> (piperine_solver::prelude::CircuitInstance, piperine_solver::device_authoring::AnalogReference) {
         let mut b = CircuitBuilder::new("diode-homotopy");
         let gnd = b.ground();
         let src = b.node("src");
