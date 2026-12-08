@@ -2720,9 +2720,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the pointer is under twenty lines
-- [ ] the two guards pass with no allowance
-- [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
+- [x] the pointer is under twenty lines
+- [x] the two guards pass with no allowance
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
 
 **Tests**: integration
 **Gate**: quick
