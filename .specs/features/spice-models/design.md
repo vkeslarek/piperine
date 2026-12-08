@@ -6,7 +6,7 @@
 
 The design has six parts, in the order the request gives them: the parameter and usage map (§4), the interface (§2, §3), the implementation map (§5), the parity plan (§6), the Book (§7), and the phases and risks (§9, §10). §8 lists what the models need of the language, the solver and the device ABI. §12 is the `alias` amendment, §13 how the library ships in `std`, §14 who decides a family's page, and §15 the `convolve` primitive the lossy line needs. `tasks.md` is the plan (148 tasks in 18 phases).
 
-The feature executes after `code-clarity` and `device-abi-simplification` have merged. Paths and crate names below are those the two features leave (`piperine-language`, `piperine-interpreter`, `piperine-repository-guards`); T1 re-takes every path on the merged `main`.
+The feature executes after `code-clarity` and `device-abi-simplification`, both merged to `main` (`87f131f42`). Phases 0 and 9 were re-taken against that tree on 2026-12-08 (spec.md, "Refinement 2026-12-08"): §2.1, §6.3, §6.4, §9, §12.5 to §12.8, §13, §15.2 and §15.4 say what moved. The device ABI's specification of record is `docs/abi/`, cited `ABI §n.m`.
 
 ---
 
@@ -59,7 +59,7 @@ crates/piperine-language/std/
         hisim/{mod,hisim2,hisim_hv1,hisim_hv2}.msl
 ```
 
-A module and its behavior blocks are in one file (§8 rule 5), so one device is one file, and a large one (BSIM4) is a large file. What devices share is in functions of `junction.msl`, `temperature.msl` and `mosfet/meyer.msl`; a `fn` keeps no state (§3), so sharing costs nothing at run time. Every file is added to the embedded table of the standard library (`pom/stdlib.rs` today) in the commit that adds it.
+A module and its behavior blocks are in one file (§8 rule 5), so one device is one file, and a large one (BSIM4) is a large file. What devices share is in functions of `junction.msl`, `temperature.msl` and `mosfet/meyer.msl`; a `fn` keeps no state (§3), so sharing costs nothing at run time. Every file is added to the embedded table of the standard library (`EMBEDDED` in `crates/piperine-language/src/pom/standard_library.rs`) in the commit that adds it.
 
 ### 2.2 Namespaces
 
@@ -354,8 +354,10 @@ A twin is small: one device, its sources, at most a load. The existing fixtures 
 crates/piperine-parity/tests/spice/<family>/<model>/<case>.cir      the ngspice netlist
 crates/piperine-parity/tests/spice/<family>/<model>/<case>.msl      the MSL twin
 crates/piperine-parity/tests/spice/<family>/<model>/matrix.toml     the cells: case, analysis, quantities, contract, or the refusal and its reason
-crates/piperine-parity/tests/spice_<family>.rs                      one target per family; it walks the matrices
+crates/piperine-parity/tests/parity/spice/<family>.rs               one module per family of the existing `parity` target; it walks the matrices
 ```
+
+The walkers are modules of the existing `parity` target, not targets of their own: `crates/piperine-repository-guards/data/target_plan.tsv` caps each crate's integration-test targets and nothing raises it (refinement 2026-12-08). `tests/spice/` holds data only and has no `main.rs`, so it is no target.
 
 The `.cir` and the `.msl` of a twin are written by hand for the first families. From the MOSFETs on, a card has hundreds of parameters, and a twin's two files must carry the same card: a small generator in `piperine-parity` writes both from one table of `name = value` pairs (the ngspice spelling and the MSL spelling come from the rename table). The generator is test support; it is the seed of the netlist importer that the spec leaves out.
 
@@ -370,6 +372,8 @@ The `.cir` and the `.msl` of a twin are written by hand for the first families. 
 | contract only | a parity test compares with a literal (the existing rule of `contract.rs`) | SPM-28 |
 | oracle version | the installed ngspice does not report `std::spice::NGSPICE_VERSION` | SPM-05, SPM-36 |
 | map freshness | `models/*.md` differs from a fresh rendering | SPM-01 |
+
+Each gate lives where what it reads lives (refinement 2026-12-08): parameter completeness, name fidelity, the `///` and the names of the library in the `std` target of `piperine-language`, which reflects the POM and so reads the params a module declares; matrix completeness and parameter coverage in the `parity` target of `piperine-parity`; the oracle version in `src/ngspice.rs`'s `Ngspice`; map freshness, the notice and the interface pages in the `documentation` target of the guards crate, which reads text only (it has no in-tree dependency).
 
 Per the project's gate policy, a task runs the targets of the family it touches; the full suite runs once, at the family's final verification.
 
@@ -422,7 +426,7 @@ Each phase ships the sections of its devices (SPM-43); a chapter grows phase by 
 
 ## 8. What the models need
 
-Checked against the language specification, `GAPS.md` at `7d4d544e0` and the capabilities C1 to C98 of the device ABI (proposal §22.7). The ABI is what a compiled MSL module is expressed in; a model never names it.
+Checked against the language specification, `GAPS.md` at `7d4d544e0` and the capabilities C1 to C98 of the device ABI (proposal §22.7; the C-numbers are those of `device-abi-simplification`'s ledger, and `docs/abi/` does not use them: §15.4 cites `ABI §` instead). The ABI is what a compiled MSL module is expressed in; a model never names it.
 
 | # | Need | Used by | Language | ABI capability | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -477,7 +481,7 @@ Decision D12: from the simplest model to the most complex, each phase shippable 
 | 16 | HiSIM | `hisim2`, `hisimhv1`, `hisimhv2` | surface-potential models |
 | 17 | **Close**: the Book's reference and translation table complete, every gate at zero, the excluded list in `GAPS.md`, the full suite once | — | — |
 
-Phases 1 to 4 are one lane, in order: each uses the devices of the one before in its twins. From phase 5 on, a phase needs only phase 4 and may run as a parallel lane, in its own worktree with its own target directory; phase 9 needs phase 3 and phase 10 needs phase 9. The BSIM phases (11, 12, 14) are in order because each reuses the structure of the one before; 15 and 16 follow 14. `tasks.md` has 148 tasks.
+Phases 1 to 4 are one lane, in order: each uses the devices of the one before in its twins. From phase 5 on, a phase needs only phase 4 and may run as a parallel lane, in its own worktree with its own target directory; phase 9 needs phase 0 only and runs right after it, before `spec-closure` and `conformance` (ROADMAP, V1 order, item 5); phase 10 needs phases 4 and 9. The BSIM phases (11, 12, 14) are in order because each reuses the structure of the one before; 15 and 16 follow 14. `tasks.md` has 148 tasks.
 
 **Size.** Phases 1 to 8 restate about 80,000 lines of C in an estimated 8,000 lines of MSL. Phases 11 to 16 are where the volume is: 268,000 lines of C, of which the load and temperature functions that must be restated are about a third. A large model is a sequence of tasks (the interface page; setup and temperature; DC current; charge; noise and reported quantities; parity; the Book), as the `ngspice-bsim3` scaffold foresaw.
 
@@ -500,7 +504,7 @@ Phases 1 to 4 are one lane, in order: each uses the devices of the one before in
 | R11 | **The oracle moves.** A machine with another ngspice version gives other values for the newer models | false failures or false passes | the oracle-version gate (SPM-36); the version is recorded with every compared point, as today |
 | R12 | **`code-clarity` and the ABI refactor move the ground** under this feature | rebases | the feature starts after both merge; T1 re-takes every path |
 | R13 | **The standard library grows by tens of thousands of lines** and every run parses `std` | every design pays for BSIM4 | SPM-07: a namespace file of `std` is read when a path first reaches it (§13); a guard measures the time of an empty design before and after |
-| R14 | **`alias` touches the parser, the name resolver, the elaborator, the object model, the printer, the language server and the host metadata** | a language change larger than its grammar | §12 keeps it to one item kind and one binding rule; the instance an alias places is an ordinary instance, so nothing after elaboration changes |
+| R14 | **`alias` touches the parser, the name resolver, the elaborator, the object model, the printer and the host metadata** (the language server was removed by `code-clarity`; `GAPS.md` B3) | a language change larger than its grammar | §12 keeps it to one item kind and one binding rule; the instance an alias places is an ordinary instance, so nothing after elaboration changes |
 
 ---
 
@@ -574,7 +578,7 @@ alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? (
 | §8.1 | a block that names no param of the module, or names one twice (`E0320`); a value that is not a const expression over constants and const generics (`E0321`); a required param unbound at a placement or in a template expression (`E0319`); a `where` false for an instance (`E0317`) | elaboration |
 | §3.4 | a second item of the same name in the namespace (the existing code, as for any item) | elaboration |
 
-The numbers `E0380` to `E0383` are free at `7d4d544e0`; T2 confirms them on the merged tree.
+The numbers `E0380` to `E0383` are free at `7d4d544e0` and still free at `87f131f42` (2026-12-08); T2 confirms them again. Each is a row of `crates/piperine-language/tests/support/code_owners.tsv` from T2 until the task that raises it.
 
 ### 12.6 The host and the object model
 
@@ -599,11 +603,13 @@ The numbers `E0380` to `E0383` are free at `7d4d544e0`; T2 confirms them on the 
 | `docs/spec/index.md` | concept 6 (module) covers aliases; the glossary gains "alias, target" |
 | the Book, "Modules and hierarchy" | a section "Naming a configured module: `alias`": the motivation (the same params written at every placement), the item, binding what is left, replacing, an alias of an alias, an alias as a template value, what the host sees; three run listings |
 | the Book, cheat sheet | one row |
-| the language server, the printer (`piperine fmt`), the syntax files under `editors/` | the item is parsed, printed and highlighted; go-to-definition on an alias head |
+| the printer and the formatter (`piperine fmt`) | the item is parsed and printed back |
+| `docs/spec/appendix_b_grammar.md` B.1 | one construct more: 58 becomes 59, and the construct-count test of `spec_structure` follows |
+| the language server, the syntax files under `editors/` | removed by `code-clarity` (`GAPS.md` B3); the `lang-server` feature, which rebuilds them, covers `alias` (refinement 2026-12-08) |
 
 ### 12.8 What the implementation touches
 
-The lexer (contextual keyword), the parser (one item), the syntax tree and the POM (one item kind, the instance's head), name resolution (an alias in the type namespace), elaboration (the binding chain of rule 6, the checks of rules 7 and 8), template expressions (rule 9), the metadata the host reads, the printer, the language server. Nothing after elaboration: the plan, both backends, the solvers and the device ABI see ordinary instances.
+The lexer (contextual keyword), the parser (one item), the syntax tree and the POM (one item kind, the instance's head), name resolution (an alias in the type namespace), elaboration (the binding chain of rule 6, the checks of rules 7 and 8), template expressions (rule 9), the metadata the host reads (and its Python mirror, held by `host_surface.tsv`), the printer. Nothing after elaboration changes what runs: the plan, both backends, the solvers and the device ABI see ordinary instances. The origin of each param is a derived result the elaborator writes into the IR beside the instance, because `Metadata` reads the IR; the plan and the backends ignore it, and the POM is not written.
 
 ---
 
@@ -624,9 +630,9 @@ The project's rule is that builtins follow the rules of user items, with no spec
 
 **Not in the prelude.** The prelude re-exports the items of the other `std` namespaces. `spice` is excluded: `lib.msl`'s header sentence and §22's index are changed to say so, and a guard checks that no item of `std::spice` is reachable without its path.
 
-**The specification.** §22 gains §22.7 "The SPICE model library": the namespaces, the interface rules of §3 (names, units, given-ness, polarity, temperature, multiplicity, initial conditions), and the statement that each model computes what the model of the same name computes in ngspice-47. The catalogue of record, every module with its ports and every param with its type, default, `where` and text, is a new **Appendix I**, generated from the library's sources; a test fails when the two differ. The equations are not restated in the specification: the reference is ngspice-47's source, and the proof is the parity matrix.
+**The specification.** §22 gains §22.13 "The SPICE model library" (§22.7 is "Traits" since `code-clarity`; §22.13 is the next free section): the namespaces, the interface rules of §3 (names, units, given-ness, polarity, temperature, multiplicity, initial conditions), and the statement that each model computes what the model of the same name computes in ngspice-47. The catalogue of record, every module with its ports and every param with its type, default, `where` and text, is a new **Appendix I**, generated from the library's sources; a test fails when the two differ. The equations are not restated in the specification: the reference is ngspice-47's source, and the proof is the parity matrix.
 
-**Loading on demand (SPM-07).** Today the standard library is a table of embedded files, all parsed for every design. With BSIM4, BSIMSOI and HiSIM the library grows by tens of thousands of lines. The rule of §3.6.2 already says how a file is found: `mod name;` loads `name.msl`. The change is *when*: a namespace file of `std` is read, parsed and checked when a path first resolves into it. A design that names no SPICE model reads none of `spice/`; a design that uses `Diode` reads `spice/mod.msl`, `diode.msl` and what `diode.msl` names. The language's meaning does not change (an item not reached has no effect on a conforming model); the errors of an unreached `std` file are found by the library's own test, which reaches every namespace. A guard measures an empty design's elaboration before and after phase 0 and keeps the difference under a bound it states.
+**Loading on demand (SPM-07).** Today the standard library is a table of embedded files, all parsed for every design. With BSIM4, BSIMSOI and HiSIM the library grows by tens of thousands of lines. The rule of §3.6.2 already says how a file is found: `mod name;` loads `name.msl`. The change is *when*: a namespace file of `std` is read, parsed and checked when a path first resolves into it. A design that names no SPICE model reads none of `spice/`; a design that uses `Diode` reads `spice/mod.msl`, `diode.msl` and what `diode.msl` names. The language's meaning does not change (an item not reached has no effect on a conforming model); the errors of an unreached `std` file are found by the library's own test, which reaches every namespace. A guard measures an empty design's elaboration before and after phase 0 and keeps the difference under a bound it states. Today (`Design::add_std`) every file of `EMBEDDED` is lowered for every design, and the prelude re-exports every namespace but `spice` with `pub use … ::*`; so what on-demand loading spares is what the prelude does not reach, which is `spice`.
 
 **The version.** `std::spice::NGSPICE_VERSION` is the tag the models were written from; the parity harness asserts the installed oracle reports it.
 
@@ -655,11 +661,14 @@ ngspice's LTRA model writes each port of a lossy line as the sum of three things
 A core module with a result (§14), beside `ddt`, `delay`, `limit` and `noise`:
 
 ```
-module convolve(x: f64, second_integral, steady: f64, response,
-                reltol: Option<f64>, abstol: Option<f64>) -> f64
-    // second_integral: fn(lag: f64) -> f64
-    // response:        fn(frequency: f64) -> (f64, f64)
+module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
+    x: f64, second_integral: K, steady: f64, response: R,
+    reltol: Option<f64>, abstol: Option<f64>) -> f64
+    // second_integral: lag -> K(lag)
+    // response:        frequency -> (real, imaginary)
 ```
+
+Since `code-clarity` every core module is a declaration of `std::core` (§14, §22.8): `convolve` is `pub extern "intrinsic" module` in `std::core::structure` beside `ddt`, `delay`, `limit` and `noise`, its closures typed as `limit`'s `f` is, and the prelude re-exports it (refinement 2026-12-08).
 
 It is `y(t) = ∫₀^∞ k(τ) · x(t − τ) dτ` for a kernel `k` the model describes three ways, one per kind of solve:
 
@@ -698,7 +707,7 @@ The model supplies all three because no one of them gives the others cheaply: th
 
 ### 15.4 What it needs below the language
 
-Checked against the design of `device-abi-simplification` (proposal v6, Part II), which this feature runs after. That contract has three term operators (`DIRECT`, `TIME_DERIVATIVE`, `DELAY`); for `DELAY` the solver keeps a history of values up to a per-term `maximum_delay` and the device writes the delay through the aspect `TERM_DELAY` (capability C3). A device is immutable data and pure code with no memory, so the history is the solver's and the kernel is the device's.
+Checked first against the design of `device-abi-simplification` (proposal v6, Part II), and re-checked on 2026-12-08 against `docs/abi/`, its specification of record. That contract has three term operators (`DIRECT`, `TIME_DERIVATIVE`, `DELAY`, ABI §6.1); for `DELAY` the solver keeps a history of values up to a per-term `maximum_delay` and the device writes the delay through the aspect `TERM_DELAY` (ABI §7.1). A device is immutable data and pure code with no memory, so the history is the solver's and the kernel is the device's.
 
 | Layer | Addition |
 | --- | --- |
@@ -707,11 +716,19 @@ Checked against the design of `device-abi-simplification` (proposal v6, Part II)
 | Device ABI, aspects | `TERM_KERNEL_LAG` (written by the solver, read by the kernel function), `TERM_KERNEL_VALUE` (written by the kernel function), `TERM_STEADY_GAIN` (written by a function of the device), `TERM_RESPONSE` (two reals, written by the response function, which reads the frequency of the solve's environment, C18) |
 | Device ABI, validation | a kernel function reads the lag and what is constant during an analysis, and writes `TERM_KERNEL_VALUE` only; a `CONVOLUTION` term has both functions; the access table gains the four aspects |
 | Device ABI, version | unchanged: the contract is not released, and the change is in place |
-| Analog solver | the history store with marks, restore and release (C51), the weights and the once-per-step history sum, the partial `K(h)/h` in the sparsity pattern built at bind (C5), compaction, the equilibrium and small-signal forms (C24 is the place small-signal operator responses already live) |
-| Plan and backends | the lowering of the core module to a term with operator `CONVOLUTION` and two device functions, in the interpreter and in the generated Rust |
+| Analog solver | the history store with marks, restore and release (ABI Annex C, "Term histories"), the weights and the once-per-step history sum, the partial `K(h)/h` on the pattern built at bind (ABI §7.4, Annex D), compaction, the equilibrium and small-signal forms (ABI Annex D, "AC and noise": a term's partials times its operator's response) |
+| IR, plan and backends | a convolution site in the IR beside the delay site (printer, parser, `Ir::check`); the lowering of the core module to a term with operator `CONVOLUTION` and its device functions, in the plan, the interpreter and the generated Rust |
+| Authoring surface | `TermOperator::Convolution`, the `TermSpecification` and `ShapeBuilder` entries, the reading view, and the keys of `#[term(…)]` in `piperine-abi-macros` (ABI Annex E) |
 | Language | the core name `convolve`, its typing, rule 1's capture check |
 
 The names of the aspects and fields are this design's proposal; T84 fixes them in `docs/abi/` in that document's vocabulary before any code.
+
+**Reconciled with `docs/abi/` (refinement 2026-12-08).** Four points of the table above meet rules `docs/abi/` now states. Each has a recommended resolution; the user decides (spec.md, "Refinement 2026-12-08"), and T84 writes what was decided.
+
+1. *A term that references functions.* No table of the ABI references a function: a function declares what it writes, and the solver calls it when a solve needs one of its writes (ABI §7.2). Recommended: `Term` gains no function reference. The kernel function of a `CONVOLUTION` term is the function that writes its `TERM_KERNEL_VALUE`, the response function the one that writes its `TERM_RESPONSE`, and a steady-gain function the one that writes `TERM_STEADY_GAIN`; a validation rule (V8's family) requires one writer of each for every `CONVOLUTION` term and none for any other operator. `Term` gains only the two compaction tolerances, each a discrete pin holding a real or `SESSION_DEFAULT` as `state_tolerance` is (V7 b), and grows from 56 to 64 bytes in place.
+2. *The aspect numbers.* ABI §7.1 numbers aspects 1 to 16 as table facets, 17 to 23 as the call environment and 24 as the step bound, and `index.md` counts 24. Recommended: append the four term aspects as 25 to 28, so no existing constant moves, and restate §7.1's grouping by name rather than by range; `index.md`'s catalogue counts 28. The alternative, inserting them after `TERM_DELAY` and renumbering 8 to 24, keeps the ranges and moves every later constant.
+3. *One table for four operators.* Annex A keeps the three operators in one table because they share every field but one tolerance each and every aspect but `TERM_DELAY`. `CONVOLUTION` adds two fields and four aspects. Recommended: keep it a term operator, as the approved design says: its value enters the same equation of ABI §6.1 with the same signs, and only what the solver keeps differs; Annex A's row is amended to say so. The alternative, a seventh analog table `convolutions`, costs a table, a catalogue entry and its own partials path.
+4. *What a kernel function may read.* "What is constant during an analysis" has no aspect. Recommended: the access table (ABI §7.3) lets a function that writes `TERM_KERNEL_VALUE` or `TERM_STEADY_GAIN` read `TERM_KERNEL_LAG` (the kernel only) and `DISCRETE_PIN_VALUE`, and nothing else; one that writes `TERM_RESPONSE` reads `FREQUENCY` and `DISCRETE_PIN_VALUE`. That the discrete pins it reads are in the parameter cone (ABI Annex D, "Create and bind") is checked at bind by the analog solver, since the cone is a property of the circuit and not of the shape; the language guarantees it first (`E0458`).
 
 ### 15.5 What it does not do
 

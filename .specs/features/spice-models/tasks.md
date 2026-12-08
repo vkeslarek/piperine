@@ -13,16 +13,18 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Approved**: 2026-11-27 - user (translated, relayed by the coordinator): "Please write the design and break it into tasks!"
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run language**: `cargo test -p piperine-language`
-**Run alias**: `cargo test -p piperine-language --test alias`
-**Run stdlib**: `cargo test -p piperine-language --test stdlib`
-**Run host**: `cargo test -p piperine-api`
-**Run lsp**: `cargo test -p piperine-language-server`
-**Run parity-<family>**: `cargo test -p piperine-parity --test spice_<family>` (families: `passive`, `source`, `switch`, `line`, `diode`, `jfet`, `mesfet`, `bipolar`, `mosfet`, `bsim`, `soi`, `hisim`)
-**Run gates**: `cargo test -p piperine-repository-guards --test spice`
+**Run alias**: `cargo test -p piperine-language alias`
+**Run stdlib**: `cargo test -p piperine-language --test std`
+**Run host**: `cargo test -p piperine-api --test session`
+**Run py**: `rm -f /var/tmp/piperine-spice-wheels/*.whl && CARGO_TARGET_DIR=/var/tmp/piperine-target-spice-python CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/maturin build --manifest-path /home/keslarek/Git/piperine-spice/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-spice-wheels && /var/tmp/piperine-python-venv/bin/pip install --force-reinstall --no-deps /var/tmp/piperine-spice-wheels/*.whl && cd /var/tmp && /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider --ignore=/home/keslarek/Git/piperine-spice/crates/piperine-python/tests/test_setup.py /home/keslarek/Git/piperine-spice/crates/piperine-python/tests`
+**Run parity-<family>**: `cargo test -p piperine-parity --test parity spice::<family>` (families: `passive`, `source`, `switch`, `line`, `diode`, `jfet`, `mesfet`, `bipolar`, `mosfet`, `bsim`, `soi`, `hisim`; each a module of the existing `parity` target)
+**Run gates**: `cargo test -p piperine-repository-guards --test documentation spice && cargo test -p piperine-language --test std spice::gates && cargo test -p piperine-parity --test parity spice::gates`
 **Run book**: `cargo test -p piperine --test book`
-**Run spec**: `cargo test -p piperine-repository-guards --test documentation`
+**Run spec**: `cargo test -p piperine-language --test spec_structure && cargo test -p piperine-repository-guards --test documentation`
 
-**This feature executes after `code-clarity` and after `device-abi-simplification` have both merged to `main`.** The models compile onto the new device ABI, phase 9 adds a term operator to it, and the `alias` amendment changes the front end those features restructure. Every path, crate name and test target below names the tree as those two features leave it; T1 re-takes them on the merged `main` and corrects this file before anything else is written.
+**This feature executes after `code-clarity` and `device-abi-simplification`, both merged to `main`** (`87f131f42`). Phases 0 and 9 were re-taken against that tree on 2026-12-08 (spec.md, "Refinement 2026-12-08"): every path, target and `Run` line of those two phases names the tree as it is. The model phases (1 to 8, 10 to 17) run later, after `spec-closure` and `conformance` (ROADMAP, V1 order, items 5 and 8): their first task re-takes their own paths the way T1 does.
+
+**No new test target.** `crates/piperine-repository-guards/data/target_plan.tsv` caps the integration-test targets of each crate and nothing raises it (code-clarity, CC-12); `piperine-language`, `piperine-parity`, `piperine-api` and the guards crate are at their cap. Every test this plan adds is a module of an existing target, and a fixture directory with no `main.rs` is no target.
 
 **The reference is ngspice-47**, for the sources a model is written from and for the oracle the parity targets run. A checkout of the tag is needed by the tasks that write a model (`git clone --depth 1 --branch ngspice-47 https://git.code.sf.net/p/ngspice/ngspice` into the scratch directory); `~/Git/ngspice` is ngspice-26 and is not the reference.
 
@@ -30,21 +32,21 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 Executors: Sonnet, except the tasks marked **Opus**: the language core (`alias` resolution and binding, on-demand loading, `convolve`), the solver and ABI core, and the numerically delicate models (the junction functions, the diode, the transistors' currents and charges, the lines, the compact models). Opus verifies the feature; an author never verifies their own work. Fix rounds one to three are Sonnet's; from the fourth, Opus, by an agent that is not the Verifier.
 
-**Lanes.** Phases 0 to 4 run in order in one lane. From phase 5 a phase may run as a parallel lane once the phases it depends on are merged (the `Depends on` of its first task says which), each in its own worktree with its own `CARGO_TARGET_DIR` and `TMPDIR`. A phase merges to `main` when its last task is committed: every phase is a delivery.
+**Lanes.** Phase 0, then phase 9, run in order in one lane (V1 order, item 5) and each merges to `main`. Phases 1 to 4 then run in order in one lane. From phase 5 a phase may run as a parallel lane once the phases it depends on are merged (the `Depends on` of its first task says which), each in its own worktree with its own `CARGO_TARGET_DIR` and `TMPDIR`. A phase merges to `main` when its last task is committed: every phase is a delivery.
 
 Rules every task follows (repeated so a worker needs no other file):
 
-- **Environment.** Before any cargo command, in the same command: `CARGO_TARGET_DIR=/var/tmp/piperine-target-<lane> TMPDIR=/var/tmp/piperine-tmp-<lane> CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. Commands run in the foreground; never `git stash`; never `cargo clean`; never `pkill` by pattern. If `df /` passes 90 %, stop and report.
+- **Environment.** Before any cargo command, in the same command: `CARGO_TARGET_DIR=/var/tmp/piperine-target-<lane> TMPDIR=/var/tmp/piperine-tmp-<lane> CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The machine has 7.5 GB and no swap: a build or test runs under `/var/tmp/piperine-lowmem.sh 2500M`, one heavy job at a time. Commands run in the foreground; never `git stash`; never `cargo clean`; never `pkill` by pattern. If `df /` passes 90 %, stop and report.
 - **Gate policy (user, 2026-11-23).** Per task: the `**Build**` line, `cargo test -p <crate>` for each crate the task touched, and what its `Gate` names. The full suite runs once, in the final verification.
 - **No tolerance moves.** `crates/piperine-parity/src/contract.rs` is not edited. A twin that fails is a defect of the model or the solver, to fix; or a deviation written to the ledger with the ngspice source lines that cause it, reported to the user in the phase report (informed, not asked). A twin is never made to pass by a bound, a fitted constant or a narrower sweep.
 - **The model is ngspice-47's.** A model task reads the C files its `What` names and restates their currents, charges, temperature update and noise, in ngspice's order, with `std::spice::constants`. It writes no derivative: the language differentiates. Where the C and ngspice's manual differ, the C is the reference.
 - **Fail loud.** A parameter, a selector value or a terminal list the model does not yet cover is refused with a diagnostic that names it and has a `GAPS.md` row; nothing is approximated or ignored silently.
 - **The interface rules are design §3.** Parameter names are ngspice's; everything else is full words; the rename table is closed. A family's page (`interface/<family>.md`) is written by the phase's planner, who decides what the rules leave open and records it there; **the user is informed in the phase's report and does not review the page** (user, 2026-11-27).
 - **The notice.** Every file of `std/spice/` that restates an ngspice source starts with the header of T10 and every such module's `///` ends by naming its ngspice files and `std/spice/NOTICE`; a model task adds its files to the list in `NOTICE`.
-- **The code follows the specification.** `alias` and `convolve` are written into `docs/spec/` (and `docs/abi/`) before their code; where code and specification differ, the code is wrong.
+- **The code follows the specification.** `alias` and `convolve` are written into `docs/spec/` (and `docs/abi/`) before their code; where code and specification differ, the code is wrong. A code written into the specification before the code that raises it is a row of `crates/piperine-language/tests/support/code_owners.tsv` (owner `spice-models`) until a source raises it; then the row goes, in the same commit. A section of `docs/abi/` is cited `ABI §n.m`.
 - **The object model mirrors the source.** No elaboration step replaces an alias by its expansion in what the POM shows.
 - **Code rules** (Rust touched by phases 0 and 9, and test support): no free function; one purpose per type; full words; a `///` on every new item; no `#[allow]`; qualified enum variants; no macro. MSL in `std/spice/`: full words for everything but params, a `///` on every module and param, one device per file.
-- **The Book.** Every listing runs; a value the text states is asserted; the Book is self-contained, says nothing by reference to another language or to ngspice's manual, and has no condescending phrase. Values may move with the solver while they stay close to ngspice.
+- **The Book.** Every listing runs and has its row in `tests/book/inventory.tsv`; a value the text states is asserted; the Book is self-contained, says nothing by reference to another language or to ngspice's manual, and has no condescending phrase. Values may move with the solver while they stay close to ngspice. The Book is approved wholesale until `book-excellence` (user, 2026-12-07): a section is written didactically, the Verifier checks it, and the Book, Specification and ABI artifacts are republished when a phase that changed them merges.
 - One atomic commit per task, message as given, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. A finished phase merges to `main` and is pushed.
 
 ---
@@ -53,14 +55,14 @@ Rules every task follows (repeated so a worker needs no other file):
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| The `alias` item (front end, elaboration) | unit and integration | every form of §8.6; each rule of design §12.3; each code with its span; identity with the written-out design | `crates/piperine-language/tests/alias/**` | `cargo test -p piperine-language --test alias` |
-| `alias` for the host and the tools | integration | param origins, the alias list, `set`/sweep/gradient through an alias; the language server | `crates/piperine-api/tests/alias.rs`, `crates/piperine-language-server/tests/**` | `cargo test -p piperine-api`; `cargo test -p piperine-language-server` |
-| The standard library's loading | integration | on-demand reading proven by a counter; every namespace reached by the library's own test; the timing bound | `crates/piperine-language/tests/stdlib/**` | `cargo test -p piperine-language --test stdlib` |
-| `convolve` (ABI, solver, language) | unit and integration | layout against `docs/abi/`; history, restore, compaction; identity with an RC filter in DC, AC and transient on both backends | `crates/piperine-abi/tests/contract/**`, `crates/piperine-analog-solver/tests/boundary/**`, `crates/piperine-parity/tests/operators/**` | `cargo test -p piperine-abi`; `cargo test -p piperine-analog-solver`; `cargo test -p piperine-parity --test operators` |
-| A model of `std::spice` | parity | its matrix of design §6.2 complete; every param set by a twin; three temperatures; both backends; ngspice's own decks where they exist | `crates/piperine-parity/tests/spice/<family>/<model>/**` | `cargo test -p piperine-parity --test spice_<family>` |
-| Shared functions (`junction`, `meyer`) | unit | equality with the C original on a committed grid | `crates/piperine-parity/tests/spice/<family>/functions/**` | the family's parity target |
-| The gates | integration | each gate with a violating and a clean input | `crates/piperine-repository-guards/tests/spice.rs` | `cargo test -p piperine-repository-guards --test spice` |
-| The specifications (`docs/spec/`, `docs/abi/`) | integration | the documentation guards; Appendix I fresh | the guards crate | `cargo test -p piperine-repository-guards --test documentation` |
+| The `alias` item (front end, elaboration) | unit and integration | every form of §8.6; each rule of design §12.3; each code with its span; identity with the written-out design | `crates/piperine-language/tests/{msl,pom,types_modules,elab_structure}/alias.rs` | `cargo test -p piperine-language alias` |
+| `alias` for the host and on both backends | integration | param origins, the alias list, `set`/sweep/`sens` through an alias; the Python host; equal records on `interp` and `rust` | `crates/piperine-api/tests/session/aliases.rs`, `crates/piperine-python/tests/`, `crates/piperine-parity/tests/source_structure/aliases.rs` | `cargo test -p piperine-api --test session`; Run py; `cargo test -p piperine-parity --test source_structure aliases` |
+| The standard library's loading | integration | on-demand reading proven by a counter; every namespace reached by the library's own test; the timing bound | `crates/piperine-language/tests/std/{on_demand,spice}.rs` | `cargo test -p piperine-language --test std` |
+| `convolve` (ABI, solver, language) | unit and integration | layout against `docs/abi/`; history, restore, compaction; identity with an RC filter in DC, AC and transient on both backends | `crates/piperine-abi/tests/contract/**`, `crates/piperine-analog-solver/tests/boundary/convolution.rs`, `crates/piperine-parity/tests/source_behavior/convolve.rs` | `cargo test -p piperine-abi`; `cargo test -p piperine-analog-solver`; `cargo test -p piperine-parity --test source_behavior convolve` |
+| A model of `std::spice` | parity | its matrix of design §6.2 complete; every param set by a twin; three temperatures; both backends; ngspice's own decks where they exist | data in `crates/piperine-parity/tests/spice/<family>/<model>/**`, walked by `crates/piperine-parity/tests/parity/spice/<family>.rs` | `cargo test -p piperine-parity --test parity spice::<family>` |
+| Shared functions (`junction`, `meyer`) | unit | equality with the C original on a committed grid | `crates/piperine-parity/tests/spice/<family>/functions/**` | the family's parity module |
+| The gates | integration | each gate with a violating and a clean input | `crates/piperine-repository-guards/tests/documentation/spice.rs`, `crates/piperine-language/tests/std/spice.rs`, `crates/piperine-parity/tests/parity/spice/gates.rs` | Run gates |
+| The specifications (`docs/spec/`, `docs/abi/`) | integration | the specification's guards (codes, construct count, Book blocks); the ABI's guards (index, links, citations, the page builds); Appendix I fresh | `crates/piperine-language/tests/spec_structure/`, `crates/piperine-repository-guards/tests/documentation/` | Run spec |
 | The Book | integration | every listing of the new sections run, every stated value asserted, generated tables equal to the library's texts | `tests/book/**` | `cargo test -p piperine --test book` |
 | Interface pages, notes, records | none | - | - | build gate only |
 
@@ -74,58 +76,324 @@ Rules every task follows (repeated so a worker needs no other file):
 | Feature (once, in the final verification) | `cargo test --workspace` with ngspice-47 installed |
 
 
-## Phases
+## Execution Plan
 
-| Phase | Content | Tasks | Count |
-| --- | --- | --- | --- |
-| 0 | Ground | T1–T19 | 19 |
-| 1 | Resistors, capacitors, DC and AC sources, controlled sources | T20–T29 | 10 |
-| 2 | Inductors, waveforms, behavioural sources | T30–T39 | 10 |
-| 3 | Switches and the lossless line | T40–T45 | 6 |
-| 4 | Diodes and the uniform RC line | T46–T54 | 9 |
-| 5 | JFETs and the Statz MESFET | T55–T61 | 7 |
-| 6 | The bipolar transistor | T62–T66 | 5 |
-| 7 | MOS levels 1, 2, 3, 6 and 9 | T67–T76 | 10 |
-| 8 | The power MOSFET, MESA and HFET | T77–T83 | 7 |
-| 9 | The history convolution primitive | T84–T88 | 5 |
-| 10 | Lossy and coupled lines | T89–T94 | 6 |
-| 11 | BSIM1 and BSIM2 | T95–T99 | 5 |
-| 12 | BSIM3 | T100–T108 | 9 |
-| 13 | VBIC and HICUM | T109–T117 | 9 |
-| 14 | BSIM4 | T118–T127 | 10 |
-| 15 | Silicon-on-insulator | T128–T136 | 9 |
-| 16 | HiSIM | T137–T144 | 8 |
-| 17 | Close | T145–T148 | 4 |
+Phases run in the order of the lanes above: 0, then 9 (V1 order, item 5); the rest after `spec-closure` and `conformance` (item 8), 1 to 4 in one lane and the later ones as their first task's `Depends on` allows. Within a phase, a task starts when the tasks it depends on are committed. Each diagram lists the dependencies inside its phase, one `A -> B` per line (B depends on A); a dependency on an earlier phase is in the task's `Depends on` only.
+
+| Phase | Content | Tasks | Count | Runs |
+| --- | --- | --- | --- | --- |
+| 0 | Ground | T1–T19 | 19 | first (V1 item 5) |
+| 1 | Resistors, capacitors, DC and AC sources, controlled sources | T20–T29 | 10 | after `spec-closure` + `conformance` (V1 item 8) |
+| 2 | Inductors, waveforms, behavioural sources | T30–T39 | 10 | after `spec-closure` + `conformance` (V1 item 8) |
+| 3 | Switches and the lossless line | T40–T45 | 6 | after `spec-closure` + `conformance` (V1 item 8) |
+| 4 | Diodes and the uniform RC line | T46–T54 | 9 | after `spec-closure` + `conformance` (V1 item 8) |
+| 5 | JFETs and the Statz MESFET | T55–T61 | 7 | after `spec-closure` + `conformance` (V1 item 8) |
+| 6 | The bipolar transistor | T62–T66 | 5 | after `spec-closure` + `conformance` (V1 item 8) |
+| 7 | MOS levels 1, 2, 3, 6 and 9 | T67–T76 | 10 | after `spec-closure` + `conformance` (V1 item 8) |
+| 8 | The power MOSFET, MESA and HFET | T77–T83 | 7 | after `spec-closure` + `conformance` (V1 item 8) |
+| 9 | The history convolution primitive | T84–T88 | 5 | after phase 0 (V1 item 5) |
+| 10 | Lossy and coupled lines | T89–T94 | 6 | after `spec-closure` + `conformance` (V1 item 8) |
+| 11 | BSIM1 and BSIM2 | T95–T99 | 5 | after `spec-closure` + `conformance` (V1 item 8) |
+| 12 | BSIM3 | T100–T108 | 9 | after `spec-closure` + `conformance` (V1 item 8) |
+| 13 | VBIC and HICUM | T109–T117 | 9 | after `spec-closure` + `conformance` (V1 item 8) |
+| 14 | BSIM4 | T118–T127 | 10 | after `spec-closure` + `conformance` (V1 item 8) |
+| 15 | Silicon-on-insulator | T128–T136 | 9 | after `spec-closure` + `conformance` (V1 item 8) |
+| 16 | HiSIM | T137–T144 | 8 | after `spec-closure` + `conformance` (V1 item 8) |
+| 17 | Close | T145–T148 | 4 | after `spec-closure` + `conformance` (V1 item 8) |
 
 **148 tasks.**
 
+### Phase 0: Ground
+
+```
+starts: T1
+T1 -> T2
+T2 -> T3
+T3 -> T4
+T4 -> T5
+T5 -> T6
+T6 -> T7
+T6 -> T8
+T7 -> T9
+T1 -> T10
+T1 -> T11
+T11 -> T12
+T10 -> T12
+T10 -> T13
+T12 -> T14
+T13 -> T15
+T14 -> T15
+T14 -> T16
+T6 -> T16
+T6 -> T17
+T6 -> T18
+T9 -> T19
+T8 -> T19
+T12 -> T19
+T15 -> T19
+T16 -> T19
+T17 -> T19
+T18 -> T19
+T10 -> T19
+```
+
+### Phase 1: Resistors, capacitors, DC and AC sources, controlled sources
+
+```
+starts: T20
+T20 -> T21
+T21 -> T22
+T20 -> T23
+T23 -> T24
+T20 -> T25
+T25 -> T26
+T26 -> T27
+T22 -> T28
+T24 -> T28
+T27 -> T28
+T28 -> T29
+```
+
+### Phase 2: Inductors, waveforms, behavioural sources
+
+```
+starts: T30
+T30 -> T31
+T31 -> T32
+T30 -> T33
+T33 -> T34
+T34 -> T35
+T35 -> T36
+T30 -> T37
+T37 -> T38
+T32 -> T39
+T36 -> T39
+T38 -> T39
+```
+
+### Phase 3: Switches and the lossless line
+
+```
+starts: T40
+T40 -> T41
+T41 -> T42
+T40 -> T43
+T43 -> T44
+T42 -> T45
+T44 -> T45
+```
+
+### Phase 4: Diodes and the uniform RC line
+
+```
+starts: T46
+T46 -> T47
+T47 -> T48
+T48 -> T49
+T49 -> T50
+T50 -> T51
+T49 -> T52
+T52 -> T53
+T51 -> T54
+T53 -> T54
+```
+
+### Phase 5: JFETs and the Statz MESFET
+
+```
+starts: T55
+T55 -> T56
+T55 -> T57
+T55 -> T58
+T56 -> T59
+T57 -> T59
+T58 -> T60
+T59 -> T61
+T60 -> T61
+```
+
+### Phase 6: The bipolar transistor
+
+```
+starts: T62
+T62 -> T63
+T63 -> T64
+T64 -> T65
+T65 -> T66
+```
+
+### Phase 7: MOS levels 1, 2, 3, 6 and 9
+
+```
+starts: T67
+T67 -> T68
+T68 -> T69
+T69 -> T70
+T69 -> T71
+T69 -> T72
+T71 -> T73
+T70 -> T74
+T71 -> T74
+T72 -> T75
+T73 -> T75
+T74 -> T76
+T75 -> T76
+```
+
+### Phase 8: The power MOSFET, MESA and HFET
+
+```
+starts: T77
+T77 -> T78
+T77 -> T79
+T77 -> T80
+T80 -> T81
+T78 -> T82
+T79 -> T82
+T81 -> T82
+T82 -> T83
+```
+
+### Phase 9: The history convolution primitive
+
+```
+starts: T84
+T84 -> T85
+T85 -> T86
+T86 -> T87
+T87 -> T88
+```
+
+### Phase 10: Lossy and coupled lines
+
+```
+starts: T89
+T89 -> T90
+T90 -> T91
+T89 -> T92
+T91 -> T93
+T92 -> T93
+T93 -> T94
+```
+
+### Phase 11: BSIM1 and BSIM2
+
+```
+starts: T95
+T95 -> T96
+T96 -> T97
+T97 -> T98
+T98 -> T99
+```
+
+### Phase 12: BSIM3
+
+```
+starts: T100
+T100 -> T101
+T101 -> T102
+T102 -> T103
+T103 -> T104
+T104 -> T105
+T105 -> T106
+T106 -> T107
+T107 -> T108
+```
+
+### Phase 13: VBIC and HICUM
+
+```
+starts: T109, T113
+T109 -> T110
+T110 -> T111
+T111 -> T112
+T113 -> T114
+T114 -> T115
+T115 -> T116
+T112 -> T117
+T116 -> T117
+```
+
+### Phase 14: BSIM4
+
+```
+starts: T118
+T118 -> T119
+T119 -> T120
+T120 -> T121
+T121 -> T122
+T122 -> T123
+T123 -> T124
+T124 -> T125
+T125 -> T126
+T126 -> T127
+```
+
+### Phase 15: Silicon-on-insulator
+
+```
+starts: T128
+T128 -> T129
+T129 -> T130
+T130 -> T131
+T131 -> T132
+T132 -> T133
+T133 -> T134
+T134 -> T135
+T135 -> T136
+```
+
+### Phase 16: HiSIM
+
+```
+starts: T137
+T137 -> T138
+T138 -> T139
+T139 -> T140
+T140 -> T141
+T141 -> T142
+T142 -> T143
+T143 -> T144
+```
+
+### Phase 17: Close
+
+```
+starts: T145
+T145 -> T146
+T146 -> T147
+T147 -> T148
+```
+
 ---
 
-## Phase 0: Ground
+## Task Breakdown
 
-The language amendment, the library's place in `std`, the proof machinery, the spike and the licence gate. Tasks T2 to T9 (the `alias` amendment) and T11 to T18 are independent of each other after T1 except where a dependency is named; the model phases start when phase 0 is merged.
+### Phase 0: Ground
 
-### T1: Re-take the ground
+The language amendment, the library's place in `std`, the proof machinery, the spike and the licence gate. Tasks T2 to T9 (the `alias` amendment) and T10 to T18 are independent of each other after T1 except where a dependency is named; phase 9 starts when phase 0 is merged, and the model phases (1 to 8, 10 to 17) after `spec-closure` and `conformance` (ROADMAP, V1 order).
 
-**What**: Read the merged `main` (after `code-clarity` and `device-abi-simplification`). Correct every path, crate name, test target and `Run` line of this file and of design.md; record the baseline (build clean, the parity and book targets green, the time an empty design takes to elaborate).
-**Where**: `.specs/features/spice-models/{tasks,design}.md`, `.specs/features/spice-models/baseline.md`
+#### T1: Re-take the ground
+
+**What**: The paths, targets and `Run` lines of this file and of design.md were re-taken on `main` at `87f131f42` (refinement of 2026-12-08, recorded in spec.md). At the start of execution, check them again on the `main` the phase branches from: every `Run` line resolves to a target that exists, every path of design §2 and §12.7 exists or is marked "to be created", and nothing moved since `87f131f42`; correct what did. Record the baseline: the commit, the build clean, the green targets (`parity`, `source_structure`, `source_behavior`, `std`, `book`), the time an empty design and the `rc` example take to elaborate (median of five), and the bound of T11's timing guard.
+**Where**: `.specs/features/spice-models/baseline.md` (to be created); `.specs/features/spice-models/{tasks,design}.md` where something moved
 **Depends on**: none
 **Requirement**: SPM-44
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every `Run` line of this file runs
+- [ ] every `Run` line of this file names a target `cargo test --no-run` builds
 - [ ] every path of design §2 and §12.7 exists or is marked "to be created"
-- [ ] baseline.md has the commit, the timings and the green targets
+- [ ] baseline.md has the commit, the timings, the bound and the green targets
 
 **Tests**: none
 **Gate**: Build
-**Commit**: `docs(specs): spice-models re-takes paths on the merged main`
+**Commit**: `docs(specs): spice-models baseline on the merged main`
 
-### T2: `alias` in the language specification
+#### T2: `alias` in the language specification
 
-**What**: Write design §12 into `docs/spec/`: the new §8.6 "Aliases" (rules 1 to 15, the error table, three examples), the syntax blocks and forms table of §8, §8.1.18, §8.4.4, Appendix A (contextual keyword), Appendix B (B.1, B.2, B.3, B.3.6), §21 (param origin, alias list), Appendix G (`G.53` annotated, the closed row with the user's words), the index (concept 6, glossary). Confirm `E0380` to `E0383` are free; take the next free numbers if not and correct design §12.5.
-**Where**: `docs/spec/{part_iii_structure,part_vi_io,appendix_a_lexical,appendix_b_grammar,appendix_g_scope,index}.md`
+**What**: Write design §12 into `docs/spec/`: the new §8.6 "Aliases" (rules 1 to 15, the error table, three examples), the syntax block and the forms table of §8, §8.1.18, §8.4.4, Appendix A (the row of contextual keywords), Appendix B (B.1.1 and B.1.2: one construct more, the count 58 becomes 59; B.2.1; `alias_decl` beside `module_decl` in `item` of B.3.2; B.3.6 keeps type aliases out and points at §8.6), §21 (the origin of a param, the list of aliases), Appendix G (`G.53` annotated, the closed row with the user's words), the index (concept 6, the glossary). `E0380` to `E0383` were free on 2026-12-08; confirm, and take the next free numbers if not and correct design §12.5. The codes are written before the code that raises them: add each to `crates/piperine-language/tests/support/code_owners.tsv` with owner `spice-models` and its rule, and the construct-count test of `spec_structure` moves to 59.
+**Where**: `docs/spec/{part_iii_structure,part_vi_io,appendix_a_lexical,appendix_b_grammar,appendix_g_scope,index}.md`, `crates/piperine-language/tests/support/code_owners.tsv`, `crates/piperine-language/tests/spec_structure/structure.rs`
 **Depends on**: T1
 **Requirement**: SPM-45 to SPM-54
 **Executor**: Opus
@@ -133,35 +401,35 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Done when**:
 - [ ] every rule of design §12.3 and §12.4 is a numbered rule of §8.6
 - [ ] the grammar of B.3 derives every example of §8.6 and of interface-review.md
-- [ ] each new code is in §8.6's table and in the index of codes
-- [ ] the specification's own guards pass (links, rule numbers, one definition per term)
+- [ ] each new code is in §8.6's table, defined once, and owned in `code_owners.tsv`
+- [ ] B.1 counts 59 constructs and the `spec_structure` target passes
 
-**Tests**: the documentation guards
+**Tests**: `crates/piperine-language/tests/spec_structure/` (the specification's guards)
 **Gate**: Build; Run spec
 **Commit**: `docs(spec): the alias item (§8.6)`
 
-### T3: `alias`: lexer, parser, syntax tree, printer
+#### T3: `alias`: lexer, parser, syntax tree, printer
 
-**What**: Parse `alias_decl` at item position; `alias` is a contextual keyword (an identifier elsewhere). Add the item to the syntax tree with its span, docs, visibility, generics, target path and bindings as written. The printer writes it back. `E0383` for an alias in a module body, a block or a function.
-**Where**: `crates/piperine-language/src/{lexer,grammar,ast,print}/**`, `crates/piperine-language/tests/alias/parse.rs`
+**What**: Parse `alias_decl` at item position; `alias` is a contextual keyword (an identifier elsewhere, `use a as alias;` included). Add the item to the syntax tree with its span, docs, visibility, generics, target path and bindings as written. The printer and the formatter write it back. `E0383` for an alias in a module body, a block or a function; its row leaves `code_owners.tsv`.
+**Where**: `crates/piperine-language/src/msl/{lexer.rs,ast.rs,parser/**,print/**,format.rs}`, `crates/piperine-language/tests/msl/alias.rs` (a module of the `msl` target)
 **Depends on**: T2
 **Requirement**: SPM-45, SPM-53
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every form of §8.6 parses and prints back to the same text
-- [ ] `alias` used as a param, a signal and a local name still parses
+- [ ] every form of §8.6 parses and prints back to the same text, and `piperine fmt` leaves a formatted alias unchanged
+- [ ] `alias` used as a param, a signal, a local name and a `use … as` name still parses
 - [ ] `E0383` is raised with the item's span in each of the three places
 - [ ] an alias with a missing `;`, `=` or target has a parse error that names what is expected
 
-**Tests**: unit and `tests/alias/parse.rs`
-**Gate**: Build; Run language; Run alias
+**Tests**: `crates/piperine-language/tests/msl/alias.rs`
+**Gate**: Build; Run language; Run spec
 **Commit**: `feat(lang): parse the alias item`
 
-### T4: `alias` in the object model
+#### T4: `alias` in the object model
 
-**What**: Add the item kind `Alias` to the POM (name, visibility, docs, generics, target as written, bindings as written, span) and record on each instance the head as written (alias or module path). The POM shows what the source says: nothing replaces an alias by its expansion. Serialization and the POM documentation follow.
-**Where**: `crates/piperine-language/src/pom/**`, `docs/pom/`, `crates/piperine-language/tests/alias/pom.rs`
+**What**: Add the item kind `Alias` to the POM (name, visibility, docs, generics, target as written, bindings as written, span), lowered from the syntax tree and reflected, and record on each instance the head as written (alias or module path). The POM shows what the source says: nothing replaces an alias by its expansion. The serialized form (`Design::from_json`), the reflection's way back to the syntax tree and the POM guide follow.
+**Where**: `crates/piperine-language/src/pom/{declaration.rs,lower/**,reflect/**}`, `docs/pom/{model,reflection}.md`, `crates/piperine-language/tests/pom/alias.rs` (a module of the `pom` target)
 **Depends on**: T3
 **Requirement**: SPM-52
 **Executor**: Sonnet
@@ -171,14 +439,14 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 - [ ] an instance placed through an alias names that alias; one placed by the module name names the module
 - [ ] the POM's own round-trip and navigability tests pass with aliases present
 
-**Tests**: `tests/alias/pom.rs`
+**Tests**: `crates/piperine-language/tests/pom/alias.rs`
 **Gate**: Build; Run language; Run alias
 **Commit**: `feat(lang): the alias item in the object model`
 
-### T5: `alias`: names and visibility
+#### T5: `alias`: names and visibility
 
-**What**: Resolve an alias in the type namespace of its file: `use`, `pub use`, `pub`, paths across crates, uniqueness. `E0380` (target not a module or an alias), `E0381` (an alias that depends on itself, through any chain), `E0382` (an alias in a type position). An alias with generics passes them to its target and its bounds are checked.
-**Where**: `crates/piperine-language/src/elaboration/**` (name resolution), `crates/piperine-language/tests/alias/names.rs`
+**What**: Resolve an alias in the type namespace of its file: `use`, `pub use`, `pub`, paths across crates, uniqueness. `E0380` (target not a module or an alias), `E0381` (an alias that depends on itself, through any chain), `E0382` (an alias in a type position). An alias with generics passes them to its target and its bounds are checked. The three rows leave `code_owners.tsv`.
+**Where**: `crates/piperine-language/src/pom/resolve/**` (name resolution), `crates/piperine-language/src/types/{module,generics}/**` (type positions, bounds), `crates/piperine-language/tests/types_modules/alias.rs` (a module of the `types_modules` target)
 **Depends on**: T4
 **Requirement**: SPM-45, SPM-50, SPM-53
 **Executor**: Opus
@@ -189,14 +457,14 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 - [ ] each of the three codes is raised with the span of the offending path
 - [ ] a generic alias `Fifo8<T>` places `AsyncFifo<T, 3>` and a wrong argument is the existing bound error
 
-**Tests**: `tests/alias/names.rs`
-**Gate**: Build; Run language; Run alias
+**Tests**: `crates/piperine-language/tests/types_modules/alias.rs`
+**Gate**: Build; Run language; Run alias; Run spec
 **Commit**: `feat(lang): resolve alias names`
 
-### T6: `alias`: binding and placement
+#### T6: `alias`: binding and placement
 
-**What**: Elaborate the binding chain (design §12.3 rules 5 to 9): defaults, then each alias from the innermost target outwards, then the placement's block; a later binding replaces an earlier one. A placement whose head is an alias takes a param block. `Alias { … }` and the bare name are template expressions of the module's type, complete under §8.4.2. Alias values are const expressions over constants and the alias's const generics (`E0321`); a name that is no param or repeats in one block is `E0320`; a required param still unbound is `E0319` naming param, module and alias; every `where` is checked per instance with the final values (`E0317`). A template *value* still takes no block (`E0361`).
-**Where**: `crates/piperine-language/src/elaboration/**`, `crates/piperine-language/tests/alias/bind.rs`
+**What**: Elaborate the binding chain (design §12.3 rules 5 to 9): defaults, then each alias from the innermost target outwards, then the placement's block; a later binding replaces an earlier one. A placement whose head is an alias takes a param block. `Alias { … }` and the bare name are template expressions of the module's type, complete under §8.4.2. Alias values are const expressions over constants and the alias's const generics (`E0321`); a name that is no param or repeats in one block is `E0320`; a required param still unbound is `E0319` naming param, module and alias; every `where` is checked per instance with the final values (`E0317`). A template *value* still takes no block (`E0361`). The origin of each param of an instance (`default`, `alias <path>`, `placement`) is a derived result: the elaborator writes it into the IR beside the instance (printed and parsed back by the IR's text form), never into the POM; the plan and both backends ignore it.
+**Where**: `crates/piperine-language/src/elaboration/structure/{placement,children,templates}.rs` and their neighbours, `crates/piperine-language/src/types/module/templates.rs`, `crates/piperine-ir/src/**` (the origin beside the instance), `crates/piperine-language/tests/elab_structure/alias.rs` (a module of the `elab_structure` target)
 **Depends on**: T5
 **Requirement**: SPM-46 to SPM-49
 **Executor**: Opus
@@ -207,51 +475,52 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 - [ ] `Option` params: left out is `None`; `name: None` un-binds what an alias bound
 - [ ] a function returning `NCH { w, l }` places through `C: Fn(P)`
 - [ ] each refusal has its code, its span and the names the rule lists
-- [ ] the instance is identical, in the elaborated design, to the one written out in full
+- [ ] the instance is identical, in the elaborated IR, to the one written out in full, but for the origins
+- [ ] the IR's text form round-trips a design with origins
 
-**Tests**: `tests/alias/bind.rs`
-**Gate**: Build; Run language; Run alias
+**Tests**: `crates/piperine-language/tests/elab_structure/alias.rs`; the IR's `text` target
+**Gate**: Build; Run language; Run alias; `cargo test -p piperine-ir`
 **Commit**: `feat(lang): alias bindings and placements`
 
-### T7: `alias` for the host
+#### T7: `alias` for the host
 
-**What**: Metadata (§21): the origin of each instance param (`default`, `alias <path>`, `placement`, `host`), and the list of aliases with target, bindings and the paths of their instances. Prove that `set`, a `Dc` sweep and a gradient of a param bound by an alias behave as for any param, `where` included.
-**Where**: `crates/piperine-api/src/**` (metadata), `crates/piperine-api/tests/alias.rs`
+**What**: Metadata (§21): `ParamInfo` gains the origin of the param (`default`, `alias <path>`, `placement`, `host` after a `set`), read from the IR; `Metadata` gains the list of aliases with target, bindings and the paths of their instances; `piperine info` prints both. Prove that `set` and a `dc` sweep of a param bound by an alias behave as for any param, `where` included, and that its DC sensitivity (`sens`) equals that of the design written out. Gradients (`∂(record)/∂p`) are not reachable today (`GAPS.md` H8, owner `gradients`): add to H8 that an alias-bound param is an ordinary param, so `gradients` proves it with the others. The Python host follows the Rust host: each new public item and field is bound in the facade and has its row in `host_surface.tsv`.
+**Where**: `crates/piperine-api/src/metadata.rs`, `crates/piperine-cli/src/commands/info.rs`, `crates/piperine-python/**`, `crates/piperine-python/tests/host_surface.tsv`, `crates/piperine-api/tests/session/aliases.rs` (a module of the `session` target), `GAPS.md` (H8)
 **Depends on**: T6
 **Requirement**: SPM-51
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] `list` shows the origin of every param of an instance placed through a two-level alias
+- [ ] `Metadata` shows the origin of every param of an instance placed through a two-level alias, and `piperine info` prints it
 - [ ] the alias list names every instance, in generation loops too
 - [ ] a `set` that breaks a `where` is refused (`E0802`); an accepted one moves the origin to `host`
-- [ ] a sweep and a gradient of an alias-bound param equal those of the same design written out in full
+- [ ] a `dc` sweep and a `sens` of an alias-bound param equal those of the same design written out in full
+- [ ] the Python host reads the origin and the alias list, and `host_surface.tsv` has their rows
 
-**Tests**: `crates/piperine-api/tests/alias.rs`
-**Gate**: Build; Run host
+**Tests**: `crates/piperine-api/tests/session/aliases.rs`; the Python package's tests
+**Gate**: Build; Run host; `cargo test -p piperine-cli`; Run py
 **Commit**: `feat(api): alias origins in the metadata`
 
-### T8: `alias` in the tools and on both backends
+#### T8: `alias` on both backends
 
-**What**: The language server parses the item, completes param names inside its block and goes to the definition of an alias head; the syntax files under `editors/` highlight the keyword. Parity fixtures `aliases/*.msl` run the same design written with aliases and written out, on `interp` and `rust`, with equal results.
-**Where**: `crates/piperine-language-server/**`, `editors/**`, `crates/piperine-parity/tests/aliases/`
+**What**: Parity fixtures `aliases/*.msl` run the same design written with aliases and written out, on `interp` and `rust`, with equal records. The language server and the editor syntax files were removed by `code-clarity` (`GAPS.md` B3); add to B3 that the `lang-server` feature covers `alias` (parse, completion of param names in its block, go-to-definition on an alias head).
+**Where**: `crates/piperine-parity/tests/aliases/` (fixtures, to be created), `crates/piperine-parity/tests/source_structure/aliases.rs` (a module of the `source_structure` target), `GAPS.md` (B3)
 **Depends on**: T6
 **Requirement**: SPM-48, SPM-53
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] go-to-definition and completion tests pass
 - [ ] the fixtures give identical records on both backends and against the written-out form
-- [ ] `piperine fmt` leaves a formatted alias unchanged
+- [ ] B3 names `alias` as part of what `lang-server` delivers
 
-**Tests**: `crates/piperine-language-server/tests/`, `crates/piperine-parity/tests/aliases/`
-**Gate**: Build; Run lsp; `cargo test -p piperine-parity --test aliases`
-**Commit**: `feat(tools): alias in the language server and the editors`
+**Tests**: `crates/piperine-parity/tests/source_structure/aliases.rs`
+**Gate**: Build; `cargo test -p piperine-parity --test source_structure aliases`
+**Commit**: `test(parity): alias on both backends`
 
-### T9: `alias` in the Book
+#### T9: `alias` in the Book
 
-**What**: "Modules and hierarchy" gains the section "Naming a configured module: `alias`": why (the same params at every placement), the item, binding what is left, replacing, an alias of an alias, an alias as a template value and in a binning function, what the host sees. Three run listings at least. The cheat sheet gains its row.
-**Where**: `docs/book/content.html`, `tests/book/`
+**What**: "Modules and hierarchy" gains the section "Naming a configured module: `alias`": why (the same params at every placement), the item, binding what is left, replacing, an alias of an alias, an alias as a template value and in a binning function, what the host sees. Three run listings at least, each with its row in `tests/book/inventory.tsv`. The cheat sheet gains its row. The Book was approved wholesale until `book-excellence` (user, 2026-12-07): the section is written didactically, checked by the Verifier, and needs no separate review by the user.
+**Where**: `docs/book/content.html`, `tests/book/{modules,cheat_sheet}.rs`, `tests/book/inventory.tsv`
 **Depends on**: T7
 **Requirement**: SPM-54
 **Executor**: Sonnet
@@ -259,51 +528,51 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Done when**:
 - [ ] every listing runs and every stated value is asserted
 - [ ] the section is self-contained and says nothing by reference to another language
-- [ ] the Book's outline and phrase guards pass
+- [ ] the Book's guards pass (`inventory_guard`, `listing_guard`, `claims_guard`) and every `msl` block parses (`spec_structure`)
 
-**Tests**: `tests/book/alias.rs`
-**Gate**: Build; Run book
+**Tests**: `tests/book/modules.rs` (the `alias` tests of the chapter's module)
+**Gate**: Build; Run book; Run spec
 **Commit**: `docs(book): the alias item`
 
-### T10: The notice of `std::spice`
+#### T10: The notice of `std::spice`
 
-**What**: The user approved the licence handling (2026-11-27): ngspice's Modified BSD notice goes at the root of the spice module of the standard library, and each model's description refers to it and to its ngspice source. Write `std/spice/NOTICE` (the notice of ngspice-47's `COPYING`, and the list of derived files, which each model task extends). Fix the header every model file starts with and the sentence every model's `///` ends with ("From ngspice-47 `<files>`; see `std/spice/NOTICE`."). A guard requires both on every file and module of `std/spice/` that restates an ngspice source.
-**Where**: `crates/piperine-language/std/spice/NOTICE`, the guards crate
+**What**: The user approved the licence handling (2026-11-27): ngspice's Modified BSD notice goes at the root of the spice module of the standard library, and each model's description refers to it and to its ngspice source. Write `std/spice/NOTICE` (the notice of ngspice-47's `COPYING`, and the list of derived files, which each model task extends). Fix the header every model file starts with and the sentence every model's `///` ends with ("From ngspice-47 `<files>`; see `std/spice/NOTICE`."). A guard requires both on every file and module of `std/spice/` that restates an ngspice source. The guard reads text only, as the guards crate does (it has no in-tree dependency): it is the module `spice::notice` of the `documentation` target, which becomes a directory (`tests/documentation/main.rs` beside `spice.rs`), so the crate's count of targets in `data/target_plan.tsv` does not change.
+**Where**: `crates/piperine-language/std/spice/NOTICE` (to be created), `crates/piperine-repository-guards/tests/documentation/{main,spice}.rs`
 **Depends on**: T1
 **Requirement**: SPM-25
 **Executor**: Sonnet
 
 **Done when**:
 - [ ] `NOTICE` holds ngspice's notice verbatim
-- [ ] the guard fails on a model file without the header and on a module whose `///` does not name its source and the notice
+- [ ] the guard fails on a model file without the header and on a module whose `///` does not name its source and the notice, each on an input of its own
 - [ ] design §2.1 shows the header text
 
-**Tests**: the header guard
+**Tests**: `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::notice`)
 **Gate**: Build; Run gates
 **Commit**: `docs(std): the notice of std::spice`
 
-### T11: The standard library loads on demand
+#### T11: The standard library loads on demand
 
-**What**: A namespace file of `std` is read, parsed and checked when a path first resolves into it (design §13). The library's own test reaches every namespace, so an error in an unreached file is still found. A guard measures the elaboration of an empty design and of the `rc` example before and after, and holds the difference under the bound baseline.md states.
-**Where**: `crates/piperine-language/src/pom/stdlib.rs` and the resolver, `crates/piperine-language/tests/stdlib/`
+**What**: Today `Design::add_std` lowers every file of `EMBEDDED` (`pom/standard_library.rs`) for every design. Make a namespace file of `std` read, parsed and checked when a path first resolves into it (design §13); the prelude's `pub use` of a namespace is such a path, so every namespace the prelude re-exports still loads, and what is spared is what the prelude does not reach (`spice`, T12). Before T12 the counter test proves it with a `std` given through `DesignBuilder::std_source` that holds a namespace no path reaches. The library's own test (the `std` target) reaches every namespace, so an error in an unreached file is still found. A guard measures the elaboration of an empty design and of the `rc` example and holds the difference to baseline.md's numbers under the bound baseline.md states. The POM of a design holds the files it read, as written; a file not read is not in it.
+**Where**: `crates/piperine-language/src/pom/{design.rs,standard_library.rs,resolve/**}`, `crates/piperine-language/tests/std/on_demand.rs` (a module of the `std` target), `docs/spec/{part_i_values,part_vii_stdlib}.md`
 **Depends on**: T1
 **Requirement**: SPM-07
 **Executor**: Opus
 
 **Done when**:
-- [ ] a design that names no item of a `std` namespace does not parse that namespace's file (a counter in the test proves it)
+- [ ] a design that names no item of a `std` namespace the prelude does not reach does not parse that namespace's file (a counter in the test proves it)
 - [ ] every existing target passes unchanged
 - [ ] the timing guard passes
 - [ ] §3.6.2 and §22 say when a file of `std` is read
 
-**Tests**: `tests/stdlib/on_demand.rs`
-**Gate**: Build; Run language; Run stdlib
+**Tests**: `crates/piperine-language/tests/std/on_demand.rs`
+**Gate**: Build; Run language; Run stdlib; Run spec
 **Commit**: `feat(lang): std namespaces load on demand`
 
-### T12: The `std::spice` skeleton
+#### T12: The `std::spice` skeleton
 
-**What**: `pub mod spice;` in `std/lib.msl`, outside the prelude; `spice/mod.msl` with the namespaces of interface-review §1 (empty), `NGSPICE_VERSION`, `constants.msl` (ngspice's values from `const.h`), `temperature.msl` (`device_kelvin`). §22.7 in the specification; the generator of Appendix I and its freshness test. A guard: no item of `std::spice` is reachable without its path.
-**Where**: `crates/piperine-language/std/{lib.msl,spice/**}`, `docs/spec/{part_vii_stdlib,appendix_i_spice}.md`, the embedded table
+**What**: `pub mod spice;` in `std/lib.msl`, outside the prelude (the header of `lib.msl` and §22's index say so); `spice/mod.msl` with the namespaces of interface-review §1 (empty), `NGSPICE_VERSION`, `constants.msl` (ngspice's values from `const.h`), `temperature.msl` (`device_kelvin`); each file a row of `EMBEDDED` in `pom/standard_library.rs`. The specification gains §22.13 "The SPICE model library" (§22.7 is now "Traits"; §22.13 is the next free section) and Appendix I, in `index.md`'s file map and in `mkdocs.yml`'s navigation; the generator of Appendix I and its freshness test. A test: no item of `std::spice` is reachable without its path.
+**Where**: `crates/piperine-language/std/{lib.msl,spice/**}`, `crates/piperine-language/src/pom/standard_library.rs`, `docs/spec/{part_vii_stdlib,appendix_i_spice,index}.md`, `mkdocs.yml`, `crates/piperine-language/tests/std/spice.rs` (a module of the `std` target)
 **Depends on**: T11, T10
 **Requirement**: SPM-05, SPM-07, SPM-08, SPM-18, SPM-20
 **Executor**: Sonnet
@@ -312,17 +581,18 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 - [ ] `use std::spice::constants::CHARGE;` resolves; `CHARGE` alone does not
 - [ ] the constants equal ngspice-47's to the last digit (a test reads the values from this file's table)
 - [ ] `device_kelvin` gives ngspice's instance temperature for the four cases of interface-review §2.7
-- [ ] Appendix I is generated and fresh
+- [ ] Appendix I is generated and fresh, and is in the file map and the navigation
+- [ ] a design that uses no `std::spice` item reads no file of `spice/` (T11's counter)
 
-**Tests**: `tests/stdlib/spice.rs`
+**Tests**: `crates/piperine-language/tests/std/spice.rs` (`spice::skeleton`)
 **Gate**: Build; Run stdlib; Run spec
 **Commit**: `feat(std): the std::spice skeleton`
 
-### T13: The map is reproducible
+#### T13: The map is reproducible
 
-**What**: Move `tools/extract.py` and `tools/render.py` under test: a target renders `models/*.md` from an ngspice-47 checkout named by `NGSPICE_SOURCE` and compares with the committed files; without the variable it prints that it did not run and does not report a pass. `render.py` also writes `models/parameters.tsv` (device, table, ngspice name, MSL name, type, exclusion row) for the gates.
-**Where**: `.specs/features/spice-models/{tools,models}/`, `crates/piperine-repository-guards/tests/spice.rs`
-**Depends on**: T1
+**What**: Move `tools/extract.py` and `tools/render.py` under test: a test renders `models/*.md` from an ngspice-47 checkout named by `NGSPICE_SOURCE` and compares with the committed files; without the variable it prints that it did not run and does not report a pass. `render.py` also writes `models/parameters.tsv` (device, table, ngspice name, MSL name, type, exclusion row) for the gates. The test runs Python as the `documentation` target already does for `docs/abi/build.py`.
+**Where**: `.specs/features/spice-models/{tools,models}/`, `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::map`)
+**Depends on**: T10
 **Requirement**: SPM-01, SPM-36
 **Executor**: Sonnet
 
@@ -331,14 +601,14 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 - [ ] `parameters.tsv` has one row per settable parameter of the 52 in-scope devices
 - [ ] the closed list of design §3.9 is a column of it, with no parameter in neither
 
-**Tests**: the `spice` guard target
+**Tests**: `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::map`)
 **Gate**: Build; Run gates
 **Commit**: `test(guards): the spice model map is reproducible`
 
-### T14: The parity scaffold
+#### T14: The parity scaffold
 
-**What**: The layout of design §6.3 in `piperine-parity`: the `matrix.toml` reader (case, analysis, quantities, contract, or a reason), one target per family that walks its matrices on both backends, and the oracle-version gate against `std::spice::NGSPICE_VERSION`. No model yet: the scaffold is proven with a matrix over a module of the test's own.
-**Where**: `crates/piperine-parity/src/spice/**`, `crates/piperine-parity/tests/spice_*.rs`
+**What**: The layout of design §6.3 in `piperine-parity`: the `matrix.toml` reader (case, analysis, quantities, contract by the name of a `ToleranceContract` constant, or a reason), one module per family under the existing `parity` target that walks its matrices on both backends, and the oracle-version gate: built on `Ngspice` (`src/ngspice.rs`), which already fails loud without ngspice and prints a SKIP line under `PIPERINE_NGSPICE=skip`; it adds that an installed version other than `std::spice::NGSPICE_VERSION` fails naming both. No new test target: `data/target_plan.tsv` allows none. No model yet: the scaffold is proven with a matrix over a module of the test's own.
+**Where**: `crates/piperine-parity/src/spice/**` (to be created), `crates/piperine-parity/tests/parity/{main,spice}.rs`, `crates/piperine-parity/tests/parity/spice/scaffold.rs`, `crates/piperine-parity/tests/spice/` (the matrices and twins, to be created)
 **Depends on**: T12
 **Requirement**: SPM-27, SPM-28, SPM-35, SPM-36
 **Executor**: Sonnet
@@ -347,18 +617,18 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 - [ ] a matrix cell with no twin and no reason fails naming the cell
 - [ ] a cell names a contract by its constant; a number in `matrix.toml` is refused
 - [ ] with another ngspice version installed the targets say so and do not pass
-- [ ] the existing parity targets are unchanged
+- [ ] the existing parity tests are unchanged
 
-**Tests**: `crates/piperine-parity/tests/spice_scaffold.rs`
-**Gate**: Build; `cargo test -p piperine-parity`
+**Tests**: `crates/piperine-parity/tests/parity/spice/scaffold.rs` (`spice::scaffold`)
+**Gate**: Build; `cargo test -p piperine-parity --lib`; `cargo test -p piperine-parity --test parity`
 **Commit**: `test(parity): the spice matrix scaffold`
 
-### T15: The gates
+#### T15: The gates
 
-**What**: In the guards crate: parameter completeness (each row of `parameters.tsv` is a param of its module or an exclusion), name fidelity (a param name is the ngspice name or in the rename table), parameter coverage (a param no twin sets to a non-default value is listed; a ceiling per model that only goes down), matrix completeness, the notice header. Each gate has a violating and a clean input of its own.
-**Where**: `crates/piperine-repository-guards/tests/spice.rs`
+**What**: The gates of design §6.4, each where what it reads lives, each with a violating and a clean input of its own. In the `std` target of `piperine-language` (it reflects the POM, so it reads the params a module declares): parameter completeness (each row of `parameters.tsv` is a param of its module or an exclusion), name fidelity (a param name is the ngspice name or in the rename table), the names that are no param (full words, or an acronym of design §3.2), a `///` on every module and param, and no `extern` module or intrinsic in `std::spice`. In the `parity` target: matrix completeness, and parameter coverage (a param no twin sets to a non-default value is listed; a ceiling per model that only goes down). In the `documentation` target of the guards crate (text only): each family of `std::spice` has its interface page, with a row per param of its modules. The contract-only gate is the existing rule of `contract.rs`.
+**Where**: `crates/piperine-language/tests/std/spice.rs` (`spice::gates`), `crates/piperine-parity/tests/parity/spice/gates.rs`, `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::interface`)
 **Depends on**: T13, T14
-**Requirement**: SPM-02, SPM-09, SPM-27, SPM-33
+**Requirement**: SPM-02, SPM-06, SPM-08, SPM-09, SPM-10, SPM-27, SPM-33
 **Executor**: Sonnet
 
 **Done when**:
@@ -366,11 +636,11 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 - [ ] the gates pass on the empty library
 - [ ] a model absent from `std::spice` is reported as "not yet delivered", by phase
 
-**Tests**: the `spice` guard target
+**Tests**: the three modules of the `Where`
 **Gate**: Build; Run gates
 **Commit**: `test(guards): the spice gates`
 
-### T16: The twin generator
+#### T16: The twin generator
 
 **What**: Test support in `piperine-parity`: from one table (module, ports, a card of `name = value` pairs, the analysis and its probes) write the `.cir` and the `.msl` of a twin, the card as an `alias` in MSL and a `.model` in ngspice, the names mapped by the rename table.
 **Where**: `crates/piperine-parity/src/spice/generate.rs`
@@ -383,14 +653,14 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 - [ ] a renamed param (`as_`, `mj`) is spelled each way on each side
 - [ ] generated files are committed, and regenerating them changes nothing
 
-**Tests**: unit
-**Gate**: Build; `cargo test -p piperine-parity`
+**Tests**: unit, in `src/spice/generate.rs` (`spice::generate`)
+**Gate**: Build; `cargo test -p piperine-parity --lib spice::generate`
 **Commit**: `test(parity): generate spice twins from one card`
 
-### T17: The scale spike
+#### T17: The scale spike
 
-**What**: Measure N18 before any compact model is planned. A synthetic module with 900 params, 60 body `let`s per selector, an `analog` block of 3,000 `let`s in BSIM's shape (chains, `if` on probes, `exp`/`ln`/`sqrt`), four internal nodes, twelve `ddt` states and fourteen noise sources: elaborate, plan and run an operating point, a DC sweep, an AC sweep and a short transient on `interp` and on `rust`. Report times and memory per stage; name what does not scale. **If a stage fails or exceeds the bound baseline.md sets, stop and report: the finding becomes a solver item with its own owner before phase 10.**
-**Where**: `crates/piperine-parity/tests/scale/`, `.specs/features/spice-models/spike.md`
+**What**: Measure N18 before any compact model is planned. A synthetic module with 900 params, 60 body `let`s per selector, an `analog` block of 3,000 `let`s in BSIM's shape (chains, `if` on probes, `exp`/`ln`/`sqrt`), four internal nodes, twelve `ddt` states and fourteen noise sources: elaborate, plan and run an operating point, a DC sweep, an AC sweep and a short transient on `interp` and on `rust`. Report times and peak memory per stage; name what does not scale. The machine has 7.5 GB and no swap: the run goes through `/var/tmp/piperine-lowmem.sh 2500M`, and a stage that needs more is a finding. **If a stage fails or exceeds the bound baseline.md sets, stop and report: the finding becomes a solver item with its own owner before phase 10.**
+**Where**: `crates/piperine-parity/tests/scale/` (the fixture, to be created), `crates/piperine-parity/tests/source_execution/scale.rs` (a module of the `source_execution` target), `.specs/features/spice-models/spike.md`
 **Depends on**: T6
 **Requirement**: SPM-26, SPM-44
 **Executor**: Opus
@@ -400,14 +670,14 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 - [ ] the fixture is a kept test with a time bound
 - [ ] each failure or excess has a `GAPS.md` row and is reported to the user
 
-**Tests**: `crates/piperine-parity/tests/scale.rs`
-**Gate**: Build; `cargo test -p piperine-parity --test scale`
+**Tests**: `crates/piperine-parity/tests/source_execution/scale.rs`
+**Gate**: Build; `cargo test -p piperine-parity --test source_execution scale`
 **Commit**: `test(parity): the compact-model scale spike`
 
-### T18: The capabilities the first families assume
+#### T18: The capabilities the first families assume
 
 **What**: A fixture for each assumption of design §8 that the specification allows and no test proves: N16 (a `pub` node of an instance connected to a sibling), N11 (a `laplace_*` filter whose coefficients are body `let`s over params), N14 (a function returning a template through an alias, under `Fn(P)`), a result module with a param block placed inside a value input (`VoltageSource(p, n, pulse() { … })`), an `at` whose argument is a param of a result module. A fixture that is refused gets a `GAPS.md` row with an owner and stops the task.
-**Where**: `crates/piperine-parity/tests/spice/capabilities/`
+**Where**: `crates/piperine-parity/tests/capabilities/` (the fixtures, to be created), `crates/piperine-parity/tests/source_structure/capabilities.rs` (a module of the `source_structure` target)
 **Depends on**: T6
 **Requirement**: SPM-26, SPM-44
 **Executor**: Sonnet
@@ -415,34 +685,34 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Done when**:
 - [ ] each of the five runs on both backends, or is a named `GAPS.md` row reported to the user
 
-**Tests**: `crates/piperine-parity/tests/spice_capabilities.rs`
-**Gate**: Build; `cargo test -p piperine-parity --test spice_capabilities`
+**Tests**: `crates/piperine-parity/tests/source_structure/capabilities.rs`
+**Gate**: Build; `cargo test -p piperine-parity --test source_structure capabilities`
 **Commit**: `test(parity): capabilities std::spice relies on`
 
-### T19: Close phase 0
+#### T19: Close phase 0
 
-**What**: `GAPS.md`: the excluded devices and code models by name ("not provided"), the refused parameters of design §3.9, the capability N3 with its owner (phase 9 of this feature). `ROADMAP.md`: the feature and its phases. `CLAUDE.md`: `alias`, `std::spice`. Merge the phase.
-**Where**: `GAPS.md`, `ROADMAP.md`, `CLAUDE.md`, `models/excluded.md`
+**What**: `GAPS.md`: the excluded devices and code models by name ("not provided"), the refused parameters of design §3.9, the capability N3 with its owner (phase 9 of this feature, next). `ROADMAP.md`: phase 0 delivered, phase 9 next, the rest after `spec-closure` + `conformance`. `CLAUDE.md`: `alias`, `std::spice`. A test that each name of `models/excluded.md` is a row of `GAPS.md`. Republish the Book, the Specification and the ABI artifacts (their slugs are in the coordinator's notes). Merge the phase to `main` and push.
+**Where**: `GAPS.md`, `ROADMAP.md`, `CLAUDE.md`, `.specs/features/spice-models/models/excluded.md`, `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::excluded`)
 **Depends on**: T9, T8, T12, T15, T16, T17, T18, T10
 **Requirement**: SPM-04, SPM-43
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] the six devices and 81 code models are listed by name as not provided
+- [ ] the six devices and 81 code models are listed by name as not provided, and `spice::excluded` passes
 - [ ] every gate runs in the suite
-- [ ] phase 0 is merged to `main`
+- [ ] phase 0 is merged to `main` and the artifacts are republished
 
-**Tests**: none
+**Tests**: `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::excluded`)
 **Gate**: Build; Run gates; Run book; Run spec
 **Commit**: `docs: spice-models phase 0 closes`
 
 ---
 
-## Phase 1: Resistors, capacitors, DC and AC sources, controlled sources
+### Phase 1: Resistors, capacitors, DC and AC sources, controlled sources
 
 The first delivery: eight modules, the twins every later phase builds on, and the first sections of the Book's part.
 
-### T20: Interface page: `Resistor`, `SemiconductorResistor`, `Capacitor`, `SemiconductorCapacitor`, `VoltageSource`, `CurrentSource`, the four controlled sources
+#### T20: Interface page: `Resistor`, `SemiconductorResistor`, `Capacitor`, `SemiconductorCapacitor`, `VoltageSource`, `CurrentSource`, the four controlled sources
 
 **What**: Write `interface/linear.md` for `Resistor`, `SemiconductorResistor`, `Capacitor`, `SemiconductorCapacitor`, `VoltageSource`, `CurrentSource`, the four controlled sources: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. The tables of interface-review §3.1, §3.2, §4.1 and §4.3 are the start; complete the units of the capacitor and of the sources.
 **Where**: `.specs/features/spice-models/interface/linear.md`
@@ -460,7 +730,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, linear`
 
-### T21: `Resistor` and `SemiconductorResistor`
+#### T21: `Resistor` and `SemiconductorResistor`
 
 **What**: Both modules per `interface/linear.md`: conductance with `m` and `scale`; `tc1`/`tc2` or `tce`; `ac`; the 1 pΩ floor; thermal noise and flicker noise over the effective noise area; `noisy`; `bv_max` as a warning record placed only when given. Written from `res/{ressetup,restemp,resload,resnoise,resparam,ressoachk}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/passive.msl`
@@ -480,10 +750,10 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-passive; Run stdlib
 **Commit**: `feat(std): spice Resistor and SemiconductorResistor`
 
-### T22: Parity matrix: the resistors
+#### T22: Parity matrix: the resistors
 
 **What**: Fill the parity matrix of the resistors (design §6.2): value; geometry with `narrow` and `short`; `tc1`/`tc2` and `tce` at three temperatures; `tnom`; `m` and `scale`; `ac` in an AC sweep; thermal and flicker noise with and without geometry; `noisy` off. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. Reuse the netlists `divider`, `temp_res`, `tnom_res`, `noise_rc` of `tests/e2e/twins/`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/passive/`, `crates/piperine-parity/tests/spice_passive.rs`
+**Where**: `crates/piperine-parity/tests/spice/passive/`, `crates/piperine-parity/tests/parity/spice/passive.rs`
 **Depends on**: T21
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -499,7 +769,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-passive; Run gates
 **Commit**: `test(parity): spice the resistors matrix`
 
-### T23: `Capacitor` and `SemiconductorCapacitor`
+#### T23: `Capacitor` and `SemiconductorCapacitor`
 
 **What**: Both modules: `ddt(c_effective * v)`; the geometric value from `cj`, `cjsw`, `l`, `w`, `narrow`, `short`, `del`, or from `di` and `thick`; temperature coefficients; `m`, `scale`; `ic` by §16 H7; `bv_max`. Written from `cap/{capsetup,captemp,capload,capparam,capsoachk}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/passive.msl`
@@ -518,10 +788,10 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-passive; Run stdlib
 **Commit**: `feat(std): spice Capacitor and SemiconductorCapacitor`
 
-### T24: Parity matrix: the capacitors
+#### T24: Parity matrix: the capacitors
 
 **What**: Fill the parity matrix of the capacitors (design §6.2): value; geometry; `di`/`thick`; temperature; `m`, `scale`; `ic` (the `uic_rc` netlist); AC; a transient charge and discharge. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/passive/`, `crates/piperine-parity/tests/spice_passive.rs`
+**Where**: `crates/piperine-parity/tests/spice/passive/`, `crates/piperine-parity/tests/parity/spice/passive.rs`
 **Depends on**: T23
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -537,7 +807,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-passive; Run gates
 **Commit**: `test(parity): spice the capacitors matrix`
 
-### T25: `VoltageSource` and `CurrentSource`
+#### T25: `VoltageSource` and `CurrentSource`
 
 **What**: `dc`, `acmag`, `acphase` (degrees), source stepping through `source_scale()`, the optional waveform value input (used in a transient; its value at time 0 is the DC value when `dc` is left out), `m` on the current source. Written from `vsrc/{vsrcload,vsrcacld,vsrcpar,vsrctemp}.c`, `isrc/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/source.msl`
@@ -556,7 +826,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice VoltageSource and CurrentSource`
 
-### T26: The four linear controlled sources
+#### T26: The four linear controlled sources
 
 **What**: `VoltageControlledVoltageSource`, `VoltageControlledCurrentSource`, `CurrentControlledCurrentSource`, `CurrentControlledVoltageSource`: `gain`, `m` on the current outputs; the current-controlled pair owns its sensing branch `(sp, sn)`. Written from `vcvs/*`, `vccs/*`, `cccs/*`, `ccvs/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/controlled.msl`
@@ -575,10 +845,10 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice The four linear controlled sources`
 
-### T27: Parity matrix: the sources and controlled sources
+#### T27: Parity matrix: the sources and controlled sources
 
 **What**: Fill the parity matrix of the sources and controlled sources (design §6.2): DC, AC magnitude and phase, both together; source stepping in a circuit that needs it (`homotopy_bias`, `homotopy_sink`); each controlled source in DC, AC and transfer function; gain signs; `m`. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/source/`, `crates/piperine-parity/tests/spice_source.rs`
+**Where**: `crates/piperine-parity/tests/spice/source/`, `crates/piperine-parity/tests/parity/spice/source.rs`
 **Depends on**: T26
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -594,7 +864,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run gates
 **Commit**: `test(parity): spice the sources and controlled sources matrix`
 
-### T28: The existing twins use `std::spice`
+#### T28: The existing twins use `std::spice`
 
 **What**: Replace `Resistor`, `Capacitor`, `Vsource` and `Isource` of `tests/e2e/twins/devices.msl` by the library's modules in every twin that uses them. No golden changes.
 **Where**: `tests/e2e/twins/*.msl`
@@ -611,7 +881,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; `cargo test -p piperine-parity`
 **Commit**: `test(twins): the linear devices come from std::spice`
 
-### T29: Book and close: phase 1
+#### T29: Book and close: phase 1
 
 **What**: Write the Book sections of this phase: the part's opening chapter "Using the SPICE library" (first version: `use`, names, units, an `alias` as a card, temperature, multiplicity, what differs from ngspice, what is not provided, the start of the translation table); "Passive elements": resistor, capacitor; "Sources and switches": DC and AC sources, the four controlled sources, current sensing. Build the generator of the reference tables. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -633,9 +903,9 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 
 ---
 
-## Phase 2: Inductors, waveforms, behavioural sources
+### Phase 2: Inductors, waveforms, behavioural sources
 
-### T30: Interface page: `Inductor`, `GeometricInductor`, `MutualInductor`, the eight waveforms, `BehavioralVoltageSource`, `BehavioralCurrentSource`
+#### T30: Interface page: `Inductor`, `GeometricInductor`, `MutualInductor`, the eight waveforms, `BehavioralVoltageSource`, `BehavioralCurrentSource`
 
 **What**: Write `interface/reactive.md` for `Inductor`, `GeometricInductor`, `MutualInductor`, the eight waveforms, `BehavioralVoltageSource`, `BehavioralCurrentSource`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. For each waveform, the parameters ngspice defaults from the `.tran` card and what C3 makes of each.
 **Where**: `.specs/features/spice-models/interface/reactive.md`
@@ -653,7 +923,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, reactive`
 
-### T31: `Inductor`, `GeometricInductor`, `MutualInductor`
+#### T31: `Inductor`, `GeometricInductor`, `MutualInductor`
 
 **What**: The inductor as a potential branch `ddt(l * i + sqrt(l) * coupled)`, with the public node `link` of a nature `FluxLink` the library declares (design §5.2); the geometric inductance of ngspice's model; `MutualInductor(a, b) { k }` contributing `k · potential(other)` into each link; temperature coefficients, `m`, `scale`, `ic`. Written from `ind/{indsetup,indtemp,indload,indparam,mutsetup,muttemp}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/passive.msl`
@@ -674,10 +944,10 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-passive; Run stdlib
 **Commit**: `feat(std): spice Inductor, GeometricInductor, MutualInductor`
 
-### T32: Parity matrix: the inductors
+#### T32: Parity matrix: the inductors
 
 **What**: Fill the parity matrix of the inductors (design §6.2): value; geometry; temperature; `ic`; AC of an RL and an RLC; a transformer at `k` 0.1, 0.9 and 1 in AC and transient; three windings. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/passive/`, `crates/piperine-parity/tests/spice_passive.rs`
+**Where**: `crates/piperine-parity/tests/spice/passive/`, `crates/piperine-parity/tests/parity/spice/passive.rs`
 **Depends on**: T31
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -693,7 +963,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-passive; Run gates
 **Commit**: `test(parity): spice the inductors matrix`
 
-### T33: Waveforms `pulse`, `sine`, `exponential`
+#### T33: Waveforms `pulse`, `sine`, `exponential`
 
 **What**: Result modules with params per `interface/reactive.md`. `pulse` keeps its segment in a signal and schedules each corner with `at`; `np` ends the train. Written from `vsrc/vsrcload.c`, `vsrc/vsrcacct.c` (breakpoints); the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/source.msl`
@@ -713,7 +983,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice Waveforms pulse, sine, exponential`
 
-### T34: Waveforms `piecewise_linear`, `frequency_modulated`, `amplitude_modulated`
+#### T34: Waveforms `piecewise_linear`, `frequency_modulated`, `amplitude_modulated`
 
 **What**: `piecewise_linear<const N>` with `r` (repeat) and `td`; the two modulated waveforms with ngspice's limits (`mdi` limited to `fc / fm`). Written from `vsrc/vsrcload.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/source.msl`
@@ -732,7 +1002,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice Waveforms piecewise_linear, frequency_modulated, amplitude_modulated`
 
-### T35: Waveforms `transient_noise`, `transient_random`
+#### T35: Waveforms `transient_noise`, `transient_random`
 
 **What**: White, 1/f and random-telegraph noise in time, and the four random distributions, each with a `seed` param and its state in a signal. Written from `vsrc/vsrcload.c`, `maths/misc/randnumb.c`, `frontend/trannoise/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/source.msl`
@@ -751,10 +1021,10 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice Waveforms transient_noise, transient_random`
 
-### T36: Parity matrix: the waveforms
+#### T36: Parity matrix: the waveforms
 
 **What**: Fill the parity matrix of the waveforms (design §6.2): each waveform with defaults and with every parameter set; corners between print points; a waveform on a current source; two waveforms added; the statistical comparison of the two random ones. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. Reuse `tran_pwl_rc`, `tran_square_rc`, `tran_corner`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/source/`, `crates/piperine-parity/tests/spice_source.rs`
+**Where**: `crates/piperine-parity/tests/spice/source/`, `crates/piperine-parity/tests/parity/spice/source.rs`
 **Depends on**: T35
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -770,7 +1040,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run gates
 **Commit**: `test(parity): spice the waveforms matrix`
 
-### T37: `BehavioralVoltageSource` and `BehavioralCurrentSource`
+#### T37: `BehavioralVoltageSource` and `BehavioralCurrentSource`
 
 **What**: The expression is the value input; `tc1`, `tc2`, `reciproctc`, `temp`, `dtemp`, `m`, `reciprocm` as ngspice applies them. Written from `asrc/{asrcload,asrcacld,asrctemp,asrcpar}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/source.msl`
@@ -789,10 +1059,10 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice BehavioralVoltageSource and BehavioralCurrentSource`
 
-### T38: Parity matrix: the behavioural sources
+#### T38: Parity matrix: the behavioural sources
 
 **What**: Fill the parity matrix of the behavioural sources (design §6.2): a product of two voltages; a nonlinear function; a current-dependent expression; temperature coefficients; AC around a bias; a polynomial source (the `POLY` translation). Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/source/`, `crates/piperine-parity/tests/spice_source.rs`
+**Where**: `crates/piperine-parity/tests/spice/source/`, `crates/piperine-parity/tests/parity/spice/source.rs`
 **Depends on**: T37
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -808,7 +1078,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run gates
 **Commit**: `test(parity): spice the behavioural sources matrix`
 
-### T39: Book and close: phase 2
+#### T39: Book and close: phase 2
 
 **What**: Write the Book sections of this phase: "Passive elements": inductor, coupled inductors and transformers; "Sources and switches": the eight waveforms (each drawn with its parameters), a waveform of your own, behavioural sources; the translation table's B-source function names. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -830,9 +1100,9 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 
 ---
 
-## Phase 3: Switches and the lossless line
+### Phase 3: Switches and the lossless line
 
-### T40: Interface page: `VoltageControlledSwitch`, `CurrentControlledSwitch`, `LosslessTransmissionLine`
+#### T40: Interface page: `VoltageControlledSwitch`, `CurrentControlledSwitch`, `LosslessTransmissionLine`
 
 **What**: Write `interface/switching.md` for `VoltageControlledSwitch`, `CurrentControlledSwitch`, `LosslessTransmissionLine`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. 
 **Where**: `.specs/features/spice-models/interface/switching.md`
@@ -850,7 +1120,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, switching`
 
-### T41: The two switches
+#### T41: The two switches
 
 **What**: A `Bit` state with hysteresis changed at located crossings of the control; `ron`, `roff`; `initial`; the thermal noise of the present resistance; the current switch owns its sensing branch. Written from `sw/{swsetup,swload,swnoise,swtrunc}.c`, `csw/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/switch.msl`
@@ -870,10 +1140,10 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-switch; Run stdlib
 **Commit**: `feat(std): spice The two switches`
 
-### T42: Parity matrix: the switches
+#### T42: Parity matrix: the switches
 
 **What**: Fill the parity matrix of the switches (design §6.2): on and off in DC; a sweep up and down through the hysteresis; `initial` each way; transient switching of a load; noise in each state (the `noise_switch`, `noise_switch_off`, `noise_csw` netlists). Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/switch/`, `crates/piperine-parity/tests/spice_switch.rs`
+**Where**: `crates/piperine-parity/tests/spice/switch/`, `crates/piperine-parity/tests/parity/spice/switch.rs`
 **Depends on**: T41
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -889,7 +1159,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-switch; Run gates
 **Commit**: `test(parity): spice the switches matrix`
 
-### T43: `LosslessTransmissionLine`
+#### T43: `LosslessTransmissionLine`
 
 **What**: The method of characteristics with `delay`; `td` or `f` with `nl` under one `where`; the four initial conditions. Written from `tra/{trasetup,traload,traacld,tratemp,traaccept,tratrunc}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/line.msl`
@@ -909,10 +1179,10 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-line; Run stdlib
 **Commit**: `feat(std): spice LosslessTransmissionLine`
 
-### T44: Parity matrix: the lossless line
+#### T44: Parity matrix: the lossless line
 
 **What**: Fill the parity matrix of the lossless line (design §6.2): matched, open and shorted ends with a step and with a sine; `td` and `f`/`nl`; AC magnitude and phase; initial conditions (the `delay_tline` netlist). Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/line/`, `crates/piperine-parity/tests/spice_line.rs`
+**Where**: `crates/piperine-parity/tests/spice/line/`, `crates/piperine-parity/tests/parity/spice/line.rs`
 **Depends on**: T43
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -928,7 +1198,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-line; Run gates
 **Commit**: `test(parity): spice the lossless line matrix`
 
-### T45: Book and close: phase 3
+#### T45: Book and close: phase 3
 
 **What**: Write the Book sections of this phase: "Sources and switches": switches and hysteresis, a relaxation oscillator; "Transmission lines": the lossless line, reflections and termination. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -950,11 +1220,11 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 
 ---
 
-## Phase 4: Diodes and the uniform RC line
+### Phase 4: Diodes and the uniform RC line
 
 The first nonlinear device, and the functions every junction of every later model uses.
 
-### T46: Interface page: `Diode`, `GeometricDiode`, the two self-heating modules, `UniformRcLine`
+#### T46: Interface page: `Diode`, `GeometricDiode`, the two self-heating modules, `UniformRcLine`
 
 **What**: Write `interface/diode.md` for `Diode`, `GeometricDiode`, the two self-heating modules, `UniformRcLine`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. Every one of the 68 model params with its unit; which `tlev`/`tlevc` value selects which temperature law; which checks of `diosetup.c` and `diotemp.c` are fatal.
 **Where**: `.specs/features/spice-models/interface/diode.md`
@@ -972,7 +1242,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, diode`
 
-### T47: `std::spice::junction`
+#### T47: `std::spice::junction`
 
 **What**: Functions: depletion charge and capacitance with the `fc` linearization; the temperature laws of saturation current, built-in potential, grading and capacitance for each `tlev`/`tlevc`; the critical voltage; `limitlog`. Pure `fn`s, each documented with the ngspice lines it restates. Written from `dio/diotemp.c`, `devsup.c` (`DEVpnjlim`, `DEVlimitlog`), `bjt/bjttemp.c` for the shared forms; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/junction.msl`
@@ -991,7 +1261,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-diode; Run stdlib
 **Commit**: `feat(std): spice std::spice::junction`
 
-### T48: `Diode`: currents and temperature
+#### T48: `Diode`: currents and temperature
 
 **What**: Forward current with knee (`ikf`), sidewall, recombination (`isr`, `nr`), reverse with knee (`ikr`), breakdown with ngspice's matching of `bv` to `ibv`, tunnelling, the junction shunt `gmin()`, series resistance with its internal node when `rs > 0`, `area`, `pj`, `m`; limiting by `pnjlim` with ngspice's critical voltages; `off`; the full temperature update. Written from `dio/{diosetup,diotemp,dioload}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/diode.msl`
@@ -1011,7 +1281,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-diode; Run stdlib
 **Commit**: `feat(std): spice Diode: currents and temperature`
 
-### T49: `Diode`: charge, noise, reported quantities
+#### T49: `Diode`: charge, noise, reported quantities
 
 **What**: Depletion charge (bottom and sidewall), diffusion charge `tt`, soft recovery `vp` with its node; shot, thermal and flicker noise for the bottom and the sidewall junction; the operating-point variables of `dioask.c`; `ic`; the safe-operating-area records. Written from `dio/{dioload,dionoise,dioask,diosoachk}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/diode.msl`
@@ -1030,7 +1300,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-diode; Run stdlib
 **Commit**: `feat(std): spice Diode: charge, noise, reported quantities`
 
-### T50: `GeometricDiode` and the self-heating modules
+#### T50: `GeometricDiode` and the self-heating modules
 
 **What**: Level 3: scaling by `l`, `w` with `xw`, the metal and polysilicon capacitances. `DiodeSelfHeating` and `GeometricDiodeSelfHeating`: the junction temperature from the `Thermal` port, `rth0`, `cth0`, the dissipated power as its flow. The four modules share their equations through functions. Written from `dio/{diosetup,diotemp,dioload}.c` (level 3, the thermal branches); the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/diode.msl`
@@ -1049,10 +1319,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-diode; Run stdlib
 **Commit**: `feat(std): spice GeometricDiode and the self-heating modules`
 
-### T51: Parity matrix: the diodes
+#### T51: Parity matrix: the diodes
 
 **What**: Fill the parity matrix of the diodes (design §6.2): forward low injection, knee, resistance-limited; reverse leakage, breakdown, tunnelling, recombination; `area` and `pj`; sidewall; each `tlev`/`tlevc`; three temperatures; AC at four biases; reverse recovery with `tt` and `vp`; each noise source at two frequencies; self-heating in DC and transient; level 3 geometry. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. Reuse the ten diode netlists of `tests/e2e/twins/` and move those twins to the library's `Diode`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/diode/`, `crates/piperine-parity/tests/spice_diode.rs`
+**Where**: `crates/piperine-parity/tests/spice/diode/`, `crates/piperine-parity/tests/parity/spice/diode.rs`
 **Depends on**: T50
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1068,7 +1338,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-diode; Run gates
 **Commit**: `test(parity): spice the diodes matrix`
 
-### T52: `UniformRcLine`
+#### T52: `UniformRcLine`
 
 **What**: Generation of the lump ladder with ngspice's geometric progression and lump count; capacitors, or reverse diodes when `isperl` is given. Written from `urc/urcsetup.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/line.msl`
@@ -1087,10 +1357,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-line; Run stdlib
 **Commit**: `feat(std): spice UniformRcLine`
 
-### T53: Parity matrix: the uniform RC line
+#### T53: Parity matrix: the uniform RC line
 
 **What**: Fill the parity matrix of the uniform RC line (design §6.2): the six `urc_*` netlists of `tests/e2e/twins/`: lump counts 2, 5, 10, the count from `fmax`, a taper, the diode variant; AC and transient. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/line/`, `crates/piperine-parity/tests/spice_line.rs`
+**Where**: `crates/piperine-parity/tests/spice/line/`, `crates/piperine-parity/tests/parity/spice/line.rs`
 **Depends on**: T52
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1106,7 +1376,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-line; Run gates
 **Commit**: `test(parity): spice the uniform RC line matrix`
 
-### T54: Book and close: phase 4
+#### T54: Book and close: phase 4
 
 **What**: Write the Book sections of this phase: "Diodes" (the whole chapter: junction, DC parameters, breakdown, charge and recovery, temperature, noise, the geometric diode, self-heating; a rectifier, a Zener regulator, reverse recovery, a varactor); "Passive elements": the uniform RC line. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -1128,9 +1398,9 @@ The first nonlinear device, and the functions every junction of every later mode
 
 ---
 
-## Phase 5: JFETs and the Statz MESFET
+### Phase 5: JFETs and the Statz MESFET
 
-### T55: Interface page: `Jfet`, `Jfet2`, `Mesfet`
+#### T55: Interface page: `Jfet`, `Jfet2`, `Mesfet`
 
 **What**: Write `interface/jfet.md` for `Jfet`, `Jfet2`, `Mesfet`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. 
 **Where**: `.specs/features/spice-models/interface/jfet.md`
@@ -1148,7 +1418,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, jfet`
 
-### T56: `Jfet`
+#### T56: `Jfet`
 
 **What**: Shichman-Hodges with the Sydney University terms (`b`, `vtotc`, `bex`, `betatce`); gate junctions with the shared functions; `rd`, `rs` nodes; limiting by `fetlim` and `pnjlim`; noise per `nlev` with `gdsnoi`; reported quantities; both polarities. Written from `jfet/{jfetset,jfettemp,jfetload,jfetnoi,jfetask}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/jfet.msl`
@@ -1167,7 +1437,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-jfet; Run stdlib
 **Commit**: `feat(std): spice Jfet`
 
-### T57: `Jfet2`
+#### T57: `Jfet2`
 
 **What**: The Parker-Skellern model: `psmodel.c`'s current and charge, its 39 params. Written from `jfet2/{jfet2set,jfet2temp,jfet2load,jfet2noi,psmodel}.c`, `jfet2parm.h`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/jfet.msl`
@@ -1185,7 +1455,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-jfet; Run stdlib
 **Commit**: `feat(std): spice Jfet2`
 
-### T58: `Mesfet`
+#### T58: `Mesfet`
 
 **What**: The Statz model: current, the gate charge model, noise. Written from `mes/{messetup,mestemp,mesload,mesnoise,mesask}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mesfet/mesfet.msl`
@@ -1203,10 +1473,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Mesfet`
 
-### T59: Parity matrix: the JFETs
+#### T59: Parity matrix: the JFETs
 
 **What**: Fill the parity matrix of the JFETs (design §6.2): transfer and output curves; pinch-off, ohmic, saturation, reverse; gate forward conduction; both polarities; AC capacitances; noise per `nlev`; three temperatures; ngspice's `tests/jfet` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. Reuse `jfet_bias`, `jfet_id_vds`, `noise_jfet`, `noise_jfet_nlev3`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/jfet/`, `crates/piperine-parity/tests/spice_jfet.rs`
+**Where**: `crates/piperine-parity/tests/spice/jfet/`, `crates/piperine-parity/tests/parity/spice/jfet.rs`
 **Depends on**: T56, T57
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1222,10 +1492,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-jfet; Run gates
 **Commit**: `test(parity): spice the JFETs matrix`
 
-### T60: Parity matrix: the MESFET
+#### T60: Parity matrix: the MESFET
 
 **What**: Fill the parity matrix of the MESFET (design §6.2): transfer and output curves; both polarities; AC; noise; ngspice's `tests/mes` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/mesfet/`, `crates/piperine-parity/tests/spice_mesfet.rs`
+**Where**: `crates/piperine-parity/tests/spice/mesfet/`, `crates/piperine-parity/tests/parity/spice/mesfet.rs`
 **Depends on**: T58
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1241,7 +1511,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run gates
 **Commit**: `test(parity): spice the MESFET matrix`
 
-### T61: Book and close: phase 5
+#### T61: Book and close: phase 5
 
 **What**: Write the Book sections of this phase: "JFETs, MESFETs and HFETs": the Shichman-Hodges JFET, Parker-Skellern, the Statz MESFET; a JFET source follower, a MESFET amplifier. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -1263,9 +1533,9 @@ The first nonlinear device, and the functions every junction of every later mode
 
 ---
 
-## Phase 6: The bipolar transistor
+### Phase 6: The bipolar transistor
 
-### T62: Interface page: `Bjt`
+#### T62: Interface page: `Bjt`
 
 **What**: Write `interface/bjt.md` for `Bjt`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. All 123 model params; the `subs` default by polarity; `tlev`/`tlevc`; the per-parameter temperature coefficients; the quasi-saturation set.
 **Where**: `.specs/features/spice-models/interface/bjt.md`
@@ -1283,7 +1553,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bjt`
 
-### T63: `Bjt`: currents and temperature
+#### T63: `Bjt`: currents and temperature
 
 **What**: Gummel-Poon transport current with Early effect and high injection (`nkf`), leakage, base resistance with `irb` modulation, `re`, `rc` nodes, the substrate junction for vertical and lateral devices, quasi-saturation (`rco`, `vo`, `gamma`), `area`, `areab`, `areac`, `m`; limiting; `off`; the temperature update. Written from `bjt/{bjtsetup,bjttemp,bjtload}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bipolar/bjt.msl`
@@ -1302,7 +1572,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Bjt: currents and temperature`
 
-### T64: `Bjt`: charge, noise, reported quantities
+#### T64: `Bjt`: charge, noise, reported quantities
 
 **What**: Junction and diffusion charges, `xcjc` split, the bias dependence of `tf`, excess phase `ptf`, the quasi-saturation charge `qco`; the six noise sources; the reported quantities; `icvbe`, `icvce`; safe-operating-area records. Written from `bjt/{bjtload,bjtnoise,bjtask,bjtsoachk}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bipolar/bjt.msl`
@@ -1321,10 +1591,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Bjt: charge, noise, reported quantities`
 
-### T65: Parity matrix: the bipolar transistor
+#### T65: Parity matrix: the bipolar transistor
 
 **What**: Fill the parity matrix of the bipolar transistor (design §6.2): Gummel plot; output curves with Early effect; forward and reverse active, saturation, cut-off; quasi-saturation; both polarities; lateral and vertical; AC and `ft`; storage time; each noise source; three temperatures; each `tlev`. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. Reuse `bjt_ce`, `bjt_mirror`, `temp_bjt`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/bipolar/`, `crates/piperine-parity/tests/spice_bipolar.rs`
+**Where**: `crates/piperine-parity/tests/spice/bipolar/`, `crates/piperine-parity/tests/parity/spice/bipolar.rs`
 **Depends on**: T64
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1340,7 +1610,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice the bipolar transistor matrix`
 
-### T66: Book and close: phase 6
+#### T66: Book and close: phase 6
 
 **What**: Write the Book sections of this phase: "Bipolar transistors": Gummel-Poon from the ideal transistor up, Early effect, high injection, base resistance, charge and `ft`, temperature, noise; a common-emitter stage, a current mirror over temperature, a switching transistor. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -1362,9 +1632,9 @@ The first nonlinear device, and the functions every junction of every later mode
 
 ---
 
-## Phase 7: MOS levels 1, 2, 3, 6 and 9
+### Phase 7: MOS levels 1, 2, 3, 6 and 9
 
-### T67: Interface page: `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Mos9`
+#### T67: Interface page: `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Mos9`
 
 **What**: Write `interface/mos.md` for `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Mos9`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. Which of `vto`, `kp`, `gamma`, `phi` is computed from which process params when left out, per level.
 **Where**: `.specs/features/spice-models/interface/mos.md`
@@ -1382,7 +1652,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, mos`
 
-### T68: Shared MOS parts: Meyer capacitances, bulk junctions
+#### T68: Shared MOS parts: Meyer capacitances, bulk junctions
 
 **What**: Functions for the Meyer gate capacitances, the bulk junction currents and charges with area and perimeter, the overlap capacitances, the drain and source resistances from `rd`/`rs` or `rsh` and squares. Decide risk R4 here: `c * ddt(v)`, or ngspice's averaging with the previous capacitance kept in a signal; the gate-charging twin decides. Written from `devsup.c` (`DEVqmeyer`, `DEVfetlim`, `DEVlimvds`), `mos1/mos1load.c` (junctions); the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mosfet/meyer.msl`
@@ -1401,7 +1671,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Shared MOS parts: Meyer capacitances, bulk junctions`
 
-### T69: `Mos1`
+#### T69: `Mos1`
 
 **What**: Shichman-Hodges with source/drain interchange, process-derived parameters, body effect, the shared parts, noise per `nlev`, the reported quantities, `icv…`, both polarities. Written from `mos1/{mos1set,mos1temp,mos1load,mos1noi,mos1ask}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mosfet/mos1.msl`
@@ -1420,7 +1690,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos1`
 
-### T70: `Mos2`
+#### T70: `Mos2`
 
 **What**: Grove-Frohman: the saturation voltage by ngspice's quartic solution, velocity saturation, narrow- and short-channel terms, subthreshold with `nfs`. Written from `mos2/{mos2set,mos2temp,mos2load,mos2noi}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mosfet/mos2.msl`
@@ -1439,7 +1709,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos2`
 
-### T71: `Mos3`
+#### T71: `Mos3`
 
 **What**: The semi-empirical model: `theta`, `eta`, `kappa`, `delta`, `vmax`, `xj`. Written from `mos3/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mosfet/mos3.msl`
@@ -1457,7 +1727,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos3`
 
-### T72: `Mos6`
+#### T72: `Mos6`
 
 **What**: Sakurai-Newton. ngspice has no noise entry for it: the module places none; AC follows from the block. The model's `ps` is `ps_sat`. Written from `mos6/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mosfet/mos6.msl`
@@ -1476,7 +1746,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos6`
 
-### T73: `Mos9`
+#### T73: `Mos9`
 
 **What**: The modified level 3. Written from `mos9/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mosfet/mos9.msl`
@@ -1494,10 +1764,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos9`
 
-### T74: Parity matrix: `Mos1`, `Mos2`, `Mos3`
+#### T74: Parity matrix: `Mos1`, `Mos2`, `Mos3`
 
 **What**: Fill the parity matrix of `Mos1`, `Mos2`, `Mos3` (design §6.2): per model: `id`–`vgs` at low and high `vds`, `id`–`vds` at four `vgs`, each at three body biases; subthreshold, linear, saturation, reverse mode; both polarities; derived against given parameters; junction diodes; AC at five biases; an inverter and a ring oscillator; noise per `nlev`; three temperatures. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. Reuse the fifteen `nmos*` and `noise_mos*` netlists and `uic_mos`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/mosfet/`, `crates/piperine-parity/tests/spice_mosfet.rs`
+**Where**: `crates/piperine-parity/tests/spice/mosfet/`, `crates/piperine-parity/tests/parity/spice/mosfet.rs`
 **Depends on**: T70, T71
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1513,10 +1783,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run gates
 **Commit**: `test(parity): spice Mos1, Mos2, Mos3 matrix`
 
-### T75: Parity matrix: `Mos6`, `Mos9`
+#### T75: Parity matrix: `Mos6`, `Mos9`
 
 **What**: Fill the parity matrix of `Mos6`, `Mos9` (design §6.2): the same rows, and ngspice's `tests/mos6` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/mosfet/`, `crates/piperine-parity/tests/spice_mosfet.rs`
+**Where**: `crates/piperine-parity/tests/spice/mosfet/`, `crates/piperine-parity/tests/parity/spice/mosfet.rs`
 **Depends on**: T72, T73
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1532,7 +1802,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run gates
 **Commit**: `test(parity): spice Mos6, Mos9 matrix`
 
-### T76: Book and close: phase 7
+#### T76: Book and close: phase 7
 
 **What**: Write the Book sections of this phase: "MOSFETs: the classic levels": level 1 from the square law, process-derived parameters, body effect, junctions and overlap, the Meyer capacitances, levels 2, 3, 6, 9 and what each adds; an inverter's transfer curve and delay, a differential pair. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -1554,9 +1824,9 @@ The first nonlinear device, and the functions every junction of every later mode
 
 ---
 
-## Phase 8: The power MOSFET, MESA and HFET
+### Phase 8: The power MOSFET, MESA and HFET
 
-### T77: Interface page: `Vdmos`, `VdmosSelfHeating`, `Mesa`, `Hfet1`, `Hfet2`
+#### T77: Interface page: `Vdmos`, `VdmosSelfHeating`, `Mesa`, `Hfet1`, `Hfet2`
 
 **What**: Write `interface/power.md` for `Vdmos`, `VdmosSelfHeating`, `Mesa`, `Hfet1`, `Hfet2`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. The renamed `mj` and `m_knee`; the three MESA levels over one table; which HFET and MESA defaults the extractor did not find.
 **Where**: `.specs/features/spice-models/interface/power.md`
@@ -1574,7 +1844,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, power`
 
-### T78: `Vdmos` and `VdmosSelfHeating`
+#### T78: `Vdmos` and `VdmosSelfHeating`
 
 **What**: The power MOSFET: quasi-saturation, subthreshold, the nonlinear gate-drain capacitance, the body diode with recovery, the thermal network with junction and case nodes. Written from `vdmos/{vdmosset,vdmostemp,vdmosload,vdmosnoi,vdmosask,vdmossoachk}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mosfet/vdmos.msl`
@@ -1593,7 +1863,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Vdmos and VdmosSelfHeating`
 
-### T79: `Mesa`
+#### T79: `Mesa`
 
 **What**: The three levels selected by `level: MesaLevel`; ngspice has no noise entry: none placed. Written from `mesa/{mesasetup,mesatemp,mesaload}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mesfet/mesa.msl`
@@ -1611,7 +1881,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Mesa`
 
-### T80: `Hfet1`
+#### T80: `Hfet1`
 
 **What**: The HFET model with its gate and parasitic nodes. Written from `hfet1/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mesfet/hfet1.msl`
@@ -1629,7 +1899,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Hfet1`
 
-### T81: `Hfet2`
+#### T81: `Hfet2`
 
 **What**: The simplified HFET. Written from `hfet2/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/mesfet/hfet2.msl`
@@ -1647,10 +1917,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Hfet2`
 
-### T82: Parity matrix: `Vdmos`, `Mesa`, `Hfet1`, `Hfet2`
+#### T82: Parity matrix: `Vdmos`, `Mesa`, `Hfet1`, `Hfet2`
 
 **What**: Fill the parity matrix of `Vdmos`, `Mesa`, `Hfet1`, `Hfet2` (design §6.2): per model: transfer and output curves, both polarities, AC, transient switching, temperature; VDMOS body diode and self-heating; each MESA level; ngspice's `tests/mesa` and `tests/hfet` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/mesfet/`, `crates/piperine-parity/tests/spice_mesfet.rs`
+**Where**: `crates/piperine-parity/tests/spice/mesfet/`, `crates/piperine-parity/tests/parity/spice/mesfet.rs`
 **Depends on**: T78, T79, T81
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1666,7 +1936,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run gates
 **Commit**: `test(parity): spice Vdmos, Mesa, Hfet1, Hfet2 matrix`
 
-### T83: Book and close: phase 8
+#### T83: Book and close: phase 8
 
 **What**: Write the Book sections of this phase: "MOSFETs: the classic levels": the power MOSFET and a power switch with its body diode; "JFETs, MESFETs and HFETs": MESA and HFET. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -1688,32 +1958,36 @@ The first nonlinear device, and the functions every junction of every later mode
 
 ---
 
-## Phase 9: The history convolution primitive
+### Phase 9: The history convolution primitive
 
-Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a core primitive, which the lossy line needs and any model with a memory kernel can use. Design §15 is its specification. It touches the language, the plan, both backends, the device ABI and the analog solver.
+Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a core primitive, which the lossy line needs and any model with a memory kernel can use. Design §15 is its specification; §15.4 is reconciled with `docs/abi/` (refinement of 2026-12-08). It touches the language, the IR, the plan, both backends, the device ABI and its authoring surface, and the analog solver. It runs right after phase 0 (ROADMAP, V1 order, item 5), before `spec-closure` and `conformance`; it needs nothing of phases 1 to 8.
 
-### T84: `convolve` in the specifications
+#### T84: `convolve` in the specifications
 
-**What**: Write design §15 into the language specification (§14: the table row and a new subsection; §16.2: its row in every kind of solve; Appendix B.2: where it may be placed; §8.3.6; the error table) and into the device ABI's specification `docs/abi/` (the term operator `CONVOLUTION`, its aspects and fields, the validation rules, the access table). Re-check every name against `docs/abi/` as `device-abi-simplification` left it; where design §15.4 and that document differ in a name, the document's vocabulary wins and design §15.4 is corrected. The ABI version does not move.
-**Where**: `docs/spec/{part_iv_behavior,part_v_execution,appendix_b_grammar,part_iii_structure}.md`, `docs/abi/**`
-**Depends on**: T45
+**What**: Write design §15 into the language specification and the device ABI's.
+Language (`docs/spec/`): §14's table gains the row, §14 rule 5 and §8.3.6 name `convolve` with `ddt`, `delay`, `limit` and `noise`, and a new §14.14 holds §15.3's rules; §16.2's first table gains its row in every kind of solve; §22.8 declares it in `std::core::structure` with the others; Appendix B.1 counts one construct more (the "analog" row; B.1.1's total moves by one, after T2's 59); the error table gains `E0458` (free on 2026-12-08; confirm), owned in `code_owners.tsv` until T87 raises it; the construct-count test of `spec_structure` follows. The signature is the declared one: `module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x: f64, second_integral: K, steady: f64, response: R, reltol: Option<f64>, abstol: Option<f64>) -> f64`.
+ABI (`docs/abi/`): the fourth term operator `CONVOLUTION` in ABI §6 (the `Term` listing, the equation of ABI §6.1 and its operator table), its aspects in ABI §7.1 and the access table of ABI §7.3, its validation in ABI §10, ABI §9.5 (finite values) naming it, the catalogue counts of `index.md`, and Annexes A (the row of the term operators among the merges by judgement, and "where does X go?"), B (glossary), C (term histories), D (DC, transient, AC and noise) and E (`TermSpecification`, `TermOperator`, the `#[term(…)]` keys). Where design §15.4 and `docs/abi/` differ in a name, the document's vocabulary wins and design §15.4 is corrected. Resolve the four points of design §15.4 "Reconciled with docs/abi" as the user decided them (spec.md, refinement of 2026-12-08). The exported symbol and `MAJOR`/`MINOR` do not move; the contract changes in place (ABI §11, index "Status").
+Between this task and T85 the ABI's layout and constant tests, which read these listings, are red by design; T85 makes them green. No other target may go red.
+**Where**: `docs/spec/{part_iii_structure,part_iv_behavior,part_v_execution,part_vii_stdlib,appendix_b_grammar,index}.md`, `docs/abi/**`, `crates/piperine-language/tests/support/code_owners.tsv`, `crates/piperine-language/tests/spec_structure/structure.rs`
+**Depends on**: T19
 **Requirement**: SPM-55 to SPM-58
 **Executor**: Opus
 
 **Done when**:
 - [ ] `convolve` has its signature, its static rules and one row per kind of solve
-- [ ] `docs/abi/` states the operator's contract in one sentence, its fields with offsets, and its rules
-- [ ] both documents' guards pass
+- [ ] `docs/abi/` states the operator's contract in one sentence, its fields with offsets, its aspects in the access table, and its rules
+- [ ] every `ABI §` cited by the design and this phase names a section that exists (the `documentation` target's citation guard)
+- [ ] both documents' guards pass (`spec_structure`, `documentation`)
 - [ ] the exported symbol and `MAJOR`/`MINOR` are unchanged
 
-**Tests**: the documentation guards; the ABI layout test reads the new listings
+**Tests**: `crates/piperine-language/tests/spec_structure/`, `crates/piperine-repository-guards/tests/documentation/`
 **Gate**: Build; Run spec
 **Commit**: `docs(spec): the convolve primitive`
 
-### T85: `CONVOLUTION` in the device ABI
+#### T85: `CONVOLUTION` in the device ABI
 
-**What**: Add the fourth term operator and what it needs to `piperine-abi`: the term's kernel function and response function references, the two compaction tolerances, the aspects the solver writes (`TERM_KERNEL_LAG`) and the device writes (`TERM_KERNEL_VALUE`, `TERM_STEADY_GAIN`, `TERM_RESPONSE`), the builder entries, the validation rules, the layout test. Contract in place, no version bump, no second symbol.
-**Where**: `crates/piperine-abi/src/**`, `crates/piperine-abi/tests/contract/**`, the transpiler's embedded source table
+**What**: Add the fourth term operator and what it needs to `piperine-abi` as T84 wrote it in `docs/abi/`: the `Term` fields, `term_operator::CONVOLUTION` and `TermOperator::Convolution`, the four aspects with their constants, the `ShapeBuilder` and `TermSpecification` entries, the `Write`/`Read` constructors the lenses use, the validation rules, the reading view (`View`) and the attribute keys of `piperine-abi-macros` (`#[term(operator = convolution, …)]`), with a golden expansion. A function that writes the kernel value and reads anything the access table does not allow it is refused at validation (V8). Contract in place, no version bump, no second symbol. A file added to `crates/piperine-abi/src` is a row of `AbiSource::FILES` in the same commit.
+**Where**: `crates/piperine-abi/src/{raw/**,shape/**,validate/**,lens.rs}`, `crates/piperine-abi-macros/src/**`, `crates/piperine-abi-macros/tests/expansion/`, `crates/piperine-transpile/src/abi_source.rs`, `crates/piperine-abi/tests/contract/{layout,validate,specification_tables}.rs`
 **Depends on**: T84
 **Requirement**: SPM-57
 **Executor**: Opus
@@ -1721,35 +1995,35 @@ Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a cor
 **Done when**:
 - [ ] the layout and constant tests pass against `docs/abi/`
 - [ ] each new validation rule refuses its violating shape with the entry named
-- [ ] a kernel function that reads anything but the lag and parameters is refused
-- [ ] every existing target of the crate passes unchanged
+- [ ] a kernel function that reads anything but what ABI §7.3 allows it is refused with `AccessNotAllowed`
+- [ ] every existing target of `piperine-abi` and `piperine-abi-macros` passes unchanged
 
-**Tests**: `crates/piperine-abi/tests/contract/`
-**Gate**: Build; `cargo test -p piperine-abi`
+**Tests**: `crates/piperine-abi/tests/contract/` (`convolution` tests); the expansion goldens of `piperine-abi-macros`
+**Gate**: Build; `cargo test -p piperine-abi`; `cargo test -p piperine-abi-macros`; `cargo test -p piperine-transpile --test golden`
 **Commit**: `feat(abi): the CONVOLUTION term operator`
 
-### T86: `convolve` in the analog solver
+#### T86: `convolve` in the analog solver
 
-**What**: The history of a convolution term (accepted times and values, with marks, restore and release as the other histories have), the weights from the kernel's second integral over the piecewise-linear history, the present sample's weight as the term's partial, the history sum computed once per step, compaction of collinear samples under the term's tolerances, the equilibrium value from the steady gain, the small-signal response in AC and noise, the behaviour at a jump and on a rejected step.
-**Where**: `crates/piperine-analog-solver/src/**`, `crates/piperine-analog-solver/tests/boundary/**`
+**What**: The history of a convolution term, beside the delay history (`device/delay.rs`): accepted times and values, with marks, restore and release as the other term histories have (ABI Annex C, "Term histories"). The weights from the kernel's second integral over the piecewise-linear history, the present sample's weight as the factor on the term's partials, the history sum computed once per step, compaction of collinear samples under the term's tolerances, the equilibrium value from the steady gain, the small-signal response in AC and noise (a function that reads `FREQUENCY` is called again per frequency, ABI Annex D), the behaviour at a jump and on a rejected step. At bind, a kernel or steady-gain function that reads a discrete pin outside the parameter cone (ABI Annex D, "Create and bind") is refused naming the function, if T84 placed that check at bind. A hand-written device with an exponential kernel, one type, in `piperine-device-fixtures`.
+**Where**: `crates/piperine-analog-solver/src/device/{convolution.rs,assembly.rs,plan.rs,small_signal.rs}`, `crates/piperine-analog-solver/src/error.rs`, `crates/piperine-solver/src/analyses/transient/**` (marks and restore), `crates/piperine-device-fixtures/src/analog.rs`, `crates/piperine-analog-solver/tests/boundary/convolution.rs` (a module of the `boundary` target)
 **Depends on**: T85
 **Requirement**: SPM-56, SPM-57
 **Executor**: Opus
 
 **Done when**:
-- [ ] a hand-written device with an exponential kernel equals the RC filter it is, in transient (first and second order steps), AC and DC
+- [ ] the hand-written device with an exponential kernel equals the RC filter it is, in transient (first and second order steps), AC and DC
 - [ ] a rejected step and a restore leave the history as it was
 - [ ] compaction changes a result by less than its tolerance and bounds the history of a constant signal
-- [ ] a non-finite kernel value fails the solve with `E0507` naming the term
+- [ ] a non-finite kernel value fails the solve with `E0507` naming the term (ABI §9.5)
 
 **Tests**: `crates/piperine-analog-solver/tests/boundary/convolution.rs`
-**Gate**: Build; `cargo test -p piperine-analog-solver`
+**Gate**: Build; `cargo test -p piperine-analog-solver`; `cargo test -p piperine-solver`; `cargo test -p piperine-device-fixtures`; `cargo test -p piperine --test integrated`
 **Commit**: `feat(solver): convolution terms`
 
-### T87: `convolve` in the language and both backends
+#### T87: `convolve` in the language and both backends
 
-**What**: The core module `convolve` from the checker to the plan to the interpreter and the generated Rust: its value inputs, the kernel and response closures lowered to device functions, its partial, its placement rules, its diagnostics.
-**Where**: `crates/piperine-language/src/**`, `crates/piperine-plan/**`, `crates/piperine-interpreter/**`, `crates/piperine-transpile/**`
+**What**: The core module `convolve` declared in `std/core.msl` (`std::core::structure`, `extern "intrinsic"`, re-exported by the prelude as the others are), from the checker to the elaborator, the IR (a convolution site beside the delay site, its expression, the printer, the parser and `Ir::check`), the plan (a term with operator `CONVOLUTION` and its kernel, steady-gain and response functions in the body's function table), the interpreter and the generated Rust: its value inputs, the closures lowered to device functions, its partial, its placement rules, its diagnostics; `E0458` is raised and leaves `code_owners.tsv`.
+**Where**: `crates/piperine-language/std/core.msl`, `crates/piperine-language/src/{types/analog,elaboration/analog}/**`, `crates/piperine-ir/src/**`, `crates/piperine-plan/src/plan/**`, `crates/piperine-interpreter/src/**`, `crates/piperine-transpile/src/print/**`, `crates/piperine-parity/tests/operators/convolve.msl`, `crates/piperine-parity/tests/source_behavior/convolve.rs` (a module of the `source_behavior` target), `crates/piperine-language/tests/{types_analog,elab_analog}/convolve.rs`
 **Depends on**: T86
 **Requirement**: SPM-55, SPM-56
 **Executor**: Opus
@@ -1757,39 +2031,40 @@ Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a cor
 **Done when**:
 - [ ] an MSL module using `convolve` with an exponential kernel equals an RC low-pass under `TRAN_VOLTAGE`, `AC_MAGNITUDE` and `AC_PHASE`, on both backends
 - [ ] a kernel that is zero before a lag gives a pure delay equal to `delay`
-- [ ] each misuse has its code and span
+- [ ] each misuse has its code and span, `E0458` included
 - [ ] `ddx` through `convolve` holds its result constant, as for any instance (§14.2.3)
+- [ ] the IR's text form round-trips a design with a convolution
 
-**Tests**: `crates/piperine-parity/tests/operators/convolve*.msl`, the language crate's tests
-**Gate**: Build; Run language; `cargo test -p piperine-parity --test operators`
+**Tests**: `crates/piperine-parity/tests/source_behavior/convolve.rs`, `crates/piperine-language/tests/{types_analog,elab_analog}/convolve.rs`
+**Gate**: Build; Run language; Run spec; `cargo test -p piperine-ir`; `cargo test -p piperine-plan`; `cargo test -p piperine-interpreter`; `cargo test -p piperine-transpile`; `cargo test -p piperine-parity --test source_behavior convolve`
 **Commit**: `feat(lang): the convolve primitive`
 
-### T88: `convolve` in the Book, and close
+#### T88: `convolve` in the Book, and close
 
-**What**: The Book's chapter "Core and standard library" gains `convolve`: what a memory kernel is, the second integral and why the model supplies it, a worked low-pass with its response, when to prefer `laplace_*` or `delay`. `GAPS.md`: N3 closed. Merge the phase.
-**Where**: `docs/book/content.html`, `tests/book/`, `GAPS.md`
+**What**: The Book's chapter "Core and standard library" gains `convolve`: what a memory kernel is, the second integral and why the model supplies it, a worked low-pass with its response, when to prefer `laplace_*` or `delay`. The chapter "The device ABI" gains the fourth term operator where it lists the operators and the aspects. Every listing has its row in `tests/book/inventory.tsv`. `GAPS.md`: N3 closed. Republish the Book, the Specification and the ABI artifacts. Merge the phase to `main` and push. The Book needs no separate review by the user (approved until `book-excellence`, 2026-12-07); the Verifier checks it.
+**Where**: `docs/book/content.html`, `tests/book/{core_std,abi,abi_structures,cheat_sheet}.rs`, `tests/book/{inventory.tsv,abi_outline.tsv}`, `GAPS.md`
 **Depends on**: T87
 **Requirement**: SPM-58
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every listing runs
-- [ ] the cheat sheet and the table of core primitives list it
-- [ ] the phase is merged to `main`
+- [ ] every listing runs and every stated value is asserted
+- [ ] the cheat sheet and the table of core primitives list it, and the ABI chapter lists `CONVOLUTION`
+- [ ] the phase is merged to `main` and the artifacts are republished
 
-**Tests**: `tests/book/`
-**Gate**: Build; Run book
+**Tests**: `tests/book/core_std.rs` (`convolve` tests), `tests/book/abi.rs`
+**Gate**: Build; Run book; Run spec
 **Commit**: `docs(book): the convolve primitive`
 
 ---
 
-## Phase 10: Lossy and coupled lines
+### Phase 10: Lossy and coupled lines
 
-### T89: Interface page: `SingleLossyTransmissionLine`, `CoupledTransmissionLines`, `LossyTransmissionLine`
+#### T89: Interface page: `SingleLossyTransmissionLine`, `CoupledTransmissionLines`, `LossyTransmissionLine`
 
 **What**: Write `interface/lines.md` for `SingleLossyTransmissionLine`, `CoupledTransmissionLines`, `LossyTransmissionLine`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. For the LTRA model: which of its kernels (`h1'`, `h2`, `h3'`) each line case (RLC, RC, RG, LC) uses, and the closed forms of their second integrals in `ltramisc.c`.
 **Where**: `.specs/features/spice-models/interface/lines.md`
-**Depends on**: T88
+**Depends on**: T88, T54
 **Requirement**: SPM-06, SPM-11, SPM-12, SPM-42
 **Executor**: Opus
 
@@ -1803,7 +2078,7 @@ Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a cor
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, lines`
 
-### T90: `SingleLossyTransmissionLine`
+#### T90: `SingleLossyTransmissionLine`
 
 **What**: ngspice's Padé model of a single lossy line: the delay and the rational part, the coefficients computed in body `let`s by `txlsetup.c`'s algorithm, as `laplace_*` filters and a `delay`. Written from `txl/{txlsetup,txlload}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/line.msl`
@@ -1822,7 +2097,7 @@ Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a cor
 **Gate**: Build; Run parity-line; Run stdlib
 **Commit**: `feat(std): spice SingleLossyTransmissionLine`
 
-### T91: `CoupledTransmissionLines`
+#### T91: `CoupledTransmissionLines`
 
 **What**: The multiconductor model for `N` lines: modal decomposition and the per-mode approximation of `cplsetup.c`, with const-generic `N` and matrix params. Written from `cpl/{cplsetup,cplload}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/line.msl`
@@ -1841,7 +2116,7 @@ Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a cor
 **Gate**: Build; Run parity-line; Run stdlib
 **Commit**: `feat(std): spice CoupledTransmissionLines`
 
-### T92: `LossyTransmissionLine`
+#### T92: `LossyTransmissionLine`
 
 **What**: The four line cases of the LTRA model. Each port equation is a direct term, a `delay` term for the wavefront and `convolve` terms whose second integrals are the closed forms of `ltramisc.c`; the AC responses are `ltraacld.c`'s; the step-control options map to `bound_step` and the compaction tolerances. Written from `ltra/{ltraset,ltratemp,ltraload,ltraacld,ltramisc,ltratrun,ltraacct}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/line.msl`
@@ -1861,10 +2136,10 @@ Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a cor
 **Gate**: Build; Run parity-line; Run stdlib
 **Commit**: `feat(std): spice LossyTransmissionLine`
 
-### T93: Parity matrix: the lossy and coupled lines
+#### T93: Parity matrix: the lossy and coupled lines
 
 **What**: Fill the parity matrix of the lossy and coupled lines (design §6.2): matched, open and shorted ends; three lengths; a step and a sine; each LTRA case; AC of each; a coupled pair's crosstalk; ngspice's `tests/transmission` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/line/`, `crates/piperine-parity/tests/spice_line.rs`
+**Where**: `crates/piperine-parity/tests/spice/line/`, `crates/piperine-parity/tests/parity/spice/line.rs`
 **Depends on**: T91, T92
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1880,7 +2155,7 @@ Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a cor
 **Gate**: Build; Run parity-line; Run gates
 **Commit**: `test(parity): spice the lossy and coupled lines matrix`
 
-### T94: Book and close: phase 10
+#### T94: Book and close: phase 10
 
 **What**: Write the Book sections of this phase: "Transmission lines": lossy and coupled lines, which model for which problem; a mismatched line's ringing, crosstalk on a coupled pair. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -1902,11 +2177,11 @@ Capability N3, created inside this feature (user, 2026-11-27): `convolve`, a cor
 
 ---
 
-## Phase 11: BSIM1 and BSIM2
+### Phase 11: BSIM1 and BSIM2
 
 The rehearsal for BSIM3: the first models whose parameters carry length and width sensitivities.
 
-### T95: Interface page: `Bsim1`, `Bsim2`
+#### T95: Interface page: `Bsim1`, `Bsim2`
 
 **What**: Write `interface/bsim12.md` for `Bsim1`, `Bsim2`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. 
 **Where**: `.specs/features/spice-models/interface/bsim12.md`
@@ -1924,7 +2199,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bsim12`
 
-### T96: `Bsim1`
+#### T96: `Bsim1`
 
 **What**: The size-dependent parameters as body `let`s; `b1eval.c`'s current; `b1moscap.c`'s charges for each `xpart`; junctions; noise. Written from `bsim1/{b1set,b1temp,b1eval,b1ld,b1moscap,b1noi}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim1.msl`
@@ -1942,7 +2217,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim1`
 
-### T97: `Bsim2`
+#### T97: `Bsim2`
 
 **What**: The same structure with BSIM2's equations and 135 params. Written from `bsim2/{b2set,b2temp,b2eval,b2ld,b2moscap,b2noi}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim2.msl`
@@ -1960,10 +2235,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim2`
 
-### T98: Parity matrix: `Bsim1`, `Bsim2`
+#### T98: Parity matrix: `Bsim1`, `Bsim2`
 
 **What**: Fill the parity matrix of `Bsim1`, `Bsim2` (design §6.2): the MOS rows of design §6.2 and a geometry grid (short, long, narrow, wide, four corners); ngspice's `tests/bsim1` and `tests/bsim2` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/spice_bsim.rs`
+**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/parity/spice/bsim.rs`
 **Depends on**: T97
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -1979,7 +2254,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice Bsim1, Bsim2 matrix`
 
-### T99: Book and close: phase 11
+#### T99: Book and close: phase 11
 
 **What**: Write the Book sections of this phase: "MOSFETs: BSIM": what a BSIM model is, size-dependent parameters, BSIM1 and BSIM2. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -2001,9 +2276,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 ---
 
-## Phase 12: BSIM3
+### Phase 12: BSIM3
 
-### T100: Interface page: `Bsim3` and what `Bsim3V32`, `Bsim3V1`, `Bsim3V0` change
+#### T100: Interface page: `Bsim3` and what `Bsim3V32`, `Bsim3V1`, `Bsim3V0` change
 
 **What**: Write `interface/bsim3.md` for `Bsim3` and what `Bsim3V32`, `Bsim3V1`, `Bsim3V0` change: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. All 423 model params with units from the BSIM3v3.3 manual, grouped; the selectors and their accepted values; which checks of `b3check.c` are fatal.
 **Where**: `.specs/features/spice-models/interface/bsim3.md`
@@ -2021,7 +2296,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bsim3`
 
-### T101: `Bsim3`: setup and temperature
+#### T101: `Bsim3`: setup and temperature
 
 **What**: The params; the size- and temperature-dependent parameters (`pParam`) as body `let`s; the `where`s of the fatal checks. Written from `bsim3/{b3set,b3temp,b3check}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim3.msl`
@@ -2039,7 +2314,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: setup and temperature`
 
-### T102: `Bsim3`: drain current
+#### T102: `Bsim3`: drain current
 
 **What**: Threshold, mobility for each `mobmod`, saturation, output resistance, substrate current, the junction diodes, source/drain resistance, following `b3ld.c` statement by statement. Written from `bsim3/b3ld.c` (DC part); the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim3.msl`
@@ -2057,7 +2332,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: drain current`
 
-### T103: `Bsim3`: charge, NQS, noise, reported quantities
+#### T103: `Bsim3`: charge, NQS, noise, reported quantities
 
 **What**: Charges for `capmod` 0 to 3 and each `xpart`; the NQS charge node; thermal and flicker noise for each `noimod`; the reported quantities; safe-operating-area records. Written from `bsim3/{b3ld,b3noi,b3ask,b3soachk}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim3.msl`
@@ -2076,10 +2351,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: charge, NQS, noise, reported quantities`
 
-### T104: Parity matrix: `Bsim3`
+#### T104: Parity matrix: `Bsim3`
 
 **What**: Fill the parity matrix of `Bsim3` (design §6.2): the MOS rows; the geometry grid; each selector at each value; NQS in AC and transient; a binned card; three temperatures; ngspice's `tests/bsim3` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. Cards are generated from one table (T16). A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/spice_bsim.rs`
+**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/parity/spice/bsim.rs`
 **Depends on**: T103
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2095,7 +2370,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice Bsim3 matrix`
 
-### T105: `Bsim3V32`
+#### T105: `Bsim3V32`
 
 **What**: Version 3.2 to 3.2.4, written as `Bsim3` with the differences `models/bsim.md` lists and a line-by-line comparison of the two load functions. Written from `bsim3v32/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim3_v32.msl`
@@ -2113,7 +2388,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3V32`
 
-### T106: `Bsim3V1` and `Bsim3V0`
+#### T106: `Bsim3V1` and `Bsim3V0`
 
 **What**: Versions 3.1 and 3.0. Written from `bsim3v1/*`, `bsim3v0/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/{bsim3_v1,bsim3_v0}.msl`
@@ -2131,10 +2406,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3V1 and Bsim3V0`
 
-### T107: Parity matrix: the earlier BSIM3 versions
+#### T107: Parity matrix: the earlier BSIM3 versions
 
 **What**: Fill the parity matrix of the earlier BSIM3 versions (design §6.2): the DC, AC and noise rows on the grid, per version, with a card of that version. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/spice_bsim.rs`
+**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/parity/spice/bsim.rs`
 **Depends on**: T106
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2150,7 +2425,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice the earlier BSIM3 versions matrix`
 
-### T108: Book and close: phase 12
+#### T108: Book and close: phase 12
 
 **What**: Write the Book sections of this phase: "MOSFETs: BSIM": BSIM3, working with a foundry card (an alias per card, binning, corners, mismatch), the parameter groups, the selectors, the earlier versions; a ring oscillator from a card, `gm/id` curves. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -2172,9 +2447,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 ---
 
-## Phase 13: VBIC and HICUM
+### Phase 13: VBIC and HICUM
 
-### T109: Interface page: `Vbic`, `VbicSelfHeating`
+#### T109: Interface page: `Vbic`, `VbicSelfHeating`
 
 **What**: Write `interface/vbic.md` for `Vbic`, `VbicSelfHeating`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. 
 **Where**: `.specs/features/spice-models/interface/vbic.md`
@@ -2192,7 +2467,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, vbic`
 
-### T110: `Vbic`: currents and temperature
+#### T110: `Vbic`: currents and temperature
 
 **What**: VBIC's transport, base, parasitic transistor, avalanche and quasi-saturation currents; the temperature update. Written from `vbic/{vbicsetup,vbictemp,vbicload}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bipolar/vbic.msl`
@@ -2210,7 +2485,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Vbic: currents and temperature`
 
-### T111: `Vbic`: charge, excess phase, noise, self-heating
+#### T111: `Vbic`: charge, excess phase, noise, self-heating
 
 **What**: Charges, the excess-phase nodes, the thirteen noise sources, the reported quantities, `VbicSelfHeating` with the `dt` port. Written from `vbic/{vbicload,vbicnoise,vbicask,vbicsoachk}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bipolar/vbic.msl`
@@ -2229,10 +2504,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Vbic: charge, excess phase, noise, self-heating`
 
-### T112: Parity matrix: `Vbic`
+#### T112: Parity matrix: `Vbic`
 
 **What**: Fill the parity matrix of `Vbic` (design §6.2): the bipolar rows; avalanche; self-heating in DC and transient; ngspice's `tests/vbic` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/bipolar/`, `crates/piperine-parity/tests/spice_bipolar.rs`
+**Where**: `crates/piperine-parity/tests/spice/bipolar/`, `crates/piperine-parity/tests/parity/spice/bipolar.rs`
 **Depends on**: T111
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2248,7 +2523,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice Vbic matrix`
 
-### T113: Interface page: `Hicum2`, `Hicum2SelfHeating`
+#### T113: Interface page: `Hicum2`, `Hicum2SelfHeating`
 
 **What**: Write `interface/hicum.md` for `Hicum2`, `Hicum2SelfHeating`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. 
 **Where**: `.specs/features/spice-models/interface/hicum.md`
@@ -2266,7 +2541,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, hicum`
 
-### T114: `Hicum2`: currents and temperature
+#### T114: `Hicum2`: currents and temperature
 
 **What**: HICUM level 2's transfer current with its implicit charge equation as an internal node, the base, avalanche and tunnelling currents, the temperature update. Written from `hicum2/{hicum2setup,hicumL2,hicumL2temp}.*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bipolar/hicum2.msl`
@@ -2284,7 +2559,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Hicum2: currents and temperature`
 
-### T115: `Hicum2`: charge, NQS, noise, self-heating
+#### T115: `Hicum2`: charge, NQS, noise, self-heating
 
 **What**: Charges, the vertical NQS nodes, the fourteen noise sources with correlation where the model has it, `Hicum2SelfHeating`. Written from `hicum2/{hicumL2,hicum2noise,hicum2ask}.*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bipolar/hicum2.msl`
@@ -2302,10 +2577,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Hicum2: charge, NQS, noise, self-heating`
 
-### T116: Parity matrix: `Hicum2`
+#### T116: Parity matrix: `Hicum2`
 
 **What**: Fill the parity matrix of `Hicum2` (design §6.2): the bipolar rows; high-current fall-off; self-heating; ngspice's `tests/hicum2` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/bipolar/`, `crates/piperine-parity/tests/spice_bipolar.rs`
+**Where**: `crates/piperine-parity/tests/spice/bipolar/`, `crates/piperine-parity/tests/parity/spice/bipolar.rs`
 **Depends on**: T115
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2321,7 +2596,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice Hicum2 matrix`
 
-### T117: Book and close: phase 13
+#### T117: Book and close: phase 13
 
 **What**: Write the Book sections of this phase: "Bipolar transistors": VBIC and what it adds, HICUM, self-heating. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -2343,9 +2618,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 ---
 
-## Phase 14: BSIM4
+### Phase 14: BSIM4
 
-### T118: Interface page: `Bsim4` and what `Bsim4V7`, `Bsim4V6`, `Bsim4V5` change
+#### T118: Interface page: `Bsim4` and what `Bsim4V7`, `Bsim4V6`, `Bsim4V5` change
 
 **What**: Write `interface/bsim4.md` for `Bsim4` and what `Bsim4V7`, `Bsim4V6`, `Bsim4V5` change: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. All 891 model params with units from the BSIM4.8 manual, grouped; the selectors and their accepted values; the fatal checks of `b4check.c`; the instance params that override the card.
 **Where**: `.specs/features/spice-models/interface/bsim4.md`
@@ -2363,7 +2638,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bsim4`
 
-### T119: `Bsim4`: setup and temperature
+#### T119: `Bsim4`: setup and temperature
 
 **What**: The params; `pParam` as body `let`s; the layout-dependent parasitics of `b4geo.c`; stress and well-proximity terms; the `where`s. Written from `bsim4/{b4set,b4temp,b4check,b4geo}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim4.msl`
@@ -2382,7 +2657,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: setup and temperature`
 
-### T120: `Bsim4`: drain current
+#### T120: `Bsim4`: drain current
 
 **What**: Threshold, mobility for each `mobmod`, saturation, output resistance, `rdsmod`, impact ionization, the junctions with each `diomod`. Written from `bsim4/b4ld.c` (DC part); the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim4.msl`
@@ -2400,7 +2675,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: drain current`
 
-### T121: `Bsim4`: gate current, GIDL, the gate and body networks
+#### T121: `Bsim4`: gate current, GIDL, the gate and body networks
 
 **What**: Gate tunnelling for each `igcmod`/`igbmod`, GIDL and GISL, the gate resistance network for each `rgatemod` and the body network for each `rbodymod`: structural params that add nodes. Written from `bsim4/b4ld.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim4.msl`
@@ -2419,7 +2694,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: gate current, GIDL, the gate and body networks`
 
-### T122: `Bsim4`: charge, NQS, noise, reported quantities
+#### T122: `Bsim4`: charge, NQS, noise, reported quantities
 
 **What**: Charges for each `capmod`; transient and AC NQS; thermal noise for each `tnoimod` with the correlated induced gate noise as one source on two paths; flicker for each `fnoimod`; gate-current shot noise; the reported quantities. Written from `bsim4/{b4ld,b4noi,b4ask,b4soachk}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim4.msl`
@@ -2438,10 +2713,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: charge, NQS, noise, reported quantities`
 
-### T123: Parity matrix: `Bsim4`
+#### T123: Parity matrix: `Bsim4`
 
 **What**: Fill the parity matrix of `Bsim4` (design §6.2): the MOS rows; the geometry grid; each selector at each value; gate current; NQS; stress parameters; a binned card; three temperatures; ngspice's `tests/bsim4` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. Cards are generated from one table (T16). A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/spice_bsim.rs`
+**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/parity/spice/bsim.rs`
 **Depends on**: T122
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2457,7 +2732,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice Bsim4 matrix`
 
-### T124: `Bsim4V7`
+#### T124: `Bsim4V7`
 
 **What**: Version 4.7, as `Bsim4` with its differences. Written from `bsim4v7/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim4_v7.msl`
@@ -2475,7 +2750,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4V7`
 
-### T125: `Bsim4V6` and `Bsim4V5`
+#### T125: `Bsim4V6` and `Bsim4V5`
 
 **What**: Versions 4.6 and 4.5. Written from `bsim4v6/*`, `bsim4v5/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/{bsim4_v6,bsim4_v5}.msl`
@@ -2493,10 +2768,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4V6 and Bsim4V5`
 
-### T126: Parity matrix: the earlier BSIM4 versions
+#### T126: Parity matrix: the earlier BSIM4 versions
 
 **What**: Fill the parity matrix of the earlier BSIM4 versions (design §6.2): the DC, AC and noise rows on the grid, per version, with a card of that version. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/spice_bsim.rs`
+**Where**: `crates/piperine-parity/tests/spice/bsim/`, `crates/piperine-parity/tests/parity/spice/bsim.rs`
 **Depends on**: T125
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2512,7 +2787,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice the earlier BSIM4 versions matrix`
 
-### T127: Book and close: phase 14
+#### T127: Book and close: phase 14
 
 **What**: Write the Book sections of this phase: "MOSFETs: BSIM": BSIM4, its parameter groups and selectors, layout effects, the noise models, the earlier versions; `ft` against bias, a binned card. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -2534,9 +2809,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 ---
 
-## Phase 15: Silicon-on-insulator
+### Phase 15: Silicon-on-insulator
 
-### T128: Interface page: `Soi3`, `Bsim3SoiFd`, `Bsim3SoiDd`, `Bsim3SoiPd`, `Bsim4Soi`
+#### T128: Interface page: `Soi3`, `Bsim3SoiFd`, `Bsim3SoiDd`, `Bsim3SoiPd`, `Bsim4Soi`
 
 **What**: Write `interface/soi.md` for `Soi3`, `Bsim3SoiFd`, `Bsim3SoiDd`, `Bsim3SoiPd`, `Bsim4Soi`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. **The terminal variants:** list each terminal list ngspice accepts per model (body contact, body, thermal node) and the module name for each; the planner decides and the report to the user lists them.
 **Where**: `.specs/features/spice-models/interface/soi.md`
@@ -2554,7 +2829,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, soi`
 
-### T129: `Soi3`
+#### T129: `Soi3`
 
 **What**: STAG: front and back gate, the body, the thermal network of up to five stages. Written from `soi3/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/soi/soi3.msl`
@@ -2572,7 +2847,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Soi3`
 
-### T130: `Bsim3SoiPd`
+#### T130: `Bsim3SoiPd`
 
 **What**: Partially depleted BSIM3SOI with body, gate current and self-heating; its terminal variants. Written from `bsim3soi_pd/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/soi/bsim3_soi_pd.msl`
@@ -2590,7 +2865,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim3SoiPd`
 
-### T131: `Bsim3SoiFd` and `Bsim3SoiDd`
+#### T131: `Bsim3SoiFd` and `Bsim3SoiDd`
 
 **What**: The fully and dynamically depleted models. Written from `bsim3soi_fd/*`, `bsim3soi_dd/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/soi/{bsim3_soi_fd,bsim3_soi_dd}.msl`
@@ -2608,10 +2883,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim3SoiFd and Bsim3SoiDd`
 
-### T132: Parity matrix: `Soi3` and the BSIM3SOI models
+#### T132: Parity matrix: `Soi3` and the BSIM3SOI models
 
 **What**: Fill the parity matrix of `Soi3` and the BSIM3SOI models (design §6.2): the MOS rows; floating body and body contact; the kink; self-heating; ngspice's `tests/bsim3soipd`, `bsim3soifd`, `bsim3soidd` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/soi/`, `crates/piperine-parity/tests/spice_soi.rs`
+**Where**: `crates/piperine-parity/tests/spice/soi/`, `crates/piperine-parity/tests/parity/spice/soi.rs`
 **Depends on**: T131
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2627,7 +2902,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Soi3 and the BSIM3SOI models matrix`
 
-### T133: `Bsim4Soi`: setup, temperature, currents
+#### T133: `Bsim4Soi`: setup, temperature, currents
 
 **What**: BSIMSOI 4 for each `soimod`: currents, body currents, gate current. Written from `bsimsoi/{b4soiset,b4soitemp,b4soild}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/soi/bsim4_soi.msl`
@@ -2645,7 +2920,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim4Soi: setup, temperature, currents`
 
-### T134: `Bsim4Soi`: charge, networks, noise, self-heating
+#### T134: `Bsim4Soi`: charge, networks, noise, self-heating
 
 **What**: Charges, the gate and body networks, noise, the thermal node, the terminal variants. Written from `bsimsoi/{b4soild,b4soinoi,b4soiask}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/soi/bsim4_soi.msl`
@@ -2663,10 +2938,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim4Soi: charge, networks, noise, self-heating`
 
-### T135: Parity matrix: `Bsim4Soi`
+#### T135: Parity matrix: `Bsim4Soi`
 
 **What**: Fill the parity matrix of `Bsim4Soi` (design §6.2): the MOS rows; each `soimod`; body contact; self-heating; ngspice's `tests/bsimsoi` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/soi/`, `crates/piperine-parity/tests/spice_soi.rs`
+**Where**: `crates/piperine-parity/tests/spice/soi/`, `crates/piperine-parity/tests/parity/spice/soi.rs`
 **Depends on**: T134
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2682,7 +2957,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Bsim4Soi matrix`
 
-### T136: Book and close: phase 15
+#### T136: Book and close: phase 15
 
 **What**: Write the Book sections of this phase: "SOI and HiSIM": body effects in SOI, the body contact, self-heating, the BSIMSOI family, STAG; a floating-body kink. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -2704,9 +2979,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 ---
 
-## Phase 16: HiSIM
+### Phase 16: HiSIM
 
-### T137: Interface page: `Hisim2`, `HisimHv1`, `HisimHv2`
+#### T137: Interface page: `Hisim2`, `HisimHv1`, `HisimHv2`
 
 **What**: Write `interface/hisim.md` for `Hisim2`, `HisimHv1`, `HisimHv2`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. The `co…` selectors; the substrate and thermal terminals of the high-voltage models and their module names.
 **Where**: `.specs/features/spice-models/interface/hisim.md`
@@ -2724,7 +2999,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, hisim`
 
-### T138: `Hisim2`: setup, temperature, currents
+#### T138: `Hisim2`: setup, temperature, currents
 
 **What**: The surface-potential solution as ngspice computes it, the drain, substrate and gate currents, the junctions. Written from `hisim2/{hsm2set,hsm2temp,hsm2eval,hsm2ld}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/hisim/hisim2.msl`
@@ -2742,7 +3017,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice Hisim2: setup, temperature, currents`
 
-### T139: `Hisim2`: charge, NQS, noise
+#### T139: `Hisim2`: charge, NQS, noise
 
 **What**: Charges, NQS, the noise sources including induced gate noise. Written from `hisim2/{hsm2eval,hsm2noi,hsm2ask}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/hisim/hisim2.msl`
@@ -2760,10 +3035,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice Hisim2: charge, NQS, noise`
 
-### T140: Parity matrix: `Hisim2`
+#### T140: Parity matrix: `Hisim2`
 
 **What**: Fill the parity matrix of `Hisim2` (design §6.2): the MOS rows; the geometry grid; the selectors; ngspice's `tests/hisim` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/hisim/`, `crates/piperine-parity/tests/spice_hisim.rs`
+**Where**: `crates/piperine-parity/tests/spice/hisim/`, `crates/piperine-parity/tests/parity/spice/hisim.rs`
 **Depends on**: T139
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2779,7 +3054,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice Hisim2 matrix`
 
-### T141: `HisimHv1`
+#### T141: `HisimHv1`
 
 **What**: The high-voltage model: the drift region, self-heating, the substrate terminal; its terminal variants. Written from `hisimhv1/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/hisim/hisim_hv1.msl`
@@ -2797,7 +3072,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice HisimHv1`
 
-### T142: `HisimHv2`
+#### T142: `HisimHv2`
 
 **What**: Version 2, as `HisimHv1` with its differences. Written from `hisimhv2/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/hisim/hisim_hv2.msl`
@@ -2815,10 +3090,10 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice HisimHv2`
 
-### T143: Parity matrix: `HisimHv1`, `HisimHv2`
+#### T143: Parity matrix: `HisimHv1`, `HisimHv2`
 
 **What**: Fill the parity matrix of `HisimHv1`, `HisimHv2` (design §6.2): the MOS rows at high voltage; the drift region; self-heating; ngspice's `tests/hisimhv1` and `tests/hisimhv2` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, on both backends. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
-**Where**: `crates/piperine-parity/tests/spice/hisim/`, `crates/piperine-parity/tests/spice_hisim.rs`
+**Where**: `crates/piperine-parity/tests/spice/hisim/`, `crates/piperine-parity/tests/parity/spice/hisim.rs`
 **Depends on**: T142
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
@@ -2834,7 +3109,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice HisimHv1, HisimHv2 matrix`
 
-### T144: Book and close: phase 16
+#### T144: Book and close: phase 16
 
 **What**: Write the Book sections of this phase: "SOI and HiSIM": HiSIM2 and HiSIM_HV; a high-voltage switch. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `GAPS.md` and `ROADMAP.md` for the phase. Merge the phase.
 **Where**: `docs/book/content.html`, `tests/book/`, `docs/spec/appendix_i_spice.md`, `GAPS.md`, `ROADMAP.md`
@@ -2856,9 +3131,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 ---
 
-## Phase 17: Close
+### Phase 17: Close
 
-### T145: The Book's reference and translation table
+#### T145: The Book's reference and translation table
 
 **What**: Complete the part's "Reference" chapter (every param of every model, generated; the index of ngspice names and aliases) and the netlist-to-MSL translation table of the opening chapter (every element letter, every `.model` type and level, the refused forms). Read the part once as a newcomer and fix what does not stand alone.
 **Where**: `docs/book/content.html`, `tests/book/`
@@ -2875,7 +3150,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run book
 **Commit**: `docs(book): the SPICE reference and the translation table`
 
-### T146: The records
+#### T146: The records
 
 **What**: `GAPS.md` (what is not provided, what is refused, each deviation of the ledger), `ROADMAP.md`, `CLAUDE.md`, `README.md` (a short showcase of a circuit from `std::spice`), `.specs/STATE.md`. The remaining `tests/e2e/twins/devices.msl` models are replaced by the library and the file is removed.
 **Where**: the files named
@@ -2892,7 +3167,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run gates
 **Commit**: `docs: spice-models records`
 
-### T147: Final verification
+#### T147: Final verification
 
 **What**: The full suite once (`cargo test --workspace`) with ngspice-47 installed. The Verifier (Opus, not an author of the tasks it judges) judges each check's test against its criterion; a second round of fixes is by an agent that is not the Verifier.
 **Where**: `.specs/features/spice-models/verification.md`
@@ -2908,7 +3183,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; `cargo test --workspace`
 **Commit**: `docs(specs): spice-models verification`
 
-### T148: Merge and publish
+#### T148: Merge and publish
 
 **What**: Merge to `main` and push. Refresh the published Book and specification. Remove the worktrees. Report to the user: what shipped, the deviations, what is not provided.
 **Where**: —
@@ -2926,3 +3201,207 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Commit**: `chore: merge spice-models`
 
 ---
+
+## Checks
+
+One check per acceptance criterion of spec.md, in its order. A proof is the test command whose filter selects the tests that settle it; the filter is a module path, and the task that writes those tests puts them under it. A check of a model phase is settled for the models delivered so far, and for all of them at T147.
+
+**C1** - `models/<family>.md` lists every `IFparm` entry of the 58 device kinds of ngspice-47 with name, type, direction, description and default. (SPM-01, AC 1)
+Proof: `cargo test -p piperine-repository-guards --test documentation spice::map`
+
+**C2** - `tools/extract.py` and `tools/render.py` reproduce `models/*.md` byte for byte from `ngspice-47`, and a test fails on a difference. (SPM-01, AC 2)
+Proof: `cargo test -p piperine-repository-guards --test documentation spice::map`
+
+**C3** - Every settable ngspice parameter of an in-scope device is a param or a row of the closed list, and a gate fails on one in neither. (SPM-02, AC 3)
+Proof: `cargo test -p piperine-language --test std spice::gates`
+
+**C4** - A closed-list parameter a user could write names its MSL replacement or the owner of its refusal. (SPM-02, AC 4)
+Proof: `cargo test -p piperine-language --test std spice::gates`
+
+**C5** - Each in-scope device states the analyses ngspice supports for it and how MSL provides each. (SPM-03, AC 5)
+Proof: `cargo test -p piperine-repository-guards --test documentation spice::map`
+
+**C6** - The six excluded devices and the 81 code models are listed by name in `models/excluded.md`, the Book and `GAPS.md` as not provided. (SPM-04, AC 6)
+Proof: `cargo test -p piperine-repository-guards --test documentation spice::excluded`
+
+**C7** - The ngspice version is recorded in `std/spice/` and equals the one the parity harness asserts. (SPM-05, AC 7)
+Proof: `cargo test -p piperine-parity --test parity spice::scaffold`
+
+**C8** - Every param of a family has unit, default, given-ness and `where` in its interface page before its modules are written. (SPM-06, AC 8)
+Proof: `cargo test -p piperine-repository-guards --test documentation spice::interface`
+
+**C9** - The models are the namespace `std::spice`, outside the prelude, and a design that names none of its items does not parse it. (SPM-07, AC 1)
+Proof: `cargo test -p piperine-language --test std on_demand`
+Proof: `cargo test -p piperine-language --test std spice::skeleton`
+
+**C10** - Every model is an ordinary MSL module; `std::spice` holds no `extern` module and no intrinsic. (SPM-08, AC 2)
+Proof: `cargo test -p piperine-language --test std spice::gates`
+
+**C11** - A param carries the ngspice name in lower case or a spelling of the rename table. (SPM-09, AC 3)
+Proof: `cargo test -p piperine-language --test std spice::gates`
+
+**C12** - Every other name the library adds is a full word or the device's established acronym. (SPM-09, AC 4)
+Proof: `cargo test -p piperine-language --test std spice::gates`
+
+**C13** - Every param has a `///` text with meaning, unit and ngspice name where they differ. (SPM-10, AC 5)
+Proof: `cargo test -p piperine-language --test std spice::gates`
+
+**C14** - Defaults follow ngspice: a constant default, or an `Option` and a body `let` where ngspice computes or reads the given flag. (SPM-11, AC 6)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C15** - A value ngspice refuses is refused by a `where`; a value it replaces or clamps is replaced or clamped and said so. (SPM-12, AC 7)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C16** - A model card is an `alias`; binning is a function returning a template; no type mirrors a module's params. (SPM-13, AC 8)
+Proof: `cargo test -p piperine-parity --lib spice::generate`
+Proof: `cargo test -p piperine-language --test std spice::gates`
+
+**C17** - A device with two sets of required parameters is two modules, each requiring exactly its set. (SPM-14, AC 9)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C18** - Polarity is an enum param with ngspice's type keywords and default. (SPM-15, AC 10)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C19** - Each terminal list of a device with an optional terminal is a module of its own. (SPM-16, AC 11)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C20** - Every quantity ngspice reports for an instance is an operating-point variable of the same name. (SPM-17, AC 12)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C21** - The instance temperature follows ngspice's rule and `m` combines with `multiplicity()` as §8.5.5 gives. (SPM-18, AC 13)
+Proof: `cargo test -p piperine-language --test std spice::skeleton`
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C22** - `alias Name = Target { bindings };` names the module `Target` with those params bound; the target is a module or an alias. (SPM-45, AC 1)
+Proof: `cargo test -p piperine-language --test types_modules alias`
+
+**C23** - A placement through an alias binds what the alias left and may replace what it bound. (SPM-46, AC 2)
+Proof: `cargo test -p piperine-language --test elab_structure alias`
+
+**C24** - A required param unbound after the chain and the block is `E0319` naming the param, the module and the alias. (SPM-46, AC 3)
+Proof: `cargo test -p piperine-language --test elab_structure alias`
+
+**C25** - An alias as a template expression or by its bare name is a complete template of the target module. (SPM-47, AC 4)
+Proof: `cargo test -p piperine-language --test elab_structure alias`
+
+**C26** - An instance placed through an alias is an instance of the target module in every respect. (SPM-48, AC 5)
+Proof: `cargo test -p piperine-language --test elab_structure alias`
+Proof: `cargo test -p piperine-parity --test source_structure aliases`
+
+**C27** - An alias's values are const expressions over constants and its own generics; every `where` is checked per instance with the final values. (SPM-49, AC 6)
+Proof: `cargo test -p piperine-language --test elab_structure alias`
+
+**C28** - `pub`, `use` and paths treat an alias as any item; an alias that depends on itself is an error. (SPM-50, AC 7)
+Proof: `cargo test -p piperine-language --test types_modules alias`
+
+**C29** - The host lists each param's origin and each alias with its instances, and sets, sweeps and differentiates an alias-bound param as any param. (SPM-51, AC 8)
+Proof: `cargo test -p piperine-api --test session aliases`
+
+**C30** - The object model holds each alias as written and each instance records the alias it was placed through. (SPM-52, AC 9)
+Proof: `cargo test -p piperine-language --test pom alias`
+
+**C31** - `alias` is a contextual keyword and every refused form has an `E03xx` code and a test. (SPM-53, AC 10)
+Proof: `cargo test -p piperine-language --test msl alias`
+Proof: `cargo test -p piperine-language --test spec_structure codes`
+
+**C32** - The specification, the Book's chapter on modules and the cheat sheet define and teach `alias`, every listing run. (SPM-54, AC 11)
+Proof: `cargo test -p piperine --test book modules::`
+Proof: `cargo test -p piperine-language --test spec_structure`
+
+**C33** - `convolve` is a core module whose kernel and response keep no state and capture only what is constant during an analysis; another capture is an elaboration error. (SPM-55, AC 1)
+Proof: `cargo test -p piperine-language --test types_analog convolve`
+Proof: `cargo test -p piperine-language --test elab_analog convolve`
+
+**C34** - `convolve` is `steady · x` at equilibrium, the convolution with the accepted history in a step with the present weight as partial, `response(freq()) · x` in a sweep; its history advances on accepted steps and is restored by a rejected one. (SPM-56, AC 2)
+Proof: `cargo test -p piperine-analog-solver --test boundary convolution`
+
+**C35** - The device ABI has the term operator `CONVOLUTION` in place, symbol and version unchanged, and the analog solver holds the history, the weights and the compaction. (SPM-57, AC 3)
+Proof: `cargo test -p piperine-abi --test contract convolution`
+Proof: `cargo test -p piperine-analog-solver --test boundary convolution`
+
+**C36** - A module with an exponential kernel equals the RC low-pass in DC, AC and transient on both backends; the Book explains the primitive with it. (SPM-58, AC 4)
+Proof: `cargo test -p piperine-parity --test source_behavior convolve`
+Proof: `cargo test -p piperine --test book core_std::`
+
+**C37** - Each model computes the currents and charges of its ngspice load function for every combination ngspice accepts. (SPM-19, AC 1)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C38** - Each model applies its ngspice temperature update with ngspice's constants. (SPM-20, AC 2)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C39** - Each model has a `noise` source per source of its ngspice noise function, of the same density and name. (SPM-21, AC 3)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C40** - Each limited junction or gate voltage is limited with ngspice's function and critical voltage. (SPM-22, AC 4)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C41** - A parasitic resistance's internal node exists when the resistance is positive and is merged when it is zero. (SPM-23, AC 5)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C42** - The Jacobian is the derivative of the model's own contributions; a difference from ngspice's hand derivative beyond the contract is a recorded deviation. (SPM-24, AC 6)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C43** - Each model file names its ngspice files and functions and carries the notice. (SPM-25, AC 7)
+Proof: `cargo test -p piperine-repository-guards --test documentation spice::notice`
+
+**C44** - A model that needs a missing capability is refused with a diagnostic naming it, and `GAPS.md` lists it with an owner. (SPM-26, AC 8)
+Proof: `cargo test -p piperine-parity --test source_structure capabilities`
+Proof: `cargo test -p piperine-parity --test source_execution scale`
+
+**C45** - Every cell of a model's matrix has a twin or a recorded refusal, and a gate fails otherwise. (SPM-27, AC 1)
+Proof: `cargo test -p piperine-parity --test parity spice::gates`
+
+**C46** - Every comparison uses an existing `ToleranceContract` constant and no other bound. (SPM-28, AC 2)
+Proof: `cargo test -p piperine-parity --test parity spice::gates`
+
+**C47** - A model off its contract is corrected or its difference is in the deviation ledger with its ngspice lines, and the user is informed; no contract widens. (SPM-28, AC 3)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C48** - Twins cover each region, each polarity and the DC sweeps of the characteristic curves. (SPM-29, AC 4)
+Proof: `cargo test -p piperine-parity --test parity spice::gates`
+
+**C49** - A model with charge has AC twins at three biases at least and transient twins through its regions. (SPM-30, AC 5)
+Proof: `cargo test -p piperine-parity --test parity spice::gates`
+
+**C50** - A model with noise has twins at a thermal- and a flicker-dominated frequency, per source. (SPM-31, AC 6)
+Proof: `cargo test -p piperine-parity --test parity spice::gates`
+
+**C51** - Each model has twins at −40 °C, 27 °C and 125 °C, and one with `tnom` other than 27 °C. (SPM-32, AC 7)
+Proof: `cargo test -p piperine-parity --test parity spice::gates`
+
+**C52** - Each settable param is set to a non-default value by one twin at least, and a gate lists the params no twin sets. (SPM-33, AC 8)
+Proof: `cargo test -p piperine-parity --test parity spice::gates`
+
+**C53** - ngspice's own test decks for a model are in the parity corpus. (SPM-34, AC 9)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C54** - Each twin passes on `interp` and on `rust`. (SPM-35, AC 10)
+Proof: `cargo test -p piperine-parity --test parity spice`
+
+**C55** - Without ngspice, or with another version, the parity targets say so and do not report a pass. (SPM-36, AC 11)
+Proof: `cargo test -p piperine-parity --test parity spice::scaffold`
+
+**C56** - The Book has the part "The SPICE model library" with one chapter per device category. (SPM-37, AC 1)
+Proof: `cargo test -p piperine --test book spice`
+
+**C57** - Each chapter explains each device before its tables, with a placement, a card and a use case with its result. (SPM-38, AC 2)
+Proof: `cargo test -p piperine --test book spice`
+
+**C58** - Each chapter explains every param; the reference tables are generated from the `///` texts and a test fails when they differ. (SPM-39, AC 3)
+Proof: `cargo test -p piperine --test book spice`
+
+**C59** - Every listing of the part is compiled and run by the `book` target. (SPM-40, AC 4)
+Proof: `cargo test -p piperine --test book spice`
+
+**C60** - The part holds the translation table from ngspice, what differs on purpose, and what is refused with its owner. (SPM-41, AC 5)
+Proof: `cargo test -p piperine --test book spice`
+
+**C61** - A family's interface page is committed before its modules, with the planner's decisions and their reasons. (SPM-42, AC 1)
+Proof: `cargo test -p piperine-repository-guards --test documentation spice::interface`
+
+**C62** - A family's Book chapter, parity matrix and `GAPS.md` rows close in one merge. (SPM-43, AC 2)
+Proof: `cargo test -p piperine-parity --test parity spice::gates`
+Proof: `cargo test -p piperine-repository-guards --test documentation spice::excluded`
+
+**C63** - The capabilities a family needs are checked against design §8 before it starts, and a missing one is owned first. (SPM-44, AC 3)
+Proof: `cargo test -p piperine-parity --test source_structure capabilities`
