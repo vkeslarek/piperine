@@ -595,9 +595,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new tests: `a_push_visits_only_the_pending_commits_of_its_target`, `a_rewind_restores_the_index_with_the_lists`
-- [ ] `tests/engine/queue.rs` and `checkpoint.rs` pass unedited
-- [ ] Gate check passes: Quick (`cargo test -p piperine-digital-solver`)
+- [x] new tests: `a_push_visits_only_the_pending_commits_of_its_target`, `a_rewind_restores_the_index_with_the_lists`
+- [x] `tests/engine/queue.rs` and `checkpoint.rs` pass unedited
+- [x] Gate check passes: Quick (`cargo test -p piperine-digital-solver`)
 
 **Tests**: integration
 **Gate**: quick

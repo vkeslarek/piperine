@@ -442,3 +442,13 @@ the run-ahead case it was named for has its own test in the same target,
 rejected first attempt to 1e-3, undone, run again; exactly 2 calls, the eight records once). `host_surface.rs`
 `records_of_an_undone_instant_do_not_reach_the_sink` is that same scenario and is pinned to exactly 2. transient-performance
 C17 and C38 now cite the two tests.
+
+### T17: transport per target
+
+`PendingByTarget` keeps, per `(net, element)`, the due instant and order number of each pending commit; `by_due` keeps each
+instant's commits in a map by order number, so a list keeps the order its commits were pushed in (the C2 tie-break) while
+transport removes one by its number. A push examines the pending commits of its own target only
+(`Queue::visited_by_last_push`). Indexing the due lists by target (the design's wording) was not enough: every flop's
+commit of one edge is due at the same instant, so scanning that list would stay O(J) per push. `take_due` moves the list
+when no mark is open; under a mark the journal keeps the list and the caller gets a copy, as before (the digital-only
+runs of the bench hold no mark since DP-P1).

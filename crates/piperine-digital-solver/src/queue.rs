@@ -1,7 +1,7 @@
 //! Pending commits (ABI §8.6): ordered by due instant, ordered within an
 //! instant (C2) and transported (C3).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::journal::Journal;
 use crate::net::DigitalNetId;
@@ -70,15 +70,18 @@ impl Pending {
     }
 }
 
+/// The target of a commit: its net, and the element of an array net.
+type CommitTarget = (DigitalNetId, Option<u64>);
+
 /// One change of the queue, kept to undo it.
 #[derive(Debug)]
 enum Undo {
-    /// A commit was appended to the list due at this instant.
-    Inserted(Instant),
-    /// Commits left the list due at this instant, each from its position at the time.
-    Removed(Instant, Vec<(usize, Pending)>),
+    /// A commit was inserted due at this instant, under this order number.
+    Inserted(Instant, u64),
+    /// Commits left the queue: each with its due instant and order number.
+    Removed(Vec<(Instant, u64, Pending)>),
     /// The whole list due at this instant was taken, in its stored order.
-    Taken(Instant, Vec<Pending>),
+    Taken(Instant, BTreeMap<u64, Pending>),
 }
 
 /// Where a queue stood when it was marked: the length of its log.
@@ -87,11 +90,50 @@ pub struct QueueMark {
     len: usize,
 }
 
-/// The commits not yet applied.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// The pending commits of each target, as the due instant and order number of each: what transport
+/// (C3) visits, so a push examines the commits of its own net and element and no other.
+#[derive(Clone, Debug, Default)]
+struct PendingByTarget(HashMap<CommitTarget, Vec<(Instant, u64)>>);
+
+impl PendingByTarget {
+    /// Notes the commit `order` of `target`, due at `due`.
+    fn add(&mut self, target: CommitTarget, due: Instant, order: u64) {
+        self.0.entry(target).or_default().push((due, order));
+    }
+
+    /// Forgets the commit `order` of `target`, due at `due`. A target with none left keeps its
+    /// empty list, so the next commit to it allocates nothing.
+    fn remove(&mut self, target: CommitTarget, due: Instant, order: u64) {
+        if let Some(list) = self.0.get_mut(&target)
+            && let Some(at) = list.iter().position(|entry| *entry == (due, order))
+        {
+            list.swap_remove(at);
+        }
+    }
+}
+
+/// The commits not yet applied: by due instant, each list in the order its commits were pushed
+/// (an order number per commit), and by target for transport.
+#[derive(Clone, Debug, Default)]
 pub struct Queue {
-    by_due: BTreeMap<Instant, Vec<Pending>>,
+    by_due: BTreeMap<Instant, BTreeMap<u64, Pending>>,
+    by_target: PendingByTarget,
+    /// The order number of the next commit pushed.
+    next_order: u64,
+    /// How many pending commits the last push examined (a diagnostic).
+    visited: usize,
     journal: Journal<Undo>,
+}
+
+/// Two queues are equal when they hold the same commits due at the same instants, in the same
+/// order; the order numbers, the index and the log are how a queue keeps them, not what it holds.
+impl PartialEq for Queue {
+    fn eq(&self, other: &Queue) -> bool {
+        self.by_due.len() == other.by_due.len()
+            && self.by_due.iter().zip(&other.by_due).all(|((due, list), (other_due, other_list))| {
+                due == other_due && list.len() == other_list.len() && list.values().eq(other_list.values())
+            })
+    }
 }
 
 impl Queue {
@@ -102,28 +144,50 @@ impl Queue {
 
     /// C3: removes the pending commits of the same statement and byte range
     /// due at or after this one (every one of the statement when `replace`),
-    /// then inserts it. A host commit is never transported.
+    /// then inserts it. A host commit is never transported. Only the pending
+    /// commits of the new commit's own net and element are examined.
     pub fn push(&mut self, pending: Pending, replace: bool) {
+        self.visited = 0;
         if pending.writer != QueueWriter::Host {
-            let journaling = self.journal.is_open();
-            for (due, list) in self.by_due.iter_mut() {
-                let (mut index, mut gone) = (0usize, Vec::new());
-                list.retain(|old| {
-                    let removed = old.removed_by(&pending, *due, replace);
-                    if removed && journaling {
-                        gone.push((index, old.clone()));
-                    }
-                    index += 1;
-                    !removed
-                });
-                if !gone.is_empty() {
-                    self.journal.push(Undo::Removed(*due, gone));
-                }
-            }
-            self.by_due.retain(|_, list| !list.is_empty());
+            self.transport(&pending, |old, due| old.removed_by(&pending, due, replace));
         }
-        self.journal.push(Undo::Inserted(pending.due));
-        self.by_due.entry(pending.due).or_default().push(pending);
+        let (due, order) = (pending.due, self.next_order);
+        self.next_order += 1;
+        self.journal.push(Undo::Inserted(due, order));
+        self.by_target.add((pending.net, pending.element), due, order);
+        self.by_due.entry(due).or_default().insert(order, pending);
+    }
+
+    /// Removes each pending commit of `pending`'s target that `removed` holds to, given its due
+    /// instant; the removals are journaled together.
+    fn transport(&mut self, pending: &Pending, removed: impl Fn(&Pending, Instant) -> bool) {
+        let Some(list) = self.by_target.0.get_mut(&(pending.net, pending.element)) else { return };
+        self.visited = list.len();
+        let (by_due, journaling) = (&mut self.by_due, self.journal.is_open());
+        let mut gone = Vec::new();
+        list.retain(|&(due, order)| {
+            let Some(commits) = by_due.get_mut(&due) else { return true };
+            if !commits.get(&order).is_some_and(|old| removed(old, due)) {
+                return true;
+            }
+            let Some(old) = commits.remove(&order) else { return true };
+            if commits.is_empty() {
+                by_due.remove(&due);
+            }
+            if journaling {
+                gone.push((due, order, old));
+            }
+            false
+        });
+        if !gone.is_empty() {
+            self.journal.push(Undo::Removed(gone));
+        }
+    }
+
+    /// How many pending commits the last push examined for transport: the pending commits of its
+    /// own target, whatever else the queue holds (a diagnostic, as `journal_len` is).
+    pub fn visited_by_last_push(&self) -> usize {
+        self.visited
     }
 
     /// Starts journaling: from here to the matching `release`, every push, removal and take is
@@ -136,25 +200,37 @@ impl Queue {
     pub fn rewind(&mut self, mark: &QueueMark) {
         while let Some(undo) = self.journal.pop_above(mark.len) {
             match undo {
-                Undo::Inserted(due) => {
-                    if let Some(list) = self.by_due.get_mut(&due) {
-                        list.pop();
-                        if list.is_empty() {
-                            self.by_due.remove(&due);
-                        }
-                    }
-                }
-                Undo::Removed(due, items) => {
-                    let list = self.by_due.entry(due).or_default();
-                    for (index, pending) in items {
-                        list.insert(index, pending);
+                Undo::Inserted(due, order) => self.undo_insert(due, order),
+                Undo::Removed(items) => {
+                    for (due, order, pending) in items {
+                        self.restore(due, order, pending);
                     }
                 }
                 Undo::Taken(due, list) => {
+                    for (order, pending) in &list {
+                        self.by_target.add((pending.net, pending.element), due, *order);
+                    }
                     self.by_due.insert(due, list);
                 }
             }
         }
+    }
+
+    /// Takes back the commit `order` inserted due at `due`.
+    fn undo_insert(&mut self, due: Instant, order: u64) {
+        let Some(list) = self.by_due.get_mut(&due) else { return };
+        if let Some(pending) = list.remove(&order) {
+            self.by_target.remove((pending.net, pending.element), due, order);
+        }
+        if list.is_empty() {
+            self.by_due.remove(&due);
+        }
+    }
+
+    /// Puts back a removed commit at its due instant, under its order number.
+    fn restore(&mut self, due: Instant, order: u64, pending: Pending) {
+        self.by_target.add((pending.net, pending.element), due, order);
+        self.by_due.entry(due).or_default().insert(order, pending);
     }
 
     /// Ends the newest open mark; the log empties with the outermost.
@@ -170,25 +246,11 @@ impl Queue {
     /// A `REPLACE` commit that never comes due: removes every pending commit of its statement and
     /// inserts nothing (ABI §9.2). A host commit removes nothing.
     pub fn cancel(&mut self, pending: &Pending) {
+        self.visited = 0;
         if pending.writer == QueueWriter::Host {
             return;
         }
-        let journaling = self.journal.is_open();
-        for (due, list) in self.by_due.iter_mut() {
-            let (mut index, mut gone) = (0usize, Vec::new());
-            list.retain(|old| {
-                let removed = old.same_statement(pending);
-                if removed && journaling {
-                    gone.push((index, old.clone()));
-                }
-                index += 1;
-                !removed
-            });
-            if !gone.is_empty() {
-                self.journal.push(Undo::Removed(*due, gone));
-            }
-        }
-        self.by_due.retain(|_, list| !list.is_empty());
+        self.transport(pending, |old, _| old.same_statement(pending));
     }
 
     /// The earliest instant something is due at.
@@ -197,24 +259,31 @@ impl Queue {
     }
 
     /// Removes and returns the commits due at exactly `at`, in C2 order:
-    /// (instant made, statement index, call order).
+    /// (instant made, statement index, call order), then the order they were pushed in.
     pub fn take_due(&mut self, at: Instant) -> Vec<Pending> {
-        let mut due = self.by_due.remove(&at).unwrap_or_default();
-        if self.journal.is_open() && !due.is_empty() {
-            self.journal.push(Undo::Taken(at, due.clone()));
+        let Some(list) = self.by_due.remove(&at) else { return Vec::new() };
+        for (order, pending) in &list {
+            self.by_target.remove((pending.net, pending.element), at, *order);
         }
+        let mut due: Vec<Pending> = if self.journal.is_open() {
+            let due = list.values().cloned().collect();
+            self.journal.push(Undo::Taken(at, list));
+            due
+        } else {
+            list.into_values().collect()
+        };
         due.sort_by_key(|p| (p.made, p.statement, p.call));
         due
     }
 
-    /// The commits due at exactly `at`, in no particular order.
+    /// The commits due at exactly `at`, in the order they were pushed.
     pub fn due_at(&self, at: Instant) -> impl Iterator<Item = &Pending> {
-        self.by_due.get(&at).into_iter().flatten()
+        self.by_due.get(&at).into_iter().flat_map(BTreeMap::values)
     }
 
     /// The number of pending commits.
     pub fn len(&self) -> usize {
-        self.by_due.values().map(Vec::len).sum()
+        self.by_due.values().map(BTreeMap::len).sum()
     }
 
     /// Whether there are no pending commits.
