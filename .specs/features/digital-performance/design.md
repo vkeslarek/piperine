@@ -353,6 +353,22 @@ of fixtures with a fixed seed, the sequence of calls and observations with the s
 the full walk (kept behind a test-only constructor until the task's last commit, then removed);
 `GATE DP-P4.1`.
 
+**Amended 2026-12-08** (the user, after the T29 profile). Two structures join the phase:
+
+- **The indexed queue (T71).** The clock edge and the queue cost 7 % to 13 % after T29: `Queue::push` allocates a
+  node of the inner map per new instant, `PendingByTarget` hashes `(net, element)` with SipHash, and the commits sit
+  in a `BTreeMap` of `BTreeMap`s. The commits move to a slab of slots with a free list; the pending list of a target
+  is a vector indexed by net id (array elements keep an ordered map); the commits due at one instant are slot ids in
+  push order, and the pending instants a sorted vector whose emptied lists return to a pool. `take_due_into` fills a
+  vector the engine keeps. The order is the one of today (C2 by `(made, statement, call)` then push order; C3 over
+  the target's own commits), and `rewind` undoes each operation; a journal entry may allocate, since a mark is open
+  only with an analog unknown (T11).
+- **Locality (T72).** From 1 000 to 10 000 elements the cost per element jumps (flops 1 207 to 2 827 ns), where the
+  state passes this machine's L3 (12 MiB). T72 measures LLC misses per element before it changes anything. If they
+  track the jump, the per-instance state a call touches (its frames, its read places and its cells) is laid out in one
+  arena in instance order, so the instances of one level are read in address order; if they do not, the cause is
+  written down with its evidence and nothing is laid out.
+
 ---
 
 ## 8. DP-P5: fused evaluation in a static topological order

@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/digital-performance/design.md`
 **Status**: Approved
-**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision)
+**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision); amended 2026-12-08 by the user after the T29 profile (T71 and T72 added; Phase 6 runs T35, T34, T36, T71, T72, then T30 to T33, then T37)
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
@@ -37,7 +37,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Removed tasks.** T8 and T9 are removed and their numbers are not reused: the numbering of every other task stays, so the user's references hold. Their entries below say so; `validate_tasks.py` reads them as removed.
 
-Executors: Sonnet, except the tasks marked **Opus** (T20, T23, T24, T25, T28, T29, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T53, T54, T55, T62, T63): the order of observations, the call objects and the lock, the lenses, the call plans, the fusion plan, every piece of generated fused code, the landing of the passes, the mode rule. Opus verifies the feature; an author never verifies their own work. A second round of fixes is Opus's, by an agent that is not the Verifier.
+Executors: Sonnet, except the tasks marked **Opus** (T20, T23, T24, T25, T28, T29, T71, T72, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T53, T54, T55, T62, T63): the order of observations, the call objects and the lock, the lenses, the call plans, the indexed queue, the locality of the engine's state, the fusion plan, every piece of generated fused code, the landing of the passes, the mode rule. Opus verifies the feature; an author never verifies their own work. A second round of fixes is Opus's, by an agent that is not the Verifier.
 
 **One lane.** The machine has 7.5 GB and no swap: one worker at a time, one worktree, phases in order.
 
@@ -132,18 +132,20 @@ T23 → T24 → T25 → T26
 
 ### Phase 5: DP-P3: the call path, the solver side
 
-`piperine-digital-solver`, `piperine-solver`, `piperine-api`.
+`piperine-digital-solver`: the call plans. T30 to T33 moved to Phase 6 (amendment of 2026-12-08).
 
 ```
-T27 → T28 → T29 → T30 → T31 → T32 → T33
+T27 → T28 → T29
 ```
 
-### Phase 6: DP-P4: work proportional to activity
+### Phase 6: DP-P4: work proportional to activity, then the observations of DP-P3
 
-Worklists in place of walks. The event engine after this phase is the oracle of fusion.
+Worklists in place of walks, the indexed queue and the locality of the engine's state; then the observations of DP-P3 and the two measurements. The event engine after this phase is the oracle of fusion.
+
+**Amended 2026-12-08 by the user after the T29 profile** (diagnosis.md, "Profile after T29" and "Slopes at T29": the slopes are above 1 and the cost per element jumps from 1 000 to 10 000, where the state passes the L3). T35 leads because `fired_into` grows fastest (35x for 10x the flops); T35 does not depend on T34 (the firing list reads the store's fired stamps, the dirty set holds functions: neither reads the other), so the order is free. T71 (the queue) and T72 (locality) are new. T30 to T33 (the observations of DP-P3 and its measurement) follow, then T37.
 
 ```
-T34 → T35 → T36 → T37
+T35 → T34 → T36 → T71 → T72 → T30 → T31 → T32 → T33 → T37
 ```
 
 ### Phase 7: DP-P5: the fusion plan
@@ -877,11 +879,124 @@ T67 → T68 → T69
 
 ---
 
+### Phase 6: DP-P4: work proportional to activity, then the observations of DP-P3
+
+#### T35: `EventReaders` and `FiredNets`
+
+**What**: `PlanAnalysis` lists per event net the `(instance, reaction)` pairs it triggers. The engine keeps the event nets fired in the microstep; the firing list is their readers, sorted and deduplicated, computed once per microstep and shared by the landing test and the run.
+**Where**: `crates/piperine-digital-solver/src/plan.rs`
+**Depends on**: T29
+**Reuses**: `Firing::fired_in`; `LandingTest`
+**Requirement**: DP-19
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new engine tests: `the_reactions_of_a_microstep_come_from_the_fired_nets`, `a_reaction_on_two_events_that_both_fire_runs_once`, `the_settle_phase_lists_its_reactions_the_same_way`
+- [ ] `reactions.rs`, `instant.rs`, `advance.rs` pass unedited
+- [ ] Gate check passes: Engine
+
+**Tests**: integration
+**Gate**: engine
+
+**Commit**: `perf(digital): the firing reactions come from the nets that fired`
+
+---
+
+#### T34: `DirtyOrder` replaces `DirtySet`
+
+**What**: Dirty steps are positions of the order in a min-heap with a membership bit per step and a count. `FunctionRun::walk` pops in order; `is_empty` is O(1); `Mark` and `EngineCheckpoint` save the content. A relax step is one position.
+**Where**: `crates/piperine-digital-solver/src/run.rs`
+**Depends on**: T35
+**Reuses**: `DirtySet`; `Dag::order`; SA §6
+**Requirement**: DP-19, DP-34
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new engine tests: `the_functions_of_a_microstep_come_from_the_dirty_order` (a diagnostic counter of steps visited equals the steps run), `a_mark_and_a_due_test_cost_what_is_dirty`, `the_calls_of_a_seeded_design_are_those_of_the_full_walk` (the sequence recorded before the change, pinned)
+- [ ] `functions.rs`, `relax.rs`, `checkpoint.rs` pass unedited
+- [ ] Gate check passes: Engine
+
+**Tests**: integration
+**Gate**: engine
+
+**Commit**: `perf(digital): the dirty functions are a worklist in order`
+
+---
+
+#### T36: `ChangedNets`
+
+**What**: `Store::write`, `write_element` and `fire` append the net to the microstep's change list (a stamp keeps it unique; a rewind truncates it). `scan_nets` and `settle_phase` read the list, sorted by id.
+**Where**: `crates/piperine-digital-solver/src/store.rs`
+**Depends on**: T34
+**Reuses**: `scan_nets`; `Reached`
+**Requirement**: DP-19
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new engine tests: `the_changes_of_a_microstep_come_from_the_changed_nets`, `a_rewound_microstep_leaves_no_changed_net`
+- [ ] `tests/boundary/store.rs`, `tests/engine/instant.rs` pass unedited
+- [ ] Gate check passes: Engine
+
+**Tests**: integration
+**Gate**: engine
+
+**Commit**: `perf(digital): fired and boundary changes come from a change list`
+
+---
+
+#### T71: The indexed queue (Opus)
+
+**What**: Replace the queue's maps with dense structures and stop allocating per push. The commits live in a slab of slots with a free list; `PendingByTarget` is a list per net id (a vector indexed by `DigitalNetId`; the targets of array elements keep an ordered map, they are rare), not a SipHash `HashMap`; the commits due at one instant are a list of slot ids in push order, and the instants pending are a sorted vector, not a `BTreeMap` of `BTreeMap`s. A list emptied by `take_due` goes back to a pool; `take_due` fills a vector the engine keeps (`take_due_into`). Same order semantics: C2 within an instant, C3 transport over the commits of the target alone, `rewind` undoes each operation in place. Journaling under a mark may allocate, as today.
+**Where**: `crates/piperine-digital-solver/src/queue.rs`, its call sites in `engine/instant.rs` and `engine.rs`
+**Depends on**: T36
+**Reuses**: T17 (`PendingByTarget`); `Journal`; design.md §7
+**Requirement**: DP-12, DP-15
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] new engine test: `a_push_allocates_nothing_once_the_queue_has_grown` (the queue's capacities are unchanged over 1 000 edges of a flop design)
+- [ ] `tests/engine/queue.rs` and `tests/engine/checkpoint.rs` pass unedited, every assertion kept
+- [ ] Gate check passes: Engine
+
+**Tests**: integration
+**Gate**: engine
+
+**Commit**: `perf(digital): the queue is indexed by target and slot`
+
+---
+
+#### T72: Locality of the engine's state (Opus)
+
+**What**: First measure: `perf stat -e cache-misses,cache-references,LLC-load-misses,LLC-loads,instructions,cycles` on the release bench binary, one case at a time, `flops1000` against `flops10000` and `chain1000` against `chain10000`. If the jump in cost per element from 1 000 to 10 000 tracks the LLC misses, lay out the per-instance state the engine touches per call (frames, reads and cells: what the profile shows in `call_function`, `call_reaction`, `CellReader` and `FrameBuffers::bytes`) contiguously, in instance order, in one arena, then measure again. If the misses do not explain the jump, write down what does, with the evidence, and stop at the measurement. The figures go into `diagnosis.md` under "Locality (T72)".
+**Where**: `.specs/features/digital-performance/diagnosis.md`; when the layout is made, `crates/piperine-digital-solver/src/call_plan.rs`, `run.rs` and `store.rs`
+**Depends on**: T71
+**Reuses**: T28 (`CallPlan`, `CallScratch`); T29; design.md §7
+**Requirement**: DP-10, DP-28
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] the `perf stat` counters of the four cases are in `diagnosis.md`, with misses per element and cycles per element at 1 000 and 10 000
+- [ ] either the layout is made and measured again, or the cause of the jump is written down with its evidence
+- [ ] with a layout: every existing engine test passes unedited
+- [ ] Gate check passes: Engine (with a layout), Build (measurement only)
+
+**Tests**: integration
+**Gate**: engine
+
+**Commit**: `perf(digital): the state an instance call touches is laid out together` (with a layout) or `docs(specs): locality measured after T71` (measurement only)
+
+---
+
 #### T30: `WatchSet` and `ObservationBytes`
 
 **What**: `WatchSet` (a flag per net, per record net, and `commits`) is set through `EngineDigital::watch`; by default everything is watched. `write_net`, `write_element`, `fire_net` and `queue_commit` build an `ObservedEvent` only when the flag is set; the bytes of changes and records go into `ObservationBytes`, one arena per microstep.
 **Where**: `crates/piperine-digital-solver/src/observe.rs`
-**Depends on**: T29
+**Depends on**: T72
 **Reuses**: T19, T20
 **Requirement**: DP-17
 **Executor**: Sonnet
@@ -966,79 +1081,11 @@ T67 → T68 → T69
 
 ---
 
-### Phase 6: DP-P4: work proportional to activity
-
-#### T34: `DirtyOrder` replaces `DirtySet`
-
-**What**: Dirty steps are positions of the order in a min-heap with a membership bit per step and a count. `FunctionRun::walk` pops in order; `is_empty` is O(1); `Mark` and `EngineCheckpoint` save the content. A relax step is one position.
-**Where**: `crates/piperine-digital-solver/src/run.rs`
-**Depends on**: T33
-**Reuses**: `DirtySet`; `Dag::order`; SA §6
-**Requirement**: DP-19, DP-34
-**Executor**: Sonnet
-
-**Done when**:
-
-- [ ] new engine tests: `the_functions_of_a_microstep_come_from_the_dirty_order` (a diagnostic counter of steps visited equals the steps run), `a_mark_and_a_due_test_cost_what_is_dirty`, `the_calls_of_a_seeded_design_are_those_of_the_full_walk` (the sequence recorded before the change, pinned)
-- [ ] `functions.rs`, `relax.rs`, `checkpoint.rs` pass unedited
-- [ ] Gate check passes: Engine
-
-**Tests**: integration
-**Gate**: engine
-
-**Commit**: `perf(digital): the dirty functions are a worklist in order`
-
----
-
-#### T35: `EventReaders` and `FiredNets`
-
-**What**: `PlanAnalysis` lists per event net the `(instance, reaction)` pairs it triggers. The engine keeps the event nets fired in the microstep; the firing list is their readers, sorted and deduplicated, computed once per microstep and shared by the landing test and the run.
-**Where**: `crates/piperine-digital-solver/src/plan.rs`
-**Depends on**: T34
-**Reuses**: `Firing::fired_in`; `LandingTest`
-**Requirement**: DP-19
-**Executor**: Sonnet
-
-**Done when**:
-
-- [ ] new engine tests: `the_reactions_of_a_microstep_come_from_the_fired_nets`, `a_reaction_on_two_events_that_both_fire_runs_once`, `the_settle_phase_lists_its_reactions_the_same_way`
-- [ ] `reactions.rs`, `instant.rs`, `advance.rs` pass unedited
-- [ ] Gate check passes: Engine
-
-**Tests**: integration
-**Gate**: engine
-
-**Commit**: `perf(digital): the firing reactions come from the nets that fired`
-
----
-
-#### T36: `ChangedNets`
-
-**What**: `Store::write`, `write_element` and `fire` append the net to the microstep's change list (a stamp keeps it unique; a rewind truncates it). `scan_nets` and `settle_phase` read the list, sorted by id.
-**Where**: `crates/piperine-digital-solver/src/store.rs`
-**Depends on**: T35
-**Reuses**: `scan_nets`; `Reached`
-**Requirement**: DP-19
-**Executor**: Sonnet
-
-**Done when**:
-
-- [ ] new engine tests: `the_changes_of_a_microstep_come_from_the_changed_nets`, `a_rewound_microstep_leaves_no_changed_net`
-- [ ] `tests/boundary/store.rs`, `tests/engine/instant.rs` pass unedited
-- [ ] Gate check passes: Engine
-
-**Tests**: integration
-**Gate**: engine
-
-**Commit**: `perf(digital): fired and boundary changes come from a change list`
-
----
-
 #### T37: DP-P4 measured
 
 **What**: Run the timed bench for `counter64` and `sparse10000`. Paste the lines into `diagnosis.md` under "DP-P4"; replace the expected line of C24. This is the event engine that DP-P5 is held to: record the commit hash as the oracle's.
 **Where**: `.specs/features/digital-performance/diagnosis.md`
-**Depends on**: T36
+**Depends on**: T33
 **Reuses**: T5
 **Requirement**: DP-18
 **Executor**: Sonnet
@@ -1963,8 +2010,8 @@ Wave 0:   Phase 1   (ground, bench, baseline)        heavy run at its end
 Wave 1:   Phase 2   (DP-P1)
 Wave 2:   Phase 3   (DP-P2)                          heavy run at its end
 Wave 3:   Phase 4   (DP-P3, ABI side)
-Wave 4:   Phase 5   (DP-P3, solver side)
-Wave 5:   Phase 6   (DP-P4)                          the oracle is fixed here
+Wave 4:   Phase 5   (DP-P3, solver side: the call plans)
+Wave 5:   Phase 6   (DP-P4, queue, locality; DP-P3 observations)  the oracle is fixed here
 Wave 6:   Phase 7   (DP-P5, plan)
 Wave 7:   Phase 8   (DP-P5, generated unit)
 Wave 8:   Phase 9   (DP-P5, solver side)
@@ -1988,6 +2035,7 @@ Execution is strictly sequential: one lane, one worker, one heavy job at a time.
 | T49: The library holds the units | the printer, `Compiled` and the shape check in one commit: the loader compares the printed unit with its plan | ⚠️ kept whole, with the reason |
 | T68: The project's documents | the project's documents, text only | ⚠️ kept whole, with the reason |
 | T10, T15, T22, T33, T37, T61, T67 | one measurement run and its record | ✅ Granular |
+| T72: locality | one measurement, then one layout only if the measurement calls for it, measured again | ⚠️ kept whole, with the reason: the layout is conditional on its own measurement |
 | every other task | one type with its call site, one kernel family, one rule of the engine, one test target or one corpus | ✅ Granular |
 
 ## Diagram-Definition Cross-Check
@@ -2000,8 +2048,8 @@ Every task depends on the task before it in its phase, and the first task of a p
 | 2 | T10 | T11 to T14, then T70, then T15, each on the one before |
 | 3 | T15 | T16 to T22, each on the one before |
 | 4 | T22 | T23 to T26, each on the one before |
-| 5 | T26 | T27 to T33, each on the one before |
-| 6 | T33 | T34 to T37, each on the one before |
+| 5 | T26 | T27 to T29, each on the one before |
+| 6 | T29 | T35, T34, T36, T71, T72, T30, T31, T32, T33, T37, each on the one before (amended 2026-12-08) |
 | 7 | T37 | T38 to T43, each on the one before |
 | 8 | T43 | T44 to T49, each on the one before |
 | 9 | T49 | T50 to T56, each on the one before |
@@ -2014,7 +2062,7 @@ Every task depends on the task before it in its phase, and the first task of a p
 | Tasks | Code Layer | Matrix Requires | Task Says | Status |
 | ----- | ---------- | --------------- | --------- | ------ |
 | T3, T14, T27 | a value type of a crate | unit | unit | ✅ OK |
-| T2, T4, T5, T6, T7, T11, T70, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
+| T2, T4, T5, T6, T7, T11, T70, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T71, T72, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
 | T1, T8, T9, T10, T15, T22, T33, T37, T61, T67, T69 | tracking files and measurement runs | none | none | ✅ OK |
 
 No task defers its tests: a structure's order test lands with the structure, a refusal's test with the refusal, and a guard's registration with the target it registers. The measurement tasks write no code; their result is the printed line the check reads.
