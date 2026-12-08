@@ -114,17 +114,25 @@ impl PartialEq for NetJournal {
     }
 }
 
-/// The event nets fired, each with the microstep it fired in, in the order they fired: those of the current
+/// Nets stamped in a microstep, each with that microstep, in the order they were stamped: those of the current
 /// microstep are the tail of the list. Without an open mark the list holds the current microstep's alone; under a
-/// mark it keeps every firing since the outermost one, so a rewind truncates it to the mark's length and the
-/// firings of the mark's own microstep are its tail again.
+/// mark it keeps every stamp since the outermost one, so a rewind truncates it to the mark's length and the stamps of
+/// the mark's own microstep are its tail again. A net is listed when its stamp moves to the microstep, so it is listed
+/// once per microstep (a `restore_net` that moves a stamp back may list it again; a reader deduplicates).
 #[derive(Clone, Debug, Default)]
-struct FiredNets(Vec<(u64, DigitalNetId)>);
+struct MovedNets(Vec<(u64, DigitalNetId)>);
 
-impl PartialEq for FiredNets {
-    /// The list is an index of the nets' own fired stamps, which the stores compare: it adds nothing to compare.
-    fn eq(&self, _: &FiredNets) -> bool {
+impl PartialEq for MovedNets {
+    /// The list is an index of the nets' own stamps, which the stores compare: it adds nothing to compare.
+    fn eq(&self, _: &MovedNets) -> bool {
         true
+    }
+}
+
+impl MovedNets {
+    /// The nets listed in microstep `step`, newest first.
+    fn at(&self, step: u64) -> impl Iterator<Item = DigitalNetId> + '_ {
+        self.0.iter().rev().take_while(move |(stamped, _)| *stamped == step).map(|(_, net)| *net)
     }
 }
 
@@ -134,6 +142,8 @@ pub struct StoreMark {
     len: usize,
     /// The length of the list of fired nets.
     fired: usize,
+    /// The length of the list of changed nets.
+    changed: usize,
     /// The length of the log of element writes.
     elements: usize,
     arena: usize,
@@ -152,7 +162,9 @@ pub struct Store {
     step: u64,
     journal: NetJournal,
     /// The event nets fired, the current microstep's last.
-    fired: FiredNets,
+    fired: MovedNets,
+    /// The nets whose `changed_at` stamp moved, the current microstep's last.
+    changed: MovedNets,
 }
 
 impl Store {
@@ -181,7 +193,7 @@ impl Store {
             })
             .collect();
         let journal = NetJournal { log: Journal::default(), arena: Vec::new(), epoch: 1, stamped: vec![0; nets.len()] };
-        Store { nets, arrays, elements: Journal::default(), step: 1, journal, fired: FiredNets::default() }
+        Store { nets, arrays, elements: Journal::default(), step: 1, journal, fired: MovedNets::default(), changed: MovedNets::default() }
     }
 
     /// Starts journaling: from here to the matching `release`, the first previous state of each
@@ -189,7 +201,7 @@ impl Store {
     /// Marks nest.
     pub fn mark(&mut self) -> StoreMark {
         self.journal.epoch += 1;
-        StoreMark { len: self.journal.log.open(), fired: self.fired.0.len(), elements: self.elements.open(), arena: self.journal.arena.len(), step: self.step }
+        StoreMark { len: self.journal.log.open(), fired: self.fired.0.len(), changed: self.changed.0.len(), elements: self.elements.open(), arena: self.journal.arena.len(), step: self.step }
     }
 
     /// Puts every net written since `mark` back, and the microstep. The mark stays open.
@@ -211,6 +223,7 @@ impl Store {
         }
         self.journal.arena.truncate(mark.arena);
         self.fired.0.truncate(mark.fired);
+        self.changed.0.truncate(mark.changed);
         self.step = mark.step;
         self.journal.epoch += 1;
     }
@@ -325,7 +338,7 @@ impl Store {
             if !n.quiet {
                 let value = n.value.bytes().to_vec();
                 n.previous.bytes_mut().copy_from_slice(&value);
-                n.changed_at = step;
+                self.stamp_change(net, step);
             }
             return true;
         }
@@ -336,10 +349,21 @@ impl Store {
         let n = &mut self.nets[net.0 as usize];
         if !n.quiet {
             n.previous.bytes_mut().copy_from_slice(n.value.bytes());
-            n.changed_at = step;
         }
         n.value.bytes_mut()[at..at + bytes.len()].copy_from_slice(bytes);
+        if !self.nets[net.0 as usize].quiet {
+            self.stamp_change(net, step);
+        }
         true
+    }
+
+    /// Marks `net` changed in microstep `step`, listing it the first time in that microstep.
+    fn stamp_change(&mut self, net: DigitalNetId, step: u64) {
+        let n = &mut self.nets[net.0 as usize];
+        if n.changed_at != step {
+            self.changed.0.push((step, net));
+        }
+        n.changed_at = step;
     }
 
     /// Gives `net` the value `bytes` as the value it had from the start: `PREVIOUS` is the same
@@ -404,7 +428,7 @@ impl Store {
         let Some(array) = self.arrays.get_mut(&net.0) else { panic!("net {} is no array net", net.0) };
         let Some(undo) = array.write(net.0, element, offset, bytes, step) else { return false };
         self.elements.push(undo);
-        self.nets[net.0 as usize].changed_at = step;
+        self.stamp_change(net, step);
         true
     }
 
@@ -430,7 +454,18 @@ impl Store {
     /// The event nets fired in this microstep, each a net [`Store::fired`] holds to; newest first. Found in the
     /// list of firings, so the cost is the number fired, not the number of nets.
     pub fn fired_nets(&self) -> impl Iterator<Item = DigitalNetId> + '_ {
-        self.fired.0.iter().rev().take_while(|(step, _)| *step == self.step).map(|(_, net)| *net).filter(|net| self.fired(*net))
+        self.fired.at(self.step).filter(|net| self.fired(*net))
+    }
+
+    /// The nets that changed or fired in this microstep (each a net [`Store::changed`] holds to, or an array net an
+    /// element of which changed), in increasing id order and each once, into `out`, which it empties first. Found in
+    /// the lists of stamps, so the cost is the number that moved, not the number of nets.
+    pub fn changed_nets_into(&self, out: &mut Vec<DigitalNetId>) {
+        out.clear();
+        out.extend(self.fired_nets());
+        out.extend(self.changed.at(self.step).filter(|net| self.nets[net.0 as usize].changed_at == self.step));
+        out.sort_unstable();
+        out.dedup();
     }
 
     /// Starts the next microstep: every `CHANGED` and every firing of the last one reads 0. Without an open mark
@@ -439,6 +474,7 @@ impl Store {
         self.step += 1;
         if !self.journal.log.is_open() {
             self.fired.0.clear();
+            self.changed.0.clear();
         }
     }
 }

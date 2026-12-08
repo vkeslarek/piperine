@@ -4,5 +4,6 @@
 
 mod bind_refusals;
 mod boundary;
+mod changed_nets;
 mod store;
 mod ticks;

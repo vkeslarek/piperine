@@ -892,7 +892,7 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [x] new engine tests: `the_reactions_of_a_microstep_come_from_the_fired_nets`, `a_reaction_on_two_events_that_both_fire_runs_once`, `the_settle_phase_lists_its_reactions_the_same_way`
+- [x] new engine tests: `the_reactions_of_a_microstep_come_from_the_fired_nets`, `a_reaction_on_two_events_that_both_fire_runs_once`, `the_settle_phase_lists_its_reactions_the_same_way`, and `every_reader_of_every_fired_net_runs_in_instance_order` (the order of the scan it replaces)
 - [x] `reactions.rs`, `instant.rs`, `advance.rs` pass unedited
 - [x] Gate check passes: Engine
 
@@ -936,9 +936,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new engine tests: `the_changes_of_a_microstep_come_from_the_changed_nets`, `a_rewound_microstep_leaves_no_changed_net`
-- [ ] `tests/boundary/store.rs`, `tests/engine/instant.rs` pass unedited
-- [ ] Gate check passes: Engine
+- [x] new engine tests: `the_changes_of_a_microstep_come_from_the_changed_nets`, `a_rewound_microstep_leaves_no_changed_net`
+- [x] `tests/boundary/store.rs`, `tests/engine/instant.rs` pass unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

@@ -321,12 +321,14 @@ impl EngineDigital {
         resumed.unwrap_or(0)
     }
 
-    /// Reads the nets after a microstep's functions: the ones that fired join `fired`, the analog-read ones that changed
+    /// Reads the nets after a microstep's functions, from the store's list of the nets that moved, in id order: the ones that fired join `fired`, the analog-read ones that changed
     /// join `boundary` (and, when `tracks_passing`, the values they pass through). Whether an analog-read net changed.
     fn scan_nets(&mut self, tracks_passing: bool, reached: &mut Reached) -> bool {
         let mut analog_now = false;
-        for (i, spec) in self.plan.nets.iter().enumerate() {
-            let id = DigitalNetId(i as u32);
+        let mut nets = std::mem::take(&mut self.changed_nets);
+        self.store.changed_nets_into(&mut nets);
+        for &id in &nets {
+            let spec = &self.plan.nets[id.0 as usize];
             if self.store.fired(id) {
                 reached.fired.insert(id);
             }
@@ -339,6 +341,7 @@ impl EngineDigital {
                 }
             }
         }
+        self.changed_nets = nets;
         analog_now
     }
 
@@ -374,15 +377,17 @@ impl EngineDigital {
         ambient.horizon = self.horizon(at, limit.stop);
         ambient.crossing_horizon = self.horizon(at, limit.crossing);
         self.function_run().run(here, &ambient)?;
-        for (i, spec) in self.plan.nets.iter().enumerate() {
-            let id = DigitalNetId(i as u32);
+        let mut nets = std::mem::take(&mut self.changed_nets);
+        self.store.changed_nets_into(&mut nets);
+        for &id in &nets {
             if self.store.fired(id) {
                 phase.fired.insert(id);
             }
-            if spec.analog_reads && self.store.changed(id) {
+            if self.plan.nets[id.0 as usize].analog_reads && self.store.changed(id) {
                 phase.boundary.insert(id);
             }
         }
+        self.changed_nets = nets;
         let ran = self.reaction_run(samples, &ambient, here).run(Phase::Settle)?;
         phase.finish = ran.finish;
         // what the phase left for the instant, its records, applies as the instant exits, as at the
