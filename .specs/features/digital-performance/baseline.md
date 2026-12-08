@@ -40,3 +40,8 @@ adds the target's words).
 ## Handoff for the user
 
 - No Book sentence is found false and no name is missing for Phase 1.
+
+## Second baseline (after the ABI merge)
+
+Taken 2026-12-08 on the tree merged with `main` at `87f131f42`: `baseline.tsv` columns 4 to 6 and the section "Baseline, after the device ABI"
+of `diagnosis.md`. The names of the ABI branch this feature cites were re-checked on the merged tree (`tasks.md`, "Merged 2026-12-08").

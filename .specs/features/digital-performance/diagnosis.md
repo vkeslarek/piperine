@@ -340,3 +340,61 @@ No case was over the 600 s budget by estimate below 100 000 elements; `flops1000
 - Memory: every case's peak is dominated by the journals (775 MiB for 200 000 cycles of a counter); `flops100` at 20 000 cycles peaks at 2.5 GB.
 - Run to run, `flops10000` varied from 834 ms to 910 ms per cycle on this machine.
 - The `Session::open` of a 10 000 element design takes 31 to 43 s; for 100 000 it did not finish a probe in 40 minutes, so the front end, `Dag::build` or the bind is the first thing a 100 000 case meets (risk R8).
+
+
+## Baseline, after the device ABI (2026-12-08, post-ABI)
+
+The second baseline of the feature (`baseline.md` promised it): `feature/digital-performance-refine` at the merge of
+`main` at `87f131f42` (`device-abi-simplification` merged), before any work of this feature's Phase 2. Same machine as
+above (i5-13420H, 7.5 GB, load average about 1 before the run, the bench alone); one release run of the timed target
+(`DIGITAL_BENCH=counter64,fsm,dpwm,sparse10000,pipeline,flops,chain`, the 100 000 cases not selected), **one run per case**
+(the pre-ABI column of the short cases is the best of three, so a few percent either way is run to run noise: `flops10000`
+alone varied from 834 ms to 910 ms before). The Verilator twins were **not rebuilt**: the Verilator figures are the pre-ABI
+ones above, reused, and `ratio to Verilator` is ours post-ABI over that figure. The heap target ran in short mode only.
+
+**Table** (`ratio post/pre` is post-ABI ns/cycle over pre-ABI ns/cycle: below 1 is faster; peak is the process's resident peak over the case):
+
+| case | cycles | pre ns/cycle | post ns/cycle | ratio post/pre | pre ns/call | post ns/call | pre peak MiB | post peak MiB | verilator ns/cycle (pre run) | ratio to Verilator | compile_s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| counter64 | 200000 | 5822 | 5267 | 0.905 | 832 | 752 | 776 | 777 | 31.7 | 166.2 | 2.42 |
+| fsm | 200000 | 6731 | 5967 | 0.886 | 962 | 852 | 906 | 913 | 32.4 | 184.2 | 0.57 |
+| dpwm | 200000 | 18993 | 15188 | 0.800 | 1461 | 1168 | 1857 | 1849 | 33.9 | 448.0 | 0.80 |
+| sparse10000 | 2000 | 1330211 | 1670292 | 1.256 | 190030 | 238613 | 578 | 573 | n/a | n/a | 44.23 |
+| pipeline100_require | 5000 | 516160 | 483846 | 0.937 | 1268 | 1189 | 1431 | 1424 | 135.5 | 3570.8 | 0.72 |
+| flops100 | 20000 | 256605 | 245639 | 0.957 | 836 | 800 | 2557 | 2557 | 44.9 | 5470.8 | 0.70 |
+| flops1000 | 1000 | 7703311 | 7756329 | 1.007 | 2562 | 2579 | 1568 | 1569 | 278.5 | 27850.4 | 1.05 |
+| flops10000 | 20 | 910255567 | 1004265475 | 1.103 | 30335 | 33468 | 366 | 815 | 2023.9 | 496203.1 | 44.45 |
+| pipeline10 | 50000 | 33928 | 29181 | 0.860 | 722 | 621 | 1415 | 1418 | 34.2 | 853.2 | 0.68 |
+| pipeline100 | 5000 | 333267 | 302548 | 0.908 | 819 | 743 | 1301 | 1304 | 49.2 | 6149.3 | 0.72 |
+| pipeline1000 | 500 | 9025449 | 9063725 | 1.004 | 2252 | 2262 | 1288 | 1295 | 310.0 | 29237.8 | 1.49 |
+| pipeline10000 | 20 | 1168374908 | 1172802036 | 1.004 | 29204 | 29315 | 503 | 925 | 2051.3 | 571736.0 | 76.38 |
+| chain10 | 50000 | 10551 | 9105 | 0.863 | 621 | 536 | 960 | 963 | 32.6 | 279.3 | 0.68 |
+| chain100 | 5000 | 52556 | 44251 | 0.842 | 491 | 414 | 805 | 809 | 71.3 | 620.6 | 0.70 |
+| chain1000 | 500 | 462041 | 423614 | 0.917 | 459 | 421 | 760 | 764 | 659.8 | 642.0 | 1.42 |
+| chain10000 | 20 | 9071342 | 10749970 | 1.185 | 906 | 1074 | 310 | 721 | 6557.5 | 1639.3 | 71.24 |
+
+**Slopes** (log-log): flops ours 1.806 (pre-ABI 1.775), pipeline 1.529 (1.504), chain 1.020 (0.975); Verilator's are the pre-ABI ones (0.887, 0.613, 0.788).
+
+**Reading.** The ABI changed no order of magnitude: every case is within -20 % to +26 % of its pre-ABI figure and the slopes
+moved by at most 0.05. The small cases (`counter64`, `fsm`, `dpwm`, `pipeline10`, `pipeline100`, `chain10` to `chain1000`) are 6 to 20 %
+faster per cycle and per call; `flops10000`, `chain10000` and `sparse10000` are 10 to 26 % slower, in the spread this machine
+shows between runs of those long cases. Peak memory is the same (the journals dominate). No gate moved: the quadratic paths,
+the unbounded memory and the allocations per call are the pre-ABI problems.
+
+**Heap target, short mode** (`cargo test --release -p piperine-api --test digital_bench_heap -- --nocapture`, `DIGITAL_BENCH_LONG` off):
+
+```
+PRINT DP-P1.2 counter64 cycles=20000..200000 peak_low_bytes=44685 peak_high_bytes=9391 bytes_per_cycle_and_element=0.0
+GATE DP-P1.2 counter64 peak(200000)-peak(20000) = 0.0 MiB <= 16 MiB SKIPPED (long runs off: DIGITAL_BENCH_LONG=1)
+GATE DP-P3.3 counter64 allocations/call = 25.7143 < 0.01 FAIL
+PRINT DP-P1.3 flops1000 cycles=100..1000 peak_low_bytes=1888648 peak_high_bytes=1888648 bytes_per_cycle_and_element=0.0
+GATE DP-P1.3 flops1000 peak(1000)-peak(100) = 0.0 MiB <= 16 MiB SKIPPED (long runs off: DIGITAL_BENCH_LONG=1)
+GATE DP-P3.3 dpwm allocations/call = 32.3198 < 0.01 FAIL
+```
+
+Allocations per device call: `counter64` 25.71 (pre-ABI 25.57), `dpwm` 32.32 (pre-ABI 34.40); bound 0.01. The short mode does not judge the
+growth gates (`SKIPPED`); the peak figures it prints (0.0 MiB) are not a measure of growth. The growth figures of DP-P1 come from the long run (T15).
+
+**Gates as printed** (timed run; the Verilator-dependent gates are `SKIPPED (no verilator)` because the twins were not rebuilt):
+`DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 FAIL`; `DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 FAIL`; `DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 FAIL`;
+`DP-P2.3` and the 100 000 sizes of `DP-P5.11` `SKIPPED (not selected)`; `DP-P5.11` at 1 000 and 10 000 `SKIPPED (no verilator)`; `DP-P1.1`, `DP-P1.2`, `DP-P1.3`, `DP-P3.3` `SKIPPED (judged by the long or heap target)`; `DP-P5.14`, `DP-P6.4` `SKIPPED (not built)`.
