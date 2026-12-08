@@ -36,6 +36,81 @@ struct RecorderGrid {
     prev: Option<(f64, Vec<TableCell>)>,
 }
 
+/// The changes of printed nets since the previous step, folded: of the changes of one column that reach the same
+/// grid row only the latest is kept, and with no grid only the latest of the column. A change reaches the first row
+/// whose time plus the slack is not before it, and every row after it until a later change of the column, so the
+/// latest change at or before a row is all that row reads. A column therefore holds at most one change per grid
+/// row still to be made, however many changes the run makes.
+struct PendingChanges {
+    /// Per column: the changes not applied yet, oldest first, each with the first grid multiple it reaches.
+    per_column: Vec<Vec<(u64, TableCell)>>,
+    /// The columns that hold an entry.
+    touched: Vec<usize>,
+}
+
+impl PendingChanges {
+    /// Room for `columns` columns.
+    fn new(columns: usize) -> PendingChanges {
+        PendingChanges { per_column: vec![Vec::new(); columns], touched: Vec::new() }
+    }
+
+    /// The first multiple `k` of `step` with `k * step + slack` not before `time`: the first row the change reaches.
+    fn first_row(time: f64, step: f64, slack: f64) -> u64 {
+        let mut k = ((time - slack) / step).ceil().max(0.0) as u64;
+        while (k as f64 * step + slack) < time {
+            k += 1;
+        }
+        while k > 0 && (((k - 1) as f64) * step + slack) >= time {
+            k -= 1;
+        }
+        k
+    }
+
+    /// A change of `column` to `cell` at `time`; `grid` is the step and the slack of the print grid, if the run has one.
+    /// It replaces the column's last change when that reaches the same row.
+    fn push(&mut self, column: usize, time: f64, cell: TableCell, grid: Option<(f64, f64)>) {
+        let key = grid.map_or(0, |(step, slack)| PendingChanges::first_row(time, step, slack));
+        let entries = &mut self.per_column[column];
+        if entries.is_empty() {
+            self.touched.push(column);
+        }
+        match entries.last_mut() {
+            Some(last) if last.0 == key => last.1 = cell,
+            _ => entries.push((key, cell)),
+        }
+    }
+
+    /// Moves into `held` the latest change of each column that reaches the grid multiple `row` or an earlier one; the
+    /// changes applied are dropped.
+    fn apply_through(&mut self, row: u64, held: &mut [TableCell]) {
+        for &column in &self.touched {
+            let entries = &mut self.per_column[column];
+            let reached = entries.partition_point(|(key, _)| *key <= row);
+            if reached > 0 {
+                held[column] = entries[reached - 1].1.clone();
+                entries.drain(..reached);
+            }
+        }
+    }
+
+    /// Moves into `held` the latest change of each column, and empties the set.
+    fn apply_all(&mut self, held: &mut [TableCell]) {
+        for column in self.touched.drain(..) {
+            if let Some((_, cell)) = self.per_column[column].pop() {
+                held[column] = cell;
+            }
+            self.per_column[column].clear();
+        }
+    }
+
+    /// Forgets every change.
+    fn clear(&mut self) {
+        for column in self.touched.drain(..) {
+            self.per_column[column].clear();
+        }
+    }
+}
+
 /// The rows of one transient, made step by step.
 pub(crate) struct Recorder {
     columns: Vec<Column>,
@@ -48,11 +123,8 @@ pub(crate) struct Recorder {
     /// Each net column's value as the changes so far make it; a placeholder for a column that is no
     /// net.
     held: Vec<TableCell>,
-    /// The changes of printed nets since the previous step, in the order they were made:
-    /// the column, the time and the value after it.
-    changes: Vec<(usize, f64, TableCell)>,
-    /// How many of `changes` a grid row has applied to `held` already.
-    applied: usize,
+    /// The changes of printed nets since the previous step, folded to the latest per column and row.
+    changes: PendingChanges,
     /// Whether a step has been seen: the first seeds `held` from the net reader.
     started: bool,
     /// The rows already made whose time plus the slack is still past the last step: the index in
@@ -81,7 +153,8 @@ impl Recorder {
         }
         // every net column is seeded by the first step, and no other column reads `held`
         let held = vec![TableCell::Real(0.0); columns.len()];
-        Recorder { columns, labels, from, grid: None, rows: Vec::new(), by_path, held, changes: Vec::new(), applied: 0, started: false, pending: Vec::new(), failure: None, reached: None }
+        let columns_count = columns.len();
+        Recorder { columns, labels, from, grid: None, rows: Vec::new(), by_path, held, changes: PendingChanges::new(columns_count), started: false, pending: Vec::new(), failure: None, reached: None }
     }
 
     /// A change of the net at `path` to `bytes` at `time`, as the solver commits it. A path no
@@ -101,7 +174,7 @@ impl Recorder {
             match decoded {
                 Ok(cell) => {
                     Recorder::reach_pending(&mut self.rows, &self.pending, slack, column, time, &cell);
-                    self.changes.push((column, time, cell));
+                    self.changes.push(column, time, cell, self.grid.as_ref().map(|grid| (grid.step, grid.slack)));
                 }
                 Err(failure) => {
                     self.failure = Some(failure);
@@ -175,23 +248,10 @@ impl Recorder {
         self.settle(time, cells);
     }
 
-    /// Applies the changes up to `limit` (every one when `None`) not yet applied, in order.
-    fn apply(&mut self, limit: Option<f64>) {
-        while let Some((column, time, cell)) = self.changes.get(self.applied) {
-            if limit.is_some_and(|limit| *time > limit) {
-                break;
-            }
-            self.held[*column] = cell.clone();
-            self.applied += 1;
-        }
-    }
-
     /// The end of a step: every change of the step is applied, and each net the changes make
     /// must be the net the solver reads. Then the step is the previous one.
     fn settle(&mut self, time: f64, mut cells: Vec<TableCell>) {
-        self.apply(None);
-        self.changes.clear();
-        self.applied = 0;
+        self.changes.apply_all(&mut self.held);
         for (at, column) in self.columns.iter().enumerate() {
             if matches!(column, Column::Net { .. } | Column::Shaped { .. }) {
                 if !Recorder::same(&self.held[at], &cells[at]) {
@@ -244,7 +304,7 @@ impl Recorder {
             if at > time {
                 break;
             }
-            self.apply(Some(at + slack));
+            self.changes.apply_through(k, &mut self.held);
             let prev = self.grid.as_ref().and_then(|g| g.prev.as_ref());
             let values = cells.iter().enumerate().map(|(i, b)| match (&self.columns[i], prev) {
                 (Column::Net { .. } | Column::Shaped { .. }, _) => self.held[i].clone(),
@@ -746,5 +806,50 @@ mod tests {
         recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
         let table = recorder.finish().expect("table");
         assert_eq!(RecordedTable::cells(&table), [TableCell::Bool(true), TableCell::Bool(true), TableCell::Bool(false)]);
+    }
+
+    #[test]
+    fn the_recorder_holds_one_change_per_column_and_pending_row() {
+        // DP-31: a net that changes 999 times between two steps leaves one change per grid row it reaches, and with no
+        // grid one change in all
+        let ty = ValueType::Bool;
+        let mut gridded = RecorderBuild::with_net(&ty, 0.25, 1.0);
+        let mut bare = Recorder::new(vec![ColumnSample::unknown(0), ColumnSample::net(0, ty.clone())], vec!["v".into(), "T.q".into()], 0.0);
+        for recorder in [&mut gridded, &mut bare] {
+            recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
+            for i in 1..1000 {
+                recorder.change("T.q", i as f64 * 0.001, &RecordedTable::bytes(&ty, &TableCell::Bool(i % 2 == 1)));
+            }
+        }
+        assert!(gridded.changes.per_column[1].len() <= 5, "one change per grid row 0 to 4, held {}", gridded.changes.per_column[1].len());
+        assert_eq!(bare.changes.per_column[1].len(), 1, "with no grid the latest change of the column");
+    }
+
+    #[test]
+    fn a_net_that_changes_many_times_between_rows_prints_the_rows_of_today() {
+        // DP-31: the rows of a net that changes 999 times between two steps are the last change at or before each row
+        // time (plus the slack), on a grid and without one
+        let ty = ValueType::Bool;
+        let value = |i: usize| TableCell::Bool(i % 3 == 1);
+        let mut gridded = RecorderBuild::with_net(&ty, 0.25, 1.0);
+        let mut bare = Recorder::new(vec![ColumnSample::unknown(0), ColumnSample::net(0, ty.clone())], vec!["v".into(), "T.q".into()], 0.0);
+        for recorder in [&mut gridded, &mut bare] {
+            recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
+            for i in 1..1000 {
+                recorder.change("T.q", i as f64 * 0.001, &RecordedTable::bytes(&ty, &value(i)));
+            }
+            recorder.step(1.0, &SolverReading::reading(0.0, &[value(999)]));
+        }
+        let table = gridded.finish().expect("table");
+        let slack = 1e-9 * 0.25;
+        let want: Vec<TableCell> = (0..=4)
+            .map(|k| {
+                let at = k as f64 * 0.25;
+                (1..1000).rev().find(|i| *i as f64 * 0.001 <= at + slack).map_or(TableCell::Bool(false), value)
+            })
+            .collect();
+        assert_eq!(RecordedTable::cells(&table), want);
+        let table = bare.finish().expect("table");
+        assert_eq!(RecordedTable::cells(&table), [TableCell::Bool(false), value(999)], "one row per step, the last change at the second");
     }
 }
