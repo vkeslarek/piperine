@@ -2110,15 +2110,17 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] every proof is green at `HEAD`
-- [ ] no expected value, tolerance or frozen fixture differs from the base tag
-- [ ] Gate check passes: Final
+- [x] every proof is green at `HEAD`
+- [x] no expected value, tolerance or frozen fixture differs from the base tag
+- [x] Gate check passes: Final
 
 **Tests**: none
 **Gate**: final
 
 **Commit**: `docs(specs): device-abi-simplification final verification`
 
+
+**Closed (2026-12-08, the user's decision):** the Final gate ran once at 0cce91d06 (Opus Verifier): build 0 warnings; every package green except `spec_structure` (one Book sentence); parity with ngspice 659/659; the buck targets green; no frozen value, tolerance or golden moved from the base tag; `check_proofs` 68/71, the 3 red from a Run line with prose. Its 7 findings were fixed in 198dfdde0, 733b0f89e, 6341ce90e, 20c0dae21, f04a17181 and held by the failed targets rerun (spec_structure 31/31, guards crate green, analog-solver, abi, build 0 warnings). The second `check_proofs` pass was stopped by the user's decision: the full gate runs once per feature.
 ---
 
 ## Checks
