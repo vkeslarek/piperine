@@ -450,7 +450,7 @@ Proof: run circuit | test the_crate_spawns_nothing_and_reads_no_file ... ok
 Proof: run shape | test shape::a_held_node_gives_has_initial_value ... ok
 
 **C6** - WHEN `thunk::module_with` is given a name and a `&'static` factory THEN the system SHALL return a `Module` whose `data` is that factory and whose `prototype` is the factory's. (INT-08, AC 1; T1)
-Proof: run factory | test module_with_carries_the_factory ... ok
+Proof: run factory | test made_by_carries_the_factory ... ok
 
 **C7** - WHEN `create` of that module is called THEN the system SHALL call the factory's `create` with the given values and SHALL validate the returned shape as `module::<D>` does. (INT-08, AC 2; T1)
 Proof: run factory | test create_goes_through_the_factory_and_validates ... ok

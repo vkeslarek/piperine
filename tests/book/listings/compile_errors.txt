@@ -1,0 +1,24 @@
+#[function]
+fn current(
+    &self,
+    #[read(continuous_pin_value(tables.p))] p: f64,
+    n: f64,
+    #[write(term_value(tables.i))] i: &mut f64,
+) -> Result<(), Fault> {
+    *i = p - n;
+    Ok(())
+}
+
+error: `n` is neither read nor written: add #[read(...)], #[write(...)], #[partials(...)] or #[commit_site(...)]
+  --> src/resistor.rs:5:5
+   |
+ 5 |     n: f64,
+   |     ^
+
+#[read(continuous_pin_value(tables.r))] r: f64,     // `r` is a DiscretePinIndex
+
+error[E0308]: mismatched types
+  --> src/resistor.rs:22:37
+   |
+22 |     #[read(continuous_pin_value(tables.r))] r: f64,
+   |                                 ^^^^^^^^ expected `ContinuousPinIndex`, found `DiscretePinIndex`

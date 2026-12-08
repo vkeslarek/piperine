@@ -28,7 +28,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 // The walkers every guard below shares live in `suite_hygiene/sources.rs`, a module of this file.
-mod sources;
+pub(crate) mod sources;
 use piperine_repository_guards::SourceTree;
 use sources::{RootManifest, SourceWalk};
 
@@ -977,7 +977,7 @@ impl RemovedUnknownForms {
         ("a_partial_right_operand_under_a_flagged_short_circuit_is_an_if", "short_circuit_operands_decide_as_bools", None),
         ("a_short_circuit_over_a_flagged_operand_becomes_bitwise", "short_circuit_operands_decide_as_bools", None),
         ("a_commit_with_flags_reaches_the_owner", "a_commit_reaches_the_owner", None),
-        ("a_host_without_commit_with_is_a_named_fault", "the_host_has_one_commit", None),
+        ("a_host_without_commit_with_is_a_named_fault", "the_commit_queue_has_one_commit", None),
         ("a_digital_if_on_an_unknown_value_runs_both_arms_and_merges_what_they_commit", "a_digital_if_runs_the_arm_its_condition_selects_and_only_that_arm_commits", None),
         ("a_function_value_called_with_an_unknown_is_the_flagged_variant_or_p0001", "function_values_and_recursion_compile_and_run", None),
         ("a_known_or_over_an_unwritten_input_gives_the_default", "a_carrier_without_a_value_starts_at_its_default", None),

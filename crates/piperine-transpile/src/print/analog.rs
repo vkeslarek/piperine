@@ -26,6 +26,7 @@ use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, Pl
 use crate::TranspileError;
 use crate::print::expression::carrier_array::ElementNames;
 use crate::print::expression::ExpressionReads;
+use crate::print::frame::FrameAccess;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
 use crate::print::{ContributionSums, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
@@ -168,7 +169,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// `file:line:col` of function `k` of the shape.
     pub(crate) fn function_origin(&self, k: usize) -> String {
-        self.plan.shape().shape().functions.get(k).map_or_else(String::new, |f| f.origin.as_str().to_string())
+        self.plan.shape().functions.get(k).map_or_else(String::new, |f| f.origin.as_str().to_string())
     }
 
     /// The name of term `t` in the shape: `b0.flow`, `b0.eq`, `b0.charge`.
@@ -432,28 +433,28 @@ impl<'a> AnalogPrinter<'a> {
         let name = self.read_name(s);
         Ok(match s {
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
-                Some(ValueType::Bool) => format!("let {name} = {cx}.bool({i});"),
+                Some(ValueType::Bool) => format!("let {name} = {};", FrameAccess::flag(cx, i)),
                 Some(ty @ (ValueType::UnsignedInteger(_) | ValueType::Integer(_))) => {
-                    format!("let {name} = {};", ExpressionPrinter::pin_value(&self.values.pin_type(ty)?, &format!("{cx}.bytes({i})")))
+                    format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(ty)?, cx, i))
                 }
                 // an `f32`, `f16`, `f128` or an integer wider than 64 bits is its own bytes
-                Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", ExpressionPrinter::pin_value(&self.values.pin_type(ty)?, &format!("{cx}.bytes({i})"))),
+                Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(ty)?, cx, i)),
                 // a composite param is the bytes of a composite pin, and a unit enum param its tag's
                 Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => {
                     let concrete = RealLift::new(self.body.ir(), &TypeItems::new(self.body.ir())).concrete_type(ty);
-                    format!("let {name} = {};", ExpressionPrinter::pin_value(&concrete, &format!("{cx}.bytes({i})")))
+                    format!("let {name} = {};", FrameAccess::pin(&concrete, cx, i))
                 }
-                _ => format!("let {name} = {cx}.f64({i});"),
+                _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
             },
             PlanSource::Carrier(c) | PlanSource::Others(c) | PlanSource::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => format!("let {name} = {};", ExpressionPrinter::pin_value(&self.values.pin_type(&carrier.value_type)?, &format!("{cx}.bytes({i})"))),
+                Some(carrier) => format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(&carrier.value_type)?, cx, i)),
                 None => return Err(self.unsupported(&format!("a read of carrier {c}"))),
             },
-            // abi.md §4.2: `STATIC` is one `BOOL` byte, `TIME` an `F64`
-            PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {cx}.bool({i});"),
+            // ABI §7.1: `STATIC` is one `BOOL` byte, `TIME` an `F64`
+            PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", FrameAccess::flag(cx, i)),
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
-            PlanSource::SessionParameter(_) => format!("let {name} = {{ let pin_ = {cx}.bytes({i}); (pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]])) }};"),
-            _ => format!("let {name} = {cx}.f64({i});"),
+            PlanSource::SessionParameter(_) => format!("let {name} = {};", FrameAccess::decoded(cx, i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))")),
+            _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
         })
     }
 
@@ -693,7 +694,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line("fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {");
+        t.line("fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
         let mut binds = Vec::with_capacity(reads.len());
         for (i, s) in reads {
             binds.push(self.decode("cx_", *i, *s)?);
@@ -759,28 +760,28 @@ impl<'a> AnalogPrinter<'a> {
                         .collect();
                     t.line(&format!("// term {w} `{name}`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0"));
                     if fold.is_empty() {
-                        t.line(&format!("cx_.set({w}, at_zero_[{w}].value + 0.0);"));
+                        t.line(&FrameAccess::write(w, &format!("at_zero_[{w}].value + 0.0")));
                     } else {
-                        t.line(&format!("cx_.set({w}, at_zero_[{w}].value + (0.0{}));", fold.concat()));
+                        t.line(&FrameAccess::write(w, &format!("at_zero_[{w}].value + (0.0{})", fold.concat())));
                     }
                 } else {
                     t.line(&format!("// term {w} `{name}`: its value at the iterate"));
-                    t.line(&format!("cx_.set({w}, at_iterate_[{w}].value);"));
+                    if let PlanTarget::Trace(k) = f.writes[w] {
+                        // a record the block wrote is the watch's bytes; none is the empty record, all zero
+                        let record = format!("match &{}[{k}] {{ Some(record_) => out_.copy_from_slice(record_), None => out_.fill(0) }}", RecordPrinter::TRACES);
+                        t.line(&FrameAccess::write_bytes(w, &record));
+                    } else {
+                        t.line(&FrameAccess::write(w, &format!("at_iterate_[{w}].value")));
+                    }
                     if let PlanTarget::DelayTime(k) = f.writes[w] {
                         t.line(&DelayPrinter::new(self).time_fault(w, k));
-                    }
-                    if let PlanTarget::Trace(k) = f.writes[w] {
-                        // a record the block wrote is the watch's bytes; none is the empty record
-                        t.line(&format!("if let Some(record_) = &{}[{k}] {{ cx_.out_bytes({w}).copy_from_slice(record_); }}", RecordPrinter::TRACES));
                     }
                 }
             }
             for (p, (w, slot)) in f.partials.iter().enumerate() {
                 let from = if affine(*w) && pin(*slot) { "at_zero_" } else { "at_iterate_" };
                 t.line(&format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
-                t.line(&format!("if cx_.wanted({p}) {{"));
-                t.indented(|t| t.line(&format!("cx_.jacobian()[{p}] = {from}[{w}].derivatives[{slot}];")));
-                t.line("}");
+                t.line(&FrameAccess::partial(p, &format!("{from}[{w}].derivatives[{slot}]")));
             }
             t.line("Ok(())");
         });
@@ -858,21 +859,21 @@ fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
 }
 
 // function 0 `terms`: reads p, n, r; writes b0.flow @ devices.msl:5:1
-fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let p = cx_.f64(0);
-    let n = cx_.f64(1);
-    let r = cx_.f64(2);
+fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let p = cx_.read::<f64>(ReadPosition::at(0))?;
+    let n = cx_.read::<f64>(ReadPosition::at(1))?;
+    let r = cx_.read::<f64>(ReadPosition::at(2))?;
     // the evaluation with every continuous pin read as 0 (the affine rule)
     let at_zero_ = Self::terms_block(RealDual::<2>::seeded(0.0, 0), RealDual::<2>::seeded(0.0, 1), RealDual::<2>::constant(r));
     // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(0, at_zero_[0].value + (0.0 + at_zero_[0].derivatives[0] * p + at_zero_[0].derivatives[1] * n));
+    cx_.write(WritePosition::at(0), &(at_zero_[0].value + (0.0 + at_zero_[0].derivatives[0] * p + at_zero_[0].derivatives[1] * n)))?;
     // partial 0: d b0.flow / d p
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_zero_[0].derivatives[0];
+        cx_.partial(0, at_zero_[0].derivatives[0])?;
     }
     // partial 1: d b0.flow / d n
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = at_zero_[0].derivatives[1];
+        cx_.partial(1, at_zero_[0].derivatives[1])?;
     }
     Ok(())
 }";
@@ -889,21 +890,21 @@ fn terms_block<R: RuntimeReal>(p: R, n: R, c: R) -> [R; 1] {
 }
 
 // function 0 `terms`: reads p, n, c; writes b0.charge @ devices.msl:11:1
-fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let p = cx_.f64(0);
-    let n = cx_.f64(1);
-    let c = cx_.f64(2);
+fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let p = cx_.read::<f64>(ReadPosition::at(0))?;
+    let n = cx_.read::<f64>(ReadPosition::at(1))?;
+    let c = cx_.read::<f64>(ReadPosition::at(2))?;
     // the evaluation at the iterate
     let at_iterate_ = Self::terms_block(RealDual::<2>::seeded(p, 0), RealDual::<2>::seeded(n, 1), RealDual::<2>::constant(c));
     // term 0 `b0.charge`: its value at the iterate
-    cx_.set(0, at_iterate_[0].value);
+    cx_.write(WritePosition::at(0), &at_iterate_[0].value)?;
     // partial 0: d b0.charge / d p
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_iterate_[0].derivatives[0];
+        cx_.partial(0, at_iterate_[0].derivatives[0])?;
     }
     // partial 1: d b0.charge / d n
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = at_iterate_[0].derivatives[1];
+        cx_.partial(1, at_iterate_[0].derivatives[1])?;
     }
     Ok(())
 }";
@@ -935,27 +936,27 @@ fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: 
 }
 
 // function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_; writes b0.flow, b0.charge @ devices.msl:31:1
-fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let vd_limit_ = cx_.f64(0);
-    let is = cx_.f64(1);
-    let n = cx_.f64(2);
-    let cj0 = cx_.f64(3);
-    let temperature_ = cx_.f64(4);
-    let temperature_given_ = cx_.bool(5);
-    let gmin_ = cx_.f64(6);
+fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let vd_limit_ = cx_.read::<f64>(ReadPosition::at(0))?;
+    let is = cx_.read::<f64>(ReadPosition::at(1))?;
+    let n = cx_.read::<f64>(ReadPosition::at(2))?;
+    let cj0 = cx_.read::<f64>(ReadPosition::at(3))?;
+    let temperature_ = cx_.read::<f64>(ReadPosition::at(4))?;
+    let temperature_given_ = cx_.read::<u8>(ReadPosition::at(5))? != 0;
+    let gmin_ = cx_.read::<f64>(ReadPosition::at(6))?;
     // the evaluation at the iterate
     let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(n), RealDual::<1>::constant(cj0), RealDual::<1>::constant(temperature_), temperature_given_, RealDual::<1>::constant(gmin_));
     // term 0 `b0.flow`: its value at the iterate
-    cx_.set(0, at_iterate_[0].value);
+    cx_.write(WritePosition::at(0), &at_iterate_[0].value)?;
     // term 1 `b0.charge`: its value at the iterate
-    cx_.set(1, at_iterate_[1].value);
+    cx_.write(WritePosition::at(1), &at_iterate_[1].value)?;
     // partial 0: d b0.flow / d vd_limit_
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_iterate_[0].derivatives[0];
+        cx_.partial(0, at_iterate_[0].derivatives[0])?;
     }
     // partial 1: d b0.charge / d vd_limit_
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = at_iterate_[1].derivatives[0];
+        cx_.partial(1, at_iterate_[1].derivatives[0])?;
     }
     Ok(())
 }";
@@ -967,7 +968,7 @@ fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     #[test]
     fn a_potential_branch_prints_its_flow_and_equation_terms() {
         let (ir, [_, _, v, ..]) = AnalogLibrary::library();
-        // `v(p, n) +> dc * source_scale_() + ac_stim(ac)` (devices.msl:21), abi.md A1: term 0
+        // `v(p, n) +> dc * source_scale_() + ac_stim(ac)` (devices.msl:21), ABI §6.1: term 0
         // `b0.flow` is the branch's flow pin, term 1 `b0.eq` is v(p, n) minus the contributed
         // potential. Reads: p, n, the flow pin, the stimulus (slots 0 to 3), dc, ac, source_scale_;
         // `ac` is read for the stimulus's site, not by the terms, so it is not bound. Both terms
@@ -981,36 +982,36 @@ fn terms_block<R: RuntimeReal>(p: R, n: R, b0_flow_: R, ac_stim_: R, dc: R, sour
 }
 
 // function 1 `terms`: reads p, n, b0_flow_, ac_stim_, dc, ac, source_scale_; writes b0.flow, b0.eq @ devices.msl:17:1
-fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let p = cx_.f64(0);
-    let n = cx_.f64(1);
-    let b0_flow_ = cx_.f64(2);
-    let ac_stim_ = cx_.f64(3);
-    let dc = cx_.f64(4);
-    let source_scale_ = cx_.f64(6);
+fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let p = cx_.read::<f64>(ReadPosition::at(0))?;
+    let n = cx_.read::<f64>(ReadPosition::at(1))?;
+    let b0_flow_ = cx_.read::<f64>(ReadPosition::at(2))?;
+    let ac_stim_ = cx_.read::<f64>(ReadPosition::at(3))?;
+    let dc = cx_.read::<f64>(ReadPosition::at(4))?;
+    let source_scale_ = cx_.read::<f64>(ReadPosition::at(6))?;
     // the evaluation at the iterate
     let at_iterate_ = Self::terms_block(RealDual::<4>::seeded(p, 0), RealDual::<4>::seeded(n, 1), RealDual::<4>::seeded(b0_flow_, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
     // the evaluation with every continuous pin read as 0 (the affine rule)
     let at_zero_ = Self::terms_block(RealDual::<4>::seeded(0.0, 0), RealDual::<4>::seeded(0.0, 1), RealDual::<4>::seeded(0.0, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
     // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(0, at_zero_[0].value + (0.0 + at_zero_[0].derivatives[2] * b0_flow_));
+    cx_.write(WritePosition::at(0), &(at_zero_[0].value + (0.0 + at_zero_[0].derivatives[2] * b0_flow_)))?;
     // term 1 `b0.eq`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(1, at_zero_[1].value + (0.0 + at_zero_[1].derivatives[0] * p + at_zero_[1].derivatives[1] * n));
+    cx_.write(WritePosition::at(1), &(at_zero_[1].value + (0.0 + at_zero_[1].derivatives[0] * p + at_zero_[1].derivatives[1] * n)))?;
     // partial 0: d b0.flow / d b0_flow_
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_zero_[0].derivatives[2];
+        cx_.partial(0, at_zero_[0].derivatives[2])?;
     }
     // partial 1: d b0.eq / d p
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = at_zero_[1].derivatives[0];
+        cx_.partial(1, at_zero_[1].derivatives[0])?;
     }
     // partial 2: d b0.eq / d n
     if cx_.wanted(2) {
-        cx_.jacobian()[2] = at_zero_[1].derivatives[1];
+        cx_.partial(2, at_zero_[1].derivatives[1])?;
     }
     // partial 3: d b0.eq / d ac_stim_
     if cx_.wanted(3) {
-        cx_.jacobian()[3] = at_iterate_[1].derivatives[3];
+        cx_.partial(3, at_iterate_[1].derivatives[3])?;
     }
     Ok(())
 }";

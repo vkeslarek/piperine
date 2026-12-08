@@ -1,8 +1,8 @@
 //! Carriers: their layouts and their pins, the resolved and element-drive pins.
 
 use piperine_abi::layout::{BIT, BYTE, F64};
-use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf, pin_flag, role};
-use piperine_abi::shape::{PinSpec, ShapeBuffer};
+use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
+use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, Linkage};
 use piperine_ir::{Body, CarrierRole, TypeConstant, Ir, IrOrigin, ValueType};
 
 use crate::array::ArrayPin;
@@ -10,7 +10,7 @@ use crate::error::PlanError;
 use crate::pin::PinLayout;
 use crate::widths::NumberLayout;
 use crate::digital::PlanDigital;
-use crate::plan::ResolvedPins;
+use crate::plan::{PlanShape, ResolvedPins};
 use crate::resolved::DriveLayout;
 
 /// The layout of a discrete value of a given IR type, and its bytes.
@@ -96,7 +96,7 @@ impl CarrierLayout {
         }
     }
 
-    /// The bytes of `value` held as `ty` (abi.md P3): the value little-endian at offset 0 and
+    /// The bytes of `value` held as `ty` (ABI §4.2): the value little-endian at offset 0 and
     /// nothing else. `None` when `value` is not a value of `ty`.
     pub fn bytes(ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
         let layout = Self::of(ty)?;
@@ -124,8 +124,8 @@ impl PlanDigital {
     /// Adds one pin per carrier of `body`, in declaration order; returns the index of the first
     /// (the index the next pin would get when the body has none). The body passes `check()`, so
     /// every carrier holds `bool`, `f64` or an integer type.
-    pub(crate) fn carrier_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Result<u32, PlanError> {
-        let first = s.shape().pins.len() as u32;
+    pub(crate) fn carrier_pins(s: &mut PlanShape, body: Body<'_>) -> Result<u32, PlanError> {
+        let first = s.next_pin();
         let drives = body.resolve_drive_carriers();
         for (i, c) in body.carriers().iter().enumerate() {
             let at = format!("{}:{}:{}", c.origin.file, c.origin.line, c.origin.column);
@@ -136,8 +136,7 @@ impl PlanDigital {
                 })?,
                 None => Vec::new(),
             };
-            let pin_role = if Self::is_port(body, i as u32) { role::PORT } else { role::PRIVATE };
-            let flags = if init.is_empty() { 0 } else { pin_flag::HAS_INIT };
+            let linkage = if Self::is_port(body, i as u32) { s.next_port() } else { Linkage::private() };
             // a drive of a `resolve` is read through the drive layout of its net: the driven type, then `driving`
             let pin = if drives.contains(&(i as u32)) {
                 let Some(layout) = DriveLayout::of(body.ir(), &c.value_type) else {
@@ -145,14 +144,19 @@ impl PlanDigital {
                 };
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
-                s.pin(PinSpec { origin: &at, flags, initial_value: &init, ..PinSpec::discrete(&c.name, pin_role, &abi) })
+                s.discrete_pin(Self::with_initial_value(DiscretePinSpecification::new(&c.name, &abi, linkage).origin(&at), &init))
             } else {
                 let Some(layout) = PinLayout::in_ir(body.ir(), &c.value_type) else {
                     return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.value_type)));
                 };
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
-                s.pin(PinSpec { origin: &at, flags, initial_value: &init, count: c.count.unwrap_or(0), ..PinSpec::discrete(&c.name, pin_role, &abi) })
+                let pin = DiscretePinSpecification::new(&c.name, &abi, linkage).origin(&at);
+                let pin = match c.count {
+                    Some(count) => pin.element_count(count),
+                    None => pin,
+                };
+                s.discrete_pin(Self::with_initial_value(pin, &init))
             };
             debug_assert_eq!(pin, first + i as u32);
         }
@@ -163,7 +167,7 @@ impl PlanDigital {
     /// (`PORT`, `RELAX`, the drive layout of its driven type) and, when the body calls `others()` of it, the others
     /// pin `<carrier>.others` (`PORT`, the carrier's own layout); `None` for every other carrier. The netlist binds
     /// the drive pin to the carrier's drive net and the others pin to its others net.
-    pub(crate) fn resolved_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Result<Vec<Option<ResolvedPins>>, PlanError> {
+    pub(crate) fn resolved_pins(s: &mut PlanShape, body: Body<'_>) -> Result<Vec<Option<ResolvedPins>>, PlanError> {
         body.carriers()
             .iter()
             .enumerate()
@@ -177,15 +181,18 @@ impl PlanDigital {
                 let abi = layout.layout(&fields);
                 // an initial value is the first drive at `(0, 0)`: the value then `driving` 1
                 let init = c.initial_value.and_then(|value| layout.initial_value_bytes(body.ir(), driven, value)).unwrap_or_default();
-                let flags = if init.is_empty() { pin_flag::RELAX } else { pin_flag::RELAX | pin_flag::HAS_INIT };
-                let drive = s.pin(PinSpec { origin: &at, flags, initial_value: &init, ..PinSpec::discrete(&format!("{}.drive", c.name), role::PORT, &abi) });
+                let linkage = s.next_port();
+                let name = format!("{}.drive", c.name);
+                let pin = DiscretePinSpecification::new(&name, &abi, linkage).origin(&at).flag(DiscretePinFlag::RelaxedLoopAllowed);
+                let drive = s.discrete_pin(Self::with_initial_value(pin, &init));
                 let others = body.reads_others(i as u32).then(|| -> Result<u32, PlanError> {
                     let Some(layout) = PinLayout::in_ir(body.ir(), &c.value_type) else {
                         return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.value_type)));
                     };
                     let fields = layout.fields();
                     let abi = layout.layout(&fields);
-                    Ok(s.pin(PinSpec { origin: &at, ..PinSpec::discrete(&format!("{}.others", c.name), role::PORT, &abi) }))
+                    let linkage = s.next_port();
+                    Ok(s.discrete_pin(DiscretePinSpecification::new(&format!("{}.others", c.name), &abi, linkage).origin(&at)))
                 });
                 let others = others.transpose()?;
                 Ok(Some(ResolvedPins { drive, others }))
@@ -239,7 +246,7 @@ impl PlanDigital {
 
     /// Adds the `PORT` pin of each drive of one element of an array carrier, `drive:<carrier>[<element>]`, in the element's
     /// layout; `None` for every other drive. The netlist binds it to that element of the array net (`Port::Window`).
-    pub(crate) fn element_drive_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Vec<Option<u32>> {
+    pub(crate) fn element_drive_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Option<u32>> {
         body.drives()
             .iter()
             .map(|d| {
@@ -249,8 +256,17 @@ impl PlanDigital {
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
                 let name = format!("drive:{}[{element}]", carrier.name);
-                Some(s.pin(PinSpec { origin: &Self::at(&d.origin), ..PinSpec::discrete(&name, role::PORT, &abi) }))
+                let at = Self::at(&d.origin);
+                let linkage = s.next_port();
+                Some(s.discrete_pin(DiscretePinSpecification::new(&name, &abi, linkage).origin(&at)))
             })
             .collect()
+    }
+}
+
+impl PlanDigital {
+    /// The pin with `init` as its initial value, when there is one.
+    fn with_initial_value<'a>(pin: DiscretePinSpecification<'a>, init: &'a [u8]) -> DiscretePinSpecification<'a> {
+        if init.is_empty() { pin } else { pin.initial_value(init) }
     }
 }

@@ -16,7 +16,7 @@ use piperine_device_fixtures::circuits::NodeMap;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{AnalogReference, InitialValue, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, InitialValue, ParamValue, BindPort};
 use piperine_solver::prelude::{
     CircuitBuilder, CircuitInstance, AnalysisContext, Reentry, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
 };
@@ -95,7 +95,7 @@ fn a_host_write_since_the_capture_applies_at_the_reentry() {
     let captured = leg1.solve().expect("solve 1").last().expect("steps").clone();
     let v_captured = captured.get_node(&info.id("out")).expect("v(out)");
 
-    circuit.set("v1", "dc", piperine_solver::abi::ParamValue::Real(0.0)).expect("host write");
+    circuit.set("v1", "dc", piperine_solver::device_authoring::ParamValue::Real(0.0)).expect("host write");
     let opts = TransientAnalysisOptions::new(2.0 * t_half, t_half / 100.0).with_start(t_half);
     let mut leg2 = circuit.transient(opts, AnalysisContext::default()).expect("tran 2");
     leg2.with_initial_state(&captured);
@@ -398,7 +398,7 @@ impl ResumedCircuit {
     fn discharged_initial_condition(
         info: &NodeMap,
         _circuit: &CircuitInstance,
-    ) -> Vec<InitialValue<piperine_solver::abi::AnalogReference, f64>> {
+    ) -> Vec<InitialValue<piperine_solver::device_authoring::AnalogReference, f64>> {
         let reference = info.get("out").clone();
         vec![InitialValue { reference, value: 0.0 }]
     }

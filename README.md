@@ -315,7 +315,7 @@ cargo test --workspace                  # the test suite
 ```
 
 The workspace: `piperine-language` (front end), `piperine-ir` and `piperine-plan` (the elaborated
-design), `piperine-transpile` and `piperine-interpreter` (the two backends), `piperine-abi`,
+design), `piperine-transpile` and `piperine-interpreter` (the two backends), `piperine-abi` (the device ABI, specified in `docs/abi/`) and `piperine-abi-macros` (its device-authoring attributes),
 `piperine-numbers`, `piperine-analog-solver`, `piperine-digital-solver` and `piperine-solver`
 (the engines and analyses), `piperine-api` and `piperine-cli` (the host), `piperine-project`
 (packages), `piperine-parity` (the ngspice harness).

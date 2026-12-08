@@ -5,7 +5,7 @@
 //! stand-in before the five formerly codegen-driven targets are ported to it.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_solver::abi::InitialValue;
+use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogReference, CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions,
 };

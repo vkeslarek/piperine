@@ -727,7 +727,7 @@ impl<'a> ExpressionPrinter<'a> {
                 None => Err(self.unsupported(e, "a param read outside a body")),
             },
             Expression::Environment(env) => atom(self.read(Self::environment_name(*env))),
-            // the event pin's `CHANGED` byte of this microstep, bound as a `bool` (abi.md §4.1)
+            // the event pin's `CHANGED` byte of this microstep, bound as a `bool` (ABI §7.1)
             Expression::Fired(k) => atom(self.read(&Text::generated(&format!("event{k}_fired")))),
             // the forms of §22.1: the levels of the operands, compared (`same`) or moved to another type (`cast`)
             Expression::Same { first: a, second: b } => Ok(ExpressionPiece::new(format!("{} == {}", self.levels(*a)?, self.levels(*b)?), Precedence::Compare)),

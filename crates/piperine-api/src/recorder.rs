@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use piperine_solver::prelude::{StepObserver, StepView};
+use piperine_solver::prelude::{NetId, StepObserver, StepView};
 
 use crate::failure::Failure;
 use crate::probe::{Column, Probe};
@@ -306,10 +306,10 @@ impl StepObserver for Tap {
     fn step(&mut self, step: &StepView<'_>) {
         self.0.borrow_mut().step(step.time(), &|column| match column {
             Column::Unknown { index } => Ok(step.unknown(*index).map(TableCell::Real)),
-            Column::Net { id, value_type: ty } => step.net(*id).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
-            Column::Shaped { id, shape, leaf, .. } => step.net_bytes(*id).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
-            Column::Array { id, shape, leaf } => step.net_bytes(*id).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
-            Column::Param { id, value_type: ty } => step.net(*id).map(|bytes| TableCell::decode_param(ty, bytes)).transpose(),
+            Column::Net { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
+            Column::Shaped { id, shape, leaf, .. } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
+            Column::Array { id, shape, leaf } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
+            Column::Param { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode_param(ty, bytes)).transpose(),
             Column::Held { held } => Ok(Some(held.cell_at(step.time()))),
             Column::Empty => Ok(Some(Probe::empty_array())),
         });

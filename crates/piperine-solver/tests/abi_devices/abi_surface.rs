@@ -1,11 +1,11 @@
-//! `piperine_solver::abi` is enough on its own: a device implements the
+//! `piperine_solver::device_authoring` is enough on its own: a device implements the
 //! `Device` contract — a shape, evaluation with its partials, reactions —
 //! importing nothing but `abi` (MD-17's two-tier surface), and it builds into
 //! a circuit and solves.
 
 use piperine_device_fixtures::circuit;
 
-use piperine_solver::abi::{CircuitBuilder, AnalysisContext, ParamValue, BindPort};
+use piperine_solver::device_authoring::{CircuitBuilder, AnalysisContext, ParamValue, BindPort};
 
 #[test]
 fn abi_compiles_a_device() {

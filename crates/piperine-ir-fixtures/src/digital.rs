@@ -466,7 +466,7 @@ impl Buck {
         body
     }
 
-    /// The D flip-flop of abi.md §11.4, `clk.rise()` as `changed` guarded by `high()`:
+    /// The D flip-flop of the device ABI (ABI §8.5), `clk.rise()` as `changed` guarded by `high()`:
     ///
     /// ```text
     /// pub module Dff(in clk: Bit, in d: Bit, out q: Bit = false) {}

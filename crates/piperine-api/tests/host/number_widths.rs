@@ -60,7 +60,7 @@ impl Host {
 
 #[test]
 fn the_host_reads_each_width_as_one_exact_value() {
-    // CV-32 AC 4 (§2 table, abi.md §3.1 P3): a pin of `UInt<200>` holding 2^199 + 1 is one integer, never its four limbs
+    // CV-32 AC 4 (§2 table, ABI §4.2): a pin of `UInt<200>` holding 2^199 + 1 is one integer, never its four limbs
     let mut bytes = vec![0u8; 32];
     bytes[0] = 1;
     bytes[24] = 0x80;

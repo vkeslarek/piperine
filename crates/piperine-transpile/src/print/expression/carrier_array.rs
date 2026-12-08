@@ -1,14 +1,14 @@
-//! The forms of arrays of carriers a reaction or an event function prints (abi.md §3).
+//! The forms of arrays of carriers a reaction or an event function prints (ABI §3).
 //!
 //! A read of a **constant** element (`mem[2]`, `mem[2].prev()`, `mem[2].changed()`) is a cell naming the element
 //! (`PlanSource::Element`), bound like a scalar pin's read: a `T`, or a `bool` for `changed`. Any other read (a run-time
-//! index, the whole array) is the one `WHOLE` cell of the pin (`PlanSource::Whole`), bound as an `runtime::CarrierArray<T>` over
-//! the pin's `ArrayView`: `get`, `previous`, `changed` and `whole`, each checking its index. A commit of an element
+//! index, the whole array) is the one whole-array read of the pin (`PlanSource::Whole`), bound as an `runtime::CarrierArray<T>` over
+//! the pin's `RawArrayView`: `get`, `previous`, `changed` and `whole`, each checking its index. A commit of an element
 //! goes through `Commits::commit_element`, which checks the index against the count and names the carrier (R3); a
 //! commit of a field of a scalar carrier, or of a field inside an element, goes through the statement `piperine-plan`
 //! declares over exactly those levels (`StatementPlan::range`), so the value is printed as the field's own type.
 
-use piperine_abi::raw::part;
+use piperine_abi::raw::aspect;
 use piperine_ir::{Body, CarrierRole, Expression, ExpressionId, ValueType};
 
 use crate::TranspileError;
@@ -24,12 +24,12 @@ impl ElementNames {
         Text::generated(&format!("{name}_whole"))
     }
 
-    /// The variable of `part` (`part::VALUE`, `PREVIOUS` or `CHANGED`) of constant element `element` of the carrier
-    /// named `name`.
-    pub fn element(name: &str, element: u64, part_of: u32) -> String {
-        let suffix = match part_of {
-            part::PREVIOUS => "_previous",
-            part::CHANGED => "_changed",
+    /// The variable of `aspect_of` (`aspect::DISCRETE_PIN_VALUE`, `DISCRETE_PIN_PREVIOUS` or `DISCRETE_PIN_CHANGED`) of
+    /// constant element `element` of the carrier named `name`.
+    pub fn element(name: &str, element: u64, aspect_of: u32) -> String {
+        let suffix = match aspect_of {
+            aspect::DISCRETE_PIN_PREVIOUS => "_previous",
+            aspect::DISCRETE_PIN_CHANGED => "_changed",
             _ => "",
         };
         Text::generated(&format!("{name}_element{element}{suffix}"))
@@ -76,9 +76,9 @@ impl ElementRead {
     /// The `part` of the ABI the read asks for.
     pub(super) fn part(self) -> u32 {
         match self {
-            ElementRead::Value => part::VALUE,
-            ElementRead::Previous => part::PREVIOUS,
-            ElementRead::Changed => part::CHANGED,
+            ElementRead::Value => aspect::DISCRETE_PIN_VALUE,
+            ElementRead::Previous => aspect::DISCRETE_PIN_PREVIOUS,
+            ElementRead::Changed => aspect::DISCRETE_PIN_CHANGED,
         }
     }
 

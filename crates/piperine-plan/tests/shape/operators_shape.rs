@@ -1,11 +1,14 @@
 //! The shape of each `analog-operators` form: delay sites, noise
 //! inputs, session parameter pins and trace watches. Each test builds the body `Op(a)` by hand
 //! (`piperine-ir`'s `tests/support/operators.rs`) and reads its shape entry by entry; every
-//! expected entry is written from the design (mechanisms 2 to 6) and abi.md, and every shape
-//! passes `piperine_abi::validate`.
+//! expected entry is written from the design (mechanisms 2 to 6) and the ABI, and every shape
+//! passes the validator.
 
 use super::shape_entry::ShapeEntry;
-use piperine_abi::raw::{ShapeCell, DEFAULT, GROUND, CallModule, RawShape, cell, global, input, kind, op, part, pin_flag, role};
+use piperine_abi::raw::{
+    RawDeviceType, GROUND, RawRead, RawShape, RawWrite, SESSION_DEFAULT, aspect, linkage_flag, linkage_kind, small_signal_source_kind, term_operator,
+};
+use piperine_abi::validate::Validator;
 use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, Modules, PlanNetlist, PlanSource, PlanTarget, PlanTerm};
 
@@ -22,9 +25,9 @@ impl Find {
         BodyPlan::build(ir.bodies().next().expect("a body")).expect("the body plans")
     }
 
-    /// The names of the pins of a shape, in order.
-    fn pin_names<'s>(shape: &'s RawShape<'_>) -> Vec<&'s str> {
-        shape.pins.iter().map(|p| p.name.as_str()).collect()
+    /// The names of the continuous pins and of the discrete pins of a shape, each in table order.
+    fn pin_names<'s>(shape: &'s RawShape<'_>) -> (Vec<&'s str>, Vec<&'s str>) {
+        (shape.continuous_pins.iter().map(|p| p.name.as_str()).collect(), shape.discrete_pins.iter().map(|p| p.name.as_str()).collect())
     }
 
     /// The names of the terms of a shape, in order.
@@ -37,9 +40,9 @@ impl Find {
         shape.functions.iter().map(|f| f.name.as_str()).collect()
     }
 
-    /// The cell of a pin's value.
-    fn value(pin: u32) -> ShapeCell {
-        ShapeCell { kind: cell::PIN, index: pin, part: part::VALUE }
+    /// The read of a discrete pin's value.
+    fn value(pin: u32) -> RawRead {
+        RawRead { aspect: aspect::DISCRETE_PIN_VALUE, index: pin, element: 0 }
     }
 
     /// The plan of the `terms` function.
@@ -83,19 +86,26 @@ impl Bodies {
 fn a_delay_site_has_its_pin_terms_and_maximum() {
     let ir = Bodies::delayed();
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
+    let shape = plan.shape();
     // pins: the param `td`, the node `a`, the output `delay0.value` after the derivative pins,
     // and the `max` pin `delay0.max` after the derivative `abstol` pins
-    assert_eq!(Find::pin_names(shape), ["td", "a", "delay0.value", "delay0.max"]);
-    let (output, max) = (ShapeEntry::pin(shape, "delay0.value"), ShapeEntry::pin(shape, "delay0.max"));
-    let (pin, bound) = (shape.pins.get(output as usize).expect("output"), shape.pins.get(max as usize).expect("max"));
-    assert_eq!((pin.kind, pin.role), (kind::CONTINUOUS, role::PRIVATE));
-    assert_eq!((bound.kind, bound.role), (kind::DISCRETE, role::PRIVATE));
-    // terms: the branch's flow, then FLOW {u, gnd} and DELAY {u, gnd} naming the `max` pin
+    assert_eq!(Find::pin_names(shape), (vec!["a", "delay0.value"], vec!["td", "delay0.max"]));
+    let (output, max) = (ShapeEntry::continuous_pin(shape, "delay0.value"), ShapeEntry::discrete_pin(shape, "delay0.max"));
+    let (pin, bound) = (shape.continuous_pins.get(output as usize).expect("output"), shape.discrete_pins.get(max as usize).expect("max"));
+    assert_eq!(pin.linkage.linkage_kind, linkage_kind::PRIVATE, "the output is a private continuous pin");
+    assert_eq!(bound.linkage.linkage_kind, linkage_kind::PRIVATE, "the bound is a private discrete pin");
+    // terms: the branch's flow, then DIRECT {u, gnd} and DELAY {u, gnd} naming the `max` pin
     assert_eq!(Find::term_names(shape), ["b0.flow", "delay0.value", "delay0.history"]);
-    let terms: Vec<_> = shape.terms.iter().map(|t| (t.op, t.plus, t.minus, t.max)).collect();
-    let a = ShapeEntry::pin(shape, "a");
-    assert_eq!(terms, [(op::FLOW, a, GROUND, DEFAULT), (op::FLOW, output, GROUND, DEFAULT), (op::DELAY, output, GROUND, max)]);
+    let terms: Vec<_> = shape.terms.iter().map(|t| (t.operator, t.positive, t.negative, t.maximum_delay)).collect();
+    let a = ShapeEntry::continuous_pin(shape, "a");
+    assert_eq!(
+        terms,
+        [
+            (term_operator::DIRECT, a, GROUND, SESSION_DEFAULT),
+            (term_operator::DIRECT, output, GROUND, SESSION_DEFAULT),
+            (term_operator::DELAY, output, GROUND, max)
+        ]
+    );
     // `terms` reads the node the input reads, the output pin (a tangent slot) and the param `td`;
     // it writes the three terms and then the `TIME` of the history term
     let function = Find::terms_plan(&plan);
@@ -106,16 +116,16 @@ fn a_delay_site_has_its_pin_terms_and_maximum() {
     // history term `-x` reads the node `x` reads
     assert_eq!(function.partials, [(0, 1), (1, 1), (2, 0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms");
-    let writes: Vec<ShapeCell> = f.writes.iter().copied().collect();
-    assert_eq!(writes[3], ShapeCell { kind: cell::TERM, index: 2, part: part::TIME });
+    let writes: Vec<RawWrite> = f.writes.iter().copied().collect();
+    assert_eq!(writes[3], RawWrite { aspect: aspect::TERM_DELAY, index: 2 });
     // `delay0.max`: a literal bound reads nothing and writes the pin
     assert_eq!(Find::function_names(shape), ["terms", "delay0.max"]);
     let bound_function = plan.functions().iter().find(|f| f.mode == PlanMode::DelayMaximum(0)).expect("the max function");
     assert!(bound_function.reads.is_empty());
     assert_eq!(bound_function.writes, [PlanTarget::DelayMaximum(0)]);
     let g = shape.functions.iter().find(|f| f.name.as_str() == "delay0.max").expect("max");
-    assert_eq!(g.writes.iter().copied().collect::<Vec<_>>(), [Find::value(max)]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(g.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::DISCRETE_PIN_VALUE, index: max }]);
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
@@ -128,7 +138,7 @@ fn a_delay_without_a_maximum_bounds_the_history_by_delay() {
     let plan = Find::plan(&ir);
     let bound_function = plan.functions().iter().find(|f| f.mode == PlanMode::DelayMaximum(0)).expect("the max function");
     assert_eq!(bound_function.reads, [PlanSource::Param(0)]);
-    assert_eq!(piperine_abi::validate::Validator::validate(plan.shape().shape()), Ok(()));
+    assert_eq!(Validator::check(plan.shape()), Ok(()));
 }
 
 #[test]
@@ -139,23 +149,24 @@ fn a_body_without_a_new_form_keeps_its_shape() {
         OperatorWrites { analog: vec![Operators::contribute(b, value)], ..OperatorWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
-    assert_eq!(Find::pin_names(shape), ["td", "a"]);
+    let shape = plan.shape();
+    assert_eq!(Find::pin_names(shape), (vec!["a"], vec!["td"]));
     assert_eq!(Find::term_names(shape), ["b0.flow"]);
     assert_eq!(Find::function_names(shape), ["terms"]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 #[test]
 fn a_noise_source_is_an_input_with_its_density_function() {
-    // abi.md A2: one `NOISE` input `noise:<k>` after the `STIM` inputs; the density is a function
-    // that writes its `PSD`; `terms` reads the input's value as a tangent slot.
+    // ABI §5: one `NOISE` small-signal source after the stimuli; the density is a function that writes its
+    // strength; `terms` reads the source's value as a tangent slot.
     let ir = Bodies::noisy(false);
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
-    let inputs: Vec<(&str, u32)> = shape.inputs.iter().map(|i| (i.name.as_str(), i.kind)).collect();
-    // the input is named by the source's group (`thermal`)
-    assert_eq!(inputs, [("thermal", input::NOISE)]);
+    let shape = plan.shape();
+    let inputs: Vec<(&str, u32)> = shape.small_signal_sources.iter().map(|i| (i.name.as_str(), i.small_signal_source_kind)).collect();
+    // the source is named by its group (`thermal`), and is the only input: no limit
+    assert_eq!(inputs, [("thermal", small_signal_source_kind::NOISE)]);
+    assert!(shape.limits.is_empty());
     let function = Find::terms_plan(&plan);
     assert_eq!(function.reads, [PlanSource::NoiseValue(0)]);
     assert!(PlanSource::NoiseValue(0).is_differentiable() && !PlanSource::NoiseValue(0).is_pin());
@@ -166,39 +177,39 @@ fn a_noise_source_is_an_input_with_its_density_function() {
     assert_eq!(noise.reads, [PlanSource::Frequency]);
     assert_eq!(noise.writes, [PlanTarget::NoiseDensity(0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "noise:0").expect("noise:0");
-    assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [ShapeCell { kind: cell::INPUT, index: 0, part: part::PSD }]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::SMALL_SIGNAL_SOURCE_STRENGTH, index: 0 }]);
+    assert_eq!(Validator::check(shape), Ok(()));
     // a density that reads `freq()` reads the ambient `FREQ`, in the density function only
     let plan = Find::plan(&Bodies::noisy(true));
     let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise(0)).expect("the density function");
     assert_eq!(noise.reads, [PlanSource::Frequency]);
     assert_eq!(Find::terms_plan(&plan).reads, [PlanSource::NoiseValue(0)]);
-    assert_eq!(piperine_abi::validate::Validator::validate(plan.shape().shape()), Ok(()));
+    assert_eq!(Validator::check(plan.shape()), Ok(()));
 }
 
 #[test]
 fn a_session_parameter_is_a_named_global_optional_pin() {
-    // D12: a `GLOBAL NAMED` pin named the parameter, after every other pin, always `OPTIONAL`; the read is a discrete `PlanSource::SessionParameter`.
+    // D12: a discrete pin linked to the session parameter of its name, after every other pin, always optional; the read is a discrete `PlanSource::SessionParameter`.
     let ir = Bodies::parameterised();
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
-    assert_eq!(Find::pin_names(shape), ["td", "a", "gmin"]);
-    let pin = shape.pins.get(2).expect("the session pin");
-    assert_eq!((pin.kind, pin.role, pin.global), (kind::DISCRETE, role::GLOBAL, global::NAMED));
-    assert_eq!(pin.flags & pin_flag::OPTIONAL, pin_flag::OPTIONAL);
+    let shape = plan.shape();
+    assert_eq!(Find::pin_names(shape), (vec!["a"], vec!["td", "gmin"]));
+    let pin = shape.discrete_pins.get(1).expect("the session pin");
+    assert_eq!(pin.linkage.linkage_kind, linkage_kind::SESSION_PARAMETER);
+    assert_eq!(pin.linkage.flags & linkage_flag::OPTIONAL, linkage_flag::OPTIONAL);
     let function = Find::terms_plan(&plan);
     assert_eq!(function.reads, [PlanSource::SessionParameter(0)]);
     assert_eq!(function.slots, 0);
-    let reads: Vec<ShapeCell> = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms").reads.iter().copied().collect();
-    assert_eq!(reads, [Find::value(2)]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    let reads: Vec<RawRead> = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms").reads.iter().copied().collect();
+    assert_eq!(reads, [Find::value(1)]);
+    assert_eq!(Validator::check(shape), Ok(()));
 }
 
 /// A supplier with no module: every body has nothing to run.
 struct Nothing;
 
 impl Modules for Nothing {
-    fn module(&self, _: BodyId) -> Option<&'static CallModule> {
+    fn module(&self, _: BodyId) -> Option<&'static RawDeviceType> {
         None
     }
 }
@@ -217,14 +228,14 @@ fn the_netlist_hands_its_session_parameters_to_the_builder() {
 
 #[test]
 fn a_trace_site_is_a_trace_watch_written_by_terms() {
-    // abi.md A5: one `TRACE` watch `trace:<k>` per site, its layout a `BOOL` presence byte then the
-    // stream's record layout (`x: f64`), written by `terms` where the statement executes.
+    // ABI §6: one trace `trace:<k>` per site, its layout a `BOOL` presence byte then the stream's record layout
+    // (`x: f64`), written by `terms` where the statement executes.
     let ir = Operators::tracing();
     let plan = Find::plan(&ir);
-    let shape = plan.shape().shape();
-    assert_eq!(shape.watches.len(), 1);
-    let watch = shape.watches.get(0).expect("the watch");
-    assert_eq!((watch.name.as_str(), watch.kind), ("trace:0", piperine_abi::raw::watch::TRACE));
+    let shape = plan.shape();
+    assert_eq!((shape.traces.len(), shape.crossings.len(), shape.operating_point_variables.len()), (1, 0, 0), "one watch, a trace");
+    let watch = shape.traces.get(0).expect("the trace");
+    assert_eq!(watch.name.as_str(), "trace:0");
     let fields: Vec<(&str, u32)> = watch.layout.fields.iter().map(|f| (f.name.as_str(), f.offset)).collect();
     assert_eq!(fields, [("present", 0), ("x", 8)]);
     assert_eq!((watch.layout.size, watch.layout.align), (16, 8));
@@ -233,6 +244,6 @@ fn a_trace_site_is_a_trace_watch_written_by_terms() {
     assert_eq!(function.reads, [PlanSource::Node(0)]);
     assert_eq!(function.writes, [PlanTarget::Trace(0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms");
-    assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [ShapeCell { kind: cell::WATCH, index: 0, part: part::VALUE }]);
-    assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
+    assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::TRACE_RECORD, index: 0 }]);
+    assert_eq!(Validator::check(shape), Ok(()));
 }

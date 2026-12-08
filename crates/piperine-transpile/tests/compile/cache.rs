@@ -188,6 +188,63 @@ fn an_entry_of_the_earlier_contract_is_rebuilt() {
     assert!(cache.entry(&earlier_key).is_none(), "an entry of the earlier contract is not there: the library is rebuilt, never loaded");
 }
 
+/// The sources of `piperine-abi` as the base tag of the feature holds them, read with `git`.
+struct BaseTagAbi;
+
+impl BaseTagAbi {
+    /// The tag cut before the layout changed.
+    const TAG: &'static str = "device-abi-simplification-base";
+
+    /// The directory of the abi crate's sources in the repository.
+    const DIRECTORY: &'static str = "crates/piperine-abi/src/";
+
+    /// The output of `git` run in the repository root; a missing git or tag fails the test by name.
+    fn git(arguments: &[&str]) -> String {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let output = std::process::Command::new("git").arg("-C").arg(&root).args(arguments).output().unwrap_or_else(|e| panic!("git cannot run: {e}"));
+        assert!(output.status.success(), "git {arguments:?} failed (is the tag `{}` fetched?): {}", Self::TAG, String::from_utf8_lossy(&output.stderr));
+        String::from_utf8(output.stdout).unwrap_or_else(|e| panic!("git {arguments:?} gave bytes that are no text: {e}"))
+    }
+
+    /// Every file of the abi crate's sources at the tag, as (path relative to the sources, text), in path order.
+    fn files() -> Vec<(String, String)> {
+        let listing = Self::git(&["ls-tree", "-r", "--name-only", Self::TAG, "--", Self::DIRECTORY]);
+        let mut files: Vec<(String, String)> = listing
+            .lines()
+            .map(|path| (path.trim_start_matches(Self::DIRECTORY).to_string(), Self::git(&["show", &format!("{}:{path}", Self::TAG)])))
+            .collect();
+        files.sort();
+        files
+    }
+}
+
+// ABI-07 AC 17: the contract changed in place and stays `MAJOR` 1 and `MINOR` 0, so the key over the ABI sources is what
+// keeps a library compiled before the layout changed from being opened. The sources at the base tag are the previous
+// layout (`CallModule` and its frames); the key over them is not the present one, for the design and for the ABI alone.
+#[test]
+fn a_library_compiled_before_the_layout_changed_has_another_key() {
+    let root = tempfile::tempdir().unwrap();
+    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let mut b = IrBuilder::new();
+    let body = Devices::resistor(&mut b);
+    let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
+    let transpiler = Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"));
+    let source = transpiler.source().expect("the design prints");
+    let runtime = piperine_transpile::runtime::Runtime::files(transpiler.digital() || transpiler.loops());
+    let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
+
+    let base = BaseTagAbi::files();
+    assert!(base.iter().any(|(_, text)| text.contains("CallModule")), "the base tag holds the previous layout");
+    assert!(AbiSource::FILES.iter().all(|(_, text)| !text.contains("CallModule")), "the present sources hold the layout of the specification");
+    let before: Vec<(&str, &str)> = base.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+    let (present_key, present_abi_key) = Transpiler::cache_keys(&source, &runtime, &version, AbiSource::FILES);
+    let (before_key, before_abi_key) = Transpiler::cache_keys(&source, &runtime, &version, &before);
+    assert_ne!(before_key, present_key, "a library of the previous layout is keyed apart");
+    assert_ne!(before_abi_key, present_abi_key, "and so is the ABI rlib it linked");
+    let cache = Cache::at(root.path()).unwrap();
+    assert!(cache.entry(&before_key).is_none(), "no entry of the previous layout is found by the present keys");
+}
+
 // RS-04 AC 8 / the design: a cache directory is created private, 0700 on Unix.
 #[cfg(unix)]
 #[test]

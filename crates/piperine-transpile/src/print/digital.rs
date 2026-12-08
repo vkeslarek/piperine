@@ -1,20 +1,21 @@
-//! `DigitalPrinter`: the discrete functions of a body's shape, `drive:<carrier>` and `event:<k>` (design "Phase B: generated digital code"; spec ; abi.md §11.4 `eval`).
-//! Each is one Rust `fn` over `DeviceEval`, named from the MSL name first: `<carrier>_drive`,
+//! `DigitalPrinter`: the discrete functions of a body's shape, `drive:<carrier>` and `event:<k>` (design "Phase B: generated digital code"; spec ; ABI §8.4 `evaluate`).
+//! Each is one Rust `fn` over `FunctionFrameLens`, named from the MSL name first: `<carrier>_drive`,
 //! `event<k>`, `<carrier>_drive_changed`. It binds the cells it reads (decoded: a carrier's pin
 //! is a `T` from the pin's bytes, a `CHANGED` byte a `bool`), only those its code uses, and writes
 //! its cells: a drive writes the pin's bytes (`Carried::write_pin`); an event writes its `CHANGED`
-//! byte, nonzero when it fires (abi.md §4.1). An event fires when its source fired and its guard
+//! byte, nonzero when it fires (ABI §7.1). An event fires when its source fired and its guard
 //! holds; the guard is evaluated only then.
 
 pub mod cross;
 pub mod reaction;
 
-use piperine_abi::raw::part;
+use piperine_abi::raw::aspect;
 use piperine_ir::{Body, EventSource, Ir, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::expression::ExpressionReads;
+use crate::print::frame::FrameAccess;
 use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
 
 /// Prints the discrete functions of one body from its plan.
@@ -82,7 +83,7 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The comment over a function: its index and name in the shape, its reads and writes.
     pub(crate) fn header(&self, t: &mut Text, k: usize, f: &FunctionPlan) {
-        let name = self.plan.shape().shape().functions.get(k).map_or("", |x| x.name.as_str());
+        let name = self.plan.shape().functions.get(k).map_or("", |x| x.name.as_str());
         let reads: Vec<String> = f.reads.iter().map(|s| self.names.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| self.names.write_name(*w)).collect();
         t.line(&format!(
@@ -100,16 +101,16 @@ impl<'a> DigitalPrinter<'a> {
         let name = self.names.read_name(s);
         let carrier_of_drive = |k: u32| self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
         let pin = |ty: &ValueType| -> Result<String, TranspileError> {
-            Ok(format!("let {name} = {};", ExpressionPrinter::pin_value(&values.pin_type(ty)?, &format!("{cx}.bytes({i})"))))
+            Ok(format!("let {name} = {};", FrameAccess::pin(&values.pin_type(ty)?, cx, i)))
         };
         Ok(Some(match s {
-            // a previous value is in the carrier's own layout (abi.md §4.1)
-            // the drive input of a resolver also binds whether the drive is present: the byte after the value (abi.md §9 D1)
+            // a previous value is in the carrier's own layout (ABI §7.1)
+            // the drive input of a resolver also binds whether the drive is present: the byte after the value (ABI §9.1)
             PlanSource::Carrier(c) if self.body.resolve_drive_carriers().contains(&c) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => {
                     let driving = ExpressionPrinter::driving_name(self.body, c);
                     let rust = values.pin_type(&carrier.value_type)?;
-                    format!("{} let {driving} = <{rust} as runtime::Carried>::is_driving({cx}.bytes({i}));", pin(&carrier.value_type)?)
+                    format!("{} let {driving} = {};", pin(&carrier.value_type)?, FrameAccess::driving(&rust, cx, i))
                 }
                 None => return Ok(None),
             },
@@ -127,37 +128,37 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Timer(_)
             | PlanSource::Fired(_)
             | PlanSource::Settle
-            | PlanSource::ParamChanged(_) => format!("let {name} = {cx}.bool({i});"),
+            | PlanSource::ParamChanged(_) => format!("let {name} = {};", FrameAccess::flag(cx, i)),
             PlanSource::Node(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Temperature | PlanSource::Gmin | PlanSource::SourceScale | PlanSource::Time | PlanSource::Frequency => {
-                format!("let {name} = {cx}.f64({i});")
+                format!("let {name} = {};", FrameAccess::real(cx, i))
             }
-            // abi.md §4.2: `STATIC` is one `BOOL` byte
-            PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {cx}.bool({i});"),
-            // a param's previous bytes are in the param's own layout (abi.md §4.1)
+            // ABI §7.1: `STATIC` is one `BOOL` byte
+            PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", FrameAccess::flag(cx, i)),
+            // a param's previous bytes are in the param's own layout (ABI §7.1)
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
-                Some(ValueType::Bool) => format!("let {name} = {cx}.bool({i});"),
+                Some(ValueType::Bool) => format!("let {name} = {};", FrameAccess::flag(cx, i)),
                 Some(ty @ (ValueType::UnsignedInteger(_) | ValueType::Integer(_))) => {
                     let rust = values.type_of(ty)?;
-                    format!("let {name} = {};", ExpressionPrinter::pin_value(&rust, &format!("{cx}.bytes({i})")))
+                    format!("let {name} = {};", FrameAccess::pin(&rust, cx, i))
                 }
                 // an `f32`, `f16`, `f128` or an integer wider than 64 bits is its own bytes
-                Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", ExpressionPrinter::pin_value(&values.pin_type(ty)?, &format!("{cx}.bytes({i})"))),
+                Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", FrameAccess::pin(&values.pin_type(ty)?, cx, i)),
                 // a composite param is the bytes of a composite pin
-                Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => format!("let {name} = {};", ExpressionPrinter::pin_value(&values.pin_type(ty)?, &format!("{cx}.bytes({i})"))),
-                _ => format!("let {name} = {cx}.f64({i});"),
+                Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => format!("let {name} = {};", FrameAccess::pin(&values.pin_type(ty)?, cx, i)),
+                _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
             },
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
-            PlanSource::SessionParameter(_) => format!("let {name} = {{ let pin_ = {cx}.bytes({i}); (pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]])) }};"),
+            PlanSource::SessionParameter(_) => format!("let {name} = {};", FrameAccess::decoded(cx, i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))")),
             PlanSource::BranchFlow(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_) | PlanSource::LimitLast(_) | PlanSource::LimitAge(_) => {
                 return Ok(None);
             }
             // the one `CarrierArray` over an array pin, a reaction's read (`print/carrier_array.rs`)
             PlanSource::Whole(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => format!("let {name} = runtime::CarrierArray::<{}>::new({cx}.array({i}), {:?});", values.pin_type(&carrier.value_type)?, format!("{}.{}", self.body.name(), carrier.name)),
+                Some(carrier) => format!("let {name} = runtime::CarrierArray::<{}>::new({}, {:?});", values.pin_type(&carrier.value_type)?, FrameAccess::array(cx, i), format!("{}.{}", self.body.name(), carrier.name)),
                 None => return Ok(None),
             },
             // a constant element is read like a scalar pin: its bytes, or its `CHANGED` byte
-            PlanSource::Element(c, _, part::CHANGED) if self.body.carriers().get(c as usize).is_some() => format!("let {name} = {cx}.bool({i});"),
+            PlanSource::Element(c, _, aspect::DISCRETE_PIN_CHANGED) if self.body.carriers().get(c as usize).is_some() => format!("let {name} = {};", FrameAccess::flag(cx, i)),
             PlanSource::Element(c, ..) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => pin(&carrier.value_type)?,
                 None => return Ok(None),
@@ -209,7 +210,7 @@ impl<'a> DigitalPrinter<'a> {
         let value = values.expression(drive.value)?;
         let mut t = Text::new();
         self.header(&mut t, k, f);
-        t.line(&format!("fn {}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{", self.function_name(f)));
+        t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.function_name(f)));
         let binds = self.binds(&values, "cx_", &f.reads, &[])?;
         t.indented(|t| {
             for line in &binds {
@@ -217,11 +218,11 @@ impl<'a> DigitalPrinter<'a> {
             }
             t.comment(&format!("drive of {}.{}: the value its pin takes", self.body.name(), carrier.name), &drive.origin);
             t.line(&format!("let value_ = {value};"));
-            // a drive of a resolved carrier writes a drive net: the value, then `driving` set to 1 (abi.md §9 D1)
+            // a drive of a resolved carrier writes a drive net: the value, then `driving` set to 1 (ABI §9.1)
             if matches!(f.writes.first(), Some(PlanTarget::ResolvedDrive(_))) {
-                t.line("runtime::Carried::write_drive(value_, cx_.out_bytes(0));");
+                t.line(&FrameAccess::write_bytes(0, "runtime::Carried::write_drive(value_, out_)"));
             } else {
-                t.line("runtime::Carried::write_pin(value_, cx_.out_bytes(0));");
+                t.line(&FrameAccess::write_bytes(0, "runtime::Carried::write_pin(value_, out_)"));
             }
             t.line("Ok(())");
         });
@@ -259,7 +260,7 @@ impl<'a> DigitalPrinter<'a> {
                     EventSource::Settle => (self.names.read_name(PlanSource::Settle), "the settle phase runs".to_string()),
                     // §13 rule 9: the element's own `CHANGED` byte, gated by the guard
                     EventSource::ElementChanged { carrier, element } => (
-                        self.names.read_name(PlanSource::Element(carrier, element, part::CHANGED)),
+                        self.names.read_name(PlanSource::Element(carrier, element, aspect::DISCRETE_PIN_CHANGED)),
                         format!("element {element} of carrier {} changed", self.carrier_name(carrier)),
                     ),
                 };
@@ -289,7 +290,7 @@ impl<'a> DigitalPrinter<'a> {
         let binds = self.binds(&values, "cx_", &f.reads, &forced)?;
         let mut t = Text::new();
         self.header(&mut t, k, f);
-        t.line(&format!("fn {}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{", self.function_name(f)));
+        t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.function_name(f)));
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
@@ -304,7 +305,7 @@ impl<'a> DigitalPrinter<'a> {
                     t.line(&format!("let fired_ = {fired};"));
                 }
             }
-            t.line("cx_.set(0, u8::from(fired_));");
+            t.line(&FrameAccess::write(0, "u8::from(fired_)"));
             t.line("Ok(())");
         });
         t.line("}");
@@ -334,7 +335,6 @@ mod tests {
             let printer = DigitalPrinter::new(ir.body(body), &plan);
             let k = plan
                 .shape()
-                .shape()
                 .functions
                 .iter()
                 .position(|f| f.name.as_str() == name)
@@ -353,26 +353,26 @@ mod tests {
         // writes the carrier's pin bytes (`Carried::write_pin`)
         let sample = "\
 // function 0 `drive:sample`: reads count; writes sample @ dpwm.msl:51:5
-fn sample_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let count = <runtime::UnsignedInteger<9> as runtime::Carried>::from_pin(cx_.bytes(0));
+fn sample_drive(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let count = cx_.with_bytes(ReadPosition::at(0), <runtime::UnsignedInteger<9> as runtime::Carried>::from_pin)?;
     // drive of Dpwm.sample: the value its pin takes @ dpwm.msl:51:5
     let value_ = count == runtime::UnsignedInteger::<9>::new(0);
-    runtime::Carried::write_pin(value_, cx_.out_bytes(0));
+    cx_.with_write_bytes(WritePosition::at(0), |out_| runtime::Carried::write_pin(value_, out_))?;
     Ok(())
 }";
         assert_eq!(DiscretePrint::printed(Buck::dpwm, "drive:sample"), sample);
 
-        // abi.md §11.4: the flip-flop's `rise` is `clk` changed with `clk` high, written as the
+        // ABI §7.1: the flip-flop's `rise` is `clk` changed with `clk` high, written as the
         // pin's `CHANGED` byte, nonzero when it fires (the IR's `rise()` reads `[clk.VALUE,
         // clk.CHANGED]`: `PREVIOUS` has no IR form, T32)
         let rise = "\
 // function 0 `event:0`: reads clk, clk_changed_; writes event:0 @ dff.msl:2:22
-fn event0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let clk = <bool as runtime::Carried>::from_pin(cx_.bytes(0));
-    let clk_changed_ = cx_.bool(1);
+fn event0(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let clk = cx_.with_bytes(ReadPosition::at(0), <bool as runtime::Carried>::from_pin)?;
+    let clk_changed_ = cx_.read::<u8>(ReadPosition::at(1))? != 0;
     // event of Dff: it fires when carrier clk changed and its guard holds @ dff.msl:2:22
     let fired_ = clk_changed_ && clk;
-    cx_.set(0, u8::from(fired_));
+    cx_.write(WritePosition::at(0), &u8::from(fired_))?;
     Ok(())
 }";
         assert_eq!(DiscretePrint::printed(Buck::dff, "event:0"), rise);
@@ -381,11 +381,11 @@ fn event0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // the clock's value is not read at all
         let tick = "\
 // function 1 `event:0`: reads clk, clk_changed_; writes event:0 @ dpwm.msl:10:22
-fn event0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let clk_changed_ = cx_.bool(1);
+fn event0(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let clk_changed_ = cx_.read::<u8>(ReadPosition::at(1))? != 0;
     // event of Osc: it fires when carrier clk changed @ dpwm.msl:10:22
     let fired_ = clk_changed_;
-    cx_.set(0, u8::from(fired_));
+    cx_.write(WritePosition::at(0), &u8::from(fired_))?;
     Ok(())
 }";
         assert_eq!(DiscretePrint::printed(Buck::oscillator, "event:0"), tick);
@@ -395,22 +395,22 @@ fn event0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // `changed` event of that pin (its `CHANGED` byte) fires the reaction that commits it later
         let gate = "\
 // function 1 `drive:hs_gate`: reads hs_cmd, ls_cmd; writes drive:hs_gate.now @ power.msl:76:5
-fn hs_gate_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let hs_cmd = <bool as runtime::Carried>::from_pin(cx_.bytes(0));
-    let ls_cmd = <bool as runtime::Carried>::from_pin(cx_.bytes(1));
+fn hs_gate_drive(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let hs_cmd = cx_.with_bytes(ReadPosition::at(0), <bool as runtime::Carried>::from_pin)?;
+    let ls_cmd = cx_.with_bytes(ReadPosition::at(1), <bool as runtime::Carried>::from_pin)?;
     // drive of GateDriver.hs_gate: the value its pin takes @ power.msl:76:5
     let value_ = hs_cmd & !ls_cmd;
-    runtime::Carried::write_pin(value_, cx_.out_bytes(0));
+    cx_.with_write_bytes(WritePosition::at(0), |out_| runtime::Carried::write_pin(value_, out_))?;
     Ok(())
 }";
         assert_eq!(DiscretePrint::printed(Buck::gate_driver, "drive:hs_gate"), gate);
         let changed = "\
 // function 3 `drive:hs_gate.changed`: reads hs_gate_now_, hs_gate_now_changed_; writes drive:hs_gate.changed @ power.msl:76:5
-fn hs_gate_drive_changed(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let hs_gate_now_changed_ = cx_.bool(1);
+fn hs_gate_drive_changed(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let hs_gate_now_changed_ = cx_.read::<u8>(ReadPosition::at(1))? != 0;
     // event of GateDriver: it fires when the undelayed value of hs_gate changed @ power.msl:76:5
     let fired_ = hs_gate_now_changed_;
-    cx_.set(0, u8::from(fired_));
+    cx_.write(WritePosition::at(0), &u8::from(fired_))?;
     Ok(())
 }";
         assert_eq!(DiscretePrint::printed(Buck::gate_driver, "drive:hs_gate.changed"), changed);
@@ -418,12 +418,12 @@ fn hs_gate_drive_changed(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // control.msl:24 `at_target = reference == target;` over two integers
         let at_target = "\
 // function 0 `drive:at_target`: reads target, reference; writes at_target @ control.msl:24:5
-fn at_target_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let target = <runtime::UnsignedInteger<10> as runtime::Carried>::from_pin(cx_.bytes(0));
-    let reference = <runtime::UnsignedInteger<10> as runtime::Carried>::from_pin(cx_.bytes(1));
+fn at_target_drive(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let target = cx_.with_bytes(ReadPosition::at(0), <runtime::UnsignedInteger<10> as runtime::Carried>::from_pin)?;
+    let reference = cx_.with_bytes(ReadPosition::at(1), <runtime::UnsignedInteger<10> as runtime::Carried>::from_pin)?;
     // drive of RefRamp.at_target: the value its pin takes @ control.msl:24:5
     let value_ = reference == target;
-    runtime::Carried::write_pin(value_, cx_.out_bytes(0));
+    cx_.with_write_bytes(WritePosition::at(0), |out_| runtime::Carried::write_pin(value_, out_))?;
     Ok(())
 }";
         assert_eq!(DiscretePrint::printed(Buck::ref_ramp, "drive:at_target"), at_target);

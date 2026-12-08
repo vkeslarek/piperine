@@ -1,4 +1,4 @@
-//! Host writes to device params (abi.md §10 "Host actions", P5, P6):
+//! Host writes to device params (ABI Annex D, §5.2, §9.3, §9.4):
 //! a false `check` refuses a `set`; a `RESHAPE` is refused inside a transient
 //! and re-creates and re-binds the instance between analyses; a scheduled
 //! write is a landing followed by a step of 1e-3 of the last; a `STRUCTURAL`
@@ -8,8 +8,8 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::host_set::{CheckedResistor, Collapsible};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
-use piperine_abi::raw::CallModule;
-use piperine_solver::abi::{AnalogReference, ParamValue, BindPort, IntrospectValue};
+use piperine_abi::raw::RawDeviceType;
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort, IntrospectValue};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions};
 
 #[test]
@@ -23,6 +23,14 @@ fn a_false_check_refuses_a_set() {
 
     circuit.set("x", "r", ParamValue::Real(3.0e3)).expect("r > 0 holds");
     assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.75).abs() < 1e-12, "an accepted write is read");
+}
+
+#[test]
+fn a_refused_host_write_names_the_instance_and_the_where_condition() {
+    let (mut circuit, _mid) = DividerSession::divider(CheckedResistor::module());
+    let err = circuit.set("x", "r", ParamValue::Real(-5.0)).expect_err("r > 0 is false").to_string();
+    assert!(err.contains("`x.r`"), "the instance and the parameter are named: {err}");
+    assert!(err.contains("where condition x.ok"), "the where condition is named as one: {err}");
 }
 
 #[test]
@@ -105,7 +113,7 @@ struct DividerSession;
 impl DividerSession {
 
     /// A 1 V source over `r1` (1 kΩ) into `x`, a device of `module`, to ground.
-    fn divider(module: &'static CallModule) -> (CircuitInstance, AnalogReference) {
+    fn divider(module: &'static RawDeviceType) -> (CircuitInstance, AnalogReference) {
         let mut b = CircuitBuilder::new("divider");
         let gnd = b.ground();
         let top = b.node("top");

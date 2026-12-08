@@ -5,7 +5,7 @@
 //! nothing more, every IR function a running body reaches (`ExpressionPrinter::function`), one `pub
 //! mod` per body that runs, and `piperine_abi_1`. A body's module holds one unit struct; its
 //! `impl` holds the shape (the plan's, printed by `ShapePrinter`, built once) and one Rust
-//! function per function of the shape (`AnalogPrinter`); its `Device` impl gives every instance
+//! function per function of the shape (`AnalogPrinter`); its `DeviceImplementation` impl gives every instance
 //! that shape (no M1 param is structural), runs function `k` through a `match` with one commented
 //! arm per function and reaction `k` through another per reaction of the shape (a body with none
 //! answers every `k` with a `Fault`). `piperine_abi_1` returns the library of the modules,
@@ -76,11 +76,11 @@ impl LibraryPrinter {
             modules.push((body.name(), module, strukt, text));
         }
         uses.extend(shapes.uses().iter().copied());
-        for path in ["piperine_abi::raw::Library", "piperine_abi::raw::CallModule", "piperine_abi::thunk::library", "std::sync::OnceLock"] {
+        for path in ["piperine_abi::raw::RawLibrary", "piperine_abi::raw::RawDeviceType", "std::sync::OnceLock"] {
             uses.insert(path);
         }
         if !modules.is_empty() {
-            uses.insert("piperine_abi::thunk::module");
+            uses.insert("piperine_abi::thunk::Thunk");
         }
         if !derived.is_empty() {
             uses.insert("piperine_abi::raw::List");
@@ -110,10 +110,10 @@ impl LibraryPrinter {
         t.line("");
         t.comment(&format!("design {design}: the library, one module per body that runs, in body order"), &at);
         t.line("#[unsafe(no_mangle)]");
-        t.line("pub extern \"C\" fn piperine_abi_1() -> *const Library {");
+        t.line("pub extern \"C\" fn piperine_abi_1() -> *const RawLibrary {");
         t.indented(|t| {
-            t.line(&format!("static MODULES: OnceLock<[CallModule; {}]> = OnceLock::new();", modules.len()));
-            t.line("static LIBRARY: OnceLock<Library> = OnceLock::new();");
+            t.line(&format!("static MODULES: OnceLock<[RawDeviceType; {}]> = OnceLock::new();", modules.len()));
+            t.line("static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();");
             if modules.is_empty() {
                 t.line("let modules = MODULES.get_or_init(|| []);");
             } else {
@@ -122,14 +122,14 @@ impl LibraryPrinter {
                     t.line("[");
                     t.indented(|t| {
                         for (name, module, strukt, _) in &modules {
-                            t.line(&format!("module::<{module}::{strukt}>({name:?}),"));
+                            t.line(&format!("Thunk::<{module}::{strukt}>::implemented({name:?}),"));
                         }
                     });
                     t.line("]");
                 });
                 t.line("});");
             }
-            t.line(&format!("LIBRARY.get_or_init(|| library({design:?}, \"piperine-transpile\", modules))"));
+            t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::of({design:?}, \"piperine-transpile\", modules))"));
         });
         t.line("}");
         if let Some(derive) = DerivePrinter::text(ir, &derived)? {
@@ -183,10 +183,9 @@ impl LibraryPrinter {
             if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise(_) | PlanMode::Cross { .. }) {
                 uses.insert("runtime::RuntimeReal");
             }
-            uses.insert("piperine_abi::device::DeviceEval");
             functions.push(text);
             fn_names.push(call.clone());
-            let shape = plan.shape().shape();
+            let shape = plan.shape();
             let entry = shape.functions.get(k);
             let (fname, origin) = entry.map_or(("", ""), |e| (e.name.as_str(), e.origin.as_str()));
             arms.push(format!("// function {k} `{fname}` @ {origin}\n{k} => Self::{call}(cx),"));
@@ -195,29 +194,37 @@ impl LibraryPrinter {
             let call = digital.reaction_name(r);
             functions.push(digital.reaction(k)?);
             fn_names.push(call.clone());
-            let shape = plan.shape().shape();
+            let shape = plan.shape();
             let (rname, origin) = shape.reactions.get(k).map_or(("", ""), |x| (x.name.as_str(), x.origin.as_str()));
             reaction_arms.push(format!("// reaction {k} `{rname}` @ {origin}\n{k} => Self::{call}(cx),"));
         }
         Self::distinct(body, &fn_names)?;
         for path in [
-            "piperine_abi::device::Device",
+            "piperine_abi::device::DeviceImplementation",
             "piperine_abi::device::Fault",
-            "piperine_abi::device::DeviceFlow",
-            "piperine_abi::device::DeviceReact",
-            "piperine_abi::device::DeviceValues",
-            "piperine_abi::raw::RawShape",
-            "piperine_abi::shape::ShapeRef",
-            "std::sync::Arc",
+            "piperine_abi::device::ParameterValues",
+            "piperine_abi::device::ReactionOutcome",
+            "piperine_abi::lens::FunctionFrameLens",
+            "piperine_abi::lens::ReactionFrameLens",
+            "piperine_abi::shape::builder::SharedShape",
+            "piperine_abi::shape::index::FunctionIndex",
+            "piperine_abi::shape::index::ReactionIndex",
             "std::sync::OnceLock",
         ] {
             uses.insert(path);
+        }
+        // a function reads and writes its frame by position (`print/frame.rs`)
+        if functions.iter().any(|f| f.contains("ReadPosition::at(")) {
+            uses.insert("piperine_abi::shape::index::ReadPosition");
+        }
+        if functions.iter().any(|f| f.contains("WritePosition::at(")) {
+            uses.insert("piperine_abi::shape::index::WritePosition");
         }
         // a session parameter's pin and a trace's record are read and written through `Carried`
         if !body.session_parameters().is_empty() || !body.traces().is_empty() {
             uses.insert("runtime::Carried");
         }
-        let shape = shapes.prototype(plan.shape().shape());
+        let shape = shapes.prototype(plan.builder());
 
         let mut t = Text::new();
         t.comment(&format!("body {name}"), at);
@@ -230,9 +237,9 @@ impl LibraryPrinter {
             t.line(&format!("impl {strukt} {{"));
             t.indented(|t| {
                 t.comment(&format!("body {name}: the shape every instance gets, built once"), at);
-                t.line("fn shape() -> &'static ShapeRef {");
+                t.line("fn shape() -> &'static SharedShape {");
                 t.indented(|t| {
-                    t.line("static SHAPE: OnceLock<ShapeRef> = OnceLock::new();");
+                    t.line("static SHAPE: OnceLock<SharedShape> = OnceLock::new();");
                     t.line("SHAPE.get_or_init(|| {");
                     t.indented(|t| t.line(&shape));
                     t.line("})");
@@ -245,28 +252,28 @@ impl LibraryPrinter {
             });
             t.line("}");
             t.line("");
-            t.line(&format!("impl Device for {strukt} {{"));
+            t.line(&format!("impl DeviceImplementation for {strukt} {{"));
             t.indented(|t| {
                 t.comment(&format!("body {name}: the shape at default values"), at);
-                t.line("fn prototype() -> &'static RawShape<'static> {");
-                t.indented(|t| t.line("Self::shape().shape()"));
+                t.line("fn default_shape() -> &'static SharedShape {");
+                t.indented(|t| t.line("Self::shape()"));
                 t.line("}");
                 t.line("");
                 t.comment(&format!("body {name}: every instance gets the one shape; no param is structural"), at);
-                t.line("fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {");
-                t.indented(|t| t.line(&format!("Ok(({strukt}, Arc::clone(Self::shape())))")));
+                t.line("fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {");
+                t.indented(|t| t.line(&format!("Ok(({strukt}, Self::shape().clone()))")));
                 t.line("}");
                 t.line("");
                 t.comment(&format!("body {name}: function `k` of the shape"), at);
                 let cx = if arms.is_empty() { "_cx" } else { "cx" };
-                t.line(&format!("fn eval(&self, k: u32, {cx}: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
+                t.line(&format!("fn evaluate(&self, function: FunctionIndex, {cx}: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
                 t.indented(|t| {
-                    t.line("match k {");
+                    t.line("match function.position() {");
                     t.indented(|t| {
                         for arm in &arms {
                             t.line(arm);
                         }
-                        t.line(&format!("_ => Err(Fault::new(2, format!(\"{name}: function {{k}} does not exist\"))),"));
+                        t.line(&format!("k => Err(Fault::new(2, format!(\"{name}: function {{k}} does not exist\"))),"));
                     });
                     t.line("}");
                 });
@@ -274,19 +281,19 @@ impl LibraryPrinter {
                 t.line("");
                 if reaction_arms.is_empty() {
                     t.comment(&format!("body {name}: it has no reaction"), at);
-                    t.line("fn react(&self, k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {");
-                    t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\")))")));
+                    t.line("fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
+                    t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{name}: reaction {{}} does not exist\", reaction.position())))")));
                     t.line("}");
                 } else {
                     t.comment(&format!("body {name}: reaction `k` of the shape"), at);
-                    t.line("fn react(&self, k: u32, cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {");
+                    t.line("fn react(&self, reaction: ReactionIndex, cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
                     t.indented(|t| {
-                        t.line("match k {");
+                        t.line("match reaction.position() {");
                         t.indented(|t| {
                             for arm in &reaction_arms {
                                 t.line(arm);
                             }
-                            t.line(&format!("_ => Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\"))),"));
+                            t.line(&format!("k => Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\"))),"));
                         });
                         t.line("}");
                     });
@@ -296,7 +303,6 @@ impl LibraryPrinter {
             t.line("}");
         });
         t.line("}");
-        uses.insert("piperine_abi::device::DeviceEval");
         let mut text = t.finish();
         text.pop();
         Ok(text)

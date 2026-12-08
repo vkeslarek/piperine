@@ -210,7 +210,7 @@ fn a_top_with_discrete_in_ports_starts_them_at_their_initial_values() {
     assert!(session.ir().net_at("Top.en").is_some(), "the port is a net of the top");
     let circuit = session.circuit().expect("a circuit");
     let result = circuit.transient(TransientAnalysisOptions::new(1e-9, 1e-10), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
-    // the first step is the operating point; a `Bit` is laid out as its value byte (abi.md P3):
+    // the first step is the operating point; a `Bit` is laid out as its value byte (ABI §4.2):
     // nothing wrote `en` after its initial value, so it holds `true`
     let first = result.get(0).expect("the operating point");
     let en = first.digital_named("Top.en").expect("the net `Top.en` in the result");
@@ -558,7 +558,7 @@ const PASSED: &str = "enum Mode { Fast, Slow }\n#[derive(Repr, PartialEq)]\nstru
 
 #[test]
 fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
-    // F38, HII-10: `Session::describe` and `Session::open` apply a host value through the one write path (`Pins`), so the child of every
+    // F38, HII-10: `Session::describe` and `Session::open` apply a host value through the one write path (`PinPins`), so the child of every
     // param a placement passes down reads the same in the description as in the run: an integer, an enum, an `Option`, a leaf of a
     // composite, a scalar a placement scales, and an integer above 2^53
     let (_dir, file) = LoneSource::lone(PASSED);

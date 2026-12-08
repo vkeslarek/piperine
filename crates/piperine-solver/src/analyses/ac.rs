@@ -5,7 +5,7 @@
 //! architecture D2). The sweep tunables travel as
 //! [`AcSweepAnalysisOptions`] arguments, and the shared
 //! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
-use piperine_analog_solver::device::AssemblyAmbient;
+use piperine_analog_solver::device::SolveEnvironment;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
@@ -120,11 +120,11 @@ impl AcSystem<'_> {
 
 
     /// The small-signal system of a circuit of devices at the operating point
-    /// (abi.md §10 "Ac"): the matrix and the stimulus right side of the
+    /// (ABI Annex D): the matrix and the stimulus right side of the
     /// assembly. No reaction runs and no pin changes during a sweep.
     fn assemble_device(&mut self) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let op = Self::operating_vector(self.circuit, &self.dc_point);
-        let amb = AssemblyAmbient {
+        let amb = SolveEnvironment {
             time: 0.0,
             frequency: self.frequency,
             is_static: false,
@@ -181,7 +181,7 @@ impl<'a> AcSolver<'a> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
-        let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::raw::global::AC)?;
+        let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::shape::specification::LinkageKind::AnalysisAc)?;
         dc_solver.host = host;
         let dc_point = dc_solver.solve()?;
 

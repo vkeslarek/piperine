@@ -1,0 +1,67 @@
+# Where each section and each rule of the retired device ABI document (.specs/features/device-abi/abi.md) went.
+# kind<TAB>old<TAB>title<TAB>new<TAB>why. kind: section | rule. new: `ABI §n.m` or `ABI Annex X`, comma separated, or `gone`.
+# A row of `gone` says why in the last column. The guards of docs/abi read this file: every target exists, every heading of the retired document has a row.
+section	§0	The idea	ABI Annex A	
+section	§1	Concepts (13, counted the critic's way)	ABI Annex A	
+section	§2	Entry points (6), each with one contract	ABI §8	
+section	§3	The shape, exactly	ABI §1, ABI §2, ABI §3	
+section	§3.1	Pins	ABI §4, ABI §5	
+section	§4	Functions, cells, and the analog side	ABI §7	
+section	§4.1	Cells	ABI §7.1	
+section	§4.2	Inputs	ABI §7.1, ABI §6.2, ABI §6.3	
+section	§4.3	What the solver does with each cell	ABI §6, ABI Annex D	
+section	§5	Reactions	ABI §8.5, ABI Annex D	
+section	§6	Commit	ABI §8.6, ABI §9.2	
+section	§7	The Rust side	ABI Annex E	
+section	§8	O1: the Jacobian	ABI §7.4	
+section	§9	Lifecycle	ABI §8.2, ABI §8.3, ABI §9.3	
+section	§10	Call sequences	ABI Annex D	
+section	§11	Worked examples	gone	the worked examples are the Book chapter "Writing a device" and the resistor of ABI Annex E
+section	§11.1	Resistor	ABI Annex E	the resistor, by hand and by attribute
+section	§11.2	Diode with limiting and noise	gone	a worked example of the previous contract: the Book chapter "Writing a device" holds the devices of the Book
+section	§11.3	Capacitor	gone	a worked example of the previous contract: the Book chapter "Writing a device" holds the devices of the Book
+section	§11.4	D flip-flop	gone	a worked example of the previous contract: the Book chapter "Writing a device" holds the devices of the Book
+section	§11.5	Comparator: analog → event	gone	a worked example of the previous contract: the Book chapter "Writing a device" holds the devices of the Book
+section	§11.6	DAC: event → analog	gone	a worked example of the previous contract: the Book chapter "Writing a device" holds the devices of the Book
+section	§11.7	An AVR emulator: an external device with its own time base	gone	a worked example of the previous contract: the Book chapter "Writing a device" holds the devices of the Book
+section	§11.8	A compiled OSDI-like model through an adapter	gone	a worked example of the previous contract: the Book chapter "Writing a device" holds the devices of the Book
+section	§12	Safety, versioning, debugging	ABI §8.1, ABI §11, ABI §12	
+section	§13	Coverage of the brief	gone	a review table of the design duel; the coverage is held by the conformance tests of ABI §10
+section	§14	Known weak points	gone	a list of the weak points of the duel, each decided or recorded in .specs/STATE.md
+section	§15	Spec amendments awaiting a decision	gone	the amendments of the language specification are decided in .specs/STATE.md and live in docs/spec/
+rule	P1	One writer	ABI §9.2	
+rule	P2	A change is an event at an instant	ABI §4.2	
+rule	P3	A value is its bytes	ABI §4.2	
+rule	P4	Layout equality	ABI §10	
+rule	P4a	Array pins	ABI §4.2, ABI §5.1	
+rule	P5	Params	ABI §5.2	
+rule	P6	The parameter cone	ABI §9.3, ABI §9.4	
+rule	P7	Flags that remove a capability	ABI §4.2	
+rule	P8	force	gone	the owner's overlay of a net is a host feature of docs/spec; no device takes part
+rule	F1	Purity	ABI §8.4	
+rule	F2	Two sorts, told apart by what they write	ABI §7.2	
+rule	F3	When	ABI §9.1	
+rule	F4	Granularity is the library's	ABI §9.1	
+rule	F5	Partials	ABI §7.4	
+rule	A1	Row	ABI §6.1	
+rule	A2	Inputs with a perturbation	ABI §6.2, ABI §6.3	
+rule	A3	A limit not evaluated	ABI §6.2	
+rule	A4	Non-finite	ABI §9.5	
+rule	A5	Trace	ABI §6.6	
+rule	R1	Trigger	ABI §8.5	
+rule	R2	Snapshot	ABI §8.5	
+rule	R3	No memory	ABI §8.5	
+rule	R4	Time-point test	ABI Annex D	
+rule	R5	Horizon	ABI §7.1, ABI Annex D	
+rule	R6	Undo	ABI §8.5, ABI Annex D	
+rule	R7	The host is a reaction	ABI Annex D	
+rule	I3	A crossing found at t' is applied before anything later	ABI Annex D	
+rule	I8	A rejected step leaves no trace	ABI Annex D	
+rule	C1	When	ABI §8.6	
+rule	C2	Order	ABI §9.2	
+rule	C3	Transport	ABI §9.2, ABI §7.5	
+rule	C4	Events	ABI §4.3	
+rule	C5	Records	ABI §4.2	
+rule	C6	The solver writes the same way	ABI §4.3, ABI §6.4	
+rule	D1	Cycles	ABI §9.1	
+rule	O1	The Jacobian	ABI §7.4	

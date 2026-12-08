@@ -1,4 +1,4 @@
-//! The solver's host surface on a circuit of devices (abi.md C5, A5, §5 R6 R7): `Solver::with_sink` receives every observation of a
+//! The solver's host surface on a circuit of devices (ABI §4.2, §6.6, §8.5, Annex D): `Solver::with_sink` receives every observation of a
 //! real mixed run in instant order and none of an undone instant; an
 //! irreversible reaction and a host waiter (`Solver::on_event`) run once at
 //! an accepted time; `FINISH` ends the analysis at its instant.
@@ -7,13 +7,13 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell as StdCell, RefCell};
 use std::rc::Rc;
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Solver, TransientAnalysisOptions, TransientAnalysisResult};
-use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
+use piperine_solver::protocol::{NetId, SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 /// A sink that keeps what it sees.
 struct Collect(Rc<RefCell<Vec<SideObservation>>>);
@@ -133,7 +133,7 @@ fn a_host_waiter_is_called_once_and_its_write_is_due_next_microstep() {
     let circuit = b.build().expect("build");
     let h = circuit.bound().names.nets["net:h"].0;
     let (mut solver, seen) = SurfaceReading::with_sink(circuit, 1.0e-3, 1.0e-5);
-    let calls = Rc::new(Cell::new(0u32));
+    let calls = Rc::new(StdCell::new(0u32));
     let times = Rc::new(RefCell::new(Vec::new()));
     let (c, t) = (Rc::clone(&calls), Rc::clone(&times));
     solver.on_event(
@@ -141,7 +141,7 @@ fn a_host_waiter_is_called_once_and_its_write_is_due_next_microstep() {
         Box::new(move |cx| {
             c.set(c.get() + 1);
             t.borrow_mut().push(cx.time());
-            cx.set(h, 0, &HIGH).expect("the host write");
+            cx.set(NetId(h), 0, &HIGH).expect("the host write");
         }),
     );
     let result = SurfaceCircuit::tran(&mut solver);

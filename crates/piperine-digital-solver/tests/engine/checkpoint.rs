@@ -1,4 +1,4 @@
-//! Checkpoint, restore and the observation buffer (abi.md §5 R6, §6 C5, §9): restore
+//! Checkpoint, restore and the observation buffer (ABI §8.5, Annex D, §4.2, §8.2, §8.3): restore
 //! returns store, queue and observations byte for byte with no device call, a
 //! design runs the same whatever order it was assembled in, and every change,
 //! commit and record is delivered in order.

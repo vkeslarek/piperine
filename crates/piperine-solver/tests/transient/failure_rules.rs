@@ -14,7 +14,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::failure_rules::{JumpOscillator, LateOscillator, LateSource, NanSource, OpenAboveDc, Oscillator};
 use piperine_device_fixtures::digital;
 
-use piperine_solver::abi::{AnalogError, BindPort, SolverDomain};
+use piperine_solver::device_authoring::{AnalogError, BindPort, SolverDomain};
 use piperine_analog_solver::error::RunCode;
 use piperine_solver::prelude::*;
 
@@ -65,7 +65,7 @@ fn section_12_unresolvable_noise_reference_node_is_an_analysis_error() {
 /// non-finite check moved from `math/newton_raphson.rs`'s post-solve guard
 /// (which only sees the assembled solution vector, with no way back to
 /// which device produced a bad entry) to `analyses::non_finite_stamp_error`
-/// — checked per-device, right where `NanSource::eval`'s own stamps are
+/// — checked per-device, right where `NanSource::evaluate`'s own stamps are
 /// collected (`analyses/dc.rs`'s `assemble`), before they are summed into
 /// the shared matrix/RHS alongside every other device. The instance path
 /// ("nan") is what makes the branch nameable.
@@ -334,7 +334,7 @@ impl FailureCircuit {
             .all_references()
             .into_iter()
             .find_map(|r| match r.variable().as_ref() {
-                piperine_solver::abi::AnalogVariable::Node(id) if *id != NodeIdentifier::Gnd => Some(id.clone()),
+                piperine_solver::device_authoring::AnalogVariable::Node(id) if *id != NodeIdentifier::Gnd => Some(id.clone()),
                 _ => None,
             })
             .expect("the node")

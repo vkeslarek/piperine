@@ -58,6 +58,17 @@ against the foreign artifact, placing the instance, and the per-ABI contracts of
 | `extern "intrinsic" fn` | The stdlib's own mechanism (§3 rule 10); each intrinsic belongs to the feature of its stdlib item |
 | A2D/D2A converters in front of a foreign model with analog pins (§8.5.15) | They are stdlib modules that already run; nothing foreign is involved |
 
+## Deferred ABI addition: private potential pins
+
+Decided 2026-12-07 (`device-abi-simplification` T89, the user's decision on the former GAPS X11): an internal node of an MSL body is a `PORT` continuous pin that the circuit wires to a node of its own, and `PRIVATE` stays the branch unknown, the flow of a potential branch. A foreign model with internal nodes (OSDI) needs the alternative, deferred to this feature: **private potential pins**, a continuous-pin flag (for example `POTENTIAL`) that makes a `PRIVATE` pin a node unknown the solver allocates. It is an ABI MINOR addition. It needs:
+
+- a hierarchy rule: an internal node that a child binds stays `PORT`, mirroring `PlanDigital::is_port` (`crates/piperine-plan/src/digital/carriers.rs`, line 218);
+- path naming for probes (`Top.x.node`);
+- the node treatment for `gmin`, `gshunt` and `vntol`, which a private pin on a branch does not get;
+- care with the order of unknowns (a private node is allocated by the solver, not by the netlist).
+
+---
+
 ---
 
 ## Assumptions & Open Questions

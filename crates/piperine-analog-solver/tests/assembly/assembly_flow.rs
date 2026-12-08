@@ -1,6 +1,6 @@
 //! `FLOW` terms: a term stamps the
 //! Norton form of its linearization (C2), a potential source written as
-//! abi.md A1 says stamps what `branch_force` stamps today, and analytic
+//! ABI §6.1 says a term stamps what `branch_force` stamps today, and analytic
 //! circuits (a divider, a diode fed through a resistor) solve to their known
 //! values with `assemble_dc` driving this crate's own Newton engine.
 //!
@@ -18,7 +18,7 @@ fn a_flow_term_stamps_its_norton_form() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
     let is = 1e-14;
-    let d = Circuits::instance("d1", m.plain_diode, vec![Discrete(0), Circuits::at(&n[0]), Circuits::at(&n[1])]);
+    let d = Circuits::instance("d1", m.plain_diode, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![d], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(is));
 
@@ -40,7 +40,7 @@ fn a_flow_term_stamps_its_norton_form() {
     assert_eq!(AssemblySolves::matrix_positions(&stamps).len(), 4);
 
     // A cathode at ground has no row: only (a, a) and rhs(a).
-    let d = Circuits::instance("d2", m.plain_diode, vec![Discrete(0), Circuits::at(&n[0]), Ground]);
+    let d = Circuits::instance("d2", m.plain_diode, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![d], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(is));
     let stamps = assembly.assemble_dc(&[xa, 0.0], AssemblySolves::at_rest()).expect("assemble");
@@ -57,7 +57,7 @@ fn a_potential_source_stamps_through_its_private_pin() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &["v1.f"]);
     let (p, q, f) = (0, 1, 2);
-    let v = Circuits::instance("v1", m.voltage_source, vec![Discrete(0), Circuits::at(&n[p]), Circuits::at(&n[q]), Circuits::at(&n[f])]);
+    let v = Circuits::instance("v1", m.voltage_source, vec![Circuits::at(&n[p]), Circuits::at(&n[q]), Circuits::at(&n[f])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![v], &net).expect("bind"));
     let volts = 5.0;
     assembly.set_discrete(0, &Circuits::real_bytes(volts));
@@ -80,9 +80,9 @@ fn a_divider_solves_to_its_ratio() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &["v1.f"]);
     let (top, mid, f) = (&n[0], &n[1], &n[2]);
-    let v = Circuits::instance("v1", m.voltage_source, vec![Discrete(0), Circuits::at(top), Ground, Circuits::at(f)]);
-    let r1 = Circuits::instance("r1", m.resistor, vec![Discrete(1), Circuits::at(top), Circuits::at(mid)]);
-    let r2 = Circuits::instance("r2", m.resistor, vec![Discrete(2), Circuits::at(mid), Ground]);
+    let v = Circuits::instance("v1", m.voltage_source, vec![Circuits::at(top), Ground, Circuits::at(f)], vec![Discrete(0)]);
+    let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(top), Circuits::at(mid)], vec![Discrete(1)]);
+    let r2 = Circuits::instance("r2", m.resistor, vec![Circuits::at(mid), Ground], vec![Discrete(2)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![v, r1, r2], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(10.0));
     assembly.set_discrete(1, &Circuits::real_bytes(1e3));
@@ -99,9 +99,9 @@ fn a_diode_satisfies_its_own_equation() {
     let (net, n) = Circuits::netlist(2, &["v1.f"]);
     let (vin, r, is) = (1.0, 1.0e3, 1.0e-14);
     let (top, mid, f) = (&n[0], &n[1], &n[2]);
-    let v = Circuits::instance("v1", m.voltage_source, vec![Discrete(0), Circuits::at(top), Ground, Circuits::at(f)]);
-    let r1 = Circuits::instance("r1", m.resistor, vec![Discrete(1), Circuits::at(top), Circuits::at(mid)]);
-    let d1 = Circuits::instance("d1", m.plain_diode, vec![Discrete(2), Circuits::at(mid), Ground]);
+    let v = Circuits::instance("v1", m.voltage_source, vec![Circuits::at(top), Ground, Circuits::at(f)], vec![Discrete(0)]);
+    let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(top), Circuits::at(mid)], vec![Discrete(1)]);
+    let d1 = Circuits::instance("d1", m.plain_diode, vec![Circuits::at(mid), Ground], vec![Discrete(2)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![v, r1, d1], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(vin));
     assembly.set_discrete(1, &Circuits::real_bytes(r));

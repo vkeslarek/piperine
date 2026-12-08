@@ -1,10 +1,10 @@
-//! The owner's synchronization protocol (abi.md §5, §10), written once over
-//! two traits: `DiscreteSide` and `AnalogSide` (`sides`). `transient` holds
+//! The owner's synchronization protocol (ABI §8.5, Annex D), written once over
+//! two traits: `DigitalSide` and `AnalogSide` (`sides`). `transient` holds
 //! `Protocol` and the transient loop, `operating_point` the operating point,
 //! `sink` the delivery of observations, `host` the host's waiters and writes, `retake` what the
 //! analog side reads at a time point after its step: a retake, or a zero-width solve (§15.2 rule 4). It
-//! names no item of either sub-solver crate; `solver-abi-integration`
-//! implements the traits for them and calls the protocol from the drivers.
+//! names no item of either sub-solver crate; `analyses::adapters` implements the traits for them
+//! and calls the protocol from the drivers.
 
 mod sides;
 mod sink;
@@ -13,8 +13,9 @@ mod step;
 mod transient;
 
 pub use sides::{
-    SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DiscreteSide, SideHorizon, InstantMode, SideLandingCause,
-    SideObservation, ObservationKind, SideOrigin, SideOutcome, ProposalBound, Restart, SideShadow, Tick,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, SideHorizon, InstantMode, SideLandingCause,
+    SideObservation, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Restart, ShadowOutcome, Tick,
+    AnalogCopySlot, EventNetId, NetId, SampleIndex,
 };
 pub use transient::host::{HostContext, SetOutcome, Waiter};
 pub use sink::Sink;

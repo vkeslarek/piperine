@@ -1,5 +1,5 @@
 //! The compiled functions against the interpreter's (and the edge case on MSL names the printer generates; checks C33, C35, C41, C104): every function
-//! of the five M1 bodies is evaluated through `caller::Handle` on the interpreter's module and on
+//! of the five M1 bodies is evaluated through `caller::DeviceHandle` on the interpreter's module and on
 //! the compiled one with the same input bytes, at three bias points and over a seeded sweep of
 //! 300 more (wide and negative biases, `LAST` on both sides of 0 and of the diode's `vcrit`, every
 //! arm of `pnjlim` reached), the six `AGE`/`STATIC` cases of a `limit` included, with every
@@ -11,9 +11,11 @@
 //! give the interpreter's bytes the same way.
 #![cfg(unix)]
 
-use piperine_abi::caller::Handle;
-use piperine_abi::device::Access;
-use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, part, role};
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::raw::{RawRead, RawShape, aspect, linkage_kind};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::frame_lengths::FrameLengths;
+use piperine_abi::shape::view::ShapeView;
 use piperine_abi::verify::VerifyVerdict;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, ValueEnvironment, FunctionId, BuildFunctionSpec, IrBuilder,
@@ -114,42 +116,44 @@ impl Bias {
     }
 
     /// The bytes of read `c` of a function of `shape`, `len` long, for a limit at `age` and `is_static`.
-    fn bytes(&self, shape: &RawShape<'_>, c: &ShapeCell, len: usize, age: u8, is_static: bool) -> Vec<u8> {
+    fn bytes(&self, shape: &RawShape<'_>, c: &RawRead, len: usize, age: u8, is_static: bool) -> Vec<u8> {
         let vd = self.first - self.second;
-        if c.kind == cell::AMBIENT && c.index == ambient::STATIC {
+        if c.aspect == aspect::EQUILIBRIUM {
             return vec![u8::from(is_static)];
         }
-        if c.kind == cell::INPUT && c.part == part::AGE {
+        if c.aspect == aspect::LIMIT_AGE {
             return vec![age];
         }
-        if c.kind == cell::PIN && shape.pins.get(c.index as usize).is_some_and(|pin| pin.name.as_str() == "temperature_given") {
+        if c.aspect == aspect::DISCRETE_PIN_VALUE && shape.discrete_pins.get(c.index as usize).is_some_and(|pin| pin.name.as_str() == "temperature_given") {
             // the run set its temperature: the flag is one byte, not an `f64`
             return vec![1];
         }
-        let value = match c.kind {
-            cell::PIN => {
-                let pin = shape.pins.get(c.index as usize).expect("a pin of the shape");
-                match pin.role {
-                    role::PARAM => Self::param(pin.name.as_str()),
-                    role::GLOBAL => 300.15,
-                    role::PORT => {
-                        let ports = shape.pins.iter().filter(|p| p.role == role::PORT);
+        let value = match c.aspect {
+            aspect::CONTINUOUS_PIN_VALUE => {
+                let pin = shape.continuous_pins.get(c.index as usize).expect("a continuous pin of the shape");
+                match pin.linkage.linkage_kind {
+                    linkage_kind::PORT => {
+                        let ports = shape.continuous_pins.iter().filter(|p| p.linkage.linkage_kind == linkage_kind::PORT);
                         let at = ports.take_while(|p| p.name.as_str() != pin.name.as_str()).count();
                         if at == 0 { self.first } else { self.second }
                     }
                     _ => 0.002,
                 }
             }
-            cell::INPUT => match c.part {
-                part::LAST => self.last,
-                _ => vd,
-            },
-            cell::AMBIENT => match c.index {
-                ambient::GMIN => 1e-12,
-                ambient::SOURCE_SCALE => 1.0,
-                _ => 0.0,
-            },
-            other => panic!("a read of kind {other}"),
+            aspect::DISCRETE_PIN_VALUE => {
+                let pin = shape.discrete_pins.get(c.index as usize).expect("a discrete pin of the shape");
+                match pin.linkage.linkage_kind {
+                    linkage_kind::PARAMETER => Self::param(pin.name.as_str()),
+                    linkage_kind::PRIVATE | linkage_kind::PORT => 0.002,
+                    _ => 300.15,
+                }
+            }
+            aspect::LIMIT_PREVIOUS => self.last,
+            aspect::LIMIT_VALUE | aspect::LIMIT_PROPOSED | aspect::SMALL_SIGNAL_SOURCE_VALUE => vd,
+            aspect::MINIMUM_CONDUCTANCE => 1e-12,
+            aspect::SOURCE_SCALE => 1.0,
+            aspect::TIME | aspect::FREQUENCY | aspect::TICK | aspect::HORIZON => 0.0,
+            other => panic!("a read of aspect {other}"),
         };
         match len {
             8 => value.to_le_bytes().to_vec(),
@@ -160,12 +164,14 @@ impl Bias {
     /// The input of a function: one byte buffer per read.
     fn input(&self, shape: &RawShape<'_>, k: usize, age: u8, is_static: bool) -> Vec<Vec<u8>> {
         let f = shape.functions.get(k).expect("a function");
-        let lens = shape.cell_lens(&f.reads, Access::FunctionRead).expect("read lens");
+        let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("{refused}"));
+        let frames = FrameLengths::of(&view);
+        let lens = frames.read_lengths_of(FunctionIndex::at(k as u32)).expect("read lens").to_vec();
         f.reads.iter().zip(&lens).map(|(c, len)| self.bytes(shape, c, *len, age, is_static)).collect()
     }
 }
 
-/// The `AGE`/`STATIC` cases of a limit (abi.md A2): all six.
+/// The `AGE`/`STATIC` cases of a limit (ABI §6.2): all six.
 const LIMIT_CASES: [(u8, bool); 6] = [(0, false), (0, true), (1, false), (1, true), (2, false), (2, true)];
 
 /// The compiled functions against the interpreter, on both backends.
@@ -175,7 +181,7 @@ impl BackendComparison {
     /// The cases a function is run over: the six when it reads `AGE` or `STATIC`, else one.
     fn cases(shape: &RawShape<'_>, k: usize) -> Vec<(u8, bool)> {
         let f = shape.functions.get(k).expect("a function");
-        let limited = f.reads.iter().any(|c| (c.kind == cell::INPUT && c.part == part::AGE) || (c.kind == cell::AMBIENT && c.index == ambient::STATIC));
+        let limited = f.reads.iter().any(|c| c.aspect == aspect::LIMIT_AGE || c.aspect == aspect::EQUILIBRIUM);
         if limited { LIMIT_CASES.to_vec() } else { vec![(2, false)] }
     }
 
@@ -246,7 +252,7 @@ fn every_compiled_function_passes_verify_partials() {
     let both = Both::five();
     let mut checked = 0;
     for body in both.bodies() {
-        let handle = Handle::create(both.compiled_module(&body), &[]).unwrap_or_else(|e| panic!("create {body}: {e}"));
+        let handle = DeviceHandle::create(both.compiled_module(&body), &[]).unwrap_or_else(|e| panic!("create {body}: {e}"));
         let shape = handle.shape();
         for (k, f) in shape.functions.iter().enumerate() {
             let mut exact = 0;
@@ -271,7 +277,7 @@ fn every_compiled_function_passes_verify_partials() {
 
 #[test]
 fn a_non_finite_value_is_written_as_is() {
-    // abi.md A4: a non-finite value is written, the solver fails the solve; here it is the
+    // ABI §9.5: a non-finite value is written, the solver fails the solve; here it is the
     // diode's flow at 100 V (exp overflows to +inf) and a NaN `is`, on both backends.
     let both = Both::five();
     let (interp, compiled) = both.instances("Diode");
@@ -510,14 +516,14 @@ fn msl_names_that_equal_generated_names_give_the_interpreters_bytes() {
     // beside the environment's `temperature_`, the two `y` beside `y_1` and `y_2`
     for line in [
         "pub mod runtime_ {",
-        "let cx = cx_.f64(",
-        "let self_ = cx_.f64(",
-        "let self__ = cx_.f64(",
-        "let cx__ = cx_.f64(",
-        "let temperature = cx_.f64(",
-        "let temperature_ = cx_.f64(",
-        "let gmin = cx_.f64(",
-        "let gmin_ = cx_.f64(",
+        "let cx = cx_.read::<f64>(ReadPosition::at(",
+        "let self_ = cx_.read::<f64>(ReadPosition::at(",
+        "let self__ = cx_.read::<f64>(ReadPosition::at(",
+        "let cx__ = cx_.read::<f64>(ReadPosition::at(",
+        "let temperature = cx_.read::<f64>(ReadPosition::at(",
+        "let temperature_ = cx_.read::<f64>(ReadPosition::at(",
+        "let gmin = cx_.read::<f64>(ReadPosition::at(",
+        "let gmin_ = cx_.read::<f64>(ReadPosition::at(",
         "let y_1_ = x * R::constant(2.0);",
         "let y_2_ = y_1_ + R::constant(1.0);",
         "let y_1 = y_2_ * R::constant(3.0);",
@@ -525,11 +531,11 @@ fn msl_names_that_equal_generated_names_give_the_interpreters_bytes() {
         "let seed_1_ = proposed * at_zero;",
         "let at_iterate_ = Self::terms_block(",
         "let at_zero_ = Self::terms_block(",
-        "let limit_vd_last = cx_.f64(",
-        "let vd_last__ = cx_.f64(",
-        "let vd_last_ = cx_.f64(",
-        "let is_static = cx_.f64(",
-        "let is_static_ = cx_.bool(",
+        "let limit_vd_last = cx_.read::<f64>(ReadPosition::at(",
+        "let vd_last__ = cx_.read::<f64>(ReadPosition::at(",
+        "let vd_last_ = cx_.read::<f64>(ReadPosition::at(",
+        "let is_static = cx_.read::<f64>(ReadPosition::at(",
+        "let is_static_ = cx_.read::<u8>(ReadPosition::at(",
         "move |proposed, from_seed| pnjlim(proposed, from_seed, f, seed)",
     ] {
         assert!(source.contains(line), "`{line}` not in the source:\n{source}");

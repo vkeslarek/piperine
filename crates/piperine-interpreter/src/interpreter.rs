@@ -2,8 +2,7 @@
 
 use std::sync::Arc;
 
-use piperine_abi::raw::CallModule;
-use piperine_abi::thunk::Thunk;
+use piperine_abi::raw::RawDeviceType;
 use crate::device::BodyFactory;
 use crate::rejected::Rejected;
 use std::collections::HashSet;
@@ -22,15 +21,15 @@ use piperine_solver::prelude::CircuitInstance;
 pub struct Interpreter {
     ir: Arc<Ir>,
     /// One module per body, by body index; `None` for a body with nothing to run.
-    modules: Vec<Option<&'static CallModule>>,
+    modules: Vec<Option<&'static RawDeviceType>>,
 }
 
 impl Interpreter {
     /// Accepts an `Ir` whose `check()` is empty; otherwise returns the entries.
     ///
     /// Each body with an `analog` block or a node with an initial potential is planned and
-    /// becomes one module. The solver binds a `&'static Module`, so each such body leaks one
-    /// `Module`, one `BodyFactory` and one name per `Interpreter`: a count bounded by the bodies
+    /// becomes one module. The solver binds a `&'static RawDeviceType`, so each such body leaks
+    /// one device type, one `BodyFactory` and one name per `Interpreter`: a count bounded by the bodies
     /// of the design.
     pub fn new(ir: Arc<Ir>) -> Result<Interpreter, Rejected> {
         let entries = ir.check();
@@ -79,7 +78,7 @@ impl Interpreter {
             let factory = BodyFactory { ir: Arc::clone(&ir), body: body.id(), plan: Arc::new(plan) };
             let factory: &'static BodyFactory = Box::leak(Box::new(factory));
             let name: &'static str = Box::leak(body.name().to_string().into_boxed_str());
-            let module: &'static CallModule = Box::leak(Box::new(Thunk::module_with(name, factory)));
+            let module: &'static RawDeviceType = Box::leak(Box::new(RawDeviceType::made_by(name, factory)));
             modules.push(Some(module));
         }
         Ok(Interpreter { ir, modules })
@@ -192,7 +191,7 @@ impl Interpreter {
 
     /// The module of `body`; `None` for a body with no `analog` block and no held node, or an id
     /// out of range.
-    pub fn module(&self, body: BodyId) -> Option<&'static CallModule> {
+    pub fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
         self.modules.get(body.index()).copied().flatten()
     }
 
@@ -209,7 +208,7 @@ impl Interpreter {
 }
 
 impl Modules for Interpreter {
-    fn module(&self, body: BodyId) -> Option<&'static CallModule> {
+    fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
         Interpreter::module(self, body)
     }
 }

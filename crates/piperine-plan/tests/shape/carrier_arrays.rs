@@ -1,13 +1,14 @@
-//! The array pin in the plan (abi.md §3): an array of carriers is one
-//! `DISCRETE` pin with a `count` and the layout of one element, whose `init` is one element or every element; a read
-//! of a constant element is a cell naming the element, a whole read a `WHOLE` cell, and an element or field commit a
-//! statement over the byte range it writes inside one element.
+//! The array pin in the plan (ABI §4.2, §7.1): an array of carriers is one discrete pin with an element count and
+//! the layout of one element, whose initial value is one element or every element; a read of a constant element is a
+//! read naming the element, a whole read a `WHOLE_ARRAY` read, and an element or field commit a commit site over the
+//! byte range it writes inside one element.
 
-use piperine_abi::raw::{Pin, RawShape, WHOLE, cell, kind, part};
+use piperine_abi::raw::{RawDiscretePin, RawRead, RawShape, RawWrite, WHOLE_ARRAY, aspect};
 use piperine_ir::{
     AggregateData, BodyId, BodySpec, Carrier, CarrierRole, CommitTarget, TypeConstant, Event, EventSource, Expression, InstanceSpec, Ir, IrBuilder, IrNetId, BuildNetSpec, IrOrigin, Projection,
     DigitalReaction, Statement, ValueType,
 };
+use piperine_ir_fixtures::operators::{OperatorWrites, Operators};
 use piperine_plan::BodyPlan;
 
 /// The bodies of the carrier-array tests, each beside the MSL it transcribes, and the design placing one.
@@ -111,66 +112,100 @@ impl ArrayDesign {
     }
 }
 
-/// A pin of a shape by name.
+/// A discrete pin of a shape by name.
 struct PinLookup;
 
 impl PinLookup {
-    /// A pin of `shape` by name.
-    fn pin<'a, 's>(shape: &'a RawShape<'s>, name: &str) -> &'a Pin<'s> {
-        shape.pins.iter().find(|p| p.name.as_str() == name).unwrap_or_else(|| panic!("no pin `{name}`"))
+    /// The discrete pin of `shape` named `name`: a carrier, and an array of carriers, is a discrete pin.
+    fn pin<'a, 's>(shape: &'a RawShape<'s>, name: &str) -> &'a RawDiscretePin<'s> {
+        shape.discrete_pins.iter().find(|p| p.name.as_str() == name).unwrap_or_else(|| panic!("no discrete pin `{name}`"))
+    }
+
+    /// The row of the discrete pin `name`.
+    fn row(shape: &RawShape<'_>, name: &str) -> u32 {
+        shape.discrete_pins.iter().position(|p| p.name.as_str() == name).unwrap_or_else(|| panic!("no discrete pin `{name}`")) as u32
+    }
+
+    /// A read of `aspect` of the discrete pin at `index`, element `element`.
+    fn read(aspect: u32, index: u32, element: u64) -> RawRead {
+        RawRead { aspect, index, element }
     }
 }
 
 #[test]
 fn an_array_of_carriers_is_one_array_pin() {
-    // CV-23, CV-27 AC 1, abi.md §3: one DISCRETE pin per array, `count` elements of one element's layout, never one
-    // pin per element
+    // CV-23, CV-27 AC 1, ABI §4.2: one discrete pin per array, its element count elements of one element's layout,
+    // never one pin per element
     let (ir, body) = ArrayDesign::memory();
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    assert_eq!(shape.pins.iter().filter(|p| p.kind == kind::DISCRETE && p.name.as_str() != "en").count(), 2, "two arrays, two pins");
+    let shape = plan.shape();
+    assert_eq!(shape.discrete_pins.iter().filter(|p| p.name.as_str() != "en").count(), 2, "two arrays, two pins");
     let mem = PinLookup::pin(shape, "mem");
-    assert_eq!((mem.kind, mem.count, mem.layout.size), (kind::DISCRETE, 8, 1), "`[Bit<u8>; 8]`: eight elements of one byte");
+    assert_eq!((mem.element_count, mem.layout.size), (8, 1), "`[Bit<u8>; 8]`: a discrete pin of eight elements of one byte");
     // §3.1: `[x; K]` gives one element's bytes
     assert_eq!(mem.initial_value.as_slice(), [0x5a], "the repeat form holds one element");
     let bits = PinLookup::pin(shape, "bits");
-    assert_eq!((bits.count, bits.layout.size), (3, 1));
+    assert_eq!((bits.element_count, bits.layout.size), (3, 1));
     // §3.1: `[a, b, c]` gives every element's bytes
     assert_eq!(bits.initial_value.as_slice(), [1, 0, 1], "the each form holds every element");
-    assert_eq!(PinLookup::pin(shape, "en").count, 0, "a scalar carrier keeps count 0");
+    assert_eq!(PinLookup::pin(shape, "en").element_count, 0, "a scalar carrier has no element count");
 
-    // abi.md §3: the reaction reads `mem[2]`, `mem[1].prev()` as element cells and `bits` through a WHOLE cell
+    // ABI §7.1: the reaction reads `mem[2]`, `mem[1].prev()` as element reads and `bits` through a WHOLE_ARRAY read
     let reaction = shape.reactions.iter().find(|r| r.name.as_str() == "reaction:0").expect("the reaction");
-    let reads: Vec<(u32, u32, u64)> = reaction
-        .reads
-        .iter()
-        .enumerate()
-        .map(|(k, c)| (c.index, c.part, reaction.elements.get(k).copied().unwrap_or(0)))
-        .collect();
-    let (mem_pin, bits_pin) = (shape.pins.iter().position(|p| p.name.as_str() == "mem").unwrap() as u32, shape.pins.iter().position(|p| p.name.as_str() == "bits").unwrap() as u32);
-    assert!(reaction.reads.iter().all(|c| c.kind == cell::PIN));
-    assert!(reads.contains(&(mem_pin, part::VALUE, 2)), "mem[2]: {reads:?}");
-    assert!(reads.contains(&(mem_pin, part::PREVIOUS, 1)), "mem[1].prev(): {reads:?}");
-    assert!(reads.contains(&(bits_pin, part::VALUE, WHOLE)), "the whole array: {reads:?}");
+    let reads: Vec<RawRead> = reaction.reads.iter().copied().collect();
+    let (mem_pin, bits_pin) = (PinLookup::row(shape, "mem"), PinLookup::row(shape, "bits"));
+    assert!(reads.iter().all(|read| matches!(read.aspect, aspect::DISCRETE_PIN_VALUE | aspect::DISCRETE_PIN_PREVIOUS)), "reads of pins: {reads:?}");
+    assert!(reads.contains(&PinLookup::read(aspect::DISCRETE_PIN_VALUE, mem_pin, 2)), "mem[2]: {reads:?}");
+    assert!(reads.contains(&PinLookup::read(aspect::DISCRETE_PIN_PREVIOUS, mem_pin, 1)), "mem[1].prev(): {reads:?}");
+    assert!(reads.contains(&PinLookup::read(aspect::DISCRETE_PIN_VALUE, bits_pin, WHOLE_ARRAY)), "the whole array: {reads:?}");
 
     // CV-24: `on mem[3].changed()` is the event function reading that element's value and CHANGED byte
     let event = shape.functions.iter().find(|f| f.name.as_str() == "event:1").expect("the element event's function");
-    let event_reads: Vec<(u32, u32, u64)> = event.reads.iter().enumerate().map(|(k, c)| (c.index, c.part, event.elements.get(k).copied().unwrap_or(0))).collect();
-    assert_eq!(event_reads, vec![(mem_pin, part::VALUE, 3), (mem_pin, part::CHANGED, 3)], "element 3's value and changed byte");
+    let event_reads: Vec<RawRead> = event.reads.iter().copied().collect();
+    assert_eq!(
+        event_reads,
+        vec![PinLookup::read(aspect::DISCRETE_PIN_VALUE, mem_pin, 3), PinLookup::read(aspect::DISCRETE_PIN_CHANGED, mem_pin, 3)],
+        "element 3's value and changed byte"
+    );
 }
 
 #[test]
 fn a_field_commit_is_a_statement_over_its_levels() {
-    // CV-25, abi.md §3: a commit declares the byte range it writes inside one element; `words[2].1 <- 7` writes the
-    // `u16` at byte 1 of a 3-byte element, `pair.2 <- 3` the byte at 3 of a scalar pin, and `words[1] <- ..` the whole
-    // element
+    // CV-25, ABI §7.2: a commit site declares the byte range it writes inside one element; `words[2].1 <- 7` writes
+    // the `u16` at byte 1 of a 3-byte element, `pair.2 <- 3` the byte at 3 of a scalar pin, and `words[1] <- ..` the
+    // whole element
     let (ir, body) = ArrayDesign::fields();
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-    let shape = plan.shape().shape();
-    let words = shape.pins.iter().position(|p| p.name.as_str() == "words").unwrap() as u32;
-    let pair = shape.pins.iter().position(|p| p.name.as_str() == "pair").unwrap() as u32;
-    assert_eq!((PinLookup::pin(shape, "words").count, PinLookup::pin(shape, "words").layout.size), (4, 3));
+    let shape = plan.shape();
+    let pin = |name| RawWrite { aspect: aspect::DISCRETE_PIN_VALUE, index: PinLookup::row(shape, name) };
+    let (words, pair) = (pin("words"), pin("pair"));
+    assert_eq!((PinLookup::pin(shape, "words").element_count, PinLookup::pin(shape, "words").layout.size), (4, 3));
     let reaction = shape.reactions.iter().find(|r| r.name.as_str() == "reaction:0").expect("the reaction");
-    let writes: Vec<(u32, u32, u32)> = reaction.writes.iter().map(|w| (w.pin, w.offset, w.len)).collect();
+    let writes: Vec<(RawWrite, u32, u32)> = reaction.commit_sites.iter().map(|site| (site.target, site.offset, site.length)).collect();
     assert_eq!(writes, vec![(words, 1, 2), (pair, 3, 1), (words, 0, 3)], "the byte range of each commit");
+}
+
+/// A body whose `analog` block reads an array of carriers, which the elaborator never emits (ABI §7.3 condition 3).
+struct AnalogArrayRead;
+
+impl AnalogArrayRead {
+    /// `signal mem: [f64; 4];` and `i(a, gnd) +> mem[2];`
+    fn ir() -> Ir {
+        Operators::ir(|b| {
+            let at = Operators::at();
+            let index = b.expression(Expression::Integer(2), ValueType::UnsignedInteger(8), at.clone());
+            let read = b.expression(Expression::CarrierElement { carrier: 0, index }, ValueType::F64, at.clone());
+            let memory = Carrier { name: "mem".into(), value_type: ValueType::F64, role: CarrierRole::Signal, initial_value: None, origin: at, count: Some(4) };
+            OperatorWrites { analog: vec![Operators::contribute(b, read)], carriers: vec![memory], ..OperatorWrites::default() }
+        })
+    }
+}
+
+#[test]
+fn an_analog_function_that_reads_an_array_is_refused_by_name() {
+    // ABI §7.3 condition 3: the plan refuses a foreign producer's analog read of an array pin
+    let ir = AnalogArrayRead::ir();
+    let refused = BodyPlan::build(ir.bodies().next().expect("a body")).expect_err("the analog read of an array is refused");
+    assert_eq!(refused.body, "Op");
+    assert!(refused.detail.contains("the analog function terms reads the array pin mem"), "{}", refused.detail);
 }

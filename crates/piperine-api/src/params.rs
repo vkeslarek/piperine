@@ -10,7 +10,7 @@
 use piperine_interpreter::{InterpreterDual, WalkValue as Walked, InterpreterWalk};
 use piperine_ir::{TypeConstant, Ir, ValueType};
 use piperine_plan::{DeriveBinding, CompositeLayout, DerivePlan, PinLayout};
-use piperine_solver::abi::IntrospectValue;
+use piperine_solver::device_authoring::IntrospectValue;
 use piperine_solver::prelude::ParamValue;
 use piperine_transpile::Compiled;
 

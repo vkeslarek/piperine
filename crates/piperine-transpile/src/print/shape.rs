@@ -1,16 +1,18 @@
-//! `ShapePrinter`: any shape as the `ShapeBuffer` calls that build it again. One call per pin,
-//! term, input, watch, function and reaction, in the shape's order so each entry keeps its
-//! index, each under a comment with the entry's index, name and origin. ABI constants print by
-//! their names (`role::PARAM`, `part::VALUE`), a shipped layout by its static (`F64`), and each
-//! cell and partial carries the name of what it addresses. The printer records every ABI item it
-//! names, so the file that holds the calls imports exactly those.
+//! `ShapePrinter`: the builder calls a plan made, printed as the `ShapeBuilder` calls that make them again. One call
+//! per pin, term, limit, small-signal source, crossing, operating-point variable, trace, function and reaction, in
+//! the order the plan made them so each row keeps its index, each under a comment with the row's index, name and
+//! origin. A shipped layout prints by its static (`F64`), every read and write as the constructor that names it,
+//! with its byte length and what it addresses. The printer records every ABI item it names, so the file that holds
+//! the calls imports exactly those.
 
 use std::collections::BTreeSet;
 
 use piperine_abi::layout::{BIT, BYTE, F64, NONE};
-use piperine_abi::raw::{
-    ShapeCell, DEFAULT, ShapeField, GROUND, ShapeLayout, Partial, RawShape, ShapeStatement, ambient, cell, fn_flag, global, input,
-    kind, leaf, op, part, pin_flag, reaction_flag, role, statement_flag, watch,
+use piperine_abi::raw::{ShapeField, ShapeLayout, leaf};
+use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
+use piperine_abi::shape::specification::{
+    Aspect, CommitSiteSpecification, ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage,
+    LinkageKind, Read, ReactionSpecification, TermEnd, TermOperator, ToleranceSource, TypedRead, Write,
 };
 
 use crate::print::Text;
@@ -18,29 +20,6 @@ use crate::print::Text;
 /// A named `u32` constant of the ABI.
 type Named = (&'static str, u32);
 
-const KINDS: &[Named] = &[("CONTINUOUS", kind::CONTINUOUS), ("DISCRETE", kind::DISCRETE), ("EVENT", kind::EVENT)];
-const ROLES: &[Named] = &[("PORT", role::PORT), ("PARAM", role::PARAM), ("GLOBAL", role::GLOBAL), ("PRIVATE", role::PRIVATE)];
-const GLOBALS: &[Named] = &[
-    ("TEMPERATURE", global::TEMPERATURE),
-    ("RESOLUTION", global::RESOLUTION),
-    ("DC", global::DC),
-    ("TRAN", global::TRAN),
-    ("AC", global::AC),
-    ("NOISE", global::NOISE),
-    ("START", global::START),
-    ("SETTLE", global::SETTLE),
-    ("NAMED", global::NAMED),
-    ("TEMPERATURE_GIVEN", global::TEMPERATURE_GIVEN),
-];
-const PIN_FLAGS: &[Named] = &[
-    ("STRUCTURAL", pin_flag::STRUCTURAL),
-    ("OPTIONAL", pin_flag::OPTIONAL),
-    ("HAS_INIT", pin_flag::HAS_INIT),
-    ("HAS_CHECK", pin_flag::HAS_CHECK),
-    ("QUIET", pin_flag::QUIET),
-    ("RECORD", pin_flag::RECORD),
-    ("RELAX", pin_flag::RELAX),
-];
 const LEAVES: &[Named] = &[
     ("BOOL", leaf::BOOL),
     ("U8", leaf::U8),
@@ -54,38 +33,87 @@ const LEAVES: &[Named] = &[
     ("F32", leaf::F32),
     ("F64", leaf::F64),
 ];
-const OPS: &[Named] = &[("FLOW", op::FLOW), ("DDT", op::DDT), ("DELAY", op::DELAY)];
-const INPUTS: &[Named] = &[("LIMIT", input::LIMIT), ("NOISE", input::NOISE), ("STIM", input::STIM)];
-const WATCHES: &[Named] = &[("VAR", watch::VAR), ("CROSS", watch::CROSS), ("CAP", watch::CAP), ("TRACE", watch::TRACE)];
-const CELLS: &[Named] =
-    &[("PIN", cell::PIN), ("TERM", cell::TERM), ("INPUT", cell::INPUT), ("WATCH", cell::WATCH), ("AMBIENT", cell::AMBIENT)];
-const PARTS: &[Named] = &[
-    ("VALUE", part::VALUE),
-    ("PREVIOUS", part::PREVIOUS),
-    ("CHANGED", part::CHANGED),
-    ("TIME", part::TIME),
-    ("LAST", part::LAST),
-    ("AGE", part::AGE),
-    ("PROPOSED", part::PROPOSED),
-    ("LIMITED", part::LIMITED),
-    ("PSD", part::PSD),
-    ("RE", part::RE),
-    ("IM", part::IM),
-];
-const AMBIENTS: &[Named] = &[
-    ("TIME", ambient::TIME),
-    ("FREQ", ambient::FREQ),
-    ("STATIC", ambient::STATIC),
-    ("GMIN", ambient::GMIN),
-    ("SOURCE_SCALE", ambient::SOURCE_SCALE),
-    ("TICK", ambient::TICK),
-    ("HORIZON", ambient::HORIZON),
-];
-const FN_FLAGS: &[Named] = &[("OWNS_CORRECTION", fn_flag::OWNS_CORRECTION)];
-const REACTION_FLAGS: &[Named] = &[("IRREVERSIBLE", reaction_flag::IRREVERSIBLE)];
-const STATEMENT_FLAGS: &[Named] = &[("LATER", statement_flag::LATER), ("REPLACE", statement_flag::REPLACE)];
 
-/// Prints shapes as `ShapeBuffer` calls and records the ABI items the calls name.
+/// The flags of a discrete pin, each with the name it prints by.
+const DISCRETE_FLAGS: [(DiscretePinFlag, &str); 5] = [
+    (DiscretePinFlag::Untracked, "Untracked"),
+    (DiscretePinFlag::RecordStream, "RecordStream"),
+    (DiscretePinFlag::RelaxedLoopAllowed, "RelaxedLoopAllowed"),
+    (DiscretePinFlag::Structural, "Structural"),
+    (DiscretePinFlag::WhereCondition, "WhereCondition"),
+];
+
+/// The name of each row of a builder's tables, for the comment on a read or write.
+#[derive(Debug, Default)]
+struct RowNames {
+    continuous: Vec<String>,
+    discrete: Vec<String>,
+    event: Vec<String>,
+    terms: Vec<String>,
+    limits: Vec<String>,
+    sources: Vec<String>,
+    crossings: Vec<String>,
+    variables: Vec<String>,
+    traces: Vec<String>,
+}
+
+impl RowNames {
+    /// The names of every row of `builder`.
+    fn of(builder: &ShapeBuilder) -> RowNames {
+        let mut names = RowNames::default();
+        for pin in builder.pins() {
+            match pin {
+                AuthoredPin::Continuous(_, pin) => names.continuous.push(pin.name.to_string()),
+                AuthoredPin::Discrete(_, pin) => names.discrete.push(pin.name.to_string()),
+                AuthoredPin::Event(_, pin) => names.event.push(pin.name.to_string()),
+            }
+        }
+        names.terms = builder.terms().iter().map(|row| row.name.to_string()).collect();
+        names.limits = builder.limits().iter().map(|row| row.name.to_string()).collect();
+        names.sources = builder.small_signal_sources().iter().map(|row| row.name.to_string()).collect();
+        names.crossings = builder.crossings().iter().map(|row| row.name.to_string()).collect();
+        names.variables = builder.operating_point_variables().iter().map(|row| row.name.to_string()).collect();
+        names.traces = builder.traces().iter().map(|row| row.name.to_string()).collect();
+        names
+    }
+
+    /// The name of row `index` of a table, or the row's number.
+    fn row(table: &[String], index: u32) -> String {
+        table.get(index as usize).cloned().unwrap_or_else(|| format!("row {index}"))
+    }
+
+    /// What an aspect of a row addresses, as a reader names it: `a`, `b0.flow`, `vd.previous`, `time`.
+    fn aspect(&self, aspect: Aspect, index: u32) -> String {
+        match aspect {
+            Aspect::ContinuousPinValue => Self::row(&self.continuous, index),
+            Aspect::DiscretePinValue => Self::row(&self.discrete, index),
+            Aspect::DiscretePinPrevious => format!("{}.previous", Self::row(&self.discrete, index)),
+            Aspect::DiscretePinChanged => format!("{}.changed", Self::row(&self.discrete, index)),
+            Aspect::EventPinFired => format!("{}.fired", Self::row(&self.event, index)),
+            Aspect::TermValue => Self::row(&self.terms, index),
+            Aspect::TermDelay => format!("{}.delay", Self::row(&self.terms, index)),
+            Aspect::LimitValue => Self::row(&self.limits, index),
+            Aspect::LimitPrevious => format!("{}.previous", Self::row(&self.limits, index)),
+            Aspect::LimitAge => format!("{}.age", Self::row(&self.limits, index)),
+            Aspect::LimitProposed => format!("{}.proposed", Self::row(&self.limits, index)),
+            Aspect::SmallSignalSourceValue => Self::row(&self.sources, index),
+            Aspect::SmallSignalSourceStrength => format!("{}.strength", Self::row(&self.sources, index)),
+            Aspect::CrossingValue => Self::row(&self.crossings, index),
+            Aspect::OperatingPointVariableValue => Self::row(&self.variables, index),
+            Aspect::TraceRecord => Self::row(&self.traces, index),
+            Aspect::Time => "time".to_string(),
+            Aspect::Frequency => "frequency".to_string(),
+            Aspect::Equilibrium => "equilibrium".to_string(),
+            Aspect::MinimumConductance => "minimum_conductance".to_string(),
+            Aspect::SourceScale => "source_scale".to_string(),
+            Aspect::Tick => "tick".to_string(),
+            Aspect::Horizon => "horizon".to_string(),
+            Aspect::StepBound => "step_bound".to_string(),
+        }
+    }
+}
+
+/// Prints a builder's calls as `ShapeBuilder` calls and records the ABI items the calls name.
 #[derive(Debug, Default)]
 pub struct ShapePrinter {
     uses: BTreeSet<&'static str>,
@@ -102,154 +130,359 @@ impl ShapePrinter {
         &self.uses
     }
 
-    /// `shape` as the statements that build it: `let mut s = ShapeBuffer::new();`, one call per
-    /// entry under its comment, and `s.freeze()` as the value.
-    pub fn prototype(&mut self, shape: &RawShape<'_>) -> String {
-        self.uses.insert("piperine_abi::shape::ShapeBuffer");
+    /// The calls of `builder` as the statements that make them again: `let mut s = ShapeBuilder::new();`, one call
+    /// per row under its comment, and the frozen shape `s.freeze()` as the value.
+    pub fn prototype(&mut self, builder: &ShapeBuilder) -> String {
+        self.uses.insert("piperine_abi::shape::builder::ShapeBuilder");
+        let names = RowNames::of(builder);
         let mut t = Text::new();
-        t.line("let mut s = ShapeBuffer::new();");
-        for (i, p) in shape.pins.iter().enumerate() {
-            t.line(&format!("// pin {i} `{}` @ {}", p.name.as_str(), p.origin.as_str()));
-            t.line(&format!("s.pin({});", self.pin(p)));
+        t.line("let mut s = ShapeBuilder::new();");
+        self.pins(&mut t, builder);
+        self.analog(&mut t, builder);
+        self.watches(&mut t, builder);
+        for (i, function) in builder.functions().iter().enumerate() {
+            t.line(&format!("// function {i} `{}` @ {}", function.name, function.origin));
+            self.function(&mut t, &names, function);
         }
-        for (i, x) in shape.terms.iter().enumerate() {
-            t.line(&format!("// term {i} `{}` @ {}", x.name.as_str(), x.origin.as_str()));
-            self.uses.insert("piperine_abi::shape::TermSpec");
-            let (plus, minus) = (self.pin_index(x.plus), self.pin_index(x.minus));
-            let (abstol, max) = (self.pin_index(x.abstol), self.pin_index(x.max));
-            t.line(&format!(
-                "s.term(TermSpec {{ name: {:?}, origin: {:?}, op: {}, plus: {plus}, minus: {minus}, abstol: {abstol}, max: {max} }});",
-                x.name.as_str(),
-                x.origin.as_str(),
-                self.named("op", OPS, x.op),
-            ));
+        for (i, reaction) in builder.reactions().iter().enumerate() {
+            t.line(&format!("// reaction {i} `{}` @ {}", reaction.name, reaction.origin));
+            self.reaction(&mut t, &names, reaction);
         }
-        for (i, x) in shape.inputs.iter().enumerate() {
-            t.line(&format!("// input {i} `{}` @ {}", x.name.as_str(), x.origin.as_str()));
-            self.uses.insert("piperine_abi::shape::InputSpec");
-            t.line(&format!(
-                "s.input(InputSpec {{ name: {:?}, origin: {:?}, kind: {} }});",
-                x.name.as_str(),
-                x.origin.as_str(),
-                self.named("input", INPUTS, x.kind),
-            ));
-        }
-        for (i, w) in shape.watches.iter().enumerate() {
-            t.line(&format!("// watch {i} `{}` @ {}", w.name.as_str(), w.origin.as_str()));
-            self.uses.insert("piperine_abi::shape::WatchSpec");
-            let layout = self.layout(&w.layout);
-            let (ttol, etol) = (self.pin_index(w.ttol), self.pin_index(w.etol));
-            t.line(&format!(
-                "s.watch(WatchSpec {{ name: {:?}, origin: {:?}, kind: {}, layout: {layout}, event: {}, ttol: {ttol}, etol: {etol} }});",
-                w.name.as_str(),
-                w.origin.as_str(),
-                self.named("watch", WATCHES, w.kind),
-                w.event,
-            ));
-        }
-        for (i, f) in shape.functions.iter().enumerate() {
-            t.line(&format!("// function {i} `{}` @ {}", f.name.as_str(), f.origin.as_str()));
-            self.uses.insert("piperine_abi::shape::ShapeFunctionSpec");
-            t.line("s.function(ShapeFunctionSpec {");
-            t.indented(|t| {
-                t.line(&format!("name: {:?},", f.name.as_str()));
-                t.line(&format!("origin: {:?},", f.origin.as_str()));
-                if f.flags != 0 {
-                    t.line(&format!("flags: {},", self.flags("fn_flag", FN_FLAGS, f.flags)));
-                }
-                let reads: Vec<ShapeCell> = f.reads.iter().copied().collect();
-                let writes: Vec<ShapeCell> = f.writes.iter().copied().collect();
-                self.cells(t, shape, "reads", &reads);
-                self.cells(t, shape, "writes", &writes);
-                let partials: Vec<Partial> = f.partials.iter().copied().collect();
-                self.partials(t, shape, &reads, &writes, &partials);
-                Self::elements(t, &f.elements.iter().copied().collect::<Vec<u64>>());
-                t.line("..ShapeFunctionSpec::default()");
-            });
-            t.line("});");
-        }
-        for (i, r) in shape.reactions.iter().enumerate() {
-            t.line(&format!("// reaction {i} `{}` @ {}", r.name.as_str(), r.origin.as_str()));
-            self.uses.insert("piperine_abi::shape::ReactionSpec");
-            t.line("s.reaction(ReactionSpec {");
-            t.indented(|t| {
-                t.line(&format!("name: {:?},", r.name.as_str()));
-                t.line(&format!("origin: {:?},", r.origin.as_str()));
-                if r.flags != 0 {
-                    t.line(&format!("flags: {},", self.flags("reaction_flag", REACTION_FLAGS, r.flags)));
-                }
-                let on: Vec<String> = r.on.iter().map(|p| format!("{p} /* {} */", Self::pin_name(shape, *p))).collect();
-                t.line(&format!("on: vec![{}],", on.join(", ")));
-                let reads: Vec<ShapeCell> = r.reads.iter().copied().collect();
-                self.cells(t, shape, "reads", &reads);
-                let statements: Vec<ShapeStatement> = r.writes.iter().copied().collect();
-                self.statements(t, shape, &statements);
-                Self::elements(t, &r.elements.iter().copied().collect::<Vec<u64>>());
-                t.line("..ReactionSpec::default()");
-            });
-            t.line("});");
-        }
-        t.line("s.freeze()");
+        t.line("s.freeze().unwrap_or_else(|refused| panic!(\"the shape the plan froze is refused: {refused}\"))");
         let mut text = t.finish();
         text.pop();
         text
     }
 
-    /// The `elements:` field of a function or reaction: one element per read (`u64::MAX` is a `WHOLE` read), omitted
-    /// when no read names an element.
-    fn elements(t: &mut Text, elements: &[u64]) {
-        if elements.is_empty() {
-            return;
+    /// One call per pin, in the order the plan made them: the comment numbers the pin in the present order.
+    fn pins(&mut self, t: &mut Text, builder: &ShapeBuilder) {
+        for (present, pin) in builder.pins().iter().enumerate() {
+            match pin {
+                AuthoredPin::Continuous(_, pin) => {
+                    t.line(&format!("// pin {present} `{}` @ {}", pin.name, pin.origin));
+                    let call = self.continuous_pin(pin);
+                    t.line(&format!("s.continuous_pin({call});"));
+                }
+                AuthoredPin::Discrete(_, pin) => {
+                    t.line(&format!("// pin {present} `{}` @ {}", pin.name, pin.origin));
+                    let call = self.discrete_pin(pin);
+                    t.line(&format!("s.discrete_pin({call});"));
+                }
+                AuthoredPin::Event(_, pin) => {
+                    t.line(&format!("// pin {present} `{}` @ {}", pin.name, pin.origin));
+                    self.uses.insert("piperine_abi::shape::specification::EventPinSpecification");
+                    let linkage = self.linkage(pin.linkage);
+                    t.line(&format!("s.event_pin(EventPinSpecification::new({:?}, {linkage}).origin({:?}));", pin.name, pin.origin));
+                }
+            }
         }
-        let each: Vec<String> = elements.iter().map(|e| if *e == u64::MAX { "piperine_abi::raw::WHOLE".to_string() } else { e.to_string() }).collect();
-        t.line(&format!("elements: vec![{}],", each.join(", ")));
     }
 
-    /// The arguments of `s.pin(…)`: the base constructor of the pin's kind, with every field
-    /// that differs from it.
-    fn pin(&mut self, p: &piperine_abi::raw::Pin<'_>) -> String {
-        self.uses.insert("piperine_abi::shape::PinSpec");
-        let (name, role) = (p.name.as_str(), self.named("role", ROLES, p.role));
-        let base = if p.kind == kind::CONTINUOUS && Self::shipped(&p.layout) == Some("F64") {
-            format!("PinSpec::continuous({name:?}, {role})")
-        } else if p.kind == kind::EVENT && Self::shipped(&p.layout) == Some("NONE") {
-            format!("PinSpec::event({name:?}, {role})")
-        } else {
-            format!("PinSpec::discrete({name:?}, {role}, {})", self.layout(&p.layout))
+    /// The specification of a continuous pin, with every setting the plan gave.
+    fn continuous_pin(&mut self, pin: &ContinuousPinSpecification<'_>) -> String {
+        self.uses.insert("piperine_abi::shape::specification::ContinuousPinSpecification");
+        let mut call = format!("ContinuousPinSpecification::new({:?}, {}).origin({:?})", pin.name, self.linkage(pin.linkage), pin.origin);
+        if !pin.unit.is_empty() {
+            call.push_str(&format!(".unit({:?})", pin.unit));
+        }
+        for (setting, value) in [("hold_potential", pin.hold_potential), ("potential_tolerance", pin.potential_tolerance), ("flow_tolerance", pin.flow_tolerance)] {
+            if let Some(value) = value {
+                call.push_str(&format!(".{setting}({})", Text::real(value)));
+            }
+        }
+        call
+    }
+
+    /// The specification of a discrete pin, with every setting the plan gave.
+    fn discrete_pin(&mut self, pin: &DiscretePinSpecification<'_>) -> String {
+        self.uses.insert("piperine_abi::shape::specification::DiscretePinSpecification");
+        let layout = self.layout(pin.layout);
+        let mut call = format!("DiscretePinSpecification::new({:?}, {layout}, {}).origin({:?})", pin.name, self.linkage(pin.linkage), pin.origin);
+        if !pin.unit.is_empty() {
+            call.push_str(&format!(".unit({:?})", pin.unit));
+        }
+        for (flag, name) in DISCRETE_FLAGS {
+            if pin.has_flag(flag) {
+                self.uses.insert("piperine_abi::shape::specification::DiscretePinFlag");
+                call.push_str(&format!(".flag(DiscretePinFlag::{name})"));
+            }
+        }
+        if let Some(bytes) = pin.initial_value {
+            call.push_str(&format!(".initial_value({})", Self::bytes(pin.layout, bytes)));
+        }
+        if let Some(count) = pin.element_count {
+            call.push_str(&format!(".element_count({count})"));
+        }
+        call
+    }
+
+    /// A linkage as the constructor that makes it.
+    fn linkage(&mut self, linkage: Linkage) -> String {
+        self.uses.insert("piperine_abi::shape::specification::Linkage");
+        let made = match linkage.kind() {
+            LinkageKind::Private => "Linkage::private()".to_string(),
+            LinkageKind::Port => format!("Linkage::port({})", linkage.port_position()),
+            LinkageKind::Parameter => "Linkage::parameter()".to_string(),
+            LinkageKind::Temperature => "Linkage::temperature()".to_string(),
+            LinkageKind::TemperatureGiven => "Linkage::temperature_given()".to_string(),
+            LinkageKind::Resolution => "Linkage::resolution()".to_string(),
+            LinkageKind::AnalysisDc => "Linkage::analysis_dc()".to_string(),
+            LinkageKind::AnalysisTransient => "Linkage::analysis_transient()".to_string(),
+            LinkageKind::AnalysisAc => "Linkage::analysis_ac()".to_string(),
+            LinkageKind::AnalysisNoise => "Linkage::analysis_noise()".to_string(),
+            LinkageKind::Start => "Linkage::start()".to_string(),
+            LinkageKind::Settle => "Linkage::settle()".to_string(),
+            LinkageKind::SessionParameter => "Linkage::session_parameter()".to_string(),
         };
-        let mut fields = vec![format!("origin: {:?}", p.origin.as_str())];
-        let base_kind = if base.starts_with("PinSpec::continuous") {
-            kind::CONTINUOUS
-        } else if base.starts_with("PinSpec::event") {
-            kind::EVENT
-        } else {
-            kind::DISCRETE
+        if linkage.is_optional() { format!("{made}.optional()") } else { made }
+    }
+
+    /// One call per term, limit and small-signal source.
+    fn analog(&mut self, t: &mut Text, builder: &ShapeBuilder) {
+        for (i, term) in builder.terms().iter().enumerate() {
+            t.line(&format!("// term {i} `{}` @ {}", term.name, term.origin));
+            self.uses.insert("piperine_abi::shape::specification::TermSpecification");
+            let operator = self.operator(term.operator);
+            let (positive, negative) = (self.term_end(term.positive), self.term_end(term.negative));
+            let mut call = format!("TermSpecification::new({:?}, {operator}, {positive}, {negative}).origin({:?})", term.name, term.origin);
+            if term.state_tolerance != ToleranceSource::SessionDefault {
+                call.push_str(&format!(".state_tolerance({})", self.tolerance(term.state_tolerance)));
+            }
+            if term.maximum_delay != ToleranceSource::SessionDefault {
+                call.push_str(&format!(".maximum_delay({})", self.tolerance(term.maximum_delay)));
+            }
+            t.line(&format!("s.term({call});"));
+        }
+        for (i, limit) in builder.limits().iter().enumerate() {
+            t.line(&format!("// limit {i} `{}` @ {}", limit.name, limit.origin));
+            self.uses.insert("piperine_abi::shape::specification::LimitSpecification");
+            t.line(&format!("s.limit(LimitSpecification::new({:?}).origin({:?}));", limit.name, limit.origin));
+        }
+        for (i, source) in builder.small_signal_sources().iter().enumerate() {
+            t.line(&format!("// small-signal source {i} `{}` @ {}", source.name, source.origin));
+            self.uses.insert("piperine_abi::shape::specification::SmallSignalSourceSpecification");
+            self.uses.insert("piperine_abi::shape::specification::SmallSignalSourceKind");
+            t.line(&format!(
+                "s.small_signal_source(SmallSignalSourceSpecification::new({:?}, SmallSignalSourceKind::{:?}).origin({:?}));",
+                source.name, source.kind, source.origin
+            ));
+        }
+    }
+
+    /// One call per crossing, operating-point variable and trace; the step-bound watches are the lowering's.
+    fn watches(&mut self, t: &mut Text, builder: &ShapeBuilder) {
+        for (i, crossing) in builder.crossings().iter().enumerate() {
+            t.line(&format!("// crossing {i} `{}` @ {}", crossing.name, crossing.origin));
+            self.uses.insert("piperine_abi::shape::specification::CrossingSpecification");
+            let event = self.index("EventPinIndex", crossing.event_pin.position());
+            let mut call = format!("CrossingSpecification::new({:?}, {event}).origin({:?})", crossing.name, crossing.origin);
+            if crossing.time_tolerance != ToleranceSource::SessionDefault {
+                call.push_str(&format!(".time_tolerance({})", self.tolerance(crossing.time_tolerance)));
+            }
+            if crossing.value_tolerance != ToleranceSource::SessionDefault {
+                call.push_str(&format!(".value_tolerance({})", self.tolerance(crossing.value_tolerance)));
+            }
+            t.line(&format!("s.crossing({call});"));
+        }
+        for (i, variable) in builder.operating_point_variables().iter().enumerate() {
+            t.line(&format!("// operating-point variable {i} `{}` @ {}", variable.name, variable.origin));
+            self.uses.insert("piperine_abi::shape::specification::OperatingPointVariableSpecification");
+            let layout = self.layout(variable.layout);
+            t.line(&format!(
+                "s.operating_point_variable(OperatingPointVariableSpecification::new({:?}, {layout}).origin({:?}));",
+                variable.name, variable.origin
+            ));
+        }
+        for (i, trace) in builder.traces().iter().enumerate() {
+            t.line(&format!("// trace {i} `{}` @ {}", trace.name, trace.origin));
+            self.uses.insert("piperine_abi::shape::specification::TraceSpecification");
+            let layout = self.layout(trace.layout);
+            t.line(&format!("s.trace(TraceSpecification::new({:?}, {layout}).origin({:?}));", trace.name, trace.origin));
+        }
+    }
+
+    /// A function: its reads and writes, one per line with its byte length and what it addresses, then its
+    /// partials, each as the derivative it is.
+    fn function(&mut self, t: &mut Text, names: &RowNames, function: &FunctionSpecification<'_>) {
+        self.uses.insert("piperine_abi::shape::specification::FunctionSpecification");
+        t.line("s.function({");
+        t.indented(|t| {
+            t.line(&format!("let mut function = FunctionSpecification::new({:?}).origin({:?});", function.name, function.origin));
+            if function.owns_limit_correction {
+                t.line("function.owns_limit_correction();");
+            }
+            self.reads(t, names, "function", &function.reads);
+            for typed in &function.writes {
+                let write = self.write(typed.write);
+                let what = names.aspect(typed.write.aspect(), typed.write.index());
+                t.line(&format!("function.write_bytes({write}, {}); // {what}", typed.byte_length));
+            }
+            if !function.partials.is_empty() {
+                self.uses.insert("piperine_abi::shape::index::ReadPosition");
+                self.uses.insert("piperine_abi::shape::index::WritePosition");
+            }
+            for partial in &function.partials {
+                let of = function.writes.get(partial.write.position() as usize).map_or_else(String::new, |w| names.aspect(w.write.aspect(), w.write.index()));
+                let by = function.reads.get(partial.read.position() as usize).map_or_else(String::new, |r| names.aspect(r.read.aspect(), r.read.index()));
+                t.line(&format!(
+                    "function.partial_at(WritePosition::at({}), {}, ReadPosition::at({}), {}); // d {of} / d {by}",
+                    partial.write.position(),
+                    partial.write_offset,
+                    partial.read.position(),
+                    partial.read_offset
+                ));
+            }
+            t.line("function");
+        });
+        t.line("});");
+    }
+
+    /// A reaction: what triggers it, its reads, and its commit sites.
+    fn reaction(&mut self, t: &mut Text, names: &RowNames, reaction: &ReactionSpecification<'_>) {
+        self.uses.insert("piperine_abi::shape::specification::ReactionSpecification");
+        t.line("s.reaction({");
+        t.indented(|t| {
+            t.line(&format!("let mut reaction = ReactionSpecification::new({:?}).origin({:?});", reaction.name, reaction.origin));
+            if reaction.irreversible {
+                t.line("reaction.irreversible = true;");
+            }
+            for event in &reaction.triggering_events {
+                let pin = self.index("EventPinIndex", event.position());
+                t.line(&format!("reaction.triggered_by({pin}); // {}", RowNames::row(&names.event, event.position())));
+            }
+            self.reads(t, names, "reaction", &reaction.reads);
+            for site in &reaction.commit_sites {
+                let call = self.commit_site(site);
+                t.line(&format!("reaction.commit_site({call}); // {}", names.aspect(site.target.aspect(), site.target.index())));
+            }
+            t.line("reaction");
+        });
+        t.line("});");
+    }
+
+    /// The reads of a function or reaction, one per line with its byte length and what it addresses.
+    fn reads(&mut self, t: &mut Text, names: &RowNames, entry: &str, reads: &[TypedRead]) {
+        for typed in reads {
+            let read = self.read(typed.read);
+            let what = names.aspect(typed.read.aspect(), typed.read.index());
+            t.line(&format!("{entry}.read_bytes({read}, {}); // {what}", typed.byte_length));
+        }
+    }
+
+    /// A commit site as the constructor that makes it.
+    fn commit_site(&mut self, site: &CommitSiteSpecification) -> String {
+        self.uses.insert("piperine_abi::shape::specification::CommitSiteSpecification");
+        let mut call = match site.target.aspect() {
+            Aspect::EventPinFired => format!("CommitSiteSpecification::event_pin({})", self.index("EventPinIndex", site.target.index())),
+            _ => format!(
+                "CommitSiteSpecification::discrete_pin({}, {}, {})",
+                self.index("DiscretePinIndex", site.target.index()),
+                site.offset,
+                site.length
+            ),
         };
-        if p.kind != base_kind {
-            fields.push(format!("kind: {}", self.named("kind", KINDS, p.kind)));
+        if site.replaces_pending {
+            call.push_str(".replaces_pending()");
         }
-        if p.global != 0 {
-            fields.push(format!("global: {}", self.named("global", GLOBALS, p.global)));
+        if site.minimum_delay != 0.0 {
+            call.push_str(&format!(".minimum_delay({})", Text::real(site.minimum_delay)));
         }
-        if p.flags != 0 {
-            fields.push(format!("flags: {}", self.flags("pin_flag", PIN_FLAGS, p.flags)));
+        call
+    }
+
+    /// The index type each aspect's table is numbered by, and the constructor of a read of it.
+    fn read_constructor(aspect: Aspect) -> (&'static str, &'static str) {
+        match aspect {
+            Aspect::ContinuousPinValue => ("continuous_pin_value", "ContinuousPinIndex"),
+            Aspect::DiscretePinValue => ("discrete_pin_value", "DiscretePinIndex"),
+            Aspect::DiscretePinPrevious => ("discrete_pin_previous", "DiscretePinIndex"),
+            Aspect::DiscretePinChanged => ("discrete_pin_changed", "DiscretePinIndex"),
+            Aspect::EventPinFired => ("event_pin_fired", "EventPinIndex"),
+            Aspect::LimitValue => ("limit_value", "LimitIndex"),
+            Aspect::LimitPrevious => ("limit_previous", "LimitIndex"),
+            Aspect::LimitAge => ("limit_age", "LimitIndex"),
+            Aspect::SmallSignalSourceValue => ("small_signal_source_value", "SmallSignalSourceIndex"),
+            Aspect::Time => ("time", ""),
+            Aspect::Frequency => ("frequency", ""),
+            Aspect::Equilibrium => ("equilibrium", ""),
+            Aspect::MinimumConductance => ("minimum_conductance", ""),
+            Aspect::SourceScale => ("source_scale", ""),
+            Aspect::Tick => ("tick", ""),
+            _ => ("horizon", ""),
         }
-        if !p.unit.is_empty() {
-            fields.push(format!("unit: {:?}", p.unit.as_str()));
+    }
+
+    /// A read as the constructor that names it, an element of an array or the whole of it after.
+    fn read(&mut self, read: Read) -> String {
+        self.uses.insert("piperine_abi::shape::specification::Read");
+        let (constructor, table) = Self::read_constructor(read.aspect());
+        let argument = if table.is_empty() { String::new() } else { self.index(table, read.index()) };
+        let made = format!("Read::{constructor}({argument})");
+        match read.element_number() {
+            0 => made,
+            Read::WHOLE_ARRAY => format!("{made}.whole_array()"),
+            element => format!("{made}.element({element})"),
         }
-        if !p.initial_value.is_empty() {
-            fields.push(format!("initial_value: {}", Self::bytes(&p.layout, p.initial_value.as_slice())));
+    }
+
+    /// A write as the constructor that names it.
+    fn write(&mut self, write: Write) -> String {
+        self.uses.insert("piperine_abi::shape::specification::Write");
+        let (constructor, table) = match write.aspect() {
+            Aspect::EventPinFired => ("event_pin_fired", "EventPinIndex"),
+            Aspect::TermValue => ("term_value", "TermIndex"),
+            Aspect::TermDelay => ("term_delay", "TermIndex"),
+            Aspect::LimitValue => ("limit_value", "LimitIndex"),
+            Aspect::LimitProposed => ("limit_proposed", "LimitIndex"),
+            Aspect::SmallSignalSourceStrength => ("small_signal_source_strength", "SmallSignalSourceIndex"),
+            Aspect::CrossingValue => ("crossing_value", "CrossingIndex"),
+            Aspect::OperatingPointVariableValue => ("operating_point_variable_value", "OperatingPointVariableIndex"),
+            Aspect::TraceRecord => ("trace_record", "TraceIndex"),
+            Aspect::StepBound => ("step_bound", ""),
+            _ => ("discrete_pin_value", "DiscretePinIndex"),
+        };
+        let argument = if table.is_empty() { String::new() } else { self.index(table, write.index()) };
+        format!("Write::{constructor}({argument})")
+    }
+
+    /// `Index::at(position)` of one of the typed indices.
+    fn index(&mut self, table: &'static str, position: u32) -> String {
+        self.uses.insert(match table {
+            "ContinuousPinIndex" => "piperine_abi::shape::index::ContinuousPinIndex",
+            "DiscretePinIndex" => "piperine_abi::shape::index::DiscretePinIndex",
+            "EventPinIndex" => "piperine_abi::shape::index::EventPinIndex",
+            "TermIndex" => "piperine_abi::shape::index::TermIndex",
+            "LimitIndex" => "piperine_abi::shape::index::LimitIndex",
+            "SmallSignalSourceIndex" => "piperine_abi::shape::index::SmallSignalSourceIndex",
+            "CrossingIndex" => "piperine_abi::shape::index::CrossingIndex",
+            "OperatingPointVariableIndex" => "piperine_abi::shape::index::OperatingPointVariableIndex",
+            _ => "piperine_abi::shape::index::TraceIndex",
+        });
+        format!("{table}::at({position})")
+    }
+
+    /// A term operator by its name.
+    fn operator(&mut self, operator: TermOperator) -> String {
+        self.uses.insert("piperine_abi::shape::specification::TermOperator");
+        format!("TermOperator::{operator:?}")
+    }
+
+    /// A term end: a continuous pin, or the reference node.
+    fn term_end(&mut self, end: TermEnd) -> String {
+        self.uses.insert("piperine_abi::shape::specification::TermEnd");
+        match end {
+            TermEnd::Pin(pin) => format!("TermEnd::Pin({})", self.index("ContinuousPinIndex", pin.position())),
+            TermEnd::Ground => "TermEnd::Ground".to_string(),
         }
-        if p.check != 0 {
-            fields.push(format!("check: {}", p.check));
+    }
+
+    /// A tolerance or bound: a discrete pin, or the session's own.
+    fn tolerance(&mut self, source: ToleranceSource) -> String {
+        self.uses.insert("piperine_abi::shape::specification::ToleranceSource");
+        match source {
+            ToleranceSource::Pin(pin) => format!("ToleranceSource::Pin({})", self.index("DiscretePinIndex", pin.position())),
+            ToleranceSource::SessionDefault => "ToleranceSource::SessionDefault".to_string(),
         }
-        if p.count != 0 {
-            fields.push(format!("count: {}", p.count));
-        }
-        if p.abstol.iter().any(|a| a.to_bits() != 0) {
-            fields.push(format!("abstol: [{}, {}]", Text::real(p.abstol[0]), Text::real(p.abstol[1])));
-        }
-        format!("PinSpec {{ {}, ..{base} }}", fields.join(", "))
     }
 
     /// The name of a shipped layout `l` equals, field names included; `None` for any other.
@@ -282,13 +515,14 @@ impl ShapePrinter {
 
     /// A layout field as a Rust literal, recording the leaf constant it names.
     fn field(&mut self, f: &ShapeField<'_>) -> String {
-        format!(
-            "ShapeField {{ name: Str::from_static({:?}), leaf: {}, offset: {}, count: {} }}",
-            f.name.as_str(),
-            self.named("leaf", LEAVES, f.leaf),
-            f.offset,
-            f.count,
-        )
+        let leaf = match LEAVES.iter().find(|(_, v)| *v == f.leaf) {
+            Some((name, _)) => {
+                self.uses.insert("piperine_abi::raw::leaf");
+                format!("leaf::{name}")
+            }
+            None => f.leaf.to_string(),
+        };
+        format!("ShapeField {{ name: Str::from_static({:?}), leaf: {leaf}, offset: {}, count: {} }}", f.name.as_str(), f.offset, f.count)
     }
 
     /// Bytes of a value in `layout`: an `F64` as the real it holds, any other as a byte array.
@@ -298,200 +532,56 @@ impl ShapePrinter {
             _ => format!("&{bytes:?}"),
         }
     }
-
-    /// A pin index, `GROUND` or `DEFAULT`.
-    fn pin_index(&mut self, i: u32) -> String {
-        match i {
-            GROUND => {
-                self.uses.insert("piperine_abi::raw::GROUND");
-                "GROUND".to_string()
-            }
-            DEFAULT => {
-                self.uses.insert("piperine_abi::raw::DEFAULT");
-                "DEFAULT".to_string()
-            }
-            _ => i.to_string(),
-        }
-    }
-
-    /// `group::NAME` for a known value, the number for any other.
-    fn named(&mut self, group: &'static str, table: &[Named], value: u32) -> String {
-        match table.iter().find(|(_, v)| *v == value) {
-            Some((name, _)) => {
-                self.uses.insert(Self::module(group));
-                format!("{group}::{name}")
-            }
-            None => value.to_string(),
-        }
-    }
-
-    /// Flag bits as `group::A | group::B`, any unnamed bits as a number; `0` when none.
-    fn flags(&mut self, group: &'static str, table: &[Named], bits: u32) -> String {
-        let mut parts = Vec::new();
-        let mut left = bits;
-        for (name, bit) in table {
-            if bits & bit != 0 {
-                parts.push(format!("{group}::{name}"));
-                left &= !bit;
-            }
-        }
-        if !parts.is_empty() {
-            self.uses.insert(Self::module(group));
-        }
-        if left != 0 || parts.is_empty() {
-            parts.push(format!("{left:#x}"));
-        }
-        parts.join(" | ")
-    }
-
-    /// The ABI module path imported for a printed constant group.
-    fn module(group: &'static str) -> &'static str {
-        match group {
-            "kind" => "piperine_abi::raw::kind",
-            "role" => "piperine_abi::raw::role",
-            "global" => "piperine_abi::raw::global",
-            "pin_flag" => "piperine_abi::raw::pin_flag",
-            "leaf" => "piperine_abi::raw::leaf",
-            "op" => "piperine_abi::raw::op",
-            "input" => "piperine_abi::raw::input",
-            "watch" => "piperine_abi::raw::watch",
-            "cell" => "piperine_abi::raw::cell",
-            "part" => "piperine_abi::raw::part",
-            "ambient" => "piperine_abi::raw::ambient",
-            "fn_flag" => "piperine_abi::raw::fn_flag",
-            "reaction_flag" => "piperine_abi::raw::reaction_flag",
-            _ => "piperine_abi::raw::statement_flag",
-        }
-    }
-
-    /// The pin's name for a printed comment, or its index if it is absent.
-    fn pin_name(shape: &RawShape<'_>, i: u32) -> String {
-        shape.pins.get(i as usize).map_or_else(|| format!("pin {i}"), |p| p.name.as_str().to_string())
-    }
-
-    /// What a cell addresses, as a reader names it: `a`, `b0.flow`, `vd.LAST`, `GMIN`.
-    fn cell_name(shape: &RawShape<'_>, c: &ShapeCell) -> String {
-        let entry = match c.kind {
-            cell::PIN => Self::pin_name(shape, c.index),
-            cell::TERM => shape.terms.get(c.index as usize).map_or_else(|| format!("term {}", c.index), |x| x.name.as_str().to_string()),
-            cell::INPUT => shape.inputs.get(c.index as usize).map_or_else(|| format!("input {}", c.index), |x| x.name.as_str().to_string()),
-            cell::WATCH => shape.watches.get(c.index as usize).map_or_else(|| format!("watch {}", c.index), |x| x.name.as_str().to_string()),
-            _ => AMBIENTS.iter().find(|(_, v)| *v == c.index).map_or_else(|| format!("ambient {}", c.index), |(n, _)| n.to_string()),
-        };
-        if c.part == part::VALUE {
-            entry
-        } else {
-            let part = PARTS.iter().find(|(_, v)| *v == c.part).map_or_else(|| c.part.to_string(), |(n, _)| n.to_string());
-            format!("{entry}.{part}")
-        }
-    }
-
-    /// `field: vec![…],` one cell per line, each with what it addresses.
-    fn cells(&mut self, t: &mut Text, shape: &RawShape<'_>, field: &str, cells: &[ShapeCell]) {
-        if cells.is_empty() {
-            t.line(&format!("{field}: vec![],"));
-            return;
-        }
-        self.uses.insert("piperine_abi::raw::ShapeCell");
-        t.line(&format!("{field}: vec![",));
-        t.indented(|t| {
-            for c in cells {
-                let index = if c.kind == cell::AMBIENT { self.named("ambient", AMBIENTS, c.index) } else { c.index.to_string() };
-                t.line(&format!(
-                    "ShapeCell {{ kind: {}, index: {index}, part: {} }}, // {}",
-                    self.named("cell", CELLS, c.kind),
-                    self.named("part", PARTS, c.part),
-                    Self::cell_name(shape, c),
-                ));
-            }
-        });
-        t.line("],");
-    }
-
-    /// `partials: vec![…],` one per line, each as the derivative it is.
-    fn partials(&mut self, t: &mut Text, shape: &RawShape<'_>, reads: &[ShapeCell], writes: &[ShapeCell], partials: &[Partial]) {
-        if partials.is_empty() {
-            t.line("partials: vec![],");
-            return;
-        }
-        self.uses.insert("piperine_abi::raw::Partial");
-        t.line("partials: vec![");
-        t.indented(|t| {
-            for p in partials {
-                let of = writes.get(p.write as usize).map_or_else(|| format!("write {}", p.write), |c| Self::cell_name(shape, c));
-                let by = reads.get(p.read as usize).map_or_else(|| format!("read {}", p.read), |c| Self::cell_name(shape, c));
-                t.line(&format!(
-                    "Partial {{ write: {}, to: {}, read: {}, at: {} }}, // d {of} / d {by}",
-                    p.write, p.to, p.read, p.at
-                ));
-            }
-        });
-        t.line("],");
-    }
-
-    /// `writes: vec![…],` one statement per line.
-    fn statements(&mut self, t: &mut Text, shape: &RawShape<'_>, statements: &[ShapeStatement]) {
-        if statements.is_empty() {
-            t.line("writes: vec![],");
-            return;
-        }
-        self.uses.insert("piperine_abi::raw::ShapeStatement");
-        t.line("writes: vec![");
-        t.indented(|t| {
-            for s in statements {
-                t.line(&format!(
-                    "ShapeStatement {{ pin: {}, offset: {}, len: {}, flags: {}, min_after: {} }}, // {}",
-                    s.pin,
-                    s.offset,
-                    s.len,
-                    self.flags("statement_flag", STATEMENT_FLAGS, s.flags),
-                    Text::real(s.min_after),
-                    Self::pin_name(shape, s.pin),
-                ));
-            }
-        });
-        t.line("],");
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use piperine_abi::layout::{BIT, F64};
-    use piperine_abi::raw::{
-        ShapeCell, DEFAULT, ShapeField, ShapeLayout, List, RawShape, ShapeStatement, Str, cell, leaf, part, role, statement_flag, watch,
+    use piperine_abi::layout::BIT;
+    use piperine_abi::raw::{List, ShapeField, ShapeLayout, Str, leaf};
+    use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
+    use piperine_abi::shape::specification::{
+        CommitSiteSpecification, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, Linkage, Read,
+        ReactionSpecification,
     };
-    use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuffer, WatchSpec};
     use piperine_ir::IrBuilder;
     use piperine_plan::BodyPlan;
 
     use super::ShapePrinter;
     use piperine_ir_fixtures::devices::Devices;
 
-    /// The calls a printed shape holds, one per entry.
+    /// The calls a printed builder holds, one per row.
     struct ShapeCalls;
 
     impl ShapeCalls {
-        /// Each entry's call: the comment line before it names the entry and its origin.
-        fn entries(shape: &RawShape<'_>) -> Vec<(&'static str, String, String)> {
-            let mut out = Vec::new();
-            out.extend(shape.pins.iter().map(|p| ("s.pin(", p.name.as_str().to_string(), p.origin.as_str().to_string())));
-            out.extend(shape.terms.iter().map(|x| ("s.term(", x.name.as_str().to_string(), x.origin.as_str().to_string())));
-            out.extend(shape.inputs.iter().map(|x| ("s.input(", x.name.as_str().to_string(), x.origin.as_str().to_string())));
-            out.extend(shape.watches.iter().map(|x| ("s.watch(", x.name.as_str().to_string(), x.origin.as_str().to_string())));
-            out.extend(shape.functions.iter().map(|x| ("s.function(", x.name.as_str().to_string(), x.origin.as_str().to_string())));
-            out.extend(shape.reactions.iter().map(|x| ("s.reaction(", x.name.as_str().to_string(), x.origin.as_str().to_string())));
+        /// Each row's call and the name and origin its comment carries.
+        fn entries(builder: &ShapeBuilder) -> Vec<(&'static str, String, String)> {
+            let mut out: Vec<(&'static str, String, String)> = builder
+                .pins()
+                .iter()
+                .map(|pin| match pin {
+                    AuthoredPin::Continuous(_, p) => ("s.continuous_pin(", p.name.to_string(), p.origin.to_string()),
+                    AuthoredPin::Discrete(_, p) => ("s.discrete_pin(", p.name.to_string(), p.origin.to_string()),
+                    AuthoredPin::Event(_, p) => ("s.event_pin(", p.name.to_string(), p.origin.to_string()),
+                })
+                .collect();
+            out.extend(builder.terms().iter().map(|x| ("s.term(", x.name.to_string(), x.origin.to_string())));
+            out.extend(builder.limits().iter().map(|x| ("s.limit(", x.name.to_string(), x.origin.to_string())));
+            out.extend(builder.small_signal_sources().iter().map(|x| ("s.small_signal_source(", x.name.to_string(), x.origin.to_string())));
+            out.extend(builder.crossings().iter().map(|x| ("s.crossing(", x.name.to_string(), x.origin.to_string())));
+            out.extend(builder.traces().iter().map(|x| ("s.trace(", x.name.to_string(), x.origin.to_string())));
+            out.extend(builder.functions().iter().map(|x| ("s.function(", x.name.to_string(), x.origin.to_string())));
+            out.extend(builder.reactions().iter().map(|x| ("s.reaction(", x.name.to_string(), x.origin.to_string())));
             out
         }
 
-        /// The text holds one call per entry, in the shape's order, each on the line after a comment
-        /// with the entry's name and origin, and no other call.
-        fn one_call_per_entry(what: &str, shape: &RawShape<'_>) {
-            let text = ShapePrinter::new().prototype(shape);
+        /// The text holds one call per row, in the builder's order, each on the line after a comment with the row's
+        /// name and origin.
+        fn one_call_per_entry(what: &str, builder: &ShapeBuilder) -> String {
+            let text = ShapePrinter::new().prototype(builder);
             let lines: Vec<&str> = text.lines().collect();
-            let calls: Vec<usize> = (0..lines.len()).filter(|i| lines[*i].trim_start().starts_with("s.")).collect();
-            let expected = ShapeCalls::entries(shape);
-            // `s.freeze()` closes the text; every other `s.` line is an entry's call
-            assert_eq!(lines.last(), Some(&"s.freeze()"), "{what}");
+            let calls: Vec<usize> = (0..lines.len()).filter(|i| lines[*i].starts_with("s.")).collect();
+            let expected = ShapeCalls::entries(builder);
+            assert!(lines.last().is_some_and(|l| l.starts_with("s.freeze()")), "{what}");
             assert_eq!(calls.len(), expected.len() + 1, "{what}: calls\n{text}");
             for (at, (call, name, origin)) in calls.iter().zip(&expected) {
                 assert!(lines[*at].starts_with(call), "{what}: line {at} is not `{call}…`: {}", lines[*at]);
@@ -502,7 +592,8 @@ mod tests {
                 );
             }
             let comments = lines.iter().filter(|l| l.starts_with("// ")).count();
-            assert_eq!(comments, expected.len(), "{what}: one comment per entry");
+            assert_eq!(comments, expected.len(), "{what}: one comment per row");
+            text
         }
     }
 
@@ -515,39 +606,36 @@ mod tests {
         let ir = b.finish(top);
         for body in [diode, vsource] {
             let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-            let shape = plan.shape().shape();
+            let shape = plan.shape();
             // the diode: 3 params, 2 nodes, the temperature `vt()` reads and whether the run set it, 3 check pins; flow and
             // charge terms; one limit; the limit, terms and 3 check functions. The source: 2
             // params, 2 nodes, a branch flow pin; two FLOW terms; one stimulus; stim and terms
-            let counts = (shape.pins.len(), shape.terms.len(), shape.inputs.len(), shape.functions.len());
+            let pins = shape.continuous_pins.len() + shape.discrete_pins.len() + shape.event_pins.len();
+            let inputs = shape.limits.len() + shape.small_signal_sources.len();
+            let counts = (pins, shape.terms.len(), inputs, shape.functions.len());
             let expected = if body == diode { (10, 2, 1, 5) } else { (5, 2, 1, 2) };
             assert_eq!(counts, expected, "{}", ir.body(body).name());
-            ShapeCalls::one_call_per_entry(ir.body(body).name(), shape);
+            ShapeCalls::one_call_per_entry(ir.body(body).name(), plan.builder());
         }
 
-        // a shape with what M1 shapes lack: an event pin, a custom layout, a watch, a reaction
-        let u9_fields =
-            [ShapeField { name: Str::from_static("v"), leaf: leaf::U16, offset: 0, count: 1 }];
+        // a shape with what M1 shapes lack: an event pin, a custom layout, a crossing, a reaction
+        let u9_fields = [ShapeField { name: Str::from_static("v"), leaf: leaf::U16, offset: 0, count: 1 }];
         let u9 = ShapeLayout { size: 2, align: 2, fields: List::from_slice(&u9_fields) };
-        let mut s = ShapeBuffer::new();
-        let clk = s.pin(PinSpec { origin: "dff.msl:1:20", ..PinSpec::discrete("clk", role::PORT, &BIT) });
-        s.pin(PinSpec { origin: "dff.msl:2:5", ..PinSpec::discrete("count", role::PRIVATE, &u9) });
-        let x = s.pin(PinSpec { origin: "dff.msl:1:40", ..PinSpec::continuous("x", role::PORT) });
-        let ev = s.pin(PinSpec { origin: "dff.msl:3:5", ..PinSpec::event("event:0", role::PRIVATE) });
-        s.watch(WatchSpec { name: "cross:0", origin: "dff.msl:3:9", kind: watch::CROSS, layout: &F64, event: ev, ttol: DEFAULT, etol: DEFAULT });
-        s.reaction(ReactionSpec {
-            name: "on clk",
-            origin: "dff.msl:4:5",
-            on: vec![ev],
-            reads: vec![ShapeCell { kind: cell::PIN, index: x, part: part::VALUE }],
-            writes: vec![ShapeStatement { pin: clk, offset: 0, len: 1, flags: statement_flag::LATER, min_after: 1e-9 }],
-            ..ReactionSpec::default()
-        });
-        let frozen = s.freeze();
-        ShapeCalls::one_call_per_entry("the D flip-flop", frozen.shape());
-        let text = ShapePrinter::new().prototype(frozen.shape());
-        assert!(text.contains("PinSpec::event(\"event:0\", role::PRIVATE)"), "{text}");
-        assert!(text.contains("flags: statement_flag::LATER, min_after: 1e-9"), "{text}");
+        let mut s = ShapeBuilder::new();
+        let clk = s.discrete_pin(DiscretePinSpecification::new("clk", &BIT, Linkage::port(0)).origin("dff.msl:1:20"));
+        s.discrete_pin(DiscretePinSpecification::new("count", &u9, Linkage::private()).origin("dff.msl:2:5"));
+        let x = s.continuous_pin(ContinuousPinSpecification::new("x", Linkage::port(1)).origin("dff.msl:1:40"));
+        let ev = s.event_pin(EventPinSpecification::new("event:0", Linkage::private()).origin("dff.msl:3:5"));
+        s.crossing(CrossingSpecification::new("cross:0", ev).origin("dff.msl:3:9"));
+        let mut reaction = ReactionSpecification::new("on clk").origin("dff.msl:4:5");
+        reaction.triggered_by(ev);
+        reaction.read::<f64>(Read::continuous_pin_value(x));
+        reaction.commit_site(CommitSiteSpecification::discrete_pin(clk, 0, 1).minimum_delay(1e-9));
+        s.reaction(reaction);
+        let text = ShapeCalls::one_call_per_entry("the D flip-flop", &s);
+        assert!(text.contains("s.event_pin(EventPinSpecification::new(\"event:0\", Linkage::private())"), "{text}");
+        assert!(text.contains("CommitSiteSpecification::discrete_pin(DiscretePinIndex::at(0), 0, 1).minimum_delay(1e-9)"), "{text}");
         assert!(text.contains("leaf: leaf::U16, offset: 0, count: 1 }"), "{text}");
+        assert!(text.contains("reaction.read_bytes(Read::continuous_pin_value(ContinuousPinIndex::at(0)), 8); // x"), "{text}");
     }
 }

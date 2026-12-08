@@ -70,13 +70,13 @@ impl LibrarySource {
     /// A library with no module whose `Library` is changed by `statement` before it is exported.
     fn library_setting(statement: &str) -> String {
         format!(
-            r#"use piperine_abi::raw::Library;
+            r#"use piperine_abi::raw::RawLibrary;
     use std::sync::OnceLock;
     #[unsafe(no_mangle)]
-    pub extern "C" fn piperine_abi_1() -> *const Library {{
-        static LIBRARY: OnceLock<Library> = OnceLock::new();
+    pub extern "C" fn piperine_abi_1() -> *const RawLibrary {{
+        static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();
         LIBRARY.get_or_init(|| {{
-            let mut library = piperine_abi::thunk::library("test", "load.rs", &[]);
+            let mut library = RawLibrary::of("test", "load.rs", &[]);
             {statement}
             library
         }})
@@ -135,7 +135,7 @@ fn a_library_without_the_symbol_is_named() {
     LoadError::must_name(&Loaded::open(&entry).expect_err("no symbol"), &entry, "piperine_abi_1");
 }
 
-// RS-05 AC 3 / abi.md §12: a `Library.minor` newer than the host's is refused, naming the file;
+// RS-05 AC 3 / ABI §11: a `Library.minor` newer than the host's is refused, naming the file;
 // the same source at the host's minor loads.
 #[test]
 fn a_library_of_a_newer_minor_is_refused() {
@@ -149,16 +149,35 @@ fn a_library_of_a_newer_minor_is_refused() {
     LoadError::must_name(&Loaded::open(&future).expect_err("a newer minor"), &future, "minor");
 }
 
-// RS-05 AC 3 / abi.md §12 (verification F7): a `Library.size` smaller than the `Library` this
+// RS-05 AC 3 / ABI §11 (verification F7): a `Library.size` smaller than the `Library` this
 // host reads is refused, naming the file and the field; the host's own size loads.
 #[test]
 fn a_library_smaller_than_the_host_reads_is_refused() {
     let shop = Workshop::new();
-    let exact = shop.library("size-now", &LibrarySource::library_setting("library.size = std::mem::size_of::<Library>() as _;"));
+    let exact = shop.library("size-now", &LibrarySource::library_setting("library.size = std::mem::size_of::<RawLibrary>() as _;"));
     Loaded::open(&exact).expect("the host's own size loads");
 
-    let short = shop.library("size-short", &LibrarySource::library_setting("library.size = (std::mem::size_of::<Library>() - 1) as _;"));
+    let short = shop.library("size-short", &LibrarySource::library_setting("library.size = (std::mem::size_of::<RawLibrary>() - 1) as _;"));
     LoadError::must_name(&Loaded::open(&short).expect_err("a Library smaller than the host reads"), &short, "Library.size");
+}
+
+// ABI-07 AC 16 / ABI §11: a library of a smaller `Library.size` or of a newer `Library.minor` than the host's is refused
+// before anything else of it is read, and neither changes `MAJOR`, `MINOR` or the symbol: the host's own values load.
+#[test]
+fn a_library_of_a_smaller_size_or_a_newer_minor_is_refused() {
+    let shop = Workshop::new();
+    let own = shop.library("both-now", &LibrarySource::library_setting("library.size = std::mem::size_of::<RawLibrary>() as _; library.minor = piperine_abi::raw::MINOR;"));
+    Loaded::open(&own).expect("the host's own size and minor load");
+    let cases = [
+        ("both-smaller", "library.size = (std::mem::size_of::<RawLibrary>() - 8) as _;", "Library.size"),
+        ("both-newer", "library.minor = piperine_abi::raw::MINOR + 1;", "minor"),
+        ("both-at-once", "library.size = (std::mem::size_of::<RawLibrary>() - 8) as _; library.minor = piperine_abi::raw::MINOR + 1;", "Library"),
+    ];
+    for (key, statement, named) in cases {
+        let entry = shop.library(key, &LibrarySource::library_setting(statement));
+        LoadError::must_name(&Loaded::open(&entry).expect_err("a library the host does not read"), &entry, named);
+    }
+    assert_eq!((piperine_abi::raw::MAJOR, piperine_abi::raw::MINOR), (1, 0), "the version stays what it was");
 }
 
 // RS-04 AC 5: bytes that do not match the recorded hash are not loaded. The changed file is a
@@ -209,7 +228,7 @@ impl UnsafeScan {
 }
 
 // RS-05 AC 4 and C32: every `unsafe` of the feature is in `src/load.rs`, each block under a
-// `// SAFETY:` comment citing abi.md; no other source and no golden file has one, but the
+// `// SAFETY:` comment citing the ABI specification; no other source and no golden file has one, but the
 // goldens each export the symbol with the one allowed attribute `#[unsafe(no_mangle)]`
 // (orchestrator ruling 2026-11-15).
 #[test]
@@ -245,6 +264,6 @@ fn unsafe_lives_in_load_only() {
         let above: Vec<&str> =
             lines[..line - 1].iter().rev().take_while(|l| l.trim_start().starts_with("//")).copied().collect();
         assert!(above.iter().any(|l| l.contains("SAFETY:")), "load.rs:{line} has no `// SAFETY:` comment");
-        assert!(above.iter().any(|l| l.contains("abi.md")), "load.rs:{line}: the SAFETY comment cites abi.md");
+        assert!(above.iter().any(|l| l.contains("ABI §")), "load.rs:{line}: the SAFETY comment cites the ABI specification");
     }
 }

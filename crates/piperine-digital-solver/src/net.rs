@@ -33,7 +33,7 @@ pub struct DigitalNetSpec {
     pub relax: bool,
     /// The analog side reads this net (R4's boundary).
     pub analog_reads: bool,
-    /// A `CROSS` watch writes this event net: what it reaches has the `crossing` horizon (abi.md R5).
+    /// A `CROSS` watch writes this event net: what it reaches has the `crossing` horizon (ABI §7.1, Annex D).
     pub crossing: bool,
     /// A host write during a run is refused (P5).
     pub structural: bool,
@@ -43,7 +43,7 @@ pub struct DigitalNetSpec {
     /// The first commit at (0, 0); empty for none. An array net holds one element's bytes (every element starts
     /// there) or every element's bytes.
     pub initial_value: Vec<u8>,
-    /// 0: one carrier. `>= 1`: an array net of this many elements of `size` bytes (abi.md §3.1 P4a).
+    /// 0: one carrier. `>= 1`: an array net of this many elements of `size` bytes (ABI §4.2, §5.1).
     pub count: u64,
     /// An array net the analog side reads: the runs of its elements `(first, length)` the analog copy holds, in the order of the
     /// copy's slots. The engine hands the analog side those bytes only (`Store::analog_value`); an array net no analog function reads

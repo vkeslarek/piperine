@@ -40,7 +40,7 @@ const ARCHITECTURE_STEPS: [(&str, &str, &str); 12] = [
     ("plan", "BodyPlan", "piperine-plan"),
     ("transpile", "Transpiler", "piperine-transpile"),
     ("interpreter", "Interpreter", "piperine-interpreter"),
-    ("ABI", "Device", "piperine-abi"),
+    ("ABI", "DeviceImplementation", "piperine-abi"),
     ("solver", "Protocol", "piperine-solver"),
     ("api", "Session", "piperine-api"),
     ("cli", "Cli", "piperine-cli"),

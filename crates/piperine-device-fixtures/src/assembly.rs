@@ -4,10 +4,11 @@
 //! for comparing stamps against hand-computed values.
 
 use ndarray::Array1;
-use piperine_abi::caller::Handle;
-use piperine_abi::raw::CallModule;
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::view::ShapeView;
 use piperine_analog_solver::convergence::NoDamping;
-use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, AssemblyAmbient, Assembly, DdtStage};
+use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, SolveEnvironment, Assembly, DdtStage};
 use piperine_analog_solver::error::Result;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
@@ -29,7 +30,7 @@ pub struct Dc<'a> {
     /// The net.
     pub net: &'a AnalogNetlist,
     /// The amb.
-    pub ambient: AssemblyAmbient,
+    pub ambient: SolveEnvironment,
 }
 
 /// One transient stage over an assembly.
@@ -39,7 +40,7 @@ pub struct Tran<'a> {
     /// The net.
     pub net: &'a AnalogNetlist,
     /// The amb.
-    pub ambient: AssemblyAmbient,
+    pub ambient: SolveEnvironment,
     /// The stage.
     pub stage: DdtStage,
 }
@@ -94,10 +95,17 @@ impl Circuits {
         (net, refs)
     }
 
-    /// An instance of `module` at `path` with these bindings.
-    pub fn instance(path: &str, module: &'static CallModule, pins: Vec<AnalogBinding>) -> AnalogInstance {
-        let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {path}: {e}"));
-        AnalogInstance { path: path.into(), handle, pins }
+    /// An instance of `module` at `path` with these bindings of its continuous and its discrete pins, each by row of its
+    /// table; its event pins, which the analog side never reads, are bound to nothing.
+    pub fn instance(path: &str, module: &'static RawDeviceType, continuous: Vec<AnalogBinding>, discrete: Vec<AnalogBinding>) -> AnalogInstance {
+        let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create {path}: {e}"));
+        Circuits::bound(path, handle, continuous, discrete)
+    }
+
+    /// The instance `handle` at `path` with these bindings of its continuous and discrete pins, its event pins bound to nothing.
+    fn bound(path: &str, handle: DeviceHandle, continuous_pins: Vec<AnalogBinding>, discrete_pins: Vec<AnalogBinding>) -> AnalogInstance {
+        let events = ShapeView::of(handle.shape()).unwrap_or_else(|refused| panic!("{path}: {refused}")).event_pins().count();
+        AnalogInstance { path: path.into(), handle, continuous_pins, discrete_pins, event_pins: vec![AnalogBinding::Absent; events] }
     }
 
     /// `Unknown(r)`.
@@ -105,11 +113,11 @@ impl Circuits {
         AnalogBinding::Unknown(r.clone())
     }
 
-    /// An instance whose `tag` param (pin 0) is `tag`, for the recording fixtures.
-    pub fn tagged(path: &str, module: &'static CallModule, tag: u64, pins: Vec<AnalogBinding>) -> AnalogInstance {
+    /// An instance whose `tag` param (pin 0) is `tag`, for the recording fixtures, with these bindings as `instance` takes them.
+    pub fn tagged(path: &str, module: &'static RawDeviceType, tag: u64, continuous: Vec<AnalogBinding>, discrete: Vec<AnalogBinding>) -> AnalogInstance {
         let bytes = (tag as f64).to_le_bytes();
-        let handle = Handle::create(module, &[(0, &bytes)]).unwrap_or_else(|e| panic!("create {path}: {e}"));
-        AnalogInstance { path: path.into(), handle, pins }
+        let handle = DeviceHandle::create(module, &[(0, &bytes)]).unwrap_or_else(|e| panic!("create {path}: {e}"));
+        Circuits::bound(path, handle, continuous, discrete)
     }
 
     /// The eight bytes of an `F64`.
@@ -128,8 +136,8 @@ pub struct AssemblySolves;
 
 impl AssemblySolves {
     /// The transient ambient at time `t`.
-    pub fn at_time(t: f64) -> AssemblyAmbient {
-        AssemblyAmbient { time: t, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+    pub fn at_time(t: f64) -> SolveEnvironment {
+        SolveEnvironment { time: t, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The iterate a system assembles at: the buffer's latest row, else zeros.
@@ -138,8 +146,8 @@ impl AssemblySolves {
     }
 
     /// The equilibrium ambient at rest.
-    pub fn at_rest() -> AssemblyAmbient {
-        AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-12, source_scale: 1.0 }
+    pub fn at_rest() -> SolveEnvironment {
+        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The unknown count of a netlist.
@@ -175,7 +183,7 @@ impl AssemblySolves {
 
     /// Solves one transient stage with the engine's own Newton loop, then
     /// records the converged solution as the stage's history row.
-    pub fn solve_stage(solver: &mut Solver, assembly: &mut Assembly, net: &AnalogNetlist, ambient: AssemblyAmbient, stage: DdtStage) -> Array1<f64> {
+    pub fn solve_stage(solver: &mut Solver, assembly: &mut Assembly, net: &AnalogNetlist, ambient: SolveEnvironment, stage: DdtStage) -> Array1<f64> {
         let mut sys = Tran { assembly, net, ambient, stage };
         let x = solver
             .solve_with_strategy(&mut sys, &NoDamping, &Tolerances::default(), &Policy::default())
@@ -221,8 +229,8 @@ impl AssemblySolves {
     }
 
     /// The ambient of a small-signal sweep point at `freq` hertz.
-    pub fn at_frequency(freq: f64) -> AssemblyAmbient {
-        AssemblyAmbient { time: 0.0, frequency: freq, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+    pub fn at_frequency(freq: f64) -> SolveEnvironment {
+        SolveEnvironment { time: 0.0, frequency: freq, is_static: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// Solves a complex system with this crate's sparse LU.

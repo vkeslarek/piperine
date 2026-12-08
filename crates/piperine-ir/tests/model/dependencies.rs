@@ -349,7 +349,7 @@ impl Limited {
 #[test]
 fn a_limit_read_and_a_constant_if_keep_the_class() {
     // IR-10 AC 1: a `limit` read stands for the limited iterate of its input, an ABI read
-    // (abi.md A2): it is classed like a probe. `k0 * limit(v)` is affine...
+    // (ABI §6.2, ABI §6.3): it is classed like a probe. `k0 * limit(v)` is affine...
     assert!(Row::affine(|b| {
         let mut e = Row::expression_builder(b);
         let k = e.param(0);

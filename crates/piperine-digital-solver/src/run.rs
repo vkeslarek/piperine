@@ -1,18 +1,21 @@
-//! Calling the devices (abi.md §4 functions, §5 reactions): the discrete
+//! Calling the devices (ABI §7 functions, §8.5 reactions): the discrete
 //! functions to a fixed point over the levelized order (D), and the reactions
 //! of one microstep on one snapshot with the commit path (R).
 //!
 //! Both read and write through `Store` and call devices only through
-//! `piperine_abi::caller::Handle`.
+//! `piperine_abi::caller::DeviceHandle`.
 
-use piperine_abi::caller::{CallerCommit, ElementSource, ViewHandle};
-use piperine_abi::device::{Access, DeviceFlow};
-use piperine_abi::raw::{ArrayView, ShapeCell, List, RawShape, ShapeStatement, WHOLE, cell, part, reaction_flag, statement_flag, status};
+use piperine_abi::caller::{CallError, ElementSource, RequestedCommit, ViewHandle};
+use piperine_abi::device::ReactionOutcome;
+use piperine_abi::raw::{WHOLE_ARRAY, aspect, status};
+use piperine_abi::shape::specification::Aspect;
+use crate::reading::{CellReading, CellSource, InstanceReading, PinAspect, ReactionReading, StatementReading};
 
 use crate::dag::DagStep;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::observe::{ObservationBuffer, ObserveObservation};
 use crate::plan::{PlanAnalysis, DigitalBinding, DigitalPlan, DigitalInstancePlan};
+use crate::pin_tables::PinTables;
 use crate::queue::{Instant, Pending, Queue, QueueWriter};
 use crate::settle::SettleCommits;
 use crate::store::{Aligned, Store};
@@ -20,9 +23,9 @@ use crate::tick::{Due, TickResolution, DigitalTick};
 use crate::error::DigitalError;
 
 /// The values a call reads that are not pins: time, `STATIC`, `TICK`, `HORIZON`, and the
-/// continuation values `GMIN` and `SOURCE_SCALE` (abi.md §4.2).
+/// continuation values `GMIN` and `SOURCE_SCALE` (ABI §7.1).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RunAmbient {
+pub struct InstantEnvironment {
     /// The current evaluation tick.
     pub tick: DigitalTick,
     /// Seconds: the tick times the resolution.
@@ -39,11 +42,11 @@ pub struct RunAmbient {
     pub source_scale: f64,
 }
 
-impl RunAmbient {
+impl InstantEnvironment {
     /// The ambient of an instant at `tick`, with `HORIZON` the tick itself, `GMIN` 0 and
     /// `SOURCE_SCALE` 1.
-    pub fn at(tick: DigitalTick, seconds_per_tick: f64) -> RunAmbient {
-        RunAmbient {
+    pub fn at(tick: DigitalTick, seconds_per_tick: f64) -> InstantEnvironment {
+        InstantEnvironment {
             tick,
             time: tick.0 as f64 * seconds_per_tick,
             is_static: false,
@@ -100,18 +103,17 @@ impl From<DigitalError> for RunStop {
 struct RunElementPart;
 
 impl RunElementPart {
-    /// Hands `fill` the bytes of `part` of `element` of array net `net` as of the microstep the store is in.
-    fn fill(store: &Store, net: DigitalNetId, element: u64, part: u32, fill: impl FnOnce(&[u8])) {
-        match part {
-            part::VALUE => fill(store.element_value(net, element)),
-            part::PREVIOUS => fill(store.element_previous(net, element)),
-            part::CHANGED => fill(&[store.element_changed(net, element) as u8]),
-            _ => {}
+    /// Hands `fill` the bytes of `aspect` of `element` of array net `net` as of the microstep the store is in.
+    fn fill(store: &Store, net: DigitalNetId, element: u64, aspect: PinAspect, fill: impl FnOnce(&[u8])) {
+        match aspect {
+            PinAspect::Value => fill(store.element_value(net, element)),
+            PinAspect::Previous => fill(store.element_previous(net, element)),
+            PinAspect::Changed => fill(&[store.element_changed(net, element) as u8]),
         }
     }
 }
 
-/// An array pin's elements as a reaction's `WHOLE` read sees them: a window of an array net at the snapshot (R2).
+/// An array pin's elements as a reaction's `WHOLE_ARRAY` read sees them: a window of an array net at the snapshot (R2).
 struct WindowView<'a> {
     store: &'a Store,
     net: DigitalNetId,
@@ -122,19 +124,19 @@ struct WindowView<'a> {
 }
 
 impl ElementSource for WindowView<'_> {
-    fn count(&self) -> u64 {
+    fn element_count(&self) -> u64 {
         self.length
     }
 
-    fn size(&self) -> u32 {
+    fn element_size(&self) -> u32 {
         self.size
     }
 
-    fn element(&self, element: u64, part: u32) -> &[u8] {
+    fn element(&self, element: u64, aspect: u32) -> &[u8] {
         let at = self.first + element;
-        match part {
-            part::VALUE => self.store.element_value(self.net, at),
-            part::PREVIOUS => self.store.element_previous(self.net, at),
+        match aspect {
+            aspect::DISCRETE_PIN_VALUE => self.store.element_value(self.net, at),
+            aspect::DISCRETE_PIN_PREVIOUS => self.store.element_previous(self.net, at),
             _ if self.store.element_changed(self.net, at) => &[1],
             _ => &[0],
         }
@@ -147,20 +149,18 @@ struct WholeReads;
 impl WholeReads {
     /// The windows of reaction `reaction`'s `WHOLE` reads, in the order the reads are listed: each is the array net an
     /// array pin is bound to, or the run of elements of it (R2: the store is the microstep's snapshot).
-    fn windows<'s>(store: &'s Store, shape: &RawShape, reaction: usize, pins: &[DigitalBinding]) -> Vec<WindowView<'s>> {
-        let Some(reaction) = shape.reactions.get(reaction) else { return Vec::new() };
-        Self::windows_of(store, shape, &reaction.reads, &reaction.elements, pins)
+    fn windows<'s>(store: &'s Store, reading: &InstanceReading, reaction: usize, pins: &PinTables<DigitalBinding>) -> Vec<WindowView<'s>> {
+        let Some(reaction) = reading.reactions.get(reaction) else { return Vec::new() };
+        Self::windows_of(store, reading, &reaction.reads, pins)
     }
 
-    /// The windows of the `WHOLE` reads among `reads` (`elements` one entry per read, or empty), in their order.
-    fn windows_of<'s>(store: &'s Store, shape: &RawShape, reads: &List<'_, ShapeCell>, elements: &List<'_, u64>, pins: &[DigitalBinding]) -> Vec<WindowView<'s>> {
+    /// The windows of the `WHOLE` reads among `reads`, in their order.
+    fn windows_of<'s>(store: &'s Store, reading: &InstanceReading, reads: &[CellReading], pins: &PinTables<DigitalBinding>) -> Vec<WindowView<'s>> {
         let mut windows = Vec::new();
-        for (i, c) in reads.iter().enumerate() {
-            if elements.get(i).copied() != Some(WHOLE) {
-                continue;
-            }
-            let size = shape.pins.get(c.index as usize).map_or(0, |pin| pin.layout.size);
-            match pins[c.index as usize] {
+        for c in reads.iter().filter(|c| c.is_whole()) {
+            let Some(pin) = c.pin() else { continue };
+            let size = reading.pins.get(pin).map_or(0, |pin| pin.size);
+            match pins[pin] {
                 DigitalBinding::Net(net) => {
                     let length = store.array(net).map_or(0, |array| array.count());
                     windows.push(WindowView { store, net, first: 0, length, size });
@@ -176,66 +176,65 @@ impl WholeReads {
 /// What one call reads: the pins' bindings, the store's bytes, the ambient values and the analog samples.
 struct CellReader<'r> {
     /// The bindings of the instance's pins.
-    pins: &'r [DigitalBinding],
+    pins: &'r PinTables<DigitalBinding>,
     /// The microstep's snapshot.
     store: &'r Store,
     /// The ambient values (time, horizon, `STATIC`).
-    ambient: &'r RunAmbient,
+    ambient: &'r InstantEnvironment,
     /// The continuous values the analog side sampled.
     samples: &'r [f64],
 }
 
 impl CellReader<'_> {
     /// One input or output buffer of `len` bytes, filled with what `c` names.
-    fn bytes(&self, c: &ShapeCell, element: u64, len: usize) -> Aligned {
+    fn bytes(&self, c: &CellReading, element: u64, len: usize) -> Aligned {
         let (store, ambient) = (self.store, self.ambient);
         let mut buf = Aligned::zeroed(len);
         let fill = |buf: &mut Aligned, src: &[u8]| {
             let n = src.len().min(len);
             buf.bytes_mut()[..n].copy_from_slice(&src[..n]);
         };
-        match c.kind {
-            cell::PIN => match self.pins[c.index as usize] {
-                DigitalBinding::Net(id) if store.array(id).is_none() => match c.part {
-                    part::VALUE => fill(&mut buf, store.value(id)),
-                    part::PREVIOUS => fill(&mut buf, store.previous(id)),
-                    part::CHANGED => fill(&mut buf, &[store.changed(id) as u8]),
-                    _ => {}
+        match c.source {
+            CellSource::Pin { pin, aspect } => match self.pins[pin] {
+                DigitalBinding::Net(id) if store.array(id).is_none() => match aspect {
+                    PinAspect::Value => fill(&mut buf, store.value(id)),
+                    PinAspect::Previous => fill(&mut buf, store.previous(id)),
+                    PinAspect::Changed => fill(&mut buf, &[store.changed(id) as u8]),
                 },
                 // an array pin read at a constant element, or a scalar pin on one element of an array net (a window)
-                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, c.part, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, c.part, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, c.part, |bytes| fill(&mut buf, bytes)),
+                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, aspect, |bytes| fill(&mut buf, bytes)),
+                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, aspect, |bytes| fill(&mut buf, bytes)),
+                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, aspect, |bytes| fill(&mut buf, bytes)),
                 DigitalBinding::Sample(i) => fill(&mut buf, &self.samples.get(i as usize).copied().unwrap_or(0.0).to_le_bytes()),
                 DigitalBinding::Absent => {}
             },
-            cell::AMBIENT => match c.index {
-                piperine_abi::raw::ambient::TIME => fill(&mut buf, &ambient.time.to_le_bytes()),
-                piperine_abi::raw::ambient::STATIC => fill(&mut buf, &[ambient.is_static as u8]),
-                piperine_abi::raw::ambient::TICK => fill(&mut buf, &ambient.tick.0.to_le_bytes()),
-                piperine_abi::raw::ambient::HORIZON => fill(&mut buf, &ambient.horizon.0.to_le_bytes()),
-                piperine_abi::raw::ambient::GMIN => fill(&mut buf, &ambient.gmin.to_le_bytes()),
-                piperine_abi::raw::ambient::SOURCE_SCALE => fill(&mut buf, &ambient.source_scale.to_le_bytes()),
+            CellSource::Ambient(read) => match read {
+                Aspect::Time => fill(&mut buf, &ambient.time.to_le_bytes()),
+                Aspect::Equilibrium => fill(&mut buf, &[ambient.is_static as u8]),
+                Aspect::Tick => fill(&mut buf, &ambient.tick.0.to_le_bytes()),
+                Aspect::Horizon => fill(&mut buf, &ambient.horizon.0.to_le_bytes()),
+                Aspect::MinimumConductance => fill(&mut buf, &ambient.gmin.to_le_bytes()),
+                Aspect::SourceScale => fill(&mut buf, &ambient.source_scale.to_le_bytes()),
+                // No sweep runs on the digital side: the frequency it reads is zero.
                 _ => {}
             },
-            _ => {}
+            CellSource::Nothing => {}
         }
         buf
     }
 
-    /// The input buffers of `reads` (`elements` one entry per read, or empty; `lens` their sizes): a `WHOLE` read
+    /// The input buffers of `reads` (`lens` their sizes): a `WHOLE_ARRAY` read
     /// takes the next of `views`, any other read its cell's bytes.
-    fn inputs(&self, reads: &List<'_, ShapeCell>, elements: &List<'_, u64>, lens: &[usize], views: &[ViewHandle<'_>]) -> Vec<Aligned> {
+    fn inputs(&self, reads: &[CellReading], lens: &[usize], views: &[ViewHandle<'_>]) -> Vec<Aligned> {
         let mut whole = views.iter();
         reads
             .iter()
             .zip(lens)
-            .enumerate()
-            .map(|(i, (c, len))| match elements.get(i).copied().unwrap_or(0) {
-                WHOLE => {
-                    let view = whole.next().expect("one view per WHOLE read").view();
+            .map(|(c, len)| match c.element {
+                WHOLE_ARRAY => {
+                    let view = whole.next().expect("one view per WHOLE_ARRAY read").view();
                     let mut buffer = Aligned::zeroed(*len);
-                    buffer.bytes_mut().copy_from_slice(&ArrayView::as_bytes(&view)[..*len]);
+                    buffer.bytes_mut().copy_from_slice(&view.as_bytes()[..*len]);
                     buffer
                 }
                 element => self.bytes(c, element, *len),
@@ -253,7 +252,7 @@ struct Out {
     bytes: Vec<u8>,
 }
 
-/// One relaxing cycle (abi.md §9 D1) as its passes run it.
+/// One relaxing cycle (ABI §9.1) as its passes run it.
 struct RelaxGroup<'g> {
     /// The functions of the cycle: first those that write no `RELAX` net, then the drives.
     functions: Vec<usize>,
@@ -302,7 +301,7 @@ struct SettledCycle {
     fires: Vec<DigitalNetId>,
 }
 
-/// D, the discrete functions (abi.md §4): the plan, the store they read and write, the functions still to run, and
+/// D, the discrete functions (ABI §7): the plan, the store they read and write, the functions still to run, and
 /// what the run observes. Every write through it observes a change and dirties the functions that read the net.
 pub struct FunctionRun<'a> {
     /// The plan whose functions run.
@@ -354,9 +353,9 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// D: runs the dirty functions in the dag's order, relaxing the cycles through `RELAX` nets,
-    /// until the order is done (abi.md §3.1 P2, §9 D1). A fault, or a `RESHAPE` (which a committed
+    /// until the order is done (ABI §4.2, §9.1). A fault, or a `RESHAPE` (which a committed
     /// store never produces, P6), is a `Fault`.
-    pub fn run(&mut self, at: Instant, ambient: &RunAmbient) -> Result<(), DigitalError> {
+    pub fn run(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<(), DigitalError> {
         match self.walk(at, ambient, None) {
             Ok(()) => Ok(()),
             Err(RunStop::Error(e)) => Err(e),
@@ -364,9 +363,9 @@ impl<'a> FunctionRun<'a> {
         }
     }
 
-    /// D restricted to the parameter cone, for a shadow of the store (abi.md P6): the path of the instance
+    /// D restricted to the parameter cone, for a shadow of the store (ABI §9.3, §9.4): the path of the instance
     /// whose function returned `RESHAPE`, if one did.
-    pub fn run_cone(&mut self, at: Instant, ambient: &RunAmbient) -> Result<Option<String>, DigitalError> {
+    pub fn run_cone(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<Option<String>, DigitalError> {
         let plan = self.plan;
         match self.walk(at, ambient, Some(plan.cone())) {
             Ok(()) => Ok(None),
@@ -377,7 +376,7 @@ impl<'a> FunctionRun<'a> {
 
     /// Runs the dirty functions the dag orders, those of `cone` only when it is given: a `RESHAPE` is a `Stop::Reshape`
     /// inside a cone and a fault outside it.
-    fn walk(&mut self, at: Instant, ambient: &RunAmbient, cone: Option<&[bool]>) -> Result<(), RunStop> {
+    fn walk(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
         let allowed = |f: usize| cone.is_none_or(|c| c[f]);
         let plan = self.plan;
         for step in plan.dag().order() {
@@ -405,33 +404,32 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// Calls function `f` of the dag on the store's current bytes and returns what it wrote.
-    fn call_function(&self, at: Instant, ambient: &RunAmbient, f: usize, cone: bool) -> Result<Vec<Out>, RunStop> {
+    fn call_function(&self, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool) -> Result<Vec<Out>, RunStop> {
         let node = self.plan.dag().function(f);
         let inst = &self.plan.instances[node.instance as usize];
-        let shape = inst.handle.shape();
-        let func = shape.functions.get(node.function_index as usize).expect("bind took this function from the shape");
-        let reads = shape.cell_lens_of(&func.reads, &func.elements, Access::FunctionRead).expect("bind validated the shape");
-        let writes = shape.cell_lens_of(&func.writes, &List::empty(), Access::FunctionWrite).expect("bind validated the shape");
+        let reading = &self.plan.readings[node.instance as usize];
+        let func = reading.functions.get(node.function_index as usize).expect("bind took this function from the shape");
         // a function reads an array at a run-time element through its view (R2), as a reaction does
-        let windows = WholeReads::windows_of(self.store, shape, &func.reads, &func.elements, &inst.pins);
+        let windows = WholeReads::windows_of(self.store, reading, &func.reads, &inst.pins);
         let handles: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
         let reader = CellReader { pins: &inst.pins, store: self.store, ambient, samples: &[] };
-        let inputs = reader.inputs(&func.reads, &func.elements, &reads, &handles);
-        let mut outputs: Vec<Aligned> = func.writes.iter().zip(&writes).map(|(c, len)| reader.bytes(c, 0, *len)).collect();
+        let inputs = reader.inputs(&func.reads, &func.read_lengths, &handles);
+        let mut outputs: Vec<Aligned> = func.writes.iter().zip(&func.write_lengths).map(|(c, len)| reader.bytes(c, 0, *len)).collect();
         let input_refs: Vec<&[u8]> = inputs.iter().map(|b| b.bytes()).collect();
         let mut output_refs: Vec<&mut [u8]> = outputs.iter_mut().map(|b| b.bytes_mut()).collect();
-        let partials = func.partials.len();
+        let partials = func.partials;
         let seed = vec![0u8; partials];
         let mut jac = vec![0.0f64; partials];
-        if let Err(e) = inst.handle.eval(node.function_index, &input_refs, &mut output_refs, &seed, &mut jac) {
+        if let Err(e) = inst.handle.evaluate(node.function_index, &input_refs, &mut output_refs, &seed, &mut jac) {
             if e.status == status::RESHAPE && cone {
                 return Err(RunStop::Reshape(inst.path.clone()));
             }
-            return Err(RunStop::Error(DigitalError::device_fault(e, at.0, &inst.path)));
+            return Err(RunStop::Error(Self::evaluate_fault(e, at, &inst.path, &node.name)));
         }
         let mut out = Vec::new();
         for (c, buf) in func.writes.iter().zip(&outputs) {
-            let (net, element) = match inst.pins[c.index as usize] {
+            let Some(pin) = c.pin() else { continue };
+            let (net, element) = match inst.pins[pin] {
                 DigitalBinding::Net(net) => (net, None),
                 DigitalBinding::ArrayElement { net, element } => (net, Some(element)),
                 _ => continue,
@@ -441,6 +439,17 @@ impl<'a> FunctionRun<'a> {
             out.push(Out { net, element, event, bytes });
         }
         Ok(out)
+    }
+
+    /// The fault of function `function` of the instance at `instance` answering `error`; a `RESHAPE` here is outside
+    /// the parameter cone or off the shadow store (ABI §9.3), and the fault names the function.
+    fn evaluate_fault(error: CallError, at: Instant, instance: &str, function: &str) -> DigitalError {
+        let reshape = error.status == status::RESHAPE;
+        let mut fault = DigitalError::device_fault(error, at.0, instance);
+        if let (true, DigitalError::Fault { message, .. }) = (reshape, &mut fault) {
+            *message = format!("function `{function}` answered RESHAPE outside the parameter cone or off the shadow store: {message}");
+        }
+        fault
     }
 
     /// Applies a function's outputs the way a microstep sees them.
@@ -458,13 +467,13 @@ impl<'a> FunctionRun<'a> {
         }
     }
 
-    /// The cycle of `fns` through the `RELAX` nets `nets` (abi.md §9 D1): those nets start at zero
+    /// The cycle of `fns` through the `RELAX` nets `nets` (ABI §9.1): those nets start at zero
     /// bytes (every drive absent: `driving` 0), the functions run in order until no byte changes, at
     /// most `nets.len() + 1` passes. A cycle that still moves after them is `E0511`, naming the loop's
     /// drives in name order (spec §8.2.3 step 4). Each pass runs first the functions that write no `RELAX` net (the
     /// resolvers and what derives from them), then the drives, so the first pass of a loop reads what `resolve` of the
     /// absent drives gives and not what an earlier relaxation left on those nets (§8.2.3 steps 1 and 2).
-    fn relax(&mut self, at: Instant, ambient: &RunAmbient, fns: &[usize], nets: &[DigitalNetId], cone: bool) -> Result<(), RunStop> {
+    fn relax(&mut self, at: Instant, ambient: &InstantEnvironment, fns: &[usize], nets: &[DigitalNetId], cone: bool) -> Result<(), RunStop> {
         let group = RelaxGroup::new(self.plan, fns, nets);
         let saved: Vec<_> = group.written.iter().map(|n| self.store.save_net(*n)).collect();
         for n in nets {
@@ -488,7 +497,7 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// The passes of `group`, unobserved, until no written byte changes, at most `nets.len() + 1` of them.
-    fn relax_passes(&mut self, group: &RelaxGroup<'_>, at: Instant, ambient: &RunAmbient, cone: bool) -> Result<SettledCycle, RunStop> {
+    fn relax_passes(&mut self, group: &RelaxGroup<'_>, at: Instant, ambient: &InstantEnvironment, cone: bool) -> Result<SettledCycle, RunStop> {
         let mut fires: Vec<DigitalNetId> = Vec::new();
         for _ in 0..group.nets.len() + 1 {
             let before = group.snapshot(self.store);
@@ -546,18 +555,17 @@ pub struct Firing {
 impl Firing {
     /// R1: the reactions with an event pin in `on` that fired in this microstep, in (instance, reaction) order.
     pub fn fired(instances: &[DigitalInstancePlan], phase: Phase, store: &Store) -> Vec<Firing> {
+        let readings: Vec<InstanceReading> = instances.iter().filter_map(|inst| InstanceReading::of(inst.handle.shape()).ok()).collect();
+        Self::fired_in(instances, &readings, phase, store)
+    }
+
+    /// `fired` over the readings the plan took of its instances at bind (one per instance, in order).
+    pub(crate) fn fired_in(instances: &[DigitalInstancePlan], readings: &[InstanceReading], phase: Phase, store: &Store) -> Vec<Firing> {
         let mut out = Vec::new();
-        for (i, inst) in instances.iter().enumerate() {
-            for (r, reaction) in inst.handle.shape().reactions.iter().enumerate() {
-                let on: Vec<DigitalNetId> = reaction
-                    .on
-                    .iter()
-                    .filter_map(|p| match inst.pins[*p as usize] {
-                        DigitalBinding::Net(id) if store.fired(id) => Some(id),
-                        _ => None,
-                    })
-                    .collect();
-                if !on.is_empty() {
+        for (i, (inst, reading)) in instances.iter().zip(readings).enumerate() {
+            for (r, reaction) in reading.reactions.iter().enumerate() {
+                let fired = reaction.on.iter().any(|p| matches!(inst.pins[*p], DigitalBinding::Net(id) if store.fired(id)));
+                if fired {
                     out.push(Firing { instance: i, reaction: r, on_settle: phase == Phase::Settle });
                 }
             }
@@ -634,19 +642,14 @@ impl Job {
     /// The reactions of `plan` that fired in `phase` on `store`, each with its reach of a `CROSS` watch and its
     /// `IRREVERSIBLE` flag.
     fn list(plan: &DigitalPlan, phase: Phase, store: &Store) -> Vec<Job> {
-        Firing::fired(&plan.instances, phase, store)
+        Firing::fired_in(&plan.instances, &plan.readings, phase, store)
             .into_iter()
             .map(|f| Job {
                 instance: f.instance,
                 reaction: f.reaction,
                 on_settle: f.on_settle,
                 crossing: plan.analysis().crossing_reach(f.instance as u32, f.reaction as u32),
-                irreversible: plan.instances[f.instance]
-                    .handle
-                    .shape()
-                    .reactions
-                    .get(f.reaction)
-                    .is_some_and(|r| r.flags & reaction_flag::IRREVERSIBLE != 0),
+                irreversible: plan.readings[f.instance].reactions.get(f.reaction).is_some_and(|r| r.irreversible),
             })
             .collect()
     }
@@ -663,11 +666,13 @@ struct CommitCheck<'c> {
     /// The instance's path, for the faults.
     path: &'c str,
     /// The bindings of the instance's pins.
-    pins: &'c [DigitalBinding],
+    pins: &'c PinTables<DigitalBinding>,
     /// The statements the reaction declares.
-    statements: Vec<ShapeStatement>,
-    /// The names of the instance's pins, in pin order.
-    pin_names: Vec<String>,
+    statements: Vec<StatementReading>,
+    /// The names of the instance's pins, by table.
+    pin_names: PinTables<String>,
+    /// The number of elements of each of the instance's pins, by table: 0 for a single value or an event pin.
+    pin_elements: PinTables<u64>,
     /// Every net's spec.
     nets: &'c [DigitalNetSpec],
     /// The analyzed plan: which nets have writers.
@@ -682,7 +687,7 @@ struct CommitCheck<'c> {
 
 impl CommitCheck<'_> {
     /// The status the call's commit callback returns for `commit`: `OK` when it is kept, `FAULT` when refused.
-    fn accept(&mut self, commit: CallerCommit<'_>) -> u32 {
+    fn accept(&mut self, commit: RequestedCommit<'_>) -> u32 {
         if self.failure.is_some() {
             return status::FAULT;
         }
@@ -704,13 +709,13 @@ impl CommitCheck<'_> {
     }
 
     /// `commit` checked and planned: its due instant, its net and element, its record stream, whether it settles.
-    fn plan_commit(&self, c: &CallerCommit<'_>) -> Result<Planned, DigitalError> {
+    fn plan_commit(&self, c: &RequestedCommit<'_>) -> Result<Planned, DigitalError> {
         let s = self.statement(c)?;
         let due = self.due(c)?;
         let (net, element) = self.target(c, s)?;
         let record = net
             .filter(|n| self.nets[n.0 as usize].record)
-            .map(|_| format!("{}.{}", self.path, self.pin_names[s.pin as usize]));
+            .map(|_| format!("{}.{}", self.path, self.pin_names[s.pin]));
         // a record is observed where it is made, `(t, n)` (§19 rules 7, 8): it is no settle commit,
         // which is a change of state due at the next time point (§15 S1); a commit with an advancing
         // delay is an ordinary one (S7)
@@ -722,51 +727,58 @@ impl CommitCheck<'_> {
             Due::At(t) => Some((t, 0)),
             Due::Never => None,
         };
-        let replace = s.flags & statement_flag::REPLACE != 0;
-        Ok(Planned { statement: c.statement, offset: c.offset, bytes: c.bytes.to_vec(), net, element, due, replace, record, settle })
+        let replace = s.replaces_pending;
+        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes: c.bytes.to_vec(), net, element, due, replace, record, settle })
     }
 
     /// The statement `c` commits through, which must exist, hold the committed bytes, and keep a `LATER` bound.
-    fn statement(&self, c: &CallerCommit<'_>) -> Result<&ShapeStatement, DigitalError> {
+    fn statement(&self, c: &RequestedCommit<'_>) -> Result<&StatementReading, DigitalError> {
         let reaction = self.job.reaction;
-        let Some(s) = self.statements.get(c.statement as usize) else {
-            return Err(self.reject(format!("reaction {reaction} committed through statement {}, which it does not have", c.statement)));
+        let Some(s) = self.statements.get(c.commit_site as usize) else {
+            return Err(self.reject(format!("reaction {reaction} committed through statement {}, which it does not have", c.commit_site)));
         };
         let end = c.offset as u64 + c.bytes.len() as u64;
-        if c.offset < s.offset || end > s.offset as u64 + s.len as u64 {
+        if c.offset < s.offset || end > s.offset as u64 + s.length as u64 {
             return Err(self.reject(format!(
                 "reaction {reaction} statement {} committed bytes {}..{} outside its declared range {}..{}",
-                c.statement,
+                c.commit_site,
                 c.offset,
                 end,
                 s.offset,
-                s.offset as u64 + s.len as u64
+                s.offset as u64 + s.length as u64
             )));
         }
-        let later = self.analysis.later(self.job.instance as u32, reaction as u32, c.statement);
-        if later && c.after < s.min_after {
+        let later = self.analysis.later(self.job.instance as u32, reaction as u32, c.commit_site);
+        if later && c.after < s.minimum_delay {
             return Err(self.reject(format!(
                 "reaction {reaction} statement {} is LATER with a bound of {} s and committed after {} s",
-                c.statement, s.min_after, c.after
+                c.commit_site, s.minimum_delay, c.after
             )));
         }
         Ok(s)
     }
 
     /// When `c` is due, a NaN delay naming the instance and statement.
-    fn due(&self, c: &CallerCommit<'_>) -> Result<Due, DigitalError> {
+    fn due(&self, c: &RequestedCommit<'_>) -> Result<Due, DigitalError> {
         match self.resolution.due(self.at.0, c.after) {
             Ok(d) => Ok(d),
-            Err(DigitalError::NanDelay { code, .. }) => Err(DigitalError::NanDelay { code, instance: self.path.to_string(), statement: c.statement }),
+            Err(DigitalError::NanDelay { code, .. }) => Err(DigitalError::NanDelay { code, instance: self.path.to_string(), statement: c.commit_site }),
             Err(e) => Err(e),
         }
     }
 
+    /// The element a commit names: the element index for an array pin; `None` for a single value or an event pin,
+    /// whose commits name element 0, so that any other element is one the pin does not have.
+    fn element(&self, c: &RequestedCommit<'_>, s: &StatementReading) -> Option<u64> {
+        let is_array = self.pin_elements[s.pin] > 0;
+        (is_array || c.element != 0).then_some(c.element)
+    }
+
     /// The net and element `c` lands on through statement `s`'s pin (none for a sample or an absent pin): an
     /// element the pin has, and not one a function writes.
-    fn target(&self, c: &CallerCommit<'_>, s: &ShapeStatement) -> Result<(Option<DigitalNetId>, Option<u64>), DigitalError> {
+    fn target(&self, c: &RequestedCommit<'_>, s: &StatementReading) -> Result<(Option<DigitalNetId>, Option<u64>), DigitalError> {
         let nets = self.nets;
-        let (net, element) = match (self.pins[s.pin as usize], c.element) {
+        let (net, element) = match (self.pins[s.pin], self.element(c, s)) {
             (DigitalBinding::Net(n), None) if nets[n.0 as usize].count == 0 => (Some(n), None),
             (DigitalBinding::Net(n), Some(e)) if e < nets[n.0 as usize].count => (Some(n), Some(e)),
             (DigitalBinding::ArrayElement { net, element }, None) => (Some(net), Some(element)),
@@ -775,7 +787,7 @@ impl CommitCheck<'_> {
             (binding, element) => {
                 return Err(self.reject(format!(
                     "reaction {} statement {} committed to pin {} ({binding:?}) with element {element:?}, which is not an element it has",
-                    self.job.reaction, c.statement, self.pin_names[s.pin as usize]
+                    self.job.reaction, c.commit_site, self.pin_names[s.pin]
                 )));
             }
         };
@@ -785,14 +797,14 @@ impl CommitCheck<'_> {
         {
             return Err(self.reject(format!(
                 "reaction {} statement {} committed element {e} of array net `{}`, which a function writes (P1: one writer per element)",
-                self.job.reaction, c.statement, nets[n.0 as usize].name
+                self.job.reaction, c.commit_site, nets[n.0 as usize].name
             )));
         }
         Ok((net, element))
     }
 }
 
-/// R, the reactions of one microstep (abi.md §5): the plan whose devices react, the snapshot they all read, the
+/// R, the reactions of one microstep (ABI §8.5, Annex D): the plan whose devices react, the snapshot they all read, the
 /// microstep's ambient values and analog samples, and where their commits go: the queue, the settle commits, and what
 /// the run observes. `call` numbers the commits of the microstep (C2).
 pub struct ReactionRun<'a> {
@@ -803,7 +815,7 @@ pub struct ReactionRun<'a> {
     /// The continuous values the analog side sampled.
     pub samples: &'a [f64],
     /// The microstep's ambient values.
-    pub ambient: &'a RunAmbient,
+    pub ambient: &'a InstantEnvironment,
     /// The instant of the microstep.
     pub at: Instant,
     /// Where the commits are queued.
@@ -819,7 +831,7 @@ pub struct ReactionRun<'a> {
 impl ReactionRun<'_> {
     /// R: runs, once each, the reactions with an event pin in `on` that fired in this microstep.
     /// Every one reads the same snapshot (R2). `HORIZON` is bounded by what the other reactions of the
-    /// microstep commit (abi.md R5 "other than as a consequence of the commits this call makes"): a
+    /// microstep commit (ABI §7.1, Annex D: "other than as a consequence of the commits this call makes"): a
     /// reaction is called again with a smaller horizon while another's commits are due before it (a
     /// reaction has no memory, R3, so that is sound); an `IRREVERSIBLE` one runs last and once, with
     /// the horizon the others leave it (the instant itself when several are irreversible). Each commit
@@ -893,31 +905,31 @@ impl ReactionRun<'_> {
     /// Calls reaction `job` once with `HORIZON` `horizon`, checking each commit it makes (`CommitCheck`).
     /// Nothing of the engine changes.
     fn call_reaction(&mut self, job: &Job, horizon: DigitalTick) -> Result<Ran, DigitalError> {
-        let ambient = RunAmbient { horizon, ..*self.ambient };
+        let ambient = InstantEnvironment { horizon, ..*self.ambient };
         let (store, at) = (self.store, self.at);
-        let DigitalPlan { nets, instances, resolution, analysis, .. } = &mut *self.plan;
+        let DigitalPlan { nets, instances, resolution, analysis, readings, .. } = &mut *self.plan;
         let inst = &mut instances[job.instance];
+        let reading = &readings[job.instance];
         let path = inst.path.clone();
         let pins = inst.pins.clone();
-        let windows = WholeReads::windows(store, inst.handle.shape(), job.reaction, &pins);
+        let windows = WholeReads::windows(store, reading, job.reaction, &pins);
         let handles: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
-        let (statements, pin_names, inputs) = {
-            let shape = inst.handle.shape();
-            let reaction = shape.reactions.get(job.reaction).expect("listed from this shape");
-            let lens = shape.cell_lens_of(&reaction.reads, &reaction.elements, Access::ReactionRead).expect("bind validated the shape");
+        let (statements, pin_names, pin_elements, inputs) = {
+            let reaction: &ReactionReading = reading.reactions.get(job.reaction).expect("listed from this shape");
             let reader = CellReader { pins: &pins, store, ambient: &ambient, samples: self.samples };
             (
-                reaction.writes.iter().copied().collect::<Vec<ShapeStatement>>(),
-                shape.pins.iter().map(|p| p.name.as_str().to_string()).collect::<Vec<String>>(),
-                reader.inputs(&reaction.reads, &reaction.elements, &lens, &handles),
+                reaction.statements.clone(),
+                reading.pins.map(|p| p.name.clone()),
+                reading.pins.map(|p| p.count),
+                reader.inputs(&reaction.reads, &reaction.read_lengths, &handles),
             )
         };
         let refs: Vec<&[u8]> = inputs.iter().map(|b| b.bytes()).collect();
-        let mut check = CommitCheck { job, at, path: &path, pins: &pins, statements, pin_names, nets, analysis, resolution, made: Vec::new(), failure: None };
+        let mut check = CommitCheck { job, at, path: &path, pins: &pins, statements, pin_names, pin_elements, nets, analysis, resolution, made: Vec::new(), failure: None };
         let result = inst.handle.react(job.reaction as u32, &refs, &mut |commit| check.accept(commit));
         let finish = match result {
-            Ok(DeviceFlow::Finish) => true,
-            Ok(DeviceFlow::Continue) => false,
+            Ok(ReactionOutcome::Finish) => true,
+            Ok(ReactionOutcome::Continue) => false,
             Err(e) => return Err(check.failure.take().unwrap_or_else(|| DigitalError::device_fault(e, at.0, &path))),
         };
         if let Some(e) = check.failure.take() {

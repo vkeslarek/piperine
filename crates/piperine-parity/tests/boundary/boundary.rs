@@ -19,7 +19,7 @@ use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use mixed_design::BuiltDesign;
 
 const BIT: ValueType = ValueType::Bool;
-/// A true and a false `Bit`: `{ v @0 }` (abi.md §3.1).
+/// A true and a false `Bit`: `{ v @0 }` (ABI §4.2).
 const HIGH: [u8; 1] = [1];
 const LOW: [u8; 1] = [0];
 /// One nanosecond in ticks (the solver's one femtosecond).

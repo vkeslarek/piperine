@@ -1,4 +1,4 @@
-//! Look-ahead (abi.md §5 R4 to R6 and protocol step 2): `advance` runs the instants before a target and
+//! Look-ahead (ABI §8.5, Annex D): `advance` runs the instants before a target and
 //! stops before the first one that touches the analog side, restoring that
 //! instant whole; `HORIZON` and `TICK`; times that round to one tick.
 
@@ -37,7 +37,7 @@ fn advance_stops_before_the_first_time_point_and_leaves_it_untouched() {
 
 #[test]
 fn each_clause_of_the_time_point_test_stops_advance() {
-    // C34, first half: one case per clause of abi.md R4 (and the irreversible reaction of R6)
+    // C34, first half: one case per clause of ABI Annex D (and the irreversible reaction of §8.5)
     // 1. a net the analog side reads changes
     let mut d = EngineBinding::started(Landings::engine_with(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])], &["y"]));
     d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(4)).unwrap();
@@ -110,7 +110,7 @@ fn a_later_statement_does_not_make_its_instant_a_time_point() {
 
 #[test]
 fn a_landing_found_at_a_later_microstep_restores_the_whole_instant() {
-    // abi.md §5 step 2: the setter's reaction (microstep 0) is harmless; its commit raises ff's clk at
+    // ABI §8.5, Annex D: the setter's reaction (microstep 0) is harmless; its commit raises ff's clk at
     // microstep 1, the edge fires an event the irreversible stub listens to
     let mut d = EngineBinding::started(Landings::engine_with(
         vec![
@@ -162,7 +162,7 @@ fn horizon_is_before_the_earliest_pending_commit_and_the_limit() {
 
 #[test]
 fn a_reaction_a_crossing_can_reach_gets_the_crossing_horizon() {
-    // abi.md R5: `crossing` bounds a reaction a CROSS watch can reach, `stop` the others
+    // ABI §7.1, Annex D: `crossing` bounds a reaction a CROSS watch can reach, `stop` the others
     let horizon = |crossing_net: bool| {
         let plan = PlanBinding::bind_by_name_with(
             vec![("w", ClockWatch::handle(), vec![("go", "go"), ("seen", "seen")])],
@@ -480,7 +480,7 @@ fn a_finish_at_an_instant_run_ahead_is_final_in_both_rules() {
 
 #[test]
 fn an_irreversible_reaction_lands_in_both_rules() {
-    // edge case (abi.md R6)
+    // edge case (ABI §8.5, Annex D)
     for rule in BOTH_RULES {
         let mut d = EngineBinding::started(Landings::engine_under(vec![("st", Stub::handle(), vec![("go", "g"), ("out", "out")])], &[], rule));
         d.fire(EngineBinding::net(&d, "g"), DigitalTick(4)).unwrap();

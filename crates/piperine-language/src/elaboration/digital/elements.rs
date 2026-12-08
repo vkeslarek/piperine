@@ -220,7 +220,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// `part` of one element. In the `analog` block (`AnalogScope::in_analog_block`), an element decided at run time is that
     /// index into the array of every element's `part`: the analog side reads constant elements only. Digital code (a
-    /// definition, a guard, a reaction) reads one at a run time element through the array's view (abi.md §3, `WHOLE`).
+    /// definition, a guard, a reaction) reads one at a run time element through the array's view (ABI §7.1, `WHOLE_ARRAY`).
     fn element_part(&mut self, scope: &ElaboratorScope, element: ElementRef, part: DigitalElementPart, origin: IrOrigin) -> LoweredExpr {
         let ty = part.value_type(&self.state.digital.structure.carriers[element.carrier as usize].value_type);
         if let Some(at) = element.constant {
@@ -254,7 +254,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The array of `part` of every element of the array carrier `carrier`, each a constant element read: how code that
-    /// becomes a function reads an array of carriers whole (abi.md §3).
+    /// becomes a function reads an array of carriers whole (ABI §7.1).
     pub(in crate::elaboration) fn elements_of_array(&mut self, scope: &ElaboratorScope, carrier: u32, part: DigitalElementPart, origin: IrOrigin) -> LoweredExpr {
         let held = self.state.digital.structure.carriers[carrier as usize].clone();
         let count = held.count.unwrap_or(0);

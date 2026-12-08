@@ -2,14 +2,14 @@
 //!
 //! A pin holding a composite is one blob: the value bytes of its parts one after another, the
 //! first lowest and unpadded (what `runtime::pin::Carried` writes), alignment 1, and nothing else
-//! (abi.md P3: a value is its bytes). The layout lists every scalar leaf of the value as a field
+//! (ABI §4.2: a value is its bytes). The layout lists every scalar leaf of the value as a field
 //! at its byte offset, named by its dotted path from the value (`p.x`, `0`, `Data.n`, `tag`).
 //! An array has one field per element (`num[2]`). A struct, tuple or array of nothing has no
 //! field and a size of 0. An enum lays its tag first (`tag`, none for a one-variant enum:
 //! §2 rule 5), then the widest payload, each variant's fields overlapping at the payload's start
 //! as `Variant.field`; an `Option<T>` is a `BOOL` presence byte `some` then `T`'s leaves as
 //! `value`. The layout is a function of the IR type alone, so two pins of one net get equal
-//! layouts (abi.md P4). A type whose `Repr` the author wrote (`ReprForm::HandWritten`, §2: the
+//! layouts (ABI §10). A type whose `Repr` the author wrote (`ReprForm::HandWritten`, §2: the
 //! encoding is the type's) is one leaf of its `width` levels, the narrowest unsigned integer that
 //! holds them, whatever its fields are.
 
@@ -68,7 +68,7 @@ impl CompositeLayout {
             .collect()
     }
 
-    /// The bytes of `value` held as `ty` (abi.md P3): as the runtime's `Carried::encode` writes
+    /// The bytes of `value` held as `ty` (ABI §4.2): as the runtime's `Carried::encode` writes
     /// them. `None` when `value` is not a value of `ty`.
     pub fn bytes(ir: &Ir, ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
         let layout = Self::of(ir, ty)?;

@@ -7,7 +7,7 @@ use crate::store::Store;
 use crate::tick::DigitalTick;
 
 /// One held commit: the commit as the queue will take it, and whether it replaces its statement's
-/// pending commits (abi.md C3) when it lands.
+/// pending commits (ABI §9.2) when it lands.
 #[derive(Clone, Debug, PartialEq)]
 struct SettleHeld {
     /// The commit; its `due` is the instant it was made at until it lands.
@@ -17,7 +17,7 @@ struct SettleHeld {
 }
 
 /// The commits a reaction made in the settle phase with no delay that advances time: held until
-/// the next time point is accepted (§15 S1), then due at its microstep 0 (abi.md §10 step 4). A
+/// the next time point is accepted (§15 S1), then due at its microstep 0 (ABI Annex D). A
 /// commit with an advancing delay never comes here: it is an ordinary delayed commit (S7).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SettleCommits {

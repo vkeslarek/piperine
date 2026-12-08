@@ -1,9 +1,9 @@
 //! `PlanNetlist::circuit`: the IR's instance table as `CircuitBuilder` calls, over whatever supplies
 //! the module of each body.
 
-use piperine_abi::raw::CallModule;
+use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{BodyId, CarrierRole, TypeConstant, Holder, Ir, NodeRef};
-use piperine_solver::abi::{AnalogError, SolverDomain};
+use piperine_solver::device_authoring::{AnalogError, SolverDomain};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;
@@ -13,7 +13,7 @@ use crate::pin::PinLayout;
 /// Who supplies the module of a body: the interpreter, or a compiled library.
 pub trait Modules {
     /// The module of `body`; `None` for a body with nothing to run, or an id out of range.
-    fn module(&self, body: BodyId) -> Option<&'static CallModule>;
+    fn module(&self, body: BodyId) -> Option<&'static RawDeviceType>;
 }
 
 /// The instance table of one design, ready to be bound to the modules of its bodies.
@@ -262,7 +262,7 @@ mod tests {
     struct Nothing;
 
     impl Modules for Nothing {
-        fn module(&self, _: BodyId) -> Option<&'static CallModule> {
+        fn module(&self, _: BodyId) -> Option<&'static RawDeviceType> {
             None
         }
     }

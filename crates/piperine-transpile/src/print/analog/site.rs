@@ -9,6 +9,7 @@
 use piperine_ir::{EventSource, Expression, ExpressionId, IrOrigin, Statement};
 use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
+use crate::print::frame::FrameAccess;
 use crate::TranspileError;
 use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
 
@@ -65,7 +66,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The `let` that binds each read of a site function from `cx_`, as `decode` does: a real, a
-    /// `bool`, an integer, or a carrier's pin decoded into its value (abi.md F2:
+    /// `bool`, an integer, or a carrier's pin decoded into its value (ABI §7.2:
     /// an analog function may read discrete pins).
     pub(crate) fn bind_reads(&self, reads: &[(usize, PlanSource)]) -> Result<Vec<String>, TranspileError> {
         reads.iter().map(|(i, s)| self.decode("cx_", *i, *s)).collect()
@@ -131,7 +132,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn {name}_stim(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}_stim(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = self.bind_reads(&reads)?;
         let call = format!("Self::{name}_stim_block::<f64>({})", self.block_arguments(&reads));
         let (re, im) = if phase.is_some() {
@@ -143,12 +144,10 @@ impl<'a> AnalogPrinter<'a> {
             body.push("// no phase: RE is the magnitude, IM is 0".to_string());
             ("mag_", "0.0")
         };
-        for (j, w) in f.writes.iter().enumerate() {
-            match w {
-                PlanTarget::StimulusReal(_) => body.push(format!("cx_.set({j}, {re});")),
-                PlanTarget::StimulusImaginary(_) => body.push(format!("cx_.set({j}, {im});")),
-                other => return Err(self.unsupported(&format!("the write {other:?} of stimulus {name}"))),
-            }
+        // the strength is one write over its two cells, RE then IM
+        match f.writes.as_slice() {
+            [PlanTarget::StimulusReal(_), PlanTarget::StimulusImaginary(_)] => body.push(FrameAccess::write(0, &format!("[{re}, {im}]"))),
+            other => return Err(self.unsupported(&format!("the writes {other:?} of stimulus {name}"))),
         }
         body.push("Ok(())".to_string());
         t.indented(|t| {
@@ -197,12 +196,12 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn {name}{e}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}{e}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = self.bind_reads(&reads)?;
         body.push(format!("let value_ = Self::{name}{e}_block::<f64>({});", self.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::Ttol(_) | PlanTarget::Etol(_) => body.push(format!("cx_.set({j}, value_);")),
+                PlanTarget::Ttol(_) | PlanTarget::Etol(_) => body.push(FrameAccess::write(j, "value_")),
                 other => return Err(self.unsupported(&format!("the write {other:?} of the {name} of event {e}"))),
             }
         }
@@ -274,7 +273,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn cap{site}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn cap{site}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         // every read either block uses, in the plan's order
         let mut bound: Vec<(usize, PlanSource)> = reads.iter().chain(&when_reads).copied().collect();
         bound.sort_by_key(|(i, _)| *i);
@@ -282,7 +281,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut body = self.bind_reads(&bound)?;
         let call = format!("Self::cap{site}_block::<f64>({})", self.block_arguments(&reads));
         if guard.is_some() {
-            body.push("// §14.10.2: a `bound_step` not executed at this solution caps nothing: +∞ (abi.md, the `CAP` watch)".to_string());
+            body.push("// §14.10.2: a `bound_step` not executed at this solution caps nothing: +∞ (ABI §7.1, the `STEP_BOUND` aspect)".to_string());
             body.push(format!(
                 "let executed_ = Self::cap{site}_when_block::<f64>({});",
                 self.block_arguments(&when_reads)
@@ -297,7 +296,7 @@ impl<'a> AnalogPrinter<'a> {
         }
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::Cap(_) => body.push(format!("cx_.set({j}, value_);")),
+                PlanTarget::Cap(_) => body.push(FrameAccess::write(j, "value_")),
                 other => return Err(self.unsupported(&format!("the write {other:?} of the cap of site {site}"))),
             }
         }
@@ -316,7 +315,7 @@ impl<'a> AnalogPrinter<'a> {
     /// The line that faults `E0509` when an executed `bound_step` at `origin` asks for a step that
     /// is not finite and positive (§14.10.2 rule 5 and its Resolution). `+∞` written by the
     /// author is such a step; the `+∞` the cap function writes for a call not executed never
-    /// reaches this check, it is only the solver's encoding of "no cap" (abi.md, the `CAP` watch).
+    /// reaches this check, it is only the solver's encoding of "no cap" (ABI §7.1, the `STEP_BOUND` aspect).
     fn step_check(&self, origin: &IrOrigin) -> String {
         let at = format!("{}:{}:{}", origin.file, origin.line, origin.column);
         format!(
@@ -353,12 +352,12 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn {name}_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}_check(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = self.bind_reads(&reads)?;
         body.push(format!("let ok_ = Self::{name}_check_block::<f64>({});", self.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::Check(_) => body.push(format!("cx_.set({j}, if ok_ {{ HIGH }} else {{ LOW }});")),
+                PlanTarget::Check(_) => body.push(FrameAccess::write(j, "if ok_ { HIGH } else { LOW }")),
                 other => return Err(self.unsupported(&format!("the write {other:?} of the check of {name}"))),
             }
         }
@@ -465,12 +464,11 @@ fn ac_stim_block<R: RuntimeReal>(ac: R) -> R {
 }
 
 // function 0 `stim:0`: reads ac; writes ac.RE, ac.IM @ devices.msl:21:62
-fn ac_stim(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let ac = cx_.f64(0);
+fn ac_stim(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let ac = cx_.read::<f64>(ReadPosition::at(0))?;
     let mag_ = Self::ac_stim_block::<f64>(ac);
     // no phase: RE is the magnitude, IM is 0
-    cx_.set(0, mag_);
-    cx_.set(1, 0.0);
+    cx_.write(WritePosition::at(0), &[mag_, 0.0])?;
     Ok(())
 }";
         assert_eq!(SitePrint::printed(&ir, v, |m| matches!(m, PlanMode::Stimulus(_))), vsource);
@@ -480,7 +478,7 @@ fn ac_stim(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let text = SitePrint::printed(&ac, body, |m| matches!(m, PlanMode::Stimulus(_)));
         assert!(text.contains("fn s_stim_block<R: RuntimeReal>(mag: R, phase: R) -> (R, R) {\n    (mag, phase)\n}"), "{text}");
         assert!(text.contains("let (mag_, phase_) = Self::s_stim_block::<f64>(mag, phase);"), "{text}");
-        assert!(text.contains("cx_.set(0, mag_ * phase_.cos());\n    cx_.set(1, mag_ * phase_.sin());"), "{text}");
+        assert!(text.contains("cx_.write(WritePosition::at(0), &[mag_ * phase_.cos(), mag_ * phase_.sin()])?;"), "{text}");
 
         // devices.msl:6: `r: f64 where r > 0.0`, read as the function's read 0, written as a BIT
         let resistor = "\
@@ -490,10 +488,10 @@ fn r_check_block<R: RuntimeReal>(r: R) -> bool {
 }
 
 // function 1 `check:r`: reads r; writes check:r @ devices.msl:6:5
-fn r_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
-    let r = cx_.f64(0);
+fn r_check(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+    let r = cx_.read::<f64>(ReadPosition::at(0))?;
     let ok_ = Self::r_check_block::<f64>(r);
-    cx_.set(0, if ok_ { HIGH } else { LOW });
+    cx_.write(WritePosition::at(0), &(if ok_ { HIGH } else { LOW }))?;
     Ok(())
 }";
         assert_eq!(SitePrint::printed(&ir, r, |m| matches!(m, PlanMode::Check(_))), resistor);

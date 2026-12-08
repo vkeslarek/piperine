@@ -1,12 +1,13 @@
-//! One solve's evaluation (design `device::assembly`, abi.md F3, A4): the
+//! One solve's evaluation (design `device::assembly`, ABI §9.1, §9.5): the
 //! assembly keeps, per analog function, the bytes it last read and the
 //! outputs and partials it returned. A function whose read bytes are
 //! unchanged is not called and its outputs are reused (F3). The discrete pins
 //! analog functions read are the assembly's own byte slots, written by
-//! `set_discrete` (abi.md §10). A non-finite value or seeded partial that the
+//! `set_discrete` (ABI Annex D). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
-use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, kind, op, part, watch};
+use piperine_abi::shape::index::DiscretePinIndex;
+use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
 use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, DdtStage};
@@ -16,15 +17,15 @@ use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::watch::{WatchAccepted, TraceRecord, Watched, Watches};
-use super::plan::{AnalogPlan, FnPlan, DeviceInstancePlan, DevicePlanSource};
+use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
 
-/// The coordinates of one solve (abi.md §4.2, ambient inputs).
+/// The coordinates of one solve (ABI §7.1, ambient inputs).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AssemblyAmbient {
+pub struct SolveEnvironment {
     /// The time of the solve; 0 where time does not exist.
     pub time: f64,
     /// The sweep point's frequency, else 0.
@@ -38,7 +39,7 @@ pub struct AssemblyAmbient {
     pub source_scale: f64,
 }
 
-/// What the solver holds for one held input (abi.md §4.2, §4.3).
+/// What the solver holds for one limit (ABI §7.1, §6).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct AssemblyHeld {
     /// `VALUE`: for a `LIMIT`, the iterate `x̂` held for this iteration.
@@ -55,11 +56,11 @@ pub(crate) struct AssemblyHeld {
 /// The last call of one function.
 #[derive(Debug)]
 pub(crate) struct FnState {
-    /// The bytes of every read cell at the last call, concatenated.
+    /// The bytes of every read at the last call, concatenated.
     read: Vec<u8>,
     /// Whether `out` and `jac` hold a call's results.
     valid: bool,
-    /// One buffer per written cell.
+    /// One buffer per write, by write position.
     pub out: Vec<Vec<u8>>,
     /// One entry per declared partial.
     pub jacobian: Vec<f64>,
@@ -86,7 +87,7 @@ impl FnState {
         }
         self.jacobian.fill(0.0);
         self.valid = false;
-        inst.handle.eval_packed(f.function_index, scratch, &mut self.out, &f.seed, &mut self.jacobian).map_err(|e| {
+        inst.handle.evaluate_packed(f.function_index, scratch, &mut self.out, &f.seed, &mut self.jacobian).map_err(|e| {
             AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
         })?;
         self.read.clear();
@@ -100,72 +101,99 @@ impl FnState {
 #[derive(Debug)]
 pub(crate) struct InstanceState {
     pub functions: Vec<FnState>,
+    /// Per limit, by limit index.
     pub held: Vec<AssemblyHeld>,
     /// Per term; used by `DDT` terms only.
     pub ddt: Vec<History>,
     /// Per term; used by `DELAY` terms only.
     pub delay: Vec<Delayed>,
-    /// Per watch.
-    pub watched: Vec<Watched>,
+    /// The crossings' and operating-point variables' values at the last accepted solution.
+    pub watched: Watched,
 }
 
 impl InstanceState {
     /// A4: every term value, limit iterate and seeded partial a Newton solve
     /// reads is finite, and the strengths the sweep `need` names.
     fn check_finite(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
-    let fail = |cell: String, origin: &str, v: f64| {
-            Err(AnalogError::run(
-                RunCode::E0507,
-                SolverDomain::Device,
-                format!(
-                    "instance `{}`: {cell} ({origin}) is not finite: {v} (abi.md A4; §17.1 rule 4: a \
-                     contribution or stamp shall not be NaN or infinity)",
-                    inst.path
-                ),
-            ))
-        };
+        self.check_finite_terms(inst)?;
+        self.check_finite_limits(inst)?;
+        self.check_finite_sources(inst, need)
+    }
+
+    /// The E0507 error of a value that is not finite: `cell` of `inst`, authored at `origin`.
+    fn not_finite(inst: &DeviceInstancePlan, cell: String, origin: &str, value: f64) -> Result<(), AnalogError> {
+        Err(AnalogError::run(
+            RunCode::E0507,
+            SolverDomain::Device,
+            format!(
+                "instance `{}`: {cell} ({origin}) is not finite: {value} (ABI §9.5; §17.1 rule 4: a \
+                 contribution or stamp shall not be NaN or infinity)",
+                inst.path
+            ),
+        ))
+    }
+
+    /// A4 over the terms: each value, its delay and the partials it stamps are finite.
+    fn check_finite_terms(&self, inst: &DeviceInstancePlan) -> Result<(), AnalogError> {
         for t in &inst.terms {
             let Some((fi, w)) = t.value else { continue };
             let fs = &self.functions[fi];
             let v = fs.f64(w);
             if !v.is_finite() {
-                return fail(format!("term `{}`", t.name), &t.origin, v);
+                return Self::not_finite(inst, format!("term `{}`", t.name), &t.origin, v);
             }
             if let Some((tf, tw)) = t.delay {
                 let td = self.functions[tf].f64(tw);
                 if !td.is_finite() {
-                    return fail(format!("term `{}`.TIME", t.name), &t.origin, td);
+                    return Self::not_finite(inst, format!("term `{}`.TIME", t.name), &t.origin, td);
                 }
             }
             for p in t.direct.iter().map(|(p, _)| p).chain(t.via.iter().map(|(p, _)| p)) {
                 if !fs.jacobian[*p].is_finite() {
                     let f = &inst.functions[fi];
-                    return fail(format!("partial {p} of term `{}` in function `{}`", t.name, f.name), &t.origin, fs.jacobian[*p]);
+                    return Self::not_finite(inst, format!("partial {p} of term `{}` in function `{}`", t.name, f.name), &t.origin, fs.jacobian[*p]);
                 }
             }
         }
-        for x in &inst.inputs {
+        Ok(())
+    }
+
+    /// A4 over the limits: the proposed and limited iterates and the partials of the proposed one are finite.
+    fn check_finite_limits(&self, inst: &DeviceInstancePlan) -> Result<(), AnalogError> {
+        for x in &inst.limits {
             for (what, at) in [("PROPOSED", x.proposed), ("LIMITED", x.limited)] {
                 let Some((fi, w)) = at else { continue };
                 let v = self.functions[fi].f64(w);
                 if !v.is_finite() {
-                    return fail(format!("input `{}`.{what}", x.name), &x.origin, v);
-                }
-            }
-            // Strengths only where the sweep reads them (A4).
-            for (what, at, read) in [("RE", x.real, need.stimulus), ("IM", x.imaginary, need.stimulus), ("PSD", x.psd, need.noise)] {
-                let Some((fi, w)) = at.filter(|_| read) else { continue };
-                let v = self.functions[fi].f64(w);
-                if !v.is_finite() {
-                    return fail(format!("input `{}`.{what}", x.name), &x.origin, v);
+                    return Self::not_finite(inst, format!("input `{}`.{what}", x.name), &x.origin, v);
                 }
             }
             if let Some((fi, _)) = x.proposed {
                 for (p, _) in &x.partial {
                     let v = self.functions[fi].jacobian[*p];
                     if !v.is_finite() {
-                        return fail(format!("partial {p} of input `{}`.PROPOSED", x.name), &x.origin, v);
+                        return Self::not_finite(inst, format!("partial {p} of input `{}`.PROPOSED", x.name), &x.origin, v);
                     }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A4 over the strengths, only where the sweep reads them: a stimulus's real part at byte 0 and
+    /// imaginary part at byte 8 of its one write, a noise density at byte 0.
+    fn check_finite_sources(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
+        for x in &inst.sources {
+            let Some((fi, w)) = x.strength else { continue };
+            let parts: &[(&str, usize)] = match x.kind {
+                SmallSignalSourceKind::Stimulus if need.stimulus => &[("RE", 0), ("IM", RealCell::WIDTH)],
+                SmallSignalSourceKind::Noise if need.noise => &[("PSD", 0)],
+                _ => &[],
+            };
+            for (what, offset) in parts {
+                let v = RealCell::read(self.functions[fi].out[w].get(*offset..).unwrap_or_default());
+                if !v.is_finite() {
+                    return Self::not_finite(inst, format!("input `{}`.{what}", x.name), &x.origin, v);
                 }
             }
         }
@@ -179,7 +207,7 @@ impl InstanceState {
 pub struct Rising {
     /// The instance index in bind order.
     pub instance: usize,
-    /// The watch index in its instance's shape order.
+    /// The crossing's index in its instance's crossing table.
     pub watch: usize,
     /// Watch value at the last accepted solution.
     pub before: f64,
@@ -191,14 +219,14 @@ pub struct Rising {
     pub etol: Option<f64>,
 }
 
-/// What a rejected step must undo (abi.md §5 I8): every term history and
+/// What a rejected step must undo (ABI Annex D): every term history and
 /// every limit's held state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AssemblySnapshot {
     ddt: Vec<Vec<History>>,
     held: Vec<Vec<AssemblyHeld>>,
     delay: Vec<Vec<Delayed>>,
-    watched: Vec<Vec<Watched>>,
+    watched: Vec<Watched>,
 }
 
 /// The device assembly of one circuit: its plan, the discrete slots its
@@ -235,14 +263,14 @@ impl Assembly {
                     .map(|f| FnState {
                         read: Vec::new(),
                         valid: false,
-                        out: f.write_lens.iter().map(|n| vec![0; *n]).collect(),
+                        out: f.write_lengths.iter().map(|n| vec![0; *n]).collect(),
                         jacobian: vec![0.0; f.seed.len()],
                     })
                     .collect(),
-                held: vec![AssemblyHeld::default(); inst.inputs.len()],
+                held: vec![AssemblyHeld::default(); inst.limits.len()],
                 ddt: vec![History::default(); inst.terms.len()],
                 delay: vec![Delayed::default(); inst.terms.len()],
-                watched: vec![Watched::default(); inst.watches.len()],
+                watched: Watched::of(inst),
             })
             .collect();
         Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), iteration: 0, stage: None }
@@ -271,12 +299,12 @@ impl Assembly {
     /// last call: the functions writing limits first, then, with each
     /// limit's `x̂` taken from them, the rest. Then checks every value and
     /// seeded partial the solve reads.
-    pub fn evaluate(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<(), AnalogError> {
+    pub fn evaluate(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
         self.evaluate_for(x, amb, Need::NEWTON)
     }
 
     /// [`evaluate`](Self::evaluate) for the outputs `need` names.
-    pub(crate) fn evaluate_for(&mut self, x: &[f64], amb: AssemblyAmbient, need: Need) -> Result<(), AnalogError> {
+    pub(crate) fn evaluate_for(&mut self, x: &[f64], amb: SolveEnvironment, need: Need) -> Result<(), AnalogError> {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             for pass in [true, false] {
                 for (fi, f) in inst.functions.iter().enumerate() {
@@ -321,7 +349,7 @@ impl Assembly {
     /// functions writing `VAR`, `CROSS` and `CAP` watches; every written
     /// limit's `LAST` becomes its `x̂` with `AGE = 1`; every `DELAY` term's
     /// history gains its value; the watches report (see `watch`).
-    pub fn accept(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<WatchAccepted, AnalogError> {
+    pub fn accept(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<WatchAccepted, AnalogError> {
         self.evaluate_for(x, amb, Need::ACCEPT)?;
         self.iteration = 0;
         let mut acc = WatchAccepted { fired: Vec::new(), cap: f64::INFINITY };
@@ -330,7 +358,7 @@ impl Assembly {
             Watches::new(inst).accept(index, st, &slots, &mut acc)?;
             Limits::new(inst).advance(st, 1);
             for (ti, t) in inst.terms.iter().enumerate() {
-                if t.op == op::DELAY {
+                if t.operator == TermOperator::Delay {
                     let v = Limits::new(inst).linear(t, st).value;
                     st.delay[ti].push(amb.time, v, slots.bound_of(t));
                 }
@@ -341,23 +369,23 @@ impl Assembly {
 
     /// Whether a `CROSS` watch is written by an analog function (a transient locates it).
     pub fn has_crossings(&self) -> bool {
-        self.plan.instances.iter().any(|inst| inst.watches.iter().any(|w| w.kind == watch::CROSS && w.value.is_some()))
+        self.plan.instances.iter().any(|inst| inst.crossings.iter().any(|w| w.value.is_some()))
     }
 
     /// The `CROSS` watches that went from `≤ 0` at the last accepted solution to `> 0` at `x`,
     /// evaluated as `accept` evaluates them, with nothing accepted: no watch, limit or history
     /// moves (docs/spec §17.3: the locator reads a step before it is accepted). A tolerance pin
     /// that is not finite and positive is `E0510`.
-    pub fn rising(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<Vec<Rising>, AnalogError> {
+    pub fn rising(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Rising>, AnalogError> {
         self.evaluate_for(x, amb, Need::ACCEPT)?;
         let mut out = Vec::new();
         let slots = SlotView { bytes: &self.slots, written: &self.written };
         for (index, (inst, st)) in self.plan.instances.iter().zip(&self.state).enumerate() {
             let watches = Watches::new(inst);
-            for (wi, w) in inst.watches.iter().enumerate() {
-                let Some((fi, slot)) = w.value.filter(|_| w.kind == watch::CROSS) else { continue };
-                let now = st.functions[fi].f64(slot);
-                let Some(before) = st.watched[wi].cross else { continue };
+            for (wi, w) in inst.crossings.iter().enumerate() {
+                let Some((fi, write)) = w.value else { continue };
+                let now = st.functions[fi].f64(write);
+                let Some(before) = st.watched.crossings[wi] else { continue };
                 if before <= 0.0 && now > 0.0 {
                     out.push(Rising {
                         instance: index,
@@ -377,8 +405,8 @@ impl Assembly {
     /// accepted solution.
     pub fn var(&self, path: &str, name: &str) -> Option<&[u8]> {
         let i = self.plan.instances.iter().position(|inst| inst.path == path)?;
-        let w = self.plan.instances[i].watches.iter().position(|w| w.name == name)?;
-        self.state[i].watched[w].var.as_deref()
+        let w = self.plan.instances[i].variables.iter().position(|w| w.name == name)?;
+        self.state[i].watched.variables[w].as_deref()
     }
 
     /// The names of the terms and of the `VAR` watches of instance `path`, in
@@ -386,7 +414,7 @@ impl Assembly {
     pub fn observable_names(&self, path: &str) -> Option<(Vec<&str>, Vec<&str>)> {
         let inst = self.plan.instances.iter().find(|inst| inst.path == path)?;
         let terms = inst.terms.iter().map(|t| t.name.as_str()).collect();
-        let vars = inst.watches.iter().filter(|w| w.kind == watch::VAR).map(|w| w.name.as_str()).collect();
+        let vars = inst.variables.iter().map(|w| w.name.as_str()).collect();
         Some((terms, vars))
     }
 
@@ -415,7 +443,7 @@ impl Assembly {
     /// The stamps of an equilibrium solve at iterate `x`: every `FLOW` and
     /// `DELAY` term in its Norton form; a `DDT` term adds nothing (its
     /// positions carry 0).
-    pub fn assemble_dc(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
+    pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
         self.assemble(x, amb, None, &mut out)?;
         Ok(out)
@@ -428,7 +456,7 @@ impl Assembly {
     pub fn assemble_tran(
         &mut self,
         x: &[f64],
-        amb: AssemblyAmbient,
+        amb: SolveEnvironment,
         stage: DdtStage,
     ) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
@@ -441,7 +469,7 @@ impl Assembly {
     pub fn assemble_tran_into(
         &mut self,
         x: &[f64],
-        amb: AssemblyAmbient,
+        amb: SolveEnvironment,
         stage: DdtStage,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
@@ -453,7 +481,7 @@ impl Assembly {
     fn assemble(
         &mut self,
         x: &[f64],
-        amb: AssemblyAmbient,
+        amb: SolveEnvironment,
         stage: Option<DdtStage>,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
@@ -464,10 +492,10 @@ impl Assembly {
         for (inst, st) in self.plan.instances.iter().zip(&self.state) {
             for (ti, t) in inst.terms.iter().enumerate() {
                 let linear = Limits::new(inst).linear(t, st);
-                match (t.op, stage) {
-                    (op::DDT, Some(stage)) => DdtStamp { term: t, linear, history: &st.ddt[ti], stage }.stamp(x, out),
-                    (op::DDT, None) => FlowStamp::new(t, linear).rows(0.0, 0.0, out),
-                    (op::DELAY, Some(_)) => {
+                match (t.operator, stage) {
+                    (TermOperator::TimeDerivative, Some(stage)) => DdtStamp { term: t, linear, history: &st.ddt[ti], stage }.stamp(x, out),
+                    (TermOperator::TimeDerivative, None) => FlowStamp::new(t, linear).rows(0.0, 0.0, out),
+                    (TermOperator::Delay, Some(_)) => {
                         let td = t.delay.map_or(0.0, |(f, w)| st.functions[f].f64(w));
                         let delay = DelayStamp {
                             path: &inst.path,
@@ -490,7 +518,7 @@ impl Assembly {
     /// The small-signal system at operating point `op` and sweep frequency
     /// `amb.freq`: the matrix `Σ resp(ω)·∂v` and the stimulus right side
     /// `−Σ w·g·(RE + j·IM)`. Every limit holds `x̂ = x`.
-    pub fn assemble_ac(&mut self, op: &[f64], amb: AssemblyAmbient) -> Result<(ComplexStamps, ComplexStamps), AnalogError> {
+    pub fn assemble_ac(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<(ComplexStamps, ComplexStamps), AnalogError> {
         self.evaluate_for(op, amb, Need::AC)?;
         let omega = 2.0 * std::f64::consts::PI * amb.frequency;
         let (mut matrix, mut rhs) = (Vec::new(), Vec::new());
@@ -505,9 +533,9 @@ impl Assembly {
 
     /// The noise sources at operating point `op` and sweep frequency
     /// `amb.freq`: one column per `NOISE` input, through every term that
-    /// reads it, with its density `PSD` (abi.md §10 "Noise"). Densities are
+    /// reads it, with its density `PSD` (ABI Annex D). Densities are
     /// evaluated here only (A4).
-    pub fn noise_sources(&mut self, op: &[f64], amb: AssemblyAmbient) -> Result<Vec<NoiseColumn>, AnalogError> {
+    pub fn noise_sources(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<Vec<NoiseColumn>, AnalogError> {
         self.evaluate_for(op, amb, Need::NOISE)?;
         let omega = 2.0 * std::f64::consts::PI * amb.frequency;
         let mut out = Vec::new();
@@ -521,7 +549,7 @@ impl Assembly {
     /// frequency `ambient.freq`: one column per `STIM` input, through every term that reads it, with
     /// the phase of its phasor. The input-referred noise reads the transfer from them (design
     /// D11). An `instance` that is not in the plan is an error naming it.
-    pub fn stimulus_columns(&mut self, operating_point: &[f64], ambient: AssemblyAmbient, instance: &str) -> Result<Vec<StimulusColumn>, AnalogError> {
+    pub fn stimulus_columns(&mut self, operating_point: &[f64], ambient: SolveEnvironment, instance: &str) -> Result<Vec<StimulusColumn>, AnalogError> {
         let index = self.instance_index(instance)?;
         self.evaluate_for(operating_point, ambient, Need::AC)?;
         let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
@@ -536,7 +564,7 @@ impl Assembly {
     pub fn term_linearization(
         &mut self,
         operating_point: &[f64],
-        ambient: AssemblyAmbient,
+        ambient: SolveEnvironment,
         instance: &str,
         term: &str,
     ) -> Result<TermLinearization, AnalogError> {
@@ -566,13 +594,13 @@ impl Assembly {
     /// nonlinear `q` and a held `x̂` far from `x` is not `q(x)` at all. Called once per converged solve, where the
     /// Newton state buffer gains its row (a stage, an operating point, an
     /// initial-condition row), so the two stay aligned.
-    pub fn push_stage(&mut self, x: &[f64], amb: AssemblyAmbient) -> Result<(), AnalogError> {
+    pub fn push_stage(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
         self.evaluate_for(x, amb, Need { small_signal: true, ..Need::NEWTON })?;
         self.iteration = 0;
         let stage = self.stage.take();
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             for (ti, t) in inst.terms.iter().enumerate() {
-                if t.op == op::DDT {
+                if t.operator == TermOperator::TimeDerivative {
                     let q = Limits::new(inst).linear(t, st).value;
                     let i = stage.map_or(0.0, |stage| st.ddt[ti].companion_current(stage, q));
                     st.ddt[ti].push(q, i);
@@ -590,7 +618,7 @@ impl Assembly {
     pub fn ddt_states(&self) -> Vec<DdtState> {
         let mut out = Vec::new();
         for (inst, st) in self.plan.instances.iter().zip(&self.state) {
-            for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| t.op == op::DDT) {
+            for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| t.operator == TermOperator::TimeDerivative) {
                 let h = &st.ddt[ti];
                 let abstol = t.abstol.map(|s| RealCell::read(&self.slots[s]));
                 out.push(DdtState {
@@ -603,7 +631,7 @@ impl Assembly {
         out
     }
 
-    /// `∂F/∂param` of one instance at the equilibrium iterate `x` (abi.md §10
+    /// `∂F/∂param` of one instance at the equilibrium iterate `x` (ABI Annex D
     /// "Host procedures"): the residual-shaped right-side stamps
     /// `Rhs(plus, Σ g·d)` and `Rhs(minus, −Σ g·d)` of every `FLOW` term whose
     /// value has a partial `g` against a discrete pin of `wrt`. `wrt` lists
@@ -615,14 +643,14 @@ impl Assembly {
     pub fn param_stamps(
         &mut self,
         instance: usize,
-        wrt: &[(u32, f64)],
+        wrt: &[(DiscretePinIndex, f64)],
         x: &[f64],
-        amb: AssemblyAmbient,
+        amb: SolveEnvironment,
     ) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let inst = &self.plan.instances[instance];
         let st = &self.state[instance];
         let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held };
-        let pins = ParamPins { shape: inst.handle.shape(), listed: wrt };
+        let pins = ParamPins { listed: wrt };
         let mut d = vec![0.0; inst.terms.len()];
         let mut scratch: Vec<u8> = Vec::new();
         for f in inst.functions.iter().filter(|f| f.rows && !f.limits) {
@@ -630,7 +658,7 @@ impl Assembly {
         }
         let mut out = Vec::new();
         for (t, g) in inst.terms.iter().zip(d) {
-            if g == 0.0 || t.op != op::FLOW {
+            if g == 0.0 || t.operator != TermOperator::Direct {
                 continue;
             }
             if let Some(p) = &t.plus {
@@ -666,32 +694,25 @@ impl Assembly {
 }
 
 /// The pins of one instance's shape against which a parameter's derivative is known: the
-/// discrete pins `wrt` lists, each with `d`, the derivative of its bytes with respect to the param.
+/// discrete pins `wrt` lists, each with `d`, the derivative of its bytes with respect to the
+/// param.
 struct ParamPins<'a> {
-    /// The instance's shape.
-    shape: &'a RawShape<'a>,
     /// Each such pin with `d`.
-    listed: &'a [(u32, f64)],
+    listed: &'a [(DiscretePinIndex, f64)],
 }
 
 impl ParamPins<'_> {
-    /// The entry of `listed` for cell `c`, when `c` is one of its discrete pins.
-    fn derivative(&self, c: &ShapeCell) -> Option<&(u32, f64)> {
-        let discrete = self.shape.pins.get(c.index as usize).is_some_and(|p| p.kind == kind::DISCRETE);
-        (c.kind == cell::PIN && discrete).then(|| self.listed.iter().find(|(q, _)| *q == c.index)).flatten()
+    /// The entry of `listed` for the discrete pin a read reads, when it is one of them.
+    fn derivative(&self, read: Option<DiscretePinIndex>) -> Option<&(DiscretePinIndex, f64)> {
+        let pin = read?;
+        self.listed.iter().find(|(q, _)| *q == pin)
     }
 
     /// Adds to `d`, per term, `g·d` for every partial `g` of function `f` that a pin of `listed` reaches:
     /// evaluates `f` seeding only those partials. A function none of them reach is not called.
     fn add_derivatives(&self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>, d: &mut [f64]) -> Result<(), AnalogError> {
-        let sf = self.shape.functions.get(f.function_index as usize).ok_or_else(|| {
-            AnalogError::device(format!("instance `{}`: function {} is outside its shape", inst.path, f.function_index))
-        })?;
-        let seed: Vec<u8> = sf
-            .partials
-            .iter()
-            .map(|p| u8::from(sf.reads.get(p.read as usize).is_some_and(|c| self.derivative(c).is_some())))
-            .collect();
+        let reads_of_partials = f.partial_reads.iter().map(|read| f.discrete_reads.get(*read).copied().flatten());
+        let seed: Vec<u8> = reads_of_partials.clone().map(|read| u8::from(self.derivative(read).is_some())).collect();
         if seed.iter().all(|s| *s == 0) {
             return Ok(());
         }
@@ -709,18 +730,15 @@ impl ParamPins<'_> {
                 cell
             })
             .collect();
-        let mut out: Vec<Vec<u8>> = f.write_lens.iter().map(|n| vec![0; *n]).collect();
+        let mut out: Vec<Vec<u8>> = f.write_lengths.iter().map(|n| vec![0; *n]).collect();
         let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
         let mut jac = vec![0.0; seed.len()];
-        inst.handle.eval(f.function_index, &input, &mut output, &seed, &mut jac).map_err(|e| {
+        inst.handle.evaluate(f.function_index, &input, &mut output, &seed, &mut jac).map_err(|e| {
             AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
         })?;
-        for (pi, p) in sf.partials.iter().enumerate() {
-            let (Some(r), Some(w)) = (sf.reads.get(p.read as usize), sf.writes.get(p.write as usize)) else { continue };
-            let Some((_, dp)) = self.derivative(r) else { continue };
-            if w.kind == cell::TERM && w.part == part::VALUE {
-                d[w.index as usize] += jac[pi] * dp;
-            }
+        for (pi, read) in reads_of_partials.enumerate() {
+            let (Some((_, dp)), Some(term)) = (self.derivative(read), f.term_partials[pi]) else { continue };
+            d[term] += jac[pi] * dp;
         }
         Ok(())
     }
@@ -749,14 +767,14 @@ impl Need {
 /// Everything a read cell's bytes come from.
 pub(crate) struct AssemblyReads<'a> {
     pub solution: &'a [f64],
-    pub ambient: AssemblyAmbient,
+    pub ambient: SolveEnvironment,
     pub slots: &'a [Vec<u8>],
     pub previous: &'a [Vec<u8>],
     pub held: &'a [AssemblyHeld],
 }
 
 impl AssemblyReads<'_> {
-    /// Appends the bytes of one read cell of `len` bytes to `buf`.
+    /// Appends the bytes of one read of `len` bytes to `buf`.
     fn push(&self, source: DevicePlanSource, len: usize, buf: &mut Vec<u8>) {
         let f = |v: f64| v.to_le_bytes();
         match source {
@@ -764,19 +782,14 @@ impl AssemblyReads<'_> {
             DevicePlanSource::Zero => buf.resize(buf.len() + len, 0),
             DevicePlanSource::Slot(s) => buf.extend_from_slice(&self.slots[s]),
             DevicePlanSource::Previous(s) => buf.extend_from_slice(&self.previous[s]),
-            DevicePlanSource::Held(i) => buf.extend_from_slice(&f(self.held[i].value)),
-            DevicePlanSource::Last(i) => buf.extend_from_slice(&f(self.held[i].last)),
-            DevicePlanSource::Age(i) => buf.push(self.held[i].age),
-            DevicePlanSource::Ambient(ambient::STATIC) => buf.push(u8::from(self.ambient.is_static)),
-            DevicePlanSource::Ambient(k) => {
-                let v = match k {
-                    ambient::TIME => self.ambient.time,
-                    ambient::FREQ => self.ambient.frequency,
-                    ambient::GMIN => self.ambient.gmin,
-                    _ => self.ambient.source_scale,
-                };
-                buf.extend_from_slice(&f(v));
-            }
+            DevicePlanSource::LimitValue(i) => buf.extend_from_slice(&f(self.held[i].value)),
+            DevicePlanSource::LimitPrevious(i) => buf.extend_from_slice(&f(self.held[i].last)),
+            DevicePlanSource::LimitAge(i) => buf.push(self.held[i].age),
+            DevicePlanSource::Ambient(AmbientRead::Equilibrium) => buf.push(u8::from(self.ambient.is_static)),
+            DevicePlanSource::Ambient(AmbientRead::Time) => buf.extend_from_slice(&f(self.ambient.time)),
+            DevicePlanSource::Ambient(AmbientRead::Frequency) => buf.extend_from_slice(&f(self.ambient.frequency)),
+            DevicePlanSource::Ambient(AmbientRead::MinimumConductance) => buf.extend_from_slice(&f(self.ambient.gmin)),
+            DevicePlanSource::Ambient(AmbientRead::SourceScale) => buf.extend_from_slice(&f(self.ambient.source_scale)),
         }
     }
 }

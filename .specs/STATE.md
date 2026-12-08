@@ -2045,6 +2045,31 @@ extras of the package (`piperine[plot]`, `piperine[pandas]`, `piperine[polars]`)
 **Scope:** `crates/piperine-python` presentation methods and their tests.
 **Status:** Approved by the user, 2026-11-30 (spec table "CSV/plot presentation").
 
+### MD-90: the device ABI is rewritten in place as `docs/abi/`; one crate may define macros for device authoring
+
+`device-abi-simplification` (2026-12-06; numbered MD-86 on its branch, renumbered MD-90 when main brought MD-86 to MD-89).
+The user accepted proposal v6 of the device ABI ("Fio, aceito a proposta do piperine device abi." and, in the form the spec
+quotes it, "aceito a proposta do piperine device abi"); every decision of its Part IV takes the recommended side:
+
+1. **One rule for continuous/discrete and analog/digital**: the language's rule; the crates keep their names; `DiscreteSide` becomes `DigitalSide`.
+2. **The names**: pin, linkage, small-signal source, where condition.
+3. **Eleven tables**, where the present ABI has six.
+4. **The kind of a function is derived** from its writes, by one definition implemented once.
+5. **Six refusals** are accepted.
+6. **The alignment promise is withdrawn**: pointers carry no alignment, a device reads by copy (an exception to "code follows the specification", taken knowingly).
+7. **`force` and `release`** are struck from the ABI text and tracked as an open item of the host surface (an exception, taken knowingly until scheduled).
+8. **A staged migration** (steps A to E) with the renames done once, now.
+
+Standing rules from the approved feature:
+
+- **The version does not move.** The symbol stays `piperine_abi_1`, `MAJOR = 1`, `MINOR = 0`; the contract changes in place. The user: "nao avanca a versão do ABI, ainda nao fizemos release". No second symbol, no compatibility layer.
+- **`docs/abi/` is the specification of record** of the device ABI, cited as `ABI §n.m`; `.specs/features/device-abi/abi.md` becomes a pointer.
+- **Rule 7 of `CLAUDE.md` is amended**: no macros, except that the crate `piperine-abi-macros` may define the device-authoring attributes (proc macros); they are used only in that crate's tests and in the Book's listings, never in generated code, the solvers or the fixtures.
+- **A Rust listing of the Book is a region of a compiled file.**
+
+**Scope:** `piperine-abi`, `piperine-abi-macros` (new), the transpiler, the interpreter, the three solver crates, the fixtures, `docs/abi/`, the Book.
+**Status:** Accepted (2026-11-27), from the approved `device-abi-simplification` feature.
+
 ### MD-91: digital performance: a fused unit is a device under the ABI; the engine lands pass groups by a side table; a sink states what it reads
 
 `digital-performance` (2026-12-07). The user's words. 2026-11-22: "Escreve a spec do digital-performance e

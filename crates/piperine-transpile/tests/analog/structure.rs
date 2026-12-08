@@ -1,7 +1,7 @@
 //! The generated code of each `analog-structure` form, on hand-built IR compiled once with `rustc`
 //! and evaluated through the device ABI: contributions under a condition and switch branches, derivative sites, guarded `limit` and `bound_step` sites, param events
 //! and reached carriers. Every expected value is derived by hand from the
-//! rule cited at its assertion (`docs/spec/` part IV §11 and §15, abi.md), never read back from the
+//! rule cited at its assertion (`docs/spec/` part IV §11 and §15, the ABI specification), never read back from the
 //! printed source.
 #![cfg(unix)]
 
@@ -22,7 +22,7 @@ impl Bytes {
         v.to_le_bytes().to_vec()
     }
 
-    /// A `Bit` carrier's pin: the value byte, then the known byte (abi.md P3).
+    /// A `Bit` carrier's pin: the value byte, then the known byte (ABI §4.2).
     fn bit(high: bool) -> Vec<u8> {
         vec![u8::from(high), 1]
     }
@@ -171,7 +171,7 @@ fn a_disabled_limit_writes_its_last_value() {
     //   `a = 1.0`, enabled: `PROPOSED = 1.0`, `LIMITED = 0.75 + (1.0 - 0.75) * 0.5 = 0.875`, and the
     //   partial of `PROPOSED` against `a` is 1;
     //   `a = 0.25`, not enabled: the limiter does not run, both writes are `LAST = 0.75`, the
-    //   partial is 0 (the held value stays, abi.md A3).
+    //   partial is 0 (the held value stays, ABI §6.2).
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let read = Switching::halving_limit(b);
         let (cond, enabled) = (Switching::compare(b, BinaryOp::GreaterThan, 0.5), Switching::compare(b, BinaryOp::GreaterThan, 0.5));
@@ -191,7 +191,7 @@ fn a_disabled_limit_writes_its_last_value() {
 fn a_disabled_cap_writes_infinity() {
     // `bound_step(0.5) when v(a, gnd) > 0.5;` (§14.10.2): `cap:0` reads `a`. With `a = 1.0` the
     // step is asked for and the watch is 0.5; with `a = 0.25` the call is not executed at this
-    // solution, so it caps nothing: `+∞` (abi.md, the `CAP` watch).
+    // solution, so it caps nothing: `+∞` (ABI §7.1, the `STEP_BOUND` aspect).
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let (step, when) = (Switching::expression_builder(b).real(0.5), Switching::compare(b, BinaryOp::GreaterThan, 0.5));
         let cap = b.statement(Statement::BoundStep { site: 0, value: step, when: Some(when) });
@@ -233,7 +233,7 @@ fn an_executed_cap_that_is_not_finite_and_positive_is_e0509() {
 fn a_param_change_fires_its_event() {
     // `on tol.changed() { .. }`: the event function `event:0` reads the param `tol` and its
     // `CHANGED` byte and writes the event pin's `CHANGED` byte: nonzero exactly when the param's
-    // pin changed (abi.md §4.1, §5.3.1).
+    // pin changed (ABI §7.1, §8.5).
     let ir = ParamEvents::ir(ValueType::Bool, |b| b.expression(piperine_ir::Expression::Fired(0), ValueType::Bool, ParamEvents::at()));
     let device = CompiledDevice::of_body(ir, "Lag");
     let tol = Bytes::real(1e-9);
@@ -245,7 +245,7 @@ fn a_param_change_fires_its_event() {
 fn a_param_previous_decodes_its_previous_bytes() {
     // `seen = tol.prev();` as a drive of an `out seen: f64` carrier: `drive:seen` reads the
     // `PREVIOUS` part of the param pin, in the param's own layout (an `F64`), and writes the value
-    // `0.375` into the carrier's pin (its eight bytes, abi.md P3).
+    // `0.375` into the carrier's pin (its eight bytes, ABI §4.2).
     let device = CompiledDevice::of_body(ParamEvents::previous_drive(), "Lag");
     let (cells, _) = device.run_cells("drive:seen", &[&Bytes::real(0.375)]).expect("drive");
     assert_eq!(f64::from_le_bytes(cells[0][..8].try_into().expect("the value")), 0.375);

@@ -49,7 +49,7 @@ fn a_stimulus_writes_its_phasor() {
     // The Vsource's site has no phase: RE is `ac`, IM exactly 0.
     let m = Models::all();
     let v = m.instance("Vsource");
-    let view = View { shape: m.module("Vsource").prototype() };
+    let view = View { shape: m.module("Vsource").default_shape() };
     let (reads, _, _) = view.function("stim:0");
     assert_eq!(reads.len(), 1, "the site reads `ac` alone: {reads:?}");
     for ac in [1.0, 0.25, -3.0] {

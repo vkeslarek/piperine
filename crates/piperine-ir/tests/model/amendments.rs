@@ -131,7 +131,7 @@ fn time_and_static_reads_print_and_check() {
     assert_eq!(body.dependencies(DependencyTarget::Reaction(0)), Dependencies { environment: vec![ValueEnvironment::Time, ValueEnvironment::Static], ..Dependencies::default() });
 
     // A drive, an event guard and, through a function, a drive read neither: an input is read by
-    // no discrete function (abi.md §4.2). One entry per read.
+    // no discrete function (ABI §7.1). One entry per read.
     let mut b = IrBuilder::new();
     let mut x = DigitalExpressionBuilder::new(&mut b, F, 2, 5);
     let now = Read::time(&mut x);
@@ -372,7 +372,7 @@ fn an_emit_site_prints_and_checks() {
     assert_eq!(watch.carrier_reads(DependencyTarget::Reaction(0)), vec![0]);
 
     // An emit counts with the commits, in source order, the nested one in its place: statement 0
-    // is the commit, 1 the check, 2 the stop (abi.md: one statement per write).
+    // is the commit, 1 the check, 2 the stop (ABI §7.5: one commit site per write).
     let numbered: Vec<&str> = watch
         .reaction_statements(0)
         .into_iter()

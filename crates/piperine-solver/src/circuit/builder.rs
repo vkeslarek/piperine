@@ -1,5 +1,5 @@
 //! Safe circuit assembly: [`CircuitBuilder`] wraps the manual `AnalogNetlist` API
-//! and binds the device instances (abi.md §9) into a [`CircuitInstance`].
+//! and binds the device instances (ABI §8.2, §8.3) into a [`CircuitInstance`].
 
 use std::collections::HashMap;
 
@@ -105,20 +105,19 @@ impl CircuitBuilder {
         r
     }
 
-    /// Adds an instance of `module` at `path`: its `PORT` pins bind by
+    /// Adds an instance of `device_type` at `path`: its `PORT` pins bind by
     /// position to `ports`, its `PARAM` pins by name to `values` (a pin
     /// without one keeps the prototype's default), its `GLOBAL` pins to the
-    /// session and its `PRIVATE` pins to nets the solver allocates (abi.md
-    /// §3.1). Bind runs in [`build`](Self::build).
+    /// session and its `PRIVATE` pins to nets the solver allocates (ABI §4). Bind runs in [`build`](Self::build).
     pub fn device(
         &mut self,
-        module: &'static piperine_abi::raw::CallModule,
+        device_type: &'static piperine_abi::raw::RawDeviceType,
         path: &str,
         values: &[(&str, ParamValue)],
         ports: &[BindPort],
     ) -> &mut Self {
         self.devices.push(DeviceSpec {
-            module,
+            device_type,
             path: path.to_string(),
             values: values.iter().map(|(n, v)| (n.to_string(), v.clone())).collect(),
             ports: ports.to_vec(),
@@ -134,7 +133,7 @@ impl CircuitBuilder {
         self
     }
 
-    /// A shared param net (a model card, abi.md P5): every instance whose
+    /// A shared param net (a model card, ABI §5.2): every instance whose
     /// `PARAM` is given `ParamValue::Shared(name)` is bound to it.
     /// Kept for a host that names the net of a param (`tests/bind.rs`).
     pub fn param_net(&mut self, name: &str, seed: ParamValue) -> &mut Self {
@@ -168,7 +167,7 @@ impl CircuitBuilder {
         self
     }
 
-    /// Freeze: bind the device instances (abi.md §9) into a circuit.
+    /// Freeze: bind the device instances (ABI §8.2, §8.3) into a circuit.
     pub fn build(mut self) -> Result<CircuitInstance> {
         if let Some(refusal) = self.refused_names.first() {
             return Err(AnalogError::simple(SolverDomain::Device, refusal.clone()));

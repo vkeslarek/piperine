@@ -1,7 +1,7 @@
 //! The nonlinear system of one transient stage: the device assembly, the solver's shunts and the UIC hold clamps.
 
 use ndarray::ArrayView1;
-use piperine_analog_solver::device::{AssemblyAmbient, DdtStage};
+use piperine_analog_solver::device::{SolveEnvironment, DdtStage};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::linear::Stamp;
@@ -103,7 +103,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         !self.circuit.abi.analog.limiting_active().is_empty()
     }
 
-    /// Every Newton iteration but the first ends here (abi.md A2).
+    /// Every Newton iteration but the first ends here (ABI §6.2).
     fn before_iter_callback(&mut self, _state: &CircularArrayBuffer2<f64>, iteration_number: usize) {
         if iteration_number > 0 {
             self.circuit.abi.analog.end_iteration();
@@ -129,9 +129,9 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
 }
 
 impl TransientSystem<'_> {
-    /// The coordinates of the stage being solved (abi.md §4.2).
-    pub(super) fn ambient(&self) -> AssemblyAmbient {
-        AssemblyAmbient {
+    /// The coordinates of the stage being solved (ABI §7.1).
+    pub(super) fn ambient(&self) -> SolveEnvironment {
+        SolveEnvironment {
             time: self.time,
             frequency: 0.0,
             is_static: false,

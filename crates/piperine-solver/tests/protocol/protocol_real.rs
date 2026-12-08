@@ -1,5 +1,5 @@
 //! The transient loop of a circuit of devices through the protocol over the
-//! real sub-solvers (abi.md §5): a clock nothing
+//! real sub-solvers (ABI §5): a clock nothing
 //! analog reads adds no step; a boundary change is solved on the left value
 //! at its landing and delivered after the instant, restarting the next step;
 //! a rejected step leaves no trace and replays its instants; a design with no
@@ -14,7 +14,7 @@ use piperine_device_fixtures::digital;
 
 use piperine_abi::layout::HIGH;
 use piperine_digital_solver::tick::DigitalTick;
-use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions, TransientAnalysisResult};
 
 #[test]

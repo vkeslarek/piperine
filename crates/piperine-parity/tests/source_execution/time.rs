@@ -1,6 +1,6 @@
 //! Time and timers from MSL source (checks C110, C115, C162): the stdlib `every(t0, period)` placed in an `on` head, a
 //! reaction that commits `now()` and `is_static()`, and `rise()`/`fall()` over transitions, from `tests/digital/time.msl`. Times are compared in ticks (one femtosecond) or
-//! with the exact tick product, `now()` being `tick * resolution` (abi.md §4.2).
+//! with the exact tick product, `now()` being `tick * resolution` (ABI §7.1).
 #![cfg(unix)]
 
 use piperine_parity::source::bytes::CarrierBytes;
@@ -46,7 +46,7 @@ fn every_from_the_standard_library_fires_once_per_period() {
 #[test]
 fn a_reaction_reads_now_and_static_from_source() {
     let seen = BuiltDesign::of(&TimeModels::project(), "StampBench").run(20e-9, 1e-9);
-    // part IV §12.1.12 and abi.md §4.2: `now()` in a reaction is the time of its instant, a tick
+    // part IV §12.1.12 and ABI §7.1: `now()` in a reaction is the time of its instant, a tick
     // of the session's resolution, so the reaction fired by the clock's change at 15 ns commits
     // the exact tick product `15e6 * 1e-15` (which is not the literal 15e-9)
     let t = NetChanges::transient(&seen, "StampBench.t");

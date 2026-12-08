@@ -1,4 +1,4 @@
-//! Running the reactions of one microstep and taking their commits (abi.md §5 R1 to R3, §6 C1 and C4): once per fired event, one snapshot, a commit due at
+//! Running the reactions of one microstep and taking their commits (ABI §8.5, §8.6, §4.3): once per fired event, one snapshot, a commit due at
 //! the next microstep or at a tick, a commit that breaks its statement's range
 //! or `LATER` bound is a fault, `FINISH`, and a device fault with its site.
 
@@ -10,7 +10,7 @@ use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::queue::Queue;
 use piperine_digital_solver::settle::SettleCommits;
-use piperine_digital_solver::run::{RunAmbient, DirtySet, Fired, FunctionRun, Phase, ReactionRun};
+use piperine_digital_solver::run::{InstantEnvironment, DirtySet, Fired, FunctionRun, Phase, ReactionRun};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
@@ -50,7 +50,7 @@ impl ReactionEnvironment {
     }
 
     fn react(&mut self) -> Result<Fired, DigitalError> {
-        let amb = RunAmbient::at(AT.0, 1e-15);
+        let amb = InstantEnvironment::at(AT.0, 1e-15);
         let r = ReactionRun { plan: &mut self.plan, store: &self.store, samples: &[], ambient: &amb, at: AT, queue: &mut self.queue, observer: &mut self.observation, call: &mut self.calls, settle_commits: &mut SettleCommits::default() }.run(Phase::Microstep);
         self.observation.flush();
         r
@@ -85,7 +85,7 @@ fn a_reaction_runs_once_when_its_event_fired() {
     CallCounts::reset();
     let mut e = ReactionEnvironment::new(vec![("t", Timer::handle(), vec![("out", "clk")])]);
     e.set("t.half", &1e-8f64.to_le_bytes());
-    e.fire("global:7");
+    e.fire("global:11");
     e.fire("t.tick");
     e.react().unwrap();
     assert_eq!(CallCounts::of("timer").1, 1, "start and tick fired together: one run");
@@ -191,7 +191,7 @@ fn a_later_commit_below_its_bound_is_a_fault() {
     let mut plan = plan;
     let id = PlanBinding::net_named(&plan, "o.e0");
     FunctionRun::new(&plan, &mut store, &mut dirty, &mut obs).fire_net(id, AT);
-    let amb = RunAmbient::at(AT.0, 1e-6);
+    let amb = InstantEnvironment::at(AT.0, 1e-6);
     ReactionRun { plan: &mut plan, store: &store, samples: &[], ambient: &amb, at: AT, queue: &mut queue, observer: &mut obs, call: &mut calls, settle_commits: &mut SettleCommits::default() }.run(Phase::Microstep).expect("no LATER, no bound");
 }
 

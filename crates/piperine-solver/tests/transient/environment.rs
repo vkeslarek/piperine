@@ -1,4 +1,4 @@
-//! The environment in reactions and discrete functions on the solver (docs/spec Part IV §12.1.12, §14.4; abi.md §4.2): a reaction reads
+//! The environment in reactions and discrete functions on the solver (docs/spec Part IV §12.1.12, §14.4; ABI §4.2): a reaction reads
 //! `temperature()` through its `GLOBAL TEMPERATURE` pin and `gmin()`, `source_scale()` as the
 //! ambient inputs `GMIN` and `SOURCE_SCALE`, which hold the session's `gmin` and 1.0 at every
 //! instant, in the operating point and in the transient; a discrete function reads the same.
@@ -7,8 +7,8 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::environment::{EnvironmentProbeDevice, FLAGS, FlagProbe, GminLoad, READ};
 use piperine_device_fixtures::mixed_design;
 
-use piperine_abi::raw::CallModule;
-use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_abi::raw::RawDeviceType;
+use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 
 /// The host's temperature and the session's `gmin` of every test here.
@@ -118,7 +118,7 @@ struct EnvironmentProbe;
 impl EnvironmentProbe {
 
     /// The probe helper `probe`.
-    fn probe() -> &'static CallModule {
+    fn probe() -> &'static RawDeviceType {
         EnvironmentProbeDevice::module()
     }
 
@@ -152,12 +152,12 @@ impl EnvironmentProbe {
     }
 
     /// The gmin load helper `gmin_load`.
-    fn gmin_load() -> &'static CallModule {
+    fn gmin_load() -> &'static RawDeviceType {
         GminLoad::module()
     }
 
     /// The flag probe helper `flag_probe`.
-    fn flag_probe() -> &'static CallModule {
+    fn flag_probe() -> &'static RawDeviceType {
         FlagProbe::module()
     }
 

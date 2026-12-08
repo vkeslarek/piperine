@@ -1,6 +1,6 @@
 //! The reference interpreter (feature `ir-interp`): an elaborated [`Ir`] run through the solver
 //! by walking each body's `analog` block over dual numbers. It spawns no process and reads no
-//! file; the solver meets it through shapes and `eval` only (abi.md). Module `interpreter` holds the
+//! file; the solver meets it through shapes and `eval` only (ABI §8). Module `interpreter` holds the
 //! [`Interpreter`] and module `rejected` the [`Rejected`] error of an `Ir` that fails `check()`.
 //!
 //! The interpreter is the reference for the analog core (Q10): the oracle the generated code is

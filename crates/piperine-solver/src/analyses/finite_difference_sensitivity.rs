@@ -86,22 +86,23 @@ impl<'a> SensitivitySolver<'a> {
     /// it re-creates the instances, so a difference across it is not a
     /// sensitivity).
     fn param_value(&self, label: &str, param: &str) -> crate::circuit::result::Result<f64> {
-        use piperine_abi::raw::{leaf, pin_flag, role};
+        use piperine_abi::raw::leaf;
+        use piperine_abi::shape::specification::DiscretePinFlag;
+        use crate::circuit::bind_pins::BindShapePins;
         let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
         let bound = &self.circuit.abi;
         let Some(inst) = bound.names.instances.iter().position(|p| p == label) else {
             return Err(sens(format!("no instance labeled `{label}`")));
         };
-        let shape = bound.analog.plan().shape(inst);
-        let Some(pin) = shape.pins.iter().find(|p| p.role == role::PARAM && p.name.as_str() == param) else {
-            let names: Vec<&str> =
-                shape.pins.iter().filter(|p| p.role == role::PARAM).map(|p| p.name.as_str()).collect();
+        let facts = BindShapePins::of(bound.analog.plan().shape(inst)).map_err(|e| sens(format!("`{label}`: {e}")))?;
+        let Some((_, pin)) = facts.parameter(param) else {
+            let names = facts.parameter_names();
             return Err(sens(format!(
                 "`{label}` declares no parameter `{param}`; available: {}",
                 if names.is_empty() { "(none)".to_string() } else { names.join(", ") }
             )));
         };
-        if pin.flags & pin_flag::STRUCTURAL != 0 {
+        if pin.has(DiscretePinFlag::Structural) {
             return Err(sens(format!(
                 "`{label}.{param}` is STRUCTURAL: writing it re-creates the instances (Rebuild) — \
                  sensitivities are only defined for params a host may write during a run"

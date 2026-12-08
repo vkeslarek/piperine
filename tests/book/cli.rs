@@ -162,7 +162,7 @@ fn a_value_the_design_refuses_is_e0802_and_no_analysis_runs() {
     let chapter = Chapter::read();
     let (code, message) = Codes::single(RcProject::run(&chapter, "step", RequestOverrides { params: vec![("r1.r".to_string(), -5.0)], ..RequestOverrides::default() }), "cli~771ae41d");
     assert_eq!(code, "E0802");
-    assert!(message.starts_with("`Step.r1.r` refuses the value -5") && message.contains("check Step.r1.check:r is false"), "the where of r fails: {message}");
+    assert!(message.starts_with("`Step.r1.r` refuses the value -5") && message.contains("where condition Step.r1.check:r is false"), "the where of r fails: {message}");
 }
 
 #[test]

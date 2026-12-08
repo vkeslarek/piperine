@@ -72,7 +72,7 @@ code (user, 2026-11-18 and 2026-11-21).
 
 1. `code-clarity` (delivered: every task T1–T155 done, the `///` tasks included), then the user's review
 2. `resolved-nets-bundles` (required for v1)
-3. `device-abi-simplification` (approved)
+3. `device-abi-simplification` (merged 2026-12-08)
 4. `digital-performance` ("super importante")
 5. `spice-models` phase 0 (the `alias` amendment) and phase 9 (`convolve`) — the parts that touch the language, ABI and solver
 6. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
@@ -91,8 +91,9 @@ Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI 
 | Feature | What it delivers | State |
 | --- | --- | --- |
 | `transient-performance` | Faster transients: only observable landings, the tested landing and jump steps, stamps reused, no instant at an idle step, T25's tick epoch. The buck's start went from 804 136 steps / 151.9 s to 210 188 / ~27 s | **delivered** — verified (round 4) and merged (user, 2026-11-22) |
-| `digital-performance` | A digital-only run in bounded memory, no quadratic paths, an allocation-free call, work proportional to activity; last, the whole digital circuit of a compiled unit evaluated in topological order over a flat state until it converges (Verilator-style). Measured today: 175x (counter) to 560 000x (10 000 flops) behind Verilator; memory grows with run length | spec on `feature/digital-performance` (diagnosis + bench harness); **postponed until after spec-closure and the code-clarity refactor** (user, 2026-11-22: "precisamos primeiro de um bom refactor e de todas as features funcionando") |
+| `digital-performance` | A digital-only run in bounded memory, no quadratic paths, an allocation-free call, work proportional to activity; last, the whole digital circuit of a compiled unit evaluated in topological order over a flat state until it converges (Verilator-style). Measured today: 175x (counter) to 560 000x (10 000 flops) behind Verilator; memory grows with run length | refined 2026-12-07 by static analysis (spec, `static-analysis.md`, `design.md` on `feature/digital-performance-refine`); design and tasks approved (D1–D7, 2026-12-07); phase 1 done on the branch (the bench of record, Verilator twins, the pre-ABI baseline in `baseline.tsv`); next: rebase on `main`, the post-ABI baseline, then DP-P1 |
 | `host-iii` | `force`, `release`, waits for an event, continued transients (H1, H6) | spec |
+| `device-abi-simplification` | The device ABI rewritten in place as a specification of record (`docs/abi/`): nine kinds of thing and four catalogues, a typed authoring surface, the device-authoring attributes (`piperine-abi-macros`), the seam's names, two Book chapters; the version stays `piperine_abi_1` 1.0 | merged to `main` 2026-12-08 (tag `device-abi-simplification-base` marks its base); the specification is published as an artifact beside the Book and the language specification |
 | `host-analyses` | S-parameters, Fourier, distortion, operating-point variables (H2) | spec |
 | `live-param-defaults` | A param default recomputed on a host `set` of the param it reads (via `Params`/`Derive`, MD-69), so that param stays live — relaxes `E0803`; option 2 of the 2026-11-24 structural-param decision | spec (user, 2026-11-24) |
 | `sweeps-montecarlo-optimization` | Multi-axis sweeps, Monte Carlo, optimization (H2, H7) | spec |

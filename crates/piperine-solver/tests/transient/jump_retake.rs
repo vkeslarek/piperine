@@ -13,7 +13,7 @@ use piperine_device_fixtures::mixed_design;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideObservation, ObservationKind, Sink};
 /// The instant the code is set at, in the jump scenario.
@@ -227,7 +227,7 @@ fn the_first_step_after_an_operating_point_that_holds_a_settle_commit_is_first_o
     let steps: Vec<_> = result.iter().collect();
     let first = &steps[1];
     assert!((first.get_node(&CircuitBuilding::node_id(&out)).expect("o") - 1.0).abs() < 1e-9, "the first step reads the committed code");
-    let current = first.get_branch(piperine_solver::abi::BranchIdentifier::new("gate", "f")).expect("the gate's branch");
+    let current = first.get_branch(piperine_solver::device_authoring::BranchIdentifier::new("gate", "f")).expect("the gate's branch");
     let secant = -capacitance * 1.0 / first.time();
     assert!((current - secant).abs() < 1e-6 * secant.abs(), "the first step's derivative is the secant: {current:e} against {secant:e}");
 }

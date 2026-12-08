@@ -1,4 +1,4 @@
-//! The C contract of abi.md §3 as `piperine-abi` compiles it: every constant's
+//! The C contract of ABI §1 to §3 as `piperine-abi` compiles it: every constant's
 //! pinned value, stride-aware list reading and its refusal of a stride below
 //! the element, the crate's empty dependency list, the raw views' private
 //! pointer fields, and `unsafe` confined to `raw.rs`, `thunk.rs` and
@@ -11,41 +11,12 @@ use piperine_abi::raw::*;
 #[test]
 fn every_constant_has_its_pinned_value() {
     let groups: &[(&str, &[(u32, u32)])] = &[
-        ("kind", &[(kind::CONTINUOUS, 1), (kind::DISCRETE, 2), (kind::EVENT, 3)]),
-        ("role", &[(role::PORT, 1), (role::PARAM, 2), (role::GLOBAL, 3), (role::PRIVATE, 4)]),
-        ("global", &[
-            (global::TEMPERATURE, 1), (global::RESOLUTION, 2), (global::DC, 3), (global::TRAN, 4),
-            (global::AC, 5), (global::NOISE, 6), (global::START, 7), (global::SETTLE, 8),
-            (global::NAMED, 9), (global::TEMPERATURE_GIVEN, 10),
-        ]),
-        ("pin_flag", &[
-            (pin_flag::STRUCTURAL, 1), (pin_flag::OPTIONAL, 2), (pin_flag::HAS_INIT, 4),
-            (pin_flag::HAS_CHECK, 8), (pin_flag::QUIET, 16), (pin_flag::RECORD, 32),
-            (pin_flag::RELAX, 64),
-        ]),
         ("leaf", &[
             (leaf::BOOL, 1), (leaf::U8, 2), (leaf::U16, 3), (leaf::U32, 4), (leaf::U64, 5),
             (leaf::I8, 6), (leaf::I16, 7), (leaf::I32, 8), (leaf::I64, 9), (leaf::F32, 10),
             (leaf::F64, 11),
         ]),
-        ("op", &[(op::FLOW, 1), (op::DDT, 2), (op::DELAY, 3)]),
-        ("input", &[(input::LIMIT, 1), (input::NOISE, 2), (input::STIM, 3)]),
-        ("watch", &[(watch::VAR, 1), (watch::CROSS, 2), (watch::CAP, 3), (watch::TRACE, 4)]),
-        ("cell", &[
-            (cell::PIN, 1), (cell::TERM, 2), (cell::INPUT, 3), (cell::WATCH, 4), (cell::AMBIENT, 5),
-        ]),
-        ("part", &[
-            (part::VALUE, 1), (part::PREVIOUS, 2), (part::CHANGED, 3), (part::TIME, 4),
-            (part::LAST, 5), (part::AGE, 6), (part::PROPOSED, 7), (part::LIMITED, 8),
-            (part::PSD, 9), (part::RE, 10), (part::IM, 11),
-        ]),
-        ("ambient", &[
-            (ambient::TIME, 1), (ambient::FREQ, 2), (ambient::STATIC, 3), (ambient::GMIN, 4),
-            (ambient::SOURCE_SCALE, 5), (ambient::TICK, 6), (ambient::HORIZON, 7),
-        ]),
-        ("fn_flag", &[(fn_flag::OWNS_CORRECTION, 1)]),
         ("reaction_flag", &[(reaction_flag::IRREVERSIBLE, 1)]),
-        ("statement_flag", &[(statement_flag::LATER, 1), (statement_flag::REPLACE, 2)]),
         ("status", &[(status::OK, 1), (status::FAULT, 2), (status::RESHAPE, 3), (status::FINISH, 4)]),
     ];
     for (name, pairs) in groups {
@@ -56,31 +27,31 @@ fn every_constant_has_its_pinned_value() {
         ContractReading::assert_group(name, &values);
     }
     assert_eq!(GROUND, u32::MAX);
-    assert_eq!(DEFAULT, u32::MAX - 1);
-    assert_ne!(GROUND, DEFAULT);
+    assert_eq!(SESSION_DEFAULT, u32::MAX - 1);
+    assert_ne!(GROUND, SESSION_DEFAULT);
     assert_eq!(MAJOR, 1);
-    // the contract is unreleased: major 1, edited in place, minor 0 (abi.md §3)
+    // the contract is unreleased: major 1, edited in place, minor 0 (ABI §11)
     assert_eq!(MINOR, 0);
     assert_eq!(SYMBOL, "piperine_abi_1");
-    assert_eq!(NOTE_TEXT, 248);
+    assert_eq!(RawFailureMessage::TEXT_CAPACITY, 248);
 }
 
 #[test]
-fn the_host_has_one_commit() {
-    // EU-16 AC 2 (abi.md §2 entry 6): the solver's `Host` is its `size`, `commit` and, since arrays of carriers
-    // (CV-27, QC1: appended in place at minor 0), `commit_element`: no `commit_with`, no commit flags, so it is 24
-    // bytes and the contract is minor 0. Superseded here: it read "16 bytes, the one commit".
-    assert_eq!(size_of::<Host>(), 24);
-    assert_eq!(core::mem::offset_of!(Host, commit), 8);
-    assert_eq!(core::mem::offset_of!(Host, commit_element), 16);
+fn the_commit_queue_has_one_commit() {
+    // ABI §8: the reaction's handle on the commit queue is its `size` and its one `commit` entry, which names the
+    // element of its target (0 for a single value and for an event pin): no second entry for arrays, so it is 16
+    // bytes and the contract is minor 0. Superseded here: the present `Host` was 24 bytes, `commit` and
+    // `commit_element`.
+    assert_eq!(size_of::<RawCommitQueue>(), 16);
+    assert_eq!(core::mem::offset_of!(RawCommitQueue, commit), 8);
     assert_eq!(MINOR, 0);
 }
 
-/// A `Pin` as a newer producer compiled it: 16 more bytes after the fields
+/// A continuous pin as a newer producer compiled it: 16 more bytes after the fields
 /// this version knows.
 #[repr(C)]
 struct WiderPin {
-    pin: Pin<'static>,
+    pin: RawContinuousPin<'static>,
     appended: [u8; 16],
 }
 
@@ -91,27 +62,27 @@ fn list_reads_by_the_producers_stride() {
         WiderPin { pin: ContractReading::pin_named("n"), appended: [0xBB; 16] },
         WiderPin { pin: ContractReading::pin_named("f"), appended: [0xCC; 16] },
     ];
-    assert_eq!(size_of::<WiderPin>(), size_of::<Pin>() + 16);
-    // SAFETY: `wide` holds three elements `size_of::<Pin>() + 16` bytes apart
+    assert_eq!(size_of::<WiderPin>(), size_of::<RawContinuousPin>() + 16);
+    // SAFETY: `wide` holds three elements `size_of::<RawContinuousPin>() + 16` bytes apart
     // and outlives `list`.
-    let list: List<Pin> = unsafe { List::from_raw_parts(wide.as_ptr().cast::<Pin>(), wide.len(), size_of::<Pin>() + 16) };
+    let list: List<RawContinuousPin> = unsafe { List::from_raw_parts(wide.as_ptr().cast::<RawContinuousPin>(), wide.len(), size_of::<RawContinuousPin>() + 16) };
     let names: Vec<&str> = list.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["p", "n", "f"]);
     assert_eq!(list.get(1).map(|p| p.name.as_str()), Some("n"));
-    assert_eq!(list.get(2).map(|p| p.kind), Some(kind::CONTINUOUS));
+    assert_eq!(list.get(2).map(|p| p.linkage.linkage_kind), Some(linkage_kind::PORT));
     assert!(list.get(3).is_none(), "an index past the end is None");
 }
 
 #[test]
 fn empty_list_yields_nothing() {
-    let list: List<Pin> = List::empty();
+    let list: List<RawContinuousPin> = List::empty();
     assert!(!list.as_pointer().is_null(), "an empty list's pointer is non-null");
-    assert_eq!(list.as_pointer() as usize % align_of::<Pin>(), 0, "and aligned");
+    assert_eq!(list.as_pointer() as usize % align_of::<RawContinuousPin>(), 0, "and aligned");
     assert_eq!(list.len(), 0);
     assert!(list.get(0).is_none());
     assert_eq!(list.iter().count(), 0);
 
-    let from_empty: List<ShapeCell> = List::from_slice(&[]);
+    let from_empty: List<RawRead> = List::from_slice(&[]);
     assert!(!from_empty.as_pointer().is_null());
     assert_eq!(from_empty.iter().count(), 0);
     assert_eq!(Str::EMPTY.as_str(), "");
@@ -152,31 +123,31 @@ fn a_list_whose_stride_is_below_its_element_is_refused() {
     // A stride that breaks the element's alignment is refused too.
     let pins = [ContractReading::pin_named("p"), ContractReading::pin_named("n")];
     // SAFETY: one element at `pins`, which outlives the list.
-    let odd: List<Pin> = unsafe { List::from_raw_parts(pins.as_ptr(), 1, size_of::<Pin>() + 1) };
+    let odd: List<RawContinuousPin> = unsafe { List::from_raw_parts(pins.as_ptr(), 1, size_of::<RawContinuousPin>() + 1) };
     assert!(!odd.is_readable() && odd.get(0).is_none());
     // A misaligned pointer is refused.
     // SAFETY: the pointer lies inside `pins`; the list is never read (it is refused).
-    let skewed: List<Pin> =
-        unsafe { List::from_raw_parts(pins.as_ptr().cast::<u8>().wrapping_add(4).cast::<Pin>(), 1, size_of::<Pin>()) };
+    let skewed: List<RawContinuousPin> =
+        unsafe { List::from_raw_parts(pins.as_ptr().cast::<u8>().wrapping_add(4).cast::<RawContinuousPin>(), 1, size_of::<RawContinuousPin>()) };
     assert!(!skewed.is_readable() && skewed.get(0).is_none());
     // The producer's own stride, and a larger one, are read.
     assert!(List::from_slice(&pins).is_readable());
     assert_eq!(List::from_slice(&pins).get(1).map(|p| p.name.as_str()), Some("n"));
-    assert!(List::<Pin>::empty().is_readable());
+    assert!(List::<RawContinuousPin>::empty().is_readable());
 }
 
 #[test]
 fn raw_views_have_no_public_pointer_field() {
     let raw = ContractReading::raw_sources();
     for field in [
-        "pub ptr:", "pub len: usize", "pub stride:", "pub prototype:", "pub data:", "pub create:", "pub destroy:",
-        "pub eval:", "pub react:",
+        "pub ptr:", "pub len: usize", "pub stride:", "pub default_shape:", "pub data:", "pub create:", "pub destroy:",
+        "pub evaluate:", "pub react:",
     ] {
         let found: Vec<&str> = raw.lines().filter(|l| l.trim_start().starts_with(field)).collect();
         assert!(found.is_empty(), "raw.rs exposes `{field}`: {found:?}");
     }
     let unsafe_constructors = raw.lines().filter(|l| l.contains("pub const unsafe fn from_raw_parts")).count();
-    assert_eq!(unsafe_constructors, 4, "Str, Bytes, List and Module each have one unsafe constructor");
+    assert_eq!(unsafe_constructors, 4, "Str, Bytes, List and RawDeviceType each have one unsafe constructor");
     // Safe code builds only valid views.
     let s = Str::from_static("abc");
     assert_eq!((s.as_str(), s.len()), ("abc", 3));
@@ -188,15 +159,10 @@ fn raw_views_have_no_public_pointer_field() {
 fn no_unsafe_outside_raw_thunk_and_caller() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut seen = 0;
-    for entry in std::fs::read_dir(&src).expect("read src") {
-        let path = entry.expect("dir entry").path();
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-        if ["raw.rs", "raw", "thunk.rs", "caller.rs"].contains(&name.as_str()) {
-            continue;
-        }
+    for path in ContractReading::source_files_outside_unsafe(&src) {
         seen += 1;
         let found = ContractReading::unsafe_lines(&std::fs::read_to_string(&path).expect("read a source"));
-        assert!(found.is_empty(), "{name} uses unsafe: {found:?}");
+        assert!(found.is_empty(), "{} uses unsafe: {found:?}", path.display());
     }
     assert!(seen >= 6, "the scan saw {seen} files");
     // The scan catches what it forbids and ignores comments.
@@ -208,6 +174,24 @@ fn no_unsafe_outside_raw_thunk_and_caller() {
 pub struct ContractReading;
 
 impl ContractReading {
+    /// Every source file under `directory`, subdirectories included, that may not hold `unsafe`.
+    fn source_files_outside_unsafe(directory: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(directory).expect("read a source directory") {
+            let path = entry.expect("dir entry").path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            if ["raw.rs", "raw", "thunk.rs", "caller.rs"].contains(&name.as_str()) {
+                continue;
+            }
+            if path.is_dir() {
+                files.extend(Self::source_files_outside_unsafe(&path));
+            } else {
+                files.push(path);
+            }
+        }
+        files
+    }
+
     /// The text of `raw.rs` and of every file of `raw/`, one after the other.
     fn raw_sources() -> String {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -231,20 +215,16 @@ impl ContractReading {
     }
 
     /// The pin named helper `pin_named`.
-    fn pin_named(name: &'static str) -> Pin<'static> {
-        Pin {
+    fn pin_named(name: &'static str) -> RawContinuousPin<'static> {
+        RawContinuousPin {
             name: Str::from_static(name),
             origin: Str::from_static("t.msl:1:1"),
-            kind: kind::CONTINUOUS,
-            role: role::PORT,
-            global: 0,
-            flags: 0,
-            layout: ShapeLayout { size: 8, align: 8, fields: List::empty() },
             unit: Str::EMPTY,
-            initial_value: Bytes::EMPTY,
-            check: 0,
-            abstol: [0.0, 0.0],
-            count: 0,
+            linkage: RawLinkage { linkage_kind: linkage_kind::PORT, port_position: 0, flags: 0 },
+            present: 0,
+            hold_potential: 0.0,
+            potential_tolerance: 0.0,
+            flow_tolerance: 0.0,
         }
     }
 
