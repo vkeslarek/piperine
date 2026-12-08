@@ -50,12 +50,13 @@ impl BenchProcess {
     /// Runs one case unless it is over the budget, and prints its line.
     fn run_case(case: &BenchCase, selection: &BenchSelection, budget: &BenchBudget, trend: &BenchTrend, baseline: &BenchBaseline, results: &mut BenchResults) {
         let cycles = selection.cycles_of(case);
-        if let Some(reason) = budget.refusal(budget.estimate(case, cycles)) {
-            println!("{}", BenchReport::skipped_line(case, &reason));
+        let estimate = budget.estimate(case, cycles);
+        if let Some(reason) = budget.refusal(estimate.seconds) {
+            println!("{}", BenchReport::skipped_line(case, &format!("{reason}, compile {:.1} s", estimate.compile_seconds)));
             results.skipped(&case.name, reason);
             return;
         }
-        let measurement = BenchRun::measure(case, cycles);
+        let measurement = BenchRun::measure(case, cycles, estimate.compile_seconds);
         results.measured(measurement.clone());
         println!("{}", BenchReport::new(results, baseline, trend).case_line(&measurement));
     }

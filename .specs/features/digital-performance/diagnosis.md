@@ -272,3 +272,71 @@ Cap the memory (`ulimit -v`) of any long run: finding 1 makes it grow by kilobyt
 The explicit-unknowns column came from a detached worktree of `origin/feature/explicit-unknowns` at
 2cd962bd with the same bench file, the FSM's `phase.known_or(Phase::Idle)` and `ticks.known_or(0)`
 written `phase` and `ticks` (the explicit model has no `known_or` there); the worktree was removed after.
+
+
+## Baseline, before the feature's work (2026-12-07 and 2026-12-08)
+
+The first run of the bench of record (`digital_bench`), pre-ABI: `feature/digital-performance-refine` at the
+bench commit, which is `main` at `35fdcf76e` without `device-abi-simplification` (a second baseline follows the
+ABI merge; `baseline.md`). The tree is the engine as it is: no work of this feature is in it. No gate is expected to pass.
+
+**Machine.** 13th Gen Intel(R) Core(TM) i5-13420H, 12 logical cores, 7.5 GB RAM, no swap beyond the 4 GiB
+of the memory scope; load average 0.7 before the run, the bench alone. Verilator 5.032 (`-O3`, `--unroll-count 1000000`
+for the 10 000 and 100 000 twins), gdb 16.3. Release build, `rustc` from the pinned toolchain, one cache of compiled libraries.
+
+**Table** (`ours` is the best of three runs when a run takes under 10 s, else one run; `ratio` is ours over Verilator per cycle; peak is the process's resident peak over the case's first open and run; compile is `Session::open`, a cache hit for a case the budget probe had already compiled).
+
+| case | cycles | ours_ns_per_cycle | ours_ns_per_call | verilator_ns_per_cycle | ratio | peak_mib | compile_s |
+|---|---|---|---|---|---|---|---|
+| counter64 | 200000 | 5822 | 832 | 31.7 | 183.65 | 776 | 0.05 |
+| fsm | 200000 | 6731 | 962 | 32.4 | 207.75 | 906 | 0.05 |
+| dpwm | 200000 | 18993 | 1461 | 33.9 | 560.25 | 1857 | 0.05 |
+| sparse10000 | 2000 | 1330211 | 190030 | n/a | n/a | 578 | 34.46 |
+| pipeline100_require | 5000 | 516160 | 1268 | 135.5 | 3809.30 | 1431 | 0.06 |
+| flops100 | 20000 | 256605 | 836 | 44.9 | 5715.03 | 2557 | 0.06 |
+| flops1000 | 1000 | 7703311 | 2562 | 278.5 | 27660.01 | 1568 | 0.22 |
+| flops10000 | 20 | 910255567 | 30335 | 2023.9 | 449753.23 | 366 | 32.89 |
+| pipeline10 | 50000 | 33928 | 722 | 34.2 | 992.04 | 1415 | 0.05 |
+| pipeline100 | 5000 | 333267 | 819 | 49.2 | 6773.71 | 1301 | 0.06 |
+| pipeline1000 | 500 | 9025449 | 2252 | 310.0 | 29114.35 | 1288 | 0.28 |
+| pipeline10000 | 20 | 1168374908 | 29204 | 2051.3 | 569577.78 | 503 | 42.85 |
+| chain10 | 50000 | 10551 | 621 | 32.6 | 323.66 | 960 | 0.05 |
+| chain100 | 5000 | 52556 | 491 | 71.3 | 737.11 | 805 | 0.06 |
+| chain1000 | 500 | 462041 | 459 | 659.8 | 700.27 | 760 | 0.26 |
+| chain10000 | 20 | 9071342 | 906 | 6557.5 | 1383.35 | 310 | 37.11 |
+
+Verilator only: `flops100000` 20955.5 ns/cycle. The twin of `pipeline100000` and of `chain100000` did not build inside 30 minutes in a 4.5 GB scope (`SKIPPED (twin build)`).
+
+**Slopes** (log-log, least squares over the sizes that ran): flops ours 1.775, Verilator 0.887; pipeline ours 1.504, Verilator 0.613; chain ours 0.975, Verilator 0.788.
+
+**Gates as printed** (`GATE` lines of the run; no gate passes but the last):
+`DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 FAIL` (35.5 times); `DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 FAIL` (2.71 times); `DP-P2.3 flops100000 SKIPPED (budget)`;
+`DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 FAIL` (228 times); `DP-P5.11` ratio(N)/ratio(100): flops 1000 4.84 FAIL, flops 10000 78.7 FAIL, pipeline 1000 4.30 FAIL, pipeline 10000 84.1 FAIL, chain 1000 0.95 PASS, chain 10000 1.88 FAIL (the 100 000 sizes SKIPPED);
+`DP-P1.1 counter64 20 000 000 cycles under ulimit -v 2 GiB FAIL` (the capped child dies);
+`DP-P1.2`: peak growth 770.5 MiB for 180 000 more cycles of `counter64`, 4 489 bytes per cycle (gate at 2 000 000 and 20 000 000 cycles is `SKIPPED`: at this rate 2 000 000 cycles hold 9 GB, more than the machine);
+`DP-P1.3`: 1 220 MiB for 900 more cycles of `flops1000`, 1 422 bytes per flop update (the long run `SKIPPED`: 1.4 GB per 1 000 cycles, 14 GB for 10 000);
+`DP-P3.3 allocations per device call`: counter64 25.57, dpwm 34.40 (bound 0.01) FAIL. `DP-P3.1`, `DP-P3.2` and `DP-P5.12` are the `PRINT` lines of the table above (`baseline_ns/cycle` is `baseline.tsv`). `DP-P5.14` and `DP-P6.4` SKIPPED (fusion and modes are not built).
+
+**SKIPPED and failed.**
+
+| Case | Result | Reason |
+| ---- | ------ | ------ |
+| flops100000 (ours) | SKIPPED (budget) | the budget probe (1 and 3 cycles) did not finish inside the 2400 s hard limit (rc 124); peak RSS about 0.9 GB, so not memory |
+| chain100000 (ours) | SKIPPED (budget) | same: no figure in 2400 s |
+| pipeline100000 (ours) | SKIPPED (budget) | not run, by the user's skip rule: pipeline10000 takes 1.17 s per cycle and grows superlinearly, extrapolated over budget |
+| pipeline100000, chain100000 (Verilator) | SKIPPED (twin build) | `verilator_bin` and `cc1plus` at 1.8 to 4.6 GB did not finish in 30 minutes |
+| flops100000 (Verilator) | ran | 20 955.5 ns/cycle |
+| flops10000, pipeline10000, chain10000 (Verilator) | ran | first attempt failed, `Loop unrolling took too long`; fixed by `--unroll-count 1000000 --unroll-stmts 100000000` in `run.sh` |
+| DP-P1.1, DP-P1.2 and DP-P1.3 long runs | FAIL / SKIPPED | memory grows 4.5 KB per cycle; 20 000 000 cycles would need 90 GB |
+
+No case was over the 600 s budget by estimate below 100 000 elements; `flops10000` takes 16.7 s of run and 31 s to open, `pipeline10000` 21 s and 41 s.
+
+**What is surprising.**
+
+- The cost per cycle of `counter64`, with a single counter, is 5 800 ns (7 calls, 830 ns per call) against Verilator's 31.6 ns: 184 times.
+- `flops` is the worst series: 1.78 in the exponent against Verilator's 0.89; `flops10000` takes 0.9 s per cycle, 450 000 times Verilator's twin (which packs the flops, D5).
+- `chain` is already near linear (0.975), so the trend gate holds from 100 to 1 000 and is only off at 10 000 (1.88); its 8 to 9 ms per cycle at 10 000 is cheap and so the lever is not there.
+- `sparse10000`: 10 000 flops whose clock never moves cost 1.33 ms per cycle, 228 times the counter alone: the engine's work is not proportional to activity today (DP-P4).
+- Memory: every case's peak is dominated by the journals (775 MiB for 200 000 cycles of a counter); `flops100` at 20 000 cycles peaks at 2.5 GB.
+- Run to run, `flops10000` varied from 834 ms to 910 ms per cycle on this machine.
+- The `Session::open` of a 10 000 element design takes 31 to 43 s; for 100 000 it did not finish a probe in 40 minutes, so the front end, `Dag::build` or the bind is the first thing a 100 000 case meets (risk R8).

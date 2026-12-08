@@ -68,11 +68,11 @@ impl BenchRun {
     /// A run this long, in seconds, is not repeated: the best of three is for the cases that finish quickly.
     const REPEAT_LIMIT_SECONDS: f64 = 10.0;
 
-    /// Compiles `case` once, runs `cycles` clock cycles, checks the probe, and repeats the run twice more when it was quick; the best run is kept.
-    pub fn measure(case: &BenchCase, cycles: u64) -> BenchMeasurement {
+    /// Runs `cycles` clock cycles of `case`, checks the probe, and repeats the run twice more when it was quick; the best run is kept.
+    /// `compile_seconds` is the first open of the case, which the budget's probe made before the cache held its library.
+    pub fn measure(case: &BenchCase, cycles: u64, compile_seconds: f64) -> BenchMeasurement {
         PeakMemory::reset();
         let mut session = BenchSession::open(case, cycles);
-        let compile_seconds = session.compile_seconds;
         let (table, first) = session.run(Rc::new(RefCell::new(DroppedRecords)));
         let probe = session.probe_value(&table);
         let peak_mebibytes = PeakMemory::mebibytes();
@@ -100,6 +100,15 @@ impl BenchRun {
     }
 }
 
+/// What the probe runs of the budget found: the estimated seconds of the case and the seconds of its first open.
+#[derive(Clone, Copy, Debug)]
+pub struct BudgetEstimate {
+    /// The estimated seconds of the whole run.
+    pub seconds: f64,
+    /// The seconds the first `Session::open` took: the front end, the compile and the bind.
+    pub compile_seconds: f64,
+}
+
 /// The wall budget of a case: a probe run estimates the case, and a case over the budget is skipped.
 pub struct BenchBudget {
     /// Seconds a case may take.
@@ -113,19 +122,21 @@ impl BenchBudget {
         BenchBudget { seconds }
     }
 
-    /// The estimated seconds of `cycles` cycles from two short probe runs (one cycle and three): the set-up the first holds, and the cost of a cycle the two differ by.
-    pub fn estimate(&self, case: &BenchCase, cycles: u64) -> f64 {
-        let one = BenchBudget::probe_seconds(case, 1);
-        let three = BenchBudget::probe_seconds(case, 3);
+    /// The estimate of `cycles` cycles from two short probe runs (one cycle and three): the set-up the first holds, and the cost of a cycle the two differ by.
+    /// The first probe is the first open of the case, so it also reports the compile.
+    pub fn estimate(&self, case: &BenchCase, cycles: u64) -> BudgetEstimate {
+        let (one, compile_seconds) = BenchBudget::probe_seconds(case, 1);
+        let (three, _) = BenchBudget::probe_seconds(case, 3);
         let per_cycle = ((three - one) / 2.0).max(0.0);
         let setup = (one - per_cycle).max(0.0);
-        setup + per_cycle * cycles as f64
+        BudgetEstimate { seconds: setup + per_cycle * cycles as f64, compile_seconds }
     }
 
-    /// The seconds a run of `cycles` cycles takes.
-    fn probe_seconds(case: &BenchCase, cycles: u64) -> f64 {
+    /// The seconds a run of `cycles` cycles takes, and the seconds its open took.
+    fn probe_seconds(case: &BenchCase, cycles: u64) -> (f64, f64) {
         let mut session = BenchSession::open(case, cycles);
-        session.run(Rc::new(RefCell::new(DroppedRecords))).1
+        let compile_seconds = session.compile_seconds;
+        (session.run(Rc::new(RefCell::new(DroppedRecords))).1, compile_seconds)
     }
 
     /// `Some(reason)` when the estimate is over the budget: the `SKIPPED` text.

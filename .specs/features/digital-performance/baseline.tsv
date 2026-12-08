@@ -1,0 +1,19 @@
+# The digital bench before the feature's work: ns per cycle and per call of each case that ran (case, ns/cycle, ns/call).
+# Taken pre-ABI on 2026-12-07 and 2026-12-08, see diagnosis.md; a case that did not run has no row.
+case	ns/cycle	ns/call
+counter64	5822	832
+fsm	6731	962
+dpwm	18993	1461
+sparse10000	1330211	190030
+pipeline100_require	516160	1268
+flops100	256605	836
+flops1000	7703311	2562
+flops10000	910255567	30335
+pipeline10	33928	722
+pipeline100	333267	819
+pipeline1000	9025449	2252
+pipeline10000	1168374908	29204
+chain10	10551	621
+chain100	52556	491
+chain1000	462041	459
+chain10000	9071342	906
