@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::commit_bytes::CommitBytes;
 use crate::journal::Journal;
 use crate::net::DigitalNetId;
 use crate::tick::DigitalTick;
@@ -33,8 +34,8 @@ pub struct Pending {
     pub element: Option<u64>,
     /// The byte offset within the destination net or element.
     pub offset: u32,
-    /// The bytes to write at the destination.
-    pub bytes: Vec<u8>,
+    /// The bytes to write at the destination, inline when they are few.
+    pub bytes: CommitBytes,
     /// The host or reaction that made the commit.
     pub writer: QueueWriter,
     /// The statement's index in the calling reaction's `writes`.

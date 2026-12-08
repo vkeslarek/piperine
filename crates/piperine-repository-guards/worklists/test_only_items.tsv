@@ -1,4 +1,5 @@
 crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a consumer matches on (T43); the digital solver's reshape and the owner's fault read it when they move to the view (T45, T46)
+crates/piperine-abi/src/caller.rs::DeviceHandle::locks_taken	kept: the diagnostic count of an instance's locks that proves an unshared handle takes none and a hold one per instant (digital-performance T24)
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::implemented_by	kept: the safe constructor of a device type the specification names; the worked examples and the hand-written test devices are made with it
@@ -15,13 +16,18 @@ crates/piperine-api/src/session.rs::Session::noise_probe	kept: the Rust host of 
 crates/piperine-api/src/session/source.rs::NodeSource::with_ac	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session/source.rs::NodeSource::with_corners	kept: the Rust host of `piperine-api`
 crates/piperine-digital-solver/src/array.rs::SparseArray::written_len	kept: a host reading array nets
+crates/piperine-digital-solver/src/commit_bytes.rs::CommitBytes::is_inline	kept: the diagnostic that tells a commit's inline bytes from its heap bytes (digital-performance T27)
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::drain_observations	kept: the engine boundary that hands a host every observation since the last drain, which the boundary tests hold; the owner stopped calling it before T23
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::holds_settle_commits	kept: a solver reading the settle state
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::host_commit_element	kept: a host writing array nets
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_commits	kept: a host that restores checkpoints reads the queue's journal as it reads the store's
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_nets	kept: a host that restores checkpoints
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::observations	kept: a host that drains the digital observations
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::settle_lookups	kept: the diagnostic count of the settle lookups the digital-performance tests read (before T23)
+crates/piperine-digital-solver/src/observe.rs::ObservationNames::named_count	kept: the diagnostic count of the names taken at bind the digital-performance tests read (before T23)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::analyze	kept: the host that runs the bind rules over shapes alone (the bind tests)
 crates/piperine-digital-solver/src/plan.rs::FnNode::over_whole_nets	kept: the plan shape readers
+crates/piperine-digital-solver/src/queue.rs::Queue::visited_by_last_push	kept: the diagnostic count of the entries a push visits the digital-performance tests read (before T23)
 crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
 crates/piperine-ir/src/model/print.rs::Ir::print_structural	kept: an IR printing host

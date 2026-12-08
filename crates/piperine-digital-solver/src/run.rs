@@ -16,6 +16,7 @@ use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::observe::{ObservationBuffer, ObservedEvent};
 use crate::plan::{PlanAnalysis, DigitalBinding, DigitalPlan, DigitalInstancePlan};
 use crate::pin_tables::{PinPlace, PinTables};
+use crate::commit_bytes::CommitBytes;
 use crate::queue::{Instant, Pending, Queue, QueueWriter};
 use crate::settle::SettleCommits;
 use crate::store::{Aligned, Store};
@@ -588,7 +589,7 @@ pub struct Fired {
 struct Planned {
     statement: u32,
     offset: u32,
-    bytes: Vec<u8>,
+    bytes: CommitBytes,
     net: Option<DigitalNetId>,
     /// The element of an array net the commit is to.
     element: Option<u64>,
@@ -764,7 +765,7 @@ impl CommitCheck<'_> {
             Due::Never => None,
         };
         let replace = s.replaces_pending;
-        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes: c.bytes.to_vec(), net, element, due, replace, record, settle })
+        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes: CommitBytes::copied(c.bytes), net, element, due, replace, record, settle })
     }
 
     /// The statement `c` commits through, which must exist, hold the committed bytes, and keep a `LATER` bound.
@@ -1004,7 +1005,7 @@ impl ReactionRun<'_> {
         self.observer.push(&self.plan.names, ObservedEvent::Commit { instance, reaction, statement: p.statement, made: at, due: p.due });
         let Some(net) = p.net else { return };
         if let Some(pin) = p.record {
-            self.observer.push(&self.plan.names, ObservedEvent::Record { instance, pin, reaction, statement: p.statement, at, bytes: p.bytes.clone() });
+            self.observer.push(&self.plan.names, ObservedEvent::Record { instance, pin, reaction, statement: p.statement, at, bytes: p.bytes.to_vec() });
         }
         *self.call += 1;
         let mut pending = Pending {

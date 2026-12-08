@@ -5,6 +5,7 @@
 pub mod advance;
 pub mod instant;
 
+use crate::commit_bytes::CommitBytes;
 use crate::engine::instant::SettleSlots;
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation};
@@ -268,7 +269,7 @@ impl EngineDigital {
                 net: DigitalNetId(i as u32),
                 element: None,
                 offset: 0,
-                bytes: net.initial_value.clone(),
+                bytes: CommitBytes::copied(&net.initial_value),
                 writer: QueueWriter::Host,
                 statement: 0,
                 made: (tick, 0),
@@ -352,7 +353,7 @@ impl EngineDigital {
             net,
             element: Some(element),
             offset,
-            bytes: bytes.to_vec(),
+            bytes: CommitBytes::copied(bytes),
             writer: QueueWriter::Host,
             statement: 0,
             made: (self.now, 0),
@@ -394,7 +395,7 @@ impl EngineDigital {
             net,
             element: None,
             offset,
-            bytes: bytes.to_vec(),
+            bytes: CommitBytes::copied(bytes),
             writer: QueueWriter::Host,
             statement: 0,
             made: (self.now, 0),

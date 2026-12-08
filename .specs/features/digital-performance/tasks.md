@@ -822,9 +822,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] inline tests: `sixteen_bytes_are_inline`, `seventeen_are_on_the_heap`, `equal_bytes_are_equal_whatever_their_storage`
-- [ ] the queue and checkpoint tests pass unedited
-- [ ] Gate check passes: Quick (`cargo test -p piperine-digital-solver`)
+- [x] inline tests: `sixteen_bytes_are_inline`, `seventeen_are_on_the_heap`, `equal_bytes_are_equal_whatever_their_storage`
+- [x] the queue and checkpoint tests pass unedited
+- [x] Gate check passes: Quick (`cargo test -p piperine-digital-solver`)
 
 **Tests**: unit
 **Gate**: quick

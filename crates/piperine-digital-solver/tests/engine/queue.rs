@@ -68,10 +68,10 @@ fn disjoint_byte_ranges_of_one_statement_do_not_remove_each_other() {
     q.push(QueueEntries::commit(0, 2, 3, 1, 5), false); // byte 2, earlier due
     assert_eq!(q.len(), 3);
     // a two-byte commit over bytes 1..3 overlaps byte 1 only (byte 2 is due earlier)
-    q.push(Pending { bytes: vec![7, 8], ..QueueEntries::commit(0, 1, 0, 2, 10) }, false);
+    q.push(Pending { bytes: vec![7, 8].into(), ..QueueEntries::commit(0, 1, 0, 2, 10) }, false);
     let mut got = Vec::new();
     while let Some(at) = q.next_due() {
-        got.extend(q.take_due(at).iter().map(|c| (c.offset, c.bytes.clone())));
+        got.extend(q.take_due(at).iter().map(|c| (c.offset, c.bytes.to_vec())));
     }
     assert_eq!(got, [(2, vec![3]), (1, vec![7, 8]), (0, vec![1])]);
 }
@@ -240,7 +240,7 @@ impl QueueEntries {
             net: N,
             element: None,
             offset,
-            bytes: vec![v],
+            bytes: vec![v].into(),
             writer: QueueEntries::by(0, 0),
             statement,
             made: (DigitalTick(made), 0),

@@ -66,7 +66,7 @@ impl ReactionEnvironment {
         let mut out = Vec::new();
         while let Some(due) = self.queue.next_due() {
             for p in self.queue.take_due(due) {
-                out.push((self.plan.nets[p.net.0 as usize].name.clone(), p.bytes, p.due));
+                out.push((self.plan.nets[p.net.0 as usize].name.clone(), p.bytes.to_vec(), p.due));
             }
         }
         out
