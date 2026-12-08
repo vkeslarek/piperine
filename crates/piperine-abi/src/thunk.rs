@@ -41,7 +41,7 @@ unsafe extern "C" fn create_implemented<D: DeviceImplementation>(
     values: List<RawParameterValue>,
     message: *mut RawFailureMessage,
 ) -> RawCreated {
-    // SAFETY: ABI §9.1 "The library, its device types and their default shapes MUST stay valid": `device_type` and
+    // SAFETY: ABI §2.1 "The library, its device types and their default shapes MUST stay valid": `device_type` and
     // its default shape are valid.
     unsafe { Thunk::<D>::create_from(device_type, values, message, |values| D::create(values)) }
 }
@@ -52,7 +52,7 @@ unsafe extern "C" fn create_made<F: DeviceFactory>(
     values: List<RawParameterValue>,
     message: *mut RawFailureMessage,
 ) -> RawCreated {
-    // SAFETY: ABI §9.1: `device_type` is valid, and `made::<F>` set its `data` to a `&'static F`.
+    // SAFETY: ABI §2.1: `device_type` is valid, and `made::<F>` set its `data` to a `&'static F`.
     let factory: &'static F = unsafe { &*(*device_type).data.cast::<F>() };
     // SAFETY: as above, `device_type` and its default shape are valid.
     unsafe { Thunk::<F::Instance>::create_from(device_type, values, message, |values| factory.create(values)) }
@@ -264,7 +264,7 @@ impl<T> Thunk<T> {
     ///
     /// # Safety
     ///
-    /// `device_type` points to a live device type whose default shape is valid (ABI §9.1).
+    /// `device_type` points to a live device type whose default shape is valid (ABI §2.1).
     unsafe fn create_from(
         device_type: *const RawDeviceType,
         values: List<RawParameterValue>,
@@ -273,7 +273,7 @@ impl<T> Thunk<T> {
     ) -> RawCreated {
         let mut made = None;
         let returned = Self::guarded(message, || {
-            // SAFETY: ABI §9.1: `device_type` and its default shape are valid.
+            // SAFETY: ABI §2.1: `device_type` and its default shape are valid.
             let default_shape: &RawShape = unsafe { &*(*device_type).default_shape };
             let values = Self::parameter_values(default_shape, values)?;
             let (device, shape) = make(&values).map_err(|fault| Self::without_reshape(fault, "create"))?;
