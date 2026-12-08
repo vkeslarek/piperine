@@ -4,6 +4,7 @@
 //! round. Each former target is a module of this one.
 
 mod advance;
+mod call_plan;
 mod checkpoint;
 mod devices;
 mod engine_binding;

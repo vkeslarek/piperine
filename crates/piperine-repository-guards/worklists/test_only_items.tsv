@@ -26,6 +26,8 @@ crates/piperine-digital-solver/src/engine.rs::EngineDigital::observations	kept: 
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::settle_lookups	kept: the diagnostic count of the settle lookups the digital-performance tests read (before T23)
 crates/piperine-digital-solver/src/observe.rs::ObservationNames::named_count	kept: the diagnostic count of the names taken at bind the digital-performance tests read (before T23)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::analyze	kept: the host that runs the bind rules over shapes alone (the bind tests)
+crates/piperine-digital-solver/src/plan.rs::DigitalPlan::call_scratch_capacity	kept: the diagnostic of the bytes the function-call scratch holds, which proves a call grows none (digital-performance T28)
+crates/piperine-digital-solver/src/plan.rs::DigitalPlan::shape_readings	kept: the diagnostic count of the function readings bind took into call plans, which proves a run takes none (digital-performance T28)
 crates/piperine-digital-solver/src/plan.rs::FnNode::over_whole_nets	kept: the plan shape readers
 crates/piperine-digital-solver/src/queue.rs::Queue::visited_by_last_push	kept: the diagnostic count of the entries a push visits the digital-performance tests read (before T23)
 crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host

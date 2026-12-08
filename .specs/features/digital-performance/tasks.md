@@ -844,9 +844,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new engine tests: `the_call_plan_is_built_once_at_bind` (a diagnostic counter of shape readings stays at its bind value over a run), `a_function_that_reads_the_net_it_writes_reads_the_value_before_the_call`, `a_function_call_allocates_nothing` (the engine's scratch capacities are unchanged over 1 000 calls)
-- [ ] `tests/engine/functions.rs`, `relax.rs` and `tests/plan/array_nets.rs` pass unedited
-- [ ] Gate check passes: Engine
+- [x] new engine tests: `the_call_plan_is_built_once_at_bind` (a diagnostic counter of shape readings stays at its bind value over a run), `a_function_that_reads_the_net_it_writes_reads_the_value_before_the_call`, `a_function_call_allocates_nothing` (the engine's scratch capacities are unchanged over 1 000 calls)
+- [x] `tests/engine/functions.rs`, `relax.rs` and `tests/plan/array_nets.rs` pass unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

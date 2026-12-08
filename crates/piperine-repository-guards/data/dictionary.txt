@@ -353,6 +353,7 @@ capable
 capacitance
 capacitor
 capacitors
+capacity
 capitals
 capped
 caps

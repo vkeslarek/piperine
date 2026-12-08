@@ -16,6 +16,7 @@ use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::observe::{ObservationBuffer, ObservedEvent};
 use crate::plan::{PlanAnalysis, DigitalBinding, DigitalPlan, DigitalInstancePlan};
 use crate::pin_tables::{PinPlace, PinTables};
+use crate::call_plan::{CallPlan, CallScratch, ReadPlace, WritePlace};
 use crate::commit_bytes::CommitBytes;
 use crate::queue::{Instant, Pending, Queue, QueueWriter};
 use crate::settle::SettleCommits;
@@ -186,42 +187,79 @@ struct CellReader<'r> {
     samples: &'r [f64],
 }
 
-impl CellReader<'_> {
+impl<'r> CellReader<'r> {
     /// One input or output buffer of `len` bytes, filled with what `c` names.
     fn bytes(&self, c: &CellReading, element: u64, len: usize) -> Aligned {
-        let (store, ambient) = (self.store, self.ambient);
         let mut buf = Aligned::zeroed(len);
-        let fill = |buf: &mut Aligned, src: &[u8]| {
+        self.fill(c, element, buf.bytes_mut());
+        buf
+    }
+
+    /// The store's own bytes for a read at `place`, when they serve: the value or the previous value of a net of one
+    /// carrier the pin is bound to, at least `length` long, cut to `length`.
+    fn in_place(&self, place: ReadPlace, length: usize) -> Option<&'r [u8]> {
+        let ReadPlace::Store { pin, previous } = place else { return None };
+        let DigitalBinding::Net(id) = self.pins[pin] else { return None };
+        if self.store.array(id).is_some() {
+            return None;
+        }
+        let bytes = if previous { self.store.previous(id) } else { self.store.value(id) };
+        bytes.get(..length)
+    }
+
+    /// Fills the scratch `region` with every read of `plan` the store's own bytes do not serve: a whole array from
+    /// the next of `windows`, any other read with what its cell `reads` names.
+    fn fill_reads(&self, plan: &CallPlan, reads: &[CellReading], windows: &[WindowView<'_>], region: &mut [u8]) {
+        let mut whole = windows.iter();
+        for (cell, c) in plan.reads.iter().zip(reads) {
+            let out = &mut region[cell.range()];
+            match cell.place {
+                ReadPlace::Whole => {
+                    let window = whole.next().expect("one view per WHOLE_ARRAY read");
+                    out.copy_from_slice(&ViewHandle::new(window).view().as_bytes()[..cell.length]);
+                }
+                place if self.in_place(place, cell.length).is_some() => {}
+                _ => self.fill(c, c.element, out),
+            }
+        }
+    }
+
+    /// Fills `out` with what `c` names at `element`: its first bytes, the rest zero.
+    fn fill(&self, c: &CellReading, element: u64, out: &mut [u8]) {
+        let (store, ambient) = (self.store, self.ambient);
+        out.fill(0);
+        let len = out.len();
+        let buf = out;
+        let fill = |buf: &mut [u8], src: &[u8]| {
             let n = src.len().min(len);
-            buf.bytes_mut()[..n].copy_from_slice(&src[..n]);
+            buf[..n].copy_from_slice(&src[..n]);
         };
         match c.source {
             CellSource::Pin { pin, aspect } => match self.pins[pin] {
                 DigitalBinding::Net(id) if store.array(id).is_none() => match aspect {
-                    PinAspect::Value => fill(&mut buf, store.value(id)),
-                    PinAspect::Previous => fill(&mut buf, store.previous(id)),
-                    PinAspect::Changed => fill(&mut buf, &[store.changed(id) as u8]),
+                    PinAspect::Value => fill(&mut *buf, store.value(id)),
+                    PinAspect::Previous => fill(&mut *buf, store.previous(id)),
+                    PinAspect::Changed => fill(&mut *buf, &[store.changed(id) as u8]),
                 },
                 // an array pin read at a constant element, or a scalar pin on one element of an array net (a window)
-                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, aspect, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, aspect, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, aspect, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::Sample(i) => fill(&mut buf, &self.samples.get(i as usize).copied().unwrap_or(0.0).to_le_bytes()),
+                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, aspect, |bytes| fill(&mut *buf, bytes)),
+                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, aspect, |bytes| fill(&mut *buf, bytes)),
+                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, aspect, |bytes| fill(&mut *buf, bytes)),
+                DigitalBinding::Sample(i) => fill(&mut *buf, &self.samples.get(i as usize).copied().unwrap_or(0.0).to_le_bytes()),
                 DigitalBinding::Absent => {}
             },
             CellSource::Ambient(read) => match read {
-                Aspect::Time => fill(&mut buf, &ambient.time.to_le_bytes()),
-                Aspect::Equilibrium => fill(&mut buf, &[ambient.is_static as u8]),
-                Aspect::Tick => fill(&mut buf, &ambient.tick.0.to_le_bytes()),
-                Aspect::Horizon => fill(&mut buf, &ambient.horizon.0.to_le_bytes()),
-                Aspect::MinimumConductance => fill(&mut buf, &ambient.gmin.to_le_bytes()),
-                Aspect::SourceScale => fill(&mut buf, &ambient.source_scale.to_le_bytes()),
+                Aspect::Time => fill(&mut *buf, &ambient.time.to_le_bytes()),
+                Aspect::Equilibrium => fill(&mut *buf, &[ambient.is_static as u8]),
+                Aspect::Tick => fill(&mut *buf, &ambient.tick.0.to_le_bytes()),
+                Aspect::Horizon => fill(&mut *buf, &ambient.horizon.0.to_le_bytes()),
+                Aspect::MinimumConductance => fill(&mut *buf, &ambient.gmin.to_le_bytes()),
+                Aspect::SourceScale => fill(&mut *buf, &ambient.source_scale.to_le_bytes()),
                 // No sweep runs on the digital side: the frequency it reads is zero.
                 _ => {}
             },
             CellSource::Nothing => {}
         }
-        buf
     }
 
     /// The input buffers of `reads` (`lens` their sizes): a `WHOLE_ARRAY` read
@@ -244,13 +282,12 @@ impl CellReader<'_> {
     }
 }
 
-/// What a function wrote to one net.
-struct Out {
-    net: DigitalNetId,
-    /// The element of an array net the write is to (a pin bound to a window of one element).
-    element: Option<u64>,
-    event: bool,
-    bytes: Vec<u8>,
+/// Where the writes of a function call land.
+enum Landing<'f> {
+    /// Observed, as a microstep sees them: a change dirties the readers, an event fires.
+    Observed,
+    /// In the store unobserved, the events they fire gathered once each (a pass of a relaxing cycle).
+    Pass(&'f mut Vec<DigitalNetId>),
 }
 
 /// One relaxing cycle (ABI §9.1) as its passes run it.
@@ -386,8 +423,7 @@ impl<'a> FunctionRun<'a> {
                         continue;
                     }
                     self.dirty.0[*f] = false;
-                    let outs = self.call_function(at, ambient, *f, cone.is_some())?;
-                    self.apply(at, outs);
+                    self.call_function(at, ambient, *f, cone.is_some(), Landing::Observed)?;
                 }
                 DagStep::Relax { functions: fns, nets } => {
                     if !fns.iter().any(|f| self.dirty.0[*f]) || !fns.iter().all(|f| allowed(*f)) {
@@ -403,42 +439,122 @@ impl<'a> FunctionRun<'a> {
         Ok(())
     }
 
-    /// Calls function `f` of the dag on the store's current bytes and returns what it wrote.
-    fn call_function(&self, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool) -> Result<Vec<Out>, RunStop> {
-        let node = self.plan.dag().function(f);
-        let inst = &self.plan.instances[node.instance as usize];
-        let reading = &self.plan.readings[node.instance as usize];
-        let func = reading.functions.get(node.function_index as usize).expect("bind took this function from the shape");
-        // a function reads an array at a run-time element through its view (R2), as a reaction does
-        let windows = WholeReads::windows_of(self.store, reading, &func.reads, &inst.pins);
-        let handles: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
+    /// Calls function `f` of the dag on the store's current bytes and lands what it wrote as `landing` says. The call
+    /// borrows the engine's scratch: a read of a net's own bytes is the store's slice, every other buffer a place of
+    /// the scratch the function's `CallPlan` gives it.
+    fn call_function(&mut self, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool, landing: Landing<'_>) -> Result<(), RunStop> {
+        let plan = self.plan;
+        let mut scratch = plan.call_scratch.take();
+        let called = self.call_into(&mut scratch, at, ambient, f, cone);
+        if called.is_ok() {
+            self.land(&scratch, at, f, landing);
+        }
+        plan.call_scratch.give_back(scratch);
+        called
+    }
+
+    /// Calls function `f` over `scratch`: fills the reads the store does not serve and the writes with their nets'
+    /// bytes, lends every buffer and runs the function.
+    fn call_into(&self, scratch: &mut CallScratch, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool) -> Result<(), RunStop> {
+        let plan = self.plan;
+        let node = plan.dag().function(f);
+        let (instance, function) = (node.instance as usize, node.function_index as usize);
+        let inst = &plan.instances[instance];
+        let func = plan.readings[instance].functions.get(function).expect("bind took this function from the shape");
+        let call_plan = plan.call_plans.plan(instance, function);
         let reader = CellReader { pins: &inst.pins, store: self.store, ambient, samples: &[] };
-        let inputs = reader.inputs(&func.reads, &func.read_lengths, &handles);
-        let mut outputs: Vec<Aligned> = func.writes.iter().zip(&func.write_lengths).map(|(c, len)| reader.bytes(c, 0, *len)).collect();
-        let input_refs: Vec<&[u8]> = inputs.iter().map(|b| b.bytes()).collect();
-        let mut output_refs: Vec<&mut [u8]> = outputs.iter_mut().map(|b| b.bytes_mut()).collect();
-        let partials = func.partials;
-        let seed = vec![0u8; partials];
-        let mut jac = vec![0.0f64; partials];
-        if let Err(e) = inst.handle.evaluate(node.function_index, &input_refs, &mut output_refs, &seed, &mut jac) {
+        // a function reads an array at a run-time element through its view (R2), as a reaction does
+        let windows = if call_plan.whole { WholeReads::windows_of(self.store, &plan.readings[instance], &func.reads, &inst.pins) } else { Vec::new() };
+        let CallScratch { reads, writes, wanted, partials } = scratch;
+        reader.fill_reads(call_plan, &func.reads, &windows, reads.region_mut(call_plan.read_bytes));
+        let written = writes.region_mut(call_plan.write_bytes);
+        for (cell, c) in call_plan.writes.iter().zip(&func.writes) {
+            reader.fill(c, 0, &mut written[cell.range()]);
+        }
+        if wanted.len() < call_plan.partials {
+            wanted.resize(call_plan.partials, 0);
+            partials.resize(call_plan.partials, 0.0);
+        }
+        let (wanted, partials) = (&mut wanted[..call_plan.partials], &mut partials[..call_plan.partials]);
+        wanted.fill(0);
+        partials.fill(0.0);
+        let read = reads.region(call_plan.read_bytes);
+        let mut held = inst.handle.hold();
+        let result = held.function_call(node.function_index).and_then(|mut call| {
+            for (position, cell) in call_plan.reads.iter().enumerate() {
+                call.read(position, reader.in_place(cell.place, cell.length).unwrap_or(&read[cell.range()]));
+            }
+            let mut rest: &mut [u8] = written;
+            let mut consumed = 0;
+            for (position, cell) in call_plan.writes.iter().enumerate() {
+                let (_, tail) = std::mem::take(&mut rest).split_at_mut(cell.offset - consumed);
+                let (buffer, tail) = tail.split_at_mut(cell.length);
+                call.write(position, buffer);
+                rest = tail;
+                consumed = cell.offset + cell.length;
+            }
+            call.run(wanted, partials)
+        });
+        if let Err(e) = result {
             if e.status == status::RESHAPE && cone {
                 return Err(RunStop::Reshape(inst.path.clone()));
             }
             return Err(RunStop::Error(Self::evaluate_fault(e, at, &inst.path, &node.name)));
         }
-        let mut out = Vec::new();
-        for (c, buf) in func.writes.iter().zip(&outputs) {
-            let Some(pin) = c.pin() else { continue };
+        Ok(())
+    }
+
+    /// Lands what function `f` wrote into `scratch`, in the order of its writes: a write to an event net fires it when
+    /// its first byte is set, any other is written to its net or its element; a write whose pin is bound to no net
+    /// of the run is dropped.
+    fn land(&mut self, scratch: &CallScratch, at: Instant, f: usize, mut landing: Landing<'_>) {
+        let plan = self.plan;
+        let node = plan.dag().function(f);
+        let inst = &plan.instances[node.instance as usize];
+        let call_plan = plan.call_plans.plan(node.instance as usize, node.function_index as usize);
+        let written = scratch.writes.region(call_plan.write_bytes);
+        for cell in &call_plan.writes {
+            let WritePlace::Pin(pin) = cell.place else { continue };
             let (net, element) = match inst.pins[pin] {
                 DigitalBinding::Net(net) => (net, None),
                 DigitalBinding::ArrayElement { net, element } => (net, Some(element)),
                 _ => continue,
             };
-            let event = self.plan.nets[net.0 as usize].kind == DigitalNetKind::Event;
-            let bytes = buf.bytes().to_vec();
-            out.push(Out { net, element, event, bytes });
+            let event = plan.nets[net.0 as usize].kind == DigitalNetKind::Event;
+            let bytes = &written[cell.range()];
+            match &mut landing {
+                Landing::Observed => self.land_observed(net, element, event, bytes, at),
+                Landing::Pass(fires) => self.land_in_pass(net, element, event, bytes, fires),
+            }
         }
-        Ok(out)
+    }
+
+    /// Lands one write the way a microstep sees it.
+    fn land_observed(&mut self, net: DigitalNetId, element: Option<u64>, event: bool, bytes: &[u8], at: Instant) {
+        if event {
+            if bytes[0] != 0 {
+                self.fire_net(net, at);
+            }
+        } else if let Some(element) = element {
+            self.write_element(net, element, 0, bytes, at);
+        } else {
+            self.write_net(net, 0, bytes, at);
+        }
+    }
+
+    /// Lands one write of a pass of a relaxing cycle: in the store with no observation, an event it fires gathered
+    /// into `fires` once.
+    fn land_in_pass(&mut self, net: DigitalNetId, element: Option<u64>, event: bool, bytes: &[u8], fires: &mut Vec<DigitalNetId>) {
+        if event {
+            if bytes[0] != 0 && !fires.contains(&net) {
+                fires.push(net);
+            }
+            return;
+        }
+        match element {
+            Some(element) => self.store.write_element(net, element, 0, bytes),
+            None => self.store.write(net, 0, bytes),
+        };
     }
 
     /// The fault of function `function` of the instance at `instance` answering `error`; a `RESHAPE` here is outside
@@ -450,21 +566,6 @@ impl<'a> FunctionRun<'a> {
             *message = format!("function `{function}` answered RESHAPE outside the parameter cone or off the shadow store: {message}");
         }
         fault
-    }
-
-    /// Applies a function's outputs the way a microstep sees them.
-    fn apply(&mut self, at: Instant, outs: Vec<Out>) {
-        for o in outs {
-            if o.event {
-                if o.bytes[0] != 0 {
-                    self.fire_net(o.net, at);
-                }
-            } else if let Some(element) = o.element {
-                self.write_element(o.net, element, 0, &o.bytes, at);
-            } else {
-                self.write_net(o.net, 0, &o.bytes, at);
-            }
-        }
     }
 
     /// The cycle of `fns` through the `RELAX` nets `nets` (ABI §9.1): those nets start at zero
@@ -502,8 +603,7 @@ impl<'a> FunctionRun<'a> {
         for _ in 0..group.nets.len() + 1 {
             let before = group.snapshot(self.store);
             for f in &group.functions {
-                let outs = self.call_function(at, ambient, *f, cone)?;
-                self.hold_pass(outs, &mut fires);
+                self.call_function(at, ambient, *f, cone, Landing::Pass(&mut fires))?;
             }
             let after = group.snapshot(self.store);
             if before == after {
@@ -511,22 +611,6 @@ impl<'a> FunctionRun<'a> {
             }
         }
         Err(RunStop::Error(group.unsettled(self.plan, at)))
-    }
-
-    /// Writes a pass's outputs to the store with no observation, and gathers the events it fires into `fires`.
-    fn hold_pass(&mut self, outs: Vec<Out>, fires: &mut Vec<DigitalNetId>) {
-        for o in outs {
-            if o.event {
-                if o.bytes[0] != 0 && !fires.contains(&o.net) {
-                    fires.push(o.net);
-                }
-                continue;
-            }
-            match o.element {
-                Some(element) => self.store.write_element(o.net, element, 0, &o.bytes),
-                None => self.store.write(o.net, 0, &o.bytes),
-            };
-        }
     }
 }
 

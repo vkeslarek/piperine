@@ -12,6 +12,7 @@ use piperine_abi::validate::Validator;
 
 use std::sync::Arc;
 
+use crate::call_plan::{CallPlans, SharedScratch};
 use crate::dag::Dag;
 use crate::observe::{ObservationNames, ObservedEvent};
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
@@ -500,6 +501,10 @@ pub struct DigitalPlan {
     net_names: NetNames,
     /// Where the layout of each net is read from, taken once at bind.
     net_layouts: NetLayouts,
+    /// The plan of each function's call, taken once at bind.
+    pub(crate) call_plans: CallPlans,
+    /// The buffers of a function call, reused from call to call.
+    pub(crate) call_scratch: SharedScratch,
 }
 
 /// The id of each net by its name: a host write finds its net without scanning the nets.
@@ -575,7 +580,9 @@ impl DigitalPlan {
         ));
         let net_names = NetNames::new(&nets);
         let net_layouts = NetLayouts::new(nets.len(), &instances);
-        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, readings, cone, names, net_names, net_layouts })
+        let call_plans = CallPlans::of(&readings);
+        let call_scratch = SharedScratch::new(call_plans.scratch());
+        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, readings, cone, names, net_names, net_layouts, call_plans, call_scratch })
     }
 
     /// The names an observation of this plan is named and ordered by.
@@ -615,6 +622,17 @@ impl DigitalPlan {
     /// The order the discrete functions run in.
     pub fn dag(&self) -> &Dag {
         &self.dag
+    }
+
+    /// How many function readings of the shapes bind took into call plans (a diagnostic): one per function, and no
+    /// run takes another.
+    pub fn shape_readings(&self) -> usize {
+        self.call_plans.readings_taken()
+    }
+
+    /// The bytes and values the engine's function-call scratch holds between calls (a diagnostic): a call grows none.
+    pub fn call_scratch_capacity(&self) -> usize {
+        self.call_scratch.capacity()
     }
 
     /// What the bind rules derived.
