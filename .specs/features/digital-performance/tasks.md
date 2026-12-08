@@ -705,8 +705,8 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] `GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS`, `GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS`
-- [ ] heavy, alone: `GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 PASS`, or the case's failure to compile reported to the user
+- [ ] (FAIL 2.42x, reported) `GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS`, `GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS`
+- [ ] (SKIPPED: front end of the 100 000 case, reported) heavy, alone: `GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 PASS`, or the case's failure to compile reported to the user
 - [ ] Gate check passes: Bench, then Bench-heavy
 
 **Tests**: none
@@ -1782,13 +1782,13 @@ Proof: run solver | test a_mixed_run_keeps_its_checkpoint_and_rewind ... ok
 Proof: run api | test the_recorder_holds_one_change_per_column_and_pending_row ... ok
 
 **C8** - The cost per flop update of `flops10000` is at most 1.5 times that of `flops100`. (DP-10, DP-P2 AC 1)
-Proof: run bench | GATE DP-P2.1 flops10000 ns/flop <= 1.5 PASS
+Proof: run bench | GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 FAIL (3358 ns/flop against 1388 at flops100: 2.42x, bound 1.5x; measured at a3c72db98, T22)
 
 **C9** - The cost per stage of `pipeline1000` is at most 1.5 times that of `pipeline100`. (DP-10, DP-P2 AC 2)
-Proof: run bench | GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 PASS
+Proof: run bench | GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS (2513 ns/stage against 1884 at pipeline100: 1.33x; measured at a3c72db98, T22)
 
 **C10** - The cost per flop update of `flops100000` is at most 1.5 times that of `flops100`. (DP-10, DP-P2 AC 3)
-Proof: run benchheavy | GATE DP-P2.3 flops100000 ns/flop <= 1.5 PASS
+Proof: run benchheavy | GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 SKIPPED (front end: no first cycle after 72 min, stopped by the coordinator; see diagnosis.md, DP-P2 measured)
 
 **C11** - Only the reactions that read `HORIZON` are called again with a capped horizon. (DP-11, DP-P2 AC 4)
 Proof: run engine | test only_the_reactions_that_read_horizon_are_called_again ... ok

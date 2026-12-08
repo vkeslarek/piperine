@@ -497,3 +497,40 @@ gone. A record is held by its instance and pin, not by a net id as design.md §5
 text order (equal texts share a rank). `ObservationOrder` compares (kind, rank, statement); a change of an element of
 an array net has no rank and compares by its text `name[element]`, built for that comparison only, so the order is the
 order of the names for every name.
+
+## DP-P2 measured (T22, 2026-12-08)
+
+`DIGITAL_BENCH_GATE=1 cargo test --release -p piperine-api --test digital_bench -- --nocapture` at `a3c72db98` (T21), alone,
+`CARGO_BUILD_JOBS=1`. The gate lines of DP-P2 (DP-P2.9 moved to `device-plugins`, R16):
+
+```
+GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 FAIL
+GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS
+GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 SKIPPED (front end, compile time)
+```
+
+DP-P2.1 FAIL: 33 581 928 ns/cycle at 10 000 flops is 3 358 ns/flop, against 138 843 ns/cycle at 100 flops, 1 388 ns/flop:
+2.42x, bound 1.5x (the bound is not moved). DP-P2.2 PASS: 2 513 343 ns/cycle at 1 000 stages is 2 513 ns/stage, against
+188 434 / 100 = 1 884 ns/stage at 100: 1.33x. DP-P2.3: `DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100000` alone ran 72 minutes
+(1 h 12 min of CPU, 1 GB resident) without reaching its first cycle and was stopped by the coordinator; the front end is
+quadratic at this size (`Design::impls_of`, 35 s at 10 000, "Profile after T18"), a compile-time cost this feature does not cover.
+The case is SKIPPED, not passed. The release compile of the bench test is the one that was OOM-killed twice under
+`piperine-lowmem.sh` (swap 0), not a case; it builds under a bare `systemd-run` scope with 4 GB of swap.
+
+| Case | ours ns/cycle | Verilator ns/cycle (baseline.tsv) | ratio | ours ns/element | Verilator ns/element |
+| --- | --- | --- | --- | --- | --- |
+| flops100 | 138 843 | 44.9 | 3 092x | 1 388 | 0.449 |
+| flops1000 | 1 610 077 | 278.5 | 5 781x | 1 610 | 0.279 |
+| flops10000 | 33 581 928 | 2 023.9 | 16 592x | 3 358 | 0.202 |
+| pipeline100 | 188 434 | 49.2 | 3 830x | 1 884 | 0.492 |
+| pipeline1000 | 2 513 343 | 310.0 | 8 108x | 2 513 | 0.310 |
+| pipeline10000 | 44 244 109 | 2 051.3 | 21 568x | 4 424 | 0.205 |
+| chain1000 | 506 546 | 659.8 | 768x | 507 | 0.660 |
+| counter64 | 4 094 | 31.7 | 129x | | |
+| fsm | 4 630 | 32.4 | 143x | | |
+| dpwm | 10 208 | 33.9 | 301x | | |
+
+Slopes (log-log, ours against Verilator): flops 1.192 against 0.828; pipeline 1.106 against 0.613; chain 1.036 against 0.787.
+Other gate lines of the same run, for the owners: DP-P4.1 sparse10000 FAIL; DP-P5.11 FAIL for flops1000 (1.87), flops10000 (5.35),
+pipeline1000 (2.11), pipeline10000 (5.66), chain10000 (3.07), PASS chain1000 (1.39). The ratio at 10 000 elements is dominated by what
+the profile names: the call path (DP-P3), the walks (DP-P4) and the cache of a larger state.
