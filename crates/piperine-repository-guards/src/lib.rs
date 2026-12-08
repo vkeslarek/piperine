@@ -14,6 +14,8 @@
 //!   and the rules they judge;
 //! - `naming_rules`, `rename_map`, `documentation_rules`: the glossary, the dictionary, the map of names to rename
 //!   and the doc-comment rules;
+//! - `abi_citations`: the citations of the device ABI specification, the retired document that nothing may cite, and the
+//!   map from its sections to the specification's;
 //! - `renamed_names`: a source file cut into code, comments and literals, and the retired names a comment still spells;
 //! - `seam_rules`: the retired names of the owner-to-sub-solver seam and the integers its traits no longer take;
 //! - `member_paths`: the members each workspace type declares, and the `Type::member` paths of comments that name none;
@@ -24,6 +26,7 @@
 //! Data path: `SourceTree` → `ItemScan` → a rule's `Findings` → the allowance's verdict (`AllowanceVerdict`).
 #![deny(missing_docs)]
 
+mod abi_citations;
 mod allowance;
 mod cargo_command;
 mod documentation_rules;
@@ -47,6 +50,7 @@ mod unnamed_tests;
 mod worklist;
 mod worklist_rules;
 
+pub use abi_citations::{AbiCiteRules, AbiSections, CitingFile, SectionMap};
 pub use member_paths::DeclaredMembers;
 pub use item_scan::{FreeFunctionPermit, ScannedKind, ItemScan, CodeOrigin, ScannedItem};
 pub use module_declaration::ModuleDeclaration;

@@ -117,6 +117,8 @@ anchors
 and
 angle
 angles
+annex
+annexes
 annotate
 annotation
 announce
@@ -422,7 +424,10 @@ circle
 circuit
 circuits
 circular
+citation
+citations
 cite
+cited
 cites
 citing
 claim
@@ -863,6 +868,7 @@ domains
 dominant
 done
 dot
+dots
 dotted
 double
 doubled
@@ -1082,6 +1088,7 @@ feeds
 femtosecond
 femtoseconds
 fence
+fenced
 fences
 fetch
 fetcher
@@ -1592,6 +1599,7 @@ less
 let
 lets
 letter
+letters
 level
 levelized
 levels

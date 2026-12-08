@@ -1,7 +1,7 @@
 //! The documentation guards: every type, trait, function and method of product code carries a
 //! doc comment, and every crate root denies missing docs. Ratchets over `allowances/<crate>/<guard>.tsv`.
 
-use piperine_repository_guards::{DocumentationRules, ItemScan, SourceTree};
+use piperine_repository_guards::{AbiCiteRules, AbiSections, CitingFile, DocumentationRules, ItemScan, SectionMap, SourceTree};
 
 #[test]
 fn every_item_is_documented() {
@@ -192,4 +192,30 @@ fn the_specification_site_lists_the_abi() {
     assert!(site.contains("Device ABI:"), "mkdocs-spec.yml has a \"Device ABI\" section");
     let unlisted: Vec<String> = AbiSpecification::read().files.iter().map(|(name, _)| name.clone()).filter(|name| !site.contains(&format!("abi/{name}"))).collect();
     assert_eq!(unlisted, Vec::<String>::new(), "mkdocs-spec.yml lists every file of docs/abi");
+}
+
+#[test]
+fn no_file_cites_the_retired_abi_document() {
+    let files = CitingFile::of_workspace();
+    AbiCiteRules::retired_document_cites(&files).judge("no_file_cites_the_retired_abi_document").assert_clean("no_file_cites_the_retired_abi_document");
+    let name = AbiCiteRules::retired_document_name();
+    let violating = [CitingFile::new("demo", &format!("// {name} §3 and again {name} R5"))];
+    assert_eq!(AbiCiteRules::retired_document_cites(&violating).count(), 2);
+}
+
+#[test]
+fn every_cited_abi_section_exists() {
+    let files = CitingFile::of_workspace();
+    AbiCiteRules::unresolved_cites(&files, &AbiSections::of_workspace()).judge("every_cited_abi_section_exists").assert_clean("every_cited_abi_section_exists");
+    let sections = AbiSections::of_files(&[("part.md".to_string(), "## 8. Entry points\n".to_string())]);
+    let violating = [CitingFile::new("demo", "// ABI §8 holds, ABI §42.1 does not")];
+    assert_eq!(AbiCiteRules::unresolved_cites(&violating, &sections).count(), 1);
+}
+
+#[test]
+fn the_section_map_names_a_place_for_every_section_of_the_retired_document() {
+    let map = SectionMap::of_workspace();
+    assert_eq!(map.faults(&AbiSections::of_workspace()), Vec::<String>::new(), "every target exists and every gone says why");
+    let retired = std::fs::read_to_string(SourceTree::workspace_root().join(".specs/features/device-abi/abi.md")).expect("the retired document, or its pointer");
+    assert_eq!(map.headings_without_a_row(&retired), Vec::<String>::new(), "every heading of the retired document has a row");
 }

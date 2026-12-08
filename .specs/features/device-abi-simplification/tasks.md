@@ -2636,9 +2636,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] every section of the retired document has a row
-- [ ] both guards pass with the allowances
-- [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
+- [x] every section of the retired document has a row
+- [x] both guards pass with the allowances
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards --test documentation`)
 
 **Tests**: integration
 **Gate**: quick
