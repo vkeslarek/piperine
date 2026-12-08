@@ -237,9 +237,9 @@ fn a_parent_signal_reaches_its_childrens_ports() {
     assert_eq!(CircuitRun::output_after(CircuitDesigns::parent_clocked(true, Some(false))), HIGH, "q holds the level d had at the first rising edge");
     // the binding is what carries it: with ff's clk and d on a net of their own, nothing writes
     // them, the flip-flop sees no edge and q never leaves its initial value (`q: Bit = false`,
-    // abi.md §11.4: q is `init LOW`)
+    // the flip-flop of the Book chapter "Writing a device": q is `init LOW`)
     assert_eq!(CircuitRun::output_after(CircuitDesigns::parent_clocked(false, Some(false))), LOW, "q is never true with the signal bound to no child");
-    // the signal is a PORT pin of the top's shape, and the shape is valid (abi.md §3.1: a PORT is
+    // the signal is a PORT pin of the top's shape, and the shape is valid (ABI §4: a PORT is
     // bound by the netlist)
     let ir = CircuitDesigns::parent_clocked(true, Some(false));
     let plan = piperine_plan::BodyPlan::build(ir.top().body()).expect("the body plans");
@@ -269,6 +269,6 @@ fn a_net_starts_at_its_own_initial_value() {
     };
     assert_eq!(clk_at_start(Some(false)), LOW, "the net's init, false");
     assert_eq!(clk_at_start(Some(true)), HIGH, "the net's init, true");
-    // with no init the net holds its zero bytes at (0, 0) (abi.md P3)
+    // with no init the net holds its zero bytes at (0, 0) (ABI §4.2)
     assert_eq!(clk_at_start(None), [0]);
 }

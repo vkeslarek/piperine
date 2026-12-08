@@ -450,7 +450,7 @@ impl<'a> AnalogPrinter<'a> {
                 Some(carrier) => format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(&carrier.value_type)?, cx, i)),
                 None => return Err(self.unsupported(&format!("a read of carrier {c}"))),
             },
-            // abi.md §4.2: `STATIC` is one `BOOL` byte, `TIME` an `F64`
+            // ABI §7.1: `STATIC` is one `BOOL` byte, `TIME` an `F64`
             PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", FrameAccess::flag(cx, i)),
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
             PlanSource::SessionParameter(_) => format!("let {name} = {};", FrameAccess::decoded(cx, i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))")),
@@ -968,7 +968,7 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     #[test]
     fn a_potential_branch_prints_its_flow_and_equation_terms() {
         let (ir, [_, _, v, ..]) = AnalogLibrary::library();
-        // `v(p, n) +> dc * source_scale_() + ac_stim(ac)` (devices.msl:21), abi.md A1: term 0
+        // `v(p, n) +> dc * source_scale_() + ac_stim(ac)` (devices.msl:21), ABI §6.1: term 0
         // `b0.flow` is the branch's flow pin, term 1 `b0.eq` is v(p, n) minus the contributed
         // potential. Reads: p, n, the flow pin, the stimulus (slots 0 to 3), dc, ac, source_scale_;
         // `ac` is read for the stimulus's site, not by the terms, so it is not bound. Both terms

@@ -1,4 +1,4 @@
-//! `AnalogPrinter::limit`: the function of a `limit` site (§18, abi.md A2), ported rule by rule
+//! `AnalogPrinter::limit`: the function of a `limit` site (§18, ABI §6.2), ported rule by rule
 //! from the interpreter's `Walk::limit_site`.
 //!
 //! Two Rust functions. `<site>_limit_block<R: RuntimeReal>` is the slice of the block the site's input
@@ -14,7 +14,7 @@
 //! A `limit` under a condition has the site's `enabled` (§14.7.4): a third
 //! block, `<site>_limit_enabled_block`, evaluates it over `f64`, and when it is false the limiter
 //! does not run: `PROPOSED = LIMITED = LAST` and every partial is 0, so the solver's veto sees no
-//! gap and the held value stays (abi.md A3, a `limit` not evaluated).
+//! gap and the held value stays (ABI §6.2, a `limit` not evaluated).
 
 use piperine_ir::{Expression, ExpressionId};
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
@@ -296,7 +296,7 @@ mod tests {
         let ir = b.finish(top);
         // devices.msl:37-39: `let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);`
         // The site reads its dependency set (a, k: slots 0 and 1; is, n, temperature_ through
-        // nvt and vcrit), then LAST, AGE and STATIC (abi.md A2). `PROPOSED` is v(a, k) with its
+        // nvt and vcrit), then LAST, AGE and STATIC (ABI §6.2). `PROPOSED` is v(a, k) with its
         // partials; `LIMITED` is pnjlim(x, old) over plain f64, old by the rules of §18.
         let diode = "\
 // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
@@ -366,7 +366,7 @@ fn vd_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         let d = Devices::diode(&mut b);
         let top = Devices::alone(&mut b, d, "D", 1, vec![1e-14, 1.0, 0.0]);
         let ir = b.finish(top);
-        // §18 rule 3, abi.md A2: the terms read the site's held value `vd_limit_`, never its input
+        // §18 rule 3, ABI §6.2: the terms read the site's held value `vd_limit_`, never its input
         // v(a, k), its function or its seed; those are the limit function's
         let terms = LimitPrint::printed(&ir, d, |m| m == PlanMode::Terms);
         assert!(terms.contains("let vd = vd_limit_;"), "{terms}");

@@ -66,7 +66,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The `let` that binds each read of a site function from `cx_`, as `decode` does: a real, a
-    /// `bool`, an integer, or a carrier's pin decoded into its value (abi.md F2:
+    /// `bool`, an integer, or a carrier's pin decoded into its value (ABI §7.2:
     /// an analog function may read discrete pins).
     pub(crate) fn bind_reads(&self, reads: &[(usize, PlanSource)]) -> Result<Vec<String>, TranspileError> {
         reads.iter().map(|(i, s)| self.decode("cx_", *i, *s)).collect()
@@ -281,7 +281,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut body = self.bind_reads(&bound)?;
         let call = format!("Self::cap{site}_block::<f64>({})", self.block_arguments(&reads));
         if guard.is_some() {
-            body.push("// §14.10.2: a `bound_step` not executed at this solution caps nothing: +∞ (abi.md, the `CAP` watch)".to_string());
+            body.push("// §14.10.2: a `bound_step` not executed at this solution caps nothing: +∞ (ABI §7.1, the `STEP_BOUND` aspect)".to_string());
             body.push(format!(
                 "let executed_ = Self::cap{site}_when_block::<f64>({});",
                 self.block_arguments(&when_reads)
@@ -315,7 +315,7 @@ impl<'a> AnalogPrinter<'a> {
     /// The line that faults `E0509` when an executed `bound_step` at `origin` asks for a step that
     /// is not finite and positive (§14.10.2 rule 5 and its Resolution). `+∞` written by the
     /// author is such a step; the `+∞` the cap function writes for a call not executed never
-    /// reaches this check, it is only the solver's encoding of "no cap" (abi.md, the `CAP` watch).
+    /// reaches this check, it is only the solver's encoding of "no cap" (ABI §7.1, the `STEP_BOUND` aspect).
     fn step_check(&self, origin: &IrOrigin) -> String {
         let at = format!("{}:{}:{}", origin.file, origin.line, origin.column);
         format!(

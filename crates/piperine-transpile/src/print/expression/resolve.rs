@@ -1,4 +1,4 @@
-//! `resolve` of the present drives (part II §4 rule 8, abi.md §9 D1).
+//! `resolve` of the present drives (part II §4 rule 8, ABI §9.1).
 //!
 //! A resolver body reads each drive net through a pin of the drive layout: the driven type `X` and a plain `driving`
 //! byte. The read of such a carrier binds two variables, the value (`d0`) and whether it is present (`d0_driving_`).

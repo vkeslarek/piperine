@@ -1,4 +1,4 @@
-//! The forms of arrays of carriers a reaction or an event function prints (abi.md §3).
+//! The forms of arrays of carriers a reaction or an event function prints (ABI §3).
 //!
 //! A read of a **constant** element (`mem[2]`, `mem[2].prev()`, `mem[2].changed()`) is a cell naming the element
 //! (`PlanSource::Element`), bound like a scalar pin's read: a `T`, or a `bool` for `changed`. Any other read (a run-time

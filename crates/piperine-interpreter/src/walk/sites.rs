@@ -44,7 +44,7 @@ impl<'a> InterpreterWalk<'a> {
         self.analog.as_ref().and_then(|a| a.limited.as_ref())
     }
 
-    /// The site of a `Limit(k)` walk (§18 rules 1 and 2, abi.md A2): `x` over duals, `old` the
+    /// The site of a `Limit(k)` walk (§18 rules 1 and 2, ABI §6.2): `x` over duals, `old` the
     /// seed (or `x` with no seed) when `AGE` is 0 or `STATIC` and `AGE` is 1, else `LAST`;
     /// `LIMITED = f(x, old)` over plain reals, raised to the seed when it starts from the seed
     /// and falls below it. Ends the walk.

@@ -100,7 +100,7 @@ fn a_limit_or_stimulus_function_reading_a_carrier_lowers() {
     // analog-structure T21 (AS-06 AC 2, AC 5) lifted the refusal this test asserted (verification
     // F-B6): a `limit` or `ac_stim` function that reads a carrier (`en` read as a real, the
     // analog read §3.3.5 allows) is an ordinary read of the site's function, decoded as a `terms`
-    // function decodes it (abi.md F2: an analog function may read discrete pins). The source is
+    // function decodes it (ABI §7.2: an analog function may read discrete pins). The source is
     // generated and the function names the carrier.
     let source = |make: fn(&mut IrBuilder) -> BodyId| {
         let (ir, _) = Alone::design(make);

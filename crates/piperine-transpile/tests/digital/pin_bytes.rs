@@ -4,12 +4,12 @@
 pub struct PinBytes;
 
 impl PinBytes {
-    /// The bytes of a `Bit<T>` pin holding `value`: the value and nothing else (abi.md P3).
+    /// The bytes of a `Bit<T>` pin holding `value`: the value and nothing else (ABI §4.2).
     pub fn pin_bytes(value: &[u8]) -> Vec<u8> {
         value.to_vec()
     }
 
-    /// The bytes of a `Bit<f64>` pin holding `value`: its eight bytes (abi.md P3, `REAL`: the value at 0).
+    /// The bytes of a `Bit<f64>` pin holding `value`: its eight bytes (ABI §4.2, `REAL`: the value at 0).
     pub fn real_pin_bytes(value: f64) -> Vec<u8> {
         value.to_le_bytes().to_vec()
     }

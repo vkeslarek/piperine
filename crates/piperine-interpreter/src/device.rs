@@ -23,7 +23,7 @@ pub struct BodyFactory {
     pub(crate) plan: Arc<BodyPlan>,
 }
 
-/// One instance of a body. It holds no state between calls (abi.md F1).
+/// One instance of a body. It holds no state between calls (ABI §8.4).
 #[derive(Debug)]
 pub struct Interpreted {
     pub(crate) ir: Arc<Ir>,
@@ -304,8 +304,8 @@ impl DeviceFactory for BodyFactory {
         self.plan.shared_shape()
     }
 
-    /// Every instance of a body gets the plan's shape: no M1 param is structural (abi.md
-    /// concept 2). The values seed the param nets; the solver, not the shape, holds them (P5).
+    /// Every instance of a body gets the plan's shape: no M1 param is structural (ABI
+    /// Annex A). The values seed the param nets; the solver, not the shape, holds them (ABI §5.2).
     fn create(&self, _values: &ParameterValues<'_>) -> Result<(Interpreted, SharedShape), Fault> {
         let instance = Interpreted { ir: Arc::clone(&self.ir), body: self.body, plan: Arc::clone(&self.plan) };
         Ok((instance, self.plan.shared_shape().clone()))

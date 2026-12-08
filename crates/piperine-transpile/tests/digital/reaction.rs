@@ -1,7 +1,7 @@
 //! Compiled reactions and drives, called through the ABI (checks C40, C71, C73, C74; and C109, the environment read by a reaction and a drive, planned and compiled): each test compiles small hand-built bodies, the one
 //! design shared by the five, and calls a reaction (or a drive) through `caller::DeviceHandle`,
 //! recording each commit the reaction makes as the solver would receive it. Expected commits are
-//! written from the source forms the bodies transcribe and from abi.md §5 and §6, never from
+//! written from the source forms the bodies transcribe and from ABI §8.5 and §8.6, never from
 //! the printer's text.
 #![cfg(unix)]
 
@@ -319,7 +319,7 @@ struct Design {
 
 #[test]
 fn a_reaction_commits_in_source_order() {
-    // abi.md §6: commit site `i` is the `i`-th commit of a depth-first walk, `then` before `else`:
+    // ABI §8.6: commit site `i` is the `i`-th commit of a depth-first walk, `then` before `else`:
     // a (0), b <- 2 (1), b <- 3 (2), c (3); a site has a minimum delay only where the delay
     // is a literal constant above 0
     let mut h = ReactionRun::instance("Order");
@@ -493,7 +493,7 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
 #[test]
 fn a_settle_event_function_fires_on_the_settle_pin_and_its_guard() {
     // §13 rule 17 and rule 1: the event of `settle && ready` fires in a microstep exactly
-    // when the `SETTLE` pin fired (its `CHANGED` byte, abi.md §4) and the guard holds there
+    // when the `SETTLE` pin fired (its `CHANGED` byte, ABI §7) and the guard holds there
     let handle = ReactionRun::instance("Settling");
     let fire = |settle: u8, ready_high: bool| {
         let ready = PinBytes::pin_bytes(&[u8::from(ready_high)]);

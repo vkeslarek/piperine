@@ -1,7 +1,7 @@
 //! The generated code of each `analog-operators` form, on hand-built IR compiled once with
 //! `rustc` and evaluated through the device ABI: delay sites, noise sources,
 //! session parameters and traces. Every expected value is derived by hand from
-//! the rule cited at its assertion (`docs/spec/` part IV §14, abi.md), never read back from the
+//! the rule cited at its assertion (`docs/spec/` part IV §14, the ABI specification), never read back from the
 //! printed source.
 #![cfg(unix)]
 
@@ -186,7 +186,7 @@ fn a_session_parameter_reads_its_pin_or_none() {
 
 #[test]
 fn a_trace_writes_its_watch_only_where_it_executes() {
-    // abi.md A5: the watch's record is a `BOOL` presence byte, then the stream's fields; where the
+    // ABI §6.6: the watch's record is a `BOOL` presence byte, then the stream's fields; where the
     // statement does not execute the record is empty (all zero). With `a = 0.75` the arm runs and
     // the record is presence 1, padding, `x = 0.75` at offset 8; with `a = 0.25` it is all zero.
     let device = CompiledDevice::of_body(Bodies::traced_above_half(), "Op");

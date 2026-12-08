@@ -135,7 +135,7 @@ impl<'a> InterpreterWalk<'a> {
                 // rejects a body that holds one.
                 piperine_ir::ValueEnvironment::Time | piperine_ir::ValueEnvironment::Static | piperine_ir::ValueEnvironment::Frequency | piperine_ir::ValueEnvironment::Analysis(_) | piperine_ir::ValueEnvironment::TemperatureGiven => return None,
             })),
-            // §18 rule 3, abi.md A2: the held value stands in for `x`; `x`, `f` and the seed are
+            // §18 rule 3, ABI §6.2: the held value stands in for `x`; `x`, `f` and the seed are
             // the site function's, not evaluated here.
             // Any other site's function reads the site's value too, never its arguments.
             Expression::Limit { site, .. } if analog.mode != PlanMode::Limit(*site) => WalkFrame::read(f.limits.get(*site as usize)),

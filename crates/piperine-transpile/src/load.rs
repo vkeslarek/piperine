@@ -1,16 +1,16 @@
 //! A library in the process, checked (design "Loaded"). This is the one file
 //! of the feature with `unsafe`: opening a library, calling its one exported symbol
-//! and reading what it returns. Each block says which promise of abi.md it leans on.
+//! and reading what it returns. Each block says which promise of the device ABI specification it leans on.
 //!
 //! Order of events in [`Loaded::open`], each step before the next:
 //!
 //! 1. the recorded hash is compared with the library's bytes: a library that fails is never
 //!    opened, so none of its code runs;
-//! 2. the library is opened and `piperine_abi_1` looked up (abi.md §2 entry 1: the symbol's
+//! 2. the library is opened and `piperine_abi_1` looked up (ABI §2.1: the symbol's
 //!    suffix is the ABI major);
 //! 3. `Library.size` and `Library.minor` are read, and nothing else is, until both are accepted
-//!    (abi.md §12 "Versioning");
-//! 4. the handle is leaked: abi.md §12 says a library and its prototypes live until the process
+//!    (ABI §11);
+//! 4. the handle is leaked: ABI §2.1 says a library and its device types live until the process
 //!    ends, and the solver holds `&'static RawDeviceType`s into it.
 //!
 //! The hash is checked on a file the cache keeps private (`0700`), so it cannot change between
@@ -25,7 +25,7 @@ use crate::print::derive::SYMBOL as DERIVE_SYMBOL;
 use crate::cache::{CacheEntry, CacheManifest};
 use crate::error::TranspileError;
 
-/// The type of `piperine_abi_1` (abi.md §2 entry 1).
+/// The type of `piperine_abi_1` (ABI §2.1).
 type Export = extern "C" fn() -> *const RawLibrary;
 
 /// The type of `piperine_derive_3` (the transpiler's contract with its host, `print/derive.rs`):
@@ -49,7 +49,7 @@ impl Loaded {
     /// `size` is smaller than this host reads or whose `minor` is newer than the host's, is an
     /// `Error::Load` naming the file; a library that fails its hash is not opened.
     ///
-    /// Every successful open leaks one mapping (abi.md §12): one per distinct design.
+    /// Every successful open leaks one mapping (ABI §2.1): one per distinct design.
     pub fn open(entry: &CacheEntry) -> Result<Loaded, TranspileError> {
         let file = entry.library();
         let fail = |cause: String| TranspileError::Load { file: file.clone(), cause };
@@ -66,9 +66,9 @@ impl Loaded {
         if library.is_null() || !library.is_aligned() {
             return Err(fail(format!("{} returned no library", raw::SYMBOL)));
         }
-        // SAFETY: abi.md §2 entry 1 and §12: `piperine_abi_1` returns a pointer to a `Library`
+        // SAFETY: ABI §2.1: `piperine_abi_1` returns a pointer to a `Library`
         // that lives until the process ends. Only the first two fields are read, through the raw
-        // pointer, as `Library`'s `#[repr(C)]` layout puts `size` and `minor` first (abi.md §3).
+        // pointer, as `Library`'s `#[repr(C)]` layout puts `size` and `minor` first (ABI §2).
         let (size, minor) = unsafe { ((*library).size, (*library).minor) };
         if (size as usize) < size_of::<RawLibrary>() {
             return Err(fail(format!("Library.size {size} is smaller than the {} this host reads", size_of::<RawLibrary>())));
@@ -76,7 +76,7 @@ impl Loaded {
         if minor > raw::MINOR {
             return Err(fail(format!("Library.minor {minor} is newer than the host's {}", raw::MINOR)));
         }
-        // SAFETY: abi.md §12 "The library and its prototypes live until the process ends": the
+        // SAFETY: ABI §2.1 "stay valid and unwritten until the process ends": the
         // handle was leaked by `export`, so the pointee is valid for `'static`; `size` was just
         // checked to cover every field of this host's `Library`.
         let library: &'static RawLibrary = unsafe { &*library };
@@ -89,21 +89,21 @@ impl Loaded {
     /// Opens `file`, finds `piperine_abi_1` and leaks the handle.
     fn export(file: &Path) -> Result<(Export, Option<DeriveExport>), String> {
         // SAFETY: opening a library runs its initializers; this is the contract of loading any
-        // device library (abi.md §12: a library is code the user chose to build, and its hash was
+        // device library (ABI §11: a library is code the user chose to build, and its hash was
         // just checked against the manifest the cache wrote when it built it).
         let handle = unsafe { libloading::Library::new(file) }.map_err(|e| format!("cannot be opened: {e}"))?;
-        // SAFETY: abi.md §2 entry 1 gives `piperine_abi_1` the type `extern "C" fn() -> *const
+        // SAFETY: ABI §2.1 gives `piperine_abi_1` the type `extern "C" fn() -> *const
         // Library`; a library whose symbol has another type breaks the ABI, which the version
         // check above and the cache key (the ABI sources are part of it) are there to prevent.
         let export = unsafe { handle.get::<Export>(raw::SYMBOL.as_bytes()) }
             .map(|symbol| *symbol)
             .map_err(|_| format!("has no symbol `{}`", raw::SYMBOL))?;
         // SAFETY: the export `piperine_derive_3` is printed by this transpiler with the type
-        // `DeriveExport` (`print/derive.rs`), beside `piperine_abi_1` of abi.md §2 entry 1 and
+        // `DeriveExport` (`print/derive.rs`), beside `piperine_abi_1` of ABI §2.1 and
         // under the same cache key, the hash of the source that prints both; a library with no
         // such symbol is a design that derives nothing.
         let derive = unsafe { handle.get::<DeriveExport>(DERIVE_SYMBOL.as_bytes()) }.ok().map(|symbol| *symbol);
-        // abi.md §12: the library lives until the process ends; the function pointer and every
+        // ABI §2.1: the library lives until the process ends; the function pointer and every
         // module read through it would dangle if the handle were closed.
         std::mem::forget(handle);
         Ok((export, derive))
@@ -134,7 +134,7 @@ impl Loaded {
         (0..self.library.device_types.len()).filter_map(|i| self.library.device_types.get(i)).map(|m| m.name().as_str()).collect()
     }
 
-    /// The module called `name`. It lives until the process ends (abi.md §12), so it is
+    /// The module called `name`. It lives until the process ends (ABI §2.1), so it is
     /// `'static` whatever becomes of this `Loaded`.
     pub fn module(&self, name: &str) -> Option<&'static RawDeviceType> {
         (0..self.library.device_types.len())

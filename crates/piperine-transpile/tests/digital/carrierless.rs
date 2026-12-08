@@ -171,7 +171,7 @@ fn a_reaction_with_no_carrier_runs_and_its_record_arrives() {
     let mut solver = Solver::new(circuit).with_tran_opts(options).with_sink(Box::new(seen.clone())).build();
     solver.tran().unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}"));
 
-    // abi.md C5: a record arrives on the pin path `<instance path>.<stream>`
+    // ABI §4.2: a record arrives on the pin path `<instance path>.<stream>`
     let records: Vec<(f64, Vec<u8>)> = seen
         .0
         .borrow()

@@ -171,7 +171,7 @@ impl Bias {
     }
 }
 
-/// The `AGE`/`STATIC` cases of a limit (abi.md A2): all six.
+/// The `AGE`/`STATIC` cases of a limit (ABI §6.2): all six.
 const LIMIT_CASES: [(u8, bool); 6] = [(0, false), (0, true), (1, false), (1, true), (2, false), (2, true)];
 
 /// The compiled functions against the interpreter, on both backends.
@@ -277,7 +277,7 @@ fn every_compiled_function_passes_verify_partials() {
 
 #[test]
 fn a_non_finite_value_is_written_as_is() {
-    // abi.md A4: a non-finite value is written, the solver fails the solve; here it is the
+    // ABI §9.5: a non-finite value is written, the solver fails the solve; here it is the
     // diode's flow at 100 V (exp overflows to +inf) and a NaN `is`, on both backends.
     let both = Both::five();
     let (interp, compiled) = both.instances("Diode");

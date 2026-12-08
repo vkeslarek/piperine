@@ -1,4 +1,4 @@
-//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `ReactionFrameLens` (design "Phase B: generated digital code"; spec ; abi.md §5, §6).
+//! `DigitalPrinter::reaction`: a reaction of a body's shape as one Rust `fn` over `ReactionFrameLens` (design "Phase B: generated digital code"; spec ; ABI §8.5, §8.6).
 //! The function binds the reads its statements use (a carrier's pin decoded into its `T`, a
 //! param, a probed node as a plain `f64`), collects every commit in an
 //! `runtime::Commits` and hands them to the lens only after the last statement has run. So a fault
@@ -139,7 +139,7 @@ impl<'a> DigitalPrinter<'a> {
         };
         let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
         let at = values.expression(time)?;
-        // the time is compared with the instant's own `TIME` (abi.md §4.2)
+        // the time is compared with the instant's own `TIME` (ABI §7.1)
         let now = self.names.read_name(PlanSource::Time);
         Ok(ReactionLines { values, lines: vec![format!("commits_.arm(0, {at}, {now});")], origin: event.origin.clone() })
     }

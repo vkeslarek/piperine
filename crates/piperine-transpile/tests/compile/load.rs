@@ -135,7 +135,7 @@ fn a_library_without_the_symbol_is_named() {
     LoadError::must_name(&Loaded::open(&entry).expect_err("no symbol"), &entry, "piperine_abi_1");
 }
 
-// RS-05 AC 3 / abi.md §12: a `Library.minor` newer than the host's is refused, naming the file;
+// RS-05 AC 3 / ABI §11: a `Library.minor` newer than the host's is refused, naming the file;
 // the same source at the host's minor loads.
 #[test]
 fn a_library_of_a_newer_minor_is_refused() {
@@ -149,7 +149,7 @@ fn a_library_of_a_newer_minor_is_refused() {
     LoadError::must_name(&Loaded::open(&future).expect_err("a newer minor"), &future, "minor");
 }
 
-// RS-05 AC 3 / abi.md §12 (verification F7): a `Library.size` smaller than the `Library` this
+// RS-05 AC 3 / ABI §11 (verification F7): a `Library.size` smaller than the `Library` this
 // host reads is refused, naming the file and the field; the host's own size loads.
 #[test]
 fn a_library_smaller_than_the_host_reads_is_refused() {
@@ -228,7 +228,7 @@ impl UnsafeScan {
 }
 
 // RS-05 AC 4 and C32: every `unsafe` of the feature is in `src/load.rs`, each block under a
-// `// SAFETY:` comment citing abi.md; no other source and no golden file has one, but the
+// `// SAFETY:` comment citing the ABI specification; no other source and no golden file has one, but the
 // goldens each export the symbol with the one allowed attribute `#[unsafe(no_mangle)]`
 // (orchestrator ruling 2026-11-15).
 #[test]
@@ -264,6 +264,6 @@ fn unsafe_lives_in_load_only() {
         let above: Vec<&str> =
             lines[..line - 1].iter().rev().take_while(|l| l.trim_start().starts_with("//")).copied().collect();
         assert!(above.iter().any(|l| l.contains("SAFETY:")), "load.rs:{line} has no `// SAFETY:` comment");
-        assert!(above.iter().any(|l| l.contains("abi.md")), "load.rs:{line}: the SAFETY comment cites abi.md");
+        assert!(above.iter().any(|l| l.contains("ABI §")), "load.rs:{line}: the SAFETY comment cites the ABI specification");
     }
 }

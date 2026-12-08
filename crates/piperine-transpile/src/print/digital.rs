@@ -1,9 +1,9 @@
-//! `DigitalPrinter`: the discrete functions of a body's shape, `drive:<carrier>` and `event:<k>` (design "Phase B: generated digital code"; spec ; abi.md §11.4 `eval`).
+//! `DigitalPrinter`: the discrete functions of a body's shape, `drive:<carrier>` and `event:<k>` (design "Phase B: generated digital code"; spec ; ABI §8.4 `evaluate`).
 //! Each is one Rust `fn` over `FunctionFrameLens`, named from the MSL name first: `<carrier>_drive`,
 //! `event<k>`, `<carrier>_drive_changed`. It binds the cells it reads (decoded: a carrier's pin
 //! is a `T` from the pin's bytes, a `CHANGED` byte a `bool`), only those its code uses, and writes
 //! its cells: a drive writes the pin's bytes (`Carried::write_pin`); an event writes its `CHANGED`
-//! byte, nonzero when it fires (abi.md §4.1). An event fires when its source fired and its guard
+//! byte, nonzero when it fires (ABI §7.1). An event fires when its source fired and its guard
 //! holds; the guard is evaluated only then.
 
 pub mod cross;
@@ -104,8 +104,8 @@ impl<'a> DigitalPrinter<'a> {
             Ok(format!("let {name} = {};", FrameAccess::pin(&values.pin_type(ty)?, cx, i)))
         };
         Ok(Some(match s {
-            // a previous value is in the carrier's own layout (abi.md §4.1)
-            // the drive input of a resolver also binds whether the drive is present: the byte after the value (abi.md §9 D1)
+            // a previous value is in the carrier's own layout (ABI §7.1)
+            // the drive input of a resolver also binds whether the drive is present: the byte after the value (ABI §9.1)
             PlanSource::Carrier(c) if self.body.resolve_drive_carriers().contains(&c) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => {
                     let driving = ExpressionPrinter::driving_name(self.body, c);
@@ -132,9 +132,9 @@ impl<'a> DigitalPrinter<'a> {
             PlanSource::Node(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Temperature | PlanSource::Gmin | PlanSource::SourceScale | PlanSource::Time | PlanSource::Frequency => {
                 format!("let {name} = {};", FrameAccess::real(cx, i))
             }
-            // abi.md §4.2: `STATIC` is one `BOOL` byte
+            // ABI §7.1: `STATIC` is one `BOOL` byte
             PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", FrameAccess::flag(cx, i)),
-            // a param's previous bytes are in the param's own layout (abi.md §4.1)
+            // a param's previous bytes are in the param's own layout (ABI §7.1)
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
                 Some(ValueType::Bool) => format!("let {name} = {};", FrameAccess::flag(cx, i)),
                 Some(ty @ (ValueType::UnsignedInteger(_) | ValueType::Integer(_))) => {
@@ -218,7 +218,7 @@ impl<'a> DigitalPrinter<'a> {
             }
             t.comment(&format!("drive of {}.{}: the value its pin takes", self.body.name(), carrier.name), &drive.origin);
             t.line(&format!("let value_ = {value};"));
-            // a drive of a resolved carrier writes a drive net: the value, then `driving` set to 1 (abi.md §9 D1)
+            // a drive of a resolved carrier writes a drive net: the value, then `driving` set to 1 (ABI §9.1)
             if matches!(f.writes.first(), Some(PlanTarget::ResolvedDrive(_))) {
                 t.line(&FrameAccess::write_bytes(0, "runtime::Carried::write_drive(value_, out_)"));
             } else {
@@ -362,7 +362,7 @@ fn sample_drive(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
 }";
         assert_eq!(DiscretePrint::printed(Buck::dpwm, "drive:sample"), sample);
 
-        // abi.md §11.4: the flip-flop's `rise` is `clk` changed with `clk` high, written as the
+        // ABI §7.1: the flip-flop's `rise` is `clk` changed with `clk` high, written as the
         // pin's `CHANGED` byte, nonzero when it fires (the IR's `rise()` reads `[clk.VALUE,
         // clk.CHANGED]`: `PREVIOUS` has no IR form, T32)
         let rise = "\

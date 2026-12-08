@@ -1,4 +1,4 @@
-//! `DigitalPrinter::cross`: the function of a `cross` event's `CROSS` watch (design "From an IR function to a Rust function", `cross:<event>`; spec ; abi.md §11.5).
+//! `DigitalPrinter::cross`: the function of a `cross` event's `CROSS` watch (design "From an IR function to a Rust function", `cross:<event>`; spec ; ABI §6.4).
 //! The function is two Rust functions, as `terms` is. `cross<e>_block<R: RuntimeReal>` is the crossed
 //! expression over the reads it uses, in the plan's order; `cross<e>` binds those reads, runs
 //! the block over `RealDual<N>` at the iterate (`N` the function's differentiable reads, the
@@ -76,7 +76,7 @@ impl<'a> DigitalPrinter<'a> {
             t.line("// the evaluation at the iterate");
             t.line(&format!("let at_iterate_ = Self::{name}_block({});", args.join(", ")));
             t.line(&format!("// the watch `{write}`: its value"));
-            t.line("// a NaN computed from known values is a defect: an infinity, which fails the solve (abi.md A4)");
+            t.line("// a NaN computed from known values is a defect: an infinity, which fails the solve (ABI §9.5)");
             t.line(&FrameAccess::write(0, "if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value }"));
             for (p, (_, slot)) in f.partials.iter().enumerate() {
                 t.line(&format!("// partial {p}: d {write} / d {}", names[*slot]));
@@ -110,7 +110,7 @@ mod tests {
             assert!(matches!(plan.functions()[k].mode, PlanMode::Cross { .. }));
             printer.cross(k).unwrap_or_else(|e| panic!("{e}"))
         };
-        // convert.msl:11 `on cross(v(a) - vth - hyst / 2.0)`: abi.md §11.5's comparator function
+        // convert.msl:11 `on cross(v(a) - vth - hyst / 2.0)`: the comparator function of ABI §6.4
         // writes the watch `W0` and one partial against each continuous read: here the one node
         // `a` (slot 0, a `RealDual` seeded with its value), the params constants of the dual; the
         // watch takes the value at the iterate, the partial the tangent of slot 0
@@ -128,7 +128,7 @@ fn cross0(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     // the evaluation at the iterate
     let at_iterate_ = Self::cross0_block(RealDual::<1>::seeded(a, 0), RealDual::<1>::constant(vth), RealDual::<1>::constant(hyst));
     // the watch `cross:0`: its value
-    // a NaN computed from known values is a defect: an infinity, which fails the solve (abi.md A4)
+    // a NaN computed from known values is a defect: an infinity, which fails the solve (ABI §9.5)
     cx_.write(WritePosition::at(0), &(if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value }))?;
     // partial 0: d cross:0 / d a
     if cx_.wanted(0) {
@@ -153,7 +153,7 @@ fn cross1(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     // the evaluation at the iterate
     let at_iterate_ = Self::cross1_block(RealDual::<1>::seeded(a, 0), RealDual::<1>::constant(vth), RealDual::<1>::constant(hyst));
     // the watch `cross:1`: its value
-    // a NaN computed from known values is a defect: an infinity, which fails the solve (abi.md A4)
+    // a NaN computed from known values is a defect: an infinity, which fails the solve (ABI §9.5)
     cx_.write(WritePosition::at(0), &(if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value }))?;
     // partial 0: d cross:1 / d a
     if cx_.wanted(0) {

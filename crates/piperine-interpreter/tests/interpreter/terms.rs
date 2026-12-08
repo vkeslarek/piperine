@@ -278,7 +278,7 @@ fn environment_reads_come_from_pin_and_ambients() {
 
 #[test]
 fn a_non_finite_value_is_written_as_is() {
-    // exp(100 V / vt) overflows: the flow is +inf, written without a fault (abi.md A4: the
+    // exp(100 V / vt) overflows: the flow is +inf, written without a fault (ABI §9.5: the
     // solver fails the solve).
     let m = Models::all();
     let d = m.instance("Diode");

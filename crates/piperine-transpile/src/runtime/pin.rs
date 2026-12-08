@@ -1,8 +1,8 @@
-//! `Carried`: the types a pin carries (abi.md P3), their byte form and their level
+//! `Carried`: the types a pin carries (ABI §4.2), their byte form and their level
 //! form. The commits of a reaction are `rt/commits.rs`.
 //!
-//! A pin holds the value bytes of its type, little-endian at offset 0, and nothing else (abi.md
-//! P3: a value is its bytes). The level form (`to_levels`, `from_levels`) is what `same` compares
+//! A pin holds the value bytes of its type, little-endian at offset 0, and nothing else (ABI
+//! §4.2: a value is its bytes). The level form (`to_levels`, `from_levels`) is what `same` compares
 //! and `cast` moves between types of one level count (§22.1).
 
 use super::integer::{Integer, UnsignedInteger};
@@ -56,7 +56,7 @@ pub trait Carried: Copy + PartialEq {
     }
 
     /// Writes the drive net's bytes into `out`, the buffer of a drive pin: the value's bytes, then the plain `driving`
-    /// byte set to 1 (abi.md §9 D1: a driver writes `driving` 1 with every value it writes).
+    /// byte set to 1 (ABI §9.1: a driver writes `driving` 1 with every value it writes).
     fn write_drive(self, out: &mut [u8]) {
         self.write_pin(out);
         out[Self::WIDTH] = 1;

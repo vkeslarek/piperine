@@ -49,7 +49,7 @@ impl Commits {
     }
 
     /// `drive <- value after delay` through statement `statement`, a statement on the drive pin of a resolved carrier:
-    /// the value's bytes, then the plain `driving` byte set to 1 (abi.md §9 D1).
+    /// the value's bytes, then the plain `driving` byte set to 1 (ABI §9.1).
     pub fn commit_drive<T: Carried>(&mut self, statement: u32, value: T, after: f64) {
         let mut bytes = value.pin();
         bytes.push(1);
@@ -71,13 +71,13 @@ impl Commits {
     }
 
     /// A record through statement `statement`: `bytes`, the whole layout of its stream's `RECORD`
-    /// pin, due at the next microstep (abi.md C5: a record is a commit to that pin).
+    /// pin, due at the next microstep (ABI §4.2: a record is a commit to that pin).
     pub fn record(&mut self, statement: u32, bytes: &[u8]) {
         self.entries.push(CommitEntry { statement, element: None, offset: 0, bytes: bytes.to_vec(), fires: false, after: 0.0 });
     }
 
-    /// Arms a timer through statement `statement`, a `REPLACE` statement on an event pin (abi.md
-    /// R1, C3), for the time `at` seen at the instant `now`: a later time is due `at - now`
+    /// Arms a timer through statement `statement`, a `REPLACE` statement on an event pin (ABI
+    /// §8.5, §9.2), for the time `at` seen at the instant `now`: a later time is due `at - now`
     /// from now, the time of the instant itself at the next microstep (a delay of 0, C1), and a
     /// past time never (`+inf`, C1). Since the statement is `REPLACE`, each arming removes the
     /// firing an earlier one left pending, so a timer never fires for a time it no longer holds.
@@ -216,7 +216,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_timer_is_armed_for_a_later_time_only() {
-        // msl-digital A3 on abi.md C1, C4: an arming fires its event pin (no bytes) `t - now`
+        // msl-digital A3 on ABI §8.6, §4.3: an arming fires its event pin (no bytes) `t - now`
         // later, at the next microstep for `t == now`, and never (`+inf`) for a past time
         let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0); 3], |cx| {
             let mut commits = Commits::new();
