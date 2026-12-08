@@ -1,11 +1,11 @@
 //! `LibraryPrinter`: a design as one Rust source text, `design.rs` (design "What the generated
 //! source looks like").
 //!
-//! The file holds a header, `pub mod rt;` (the runtime source), the imports the text names and
-//! nothing more, every IR function a running body reaches (`ValuePrinter::function`), one `pub
+//! The file holds a header, `pub mod runtime;` (the runtime source), the imports the text names and
+//! nothing more, every IR function a running body reaches (`ExpressionPrinter::function`), one `pub
 //! mod` per body that runs, and `piperine_abi_1`. A body's module holds one unit struct; its
 //! `impl` holds the shape (the plan's, printed by `ShapePrinter`, built once) and one Rust
-//! function per function of the shape (`AnalogPrinter`); its `Device` impl gives every instance
+//! function per function of the shape (`AnalogPrinter`); its `DeviceImplementation` impl gives every instance
 //! that shape (no M1 param is structural), runs function `k` through a `match` with one commented
 //! arm per function and reaction `k` through another per reaction of the shape (a body with none
 //! answers every `k` with a `Fault`). `piperine_abi_1` returns the library of the modules,
@@ -16,11 +16,11 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{EventSource, Expr, ExprId, FunctionId, Ir, StmtId};
-use piperine_plan::{BodyPlan, DerivePlan, Mode};
+use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, StatementId};
+use piperine_plan::{BodyPlan, DerivePlan, PlanMode};
 
-use crate::Error;
-use crate::print::{AnalogPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, Text, TypeItems, ValuePrinter};
+use crate::TranspileError;
+use crate::print::{AnalogPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, Text, TypeItems, ExpressionPrinter};
 
 /// Prints a design.
 #[derive(Debug)]
@@ -29,7 +29,7 @@ pub struct LibraryPrinter;
 impl LibraryPrinter {
     /// `ir` as one Rust source text; `plans` holds one entry per body, `None` for a body with
     /// nothing to run.
-    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>]) -> Result<String, Error> {
+    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>]) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -44,9 +44,9 @@ impl LibraryPrinter {
         let functions = Self::reached(ir, &running, &derived);
         let mut printed_names = BTreeSet::new();
         for f in &functions {
-            let name = Text::ident(ir.function(*f).name());
+            let name = Text::identifier(ir.function(*f).name());
             if !printed_names.insert(name.clone()) {
-                return Err(Error::Unsupported {
+                return Err(TranspileError::Unsupported {
                     form: format!("two functions that print as `{name}`"),
                     path: format!("fn {}", ir.function(*f).name()),
                     origin: ir.function(*f).origin().clone(),
@@ -55,10 +55,10 @@ impl LibraryPrinter {
         }
         let mut function_texts = Vec::new();
         for f in &functions {
-            function_texts.push(ValuePrinter::function(ir, *f)?);
+            function_texts.push(ExpressionPrinter::function(ir, *f)?);
         }
-        if functions.iter().any(|f| ValuePrinter::is_generic(ir, *f)) {
-            uses.insert("rt::Real");
+        if functions.iter().any(|f| ExpressionPrinter::is_generic(ir, *f)) {
+            uses.insert("runtime::RuntimeReal");
         }
 
         // One module per running body.
@@ -66,21 +66,21 @@ impl LibraryPrinter {
         let mut taken = BTreeSet::new();
         for (body, plan) in &running {
             let snake = Self::snake(body.name());
-            let mut module = Text::ident(&snake);
+            let mut module = Text::identifier(&snake);
             if !taken.insert(module.clone()) {
                 module = Text::generated(&format!("{snake}_{}", body.id().index()));
                 taken.insert(module.clone());
             }
-            let strukt = Text::ident(&Self::camel(&Text::spelled_cased(body.name())));
+            let strukt = Text::identifier(&Self::camel(&Text::spelled_cased(body.name())));
             let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses)?;
             modules.push((body.name(), module, strukt, text));
         }
         uses.extend(shapes.uses().iter().copied());
-        for path in ["piperine_abi::raw::Library", "piperine_abi::raw::Module", "piperine_abi::thunk::library", "std::sync::OnceLock"] {
+        for path in ["piperine_abi::raw::RawLibrary", "piperine_abi::raw::RawDeviceType", "std::sync::OnceLock"] {
             uses.insert(path);
         }
         if !modules.is_empty() {
-            uses.insert("piperine_abi::thunk::module");
+            uses.insert("piperine_abi::thunk::Thunk");
         }
         if !derived.is_empty() {
             uses.insert("piperine_abi::raw::List");
@@ -89,8 +89,8 @@ impl LibraryPrinter {
 
         let mut t = Text::new();
         t.line(&format!("// design {design}, generated by piperine-transpile. Do not edit: edit the model."));
-        t.comment(&format!("design {design}: the runtime types `Real` and `Dual` (rt.rs)"), &at);
-        t.line("pub mod rt;");
+        t.comment(&format!("design {design}: the runtime types `RuntimeReal` and `RealDual` (runtime.rs)"), &at);
+        t.line("pub mod runtime;");
         t.line("");
         for line in Self::imports(&uses) {
             t.line(&line);
@@ -110,10 +110,10 @@ impl LibraryPrinter {
         t.line("");
         t.comment(&format!("design {design}: the library, one module per body that runs, in body order"), &at);
         t.line("#[unsafe(no_mangle)]");
-        t.line("pub extern \"C\" fn piperine_abi_1() -> *const Library {");
+        t.line("pub extern \"C\" fn piperine_abi_1() -> *const RawLibrary {");
         t.indented(|t| {
-            t.line(&format!("static MODULES: OnceLock<[Module; {}]> = OnceLock::new();", modules.len()));
-            t.line("static LIBRARY: OnceLock<Library> = OnceLock::new();");
+            t.line(&format!("static MODULES: OnceLock<[RawDeviceType; {}]> = OnceLock::new();", modules.len()));
+            t.line("static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();");
             if modules.is_empty() {
                 t.line("let modules = MODULES.get_or_init(|| []);");
             } else {
@@ -122,14 +122,14 @@ impl LibraryPrinter {
                     t.line("[");
                     t.indented(|t| {
                         for (name, module, strukt, _) in &modules {
-                            t.line(&format!("module::<{module}::{strukt}>({name:?}),"));
+                            t.line(&format!("Thunk::<{module}::{strukt}>::implemented({name:?}),"));
                         }
                     });
                     t.line("]");
                 });
                 t.line("});");
             }
-            t.line(&format!("LIBRARY.get_or_init(|| library({design:?}, \"piperine-transpile\", modules))"));
+            t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::of({design:?}, \"piperine-transpile\", modules))"));
         });
         t.line("}");
         if let Some(derive) = DerivePrinter::text(ir, &derived)? {
@@ -147,7 +147,7 @@ impl LibraryPrinter {
         strukt: &str,
         shapes: &mut ShapePrinter,
         uses: &mut BTreeSet<&'static str>,
-    ) -> Result<String, Error> {
+    ) -> Result<String, TranspileError> {
         let name = body.name();
         let at = body.origin();
         Self::distinct_names(body)?;
@@ -159,34 +159,33 @@ impl LibraryPrinter {
         let mut fn_names: Vec<String> = Vec::new();
         for (k, f) in plan.functions().iter().enumerate() {
             let (text, call) = match f.mode {
-                Mode::Terms => (analog.terms(k)?, "terms".to_string()),
-                Mode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
-                Mode::Stim(s) => (analog.stim(k)?, format!("{}_stim", Self::site(body.stims(), s))),
-                Mode::Check(p) => {
+                PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
+                PlanMode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
+                PlanMode::Stimulus(s) => (analog.stimulus(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
+                PlanMode::Check(p) => {
                     uses.insert("piperine_abi::layout::HIGH");
                     uses.insert("piperine_abi::layout::LOW");
                     let param = body.params().get(p as usize).map_or_else(|| p.to_string(), |x| x.name.clone());
                     (analog.check(k)?, format!("{param}_check"))
                 }
-                Mode::Drive(_) => (digital.drive(k)?, digital.function_name(f)),
-                Mode::Event(_) | Mode::DelayedEvent(_) | Mode::Rearm { .. } => (digital.event(k)?, digital.function_name(f)),
-                Mode::Cross { .. } => (digital.cross(k)?, digital.function_name(f)),
-                Mode::Ttol(_) | Mode::Etol(_) => (analog.tolerance(k)?, digital.function_name(f)),
-                Mode::Cap(_) => (analog.cap(k)?, digital.function_name(f)),
-                Mode::DerivativeAbstol(_) => (DerivativePrinter::new(&analog).abstol(k)?, digital.function_name(f)),
-                Mode::Noise(_) => (NoisePrinter::new(&analog).density(k)?, digital.function_name(f)),
-                Mode::DelayMaximum(_) => (DelayPrinter::new(&analog).maximum(k)?, digital.function_name(f)),
+                PlanMode::Drive(_) => (digital.drive(k)?, digital.function_name(f)),
+                PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. } => (digital.event(k)?, digital.function_name(f)),
+                PlanMode::Cross { .. } => (digital.cross(k)?, digital.function_name(f)),
+                PlanMode::Ttol(_) | PlanMode::Etol(_) => (analog.tolerance(k)?, digital.function_name(f)),
+                PlanMode::Cap(_) => (analog.cap(k)?, digital.function_name(f)),
+                PlanMode::DerivativeAbstol(_) => (DerivativePrinter::new(&analog).abstol(k)?, digital.function_name(f)),
+                PlanMode::Noise(_) => (NoisePrinter::new(&analog).density(k)?, digital.function_name(f)),
+                PlanMode::DelayMaximum(_) => (DelayPrinter::new(&analog).maximum(k)?, digital.function_name(f)),
             };
-            if matches!(f.mode, Mode::Terms | Mode::Limit(_) | Mode::Cross { .. }) {
-                uses.insert("rt::Dual");
+            if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Cross { .. }) {
+                uses.insert("runtime::RealDual");
             }
-            if matches!(f.mode, Mode::Terms | Mode::Limit(_) | Mode::Stim(_) | Mode::Check(_) | Mode::Ttol(_) | Mode::Etol(_) | Mode::Cap(_) | Mode::DerivativeAbstol(_) | Mode::DelayMaximum(_) | Mode::Noise(_) | Mode::Cross { .. }) {
-                uses.insert("rt::Real");
+            if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise(_) | PlanMode::Cross { .. }) {
+                uses.insert("runtime::RuntimeReal");
             }
-            uses.insert("piperine_abi::device::Eval");
             functions.push(text);
             fn_names.push(call.clone());
-            let shape = plan.shape().shape();
+            let shape = plan.shape();
             let entry = shape.functions.get(k);
             let (fname, origin) = entry.map_or(("", ""), |e| (e.name.as_str(), e.origin.as_str()));
             arms.push(format!("// function {k} `{fname}` @ {origin}\n{k} => Self::{call}(cx),"));
@@ -195,29 +194,37 @@ impl LibraryPrinter {
             let call = digital.reaction_name(r);
             functions.push(digital.reaction(k)?);
             fn_names.push(call.clone());
-            let shape = plan.shape().shape();
+            let shape = plan.shape();
             let (rname, origin) = shape.reactions.get(k).map_or(("", ""), |x| (x.name.as_str(), x.origin.as_str()));
             reaction_arms.push(format!("// reaction {k} `{rname}` @ {origin}\n{k} => Self::{call}(cx),"));
         }
         Self::distinct(body, &fn_names)?;
         for path in [
-            "piperine_abi::device::Device",
+            "piperine_abi::device::DeviceImplementation",
             "piperine_abi::device::Fault",
-            "piperine_abi::device::Flow",
-            "piperine_abi::device::React",
-            "piperine_abi::device::Values",
-            "piperine_abi::raw::Shape",
-            "piperine_abi::shape::ShapeRef",
-            "std::sync::Arc",
+            "piperine_abi::device::ParameterValues",
+            "piperine_abi::device::ReactionOutcome",
+            "piperine_abi::lens::FunctionFrameLens",
+            "piperine_abi::lens::ReactionFrameLens",
+            "piperine_abi::shape::builder::SharedShape",
+            "piperine_abi::shape::index::FunctionIndex",
+            "piperine_abi::shape::index::ReactionIndex",
             "std::sync::OnceLock",
         ] {
             uses.insert(path);
         }
+        // a function reads and writes its frame by position (`print/frame.rs`)
+        if functions.iter().any(|f| f.contains("ReadPosition::at(")) {
+            uses.insert("piperine_abi::shape::index::ReadPosition");
+        }
+        if functions.iter().any(|f| f.contains("WritePosition::at(")) {
+            uses.insert("piperine_abi::shape::index::WritePosition");
+        }
         // a session parameter's pin and a trace's record are read and written through `Carried`
         if !body.session_parameters().is_empty() || !body.traces().is_empty() {
-            uses.insert("rt::Carried");
+            uses.insert("runtime::Carried");
         }
-        let shape = shapes.prototype(plan.shape().shape());
+        let shape = shapes.prototype(plan.builder());
 
         let mut t = Text::new();
         t.comment(&format!("body {name}"), at);
@@ -230,9 +237,9 @@ impl LibraryPrinter {
             t.line(&format!("impl {strukt} {{"));
             t.indented(|t| {
                 t.comment(&format!("body {name}: the shape every instance gets, built once"), at);
-                t.line("fn shape() -> &'static ShapeRef {");
+                t.line("fn shape() -> &'static SharedShape {");
                 t.indented(|t| {
-                    t.line("static SHAPE: OnceLock<ShapeRef> = OnceLock::new();");
+                    t.line("static SHAPE: OnceLock<SharedShape> = OnceLock::new();");
                     t.line("SHAPE.get_or_init(|| {");
                     t.indented(|t| t.line(&shape));
                     t.line("})");
@@ -245,28 +252,28 @@ impl LibraryPrinter {
             });
             t.line("}");
             t.line("");
-            t.line(&format!("impl Device for {strukt} {{"));
+            t.line(&format!("impl DeviceImplementation for {strukt} {{"));
             t.indented(|t| {
                 t.comment(&format!("body {name}: the shape at default values"), at);
-                t.line("fn prototype() -> &'static Shape<'static> {");
-                t.indented(|t| t.line("Self::shape().shape()"));
+                t.line("fn default_shape() -> &'static SharedShape {");
+                t.indented(|t| t.line("Self::shape()"));
                 t.line("}");
                 t.line("");
                 t.comment(&format!("body {name}: every instance gets the one shape; no param is structural"), at);
-                t.line("fn create(_values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {");
-                t.indented(|t| t.line(&format!("Ok(({strukt}, Arc::clone(Self::shape())))")));
+                t.line("fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {");
+                t.indented(|t| t.line(&format!("Ok(({strukt}, Self::shape().clone()))")));
                 t.line("}");
                 t.line("");
                 t.comment(&format!("body {name}: function `k` of the shape"), at);
                 let cx = if arms.is_empty() { "_cx" } else { "cx" };
-                t.line(&format!("fn eval(&self, k: u32, {cx}: &mut Eval<'_>) -> Result<(), Fault> {{"));
+                t.line(&format!("fn evaluate(&self, function: FunctionIndex, {cx}: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
                 t.indented(|t| {
-                    t.line("match k {");
+                    t.line("match function.position() {");
                     t.indented(|t| {
                         for arm in &arms {
                             t.line(arm);
                         }
-                        t.line(&format!("_ => Err(Fault::new(2, format!(\"{name}: function {{k}} does not exist\"))),"));
+                        t.line(&format!("k => Err(Fault::new(2, format!(\"{name}: function {{k}} does not exist\"))),"));
                     });
                     t.line("}");
                 });
@@ -274,19 +281,19 @@ impl LibraryPrinter {
                 t.line("");
                 if reaction_arms.is_empty() {
                     t.comment(&format!("body {name}: it has no reaction"), at);
-                    t.line("fn react(&self, k: u32, _cx: &mut React<'_>) -> Result<Flow, Fault> {");
-                    t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\")))")));
+                    t.line("fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
+                    t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{name}: reaction {{}} does not exist\", reaction.position())))")));
                     t.line("}");
                 } else {
                     t.comment(&format!("body {name}: reaction `k` of the shape"), at);
-                    t.line("fn react(&self, k: u32, cx: &mut React<'_>) -> Result<Flow, Fault> {");
+                    t.line("fn react(&self, reaction: ReactionIndex, cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
                     t.indented(|t| {
-                        t.line("match k {");
+                        t.line("match reaction.position() {");
                         t.indented(|t| {
                             for arm in &reaction_arms {
                                 t.line(arm);
                             }
-                            t.line(&format!("_ => Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\"))),"));
+                            t.line(&format!("k => Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\"))),"));
                         });
                         t.line("}");
                     });
@@ -296,7 +303,6 @@ impl LibraryPrinter {
             t.line("}");
         });
         t.line("}");
-        uses.insert("piperine_abi::device::Eval");
         let mut text = t.finish();
         text.pop();
         Ok(text)
@@ -304,11 +310,11 @@ impl LibraryPrinter {
 
     /// No two Rust functions of a body print as one name: an MSL name and a variant name
     /// (`rev3~1` prints as `rev3_v1`) may spell alike, and that is refused, not shadowed.
-    fn distinct(body: &piperine_ir::Body<'_>, names: &[String]) -> Result<(), Error> {
+    fn distinct(body: &piperine_ir::Body<'_>, names: &[String]) -> Result<(), TranspileError> {
         let mut seen = BTreeSet::new();
         for (k, name) in names.iter().enumerate() {
             if !seen.insert(name) {
-                return Err(Error::Unsupported {
+                return Err(TranspileError::Unsupported {
                     form: format!("two functions that print as `{name}`"),
                     path: format!("body {} function {k}", body.name()),
                     origin: body.origin().clone(),
@@ -321,7 +327,7 @@ impl LibraryPrinter {
     /// No two params, nodes or carriers of a body print as one Rust name: a hoisted name
     /// (`gate.x` prints as `gate_dx`) and an MSL name may spell alike, and that is refused as two
     /// function names that print alike are, not shadowed.
-    fn distinct_names(body: &piperine_ir::Body<'_>) -> Result<(), Error> {
+    fn distinct_names(body: &piperine_ir::Body<'_>) -> Result<(), TranspileError> {
         let names = body
             .params()
             .iter()
@@ -330,9 +336,9 @@ impl LibraryPrinter {
             .chain(body.carriers().iter().map(|c| (&c.name, &c.origin)));
         let mut seen = BTreeSet::new();
         for (name, origin) in names {
-            let printed = Text::ident(name);
+            let printed = Text::identifier(name);
             if !seen.insert(printed.clone()) {
-                return Err(Error::Unsupported {
+                return Err(TranspileError::Unsupported {
                     form: format!("two names that print as `{printed}`"),
                     path: format!("body {} {name}", body.name()),
                     origin: origin.clone(),
@@ -342,17 +348,18 @@ impl LibraryPrinter {
         Ok(())
     }
 
-    fn site(sites: &[piperine_ir::Site], k: u32) -> String {
+    /// The site's name for a generated function, or an indexed name if it is absent.
+    fn site(sites: &[piperine_ir::AnalogSite], k: u32) -> String {
         sites.get(k as usize).map_or_else(|| format!("site{k}"), |s| s.name.clone())
     }
 
     /// The expressions the running bodies evaluate themselves: their `analog` block, `where`
     /// checks, drives, event guards and crossings, and reactions; the functions they call are
     /// reached from these.
-    pub(crate) fn roots<'a>(ir: &Ir, bodies: impl IntoIterator<Item = piperine_ir::Body<'a>>) -> Vec<ExprId> {
-        let mut exprs: Vec<ExprId> = Vec::new();
+    pub(crate) fn roots<'a>(ir: &Ir, bodies: impl IntoIterator<Item = piperine_ir::Body<'a>>) -> Vec<ExpressionId> {
+        let mut exprs: Vec<ExpressionId> = Vec::new();
         for body in bodies {
-            exprs.extend(Self::statement_exprs(ir, body.analog().unwrap_or(&[])));
+            exprs.extend(Self::statement_expressions(ir, body.analog().unwrap_or(&[])));
             exprs.extend(body.params().iter().filter_map(|p| p.check));
             for d in body.drives() {
                 exprs.extend([d.value].into_iter().chain(d.after));
@@ -360,12 +367,12 @@ impl LibraryPrinter {
             for e in body.events() {
                 exprs.extend(e.guard);
                 match e.source {
-                    EventSource::Cross { e: x, .. } | EventSource::At(x) => exprs.push(x),
+                    EventSource::Cross { expression: x, .. } | EventSource::At(x) => exprs.push(x),
                     EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => {}
                 }
             }
             for r in body.reactions() {
-                exprs.extend(Self::statement_exprs(ir, &r.stmts));
+                exprs.extend(Self::statement_expressions(ir, &r.statements));
             }
         }
         exprs
@@ -375,7 +382,7 @@ impl LibraryPrinter {
     /// order.
     fn reached(ir: &Ir, running: &[(piperine_ir::Body<'_>, &BodyPlan)], derived: &DerivePlan) -> Vec<FunctionId> {
         let mut exprs = Self::roots(ir, running.iter().map(|(b, _)| *b));
-        exprs.extend(derived.bindings().iter().map(|b| b.expr));
+        exprs.extend(derived.bindings().iter().map(|b| b.expression));
         let mut found = BTreeSet::new();
         // the `encode` and `decode` of a hand-written `Repr` are called by the type's own `Carried` impl (GN-05)
         for data in ir.types() {
@@ -388,35 +395,35 @@ impl LibraryPrinter {
             }
         }
         while let Some(e) = exprs.pop() {
-            match ir.expr(e) {
-                Expr::Call { function, args } => {
+            match ir.expression(e) {
+                Expression::Call { function, arguments: args } => {
                     if found.insert(function.index()) {
                         exprs.push(ir.function(*function).body());
                     }
                     exprs.extend(args);
                 }
-                Expr::FunctionRef(function) => {
+                Expression::FunctionRef(function) => {
                     if found.insert(function.index()) {
                         exprs.push(ir.function(*function).body());
                     }
                 }
                 // the instances of a nature's `resolve` a resolver calls, one per count of present drives
-                Expr::Resolve { by_count, .. } => {
+                Expression::Resolve { by_count, .. } => {
                     for function in by_count {
                         if found.insert(function.index()) {
                             exprs.push(ir.function(*function).body());
                         }
                     }
                 }
-                other => ValuePrinter::children(ir, other, &mut exprs),
+                other => ExpressionPrinter::children(ir, other, &mut exprs),
             }
         }
         ir.functions().filter(|f| found.contains(&f.id().index())).map(|f| f.id()).collect()
     }
 
     /// The expressions the statements `stmts` hold directly.
-    fn statement_exprs(ir: &Ir, stmts: &[StmtId]) -> Vec<ExprId> {
-        stmts.iter().flat_map(|s| ir.stmt(*s).operands()).collect()
+    fn statement_expressions(ir: &Ir, stmts: &[StatementId]) -> Vec<ExpressionId> {
+        stmts.iter().flat_map(|s| ir.statement(*s).operands()).collect()
     }
 
     /// The `use` lines of `uses`, one per module path, names sorted.

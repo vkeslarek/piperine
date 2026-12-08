@@ -1,25 +1,14 @@
-//! Scope: chapter 22 of the Book, "How Piperine is organized" (feature `root-e2e`, RE-03): the sentences
+//! Scope: chapter 22 of the Book, "How Piperine is organized": the sentences
 //! of the crate table that state what a crate knows or does, held to the manifests of the crates and to
 //! the compiled backend's cache, and the one about the command line (a `binary` row). The chapter has no
 //! block. Each test opens with the inventory ids it holds, from `tests/book/inventory.tsv`.
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod chapter;
-    pub mod faulty;
-    pub mod inventory;
-    pub mod manifests;
-    pub mod model;
-    pub mod records;
-    pub mod refusal;
-}
+use crate::support;
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use piperine::{Overrides, Project, Session};
+use piperine::{RequestOverrides, ApiProject, Session};
 use piperine_transpile::Settings;
 use support::faulty::Faulty;
 use support::manifests::Manifests;
@@ -32,8 +21,8 @@ struct Compilation;
 impl Compilation {
     /// Opens a session of `model` on the compiled backend with `cache` as its cache directory.
     fn open(model: &Model, cache: &Path) {
-        let project = Project::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
-        let overrides = Overrides { backend: Some("rust".to_string()), ..Faulty::operating_point_of("Top") };
+        let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
+        let overrides = RequestOverrides { backend: Some("rust".to_string()), ..Faulty::operating_point_of("Top") };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|failure| panic!("{failure}"));
     }

@@ -11,42 +11,43 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/generics/design-c.md`
 **Status**: Draft
 **Approved**: 2026-11-23 - user: "Sim. E aceito os outros"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`
-**Run typesmods**: `cargo test -p piperine-lang --test types_generic_modules`
-**Run typesgenr**: `cargo test -p piperine-lang --test types_generation`
-**Run typesgen**: `cargo test -p piperine-lang --test types_generics`
-**Run typesmodel**: `cargo test -p piperine-lang --test types_model`
-**Run typestraits**: `cargo test -p piperine-lang --test types_traits`
-**Run elabgen**: `cargo test -p piperine-lang --test elab_generics`
-**Run elabmods**: `cargo test -p piperine-lang --test elab_generic_modules`
-**Run elabgenr**: `cargo test -p piperine-lang --test elab_generation`
-**Run irgen**: `cargo test -p piperine-ir --test generics`
-**Run interp**: `cargo test -p piperine-interp --test frozen`
-**Run tgen**: `cargo test -p piperine-transpile --test generics`
-**Run srcgen**: `cargo test -p piperine-parity --test source_generics`
-**Run srcmods**: `cargo test -p piperine-parity --test source_generic_modules`
-**Run srcgenr**: `cargo test -p piperine-parity --test source_generation`
-**Run apisession**: `cargo test -p piperine-api --test session`
-**Run docs**: `cargo test -p piperine-cli --test docs`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run typesmods**: `cargo test -p piperine-language --test types_generics generic_modules::`
+**Run typesgenr**: `cargo test -p piperine-language --test types_generics generation::`
+**Run typesgen**: `cargo test -p piperine-language --test types_generics generics::`
+**Run typesmodel**: `cargo test -p piperine-language --test types_modules model::`
+**Run typestraits**: `cargo test -p piperine-language --test types_generics traits::`
+**Run elabgen**: `cargo test -p piperine-language --test elab_structure generics::`
+**Run elabmods**: `cargo test -p piperine-language --test elab_structure generic_modules::`
+**Run elabgenr**: `cargo test -p piperine-language --test elab_structure generation::`
+**Run irgen**: `cargo test -p piperine-ir --test model generics::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run tgen**: `cargo test -p piperine-transpile --test print generics::`
+**Run srcgen**: `cargo test -p piperine-parity --test source_structure generics::`
+**Run srcmods**: `cargo test -p piperine-parity --test source_structure generic_modules::`
+**Run srcgenr**: `cargo test -p piperine-parity --test source_structure generation::`
+**Run apisession**: `cargo test -p piperine-api --test session session::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
-**Run galleries**: `cargo test -p piperine-lang --test std_galleries`
-**Run bookmodules**: `cargo test -p piperine --test book_modules`
-**Run bookdigital**: `cargo test -p piperine --test book_digital`
-**Run bookcorestd**: `cargo test -p piperine --test book_core_std`
-**Run bookcheatsheet**: `cargo test -p piperine --test book_cheatsheet`
-**Run bookinventory**: `cargo test -p piperine --test book_inventory`
-**Run booknatures**: `cargo test -p piperine --test book_natures`
-**Run bookgenerics**: `cargo test -p piperine --test book_generics`
-**Run bookwelcome**: `cargo test -p piperine --test book_welcome`
+**Run galleries**: `cargo test -p piperine-language --test std galleries::`
+**Run bookmodules**: `cargo test -p piperine --test book modules::`
+**Run bookdigital**: `cargo test -p piperine --test book digital::`
+**Run bookcorestd**: `cargo test -p piperine --test book core_std::`
+**Run bookcheatsheet**: `cargo test -p piperine --test book cheatsheet::`
+**Run bookcheatsheet_cheat_sheet**: `cargo test -p piperine --test book cheat_sheet::`
+**Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
+**Run booknatures**: `cargo test -p piperine --test book natures::`
+**Run bookgenerics**: `cargo test -p piperine --test book generics::`
+**Run bookwelcome**: `cargo test -p piperine --test book welcome::`
 **Run clibook**: `cargo test -p piperine-cli --test book`
-**Run typescarrarr**: `cargo test -p piperine-lang --test types_carrier_arrays`
-**Run elabcarrarr**: `cargo test -p piperine-lang --test elab_carrier_arrays`
-**Run paritycarrarr**: `cargo test -p piperine-parity --test source_carrier_arrays`
-**Run dag**: `cargo test -p piperine-digital-solver --test dag`
-**Run apicarrarr**: `cargo test -p piperine-api --test carrier_arrays`
-**Run bookcompiler**: `cargo test -p piperine --test book_compiler`
-**Run typesmodules**: `cargo test -p piperine-lang --test types_modules`
-**Run elabresults**: `cargo test -p piperine-lang --test elab_results`
+**Run typescarrarr**: `cargo test -p piperine-language --test types_carriers carrier_arrays::`
+**Run elabcarrarr**: `cargo test -p piperine-language --test elab_digital carrier_arrays::`
+**Run paritycarrarr**: `cargo test -p piperine-parity --test source_carriers carrier_arrays::`
+**Run dag**: `cargo test -p piperine-digital-solver --test plan dag::`
+**Run apicarrarr**: `cargo test -p piperine-api --test host carrier_arrays::`
+**Run bookcompiler**: `cargo test -p piperine --test book compiler::`
+**Run typesmodules**: `cargo test -p piperine-language --test types_modules modules::`
+**Run elabresults**: `cargo test -p piperine-language --test elab_digital results::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_supervisor --test buck_boundary --test buck_closed_loop --test buck_power`
 
 Executors: **every task is Sonnet**. Opus verifies the feature.
@@ -66,7 +67,7 @@ Rules every task follows (the user's rules, repeated so a worker needs no other 
 - **Code clarity (user rules).** Readable at a glance; the module tree says where each thing is; each crate one purpose; **no free function, tests included** (every function has an owner type: a test helper is a method of a support type); **one purpose per type**; **OO names without abbreviations**; **no god method** and no needless abstraction; the data path evident; **a `///` doc comment on every new type, method, field and variant**, and a non-evident block cites its spec rule. No macro; no `unwrap()`/`expect()` on a path user input reaches. New concerns go to the files design-c.md "Components" names, never into `types/expr.rs`, `types/call.rs` or `print/value.rs` beyond a dispatch arm.
 - **Conventions.** No new IR `Expr`/`Stmt` variant; new IR fields carry `#[serde(default)]`. The interpreter refuses every new IR marker by name (R1) in the task that adds it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level models live in `crates/piperine-parity/tests/generic_modules/*.msl` and `tests/generation/*.msl`.
 - **Book rows.** A Book test that asserts a refusal and starts to run flips in the task that makes it run: its test becomes the acceptance, `tests/book/inventory.tsv` takes `run` (or `holds`), the `GAPS.md` §11 row leaves, and the Book's own "today it refuses" prose is rewritten to what the binary now prints. A row that still needs another feature's form is narrowed to that form, and its §11 row takes that gap id and owner (recorded on the Handoff). **Re-pin rule (amendment 2026-11-23):** a task that changes what a refused Book row prints re-pins that row, in the same commit, to the exact refusals it now gives (code and message, the full list where the test lists them); a pin is never widened to "some refusal". A Book listing that contradicts `docs/spec` is corrected in the Book (a Book amendment, T116), never accommodated in the code.
-- **The unfinished-forms gate (amendment 2026-11-23, design-c.md "Interim: the unfinished-forms gate").** `UnfinishedForms::IN_FORCE` lists the forms every production entry (`Types::check`, `Types::check_model`, so `piperine run`/`check`, the host, the Book) still refuses with today's `P0001`. A test of a task before the form's flip opts in through `Types::check_admitting`/`Types::check_model_admitting` (piperine-lang) or `Project::admitting` (piperine-parity) and names the form. Only the flip task of a form removes it from `IN_FORCE`: `GenericModules` in T71, `Generation` in T77, `DigitalGeneration` in T80 (which deletes the gate). No Book test changes because of the gate before its flip task.
+- **The unfinished-forms gate (amendment 2026-11-23, design-c.md "Interim: the unfinished-forms gate").** `UnfinishedForms::IN_FORCE` lists the forms every production entry (`Types::check`, `Types::check_model`, so `piperine run`/`check`, the host, the Book) still refuses with today's `P0001`. A test of a task before the form's flip opts in through `Types::check_admitting`/`Types::check_model_admitting` (piperine-language) or `Project::admitting` (piperine-parity) and names the form. Only the flip task of a form removes it from `IN_FORCE`: `GenericModules` in T71, `Generation` in T77, `DigitalGeneration` in T80 (which deletes the gate). No Book test changes because of the gate before its flip task.
 - **Cross-lane files.** `spec_text.rs` and `docs.rs` are appended to, never edited above; `GAPS.md` keeps its section numbering; `ROADMAP.md` rows of other features are not edited.
 - One atomic commit per task, message as given, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push, no merge.
 - **`lessons.py` is not run** during this feature.
@@ -75,19 +76,19 @@ Rules every task follows (the user's rules, repeated so a worker needs no other 
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38, MD-57, MD-63, MD-71, MD-81; phases A and B's `tasks.md`.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38, MD-57, MD-63, MD-71, MD-81; phases A and B's `tasks.md`.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Checker (`piperine-lang/src/types`) | integration | every AC the checker decides; each code with its span and the names it gives | `crates/piperine-lang/tests/{types_generic_modules,types_generation,types_generics,types_model}.rs` | `cargo test -p piperine-lang --test types_generic_modules` / `--test types_generation` |
-| Elaborator (`piperine-lang/src/elab`) | integration | every elaboration-time AC; instance identity and names; each code; the POM untouched | `crates/piperine-lang/tests/{elab_generic_modules,elab_generation,elab_generics}.rs` | `cargo test -p piperine-lang --test elab_generic_modules` / `--test elab_generation` |
+| Checker (`piperine-language/src/types`) | integration | every AC the checker decides; each code with its span and the names it gives | `crates/piperine-language/tests/{types_generic_modules,types_generation,types_generics,types_model}.rs` | `cargo test -p piperine-language --test types_generic_modules` / `--test types_generation` |
+| Elaborator (`piperine-language/src/elab`) | integration | every elaboration-time AC; instance identity and names; each code; the POM untouched | `crates/piperine-language/tests/{elab_generic_modules,elab_generation,elab_generics}.rs` | `cargo test -p piperine-language --test elab_generic_modules` / `--test elab_generation` |
 | IR (`piperine-ir`) | integration | the new field built, checked (valid and refused), printed | `crates/piperine-ir/tests/generics.rs` | `cargo test -p piperine-ir --test generics` |
-| Interpreter refusals | integration | each new marker refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | each new marker refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Printer (`piperine-transpile`) | integration | instance names compile and do not collide | `crates/piperine-transpile/tests/generics.rs` | `cargo test -p piperine-transpile --test generics` |
 | Source-level runs | integration | one test per run-time AC on the Rust backend, expected values computed by Rust in the test | `crates/piperine-parity/tests/{source_generics,source_generic_modules,source_generation}.rs` | `cargo test -p piperine-parity --test source_generic_modules` / `--test source_generation` |
 | Host (`piperine-api`) | integration | structural override and refusal | `crates/piperine-api/tests/session.rs` | `cargo test -p piperine-api --test session` |
 | Book | integration | each owned row flipped to its acceptance | `tests/book/*.rs`, `tests/book/inventory.tsv` | `cargo test -p piperine --test book_<chapter>` |
-| Repository records | integration | one assertion per removed `GAPS.md` row or decided fact | `crates/piperine-cli/tests/docs.rs`, `crates/piperine-lang/tests/std_galleries.rs` | `cargo test -p piperine-cli --test docs` |
+| Repository records | integration | one assertion per removed `GAPS.md` row or decided fact | `crates/piperine-cli/tests/docs.rs`, `crates/piperine-language/tests/std_galleries.rs` | `cargo test -p piperine-cli --test docs` |
 | Contract re-read (T59) | none | - (build gate; findings on the Handoff) | - | build gate only |
 
 ## Gate Check Commands
@@ -143,7 +144,7 @@ T78 → T79 → T80 → T81 → T82
 ### T53: `encode` and `decode` of every derived layout through the level cast
 
 **What**: `elab/levels.rs` lowers `x.encode()` at `f64`, a signed integer, a derived struct, enum, tuple and array as `Expr::LevelCast` of `x` to `[bool; WIDTH]` (its `Option` unwrapped: every level pattern decodes to a `[bool; WIDTH]`), and `T::decode(levels)` into those types as `Expr::LevelCast` of `levels` to `T` (the `Option<T>` is the result, §2 rule 9); the two `P0001` refusals of L70 leave. The elaboration test replaces `encode_and_decode_of_a_derived_layout_are_refused_naming_the_call`, and `tasks.md` check C1's proof line names the new test.
-**Where**: `crates/piperine-lang/src/elab/levels.rs`
+**Where**: `crates/piperine-language/src/elab/levels.rs`
 **Depends on**: None
 **Reuses**: `Expr::LevelCast`, `Typing::level_cast`, `Elaboration::with_hand_written_widths`
 **Requirement**: GN-01 (AC 1 residual, GAPS L70)
@@ -186,7 +187,7 @@ T78 → T79 → T80 → T81 → T82
 ### T55: `cast` and `same` compile from `std/values.msl`
 
 **What**: Remove `Intrinsic::Cast` and `Intrinsic::Same` (`types/intrinsic.rs`, `elab/intrinsics.rs`, the `lower_cast` path) so `cast<A: Repr, B: Repr>` and `same<T: Repr>` type and lower from their source in `std/values.msl` through phase A's generic calls and T53's `encode`/`decode`; the `cast` to a tuple or an array holding an enum then runs. A differential test runs the source-compiled `cast` and `same` against the values the removed lowering gave (the same models, values computed in Rust: `Some` for a tag a variant names, `None` otherwise, level-by-level equality for `same`). The work moved here from `explicit-unknowns` phase B T48 (user, 2026-11-23); `GAPS.md` L58 drops its `cast`/`same` sentence, with the `docs.rs` assertion, and `explicit-unknowns/tasks.md` T48's Handoff notes the move.
-**Where**: `crates/piperine-lang/src/types/intrinsic.rs`
+**Where**: `crates/piperine-language/src/types/intrinsic.rs`
 **Depends on**: T54
 **Reuses**: `std/values.msl`, `Checker::generic_call`, `elab/levels.rs`
 **Requirement**: GN-27 (AC 1: `cast`, `same`), GN-01 (AC 1)
@@ -209,7 +210,7 @@ T78 → T79 → T80 → T81 → T82
 ### T56: The checker takes a hand-written `Repr` on a generic type
 
 **What**: `impl<T: Repr> Repr for Pair<T>` is accepted: its `WIDTH` is a const expression over the arguments' `WIDTH`s (`2 * T::WIDTH`), `encode` and `decode` are typed with `T` opaque, and `Pair<u8>` then satisfies `Repr` (so `Bit<Pair<u8>>` is a carried type); the `P0001` "a hand-written Repr on a generic type" leaves the checker.
-**Where**: `crates/piperine-lang/src/types/repr.rs`
+**Where**: `crates/piperine-language/src/types/repr.rs`
 **Depends on**: T55
 **Reuses**: `ImplTable::hand_written_repr`, `Checker::generic_signature`
 **Requirement**: GN-32 (AC 1)
@@ -230,7 +231,7 @@ T78 → T79 → T80 → T81 → T82
 ### T57: Each instance of a generic hand-written `Repr` gets its own `encode` and `decode`
 
 **What**: When a type instance `Pair<f64>` whose `Repr` is a generic hand-written `impl` is registered with the `TypeArena`, the elaborator lowers that `impl`'s `encode` and `decode` under the instance's substitution (`Pair<f64>.encode`, `Pair<f64>.decode`) and sets `ReprForm::HandWritten` with the folded `WIDTH`; source test: a `Bit<Pair<u8>>` carrier committed and read back through its own Gray-like layout at `u8` and at `bool`.
-**Where**: `crates/piperine-lang/src/elab/repr.rs`
+**Where**: `crates/piperine-language/src/elab/repr.rs`
 **Depends on**: T56
 **Reuses**: D18's lowering of `encode`/`decode`, `IrBuilder::set_repr`, `Types::generic_instances`
 **Requirement**: GN-32 (AC 1)
@@ -252,7 +253,7 @@ T78 → T79 → T80 → T81 → T82
 ### T58: A carrier of a hand-written type starts at the levels of its `Default`
 
 **What**: A signal of a hand-written `Repr` type that has a `Default` and no initial value starts at the levels `encode` gives for `T::default()`, folded in the constant evaluator as D18 folds an initializer (§3.3.4); the `P0001` "a carrier of a type with a hand-written Repr and no initial value" leaves; source test reads the start value before any commit. `GAPS.md` drops L69 with the `docs.rs` assertion.
-**Where**: `crates/piperine-lang/src/elab/carriers.rs`
+**Where**: `crates/piperine-language/src/elab/carriers.rs`
 **Depends on**: T57
 **Reuses**: `ConstEval`, D18's initial levels
 **Requirement**: GN-32 (AC 2), GN-31
@@ -319,7 +320,7 @@ T78 → T79 → T80 → T81 → T82
 ### T60: A generic module's definition is checked once against its bounds (behind the gate)
 
 **What**: Adds the unfinished-forms gate (design-c.md "Interim"): `UnfinishedForm { GenericModules, Generation, DigitalGeneration }` and `UnfinishedForms::IN_FORCE` (all three) in `types/unfinished.rs`, read by both entries; `Types::check_admitting`/`Types::check_model_admitting` take the forms a test admits. With `GenericModules` admitted, `Checker::module` types a generic module once with its type and nature parameters opaque (`Ty::Param`) and its const parameters as `ConstTerm::Param`, including ports and signals of `Bit<T>`, of a nature parameter `S`, and `[Bit; ROWS]` (`Ty::Array` of a carrier element with `Length::Generic`, T59 anchor 1); a method or operator no bound gives is `E0161`/`E0180` at the definition; **a param whose type is a type parameter (`reset: T`, §8.1.15) is typed under its bounds**, its default and `where` checked as const expressions over it; a param whose type is a parameter bounded by `Fn(P)` (`cell: C`) stays `P0001` naming the template form (L32, phase D T88); a module's `T: Default` bound makes its carriers of `Bit<T>` with no initial value legal (§3.3.4), and one without it is `E0187` at the definition. The whole-model check seeds generic modules only when the form is admitted. Not admitted (production), every entry behaves as on `main`: S3 stays open in `GAPS.md` until T71.
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: T116
 **Reuses**: `Checker::generic_signature`, `BoundCheck`, `ModelCheck`; the draft on `origin/wip/generics-c-b10` (its seeding moves behind the gate)
 **Requirement**: GN-13 (AC 1), GN-07 (AC 2), GN-08, GN-31
@@ -342,7 +343,7 @@ T78 → T79 → T80 → T81 → T82
 ### T61: Placing a generic module: explicit and inferred arguments
 
 **What**: (gate: `GenericModules` admitted in its tests) `Checker::generic_placement` types a placement of a generic module: turbofish arguments (`Ladder::<3>`, `Dff::<Option<u8>>`), a `_` argument inferred as if left out (§1.2.12, spec index row 22), else inference of a nature parameter from the natures of the connected carriers (`Short(a, b)`), a type parameter from a `Bit<T>` connection or a value input, a const parameter from an array argument's length, then defaults (`S: Nature = State`); `E0181` naming a parameter nothing gives, `E0187` for a bound or a count (`Dff::<u8>`: `u8` does not implement `Default`, §3.3.4); the placement records its `Instantiation` (`Types::instantiation(placement)`). Two natures given to one nature parameter are `E0180` naming both (DC4). A generic placement takes part in what every placement does: it is pushed on `placing`, so a `let` that feeds back through its result is judged by §8.3.5 (`let y = idt((x - y) / tau);` is legal: `idt`'s result reads only its node), and a carrier handed to its `out` port is recorded in the `DriveBook` (`handed`), so that carrier needs no initial value of its own (§3.3.4).
-**Where**: `crates/piperine-lang/src/types/module_generics.rs`
+**Where**: `crates/piperine-language/src/types/module_generics.rs`
 **Depends on**: T60
 **Reuses**: `Inference`, `BoundCheck`, `Instantiation`
 **Requirement**: GN-13 (AC 1), GN-16 (AC 2)
@@ -364,7 +365,7 @@ T78 → T79 → T80 → T81 → T82
 ### T117: A trailing `Option` value input passed by name
 
 **What**: A placement passes a trailing `Option` value input by name after its positional connections (§8.1.9, §8.3.7): `idt::<S>(x, base.unwrap_or(start), reset: seat)` binds `reset` to `Some(seat)`, an input left out reads `None`; a name that is no trailing `Option` value input is `E0140`, a missing required one `E0141` (§3.2). Replaces the `P0001` "named connection" of `types/module.rs` (a loud gap with no `GAPS.md` row, found by the draft of T60 in `std/analog.msl`'s `idtmod`); generic-agnostic, so it is proven on a plain module and needs no gate.
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: T61
 **Reuses**: `Checker::apply` (§3.2 binding of a call), `elab/results.rs`
 **Requirement**: GN-13 (AC 1), GN-28 (AC 2, `idtmod`)
@@ -386,7 +387,7 @@ T78 → T79 → T80 → T81 → T82
 ### T62: Behavior blocks bind the module's generic names
 
 **What**: (gate: `GenericModules` admitted in its tests) An `analog<S> for idt<S>` or `digital<T> for Setup<T>` block is typed under its module's parameters (each name of its list bound to the module's parameter of the same position), so `signal y: S` and `Bit<T>` read inside it have the module's types; a list that differs in name, number or order stays `E0403` naming both lists, now proven on a generic module.
-**Where**: `crates/piperine-lang/src/types/check.rs`
+**Where**: `crates/piperine-language/src/types/check.rs`
 **Depends on**: T117
 **Reuses**: `pom/resolve/behaviors.rs` (`E0403`)
 **Requirement**: GN-13 (AC 2, AC 3)
@@ -407,7 +408,7 @@ T78 → T79 → T80 → T81 → T82
 ### T63: Const expressions in written types anywhere
 
 **What**: (gate: `GenericModules` admitted where a generic module is written) A written type or const argument that is a const expression is accepted outside a generic function too (`UInt<{A + 1}>`, `[f64; N + 1]` and `[State; D - 1]` in a generic module's items, `Int< -1 >`), its length a `Length::Generic` folded per instance; the `P0001` of D14 leaves. Covers the Book's `[Electrical; N + 1]` (modules#1) and `[false; N]` (cheatsheet#2 after T116).
-**Where**: `crates/piperine-lang/src/types/lengths.rs`
+**Where**: `crates/piperine-language/src/types/lengths.rs`
 **Depends on**: T62
 **Reuses**: `Length`, `ConstTerm`, `Ty::fits`
 **Requirement**: GN-14 (AC 1)
@@ -428,7 +429,7 @@ T78 → T79 → T80 → T81 → T82
 ### T64: `const fn` results and repeats over const generics in const contexts
 
 **What**: The constant evaluator folds a `const fn` called in a const context with every form `composite-values` accepts (`poly_q(&zeros)` as a param value, loops, arrays) and an array repeat whose length reads a const generic argument (`[0.0; N + 1]` in a module's const context, and an initial value `[false; N]` of a carrier array, `consts/composite.rs`).
-**Where**: `crates/piperine-lang/src/elab/consts/composite.rs`
+**Where**: `crates/piperine-language/src/elab/consts/composite.rs`
 **Depends on**: T63
 **Reuses**: `ConstEval`, `ConstEval::resolved`
 **Requirement**: GN-14 (AC 2)
@@ -449,7 +450,7 @@ T78 → T79 → T80 → T81 → T82
 ### T65: One body per instance of a generic module
 
 **What**: (gate: `GenericModules` admitted in its tests) `BodyVariants` is keyed by `(module, Instance, key values)`: a placement's recorded `Instantiation` folds under the enclosing substitution into an `Instance`, the body is lowered under it (`ConstEval::typed`), its `where` is discharged per instance (`E0304` naming `Ladder::<0>`) and its length obligations too; equal arguments share one body; a chain of growing arguments is `E0341` naming the module at depth 1 024; the POM keeps the generic module and each placement as written.
-**Where**: `crates/piperine-lang/src/elab/structural.rs`
+**Where**: `crates/piperine-language/src/elab/structural.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Instantiations::concrete`, `KeyParams`, the depth bound of D7
 **Requirement**: GN-15 (AC 1), GN-13 (AC 4)
@@ -513,7 +514,7 @@ T78 → T79 → T80 → T81 → T82
 ### T68: An instance's carriers, nodes and ports
 
 **What**: (gate: `GenericModules` admitted in its tests: `Project::admitting` in `crates/piperine-parity/src/project.rs`, a test-support option that T71 removes with the form) A generic module's instance lowers its `Bit<T>` ports and signals at the concrete type, a `signal y: S` at the concrete nature, a `[Bit; ROWS]` port bound to a window of the caller's array (composite-values `CarrierWindow`), and its behavior blocks under the instance's substitution. Source tests: `Dff<T: Repr + Default>` at `Option<u8>` and at an enum with a `Default` (`u8` has none, §3.3.4), `M::<2>` with an array-of-carriers port, `idt` with the default nature `State`, a const generic of 0 (`Taps::<0>`, its loops running zero times) and two placements with equal arguments sharing one body.
-**Where**: `crates/piperine-lang/src/elab/generic_bodies.rs`
+**Where**: `crates/piperine-language/src/elab/generic_bodies.rs`
 **Depends on**: T67
 **Reuses**: `CarrierArrays`, `CarrierWindow`, `elab/carriers.rs`
 **Requirement**: GN-13 (AC 1, AC 2), GN-15 (AC 1)
@@ -585,7 +586,7 @@ T78 → T79 → T80 → T81 → T82
 ### T70: Structural params: generic arguments, array lengths, templates
 
 **What**: `KeyParams` classifies as structural every param read by a const generic argument of a placement, an array length (composite-values QC2 kept) or a template value, through the placement fixpoint; a `--param` override of one elaborates with the value; a host `set` or a `dc` sweep of one during a run is `E0803` naming it as structural.
-**Where**: `crates/piperine-lang/src/elab/structural.rs`
+**Where**: `crates/piperine-language/src/elab/structural.rs`
 **Depends on**: T69
 **Reuses**: `KeyParams`, `E0803` in `piperine-api/src/session.rs`
 **Requirement**: GN-20 (AC 1, AC 2, AC 3)
@@ -607,7 +608,7 @@ T78 → T79 → T80 → T81 → T82
 ### T72: The checker types generation in a module body
 
 **What**: (gate: `Generation` admitted in its tests) `types/generation.rs` (`impl Checker`) replaces the `P0001` of `Checker::module`: a generation range or condition is checked as a const expression (`E0340` otherwise, naming it); a param declared inside generation is `E0322`; an item declared in a generation `for` has the array type of its element (`Ty::CarrierArray` for a signal or node, `Ty::InstanceArray` for an instance, an array of its value for a `let`), nested loops nesting it (§8.2.23); an item of a generation `if` is typed whatever the arm.
-**Where**: `crates/piperine-lang/src/types/generation.rs`
+**Where**: `crates/piperine-language/src/types/generation.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Context::Const`, `Ty::CarrierArray`
 **Requirement**: GN-17 (AC 1, AC 3, AC 5)
@@ -628,7 +629,7 @@ T78 → T79 → T80 → T81 → T82
 ### T73: The elaborator unrolls generation
 
 **What**: (gate: `Generation` admitted in its tests) `Generation` (`elab/generation.rs`) folds each range and condition, elaborates each iteration's items with the loop variable bound as a constant, stores each named item as an array indexed by ordinal from 0 (carriers and nodes as composite-values' arrays, instances as `name[k]` children), elaborates the taken arm only, makes an empty array for an empty range, and raises `E0342` for a reference into an arm that was not elaborated or an index outside a generated array; a param read by a range or a condition joins `KeyParams` (GN-20 AC 1, DC7).
-**Where**: `crates/piperine-lang/src/elab/generation.rs`
+**Where**: `crates/piperine-language/src/elab/generation.rs`
 **Depends on**: T72
 **Reuses**: `Unrolling`, `CarrierArrays`, `KeyParams`
 **Requirement**: GN-17 (AC 1, AC 2, AC 4), GN-20 (AC 1)
@@ -649,7 +650,7 @@ T78 → T79 → T80 → T81 → T82
 ### T74: Recursion by generation
 
 **What**: (gate: `Generation` admitted in its tests) A module that places itself under a generation `if` whose condition ends the recursion unrolls into nested instances; one whose recursion does not end is `E0341` naming the module at depth 1 024.
-**Where**: `crates/piperine-lang/src/elab/generation.rs`
+**Where**: `crates/piperine-language/src/elab/generation.rs`
 **Depends on**: T73
 **Reuses**: the depth bound of D7, `stack::wide`
 **Requirement**: GN-18 (AC 1, AC 3)
@@ -736,7 +737,7 @@ T78 → T79 → T80 → T81 → T82
 ### T78: The checker types generation in a `digital` block
 
 **What**: (gate: `DigitalGeneration` admitted in its tests) `types/generation.rs` gains the `digital` form: `for k in 0..N { on lines[k].rise() { .. } }` with a const range, each reaction typed with `k` a constant, the element event over `Ty::CarrierArray` (composite-values C); `E0340` for a range that is not const; the `P0001` of `types/event.rs` leaves.
-**Where**: `crates/piperine-lang/src/types/generation.rs`
+**Where**: `crates/piperine-language/src/types/generation.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `types/element.rs` (composite-values C)
 **Requirement**: GN-19 (AC 1)
@@ -757,7 +758,7 @@ T78 → T79 → T80 → T81 → T82
 ### T79: One reaction per iteration
 
 **What**: (gate: `DigitalGeneration` admitted in its tests) The elaborator makes one reaction per iteration of a generation `for` in a `digital` block, its event `EventSource::ElementChanged` of the element, each a distinct statement, kept in iteration order within source order (§12.1.2, §12.1.14).
-**Where**: `crates/piperine-lang/src/elab/reactions.rs`
+**Where**: `crates/piperine-language/src/elab/reactions.rs`
 **Depends on**: T78
 **Reuses**: `Generation`, composite-values `elab/elements.rs`
 **Requirement**: GN-19 (AC 1, AC 2)
@@ -800,7 +801,7 @@ T78 → T79 → T80 → T81 → T82
 ### T81: Galleries, and what phases D and E still refuse
 
 **What**: A gallery fence that writes a generic module or generation is held to the checker (`std_galleries`), none of its refusals naming a form phase C lifted; `phase_c_d_and_e_forms_stay_p0001_by_name` keeps only the phase D and E cases (a template outside a param, `m`/`dtemp`, a stdlib item still blocked), each `P0001` naming its form, under its new name.
-**Where**: `crates/piperine-lang/tests/std_galleries.rs`
+**Where**: `crates/piperine-language/tests/std_galleries.rs`
 **Depends on**: T80
 **Reuses**: `GenericDeclarations`
 **Requirement**: GN-31 (AC 2), GN-29 (AC 2)
@@ -938,29 +939,29 @@ Proof: run typesmodel | test an_unreached_generic_module_with_an_error_fails_the
 Proof: run interp | test each_generics_form_is_refused_by_name ... ok
 
 **C78** - The forms of phases D and E stay `P0001` naming the form. (GN-29, AC 2; T81)
-Proof: run typesgen | test phase_d_and_e_forms_stay_p0001_by_name ... ok
+Proof: run typesgen | test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok
 
 **C79** - The 7 ngspice twins print the bytes they printed before. (GN-30, AC 1; every batch)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C80** - The build gives no warning on the crates this phase touches, and the hygiene guard passes. (GN-30, AC 2; every batch)
-Proof: `cargo build -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-lang --test suite_hygiene`
+Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
-**C81** - `GAPS.md` drops L70, L69, S3, L30 and L31 in the commits that close them. (GN-31, AC 1; T54, T58, T71, T82)
-Proof: run docs | test gaps_drops_l70 ... ok
-Proof: run docs | test gaps_drops_l69 ... ok
-Proof: run docs | test gaps_drops_s3 ... ok
-Proof: run docs | test gaps_drops_what_generics_phase_c_closed ... ok
+**C81** - `GAPS.md` drops L70, L69, S3, L30 and L31 in the commits that close them. (GN-31, AC 1; T54, T58, T71, T82) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C82** - Every Book row and gallery fence phase C lets run is held to it. (GN-31, AC 2; T71, T77, T80, T81)
 Proof: run bookdigital | test the_flip_flop_runs_for_a_type_with_a_default ... ok
-Proof: run bookcheatsheet | test the_module_card_runs_for_its_const_generic_without_its_value_input ... ok
-Proof: run bookcheatsheet | test the_module_card_runs_with_its_value_input_and_its_out_carrier ... ok
-Proof: run bookcheatsheet | test the_body_items_card_runs_with_its_generation ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_module_card_runs_for_its_const_generic_without_its_value_input ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_module_card_runs_with_its_value_input_and_its_out_carrier ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_body_items_card_runs_with_its_generation ... ok
 Proof: run bookcorestd | test the_register_with_a_setup_check_runs ... ok
 Proof: run bookmodules | test the_lowpass_module_runs_over_the_generic_integrator ... ok
 Proof: run bookmodules | test the_pi_controller_runs_with_its_generic_idt ... ok
-Proof: run galleries | test the_fences_generics_phase_c_lifted_are_checked ... ok
+Proof: run galleries | test galleries::the_generic_module_fences_are_checked ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 
 **C83** - A chain of growing module arguments is `E0341` naming the module. (Edge case; T65)
@@ -973,17 +974,17 @@ Proof: run srcmods | test a_const_generic_of_zero_makes_an_empty_module ... ok
 **C85** - An empty generation range makes an empty array. (Edge case; T73)
 Proof: run elabgenr | test an_empty_generation_range_makes_an_empty_array ... ok
 
-**C86** - `cast` and `same` compile from `std/values.msl`, agree with the lowering they replace, and a `cast` to a tuple holding an enum runs. (GN-27, AC 1; GN-01, AC 1; T55)
+**C86** - `cast` and `same` compile from `std/values.msl`, agree with the lowering they replace, and a `cast` to a tuple holding an enum runs. (GN-27, AC 1; GN-01, AC 1; T55) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run srcgen | test cast_and_same_from_source_agree_with_the_removed_lowering ... ok
 Proof: run srcgen | test a_cast_to_a_tuple_holding_an_enum_runs ... ok
 Proof: run typesgen | test no_intrinsic_stands_for_cast_or_same ... ok
-Proof: run docs | test gaps_drops_the_cast_and_same_intrinsics ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 
 **C120** - The Book listings that contradicted the spec are corrected, and each old form is refused as the spec says: a carrier port left out is `E0312` (§8.1.8), a `[Bit; N]` with no initial value is `E0187` (§3.3.4) and the rule holds per element of an array (one element defined, one handed to an `out` port: `E0187` names the rest; every element named: clean; an initial value beside some element definitions is the others' value, `E0338` once all are defined), a refused whole-array definition is the driver and raises no `E0187`, `Slice` is bounded by `Default` as gallery E.6 is. (GN-31, AC 2; Book amendments BA1 to BA3; T116)
 Proof: run bookcorestd | test a_carrier_port_left_out_is_e0312_as_the_old_register_listing_was ... ok
-Proof: run bookcheatsheet | test an_array_of_bits_with_no_initial_value_is_e0187 ... ok
-Proof: run booknatures | test the_slice_listing_bounds_t_by_default_as_gallery_e6_does ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::an_array_of_bits_with_no_initial_value_is_e0187 ... ok
+Proof: run booknatures | test natures::the_slice_listing_bounds_time_by_default_as_gallery_example_6_does ... ok
 Proof: run typescarrarr | test an_array_of_carriers_without_a_default_is_judged_per_element ... ok
 Proof: run typescarrarr | test an_initial_value_is_the_value_of_the_elements_no_undelayed_definition_names ... ok
 Proof: run typescarrarr | test a_refused_whole_array_definition_is_the_driver_and_raises_no_e0187 ... ok
@@ -1010,10 +1011,10 @@ Proof: run typesmods | test a_carrier_handed_to_a_generic_out_port_needs_no_init
 **C126** - `_` as a generic argument of a placement is inferred as if left out. (§1.2.12; GN-13, AC 1; T61)
 Proof: run typesmods | test an_underscore_generic_argument_is_inferred ... ok
 
-**C127** - A Book row still refused after a task that changed its refusal is pinned to its exact remaining refusals and their owners. The ladder and the half reactions run (C70, C73), so they leave this list. (GN-31, AC 2; re-pin rule; T71, T77)
-Proof: run bookmodules | test the_memory_bank_is_refused_for_its_template_and_bundle ... ok
-Proof: run bookcheatsheet | test the_template_card_is_refused_for_its_template_and_bundle ... ok
-Proof: run booknatures | test a_bundle_is_refused_where_the_solver_reaches_it ... ok
+**C127** - A Book row still refused after a task that changed its refusal is pinned to its exact remaining refusals and their owners. The ladder and the half reactions run (C70, C73), so they leave this list. (GN-31, AC 2; re-pin rule; T71, T77) (retired by code-clarity T155: the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookgenerics | test a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it ... ok
 Proof: run bookwelcome | test the_status_paragraph_lists_what_is_still_refused_and_one_item_runs ... ok
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
@@ -1036,7 +1037,8 @@ Proof: run elabgenr | test a_carrier_declared_in_a_generation_for_is_an_array_of
 Proof: run elabgenr | test a_definition_in_generation_is_one_drive_per_iteration_its_arm_takes ... ok
 Proof: run elabgenr | test a_hoisted_placement_in_generation_is_one_frame_per_iteration_and_its_let_an_array ... ok
 Proof: run elabgenr | test a_let_in_generation_read_outside_its_loops_is_the_array_of_its_values ... ok
-Proof: run elabgenr | test an_item_only_some_iterations_elaborate_and_generation_in_a_hoisted_module_are_refused_by_name ... ok
+Proof: run elabgenr | test generation::an_item_only_some_iterations_elaborate_is_refused_by_name ... ok
+Proof: run elabgenr | test generation::generation_in_a_hoisted_module_unrolls_under_its_frame ... ok
 Proof: run elabcarrarr | test a_generation_index_names_the_elements_it_reaches ... ok
 Proof: run srcgenr | test carriers_definitions_and_hoisted_placements_in_generation_run ... ok
 Proof: run srcgenr | test a_hoisted_placement_with_contributions_runs_once_per_iteration ... ok
@@ -1063,8 +1065,8 @@ Proof: run elabcarrarr | test a_run_time_element_read_in_a_definition_is_one_rea
 Proof: run paritycarrarr | test a_ram_read_port_of_65536_elements_builds_and_follows_its_address_and_its_element ... ok
 Proof: run paritycarrarr | test whole_array_run_time_element_and_reaction_readers_follow_the_elements ... ok
 
-**C138** - L77 (generation in a hoisted module's body) is owned by `generics` phase E, task T118 in `tasks-e.md`, not by a spec lane. (round 5 finding 18)
-Proof: run docs | test gaps_l77_is_owned_by_generics_phase_e ... ok
+**C138** - L77 (generation in a hoisted module's body) is owned by `generics` phase E, task T118 in `tasks-e.md`, not by a spec lane. (round 5 finding 18) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C139** - The Book's `P0001` claim (compiler~79f44db1, `holds`) is shown on a form still unfinished, a module template as a value (`R { r: 2.0 }`, phase D, L32): its refusal names `module template`; its example was a generic module until phase C ran those. (GN-31, AC 2; final suite after the main merge)
 Proof: run bookcompiler | test a_compiler_code_says_what_the_chapter_says ... ok
@@ -1122,7 +1124,7 @@ modules (a generic struct/enum is still skipped); `port_type` takes a nature par
 (2) T61: `types/module_generics.rs` (`generic_placement`, `port_type_under_placement`; `Checker::placement_substitution`;
 `Inference::unify` learns a carrier from a carrier; `explicit_arguments`/`argument_types` are `pub(super)`); `gnd` teaches no
 nature; two natures for one nature parameter is `E0180` naming both. (3) T62: `E0403` now names both lists
-(`pom/resolve/behaviors.rs`). Tests: `crates/piperine-lang/tests/types_generic_modules.rs` (6 tests, all pass in the draft,
+(`pom/resolve/behaviors.rs`). Tests: `crates/piperine-language/tests/types_generic_modules.rs` (6 tests, all pass in the draft,
 the T63 one untried) and `types_model.rs::an_unreached_generic_module_with_an_error_fails_the_model_check`.
 **Blocker the plan did not foresee:** every Book run calls the whole-model check, so seeding generic modules (T60) makes the
 Book's own generic modules report their definition gaps instead of the `generic module is not supported yet` refusal that 14

@@ -1,0 +1,22 @@
+[package]
+name = "piperine-abi-macros"
+version.workspace = true
+edition.workspace = true
+description = "The attributes that write the bookkeeping of a Piperine device (the one crate that may define macros)"
+publish = false
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "2", features = ["full", "visit", "extra-traits"] }
+quote = "1"
+proc-macro2 = { version = "1", features = ["span-locations"] }
+
+[dev-dependencies]
+prettyplease = "0.2"
+piperine-abi = { path = "../piperine-abi" }
+piperine-device-fixtures = { path = "../piperine-device-fixtures" }
+
+[lints]
+workspace = true

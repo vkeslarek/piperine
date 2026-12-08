@@ -1,21 +1,25 @@
-//! The analog half of bind (abi.md §9 "bind", design `device::plan`): each
+//! The analog half of bind (ABI §8.2, §8.3, design `device::plan`): each
 //! instance's shape is validated, its analog functions are taken (F2: a
 //! function that writes no pin), every term target is resolved to a row, and
 //! the matrix pattern is built from the declarations alone: each term row
 //! against each continuous pin a partial of that term names, directly or
-//! through a `LIMIT` input's `PROPOSED` partials (`g·p`, abi.md A2). The
+//! through a `LIMIT` input's `PROPOSED` partials (`g·p`, ABI §6.2). The
 //! pattern depends on no value, so it is the same in every solve (C13).
 
 use std::collections::HashSet;
 
-use piperine_abi::caller::Handle;
-use piperine_abi::device::{Access, cell_lens};
-use piperine_abi::raw::{Cell, DEFAULT, Function, GROUND, Shape, cell, input, kind, part, watch};
-use piperine_abi::validate::validate;
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::raw::RawShape;
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, WritePosition};
+use piperine_abi::function_kind::FunctionKind;
+use piperine_abi::shape::specification::{
+    Aspect, FunctionSpecification, LimitSpecification, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, ToleranceSource,
+};
+use piperine_abi::shape::view::ShapeView;
+use piperine_abi::validate::Validator;
 
-use super::device_error;
-use crate::error::Error;
-use crate::netlist::{AnalogReference, Netlist};
+use crate::error::AnalogError;
+use crate::netlist::{AnalogReference, AnalogNetlist};
 
 /// What the owner bound one pin of an instance to.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,144 +29,249 @@ pub enum AnalogBinding {
     /// The reference node.
     Ground,
     /// A slot of the assembly's own copy of the discrete pins its functions
-    /// read (abi.md §10: "its own copy, updated only by boundary events").
+    /// read (ABI §10: "its own copy, updated only by boundary events").
     Discrete(u32),
     /// Nothing: an unbound optional pin, or a pin the analog side never reads.
     Absent,
 }
 
-/// One instance handed to bind: its path, its handle and one binding per pin.
+/// One instance handed to bind: its path, its handle and one binding per pin, one vector per pin table.
 #[derive(Debug)]
 pub struct AnalogInstance {
+    /// Instance path used to identify the device and report errors.
     pub path: String,
-    pub handle: Handle,
-    pub pins: Vec<AnalogBinding>,
+    /// Device handle supplying the shape and analog functions.
+    pub handle: DeviceHandle,
+    /// The binding of each continuous pin, by `ContinuousPinIndex`.
+    pub continuous_pins: Vec<AnalogBinding>,
+    /// The binding of each discrete pin, by `DiscretePinIndex`.
+    pub discrete_pins: Vec<AnalogBinding>,
+    /// The binding of each event pin, by `EventPinIndex`.
+    pub event_pins: Vec<AnalogBinding>,
 }
 
-/// Where the bytes of one read cell come from in a solve.
+/// Where the bytes of one read come from in a solve.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Source {
+pub(crate) enum DevicePlanSource {
     /// The unknown at this index of the iterate.
     Unknown(usize),
-    /// Ground, or an unbound discrete pin: all zero (P3).
+    /// Ground, an unbound discrete pin or a small-signal source's value: all zero (P3).
     Zero,
     /// A discrete slot's bytes.
     Slot(usize),
     /// A discrete slot's bytes before its most recent change.
     Previous(usize),
-    /// A held input's `VALUE` (abi.md §4.2).
-    Held(usize),
-    /// A `LIMIT` input's `LAST`.
-    Last(usize),
-    /// A `LIMIT` input's `AGE`.
-    Age(usize),
-    /// An ambient input, by its constant.
-    Ambient(u32),
+    /// The value a limit holds for the present iteration, by the limit's index.
+    LimitValue(usize),
+    /// The value a limit held before this iteration, by the limit's index.
+    LimitPrevious(usize),
+    /// How old the value a limit holds is, by the limit's index.
+    LimitAge(usize),
+    /// A coordinate of the solve.
+    Ambient(AmbientRead),
+}
+
+/// A coordinate of the solve a function reads (ABI §7.1, the call's own aspects).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AmbientRead {
+    /// The time of the solve.
+    Time,
+    /// The frequency of the sweep point.
+    Frequency,
+    /// Whether the solve is an equilibrium solve: one byte.
+    Equilibrium,
+    /// The continuation conductance.
+    MinimumConductance,
+    /// The continuation scale of the independent sources.
+    SourceScale,
+}
+
+impl AmbientRead {
+    /// The coordinate an aspect reads; `None` for an aspect that is no coordinate a solve supplies.
+    fn of(aspect: Aspect) -> Option<AmbientRead> {
+        match aspect {
+            Aspect::Time => Some(AmbientRead::Time),
+            Aspect::Frequency => Some(AmbientRead::Frequency),
+            Aspect::Equilibrium => Some(AmbientRead::Equilibrium),
+            Aspect::MinimumConductance => Some(AmbientRead::MinimumConductance),
+            Aspect::SourceScale => Some(AmbientRead::SourceScale),
+            _ => None,
+        }
+    }
+}
+
+/// The held value a partial of a term differentiates against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeldRead {
+    /// The value of the limit at this index.
+    Limit(usize),
+    /// The value of the small-signal source at this index.
+    Source(usize),
 }
 
 /// One analog function taken from a shape.
 #[derive(Debug)]
 pub(crate) struct FnPlan {
     /// Its index in the shape's `functions`.
-    pub k: u32,
+    pub function_index: u32,
+    /// The function's name.
     pub name: String,
+    /// The function's origin.
     pub origin: String,
-    /// The source and byte length of each read cell.
-    pub reads: Vec<(Source, usize)>,
-    /// The byte length of each written cell.
-    pub write_lens: Vec<usize>,
+    /// The source and byte length of each read, by read position.
+    pub reads: Vec<(DevicePlanSource, usize)>,
+    /// The byte length of each write, by write position.
+    pub write_lengths: Vec<usize>,
     /// One byte per partial: 1 when a Newton solve seeds it (against a
-    /// continuous pin or a held input; never against a param).
+    /// continuous pin or a held value; never against a param).
     pub seed: Vec<u8>,
     /// Writes a term or a limit: needed by every Newton solve.
     pub rows: bool,
-    /// Writes a limit's `PROPOSED` or `LIMITED`: runs before the readers.
+    /// Writes a limit's proposed or held value: runs before the readers.
     pub limits: bool,
-    /// Writes a `STIM` input's `RE` or `IM`: needed by a small-signal sweep.
-    pub stim: bool,
-    /// Writes a `NOISE` input's `PSD`: needed by a noise sweep only.
+    /// Writes a stimulus strength: needed by a small-signal sweep.
+    pub stimulus: bool,
+    /// Writes a noise strength: needed by a noise sweep only.
     pub noise: bool,
-    /// Writes a `VAR`, `CROSS` or `CAP` watch: needed at an accepted solution.
+    /// Writes a crossing, a step bound or an operating-point variable: needed at an accepted solution.
     pub watch: bool,
-    /// `(write slot, watch)` of each `TRACE` watch it writes.
+    /// `(write position, trace index)` of each trace it writes.
     pub traces: Vec<(usize, usize)>,
+    /// For each read, the discrete pin it reads, in any aspect; `None` for any other read.
+    pub discrete_reads: Vec<Option<DiscretePinIndex>>,
+    /// For each partial, the position of the read it differentiates against.
+    pub partial_reads: Vec<usize>,
+    /// For each partial, the term whose value it differentiates; `None` for a partial of any other write.
+    pub term_partials: Vec<Option<usize>>,
 }
 
 /// One term: its rows and the columns its partials reach.
 #[derive(Debug)]
 pub(crate) struct TermPlan {
+    /// The term's name.
     pub name: String,
+    /// The term's origin.
     pub origin: String,
-    /// `FLOW`, `DDT` or `DELAY`.
-    pub op: u32,
+    /// What the term adds to its rows.
+    pub operator: TermOperator,
+    /// The row of the positive end; `None` for ground.
     pub plus: Option<AnalogReference>,
+    /// The row of the negative end; `None` for ground.
     pub minus: Option<AnalogReference>,
-    /// The function (index into `InstancePlan::functions`) and write slot of
-    /// its `VALUE`.
+    /// The function (index into `DeviceInstancePlan::functions`) and write position of its value.
     pub value: Option<(usize, usize)>,
-    /// The function and write slot of a `DELAY` term's `TIME` (its `td`).
-    pub td: Option<(usize, usize)>,
+    /// The function and write position of a `DELAY` term's delay (its `td`).
+    pub delay: Option<(usize, usize)>,
     /// The discrete slot of a `DELAY` term's `max`; `None`: unbounded.
     pub max: Option<usize>,
     /// The discrete slot of a `DDT` term's own `abstol`; `None`: the run's flow `abstol`.
     pub abstol: Option<usize>,
     /// `(partial, column)`: partials of the value against a continuous pin.
     pub direct: Vec<(usize, AnalogReference)>,
-    /// `(partial, input)`: partials of the value against a held input's `VALUE`.
-    pub via: Vec<(usize, usize)>,
+    /// `(partial, held value)`: partials of the value against a limit's or a small-signal source's value.
+    pub via: Vec<(usize, HeldRead)>,
 }
 
-/// One held input.
+/// One limit (ABI §6.2), by its index in the limit table.
 #[derive(Debug)]
-pub(crate) struct InputPlan {
+pub(crate) struct LimitPlan {
+    /// The limit's name.
     pub name: String,
+    /// The limit's origin.
     pub origin: String,
-    pub kind: u32,
-    /// The function and write slot of `PROPOSED` and of `LIMITED`.
+    /// The function and write position of its proposed value.
     pub proposed: Option<(usize, usize)>,
+    /// The function and write position of its held value.
     pub limited: Option<(usize, usize)>,
-    /// The function and write slot of a `STIM` input's `RE` and `IM`.
-    pub re: Option<(usize, usize)>,
-    pub im: Option<(usize, usize)>,
-    /// The function and write slot of a `NOISE` input's `PSD`.
-    pub psd: Option<(usize, usize)>,
-    /// `(partial, column)`: partials of `PROPOSED` (a `LIMIT`) against a
-    /// continuous pin, in the function that writes it.
-    pub p: Vec<(usize, AnalogReference)>,
+    /// `(partial, column)`: partials of the proposed value against a continuous pin, in the function that writes
+    /// it.
+    pub partial: Vec<(usize, AnalogReference)>,
+}
+
+/// One small-signal source (ABI §6.3), by its index in the small-signal source table.
+#[derive(Debug)]
+pub(crate) struct SourcePlan {
+    /// The source's name.
+    pub name: String,
+    /// The source's origin.
+    pub origin: String,
+    /// A noise density or a stimulus phasor.
+    pub kind: SmallSignalSourceKind,
+    /// The function and write position of its strength: the density at byte 0 for a noise source, the real part
+    /// at byte 0 and the imaginary part at byte 8 for a stimulus.
+    pub strength: Option<(usize, usize)>,
+}
+
+/// One crossing (ABI §6.4), by its index in the crossing table.
+#[derive(Debug)]
+pub(crate) struct CrossingPlan {
+    /// The crossing's name.
+    pub name: String,
+    /// The crossing's origin.
+    pub origin: String,
+    /// The event pin the crossing fires.
+    pub event: EventPinIndex,
+    /// The discrete slot of its time tolerance; `None`: the session's own.
+    pub ttol: Option<usize>,
+    /// The discrete slot of its value tolerance; `None`: the session's own.
+    pub etol: Option<usize>,
+    /// The function and write position of its value.
+    pub value: Option<(usize, usize)>,
+}
+
+/// One value a function writes for the accept step or the host: a step bound, an operating-point variable or a
+/// trace.
+#[derive(Debug)]
+pub(crate) struct WatchPlan {
+    /// The value's name.
+    pub name: String,
+    /// The value's origin.
+    pub origin: String,
+    /// The function and write position of its value.
+    pub value: Option<(usize, usize)>,
+}
+
+/// One step bound: the write of one function that bounds the next transient step (ABI §7.1, `STEP_BOUND`).
+#[derive(Debug)]
+pub(crate) struct StepBoundPlan {
+    /// The function that writes it, in the shape's `functions`.
+    pub function: FunctionIndex,
+    /// Its position among the function's writes.
+    pub write: WritePosition,
+    /// Its name and value, as the accept step reports it.
+    pub watch: WatchPlan,
 }
 
 /// One bound instance.
 #[derive(Debug)]
-pub(crate) struct InstancePlan {
+pub(crate) struct DeviceInstancePlan {
+    /// The instance path.
     pub path: String,
-    pub handle: Handle,
+    /// The handle that calls the instance.
+    pub handle: DeviceHandle,
+    /// The analog functions the solve calls.
     pub functions: Vec<FnPlan>,
+    /// One plan per term, by term index.
     pub terms: Vec<TermPlan>,
-    pub inputs: Vec<InputPlan>,
-    pub watches: Vec<WatchPlan>,
-}
-
-/// One watch (abi.md §4.3).
-#[derive(Debug)]
-pub(crate) struct WatchPlan {
-    pub name: String,
-    pub origin: String,
-    /// `VAR`, `CROSS`, `CAP` or `TRACE`.
-    pub kind: u32,
-    /// A `CROSS` watch's event pin.
-    pub event: u32,
-    /// The discrete slots of a `CROSS` watch's `ttol` and `etol` pins; `None`: `DEFAULT`.
-    pub ttol: Option<usize>,
-    pub etol: Option<usize>,
-    /// The function and write slot of its `VALUE`.
-    pub value: Option<(usize, usize)>,
+    /// One plan per limit, by limit index.
+    pub limits: Vec<LimitPlan>,
+    /// One plan per small-signal source, by source index.
+    pub sources: Vec<SourcePlan>,
+    /// One plan per crossing, by crossing index.
+    pub crossings: Vec<CrossingPlan>,
+    /// One plan per step-bound write, in function and write order.
+    pub step_bounds: Vec<StepBoundPlan>,
+    /// One plan per operating-point variable, by variable index.
+    pub variables: Vec<WatchPlan>,
+    /// One plan per trace, by trace index.
+    pub traces: Vec<WatchPlan>,
 }
 
 /// The analog half of bind: every instance's analog functions, their cells'
 /// sources and sinks, and the matrix pattern.
 #[derive(Debug)]
 pub struct AnalogPlan {
-    pub(crate) instances: Vec<InstancePlan>,
+    pub(crate) instances: Vec<DeviceInstancePlan>,
     /// The byte size of each discrete slot.
     pub(crate) slots: Vec<usize>,
     /// The unknown each continuous pin read by a reaction samples, in
@@ -171,31 +280,29 @@ pub struct AnalogPlan {
     pattern: Vec<(AnalogReference, AnalogReference)>,
 }
 
-/// The error of one entry of one instance.
-fn entry_error(path: &str, what: &str, name: &str, origin: &str, detail: String) -> Error {
-    device_error(format!("instance `{path}`: {what} `{name}` ({origin}): {detail}"))
-}
 
 impl AnalogPlan {
     /// Binds `instances`. Fails naming the instance and the entry when a
-    /// shape breaks a rule of abi.md §9 or a binding does not fit its pin.
-    pub fn bind(instances: Vec<AnalogInstance>, netlist: &Netlist) -> Result<AnalogPlan, Error> {
+    /// shape breaks a rule of ABI §10 or a binding does not fit its pin.
+    pub fn bind(instances: Vec<AnalogInstance>, netlist: &AnalogNetlist) -> Result<AnalogPlan, AnalogError> {
         let mut bound = Vec::with_capacity(instances.len());
         let mut slots = Vec::new();
         let mut samples = Vec::new();
         for inst in instances {
-            bound.push(bind_instance(inst, netlist, &mut slots, &mut samples)?);
+            bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
         for inst in &bound {
             for t in &inst.terms {
-                let limits = t.via.iter().filter(|(_, i)| inst.inputs[*i].kind == input::LIMIT);
-                let cols =
-                    t.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|(_, i)| inst.inputs[*i].p.iter().map(|(_, c)| c)));
+                let limits = t.via.iter().filter_map(|(_, held)| match held {
+                    HeldRead::Limit(limit) => Some(&inst.limits[*limit]),
+                    HeldRead::Source(_) => None,
+                });
+                let cols = t.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|limit| limit.partial.iter().map(|(_, c)| c)));
                 for col in cols {
                     for row in [&t.plus, &t.minus].into_iter().flatten() {
-                        if seen.insert((row.idx(), col.idx())) {
+                        if seen.insert((row.index(), col.index())) {
                             pattern.push((row.clone(), col.clone()));
                         }
                     }
@@ -222,321 +329,562 @@ impl AnalogPlan {
     }
 
     /// The shape of instance `i`.
-    pub fn shape(&self, i: usize) -> &Shape<'_> {
+    pub fn shape(&self, i: usize) -> &RawShape<'_> {
         self.instances[i].handle.shape()
     }
 
     /// The shape indices of the analog functions taken from instance `i`.
+    /// Kept for a host that lists the analog functions of an instance, as the plan tests do.
     pub fn analog_functions(&self, i: usize) -> Vec<u32> {
-        self.instances[i].functions.iter().map(|f| f.k).collect()
+        self.instances[i].functions.iter().map(|f| f.function_index).collect()
     }
 }
 
-/// Whether a function is analog (F2): it writes, and writes no pin.
-fn is_analog(writes: &[Cell]) -> bool {
-    !writes.is_empty() && writes.iter().all(|c| c.kind != cell::PIN)
+/// One pin as bind reads it: the owner's binding of it, and what the view says of it, enough to bind it and to name
+/// it in an error.
+struct BoundPin<'v> {
+    /// What the owner bound the pin to.
+    binding: &'v AnalogBinding,
+    /// The pin's name.
+    name: String,
+    /// The pin's origin.
+    origin: String,
+    /// Which pin table the pin is in.
+    table: PinTable,
+    /// The byte size of a discrete pin's value; 0 for any other.
+    size: usize,
 }
 
-/// The column a continuous pin read reaches: `None` for ground.
-fn column(pins: &[AnalogBinding], shape: &Shape, c: &Cell) -> Option<AnalogReference> {
-    let pin = shape.pins.get(c.index as usize)?;
-    if c.kind != cell::PIN || pin.kind != kind::CONTINUOUS {
-        return None;
-    }
-    match &pins[c.index as usize] {
-        AnalogBinding::Unknown(r) if r.idx().is_some() => Some(r.clone()),
-        _ => None,
-    }
+/// The pin table a pin is a row of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PinTable {
+    /// The continuous pins.
+    Continuous,
+    /// The discrete pins.
+    Discrete,
+    /// The event pins.
+    Event,
 }
 
-/// The source of read cell `c` of function `f`.
-fn source(path: &str, shape: &Shape, pins: &[AnalogBinding], f: &Function, c: &Cell) -> Result<Source, Error> {
-    Ok(match c.kind {
-        cell::PIN => {
-            let pin = shape.pins.get(c.index as usize).expect("validated");
-            let slot = match &pins[c.index as usize] {
-                AnalogBinding::Discrete(s) => *s as usize,
-                AnalogBinding::Unknown(r) if r.idx().is_some() => return Ok(Source::Unknown(r.idx().expect("checked"))),
-                AnalogBinding::Unknown(_) | AnalogBinding::Ground => return Ok(Source::Zero),
-                AnalogBinding::Absent if pin.kind == kind::CONTINUOUS => {
-                    return Err(entry_error(
-                        path,
-                        "function",
-                        f.name.as_str(),
-                        f.origin.as_str(),
-                        format!("reads continuous pin `{}`, which is bound to no unknown", pin.name.as_str()),
-                    ));
-                }
-                AnalogBinding::Absent => return Ok(Source::Zero),
-            };
-            if c.part == part::PREVIOUS { Source::Previous(slot) } else { Source::Slot(slot) }
+impl PinTable {
+    /// The table's name in an error.
+    fn name(self) -> &'static str {
+        match self {
+            PinTable::Continuous => "continuous",
+            PinTable::Discrete => "discrete",
+            PinTable::Event => "event",
         }
-        cell::INPUT => match c.part {
-            part::LAST => Source::Last(c.index as usize),
-            part::AGE => Source::Age(c.index as usize),
-            _ => Source::Held(c.index as usize),
-        },
-        _ => Source::Ambient(c.index),
-    })
+    }
 }
 
-fn bind_instance(
-    inst: AnalogInstance,
-    netlist: &Netlist,
-    slots: &mut Vec<Option<usize>>,
-    samples: &mut Vec<Option<usize>>,
-) -> Result<InstancePlan, Error> {
-    let AnalogInstance { path, handle, pins } = inst;
-    let shape = handle.shape();
-    validate(shape).map_err(|e| device_error(format!("instance `{path}`: {e}")))?;
-    if pins.len() != shape.pins.len() {
-        return Err(device_error(format!(
-            "instance `{path}`: {} bindings for {} pins",
-            pins.len(),
-            shape.pins.len()
-        )));
+/// One instance's shape as the plan reads it: the view for what the shape says and each pin table's rows with the
+/// owner's bindings. A frame is indexed by position, and every other table by its own index.
+struct ShapeReading<'v, 'a> {
+    /// The instance path, for errors.
+    path: &'v str,
+    /// The shape in the vocabulary of the specification.
+    view: &'v ShapeView<'a>,
+    /// The continuous pins, by `ContinuousPinIndex`.
+    continuous: Vec<BoundPin<'v>>,
+    /// The discrete pins, by `DiscretePinIndex`.
+    discrete: Vec<BoundPin<'v>>,
+    /// The event pins, by `EventPinIndex`.
+    event: Vec<BoundPin<'v>>,
+}
+
+impl<'v, 'a> ShapeReading<'v, 'a> {
+    /// Reads the shape `view` of `instance`, whose bindings must give one binding per row of each pin table.
+    fn of(instance: &'v AnalogInstance, view: &'v ShapeView<'a>) -> Result<Self, AnalogError> {
+        let path = instance.path.as_str();
+        let table = |bindings: &'v [AnalogBinding], facts: Vec<(&str, &str, usize)>, table: PinTable| {
+            if bindings.len() != facts.len() {
+                return Err(AnalogError::device(format!("instance `{path}`: {} bindings for {} {} pins", bindings.len(), facts.len(), table.name())));
+            }
+            let pins = bindings.iter().zip(facts).map(|(binding, (name, origin, size))| BoundPin { binding, name: name.into(), origin: origin.into(), table, size });
+            Ok(pins.collect::<Vec<_>>())
+        };
+        let continuous = view.continuous_pins().map(|(_, pin)| (pin.name, pin.origin, 0)).collect();
+        let discrete = view.discrete_pins().map(|(_, pin)| (pin.name, pin.origin, pin.layout.size as usize)).collect();
+        let event = view.event_pins().map(|(_, pin)| (pin.name, pin.origin, 0)).collect();
+        Ok(Self {
+            path,
+            view,
+            continuous: table(&instance.continuous_pins, continuous, PinTable::Continuous)?,
+            discrete: table(&instance.discrete_pins, discrete, PinTable::Discrete)?,
+            event: table(&instance.event_pins, event, PinTable::Event)?,
+        })
     }
-    // Terms first, so a target bound to a discrete net is named by its term.
-    let mut terms = Vec::with_capacity(shape.terms.len());
-    for t in shape.terms.iter() {
-        let side = |which: &str, target: u32| -> Result<Option<AnalogReference>, Error> {
-            if target == GROUND {
-                return Ok(None);
-            }
-            let pin = shape.pins.get(target as usize).expect("validated");
-            match &pins[target as usize] {
-                AnalogBinding::Unknown(r) if r.idx().is_some() => Ok(Some(r.clone())),
-                AnalogBinding::Unknown(_) | AnalogBinding::Ground => Ok(None),
-                b => Err(entry_error(
-                    &path,
-                    "term",
-                    t.name.as_str(),
-                    t.origin.as_str(),
-                    format!("{which} is pin `{}`, bound to {b:?}: a term targets an unknown", pin.name.as_str()),
-                )),
-            }
-        };
-        let plus = side("plus", t.plus)?;
-        let minus = side("minus", t.minus)?;
-        let max = match pins.get(t.max as usize) {
-            Some(AnalogBinding::Discrete(s)) if t.max != DEFAULT => Some(*s as usize),
-            _ => None,
-        };
-        let abstol = match pins.get(t.abstol as usize) {
-            Some(AnalogBinding::Discrete(s)) if t.abstol != DEFAULT => Some(*s as usize),
-            _ => None,
-        };
-        terms.push(TermPlan {
-            name: t.name.as_str().into(),
-            origin: t.origin.as_str().into(),
-            op: t.op,
-            plus,
-            minus,
-            value: None,
-            td: None,
-            max,
-            abstol,
-            direct: Vec::new(),
-            via: Vec::new(),
-        });
+
+    /// The continuous pin at `pin`.
+    fn continuous(&self, pin: ContinuousPinIndex) -> Result<&BoundPin<'v>, AnalogError> {
+        self.continuous.get(pin.position() as usize).ok_or_else(|| self.outside("continuous pin", pin.position()))
     }
-    for (i, b) in pins.iter().enumerate() {
-        let pin = shape.pins.get(i).expect("checked length");
-        let fits = match b {
-            AnalogBinding::Unknown(r) => {
-                if r.idx().is_some() && netlist.variable_for(r).is_none() {
-                    return Err(entry_error(
-                        &path,
-                        "pin",
-                        pin.name.as_str(),
-                        pin.origin.as_str(),
-                        format!("bound to an unknown the netlist does not hold: {r:?}"),
-                    ));
-                }
-                pin.kind == kind::CONTINUOUS
+
+    /// The discrete pin at `pin`.
+    fn discrete(&self, pin: DiscretePinIndex) -> Result<&BoundPin<'v>, AnalogError> {
+        self.discrete.get(pin.position() as usize).ok_or_else(|| self.outside("discrete pin", pin.position()))
+    }
+
+    /// The event pin at `pin`.
+    fn event(&self, pin: EventPinIndex) -> Result<&BoundPin<'v>, AnalogError> {
+        self.event.get(pin.position() as usize).ok_or_else(|| self.outside("event pin", pin.position()))
+    }
+
+    /// Every pin: the continuous table, then the discrete, then the event table.
+    fn pins(&self) -> impl Iterator<Item = &BoundPin<'v>> {
+        self.continuous.iter().chain(&self.discrete).chain(&self.event)
+    }
+
+    /// The error of an entry past its table.
+    fn outside(&self, what: &str, index: u32) -> AnalogError {
+        AnalogError::device(format!("instance `{}`: {what} {index} is outside its shape", self.path))
+    }
+
+    /// The slot a tolerance or bound names: the binding of its discrete pin; `None` for the session's own.
+    fn slot(&self, source: ToleranceSource) -> Result<Option<usize>, AnalogError> {
+        let ToleranceSource::Pin(pin) = source else { return Ok(None) };
+        Ok(match self.discrete(pin)?.binding {
+            AnalogBinding::Discrete(slot) => Some(*slot as usize),
+            _ => None,
+        })
+    }
+
+    /// The index of a limit a read or a write names, checked against the limit table.
+    fn limit(&self, index: u32) -> Result<usize, AnalogError> {
+        let length = self.view.tables().limits.len();
+        ((index as usize) < length).then_some(index as usize).ok_or_else(|| self.outside("limit", index))
+    }
+
+    /// The index of a small-signal source a read or a write names, checked against its table.
+    fn source(&self, index: u32) -> Result<usize, AnalogError> {
+        let length = self.view.tables().small_signal_sources.len();
+        ((index as usize) < length).then_some(index as usize).ok_or_else(|| self.outside("small-signal source", index))
+    }
+
+    /// The held value a read of a limit's or a small-signal source's value names; `None` for any other read.
+    fn held(&self, read: Read) -> Result<Option<HeldRead>, AnalogError> {
+        Ok(match read.aspect() {
+            Aspect::LimitValue => Some(HeldRead::Limit(self.limit(read.index())?)),
+            Aspect::SmallSignalSourceValue => Some(HeldRead::Source(self.source(read.index())?)),
+            _ => None,
+        })
+    }
+}
+
+impl AnalogPlan {
+    /// The column a continuous pin read reaches: `None` for ground and for any other read.
+    fn column(reading: &ShapeReading<'_, '_>, read: Read) -> Result<Option<AnalogReference>, AnalogError> {
+        if read.aspect() != Aspect::ContinuousPinValue {
+            return Ok(None);
+        }
+        Ok(match reading.continuous(ContinuousPinIndex::at(read.index()))?.binding {
+            AnalogBinding::Unknown(r) if r.index().is_some() => Some(r.clone()),
+            _ => None,
+        })
+    }
+
+    /// The source of the read `read` of function `specification`.
+    fn source(reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>, read: Read) -> Result<DevicePlanSource, AnalogError> {
+        let (aspect, index) = (read.aspect(), read.index());
+        let pin = match aspect {
+            Aspect::ContinuousPinValue => reading.continuous(ContinuousPinIndex::at(index))?,
+            Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged => reading.discrete(DiscretePinIndex::at(index))?,
+            Aspect::EventPinFired => reading.event(EventPinIndex::at(index))?,
+            Aspect::LimitPrevious => return Ok(DevicePlanSource::LimitPrevious(reading.limit(index)?)),
+            Aspect::LimitAge => return Ok(DevicePlanSource::LimitAge(reading.limit(index)?)),
+            Aspect::LimitValue | Aspect::LimitProposed => return Ok(DevicePlanSource::LimitValue(reading.limit(index)?)),
+            Aspect::SmallSignalSourceValue => return reading.source(index).map(|_| DevicePlanSource::Zero),
+            other => {
+                let ambient = AmbientRead::of(other).ok_or_else(|| {
+                    AnalogError::device_entry(reading.path, "function", specification.name, specification.origin, format!("reads {other:?}, which no solve supplies"))
+                })?;
+                return Ok(DevicePlanSource::Ambient(ambient));
             }
-            AnalogBinding::Ground => pin.kind == kind::CONTINUOUS,
-            AnalogBinding::Discrete(slot) if pin.kind == kind::DISCRETE => {
-                let (slot, size) = (*slot as usize, pin.layout.size as usize);
-                if slots.len() <= slot {
-                    slots.resize(slot + 1, None);
+        };
+        let slot = match pin.binding {
+            AnalogBinding::Discrete(s) => *s as usize,
+            AnalogBinding::Unknown(r) => return Ok(r.index().map_or(DevicePlanSource::Zero, DevicePlanSource::Unknown)),
+            AnalogBinding::Ground => return Ok(DevicePlanSource::Zero),
+            AnalogBinding::Absent if pin.table == PinTable::Continuous => {
+                return Err(AnalogError::device_entry(
+                    reading.path,
+                    "function",
+                    specification.name,
+                    specification.origin,
+                    format!("reads continuous pin `{}`, which is bound to no unknown", pin.name),
+                ));
+            }
+            AnalogBinding::Absent => return Ok(DevicePlanSource::Zero),
+        };
+        if aspect == Aspect::DiscretePinPrevious { Ok(DevicePlanSource::Previous(slot)) } else { Ok(DevicePlanSource::Slot(slot)) }
+    }
+
+    /// Binds one instance: validates its shape, resolves its terms, pins, analog tables and functions.
+    fn bind_instance(
+        inst: AnalogInstance,
+        netlist: &AnalogNetlist,
+        slots: &mut Vec<Option<usize>>,
+        samples: &mut Vec<Option<usize>>,
+    ) -> Result<DeviceInstancePlan, AnalogError> {
+        let shape = inst.handle.shape();
+        Validator::check(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
+        let view = ShapeView::of(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
+        let reading = ShapeReading::of(&inst, &view)?;
+        // Terms first, so a target bound to a discrete net is named by its term.
+        let terms = Self::bind_terms(&reading)?;
+        Self::bind_pins(&reading, netlist, slots)?;
+        Self::sample_reactions(&reading, samples)?;
+        let mut tables = InstanceTables {
+            terms,
+            limits: Self::bind_limits(&reading),
+            sources: Self::bind_sources(&reading),
+            crossings: Self::bind_crossings(&reading)?,
+            step_bounds: Self::bind_step_bounds(&reading),
+            variables: reading.view.operating_point_variables().map(|(_, v)| WatchPlan::unwritten(v.name, v.origin)).collect(),
+            traces: reading.view.traces().map(|(_, t)| WatchPlan::unwritten(t.name, t.origin)).collect(),
+            function_names: Vec::new(),
+        };
+        let functions = Self::bind_functions(&mut tables, &reading)?;
+        if functions.is_empty() {
+            tables = InstanceTables::default();
+        }
+        let InstanceTables { terms, limits, sources, crossings, step_bounds, variables, traces, .. } = tables;
+        let AnalogInstance { path, handle, .. } = inst;
+        Ok(DeviceInstancePlan { path, handle, functions, terms, limits, sources, crossings, step_bounds, variables, traces })
+    }
+
+    /// The terminals: one plan per term of the shape, its two targets resolved to rows.
+    fn bind_terms(reading: &ShapeReading<'_, '_>) -> Result<Vec<TermPlan>, AnalogError> {
+        let mut terms = Vec::new();
+        for (_, t) in reading.view.terms() {
+            let side = |which: &str, end: TermEnd| -> Result<Option<AnalogReference>, AnalogError> {
+                let TermEnd::Pin(pin) = end else { return Ok(None) };
+                let pin = reading.continuous(pin)?;
+                match pin.binding {
+                    AnalogBinding::Unknown(r) if r.index().is_some() => Ok(Some(r.clone())),
+                    AnalogBinding::Unknown(_) | AnalogBinding::Ground => Ok(None),
+                    b => Err(AnalogError::device_entry(
+                        reading.path,
+                        "term",
+                        t.name,
+                        t.origin,
+                        format!("{which} is pin `{}`, bound to {b:?}: a term targets an unknown", pin.name),
+                    )),
                 }
-                match slots[slot] {
-                    Some(other) if other != size => {
-                        return Err(entry_error(
-                            &path,
+            };
+            let plus = side("plus", t.positive)?;
+            let minus = side("minus", t.negative)?;
+            terms.push(TermPlan {
+                name: t.name.into(),
+                origin: t.origin.into(),
+                operator: t.operator,
+                plus,
+                minus,
+                value: None,
+                delay: None,
+                max: reading.slot(t.maximum_delay)?,
+                abstol: reading.slot(t.state_tolerance)?,
+                direct: Vec::new(),
+                via: Vec::new(),
+            });
+        }
+        Ok(terms)
+    }
+
+    /// The pins: each binding fits its pin's kind, an unknown is one the netlist holds, and a discrete
+    /// slot has one size across every pin that binds it.
+    fn bind_pins(reading: &ShapeReading<'_, '_>, netlist: &AnalogNetlist, slots: &mut Vec<Option<usize>>) -> Result<(), AnalogError> {
+        let path = reading.path;
+        for pin in reading.pins() {
+            let b = pin.binding;
+            let fits = match b {
+                AnalogBinding::Unknown(r) => {
+                    if r.index().is_some() && netlist.variable_for(r).is_none() {
+                        return Err(AnalogError::device_entry(
+                            path,
                             "pin",
-                            pin.name.as_str(),
-                            pin.origin.as_str(),
-                            format!("{size} bytes on discrete slot {slot}, which another pin binds with {other} (P4)"),
+                            &pin.name,
+                            &pin.origin,
+                            format!("bound to an unknown the netlist does not hold: {r:?}"),
                         ));
                     }
-                    _ => slots[slot] = Some(size),
+                    pin.table == PinTable::Continuous
                 }
-                true
+                AnalogBinding::Ground => pin.table == PinTable::Continuous,
+                AnalogBinding::Discrete(slot) if pin.table == PinTable::Discrete => {
+                    let (slot, size) = (*slot as usize, pin.size);
+                    if slots.len() <= slot {
+                        slots.resize(slot + 1, None);
+                    }
+                    match slots[slot] {
+                        Some(other) if other != size => {
+                            return Err(AnalogError::device_entry(
+                                path,
+                                "pin",
+                                &pin.name,
+                                &pin.origin,
+                                format!("{size} bytes on discrete slot {slot}, which another pin binds with {other} (P4)"),
+                            ));
+                        }
+                        _ => slots[slot] = Some(size),
+                    }
+                    true
+                }
+                AnalogBinding::Discrete(_) => false,
+                AnalogBinding::Absent => true,
+            };
+            if !fits {
+                let what = if pin.table == PinTable::Continuous { "continuous" } else { "discrete" };
+                return Err(AnalogError::device_entry(path, "pin", &pin.name, &pin.origin, format!("a {what} pin bound to {b:?}")));
             }
-            AnalogBinding::Discrete(_) => false,
-            AnalogBinding::Absent => true,
-        };
-        if !fits {
-            let what = if pin.kind == kind::CONTINUOUS { "continuous" } else { "discrete" };
-            return Err(entry_error(
-                &path,
-                "pin",
-                pin.name.as_str(),
-                pin.origin.as_str(),
-                format!("a {what} pin bound to {b:?}"),
-            ));
         }
+        Ok(())
     }
 
-    // The continuous pins the digital side's reactions read (abi.md R2).
-    for r in shape.reactions.iter() {
-        for c in r.reads.iter() {
-            let continuous = shape.pins.get(c.index as usize).is_some_and(|p| p.kind == kind::CONTINUOUS);
-            if c.kind == cell::PIN && continuous {
-                samples.push(match &pins[c.index as usize] {
-                    AnalogBinding::Unknown(r) => r.idx(),
+    /// The continuous pins the digital side's reactions read (ABI §8.5), appended to `samples`.
+    fn sample_reactions(reading: &ShapeReading<'_, '_>, samples: &mut Vec<Option<usize>>) -> Result<(), AnalogError> {
+        for (_, reaction) in reading.view.reactions() {
+            for typed in &reaction.reads {
+                if typed.read.aspect() != Aspect::ContinuousPinValue {
+                    continue;
+                }
+                samples.push(match reading.continuous(ContinuousPinIndex::at(typed.read.index()))?.binding {
+                    AnalogBinding::Unknown(r) => r.index(),
                     _ => None,
                 });
             }
         }
+        Ok(())
     }
-    let mut watches: Vec<WatchPlan> = shape
-        .watches
-        .iter()
-        .map(|w| {
-            let slot = |p: u32| match pins.get(p as usize) {
-                Some(AnalogBinding::Discrete(s)) if p != DEFAULT && w.kind == watch::CROSS => Some(*s as usize),
-                _ => None,
-            };
-            WatchPlan {
-                name: w.name.as_str().into(),
-                origin: w.origin.as_str().into(),
-                kind: w.kind,
-                event: w.event,
-                ttol: slot(w.ttol),
-                etol: slot(w.etol),
-                value: None,
-            }
-        })
-        .collect();
-    let mut inputs: Vec<InputPlan> = shape
-        .inputs
-        .iter()
-        .map(|x| InputPlan {
-            name: x.name.as_str().into(),
-            origin: x.origin.as_str().into(),
-            kind: x.kind,
-            proposed: None,
-            limited: None,
-            re: None,
-            im: None,
-            psd: None,
-            p: Vec::new(),
-        })
-        .collect();
 
-    let mut functions = Vec::new();
-    for (k, f) in shape.functions.iter().enumerate() {
-        let writes: Vec<Cell> = f.writes.iter().copied().collect();
-        if !is_analog(&writes) {
-            continue;
+    /// The crossings: one plan per crossing of the shape, by crossing index, its tolerances resolved to slots.
+    fn bind_crossings(reading: &ShapeReading<'_, '_>) -> Result<Vec<CrossingPlan>, AnalogError> {
+        let mut crossings = Vec::new();
+        for (_, c) in reading.view.crossings() {
+            let event = reading.event(c.event_pin).map(|_| c.event_pin)?;
+            crossings.push(CrossingPlan {
+                name: c.name.into(),
+                origin: c.origin.into(),
+                event,
+                ttol: reading.slot(c.time_tolerance)?,
+                etol: reading.slot(c.value_tolerance)?,
+                value: None,
+            });
         }
-        let fi = functions.len();
-        let reads: Vec<Cell> = f.reads.iter().copied().collect();
-        for (w, c) in writes.iter().enumerate() {
-            match (c.kind, c.part) {
-                (cell::INPUT, part::PROPOSED) => inputs[c.index as usize].proposed = Some((fi, w)),
-                (cell::INPUT, part::LIMITED) => inputs[c.index as usize].limited = Some((fi, w)),
-                (cell::INPUT, part::RE) => inputs[c.index as usize].re = Some((fi, w)),
-                (cell::INPUT, part::IM) => inputs[c.index as usize].im = Some((fi, w)),
-                (cell::INPUT, part::PSD) => inputs[c.index as usize].psd = Some((fi, w)),
-                (cell::WATCH, _) => watches[c.index as usize].value = Some((fi, w)),
-                (cell::TERM, part::TIME) => terms[c.index as usize].td = Some((fi, w)),
-                _ => {}
-            }
-            if c.kind == cell::TERM && c.part == part::VALUE {
-                let t = &mut terms[c.index as usize];
-                if t.value.is_some() {
-                    let term = shape.terms.get(c.index as usize).expect("validated");
-                    return Err(entry_error(
-                        &path,
-                        "term",
-                        term.name.as_str(),
-                        term.origin.as_str(),
-                        "written by two functions".into(),
-                    ));
+        Ok(crossings)
+    }
+
+    /// The step bounds: one per `STEP_BOUND` write, in function and write order. A step bound is no row of a table:
+    /// it is named by its function and its write position, at the function's origin, which E0509 reports.
+    fn bind_step_bounds(reading: &ShapeReading<'_, '_>) -> Vec<StepBoundPlan> {
+        let mut step_bounds = Vec::new();
+        for (function, specification) in reading.view.functions() {
+            for (position, typed) in specification.writes.iter().enumerate() {
+                if typed.write.aspect() == Aspect::StepBound {
+                    let name = format!("step_bound:{}:{position}", specification.name);
+                    let watch = WatchPlan::unwritten(&name, specification.origin);
+                    step_bounds.push(StepBoundPlan { function, write: WritePosition::at(position as u32), watch });
                 }
-                t.value = Some((fi, w));
             }
         }
-        for (pi, p) in f.partials.iter().enumerate() {
-            let (w, r) = (writes[p.write as usize], reads[p.read as usize]);
-            let col = column(&pins, shape, &r);
-            let held = (r.kind == cell::INPUT && r.part == part::VALUE).then_some(r.index as usize);
-            match (w.kind, w.part) {
-                (cell::TERM, part::VALUE) => {
-                    let t = &mut terms[w.index as usize];
-                    if let Some(c) = col {
-                        t.direct.push((pi, c));
-                    } else if let Some(i) = held {
-                        t.via.push((pi, i));
-                    }
-                }
-                (cell::INPUT, part::PROPOSED) => {
-                    if let Some(c) = col {
-                        inputs[w.index as usize].p.push((pi, c));
-                    }
-                }
-                _ => {}
+        step_bounds
+    }
+
+    /// The limits: one plan per limit of the shape, by limit index, its writes filled in by the functions.
+    fn bind_limits(reading: &ShapeReading<'_, '_>) -> Vec<LimitPlan> {
+        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new() };
+        reading.view.limits().map(|(_, l)| plan(l)).collect()
+    }
+
+    /// The small-signal sources: one plan per source of the shape, by source index, its strength filled in by the
+    /// functions.
+    fn bind_sources(reading: &ShapeReading<'_, '_>) -> Vec<SourcePlan> {
+        let plan = |s: &SmallSignalSourceSpecification<'_>| SourcePlan { name: s.name.into(), origin: s.origin.into(), kind: s.kind, strength: None };
+        reading.view.small_signal_sources().map(|(_, s)| plan(s)).collect()
+    }
+
+    /// The analog functions of the shape, in order; each one also records in `tables` what it writes
+    /// and the partials it declares.
+    fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>) -> Result<Vec<FnPlan>, AnalogError> {
+        let mut functions = Vec::new();
+        for (function, specification) in reading.view.functions() {
+            if !FunctionKind::is_called(specification) {
+                continue;
             }
+            tables.claim_writes(reading, function, specification, functions.len())?;
+            tables.link_partials(reading, specification)?;
+            functions.push(Self::bind_function(reading, function, specification)?);
         }
-        let mut sources = Vec::with_capacity(reads.len());
-        for c in &reads {
-            sources.push(source(&path, shape, &pins, f, c)?);
+        Ok(functions)
+    }
+
+    /// The plan of analog function `function`: where each read comes from, how long each write is, which
+    /// partials a Newton solve seeds, and what the function is needed for.
+    fn bind_function(reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>) -> Result<FnPlan, AnalogError> {
+        let mut reads = Vec::with_capacity(specification.reads.len());
+        let mut discrete_reads = Vec::with_capacity(specification.reads.len());
+        for typed in &specification.reads {
+            reads.push((Self::source(reading, specification, typed.read)?, typed.byte_length as usize));
+            let aspect = typed.read.aspect();
+            let discrete = matches!(aspect, Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged);
+            let pin = DiscretePinIndex::at(typed.read.index());
+            discrete_reads.push(if discrete { reading.discrete(pin).map(|_| Some(pin))? } else { None });
         }
-        let read_lens = cell_lens(shape, &f.reads, Access::FunctionRead).expect("validated");
-        let seed = f
-            .partials
-            .iter()
-            .map(|p| {
-                let r = reads[p.read as usize];
-                let continuous = shape.pins.get(r.index as usize).is_some_and(|x| x.kind == kind::CONTINUOUS);
-                let wanted = (r.kind == cell::PIN && continuous) || (r.kind == cell::INPUT && r.part == part::VALUE);
-                u8::from(wanted)
+        let mut seed = Vec::with_capacity(specification.partials.len());
+        let mut partial_reads = Vec::with_capacity(specification.partials.len());
+        let mut term_partials = Vec::with_capacity(specification.partials.len());
+        for partial in &specification.partials {
+            let missing = || reading.outside("partial of function", function.position());
+            let read = specification.reads.get(partial.read.position() as usize).ok_or_else(missing)?.read;
+            let write = specification.writes.get(partial.write.position() as usize).ok_or_else(missing)?.write;
+            let wanted = matches!(read.aspect(), Aspect::ContinuousPinValue | Aspect::LimitValue | Aspect::SmallSignalSourceValue);
+            seed.push(u8::from(wanted));
+            partial_reads.push(partial.read.position() as usize);
+            term_partials.push((write.aspect() == Aspect::TermValue).then_some(write.index() as usize));
+        }
+        let writes = |wanted: &[Aspect]| specification.writes.iter().any(|typed| wanted.contains(&typed.write.aspect()));
+        let limits = writes(&[Aspect::LimitProposed, Aspect::LimitValue]);
+        let source_writes = |kind: SmallSignalSourceKind| {
+            specification.writes.iter().any(|typed| {
+                typed.write.aspect() == Aspect::SmallSignalSourceStrength
+                    && reading.view.tables().small_signal_sources.get(typed.write.index() as usize).is_some_and(|source| source.kind == kind)
             })
-            .collect();
-        let limits = writes.iter().any(|c| c.kind == cell::INPUT && matches!(c.part, part::PROPOSED | part::LIMITED));
-        let rows = limits || writes.iter().any(|c| c.kind == cell::TERM);
-        functions.push(FnPlan {
-            k: k as u32,
-            name: f.name.as_str().into(),
-            origin: f.origin.as_str().into(),
-            reads: sources.into_iter().zip(read_lens).collect(),
-            write_lens: cell_lens(shape, &f.writes, Access::FunctionWrite).expect("validated"),
+        };
+        let mut traces = Vec::new();
+        for (position, typed) in specification.writes.iter().enumerate() {
+            if typed.write.aspect() == Aspect::TraceRecord {
+                let trace = typed.write.index();
+                if trace as usize >= reading.view.tables().traces.len() {
+                    return Err(reading.outside("trace", trace));
+                }
+                traces.push((position, trace as usize));
+            }
+        }
+        Ok(FnPlan {
+            function_index: function.position(),
+            name: specification.name.into(),
+            origin: specification.origin.into(),
+            reads,
+            write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
             seed,
-            rows,
+            rows: limits || writes(&[Aspect::TermValue]),
             limits,
-            stim: writes.iter().any(|c| c.kind == cell::INPUT && matches!(c.part, part::RE | part::IM)),
-            noise: writes.iter().any(|c| c.kind == cell::INPUT && c.part == part::PSD),
-            watch: writes.iter().any(|c| {
-                c.kind == cell::WATCH && shape.watches.get(c.index as usize).is_some_and(|w| w.kind != watch::TRACE)
-            }),
-            traces: writes
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| {
-                    c.kind == cell::WATCH && shape.watches.get(c.index as usize).is_some_and(|w| w.kind == watch::TRACE)
-                })
-                .map(|(w, c)| (w, c.index as usize))
-                .collect(),
-        });
+            stimulus: source_writes(SmallSignalSourceKind::Stimulus),
+            noise: source_writes(SmallSignalSourceKind::Noise),
+            watch: writes(&[Aspect::CrossingValue, Aspect::OperatingPointVariableValue, Aspect::StepBound]),
+            traces,
+            discrete_reads,
+            partial_reads,
+            term_partials,
+        })
     }
-    if functions.is_empty() {
-        terms.clear();
-        inputs.clear();
-        watches.clear();
+}
+
+impl WatchPlan {
+    /// A value no function has written yet.
+    fn unwritten(name: &str, origin: &str) -> WatchPlan {
+        WatchPlan { name: name.into(), origin: origin.into(), value: None }
     }
-    Ok(InstancePlan { path, handle, functions, terms, inputs, watches })
+}
+
+/// The analog tables of one instance while its functions are taken: each function records in them the writes it
+/// makes and the partials it declares.
+#[derive(Default)]
+struct InstanceTables {
+    /// One plan per term of the shape.
+    terms: Vec<TermPlan>,
+    /// One plan per limit of the shape.
+    limits: Vec<LimitPlan>,
+    /// One plan per small-signal source of the shape.
+    sources: Vec<SourcePlan>,
+    /// One plan per crossing of the shape.
+    crossings: Vec<CrossingPlan>,
+    /// One plan per step-bound write of the shape.
+    step_bounds: Vec<StepBoundPlan>,
+    /// One plan per operating-point variable of the shape.
+    variables: Vec<WatchPlan>,
+    /// One plan per trace of the shape.
+    traces: Vec<WatchPlan>,
+    /// The name of each analog function taken so far, in order: what an error names a function by.
+    function_names: Vec<String>,
+}
+
+impl InstanceTables {
+    /// Records that function `function` (the `fi`th analog one) writes what `specification` lists: each write, by
+    /// its position, fills the row of the table it names; a term's value written by two functions is an error.
+    fn claim_writes(&mut self, reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>, fi: usize) -> Result<(), AnalogError> {
+        self.function_names.push(specification.name.to_string());
+        for (position, typed) in specification.writes.iter().enumerate() {
+            let at = Some((fi, position));
+            let index = typed.write.index();
+            let outside = |what: &str| reading.outside(what, index);
+            match typed.write.aspect() {
+                Aspect::LimitProposed => self.limits[reading.limit(index)?].proposed = at,
+                Aspect::LimitValue => self.limits[reading.limit(index)?].limited = at,
+                Aspect::SmallSignalSourceStrength => self.claim_strength(reading, specification, index, at)?,
+                Aspect::TermDelay => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.delay = at,
+                Aspect::TermValue => {
+                    let term = self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?;
+                    if term.value.is_some() {
+                        return Err(AnalogError::device_entry(reading.path, "term", &term.name, &term.origin, "written by two functions".into()));
+                    }
+                    term.value = at;
+                }
+                Aspect::CrossingValue => self.crossings.get_mut(index as usize).ok_or_else(|| outside("crossing"))?.value = at,
+                Aspect::OperatingPointVariableValue => self.variables.get_mut(index as usize).ok_or_else(|| outside("variable"))?.value = at,
+                Aspect::StepBound => self.claim_step_bound(function, WritePosition::at(position as u32), at),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Records that `specification` writes the strength of the small-signal source `index` at `at`; a second function
+    /// writing it is refused, naming the source and both functions (ABI §10, one writer per strength).
+    fn claim_strength(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>, index: u32, at: Option<(usize, usize)>) -> Result<(), AnalogError> {
+        let source = &mut self.sources[reading.source(index)?];
+        if let Some((first, _)) = source.strength {
+            let detail = format!("its strength is written by two functions, `{}` and `{}`", self.function_names[first], specification.name);
+            return Err(AnalogError::device_entry(reading.path, "small-signal source", &source.name, &source.origin, detail));
+        }
+        source.strength = at;
+        Ok(())
+    }
+
+    /// Records the function and write position of the step bound that function `function` writes at `write`.
+    fn claim_step_bound(&mut self, function: FunctionIndex, write: WritePosition, at: Option<(usize, usize)>) {
+        if let Some(step_bound) = self.step_bounds.iter_mut().find(|step_bound| (step_bound.function, step_bound.write) == (function, write)) {
+            step_bound.watch.value = at;
+        }
+    }
+
+    /// Records the partials of a function: a partial of a term's value against a continuous pin is a direct column,
+    /// against a limit's or a small-signal source's value a `via`; a partial of a limit's proposed value is one of
+    /// its columns. A partial is addressed by its position.
+    fn link_partials(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>) -> Result<(), AnalogError> {
+        for (seed, partial) in specification.partials.iter().enumerate() {
+            let missing = || reading.outside("partial of function", seed as u32);
+            let read = specification.reads.get(partial.read.position() as usize).ok_or_else(missing)?.read;
+            let write = specification.writes.get(partial.write.position() as usize).ok_or_else(missing)?.write;
+            let column = AnalogPlan::column(reading, read)?;
+            let held = reading.held(read)?;
+            match write.aspect() {
+                Aspect::TermValue => {
+                    let term = &mut self.terms[write.index() as usize];
+                    if let Some(column) = column {
+                        term.direct.push((seed, column));
+                    } else if let Some(held) = held {
+                        term.via.push((seed, held));
+                    }
+                }
+                Aspect::LimitProposed => {
+                    if let Some(column) = column {
+                        self.limits[reading.limit(write.index())?].partial.push((seed, column));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
 }

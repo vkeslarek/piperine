@@ -1,0 +1,12 @@
+E0180
+
+  × mismatched types: expected `bool`, found `f64`
+   ╭─[lib.msl:2:18]
+ 1 │ module Top() {
+ 2 │     flag: bool = 1.5;
+   ·                  ─┬─
+   ·                   ╰── expected `bool`, found `f64`
+ 3 │ }
+   ╰────
+
+error: typeck failed with 1 diagnostic(s)

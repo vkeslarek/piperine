@@ -5,18 +5,18 @@
 //! an integer of `N > 64` bits one `U64` field of `count` `ceil(N/64)`, low limb first: the bit
 //! pattern of spec §2's table (`Float<N>`: the IEEE 754 bits; an integer: two's complement at the
 //! type's width, sign-extended to the limb boundary for `Int<N>`). Two pins of one type have equal
-//! layouts (abi.md P4) because the layout is a function of the IR type alone.
+//! layouts (ABI §10) because the layout is a function of the IR type alone.
 
-use piperine_abi::raw::{Field, Layout, List, Str, leaf};
+use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_ir::{Ir, ValueType, WideId};
 
-static F32_FIELDS: [Field<'static>; 1] = [Field { name: Str::from_static("v"), leaf: leaf::F32, offset: 0, count: 1 }];
-static F128_FIELDS: [Field<'static>; 1] = [Field { name: Str::from_static("v"), leaf: leaf::U64, offset: 0, count: 2 }];
+static F32_FIELDS: [ShapeField<'static>; 1] = [ShapeField { name: Str::from_static("v"), leaf: leaf::F32, offset: 0, count: 1 }];
+static F128_FIELDS: [ShapeField<'static>; 1] = [ShapeField { name: Str::from_static("v"), leaf: leaf::U64, offset: 0, count: 2 }];
 
 /// `{ v: F32 @0 }`, size 4, align 4.
-static F32: Layout<'static> = Layout { size: 4, align: 4, fields: List::from_slice(&F32_FIELDS) };
+static F32: ShapeLayout<'static> = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&F32_FIELDS) };
 /// `{ v: U64 @0 x 2 }`, size 16, align 8: the layout of an `f128`.
-static F128: Layout<'static> = Layout { size: 16, align: 8, fields: List::from_slice(&F128_FIELDS) };
+static F128: ShapeLayout<'static> = ShapeLayout { size: 16, align: 8, fields: List::from_slice(&F128_FIELDS) };
 
 /// The layout and the constant bytes of one number-width type.
 pub struct NumberLayout;
@@ -24,7 +24,7 @@ pub struct NumberLayout;
 impl NumberLayout {
     /// The static layout of `f32` and `f128`; `None` for every other type (`f16` is a plain `U16`,
     /// and a wide integer's layout depends on its width, so it has no static one).
-    pub fn static_layout(ty: &ValueType) -> Option<&'static Layout<'static>> {
+    pub fn static_layout(ty: &ValueType) -> Option<&'static ShapeLayout<'static>> {
         match ty {
             ValueType::F32 => Some(&F32),
             ValueType::F128 => Some(&F128),
@@ -39,7 +39,7 @@ impl NumberLayout {
             ValueType::F32 => Some((leaf::F32, 1, 4)),
             ValueType::F16 => Some((leaf::U16, 1, 2)),
             ValueType::F128 => Some((leaf::U64, 2, 16)),
-            ValueType::UInt(width) | ValueType::Int(width) if *width > 64 => {
+            ValueType::UnsignedInteger(width) | ValueType::Integer(width) if *width > 64 => {
                 let count = width.div_ceil(64);
                 Some((leaf::U64, count, count * 8))
             }

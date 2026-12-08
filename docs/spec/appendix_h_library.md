@@ -5,7 +5,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 1. A method, trait or type that this appendix does not list, and that neither the model nor the standard library (§22) declares, does not resolve (`E0161`). The catalogue is closed.
 2. The carrier and value methods of B.1 (`changed`, `prev`, `others`, `inflow`) and the functions a model declares are not in this appendix.
 3. A method listed here has the behavior its section states, in every analysis and at elaboration alike (§3.9.7). A panic is a panic of §1 rule 11.
-4. The signatures use the notation of §3 with two spellings that are not source syntax. `impl Fn(A) -> R` stands for any function or closure that satisfies the bound `Fn(A) -> R` (§3.8.6). `Iterator<T>` stands for an iterator of elements of type `T` (H.7). Every receiver, argument and result is a value: a method reads a copy of its receiver, and the receiver stays as it was (§1.4.6).
+4. The signatures use the notation of §3 with two shorthands. `impl Fn(A) -> R` stands for any function or closure that satisfies the bound `Fn(A) -> R` (§3.8.6): the declaration in the standard library writes it as a type parameter with that bound (`fn map<U, F: Fn(T) -> U>(self, f: F)`). `Iterator<T>` stands for an iterator of elements of type `T` (H.7), the `extern "intrinsic"` struct of §22.10 that only a declaration of the standard library writes (H.9). Every receiver, argument and result is a value: a method reads a copy of its receiver, and the receiver stays as it was (§1.4.6).
 
 > **Resolution.** Without a list, the library of a language has no edge. A method a fence of this specification calls is a row below; the type checker is written against these rows.
 
@@ -13,7 +13,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.1 Integer types
 
-`uN`, `iN`, `UInt<N>`, `Int<N>`, `usize` and `isize`. Arithmetic wraps (§1).
+`uN`, `iN`, `UInt<N>`, `Int<N>`, `usize` and `isize`. Arithmetic wraps (§1). The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl<const N: usize> UInt<N>` and of `impl<const N: usize> Int<N>`, which alone has `abs` and `signum`; a method call finds them as it finds any method of an `impl` (§3.7.8).
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.2 Float types
 
-`fN` and `Float<N>` for `N` in {16, 32, 64, 128}.
+`fN` and `Float<N>` for `N` in {16, 32, 64, 128}. The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl<const N: usize> Float<N>`.
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -96,6 +96,8 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.3 `bool`
 
+The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl bool`.
+
 | Name | Signature | Note |
 | --- | --- | --- |
 | `then` | `fn then<T>(self, f: impl Fn() -> T) -> Option<T>` | `Some(f())` when true |
@@ -107,6 +109,8 @@ This appendix is normative. It is the closed catalogue of the library of the val
 2. `b.then_some(v)` is `Some(v)` when `b` is true and `None` otherwise. `v` is an argument and is always evaluated.
 
 ## H.4 `Option`
+
+`Option` is declared in the standard library (§22.11): `pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. `?` (§1.8.14), a left-out trailing parameter (§3.2.2) and the implicit `Some` (§3.2.3) name this declaration. Its methods are declared there too, as `extern "intrinsic"` methods of `impl<T> Option<T>`; one that takes a closure is generic with an `Fn` bound, which `impl Fn(A) -> R` below stands for (rule 4).
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -130,7 +134,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.5 Arrays
 
-`[T; N]`, for every `N`.
+`[T; N]`, for every `N`. The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T, const N: usize> [T; N]`.
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -152,7 +156,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.6 Ranges
 
-`a..b` and `a..=b`. A range is also an iterator (H.7).
+`a..b` and `a..=b`, of the type `Range<T>` (H.9). A range is also an iterator (H.7). The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Range<T>`; an integer range with both bounds also has those of `Iterator<T>` (rule 3).
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -167,7 +171,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.7 Iterator adaptors
 
-The ten adaptors and consumers below, on an array's `iter()` and on a range.
+The ten adaptors and consumers below, on an array's `iter()` and on a range. They are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Iterator<T>`; one that takes a closure is generic with an `Fn` bound. Whether `rev` applies (rule 3) is the engine's to know: `Iterator<T>` names one type.
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -184,7 +188,7 @@ The ten adaptors and consumers below, on an array's `iter()` and on a range.
 
 **Static semantics**
 
-1. An iterator is a value that yields a finite sequence of elements, in order, once. It comes from `iter()` of an array (H.5), from an integer range (H.6), or from an adaptor below. Its type cannot be named; it can be bound by a `let`, passed to a `for` (§1.8.9) and be the receiver of the methods of this section.
+1. An iterator is a value that yields a finite sequence of elements, in order, once. It comes from `iter()` of an array (H.5), from an integer range (H.6), or from an adaptor below. Its type is `Iterator<T>`, `T` the type of its elements (H.9); it can be bound by a `let`, passed to a `for` (§1.8.9) and be the receiver of the methods of this section, and nothing else.
 2. `map`, `filter`, `zip`, `enumerate` and `rev` are adaptors: each yields a new iterator. `fold`, `sum`, `count`, `any` and `all` are consumers: each reads the sequence and yields a value.
 3. `rev` is allowed on `iter()` of an array, on an integer range, and on a `map`, `enumerate`, `zip` or `rev` of those. `sum` requires an integer or a float element type.
 
@@ -200,7 +204,7 @@ The ten adaptors and consumers below, on an array's `iter()` and on a range.
 
 ## H.8 Traits
 
-The traits a model may name in a bound, a derive or an `impl`. `Repr` (§2), `Nature` (§4), `Resolve` (§4 rule 8) and `Fn` (§8.4) are the language's own and are not listed here. A trait is a capability (§3.7.13): a type has `==` when it implements `PartialEq`, `&` when it implements `BitAnd`, and may start without a value when it implements `Default`. A name inside `#[derive(..)]` resolves like a name in a bound: it must be one of these traits, `Repr`, or a trait the project declares; any other name (an unknown word, a type, a value) is `E0161` at the name.
+The traits a model may name in a bound, a derive or an `impl`. Each is declared in the standard library (§22.7) and re-exported by the prelude, beside `Repr` (§2) and `Resolve` (§4 rule 8), which are not listed here; `Nature` (§4) and `Fn` (§8.4) are the language's own bounds. The core implements them for the built-in types (rule 7). A trait is a capability (§3.7.13): a type has `==` when it implements `PartialEq`, `&` when it implements `BitAnd`, and may start without a value when it implements `Default`. A name inside `#[derive(..)]` resolves like a name in a bound: it must be one of these traits, `Repr`, or a trait the project declares; any other name (an unknown word, a type, a value) is `E0161` at the name.
 
 | Trait | Written as | Note |
 | --- | --- | --- |
@@ -244,14 +248,16 @@ The types a model may name besides the carriers of Part II and the types it decl
 | `UInt<N>` | unsigned integer of `N` levels; `uN`, `usize` | §1 rule 5 |
 | `Int<N>` | signed integer of `N` levels; `iN`, `isize` | §1 rule 5 |
 | `Float<N>` | IEEE 754 float; `fN` | §1 |
-| `Option<T>` | an optional value | §1, §3.2 |
+| `Option<T>` | an optional value, the enum of §22.11 | §1, §3.2 |
 | `str` | the type of a string | §1.2.9 |
 
-The unit type, tuples, arrays and function pointers are written with the type syntax of §1.2 and have no name. A range, an iterator and a closure have types that cannot be written (§1.5.11, H.7, §1.2.11). `Event` (§13), `Analysis` (§11.1) and the natures and bundles are the types of Parts II to IV.
+The unit type, tuples, arrays and function pointers are written with the type syntax of §1.2 and have no name. A closure has a type that cannot be written (§1.2.11).
+
+`Range<T>`, the type of a range expression (§1.5.11, H.6), and `Iterator<T>`, the type of `iter()` (H.5) and of every adaptor of H.7, are declared in the standard library as `extern "intrinsic"` structs (§22.10, §3 rule 10), so a signature of the library names them. Naming them gives a range or an iterator no new position: it lives where it is used or bound by a `let` (H.7 rule 1), so a model writes neither type, as a parameter, a field, a result or the type of a `let` (`P0001`: the written type is the refusal, though a `let` binds the value itself), and no struct expression makes one (`E0186`). `Event` (§13), `Analysis` (§11.1) and the natures and bundles are the types of Parts II to IV.
 
 ## H.10 Operator traits
 
-An operator on a struct, an enum or a library type is the function of an operator trait, so a type has an operator when it implements the trait: a capability in the sense of §3.7.13. `a & b` is `BitAnd::bitand(a, b)` of the one `impl` for the two operand types. A trait holds no type (§3.7.1), so the result type is a trait parameter.
+An operator on a struct, an enum or a library type is the function of an operator trait, so a type has an operator when it implements the trait: a capability in the sense of §3.7.13. `a & b` is `BitAnd::bitand(a, b)` of the one `impl` for the two operand types. A trait holds no type (§3.7.1), so the result type is a trait parameter. The six traits are declared in the standard library (§22.7); an `impl` that leaves out `Rhs` or `Out` takes its default (§3.8.7).
 
 | Operator | Trait | Function |
 | --- | --- | --- |

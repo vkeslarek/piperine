@@ -1,7 +1,7 @@
 # MSL stack audit (spec + parser + POM)
 
-**Auditor**: independent sub-agent, read-only. **Commit read**: probes started at `11b8f98a`, every finding below was re-run at `ad6a954f` ("msl-pom done - proofs green, verification round 2 pass"). `cargo test -p piperine-lang` is green there (15 targets, 0 failed).
-**Method**: a throwaway crate outside the repo linked to `piperine-lang` by path; about 330 hand-written adversarial sources (lexical edges, every B.3 production and its mutations, recovery orders, multi-file `mod` layouts, globs and shadowing, generation, templates, bundles, natures) run through `parse`, `print` (round trip and idempotence), `Design::build` (twice, for determinism), `check()`, a JSON round trip and `to_ast`; every `rust` fence of `docs/spec` built against the test prelude and against the spec's own stdlib text; release-mode scaling runs. Verifier findings 1-10 of `msl-pom/verification.md` are not repeated.
+**Auditor**: independent sub-agent, read-only. **Commit read**: probes started at `11b8f98a`, every finding below was re-run at `ad6a954f` ("msl-pom done - proofs green, verification round 2 pass"). `cargo test -p piperine-language` is green there (15 targets, 0 failed).
+**Method**: a throwaway crate outside the repo linked to `piperine-language` by path; about 330 hand-written adversarial sources (lexical edges, every B.3 production and its mutations, recovery orders, multi-file `mod` layouts, globs and shadowing, generation, templates, bundles, natures) run through `parse`, `print` (round trip and idempotence), `Design::build` (twice, for determinism), `check()`, a JSON round trip and `to_ast`; every `rust` fence of `docs/spec` built against the test prelude and against the spec's own stdlib text; release-mode scaling runs. Verifier findings 1-10 of `msl-pom/verification.md` are not repeated.
 
 ## Verdict
 
@@ -21,7 +21,7 @@ A finding that spans layers is counted in the layer where the fix starts.
 ## BLOCKER
 
 ### A-01 (POM) Core names of B.1 are in no table: valid models get `E0161`
-- **Where**: `crates/piperine-lang/src/pom/builtin.rs:41` (`BUILTINS`); spec B.1 rows 26, 52, 53, 54; §1 (`&'static str`); §6 rule 11; §8.5.3 (G.54).
+- **Where**: `crates/piperine-language/src/pom/builtin.rs:41` (`BUILTINS`); spec B.1 rows 26, 52, 53, 54; §1 (`&'static str`); §6 rule 11; §8.5.3 (G.54).
 - **Evidence**: `const S: &'static str = "x";` → `E0161 cannot find 'str'`. `module M<N: Nature>(a: E, g: N) { let r = R(a, gnd); let t = m * dtemp; }` → `E0161` on `Nature`, `gnd`, `m`, `dtemp`, and port `g` is `PortKind::Unknown`. Over the spec corpus: 13 false `E0161` on `str` and 8 on `gnd`. The test prelude hides `Nature` behind a stand-in `pub trait Nature {}` (`tests/fixtures/pom/prelude.msl:7`); `Repr` is built in, `Nature` is not, though B.1 lists both as language traits. `gnd` cannot be declared in the language at all (no item form yields a node of every continuous nature).
 - **Fix**: add rows `str` (Type), `Nature` (Trait), `gnd` (new kind `Node`), `m` and `dtemp` (new kind `ImplicitParam`, visible only inside a module body and its blocks). Drop the `Nature` stand-in from the fixture. Classify `N: Nature` by the built-in row.
 
@@ -33,7 +33,7 @@ A finding that spans layers is counted in the layer where the fix starts.
 ### A-03 (Spec) There is no compilable standard library, and the spec's own prelude text is not a prelude
 - **Where**: Part VII (51 `rust` fences), §4 examples (`part_ii_carriers.md:133-143`), §3.4.2, G.38.
 - **Evidence**: built against the test prelude, 46 of 95 spec fences report `E0161` (126 in total: `pos`, `rate`, `require`, `strong`, `Strength`, `parse_table`, `since`, `cast`, `inertial`, ...). Concatenating every fence of Parts I, II and VII as one source resolves all of that except A-01 and A-09, so the text exists; but used as a prelude it exports almost nothing, because `nature Bit`, `Wire`, `Electrical`, `Thermal`, `VSignal`, `State` are written without `pub` (as a prelude: 153 `E0161` on `Bit`, 79 on `Electrical`). No test asserts that a gallery model builds clean: `pom_corpus` checks invariants and losslessness only.
-- **Fix**: extract the stdlib into real files (`crates/piperine-lang/std/*.msl`), `pub` on every exported item, generated from or checked against the Part VII fences; add a test "every gallery fence of App. D/E/F builds with zero diagnostics against it" (models referenced across fences supplied by a small table). Until that test exists, resolution is proven only on fixtures written for it.
+- **Fix**: extract the stdlib into real files (`crates/piperine-language/std/*.msl`), `pub` on every exported item, generated from or checked against the Part VII fences; add a test "every gallery fence of App. D/E/F builds with zero diagnostics against it" (models referenced across fences supplied by a small table). Until that test exists, resolution is proven only on fixtures written for it.
 
 ## MAJOR
 

@@ -1,26 +1,33 @@
 [workspace]
 members = [
     "crates/piperine-abi",
+    "crates/piperine-abi-macros",
     "crates/piperine-analog-solver",
     "crates/piperine-api",
     "crates/piperine-cli",
+    "crates/piperine-device-fixtures",
     "crates/piperine-digital-solver",
-    "crates/piperine-interp",
+    "crates/piperine-interpreter",
     "crates/piperine-ir",
-    "crates/piperine-lang",
+    "crates/piperine-heap-fixtures",
+    "crates/piperine-ir-fixtures",
+    "crates/piperine-language-fixtures",
+    "crates/piperine-language",
     "crates/piperine-project",
-    "crates/piperine-lang-server",
+    "crates/piperine-python",
+    "crates/piperine-repository-guards",
     "crates/piperine-numbers",
+    "crates/piperine-numbers-fixtures",
     "crates/piperine-parity",
     "crates/piperine-plan",
     "crates/piperine-solver",
     "crates/piperine-transpile",
 ]
 
-default-members = [".", "crates/piperine-abi", "crates/piperine-analog-solver", "crates/piperine-api", "crates/piperine-cli", "crates/piperine-digital-solver", "crates/piperine-interp", "crates/piperine-ir", "crates/piperine-lang", "crates/piperine-numbers", "crates/piperine-parity", "crates/piperine-plan", "crates/piperine-project", "crates/piperine-solver", "crates/piperine-transpile"]
+default-members = [".", "crates/piperine-abi", "crates/piperine-analog-solver", "crates/piperine-api", "crates/piperine-cli", "crates/piperine-device-fixtures", "crates/piperine-digital-solver", "crates/piperine-heap-fixtures", "crates/piperine-interpreter", "crates/piperine-ir", "crates/piperine-ir-fixtures", "crates/piperine-language", "crates/piperine-language-fixtures", "crates/piperine-numbers", "crates/piperine-numbers-fixtures", "crates/piperine-parity", "crates/piperine-plan", "crates/piperine-project", "crates/piperine-repository-guards", "crates/piperine-solver", "crates/piperine-transpile"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.4.0"
 edition = "2024"
 
 [package]
@@ -35,7 +42,7 @@ piperine-api = { path = "crates/piperine-api" }
 # the proof the shell re-exports the full host surface.
 [dev-dependencies]
 # The suites also reach lang directly (SourceMap setup) — dev-only edges, not part of the shell's public story.
-piperine-lang = { path = "crates/piperine-lang" }
+piperine-language = { path = "crates/piperine-language" }
 piperine-solver = { path = "crates/piperine-solver" }
 piperine-transpile = { path = "crates/piperine-transpile" }
 # The scenarios (`tests/scenarios.rs`) read each twin's command with the binary's own parser and the
@@ -46,6 +53,9 @@ piperine-parity = { path = "crates/piperine-parity" }
 piperine-ir = { path = "crates/piperine-ir" }
 piperine-plan = { path = "crates/piperine-plan" }
 piperine-abi = { path = "crates/piperine-abi" }
+# The Book's chapter "Writing a device" writes each device by hand and with the attributes (`tests/book/listings/`).
+piperine-abi-macros = { path = "crates/piperine-abi-macros" }
+piperine-device-fixtures = { path = "crates/piperine-device-fixtures" }
 tempfile = { workspace = true }
 num-complex = { workspace = true }
 
@@ -55,101 +65,11 @@ num-complex = { workspace = true }
 name = "host_ii"
 path = "crates/piperine-api/tests/root_surface/host_ii.rs"
 
-# The Book's inventory guard (`feature root-e2e`): a repository-policy proof over the Book's text, so it
-# sits under `tests/book/` with the support modules the Book targets share.
+# The Book (`feature root-e2e`): one target, one module per chapter, and the two guards over the Book's text
+# (`inventory_guard`, `claims_guard`) beside them, with the support modules the chapters share.
 [[test]]
-name = "book_inventory"
-path = "tests/book/inventory_guard.rs"
-
-# The Book's claim guard (`feature root-e2e`): every sentence that states a value or an outcome has a row.
-[[test]]
-name = "book_claims"
-path = "tests/book/claims_guard.rs"
-
-# One target per Book chapter (`feature root-e2e`), each running the chapter's models through `piperine::`.
-[[test]]
-name = "book_errors"
-path = "tests/book/errors.rs"
-
-[[test]]
-name = "book_welcome"
-path = "tests/book/welcome.rs"
-
-[[test]]
-name = "book_language"
-path = "tests/book/language.rs"
-
-[[test]]
-name = "book_types"
-path = "tests/book/types.rs"
-
-[[test]]
-name = "book_generics"
-path = "tests/book/generics.rs"
-
-[[test]]
-name = "book_values"
-path = "tests/book/values.rs"
-
-[[test]]
-name = "book_natures"
-path = "tests/book/natures.rs"
-
-[[test]]
-name = "book_modules"
-path = "tests/book/modules.rs"
-
-[[test]]
-name = "book_analog"
-path = "tests/book/analog.rs"
-
-[[test]]
-name = "book_digital"
-path = "tests/book/digital.rs"
-
-[[test]]
-name = "book_mixed"
-path = "tests/book/mixed.rs"
-
-[[test]]
-name = "book_packages"
-path = "tests/book/packages.rs"
-
-[[test]]
-name = "book_core_std"
-path = "tests/book/core_std.rs"
-
-[[test]]
-name = "book_cheatsheet"
-path = "tests/book/cheatsheet.rs"
-
-[[test]]
-name = "book_pom"
-path = "tests/book/pom.rs"
-
-[[test]]
-name = "book_abi"
-path = "tests/book/abi.rs"
-
-[[test]]
-name = "book_compiler"
-path = "tests/book/compiler.rs"
-
-[[test]]
-name = "book_solver"
-path = "tests/book/solver.rs"
-
-[[test]]
-name = "book_structure"
-path = "tests/book/structure.rs"
-
-[[test]]
-name = "book_simulation"
-path = "tests/book/simulation.rs"
-
-[[test]]
-name = "book_cli"
-path = "tests/book/cli.rs"
+name = "book"
+path = "tests/book/main.rs"
 
 # A dev/test build of this workspace links ~50 test binaries, and full
 # debuginfo is what makes that expensive: every `rust-lld` invocation peaked
@@ -182,6 +102,14 @@ opt-level = 2
 # The numeric crate's tests check every f16 input and millions of operand pairs against exact
 # big-integer arithmetic: unoptimized they take minutes. Optimization changes no result (integer
 # and correctly rounded float arithmetic), and overflow checks stay on in a dev build.
+# The guards crate parses every source of the repository with `syn` in each test run; unoptimized
+# that is 10 s, optimized it is a second. Results are the same.
+[profile.dev.package.syn]
+opt-level = 3
+
+[profile.dev.package.proc-macro2]
+opt-level = 3
+
 [profile.dev.package.piperine-numbers]
 opt-level = 3
 
@@ -205,19 +133,14 @@ codegen-units = 1
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
 serde = { version = "1.0", features = ["derive"] }
-bincode = "1.3"
 thiserror = "2.0"
 num-complex = "0.4"
 num-traits = "0.2"
 faer = { version = "0.23.2", features = ["sparse", "std", "sparse-linalg"] }
 ndarray = { version = "0.17.1", features = ["rayon"] }
 bimap = "0.6.3"
-rayon = "1.11.0"
-rand_distr = "0.5.1"
-paste = "1.0.15"
 libloading = "0.8"
 tempfile = "3"
-inventory = "0.3"
 
 [workspace.lints.clippy]
 # ── Deny: mechanical, no reason to ignore ──
@@ -258,3 +181,6 @@ test = false
 [[test]]
 name = "integrated"
 path = "tests/integrated/main.rs"
+
+[lints]
+workspace = true

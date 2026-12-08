@@ -411,7 +411,7 @@ Every gray area is settled under the user's standing delegation ("pode ir dispar
 12. WHEN `GateDriver` from source sees `hs_cmd` rise with `ls_cmd` low THEN the system SHALL set `hs_gate` true `tpd` later, and WHEN both commands are high THEN the system SHALL hold both gates false.
 13. WHEN a `Bit` goes from false to unknown or from unknown to true THEN the system SHALL run a reaction on its `rise()`, and WHEN it goes from true to unknown, from unknown to false or from true to false THEN the system SHALL not.
 
-**Independent Test**: `cargo test -p piperine-lang --test elab_buck`.
+**Independent Test**: `cargo test -p piperine-language --test elab_buck`.
 
 ---
 
@@ -426,7 +426,7 @@ Every gray area is settled under the user's standing delegation ("pode ir dispar
 **Acceptance Criteria**:
 
 1. The system SHALL elaborate `Buck` of `examples/buck` with zero diagnostics into an IR whose `check()` is empty.
-2. The system SHALL print that IR, in structural form, as the text of `crates/piperine-lang/tests/fixtures/elab/buck.txt`.
+2. The system SHALL print that IR, in structural form, as the text of `crates/piperine-language/tests/fixtures/elab/buck.txt`.
 3. The system SHALL compile that IR with zero `rustc` warnings and SHALL give every body a shape that passes `piperine_abi::validate`.
 4. WHEN `Supervisor` from source runs a scripted sequence of `en`, `vin_ok`, `cut`, `meas`, `reference` and `at_target` THEN the system SHALL commit, sample by sample, the `mode`, `fault` and `run` of the state table of buck SPEC §8, written in the test as a plain Rust state machine.
 5. WHEN `Supervisor` is in `Regulate` THEN the system SHALL set `pgood` true at the 64th consecutive in-window sample and false at the 4th consecutive out-of-window sample.
@@ -519,14 +519,14 @@ Every gray area is settled under the user's standing delegation ("pode ir dispar
 - `.specs/features/device-abi/abi.md` - F2, R1, R4, C1, C3, C5; ambient `TIME` and `STATIC`; `RECORD` pins; §11.4 to §11.6.
 - `docs/spec/` - Part I §1, §2, §3.3; Part II §5; Part III §8.1 to §8.3; Part IV §11 to §14; Part VI §19; Appendix C.1; Appendix H. Their error tables give every `Eppnn` code cited above.
 - `examples/buck/{SPEC,GAPS}.md` and `examples/buck/src/*.msl` - the acceptance target; G3, G4, G5.
-- `crates/piperine-lang/std/{values,analog,convert,monitor,io}.msl` - the stdlib items the buck reaches, as source.
+- `crates/piperine-language/std/{values,analog,convert,monitor,io}.msl` - the stdlib items the buck reaches, as source.
 - `.specs/features/{msl-typeck,msl-elab,msl-ir}/` - the M1 checker, elaborator and IR this feature extends.
 
 ---
 
 ## Success Criteria
 
-- [ ] `cargo test -p piperine-lang --test types_buck --test elab_buck` is green: the buck checks, elaborates and equals the T29 fixtures as DIG-14 AC 1 and 2 state.
+- [ ] `cargo test -p piperine-language --test types_buck --test elab_buck` is green: the buck checks, elaborates and equals the T29 fixtures as DIG-14 AC 1 and 2 state.
 - [ ] `cargo test -p piperine-parity` is green with the slice and whole-buck targets, `contract.rs` unchanged.
 - [ ] The seven M1 twins still pass on both backends with unchanged goldens.
 - [ ] `examples/buck` holds no member that is unresolved without a diagnostic, and `GAPS.md` lists what remains.

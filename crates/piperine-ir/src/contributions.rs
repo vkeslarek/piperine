@@ -8,38 +8,47 @@
 //! printer and the interpreter share it. The walk is iterative, so nesting depth costs no native
 //! stack, and skips an id out of range: `Ir::check` names it. An expression or a statement
 //! shared by two parents is walked once, at its first place (a shared sum can have exponentially
-//! many paths, as `deps` knows).
+//! many paths, as `dependencies` knows).
 
 use std::collections::HashSet;
 
-use crate::ids::{ExprId, StmtId};
-use crate::model::{Addend, Expr, Ir, QuantityRole, Stmt};
+use crate::ids::{ExpressionId, StatementId};
+use crate::model::{Addend, Expression, Ir, QuantityRole, Statement};
 
-/// One enclosing condition of a contribution: the `if` condition `expr`, and whether the
+/// One enclosing condition of a contribution: the `if` condition `expression`, and whether the
 /// contribution sits in the arm taken when it holds (`then`) or when it does not (`else`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Condition {
-    pub expr: ExprId,
+    /// The enclosing `if` condition.
+    pub expression: ExpressionId,
+    /// Whether the contribution is in the arm taken when the condition holds.
     pub holds: bool,
 }
 
 /// A contribution statement of the `analog` block and the conditions that enclose it, outermost
 /// first. An empty list is an unconditional contribution.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Contribution<'a> {
-    pub stmt: StmtId,
+pub struct IrContribution<'a> {
+    /// The contribution statement in the IR arena.
+    pub statement: StatementId,
+    /// The index of the contributed branch in the body.
     pub branch: u32,
+    /// The branch quantity receiving the addends.
     pub quantity: QuantityRole,
+    /// The values contributed to the branch quantity.
     pub addends: &'a [Addend],
+    /// The enclosing arm conditions, outermost first.
     pub conditions: Vec<Condition>,
 }
 
 /// One step of the walk.
-enum Step {
-    Stmt(StmtId),
-    Expr(ExprId),
+enum ContributionStep {
+    /// Walk a statement and its operands.
+    Statement(StatementId),
+    /// Walk an expression and its contents.
+    Expression(ExpressionId),
     /// A contribution whose operands are walked: it is listed now.
-    List(StmtId),
+    List(StatementId),
     /// The walk enters the arm of an `if` under `condition`.
     Enter(Condition),
     /// The walk leaves the arm it entered last.
@@ -57,54 +66,54 @@ impl<'a> Contributions<'a> {
         Contributions { ir }
     }
 
-    /// The contributions among `stmts` and among what they hold, in source order.
-    pub(crate) fn of(&self, stmts: &[StmtId]) -> Vec<Contribution<'a>> {
+    /// The contributions among `statements` and among what they hold, in source order.
+    pub(crate) fn of(&self, statements: &[StatementId]) -> Vec<IrContribution<'a>> {
         let mut out = Vec::new();
         let mut conditions: Vec<Condition> = Vec::new();
-        let mut seen_stmts: HashSet<StmtId> = HashSet::new();
-        let mut seen_exprs: HashSet<ExprId> = HashSet::new();
-        let mut stack: Vec<Step> = stmts.iter().rev().map(|s| Step::Stmt(*s)).collect();
+        let mut seen_stmts: HashSet<StatementId> = HashSet::new();
+        let mut seen_exprs: HashSet<ExpressionId> = HashSet::new();
+        let mut stack: Vec<ContributionStep> = statements.iter().rev().map(|s| ContributionStep::Statement(*s)).collect();
         while let Some(step) = stack.pop() {
-            let mut next: Vec<Step> = Vec::new();
+            let mut next: Vec<ContributionStep> = Vec::new();
             match step {
-                Step::Enter(condition) => conditions.push(condition),
-                Step::Leave => {
+                ContributionStep::Enter(condition) => conditions.push(condition),
+                ContributionStep::Leave => {
                     conditions.pop();
                 }
-                Step::List(id) => {
-                    if let Some(Stmt::Contribute { branch, quantity, addends }) = self.ir.stmts.get(id.index()) {
-                        out.push(Contribution { stmt: id, branch: *branch, quantity: *quantity, addends, conditions: conditions.clone() });
+                ContributionStep::List(id) => {
+                    if let Some(Statement::Contribute { branch, quantity, addends }) = self.ir.statements.get(id.index()) {
+                        out.push(IrContribution { statement: id, branch: *branch, quantity: *quantity, addends, conditions: conditions.clone() });
                     }
                 }
-                Step::Stmt(id) => {
-                    let Some(stmt) = self.ir.stmts.get(id.index()) else { continue };
+                ContributionStep::Statement(id) => {
+                    let Some(statement) = self.ir.statements.get(id.index()) else { continue };
                     if !seen_stmts.insert(id) {
                         continue;
                     }
-                    next.extend(stmt.operands().into_iter().map(Step::Expr));
-                    if matches!(stmt, Stmt::Contribute { .. }) {
-                        next.push(Step::List(id));
+                    next.extend(statement.operands().into_iter().map(ContributionStep::Expression));
+                    if matches!(statement, Statement::Contribute { .. }) {
+                        next.push(ContributionStep::List(id));
                     }
                 }
-                Step::Expr(id) => {
-                    let Some(data) = self.ir.exprs.get(id.index()) else { continue };
+                ContributionStep::Expression(id) => {
+                    let Some(data) = self.ir.expressions.get(id.index()) else { continue };
                     if !seen_exprs.insert(id) {
                         continue;
                     }
                     match &data.kind {
-                        Expr::If { cond, then, otherwise } => {
-                            next.push(Step::Expr(*cond));
+                        Expression::If { condition: cond, then, otherwise } => {
+                            next.push(ContributionStep::Expression(*cond));
                             for (arm, holds) in [(*then, true), (*otherwise, false)] {
-                                next.extend([Step::Enter(Condition { expr: *cond, holds }), Step::Expr(arm), Step::Leave]);
+                                next.extend([ContributionStep::Enter(Condition { expression: *cond, holds }), ContributionStep::Expression(arm), ContributionStep::Leave]);
                             }
                         }
-                        Expr::Block { stmts, value } => {
-                            next.extend(stmts.iter().map(|s| Step::Stmt(*s)));
-                            next.extend(value.iter().map(|v| Step::Expr(*v)));
+                        Expression::Block { statements, value } => {
+                            next.extend(statements.iter().map(|s| ContributionStep::Statement(*s)));
+                            next.extend(value.iter().map(|v| ContributionStep::Expression(*v)));
                         }
                         // A loop's statements are its own (`Ir::check` refuses a contribution
                         // in one); only its operands are walked here.
-                        other => next.extend(Contributions::operands(other).into_iter().map(Step::Expr)),
+                        other => next.extend(Contributions::operands(other).into_iter().map(ContributionStep::Expression)),
                     }
                 }
             }
@@ -117,22 +126,22 @@ impl<'a> Contributions<'a> {
     /// The operand expressions of a form other than an `if` or a block. A closure's body and a
     /// callee's body are not the analog block's own statements: a contribution there is refused
     /// by `Ir::check`, so the walk does not enter them.
-    fn operands(kind: &Expr) -> Vec<ExprId> {
+    fn operands(kind: &Expression) -> Vec<ExpressionId> {
         match kind {
-            Expr::Real(_) | Expr::Bool(_) | Expr::Unit | Expr::Local(_) | Expr::Param(_) | Expr::Probe { .. } | Expr::Env(_) => Vec::new(),
-            Expr::Int(_) | Expr::FloatBits(_) | Expr::Wide(_) | Expr::Carrier(_) | Expr::Flow { .. } | Expr::Previous(_) | Expr::Fired(_) | Expr::Derivative(_) | Expr::Delay(_) | Expr::Noise(_) | Expr::ParamPrevious(_) | Expr::Others(_) | Expr::Resolve { .. } => Vec::new(),
-            Expr::Closure { .. } | Expr::If { .. } | Expr::Block { .. } => Vec::new(),
-            Expr::Unwrap { is, value, .. } => vec![*is, *value],
-            Expr::Unary { expr, .. } | Expr::Cast { expr, .. } => vec![*expr],
-            Expr::LevelCast { expr, .. } => vec![*expr],
-            Expr::Binary { lhs, rhs, .. } => vec![*lhs, *rhs],
-            Expr::Same { a, b } => vec![*a, *b],
-            Expr::Call { args, .. } | Expr::Math { args, .. } => args.clone(),
-            Expr::Limit { x, f, seed, .. } => [*x, *f].into_iter().chain(*seed).collect(),
-            Expr::Stim { mag, phase, .. } => [*mag].into_iter().chain(*phase).collect(),
-            Expr::SessionParameter { .. } => Vec::new(),
-            Expr::Method { receiver, args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
-            Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. } | Expr::Break(_) | Expr::Continue | Expr::Return(_) | Expr::FunctionRef(_) | Expr::CallValue { .. } | Expr::Tuple(_) | Expr::Array(_) | Expr::ArrayRepeat { .. } | Expr::StructOf { .. } | Expr::VariantOf { .. } | Expr::Field { .. } | Expr::Index { .. } | Expr::Length(_) | Expr::IsVariant { .. } | Expr::VariantField { .. } | Expr::OptionPack { .. } | Expr::OptionPart { .. } | Expr::Default(_) | Expr::Table { .. } | Expr::TableSlope { .. } | Expr::CarrierElement { .. } | Expr::ElementPrevious { .. } | Expr::ElementChanged { .. } => kind.operands(),
+            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) => Vec::new(),
+            Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => Vec::new(),
+            Expression::Closure { .. } | Expression::If { .. } | Expression::Block { .. } => Vec::new(),
+            Expression::Unwrap { is, value, .. } => vec![*is, *value],
+            Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => vec![*expression],
+            Expression::LevelCast { expression, .. } => vec![*expression],
+            Expression::Binary { left: lhs, right: rhs, .. } => vec![*lhs, *rhs],
+            Expression::Same { first: a, second: b } => vec![*a, *b],
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => [*x, *f].into_iter().chain(*seed).collect(),
+            Expression::Stimulus { magnitude: mag, phase, .. } => [*mag].into_iter().chain(*phase).collect(),
+            Expression::SessionParameter { .. } => Vec::new(),
+            Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
+            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => kind.operands(),
         }
     }
 }

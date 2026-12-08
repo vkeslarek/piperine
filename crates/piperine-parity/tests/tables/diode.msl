@@ -1,8 +1,8 @@
 //! The diode of a datasheet: its I-V curve is a measured table read from a file at elaboration, and a boot image
 //! holds the scale of its current (params-and-io PI-09, PI-10).
 
-const IV: [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));
-const ROM: [u32; 16] = parse_hex(include_str!("boot.hex"));
+const IV: [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));
+const ROM: [u32; 16] = parse_hex(include_str("boot.hex"));
 
 /// A diode whose current is the cubic spline through the measured table, times the word 0 of the image.
 module TableDiode(p: Electrical, n: Electrical) {}

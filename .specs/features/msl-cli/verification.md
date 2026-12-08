@@ -25,7 +25,7 @@ every adversarial input I wrote. Passing-check hiding never changes a `test` ver
 | C10 | `piperine-cli run.rs` `the_project_flag_uses_that_directory_and_never_searches` | yes - real binary, exit code and stream asserted |
 | C11 | `piperine-cli run.rs` `no_manifest_is_e0170_and_exit_1` | yes - real binary, exit code and stream asserted |
 | C12 | `piperine-project manifest.rs` `a_run_table_is_accepted_and_located` | yes |
-| C13 | `piperine-lang spec_text.rs` `the_manifest_rule_admits_the_run_table` | yes - the sentence or row named |
+| C13 | `piperine-language spec_text.rs` `the_manifest_rule_admits_the_run_table` | yes - the sentence or row named |
 | C14 | `piperine-api project.rs` `a_dependencys_run_table_is_ignored` | yes |
 | C15 | `piperine-cli run.rs` `a_package_error_is_rendered_with_code_file_and_line` | yes - real binary, exit code and stream asserted |
 | C16 | `piperine-api project.rs` `a_bench_is_the_root_crate_over_the_package_and_its_dependencies` | yes |
@@ -96,7 +96,7 @@ every adversarial input I wrote. Passing-check hiding never changes a `test` ver
 | C81 | `piperine-api analyses.rs` `a_dc_sweep_has_one_row_per_point` | yes - on 0..10 by 2.5 (and 3.0, and a downward sweep) rather than the 0..1 by 0.25 the check names; first column and every point asserted |
 | C82 | `piperine-api analyses.rs` `an_ac_sweep_has_mag_and_phase_in_degrees` | no - asserts the 1 kHz phase in (-2, 0), not within 1e-2 of -0.5729 (F5); degrees are held by C87 and the 10 MHz bound |
 | C83 | `piperine-api lib` `a_dc_sweep_needs_its_four_keys_and_a_step_toward_to` | yes - exact values |
-| C84 | `piperine-api lib` `per_decade_gives_round_n_log10_plus_one_points` | yes - exact values |
+| C84 | `piperine-api lib` `per_decade_gives_round_count_log10_plus_one_points` | yes - exact values |
 | C85 | `piperine-api lib` `an_ac_grid_is_exactly_one_of_two_and_its_range_is_ordered` | yes - exact values |
 | C86 | `piperine-api analyses.rs` `points_sweeps_linearly` | yes - spec tolerances, both backends where named |
 | C87 | `piperine-api analyses.rs` `the_rc_corner_is_minus_3_db_and_minus_45_degrees` | yes - spec tolerances, both backends where named |
@@ -151,10 +151,10 @@ every adversarial input I wrote. Passing-check hiding never changes a `test` ver
 | C136 | `piperine-cli commands.rs` `clean_cache_removes_the_compiled_cache` | yes - exact stdout and exit code |
 | C137 | `piperine-cli commands.rs` `clean_with_nothing_to_remove_exits_0` | yes - exact stdout and exit code |
 | C138 | `piperine-cli commands.rs` `clean_touches_nothing_else` | partial - covers a sibling of the cache, not a cache directory that is or holds the project (F3) |
-| C139 | `piperine-lang book.rs` `the_cli_chapter_sits_between_compiler_and_cheatsheet` | yes |
+| C139 | `piperine-language book.rs` `the_cli_chapter_sits_between_compiler_and_cheatsheet` | yes |
 | C140 | `piperine-cli book.rs` `the_plot_in_the_chapter_is_the_file_the_binary_writes` | yes |
 | C141 | `piperine-cli book.rs` `the_chapter_shows_fmt_and_says_comments_stay` | yes |
-| C142 | `piperine-lang book.rs` `the_welcome_chapter_says_a_bench_is_msl` | yes |
+| C142 | `piperine-language book.rs` `the_welcome_chapter_says_a_bench_is_msl` | yes |
 | C143 | `piperine-project project.rs` `the_rc_example_resolves_with_no_diagnostic` | yes |
 | C144 | `piperine-cli book.rs` `the_chapter_shows_the_rc_project_file_for_file` | yes |
 | C145 | `piperine-cli book.rs` `the_rc_output_blocks_are_what_the_binary_prints` | yes - the four full blocks; see F6 for blocks the guard does not reach |
@@ -162,19 +162,19 @@ every adversarial input I wrote. Passing-check hiding never changes a `test` ver
 | C147 | `piperine-cli book.rs` `the_chapter_explains_emit_as_print` | yes |
 | C148 | `piperine-cli book.rs` `the_chapter_lists_commands_keys_flags_codes` | yes |
 | C149 | `piperine-cli book.rs` `the_chapter_stands_alone` | yes |
-| C150 | `piperine-lang book.rs` `every_msl_block_parses` | yes |
-| C151 | `piperine-lang book.rs` `the_compiler_chapter_says_the_command_line_exists` | yes |
-| C152 | `piperine-lang book.rs` `the_cheat_sheet_lists_the_seven_commands` | yes |
+| C150 | `piperine-language book.rs` `every_msl_block_parses` | yes |
+| C151 | `piperine-language book.rs` `the_compiler_chapter_says_the_command_line_exists` | yes |
+| C152 | `piperine-language book.rs` `the_cheat_sheet_lists_the_seven_commands` | yes |
 | C153 | `piperine-cli docs.rs` `the_instruction_files_say_the_host_crates_build` | yes - text test |
 | C154 | `piperine-cli docs.rs` `gaps_drops_what_closed_and_lists_what_is_left` | yes - text test |
 | C155 | `piperine-cli docs.rs` `the_roadmap_marks_the_cli_item_done` | yes - text test |
 | C156 | `piperine-cli docs.rs` `state_records_the_cli_decision` | yes - text test |
 | C157 | `piperine-cli docs.rs` `the_buck_readme_says_how_to_run_it` | yes - text test |
-| C158 | `piperine-lang spec_text.rs` `part_viii_defines_a_bench` | yes - the sentence or row named |
-| C159 | `piperine-lang spec_text.rs` `the_index_says_benches_are_msl_and_sweeps_are_host` | yes - the sentence or row named |
-| C160 | `piperine-lang spec_text.rs` `the_testbench_table_splits_stimulus_and_host_work` | yes - the sentence or row named |
-| C161 | `piperine-lang spec_text.rs` `no_spec_text_says_stimulus_is_host_only` | yes - the sentence or row named |
-| C162 | `piperine-lang spec_text.rs` `every_error_code_is_defined_exactly_once` | yes - the sentence or row named |
+| C158 | `piperine-language spec_text.rs` `part_viii_defines_a_bench` | yes - the sentence or row named |
+| C159 | `piperine-language spec_text.rs` `the_index_says_benches_are_msl_and_sweeps_are_host` | yes - the sentence or row named |
+| C160 | `piperine-language spec_text.rs` `the_testbench_table_splits_stimulus_and_host_work` | yes - the sentence or row named |
+| C161 | `piperine-language spec_text.rs` `no_spec_text_says_stimulus_is_host_only` | yes - the sentence or row named |
+| C162 | `piperine-language spec_text.rs` `every_error_code_is_defined_exactly_once` | yes - the sentence or row named |
 | C163 | `piperine-cli options.rs` `plot_writes_an_svg_and_prints_wrote` | yes |
 | C164 | `piperine-cli lib` `one_path_per_signal_with_its_name_and_a_legend` | yes - exact strings |
 | C165 | `piperine-api lib` `a_value_maps_linearly_onto_the_plot_area` | yes - exact values |
@@ -187,24 +187,24 @@ every adversarial input I wrote. Passing-check hiding never changes a `test` ver
 | C172 | `piperine-api lib` `an_unknown_value_breaks_the_run` | yes - exact values |
 | C173 | `piperine-cli lib` `the_same_plot_is_the_same_bytes` | yes - exact strings |
 | C174 | `piperine-cli options.rs` `an_unwritable_plot_names_the_path_and_exits_1` | yes |
-| C175 | `piperine-lang msl_format.rs` `plain_comments_are_listed_with_span_text_and_line_start` | yes - hand-written expected text |
-| C176 | `piperine-lang msl_format.rs` `every_plain_comment_comes_out_once_in_order_unchanged` | yes - hand-written expected text |
-| C177 | `piperine-lang msl_format.rs` `the_guard_refuses_a_text_that_lost_a_comment` | yes - the guard refuses a doctored text missing one comment, P0004, span of the lost comment |
-| C178 | `piperine-lang msl_format.rs` `the_formatted_tree_equals_the_sources` | yes - hand-written expected text |
-| C179 | `piperine-lang msl_format.rs` `formatting_twice_changes_nothing` | yes - hand-written expected text |
-| C180 | `piperine-lang msl_format.rs` `a_comment_is_anchored_before_after_or_inside` | yes - hand-written expected text |
-| C181 | `piperine-lang msl_format.rs` `a_comment_on_its_own_line_stays_before_its_node` | yes - hand-written expected text |
-| C182 | `piperine-lang msl_format.rs` `a_trailing_comment_stays_on_its_line` | yes - hand-written expected text |
-| C183 | `piperine-lang msl_format.rs` `a_comment_ending_a_block_stays_inside_it` | yes - hand-written expected text |
-| C184 | `piperine-lang msl_format.rs` `an_unreachable_comment_marks_its_statement_verbatim` | yes - hand-written expected text |
-| C185 | `piperine-lang msl_format.rs` `a_statement_with_an_inner_comment_is_kept_as_written` | yes - hand-written expected text |
-| C186 | `piperine-lang msl_format.rs` `blank_lines_collapse_to_one` | yes - hand-written expected text |
-| C187 | `piperine-lang msl_format.rs` `a_source_that_does_not_parse_gives_diagnostics_and_no_text` | yes - hand-written expected text |
-| C188 | `piperine-lang msl_format.rs` `the_corpus_keeps_every_comment` | yes - 277 sources; my 50 adversarial inputs (comments before braces, in params, after `else`, in calls, strings with `//`, CRLF, nested blocks, EOF without newline, tabs, unicode) kept every comment, the tree and the fixed point, none refused |
-| C189 | `piperine-lang msl_format.rs` `the_corpus_keeps_every_tree` | yes - hand-written expected text |
-| C190 | `piperine-lang msl_format.rs` `the_corpus_is_stable_under_a_second_format` | yes - hand-written expected text |
-| C191 | `piperine-lang msl_print.rs` `print_is_idempotent_over_corpus` | yes - target unedited |
-| C192 | `piperine-lang msl_print.rs` `roundtrip_ast_equal_over_corpus` | yes - target unedited |
+| C175 | `piperine-language msl_format.rs` `plain_comments_are_listed_with_span_text_and_line_start` | yes - hand-written expected text |
+| C176 | `piperine-language msl_format.rs` `every_plain_comment_comes_out_once_in_order_unchanged` | yes - hand-written expected text |
+| C177 | `piperine-language msl_format.rs` `the_guard_refuses_a_text_that_lost_a_comment` | yes - the guard refuses a doctored text missing one comment, P0004, span of the lost comment |
+| C178 | `piperine-language msl_format.rs` `the_formatted_tree_equals_the_sources` | yes - hand-written expected text |
+| C179 | `piperine-language msl_format.rs` `formatting_twice_changes_nothing` | yes - hand-written expected text |
+| C180 | `piperine-language msl_format.rs` `a_comment_is_anchored_before_after_or_inside` | yes - hand-written expected text |
+| C181 | `piperine-language msl_format.rs` `a_comment_on_its_own_line_stays_before_its_node` | yes - hand-written expected text |
+| C182 | `piperine-language msl_format.rs` `a_trailing_comment_stays_on_its_line` | yes - hand-written expected text |
+| C183 | `piperine-language msl_format.rs` `a_comment_ending_a_block_stays_inside_it` | yes - hand-written expected text |
+| C184 | `piperine-language msl_format.rs` `an_unreachable_comment_marks_its_statement_verbatim` | yes - hand-written expected text |
+| C185 | `piperine-language msl_format.rs` `a_statement_with_an_inner_comment_is_kept_as_written` | yes - hand-written expected text |
+| C186 | `piperine-language msl_format.rs` `blank_lines_collapse_to_one` | yes - hand-written expected text |
+| C187 | `piperine-language msl_format.rs` `a_source_that_does_not_parse_gives_diagnostics_and_no_text` | yes - hand-written expected text |
+| C188 | `piperine-language msl_format.rs` `the_corpus_keeps_every_comment` | yes - 277 sources; my 50 adversarial inputs (comments before braces, in params, after `else`, in calls, strings with `//`, CRLF, nested blocks, EOF without newline, tabs, unicode) kept every comment, the tree and the fixed point, none refused |
+| C189 | `piperine-language msl_format.rs` `the_corpus_keeps_every_tree` | yes - hand-written expected text |
+| C190 | `piperine-language msl_format.rs` `the_corpus_is_stable_under_a_second_format` | yes - hand-written expected text |
+| C191 | `piperine-language msl_print.rs` `print_is_idempotent_over_corpus` | yes - target unedited |
+| C192 | `piperine-language msl_print.rs` `roundtrip_ast_equal_over_corpus` | yes - target unedited |
 | C193 | `piperine-cli commands.rs` `fmt_rewrites_what_differs_and_names_it` | yes - exact stdout and exit code |
 | C194 | `piperine-cli commands.rs` `fmt_takes_files` | yes - exact stdout and exit code |
 | C195 | `piperine-cli commands.rs` `fmt_check_writes_nothing_and_exits_1_on_a_difference` | yes - exact stdout and exit code |

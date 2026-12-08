@@ -71,7 +71,7 @@ dead-ends on "magic."
      `extern task`.
   4. Runtime operators (`ddt`, `delay`, `slew`, `transition`, `idt`, `cross`,
      `above`, `timer`, `white_noise`, `flicker_noise`, `ddx`, `$limit`) →
-     `extern operator`. Currently invisible even to `piperine-lang` (pure
+     `extern operator`. Currently invisible even to `piperine-language` (pure
      string-match inside `piperine-codegen`) — this sub-phase is the largest
      and touches the parser/elaborator boundary the most.
   5. `@device`/`@port` attribute schemas (today hardcoded in
@@ -137,8 +137,8 @@ dead-ends on "magic."
 - Real-usage check before locking this in: `real(...)`/`bit(...)` bare-call
   syntax appears in `crates/piperine-codegen/tests/analog_jit.rs` (13×),
   `crates/piperine-codegen/tests/digital_fusion.rs` (5×, `bit(`),
-  `crates/piperine-lang/tests/examples/sar_adc.phdl` (2×), and
-  `crates/piperine-lang/tests/type_casts.rs` (1×, the dedicated cast test) —
+  `crates/piperine-language/tests/examples/sar_adc.phdl` (2×), and
+  `crates/piperine-language/tests/type_casts.rs` (1×, the dedicated cast test) —
   a bounded, known migration surface, not a blind change.
 
 ### Agent's Discretion
@@ -195,6 +195,6 @@ is ctrl+click-able in VSCode and lands on a real `extern` line.
   a full plugin-ecosystem migration).
 - Any VSCode-extension-side work (syntax highlighting for `extern`, hover
   tooltips beyond what LSP already returns) — this feature is server-side
-  (`piperine-lang`/`piperine-lang-server`) only; the extension itself is
+  (`piperine-language`/`piperine-lang-server`) only; the extension itself is
   out of scope unless it already consumes standard LSP `textDocument/
   definition`, which it does per the existing `goto_def.rs` handler.

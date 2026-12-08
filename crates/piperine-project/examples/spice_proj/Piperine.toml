@@ -6,4 +6,4 @@ edition = "2024"
 
 # The external `piperine-spice` git dependency (still PHDL-authored) is
 # retired with the rest of PHDL — this demo now uses the builtin `spice`
-# namespace (`crates/piperine-lang/headers/spice/*.va`) instead.
+# namespace (`crates/piperine-language/headers/spice/*.va`) instead.

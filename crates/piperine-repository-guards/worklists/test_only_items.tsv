@@ -1,0 +1,102 @@
+crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
+crates/piperine-abi/src/verify.rs::VerifyVerdict::of_partials	kept: the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`)
+crates/piperine-analog-solver/src/convergence.rs::ConvergencePlan::with_newton	kept: the host that swaps the Newton strategy
+crates/piperine-analog-solver/src/convergence.rs::ConvergencePlan::with_stepper	kept: the host that swaps the stepper
+crates/piperine-analog-solver/src/device/assembly.rs::Assembly::assemble_tran	kept: a transient driver outside the solver
+crates/piperine-analog-solver/src/device/plan.rs::AnalogPlan::analog_functions	kept: a host that lists the analog functions
+crates/piperine-analog-solver/src/error.rs::AnalogError::with_code	kept: a host that tags errors with a code
+crates/piperine-analog-solver/src/netlist.rs::BranchIdentifier::from_component	kept: a host naming a branch from a component
+crates/piperine-api/src/session.rs::Session::noise_probe	kept: the Rust host of `piperine-api`
+crates/piperine-api/src/session/source.rs::NodeSource::with_ac	kept: the Rust host of `piperine-api`
+crates/piperine-api/src/session/source.rs::NodeSource::with_corners	kept: the Rust host of `piperine-api`
+crates/piperine-digital-solver/src/array.rs::SparseArray::written_len	kept: a host reading array nets
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::holds_settle_commits	kept: a solver reading the settle state
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::host_commit_element	kept: a host writing array nets
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_nets	kept: a host that restores checkpoints
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::observations	kept: a host that drains the digital observations
+crates/piperine-digital-solver/src/plan.rs::FnNode::over_whole_nets	kept: the plan shape readers
+crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host
+crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
+crates/piperine-ir/src/model/reading/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
+crates/piperine-ir/src/model/print.rs::Ir::print_structural	kept: an IR printing host
+crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::files_read	-
+crates/piperine-language/src/msl/parser/expression.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
+crates/piperine-language/src/pom/design.rs::Design::dump	-
+crates/piperine-language/src/pom/design.rs::Design::from_json	-
+crates/piperine-language/src/pom/design.rs::Design::type_count	-
+crates/piperine-language/src/pom/design.rs::DesignBuilder::std_source	kept: the host seam that replaces the embedded standard library; only the tests of the front end replace it, no product caller does
+crates/piperine-language/src/pom/reflect/crates.rs::Design::crate_named	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/handle.rs::Reflect::is_pub	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/instance.rs::ReflectedInstance::is_anonymous	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/instance.rs::ReflectedInstance::param_bindings	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/instance.rs::ReflectedInstance::via_template	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/items.rs::Declaration::as_use	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/items.rs::Namespace::source_file	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/items.rs::Namespace::submodules	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/lookups.rs::Design::struct_named	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/module.rs::Generation::is_for	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/module.rs::ReflectedBinding::is_binding	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::analog_blocks	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::digital_blocks	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::result_type	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/pom/reflect/module.rs::ReflectedPort::bundle_view	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/types/result_table.rs::Types::drive_impl	-
+crates/piperine-language/src/types/result_table.rs::Types::written_instantiation	-
+crates/piperine-numbers/src/convert.rs::NumberConversion::signed_to_float	-
+crates/piperine-numbers/src/convert.rs::NumberConversion::unsigned_to_float	-
+crates/piperine-numbers/src/decimal.rs::DecimalText::shortest_scientific	-
+crates/piperine-numbers/src/precision.rs::Rounding::opposite	-
+crates/piperine-numbers/src/wide.rs::WideInteger::minimum_of	-
+crates/piperine-numbers/src/wide.rs::WideUnsignedInteger::low_u128	-
+crates/piperine-parity/src/buck_fixture.rs::BuckProject::with_buck	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-parity/src/compiled.rs::CompiledDevice::run_with_partials	kept: the transpile analog target reads a function's writes and partials through it
+crates/piperine-parity/src/contract.rs::ToleranceContract::phase_applies	-
+crates/piperine-parity/src/corpus.rs::Twin::command_arguments	-
+crates/piperine-parity/src/corpus.rs::Twin::expected_stdout	-
+crates/piperine-parity/src/golden.rs::Golden::complex	-
+crates/piperine-parity/src/golden.rs::Golden::expect_rows	-
+crates/piperine-parity/src/golden.rs::Golden::printed_complex	-
+crates/piperine-parity/src/golden.rs::Golden::said	-
+crates/piperine-parity/src/golden.rs::Golden::same_grid	-
+crates/piperine-parity/src/golden.rs::Golden::scratch_path	-
+crates/piperine-parity/src/probe.rs::NodeVoltages::at_operating_point	kept: the parity targets read node voltages of an operating point through it
+crates/piperine-parity/src/probe.rs::OutputProbe::ac_magnitudes	kept: test support the structure tests of this crate share (P12-2, the one reading of the output node over an AC sweep)
+crates/piperine-parity/src/scenario/discrete.rs::DiscreteTrace::first_time	-
+crates/piperine-parity/src/scenario/discrete.rs::DiscreteTrace::of_enum	-
+crates/piperine-parity/src/scenario/run.rs::CompletedRun::wall	-
+crates/piperine-parity/src/scenario/trace.rs::Trace::decay_time_constant	-
+crates/piperine-parity/src/scenario/trace.rs::Trace::deviation_from	-
+crates/piperine-parity/src/scenario/trace.rs::Trace::first_crossing	-
+crates/piperine-parity/src/scenario/trace.rs::Trace::largest_rise	-
+crates/piperine-parity/src/scenario/trace.rs::Trace::settled_into	-
+crates/piperine-parity/src/source/bytes.rs::CarrierBytes::unsigned_64	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-parity/src/source/network.rs::UnitBranchNetwork::voltages	kept: the source_structure targets read the voltages of a unit-branch network through it
+crates/piperine-parity/src/source/run.rs::SourceRun::assert_commits	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-parity/src/source/run.rs::SourceRun::records_of	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-parity/src/source/widths.rs::ValueBytes::of_bool	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-parity/src/source/widths.rs::ValueBytes::of_limbs	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-parity/src/source/widths.rs::ValueBytes::of_pattern	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-parity/src/source/widths.rs::WidthBench::assert_first_edge	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-solver/src/analyses/solver.rs::Solver::with_policy	kept: a host that fixes a solver's policy
+crates/piperine-solver/src/analyses/transient.rs::TransientSolver::set_plan	kept: a host setting a convergence plan
+crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_min_time_step	kept: a host bounding the transient step
+crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_probe_selection	kept: a host selecting probes
+crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_record_from	kept: the Rust host of `piperine-api`
+crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_reentry	kept: a host re-entering a transient
+crates/piperine-solver/src/circuit/builder.rs::CircuitBuilder::param_net	kept: a host naming param nets
+crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
+crates/piperine-solver/src/circuit/introspect.rs::IntrospectValue::as_real	kept: the parity host
+crates/piperine-solver/src/circuit/result.rs::TransientStep::device_state_keys	kept: a host reading device state
+crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_net	kept: a host reading discrete nets
+crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_nets	kept: a host reading discrete nets
+crates/piperine-solver/src/circuit/result.rs::TransientStep::with_digital	kept: a host re-entering a transient
+crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	kept: the Rust host of `piperine-api`
+crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
+crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
+crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: the generated runtime
+crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
+crates/piperine-abi/src/raw/library.rs::RawDeviceType::implemented_by	kept: the safe constructor of a device type the specification names; the worked examples and the hand-written test devices are made with it
+crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a consumer matches on (T43); the digital solver's reshape and the owner's fault read it when they move to the view (T45, T46)
+crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
+crates/piperine-digital-solver/src/plan.rs::DigitalPlan::analyze	kept: the host that runs the bind rules over shapes alone (the bind tests)
+crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification

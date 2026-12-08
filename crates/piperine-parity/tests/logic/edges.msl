@@ -27,8 +27,8 @@ digital for Driver {
 /// Records the step at which `l` rises and the step at which it falls.
 module Edges(in l: Bit<Logic>, in k: Bit<u8>) {}
 digital for Edges {
-    on l.rise() { emit!("rise", step = k); }
-    on l.fall() { emit!("fall", step = k); }
+    on l.rise() { emit("rise", step: k); }
+    on l.fall() { emit("fall", step: k); }
 }
 
 module Bench() {

@@ -1,49 +1,27 @@
-//! Scope: chapter 6 of the Book, "Natures and carriers" (feature `root-e2e`, RE-02 and RE-03): the
+//! Scope: chapter 6 of the Book, "Natures and carriers": the
 //! natures the standard library gives, the signal declarations, a resistor that heats itself, the
 //! open-drain alarm line (run, with its `Pulldown` variant) and the bundle the Book builds (refused
 //! today, asserted refused with its diagnostics), an `out` port that gives the initial value, and the mistakes of the chapter's table,
 //! each run through `piperine::`. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod chapter;
-    pub mod faulty;
-    pub mod inventory;
-    pub mod model;
-    pub mod records;
-    pub mod refusal;
-    pub mod standard_library;
-}
+use crate::support;
 
-use piperine::{Field, Overrides, Record};
-use piperine_parity::golden::PrintedNumber;
+use piperine::{ApiRecordField, RequestOverrides, Record};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
+use support::printed::Printed;
 use support::model::{Model, Ran};
 use support::records::Fields;
 use support::refusal::Refusal;
 use support::standard_library::StandardLibrary;
-
-/// A number as the Book prints it: the printed digits are the resolution of the comparison.
-struct Printed;
-
-impl Printed {
-    /// Asserts that `x` rounds to the number the Book prints as `printed` (`4.990040e-1`).
-    fn holds(printed: &str, x: f64, what: &str) {
-        let number = PrintedNumber::parse(printed).unwrap_or_else(|| panic!("`{printed}` is a printed number"));
-        assert!(number.rounds_from(x), "{what}: the Book prints {printed}, the run gives {x:e}");
-    }
-}
 
 /// The operating point of the top `Top`, the run of a file with a top and no analysis named.
 struct OperatingPoint;
 
 impl OperatingPoint {
     /// The overrides of `piperine run <file> --top Top --analysis op`.
-    fn of_top() -> Overrides {
+    fn of_top() -> RequestOverrides {
         Faulty::operating_point_of("Top")
     }
 }
@@ -66,13 +44,13 @@ fn the_book_shows_the_natures_the_standard_library_gives() {
     }
 }
 
-/// The nature `Sda` of the chapter's own example, the part of the listing digital#18 that declares it.
+/// The nature `Sda` of the chapter's own example, the part of the listing digital#23 that declares it.
 struct Sda;
 
 impl Sda {
     /// The nature and its `impl Resolve<Driven>`, as the Book's listing writes them.
     fn declaration(chapter: &Chapter) -> String {
-        let listing = chapter.text("digital#18");
+        let listing = chapter.text("digital#23");
         let (nature, _) = listing.split_once("module OpenDrainPin").expect("the listing declares the nature first");
         assert!(nature.contains("impl Resolve<Driven> for Sda"), "{nature}");
         nature.to_string()
@@ -83,7 +61,7 @@ impl Sda {
 fn signals_of_every_family_run() {
     // natures#2 (run; L21, L24 closed): "signal en: Bit = false; ... signal last: Bit<Option<u8>>; ... signal lines:
     // [Bit; 8] = [false; 8]; ... signal bus: Bit<Logic<4>> ...; signal sda: Sda; ...". `Sda` is the nature of the chapter's own
-    // example (digital#18), so the block elaborates with it declared. Its nodes `mid` and `vout` float, which the block does not
+    // example (digital#23), so the block elaborates with it declared. Its nodes `mid` and `vout` float, which the block does not
     // hide, so the operating point of the block alone is singular (E0503): the row is judged by elaboration, and the test ties each
     // node to ground with a resistor so the design runs and the table holds every carrier's first value
     let chapter = Chapter::read();
@@ -99,7 +77,7 @@ fn signals_of_every_family_run() {
     };
     assert_eq!(first("Top.en"), "Bool(false)", "`en`");
     assert_eq!(first("Top.last"), "Composite(Option(None))", "`last` starts at None");
-    assert_eq!(first("Top.count"), "Int(0)", "`count`");
+    assert_eq!(first("Top.count"), "Integer(0)", "`count`");
     assert_eq!(first("Top.level"), "Real(0.0)", "`level`");
     assert_eq!(first("Top.lines"), format!("Composite(Array([{}]))", ["Scalar(Bool(false))"; 8].join(", ")), "`lines`: eight false");
     assert_eq!(first("Top.bus"), "Text(\"10xx\")", "`bus`");
@@ -112,14 +90,14 @@ struct AlarmLine;
 
 impl AlarmLine {
     /// The overrides of `piperine run alarm.msl --analysis transient --stop 4e-6 --stream line`.
-    fn overrides() -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), stop: Some(4e-6), streams: vec!["line".to_string()], ..Overrides::default() }
+    fn overrides() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), stop: Some(4e-6), streams: vec!["line".to_string()], ..RequestOverrides::default() }
     }
 
     /// The text of the variant the field `name` of `record` holds.
     fn variant(record: &Record, name: &str) -> String {
         match Fields::of(record, name) {
-            Field::Variant(text) => text.to_string(),
+            ApiRecordField::Variant(text) => text.to_string(),
             other => panic!("field `{name}`: a variant, found {other:?}"),
         }
     }
@@ -189,21 +167,21 @@ fn the_stream_bundle_and_its_slice_run() {
     // `data` of a `Stream` and reads `ready`, and a consumer (`flip Stream`) that drives `ready`: the slice sits between them
     // and one transfer crosses it on the clock edge `rx.beat(clk)` names
     let chapter = Chapter::read();
-    let harness = "module Producer(in clk: Bit, tx: Stream<Logic<4>>) {\n    signal go: Bit = true;\n    signal word: Bit<Logic<4>> = Logic::<4> { binary: 15, value: 5 };\n    tx.valid = go;\n    tx.data = word;\n}\nmodule Consumer(in clk: Bit, rx: flip Stream<Logic<4>>) {\n    signal ok: Bit = true;\n    rx.ready = ok;\n}\ndigital for Consumer { on rx.beat(clk) { emit!(\"beat\", level = rx.data.value); } }\nmodule Top() {\n    signal clk: Bit = false;\n    signal b: Stream<Logic<4>>;\n    signal d: Stream<Logic<4>>;\n    let p = Producer(clk, b);\n    let s = Slice::<Logic<4>>(clk, b, d);\n    let c = Consumer(clk, d);\n}\ndigital for Top { on at(1u) { clk <- true; } on at(2u) { clk <- false; } on at(3u) { clk <- true; } on at(4u) { clk <- false; } on at(5u) { clk <- true; } }\n";
+    let harness = "module Producer(in clk: Bit, tx: Stream<Logic<4>>) {\n    signal go: Bit = true;\n    signal word: Bit<Logic<4>> = Logic::<4> { binary: 15, value: 5 };\n    tx.valid = go;\n    tx.data = word;\n}\nmodule Consumer(in clk: Bit, rx: flip Stream<Logic<4>>) {\n    signal ok: Bit = true;\n    rx.ready = ok;\n}\ndigital for Consumer { on rx.beat(clk) { emit(\"beat\", level: rx.data.value); } }\nmodule Top() {\n    signal clk: Bit = false;\n    signal b: Stream<Logic<4>>;\n    signal d: Stream<Logic<4>>;\n    let p = Producer(clk, b);\n    let s = Slice::<Logic<4>>(clk, b, d);\n    let c = Consumer(clk, d);\n}\ndigital for Top { on at(1u) { clk <- true; } on at(2u) { clk <- false; } on at(3u) { clk <- true; } on at(4u) { clk <- false; } on at(5u) { clk <- true; } }\n";
     let ran = chapter.wrapped("bundle.msl", "", "natures#8", harness).run(Faulty::transient_of_top(6e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     // the first edge (1u) loads the slice; the edges at 3u and 5u are the two transfers the consumer sees, the word `0101` each
-    let beats: Vec<(f64, Vec<(String, Field)>)> = ran.stream("beat").iter().map(|record| (record.time, record.fields.clone())).collect();
-    assert_eq!(beats, [(3e-6, vec![("level".to_string(), Field::Int(5))]), (5e-6, vec![("level".to_string(), Field::Int(5))])], "two transfers cross the slice");
+    let beats: Vec<(f64, Vec<(String, ApiRecordField)>)> = ran.stream("beat").iter().map(|record| (record.time, record.fields.clone())).collect();
+    assert_eq!(beats, [(3e-6, vec![("level".to_string(), ApiRecordField::Integer(5))]), (5e-6, vec![("level".to_string(), ApiRecordField::Integer(5))])], "two transfers cross the slice");
 }
 
 #[test]
 fn an_out_port_gives_the_initial_value() {
     // natures~eb8db94c: "Only a one-driver discrete port has a direction ... the module with the out port.
     // That module also gives the initial value": `out q: Bit<u8> = 5` starts its carrier at 5
-    let source = "module Src(out q: Bit<u8> = 5) { }\nmodule Top() { signal s: Bit<u8>; let a = Src(s); }\ndigital for Top { on at(1u) { emit!(\"q\", q = s); } }\n";
-    let overrides = Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..Overrides::default() };
+    let source = "module Src(out q: Bit<u8> = 5) { }\nmodule Top() { signal s: Bit<u8>; let a = Src(s); }\ndigital for Top { on at(1u) { emit(\"q\", q: s); } }\n";
+    let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let ran = Model::written("initial.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    assert_eq!(ran.stream("q")[0].fields, [("q".to_string(), Field::Int(5))], "the carrier starts at the out port's value");
+    assert_eq!(ran.stream("q")[0].fields, [("q".to_string(), ApiRecordField::Integer(5))], "the carrier starts at the out port's value");
 }
 
 #[test]
@@ -225,7 +203,7 @@ fn behavior_crosses_freely_inside_one_module() {
     // reactions probe voltages": one module whose reaction probes `v(vin)` and whose analog block reads the
     // carrier it committed through `known_or`
     let source = "module Hold(vin: Electrical, vout: Electrical) { signal held: Bit<f64> = 0.0; }\ndigital for Hold { on at(1u) { held <- v(vin); } }\nanalog for Hold { v(vout) +> held; }\nmodule Source(p: Electrical, n: Electrical) { dc: f64 = 2.0; }\nanalog for Source { v(p, n) +> dc; }\nmodule Top() { signal a: Electrical; signal b: Electrical; let s = Source(a, gnd); let h = Hold(a, b); }\n";
-    let overrides = Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(3e-6), ..Overrides::default() };
+    let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(3e-6), ..RequestOverrides::default() };
     let ran = Model::written("cross.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let last = ran.table.rows.len() - 1;
     assert_eq!(ran.real(0, "Top.b"), 0.0, "before the reaction the analog side reads the initial 0.0");
@@ -292,7 +270,7 @@ fn the_book_drives_nets_with_strength() {
     // EU-18 AC 4: the Book teaches nets through natures the reader declares (a trait is a capability,
     // `impl Resolve<X> for` a nature), has the section "Driving with strength" with the four worked nets in
     // order, answers why `resolve` is a function and why the library has no net, and names no library `Wire`.
-    // The four listings are digital#17 to digital#20 (refused, S8); the alarm of natures#3 is the first net.
+    // The four listings are digital#22 to digital#25 (refused, S8); the alarm of natures#3 is the first net.
     let book = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book");
     let chapter = |id: &str| {
         let start = book.find(&format!("<section id=\"{id}\"")).unwrap_or_else(|| panic!("chapter {id}"));
@@ -322,7 +300,7 @@ fn the_book_drives_nets_with_strength() {
 }
 
 #[test]
-fn the_slice_listing_bounds_t_by_default_as_gallery_e6_does() {
+fn the_slice_listing_bounds_time_by_default_as_gallery_example_6_does() {
     // natures#8 amended (T116, BA3): `signal buf: Bit<T>` starts at `T::default()` (§3.3.4), so the old
     // `Slice<T: Repr>` was refused; shown here on a plain module, where `u8` has no `Default`.
     let source = "module Slice(in clk: Bit) { signal buf: Bit<u8>; }\nmodule Top() { signal c: Bit = false; let s = Slice(c); }\n";

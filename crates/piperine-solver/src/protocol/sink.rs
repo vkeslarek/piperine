@@ -1,30 +1,32 @@
-//! The owner's one sink (abi.md C5, A5, §12 "Watch it"). Observations of the
+//! The owner's one sink (ABI §4.2, §6.6, §12). Observations of the
 //! discrete side wait in a buffer the checkpoint covers and reach the host's
 //! `Sink` only after the acceptance that makes them final, in instant order;
 //! an undone instant leaves nothing. Trace records of the analog side are kept
-//! after every attempt, rejected or not (abi.md A5), and delivered once an
+//! after every attempt, rejected or not (ABI §6.6), and delivered once an
 //! acceptance reaches their time, so the host reads one stream in time order;
 //! at one time the solve's traces come before its instant. With no sink
 //! nothing is kept.
 
-use super::sides::{AnalysisKind, Observation};
+use super::sides::{SideAnalysisKind, SideObservation};
 
 /// Where the host receives observations.
 pub trait Sink {
-    fn observe(&mut self, o: &Observation);
+    /// Receives an observation once the protocol delivers it.
+    fn observe(&mut self, o: &SideObservation);
 }
 
 /// The pending observations and the host's sink.
 #[derive(Default)]
-pub(super) struct Delivery {
+pub(super) struct SinkDelivery {
     sink: Option<Box<dyn Sink>>,
-    pending: Vec<Observation>,
+    pending: Vec<SideObservation>,
     /// Trace records not yet reached by an acceptance; a restore keeps them.
-    traces: Vec<Observation>,
-    scratch: Vec<Observation>,
+    traces: Vec<SideObservation>,
+    scratch: Vec<SideObservation>,
 }
 
-impl Delivery {
+impl SinkDelivery {
+    /// Installs the host's destination for subsequent observations.
     pub(super) fn set_sink(&mut self, sink: Box<dyn Sink>) {
         self.sink = Some(sink);
     }
@@ -40,7 +42,7 @@ impl Delivery {
     }
 
     /// Takes what `drain` yields; buffers it only when a sink exists.
-    pub(super) fn collect(&mut self, analysis: AnalysisKind, drain: impl FnOnce(&mut Vec<Observation>)) {
+    pub(super) fn collect(&mut self, analysis: SideAnalysisKind, drain: impl FnOnce(&mut Vec<SideObservation>)) {
         drain(&mut self.scratch);
         if self.sink.is_none() {
             self.scratch.clear();
@@ -53,8 +55,8 @@ impl Delivery {
     }
 
     /// Keeps the trace records `drain` yields, whatever happens to the step
-    /// (abi.md A5: traces of a rejected attempt are delivered too).
-    pub(super) fn keep_traces(&mut self, analysis: AnalysisKind, drain: impl FnOnce(&mut Vec<Observation>)) {
+    /// (ABI §6.6: traces of a rejected attempt are delivered too).
+    pub(super) fn keep_traces(&mut self, analysis: SideAnalysisKind, drain: impl FnOnce(&mut Vec<SideObservation>)) {
         drain(&mut self.scratch);
         if self.sink.is_none() {
             self.scratch.clear();
@@ -69,10 +71,10 @@ impl Delivery {
     /// Delivers everything buffered, final at the accepted time `upto`, with
     /// the traces up to that time, in time order (traces first at one time).
     pub(super) fn flush(&mut self, upto: f64) {
-        let (due, later): (Vec<Observation>, Vec<Observation>) =
+        let (due, later): (Vec<SideObservation>, Vec<SideObservation>) =
             std::mem::take(&mut self.traces).into_iter().partition(|o| o.time <= upto);
         self.traces = later;
-        let mut stream: Vec<(u8, Observation)> = due.into_iter().map(|o| (0, o)).collect();
+        let mut stream: Vec<(u8, SideObservation)> = due.into_iter().map(|o| (0, o)).collect();
         stream.extend(self.pending.drain(..).map(|o| (1, o)));
         stream.sort_by(|a, b| a.1.time.total_cmp(&b.1.time).then(a.0.cmp(&b.0)));
         if let Some(sink) = self.sink.as_mut() {

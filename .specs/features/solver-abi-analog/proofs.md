@@ -1,6 +1,6 @@
 # solver-abi-analog proofs
 
-**HEAD**: b1b86c81
+**HEAD**: 6bbaa4470
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 25 pass, 0 fail
@@ -15,7 +15,7 @@
 | C6 | `run analog / test a_limit_reader_is_linearized_at_the_held_iterate ... ok` | pass |
 | C7 | `run analog / test an_active_limit_vetoes_convergence ... ok` | pass |
 | C8 | `run analog / test owns_correction_gets_no_correction_and_keeps_the_veto ... ok` | pass |
-| C9 | `run analog / test a_delay_term_reads_its_history_at_t_minus_td ... ok` | pass |
+| C9 | `run assembly / test assembly_delay::a_delay_term_reads_its_history_at_time_minus_delay ... ok` | pass |
 | C10 | `run analog / test a_delay_beyond_its_max_fails_naming_the_term ... ok` | pass |
 | C11 | `run analog / test a_clean_function_is_not_called ... ok` | pass |
 | C12 | `run analog / test a_non_finite_value_names_instance_cell_and_origin ... ok` | pass |
@@ -29,7 +29,7 @@
 | C20 | `run analog / test ambient_inputs_carry_the_solve_coordinates ... ok` | pass |
 | C21 | `run analog / test setting_a_discrete_slot_makes_its_readers_dirty ... ok` | pass |
 | C22 | `run analog / test the_facade_offers_what_an_analog_side_needs ... ok` | pass |
-| C23 | `cargo test -p piperine-analog-solver --lib 2>&1 / grep -E '^test result: ok\. 24 passed'` | pass |
+| C23 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | Build | `cargo build -p piperine-analog-solver --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
 | Build | `cargo build -p piperine-solver --all-targets 2>&1 / tee /dev/stderr / (! grep -qE '^(warning/error)')` | pass |
 
@@ -38,25 +38,54 @@
 `Run analog` - exit 0
 
 ```
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+
+running 0 tests
+
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
-     Running unittests src/lib.rs (/var/tmp/piperine-target/debug/deps/piperine_analog_solver-d85a2eecb8c4fbb0)
-     Running tests/assembly_ddt.rs (/var/tmp/piperine-target/debug/deps/assembly_ddt-120b3b4b98c81008)
-     Running tests/assembly_delay.rs (/var/tmp/piperine-target/debug/deps/assembly_delay-7d354577901f8e40)
-     Running tests/assembly_eval.rs (/var/tmp/piperine-target/debug/deps/assembly_eval-dca1c3c5fda0f1f7)
-     Running tests/assembly_flow.rs (/var/tmp/piperine-target/debug/deps/assembly_flow-dc8380098aff5732)
-     Running tests/assembly_limit.rs (/var/tmp/piperine-target/debug/deps/assembly_limit-e9cbc38044bbb0c2)
-     Running tests/assembly_noise.rs (/var/tmp/piperine-target/debug/deps/assembly_noise-9178d4b18ce8c5ee)
-     Running tests/assembly_small_signal.rs (/var/tmp/piperine-target/debug/deps/assembly_small_signal-3de5a9d671f6a652)
-     Running tests/assembly_watch.rs (/var/tmp/piperine-target/debug/deps/assembly_watch-78f836e6cfd00fff)
-     Running tests/boundary.rs (/var/tmp/piperine-target/debug/deps/boundary-b6ca8e349cc211bd)
-     Running tests/plan.rs (/var/tmp/piperine-target/debug/deps/plan-d18bcd9d8c5637d2)
+   Compiling piperine-analog-solver v0.4.0 (/home/keslarek/Git/piperine-clarity/crates/piperine-analog-solver)
+    Finished `test` profile [unoptimized] target(s) in 6.86s
+     Running unittests src/lib.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/e1d6486236bf838f/out/piperine_analog_solver-e1d6486236bf838f)
+     Running tests/assembly/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/231e2a4c72d92ef4/out/assembly-231e2a4c72d92ef4)
+     Running tests/boundary/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/3c711cd354e91113/out/boundary-3c711cd354e91113)
+     Running tests/numerics/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/a0aadc5853ea4d94/out/numerics-a0aadc5853ea4d94)
    Doc-tests piperine_analog_solver
 ```
 
-`cargo test -p piperine-analog-solver --lib 2>&1 / grep -E '^test result: ok\. 24 passed'` - exit 0
+`Run assembly` - exit 0
 
 ```
-test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test assembly_watch::accept_reports_the_smallest_cap ... ok
+test assembly_watch::an_infinite_cross_watch_fails_the_solve ... ok
+test assembly_watch::samples_are_the_continuous_pins_reactions_read ... ok
+test assembly_watch::rising_reports_a_sign_change_without_accepting ... ok
+test assembly_flow::a_diode_satisfies_its_own_equation ... ok
+test assembly_ddt::a_nonlinear_charge_through_a_limit_keeps_the_operating_point ... ok
+test assembly_watch::a_var_watch_is_readable_at_an_accepted_solution ... ok
+test assembly_watch::an_instance_lists_its_terms_and_var_watches_and_reads_a_term ... ok
+test assembly_limit::a_limited_diode_reaches_the_unlimited_operating_point ... ok
+test assembly_ddt::an_rc_step_reads_one_minus_exp ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running tests/assembly/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-analog-solver/231e2a4c72d92ef4/out/assembly-231e2a4c72d92ef4)
+```
+
+`Run ledger` - exit 0
+
+```
+running 4 tests
+test every_inventory_row_names_a_test_that_exists ... ok
+test every_retired_check_is_recorded ... ok
+test the_parity_oracles_are_not_reduced ... ok
+test every_proof_names_a_test_that_exists ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.08s
+
+    Finished `test` profile [unoptimized] target(s) in 0.05s
+     Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```

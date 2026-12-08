@@ -54,7 +54,7 @@ where the tree has `analyses/`. `solver-simplification` is genuinely delivered
   sibling instead of their parent, so `pub(super)` restates the exact prior
   visibility — it is not a widening.
 - **Seven `mod.rs` exemptions granted**, all pre-existing and none touched by any
-  p6 task: `piperine-lang` `parse/parser/mod.rs` (259), `elab/lower/mod.rs` (229),
+  p6 task: `piperine-language` `parse/parser/mod.rs` (259), `elab/lower/mod.rs` (229),
   `elab/mod.rs` (172), `parse/format/mod.rs` (148), `parse/mod.rs` (95),
   `elab/registry/mod.rs` (90), and `piperine-codegen/src/resolve/mod.rs` (89).
   Each carries an in-file reason and is registered exhaustively in the guard, so a
@@ -71,7 +71,7 @@ where the tree has `analyses/`. `solver-simplification` is genuinely delivered
   root `piperine` crate" and name `sens.rs`/`pss.rs`/`transient_reentry.rs`
   explicitly. All three import codegen+lang+solver and none imports
   `piperine`/`piperine_api`, so all three moved.
-- **Consequence, accepted:** `piperine-solver` now carries `piperine-lang` and
+- **Consequence, accepted:** `piperine-solver` now carries `piperine-language` and
   `piperine-codegen` as **dev-dependencies** — a dev-only cycle (codegen depends on
   solver). Cargo resolves dev edges separately from the normal graph, the crate's
   own `[dependencies]` are untouched, and the reason is recorded in
@@ -196,7 +196,7 @@ keep-a-legibility-note) and were resolved in favour of the notes. T6 found an
 |---|---|---|---|---|
 | Solver internals (`piperine-solver/src/**`) | integration (existing) | Every moved/deleted item's covering suite passes at unchanged count | `crates/piperine-solver/tests/*.rs` + inline `#[cfg(test)]` | `cargo test -p piperine-solver` |
 | Codegen internals (`piperine-codegen/src/**`) | integration (existing) | Same, plus `analog_device_numerics.rs`/`silent_bugs.rs` for any expression-machinery change | `crates/piperine-codegen/tests/*.rs` | `cargo test -p piperine-codegen` |
-| Lang frontend (`piperine-lang/src/**`, incl. `parse/`) | integration (existing, frozen corpora) | Parse/elab results identical for every frozen corpus input | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang` |
+| Lang frontend (`piperine-language/src/**`, incl. `parse/`) | integration (existing, frozen corpora) | Parse/elab results identical for every frozen corpus input | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language` |
 | Lang-server (`piperine-lang-server/src/**`) | integration (existing) | Every handler suite passes at unchanged count | `crates/piperine-lang-server/tests/*.rs` | `cargo test -p piperine-lang-server` |
 | Host api surface (`piperine-api/src/**`) | integration | Every AC of CLA-14..19 has a test; host parity enumerated both sides; ngspice numerics unchanged | root `tests/*.rs` (`host_*`, `session*`, `ngspice_validation`, new `host_object_model.rs`) | `cargo test --workspace` |
 | Python bindings (`piperine-python/src/**`) | integration | Python-facing name/signature/return identical before/after (D6); extracted tests keep their assertions | `crates/piperine-python/tests/*.rs` + root `tests/host_parity.rs` | `cargo test -p piperine-python && cargo test --test host_parity` |
@@ -442,7 +442,7 @@ T47 → T48 → T49 → T50
 ### T8: Fix the broken intra-doc links
 
 **What**: Rewrite `device/mod.rs`'s `CircuitCompiler` doc to name the POM types it actually walks, and `lang/src/math.rs`'s header to name the live const-evaluator entry point.
-**Where**: `crates/piperine-codegen/src/device/mod.rs:8`, `crates/piperine-lang/src/math.rs:2`
+**Where**: `crates/piperine-codegen/src/device/mod.rs:8`, `crates/piperine-language/src/math.rs:2`
 **Depends on**: T7
 **Reuses**: —
 **Requirement**: CLA-06
@@ -463,7 +463,7 @@ T47 → T48 → T49 → T50
 ### T9: Rewrite the IR-archaeology comments
 
 **What**: Convert the 14 remaining "formerly the IR crate / no `IrModule` twin" comments into positive statements about what the code does now; keep exactly one historical note, in `codegen/src/lib.rs`.
-**Where**: `crates/piperine-codegen/src/{lib.rs,resolve/mod.rs,resolve/expr.rs,resolve/stmt.rs,resolve/pom/mod.rs,device/circuit.rs,device/builder.rs,flatten/analog.rs,emit/analog_expr.rs}`, `crates/piperine-lang/src/elab/lower/module.rs:212`
+**Where**: `crates/piperine-codegen/src/{lib.rs,resolve/mod.rs,resolve/expr.rs,resolve/stmt.rs,resolve/pom/mod.rs,device/circuit.rs,device/builder.rs,flatten/analog.rs,emit/analog_expr.rs}`, `crates/piperine-language/src/elab/lower/module.rs:212`
 **Depends on**: T8
 **Reuses**: —
 **Requirement**: CLA-07
@@ -958,7 +958,7 @@ T47 → T48 → T49 → T50
 **What**: `Design`/`Selection`/`Node` with `load`, `load_str`, `top`, `module`, `modules`, `const_`, `select`, mirroring `_Design`.
 **Where**: `crates/piperine-api/src/model/design.rs`
 **Depends on**: T31
-**Reuses**: `crates/piperine-python/src/design.rs` bodies; `piperine_lang::parse_and_elaborate`; the POM selector
+**Reuses**: `crates/piperine-python/src/design.rs` bodies; `piperine_language::parse_and_elaborate`; the POM selector
 **Requirement**: CLA-17
 
 **Tools**: MCP: NONE · Skill: NONE
@@ -1030,7 +1030,7 @@ T47 → T48 → T49 → T50
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] No `piperine_lang::pom` traversal or `CircuitCompiler` use remains in the three files
+- [ ] No `piperine_language::pom` traversal or `CircuitCompiler` use remains in the three files
 - [ ] Every Python-facing name/signature/default/return identical (D6), checked against T1's recorded surface
 - [ ] `cargo test -p piperine-python` and `tests/host_parity.rs` pass
 - [ ] `cargo test --workspace` at count
@@ -1212,7 +1212,7 @@ T47 → T48 → T49 → T50
 ### T44: Decompose `parse_primary` (dispatch-only)
 
 **What**: Turn the 316-line `parse_primary` into a dispatch whose every match arm is a single call to a named `Parser` method (D7). Grammar unchanged.
-**Where**: `crates/piperine-lang/src/parse/parser/expr.rs`
+**Where**: `crates/piperine-language/src/parse/parser/expr.rs`
 **Depends on**: T43
 **Reuses**: existing `Parser` methods
 **Requirement**: CLA-24
@@ -1221,7 +1221,7 @@ T47 → T48 → T49 → T50
 
 **Done when**:
 - [ ] Every arm is one call; each extracted piece is a `Parser` method
-- [ ] Frozen corpora parse identically: `cargo test -p piperine-lang` at count, `headers/`/`tests/fixtures*` untouched
+- [ ] Frozen corpora parse identically: `cargo test -p piperine-language` at count, `headers/`/`tests/fixtures*` untouched
 - [ ] `cargo test --workspace` at count
 - [ ] If any parse result changes, the task is reverted (spec Edge Case)
 
@@ -1234,7 +1234,7 @@ T47 → T48 → T49 → T50
 ### T45: Decompose `parse_mod_stmt` (dispatch-only)
 
 **What**: Same treatment for the 212-line `parse_mod_stmt`.
-**Where**: `crates/piperine-lang/src/parse/parser/stmt.rs`
+**Where**: `crates/piperine-language/src/parse/parser/stmt.rs`
 **Depends on**: T44
 **Reuses**: T44's pattern
 **Requirement**: CLA-24
@@ -1255,7 +1255,7 @@ T47 → T48 → T49 → T50
 ### T46: Bring the 100–200 band under the ceiling + guard 200 lines
 
 **What**: Trim the remaining >100-line functions where it costs nothing, then add `no_function_over_200_lines` (brace-balance scan over `crates/*/src`).
-**Where**: the twelve functions listed in `design.md` §C5; **plus the three >200-line functions the original census missed** (`baseline.md` §5, found in Phase 1): `crates/piperine-codegen/src/kernel/analog/compile.rs::compile` (581 lines — the largest function in the workspace), `crates/piperine-lang/src/elab/lower/module.rs::lower_mod_stmt` (223), `crates/piperine-lang-server/src/symbol_index.rs::resolve_at` (215); `tests/suite_hygiene.rs`
+**Where**: the twelve functions listed in `design.md` §C5; **plus the three >200-line functions the original census missed** (`baseline.md` §5, found in Phase 1): `crates/piperine-codegen/src/kernel/analog/compile.rs::compile` (581 lines — the largest function in the workspace), `crates/piperine-language/src/elab/lower/module.rs::lower_mod_stmt` (223), `crates/piperine-lang-server/src/symbol_index.rs::resolve_at` (215); `tests/suite_hygiene.rs`
 
 **Scope note (added by the orchestrator after Phase 1):** the feature brief said
 four functions exceed 200 lines; the measured count is **seven**. The three above
@@ -1281,10 +1281,10 @@ numerics as the oracle.
 
 ---
 
-### T47: `piperine-lang` free-function ownership pass
+### T47: `piperine-language` free-function ownership pass
 
-**What**: Give each of `piperine-lang`'s ~75 module-level functions an owner (parser/elaborator/interpreter method) or a `// hygiene-exempt:` reason.
-**Where**: `crates/piperine-lang/src/**`
+**What**: Give each of `piperine-language`'s ~75 module-level functions an owner (parser/elaborator/interpreter method) or a `// hygiene-exempt:` reason.
+**Where**: `crates/piperine-language/src/**`
 **Depends on**: T46
 **Reuses**: the crate's existing types as owners (`Parser`, `Elaborator`, `Interpreter`, `Lexer`)
 **Requirement**: CLA-26
@@ -1293,7 +1293,7 @@ numerics as the oracle.
 
 **Done when**:
 - [ ] Every module-level `fn` owned or exempt-with-reason; exemption count reported
-- [ ] Frozen corpora identical; `cargo test -p piperine-lang` at count
+- [ ] Frozen corpora identical; `cargo test -p piperine-language` at count
 - [ ] `cargo test --workspace` at count, zero warnings
 
 **Tests**: integration (lang suites) · **Gate**: full
@@ -1325,7 +1325,7 @@ numerics as the oracle.
 
 ### T49: Extend the ownership guard to `lang` and `lang-server`
 
-**What**: Widen `module_level_fns_have_owners`' crate table to include `piperine-lang` and `piperine-lang-server`.
+**What**: Widen `module_level_fns_have_owners`' crate table to include `piperine-language` and `piperine-lang-server`.
 **Where**: `tests/suite_hygiene.rs`
 **Depends on**: T48
 **Reuses**: T41's guard

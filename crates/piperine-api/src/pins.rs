@@ -1,12 +1,12 @@
-//! `Pins`: where a written param lands. A run writes through its bound circuit; a description
+//! `PinPins`: where a written param lands. A run writes through its bound circuit; a description
 //! (`Session::describe`) binds no circuit and writes nowhere, yet applies a host value through the same
 //! code (`Session::set_param`, `set_leaf`, `set_text_param`: the checks, the recompute of what a
-//! placement derives from it, the table), so what it shows is what a run reads (HII-10).
+//! placement derives from it, the table), so what it shows is what a run reads.
 
 use piperine_solver::prelude::{CircuitInstance, ParamValue};
 
 /// The device pins a param write reaches.
-pub(crate) trait Pins {
+pub(crate) trait PinPins {
     /// Whether a pin holds the param `param` of `instance`.
     fn holds(&self, instance: &str, param: &str) -> bool;
 
@@ -17,9 +17,9 @@ pub(crate) trait Pins {
     fn write(&mut self, instance: &str, param: &str, value: ParamValue) -> Result<(), String>;
 }
 
-impl Pins for CircuitInstance {
+impl PinPins for CircuitInstance {
     fn holds(&self, instance: &str, param: &str) -> bool {
-        self.bound().is_some_and(|bound| bound.names.params.contains_key(&(instance.to_string(), param.to_string())))
+        self.bound().names.params.contains_key(&(instance.to_string(), param.to_string()))
     }
 
     fn check(&self, instance: &str, param: &str, value: &ParamValue) -> Result<(), String> {
@@ -35,7 +35,7 @@ impl Pins for CircuitInstance {
 #[derive(Debug, Default)]
 pub(crate) struct Unbound;
 
-impl Pins for Unbound {
+impl PinPins for Unbound {
     fn holds(&self, _instance: &str, _param: &str) -> bool {
         false
     }

@@ -1,25 +1,13 @@
-//! Scope: chapter 7 of the Book, "Modules and hierarchy" (feature `root-e2e`, RE-02 and RE-03): the
+//! Scope: chapter 7 of the Book, "Modules and hierarchy": the
 //! switched-capacitor integrator that runs, the library integrator the chapter shows, the generic
 //! ladder, the module that returns a value, the memory bank, the template (all
 //! refused today, asserted refused with their diagnostics), and each sentence and mistake of the
 //! chapter, run through `piperine::`. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod chapter;
-    pub mod faulty;
-    pub mod inventory;
-    pub mod model;
-    pub mod printed;
-    pub mod records;
-    pub mod refusal;
-    pub mod standard_library;
-}
+use crate::support;
 
-use piperine::{Field, Overrides};
+use piperine::{ApiRecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -52,17 +40,17 @@ struct Commands;
 
 impl Commands {
     /// `piperine run <file> --analysis op`.
-    fn operating_point() -> Overrides {
-        Overrides { analysis: Some("op".to_string()), ..Overrides::default() }
+    fn operating_point() -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".to_string()), ..RequestOverrides::default() }
     }
 
     /// `piperine run <file> --analysis dc --sweep src.dc --from 0 --to 1 --step 0.5`.
-    fn sweep_of_the_source() -> Overrides {
-        Overrides { analysis: Some("dc".to_string()), sweep: Some("src.dc".to_string()), from: Some(0.0), to: Some(1.0), step: Some(0.5), ..Overrides::default() }
+    fn sweep_of_the_source() -> RequestOverrides {
+        RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("src.dc".to_string()), from: Some(0.0), to: Some(1.0), step: Some(0.5), ..RequestOverrides::default() }
     }
 
     /// An operating point of the top `Top`.
-    fn of_top() -> Overrides {
+    fn of_top() -> RequestOverrides {
         Faulty::operating_point_of("Top")
     }
 }
@@ -98,11 +86,11 @@ fn the_half_reactions_report_each_stage_in_time_order() {
     let ladder = chapter.text("modules#1").replace("let src = Vdc(vin) { dc: 1.0 };", "let src = StepSource(vin);");
     assert_ne!(ladder, chapter.text("modules#1"), "the listing places its DC source as written");
     let model = chapter.wrapped("ladder.msl", &format!("{step}{ladder}\n"), "modules#2", "");
-    let ran = model.run(Overrides { analysis: Some("transient".to_string()), stop: Some(20e-6), streams: vec!["half".to_string()], ..Overrides::default() }).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "modules#2")));
+    let ran = model.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(20e-6), streams: vec!["half".to_string()], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "modules#2")));
     let half = ran.stream("half");
     assert_eq!(half.len(), 3, "one record per tap: {:?}", half.iter().map(|record| &record.fields).collect::<Vec<_>>());
-    let stages: Vec<Field> = half.iter().map(|record| Fields::of(record, "stage").clone()).collect();
-    assert_eq!(stages, [Field::Int(1), Field::Int(2), Field::Int(3)], "the stages in order");
+    let stages: Vec<ApiRecordField> = half.iter().map(|record| Fields::of(record, "stage").clone()).collect();
+    assert_eq!(stages, [ApiRecordField::Integer(1), ApiRecordField::Integer(2), ApiRecordField::Integer(3)], "the stages in order");
     let times: Vec<f64> = half.iter().map(|record| Fields::real(record, "t")).collect();
     assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "the edge reaches the taps one after another: {times:?}");
     // 0.69 times the Elmore delay of 3, 5 and 6 times r * c after the step at 1 us: the rule over-estimates a ladder
@@ -156,7 +144,7 @@ fn the_lowpass_module_runs_over_the_generic_integrator() {
     let chapter = Chapter::read();
     let after = "module Top() { signal a: Electrical; signal b: Electrical; let s = SlowBuffer(a, b); }\nanalog for Top { v(a) +> if now() > 0.0 { 1.0 } else { 0.0 }; }\n";
     let model = chapter.wrapped("lowpass.msl", "", "modules#6", after);
-    let overrides = Overrides { print: vec!["b".to_string()], ..Faulty::transient_of_top(5e-6, Some(1e-8)) };
+    let overrides = RequestOverrides { print: vec!["b".to_string()], ..Faulty::transient_of_top(5e-6, Some(1e-8)) };
     let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure:#}"));
     let tau = 1e-6_f64;
     let mut checked = 0;
@@ -227,7 +215,7 @@ fn the_memory_bank_of_bundle_cells_runs() {
     let chapter = Chapter::read();
     let top = format!("module Top() {{\n    signal wl: [Bit; 64] = [false; 64];\n    signal bl: [Electrical; 32];\n    {}\n}}\nanalog for Top {{ for k in 0..32 {{ i(bl[k], gnd) +> (v(bl[k]) - 1.0) / 1k; }} }}\ndigital for Top {{ on at(0n) {{ wl[0] <- true; }} }}\n", chapter.text("modules#11"));
     let cell = "analog for Dram1T1C {\n    i(c.bl, sn) +> v(c.bl, sn) / (if c.wl { ron } else { rleak });\n    i(sn, gnd) +> v(sn) / rleak + ddt(cs * v(sn));\n}\n";
-    let overrides = Overrides { print: ["Top.bl[0]", "Top.bl[31]", "Top.bank.cells[0][0].sn", "Top.bank.cells[0][31].sn", "Top.bank.cells[1][0].sn", "Top.bank.cells[63][31].sn"].map(String::from).to_vec(), ..Commands::of_top() };
+    let overrides = RequestOverrides { print: ["Top.bl[0]", "Top.bl[31]", "Top.bank.cells[0][0].sn", "Top.bank.cells[0][31].sn", "Top.bank.cells[1][0].sn", "Top.bank.cells[63][31].sn"].map(String::from).to_vec(), ..Commands::of_top() };
     let ran = chapter.wrapped("bank.msl", "", "modules#10", &format!("{cell}{top}")).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     for line in ["Top.bl[0]", "Top.bl[31]"] {
         // the 64 cells on a line leave it at 1 V less 64 x 1k / (5k + 1T)
@@ -285,10 +273,10 @@ fn the_multiplicity_listing_runs_as_four_in_parallel() {
     let chapter = Chapter::read();
     let after = |block: &str| format!("module Fixed(p: Electrical, n: Electrical) {{ r: f64 = 1k; }}\nanalog for Fixed {{ i(p, n) +> v(p, n) / r; }}\nmodule Source(p: Electrical) {{}}\nanalog for Source {{ v(p, gnd) +> 1.0; }}\nmodule Top() {{\n    signal vin: Electrical;\n    signal o: Electrical;\n    let s = Source(vin);\n    let top = {block}(vin, o);\n    let bottom = Fixed(o, gnd);\n}}\n");
     let divider = |count: f64| 1000.0 / (1000.0 / count + 1000.0);
-    let run = |block: &str, overrides: Overrides| chapter.wrapped("multiplicity.msl", "", "modules#16", &after(block)).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    let run = |block: &str, overrides: RequestOverrides| chapter.wrapped("multiplicity.msl", "", "modules#16", &after(block)).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let four = run("Resistor { m: Some(4.0) }", Commands::of_top());
     assert!((four.signal("Top.o") - divider(4.0)).abs() < 2e-3, "four in parallel: {}", four.signal("Top.o"));
-    let followed = run("Resistor", Overrides { simparam: vec![("multiplicity".to_string(), 3.0)], ..Commands::of_top() });
+    let followed = run("Resistor", RequestOverrides { simparam: vec![("multiplicity".to_string(), 3.0)], ..Commands::of_top() });
     assert!((followed.signal("Top.o") - divider(3.0)).abs() < 2e-3, "the run's multiplicity 3 reaches an instance with no `m`: {}", followed.signal("Top.o"));
     let alone = run("Resistor", Commands::of_top());
     assert!((alone.signal("Top.o") - divider(1.0)).abs() < 2e-3, "nothing set: one resistor: {}", alone.signal("Top.o"));
@@ -372,7 +360,7 @@ fn e0401_a_module_and_its_behavior_live_in_one_file() {
     let model = Model::package(manifest)
         .with_source("src/lib.msl", "module RcSection(a: Electrical, b: Electrical) { r: f64 = 1k; }\nmodule Top() { signal a: Electrical; let s = RcSection(a, gnd); }\nmod other;\n")
         .with_source("src/other.msl", "analog for RcSection { i(a, b) +> v(a, b) / r; }\n");
-    Refusal::expect(model.of_run("op").run(Overrides::default()), "modules~54e1b71d", "E0401", "cannot find a module `RcSection` for this behavior block");
+    Refusal::expect(model.of_run("op").run(RequestOverrides::default()), "modules~54e1b71d", "E0401", "cannot find a module `RcSection` for this behavior block");
 }
 
 #[test]

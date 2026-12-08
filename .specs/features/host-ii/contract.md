@@ -17,11 +17,11 @@ Checked at `5d13c860` (branch `feature/host-ii`). Every location `design.md` cit
 | `piperine-solver/src/protocol/transient.rs:252` `None => stop_tick`, `:118` `observe_step`, `:341` its call | confirmed |
 | `piperine-analog-solver/src/device/assembly.rs:296` `Assembly::term_value(path, name) -> Option<f64>` | confirmed |
 | `piperine-ir/src/model.rs:251` `ChildValue` | moved: the doc comment is at `:251`, `pub enum ChildValue { Const(Constant), Expr(ExprId) }` at `:256`; `Body::child_params: Vec<Vec<(u32, ChildValue)>>` at `:84` |
-| `piperine-lang/src/elab/carriers.rs:152` writer of `ChildValue` | confirmed: `self.ir.child_param(body, child, param, value)` over `structure.child_params` (`IrBuilder::child_param`) |
+| `piperine-language/src/elab/carriers.rs:152` writer of `ChildValue` | confirmed: `self.ir.child_param(body, child, param, value)` over `structure.child_params` (`IrBuilder::child_param`) |
 | `piperine-api/src/table.rs:36` `Cell::decode`, `:154` `Table::transient`, `:183` `Table::on_grid` | confirmed |
 | `piperine-api/src/session.rs` the `result.iter().last()` check of L56 | confirmed at `:251` |
 | `piperine-cli/src/cli.rs:329` `every_run_key_has_its_flag` | confirmed |
-| `piperine-lang/std/io.msl:9` `fatal` writes `sim` with `failed = true` | confirmed (`std/io.msl` lives under `crates/piperine-lang/`) |
+| `piperine-language/std/io.msl:9` `fatal` writes `sim` with `failed = true` | confirmed (`std/io.msl` lives under `crates/piperine-language/`) |
 
 ## Names this feature takes from the code
 

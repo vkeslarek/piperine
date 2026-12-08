@@ -1,0 +1,115 @@
+//! What a definition defers to each instantiation (Q1 (c), part I §3 rule 9, §3.8.9): the
+//! `where` of a generic function, an array length built from const parameters meeting another
+//! length, and a const expression over const parameters. The checker accepts a generic length
+//! wherever a length is wanted and records the obligation under the item; the elaborator
+//! discharges it when it instantiates the item, naming the item and its arguments in the
+//! error. A call substitutes the arguments it infers and folds the lengths they decide.
+
+use std::collections::BTreeMap;
+
+use crate::msl::Span;
+use crate::pom::{DeclarationId, BodyExpressionId, FileId};
+
+use super::GenericsSolver;
+use crate::types::{ConstTerm, GenericValue, Length, Substitution, CheckedType};
+
+/// One check a generic item owes at each instantiation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Obligation {
+    /// The `where` of a generic function: false for an instantiation is `E0127`.
+    Where {
+        /// The function.
+        item: DeclarationId,
+        /// The condition, a `bool` const expression over its const parameters.
+        condition: BodyExpressionId,
+    },
+    /// Two array lengths the definition accepted because one is built from const parameters; they
+    /// are compared by value for the instantiation.
+    SameLength {
+        /// Where the two lengths met.
+        file: FileId,
+        /// The span where they met.
+        span: Span,
+        /// The length that was wanted.
+        expected: Length,
+        /// The length that was found.
+        found: Length,
+    },
+    /// A const expression over const parameters (an array length `N + 1`), which must fold for the
+    /// instantiation.
+    Constant {
+        /// The expression.
+        expression: BodyExpressionId,
+        /// Where the expression is written.
+        file: FileId,
+        /// The expression's span.
+        span: Span,
+    },
+}
+
+impl GenericsSolver<'_, '_> {
+    /// Records `obligation` under the generic function being checked, when there is one.
+    pub(in crate::types) fn defer(&mut self, obligation: Obligation) {
+        if let Some(item) = self.state.generics.generic_item {
+            let list = self.state.result.obligations.entry(item).or_default();
+            if !list.contains(&obligation) {
+                list.push(obligation);
+            }
+        }
+    }
+
+    /// Whether a value of type `found` may stand where `expected` is wanted ([`CheckedType::fits`]); each pair
+    /// of lengths the definition could only accept, not decide, is recorded as an obligation at `at`.
+    pub(in crate::types) fn compatible(&mut self, at: BodyExpressionId, found: &CheckedType, expected: &CheckedType) -> bool {
+        let (file, span) = (self.file_of_expression(at), self.state.design.expression_node(at).span);
+        self.compatible_at(file, span, found, expected)
+    }
+
+    /// [`GenericsSolver::compatible`] where the two meet at `span` of `file`, which no expression is.
+    pub(in crate::types) fn compatible_at(&mut self, file: FileId, span: Span, found: &CheckedType, expected: &CheckedType) -> bool {
+        if !found.fits(expected) {
+            return false;
+        }
+        for (found, expected) in found.deferred_lengths(expected) {
+            self.defer(Obligation::SameLength { file, span, expected, found });
+        }
+        true
+    }
+
+    /// Records the const expression `expr` over const parameters under the generic function being
+    /// checked: it must fold for each instantiation.
+    pub(in crate::types) fn defer_constant(&mut self, expr: BodyExpressionId) {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        self.defer(Obligation::Constant { expression: expr, file, span });
+    }
+
+    /// `ty` with the arguments of `substitution` replaced, and each array length that is an
+    /// expression over const parameters folded now that their values are known.
+    pub(in crate::types) fn substitute(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
+        let values: BTreeMap<DeclarationId, u128> = substitution
+            .entries()
+            .filter_map(|(parameter, value)| match value {
+                GenericValue::Const(ConstTerm::Value(n)) => u128::try_from(*n).ok().map(|n| (parameter, n)),
+                _ => None,
+            })
+            .collect();
+        self.fold_lengths(&substitution.apply(ty), &values)
+    }
+
+    /// Folds the lengths of `ty` that are expressions, with the const parameters in `values`.
+    fn fold_lengths(&self, ty: &CheckedType, values: &BTreeMap<DeclarationId, u128>) -> CheckedType {
+        match ty {
+            CheckedType::Array(element, length) => {
+                let folded = match length {
+                    Length::Generic(ConstTerm::Expression(expr)) => crate::types::value::lengths::IntegerFolder::with_values(self.state.design, values.clone()).fold(*expr, 16).and_then(|n| u64::try_from(n).ok()).map_or_else(|| length.clone(), Length::Fixed),
+                    other => other.clone(),
+                };
+                CheckedType::Array(Box::new(self.fold_lengths(element, values)), folded)
+            }
+            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.fold_lengths(inner, values))),
+            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.fold_lengths(item, values)).collect()),
+            CheckedType::Fn(params, ret) => CheckedType::Fn(params.iter().map(|param| self.fold_lengths(param, values)).collect(), Box::new(self.fold_lengths(ret, values))),
+            other => other.clone(),
+        }
+    }
+}

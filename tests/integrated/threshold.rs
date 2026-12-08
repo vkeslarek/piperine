@@ -1,9 +1,9 @@
-//! `threshold` (IT-04): a 100 kHz square through `D2A` and 900 ohms into 1 nF, watched by an `A2D` at
+//! `threshold`: a 100 kHz square through `D2A` and 900 ohms into 1 nF, watched by an `A2D` at
 //! 0.5 V +- 0.05 V. The closed form is [`PiecewiseRc`] with tau = 1 us; a crossing is judged by the
 //! analytic voltage at the instant of its record (the rule of `buck_boundary`), so no time tolerance
 //! is written anywhere.
 
-use piperine::{Field, Record};
+use piperine::{ApiRecordField, Record};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::scenario::{DiscreteTrace, Stimulus};
 
@@ -67,7 +67,7 @@ impl Edges {
             .map(|record| {
                 let field = |name: &str| record.fields.iter().find(|(label, _)| label == name).map(|(_, value)| value.clone()).unwrap_or_else(|| panic!("an `edges` record has `{name}`"));
                 match (field("rising"), field("n")) {
-                    (Field::Bool(rising), Field::Int(count)) => (record.time, rising, count),
+                    (ApiRecordField::Bool(rising), ApiRecordField::Integer(count)) => (record.time, rising, count),
                     other => panic!("an `edges` record at {:e} s: {other:?}", record.time),
                 }
             })

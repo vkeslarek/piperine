@@ -1,4 +1,4 @@
-//! Watches and the accept step (abi.md §4.3 watch table, A5; design
+//! Watches and the accept step (ABI §6.6, §7.1; design
 //! Watches, `accept`). At an accepted solution: a `VAR` watch's bytes become
 //! readable by instance path and name; a `CROSS` watch whose value went from
 //! `≤ 0` at the previous accepted solution to `> 0` at this one reports its
@@ -8,19 +8,19 @@
 //! the Newton iteration, and is not part of a snapshot: a record survives a
 //! restore.
 
-use piperine_abi::raw::watch;
+use piperine_abi::shape::index::EventPinIndex;
 
-use crate::error::Error;
+use crate::error::AnalogError;
 
 use super::assembly::{FnState, InstanceState};
-use super::device_error;
-use super::plan::{FnPlan, InstancePlan, WatchPlan};
+use super::slot_view::SlotView;
+use super::plan::{CrossingPlan, DeviceInstancePlan, FnPlan};
 
 /// What an accepted solution reports.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Accepted {
+pub struct WatchAccepted {
     /// `(instance, event pin)` of each `CROSS` watch that fired here.
-    pub fired: Vec<(usize, u32)>,
+    pub fired: Vec<(usize, EventPinIndex)>,
     /// The smallest `CAP` value evaluated here; infinite when there is none.
     pub cap: f64,
 }
@@ -28,121 +28,140 @@ pub struct Accepted {
 /// One `TRACE` record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TraceRecord {
+    /// Path of the instance whose function wrote the record.
     pub instance: String,
+    /// Name of the trace watch within the instance.
     pub watch: String,
     /// The Newton iteration of the evaluation that wrote it: the number of
     /// `end_iteration` calls since the last converged solve was recorded
     /// (`accept` or `push_stage`).
     pub iteration: u64,
+    /// Bytes written to the trace watch.
     pub bytes: Vec<u8>,
 }
 
-/// What persists of one watch between accepted solutions.
+/// What persists of the crossings and operating-point variables of one instance between accepted solutions.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Watched {
-    /// A `VAR`'s bytes at the last accepted solution.
-    pub var: Option<Vec<u8>>,
-    /// A `CROSS`'s value at the last accepted solution.
-    pub cross: Option<f64>,
+    /// Each crossing's value at the last accepted solution, by crossing index.
+    pub crossings: Vec<Option<f64>>,
+    /// Each operating-point variable's bytes at the last accepted solution, by variable index.
+    pub variables: Vec<Option<Vec<u8>>>,
 }
 
-/// The `ttol` or `etol` of `CROSS` watch `w` (`which` names it) from its pin's slot: `None`
-/// for `DEFAULT`, and for a pin the discrete side has not written yet (the operating point's
-/// first solve comes before the parameter cone's first run: the tolerance is unknown, §17.3
-/// rule 5). A value that is not finite and positive is `E0510` (§17.3).
-pub(crate) fn tolerance(
-    inst: &InstancePlan,
-    w: &WatchPlan,
-    which: &str,
-    slot: Option<usize>,
-    slots: &[Vec<u8>],
-    written: &[bool],
-) -> Result<Option<f64>, Error> {
-    let Some(s) = slot else { return Ok(None) };
-    if !written[s] {
-        return Ok(None);
+impl Watched {
+    /// Nothing accepted yet for the crossings and variables of `instance`.
+    pub fn of(instance: &DeviceInstancePlan) -> Watched {
+        Watched { crossings: vec![None; instance.crossings.len()], variables: vec![None; instance.variables.len()] }
     }
-    let v = f64::from_le_bytes(slots[s][..8].try_into().expect("an F64 at byte 0"));
-    if !(v.is_finite() && v > 0.0) {
-        return Err(device_error(format!(
-            "E0510: instance `{}`: crossing watch `{}` ({}) has {which} = {v}, not finite and positive (§17.3)",
-            inst.path, w.name, w.origin
-        )));
-    }
-    Ok(Some(v))
 }
 
-/// Applies the accepted solution's watches of instance `index`; `slots` are the assembly's
-/// discrete slots (a `CROSS` watch's tolerances).
-pub(crate) fn accept_watches(
-    index: usize,
-    inst: &InstancePlan,
-    st: &mut InstanceState,
-    slots: &[Vec<u8>],
-    written: &[bool],
-    acc: &mut Accepted,
-) -> Result<(), Error> {
-    for (wi, w) in inst.watches.iter().enumerate() {
-        let Some((fi, slot)) = w.value else { continue };
-        let fs = &st.fns[fi];
-        if w.kind == watch::VAR {
-            st.watched[wi].var = Some(fs.out[slot].clone());
-            continue;
+/// The watches of one instance: the part of the plan the accept step reads.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Watches<'a> {
+    /// The instance whose watches these are.
+    instance: &'a DeviceInstancePlan,
+}
+
+impl<'a> Watches<'a> {
+    /// The watches of `instance`.
+    pub fn new(instance: &'a DeviceInstancePlan) -> Self {
+        Self { instance }
+    }
+
+    /// The `ttol` or `etol` of crossing `w` (`which` names it) from its pin's slot: `None`
+    /// for `DEFAULT`, and for a pin the discrete side has not written yet (the operating point's
+    /// first solve comes before the parameter cone's first run: the tolerance is unknown, §17.3
+    /// rule 5). A value that is not finite and positive is `E0510` (§17.3).
+    pub fn tolerance(&self, w: &CrossingPlan, which: &str, slot: Option<usize>, slots: &SlotView<'_>) -> Result<Option<f64>, AnalogError> {
+        let Some(v) = slot.and_then(|s| slots.written_real(s)) else { return Ok(None) };
+        if !(v.is_finite() && v > 0.0) {
+            return Err(AnalogError::device(format!(
+                "E0510: instance `{}`: crossing watch `{}` ({}) has {which} = {v}, not finite and positive (§17.3)",
+                self.instance.path, w.name, w.origin
+            )));
         }
-        if w.kind != watch::CROSS && w.kind != watch::CAP {
-            continue;
+        Ok(Some(v))
+    }
+
+    /// Applies the accepted solution's watches of instance `index`: its crossings, then its step bounds, then its
+    /// operating-point variables; `slots` are the assembly's discrete slots (a crossing's tolerances).
+    pub fn accept(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut WatchAccepted) -> Result<(), AnalogError> {
+        self.accept_crossings(index, st, slots, acc)?;
+        self.accept_step_bounds(st, acc)?;
+        for (variable, plan) in self.instance.variables.iter().enumerate() {
+            if let Some((fi, write)) = plan.value {
+                st.watched.variables[variable] = Some(st.functions[fi].out[write].clone());
+            }
         }
-        let v = fs.f64(slot);
-        if w.kind == watch::CAP {
-            // A `bound_step` not executed at this solution writes +∞: it caps nothing (abi.md, the
-            // `CAP` row; analog-structure AS-01 AC 5).
+        Ok(())
+    }
+
+    /// The crossings that rose through zero at the accepted solution fire their event pins.
+    fn accept_crossings(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut WatchAccepted) -> Result<(), AnalogError> {
+        let inst = self.instance;
+        for (crossing, w) in inst.crossings.iter().enumerate() {
+            let Some((fi, write)) = w.value else { continue };
+            let v = st.functions[fi].f64(write);
+            // ABI §9.5: NaN is an unknown value, not a failure; it fires nothing at this solution
+            // and, with no previous value kept, nothing at the next one. Only an infinity fails.
+            if v.is_infinite() {
+                return Err(AnalogError::device(format!(
+                    "instance `{}`: watch `{}` ({}) is not finite: {v} (ABI §9.5)",
+                    inst.path, w.name, w.origin
+                )));
+            }
+            self.tolerance(w, "ttol", w.ttol, slots)?;
+            self.tolerance(w, "etol", w.etol, slots)?;
+            if v.is_nan() {
+                st.watched.crossings[crossing] = None;
+                continue;
+            }
+            let before = st.watched.crossings[crossing].replace(v);
+            if before.is_some_and(|b| b <= 0.0) && v > 0.0 {
+                acc.fired.push((index, w.event));
+            }
+        }
+        Ok(())
+    }
+
+    /// The smallest step bound written at the accepted solution caps the next step.
+    fn accept_step_bounds(&self, st: &InstanceState, acc: &mut WatchAccepted) -> Result<(), AnalogError> {
+        let inst = self.instance;
+        for step_bound in &inst.step_bounds {
+            let w = &step_bound.watch;
+            let Some((fi, write)) = w.value else { continue };
+            let v = st.functions[fi].f64(write);
+            // A `bound_step` not executed at this solution writes +∞: it caps nothing (ABI §7.1, the
+            // `STEP_BOUND` aspect; analog-structure AS-01 AC 5).
             if v == f64::INFINITY {
                 continue;
             }
             // docs/spec §17.2 rule 5 and its resolution: any other cap that is not finite and
             // positive.
             if !(v.is_finite() && v > 0.0) {
-                return Err(device_error(format!(
-                    "E0509: instance `{}`: step cap watch `{}` ({}) is {v}, neither finite and positive nor +inf (§17.2)",
-                    inst.path, w.name, w.origin
+                return Err(AnalogError::device(format!(
+                    "E0509: instance `{}`: step cap watch `{}` of function `{}` ({}) is {v}, neither finite and positive nor +inf (§17.2)",
+                    inst.path, w.name, inst.functions[fi].name, w.origin
                 )));
             }
             acc.cap = acc.cap.min(v);
-            continue;
         }
-        // abi.md A4: NaN is an unknown value, not a failure; it fires nothing at this solution
-        // and, with no previous value kept, nothing at the next one. Only an infinity fails.
-        if v.is_infinite() {
-            return Err(device_error(format!(
-                "instance `{}`: watch `{}` ({}) is not finite: {v} (abi.md A4)",
-                inst.path, w.name, w.origin
-            )));
-        }
-        tolerance(inst, w, "ttol", w.ttol, slots, written)?;
-        tolerance(inst, w, "etol", w.etol, slots, written)?;
-        if v.is_nan() {
-            st.watched[wi].cross = None;
-            continue;
-        }
-        let before = st.watched[wi].cross.replace(v);
-        if before.is_some_and(|b| b <= 0.0) && v > 0.0 {
-            acc.fired.push((index, w.event));
-        }
+        Ok(())
     }
-    Ok(())
-}
 
-/// Appends the `TRACE` records function `f` wrote in the call just made.
-pub(crate) fn record_traces(inst: &InstancePlan, f: &FnPlan, fs: &FnState, iteration: u64, out: &mut Vec<TraceRecord>) {
-    for (slot, wi) in &f.traces {
-        let bytes = &fs.out[*slot];
-        if bytes.iter().any(|b| *b != 0) {
-            out.push(TraceRecord {
-                instance: inst.path.clone(),
-                watch: inst.watches[*wi].name.clone(),
-                iteration,
-                bytes: bytes.clone(),
-            });
+    /// Appends the `TRACE` records function `f` wrote in the call just made.
+    pub fn record_traces(&self, f: &FnPlan, fs: &FnState, iteration: u64, out: &mut Vec<TraceRecord>) {
+        for (write, trace) in &f.traces {
+            let bytes = &fs.out[*write];
+            if bytes.iter().any(|b| *b != 0) {
+                out.push(TraceRecord {
+                    instance: self.instance.path.clone(),
+                    watch: self.instance.traces[*trace].name.clone(),
+                    iteration,
+                    bytes: bytes.clone(),
+                });
+            }
         }
     }
 }

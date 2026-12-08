@@ -1,0 +1,2 @@
+# T138: the interpreter crate is spelled out.
+rename-crate piperine-interp piperine-interpreter

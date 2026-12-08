@@ -33,20 +33,20 @@ impl Action {
 
 /// An action the session refused: which one, and why.
 #[derive(Debug)]
-pub struct Refusal {
+pub struct ActionRefusal {
     /// The refused action, as text.
     pub action: String,
     /// The session's failure (an `E0801` to `E0806` of the host surface).
     pub failure: Failure,
 }
 
-impl std::fmt::Display for Refusal {
+impl std::fmt::Display for ActionRefusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} was refused: {}", self.action, self.failure)
     }
 }
 
-impl std::error::Error for Refusal {}
+impl std::error::Error for ActionRefusal {}
 
 /// A staircase of a param from `from` to `to`: one set per `step` of value, equally spaced in
 /// time over `duration` from `start`. SPEC `examples/buck/SPEC.md` §10.1 defines the supply as an
@@ -117,8 +117,8 @@ impl Stimulus {
 
     /// Hands every action to `session`, in the order given; the first one the session refuses is
     /// returned with the action named, and the rest are not applied.
-    pub fn apply(&self, session: &mut Session) -> Result<(), Refusal> {
-        self.actions.iter().try_for_each(|action| action.apply(session).map_err(|failure| Refusal { action: action.describe(), failure }))
+    pub fn apply(&self, session: &mut Session) -> Result<(), ActionRefusal> {
+        self.actions.iter().try_for_each(|action| action.apply(session).map_err(|failure| ActionRefusal { action: action.describe(), failure }))
     }
 }
 
@@ -127,7 +127,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use piperine_api::{Cell, Overrides, Project, Record, RecordSink};
+    use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink};
     use piperine_transpile::Settings;
 
     use super::*;
@@ -146,8 +146,8 @@ mod tests {
     impl Sessions {
         /// Opens the `short` run of the planted package.
         fn open(package: &PlantedPackage, cache: &tempfile::TempDir) -> Session {
-            let project = Project::at(package.path()).unwrap_or_else(|f| panic!("{f}"));
-            let spec = project.request(Some("short"), &Overrides::default()).unwrap_or_else(|f| panic!("{f}"));
+            let project = ApiProject::at(package.path()).unwrap_or_else(|f| panic!("{f}"));
+            let spec = project.request(Some("short"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
             Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"))
         }
     }
@@ -177,15 +177,15 @@ mod tests {
         let cache = tempfile::tempdir().expect("a build cache");
         let mut session = Sessions::open(&package, &cache);
         let accepted = Stimulus::new()
-            .drive("level", ParamValue::Int(5), 0.0)
-            .drive("level", ParamValue::Int(9), 1e-6)
+            .drive("level", ParamValue::Integer(5), 0.0)
+            .drive("level", ParamValue::Integer(9), 1e-6)
             .set("r1.r", 2000.0, 1e-6)
             .ramp("r1.r", Ramp { from: 2000.0, to: 1000.0, start: 1.2e-6, duration: 0.4e-6, step: 500.0 });
         accepted.apply(&mut session).unwrap_or_else(|refusal| panic!("{refusal}"));
         let table = session.run(Rc::new(RefCell::new(Discard))).unwrap_or_else(|f| panic!("{f}"));
         let level = table.columns.iter().position(|label| label.ends_with("level")).expect("a level column");
         let (first, last) = (&table.rows[0][level], &table.rows.last().expect("rows")[level]);
-        assert_eq!((first, last), (&Cell::Int(5), &Cell::Int(9)), "the drive at 0 is the initial value, the one at 1 us lands");
+        assert_eq!((first, last), (&TableCell::Integer(5), &TableCell::Integer(9)), "the drive at 0 is the initial value, the one at 1 us lands");
     }
 
     #[test]

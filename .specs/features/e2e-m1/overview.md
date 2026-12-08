@@ -32,9 +32,9 @@ Everything in the right column is refused by name (`P0001`), never skipped.
 | # | Feature | Crate | What it delivers | Requirements | Tasks | Who |
 | - | ------- | ----- | ---------------- | ------------ | ----- | --- |
 | 1 | `msl-ir` | `piperine-ir` (new; leaf, `serde` only) | the object model: bodies, functions, the flat instance and node tables, printer, `check()`, static dependencies | IR-01 to IR-09 (8) | 8 | Sonnet implements, Opus verifies; the dependency analysis is Opus's |
-| 2 | `msl-typeck` | `piperine-lang` (`types/`) | a type for every expression a top reaches; `Deferred` members resolved; the subset enforced | TYP-01 to TYP-06 | 9 | Sonnet implements, Opus verifies |
-| 3 | `msl-elab` | `piperine-lang` (`elab/`) | `Design` + top → `Ir`: constants, params, instances, nodes, the analog lowering | ELAB-01 to ELAB-06 | 10 | Sonnet implements, Opus verifies; the contribution split is Opus's |
-| 4 | `ir-interp` | `piperine-interp` (new) plus one addition to `piperine-abi` | the generic device: shape from a body, dual-number evaluation, `limit`, `ac_stim`, the affine rule, IR → `CircuitInstance` | INT-01 to INT-14 (10) | 12 | Opus implements the six delicate tasks, Sonnet the rest, Opus verifies |
+| 2 | `msl-typeck` | `piperine-language` (`types/`) | a type for every expression a top reaches; `Deferred` members resolved; the subset enforced | TYP-01 to TYP-06 | 9 | Sonnet implements, Opus verifies |
+| 3 | `msl-elab` | `piperine-language` (`elab/`) | `Design` + top → `Ir`: constants, params, instances, nodes, the analog lowering | ELAB-01 to ELAB-06 | 10 | Sonnet implements, Opus verifies; the contribution split is Opus's |
+| 4 | `ir-interp` | `piperine-interpreter` (new) plus one addition to `piperine-abi` | the generic device: shape from a body, dual-number evaluation, `limit`, `ac_stim`, the affine rule, IR → `CircuitInstance` | INT-01 to INT-14 (10) | 12 | Opus implements the six delicate tasks, Sonnet the rest, Opus verifies |
 | 5 | `msl-parity` | `piperine-parity` (new, `publish = false`) | twins, ngspice runner, `ToleranceContract`, one test per fixture, corpus guard | PAR-01 to PAR-08 | 10 | Sonnet implements, Opus verifies |
 
 49 tasks. Each feature has its `tasks.md` (approved 2026-11-15, `validate_tasks.py --execute` clean) and a `WORKER.md` brief for batch workers.
@@ -61,7 +61,7 @@ flowchart LR
 
 `ir-interp` and `msl-elab` meet for the first time in wave 3. The contract between them is the printed IR of the five device bodies: `msl-ir` pins the hand-built ones as golden texts, `msl-elab` must produce texts equal to them, and `ir-interp` is tested on exactly those.
 
-Dependency arrows after M1 (new edges only): `piperine-lang → piperine-ir`; `piperine-interp → piperine-ir, piperine-abi, piperine-solver`; `piperine-parity → piperine-lang, piperine-interp, piperine-solver`. The solver crates gain no edge, so MD-60 and MD-61 hold as they are.
+Dependency arrows after M1 (new edges only): `piperine-language → piperine-ir`; `piperine-interpreter → piperine-ir, piperine-abi, piperine-solver`; `piperine-parity → piperine-language, piperine-interpreter, piperine-solver`. The solver crates gain no edge, so MD-60 and MD-61 hold as they are.
 
 ## How M1 is proven done
 
@@ -71,10 +71,10 @@ All of these green at one `HEAD`, with ngspice installed:
 | --- | --- | --- |
 | The five parity tests | `cargo test -p piperine-parity` → `divider`, `diode_series`, `diode_iv`, `ac_rc`, `tran_rc` | MSL source and ngspice agree under the contract, in all four analyses |
 | The corpus guard | same run → `parity_corpus` | every twin has a test; no tolerance outside the contract |
-| Exact partials | `cargo test -p piperine-interp` → the `verify_partials` sweep | every function of every M1 body passes the ABI's finite-difference verifier |
-| Exact linear terms | `cargo test -p piperine-interp` → the resistor residue test | the T5 lesson is closed for generated devices |
-| Golden IR | `cargo test -p piperine-lang` → the elaboration golden files | the lowering of the five twins is pinned and readable |
-| Subset is enforced | `cargo test -p piperine-lang` → the `P0001` fixtures | nothing outside M1 is accepted silently |
+| Exact partials | `cargo test -p piperine-interpreter` → the `verify_partials` sweep | every function of every M1 body passes the ABI's finite-difference verifier |
+| Exact linear terms | `cargo test -p piperine-interpreter` → the resistor residue test | the T5 lesson is closed for generated devices |
+| Golden IR | `cargo test -p piperine-language` → the elaboration golden files | the lowering of the five twins is pinned and readable |
+| Subset is enforced | `cargo test -p piperine-language` → the `P0001` fixtures | nothing outside M1 is accepted silently |
 | Nothing regressed | `cargo build` with zero warnings; `cargo test` | the five existing crates, their guards and `suite_hygiene` stay green with three new default members |
 
 And one red: with ngspice off `PATH` and no `PIPERINE_NGSPICE`, the five parity tests fail and say why (Q2).

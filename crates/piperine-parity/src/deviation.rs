@@ -8,9 +8,13 @@ use crate::contract::{Coordinate, ToleranceContract};
 /// The worst ratio of one quantity of one fixture, and where it occurred.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Deviation {
+    /// The fixture whose values were compared.
     pub fixture: String,
+    /// The quantity whose deviations were measured.
     pub quantity: String,
+    /// The largest absolute difference divided by its agreement bound.
     pub worst_ratio: f64,
+    /// The coordinate at which the worst ratio occurred.
     pub at: Coordinate,
 }
 

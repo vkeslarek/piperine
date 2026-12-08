@@ -1,5 +1,7 @@
 # Foreign Models Specification
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 9 in the order of `ROADMAP.md`.
+
 **Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option; exceptions noted where the user decided otherwise)
 
 Opened 2026-11-17 from `GAPS.md` (audit of 2026-11-17) at the user's request: "gostaria que
@@ -16,7 +18,7 @@ user answers.
 | - | -------- | ------- | -------------- |
 | Q1 | Where does the `"osdi"` adapter live? Part III §8.5.8 makes `"osdi"` a language ABI string reached "through an adapter over the device ABI". The user ruled on 2026-07-09 that the device ABI is Piperine's own and never tracks OSDI, and OSDI was extracted to the external repo `~/Git/piperine-osdi`; that repo targets the `Element` ABI that MD-62 deleted, and MD-60 removed the plugin system. | (a) **An in-tree crate `piperine-osdi`** above the solver: it depends on `piperine-abi` only, reads an OSDI 0.4 library and serves it as a device-ABI `Library` (abi.md §11.8); the three solver crates keep no OSDI and no `libloading` dependency. (b) **The external repo**, rebuilt on the device ABI: `#[link("x.osdi")]` is served only when that adapter is installed; without it an `"osdi"` module is `E0372` naming the missing adapter. (c) **Drop `"osdi"` from the language**: §8.5.8's set becomes `"cosim"` alone, `extern "osdi"` is `E0371`, and Verilog-A models reach Piperine only as device libraries compiled elsewhere. | **(a).** It keeps both rulings: the device ABI stays Piperine's (OSDI is one client behind an adapter, MD-11) and the solver core stays OSDI-free. (b) leaves a spec construct that a default install cannot run; (c) removes a stated purpose of the language (`docs/spec/index.md` item 2) |
 | Q2 | How is the native symbol of an `extern "C" fn` found? §3 leaves it to "the toolchain"; MD-63 item 1 says generated code links `piperine-abi` "and nothing else". | (a) **A manifest table** `[native]` in `Piperine.toml` (`libs = ["m", "path/libfoo.so"]`, paths relative to the package), whose libraries `rustc` links into the device library; the C math library is always linked. Amends §3.6 (the closed key list of `E0171`) and MD-63 item 1. (b) **`#[link("file")]` on the `extern "C" fn`**, as on an extern module; amends Appendix A.1's attribute table. (c) **The C math library only**: no user library, no manifest key; any other symbol is refused | **(a).** The source stays free of paths, as Cargo keeps them in the manifest; one key serves every function of a package; (c) cannot reach the vendor code §3 rule 10 is for |
-| Q3 | Is an `extern "C" fn` callable in a const context (a param default, a `where`, a `const`)? §3 makes it pure, and a pure function is callable "anywhere". | (a) **No**: refused with `E0122`; §3's class table gains "an `extern` function is not callable in a const context". The front end never runs native code. (b) **Yes**: the elaborator loads the native library and calls the symbol at elaboration; `piperine-lang` gains a native-call dependency | **(a).** Elaboration stays a pure function of the source (§0.3, C7); a foreign value at elaboration is rare and a host `set` serves it |
+| Q3 | Is an `extern "C" fn` callable in a const context (a param default, a `where`, a `const`)? §3 makes it pure, and a pure function is callable "anywhere". | (a) **No**: refused with `E0122`; §3's class table gains "an `extern` function is not callable in a const context". The front end never runs native code. (b) **Yes**: the elaborator loads the native library and calls the symbol at elaboration; `piperine-language` gains a native-call dependency | **(a).** Elaboration stays a pure function of the source (§0.3, C7); a foreign value at elaboration is rare and a host `set` serves it |
 
 ---
 
@@ -55,6 +57,17 @@ against the foreign artifact, placing the instance, and the per-ABI contracts of
 | Compiling Verilog-A to OSDI | An external compiler's job (OpenVAF); the toolchain loads its output |
 | `extern "intrinsic" fn` | The stdlib's own mechanism (§3 rule 10); each intrinsic belongs to the feature of its stdlib item |
 | A2D/D2A converters in front of a foreign model with analog pins (§8.5.15) | They are stdlib modules that already run; nothing foreign is involved |
+
+## Deferred ABI addition: private potential pins
+
+Decided 2026-12-07 (`device-abi-simplification` T89, the user's decision on the former GAPS X11): an internal node of an MSL body is a `PORT` continuous pin that the circuit wires to a node of its own, and `PRIVATE` stays the branch unknown, the flow of a potential branch. A foreign model with internal nodes (OSDI) needs the alternative, deferred to this feature: **private potential pins**, a continuous-pin flag (for example `POTENTIAL`) that makes a `PRIVATE` pin a node unknown the solver allocates. It is an ABI MINOR addition. It needs:
+
+- a hierarchy rule: an internal node that a child binds stays `PORT`, mirroring `PlanDigital::is_port` (`crates/piperine-plan/src/digital/carriers.rs`, line 218);
+- path naming for probes (`Top.x.node`);
+- the node treatment for `gmin`, `gshunt` and `vntol`, which a private pin on a branch does not get;
+- care with the order of unknowns (a private node is allocated by the solver, not by the netlist).
+
+---
 
 ---
 
@@ -125,7 +138,7 @@ inside `analog`, so that I can reuse a vendor's or a library's numerics without 
 5. WHEN the device of FM-01 AC 2 is checked by the ABI's partials verifier THEN the verifier SHALL pass.
 6. WHERE Q3 is answered (a), IF an `extern "C" fn` is called in a const context THEN the system SHALL report `E0122` naming the function and the const context.
 
-**Independent Test**: A `piperine-lang` test per code; a `piperine-transpile` test that builds a
+**Independent Test**: A `piperine-language` test per code; a `piperine-transpile` test that builds a
 design calling `exp` and `hypot` from the C math library and compares each record with the MSL
 `f64` method; the `extern_exp` twin through `piperine-parity`.
 
@@ -250,7 +263,7 @@ spec to say how a symbol is found.
 **FM-16. Spec text and records.**
 
 **Acceptance Criteria**:
-1. WHEN this feature merges THEN Part I §3 SHALL state how an `extern "C" fn` symbol is found (Q2) and give the `E0128` row, and Part III §8.5 SHALL state where the `"osdi"` adapter lives (Q1), each with an assertion in `crates/piperine-lang/tests/spec_text.rs` (MD-57).
+1. WHEN this feature merges THEN Part I §3 SHALL state how an `extern "C" fn` symbol is found (Q2) and give the `E0128` row, and Part III §8.5 SHALL state where the `"osdi"` adapter lives (Q1), each with an assertion in `crates/piperine-language/tests/spec_text.rs` (MD-57).
 2. WHEN this feature merges THEN `GAPS.md` SHALL no longer list L12 and L33, and `.specs/STATE.md` SHALL record the answers to Q1 and Q2 as one `MD-xx` decision.
 3. IF the OSDI parity test cannot run because `openvaf` is absent THEN the test SHALL print one skip line naming the tool and pass, as the ngspice harness does.
 
@@ -322,7 +335,7 @@ code's general case is `params-and-io` PI-12.
   flight) for `E0507` on a non-finite foreign result; `host-ii` (in flight) for the metadata
   surface (FM-12) and `E0803` (FM-14); `generics` for `m`, `dtemp` and templating (FM-13 AC 1).
   P1 needs none of the not-yet-started features.
-- **Touches:** `piperine-lang` (`types/check.rs`, elaboration of extern items), `piperine-ir`
+- **Touches:** `piperine-language` (`types/check.rs`, elaboration of extern items), `piperine-ir`
   (an extern call node, a foreign instance), `piperine-plan`, `piperine-transpile` (linking,
   loading), `piperine-project` (`[native]` under Q2 (a)), a new `piperine-osdi` crate under Q1
   (a), `docs/spec/` Part I §3, §3.6, Part III §8.5.

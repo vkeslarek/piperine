@@ -1,18 +1,17 @@
-//! Scope: the buck converter's SPEC §10 scenarios S2 to S10 under a Rust host (feature
-//! `buck-scenarios`, BS-01 to BS-09; MD-73). The scenario package `tests/e2e/buck/` holds a top
+//! Scope: the buck converter's SPEC §10 scenarios S2 to S10 under a Rust host. The scenario package `tests/e2e/buck/` holds a top
 //! `Bench` over `examples/buck` and five runs, one per family of scenarios; the host drives the
 //! converter's ports and sets its params during a run (`Session::drive`, `Session::set_at`) and
 //! judges what the run printed against SPEC's own pass criteria. The measurements and the
 //! stimulus are `piperine_parity::scenario`'s. This target holds the package's own tests and one
 //! test per criterion of each family; every tolerance a test judges is SPEC's, never read off a
-//! run. The five families run once each, at once, behind one `Suite` (BS-08).
+//! run. The five families run once each, at once, behind one `Suite`.
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use piperine::{Analysis, Cell, Overrides, ParamValue, Project, Session};
+use piperine::{RequestAnalysis, TableCell, RequestOverrides, ParamValue, ApiProject, Session};
 use piperine_parity::scenario::{CompletedRun, Crossing, DiscreteTrace, NamedColumn, Ramp, ScenarioBatch, ScenarioRun, Stimulus, Trace};
 use piperine_transpile::Settings;
 
@@ -23,7 +22,7 @@ impl Package {
     /// The five runs, one per family of scenarios (spec "Decisions taken" D4).
     const RUNS: [&'static str; 5] = ["brownout", "faults", "load_line", "setpoint", "steady_state"];
 
-    /// The signals every run prints (BS-01 AC 2), relative to the top `Bench`.
+    /// The signals every run prints, relative to the top `Bench`.
     const PRINTED: [&'static str; 13] = [
         "buck.vout",
         "buck.vin",
@@ -41,19 +40,19 @@ impl Package {
     ];
 
     /// The directory of the package.
-    fn dir() -> PathBuf {
+    fn directory() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/e2e/buck")
     }
 
     /// The package opened.
-    fn project() -> Project {
-        Project::at(&Package::dir()).unwrap_or_else(|failure| panic!("{failure}"))
+    fn project() -> ApiProject {
+        ApiProject::at(&Package::directory()).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// A session of the run `run`, built into `cache`.
     fn open(run: &str, cache: &Path) -> Session {
         let project = Package::project();
-        let spec = project.request(Some(run), &Overrides::default()).unwrap_or_else(|failure| panic!("{run}: {failure}"));
+        let spec = project.request(Some(run), &RequestOverrides::default()).unwrap_or_else(|failure| panic!("{run}: {failure}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|failure| panic!("{run}: {failure}"))
     }
 
@@ -78,7 +77,7 @@ impl Package {
 #[test]
 fn the_package_declares_the_five_scenario_runs() {
     // BS-01 AC 1: the manifest depends on `examples/buck` by path and declares exactly these runs
-    let manifest = std::fs::read_to_string(Package::dir().join("Piperine.toml")).expect("the manifest");
+    let manifest = std::fs::read_to_string(Package::directory().join("Piperine.toml")).expect("the manifest");
     assert!(manifest.contains("buck = { path = \"../../../examples/buck\" }"), "{manifest}");
     let mut declared: Vec<String> = Package::project().runs().iter().map(|run| run.name.clone()).collect();
     declared.sort();
@@ -86,15 +85,15 @@ fn the_package_declares_the_five_scenario_runs() {
 }
 
 #[test]
-fn every_run_samples_the_thirteen_signals_on_a_10_ns_grid() {
+fn every_run_samples_the_thirteen_signals_on_a_10_nanoseconds_grid() {
     // BS-01 AC 2: top `Bench`, a transient with `max_step` and `print_step` 1e-8, the `checks`
     // stream, the step budget of spec D14 and the print list
     let project = Package::project();
     for run in Package::RUNS {
-        let spec = project.request(Some(run), &Overrides::default()).unwrap_or_else(|failure| panic!("{run}: {failure}"));
+        let spec = project.request(Some(run), &RequestOverrides::default()).unwrap_or_else(|failure| panic!("{run}: {failure}"));
         assert_eq!(spec.top.as_deref(), Some("Bench"), "{run}");
         match spec.analysis {
-            Analysis::Transient { max_step, print_step, .. } => assert_eq!((max_step, print_step), (Some(1e-8), Some(1e-8)), "{run}"),
+            RequestAnalysis::Transient { max_step, print_step, .. } => assert_eq!((max_step, print_step), (Some(1e-8), Some(1e-8)), "{run}"),
             other => panic!("{run}: a transient, found {other:?}"),
         }
         assert_eq!(spec.streams, ["checks"], "{run}");
@@ -110,7 +109,7 @@ fn every_run_accepts_the_five_ports_and_three_params() {
     let cache = tempfile::tempdir().expect("a build cache");
     for run in Package::RUNS {
         let mut session = Package::open(run, cache.path());
-        let ports = [("en", ParamValue::Bool(false)), ("sp_wr", ParamValue::Bool(false)), ("sp_data", ParamValue::Int(100)), ("load_step", ParamValue::Bool(false)), ("inject", ParamValue::Bool(false))];
+        let ports = [("en", ParamValue::Bool(false)), ("sp_wr", ParamValue::Bool(false)), ("sp_data", ParamValue::Integer(100)), ("load_step", ParamValue::Bool(false)), ("inject", ParamValue::Bool(false))];
         for (port, value) in ports {
             session.drive(port, value, 0.0).unwrap_or_else(|failure| panic!("{run}: the drive of `{port}`: {failure}"));
         }
@@ -133,7 +132,7 @@ fn opening_a_run_leaves_only_the_package_sources() {
     let cache = tempfile::tempdir().expect("a build cache");
     let session = Package::open("setpoint", cache.path());
     let expected: BTreeSet<PathBuf> = ["Piperine.toml", "src/lib.msl"].map(PathBuf::from).into();
-    assert_eq!(Package::files(&Package::dir()), expected);
+    assert_eq!(Package::files(&Package::directory()), expected);
     drop(session);
 }
 
@@ -166,9 +165,9 @@ struct Timing;
 
 impl Timing {
     /// The first stimulus of every 3.3 V family, after the 1.056 ms soft-start and the 128 µs
-    /// power-good delay of §8.6 (BS-03 AC 1).
+    /// power-good delay of §8.6.
     const FIRST_STIMULUS: f64 = 1.25e-3;
-    /// The print grid of every run (BS-01 AC 2).
+    /// The print grid of every run.
     const GRID: f64 = 1e-8;
     /// One sample, 2 µs (§4.2).
     const SAMPLE: f64 = 2e-6;
@@ -208,7 +207,7 @@ impl BuckHost {
         let stimulus = Stimulus::new()
             .drive("en", ParamValue::Bool(false), 0.0)
             .drive("sp_wr", ParamValue::Bool(false), 0.0)
-            .drive("sp_data", ParamValue::Int(100), 0.0)
+            .drive("sp_data", ParamValue::Integer(100), 0.0)
             .drive("load_step", ParamValue::Bool(false), 0.0)
             .drive("inject", ParamValue::Bool(false), 0.0);
         BuckHost { stimulus }
@@ -235,7 +234,7 @@ impl BuckHost {
     fn write_setpoint(&mut self, code: i64, edge: f64) -> &mut BuckHost {
         self.push(|stimulus| {
             stimulus
-                .drive("sp_data", ParamValue::Int(code), edge - BuckHost::DATA_LEAD)
+                .drive("sp_data", ParamValue::Integer(code), edge - BuckHost::DATA_LEAD)
                 .drive("sp_wr", ParamValue::Bool(true), edge)
                 .drive("sp_wr", ParamValue::Bool(false), edge + BuckHost::WRITE_PULSE)
         })
@@ -375,14 +374,14 @@ impl<'a> Waveforms<'a> {
     fn first_code_outside_window(&self, after: f64) -> Option<f64> {
         let (code, reference) = (NamedColumn::find(&self.ran.table, "buck.code"), NamedColumn::find(&self.ran.table, "buck.ctl.reference"));
         self.ran.table.rows.iter().find_map(|row| match (&row[0], &row[code.index()], &row[reference.index()]) {
-            (Cell::Real(time), Cell::Int(code), Cell::Int(reference)) if *time >= after && (code + reference / 16 < *reference || *code > reference + reference / 16) => Some(*time),
+            (TableCell::Real(time), TableCell::Integer(code), TableCell::Integer(reference)) if *time >= after && (code + reference / 16 < *reference || *code > reference + reference / 16) => Some(*time),
             _ => None,
         })
     }
 }
 
 /// A family of scenarios: one run of the scenario package under the host's stimulus, and the
-/// two checks every family owes (BS-03 AC 1, BS-08 AC 4).
+/// two checks every family owes.
 trait Family {
     /// The name of the run in `tests/e2e/buck/Piperine.toml`.
     const RUN: &'static str;
@@ -390,7 +389,7 @@ trait Family {
     /// What the host does to the converter during the run.
     fn stimulus() -> Stimulus;
 
-    /// What the run left; panics with the run's failure message when it failed (BS-08 AC 2).
+    /// What the run left; panics with the run's failure message when it failed.
     fn ran() -> &'static CompletedRun {
         Suite::get().ran(Self::RUN)
     }
@@ -400,7 +399,7 @@ trait Family {
         Waveforms::of(Self::ran())
     }
 
-    /// BS-03 AC 1: at the first stimulus the converter regulates 3.3 V ± 1 % with `pgood` high.
+    /// At the first stimulus the converter regulates 3.3 V ± 1 % with `pgood` high.
     fn assert_regulating_before_the_first_stimulus() {
         let (waves, at) = (Self::waves(), Timing::FIRST_STIMULUS);
         let (mode, pgood, vout) = (waves.mode().value_at(at), waves.pgood().value_at(at), Waveforms::at(&waves.vout(), at));
@@ -410,7 +409,7 @@ trait Family {
         assert!((vout - Timing::NOMINAL).abs() <= Timing::NOMINAL * Timing::BAND, "vout {vout} V at {at:e} s");
     }
 
-    /// BS-08 AC 4 (S10): the run's `checks` hold records and none failed.
+    /// The run's `checks` hold records and none failed.
     fn assert_every_check_passed() {
         let checks = Self::ran().checks;
         eprintln!("{}: {} checks, {} failed", Self::RUN, checks.seen, checks.failed);
@@ -419,7 +418,7 @@ trait Family {
     }
 }
 
-/// The five results, run once by one [`ScenarioBatch`] at the first access (BS-08).
+/// The five results, run once by one [`ScenarioBatch`] at the first access.
 struct Suite {
     /// Each run's name with its completed run or the message of its failure.
     results: Vec<(&'static str, Result<CompletedRun, String>)>,
@@ -450,13 +449,13 @@ impl Suite {
     /// Runs every family at once, each in a build directory of its own.
     fn run() -> Suite {
         let plan = Suite::plan();
-        let runs = plan.iter().map(|(run, stimulus)| ScenarioRun::new(&Package::dir(), run, stimulus.clone())).collect();
+        let runs = plan.iter().map(|(run, stimulus)| ScenarioRun::new(&Package::directory(), run, stimulus.clone())).collect();
         let names: Vec<&'static str> = plan.iter().map(|(run, _)| *run).collect();
         Suite { results: names.into_iter().zip(ScenarioBatch::new(runs).execute()).collect() }
     }
 
     /// The run `run`; panics with the stored message when it failed, so every test of the family
-    /// reports the failure once and none runs it again (BS-08 AC 2).
+    /// reports the failure once and none runs it again.
     fn ran(&self, run: &str) -> &CompletedRun {
         match self.results.iter().find(|(name, _)| *name == run) {
             Some((_, Ok(ran))) => ran,
@@ -471,7 +470,7 @@ impl Suite {
     }
 
     /// One line per family: its wall time, its accepted steps, its rows and its interval, in
-    /// seconds from the first start (BS-08 AC 3), and one line for a family that failed.
+    /// seconds from the first start, and one line for a family that failed.
     fn report(&self) -> String {
         let origin = self.completed().iter().map(|ran| ran.started).min();
         let lines: Vec<String> = self
@@ -514,12 +513,12 @@ impl Family for SetpointFamily {
 }
 
 #[test]
-fn setpoint_regulates_at_3_3_v_with_pgood_before_its_first_stimulus() {
+fn setpoint_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus() {
     SetpointFamily::assert_regulating_before_the_first_stimulus();
 }
 
 #[test]
-fn s2_reference_reaches_800_codes_0_544_ms_after_the_write() {
+fn scenario_2_reference_reaches_800_codes_0_544_milliseconds_after_the_write() {
     // BS-03 AC 2, SPEC §7.2: 528 to 800 codes at one code per sample is 0.544 ms
     let reached = SetpointFamily::waves().reference().first_time(800, SetpointFamily::WRITE_UP).expect("the reference never reads 800 codes");
     let delay = reached - SetpointFamily::WRITE_UP;
@@ -528,7 +527,7 @@ fn s2_reference_reaches_800_codes_0_544_ms_after_the_write() {
 }
 
 #[test]
-fn s2_vout_settles_into_5_v_within_1_percent_at_0_54_ms() {
+fn scenario_2_vout_settles_into_5_volts_within_1_percent_at_0_54_milliseconds() {
     // BS-03 AC 3, SPEC §10 S2: within 1 % of 5.0 V at 0.54 ms +- 0.05 ms
     let settling = SetpointFamily::waves().settling_after(SetpointFamily::WRITE_UP, SetpointFamily::WRITE_DOWN, 5.0);
     eprintln!("S2: vout settles into 5.0 V +- 1 % {:.3} ms after the write (0.54 ms +- 0.05 ms)", settling * 1e3);
@@ -536,7 +535,7 @@ fn s2_vout_settles_into_5_v_within_1_percent_at_0_54_ms() {
 }
 
 #[test]
-fn s2_overshoot_is_at_most_15_mv() {
+fn scenario_2_overshoot_is_at_most_15_millivolts() {
     // BS-03 AC 4, SPEC §10 S2: from 1.25 ms to 2.00 ms vout is at most 15 mV above 5.0 V
     let peak = SetpointFamily::waves().vout().between(SetpointFamily::WRITE_UP, SetpointFamily::WRITE_DOWN).maximum();
     eprintln!("S2: the largest vout is {:.6} V at {:e} s (limit 5.015 V)", peak.value, peak.time);
@@ -544,7 +543,7 @@ fn s2_overshoot_is_at_most_15_mv() {
 }
 
 #[test]
-fn s2_pgood_stays_high() {
+fn scenario_2_pgood_stays_high() {
     // BS-03 AC 5, SPEC §10 S2: `pgood` stays high through the ramp
     let held = SetpointFamily::waves().pgood().between(SetpointFamily::WRITE_UP, SetpointFamily::WRITE_DOWN).holds(1);
     eprintln!("S2: pgood over 1.25 ms to 2.00 ms: {held:?}");
@@ -552,7 +551,7 @@ fn s2_pgood_stays_high() {
 }
 
 #[test]
-fn s2b_reference_reaches_160_codes_1_28_ms_after_the_write() {
+fn scenario_2_variant_reference_reaches_160_codes_1_28_milliseconds_after_the_write() {
     // BS-03 AC 6, SPEC §7.2: 800 to 160 codes at one code per sample is 1.28 ms
     let reached = SetpointFamily::waves().reference().first_time(160, SetpointFamily::WRITE_DOWN).expect("the reference never reads 160 codes");
     let delay = reached - SetpointFamily::WRITE_DOWN;
@@ -561,7 +560,7 @@ fn s2b_reference_reaches_160_codes_1_28_ms_after_the_write() {
 }
 
 #[test]
-fn s2b_vout_settles_into_1_v_within_1_percent_at_1_38_ms() {
+fn scenario_2_variant_vout_settles_into_one_volt_within_1_percent_at_1_38_milliseconds() {
     // BS-03 AC 7, SPEC §10 S2b: within 1 % of 1.0 V at 1.38 ms +- 0.05 ms
     let settling = SetpointFamily::waves().settling_after(SetpointFamily::WRITE_DOWN, SetpointFamily::END, 1.0);
     eprintln!("S2b: vout settles into 1.0 V +- 1 % {:.3} ms after the write (1.38 ms +- 0.05 ms)", settling * 1e3);
@@ -569,7 +568,7 @@ fn s2b_vout_settles_into_1_v_within_1_percent_at_1_38_ms() {
 }
 
 #[test]
-fn s2b_inductor_current_goes_negative() {
+fn scenario_2_variant_inductor_current_goes_negative() {
     // BS-03 AC 8, SPEC §10 S2b: FCCM sinks, so the inductor current goes below 0 A (about -0.6 A,
     // an estimate that is reported, not judged: §10.1)
     let lowest = SetpointFamily::waves().inductor_current().between(SetpointFamily::WRITE_DOWN, SetpointFamily::END).minimum();
@@ -578,7 +577,7 @@ fn s2b_inductor_current_goes_negative() {
 }
 
 #[test]
-fn s2b_sink_limit_never_trips() {
+fn scenario_2_variant_sink_limit_never_trips() {
     // BS-03 AC 9, SPEC §10 S2b: the -3 A limit is never hit
     let held = SetpointFamily::waves().sink_limit().between(SetpointFamily::WRITE_DOWN, SetpointFamily::END).holds(0);
     eprintln!("S2b: buck.sink_oc over 2.00 ms to 3.40 ms: {held:?}");
@@ -586,7 +585,7 @@ fn s2b_sink_limit_never_trips() {
 }
 
 #[test]
-fn s2b_no_over_voltage_fault() {
+fn scenario_2_variant_no_over_voltage_fault() {
     // BS-03 AC 10, SPEC §10 S2b: no OVP, so `fault` stays `Clear` and `mode` stays `Regulate`
     let waves = SetpointFamily::waves();
     let (fault, mode) = (waves.fault().between(SetpointFamily::WRITE_DOWN, SetpointFamily::END).holds(Supervisor::CLEAR), waves.mode().between(SetpointFamily::WRITE_DOWN, SetpointFamily::END).holds(Supervisor::REGULATE));
@@ -678,12 +677,12 @@ impl Family for LoadLineFamily {
 }
 
 #[test]
-fn load_line_regulates_at_3_3_v_with_pgood_before_its_first_stimulus() {
+fn load_line_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus() {
     LoadLineFamily::assert_regulating_before_the_first_stimulus();
 }
 
 #[test]
-fn s3_load_step_up_stays_within_165_mv() {
+fn scenario_3_load_step_up_stays_within_165_millivolts() {
     // BS-04 AC 1, SPEC §10 S3: deviation at most 165 mV (5 %) after 0.5 A to 4.5 A
     let deviation = LoadLineFamily::waves().vout().between(LoadLineFamily::LOAD_UP, LoadLineFamily::LOAD_DOWN).deviation_from(Timing::NOMINAL);
     eprintln!("S3 up: deviation {:.2} mV at {:e} s (limit 165 mV)", deviation.value * 1e3, deviation.time);
@@ -691,7 +690,7 @@ fn s3_load_step_up_stays_within_165_mv() {
 }
 
 #[test]
-fn s3_load_step_down_stays_within_165_mv() {
+fn scenario_3_load_step_down_stays_within_165_millivolts() {
     // BS-04 AC 2, SPEC §10 S3: deviation at most 165 mV after 4.5 A to 0.5 A
     let deviation = LoadLineFamily::waves().vout().between(LoadLineFamily::LOAD_DOWN, LoadLineFamily::LOAD_END).deviation_from(Timing::NOMINAL);
     eprintln!("S3 down: deviation {:.2} mV at {:e} s (limit 165 mV)", deviation.value * 1e3, deviation.time);
@@ -699,7 +698,7 @@ fn s3_load_step_down_stays_within_165_mv() {
 }
 
 #[test]
-fn s3_load_step_up_recovers_within_200_us() {
+fn scenario_3_load_step_up_recovers_within_200_microseconds() {
     // BS-04 AC 3, SPEC §10 S3: back within 1 % no later than 200 us after the edge
     let settling = LoadLineFamily::waves().settling_after(LoadLineFamily::LOAD_UP, LoadLineFamily::LOAD_DOWN, Timing::NOMINAL);
     eprintln!("S3 up: vout settles into 3.3 V +- 1 % {:.1} us after the edge (limit 200 us)", settling * 1e6);
@@ -707,7 +706,7 @@ fn s3_load_step_up_recovers_within_200_us() {
 }
 
 #[test]
-fn s3_load_step_down_recovers_within_200_us() {
+fn scenario_3_load_step_down_recovers_within_200_microseconds() {
     // BS-04 AC 4, SPEC §10 S3: back within 1 % no later than 200 us after the edge
     let settling = LoadLineFamily::waves().settling_after(LoadLineFamily::LOAD_DOWN, LoadLineFamily::LOAD_END, Timing::NOMINAL);
     eprintln!("S3 down: vout settles into 3.3 V +- 1 % {:.1} us after the edge (limit 200 us)", settling * 1e6);
@@ -715,7 +714,7 @@ fn s3_load_step_down_recovers_within_200_us() {
 }
 
 #[test]
-fn s3_pgood_stays_high() {
+fn scenario_3_pgood_stays_high() {
     // BS-04 AC 5, SPEC §10 S3: `pgood` stays high from 1.25 ms to 1.85 ms
     let held = LoadLineFamily::waves().pgood().between(LoadLineFamily::LOAD_UP, LoadLineFamily::LOAD_END).holds(1);
     eprintln!("S3: pgood over 1.25 ms to 1.85 ms: {held:?}");
@@ -723,7 +722,7 @@ fn s3_pgood_stays_high() {
 }
 
 #[test]
-fn s3_no_current_limit() {
+fn scenario_3_no_current_limit() {
     // BS-04 AC 6, SPEC §10 S3: `buck.oc` stays low from 1.25 ms to 1.85 ms
     let held = LoadLineFamily::waves().over_current().between(LoadLineFamily::LOAD_UP, LoadLineFamily::LOAD_END).holds(0);
     eprintln!("S3: buck.oc over 1.25 ms to 1.85 ms: {held:?}");
@@ -731,7 +730,7 @@ fn s3_no_current_limit() {
 }
 
 #[test]
-fn s4_line_step_up_stays_within_165_mv() {
+fn scenario_4_line_step_up_stays_within_165_millivolts() {
     // BS-04 AC 7, SPEC §10 S4: deviation at most 165 mV after 12 V to 16 V
     let deviation = LoadLineFamily::waves().vout().between(LoadLineFamily::LINE_UP, LoadLineFamily::LINE_DOWN).deviation_from(Timing::NOMINAL);
     eprintln!("S4 up: deviation {:.2} mV at {:e} s (limit 165 mV)", deviation.value * 1e3, deviation.time);
@@ -739,7 +738,7 @@ fn s4_line_step_up_stays_within_165_mv() {
 }
 
 #[test]
-fn s4_line_step_down_stays_within_165_mv() {
+fn scenario_4_line_step_down_stays_within_165_millivolts() {
     // BS-04 AC 8, SPEC §10 S4: deviation at most 165 mV after 16 V to 12 V
     let deviation = LoadLineFamily::waves().vout().between(LoadLineFamily::LINE_DOWN, LoadLineFamily::LINE_END).deviation_from(Timing::NOMINAL);
     eprintln!("S4 down: deviation {:.2} mV at {:e} s (limit 165 mV)", deviation.value * 1e3, deviation.time);
@@ -747,7 +746,7 @@ fn s4_line_step_down_stays_within_165_mv() {
 }
 
 #[test]
-fn s4_line_step_up_recovers_within_200_us() {
+fn scenario_4_line_step_up_recovers_within_200_microseconds() {
     // BS-04 AC 9, SPEC §10 S4: back within 1 % no later than 200 us after the step's start
     let settling = LoadLineFamily::waves().settling_after(LoadLineFamily::LINE_UP, LoadLineFamily::LINE_DOWN, Timing::NOMINAL);
     eprintln!("S4 up: vout settles into 3.3 V +- 1 % {:.1} us after the step starts (limit 200 us)", settling * 1e6);
@@ -755,7 +754,7 @@ fn s4_line_step_up_recovers_within_200_us() {
 }
 
 #[test]
-fn s4_line_step_down_recovers_within_200_us() {
+fn scenario_4_line_step_down_recovers_within_200_microseconds() {
     // BS-04 AC 10, SPEC §10 S4: back within 1 % no later than 200 us after the step's start
     let settling = LoadLineFamily::waves().settling_after(LoadLineFamily::LINE_DOWN, LoadLineFamily::LINE_END, Timing::NOMINAL);
     eprintln!("S4 down: vout settles into 3.3 V +- 1 % {:.1} us after the step starts (limit 200 us)", settling * 1e6);
@@ -763,7 +762,7 @@ fn s4_line_step_down_recovers_within_200_us() {
 }
 
 #[test]
-fn s4_no_fault() {
+fn scenario_4_no_fault() {
     // BS-04 AC 11, SPEC §10 S4: no fault, so `fault` stays `Clear` and `mode` stays `Regulate`
     let waves = LoadLineFamily::waves();
     let fault = waves.fault().between(LoadLineFamily::LINE_UP, LoadLineFamily::LINE_END).holds(Supervisor::CLEAR);
@@ -774,7 +773,7 @@ fn s4_no_fault() {
 }
 
 #[test]
-fn s8_off_at_the_sample_after_en_falls() {
+fn scenario_8_off_at_the_sample_after_enable_falls() {
     // BS-06 AC 6, SPEC §10 S8, §10.1: `Off` within 2.02 us of the edge
     let delay = LoadLineFamily::off_entry() - LoadLineFamily::DISABLE;
     eprintln!("S8: mode reads Off {:.3} us after en falls (limit 2.02 us)", delay * 1e6);
@@ -782,7 +781,7 @@ fn s8_off_at_the_sample_after_en_falls() {
 }
 
 #[test]
-fn s8_both_switches_stay_off() {
+fn scenario_8_both_switches_stay_off() {
     // BS-06 AC 7, SPEC §10 S8: both gate commands low from one grid row after the entry on
     let (waves, from) = (LoadLineFamily::waves(), LoadLineFamily::off_entry() + Timing::GRID);
     let (high, low) = (waves.high_side().between(from, LoadLineFamily::END).holds(0), waves.low_side().between(from, LoadLineFamily::END).holds(0));
@@ -792,7 +791,7 @@ fn s8_both_switches_stay_off() {
 }
 
 #[test]
-fn s8_pgood_low_from_off() {
+fn scenario_8_pgood_low_from_off() {
     // BS-06 AC 8, SPEC §8.6: `pgood` falls at once on leaving `Regulate`
     let (waves, from) = (LoadLineFamily::waves(), LoadLineFamily::off_entry());
     let held = waves.pgood().between(from, LoadLineFamily::END).holds(0);
@@ -801,7 +800,7 @@ fn s8_pgood_low_from_off() {
 }
 
 #[test]
-fn s8_vout_decays_with_the_load_time_constant() {
+fn scenario_8_vout_decays_with_the_load_time_constant() {
     // BS-06 AC 9, SPEC §10.1: from 10 us after the entry vout falls in every row with the time
     // constant (6.6 ohm parallel 40 kohm) * 220 uF = 1.452 ms, within 2 %. A row "falls" to the
     // solver's own voltage resolution: the rows are interpolated between accepted steps, and two
@@ -880,12 +879,12 @@ impl Family for FaultsFamily {
 }
 
 #[test]
-fn faults_regulates_at_3_3_v_with_pgood_before_its_first_stimulus() {
+fn faults_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus() {
     FaultsFamily::assert_regulating_before_the_first_stimulus();
 }
 
 #[test]
-fn s5_every_period_is_cut_until_hiccup() {
+fn scenario_5_every_period_is_cut_until_hiccup() {
     // BS-05 AC 1, SPEC §8.2: from the first rise of `cut` to the entry into Hiccup it stays high
     let cut = FaultsFamily::waves().cut();
     let (first, entry) = (cut.first_time(1, FaultsFamily::OVERLOAD).expect("cut never rises after the overload"), FaultsFamily::over_current_entry());
@@ -895,7 +894,7 @@ fn s5_every_period_is_cut_until_hiccup() {
 }
 
 #[test]
-fn s5_inductor_current_stays_at_or_below_7_6_a() {
+fn scenario_5_inductor_current_stays_at_or_below_7_6_amperes() {
     // BS-05 AC 2, SPEC §8.2 and §10.1: 7.5 A plus the reaction bound of 0.1 A
     let (waves, entry) = (FaultsFamily::waves(), FaultsFamily::over_current_entry());
     let peak = waves.inductor_current().between(FaultsFamily::OVERLOAD, entry).maximum();
@@ -904,7 +903,7 @@ fn s5_inductor_current_stays_at_or_below_7_6_a() {
 }
 
 #[test]
-fn s5_hiccup_with_over_current_26_5_to_30_5_us_after_the_step() {
+fn scenario_5_hiccup_with_over_current_26_5_to_30_5_microseconds_after_the_step() {
     // BS-05 AC 3, SPEC §10 S5 and §10.1: Hiccup with OverCurrent 26.5 to 30.5 us after the edge
     let delay = FaultsFamily::over_current_entry() - FaultsFamily::OVERLOAD;
     eprintln!("S5: Hiccup with OverCurrent {:.3} us after the step (26.5 us to 30.5 us)", delay * 1e6);
@@ -918,7 +917,7 @@ fn s5_hiccup_with_over_current_26_5_to_30_5_us_after_the_step() {
 }
 
 #[test]
-fn s5_pgood_falls_within_8_us_of_the_deviation() {
+fn scenario_5_pgood_falls_within_8_microseconds_of_the_deviation() {
     // BS-05 AC 4, SPEC §10 S5: `pgood` low within 8 us of the ADC code leaving the window
     let waves = FaultsFamily::waves();
     let deviation = waves.first_code_outside_window(FaultsFamily::OVERLOAD).expect("the ADC code never leaves the window");
@@ -928,7 +927,7 @@ fn s5_pgood_falls_within_8_us_of_the_deviation() {
 }
 
 #[test]
-fn s5_both_switches_stay_off_in_hiccup() {
+fn scenario_5_both_switches_stay_off_in_hiccup() {
     // BS-05 AC 5, SPEC §8: both gate commands low in every row of the hiccup, from one grid row
     // after the entry as in S6 to S8: the supervisor's commit and the gates' own update take 20 ns
     // (§10.1), and the row of the entry still shows the last period's high-side command
@@ -941,7 +940,7 @@ fn s5_both_switches_stay_off_in_hiccup() {
 }
 
 #[test]
-fn s5_retry_comes_2_ms_after_the_hiccup_with_the_overload_on() {
+fn scenario_5_retry_comes_2_milliseconds_after_the_hiccup_with_the_overload_on() {
     // BS-05 AC 6, SPEC §8.5: 1000 samples, so SoftStart 2.000 ms after the entry, within a grid
     // row, while the overload is still on
     let (entry, retry) = (FaultsFamily::over_current_entry(), FaultsFamily::retry());
@@ -951,7 +950,7 @@ fn s5_retry_comes_2_ms_after_the_hiccup_with_the_overload_on() {
 }
 
 #[test]
-fn s5_retry_without_the_overload_regulates_and_clears_the_fault() {
+fn scenario_5_retry_without_the_overload_regulates_and_clears_the_fault() {
     // BS-05 AC 7, SPEC §8.5: the overload goes during the retry's soft-start, `Regulate` follows
     // and `fault` reads `Clear` from that row on, until `inject` begins S6
     let (waves, retry) = (FaultsFamily::waves(), FaultsFamily::retry());
@@ -963,7 +962,7 @@ fn s5_retry_without_the_overload_regulates_and_clears_the_fault() {
 }
 
 #[test]
-fn s6_sink_limit_trips() {
+fn scenario_6_sink_limit_trips() {
     // BS-05 AC 8, SPEC §8.3: the back-drive trips the sink limit before the over-voltage Hiccup
     let (waves, entry) = (FaultsFamily::waves(), FaultsFamily::over_voltage_entry());
     let first = waves.sink_limit().between(FaultsFamily::INJECT, entry).first_time(1, FaultsFamily::INJECT);
@@ -972,7 +971,7 @@ fn s6_sink_limit_trips() {
 }
 
 #[test]
-fn s6_inductor_current_is_held_at_minus_3_a() {
+fn scenario_6_inductor_current_is_held_at_minus_3_amperes() {
     // BS-05 AC 9, SPEC §8.3 and §10 S6: the sink limit holds the current at -3 A, within the
     // reaction bound of 0.1 A (§10.1)
     let (waves, entry) = (FaultsFamily::waves(), FaultsFamily::over_voltage_entry());
@@ -982,7 +981,7 @@ fn s6_inductor_current_is_held_at_minus_3_a() {
 }
 
 #[test]
-fn s6_over_voltage_within_two_samples_of_3_81_v() {
+fn scenario_6_over_voltage_within_two_samples_of_3_81_volts() {
     // BS-05 AC 10, SPEC §8.4 and §10.1: Hiccup with OverVoltage no earlier than the first row of
     // vout above 3.81 V and within 4.52 us of it
     let (level, entry) = (FaultsFamily::over_voltage_level_reached(), FaultsFamily::over_voltage_entry());
@@ -991,7 +990,7 @@ fn s6_over_voltage_within_two_samples_of_3_81_v() {
 }
 
 #[test]
-fn s6_reports_its_timing_and_rise_rate() {
+fn scenario_6_reports_its_timing_and_rise_rate() {
     // BS-05 AC 11, SPEC §10 S6 and §10.1: the time from inject to the Hiccup (about 80 to 120 us)
     // and the mean rise of vout from 3.4 V to 3.8 V (about 7 mV/us) are estimates, reported only
     let (waves, entry) = (FaultsFamily::waves(), FaultsFamily::over_voltage_entry());
@@ -1004,11 +1003,11 @@ fn s6_reports_its_timing_and_rise_rate() {
 }
 
 #[test]
-fn s6_both_switches_stay_off_after_over_voltage() {
+fn scenario_6_both_switches_stay_off_after_over_voltage() {
     // BS-05 AC 12, SPEC §8: both gate commands low from one grid row after the entry to the end
     let (waves, from) = (FaultsFamily::waves(), FaultsFamily::over_voltage_entry() + Timing::GRID);
     let end = waves.ran.table.rows.last().map_or(0.0, |row| match row[0] {
-        Cell::Real(time) => time + Timing::GRID,
+        TableCell::Real(time) => time + Timing::GRID,
         _ => 0.0,
     });
     let (high, low) = (waves.high_side().between(from, end).holds(0), waves.low_side().between(from, end).holds(0));
@@ -1043,13 +1042,13 @@ impl BrownoutFamily {
     const UVLO_RISING: f64 = 8.5;
 
     /// The first time `buck.vin` is at or below 8.0 V.
-    fn falls_through_8_v() -> f64 {
+    fn falls_through_8_volts() -> f64 {
         Self::waves().vin().first_crossing(Self::UVLO_FALLING, Crossing::Falling, Self::FALL).expect("buck.vin never falls through 8.0 V")
     }
 
     /// The first time `buck.vin` is at or above 8.5 V after it fell through 8.0 V.
-    fn rises_through_8_5_v() -> f64 {
-        Self::waves().vin().first_crossing(Self::UVLO_RISING, Crossing::Rising, Self::falls_through_8_v()).expect("buck.vin never rises through 8.5 V")
+    fn rises_through_8_5_volts() -> f64 {
+        Self::waves().vin().first_crossing(Self::UVLO_RISING, Crossing::Rising, Self::falls_through_8_volts()).expect("buck.vin never rises through 8.5 V")
     }
 
     /// The time `mode` first reads `Off` after Vin starts to fall.
@@ -1074,20 +1073,20 @@ impl Family for BrownoutFamily {
 }
 
 #[test]
-fn brownout_regulates_at_3_3_v_with_pgood_before_its_first_stimulus() {
+fn brownout_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus() {
     BrownoutFamily::assert_regulating_before_the_first_stimulus();
 }
 
 #[test]
-fn s7_off_at_the_sample_after_vin_falls_through_8_v() {
+fn scenario_7_off_at_the_sample_after_vin_falls_through_8_volts() {
     // BS-06 AC 1, SPEC §8.1 and §10.1: `Off` within 2.02 us after the crossing, and not before
-    let (crossing, off) = (BrownoutFamily::falls_through_8_v(), BrownoutFamily::off_entry());
+    let (crossing, off) = (BrownoutFamily::falls_through_8_volts(), BrownoutFamily::off_entry());
     eprintln!("S7: buck.vin falls through 8.0 V at {crossing:e} s, mode reads Off {:.3} us later (0 to 2.02 us)", (off - crossing) * 1e6);
     assert!((0.0..=Timing::NEXT_SAMPLE).contains(&(off - crossing)), "mode reads Off {:e} s after the crossing", off - crossing);
 }
 
 #[test]
-fn s7_both_switches_off_while_off() {
+fn scenario_7_both_switches_off_while_off() {
     // BS-06 AC 2, SPEC §8: both gate commands low in every `Off` row from one grid row after the entry
     let (waves, from, to) = (BrownoutFamily::waves(), BrownoutFamily::off_entry() + Timing::GRID, BrownoutFamily::soft_start_entry());
     let (high, low) = (waves.high_side().between(from, to).holds(0), waves.low_side().between(from, to).holds(0));
@@ -1097,7 +1096,7 @@ fn s7_both_switches_off_while_off() {
 }
 
 #[test]
-fn s7_pgood_low_while_off() {
+fn scenario_7_pgood_low_while_off() {
     // BS-06 AC 3, SPEC §8.6: `pgood` low in every `Off` row
     let (waves, from, to) = (BrownoutFamily::waves(), BrownoutFamily::off_entry(), BrownoutFamily::soft_start_entry());
     let held = waves.pgood().between(from, to).holds(0);
@@ -1106,7 +1105,7 @@ fn s7_pgood_low_while_off() {
 }
 
 #[test]
-fn s7_fault_unchanged_while_off() {
+fn scenario_7_fault_unchanged_while_off() {
     // BS-06 AC 4, SPEC §8.1: UVLO is not a fault, so `fault` keeps its value (`Clear`)
     let (waves, from, to) = (BrownoutFamily::waves(), BrownoutFamily::off_entry(), BrownoutFamily::soft_start_entry());
     let held = waves.fault().between(from, to).holds(Supervisor::CLEAR);
@@ -1115,9 +1114,9 @@ fn s7_fault_unchanged_while_off() {
 }
 
 #[test]
-fn s7_soft_start_at_the_sample_after_vin_rises_through_8_5_v() {
+fn scenario_7_soft_start_at_the_sample_after_vin_rises_through_8_5_volts() {
     // BS-06 AC 5, SPEC §8.1 and §10.1: `SoftStart` within 2.02 us after the crossing, `Off` until it
-    let (crossing, off, soft) = (BrownoutFamily::rises_through_8_5_v(), BrownoutFamily::off_entry(), BrownoutFamily::soft_start_entry());
+    let (crossing, off, soft) = (BrownoutFamily::rises_through_8_5_volts(), BrownoutFamily::off_entry(), BrownoutFamily::soft_start_entry());
     let held = BrownoutFamily::waves().mode().between(off, crossing).holds(Supervisor::OFF);
     eprintln!("S7: buck.vin rises through 8.5 V at {crossing:e} s, SoftStart {:.3} us later (0 to 2.02 us); mode over the gap: {held:?}", (soft - crossing) * 1e6);
     assert!(held.is_ok(), "mode leaves Off before the crossing: {held:?}");
@@ -1164,7 +1163,7 @@ struct Measured {
 }
 
 impl Corner {
-    /// The one-code bound on an unsettled window: 6.25 mV (§4.1, BS-07 AC 4).
+    /// The one-code bound on an unsettled window: 6.25 mV (§4.1).
     const ONE_CODE: f64 = 6.25e-3;
 
     /// What the window shows in `waves`.
@@ -1233,7 +1232,7 @@ impl SteadyStatePlan {
     /// The full-load resistance at a setpoint of `volts`: 5 A (§10 S9).
     const FULL_LOAD_CURRENT: f64 = 5.0;
 
-    /// The plan: start-up at 0.8 V and 9 V, then the nine corners in the order of BS-07.
+    /// The plan: start-up at 0.8 V and 9 V, then the nine corners in the order of the scenarios.
     fn new() -> SteadyStatePlan {
         let mut plan = SteadyStatePlan { host: BuckHost::at_rest(), corners: Vec::new(), cursor: 0.0, supply: 9.0, setpoint_code: 0 };
         plan.start_up();
@@ -1318,7 +1317,7 @@ impl SteadyStateFamily {
         assert!(failures.is_empty(), "{rule}: {}", failures.join("; "));
     }
 
-    /// The corners whose halves differ by more than one code: not settled (BS-07 AC 4).
+    /// The corners whose halves differ by more than one code: not settled.
     fn unsettled(corner: &Corner, measured: &Measured) -> Option<String> {
         (measured.drift > Corner::ONE_CODE).then(|| format!("corner {} is not settled: its half-window means differ by {:.2} mV", corner.number, measured.drift * 1e3))
     }
@@ -1333,13 +1332,13 @@ impl Family for SteadyStateFamily {
 }
 
 #[test]
-fn s9_every_corner_is_settled() {
+fn scenario_9_every_corner_is_settled() {
     // BS-07 AC 4: the means of a window's two halves differ by at most one code (6.25 mV)
     SteadyStateFamily::assert_every_corner("a corner is not settled", SteadyStateFamily::unsettled);
 }
 
 #[test]
-fn s9_dc_error_within_section_4_3_at_every_corner() {
+fn scenario_9_dc_error_within_section_4_3_at_every_corner() {
     // BS-07 AC 1, SPEC §4.3: the mean of vout is within the total of its setpoint; a corner that
     // is not settled is named as such before its error is judged (BS-07 AC 4)
     SteadyStateFamily::assert_every_corner("a corner misses its DC error", |corner, measured| {
@@ -1348,13 +1347,13 @@ fn s9_dc_error_within_section_4_3_at_every_corner() {
 }
 
 #[test]
-fn s9_ripple_at_most_10_mv_at_every_corner() {
+fn scenario_9_ripple_at_most_10_millivolts_at_every_corner() {
     // BS-07 AC 2, SPEC §2 and §10 S9: the peak-to-peak of vout is at most 10 mV
     SteadyStateFamily::assert_every_corner("a corner rings", |corner, measured| (measured.ripple > 10e-3).then(|| format!("corner {} has {:.2} mV peak to peak", corner.number, measured.ripple * 1e3)));
 }
 
 #[test]
-fn s9_no_idle_tone_above_1_code_at_every_corner() {
+fn scenario_9_no_idle_tone_above_1_code_at_every_corner() {
     // BS-07 AC 3, SPEC §6.5 and §10 S9: the ADC code moves by at most one code
     SteadyStateFamily::assert_every_corner("a corner has an idle tone", |corner, measured| (measured.code_swing > 1).then(|| format!("corner {} has a code swing of {}", corner.number, measured.code_swing)));
 }

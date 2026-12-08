@@ -159,7 +159,7 @@ Order inside the two features: CV-A, CV-B, GN-A, GN-B, CV-C, GN-C, GN-D, GN-E (`
 
 1. WHEN a crate of a package has a check error in an unreached item THEN `piperine run` and `piperine build` SHALL fail with the same diagnostic as `piperine check`.
 
-**Independent Test**: `piperine-lang` tests per form; a library-only fixture package with one error per item kind, checked with `piperine check`; transpile tests of a generic function instantiated at `u8`, `f64` and a struct, against Rust-evaluated expected values.
+**Independent Test**: `piperine-language` tests per form; a library-only fixture package with one error per item kind, checked with `piperine check`; transpile tests of a generic function instantiated at `u8`, `f64` and a struct, against Rust-evaluated expected values.
 
 ---
 
@@ -441,7 +441,7 @@ The forms each item is expected to need beyond this feature, from its source in 
 - The user, 2026-11-17: "gostaria que abrisse feature e escrevesse a spec para todos esses gaps ... Preciso que TODOS os gaps estejam endereçados ok? Principalmente esses que tu listou que limitam a expressividade da linguagem ok?"
 - `GAPS.md` (audit of 2026-11-17): L4, L7, L8, L29 to L32, L58, S3, X6, §9.
 - `docs/spec/part_i_values.md` §2, §3 (rules 7 to 9), §3.1, §3.2.11; `part_iii_structure.md` §8 (rules 4, 8), §8.1.2, §8.2.7, §8.2.23, §8.2.24, §8.4, §8.5.1 to §8.5.6; `part_iv_behavior.md` §10 rule 6, §12 rule 1, §12.1.14; `part_vii_stdlib.md` §22 index; `appendix_h_library.md` H.8; `appendix_g_scope.md` D1, D6; `appendix_c_implementation.md` (generics by monomorphization).
-- `crates/piperine-lang/std/*.msl`: the generic stdlib items and the forms they use (table under GN-28).
+- `crates/piperine-language/std/*.msl`: the generic stdlib items and the forms they use (table under GN-28).
 - `.specs/features/codegen/context.md` S6, S7, R1 to R4; `.specs/STATE.md` MD-18, MD-25, MD-56, MD-63, MD-64.
 - The Book's RC ladder (`docs/book/content.html`, "A complete example: an RC ladder").
 

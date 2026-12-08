@@ -1,5 +1,7 @@
 # Arduino simulator — discussion before planning
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 13 in the order of `ROADMAP.md`.
+
 Status: **postponed, much later** (user, 2026-11-24: "coloca lá para depois, bem depois"). Depends on `device-plugins` (`.specs/features/device-plugins/idea.md`). Open for discussion when it comes back. No spec yet. When the questions
 below are settled, Fable writes `spec.md`, `design.md` and `tasks.md` from this file.
 
@@ -177,3 +179,45 @@ The chosen scheme for circuit → MCU:
 8. **Debugging.** GDB remote stub (step the firmware while the circuit runs) now or later?
 9. **Queue.** Plan now, build after spec-closure (item 13) as the user asked the queue to stop
    there — or build it alongside?
+
+## Direction: run to the next I/O point, rollback only under an armed interrupt (user, 2026-12-07)
+
+User, 2026-12-07: "Pode adicionar" (they had taken this to be what the design already did). This
+direction supersedes `HORIZON` as the basis of synchronisation. `HORIZON` remains an optimisation
+only.
+
+Why: `HORIZON` is conservative. When an analog `cross` reaches an input, the circuit can promise
+nothing ahead, and the horizon collapses to the current instant. That is what turned the PoC into
+4 µs polling (gap 1 above).
+
+Rules:
+1. **Run to the next own I/O point.** The core executes until its next input read: a `PINx` read, an
+   ADC conversion start, or a comparator status. It finds that instant by executing; it asks the
+   circuit for no guarantee.
+2. **Writes are timed commits.** A GPIO, PWM or DAC write is a commit at its exact virtual time
+   (`after`). The core does not stop for it.
+3. **Reads are meeting points.** At a read at time t, the core returns with a private wake at t,
+   which is the ABI's only timer. The solver advances to t, the read takes the true value, and the
+   core continues. This is exact.
+4. **Asynchronous inputs:**
+   - **Pin with no armed interrupt:** nothing to undo. The change matters only at the next read,
+     which is already a meeting point. This is the read log of point 3 above.
+   - **Pin with an armed interrupt:** the core snapshots before it speculates past a point where
+     such an edge could land. The snapshot is registers, SRAM and peripherals, a few KB. If the edge
+     lands at t inside the speculated window, the core restores, takes the interrupt at t, re-runs,
+     and replaces its already committed future outputs with `REPLACE`. A rollback happens only when
+     an edge actually lands inside the window, which is rare in a control loop.
+5. **`HORIZON` is a hint.** When the circuit can promise an interval (a non-zero horizon), the core
+   skips the snapshot inside it. Without such a promise the core stays exact; it only costs a
+   snapshot.
+
+Consequences:
+- The abi.md R5 `HORIZON` fix (gap 1) no longer blocks the MCU work. It remains a performance item
+  of `device-plugins`.
+- `digital-performance` DP-P2 AC 9 (one `HORIZON` reader costs only its own re-calls) stays,
+  because hand-written devices may still read `HORIZON`, but it is no longer critical for MCUs.
+
+**Software-in-the-loop as an additional mode:** the firmware is compiled natively against a
+simulated HAL whose register writes and reads are the same commits and meeting points. It is not
+cycle-accurate, and it is the fastest way to iterate on a control loop. The emulator validates the
+loop after.

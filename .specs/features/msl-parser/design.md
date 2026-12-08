@@ -7,7 +7,7 @@
 
 ## Architecture Overview
 
-A pure front stage: text → tokens → AST (+ diagnostics) → text. No dependency on the VAMS modules of `piperine-lang`; nothing outside `msl/` calls it yet.
+A pure front stage: text → tokens → AST (+ diagnostics) → text. No dependency on the VAMS modules of `piperine-language`; nothing outside `msl/` calls it yet.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
     PRN --> SRC2[source text]
 ```
 
-Public entry points (`piperine_lang::msl`):
+Public entry points (`piperine_language::msl`):
 
 - `lex(src: &str) -> (Vec<(Token, Span)>, Vec<Diagnostic>)`
 - `parse(src: &str) -> ParseResult { file: ast::File, diagnostics: Vec<Diagnostic> }` — always returns a file (partial on error).
@@ -33,39 +33,39 @@ Public entry points (`piperine_lang::msl`):
 
 | Component | Location | How to Use |
 | --- | --- | --- |
-| `miette` (fancy) | `crates/piperine-lang/Cargo.toml` | diagnostic trait + graphical renderer, already a dependency |
-| VAMS lexer/parser | `crates/piperine-lang/src/{lexer.rs,parser.rs,grammar/}` | style reference only (span handling, error tone); no code shared — different grammar |
-| test layout + `//!` header rule | `crates/piperine-lang/tests/*.rs`, `tests/suite_hygiene.rs` | one concern per target, `//!` scope header, no `#[ignore]`, no file-scope `allow` |
+| `miette` (fancy) | `crates/piperine-language/Cargo.toml` | diagnostic trait + graphical renderer, already a dependency |
+| VAMS lexer/parser | `crates/piperine-language/src/{lexer.rs,parser.rs,grammar/}` | style reference only (span handling, error tone); no code shared — different grammar |
+| test layout + `//!` header rule | `crates/piperine-language/tests/*.rs`, `tests/suite_hygiene.rs` | one concern per target, `//!` scope header, no `#[ignore]`, no file-scope `allow` |
 | spec corpus | `docs/spec/*.md` ` ```rust ` fences | the acceptance corpus (extracted at test time, not copied) |
 
 ## Components
 
 ### `msl::span` + `msl::diag`
 - **Purpose**: byte-range spans; one `Diagnostic` type for every MSL error.
-- **Location**: `crates/piperine-lang/src/msl/{span.rs,diag.rs}`
+- **Location**: `crates/piperine-language/src/msl/{span.rs,diag.rs}`
 - **Interfaces**: `Span { start, end }`; `Diagnostic { code: &'static str, message, primary: (Span, String), secondary: Vec<(Span,String)>, help: Option<String> }`; `impl miette::Diagnostic`.
 - **Dependencies**: miette.
 
 ### `msl::lexer`
 - **Purpose**: Appendix A tokens.
-- **Location**: `crates/piperine-lang/src/msl/lexer.rs`
+- **Location**: `crates/piperine-language/src/msl/lexer.rs`
 - **Interfaces**: `Token` enum (idents, reserved keywords incl. `module nature signal on out flip after`, Rust keywords, `Unknown`, literals with SI value + raw text, punctuation incl. `+>` `<-`, doc comments); `lex()`.
 - **Dependencies**: logos. Contextual keywords (`analog`, `digital`, `potential`, `flow`, `value`, `resolve`, `in`-as-direction) are plain `Ident` tokens; the parser decides by position.
 
 ### `msl::ast`
 - **Purpose**: one node per B.3 production + inherited Rust value forms; every node has `span`.
-- **Location**: `crates/piperine-lang/src/msl/ast.rs` (split into `ast/{item,expr,ty,pat,msl}.rs` if > 800 lines)
+- **Location**: `crates/piperine-language/src/msl/ast.rs` (split into `ast/{item,expr,ty,pat,msl}.rs` if > 800 lines)
 - **Interfaces**: `File { items: Vec<Item> }`, `Item` (Fn, Struct, Enum, Impl, Const, Use, Mod, Nature, Module, Behavior{Analog,Digital}), `Expr`, `Stmt` (incl. `Contribution`, `Commit`), `Pat`, `Type`, `Attr`, `DocComment`. `PartialEq` that ignores spans via a `SpanEq`/strip helper for round-trip tests.
 
 ### `msl::parser`
 - **Purpose**: tokens → AST with recovery.
-- **Location**: `crates/piperine-lang/src/msl/parser/{mod.rs,ty.rs,pat.rs,expr.rs,item.rs,msl.rs}`
+- **Location**: `crates/piperine-language/src/msl/parser/{mod.rs,ty.rs,pat.rs,expr.rs,item.rs,msl.rs}`
 - **Interfaces**: `parse()`; internal chumsky parsers per area; recovery via `recover_with(via_parser(...))` / skip-until at `;`, `}`, item keywords; nesting depth counter → `E0910` (see Tech Decisions).
 - **Dependencies**: chumsky (stable line, pinned exactly at T1), lexer, ast, diag.
 
 ### `msl::print`
 - **Purpose**: canonical AST → text (4-space indent, one item per blank-line-separated block, trailing commas in multi-line lists).
-- **Location**: `crates/piperine-lang/src/msl/print.rs`
+- **Location**: `crates/piperine-language/src/msl/print.rs`
 
 ---
 

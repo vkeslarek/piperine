@@ -8,7 +8,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 
 1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std`. No `use` is needed.
 2. A standard-library item has no semantics beyond its definition. Its behavior in each analysis follows from §16.2 applied to that definition.
-3. A project **MAY** replace any item of this section by declaring an item of the same name in scope. The replacement is an ordinary item, with no privilege of the item it replaces. The core names of §14 are not replaceable (§14 rule 1).
+3. A project **MAY** replace any item of this section by declaring an item of the same name in scope. The replacement is an ordinary item, with no privilege of the item it replaces. `gnd`, `Nature` and `str`, the core names of §14, are not replaceable (§14 rule 1); the functions and modules of `std::core` are.
 4. Where this part gives a definition, the definition is normative. Where it gives only a signature and a contract, the item is declared `extern "intrinsic"` (§3 rule 10) and the contract is normative.
 5. The per-analysis tables in this part are derived from the definitions. If a table and a definition disagree, the definition governs.
 
@@ -25,6 +25,12 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.4 | `std::convert` | `convert.msl` |
 | §22.5 | `std::monitor` | `monitor.msl` |
 | §22.6 | `std::io` | `io.msl` |
+| §22.7 | `std::traits` | `traits.msl` |
+| §14, §22.8 | `std::core` | `core.msl` |
+| §22.9 | `std::records` | `records.msl` |
+| §22.10 | `std::sequences` | `sequences.msl` |
+| §22.11 | `std::option` | `option.msl` |
+| §22.12 | `std::numbers` | `numbers.msl` |
 
 **Implemented by the engine.**
 
@@ -33,8 +39,42 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `matches_bits` | §22.1.4 | reads the characters of a `str` |
 | `logic` | §22.1.4 | reads the characters of a `str` |
 | `table_model` | §22.2.15 | reads the characters of a `str` |
+| `include_str` | §22.6.4 | reads a file |
 | `parse_table` | §22.6.4 | reads the characters of a `str` |
 | `parse_hex` | §22.6.4 | reads the characters of a `str` |
+| `temperature` | §22.8.1 | a value only the simulator has (§14) |
+| `simparam` | §22.8.1 | a value only the simulator has (§14) |
+| `analysis` | §22.8.1 | a value only the simulator has (§14) |
+| `potential` | §22.8.2 | a value only the simulator has (§14) |
+| `flow` | §22.8.2 | a value only the simulator has (§14) |
+| `now` | §22.8.2 | a value only the simulator has (§14) |
+| `freq` | §22.8.2 | a value only the simulator has (§14) |
+| `gmin` | §22.8.2 | a value only the simulator has (§14) |
+| `source_scale` | §22.8.2 | a value only the simulator has (§14) |
+| `is_static` | §22.8.2 | a value only the simulator has (§14) |
+| `cross` | §22.8.1 | a body only the simulator has (§14) |
+| `at` | §22.8.1 | a body only the simulator has (§14) |
+| `settle` | §22.8.1 | a value only the simulator has (§14) |
+| `ddx` | §22.8.3 | a value only the simulator has (§14) |
+| `ac_stim` | §22.8.3 | a value only the simulator has (§14) |
+| `bound_step` | §22.8.3 | a step only the simulator takes (§14) |
+| `ddt` | §22.8.4 | a body only the simulator has (§14) |
+| `delay` | §22.8.4 | a body only the simulator has (§14) |
+| `limit` | §22.8.4 | a body only the simulator has (§14) |
+| `noise` | §22.8.4 | a body only the simulator has (§14) |
+| `emit` | §22.9.2 | writes a record to a stream of the run |
+| `finish` | §22.6.2 | writes the reserved stream `sim` |
+| `check` | §22.6.3 | writes the reserved stream `checks` |
+| `Range` | §22.10 | a value only the engine holds (H.9) |
+| `Iterator` | §22.10 | a value only the engine holds (H.9) |
+| `impl Float<N>` | §22.12 | the arithmetic of the format (H.2) |
+| `impl UInt<N>` | §22.12 | the arithmetic of the format (H.1) |
+| `impl Int<N>` | §22.12 | the arithmetic of the format (H.1) |
+| `impl bool` | §22.12 | an `Option` made from a condition (H.3) |
+| `impl [T; N]` | §22.10 | the elements only the engine lays out (H.5) |
+| `impl Range<T>` | §22.10 | a value only the engine holds (H.6) |
+| `impl Iterator<T>` | §22.10 | a value only the engine holds (H.7) |
+| `impl Option<T>` | §22.11 | the representation the core gives an option (H.4) |
 
 > **Resolution.** The explicit model of unknowns (Appendix G.72) is stated here before the `std` files hold it: the fences of §22.1 (`Logic`, the operators, `cast`, `same`, `impl Bit`), of §22.3, and of the items that read a carrier directly are ahead of their files, and `std_excerpts` lists each until the file is brought to the text. Where the two differ, this part is the specification and the file is the defect.
 
@@ -85,10 +125,32 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `AckWithin`, `Never`, `Stable`, `Setup`, `Hold`, `MinPulse` | module | §22.5.2–§22.5.7 | `require`, `since` |
 | `inertial` | module, result `T` | §22.5.8 | `at`, `now`, `analysis` |
 | `TribufDelayed` | module | §22.5.9 | `inertial` |
-| `Severity`, `log` | value type, `fn` | §22.6.1 | `emit!` |
-| `finish`, `fatal` | `fn` | §22.6.2 | `emit!` |
-| `require`, `cover`, `target` | `fn` | §22.6.3 | `emit!` |
-| `parse_table`, `parse_hex` | `const fn` | §22.6.4 | `include_str!` |
+| `Severity`, `log` | value type, `fn` | §22.6.1 | `emit` |
+| `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
+| `check`, `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
+| `include_str`, `parse_table`, `parse_hex` | `const fn` | §22.6.4 | — |
+| `TableRow`, `Integer` | trait | §22.6.4 | `parse_table`, `parse_hex` |
+| `Repr` | trait | §22.7 | §2 |
+| `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
+| `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
+| `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` | trait | §22.7 | H.10 |
+| `Resolve` | trait | §22.7 | §4 rule 8 |
+| `Analysis` | value type | §22.8.1 | §11.1.1 |
+| `Probe` | trait | §22.8.1 | §14.2.2 |
+| `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
+| `cross`, `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
+| `settle` | `fn`, result `Event` | §22.8.1 | §13, §14.9 |
+| `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
+| `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
+| `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
+| `ddt`, `delay`, `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.5 to §14.8 |
+| `RecordValue`, `RecordFields` | traits | §22.9.1 | — |
+| `emit` | `fn` | §22.9.2 | — |
+| `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
+| the methods of arrays, ranges and iterators (`Range::contains`, `Iterator::map`, `Iterator::fold`, …) | `extern "intrinsic"` methods | §22.10 | H.5 to H.7 |
+| `Option` | value type | §22.11 | §1.2.8, §3.3, H.4 |
+| the methods of the optional value (`Option::unwrap_or`, `Option::map`, …) | `extern "intrinsic"` methods | §22.11 | H.4 |
+| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, `bool::then`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
 
 ### Reading the per-analysis tables
 
@@ -505,7 +567,7 @@ pub module init() -> Event {
 3. In a sweep `init()` fires at the first sweep point only (§16.1.2).
 4. In an analysis run at a transient's last instant `init()` does not fire (§16.4).
 5. Reactions on `init()` read the first equilibrium solution (§16 step 4).
-6. `init()` is restricted to an analysis by a guard: `init() && analysis(Transient)`.
+6. `init()` is restricted to an analysis by a guard: `init() && analysis(Analysis::Transient)`.
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
@@ -877,7 +939,7 @@ pub module idt<S: Nature = State>(x: f64, ic: Option<f64>, reset: Option<bool>) 
 }
 
 analog<S> for idt<S> {
-    let hold = reset.unwrap_or(false) || (ic.is_some() && analysis(Static));
+    let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
     if hold {
         potential(y) +> ic.unwrap_or(0.0);
     } else {
@@ -1049,7 +1111,7 @@ pub module transition(in x: Bit<f64>, td: Option<f64>, tr: Option<f64>, tf: Opti
     signal dt: Bit<f64> = 0.0; // its duration; 0.0 at rest
     xd = x after td.unwrap_or(0.0);
     let (a, b, s, d) = (y0, y1, t0, dt);
-    let y = if analysis(Static) {
+    let y = if is_static() {
         x
     } else if d > 0.0 {
         a + (b - a) * ((now() - s) / d).clamp(0.0, 1.0)
@@ -1063,11 +1125,11 @@ digital for transition {
     on at(t0 + dt) && dt > 0.0 {
         dt <- 0.0;
     } // the far corner
-    on x.changed() && analysis(Static) {
+    on x.changed() && is_static() {
         y0 <- x;
         y1 <- x;
     } // no delay to wait out, no ramp: at rest on x
-    on xd.changed() && !analysis(Static) {                    // written last: wins a tie (§12.1.2)
+    on xd.changed() && !is_static() {                    // written last: wins a tie (§12.1.2)
         let to = xd;
         y0 <- y; y1 <- to; t0 <- now();
         dt <- if to > y { tr.unwrap_or(0.0) } else if to < y { tf.unwrap_or(0.0) } else { 0.0 };
@@ -1097,7 +1159,7 @@ Dynamic semantics:
 8. The state carriers `y0`, `y1`, `t0` and `dt` start at `0.0`: the output is at rest at `0.0`.
 9. Both corners of every edge are changes of carriers that `analog` reads. The solver lands on them (§17.2).
 10. In an equilibrium solve the result is the input (VAMS 4.5.8). The first edge leaves from there with no ramp.
-11. The seed tests `analysis(Static)`, not `init()`: an input committed at `(0, 1)` is still followed (§22.2.12).
+11. The seed tests `is_static()`, not `init()`: an input committed at `(0, 1)` is still followed (§22.2.12).
 12. A transient continued under §16.4 keeps `xd`, `t0` and `dt`. An edge in progress finishes.
 
 | Result | Equilibrium solve | Transient step | Jump solve | Small-signal sweep |
@@ -1121,12 +1183,12 @@ pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     signal ys: [Bit<f64>; D] = [0.0; D]; // ys[k] = y[n−1−k]
     signal vout: Bit<f64> = 0.0; // the current sample y[n]
     signal y: State;
-    let sampled = analysis(Transient) && !analysis(Static);
+    let sampled = analysis(Analysis::Transient) && !is_static();
     pos(y)
 }
 
 digital<N, D> for zi_nd<N, D> {
-    on settle && analysis(Static) {          // the history of a steady input, read by the first step (§15)
+    on settle() && is_static() {          // the history of a steady input, read by the first step (§15)
         vout <- pos(y);
         for k in 0..N { xs[k] <- x; }
         for k in 0..D { ys[k] <- pos(y); }
@@ -1179,7 +1241,7 @@ analog<N, D> for zi_nd<N, D> {
 6. Each sample changes `vout`, which `analog` reads: a time point and a jump (§17.2). The reaction probes `x` there.
 7. In every other solve the same transfer is written with `delay` (§11.1).
 8. The sampled state is seeded by the operating point's `settle`. The seed reads the settled solution, so `t = 0` is consistent.
-9. The seed tests `analysis(Static)`, not `init()`. A flip-flop held in reset commits its `q` at `(0, 1)`, after `init()` has fired.
+9. The seed tests `is_static()`, not `init()`. A flip-flop held in reset commits its `q` at `(0, 1)`, after `init()` has fired.
 10. Around a periodic trajectory the linearization uses the `delay` form (§16.3). This is intended.
 11. `zi_nd` follows VAMS 4.5.12.
 
@@ -1405,7 +1467,7 @@ pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64)
 > **Resolution.** `table_model` reads the characters of `control`, so it is `extern "intrinsic"` (§22) and rules 1 to 8 are its contract. It covers one dimension, which is every use in this specification. The control-string table is that of VAMS 9.21 restricted to one dimension.
 
 ```rust,fragment
-const IV: [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));
+const IV: [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));
 analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cubic, error outside
 ```
 
@@ -1962,7 +2024,7 @@ pub module inertial<T: Repr + Default>(in x: Bit<T>, tpd: f64) -> T {
 digital<T> for inertial<T> {
     on x.changed() {
         seen <- now();
-        if analysis(Static) {
+        if is_static() {
             y <- x;
         }
     }
@@ -2016,7 +2078,7 @@ pub module TribufDelayed<W: Nature + Resolve<Driven>>(y: W, in d: Bit, in oe: Bi
 
 ### 22.6 Output and files
 
-Functions over `emit!` (§19) and `include_str!` (§20). None is core, and there are no macros to define.
+Functions over `emit` (§19, §22.9) and `include_str` (§20). None is core, and there are no macros to define.
 
 #### 22.6.1 `Severity`, `log`
 
@@ -2029,50 +2091,52 @@ pub enum Severity {
 }
 
 pub fn log(severity: Severity, msg: str) {
-    emit!("log", severity = severity, msg = msg);
+    emit("log", severity: severity, msg: msg);
 }
 ```
 
 1. `log` writes a record to the `log` stream of the calling instance (§19 rule 2).
-2. `log` is callable wherever `emit!` is: reactions and `analog` (§3).
+2. `log` is callable wherever `emit` is: reactions and `analog` (§3).
 3. From `analog`, a `log` record is a trace. It is written at every evaluation, rejected iterations included (§19 rule 3).
-4. A message with values in it is a record: `emit!("log", msg = "overrange", vin = v(inp));`. There is no format-string syntax.
+4. A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`. There is no format-string syntax.
 5. The simulator's own records go to the same stream (§19 rule 2).
 
 #### 22.6.2 `finish`, `fatal`
 
 ```rust
-pub fn finish() {
-    emit!("sim", finish = true);
-}
+/// End the run (§19 rule 4): the one writer of the stream `sim`. A parameter left out writes no field.
+pub extern "intrinsic" fn finish(failed: Option<bool>, msg: Option<str>);
 
 pub fn fatal(msg: str) {
-    emit!("sim", finish = true, failed = true, msg = msg);
+    finish(failed: true, msg: msg);
 }
 ```
 
-1. Both write to the reserved global stream `sim`. The analysis ends at the instant of the record (§19 rule 5).
+1. `finish` is the one writer of the reserved global stream `sim`, and `fatal` calls it. The analysis ends at the instant of the record (§19 rule 5).
 2. That instant is the last time point (§17.2.2).
-3. `fatal` also marks the run as failed, with a message.
-4. Both are callable from reactions only. A call from `analog` is an elaboration error (§19 rule 4).
+3. `finish` writes the field `finish: true`, then the fields `failed` and `msg` it is given. `fatal` marks the run as failed, with a message.
+4. Both are callable from reactions only. A call from `analog` is an elaboration error (§19 rule 4), and so is an `emit` whose stream is `sim`.
 5. Whether a run ended by `finish` can be continued is open (Appendix G.35).
 
-#### 22.6.3 `require`, `cover`, `target`
+#### 22.6.3 `check`, `require`, `cover`, `target`
 
 ```rust
+/// Record a check (§19 rule 4): the one writer of the stream `checks`. A parameter left out writes no field.
+pub extern "intrinsic" fn check(kind: str, name: str, pass: Option<bool>, margin: Option<f64>);
+
 /// A condition that must hold: a pass or a failure.
 pub fn require(name: str, pass: bool) {
-    emit!("checks", kind = "require", name = name, pass = pass);
+    check("require", name, pass: pass);
 }
 
 /// A condition worth reaching; the host counts the hits.
 pub fn cover(name: str, hit: bool) {
-    emit!("checks", kind = "cover", name = name, pass = hit);
+    check("cover", name, pass: hit);
 }
 
 /// A number to keep at or above zero: an objective or a constraint of an optimization (§23.2).
 pub fn target(name: str, margin: f64) {
-    emit!("checks", kind = "target", name = name, margin = margin);
+    check("target", name, margin: margin);
 }
 ```
 
@@ -2082,27 +2146,38 @@ pub fn target(name: str, margin: f64) {
 | `cover(name, hit)` | `"cover"` | `name`, `pass` | a hit count |
 | `target(name, margin)` | `"target"` | `name`, `margin` | a margin, met at or above zero; the last record of a run is kept |
 
-1. All three write to the reserved global stream `checks`. They are callable from reactions only (§19 rule 4).
+1. `check` is the one writer of the reserved global stream `checks`; the other three call it. They are callable from reactions only (§19 rule 4), and an `emit` whose stream is `checks` is an elaboration error.
 2. A check is an ordinary reaction. It runs when its event fires and reads what that reaction reads (§15).
 3. A record is its declared fields (§19 rule 1): a `require` is a pass or a fail, with no third verdict.
 4. A reduction over an analysis is an explicit signal. Its `target` is re-emitted as it goes; the host keeps the last record (§19).
 5. `target` margins are the objectives and constraints of an optimization (§23.2).
 6. In a small-signal sweep no reaction runs, so no check is written (§16.2).
 
-#### 22.6.4 `parse_table`, `parse_hex`
+#### 22.6.4 `include_str`, `parse_table`, `parse_hex`
 
 ```rust
-pub const extern "intrinsic" fn parse_table<Row, const N: usize>(text: str) -> [Row; N]; // Row: f64 or a tuple of f64
+/// The text of the file at `path`, read at elaboration (§20).
+pub const extern "intrinsic" fn include_str(path: str) -> str;
 
-pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N]; // T: an integer type
+/// The rows `parse_table` reads: an `f64` or a tuple of `f64`; the core gives the trait to those types.
+pub trait TableRow {}
+
+/// The elements `parse_hex` reads: the integer types; the core gives the trait to them.
+pub trait Integer {}
+
+pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+
+pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
 ```
 
-1. Both are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
+
+1. `include_str` is the `const fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
 2. The array's element type and length are those of the `const` being initialized.
 3. `parse_table` reads one row per line, columns separated by whitespace. Each row has one number per component of `Row`.
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.
 5. Text that does not fit the `const`'s type, in its rows or in their number, is the elaboration error of §20.
 6. Text that is not in the format at all is `E0706`.
+7. `TableRow` and `Integer` are the bounds of the two functions. The core implements `TableRow` for `f64` and for a tuple of `f64`, and `Integer` for the integer types; a `const` whose element type does not implement the bound is `E0180`.
 
 > **Resolution.** The signatures are schematic: the design gives only "from text to an array whose length is the `const`'s type". The element type is taken from the `const` as well.
 
@@ -2111,6 +2186,589 @@ pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N
 > **Resolution.** In `parse_hex`, `_` inside a word, `//` and `/* */` comments and `@address` records are accepted as in `$readmemh`. A digit `x` or `z` is `E0706`: the elements are integers, which hold no X or Z. An index the text does not write is a misfit under rule 5.
 
 ```rust,fragment
-const IV:  [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));   // whitespace columns
-const ROM: [u32; 1024]      = parse_hex(include_str!("boot.hex"));         // $readmemh format
+const IV:  [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));   // whitespace columns
+const ROM: [u32; 1024]      = parse_hex(include_str("boot.hex"));         // $readmemh format
+```
+
+### 22.7 Traits
+
+The library traits are declared in `std::traits`, file `traits.msl`, and re-exported by the prelude. Each is an ordinary trait (§3.7): a model names it in a bound, a derive or an `impl`, and an item of the model with the same name hides it (§22 rule 3). What the core adds is who implements them: the built-in types implement them by §2 and H.8 rule 7, a derive implements them for a struct or an enum (H.8 rule 6), and the operator of H.10 on a struct or an enum calls the function of the one `impl` of its trait.
+
+1. `Repr` lays a value type out on levels (§2). The table of §2 gives the built-in layouts; `#[derive(Repr)]` gives a struct's and an enum's; a hand-written `impl Repr` gives any other (§2 rule 2).
+
+```rust
+/// Lays a value type out on levels (§2): the only bridge from values to carriers.
+pub trait Repr {
+    /// The number of levels a value occupies.
+    const WIDTH: u32;
+    /// The levels of the value, level 0 first.
+    fn encode(self) -> [bool; Self::WIDTH];
+    /// The value the levels lay out, `None` for levels that lay out no value.
+    fn decode(levels: [bool; Self::WIDTH]) -> Option<Self>;
+}
+```
+
+2. `PartialEq`, `Eq`, `PartialOrd` and `Ord` are the comparisons of H.8 rules 2 and 3. A trait written after `:` is a supertrait (§3.7.3).
+
+```rust
+/// `==` and `!=` (H.8 rule 2): written alone, `PartialEq<Self, bool>`.
+pub trait PartialEq<Rhs = Self, Out = bool> {
+    /// `self == other`.
+    fn eq(self, other: Rhs) -> Out;
+    /// `self != other`.
+    fn ne(self, other: Rhs) -> Out;
+}
+
+/// Every value equals itself (H.8 rule 2); it adds nothing a model calls.
+pub trait Eq: PartialEq {}
+
+/// `<`, `<=`, `>` and `>=` (H.8 rule 3).
+pub trait PartialOrd: PartialEq {}
+
+/// Any two values are ordered (H.8 rule 3); it adds nothing a model calls.
+pub trait Ord: Eq + PartialOrd {}
+```
+
+3. `Default`, `Debug`, `Hash` and `From` are the traits of H.8 rules 4, 5 and 8.
+
+```rust
+/// The value a carrier, a drive or a param starts at when it has no initial value (H.8 rule 4).
+pub trait Default {
+    /// The default value.
+    fn default() -> Self;
+}
+
+/// A type that states it may be shown (H.8 rule 5); it adds nothing a model calls.
+pub trait Debug {}
+
+/// A type that states it may be hashed (H.8 rule 5); it adds nothing a model calls.
+pub trait Hash {}
+
+/// A total conversion from `T` (H.8 rule 8).
+pub trait From<T> {
+    /// The value `x` converts to.
+    fn from(x: T) -> Self;
+}
+```
+
+4. The operator traits are those of H.10. Each names the type of its result, and its parameters have defaults: an `impl` that writes none (`impl BitAnd for Logic<N>`) is `BitAnd<Logic<N>, Logic<N>>`: a left-out argument takes its default (§3.8.7), and `Self` in a default is the type the trait is implemented for (§3.7.2).
+
+```rust
+/// `a & b` (H.10).
+pub trait BitAnd<Rhs = Self, Out = Self> {
+    /// `self & rhs`.
+    fn bitand(self, rhs: Rhs) -> Out;
+}
+
+/// `a | b` (H.10).
+pub trait BitOr<Rhs = Self, Out = Self> {
+    /// `self | rhs`.
+    fn bitor(self, rhs: Rhs) -> Out;
+}
+
+/// `a ^ b` (H.10).
+pub trait BitXor<Rhs = Self, Out = Self> {
+    /// `self ^ rhs`.
+    fn bitxor(self, rhs: Rhs) -> Out;
+}
+
+/// `!a` (H.10).
+pub trait Not<Out = Self> {
+    /// `!self`.
+    fn not(self) -> Out;
+}
+
+/// `a << k` (H.10).
+pub trait Shl<Rhs = usize, Out = Self> {
+    /// `self << rhs`.
+    fn shl(self, rhs: Rhs) -> Out;
+}
+
+/// `a >> k` (H.10).
+pub trait Shr<Rhs = usize, Out = Self> {
+    /// `self >> rhs`.
+    fn shr(self, rhs: Rhs) -> Out;
+}
+```
+
+5. `Resolve` is the capability of a discrete nature to take several drives (§4 rule 8).
+
+```rust
+/// The capability of a discrete nature to take several drives (§4 rule 8): `X` is the type a module drives, `V` the
+/// nature's value type.
+pub trait Resolve<X: Repr, V: Repr = X> {
+    /// The value the drives combine into.
+    fn resolve<const N: usize>(drives: [X; N]) -> V;
+}
+```
+
+### 22.8 Core primitives
+
+The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enum `Analysis` (its variants are not: a model writes `Analysis::Dc`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature and §14 its contract. Where a call or a placement may stand is read from the namespace that declares it.
+
+1. An item of `std::core` is constant during an analysis (§14.4.1): it is allowed in every position a run evaluates, and in no const context (§14 rule 4). `cross`, `at` and `settle` have an `Event` result, so they stand in an event position only (§13 rule 10). The event of the settle phase is the call `settle()`; the bare name is the function.
+2. A function of `std::core::solve` reads the solve (§14.4.2): a call is continuous (§8.2) and makes its caller solve-reading (§3). `potential` and `flow` are the probes of §14.1; a nature's `access` names are their aliases.
+3. A function of `std::core::analog` is allowed in `analog` alone (§14.2.1, §14.3.1, §14.10.1).
+4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
+5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
+6. A module of `std::core::structure` is placed where instances go and an `analog` block reads them: a module body or an `analog` block (§8.3.4). Placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
+
+#### 22.8.1 `std::core`
+
+```rust
+/// The kinds of analysis (§11.1.1); a model writes one with its enum, `Analysis::Dc`.
+pub enum Analysis {
+    Dc,
+    Transient,
+    Ac,
+    Noise,
+}
+
+/// What the second argument of `ddx` is: a probe call of a potential or a flow of a branch (§14.2.2); the core gives
+/// the trait to probe calls.
+pub trait Probe {}
+
+/// `Some` of the run's temperature in kelvin when the run set it, else `None` (§14.4).
+pub extern "intrinsic" fn temperature() -> Option<f64>;
+
+/// `Some` of the session parameter `name` when the run gave it, else `None` (§14.4.6).
+pub extern "intrinsic" fn simparam(name: str) -> Option<f64>;
+
+/// Whether the analysis is of the kind `kind` (§11.1.1).
+pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
+
+/// The located event: fires when `e` goes from `<= 0` to `> 0` between two successive solutions, `ttol` and `etol` its
+/// tolerances (§13, §14.9). Placed in an event position only.
+pub extern "intrinsic" module cross(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {}
+
+/// The scheduled event: fires when time reaches `t`, a discrete expression (§13 rule 11, §14.9). Placed in an event
+/// position only.
+pub extern "intrinsic" module at(t: f64) -> Event {}
+
+/// The event of the settle phase: fires once per time point, after the instant has gone quiet (§13 rule 17, §14.9).
+pub extern "intrinsic" fn settle() -> Event;
+```
+
+#### 22.8.2 `std::core::solve`
+
+```rust
+/// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
+pub mod solve {
+    /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    pub extern "intrinsic" fn potential<N: Nature>(a: N, b: Option<N>) -> f64;
+
+    /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    pub extern "intrinsic" fn flow<N: Nature>(a: N, b: Option<N>) -> f64;
+
+    /// The time of the solve (§14.4).
+    pub extern "intrinsic" fn now() -> f64;
+
+    /// The frequency of the sweep point (§14.4).
+    pub extern "intrinsic" fn freq() -> f64;
+
+    /// The conductance of the shunt the solver adds on every node, in siemens (§14.4.7).
+    pub extern "intrinsic" fn gmin() -> f64;
+
+    /// The factor, in `[0, 1]`, by which the solver scales independent sources (§14.4.7).
+    pub extern "intrinsic" fn source_scale() -> f64;
+
+    /// Whether the solve is an equilibrium solve (§11.1.1).
+    pub extern "intrinsic" fn is_static() -> bool;
+}
+```
+
+#### 22.8.3 `std::core::analog`
+
+```rust
+/// The functions allowed in `analog` alone (§14.2.1, §14.3.1).
+pub mod analog {
+    /// The partial derivative of `e` with respect to the branch quantity `probe` reads (§14.2).
+    pub extern "intrinsic" fn ddx<P: Probe>(e: f64, probe: P) -> f64;
+
+    /// A small-signal stimulus of magnitude `mag` and phase `phase` in radians, 0 left out (§14.3).
+    pub extern "intrinsic" fn ac_stim(mag: f64, phase: Option<f64>) -> f64;
+
+    /// Caps the next transient step at `dt` (§14.10).
+    pub extern "intrinsic" fn bound_step(dt: f64);
+}
+```
+
+#### 22.8.4 `std::core::structure`
+
+```rust
+/// The core modules with state the solver reads (§14.5 to §14.8): placed where instances go and an `analog` block reads
+/// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
+pub mod structure {
+    /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
+    pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
+
+    /// `x` as it was `td` ago, `td` at most `max` when `max` is given (§14.6).
+    pub extern "intrinsic" module delay(x: f64, td: f64, max: Option<f64>) -> f64 {}
+
+    /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
+    pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
+
+    /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
+    pub extern "intrinsic" module noise(psd: f64, name: Option<str>) -> f64 {}
+}
+```
+
+### 22.9 Records
+
+The traits of the named variadic (§3.2.11 to §3.2.15), with which a function takes the fields of a record, and `emit`, which writes one.
+
+#### 22.9.1 `RecordValue`, `RecordFields`
+
+```rust
+/// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: the core implements it for every type
+/// with `Repr`, for `str`, and for a struct, tuple, array or `Option` made of them; `()` alone is no field type.
+pub trait RecordValue {}
+
+/// The record the fields of one call form (§3.2.13). The compiler implements it for each anonymous record type; no
+/// `impl` of it is written.
+pub trait RecordFields {}
+```
+
+1. `RecordValue` holds for a type with `Repr` (§2), for `str`, for a struct, tuple, array or `Option` whose leaves are those types, and for a type parameter bounded by it. `()` alone has no `Repr`: a field of type `()` is `E0606`.
+2. `RecordFields` holds for the anonymous record type of the fields of one call (§3.2.13), and for a type parameter bounded by it. Its forwarded fields (§3.2.15) are a type parameter's until the call is instantiated.
+3. Neither trait is implemented by a written `impl`; both are found by the compiler as declarations of `std`, never by their spelling.
+
+#### 22.9.2 `emit`
+
+```rust
+/// Write one record to `stream` (§19): its fields are the call's, in the order written, and its stream a text known at
+/// elaboration.
+pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);
+```
+
+1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
+2. The stream is a text known at elaboration (§1.2.9); one that is not is `E0602`.
+3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15).
+
+### 22.10 Arrays, ranges and iterators
+
+The types of a range and of an iterator are declared in `std::sequences`, file `sequences.msl`, and re-exported by the prelude. Only the engine holds their values, so each is an `extern "intrinsic"` struct (§3 rule 10): no field, and no struct expression makes one (`E0186`). They name what a signature of the library takes and yields (H.5 to H.7); a range or an iterator lives where it is used or bound by a `let`, so a model writes neither type (H.9).
+
+The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds also finds those of the iterator it is (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value; `and_then` alone wants a closure literal, because a function whose result is an `Option` is no value. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
+
+```rust
+/// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
+/// (§1.5.11, H.6); an integer range with both bounds is an iterator (H.6 rule 3).
+pub extern "intrinsic" struct Range<T>;
+
+/// The type of an iterator over elements of type `T`: `iter()` of an array, an integer range and every adaptor of
+/// H.7 (H.7 rule 1).
+pub extern "intrinsic" struct Iterator<T>;
+
+/// The methods of an array `[T; N]` (Appendix H.5), whose bodies the core gives. Every receiver, argument and result is a
+/// value.
+impl<T, const N: usize> [T; N] {
+    /// The number of elements, `N`.
+    pub extern "intrinsic" fn len(self) -> usize;
+
+    /// Whether the array has no element.
+    pub extern "intrinsic" fn is_empty(self) -> bool;
+
+    /// The elements from index 0 upwards, as an iterator that `rev` reverses (H.7 rule 3).
+    pub extern "intrinsic" fn iter(self) -> Iterator<T>;
+
+    /// `Some` of element 0, `None` for an empty array.
+    pub extern "intrinsic" fn first(self) -> Option<T>;
+
+    /// `Some` of the last element, `None` for an empty array.
+    pub extern "intrinsic" fn last(self) -> Option<T>;
+
+    /// `Some` of element `i`, `None` past the end; it never panics.
+    pub extern "intrinsic" fn get(self, i: usize) -> Option<T>;
+}
+
+/// The method of an array whose elements can be compared (Appendix H.5): the bound is a bound of an `impl`, so `contains`
+/// is no method of an array of a type without `PartialEq`.
+impl<T: PartialEq, const N: usize> [T; N] {
+    /// Whether some element equals `x` under `==`.
+    pub extern "intrinsic" fn contains(self, x: T) -> bool;
+}
+
+/// The methods of a range (Appendix H.6), whose bodies the core gives. An integer range with both bounds is also an
+/// iterator, and has the methods of `Iterator<T>` too (H.6 rule 3).
+impl<T> Range<T> {
+    /// Whether `x` lies between the bounds the range has.
+    pub extern "intrinsic" fn contains(self, x: T) -> bool;
+
+    /// Whether no value lies between the bounds.
+    pub extern "intrinsic" fn is_empty(self) -> bool;
+}
+
+/// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3
+/// allows it, which the core keeps track of, and a closure literal argument is inlined, any other argument (a function's name, a closure variable) is called as a function value, except for `and_then`, which wants a closure literal.
+impl<T> Iterator<T> {
+    /// `f(x)` for each element `x`.
+    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
+
+    /// The elements for which `f` is true.
+    pub extern "intrinsic" fn filter<F: Fn(T) -> bool>(self, f: F) -> Iterator<T>;
+
+    /// `init` replaced by `f(acc, x)` for each element, the last `acc`.
+    pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
+
+    /// The elements added with `+` from zero; `T` is an integer or a float type.
+    pub extern "intrinsic" fn sum(self) -> T;
+
+    /// The number of elements.
+    pub extern "intrinsic" fn count(self) -> usize;
+
+    /// The pairs of the elements at the same position, ending when either ends.
+    pub extern "intrinsic" fn zip<U>(self, o: Iterator<U>) -> Iterator<(T, U)>;
+
+    /// `(k, x)` with `k` counting from 0.
+    pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
+
+    /// The same elements from the last to the first, on an iterator H.7 rule 3 allows.
+    pub extern "intrinsic" fn rev(self) -> Iterator<T>;
+
+    /// Whether `f` is true for some element, stopping at the first.
+    pub extern "intrinsic" fn any<F: Fn(T) -> bool>(self, f: F) -> bool;
+
+    /// Whether `f` is true for every element, stopping at the first for which it is false.
+    pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
+}
+```
+
+### 22.11 `Option`
+
+The optional value is an ordinary enum of `std::option`, file `option.msl`; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) name this declaration, and a model's own `Option` is another enum with none of them. The core gives it its layout (§2), and the methods of H.4 are `extern "intrinsic"` methods of `impl<T> Option<T>` in the same file, found by the ordinary method lookup; one that takes a closure is generic with an `Fn` bound; a closure literal is inlined and a function's name or a closure variable is called as a value, except in `and_then`, which wants a literal.
+
+```rust
+/// A value of type `T` or none (§3.3). `?` (§1.8.14), a trailing parameter left out (§3.2.2) and an argument that is its
+/// implicit `Some` (§3.2.3) are this enum's; the core gives it its layout (§2) and the methods of Appendix H.4.
+pub enum Option<T> {
+    /// No value.
+    None,
+    /// A value of type `T`.
+    Some(T),
+}
+
+/// The methods of `Option` (Appendix H.4), whose bodies the core gives: it holds the representation an option has.
+impl<T> Option<T> {
+    /// Whether the value is a `Some`.
+    pub extern "intrinsic" fn is_some(self) -> bool;
+
+    /// Whether the value is `None`.
+    pub extern "intrinsic" fn is_none(self) -> bool;
+
+    /// The payload of a `Some`; panics on `None` (§1 rule 11).
+    pub extern "intrinsic" fn unwrap(self) -> T;
+
+    /// The payload of a `Some`; panics on `None` with `msg`.
+    pub extern "intrinsic" fn expect(self, msg: str) -> T;
+
+    /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
+    pub extern "intrinsic" fn unwrap_or(self, d: T) -> T;
+
+    /// The payload of a `Some`, `f()` on `None`; `f` is called only then.
+    pub extern "intrinsic" fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T;
+
+    /// `Some(f(v))` for `Some(v)`, `None` for `None`.
+    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Option<U>;
+
+    /// `f(v)` for `Some(v)`, `None` for `None`.
+    pub extern "intrinsic" fn and_then<U, F: Fn(T) -> Option<U>>(self, f: F) -> Option<U>;
+
+    /// The value when it is a `Some`, `o` otherwise.
+    pub extern "intrinsic" fn or(self, o: Option<T>) -> Option<T>;
+}
+```
+
+### 22.12 The methods of the numbers and `bool`
+
+The methods of Appendix H.1 to H.3 are declared in `std::numbers`, file `numbers.msl`: one inherent `impl` per family of types, `Float<N>`, `UInt<N>`, `Int<N>` and `bool`, each method `extern "intrinsic"` (§3 rule 10), its body the arithmetic of the format, which the engine gives. A method call on a number or a `bool` finds them as it finds a method of any `impl` (§3.7.8), so a name none of them declares is no method of the type (`E0161`, Appendix H rule 1). A signature writes `Self` for the type of its `impl`, as Appendix H does (§1.2.13). The namespace declares no other item.
+
+```rust
+/// The float types `f16`, `f32`, `f64` and `f128` (H.2): IEEE 754 results of the format, the mathematical functions
+/// correctly rounded within one unit in the last place.
+impl<const N: usize> Float<N> {
+    /// The absolute value.
+    pub extern "intrinsic" fn abs(self) -> Self;
+
+    /// The square root, NaN below zero.
+    pub extern "intrinsic" fn sqrt(self) -> Self;
+
+    /// The value raised to a float power.
+    pub extern "intrinsic" fn powf(self, e: Self) -> Self;
+
+    /// The value raised to an integer power.
+    pub extern "intrinsic" fn powi(self, e: i32) -> Self;
+
+    /// `e` raised to the value.
+    pub extern "intrinsic" fn exp(self) -> Self;
+
+    /// The natural logarithm.
+    pub extern "intrinsic" fn ln(self) -> Self;
+
+    /// The base-10 logarithm.
+    pub extern "intrinsic" fn log10(self) -> Self;
+
+    /// The base-2 logarithm.
+    pub extern "intrinsic" fn log2(self) -> Self;
+
+    /// The sine, in radians.
+    pub extern "intrinsic" fn sin(self) -> Self;
+
+    /// The cosine, in radians.
+    pub extern "intrinsic" fn cos(self) -> Self;
+
+    /// The tangent, in radians.
+    pub extern "intrinsic" fn tan(self) -> Self;
+
+    /// The arcsine.
+    pub extern "intrinsic" fn asin(self) -> Self;
+
+    /// The arccosine.
+    pub extern "intrinsic" fn acos(self) -> Self;
+
+    /// The arctangent.
+    pub extern "intrinsic" fn atan(self) -> Self;
+
+    /// The angle of the point `(x, self)`, from `-π` to `π`.
+    pub extern "intrinsic" fn atan2(self, x: Self) -> Self;
+
+    /// The hyperbolic sine.
+    pub extern "intrinsic" fn sinh(self) -> Self;
+
+    /// The hyperbolic cosine.
+    pub extern "intrinsic" fn cosh(self) -> Self;
+
+    /// The hyperbolic tangent.
+    pub extern "intrinsic" fn tanh(self) -> Self;
+
+    /// The greatest integer not above the value.
+    pub extern "intrinsic" fn floor(self) -> Self;
+
+    /// The least integer not below the value.
+    pub extern "intrinsic" fn ceil(self) -> Self;
+
+    /// The nearest integer, a tie going away from zero.
+    pub extern "intrinsic" fn round(self) -> Self;
+
+    /// The integer part, toward zero.
+    pub extern "intrinsic" fn trunc(self) -> Self;
+
+    /// The value minus its `trunc`.
+    pub extern "intrinsic" fn fract(self) -> Self;
+
+    /// The lesser of the two.
+    pub extern "intrinsic" fn min(self, o: Self) -> Self;
+
+    /// The greater of the two.
+    pub extern "intrinsic" fn max(self, o: Self) -> Self;
+
+    /// The value held between `lo` and `hi`; panics if `lo > hi`.
+    pub extern "intrinsic" fn clamp(self, lo: Self, hi: Self) -> Self;
+
+    /// `1.0`, `-1.0` or NaN, by the sign of the value.
+    pub extern "intrinsic" fn signum(self) -> Self;
+
+    /// The remainder `r` with `0 <= r < |d|`.
+    pub extern "intrinsic" fn rem_euclid(self, d: Self) -> Self;
+
+    /// The square root of the sum of the squares, without overflow.
+    pub extern "intrinsic" fn hypot(self, o: Self) -> Self;
+
+    /// Whether the value is NaN.
+    pub extern "intrinsic" fn is_nan(self) -> bool;
+
+    /// Whether the value is neither NaN nor an infinity.
+    pub extern "intrinsic" fn is_finite(self) -> bool;
+
+    /// Whether the value is an infinity.
+    pub extern "intrinsic" fn is_infinite(self) -> bool;
+}
+
+/// The unsigned integer types, `uN`, `UInt<N>` and `usize` (H.1): arithmetic wraps (§1 rule 6).
+impl<const N: usize> UInt<N> {
+    /// The lesser of the two.
+    pub extern "intrinsic" fn min(self, o: Self) -> Self;
+
+    /// The greater of the two.
+    pub extern "intrinsic" fn max(self, o: Self) -> Self;
+
+    /// The value held between `lo` and `hi`; panics if `lo > hi`.
+    pub extern "intrinsic" fn clamp(self, lo: Self, hi: Self) -> Self;
+
+    /// The value raised to `e`, wrapping.
+    pub extern "intrinsic" fn pow(self, e: u32) -> Self;
+
+    /// The remainder `r` with `0 <= r < |d|`; panics if `d` is zero.
+    pub extern "intrinsic" fn rem_euclid(self, d: Self) -> Self;
+
+    /// `Some` of the sum, `None` on overflow.
+    pub extern "intrinsic" fn checked_add(self, o: Self) -> Option<Self>;
+
+    /// `Some` of the difference, `None` on overflow.
+    pub extern "intrinsic" fn checked_sub(self, o: Self) -> Option<Self>;
+
+    /// `Some` of the product, `None` on overflow.
+    pub extern "intrinsic" fn checked_mul(self, o: Self) -> Option<Self>;
+
+    /// The sum, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_add(self, o: Self) -> Self;
+
+    /// The difference, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_sub(self, o: Self) -> Self;
+
+    /// The product, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
+}
+
+/// The signed integer types, `iN`, `Int<N>` and `isize` (H.1): two's complement, arithmetic wraps (§1 rule 6); `abs` and
+/// `signum` are theirs alone.
+impl<const N: usize> Int<N> {
+    /// The absolute value; the least value wraps to itself.
+    pub extern "intrinsic" fn abs(self) -> Self;
+
+    /// `-1`, `0` or `1`, by the sign of the value.
+    pub extern "intrinsic" fn signum(self) -> Self;
+
+    /// The lesser of the two.
+    pub extern "intrinsic" fn min(self, o: Self) -> Self;
+
+    /// The greater of the two.
+    pub extern "intrinsic" fn max(self, o: Self) -> Self;
+
+    /// The value held between `lo` and `hi`; panics if `lo > hi`.
+    pub extern "intrinsic" fn clamp(self, lo: Self, hi: Self) -> Self;
+
+    /// The value raised to `e`, wrapping.
+    pub extern "intrinsic" fn pow(self, e: u32) -> Self;
+
+    /// The remainder `r` with `0 <= r < |d|`; panics if `d` is zero.
+    pub extern "intrinsic" fn rem_euclid(self, d: Self) -> Self;
+
+    /// `Some` of the sum, `None` on overflow.
+    pub extern "intrinsic" fn checked_add(self, o: Self) -> Option<Self>;
+
+    /// `Some` of the difference, `None` on overflow.
+    pub extern "intrinsic" fn checked_sub(self, o: Self) -> Option<Self>;
+
+    /// `Some` of the product, `None` on overflow.
+    pub extern "intrinsic" fn checked_mul(self, o: Self) -> Option<Self>;
+
+    /// The sum, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_add(self, o: Self) -> Self;
+
+    /// The difference, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_sub(self, o: Self) -> Self;
+
+    /// The product, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
+}
+
+/// `bool` (H.3): an `Option` made from a condition.
+impl bool {
+    /// `Some(f())` when true, `None` otherwise; `f` is called only when true.
+    pub extern "intrinsic" fn then<T, F: Fn() -> T>(self, f: F) -> Option<T>;
+
+    /// `Some(v)` when true, `None` otherwise.
+    pub extern "intrinsic" fn then_some<T>(self, v: T) -> Option<T>;
+}
 ```

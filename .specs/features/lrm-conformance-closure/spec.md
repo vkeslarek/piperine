@@ -4,7 +4,7 @@
 
 `docs/audit/` (2026-08-14, four independent chapter-range passes against
 `VAMS-LRM-2-4.md`) found **55 real divergences** between what the LRM
-specifies and what `piperine-lang`/`piperine-codegen`/`piperine-plugin`
+specifies and what `piperine-language`/`piperine-codegen`/`piperine-plugin`
 actually do — 33 of them **Blocking** (a real `.vams`/`.va` source using the
 affected construct cannot be authored or simulated at all today). Piperine's
 own stated goal (`CLAUDE.md`) is that Verilog-AMS is its sole frontend and
@@ -156,7 +156,7 @@ are causally coupled per the Assumptions table.
 6. WHEN an analog construct appears in a digital event-control expression or vice versa (§7.3.6's five listed cases) THEN the restriction SHALL be enforced exactly as the LRM lists it — verified, not assumed (LRMC-C7-06).
 7. WHEN `$display`/`$write`/`$strobe`/`$monitor` execute (digital or analog context) THEN they SHALL produce actual output through the host's I/O path (LRMC-C7-07, LRMC-C7-08 closes with it — format-specifier/escape handling has a live consumer once this lands).
 8. WHEN any ch.9 system task/function the LRM's Table 9-1-and-onward catalogue lists is called THEN it SHALL execute per its LRM semantics — every one of the ~30 currently-missing names (§9.5 file I/O, §9.9/§9.13 stochastic, §9.10 time, §9.12 plusargs, §9.16, §9.18-§9.21, §9.22/§9.23) is implemented natively; fail-loud `E4007` remains only for names the LRM does not define (LRMC-C7-09; amended at Design after the user's explicit "implementar todas nativamente" ruling — the earlier "or fail loud naming the missing task" alternative is withdrawn, it contradicted this spec's own "TUDOOOOO precisa ser possível" framing).
-9. WHEN `crates/piperine-lang/tests/system_task_migration_completeness.rs` runs THEN it SHALL compile and pass against real `.vams` fixtures, not dead PHDL-era syntax (LRMC-C7-10).
+9. WHEN `crates/piperine-language/tests/system_task_migration_completeness.rs` runs THEN it SHALL compile and pass against real `.vams` fixtures, not dead PHDL-era syntax (LRMC-C7-10).
 10. WHEN `$discontinuity` is called inside an analog event action THEN it SHALL actually affect the solver's step-control/convergence behavior, not be elaborated and discarded (LRMC-C7-11).
 11. WHEN a digital timestep processes events THEN they SHALL run in strict Active → Inactive → NBA → Monitor region order (re-entering Active on a later region's new Active-region event) per §8.3, using the already-built `RegionQueue` wired into the production scheduler (LRMC-C7-12).
 12. WHEN a module instantiates a gate primitive (`and`/`nand`/`buf`/etc.) or a `primitive`/`endprimitive` UDP THEN it SHALL participate in the digital simulation with correct truth-table/state-table behavior, using the already-built `GatePrimitive`/`UdpTable` types wired into `kernel/digital/compile.rs`'s production compiler (LRMC-C7-13).

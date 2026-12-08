@@ -5,8 +5,10 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-piperine-lang = { path = "../piperine-lang" }
-piperine-interp = { path = "../piperine-interp" }
+piperine-abi = { path = "../piperine-abi" }
+piperine-plan = { path = "../piperine-plan" }
+piperine-language = { path = "../piperine-language" }
+piperine-interpreter = { path = "../piperine-interpreter" }
 piperine-ir = { path = "../piperine-ir" }
 piperine-transpile = { path = "../piperine-transpile" }
 piperine-api = { path = "../piperine-api" }
@@ -14,8 +16,8 @@ piperine-solver = { path = "../piperine-solver" }
 tempfile.workspace = true
 
 [dev-dependencies]
-piperine-abi = { path = "../piperine-abi" }
-piperine-plan = { path = "../piperine-plan" }
+piperine-ir-fixtures = { path = "../piperine-ir-fixtures" }
+piperine-numbers-fixtures = { path = "../piperine-numbers-fixtures" }
 piperine-numbers = { path = "../piperine-numbers" }
 num-bigint = "0.4"
 
@@ -55,3 +57,6 @@ test = false
 name = "buck_closed_loop"
 path = "tests/buck_closed_loop.rs"
 test = false
+
+[lints]
+workspace = true

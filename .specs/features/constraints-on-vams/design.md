@@ -76,7 +76,7 @@ rejected because its surface carries `var`/`target`/`cover`/event blocks
 
 ## Components
 
-### 1. AST nodes (`crates/piperine-lang/src/ast/item.rs`)
+### 1. AST nodes (`crates/piperine-language/src/ast/item.rs`)
 
 - **Purpose**: carry the authored constraint block as module surface.
 - **Interfaces**:
@@ -86,7 +86,7 @@ rejected because its surface carries `var`/`target`/`cover`/event blocks
 - **Dependencies**: none new.
 - **Reuses**: `Expr` as-is; `doc` follows the `///` convention of neighboring decls.
 
-### 2. Grammar (`crates/piperine-lang/src/grammar/item.rs`)
+### 2. Grammar (`crates/piperine-language/src/grammar/item.rs`)
 
 - **Purpose**: parse `constraint begin … end` as a module body item.
 - **Interfaces**: `parse_module_item` dispatches on `kw_after_attrs() == Some("constraint")`; new `parse_constraint_block` consumes `constraint`, `begin`, `require` statements, `end`. `parse_require_stmt`: contextual `require`, `expect_identifier` (rejects LRM keywords as labels), `:`, `parse_expr`, optional `tol <expr>`, `;`.
@@ -94,14 +94,14 @@ rejected because its surface carries `var`/`target`/`cover`/event blocks
 - **Reuses**: `parse_attr_instances`, `parse_expr`, the `doc comment run` capture used by other decls.
 - **Decisions**: `(* … *)` attrs parse and are carried but no schema reads them yet (forward-compatible); anything inside the block that is not `require` is a typed parse error naming the offending token — never a silent skip.
 
-### 3. POM (`crates/piperine-lang/src/pom/`)
+### 3. POM (`crates/piperine-language/src/pom/`)
 
 - **Purpose**: authored constraints visible on the module (AC: "visible on the POM").
 - **Location**: `Module.constraints: Vec<PomRequire>` in `pom/module.rs`; `PomRequire { span, name, pred: ast::Expr, tol: Option<ast::Expr> }` in `pom/behavior.rs` (behavioral node family) — **no** revival of `pom/constraint.rs`'s `ConstraintBlock`/`QuantityClass` machinery (deferred statements don't exist to classify).
 - **Interfaces**: `Module::constraints() -> &[PomRequire]` accessor (MD-25 navigability).
 - **Multiple blocks compose** (edge case): the elaborator concatenates in authored order — a flat `Vec<PomRequire>` is the whole truth, no block structure kept (no consumer needs it; spans preserve provenance).
 
-### 4. Elaboration (`crates/piperine-lang/src/elab/lower/vams.rs`)
+### 4. Elaboration (`crates/piperine-language/src/elab/lower/vams.rs`)
 
 - **Purpose**: `ModuleItem::Constraint` arm in `elab_module`'s item loop.
 - **Interfaces**: appends `PomRequire`s; **duplicate label across the module fails loud** — new typed `ElabErrorKind::ConstraintLabelDuplicate` (E4008, following the E4xxx LRM-clause-anchored family; help text cites the extension doc).
@@ -182,7 +182,7 @@ absent `tol` emits no division.
 
 | Concern | Location | Impact | Mitigation |
 |---|---|---|---|
-| Sensitive hand-written parser (`CLAUDE.md` flags `grammar/`) | `grammar/item.rs` | ripple into existing parses | New dispatch arm + new fns only; no existing production touched; full `piperine-lang` suite + `annex_a_grammar`/`annex_b_keywords` gates as the task gate |
+| Sensitive hand-written parser (`CLAUDE.md` flags `grammar/`) | `grammar/item.rs` | ripple into existing parses | New dispatch arm + new fns only; no existing production touched; full `piperine-language` suite + `annex_a_grammar`/`annex_b_keywords` gates as the task gate |
 | Soft keywords break sources using `constraint`/`require`/`tol` as identifiers at module-item/statement positions | `grammar/item.rs` | pre-existing fixtures could stop parsing | grep fixtures+stdlib for those identifiers at module-item position before landing; escaped-identifier escape hatch documented; pre-1.0, acceptable per user |
 | `flatten` drops authored per-module data on non-leaf modules | `Design::flat_module` | constraints lost on flattened mid-hierarchy modules | `lower_bodies` iterates `prog.modules()` (authored set) and `flat_module` falls back for leaves — verify mid-hierarchy constrained module still lowers via its own authored entry (its instances reference it by name); test with a 3-level fixture |
 | Restored 44 tests mix require-only with deferred statements (`var`/`target`/`cover`, PHDL grammar) | `codegen/tests/margin_*.rs`, `tests/tol_inert.rs` | scope creep / wrongly-green claims | migrate require-only fixtures; tests exercising deferred statements stay red **with their `//!` note updated to name the deferred mechanism**; the spec explicitly forbids reading the 73 as this feature's metric |

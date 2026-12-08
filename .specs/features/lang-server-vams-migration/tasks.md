@@ -259,7 +259,7 @@ new fixture text — this is the bulk of the task's actual work, not just
 swapping keywords).
 **Where**: `crates/piperine-lang-server/tests/{hover.rs,document_highlight.rs,import_goto.rs}`
 **Depends on**: None (independent of Phase 1/2 — pure Rust-crate work)
-**Reuses**: `crates/piperine-lang/tests/`'s existing VAMS fixture conventions (`` `include "disciplines.vams"``, `module`/`endmodule` shape) as the style reference
+**Reuses**: `crates/piperine-language/tests/`'s existing VAMS fixture conventions (`` `include "disciplines.vams"``, `module`/`endmodule` shape) as the style reference
 **Requirement**: LSPMIG-07, LSPMIG-08, LSPMIG-09, LSPMIG-10
 
 **Tools**: MCP: NONE / Skill: NONE

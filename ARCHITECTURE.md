@@ -1,0 +1,60 @@
+# Architecture
+
+Piperine turns text into numbers along one path, and each step has one owner type that builds the next step's input. No crate knows about the ones above it: the solver never sees MSL, and the language never sees a solver.
+
+```
+MSL source (.msl) → POM → types → elaboration → IR → plan → transpile / interpreter → ABI → solver → api → cli
+```
+
+## The path
+
+| Step | Owner | Crate | What it does |
+| --- | --- | --- | --- |
+| .msl | `File` | `piperine-language` | The syntax tree the parser returns (`msl::ast::File`) for each source file; the std library is embedded `.msl`. |
+| POM | `Design` | `piperine-language` | The object model: the source as written, every name resolved, read through reflection handles. |
+| types | `Types` | `piperine-language` | The type check of the supported subset, a side table over POM ids. |
+| elaboration | `Elaborator` | `piperine-language` | Checks, then lowers a `Design` and a top module to an `Ir`. |
+| IR | `Ir` | `piperine-ir` | The elaborated design: bodies, the flat instance table, nets; written only by `IrBuilder`, judged by `Ir::check`. |
+| plan | `BodyPlan` | `piperine-plan` | The ABI shape of one body and what each function computes; `PlanNetlist` builds the design's circuit. |
+| transpile | `Transpiler` | `piperine-transpile` | Prints each planned body as Rust, builds a `cdylib` with `rustc`, caches it and loads it. |
+| interpreter | `Interpreter` | `piperine-interpreter` | The reference backend over the same plan: walks a body over dual numbers. |
+| ABI | `DeviceImplementation` | `piperine-abi` | The only device contract: `#[repr(C)]` shapes, the `DeviceImplementation` and `DeviceFactory` traits and their thunks. Its specification is `docs/abi/`, cited `ABI §n.m`. |
+| solver | `Protocol` | `piperine-solver` | Owns time and events: analyses over a `CircuitInstance`, alternating the analog and digital sides. |
+| api | `Session` | `piperine-api` | One run request from source to a bound circuit and its results, with every rule of what a run shows. |
+| cli | `Cli` | `piperine-cli` | The `piperine` command: parses arguments, calls the api, lays out text, returns an exit code. |
+
+The owner of `.msl` is the syntax tree of one file; of the POM, the `Design`. `Elaborator::run` calls the stages of the language in this order: it checks the `Design` into `Types`, then elaborates to an `Ir`. `plan` reads the `Ir` once per body, and the two backends read the same `BodyPlan`, so pins, read order and partial order cannot drift between them. Both backends meet the solver through `DeviceImplementation`, the only door into it. Inside the solver, the analog and digital sides never call each other: everything that crosses is an event the owner of time carries.
+
+## The crates
+
+| Crate | Purpose |
+| --- | --- |
+| `piperine` | Root package: re-exports `piperine-api` unchanged. |
+| `piperine-abi` | The device ABI; a leaf crate. |
+| `piperine-abi-macros` | The attributes that write the bookkeeping of a device; the one crate that may define macros. |
+| `piperine-analog-solver` | The continuous side: MNA, Newton, TR-BDF2, crossings. |
+| `piperine-api` | The host library; every rule of what a run prints or judges. |
+| `piperine-cli` | The `piperine` binary, a shell over the api. |
+| `piperine-device-fixtures` | Test-only: the hand-written ABI devices the back-end suites share. |
+| `piperine-digital-solver` | The discrete side: byte nets, commit queue, instants, microsteps. |
+| `piperine-heap-fixtures` | Test-only: the counting allocator that bounds a run's memory. |
+| `piperine-interpreter` | The reference interpreter and differential oracle. |
+| `piperine-ir` | The IR object model; a leaf crate. |
+| `piperine-ir-fixtures` | Test-only: hand-built IR bodies the IR's consumers share. |
+| `piperine-language` | The front end: `msl/`, `pom/`, `types/`, `elaboration/` and the embedded `std/`. |
+| `piperine-language-fixtures` | Test-only: source texts, designs and readers for the language tests. |
+| `piperine-numbers` | Numbers of any width, also embedded as runtime source; a leaf crate. |
+| `piperine-numbers-fixtures` | Test-only: the exact oracle and the operand generator of the number tests. |
+| `piperine-parity` | Test-only: ngspice parity of the MSL twins and the harness the integration targets share. |
+| `piperine-plan` | What both backends share: the plan of a body and the design's circuit. |
+| `piperine-project` | `Piperine.toml`, dependencies, the lockfile. |
+| `piperine-python` | The private native extension of the Python host: the PyO3 boundary over `piperine-api`, outside the default build. |
+| `piperine-repository-guards` | Test-only: the guards over the repository itself and the scan they share. |
+| `piperine-solver` | The owner of time: analyses, the owner protocol, device binding. |
+| `piperine-transpile` | The compiled backend: IR printed as Rust, built, cached, loaded. |
+
+Every crate's `lib.rs` opens with its purpose, its module map and its data path (input type → stages → output type); a guard holds the data path to types that exist.
+
+## The guards
+
+`crates/piperine-repository-guards` reads the repository and fails on what drifts: a crate without its purpose, module map and data path (`structure`); a name outside the glossary or a free function outside the language's exceptions (`naming`, `ownership`); an item without a doc comment or a comment that cites a feature id (`documentation`); a dependency arrow that breaks the layers (`boundaries`); a proof that names no test (`proof_ledger`); a test with no verdict (`worklists`). Allowance files under `allowances/<crate>/` list what is wrong today; a guard fails on a violation they do not list and on a row that no longer exists, so they only shrink.

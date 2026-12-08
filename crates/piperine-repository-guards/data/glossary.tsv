@@ -1,0 +1,239 @@
+# The domain glossary of CC-05 (findings.md 1.3 (a), with `eval`, `spec` and `param`, Q2): terms the
+# domain spells in short form, which a name may hold. term<TAB>what it is[<TAB>names, comma-separated,
+# in which the term means something else and so does not clear the name]. A diagnostic code (`p0001`, `e0341`: one letter, four
+# digits) needs no row: the naming guard accepts it as a part of its own kind.
+msl	the mixed-signal language
+pom	the object model of a design
+ir	the intermediate representation
+abi	the device interface
+cli	the command line
+std	the standard library
+id	identifier of an arena entry
+ids	identifiers
+param	a parameter, the MSL word
+params	parameters
+repr	the representation of a value
+piperine	the product's own name
+ngspice	the reference simulator
+rustc	the Rust compiler
+netlist	a list of connected devices
+nodeset	an initial guess of a node
+simparam	a simulation parameter
+gnd	ground
+csv	comma-separated values
+json	JSON
+svg	scalable vector graphics
+git	the version control system
+dag	directed acyclic graph
+ac	small-signal analysis
+dc	operating point and sweep analysis
+op	operating point
+tran	transient analysis
+pss	periodic steady state
+pz	pole-zero analysis
+sp	scattering parameters
+tf	transfer function
+lte	local truncation error
+mna	modified nodal analysis
+tr	trapezoidal, the first stage of `TrBdf2`
+bdf	backward differentiation formula
+gmin	minimum conductance
+abstol	absolute tolerance
+reltol	relative tolerance
+vntol	voltage tolerance
+trtol	truncation tolerance
+ttol	time tolerance
+etol	energy tolerance
+uic	use initial conditions
+psd	power spectral density
+tstab	stabilization time
+adjoint	the adjoint method
+phasor	a complex amplitude
+ziv	Ziv's rounding test
+ddt	time derivative operator
+ddx	partial derivative operator
+idt	time integral operator
+idtmod	modular time integral operator
+ac_stim	small-signal stimulus
+prev	the previous value
+inflow	flow into a branch
+sqrt	square root
+atan	arc tangent
+atan2	two-argument arc tangent
+asin	arc sine
+acos	arc cosine
+sinh	hyperbolic sine
+cosh	hyperbolic cosine
+tanh	hyperbolic tangent
+exp	exponential
+ln	natural logarithm
+powf	float power
+powi	integer power
+signum	sign of a number
+fract	fractional part
+trunc	truncation
+hypot	hypotenuse
+rem	remainder
+euclid	Euclidean
+sub	subtraction, Appendix H's `checked_sub` and Rust's `Sub`
+mul	multiplication, Appendix H's `checked_mul` and Rust's `Mul`
+nan	not a number, Appendix H's `is_nan`
+rev	reversed order, Appendix H's `rev`; a git revision, the `rev` key of a Cargo (and Piperine.toml) git dependency, `GitRef::Rev`
+fmt	the formatting trait
+eq	equality
+ne	inequality
+cmp	comparison
+deref	dereference
+iter	iterator
+len	length
+shl	shift left
+shr	shift right
+bitand	bitwise and
+bitor	bitwise or
+bitxor	bitwise exclusive or
+div	division, Rust's `Div` operator trait
+neg	negation, Rust's `Neg` operator trait
+ord	total order, Appendix H.8's `Ord` and `PartialOrd`
+fn	function keyword
+impl	implementation keyword
+struct	structure keyword
+enum	enumeration keyword
+const	constant keyword
+mut	mutable keyword
+mod	module keyword
+extern	external item keyword
+dyn	dynamic dispatch keyword, reserved in MSL
+async	asynchronous keyword, reserved in MSL
+bool	boolean type
+str	string type
+usize	unsigned pointer-sized integer type, Appendix H's `usize`
+isize	signed pointer-sized integer type, Appendix H's `isize`
+eval	evaluate, the ABI contract's own word
+spec	specification, as the ABI's descriptions are named
+worded	given its words: the one place a diagnostic's text is worded (`P0001`)
+milestone	a stage of the project plan (M1), which a diagnostic must not name
+xor	the exclusive or
+unswept	a refused form no one has yet probed for its owner (spec-closure sweeps it)
+refutable	a pattern that can fail to match a value (`let` without `else` needs an irrefutable one)
+si	the International System of Units (the SI suffix letters of a number literal)
+dpwm	digital pulse-width modulator, the buck slice's duty-cycle generator
+pid	proportional-integral-derivative controller, the buck slice's regulator
+variadic	a parameter that takes any number of arguments (the named variadic `..name: F`, Part I 3.2.11)
+revision	a dated change to the specification, whose removed special cases the revision note of the spec index (0.11) lists
+f16	the IEEE floating-point type of that width
+f32	the IEEE floating-point type of that width
+f64	the IEEE floating-point type of that width
+f128	the IEEE floating-point type of that width
+i8	the integer type of that signedness and width
+i16	the integer type of that signedness and width
+i32	the integer type of that signedness and width
+i64	the integer type of that signedness and width
+i128	the integer type of that signedness and width
+u8	the integer type of that signedness and width
+u16	the integer type of that signedness and width
+u32	the integer type of that signedness and width
+u64	the integer type of that signedness and width
+u128	the integer type of that signedness and width
+rc	a resistor-capacitor circuit
+rl	a resistor-inductor circuit
+rlc	a resistor-inductor-capacitor circuit
+db	decibel
+vt	the thermal voltage
+nd	numerator and denominator, the coefficient form of a Laplace filter
+zi	the z-domain, the discrete-time filter family
+pwm	pulse-width modulator
+adc	analog-to-digital converter
+dac	digital-to-analog converter
+pfd	phase-frequency detector
+pwl	piecewise-linear waveform
+sar	successive-approximation register
+dff	D flip-flop
+tgate	transmission gate
+tribuf	tri-state buffer
+pnjlim	the p-n junction voltage limiter of SPICE
+limexp	the limited exponential of Verilog-A
+chgtol	charge tolerance
+tnom	nominal temperature
+dtemp	device temperature offset
+pgood	the power-good signal
+ast	abstract syntax tree
+url	uniform resource locator
+utf	Unicode transformation format
+toml	the TOML file format
+serde	the serialization framework
+miette	the diagnostic rendering library
+faer	the linear algebra library
+cdylib	a C-compatible dynamic library crate type
+rlib	a Rust library crate type
+stdout	standard output
+stderr	standard error
+mkdocs	the documentation site generator
+fnv	the Fowler-Noll-Vo hash
+sha	the secure hash algorithm family
+lcg	linear congruential generator
+ulp	unit in the last place
+ulps	units in the last place
+mib	mebibyte
+cfg	the conditional-compilation attribute
+io	input and output
+pub	the visibility keyword
+ref	the reference keyword
+impls	implementations of a trait
+doc	a documentation comment
+inoise	input-referred noise
+onoise	output noise
+absdelta	the absolute-change threshold of a Verilog-AMS cross event
+abstols	absolute tolerances
+etols	energy tolerances
+ttols	time tolerances
+tau	a time constant
+vin	input voltage
+vout	output voltage
+bidir	a bidirectional port, the MSL direction
+maxrounds	the cap on the rounds of an operating-point search
+maxmicro	the cap on the micro-steps of a digital instant
+gshunt	shunt conductance
+vcrit	critical junction voltage
+nvt	the emission coefficient times the thermal voltage
+tfinal	the final time of an analysis
+setpoint	the target value of a regulator
+sii	the scattering parameter of a port with itself
+irq	interrupt request
+sda	serial data
+ram	random-access memory
+specs	specifications, the plural of spec
+irs	intermediate representations
+cj	zero-bias junction capacitance, the SPICE parameter cj0
+var	a watched variable, the MSL word
+vsignal	the voltage-signal nature of the test models
+lib	a library crate target
+bin	a binary crate target
+trbdf	the TR-BDF2 integration scheme
+reprs	plural of repr
+println	the Rust print macro
+api	the host API crate
+rs	the Rust source file suffix (`mod.rs`), and in a SPICE diode name its series resistance
+sim	the reserved `sim` stream of MSL text
+diode_iv	the ngspice twin of a diode current against voltage
+delay_tline	the ngspice twin of a delayed transmission line
+tran_dq	the ngspice twin of the charge derivative of a diode in transient
+sens_divider	the ngspice twin of a sensitivity analysis of a divider
+temp_res	the ngspice twin of a resistor over temperature
+tnom_res	the ngspice twin of a resistor at the nominal temperature
+isrc_r	the ngspice twin of a current source into a resistor
+diode_rev	the ngspice twin of a diode in reverse bias
+diode_rs	the ngspice twin of a diode with a series resistance
+src_lib_msl	the path `src/lib.msl`, the root file of a package
+under_src	below the `src` directory of a package
+py	the Python host, and the `piperine py` submenu of the command line
+venv	a Python virtual environment
+init	the setup subcommand of `piperine py`
+unrecognized	the word of ABI 10 rule V2, UnrecognizedConstant
+applicable	the word of ABI 10 rule V4, NotApplicable
+clk	the clock pin of a flip-flop or a counter, as the Book's listings of "Writing a device" name it
+p	the positive port of a two-terminal device, as the Book's listings of "Writing a device" name it
+n	the negative port of a two-terminal device, as the Book's listings of "Writing a device" name it
+r	the resistance of a resistor, as the Book's listings of "Writing a device" name it
+i	the current of a term, as the Book's listings of "Writing a device" name it
+d	the data pin of a flip-flop, as the Book's listings of "Writing a device" name it
+q	the stored output of a flip-flop, as the Book's listings of "Writing a device" name it

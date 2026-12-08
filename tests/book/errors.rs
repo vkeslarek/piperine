@@ -1,22 +1,12 @@
-//! Scope: chapter 14 of the Book, "Reading errors" (feature `root-e2e`, RE-02 and RE-03): the
-//! models of the chapter run through `piperine::` (`Project`, `Session`), a model the Book shows
+//! Scope: chapter 14 of the Book, "Reading errors": the
+//! models of the chapter run through `piperine::` (`ApiProject`, `Session`), a model the Book shows
 //! refused is asserted refused with the codes and messages the tool gives, and each code the
 //! chapter's tables name is provoked by the smallest model that makes the mistake. Each test opens
 //! with the inventory ids it holds, from `tests/book/inventory.tsv`.
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod chapter;
-    pub mod faulty;
-    pub mod inventory;
-    pub mod model;
-    pub mod records;
-    pub mod refusal;
-}
+use crate::support;
 
-use piperine::Overrides;
+use piperine::RequestOverrides;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -47,7 +37,7 @@ const SAMPLE_HOLD_BENCH: &str = "module Top() {\n    signal a: Electrical;\n    
 fn a_refusal_that_runs_fails_naming_its_row() {
     // RE-02 AC 3: a block asserted refused that starts to run fails the test, naming its row, so the
     // row moves to `run` with the Book. `examples/rc` runs; asserting it refused panics.
-    let runs = Model::example("rc").of_run("op").run(Overrides::default());
+    let runs = Model::example("rc").of_run("op").run(RequestOverrides::default());
     let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Refusal::expect(runs, "errors#3", "E0310", "any message")));
     let payload = caught.expect_err("a model that runs is not a refusal");
     let message = payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|text| text.to_string())).expect("the panic carries a message");
@@ -65,6 +55,15 @@ fn the_worked_sample_hold_is_refused_with_its_three_codes() {
     let codes: Vec<&str> = given.iter().map(|(code, _)| code.as_str()).collect();
     assert_eq!(codes, ["E0310", "E0210", "E0430"], "the three mistakes, top to bottom: {given:?}");
     Refusal::expect(model.run(Faulty::operating_point_of("Top")), "errors#3", "E0310", "a port of a discrete nature takes `in` or `out` (§8.1.5)");
+}
+
+#[test]
+fn the_broken_file_of_the_program_section_is_refused_with_e0312() {
+    // errors#5: the Book's `broken.msl`, "a file with one mistake from the table of chapter 1, a port left
+    // unconnected": the type check refuses it with E0312 and the message the two host listings print
+    let chapter = Chapter::read();
+    let model = chapter.marked("broken.msl", "errors#5");
+    Refusal::expect(model.run(Faulty::operating_point_of("Broken")), "errors#5", "E0312", "`Resistor` has 2 port(s), found 1 connection(s)");
 }
 
 #[test]
@@ -87,7 +86,7 @@ fn the_ambiguous_name_diagnostic_has_the_parts_the_book_shows() {
     // ambiguous path, a secondary label on `mod util;` ("the local namespace") and a help line
     let model = AmbiguousPackage::model();
     let source = model.text_of("src/lib.msl");
-    let given = Refusal::reported_by(model.of_run("op").run(Overrides::default()), "errors#2");
+    let given = Refusal::reported_by(model.of_run("op").run(RequestOverrides::default()), "errors#2");
     let ambiguous = given.iter().find(|reported| reported.code == "E0163").expect("E0163 is given");
     assert_eq!(ambiguous.message, "`util` names both a dependency and an item of this namespace");
     assert_eq!(ambiguous.primary_text(&source), "util::cells::Cell", "the label points at the path, not at its first segment");
@@ -101,10 +100,13 @@ fn the_ambiguous_name_diagnostic_has_the_parts_the_book_shows() {
 /// operating point has a solution.
 const SAMPLE_HOLD_FIXED: &str = "module SampleHold(vin: Electrical, vout: Electrical, in clk: Bit) {\n    signal held: Bit<f64> = 0.0;\n}\ndigital for SampleHold {\n    on clk.rise() { held <- v(vin); }\n}\nanalog for SampleHold {\n    v(vout) +> held;\n}\nmodule Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Source { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal c: Bit = false;\n    let s = Source(a, gnd);\n    let h = SampleHold(a, b, c);\n}\n";
 
-impl Chapter {
+/// The worked example of the chapter.
+struct WorkedExample;
+
+impl WorkedExample {
     /// The diagnostics the worked example gives, with the source they point into.
-    fn worked_example(&self, row: &str) -> Faulty {
-        let model = self.lone("sample_hold.msl", &["errors#3"]).with_source("sample_hold.msl", SAMPLE_HOLD_BENCH);
+    fn of(chapter: &Chapter, row: &str) -> Faulty {
+        let model = chapter.lone("sample_hold.msl", &["errors#3"]).with_source("sample_hold.msl", SAMPLE_HOLD_BENCH);
         Faulty { source: model.text_of("sample_hold.msl"), given: Refusal::reported_by(model.run(Faulty::operating_point_of("Top")), row) }
     }
 }
@@ -112,14 +114,14 @@ impl Chapter {
 #[test]
 fn e0310_is_found_on_the_bare_port_of_the_worked_example() {
     // errors~1f3eeee4: "E0310 on `clk: Bit`": the label sits on the type of the port
-    let worked = Chapter::read().worked_example("errors~1f3eeee4");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~1f3eeee4");
     assert_eq!(worked.pointed_at("E0310"), "Bit");
 }
 
 #[test]
-fn e0430_is_found_on_the_head_of_the_worked_example_s_reaction() {
+fn e0430_is_found_on_the_head_of_the_reaction_of_the_worked_example() {
     // errors~d6787e9a: "E0430 on `on clk`": the head of the reaction is the level `clk`
-    let worked = Chapter::read().worked_example("errors~d6787e9a");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~d6787e9a");
     assert_eq!(worked.pointed_at("E0430"), "clk");
 }
 
@@ -127,7 +129,7 @@ fn e0430_is_found_on_the_head_of_the_worked_example_s_reaction() {
 fn the_read_of_the_carrier_in_the_worked_example_is_no_error() {
     // errors~4cc71bd2 (the former E0150 row, "on `+> held`: `analog` reads a digital carrier without saying what
     // unknown means"): the read is the value, so the worked example's `held` is pointed at by no diagnostic
-    let worked = Chapter::read().worked_example("errors~4cc71bd2");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~4cc71bd2");
     assert!(worked.given.iter().all(|reported| reported.code != "E0150"), "no E0150: {:?}", worked.given.iter().map(|reported| &reported.code).collect::<Vec<_>>());
 }
 
@@ -145,13 +147,13 @@ fn the_three_fixes_make_the_worked_example_elaborate() {
 fn a_reaction_on_a_changed_carrier_emits_the_inputs() {
     // errors~4a35ef2c: "A reaction on `q.changed()` that emits the inputs of `q`": `sum` changes at the
     // start (its first value) and at the clock edge, and each record names `a` and `b`, the inputs of the sum
-    let source = "module Adder(in clk: Bit, in a: Bit<u8>, in b: Bit<u8>, out sum: Bit<u8> = 0) {}\ndigital for Adder {\n    on clk.rise() { sum <- a + b; }\n    on sum.changed() { emit!(\"lost\", a = a, b = b); }\n}\nmodule Top() {\n    signal clk: Bit = false;\n    signal sum: Bit<u8>;\n    signal b: Bit<u8> = 4;\n    let add = Adder(clk, 3, b, sum);\n}\ndigital for Top { on at(1u) { clk <- true; } }\n";
-    let overrides = Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..Overrides::default() };
+    let source = "module Adder(in clk: Bit, in a: Bit<u8>, in b: Bit<u8>, out sum: Bit<u8> = 0) {}\ndigital for Adder {\n    on clk.rise() { sum <- a + b; }\n    on sum.changed() { emit(\"lost\", a: a, b: b); }\n}\nmodule Top() {\n    signal clk: Bit = false;\n    signal sum: Bit<u8>;\n    signal b: Bit<u8> = 4;\n    let add = Adder(clk, 3, b, sum);\n}\ndigital for Top { on at(1u) { clk <- true; } }\n";
+    let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let ran = Model::written("adder.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let lost = ran.stream("lost");
     assert_eq!(lost.len(), 2, "one record at the start and one at the edge: {:?}", ran.records);
     assert!(lost[0].time.abs() < 1e-12, "the first value is the first change: {}", lost[0].time);
-    assert_eq!(lost[1].fields, [("a".to_string(), piperine::Field::Int(3)), ("b".to_string(), piperine::Field::Int(4))]);
+    assert_eq!(lost[1].fields, [("a".to_string(), piperine::ApiRecordField::Integer(3)), ("b".to_string(), piperine::ApiRecordField::Integer(4))]);
     assert!((lost[1].time - 1e-6).abs() < 1e-12, "at the clock edge: {}", lost[1].time);
 }
 
@@ -166,7 +168,7 @@ fn e0900_is_a_syntax_error_that_names_the_token() {
 
 #[test]
 fn e0901_is_a_macro_other_than_emit() {
-    // errors~80317c1d: "E0901: A macro other than `emit!` or `include_str!`"
+    // errors~80317c1d: "E0901: A macro other than `include_str!`, `emit!` included"
     let faulty = Faulty::elaborating("errors~80317c1d", "fn f() { println!(\"x\"); }\nmodule Top() {}\n", "Top");
     assert_eq!(faulty.pointed_at("E0901"), "println!(\"x\")");
 }
@@ -191,7 +193,7 @@ fn e0162_is_a_name_declared_twice() {
 fn e0163_is_a_name_that_is_a_dependency_and_a_local_item() {
     // errors~39a5ce1d: "E0163: A `use` whose first segment is both a dependency and a local item"
     let model = AmbiguousPackage::model();
-    let given = Refusal::of(model.of_run("op").run(Overrides::default()), "errors~39a5ce1d");
+    let given = Refusal::of(model.of_run("op").run(RequestOverrides::default()), "errors~39a5ce1d");
     assert!(given.iter().any(|(code, message)| code == "E0163" && message.contains("`util` names both a dependency and an item")), "{given:?}");
 }
 
@@ -208,7 +210,7 @@ fn e0143_is_a_default_in_a_signature_or_an_overload() {
 fn an_analog_read_of_a_digital_carrier_is_no_error() {
     // errors~39a9371d (the former E0150 row): `analog` reads a digital carrier without `known_or` or `high()`, and
     // the worked example's read of `held` is not reported
-    let worked = Chapter::read().worked_example("errors~39a9371d");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~39a9371d");
     assert!(worked.given.iter().all(|reported| reported.code != "E0150"), "no E0150: {:?}", worked.given.iter().map(|reported| &reported.code).collect::<Vec<_>>());
 }
 
@@ -309,7 +311,7 @@ fn e0171_is_a_manifest_key_the_format_does_not_allow() {
     // errors~39a2cc1d: "E0171: A manifest key the format does not allow"
     let model = Model::package("[package]\nname = \"b\"\nversion = \"0.1.0\"\nbogus = 1\n").with_source("src/lib.msl", "module Top() {}\n");
     let manifest = model.text_of("Piperine.toml");
-    let given = Refusal::reported_by(model.run(Overrides::default()), "errors~39a2cc1d");
+    let given = Refusal::reported_by(model.run(RequestOverrides::default()), "errors~39a2cc1d");
     assert_eq!(given[0].code, "E0171");
     assert_eq!(given[0].primary_text(&manifest), "bogus");
     assert_eq!(given[0].message, "unknown key `bogus` in `[package]`");
@@ -319,7 +321,7 @@ fn e0171_is_a_manifest_key_the_format_does_not_allow() {
 fn e0175_is_a_package_without_a_crate_root() {
     // errors~39a2c81d: "E0175: A package without `src/lib.msl`"
     let model = Model::package("[package]\nname = \"a\"\nversion = \"0.1.0\"\n");
-    let given = Refusal::reported_by(model.run(Overrides::default()), "errors~39a2c81d");
+    let given = Refusal::reported_by(model.run(RequestOverrides::default()), "errors~39a2c81d");
     assert_eq!(given[0].code, "E0175");
     assert!(given[0].message.starts_with("the package `a` has no crate root") && given[0].message.ends_with("src/lib.msl`"), "{}", given[0].message);
 }
@@ -383,20 +385,28 @@ fn e0432_is_a_commit_of_the_wrong_type() {
 
 #[test]
 fn e0601_is_an_emit_outside_a_reaction_analog_or_fn() {
-    // errors~64ee8d1d: "E0601: `emit!` outside a reaction, `analog` or a `fn`"
-    let faulty = Faulty::elaborating("errors~64ee8d1d", "module Top() { let x = emit!(\"s\", f = 1.0); }\n", "Top");
-    assert_eq!(faulty.pointed_at("E0601"), "emit!(\"s\", f = 1.0)");
-    // written at the top of a file, among the items, it is the same code
-    let top = Faulty::elaborating("errors~64ee8d1d", "emit!(\"s\", f = 1.0);\nmodule Top() { }\n", "Top");
-    assert_eq!(top.pointed_at("E0601"), "emit!(\"s\", f = 1.0);");
+    // errors~64ee8d1d: "E0601: `emit` outside a reaction, `analog` or a `fn`"
+    let faulty = Faulty::elaborating("errors~64ee8d1d", "module Top() { let x = emit(\"s\", f: 1.0); }\n", "Top");
+    assert_eq!(faulty.pointed_at("E0601"), "emit(\"s\", f: 1.0)");
+    // written at the top of a file, among the items, it is no item: a syntax error
+    let top = Faulty::elaborating("errors~64ee8d1d", "emit(\"s\", f: 1.0);\nmodule Top() { }\n", "Top");
+    assert_eq!(top.first("E0900").message, "unexpected `(`, expected `!`");
 }
 
 #[test]
-fn e0602_is_an_emit_without_a_literal_stream_name() {
-    // errors~64ee8a1d: "E0602: `emit!` without a literal stream name, or with a field that is not `name = value`"
-    let faulty = Faulty::elaborating("errors~64ee8a1d", "module Top() { }\ndigital for Top { on at(1u) { emit!(1, a = 2); } }\n", "Top");
-    assert_eq!(faulty.pointed_at("E0602"), "1");
-    assert_eq!(faulty.first("E0602").message, "the first argument is not a string literal in `emit!`");
+fn e0180_is_an_emit_without_a_string_stream() {
+    // errors~39ba351d: "E0180: `emit` whose stream is not a string"
+    let faulty = Faulty::elaborating("errors~39ba351d", "module Top() { }\ndigital for Top { on at(1u) { emit(1, a: 2); } }\n", "Top");
+    assert_eq!(faulty.pointed_at("E0180"), "1");
+    assert_eq!(faulty.first("E0180").message, "mismatched types: expected `str`, found `i32`");
+}
+
+#[test]
+fn e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration() {
+    // errors~64ee8a1d: "E0602: `emit` whose stream is a string only known when the model runs"
+    let source = "fn pick(b: bool) -> str { if b { \"x\" } else { \"y\" } }\nmodule Top() { signal b: Bit = false; }\ndigital for Top { on at(1u) { emit(pick(b), a: 1.0); } }\n";
+    let faulty = Faulty::elaborating("errors~64ee8a1d", source, "Top");
+    assert_eq!(faulty.first("E0602").message, "the stream of an `emit` is not a text known at elaboration (§19)");
 }
 
 #[test]
@@ -477,7 +487,7 @@ fn e0508_is_a_transient_step_that_cannot_be_completed_at_the_smallest_step() {
 #[test]
 fn e0210_is_found_on_the_initial_value_of_the_worked_example() {
     // errors~cc8e3f8d: "E0210 on `= 0`": the label sits on the integer literal; an integer is not a float
-    let worked = Chapter::read().worked_example("errors~cc8e3f8d");
+    let worked = WorkedExample::of(&Chapter::read(), "errors~cc8e3f8d");
     assert_eq!(worked.pointed_at("E0210"), "0");
     assert_eq!(worked.first("E0210").message, "mismatched types: expected `f64`, found `an integer literal`");
 }

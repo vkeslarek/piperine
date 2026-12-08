@@ -1,4 +1,4 @@
-//! `sample_hold` (IT-05): a source the host steps, a switch that tracks it while a 1 MHz clock is high, a
+//! `sample_hold`: a source the host steps, a switch that tracks it while a 1 MHz clock is high, a
 //! 1 nF hold node and an 8-bit mid-tread ADC that samples at each falling edge. Every source value
 //! sits at a code centre (`k / 256` volts), so a solver error under half an LSB (1.95 mV) cannot move
 //! a code; the hold node is judged against [`PiecewiseRc`] (track with tau = 10 ns, then hold).
@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine::Overrides;
+use piperine::RequestOverrides;
 use piperine_parity::scenario::run::RunRecords;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::scenario::Stimulus;
@@ -108,7 +108,7 @@ fn each_sample_commits_the_code_of_its_held_voltage() {
 }
 
 #[test]
-fn the_code_appears_after_tconv_with_a_50_ns_done_strobe() {
+fn the_code_appears_after_conversion_time_with_a_50_nanoseconds_done_strobe() {
     // IT-05 AC 2: a new code shows on the row 200 ns after its sample's edge, and not on the row before;
     // `done` is high on exactly the five rows 200 ns to 240 ns after each edge
     let ran = Suite::get().ran(SampleHoldScenario::RUN);
@@ -140,7 +140,7 @@ impl FineStrobe {
     /// The times at which `done` prints 1 in a run of the first sample (falling edge at 1 us) on the fine grid.
     fn high_times() -> Vec<f64> {
         let cache = tempfile::tempdir().expect("a build directory");
-        let overrides = Overrides { stop: Some(1.5e-6), print_step: Some(FineStrobe::GRID), print: vec!["SampleHold.done".to_string()], ..Overrides::default() };
+        let overrides = RequestOverrides { stop: Some(1.5e-6), print_step: Some(FineStrobe::GRID), print: vec!["SampleHold.done".to_string()], ..RequestOverrides::default() };
         let mut session = IntegratedPackage::open_with(SampleHoldScenario::RUN, &overrides, cache.path());
         let table = session.run(Rc::new(RefCell::new(RunRecords::default()))).unwrap_or_else(|failure| panic!("{failure}"));
         PrintedColumn::integers(&table, "done").into_iter().filter(|(_, value)| *value == 1).map(|(time, _)| time).collect()
@@ -148,7 +148,7 @@ impl FineStrobe {
 }
 
 #[test]
-fn the_done_strobe_is_exactly_50_ns_wide() {
+fn the_done_strobe_is_exactly_50_nanoseconds_wide() {
     // IT-05 AC 2: on a 5 ns grid `done` is high from 200 ns to 250 ns after the edge (the strobe is TCONV
     // wide, 50 ns, not the 40 to 50 ns the suite's 10 ns grid bounds)
     let high = FineStrobe::high_times();

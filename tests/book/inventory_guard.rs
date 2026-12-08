@@ -1,4 +1,4 @@
-//! Scope: the Book's inventory guard (feature `root-e2e`, RE-01 and RE-02): the Book,
+//! Scope: the Book's inventory guard: the Book,
 //! `docs/book/content.html`, is read into chapters, blocks and sentences, and every block has a
 //! row of `tests/book/inventory.tsv` naming the test that holds it. This target links no workspace
 //! crate: it is a repository-policy proof over the Book's text, the shape `ROOT_TARGET_EXEMPTIONS`
@@ -7,13 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod gaps;
-    pub mod inventory;
-}
+use crate::support;
 
 use support::book::{BlockId, Book, Fingerprint};
 use support::gaps::Gaps;
@@ -91,7 +85,8 @@ impl Guard<'_> {
         offences
     }
 
-    /// The test of a `run` row names the row and runs the model.
+    /// The test of a `run` row of an `msl` block names the row and runs the model. A `rust` block that runs is a
+    /// region of a compiled file, and `listing_guard` holds its test to the module of that file.
     fn run_tests_that_do_not_run(&self) -> Vec<String> {
         self.rows_whose_test_lacks(Verdict::Run, ".run(", "run the model with `.run(`")
     }
@@ -101,12 +96,16 @@ impl Guard<'_> {
         self.rows_whose_test_lacks(Verdict::Refused, "Refusal::expect(", "assert the refusal with `Refusal::expect(`")
     }
 
-    /// The rows of `verdict` whose covering test does not name the row's id or does not contain
+    /// The rows of `verdict` over `msl` blocks whose covering test does not name the row's id or does not contain
     /// `call`; `what` says what the test must do.
     fn rows_whose_test_lacks(&self, verdict: Verdict, call: &str, what: &str) -> Vec<String> {
         let mut offences = Vec::new();
         for row in self.inventory.blocks().into_iter().filter(|row| row.verdict == verdict) {
+            let block = BlockId::parse(&row.id).and_then(|id| self.book.blocks().iter().find(|block| *block.id() == id));
             let Ok(test) = self.coverage.resolve(&row.covered_by) else { continue };
+            if block.is_some_and(|block| block.language() != "msl") {
+                continue;
+            }
             if !test.body().contains(&row.id) {
                 offences.push(format!("{}: its test `{}` never names the row", row.id, row.covered_by));
             }
@@ -232,12 +231,12 @@ impl Tree {
 
 #[test]
 fn the_book_reads_every_block() {
-    // RE-01 AC 1: the Book has 22 chapters and 314 code blocks (the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`) (a mermaid diagram is not one), 122 of
+    // RE-01 AC 1: the Book has 23 chapters and 369 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape) (a mermaid diagram is not one), 122 of
     // them `msl`; every block has a distinct id that reads back, and every chapter has prose
     let book = Book::read();
-    assert_eq!(book.chapters().len(), 22, "the chapters of the Book: {:?}", book.chapters());
-    assert_eq!(book.blocks().len(), 314, "the code blocks of the Book");
-    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 127, "the `msl` blocks of the Book");
+    assert_eq!(book.chapters().len(), 23, "the chapters of the Book: {:?}", book.chapters());
+    assert_eq!(book.blocks().len(), 371, "the code blocks of the Book");
+    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 128, "the `msl` blocks of the Book");
     let mut seen = Vec::new();
     for block in book.blocks() {
         let id = block.id().to_string();
@@ -579,7 +578,7 @@ fn the_owner_and_disputed_rules_name_what_they_break() {
     assert!(guard.disputed_rows_that_are_not_listed(&format!("| {} | listed |", disputed[0].id)).is_empty());
 }
 
-/// The names the explicit model removed (EU-18 AC 3). A listing or a sentence of the Book uses none of them.
+/// The names the explicit model removed. A listing or a sentence of the Book uses none of them.
 const REMOVED_NAMES: [&str; 7] = ["Unknown", "known_or", "known()", "is_known", "level(", ".high()", "maybe"];
 
 #[test]
@@ -618,7 +617,7 @@ fn every_listing_that_does_not_run_names_its_gap() {
     let tree = Tree::read();
     let mut offences = Vec::new();
     // faulty models the Book teaches are refused by design and have no gap (GAPS.md section 11 says so)
-    const REFUSED_BY_DESIGN: [&str; 3] = ["packages#13", "errors#3", "simulation#4"];
+    const REFUSED_BY_DESIGN: [&str; 4] = ["packages#17", "errors#3", "errors#5", "simulation#9"];
     for row in tree.inventory.rows().iter().filter(|row| matches!(row.verdict, Verdict::Refused | Verdict::Unraised) && !REFUSED_BY_DESIGN.contains(&row.id.as_str())) {
         if row.gap == "-" {
             offences.push(format!("{}: a `{}` row names no gap", row.id, row.verdict.word()));
@@ -628,4 +627,69 @@ fn every_listing_that_does_not_run_names_its_gap() {
     }
     assert!(offences.is_empty(), "{}", offences.join("\n  "));
 
+}
+
+/// Plants a crate's test target as a directory, `tests/<target>/main.rs` and `<module>.rs`.
+struct DirectoryTarget;
+
+impl DirectoryTarget {
+    /// A tree holding `crates/piperine-cli/tests/commands/run.rs` with one test function.
+    fn planted() -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("a temporary tree");
+        let directory = root.path().join("crates/piperine-cli/tests/commands");
+        std::fs::create_dir_all(&directory).expect("a target directory");
+        std::fs::write(directory.join("main.rs"), "mod run;\n").expect("a planted main");
+        std::fs::write(directory.join("run.rs"), "#[test]\nfn prints_the_table() {\n    let x = 1;\n}\n").expect("a planted module");
+        root
+    }
+}
+
+#[test]
+fn a_test_of_a_directory_target_resolves_through_its_module() {
+    let tree = DirectoryTarget::planted();
+    let found = Coverage::at(tree.path()).resolve("piperine-cli/commands::run::prints_the_table").expect("the module's test resolves");
+    assert!(found.body().contains("let x = 1;"), "{}", found.body());
+}
+
+#[test]
+fn a_missing_module_or_function_of_a_directory_target_fails() {
+    let tree = DirectoryTarget::planted();
+    let coverage = Coverage::at(tree.path());
+    let module = coverage.resolve("piperine-cli/commands::absent::prints_the_table").err().expect("a missing module fails");
+    assert!(module.contains("unreadable"), "{module}");
+    let function = coverage.resolve("piperine-cli/commands::run::absent").err().expect("a missing function fails");
+    assert!(function.contains("no top-level"), "{function}");
+}
+
+/// A root target whose `main.rs` declares modules, as `tests/book/main.rs` does.
+struct RootDirectoryTarget;
+
+impl RootDirectoryTarget {
+    /// A tree holding `tests/book/main.rs` and `tests/book/chapter.rs` with one test function, the target declared in the manifest.
+    fn planted() -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("a temporary tree");
+        let directory = root.path().join("tests/book");
+        std::fs::create_dir_all(&directory).expect("a target directory");
+        std::fs::write(root.path().join("Cargo.toml"), "[package]\nname = \"demo\"\n\n[[test]]\nname = \"book\"\npath = \"tests/book/main.rs\"\n").expect("a planted manifest");
+        std::fs::write(directory.join("main.rs"), "mod chapter;\n").expect("a planted main");
+        std::fs::write(directory.join("chapter.rs"), "#[test]\nfn prints_the_table() {\n    let x = 1;\n}\n").expect("a planted module");
+        root
+    }
+}
+
+#[test]
+fn a_test_of_a_root_main_target_resolves_through_its_module() {
+    let tree = RootDirectoryTarget::planted();
+    let found = Coverage::at(tree.path()).resolve("piperine/book::chapter::prints_the_table").expect("the module's test resolves");
+    assert!(found.body().contains("let x = 1;"), "{}", found.body());
+}
+
+#[test]
+fn a_missing_module_or_function_of_a_root_main_target_fails() {
+    let tree = RootDirectoryTarget::planted();
+    let coverage = Coverage::at(tree.path());
+    let module = coverage.resolve("piperine/book::absent::prints_the_table").err().expect("a missing module fails");
+    assert!(module.contains("unreadable"), "{module}");
+    let function = coverage.resolve("piperine/book::chapter::absent").err().expect("a missing function fails");
+    assert!(function.contains("no top-level"), "{function}");
 }

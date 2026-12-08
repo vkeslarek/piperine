@@ -19,7 +19,7 @@ checkboxes (confirmed by direct grep, not taken on trust):
 
 | Task | Unchecked item | Disclosure verified |
 |---|---|---|
-| T12 | `$readmemh`/`$readmemb` into a declared memory | Commit `46b092d6` body + `tasks.md:401-413` state, in detail, that `SystemTaskKind::Readmemh` is recognized but `emit/stmt.rs::S::TaskCall` has no dispatch arm at all — a real, checkable claim (confirmed: `piperine-lang/src/eval/tasks.rs` has the enum variant, `emit/stmt.rs`'s dispatch has no `"readmemh"`/`"readmemb"` arm). Honest. |
+| T12 | `$readmemh`/`$readmemb` into a declared memory | Commit `46b092d6` body + `tasks.md:401-413` state, in detail, that `SystemTaskKind::Readmemh` is recognized but `emit/stmt.rs::S::TaskCall` has no dispatch arm at all — a real, checkable claim (confirmed: `piperine-language/src/eval/tasks.rs` has the enum variant, `emit/stmt.rs`'s dispatch has no `"readmemh"`/`"readmemb"` arm). Honest. |
 | T14 | PLA task family (`$async$and$array` et al.) real implementation | Commit `218f03b5` body + `tasks.md:471-477` explain the loud-rejection choice was one of two spec-sanctioned outcomes (P3 AC2 explicitly allows either); ties the same missing-JIT-trampoline gap back to T12. `docs/spec/part_iii_conformance.md:93` carries the same reason. `crates/piperine-codegen/tests/vams_pla_tasks_rejected.rs` (99 lines) pins all 16 names failing loud, name-specific (not a blanket catch-all). Honest. |
 
 Both are genuinely disclosed, not swept under the rug — confirmed by reading
@@ -34,14 +34,14 @@ arm exists) directly in source, not just trusting the prose.
 
 | Criterion | Spec-defined outcome | `file:line` + assertion | Result |
 |---|---|---|---|
-| AC1 vector declaration | single POM net, 4 addressable bits | `crates/piperine-lang/tests/vams_vector_declarations.rs:30-41` (`NetType::Array(_,4)`, single `Wire`); `piperine-codegen/src/resolve/pom/structure.rs:304-342` (per-bit nodes `bus[0]..bus[3]`) | ✅ PASS |
+| AC1 vector declaration | single POM net, 4 addressable bits | `crates/piperine-language/tests/vams_vector_declarations.rs:30-41` (`NetType::Array(_,4)`, single `Wire`); `piperine-codegen/src/resolve/pom/structure.rs:304-342` (per-bit nodes `bus[0]..bus[3]`) | ✅ PASS |
 | AC2 literal-index contribution stamps only that bit | `crates/piperine-codegen/tests/vams_vector_analog_access.rs:72-116` — asserts `jac[bus0*n+bus0]==1e-3` and bus[1..3] rows/cross-terms are exactly zero | ✅ PASS |
 | AC3 genvar loop, LRM §5.5.2 DAC fixture | each iteration → own bit | `crates/piperine-codegen/tests/vams_genvar_analog_access.rs:76-115` proves per-bit resolution for weights 1/2/4/8, but the file's own header discloses this is *adapted* from §5.9.3's for-loop example, not the verbatim §5.5.2 DAC fixture the AC names | ⚠️ Spec-precision gap (mechanism proven; exact fixture claim not literal) |
 | AC4 `reg [3:0] q <= 4'b0101` exact IEEE bit order | `vams_vector_digital_access.rs:421-432` asserts q[0]=1,q[1]=0,q[2]=1,q[3]=0 | ✅ PASS |
 | AC5 part-select/bit-select exact value | `vams_vector_digital_access.rs:238-253`, `b[7:4]=1011` checked bit-for-bit | ✅ PASS |
 | AC6 memory indexed read/write | `vams_vector_digital_access.rs:604-618`, word round-trip, other words untouched | ✅ PASS |
 | AC7 vector port bit-for-bit + width-mismatch citing §6.5.7.1 | `tests/vams_vector_port_binding_e2e.rs:123-139` (8-bit round trip) and `:147-168` (4-bit-on-8-bit fails citing 6.5.7.1) | ✅ PASS |
-| Edge: non-constant range bounds fail citing §3.6.3 | `crates/piperine-lang/tests/vams_vector_declarations.rs:76-81` | ✅ PASS |
+| Edge: non-constant range bounds fail citing §3.6.3 | `crates/piperine-language/tests/vams_vector_declarations.rs:76-81` | ✅ PASS |
 | Edge: out-of-range index names net/index/bounds | `vams_vector_declarations.rs:204-218` | ✅ PASS |
 | Edge: zero-width/reversed range — bit order preserved + zero-width fails loud | `tasks.md:259-262` (T6) discloses the width formula `|msb-lsb|+1` can never yield 0, so no fail-loud path/test exists for "zero-width"; bit-order preservation as a distinct property is likewise untested (T1's own done-when: "order itself is not yet a distinct field on `NetType::Array`") | ❌ GAP (structurally moot for zero-width given the formula, but bit-order preservation is a real, distinct, untested claim) |
 
@@ -56,9 +56,9 @@ directly corroborates the edge-case gap above: nobody tests the boundary
 |---|---|---|
 | AC1 path delay → `PathDelay`, observable transition | `crates/piperine-codegen/tests/specify_path_delays.rs:42-84` | ✅ PASS |
 | AC2 `$setup` → `TimingCheckTable`, violation reported | `crates/piperine-solver/tests/specify_timing_check_enforcement.rs:89+` | ✅ PASS |
-| AC3 unlowerable specify fails loud, no unread span | `crates/piperine-lang/tests/vams_specify.rs:210-297` | ✅ PASS |
-| AC4 `config` fails loud citing A.1.5 | `crates/piperine-lang/tests/vams_stop_vanishing.rs:18-35` | ✅ PASS |
-| AC5 drive strengths reach `DriverTable`/Table 7-3 | **Not implemented.** `crates/piperine-lang/tests/t43_final_coverage_gaps.rs:58-61` pins `assign (strong1, weak0) w = r;` as a parse error (declared limitation), and `docs/spec/part_iii_conformance.md:44,155` lists it as an open gap. No task in T1–T55 (grep of tasks.md for "drive strength"/"DriverTable"/"Table 7-3" in the specify-related tasks) targets LRMW3-09 at all — it was never scheduled, only later swept into the "declared limitation" bucket by the coverage backfill. | ❌ GAP against the literal AC text (spec.md's AC5 states a bare SHALL with no fail-loud escape, unlike AC3's explicit either/or) |
+| AC3 unlowerable specify fails loud, no unread span | `crates/piperine-language/tests/vams_specify.rs:210-297` | ✅ PASS |
+| AC4 `config` fails loud citing A.1.5 | `crates/piperine-language/tests/vams_stop_vanishing.rs:18-35` | ✅ PASS |
+| AC5 drive strengths reach `DriverTable`/Table 7-3 | **Not implemented.** `crates/piperine-language/tests/t43_final_coverage_gaps.rs:58-61` pins `assign (strong1, weak0) w = r;` as a parse error (declared limitation), and `docs/spec/part_iii_conformance.md:44,155` lists it as an open gap. No task in T1–T55 (grep of tasks.md for "drive strength"/"DriverTable"/"Table 7-3" in the specify-related tasks) targets LRMW3-09 at all — it was never scheduled, only later swept into the "declared limitation" bucket by the coverage backfill. | ❌ GAP against the literal AC text (spec.md's AC5 states a bare SHALL with no fail-loud escape, unlike AC3's explicit either/or) |
 
 ### P2: Discipline, nature, and attribute surface
 
@@ -81,7 +81,7 @@ directly corroborates the edge-case gap above: nobody tests the boundary
 
 | Criterion | Result |
 |---|---|
-| AC1 analog op under non-constant conditional, §4.5.15 | ⚠️ **Deliberate, documented deviation** — the `if`/`case`/`?:` conditional bullet is NOT enforced. `crates/piperine-lang/src/elab/typecheck.rs:123-139,211-232` carries a detailed `SPEC_DEVIATION (T33/LRMW3-17)` comment citing `headers/spice/mos.va:2005-2011` (`if (mode == 1.0) begin ... ddt(V(g,sp)) ... end` with `mode` a genuinely non-constant `real`) as the reason enforcement would break real, frozen compact models. Verified directly against the header file — the deviation is evidence-backed, not hand-waved. `limexp` is separately, similarly exempted with the same standard of evidence (`diode.va:350,359,377`). |
+| AC1 analog op under non-constant conditional, §4.5.15 | ⚠️ **Deliberate, documented deviation** — the `if`/`case`/`?:` conditional bullet is NOT enforced. `crates/piperine-language/src/elab/typecheck.rs:123-139,211-232` carries a detailed `SPEC_DEVIATION (T33/LRMW3-17)` comment citing `headers/spice/mos.va:2005-2011` (`if (mode == 1.0) begin ... ddt(V(g,sp)) ... end` with `mode` a genuinely non-constant `real`) as the reason enforcement would break real, frozen compact models. Verified directly against the header file — the deviation is evidence-backed, not hand-waved. `limexp` is separately, similarly exempted with the same standard of evidence (`diode.va:350,359,377`). |
 | AC2 op inside event-triggered/repeat/while/non-genvar-for/function | ✅ PASS — `analog_operator_placement.rs:39-145` |
 | AC3 event control under non-constant conditional, §5.8.4 | ✅ PASS — `conditional_statement_restrictions.rs:30-105` |
 | AC4 NaN/±inf contribution, typed error naming branch | ✅ PASS — `failure_rules.rs:160-179`, cites §7.3.2.1, names the device |
@@ -153,9 +153,9 @@ left untouched throughout.
 
 | # | File:line | Mutation | Phase | Killed? |
 |---|---|---|---|---|
-| 1 | `crates/piperine-lang/src/elab/lower/vams.rs:2666` | `if idx >= width` → `if idx > width` (off-by-one on the vector out-of-range check) | Phase 1/2 — vector bounds | ❌ **SURVIVED** — `cargo test -p piperine-lang` (19/19 in `vams_vector_declarations.rs`, full crate) still green. No test exercises the exact boundary `idx == width` (e.g. `bus[4]` on a `[0:3]` net); every out-of-range test uses a comfortably-invalid index (`bus[9]`). |
+| 1 | `crates/piperine-language/src/elab/lower/vams.rs:2666` | `if idx >= width` → `if idx > width` (off-by-one on the vector out-of-range check) | Phase 1/2 — vector bounds | ❌ **SURVIVED** — `cargo test -p piperine-language` (19/19 in `vams_vector_declarations.rs`, full crate) still green. No test exercises the exact boundary `idx == width` (e.g. `bus[4]` on a `[0:3]` net); every out-of-range test uses a comfortably-invalid index (`bus[9]`). |
 | 2 | `crates/piperine-solver/src/digital/state.rs:190` | `if separation < limit.limit` → `if separation > limit.limit` (inverted timing-check violation condition) | Phase 3 — specify/timing-check enforcement | ✅ Killed — `cargo test -p piperine-solver --test specify_timing_check_enforcement`: 3 of 5 tests failed (compliant run now falsely reports a violation, the real violation goes unreported, strict-posture abort test fails) |
-| 3 | `crates/piperine-lang/tests/vams_include_legacy_aliases.rs:11` | Deleted the file's only `SPEC-COVERS: part_i#9` declaration (simulating "a spec claim's test disappears") | Phase 6/7 — axis-B coverage gate | ✅ Killed — `cargo test -p piperine --test spec_section_coverage`: `covered_and_excluded_partition_the_spec` fails, naming exactly `part_i#9` as newly uncovered |
+| 3 | `crates/piperine-language/tests/vams_include_legacy_aliases.rs:11` | Deleted the file's only `SPEC-COVERS: part_i#9` declaration (simulating "a spec claim's test disappears") | Phase 6/7 — axis-B coverage gate | ✅ Killed — `cargo test -p piperine --test spec_section_coverage`: `covered_and_excluded_partition_the_spec` fails, naming exactly `part_i#9` as newly uncovered |
 
 **Sensor depth**: lightweight (3 mutations, one per phase family as
 requested).
@@ -206,8 +206,8 @@ boundary.
 
 ### Fix 1: Vector out-of-range boundary is untested (surviving mutant)
 
-- **Root cause**: `validate_indexed_net_refs` (`crates/piperine-lang/src/elab/lower/vams.rs:2666`) uses `idx >= width`; every existing test uses a comfortably-out-of-range index (`bus[9]` on a 4-bit net), never the boundary `idx == width` (`bus[4]` on a `[0:3]` net).
-- **Fix task**: Add a boundary-index test to `crates/piperine-lang/tests/vams_vector_declarations.rs` asserting `bus[4]` on `electrical [0:3] bus;` fails loud with the same message shape as the existing out-of-range test. Repeat for the analog/digital terminal-indexing resolvers (T7/T9's own separate resolution paths) if they have independent bounds checks with the same gap.
+- **Root cause**: `validate_indexed_net_refs` (`crates/piperine-language/src/elab/lower/vams.rs:2666`) uses `idx >= width`; every existing test uses a comfortably-out-of-range index (`bus[9]` on a 4-bit net), never the boundary `idx == width` (`bus[4]` on a `[0:3]` net).
+- **Fix task**: Add a boundary-index test to `crates/piperine-language/tests/vams_vector_declarations.rs` asserting `bus[4]` on `electrical [0:3] bus;` fails loud with the same message shape as the existing out-of-range test. Repeat for the analog/digital terminal-indexing resolvers (T7/T9's own separate resolution paths) if they have independent bounds checks with the same gap.
 - **Priority**: Minor (the current behavior is already correct; only the regression-test coverage is missing).
 
 ### Fix 2: Drive-strength AC (LRMW3-09) was never scheduled

@@ -1,0 +1,26 @@
+[package]
+name = "piperine-python"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+name = "_piperine"
+crate-type = ["cdylib"]
+
+[dependencies]
+piperine-api = { path = "../piperine-api", optional = true }
+pyo3 = { version = "0.23.5", features = ["extension-module", "abi3-py311"], optional = true }
+
+[features]
+default = []
+python = ["dep:pyo3", "dep:piperine-api"]
+
+[dev-dependencies]
+piperine-api = { path = "../piperine-api" }
+piperine-solver = { path = "../piperine-solver" }
+piperine-analog-solver = { path = "../piperine-analog-solver" }
+tempfile.workspace = true
+
+[lints]
+workspace = true

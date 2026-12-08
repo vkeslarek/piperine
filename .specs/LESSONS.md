@@ -27,9 +27,9 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - last seen: 2026-07-18T00:55:28Z
 
 ### L-003 — Vocabulary-removal features must grep string literals and error messages, not just identifiers/AST: 'bench root module not found' survived total bench removal in a reachable pub-API error because greps targeted code symbols only.
-- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `crates/piperine-lang` · harmful: 0
+- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `crates/piperine-language` · harmful: 0
 - features: bench-removal
-- evidence: crates/piperine-lang/src/pom/design.rs:385 / BRM-02 (crates/piperine-lang)
+- evidence: crates/piperine-language/src/pom/design.rs:385 / BRM-02 (crates/piperine-language)
 - last seen: 2026-07-18T00:55:38Z
 
 ### L-004 — A logged SPEC_DEVIATION that changes user-visible CLI behavior still needs a test asserting the new behavior (the piperine run .phdl migration notice is implemented but unasserted).
@@ -81,9 +81,9 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - last seen: 2026-07-19T16:34:44Z
 
 ### L-012 — When a metadata sidecar is resolved at the POM/lang layer and consumed at the codegen layer, attributes attached to POM nodes that do not surface in codegen's runtime catalogs (e.g. a var shadowed/never-assigned so the kernel omits it from opvar_names) must be cross-checked at the codegen boundary — silently dropping the orphan metadata violates fail-loud.
-- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `piperine-lang/pom, piperine-codegen/device, fail-loud` · harmful: 0
+- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `piperine-language/pom, piperine-codegen/device, fail-loud` · harmful: 0
 - features: phdl-introspection-attributes
-- evidence: .specs/features/phdl-introspection-attributes/validation.md Edge Cases bullet 3 (orphan @unit/@description on shadowed var); pom/design.rs:469-500; device/mod.rs:428-440 (piperine-lang/pom, piperine-codegen/device, fail-loud)
+- evidence: .specs/features/phdl-introspection-attributes/validation.md Edge Cases bullet 3 (orphan @unit/@description on shadowed var); pom/design.rs:469-500; device/mod.rs:428-440 (piperine-language/pom, piperine-codegen/device, fail-loud)
 - last seen: 2026-07-24T02:29:17Z
 
 ### L-013 — A guard that only scans a clean tree passes even when its detector is broken: extract each check into a named predicate and test it against fixture inputs (must-flag and must-not-flag), or the guard is verified only by a human remembering to inject a violation.
@@ -173,7 +173,7 @@ Seen once or not yet corroborated. Tracked, not trusted.
 ### L-027 — A gate level defined in tasks.md as a literal command (e.g. 'full' = cargo test --workspace) must be re-validated as actually runnable before the feature is marked closed — don't let per-task '~ deferred, see progress log' entries accumulate across dozens of tasks without a dedicated closing task that either fixes the command or formally re-scopes the gate definition.
 - signal: `gate_fail` · recurrence: 1 feature(s) · scope: `process` · harmful: 0
 - features: verilog-ams-support
-- evidence: cargo test --workspace (does not compile at feature close: piperine-lang tests/elab.rs, 25 errors) (process)
+- evidence: cargo test --workspace (does not compile at feature close: piperine-language tests/elab.rs, 25 errors) (process)
 - last seen: 2026-08-14T01:23:24Z
 
 ### L-028 — When an open item's own text says a follow-up task MUST be added before a phase closes, add a checklist gate at that phase's close-out task that fails loud if the follow-up was never created — an open item stated as a hard requirement is not self-enforcing just because it was written down.
@@ -183,15 +183,15 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - last seen: 2026-08-14T01:23:30Z
 
 ### L-029 — Verify a feature's build/test gate in a clean checkout of its own final commit (fresh worktree or stash), never against a working tree that also carries other uncommitted work — an unrelated file fixed by chance in the sibling WIP can mask a real compile break introduced by the feature itself.
-- signal: `gate_fail` · recurrence: 1 feature(s) · scope: `piperine-lang` · harmful: 0
+- signal: `gate_fail` · recurrence: 1 feature(s) · scope: `piperine-language` · harmful: 0
 - features: preprocessor-span-mapping
-- evidence: crates/piperine-lang/src/preprocessor.rs:544 (E0603 vs lexer.rs:598), fb447cd1 (piperine-lang)
+- evidence: crates/piperine-language/src/preprocessor.rs:544 (E0603 vs lexer.rs:598), fb447cd1 (piperine-language)
 - last seen: 2026-08-16T18:06:19Z
 
 ### L-030 — When a spec demands byte-for-byte identical rendered/output text on a no-op path, assert the exact string (or diff against the pre-change baseline), not just substring containment — substring checks let a new stray token (e.g. a placeholder source name) slip through as a silent regression.
 - signal: `spec_precision_gap` · recurrence: 1 feature(s) · scope: `rendering` · harmful: 0
 - features: preprocessor-span-mapping
-- evidence: SPANMAP-01 AC1, crates/piperine-lang/tests/span_resolution.rs:52-61 vs spec.md Success Criteria 'byte-for-byte the same rendered output' (rendering)
+- evidence: SPANMAP-01 AC1, crates/piperine-language/tests/span_resolution.rs:52-61 vs spec.md Success Criteria 'byte-for-byte the same rendered output' (rendering)
 - last seen: 2026-08-16T18:06:19Z
 
 ### L-031 — Set a distinct CARGO_TARGET_DIR per git worktree/checkout during verification — a shared target dir can serve a stale test binary compiled from a different worktree's source without recompiling, silently hiding new tests or stale failures.

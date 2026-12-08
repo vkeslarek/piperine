@@ -1,0 +1,113 @@
+//! The attributes of a design against Appendix A.1's table: an attribute the table does not list,
+//! or a listed one on the wrong kind of item, is `E0904` (`#[cfg(..)]` and `#[allow(..)]` included:
+//! attributes are not an extension point).
+
+use crate::msl::Span;
+use crate::pom::{AttributeNode, DeclarationId, DeclarationKind, Design, FileId, BodyStatementId};
+
+/// The kind of item an attribute of A.1's table may sit on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AttributeSite {
+    /// A `struct` or an `enum`: `#[derive(..)]`.
+    Type,
+    /// An `enum`: `#[repr(uN)]`.
+    Enum,
+    /// An `extern "C" fn`: `#[derivative(..)]`.
+    ExternFunction,
+    /// An `extern` module: `#[link(..)]`.
+    ExternModule,
+    /// Any item (and any node that carries attributes): `#[doc = ".."]`.
+    Any,
+}
+
+impl AttributeSite {
+    /// Whether `decl` is an item of this kind.
+    fn holds(self, design: &Design, decl: DeclarationId) -> bool {
+        let kind = &design.declaration_data(decl).kind;
+        match self {
+            AttributeSite::Type => matches!(kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_)),
+            AttributeSite::Enum => matches!(kind, DeclarationKind::Enum(_)),
+            AttributeSite::ExternFunction => matches!(kind, DeclarationKind::Fn(f) if f.abi.is_some()),
+            AttributeSite::ExternModule => matches!(kind, DeclarationKind::Module(m) if m.abi.is_some()),
+            AttributeSite::Any => true,
+        }
+    }
+
+    /// How the kind reads in a message.
+    fn describe(self) -> &'static str {
+        match self {
+            AttributeSite::Type => "a `struct` or an `enum`",
+            AttributeSite::Enum => "an `enum`",
+            AttributeSite::ExternFunction => "an `extern \"C\" fn`",
+            AttributeSite::ExternModule => "an `extern` module",
+            AttributeSite::Any => "any item",
+        }
+    }
+}
+
+/// Appendix A.1's table of recognized attributes, as data: each attribute name with the one kind of
+/// item it may sit on.
+pub(super) struct AttributeCatalogue;
+
+impl AttributeCatalogue {
+    /// The rows of A.1's table.
+    const ROWS: [(&'static str, AttributeSite); 5] = [
+        ("derive", AttributeSite::Type),
+        ("repr", AttributeSite::Enum),
+        ("derivative", AttributeSite::ExternFunction),
+        ("link", AttributeSite::ExternModule),
+        ("doc", AttributeSite::Any),
+    ];
+
+    /// The kind of item the attribute `name` may sit on, or `None` when A.1 does not list it.
+    fn site(name: &str) -> Option<AttributeSite> {
+        Self::ROWS.iter().find(|(row, _)| *row == name).map(|(_, site)| *site)
+    }
+}
+
+/// An attribute on an item that A.1 does not allow it on, or one A.1 does not list: where it is and what is wrong.
+pub(super) struct MisplacedAttribute {
+    /// The file the attribute is written in.
+    pub(super) file: FileId,
+    /// Where the attribute is written.
+    pub(super) span: Span,
+    /// What is wrong with it (`E0904`).
+    pub(super) message: String,
+}
+
+impl AttributeCatalogue {
+    /// One walk over every attribute of the design: each declaration's and each statement's. An attribute A.1 does not
+    /// list, or one on the wrong kind of item, is `E0904` naming both.
+    pub(super) fn misplaced(design: &Design) -> Vec<MisplacedAttribute> {
+        let mut misplaced = Vec::new();
+        for index in 0..design.declaration_count() {
+            let decl = DeclarationId(index as u32);
+            for attr in &design.declaration_data(decl).meta.attributes {
+                misplaced.extend(Self::fault_of(design, decl, attr, true));
+            }
+        }
+        for index in 0..design.statement_count() {
+            let node = design.statement_node(BodyStatementId(index as u32));
+            for attr in &node.meta.attributes {
+                misplaced.extend(Self::fault_of(design, node.owner, attr, false));
+            }
+        }
+        misplaced
+    }
+
+    /// What is wrong with one attribute of `owner` (or of a statement in it, when `on_item` is false), when something is.
+    fn fault_of(design: &Design, owner: DeclarationId, attr: &AttributeNode, on_item: bool) -> Option<MisplacedAttribute> {
+        let path = design.path_node(attr.path);
+        let name = path.segments.iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::");
+        let file = design.declaration_data(owner).file;
+        let owner_name = design.declaration_data(owner).name.as_ref().map_or_else(|| "an item".to_string(), |n| format!("`{}`", n.text));
+        let message = match Self::site(&name) {
+            None => format!("the attribute `#[{name}]` is not one A.1 lists: attributes are not an extension point"),
+            Some(site) if on_item && !site.holds(design, owner) => format!("the attribute `#[{name}]` sits on {owner_name}, but A.1 allows it only on {}", site.describe()),
+            Some(AttributeSite::Any) => return None,
+            Some(site) if !on_item => format!("the attribute `#[{name}]` sits on a statement of {owner_name}, but A.1 allows it only on {}", site.describe()),
+            Some(_) => return None,
+        };
+        Some(MisplacedAttribute { file, span: attr.span, message })
+    }
+}

@@ -8,33 +8,38 @@ workspace, edition 2024. `docs/spec/` is the only grammar and semantics source.
 ## Pipeline
 
 ```
-MSL source (.msl) + embedded std (crates/piperine-lang/std/*.msl)
-  │ piperine-lang   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elab/ elaborate
+MSL source (.msl) + embedded std (crates/piperine-language/std/*.msl)
+  │ piperine-language   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elaboration/ elaborate
   ▼
 Ir                  piperine-ir     arenas + typed ids, check, printer/parser
   │                 piperine-plan   BodyPlan (ABI shape + function table), Netlist::circuit
   ▼
 device library      piperine-transpile  IR ─► Rust ─► rustc ─► cdylib exporting piperine_abi_1 (cached)
-                    piperine-interp     reference interpreter over the same plan (differential oracle)
+                    piperine-interpreter     reference interpreter over the same plan (differential oracle)
   ▼
-piperine-abi        the device ABI (#[repr(C)] contract, Device trait) — the only device contract
+piperine-abi        the device ABI (#[repr(C)] contract, DeviceImplementation trait) — the only device contract,
+                    specified in docs/abi/ and cited ABI §n.m; piperine-abi-macros writes a device's bookkeeping
   ▼
 piperine-solver     owner: analyses + owner protocol ─┬─ piperine-analog-solver  (MNA, Newton, TR-BDF2)
                                                      └─ piperine-digital-solver (byte nets, events)
   ▼
-piperine-api        Project, Session, params, probes, records ◄── piperine-cli (`piperine`)
+piperine-api        ApiProject, Session, params, probes, records ◄── piperine-cli (`piperine`)
 ```
+
+The owner type of each step (`ARCHITECTURE.md` has the table): `File` (the `.msl` syntax tree), `Design` (the POM), `Types`
+(the check), `Elaborator`, `Ir`, `BodyPlan`, `Transpiler` and `Interpreter`, the ABI's `DeviceImplementation`, the solver's `Protocol`,
+`Session` in the api and `Cli`.
 
 Dependency arrows are part of the design — breaking one is a regression:
 - `piperine-abi`, `piperine-ir` and `piperine-numbers` are leaf crates (no in-tree dependency).
 - The sub-solvers depend only on `piperine-abi` and never on each other or on the owner; analog
   and digital meet only through events at an instant, run by the owner protocol.
-- Generated device code links only `piperine-abi` and the embedded runtime (`rt/`, which embeds
+- Generated device code links only `piperine-abi` and the embedded runtime (`runtime/`, which embeds
   `piperine-numbers` as source).
 
 ## UNBREAKABLE RULE — the POM mirrors the source
 
-The POM (`piperine-lang/src/pom/`) is what the author wrote, every name resolved. Resolution and
+The POM (`piperine-language/src/pom/`) is what the author wrote, every name resolved. Resolution and
 elaboration only *add* links or *validate*; they never rewrite authored structure. The elaborator
 reads the POM and never writes it. Anything collapsed, flattened, hoisted or monomorphized lives
 in the IR or in a separate side table, never in the authored module/instance tree.
@@ -43,21 +48,28 @@ in the IR or in a separate side table, never in the authored module/instance tre
 
 | Crate | Role |
 |---|---|
-| `piperine-lang` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elab/` (POM → `Ir`), `std/` (the standard library, in MSL). |
+| `piperine-language` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL). |
 | `piperine-ir` | The IR object model, builder, `Ir::check`, printer and parser. |
 | `piperine-plan` | What both backends share: a body's ABI shape and function table; the design's circuit. |
 | `piperine-transpile` | Compiled backend: IR printed as Rust, built by `rustc`, cached by hash, loaded. |
-| `piperine-interp` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
-| `piperine-abi` | Device ABI: raw layout, shapes, `Device` trait, thunks, `caller::Handle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
+| `piperine-interpreter` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
+| `piperine-abi` | Device ABI: raw layout, shapes, `DeviceImplementation` and `DeviceFactory` traits, thunks, `caller::DeviceHandle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
+| `piperine-abi-macros` | The device-authoring attributes (`shape_tables`, `device_code`, `function`, `reaction`): the one crate that may define macros; a proc-macro crate, used only by its own tests and the Book's listings. |
 | `piperine-numbers` | Integers of any width, exact `f16`, correctly rounded `f128`; also embedded as runtime source. |
-| `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `Net` naming. |
+| `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CircuitNet` naming. |
 | `piperine-analog-solver` | MNA + linear algebra, `ConvergencePlan` (gmin/source stepping, Newton), `TrBdf2` + LTE, device assembly. |
 | `piperine-digital-solver` | Byte-net event engine: commit queue, levelized order, instants, time advance. |
-| `piperine-api` | The host library: `Project`, `Session`, `Params`, `Probe`, `Record`, `Verdict`, `Failure`. Every rule of what a run prints or judges lives here. Root package `piperine` re-exports it. |
+| `piperine-python` | The Python host (`piperine` on PyPI-style wheels): PyO3/maturin abi3-py311 extension plus a pure-Python facade over `piperine-api`; outside `default-members`, built by `maturin` with the `python` feature. Tested by installed-package `pytest`; held to the Rust host by `host_surface.tsv`. |
+| `piperine-api` | The host library: `ApiProject`, `Session`, `Params`, `Probe`, `Record`, `ApiVerdict`, `Failure`. Every rule of what a run prints or judges lives here. Root package `piperine` re-exports it. |
 | `piperine-cli` | The `piperine` binary, a thin shell over `piperine-api`. |
 | `piperine-project` | `Piperine.toml`, dependencies, lockfile. |
 | `piperine-parity` | Test-only: ngspice parity of the MSL twins under one `ToleranceContract`, runs MSL from source, the buck targets. |
-| `piperine-lang-server` | **Broken and deferred.** Targets the retired front end. Not in `default-members`; do not edit. |
+| `piperine-device-fixtures` | Test-only: the hand-written ABI devices the back-end test suites share, one type per device, `PartialsCheck`, and `View` (an ABI shape read as plain values). Depends on the ABI and the sub-solvers. |
+| `piperine-numbers-fixtures` | Test-only: `ExactRational`/`ExactOracle` (the exact oracle) and `ShiftGenerator` (the deterministic operand generator) the number tests of `piperine-numbers` and `piperine-parity` share. Depends on `piperine-numbers` alone. |
+| `piperine-heap-fixtures` | Test-only: `HeapCounter`, the counting allocator the two memory-bound `piperine-api` targets share. No in-tree dependency. |
+| `piperine-ir-fixtures` | Test-only: the hand-built IR bodies the tests of ir, plan, interp, transpile and parity share (`Buck`, `Devices`, the expression builders, `TopDesign`). Depends on `piperine-ir` alone. |
+| `piperine-language-fixtures` | Test-only: the source texts, designs and readers the tests of `piperine-language` share (`PomSource`, `CheckedSource`, `LoweringCodes`, `SourceElaboration`, `ElaborationForms`, `IrReading`, `BuckSource`, `GenericSources`, `SpecCorpus`, `SpecTables`). Depends on `piperine-language` and `piperine-ir`. |
+| `piperine-repository-guards` | Test-only: the guards over the repository itself (workspace boundaries, suite hygiene, the proof ledger) and the source scan they share. |
 
 ## Build and test
 
@@ -68,13 +80,15 @@ cargo test -p <crate> --test <target>         # one target
 cargo test -p piperine --test integrated      # small mixed-signal designs end to end (~30 s)
 ```
 
-- **Never `cargo build/test --workspace` bare** — the language server does not build. A full
-  run is `--workspace --exclude piperine-lang-server`.
+- The whole workspace builds: `cargo build --workspace --all-targets`. The full test run is
+  `cargo test --workspace`, once per feature (gate policy below).
 - **Gate policy:** per task and per batch, build + the touched crates/targets only. The full
   suite (all packages, `piperine-parity --nocapture` with ngspice, the buck targets, the twins)
   runs **once per feature**, at final verification before merge.
 - The buck targets are `test = false`; run them by name (`buck_*`, `book_buck`, `buck_scenarios`)
-  as listed in `examples/buck/README.md`.
+  as listed in `examples/buck/README.md`. `--all-targets` does not build them, so the Build line also
+  runs that README's four `--no-run` lines (compile only); a guard requires every `test = false`
+  target to be named on one.
 - Never retune a tolerance. ngspice parity first; `ToleranceContract` is the only place a
   numeric tolerance is written.
 - Build hygiene: set `CARGO_TARGET_DIR` per worktree (never share one between concurrent builds),
@@ -92,8 +106,12 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
    purpose per type; files named for their system role (never `utils.rs`).
 5. **No god methods;** small methods, flat control flow. No file-scope lint suppression,
    no `#[allow]` to hide a design problem (`too_many_arguments` → a parameter object).
+   Only where there is truly no other way, an item-scoped `#[expect(lint, reason = "…")]`
+   is allowed: the reason says why no design avoids it, and the guard lists each one.
 6. **Doc comments on every item.**
-7. **No macros** (`macro_rules!`, proc-macro codegen): data tables and methods instead.
+7. **No macros** (`macro_rules!`, proc-macro codegen): data tables and methods instead. One exception (MD-90):
+   the crate `piperine-abi-macros` defines the device-authoring attributes; they are used only in its own
+   tests and in the Book's listings, never in generated code, the solvers or the fixtures.
 8. **No language special cases:** builtins follow the same rules as user items and are
    declared in the MSL prelude (`std/`); no hidden peephole for one spelling.
 9. **No `unwrap`/`expect` on user-input paths.**
@@ -103,10 +121,13 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
 - No hand-kept list. Enumerate with `ls crates/*/tests/*.rs tests/` or the `Running` lines of
   `cargo test`; every target opens with a `//!` scope header.
 - A target lives in the crate it exercises. Root `tests/` holds only the integrated tests:
-  `tests/book/` (one target per Book chapter + `inventory.tsv`), `tests/integrated/`,
+  `tests/book/` (the target `book`, one module per Book chapter, + `inventory.tsv`), `tests/integrated/`,
   `tests/scenarios.rs`, `tests/buck_scenarios.rs`, fixtures in `tests/e2e/`.
-- `crates/piperine-lang/tests/suite_hygiene.rs` guards the suite: no switched-off code, no
+- `crates/piperine-repository-guards/tests/suite/suite_hygiene.rs` guards the suite: no switched-off code, no
   `#[ignore]`, no target without `//!`, no file-scope lint suppression, no dead identifiers.
+- `crates/piperine-repository-guards` holds the other guards (`boundaries`, `documentation`, `naming`, `ownership`,
+  `proof_ledger`, `structure`, `worklists`), each a ratchet over `allowances/`; the suite before and after is
+  `.specs/features/code-clarity/suite-report.md`.
 - Never weaken an assertion to make a test pass. Re-pins are exact.
 - Frozen corpora: `tests/fixtures*`, the twin goldens. Book/golden numbers may move after a
   solver change only while they stay within ngspice/analytic tolerance.
@@ -114,6 +135,8 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
 ## Documentation and tracking
 
 - `docs/spec/` — the MSL specification (Parts I–VIII, appendices A–H; `index.md` is the map).
+- `docs/abi/` — the device ABI specification, the one document of record of the device contract (cited
+  `ABI §n.m`; chapters 1–13 and Annexes A–F; `index.md` is the map).
 - `docs/book/` — the Book (`content.html`, built by `build.py`). Every listing is held by a test
   in `tests/book/` and a row in `tests/book/inventory.tsv` (runs / holds / refused + owner).
 - `GAPS.md` — what is refused or wrong today (L-numbers, each with an owner).

@@ -1,4 +1,4 @@
-//! A `cross` over a value that is NaN with every input known (FIX-05 Q2, abi.md A4): a defect that
+//! A `cross` over a value that is NaN with every input known (FIX-05 Q2, ABI §9.5): a defect that
 //! fails the solve, as an infinity does, and no unknown value.
 
 /// A node ramping at 1 V per microsecond.

@@ -1,13 +1,22 @@
 //! What the two backends of an `Ir` share (feature `ir-rust`, MD-63): the plan of a body (its ABI
 //! shape and what each function of that shape computes) and the circuit of a design, built over
-//! whatever supplies the module of each body. The interpreter (`piperine-interp`) and the
+//! whatever supplies the module of each body. The interpreter (`piperine-interpreter`) and the
 //! transpiler (`piperine-transpile`) read one plan, so pins, read order, partial order and affine
-//! flags cannot drift between them.
+//! flags cannot drift between them. `error` holds the error of planning a body `Ir::check` refuses.
+//!
+//! - `plan`, `pin`, `resolved`, `array`: the plan of one body and the layouts of its pins, of a resolved net and of an array
+//!   of carriers; `digital`, `composite`, `widths`: the digital half of a plan and the layouts of aggregates and number widths;
+//! - `derive`: the params a design derives from other params; `netlist`: the circuit of a design.
+//!
+//! Data path: `Ir` → `BodyPlan` (the shape and what each function computes) → `PlanNetlist` → `CircuitInstance`.
+
+#![deny(missing_docs)]
 
 mod array;
 mod composite;
 mod derive;
 mod digital;
+mod error;
 mod netlist;
 mod pin;
 mod plan;
@@ -16,10 +25,11 @@ mod widths;
 
 pub use array::ArrayPin;
 pub use composite::{CompositeLayout, CompositeLeaf};
-pub use derive::{Binding, DerivePlan, ParamReads};
+pub use derive::{DeriveBinding, DerivePlan, DeriveParamReads};
+pub use error::PlanError;
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan};
-pub use netlist::{Modules, Netlist};
+pub use netlist::{Modules, PlanNetlist};
 pub use pin::PinLayout;
-pub use plan::{BodyPlan, DelayedPins, FunctionPlan, Mode, Pins, ResolvedPins, Source, Target, Term};
+pub use plan::{BodyPlan, DelayedPins, FunctionPlan, PlanMode, PlanPins, ResolvedPins, PlanSource, PlanTarget, PlanTerm};
 pub use resolved::DriveLayout;
 pub use widths::NumberLayout;

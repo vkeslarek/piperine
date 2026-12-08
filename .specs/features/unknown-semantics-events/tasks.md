@@ -11,29 +11,30 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/unknown-semantics-events/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`
-**Run irdigital**: `cargo test -p piperine-ir --test digital`
-**Run interp**: `cargo test -p piperine-interp --test frozen`
-**Run planshape**: `cargo test -p piperine-plan --test digital_shape`
-**Run reaction**: `cargo test -p piperine-transpile --test reaction`
-**Run instant**: `cargo test -p piperine-digital-solver --test instant`
-**Run checkpoint**: `cargo test -p piperine-digital-solver --test checkpoint`
-**Run prototran**: `cargo test -p piperine-solver --test protocol_transient`
-**Run protoop**: `cargo test -p piperine-solver --test protocol_operating_point`
-**Run typesevents**: `cargo test -p piperine-lang --test types_events`
-**Run typesanalog**: `cargo test -p piperine-lang --test types_analog`
-**Run elabdigital**: `cargo test -p piperine-lang --test elab_digital`
-**Run sourceevents**: `cargo test -p piperine-parity --test source_events`
-**Run sourcelimexp**: `cargo test -p piperine-parity --test source_limexp`
-**Run paritytran**: `cargo test -p piperine-parity --test parity_tran`
-**Run spectext**: `cargo test -p piperine-lang --test spec_text`
-**Run docs**: `cargo test -p piperine-cli --test docs`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run irdigital**: `cargo test -p piperine-ir --test model digital::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
+**Run reaction**: `cargo test -p piperine-transpile --test digital reaction::`
+**Run instant**: `cargo test -p piperine-digital-solver --test engine instant::`
+**Run checkpoint**: `cargo test -p piperine-digital-solver --test engine checkpoint::`
+**Run prototran**: `cargo test -p piperine-solver --test protocol protocol_transient::`
+**Run protoop**: `cargo test -p piperine-solver --test protocol protocol_operating_point::`
+**Run typesevents**: `cargo test -p piperine-language --test types_analog events::`
+**Run typesanalog**: `cargo test -p piperine-language --test types_analog analog::`
+**Run elabdigital**: `cargo test -p piperine-language --test elab_digital digital::`
+**Run sourceevents**: `cargo test -p piperine-parity --test source_execution events::`
+**Run sourcelimexp**: `cargo test -p piperine-parity --test source_behavior limexp::`
+**Run sourcelimexp_limited_exponential**: `cargo test -p piperine-parity --test source_behavior limited_exponential::`
+**Run paritytran**: `cargo test -p piperine-parity --test parity tran::`
 **Run clibook**: `cargo test -p piperine-cli --test book`
-**Run bookanalog**: `cargo test -p piperine --test book_analog`
-**Run bookmixed**: `cargo test -p piperine --test book_mixed`
-**Run bookdigital**: `cargo test -p piperine --test book_digital`
-**Run bookvalues**: `cargo test -p piperine --test book_values`
-**Run bookinventory**: `cargo test -p piperine --test book_inventory`
+**Run bookanalog**: `cargo test -p piperine --test book analog::`
+**Run bookmixed**: `cargo test -p piperine --test book mixed::`
+**Run bookmixed_mixed_design**: `cargo test -p piperine --test book mixed_design::`
+**Run bookdigital**: `cargo test -p piperine --test book digital::`
+**Run bookvalues**: `cargo test -p piperine --test book values::`
+**Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_commits --test buck_records --test buck_supervisor --test buck_time --test buck_boundary --test buck_closed_loop --test buck_power`
 
 Executors: **every task is Sonnet**. Opus verifies the feature.
@@ -60,22 +61,22 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-70 (unknown semantics in generated code), MD-72 (root Book tests).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-70 (unknown semantics in generated code), MD-72 (root Book tests).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | IR (`piperine-ir`) | integration | the new source built, checked, printed | `crates/piperine-ir/tests/digital.rs` | `cargo test -p piperine-ir --test digital` |
-| Interpreter refusals | integration | the new source refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | the new source refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan (`piperine-plan`) | integration | the `SETTLE` pin and its read; the order of an event function reading another event | `crates/piperine-plan/tests/digital_shape.rs` | `cargo test -p piperine-plan --test digital_shape` |
 | Printer (`piperine-transpile`) | integration | the event function compiles and fires as abi.md §4.1 says | `crates/piperine-transpile/tests/reaction.rs` | `cargo test -p piperine-transpile --test reaction` |
 | Digital solver | integration | every settle-phase rule and every held-commit transition (hold, land, drop, restore) | `crates/piperine-digital-solver/tests/{instant,checkpoint}.rs` | `cargo test -p piperine-digital-solver --test instant` / `--test checkpoint` |
 | Owner protocol (`piperine-solver`) | integration | S1 to S6 on scripted stubs, each a test | `crates/piperine-solver/tests/{protocol_transient,protocol_operating_point}.rs` | `cargo test -p piperine-solver --test protocol_transient` / `--test protocol_operating_point` |
-| Checker (`piperine-lang/src/types`) | integration | every static AC; each code with its span | `crates/piperine-lang/tests/{types_events,types_analog}.rs` | `cargo test -p piperine-lang --test types_events` / `--test types_analog` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to | `crates/piperine-lang/tests/elab_digital.rs` | `cargo test -p piperine-lang --test elab_digital` |
+| Checker (`piperine-language/src/types`) | integration | every static AC; each code with its span | `crates/piperine-language/tests/{types_events,types_analog}.rs` | `cargo test -p piperine-language --test types_events` / `--test types_analog` |
+| Elaborator (`piperine-language/src/elab`) | integration | the IR each form lowers to | `crates/piperine-language/tests/elab_digital.rs` | `cargo test -p piperine-language --test elab_digital` |
 | Source-level runs | integration | one test per run-time AC and edge case, from MSL source on the Rust backend; expected values from the rule | `crates/piperine-parity/tests/{source_events,source_limexp}.rs`, models in `tests/events/`, `tests/limexp/` | `cargo test -p piperine-parity --test source_events` / `--test source_limexp` |
 | ngspice parity | integration | each comparison under an existing contract | `crates/piperine-parity/tests/{parity_tran,source_limexp}.rs`, `tests/e2e/twins/` | `cargo test -p piperine-parity --test parity_tran` / `--test source_limexp` |
 | The Book | integration | each row this feature changes, through the binary and the root package | `tests/book/*.rs`, `tests/book/inventory.tsv`, `crates/piperine-cli/tests/book.rs` | `cargo test -p piperine --test book_<chapter>`, `cargo test -p piperine-cli --test book` |
-| Spec text and repository records | integration | one assertion per amended sentence or removed `GAPS.md` row | `crates/piperine-lang/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-lang --test spec_text`, `cargo test -p piperine-cli --test docs` |
+| Spec text and repository records | integration | one assertion per amended sentence or removed `GAPS.md` row | `crates/piperine-language/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-language --test spec_text`, `cargo test -p piperine-cli --test docs` |
 | Contract re-check (T24) | none | - (build gate; its findings on the Handoff) | - | build gate only |
 
 ## Gate Check Commands
@@ -157,7 +158,7 @@ T27 → T28 → T29 → T30 → T31
 **What**: `EventSource::Settle` appended last (the event `settle` of a body, §13 rule 17); `Ir::check` accepts it with or without a guard; the structural printer prints `settle`; the interpreter refuses it by name (R1).
 **Where**: `crates/piperine-ir/src/model.rs`
 **Depends on**: None
-**Reuses**: the `Changed` arms of `check.rs`, `print.rs`; the refusal pattern of `piperine-interp/src/walk.rs`
+**Reuses**: the `Changed` arms of `check.rs`, `print.rs`; the refusal pattern of `piperine-interpreter/src/walk.rs`
 **Requirement**: UE-03
 **Executor**: Sonnet
 
@@ -245,7 +246,7 @@ T27 → T28 → T29 → T30 → T31
 ### T5: `settle` typed and lowered
 
 **What**: The checker types `settle` as `Event` in every event position (a new `settle_event` method of `types/event.rs`, reached from the `Resolution::Builtin` arm of `types/expr.rs`), `E0441` elsewhere; `elab/events.rs` lowers it to `EventSource::Settle`, alone, guarded (`settle && g`) and in a disjunction (`settle || ev`, §13 rule 14). The Book targets that pin the `settle` refusal go red here and are restored by T6 in the same phase.
-**Where**: `crates/piperine-lang/src/elab/events.rs`
+**Where**: `crates/piperine-language/src/elab/events.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Disjunct`, `Checker::infer_event_position`
 **Requirement**: UE-03
@@ -404,7 +405,7 @@ T27 → T28 → T29 → T30 → T31
 ### T12: Checker: an event read as a `bool` in a reaction body
 
 **What**: In `types/event.rs`: in a reaction body an `Event` where a `bool` is expected types as `bool` and is recorded as an event read (`Types::event_read(expr)`), a commit's value onto a `bool` carrier included (D2); an `Event` where another type is expected is `E0441`. `docs/spec/part_iv_behavior.md` §13 gains the Resolution of D2, with its `spec_text` guard.
-**Where**: `crates/piperine-lang/src/types/event.rs`
+**Where**: `crates/piperine-language/src/types/event.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `event_out_of_place`, `Checker::committing`
 **Requirement**: UE-01, UE-02
@@ -427,7 +428,7 @@ T27 → T28 → T29 → T30 → T31
 ### T13: Checker: guards read events
 
 **What**: In `types/event.rs`: inside a guard an `Event` subexpression and `!ev` read as `bool` (§13 rule 9), recorded as event reads; `!` on an `Event` outside a guard or a reaction body, and `bool && Event` in an event position, stay `E0440`.
-**Where**: `crates/piperine-lang/src/types/event.rs`
+**Where**: `crates/piperine-language/src/types/event.rs`
 **Depends on**: T12
 **Reuses**: `negated_event`, `logical`
 **Requirement**: UE-02
@@ -449,7 +450,7 @@ T27 → T28 → T29 → T30 → T31
 ### T14: Elaborator: an event read lowers to `fired(k)`
 
 **What**: An event read in a reaction body lowers to `Expr::Fired(k)`, `k` the equal event of the body (the head's first) or a new event appended to the body's events and to no reaction's `on` (D7), in `elab/events.rs` or a new `elab/event_reads.rs` (`EventReads`) when `events.rs` would pass 600 lines. Replaces `a_head_the_ir_cannot_hold_is_p0001` (design "may move").
-**Where**: `crates/piperine-lang/src/elab/events.rs`
+**Where**: `crates/piperine-language/src/elab/events.rs`
 **Depends on**: T13
 **Reuses**: `Expr::Fired`, `Disjunct`
 **Requirement**: UE-01, UE-02
@@ -472,7 +473,7 @@ T27 → T28 → T29 → T30 → T31
 ### T15: Elaborator and plan: a guard reads events
 
 **What**: The event subexpressions of a guard lower to `fired(j)` of a body event; the plan orders event `j`'s function before the function of the event whose guard reads it (D8) where its dependency set does not already.
-**Where**: `crates/piperine-lang/src/elab/events.rs`
+**Where**: `crates/piperine-language/src/elab/events.rs`
 **Depends on**: T14
 **Reuses**: T14's lookup, `ReadSet`
 **Requirement**: UE-02
@@ -518,7 +519,7 @@ T27 → T28 → T29 → T30 → T31
 ### T17: Checker: closure bindings in a module
 
 **What**: The module item walk of `types/check.rs` skips `DeclKind::Binding` children (closure parameters), typed with their closure (D9); the "binding inside a module" refusal leaves for them.
-**Where**: `crates/piperine-lang/src/types/check.rs`
+**Where**: `crates/piperine-language/src/types/check.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: the `GenericParam` skip arm
 **Requirement**: UE-05
@@ -740,7 +741,7 @@ T27 → T28 → T29 → T30 → T31
 ### T27: Checker: functions that return `Event`
 
 **What**: In `types/event.rs`: a `fn` whose result is `Event` has its result in an event position; its call is an `Event` in an event position, a guard and a reaction body (read as `bool` there, T12/T13); elsewhere `E0441`; the "method `rise` on this receiver" refusal leaves for a handle receiver (generics' handles).
-**Where**: `crates/piperine-lang/src/types/event.rs`
+**Where**: `crates/piperine-language/src/types/event.rs`
 **Depends on**: None (its phase follows the previous one)
 **Amended (T27)**: the checker already accepts and types every form: the handle receiver of `req.rise()` (generics A-B: `carrier_named`/`declared_port` of a handle parameter) and the `Event` result of a function needed no change, so this task is the tests that pin it (anchor note 2b of Settled B5 is moot for the checker); the refusal lives in the elaborator (T28).
 **Reuses**: `Types::handle`, `infer_event_position`
@@ -763,7 +764,7 @@ T27 → T28 → T29 → T30 → T31
 ### T28: Elaborator: an `Event` function is inlined where it stands
 
 **What**: A call of a `fn -> Event` is inlined through `HandleBinding` (D14), its result lowered by `elab/events.rs` into the caller's head, body `let`, guard or body read; a nested `Event` function nests the inlining.
-**Where**: `crates/piperine-lang/src/elab/event_functions.rs` (new, called from the `Call` arm of `disjuncts` in `elab/events.rs`; no `HandleBinding`, see Settled B5 (2b): the parameters bind in `Scope::handles`/`texts`/`values` under `Environment`)
+**Where**: `crates/piperine-language/src/elab/event_functions.rs` (new, called from the `Call` arm of `disjuncts` in `elab/events.rs`; no `HandleBinding`, see Settled B5 (2b): the parameters bind in `Scope::handles`/`texts`/`values` under `Environment`)
 **Depends on**: T27
 **Reuses**: `Environment` and the expansion machinery of `expansion.rs` (`expanded_arguments`, `Argument`), `Scope::handles`
 **Requirement**: UE-04
@@ -837,22 +838,22 @@ T27 → T28 → T29 → T30 → T31
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-70 (unknown semantics in generated code), MD-72 (root Book tests).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-70 (unknown semantics in generated code), MD-72 (root Book tests).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | IR (`piperine-ir`) | integration | the new source built, checked, printed | `crates/piperine-ir/tests/digital.rs` | `cargo test -p piperine-ir --test digital` |
-| Interpreter refusals | integration | the new source refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | the new source refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan (`piperine-plan`) | integration | the `SETTLE` pin and its read; the order of an event function reading another event | `crates/piperine-plan/tests/digital_shape.rs` | `cargo test -p piperine-plan --test digital_shape` |
 | Printer (`piperine-transpile`) | integration | the event function compiles and fires as abi.md §4.1 says | `crates/piperine-transpile/tests/reaction.rs` | `cargo test -p piperine-transpile --test reaction` |
 | Digital solver | integration | every settle-phase rule and every held-commit transition (hold, land, drop, restore) | `crates/piperine-digital-solver/tests/{instant,checkpoint}.rs` | `cargo test -p piperine-digital-solver --test instant` / `--test checkpoint` |
 | Owner protocol (`piperine-solver`) | integration | S1 to S6 on scripted stubs, each a test | `crates/piperine-solver/tests/{protocol_transient,protocol_operating_point}.rs` | `cargo test -p piperine-solver --test protocol_transient` / `--test protocol_operating_point` |
-| Checker (`piperine-lang/src/types`) | integration | every static AC; each code with its span | `crates/piperine-lang/tests/{types_events,types_analog}.rs` | `cargo test -p piperine-lang --test types_events` / `--test types_analog` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to | `crates/piperine-lang/tests/elab_digital.rs` | `cargo test -p piperine-lang --test elab_digital` |
+| Checker (`piperine-language/src/types`) | integration | every static AC; each code with its span | `crates/piperine-language/tests/{types_events,types_analog}.rs` | `cargo test -p piperine-language --test types_events` / `--test types_analog` |
+| Elaborator (`piperine-language/src/elab`) | integration | the IR each form lowers to | `crates/piperine-language/tests/elab_digital.rs` | `cargo test -p piperine-language --test elab_digital` |
 | Source-level runs | integration | one test per run-time AC and edge case, from MSL source on the Rust backend; expected values from the rule | `crates/piperine-parity/tests/{source_events,source_limexp}.rs`, models in `tests/events/`, `tests/limexp/` | `cargo test -p piperine-parity --test source_events` / `--test source_limexp` |
 | ngspice parity | integration | each comparison under an existing contract | `crates/piperine-parity/tests/{parity_tran,source_limexp}.rs`, `tests/e2e/twins/` | `cargo test -p piperine-parity --test parity_tran` / `--test source_limexp` |
 | The Book | integration | each row this feature changes, through the binary and the root package | `tests/book/*.rs`, `tests/book/inventory.tsv`, `crates/piperine-cli/tests/book.rs` | `cargo test -p piperine --test book_<chapter>`, `cargo test -p piperine-cli --test book` |
-| Spec text and repository records | integration | one assertion per amended sentence or removed `GAPS.md` row | `crates/piperine-lang/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-lang --test spec_text`, `cargo test -p piperine-cli --test docs` |
+| Spec text and repository records | integration | one assertion per amended sentence or removed `GAPS.md` row | `crates/piperine-language/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-language --test spec_text`, `cargo test -p piperine-cli --test docs` |
 | Contract re-check (T24) | none | - (build gate; its findings on the Handoff) | - | build gate only |
 
 ## Gate Check Commands
@@ -934,7 +935,7 @@ T27 → T28 → T29 → T30 → T31
 **What**: `EventSource::Settle` appended last (the event `settle` of a body, §13 rule 17); `Ir::check` accepts it with or without a guard; the structural printer prints `settle`; the interpreter refuses it by name (R1).
 **Where**: `crates/piperine-ir/src/model.rs`
 **Depends on**: None
-**Reuses**: the `Changed` arms of `check.rs`, `print.rs`; the refusal pattern of `piperine-interp/src/walk.rs`
+**Reuses**: the `Changed` arms of `check.rs`, `print.rs`; the refusal pattern of `piperine-interpreter/src/walk.rs`
 **Requirement**: UE-03
 **Executor**: Sonnet
 
@@ -1022,7 +1023,7 @@ T27 → T28 → T29 → T30 → T31
 ### T5: `settle` typed and lowered
 
 **What**: The checker types `settle` as `Event` in every event position (a new `settle_event` method of `types/event.rs`, reached from the `Resolution::Builtin` arm of `types/expr.rs`), `E0441` elsewhere; `elab/events.rs` lowers it to `EventSource::Settle`, alone, guarded (`settle && g`) and in a disjunction (`settle || ev`, §13 rule 14). The Book targets that pin the `settle` refusal go red here and are restored by T6 in the same phase.
-**Where**: `crates/piperine-lang/src/elab/events.rs`
+**Where**: `crates/piperine-language/src/elab/events.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Disjunct`, `Checker::infer_event_position`
 **Requirement**: UE-03
@@ -1181,7 +1182,7 @@ T27 → T28 → T29 → T30 → T31
 ### T12: Checker: an event read as a `bool` in a reaction body
 
 **What**: In `types/event.rs`: in a reaction body an `Event` where a `bool` is expected types as `bool` and is recorded as an event read (`Types::event_read(expr)`), a commit's value onto a `bool` carrier included (D2); an `Event` where another type is expected is `E0441`. `docs/spec/part_iv_behavior.md` §13 gains the Resolution of D2, with its `spec_text` guard.
-**Where**: `crates/piperine-lang/src/types/event.rs`
+**Where**: `crates/piperine-language/src/types/event.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `event_out_of_place`, `Checker::committing`
 **Requirement**: UE-01, UE-02
@@ -1204,7 +1205,7 @@ T27 → T28 → T29 → T30 → T31
 ### T13: Checker: guards read events
 
 **What**: In `types/event.rs`: inside a guard an `Event` subexpression and `!ev` read as `bool` (§13 rule 9), recorded as event reads; `!` on an `Event` outside a guard or a reaction body, and `bool && Event` in an event position, stay `E0440`.
-**Where**: `crates/piperine-lang/src/types/event.rs`
+**Where**: `crates/piperine-language/src/types/event.rs`
 **Depends on**: T12
 **Reuses**: `negated_event`, `logical`
 **Requirement**: UE-02
@@ -1226,7 +1227,7 @@ T27 → T28 → T29 → T30 → T31
 ### T14: Elaborator: an event read lowers to `fired(k)`
 
 **What**: An event read in a reaction body lowers to `Expr::Fired(k)`, `k` the equal event of the body (the head's first) or a new event appended to the body's events and to no reaction's `on` (D7), in `elab/events.rs` or a new `elab/event_reads.rs` (`EventReads`) when `events.rs` would pass 600 lines. Replaces `a_head_the_ir_cannot_hold_is_p0001` (design "may move").
-**Where**: `crates/piperine-lang/src/elab/events.rs`
+**Where**: `crates/piperine-language/src/elab/events.rs`
 **Depends on**: T13
 **Reuses**: `Expr::Fired`, `Disjunct`
 **Requirement**: UE-01, UE-02
@@ -1249,7 +1250,7 @@ T27 → T28 → T29 → T30 → T31
 ### T15: Elaborator and plan: a guard reads events
 
 **What**: The event subexpressions of a guard lower to `fired(j)` of a body event; the plan orders event `j`'s function before the function of the event whose guard reads it (D8) where its dependency set does not already.
-**Where**: `crates/piperine-lang/src/elab/events.rs`
+**Where**: `crates/piperine-language/src/elab/events.rs`
 **Depends on**: T14
 **Reuses**: T14's lookup, `ReadSet`
 **Requirement**: UE-02
@@ -1295,7 +1296,7 @@ T27 → T28 → T29 → T30 → T31
 ### T17: Checker: closure bindings in a module
 
 **What**: The module item walk of `types/check.rs` skips `DeclKind::Binding` children (closure parameters), typed with their closure (D9); the "binding inside a module" refusal leaves for them.
-**Where**: `crates/piperine-lang/src/types/check.rs`
+**Where**: `crates/piperine-language/src/types/check.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: the `GenericParam` skip arm
 **Requirement**: UE-05
@@ -1517,7 +1518,7 @@ T27 → T28 → T29 → T30 → T31
 ### T27: Checker: functions that return `Event`
 
 **What**: In `types/event.rs`: a `fn` whose result is `Event` has its result in an event position; its call is an `Event` in an event position, a guard and a reaction body (read as `bool` there, T12/T13); elsewhere `E0441`; the "method `rise` on this receiver" refusal leaves for a handle receiver (generics' handles).
-**Where**: `crates/piperine-lang/src/types/event.rs`
+**Where**: `crates/piperine-language/src/types/event.rs`
 **Depends on**: None (its phase follows the previous one)
 **Amended (T27)**: the checker already accepts and types every form: the handle receiver of `req.rise()` (generics A-B: `carrier_named`/`declared_port` of a handle parameter) and the `Event` result of a function needed no change, so this task is the tests that pin it (anchor note 2b of Settled B5 is moot for the checker); the refusal lives in the elaborator (T28).
 **Reuses**: `Types::handle`, `infer_event_position`
@@ -1540,7 +1541,7 @@ T27 → T28 → T29 → T30 → T31
 ### T28: Elaborator: an `Event` function is inlined where it stands
 
 **What**: A call of a `fn -> Event` is inlined through `HandleBinding` (D14), its result lowered by `elab/events.rs` into the caller's head, body `let`, guard or body read; a nested `Event` function nests the inlining.
-**Where**: `crates/piperine-lang/src/elab/event_functions.rs` (new, called from the `Call` arm of `disjuncts` in `elab/events.rs`; no `HandleBinding`, see Settled B5 (2b): the parameters bind in `Scope::handles`/`texts`/`values` under `Environment`)
+**Where**: `crates/piperine-language/src/elab/event_functions.rs` (new, called from the `Call` arm of `disjuncts` in `elab/events.rs`; no `HandleBinding`, see Settled B5 (2b): the parameters bind in `Scope::handles`/`texts`/`values` under `Environment`)
 **Depends on**: T27
 **Reuses**: `HandleBinding`, `Scope::handles`
 **Requirement**: UE-04
@@ -1638,7 +1639,7 @@ Proof: run sourceevents | test pfd3_rising_together_leaves_state_unchanged ... o
 Proof: run sourceevents | test a_settle_reaction_reads_an_event_as_true_only_when_settle_fires_it ... ok
 
 **C5** - `on d.changed() && en && !en.changed()` fires only when `d` changed, `en` is true and did not change. (UE-02, AC 1; T15)
-Proof: run sourceevents | test a_guard_reading_events_fires_only_when_d_changed_with_en_high_and_still ... ok
+Proof: run sourceevents | test events::a_guard_reading_events_fires_only_when_data_changed_with_enable_high_and_still ... ok
 
 **C6** - A guard reading an event reads what the reaction would read in that microstep. (UE-02, AC 2; T15)
 Proof: run sourceevents | test a_guard_reads_what_the_reaction_would_read ... ok
@@ -1655,8 +1656,8 @@ Proof: run typesevents | test an_event_where_another_type_is_expected_is_e0441 .
 **C10** - `on up || dn { q <- up; }` commits whether `up` fired. (UE-02, AC 5; T14)
 Proof: run sourceevents | test a_committed_event_read_commits_whether_it_fired ... ok
 
-**C11** - §13 states that a commit of an event read as a `bool` commits the `bool` (D2). (UE-02, AC 5; T12)
-Proof: run spectext | test the_commit_of_an_event_read_as_a_bool_is_stated ... ok
+**C11** - §13 states that a commit of an event read as a `bool` commits the `bool` (D2). (UE-02, AC 5; T12) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C12** - Reactions on `settle` run once per accepted time point, reading the final state and the solution. (UE-03, AC 1; T11)
 Proof: run sourceevents | test settle_runs_once_per_accepted_time_point ... ok
@@ -1703,7 +1704,7 @@ Proof: run typesevents | test a_function_returning_event_is_accepted_in_every_ev
 Proof: run sourceevents | test an_event_function_in_every_event_position ... ok
 
 **C24** - `handshake` heads a reaction that runs exactly when `req` rises with `ack` high. (UE-04, AC 2; T29)
-Proof: run sourceevents | test handshake_fires_when_req_rises_with_ack_high ... ok
+Proof: run sourceevents | test events::handshake_fires_when_request_rises_with_acknowledge_high ... ok
 
 **C25** - An `Event` function read as a `bool` in a body says whether it fired. (UE-04, AC 3; T29)
 Proof: run sourceevents | test an_event_function_read_as_a_bool_says_whether_it_fired ... ok
@@ -1713,25 +1714,25 @@ Proof: run typesevents | test a_function_returning_event_outside_an_event_positi
 
 **C27** - `limexp` checks and elaborates from the stdlib with its closure. (UE-05, AC 1; T17, T18)
 Proof: run typesanalog | test limexp_checks_with_its_closure_bindings ... ok
-Proof: run sourcelimexp | test limexp_elaborates_from_the_stdlib_with_its_closure ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::limexp_elaborates_from_the_standard_library_with_its_closure ... ok
 
 **C28** - A `limexp` diode and an `exp` diode under `pnjlim` agree at the operating point under `DC_VOLTAGE`. (UE-05, AC 2; T18)
-Proof: run sourcelimexp | test limexp_and_pnjlim_diodes_agree_at_the_operating_point ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::limexp_and_pnjlim_diodes_agree_at_the_operating_point ... ok
 
 **C29** - `limexp` moves its argument by at most 1.0 per iteration. (UE-05, AC 3; T19)
-Proof: run sourcelimexp | test limexp_moves_its_argument_at_most_one_per_iteration ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::limexp_moves_its_argument_at_most_one_per_iteration ... ok
 
 **C30** - The derivative of `limexp(x)` is `limexp(x)`. (UE-05, AC 4; T19)
-Proof: run sourcelimexp | test the_derivative_of_limexp_is_limexp ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::the_derivative_of_limexp_is_limexp ... ok
 
 **C31** - The `diode_series` twin written with `limexp` agrees with ngspice under `DC_VOLTAGE`. (UE-05, AC 5; T18)
-Proof: run sourcelimexp | test the_limexp_diode_series_twin_agrees_with_ngspice ... ok
+Proof: run sourcelimexp_limited_exponential | test limited_exponential::the_limexp_diode_series_twin_agrees_with_ngspice ... ok
 
 **C32** - The Book's clipper prints one `clip` record per period with `vin` within 50 mV of 0.72 V, and one `wave` record per time point. (UE-06, AC 1; T21)
 Proof: run bookanalog | test the_clipper_prints_one_clip_record_per_period_near_0_72_volts ... ok
 
 **C33** - The Book's chapter-8 buck completes with every `regulated` record `pass = true`. (UE-06, AC 2; T22)
-Proof: run bookmixed | test the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28 ... ok
+Proof: run bookmixed_mixed_design | test mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28 ... ok
 
 **C34** - Every Book listing of these runs is the binary's output. (UE-06, AC 3; T6, T21)
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
@@ -1740,12 +1741,12 @@ Proof: run clibook | test the_clipper_runs_as_the_book_prints ... ok
 **C35** - The clipper's `v(vout)` agrees with its ngspice twin under `TRAN_VOLTAGE`. (UE-06, AC 4; T20)
 Proof: run paritytran | test tran_clipper ... ok
 
-**C36** - `GAPS.md` no longer lists L52 or `limexp`, then L51 and L53, and §1 names `settle` and `limexp`. (UE-07, AC 1; T23, T31)
-Proof: run docs | test gaps_no_longer_lists_settle_or_limexp ... ok
-Proof: run docs | test gaps_no_longer_lists_l51_or_l53 ... ok
+**C36** - `GAPS.md` no longer lists L52 or `limexp`, then L51 and L53, and §1 names `settle` and `limexp`. (UE-07, AC 1; T23, T31) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C37** - The Book no longer says `settle` is not compiled. (UE-07, AC 2; T22)
-Proof: run docs | test the_book_no_longer_says_settle_is_not_compiled ... ok
+**C37** - The Book no longer says `settle` is not compiled. (UE-07, AC 2; T22) (retired by code-clarity T10: a pin on a sentence of the Book (docs/book); the Book's claims are tied to runs by tests/book, not by a wording pin)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C38** - A time point with no settle reaction adds no microstep and no record. (Edge case; T11)
 Proof: run sourceevents | test a_time_point_with_no_settle_reaction_adds_no_microstep_and_no_record ... ok
@@ -1781,7 +1782,7 @@ Proof: run elabdigital | test an_event_function_call_lowers_to_its_body_event ..
 **C46** - The Book's rows of this feature hold: `Pfd3` and `handshake` run, every block keeps one row and §11 agrees with the refused rows. (UE-01, AC 3; UE-04, AC 2; UE-06, AC 3; T16, T26, T30)
 Proof: run bookdigital | test the_phase_detector_runs_assignment_and_events_read_as_bools ... ok
 Proof: run bookvalues | test a_function_has_the_class_its_body_gives ... ok
-Proof: run bookmixed | test the_comparator_without_hysteresis_reads_its_event_as_a_bool ... ok
+Proof: run bookmixed_mixed_design | test mixed_design::the_comparator_without_hysteresis_reads_its_event_as_a_bool ... ok
 Proof: run bookinventory | test every_block_of_the_book_has_one_row ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 

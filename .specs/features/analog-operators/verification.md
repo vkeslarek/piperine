@@ -35,8 +35,8 @@ GAPS now reads 20 loud (L24 closed by phase C, L72 by this feature, L73 and L74 
 | Run | Result |
 | --- | --- |
 | `cargo build --workspace --exclude piperine-lang-server --all-targets` | 0 warnings, 0 errors |
-| `cargo test -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-interp -p piperine-ir -p piperine-plan -p piperine-solver -p piperine-project` | 1062 passed, 0 failed |
-| `cargo test -p piperine-lang -p piperine-transpile` | 1468 passed, 0 failed (the `mutated.rs` panics in the log are the mutation tests' own) |
+| `cargo test -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-interpreter -p piperine-ir -p piperine-plan -p piperine-solver -p piperine-project` | 1062 passed, 0 failed |
+| `cargo test -p piperine-language -p piperine-transpile` | 1468 passed, 0 failed (the `mutated.rs` panics in the log are the mutation tests' own) |
 | `cargo test -p piperine-api -p piperine-cli` | 478 passed, 0 failed (`twins` included) |
 | `cargo test -p piperine` (root: the Book, `integrated`, `scenarios`) | 414 passed, 0 failed |
 | `cargo test -p piperine-parity -- --nocapture` | 474 passed, 0 failed (the SKIP lines come from the tests that force `Lookup::Skip`) |

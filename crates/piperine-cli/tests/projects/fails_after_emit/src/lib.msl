@@ -10,7 +10,7 @@ analog for NegativeResistor { i(p, n) +> -v(p, n) / r; }
 module Monitor(a: Electrical) { level: f64 = 0.5; }
 digital for Monitor {
     on cross(v(a) - level) {
-        emit!("trip", v = v(a));
+        emit("trip", v: v(a));
     }
 }
 

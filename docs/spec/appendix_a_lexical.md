@@ -25,10 +25,11 @@ punctuation token (A.5, A.10).
 3. The language has no token and no production for what
    [§1](part_i_values.md#1-value-types) rule 2 leaves out: mutable
    references, heap types, `unsafe`, threads, `async` and `dyn`.
-4. **There are no macros.** There is no macro definition and no macro invocation. The only two
-   `!` forms are the built-ins `emit!` ([§19](part_vi_io.md#19-streams-and-checks)) and
-   `include_str!` ([§20](part_vi_io.md#20-input-data)). They are grammar forms, not macros.
-5. Any other `path '!'` followed by `(`, `[` or `{` is a parse error. So is `macro_rules`.
+4. **There are no macros and no `!` form.** There is no macro definition and no macro invocation.
+   A `path '!'` followed by `(`, `[` or `{` is a parse error, and so is `macro_rules`. Output is the
+   function `emit` ([§19](part_vi_io.md#19-streams-and-checks)) and the text of a file is the function
+   `include_str` ([§20](part_vi_io.md#20-input-data)): `emit!(` and `include_str!(` are parse errors whose help
+   names the function.
 
 **Keywords**
 
@@ -44,16 +45,17 @@ punctuation token (A.5, A.10).
 The **added keywords** are the seven words of the first row: the keywords of the mixed-signal
 constructs. The value keywords are the keywords of the value language ([Part I](part_i_values.md)).
 
-6. An added keyword **MUST NOT** be used as an identifier, but `r#name` is an identifier for each
+5. An added keyword **MUST NOT** be used as an identifier, but `r#name` is an identifier for each
    of the seven added keywords and for no other word: `r#module`, `r#nature`, `r#signal`, `r#on`,
    `r#out`, `r#flip` and `r#after`. Any other `r#word` (`r#type`, `r#in`, `r#foo`) is `E0900`,
    and its message lists the seven. The identifier's name is the word without `r#`, and
    metadata lists the name without `r#` ([G.15](appendix_g_scope.md)). The printer writes the
    raw form back.
-7. A contextual keyword is an ordinary identifier outside its context. `potential` and `flow`
+6. A contextual keyword is an ordinary identifier outside its context. `potential` and `flow`
    are also the names of the generic probes ([§6](part_ii_carriers.md#6-continuous-carriers)).
-8. `gnd`, `Nature` and `str` are core names, as are `settle`, `inf`, the
-   environment functions and the core primitives of [§14](part_iv_behavior.md#14-core-primitives).
+8. `gnd`, `Nature` and `str` are core names, as are `inf`, and `settle`, the
+   environment functions and the core primitives of [§14](part_iv_behavior.md#14-core-primitives),
+   which `std::core` declares.
    No core name is a keyword.
 
 > **Resolution.** The reserved words name constructs the language does not have (`unsafe`,
@@ -218,7 +220,7 @@ longer has: what a type may hold is what its declaration says
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0900` | a syntax error no other row names: an unexpected token (the message names the token found and the constructs expected), an unterminated block comment or string literal, an unexpected character, an unknown literal suffix, an unmatched closing delimiter, or source that is not valid UTF-8 | parse |
-| `E0901` | a macro invocation other than `emit!` or `include_str!`, or a macro definition | parse |
+| `E0901` | a macro invocation (`emit!` and `include_str!` included: write the function), or a macro definition | parse |
 | `E0902` | a malformed SI literal: a suffix with an exponent, with a type suffix, or on a non-decimal literal | parse |
 | `E0903` | a keyword used as an identifier, or a keyword or reserved word where no production accepts it | parse |
 | `E0904` | an attribute that A.1 does not list, or a listed attribute on the wrong kind of item | elaboration |
@@ -235,7 +237,7 @@ longer has: what a type may hold is what its declaration says
 
 ```
 IDENT       ::= ( XID_START | '_' ) XID_CONTINUE*        // not a keyword, not `_` alone
-RAW_IDENT   ::= 'r#' ADDED_KEYWORD                       // A.1 rule 6
+RAW_IDENT   ::= 'r#' ADDED_KEYWORD                       // A.1 rule 5
 ```
 
 `XID_START` and `XID_CONTINUE` are the Unicode character classes of those names (Unicode
@@ -254,7 +256,7 @@ Standard Annex 31).
 4. Identifiers are case-sensitive. Two identifiers are the same name when they are the same
    sequence of code points: no normalization is applied.
 5. An identifier has no length limit.
-6. The raw form is that of A.1 rule 6 and exists for the seven added keywords only.
+6. The raw form is that of A.1 rule 5 and exists for the seven added keywords only.
 
 > **Resolution.** Rule 4 fixes what the design leaves open for non-ASCII names. A model that
 > wants two spellings of one name to agree writes them the same way.
@@ -399,7 +401,7 @@ let r = r#"a "quoted" word"#;
 | Tokens | Use |
 | --- | --- |
 | `+` `-` `*` `/` `%` | arithmetic ([§1.5](part_i_values.md#15-expressions)); `-` also negates, `+` also joins bounds |
-| `&` `\|` `^` `!` `<<` `>>` | bitwise and logical operators; `\|` also separates pattern alternatives and delimits closure parameters, `!` also marks `emit!` and `include_str!` |
+| `&` `\|` `^` `!` `<<` `>>` | bitwise and logical operators; `\|` also separates pattern alternatives and delimits closure parameters, `!` also negates a `bool` and an integer, and ends a macro name no program may write |
 | `&&` `\|\|` | lazy boolean operators; `\|\|` also opens a closure without parameters |
 | `==` `!=` `<` `>` `<=` `>=` | comparison; `<` and `>` also delimit generic lists |
 | `=` `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` | assignment; `=` also binds in `let`, `const`, defaults and definitions |

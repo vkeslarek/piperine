@@ -43,9 +43,9 @@ module Put(w: Line) {
 module Look(w: Line) { }
 digital for Look {
     on w.changed() {
-        emit!(
+        emit(
             "line",
-            level = if w.v.is_x() {
+            level: if w.v.is_x() {
                 2.0
             } else if w.v.is_z() {
                 3.0
@@ -54,7 +54,7 @@ digital for Look {
             } else {
                 0.0
             },
-            strength = if w.s == Strength::HighZ {
+            strength: if w.s == Strength::HighZ {
                 0.0
             } else if w.s == Strength::Weak {
                 1.0
@@ -280,7 +280,7 @@ module KeeperContendedBench() {
 module Tagged(w: Line) { tag: f64 = 0.0; }
 digital for Tagged {
     on w.changed() {
-        emit!("tagged", tag = tag, level = if w.v.is_x() {
+        emit("tagged", tag: tag, level: if w.v.is_x() {
             2.0
         } else if w.v.is_z() {
             3.0

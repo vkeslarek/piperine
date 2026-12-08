@@ -5,7 +5,7 @@
 **Verifier**: independent sub-agent (author != verifier), Opus
 **Round**: 2
 
-Probes were throwaway targets copied into `crates/piperine-lang/tests/` and `crates/piperine-project/tests/`, run with `cargo test -p <crate> --test <probe> -- --nocapture`, then deleted. Sources kept in the session scratchpad (`verify-packages/zz_verify_probe.rs`, `zz_verify_probe_project.rs`).
+Probes were throwaway targets copied into `crates/piperine-language/tests/` and `crates/piperine-project/tests/`, run with `cargo test -p <crate> --test <probe> -- --nocapture`, then deleted. Sources kept in the session scratchpad (`verify-packages/zz_verify_probe.rs`, `zz_verify_probe_project.rs`).
 
 ## Checks
 
@@ -81,7 +81,7 @@ Probes were throwaway targets copied into `crates/piperine-lang/tests/` and `cra
 | C68 | `pom_crates.rs` `from_json_rejects_a_crate_whose_root_is_not_its_own` | yes - asserts the resolution/crate/value the criterion fixes and counts every diagnostic |
 | C69 | `pom_docs.rs` `docs_describe_crates_and_no_prelude_sources` | yes - page text and the mapping row asserted |
 | C70 | `pom_docs.rs` `mapping_has_a_crate_row` | yes - page text and the mapping row asserted |
-| C71 | `cargo test -p piperine-lang --doc` | yes - lone proof `cargo test -p piperine-lang --doc` exit code |
+| C71 | `cargo test -p piperine-language --doc` | yes - lone proof `cargo test -p piperine-language --doc` exit code |
 | C72 | `manifest.rs` `a_missing_manifest_is_e0170` | yes - one `E0171`/`E0170` each, span text asserted, plus extra cases |
 | C73 | `manifest.rs` `invalid_toml_is_e0170_at_its_span` | yes - one `E0171`/`E0170` each, span text asserted, plus extra cases |
 | C74 | `manifest.rs` `a_package_error_renders_as_a_miette_report` | yes - one `E0171`/`E0170` each, span text asserted, plus extra cases |

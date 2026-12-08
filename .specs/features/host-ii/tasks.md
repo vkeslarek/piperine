@@ -11,33 +11,36 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/host-ii/design.md`
 **Status**: Approved
 **Approved**: 2026-11-17 - user: "Pode fazer com Opus por agora, com Sonnet implementando e Opus verificando"
-**Build**: `cargo build -p piperine-solver -p piperine-plan -p piperine-transpile -p piperine-api -p piperine -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
-**Run solverbounds**: `cargo test -p piperine-solver --test session_bounds`
-**Run solverhost**: `cargo test -p piperine-solver --test host_writes`
+**Build**: `cargo build -p piperine-solver -p piperine-plan -p piperine-transpile -p piperine-api -p piperine -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Run solverbounds**: `cargo test -p piperine-solver --test host session_bounds::`
+**Run solverhost**: `cargo test -p piperine-solver --test host host_writes::`
 **Run baseline**: `cargo test -p piperine-solver --test parity_baseline`
 **Run planlib**: `cargo test -p piperine-plan --lib`
-**Run transpile**: `cargo test -p piperine-transpile --test derive`
+**Run transpile**: `cargo test -p piperine-transpile --test print derive::`
 **Run paritylib**: `cargo test -p piperine-parity --lib`
-**Run deviation**: `cargo test -p piperine-parity --test deviation`
-**Run parity**: `cargo test -p piperine-parity --test parity_op --test parity_dc --test parity_ac --test parity_tran --test parity_grid --test parity_corpus`
-**Run newparity**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity_temp --test parity_tf --test parity_pz --test parity_sens --test parity_pss -- --nocapture`
+**Run deviation**: `cargo test -p piperine-parity --test parity deviation::`
+**Run deviation_corpus**: `cargo test -p piperine-parity --test parity corpus::`
+**Run deviation_sensitivity**: `cargo test -p piperine-parity --test parity sensitivity::`
+**Run deviation_temp**: `cargo test -p piperine-parity --test parity temp::`
+**Run parity**: `cargo test -p piperine-parity --test parity`
+**Run newparity**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity -- --nocapture`
 **Run apilib**: `cargo test -p piperine-api --lib`
-**Run apioptions**: `cargo test -p piperine-api --test options`
-**Run apianalyses**: `cargo test -p piperine-api --test analyses`
-**Run apimeta**: `cargo test -p piperine-api --test metadata`
-**Run apihost**: `cargo test -p piperine-api --test host_actions`
-**Run apidigital**: `cargo test -p piperine-api --test digital_only`
-**Run apiderived**: `cargo test -p piperine-api --test derived`
-**Run apireach**: `cargo test -p piperine-api --test option_reach`
+**Run apioptions**: `cargo test -p piperine-api --test params options::`
+**Run apianalyses**: `cargo test -p piperine-api --test analyses analyses::`
+**Run apimeta**: `cargo test -p piperine-api --test session metadata::`
+**Run apihost**: `cargo test -p piperine-api --test host host_actions::`
+**Run apidigital**: `cargo test -p piperine-api --test records digital_only::`
+**Run apiderived**: `cargo test -p piperine-api --test host derived::`
+**Run apireach**: `cargo test -p piperine-api --test params option_reach::`
 **Run clilib**: `cargo test -p piperine-cli --lib`
-**Run clianalyses**: `cargo test -p piperine-cli --test analyses`
-**Run cliinfo**: `cargo test -p piperine-cli --test info`
-**Run clirun**: `cargo test -p piperine-cli --test run`
-**Run clicommands**: `cargo test -p piperine-cli --test commands`
+**Run clianalyses**: `cargo test -p piperine-cli --test commands analyses::`
+**Run cliinfo**: `cargo test -p piperine-cli --test commands info::`
+**Run clirun**: `cargo test -p piperine-cli --test commands run::`
+**Run clicommands**: `cargo test -p piperine-cli --test commands commands::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
 **Run clibook**: `cargo test -p piperine-cli --test book`
-**Run docs**: `cargo test -p piperine-cli --test docs`
 **Run root**: `cargo test --test host_ii`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: every task is Sonnet (user rule). A different model verifies the feature. The worktree, the branch and the shared cargo target directory are told at dispatch; where parallel worktrees share one target directory, `touch crates/<crate>/src/lib.rs` before a gate so cargo rebuilds this tree's sources.
 
@@ -47,7 +50,7 @@ Rules every task follows:
 
 - **Parity is untouched.** `tests/ngspice/` existing twins and goldens, `crates/piperine-cli/tests/goldens/`, the existing `parity_*` targets and every existing constant of `crates/piperine-parity/src/contract.rs` are not edited; new constants and new twins are added only by T8, T10, T14 to T16 and T19. No tolerance is retuned; a miss is reported to the user, never a moved bound.
 - **Defaults do not move.** With no new key given a run builds `Context::default()` and the backend's own `circuit()`, and prints what it printed (HII-02 AC 1, HII-21).
-- **Cross-lane touches are only those `design.md` names** (T2, T3, T24, T25: `piperine-solver`; T4, T33: `piperine-plan`; T34, T35: `piperine-transpile`). `piperine-lang`, `piperine-ir`, `piperine-interp`, `piperine-abi`, `piperine-analog-solver` and `piperine-digital-solver` are not edited; a task that needs one stops and reports.
+- **Cross-lane touches are only those `design.md` names** (T2, T3, T24, T25: `piperine-solver`; T4, T33: `piperine-plan`; T34, T35: `piperine-transpile`). `piperine-language`, `piperine-ir`, `piperine-interpreter`, `piperine-abi`, `piperine-analog-solver` and `piperine-digital-solver` are not edited; a task that needs one stops and reports.
 - **The command line is a shell** (MD-65): every rule of what a run prints or judges is in `piperine-api` with a Rust test. Every new run key has its flag (MD-66).
 - **Fail loud.** A value that cannot be computed, a path that names nothing, a refused write: a `Failure` with its code, never a default.
 - **Tests state what the spec says, not what the code does.** Expected values come from the spec, ngspice, a closed form or an existing oracle (`Table::on_grid`), each cited at its assertion. Test functions have exactly the names `## Checks` cites.
@@ -61,7 +64,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-28 and MD-38.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-28 and MD-38.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -419,7 +422,7 @@ T38 → T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [x] Inline tests `request::tests::tf_and_pz_need_input_and_output`, `sens_needs_a_non_empty_wrt`, `the_eight_analysis_names`, `plot_is_refused_for_tf_pz_and_sens`
+- [x] Inline tests `request::tests::tf_and_pz_need_input_and_output`, `sensitivity_needs_a_non_empty_with_respect_to`, `the_eight_analysis_names`, `plot_is_refused_for_tf_pz_and_sensitivity`
 - [x] Gate check passes: Quick (`Run apilib`)
 - [x] Test count: 4 new tests
 
@@ -441,7 +444,7 @@ T38 → T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [x] Inline tests `table::tests::a_transfer_table_has_three_rows_in_order`, `roots_list_poles_then_zeros`, `a_sensitivity_table_has_a_row_per_wrt`
+- [x] Inline tests `table::tests::a_transfer_table_has_three_rows_in_order`, `roots_list_poles_then_zeros`, `a_sensitivity_table_has_a_row_per_with_respect_to`
 - [x] Gate check passes: Quick (`Run apilib`)
 - [x] Test count: 3 new tests
 
@@ -1163,10 +1166,10 @@ Proof: run apioptions | test a_smaller_trtol_takes_more_steps ... ok
 Proof: run apioptions | test a_run_past_max_steps_fails_and_succeeds_when_raised ... ok
 
 **C15** - `temp_res` at 75 °C agrees with ngspice under `DC_VOLTAGE`. (HII-03, AC 1; T8)
-Proof: run newparity | test temp_res ... ok
+Proof: run deviation_temp | test temp::temp_res ... ok
 
 **C16** - `temp_res` with no `temp` agrees with ngspice at 27 °C. (HII-03, AC 2; T8)
-Proof: run newparity | test temp_res_at_the_default_temperature ... ok
+Proof: run deviation_temp | test temp::temp_resistor_at_the_default_temperature ... ok
 
 **C17** - A `tf` table has `gain`, `input_impedance`, `output_impedance` in order. (HII-04, AC 1; T12)
 Proof: run apilib | test table::tests::a_transfer_table_has_three_rows_in_order ... ok
@@ -1196,19 +1199,19 @@ Proof: run apianalyses | test pz_of_a_circuit_without_poles_fails ... ok
 Proof: run apilib | test request::tests::tf_and_pz_need_input_and_output ... ok
 
 **C26** - A `sens` table has a row per `wrt` entry and a `d(<path>)` column per signal. (HII-06, AC 1; T12)
-Proof: run apilib | test table::tests::a_sensitivity_table_has_a_row_per_wrt ... ok
+Proof: run apilib | test table::tests::a_sensitivity_table_has_a_row_per_with_respect_to ... ok
 
 **C27** - The derivatives of `sens_divider` agree with ngspice under `SENSITIVITY`. (HII-06, AC 2; T16)
-Proof: run newparity | test sens_divider ... ok
+Proof: run deviation_sensitivity | test sensitivity::sens_divider ... ok
 
 **C28** - A `sens` run without `wrt` or with it empty is `P0010`. (HII-06, AC 3; T11)
-Proof: run apilib | test request::tests::sens_needs_a_non_empty_wrt ... ok
+Proof: run apilib | test request::tests::sensitivity_needs_a_non_empty_with_respect_to ... ok
 
 **C29** - A `wrt` entry naming no param is `E0801`. (HII-06, AC 4; T13)
-Proof: run apianalyses | test sens_wrt_naming_nothing_is_e0801 ... ok
+Proof: run apianalyses | test analyses::sensitivity_with_respect_to_naming_nothing_is_e0801 ... ok
 
 **C30** - A discrete net printed in `sens` is `P0010`. (HII-06, AC 5; T13)
-Proof: run apianalyses | test sens_of_a_discrete_net_is_refused ... ok
+Proof: run apianalyses | test analyses::sensitivity_of_a_discrete_net_is_refused ... ok
 
 **C31** - A `pss` table covers `t0` to `t0 + T`, one row per step. (HII-07, AC 1; T18)
 Proof: run apianalyses | test pss_gives_one_period_of_rows ... ok
@@ -1238,7 +1241,7 @@ Proof: run clianalyses | test each_new_analysis_prints_header_records_and_table 
 Proof: run clianalyses | test each_new_analysis_writes_csv ... ok
 
 **C40** - `plot` on `tf`, `pz`, `sens` is `P0010`. (HII-08, AC 3; T11)
-Proof: run apilib | test request::tests::plot_is_refused_for_tf_pz_and_sens ... ok
+Proof: run apilib | test request::tests::plot_is_refused_for_tf_pz_and_sensitivity ... ok
 
 **C41** - The valid analyses are the eight names. (HII-08, AC 4; T11)
 Proof: run apilib | test request::tests::the_eight_analysis_names ... ok
@@ -1279,8 +1282,8 @@ Proof: run apihost | test driving_a_carrier_that_is_not_a_top_input_is_e0804 ...
 **C53** - A drive of the wrong type is `E0802`. (HII-12, AC 4; T26)
 Proof: run apihost | test a_drive_of_the_wrong_type_is_e0802 ... ok
 
-**C54** - An undriven top input reads unknown. (HII-12, AC 5; T26)
-Proof: run apihost | test an_undriven_top_input_is_unknown ... ok
+**C54** - An undriven top input reads unknown. (HII-12, AC 5; T26) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C55** - A set at 0 applies before the analysis. (HII-13, AC 1; T27)
 Proof: run apihost | test a_set_at_zero_applies_before_the_analysis ... ok
@@ -1304,10 +1307,10 @@ Proof: run apihost | test subscribe_before_the_run_narrows_the_streams ... ok
 Proof: run apihost | test subscribe_after_the_run_is_e0805 ... ok
 
 **C62** - A fatal run keeps its records, prints its `msg` and exits 1. (HII-15, AC 1; T30)
-Proof: run clirun | test a_fatal_run_prints_its_msg_and_exits_1 ... ok
+Proof: run clirun | test run::a_fatal_run_prints_its_message_and_exits_1 ... ok
 
 **C63** - `piperine test` prints `FAIL <name> (fatal at <t>: <msg>)`. (HII-15, AC 2; T31)
-Proof: run clicommands | test test_prints_fail_fatal_with_the_msg ... ok
+Proof: run clicommands | test commands::test_prints_fail_fatal_with_the_message ... ok
 
 **C64** - `finish` without `failed` is not a failure. (HII-15, AC 3; T29)
 Proof: run apilib | test verdict::tests::a_finish_record_does_not_fail_the_verdict ... ok
@@ -1349,7 +1352,7 @@ Proof: run apiderived | test a_refused_set_leaves_the_param_the_circuit_reads_as
 Proof: run apiderived | test a_set_neither_elaborates_nor_compiles ... ok
 
 **C77** - The S2 probe prints 0.75. (HII-18, AC 6; T37)
-Proof: run apiderived | test the_s2_probe_prints_three_quarters ... ok
+Proof: run apiderived | test derived::the_scenario_2_probe_prints_three_quarters ... ok
 
 **C78** - A body `let` reads the new param. (HII-19, AC 1; T38)
 Proof: run apiderived | test a_body_let_reads_the_new_param ... ok
@@ -1370,10 +1373,10 @@ Proof: run apilib | test params::tests::no_set_gives_the_folded_constants ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
 
 **C84** - The existing parity targets pass unedited and every twin has its test. (HII-21, AC 2; T10)
-Proof: run parity | test every_twin_has_a_cir_and_a_test ... ok
+Proof: run deviation_corpus | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 
 **C85** - The new parity targets print the skip line when ngspice is disabled. (HII-21, AC 3; T8)
-Proof: run newparity | test temp_res ... ok
+Proof: run deviation_temp | test temp::temp_res ... ok
 
 **C86** - Every Book listing is what the binary prints. (HII-22, AC 1; T40)
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
@@ -1384,11 +1387,11 @@ Proof: run clibook | test the_chapter_runs_each_new_analysis ... ok
 **C88** - The Book's `Blinky` listing shows the completing run. (HII-22, AC 3; T40)
 Proof: run clibook | test blinky_runs_to_its_stop_in_the_book ... ok
 
-**C89** - `GAPS.md` drops S2, L56, X3, X4, X7, X8, X9 and keeps L39. (HII-23, AC 1; T41)
-Proof: run docs | test gaps_drops_what_host_ii_closed ... ok
+**C89** - `GAPS.md` drops S2, L56, X3, X4, X7, X8, X9 and keeps L39. (HII-23, AC 1; T41) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C90** - `ROADMAP.md` lists the host follow-up and `root-e2e`. (HII-23, AC 2; T41)
-Proof: run docs | test the_roadmap_lists_the_host_follow_ups ... ok
+**C90** - `ROADMAP.md` lists the host follow-up and `root-e2e`. (HII-23, AC 2; T41) (retired by code-clarity T10: a pin on a sentence of a tracking file; the test was already gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C91** - The root runs `tf`, a drive and a timed set through `piperine::`. (HII-24, AC 1; T39)
 Proof: run root | test the_root_runs_tf_a_drive_and_a_timed_set ... ok
@@ -1478,7 +1481,7 @@ Proof: run apireach | test a_periodic_steady_state_moves_with_temp_and_nodeset .
 Proof: run apianalyses | test a_pss_orbit_that_does_not_close_at_the_step_says_so ... ok
 
 **C120** - The twin `temp_res` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-03, AC 1 and 2; F9) 
-Proof: run newparity | test temp_res_through_a_session ... ok
+Proof: run deviation_temp | test temp::temp_resistor_through_a_session ... ok
 
 **C121** - The twin `tf_divider` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-04, AC 2; F9) 
 Proof: run newparity | test tf_divider_through_a_session ... ok
@@ -1487,7 +1490,7 @@ Proof: run newparity | test tf_divider_through_a_session ... ok
 Proof: run newparity | test pz_lowpass_through_a_session ... ok
 
 **C123** - The twin `sens_divider` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-06, AC 2; F9) 
-Proof: run newparity | test sens_divider_through_a_session ... ok
+Proof: run deviation_sensitivity | test sensitivity::sensitivity_divider_through_a_session ... ok
 
 **C124** - The twin `pss_rc` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-07, AC 4; F9) 
 Proof: run newparity | test pss_rc_through_a_session ... ok

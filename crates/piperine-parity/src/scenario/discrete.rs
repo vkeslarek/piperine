@@ -1,6 +1,6 @@
 //! [`DiscreteTrace`]: one discrete column of a run (a mode, a fault code, a bit) over a window.
 
-use piperine_api::{Cell, Table};
+use piperine_api::{TableCell, Table};
 
 use super::column::NamedColumn;
 
@@ -45,10 +45,10 @@ impl DiscreteTrace {
             .iter()
             .enumerate()
             .map(|(row, cells)| {
-                let Cell::Real(time) = cells[0] else { panic!("row {row} of `{}` has no real time: {:?}", column.label(), cells[0]) };
+                let TableCell::Real(time) = cells[0] else { panic!("row {row} of `{}` has no real time: {:?}", column.label(), cells[0]) };
                 let value = match &cells[column.index()] {
-                    Cell::Int(value) => *value,
-                    Cell::Bool(flag) => i128::from(*flag),
+                    TableCell::Integer(value) => *value,
+                    TableCell::Bool(flag) => i128::from(*flag),
                     other => panic!("row {row} of `{}` is not a discrete value: {other:?}", column.label()),
                 };
                 DiscreteSample { time, value }
@@ -58,7 +58,7 @@ impl DiscreteTrace {
     }
 
     /// [`of`](Self::of) for a column of an enum with no payload, which a table prints by the variant's
-    /// name (composite-values CV-22): each row reads as the declaration index of its variant among
+    /// name: each row reads as the declaration index of its variant among
     /// `variants`, in declaration order. A name `variants` lacks panics naming the row.
     pub fn of_enum(table: &Table, name: &str, variants: &[&str]) -> DiscreteTrace {
         let column = NamedColumn::find(table, name);
@@ -67,9 +67,9 @@ impl DiscreteTrace {
             .iter()
             .enumerate()
             .map(|(row, cells)| {
-                let Cell::Real(time) = cells[0] else { panic!("row {row} of `{}` has no real time: {:?}", column.label(), cells[0]) };
+                let TableCell::Real(time) = cells[0] else { panic!("row {row} of `{}` has no real time: {:?}", column.label(), cells[0]) };
                 let value = match &cells[column.index()] {
-                    Cell::Text(variant) => variants.iter().position(|candidate| candidate == variant).unwrap_or_else(|| panic!("row {row} of `{}` names `{variant}`, no variant of {variants:?}", column.label())) as i128,
+                    TableCell::Text(variant) => variants.iter().position(|candidate| candidate == variant).unwrap_or_else(|| panic!("row {row} of `{}` names `{variant}`, no variant of {variants:?}", column.label())) as i128,
                     other => panic!("row {row} of `{}` is not a variant's name: {other:?}", column.label()),
                 };
                 DiscreteSample { time, value }
@@ -130,17 +130,17 @@ mod tests {
 
     impl Tables {
         /// A trace of `mode` over `(time, cell)` rows.
-        fn trace(rows: &[(f64, Cell)]) -> DiscreteTrace {
+        fn trace(rows: &[(f64, TableCell)]) -> DiscreteTrace {
             let table = Table {
                 columns: vec!["time".into(), "mode".into()],
-                rows: rows.iter().map(|(time, cell)| vec![Cell::Real(*time), cell.clone()]).collect(),
+                rows: rows.iter().map(|(time, cell)| vec![TableCell::Real(*time), cell.clone()]).collect(),
             };
             DiscreteTrace::of(&table, "mode")
         }
 
         /// A trace of integer rows.
         fn integers(rows: &[(f64, i128)]) -> DiscreteTrace {
-            let cells: Vec<(f64, Cell)> = rows.iter().map(|&(time, value)| (time, Cell::Int(value))).collect();
+            let cells: Vec<(f64, TableCell)> = rows.iter().map(|&(time, value)| (time, TableCell::Integer(value))).collect();
             Tables::trace(&cells)
         }
     }
@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn holds_names_the_first_row_that_departs() {
-        let trace = Tables::trace(&[(0.0, Cell::Bool(true)), (1.0, Cell::Bool(true)), (2.0, Cell::Bool(false)), (3.0, Cell::Bool(true))]);
+        let trace = Tables::trace(&[(0.0, TableCell::Bool(true)), (1.0, TableCell::Bool(true)), (2.0, TableCell::Bool(false)), (3.0, TableCell::Bool(true))]);
         // booleans read as 0 and 1; the first departure from 1 is the row at t = 2 holding 0
         assert_eq!(trace.holds(1), Err(Departure { time: 2.0, value: 0 }));
         // inside the window [0, 2) every row holds 1

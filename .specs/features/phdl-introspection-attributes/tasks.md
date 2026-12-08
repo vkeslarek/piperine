@@ -14,7 +14,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **AC syntax reconciliation (SPEC_DEVIATION — recorded, user-approved 2026-07-23):**
 The spec ACs write single-field attributes positionally (`@name("i_d")`, `@unit("S")`,
 `@kind("State")`). PHDL's attribute grammar is **keyed-only**
-(`crates/piperine-lang/src/parse/parser/attributes.rs:11-35`: after `(` it calls
+(`crates/piperine-language/src/parse/parser/attributes.rs:11-35`: after `(` it calls
 `parse_ident()` then `expect(Assign)`). User decision 2026-07-23: keep the grammar
 unchanged; single-field schemas declare a `value: String` field and authors write
 `@name(value = "i_d")`, `@unit(value = "S")`, `@kind(value = "State")`. `@model` is
@@ -33,8 +33,8 @@ read as its keyed equivalent. No parser change; no positional form added.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| PHDL schema/header declaration (lang elaboration gate) | unit | Every new `extern attribute` schema parses + registers; LSP go-to-def lands on the textual declaration (MD-24); unknown field fails loud at elab | `crates/piperine-lang/tests/*.rs` (`elab.rs`, `fail_loud_type_attr_resolution.rs`, `extern_grammar.rs`) | `cargo test -p piperine-lang` |
-| POM resolver (`Design::introspection_meta`) | unit | 1:1 to spec ACs for validation paths: `@kind` enum membership (var→ObservableKind, terminal→TerminalKind), duplicate `@name` collision, wrong-placement, attribute-absent fallback. Mirror `rfport.rs` depth | `crates/piperine-lang/tests/*.rs` (new `introspection_meta.rs` or extend `elab.rs`) | `cargo test -p piperine-lang` |
+| PHDL schema/header declaration (lang elaboration gate) | unit | Every new `extern attribute` schema parses + registers; LSP go-to-def lands on the textual declaration (MD-24); unknown field fails loud at elab | `crates/piperine-language/tests/*.rs` (`elab.rs`, `fail_loud_type_attr_resolution.rs`, `extern_grammar.rs`) | `cargo test -p piperine-language` |
+| POM resolver (`Design::introspection_meta`) | unit | 1:1 to spec ACs for validation paths: `@kind` enum membership (var→ObservableKind, terminal→TerminalKind), duplicate `@name` collision, wrong-placement, attribute-absent fallback. Mirror `rfport.rs` depth | `crates/piperine-language/tests/*.rs` (new `introspection_meta.rs` or extend `elab.rs`) | `cargo test -p piperine-language` |
 | Introspect bridge (`PiperineDevice`) | integration | Every bridge AC end-to-end via the `parse_and_elaborate` → `lower_bodies` → `CircuitCompiler::build_circuit` → `all_devices()[0]` harness; one assertion per spec-defined outcome; absent-attribute → today's default | `crates/piperine-codegen/tests/*.rs` (`model_descriptor.rs`, `opvar_bridge.rs`, `observable_catalog.rs`, `terminal_bridge.rs`) | `cargo test -p piperine-codegen` |
 | Kernel limiter catalog (`AnalogKernel`) | integration | Per-slot `(name, reason)` catalog populated from `$limit` kind literal; `limit_catalog()` accessor returns it in slot order; `limiters.rs` JIT harness | `crates/piperine-codegen/tests/limiters.rs` | `cargo test -p piperine-codegen` |
 | Device limiting report (`PiperineDevice::limiting_report`) | integration | `limiter_name`/`reason` come from the slot that clamped; two-limiters-no-cross-contamination; unannotated `$limit` sites unchanged (goldens green) | `crates/piperine-codegen/tests/limiters.rs` (+ existing `checkpoint_limiter.rs` stays green) | `cargo test -p piperine-codegen` |
@@ -46,7 +46,7 @@ read as its keyed equivalent. No parser change; no positional form added.
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
 | Quick | After tasks touching one crate only (lang OR codegen kernel-only) | `cargo test -p <crate>` (plus `cargo build -p <crate>` first) |
-| Full | After tasks with cross-crate integration tests (codegen bridge, device report) | `cargo test -p piperine-lang -p piperine-codegen -p piperine-solver` |
+| Full | After tasks with cross-crate integration tests (codegen bridge, device report) | `cargo test -p piperine-language -p piperine-codegen -p piperine-solver` |
 | Build | After phase completion, config/header changes, or the last task | `cargo build --workspace && cargo test --workspace` (zero warnings is the bar) |
 
 ---
@@ -71,18 +71,18 @@ execute inline in the main window.** (Per sub-agents.md: ≤~8 tasks = single ba
 
 ### T1: Textual introspection attribute schemas + prelude wiring
 
-**What**: Create `crates/piperine-lang/headers/introspection.phdl` declaring `@model`/
+**What**: Create `crates/piperine-language/headers/introspection.phdl` declaring `@model`/
 `@name`/`@unit`/`@description`/`@kind` as textual `extern attribute` schemas, and wire it
 into the always-embedded prelude so every compilation unit registers them with `decl_span`
 (LSP go-to-def, MD-24).
-**Where**: `crates/piperine-lang/headers/introspection.phdl` (new); `crates/piperine-lang/
+**Where**: `crates/piperine-language/headers/introspection.phdl` (new); `crates/piperine-language/
 src/resolve.rs` (add a fifth `include_str!` block next to the `types.phdl`/`math.phdl`/
 `tasks.phdl`/`operators.phdl` blocks at lines 107-134; MUST load after `types.phdl` since
 fields reference `String`).
 **Depends on**: None
-**Reuses**: `@device`/`@port` textual header syntax (`crates/piperine-lang/headers/
+**Reuses**: `@device`/`@port` textual header syntax (`crates/piperine-language/headers/
 device_port.phdl:16-23`); the existing `register_declared` textual path
-(`crates/piperine-lang/src/elab/lower/register.rs:131-143`); the four existing prelude
+(`crates/piperine-language/src/elab/lower/register.rs:131-143`); the four existing prelude
 `include_str!` blocks (`resolve.rs:107-134`).
 **Requirement**: PIA-04
 
@@ -120,9 +120,9 @@ component 2) and a `Design::introspection_meta(module_name)` resolver that reads
 attributes off `Module`/`Var`/`Port`/`Wire`, validates them (placement matrix, `@kind` enum
 membership per placement, duplicate `@name`), and fails loud through
 `ElabErrorKind::AttrSchemaField` — mirroring `Design::rfports()`.
-**Where**: `crates/piperine-lang/src/pom/introspection.rs` (new module for the struct +
-`ModelId`/`VarMeta`/`TermMeta`); `crates/piperine-lang/src/pom/design.rs` (add
-`introspection_meta()` method next to `rfports()` at line 327); `crates/piperine-lang/src/
+**Where**: `crates/piperine-language/src/pom/introspection.rs` (new module for the struct +
+`ModelId`/`VarMeta`/`TermMeta`); `crates/piperine-language/src/pom/design.rs` (add
+`introspection_meta()` method next to `rfports()` at line 327); `crates/piperine-language/src/
 pom/mod.rs` (pub-mod the new module).
 **Depends on**: T1 (schemas must be declared so attributes carry the right `schema()` names)
 **Reuses**: `Design::rfports()` (`pom/design.rs:327-377`) as the iteration + `field_err`
@@ -150,7 +150,7 @@ template; `Attribute::schema()`/`field()` (`pom/module.rs:19-23`); `ObservableKi
 - Skill: NONE
 
 **Done when**:
-- [ ] `IntrospectionMeta` struct (with `model: Option<ModelId>`, `vars: HashMap<String, VarMeta>`, `terminals: HashMap<String, TermMeta>`) is defined and exported from `piperine_lang::pom`
+- [ ] `IntrospectionMeta` struct (with `model: Option<ModelId>`, `vars: HashMap<String, VarMeta>`, `terminals: HashMap<String, TermMeta>`) is defined and exported from `piperine_language::pom`
 - [ ] `Design::introspection_meta(&self, module: &str) -> Result<IntrospectionMeta, ElabError>` resolves all five schemas per the placement matrix; attribute-absent → `None`/empty (additive, no regression)
 - [ ] `@kind` value outside the placement's target enum fails loud (PIA-09 var, PIA-13 terminal)
 - [ ] A schema on a wrong node kind fails loud (PIA-03 `@model` on a var; PIA-19 `@unit` on a module) — the resolver scans every node's attributes against the matrix
@@ -158,8 +158,8 @@ template; `Attribute::schema()`/`field()` (`pom/module.rs:19-23`); `ObservableKi
 - [ ] `@unit`/`@description` on a non-opvar (non-`Var`) placement fails loud per the matrix
 - [ ] Zero rustc warnings
 
-**Tests**: unit (lang) — new `crates/piperine-lang/tests/introspection_meta.rs` covering: each schema resolves; each `@kind` enum branch (both placements); duplicate-name fail; misplacement fail (one per schema family); absent-attribute → empty meta. Mirror `rfport.rs` depth.
-**Gate**: quick (`cargo test -p piperine-lang`)
+**Tests**: unit (lang) — new `crates/piperine-language/tests/introspection_meta.rs` covering: each schema resolves; each `@kind` enum branch (both placements); duplicate-name fail; misplacement fail (one per schema family); absent-attribute → empty meta. Mirror `rfport.rs` depth.
+**Gate**: quick (`cargo test -p piperine-language`)
 
 **Commit**: `feat(lang): resolve introspection attributes into IntrospectionMeta sidecar (PIA-03,09,13,14,19,20)`
 
@@ -194,7 +194,7 @@ in `crates/piperine-codegen/tests/model_descriptor.rs:16-25`.
 - [ ] Zero rustc warnings
 
 **Tests**: integration (codegen) — extend `crates/piperine-codegen/tests/model_descriptor.rs`: add `model_descriptor_reads_at_model_attribute` (asserts both fields) and confirm the existing no-`@model` test still asserts the module-name echo.
-**Gate**: full (`cargo test -p piperine-lang -p piperine-codegen -p piperine-solver`)
+**Gate**: full (`cargo test -p piperine-language -p piperine-codegen -p piperine-solver`)
 
 **Commit**: `feat(codegen): bridge @model attribute to ModelDescriptor via IntrospectionMeta sidecar (PIA-01,02)`
 
@@ -287,7 +287,7 @@ analog block at 444-458 is the override site).
 - [ ] Zero rustc warnings
 
 **Tests**: integration (codegen) — extend `crates/piperine-codegen/tests/terminal_bridge.rs`: `port_at_kind_auxiliary`; `wire_at_kind_internal_named`; absent-kind fallback; explicit-external-on-wire-accepted.
-**Gate**: full (last task of Phase 3 — `cargo test -p piperine-lang -p piperine-codegen -p piperine-solver`)
+**Gate**: full (last task of Phase 3 — `cargo test -p piperine-language -p piperine-codegen -p piperine-solver`)
 
 **Commit**: `feat(codegen): bridge @name/@kind on terminals to TerminalDescriptor (PIA-10..14)`
 

@@ -21,11 +21,11 @@ module ReadyWide(rx: flip Pipe<u16>) { rx.ready = true; }
 
 /// Records the 8-bit data at each rising edge.
 module TapNarrow(in clk: Bit, in s: Pipe<u8>) { }
-digital for TapNarrow { on clk.rise() { emit!("narrow", data = s.data); } }
+digital for TapNarrow { on clk.rise() { emit("narrow", data: s.data); } }
 
 /// Records the 16-bit data at each rising edge.
 module TapWide(in clk: Bit, in s: Pipe<u16>) { }
-digital for TapWide { on clk.rise() { emit!("wide", data = s.data); } }
+digital for TapWide { on clk.rise() { emit("wide", data: s.data); } }
 
 /// Two instances of the generic bundle with different arguments, each produced, consumed and tapped.
 module PipeBench() {

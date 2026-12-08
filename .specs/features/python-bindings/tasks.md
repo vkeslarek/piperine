@@ -79,7 +79,7 @@ P11 → P12 → P13
 
 ### P1: Create `piperine-python` crate (PyO3 scaffold)
 
-**What**: New workspace member `crates/piperine-python`. `Cargo.toml` with `pyo3` (feature `extension-module` optional, off by default) + the `numpy` crate + `piperine-lang`, `piperine-bench`, `piperine-project`. `lib.rs` with `#[pymodule] fn _piperine(...)` (empty) + `#[pyfunction] fn load(path) -> PyResult<_Design>` stub. Add to the workspace `Cargo.toml`. Verify `cargo build --workspace` is green (Python headers must be present).
+**What**: New workspace member `crates/piperine-python`. `Cargo.toml` with `pyo3` (feature `extension-module` optional, off by default) + the `numpy` crate + `piperine-language`, `piperine-bench`, `piperine-project`. `lib.rs` with `#[pymodule] fn _piperine(...)` (empty) + `#[pyfunction] fn load(path) -> PyResult<_Design>` stub. Add to the workspace `Cargo.toml`. Verify `cargo build --workspace` is green (Python headers must be present).
 **Where**: `crates/piperine-python/{Cargo.toml,src/lib.rs}`, root `Cargo.toml`
 **Depends on**: None
 **Requirement**: PY-01 (scaffold)

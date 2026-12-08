@@ -11,25 +11,27 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/long-run/design.md`
 **Status**: Approved
 **Approved**: 2026-11-17 - user: "Pode ir rodando os grandes passos"
-**Build**: `cargo build -p piperine-solver -p piperine-api -p piperine -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
-**Run step**: `cargo test -p piperine-solver --test step_observer`
+**Build**: `cargo build -p piperine-solver -p piperine-api -p piperine -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Run step**: `cargo test -p piperine-solver --test transient step_observer::`
 **Run baseline**: `cargo test -p piperine-solver --test parity_baseline`
 **Run apilib**: `cargo test -p piperine-api --lib`
-**Run probes**: `cargo test -p piperine-api --test probes`
-**Run analyses**: `cargo test -p piperine-api --test analyses`
-**Run grid**: `cargo test -p piperine-api --test grid`
-**Run memory**: `cargo test -p piperine-api --test memory`
+**Run probes**: `cargo test -p piperine-api --test session probes::`
+**Run analyses**: `cargo test -p piperine-api --test analyses analyses::`
+**Run grid**: `cargo test -p piperine-api --test records grid::`
+**Run memory**: `cargo test -p piperine-api --test memory memory::`
 **Run bucklong**: `cargo test -p piperine-api --test buck_long`
-**Run parity**: `cargo test -p piperine-parity --test parity_op --test parity_dc --test parity_ac --test parity_tran --test parity_corpus`
-**Run paritygrid**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity_grid -- --nocapture`
+**Run parity**: `cargo test -p piperine-parity --test parity`
+**Run paritygrid**: `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity grid:: -- --nocapture`
 **Run clilib**: `cargo test -p piperine-cli --lib`
 **Run twins**: `cargo test -p piperine-cli --test twins`
-**Run run**: `cargo test -p piperine-cli --test run`
-**Run options**: `cargo test -p piperine-cli --test options`
-**Run commands**: `cargo test -p piperine-cli --test commands`
+**Run run**: `cargo test -p piperine-cli --test commands run::`
+**Run options**: `cargo test -p piperine-cli --test commands options::`
+**Run commands**: `cargo test -p piperine-cli --test commands commands::`
 **Run buck**: `cargo test -p piperine-cli --test buck`
 **Run clibook**: `cargo test -p piperine-cli --test book`
-**Run docs**: `cargo test -p piperine-cli --test docs`
+**Run clibook_book_buck**: `cargo test -p piperine-cli --test book_buck`
+**Run suite**: `cargo test -p piperine-repository-guards --test suite`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 The approval reached the planner through the orchestrator on 2026-11-17, as a standing permission to dispatch the batches; it is recorded in `context.md`.
 
@@ -37,10 +39,10 @@ Executors: Sonnet implements; Opus implements the delicate tasks directly, those
 
 Rules every task follows:
 
-- **The solver's default does not move.** With no step observer and `Keep::Every`, a transient gives the result and the sink stream it gave at `a5f23ea4`. No existing target of `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-transpile`, `piperine-interp` or `piperine-parity` is edited; a task that needs to edit one stops and reports.
+- **The solver's default does not move.** With no step observer and `Keep::Every`, a transient gives the result and the sink stream it gave at `a5f23ea4`. No existing target of `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-transpile`, `piperine-interpreter` or `piperine-parity` is edited; a task that needs to edit one stops and reports.
 - **Parity is untouched.** `crates/piperine-parity/src/contract.rs`, `tests/ngspice/` and the five `parity_*` targets are not edited. No tolerance is written outside `ToleranceContract`, and none is changed.
 - **The command line is a shell** (MD-65). Every rule of what a row holds is in `piperine-api` with a Rust test. No flag and no run key is added (Q3).
-- **No MSL changes.** `crates/piperine-lang`, `docs/spec/` and `examples/buck/src` are not edited. `piperine-project` is not edited.
+- **No MSL changes.** `crates/piperine-language`, `docs/spec/` and `examples/buck/src` are not edited. `piperine-project` is not edited.
 - **`Table::on_grid` and `Table::transient` are not edited**: they are the oracle of the differential tests.
 - **Fail loud.** A value that cannot be read, a net that changed unobserved, a grid past the last step: a `Failure`, never a default, a skipped row or a stale cell.
 - **A SPEC limit is never moved** (Q4). If the buck misses a limit of LR-09, LR-10 or LR-11, the test stays as written, the task stops, and the measured value is reported to the orchestrator for the user.
@@ -55,7 +57,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -468,7 +470,7 @@ T23
 **Done when**:
 
 - [x] `the_buck_block_is_what_the_binary_prints`, `every_cli_listing_of_the_book_is_what_the_binary_prints` and `the_chapter_lists_commands_keys_flags_codes` pass unedited in `cargo test -p piperine-cli --test book`
-- [x] `cargo test -p piperine-lang --test book` passes (the Book's `msl` blocks still parse)
+- [x] `cargo test -p piperine-language --test book` passes (the Book's `msl` blocks still parse)
 - [x] Gate check passes: Quick (`Run clibook`)
 - [x] Test count: no test added (the Book is held by the existing targets); no test removed or edited
 
@@ -730,8 +732,8 @@ Proof: run apilib | test recorder::tests::each_grid_row_is_made_when_its_step_ar
 **C22** - A grid time past the last step by more than `1e-9 * h` gives no row and fails the run. (LR-05, AC 6; T8)
 Proof: run apilib | test recorder::tests::a_row_past_the_last_step_fails ... ok
 
-**C23** - A transient that ends before its `stop` gives no table, CSV or plot. (LR-05, AC 7; T10)
-Proof: run run | test a_transient_that_ends_before_its_stop_fails_for_table_csv_and_plot ... ok
+**C23** - A transient that ends before its `stop` gives no table, CSV or plot. (LR-05, AC 7; T10) (retired by code-clarity T155: a digital-only transient runs to its stop, so it no longer fails for table, CSV or plot (commit c9368197c))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C24** - `tran_rc` on the grid through a session is bit-equal to `Table::on_grid` over the per-step table, on both backends. (LR-06, AC 1; T10)
 Proof: run grid | test the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends ... ok
@@ -752,22 +754,22 @@ Proof: run clilib | test every_run_key_has_its_flag ... ok
 Proof: run grid | test a_run_table_and_flags_give_equal_tables ... ok
 
 **C30** - The buck's `startup` on a 10 ns grid is 60 001 rows at `k * 1e-8`. (LR-08, AC 1; T19)
-Proof: run bucklong | test the_whole_start_is_60001_rows_on_a_10_ns_grid ... ok
+Proof: run bucklong | test the_whole_start_is_60001_rows_on_a_10_nanoseconds_grid ... ok
 
 **C31** - Every `checks` record of the whole start passes, and there is at least one. (LR-08, AC 2; T19)
 Proof: run bucklong | test every_check_of_the_whole_start_passes ... ok
 
 **C32** - The largest `buck.vout` is at most 0.815 V. (LR-09, AC 1; T20)
-Proof: run bucklong | test the_overshoot_is_within_15_mv ... ok
+Proof: run bucklong | test the_overshoot_is_within_15_millivolts ... ok
 
 **C33** - The output settles inside 0.8 V ± 10 mV between 207.5 and 307.5 µs. (LR-10, AC 1; T20)
-Proof: run bucklong | test the_output_settles_into_10_mv_within_the_ramp_window ... ok
+Proof: run bucklong | test the_output_settles_into_10_millivolts_within_the_ramp_window ... ok
 
 **C34** - The last row holds reference 128, mode 2 and `pgood` true. (LR-10, AC 2; T20)
 Proof: run bucklong | test the_start_ends_in_regulation_with_power_good ... ok
 
 **C35** - The ripple over the last 40 µs is greater than 0 and at most 10 mV peak to peak. (LR-11, AC 1; T20)
-Proof: run bucklong | test the_ripple_is_within_10_mv_peak_to_peak ... ok
+Proof: run bucklong | test the_ripple_is_within_10_millivolts_peak_to_peak ... ok
 
 **C36** - The peak live heap of the whole start is at most 1 GiB. (LR-12, AC 1; T19)
 Proof: run bucklong | test the_whole_start_stays_under_one_gibibyte ... ok
@@ -793,8 +795,8 @@ Proof: run parity | test tran_rc ... ok
 **C43** - The solver's pinned transient baseline passes with its target unedited. (LR-14, AC 2; T5)
 Proof: run baseline | test parity_rc_transient ... ok
 
-**C44** - The parity sources, the tolerance contract and the twins are unedited since `a5f23ea4`. (LR-14, AC 2; T18)
-Proof: `git diff --quiet a5f23ea4 -- crates/piperine-parity/src crates/piperine-parity/tests/parity_op.rs crates/piperine-parity/tests/parity_dc.rs crates/piperine-parity/tests/parity_ac.rs crates/piperine-parity/tests/parity_tran.rs crates/piperine-parity/tests/parity_corpus.rs crates/piperine-solver/tests/parity_baseline.rs tests/ngspice`
+**C44** - The parity sources, the tolerance contract and the twins are unedited since `a5f23ea4`. (LR-14, AC 2; T18) (retired by code-clarity T155: history-bound command against a5f23ea4; red at base 93c831ffc)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C45** - Every row of ngspice's export of `tran_rc` has a grid row within `1e-9 * print_step` of its time. (LR-15, AC 1; T18)
 Proof: run paritygrid | tran_rc grid on rust: 100 rows matched
@@ -827,19 +829,19 @@ Proof: run options | test a_plot_of_a_gridless_run_draws_every_accepted_step ...
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
 **C55** - The Book's buck block is what the binary prints. (LR-18, AC 1; T15)
-Proof: run clibook | test the_buck_block_is_what_the_binary_prints ... ok
+Proof: run clibook_book_buck | test the_buck_block_is_what_the_binary_prints ... ok
 
-**C56** - `GAPS.md` no longer says a host run keeps every accepted step, and still lists `on above(..) { emit!(..) }`. (LR-18, AC 2; T21)
-Proof: run docs | test gaps_says_a_host_run_is_bounded ... ok
+**C56** - `GAPS.md` no longer says a host run keeps every accepted step, and still lists `on above(..) { emit!(..) }`. (LR-18, AC 2; T21) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C57** - `ROADMAP.md` names multi-rate stepping, surrogate models and periodic steady state as what follows. (LR-18, AC 2; T22)
-Proof: run docs | test the_roadmap_lists_what_the_long_run_leaves ... ok
+**C57** - `ROADMAP.md` names multi-rate stepping, surrogate models and periodic steady state as what follows. (LR-18, AC 2; T22) (retired by code-clarity T10: a pin on a sentence of a tracking file; the test was already gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C58** - The buck's README describes the whole-start run. (LR-18, AC 3; T16)
-Proof: run docs | test the_buck_readme_says_how_to_run_it ... ok
+**C58** - The buck's README describes the whole-start run. (LR-18, AC 3; T16) (narrowed by code-clarity T10: the proof holds the README's command lines; its sentences and absences are no longer pinned)
+Proof: run suite | test repository_records::the_buck_readme_says_how_to_run_it ... ok
 
-**C59** - `.specs/STATE.md` holds MD-66: observation is the run's. (LR-07, AC 3; T23)
-Proof: run docs | test state_records_the_observation_decision ... ok
+**C59** - `.specs/STATE.md` holds MD-66: observation is the run's. (LR-07, AC 3; T23) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C60** - A `print_step` greater than `stop` gives the single row at time 0. (edge case; T8)
 Proof: run apilib | test recorder::tests::a_print_step_past_stop_gives_the_row_at_zero ... ok
@@ -850,8 +852,8 @@ Proof: run apilib | test recorder::tests::a_row_within_rounding_of_the_last_step
 **C62** - A net change within `1e-9 * print_step` of a row's time counts at it. (edge case; T9)
 Proof: run apilib | test recorder::tests::a_change_within_rounding_of_a_row_counts_at_it ... ok
 
-**C63** - A net whose known byte is clear is an unknown cell. (edge case; T9)
-Proof: run apilib | test recorder::tests::an_unknown_net_value_is_an_unknown_cell ... ok
+**C63** - A net whose known byte is clear is an unknown cell. (edge case; T9) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C64** - A discrete net of a real type is held, not interpolated. (LR-05, AC 4; Assumptions; T9)
 Proof: run apilib | test recorder::tests::a_real_typed_net_is_held_not_interpolated ... ok

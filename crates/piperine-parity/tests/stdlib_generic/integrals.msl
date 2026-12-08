@@ -12,5 +12,5 @@ module IntegralBench() {
 digital for IntegralBench {
     on at(5u) { rst <- true; }
     on at(7u) { rst <- false; }
-    on every(0.5u, 1u) { emit!("integral", plain = plain, held = held, hot = hot, wrapped = wrapped); }
+    on every(0.5u, 1u) { emit("integral", plain: plain, held: held, hot: hot, wrapped: wrapped); }
 }

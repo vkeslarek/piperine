@@ -8,7 +8,7 @@
 
 ## Feature Boundary
 
-Ship the standard library of MSL as real source (`crates/piperine-lang/std/*.msl`), make it the normative text of Part VII (`docs/spec/part_vii_stdlib.md`), and prove with tests that the galleries of Appendices D, E and F build clean against it. The front end stops at parse and POM resolution: nothing here type-checks, elaborates or simulates.
+Ship the standard library of MSL as real source (`crates/piperine-language/std/*.msl`), make it the normative text of Part VII (`docs/spec/part_vii_stdlib.md`), and prove with tests that the galleries of Appendices D, E and F build clean against it. The front end stops at parse and POM resolution: nothing here type-checks, elaborates or simulates.
 
 ---
 
@@ -21,7 +21,7 @@ Ship the standard library of MSL as real source (`crates/piperine-lang/std/*.msl
 | D4 | The standard library is a normative source: ship `std/*.msl`, Part VII's fences are excerpts of it, `pub` on every export, and "the galleries build clean" is a gate | user, 2026-11-14: "sim" (`.specs/features/msl-audit/report.md`, decision D4, findings A-03 and A-42; `STATE.md` MD-56) |
 | D3 | `gnd`, `Nature`, `m`, `dtemp`, `str` and the core primitives of §14 are core names: no import, no declaration, not in `std` | user, 2026-11-14: "sim" (MD-56) |
 | U1 | 100% Rust/Cargo model: a crate is reached only through a named dependency; no search path | user: "-I é ruim demais, faremos modelo RUST 100%." (`msl-packages/context.md`) |
-| U2 | `std` is a crate embedded in the binary, inside `piperine-lang`, its files compiled in with `include_str!` | user: "std fica embutida o binário." (MD-59) |
+| U2 | `std` is a crate embedded in the binary, inside `piperine-language`, its files compiled in with `include_str!` | user: "std fica embutida o binário." (MD-59) |
 | Prelude | The prelude is the `pub` items of `std::prelude`, implied in every file of every crate, `std`'s files included | `docs/spec` §3.4.2, §3.5 rules 3 and 9 (`msl-packages`, PKG-06) |
 | Roles | Sonnet implements, Opus verifies | user, standing rule |
 | Rules | The POM mirrors the source (CLAUDE.md, MD-54); no macros of our own; no `CARGO_TARGET_DIR` override; `cargo test -p <crate>`, never `--workspace` | project rules |
@@ -32,7 +32,7 @@ Ship the standard library of MSL as real source (`crates/piperine-lang/std/*.msl
 - "The MSL Book" is the user's living, reader-friendly manual, published as the artifact `https://claude.ai/artifact/6nvqf1rKtF3TteqjEv6z26`. It gains a chapter "Core and standard library": what is core (the §14 primitives, the core names `gnd`, `Nature`, `m`, `dtemp`, `str`, the `!` forms) and what is in `std`, namespace by namespace, with what `std::prelude` brings in, short plain-language descriptions and small examples. Chapter 9's packages note and the cheat sheet are refreshed where the library changes them.
 - The Book's source lives only in a session scratchpad today (`manual/build/{content.html,template.html,build.py}`, output `../index.html`). The feature moves it into the repository so it is durable and testable.
 - Publishing the artifact is done by the orchestrator after the merge, not by a task.
-- Planner choices inside the requirement: location `docs/book/`; the built `index.html` is not committed; the new chapter is chapter 10 (id `core-std`), after "Files, modules and packages"; checks are a `piperine-lang` test target (`book`).
+- Planner choices inside the requirement: location `docs/book/`; the built `index.html` is not committed; the new chapter is chapter 10 (id `core-std`), after "Files, modules and packages"; checks are a `piperine-language` test target (`book`).
 
 ### Facts measured while planning (2026-11-14, a throwaway probe, not committed)
 

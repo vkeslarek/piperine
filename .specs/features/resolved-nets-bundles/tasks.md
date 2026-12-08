@@ -11,22 +11,23 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/resolved-nets-bundles/design.md`
 **Status**: In Progress - B1 (T1 to T4) done; B2 started 2026-11-24 on `feature/resolved-nets-bundles`; B2 onward (T5 to T21) amended 2026-11-22 for the explicit-unknowns model (MD-78) and waiting for the user's approval of this plan
 **Approved**: 2026-11-21 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12" and, 2026-11-21, "pode ir tocando como previsto, parando só depois da revisão no item 13" (B1 as planned then; the amendment of B2 onward has no approval yet)
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`
-**Run pombundles**: `cargo test -p piperine-lang --test pom_bundles`
-**Run typesbundles**: `cargo test -p piperine-lang --test types_bundles`
-**Run elabbundles**: `cargo test -p piperine-lang --test elab_bundles`
-**Run sourcebundles**: `cargo test -p piperine-parity --test source_bundles`
-**Run apimetadata**: `cargo test -p piperine-api --test metadata`
-**Run pomreflect**: `cargo test -p piperine-lang --test pom_reflect`
-**Run booknatures**: `cargo test -p piperine --test book_natures`
-**Run bookinventory**: `cargo test -p piperine --test book_inventory`
-**Run bookmodules**: `cargo test -p piperine --test book_modules`
-**Run bookcheatsheet**: `cargo test -p piperine --test book_cheatsheet`
-**Run docs**: `cargo test -p piperine-cli --test docs`
-**Run speccodes**: `cargo test -p piperine-lang --test spec_codes`
-**Run msl_parser**: `cargo test -p piperine-lang --test msl_parser`
-**Run digitalinstant**: `cargo test -p piperine-digital-solver --test instant`
-**Run sourcewraps**: `cargo test -p piperine-parity --test source_wraps`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run pombundles**: `cargo test -p piperine-language --test pom bundles::`
+**Run typesbundles**: `cargo test -p piperine-language --test types_carriers bundles::`
+**Run elabbundles**: `cargo test -p piperine-language --test elab_digital bundles::`
+**Run sourcebundles**: `cargo test -p piperine-parity --test source_carriers bundles::`
+**Run apimetadata**: `cargo test -p piperine-api --test session metadata::`
+**Run pomreflect**: `cargo test -p piperine-language --test pom reflect::`
+**Run booknatures**: `cargo test -p piperine --test book natures::`
+**Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
+**Run bookmodules**: `cargo test -p piperine --test book modules::`
+**Run bookcheatsheet**: `cargo test -p piperine --test book cheatsheet::`
+**Run bookcheatsheet_cheat_sheet**: `cargo test -p piperine --test book cheat_sheet::`
+**Run speccodes**: `cargo test -p piperine-language --test spec_structure codes::`
+**Run msl_parser**: `cargo test -p piperine-language --test msl parser::`
+**Run digitalinstant**: `cargo test -p piperine-digital-solver --test engine instant::`
+**Run sourcewraps**: `cargo test -p piperine-parity --test source_behavior wraps::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets (only in a task whose `Done when` says "with the buck", MD-77): `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test source_commits --test source_records --test buck_supervisor --test source_time --test buck_boundary --test buck_closed_loop --test buck_power`, `cargo test -p piperine-cli --test buck`
 
 Executors: **every task is Sonnet**. Opus verifies each batch and the feature.
@@ -56,7 +57,7 @@ Rules every task follows:
 - **Code clarity (user rules, `.specs/features/code-clarity/spec.md`) is part of every task's done-criteria.** Readable at a glance; the module tree says where each thing is; each crate one purpose; no free function (every function has an owner type); one purpose per type; object-oriented names with no abbreviation; no god method and no needless abstraction; the data path evident. Every new or changed struct, enum, method, field and variant carries a `///` doc comment; a non-evident block cites its spec rule. AGENTS.md idiom rules bind (MD-13): no macro, no `unwrap()`/`expect()` on a path user input reaches.
 - **Conventions.** New IR enum variants, `CarrierRole` and plan `Source` variants are appended last. The interpreter refuses every new IR form by name (codegen context R1) in the task that adds it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level models go in `crates/piperine-parity/tests/bundles/*.msl`.
 - **The Book** (21 chapters, Part 1 Fundamentals and Part 2 In depth): its prose never defers to Rust, its tone is respectful, and a status box that pins a `P0001` message is edited with the test that pins it.
-- **Code owners (`resolved-nets` D16).** A task that first raises `E0260`, `E0261`, `E0262` or `E0264` deletes the code's row from `crates/piperine-lang/tests/support/code_owners.tsv` in its commit when the file is on the branch; otherwise it writes the code on the Handoff and T21 deletes the row.
+- **Code owners (`resolved-nets` D16).** A task that first raises `E0260`, `E0261`, `E0262` or `E0264` deletes the code's row from `crates/piperine-language/tests/support/code_owners.tsv` in its commit when the file is on the branch; otherwise it writes the code on the Handoff and T21 deletes the row.
 - **Cross-lane files** (design.md "Cross-lane touches"): `spec_text.rs` and `docs.rs` are appended to, never edited above; `GAPS.md` keeps its section numbering; `inventory.tsv` rows are edited in place, never reordered.
 - Zero warnings on every crate the `**Build**` line names. In a worktree sharing a target directory, `touch crates/<crate>/src/lib.rs` before a gate.
 - One atomic commit per task, message as given (lowercase conventional subject of at most 72 characters), ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No merge; push only as the orchestrator asks.
@@ -66,17 +67,17 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-25 (the POM mirrors the source), MD-57, MD-72, MD-77 (the buck runs on demand), MD-78 (the explicit model).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-25 (the POM mirrors the source), MD-57, MD-72, MD-77 (the buck runs on demand), MD-78 (the explicit model).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| POM checks (`piperine-lang/src/pom/resolve`) | integration | each declaration code with its span and the names it cites | `crates/piperine-lang/tests/pom_bundles.rs` | `cargo test -p piperine-lang --test pom_bundles` |
-| Checker (`piperine-lang/src/types`) | integration | every view rule and each code | `crates/piperine-lang/tests/types_bundles.rs` | `cargo test -p piperine-lang --test types_bundles` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the leaf carriers and nodes, connections per field, `E0220` per field | `crates/piperine-lang/tests/elab_bundles.rs` | `cargo test -p piperine-lang --test elab_bundles` |
+| POM checks (`piperine-language/src/pom/resolve`) | integration | each declaration code with its span and the names it cites | `crates/piperine-language/tests/pom_bundles.rs` | `cargo test -p piperine-language --test pom_bundles` |
+| Checker (`piperine-language/src/types`) | integration | every view rule and each code | `crates/piperine-language/tests/types_bundles.rs` | `cargo test -p piperine-language --test types_bundles` |
+| Elaborator (`piperine-language/src/elab`) | integration | the leaf carriers and nodes, connections per field, `E0220` per field | `crates/piperine-language/tests/elab_bundles.rs` | `cargo test -p piperine-language --test elab_bundles` |
 | Source-level runs | integration | one test per run-time AC, from MSL source on the Rust backend | `crates/piperine-parity/tests/source_bundles.rs` | `cargo test -p piperine-parity --test source_bundles` |
-| Host and POM reflection | integration | names by path; the port as written | `crates/piperine-api/tests/metadata.rs`, `crates/piperine-lang/tests/pom_reflect.rs` | `cargo test -p piperine-api --test metadata`, `cargo test -p piperine-lang --test pom_reflect` |
-| The Book and records | integration | each row changed; each removed `GAPS.md` row and code owner row | `tests/book/natures.rs`, `inventory.tsv`, `crates/piperine-cli/tests/docs.rs`, `spec_codes.rs` | `cargo test -p piperine --test book_natures`, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-lang --test spec_codes` |
-| Contract re-check (T5) | integration | the fixtures given initial values still assert what they asserted; the moved anchors on the Handoff | the targets of the crates it touches | `cargo test -p piperine-lang` |
+| Host and POM reflection | integration | names by path; the port as written | `crates/piperine-api/tests/metadata.rs`, `crates/piperine-language/tests/pom_reflect.rs` | `cargo test -p piperine-api --test metadata`, `cargo test -p piperine-language --test pom_reflect` |
+| The Book and records | integration | each row changed; each removed `GAPS.md` row and code owner row | `tests/book/natures.rs`, `inventory.tsv`, `crates/piperine-cli/tests/docs.rs`, `spec_codes.rs` | `cargo test -p piperine --test book_natures`, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-language --test spec_codes` |
+| Contract re-check (T5) | integration | the fixtures given initial values still assert what they asserted; the moved anchors on the Handoff | the targets of the crates it touches | `cargo test -p piperine-language` |
 
 ## Gate Check Commands
 
@@ -149,8 +150,8 @@ T21
 
 ### T1: POM: a bundle mixes no value field (`E0260`)
 
-**What**: `BundleShape` (design C1) in stage 8: a struct with a carrier field and a value field is `E0260` naming one field of each kind. Create `crates/piperine-lang/tests/pom_bundles.rs` with its `//!` header. Delete the `E0260` row of `code_owners.tsv`.
-**Where**: `crates/piperine-lang/src/pom/resolve/shape.rs`
+**What**: `BundleShape` (design C1) in stage 8: a struct with a carrier field and a value field is `E0260` naming one field of each kind. Create `crates/piperine-language/tests/pom_bundles.rs` with its `//!` header. Delete the `E0260` row of `code_owners.tsv`.
+**Where**: `crates/piperine-language/src/pom/resolve/shape.rs`
 **Depends on**: None
 **Reuses**: `bundle_structs` of `classify.rs`, the `E0201` check
 **Requirement**: BN-01
@@ -171,7 +172,7 @@ T21
 ### T2: POM: directions of bundle fields (`E0261`)
 
 **What**: A one-driver field without `in`/`out`, or a direction on a field of any other nature, is `E0261` naming the field (§7 rule 2). Delete the `E0261` row.
-**Where**: `crates/piperine-lang/src/pom/resolve/shape.rs`
+**Where**: `crates/piperine-language/src/pom/resolve/shape.rs`
 **Depends on**: T1
 **Reuses**: `BundleShape`, the nature kinds of `pom/lower/hardware.rs`
 **Requirement**: BN-01
@@ -191,7 +192,7 @@ T21
 ### T3: POM: `flip` and directions of bundle ports and nested fields (`E0262`)
 
 **What**: `flip` on a type that is not a bundle, `out` on a bundle port, `in`/`out` on a nested bundle field are `E0262` (§7 rules 5, 6). Delete the `E0262` row.
-**Where**: `crates/piperine-lang/src/pom/resolve/shape.rs`
+**Where**: `crates/piperine-language/src/pom/resolve/shape.rs`
 **Depends on**: T2
 **Reuses**: `BundleShape`, `PortKind::Bundle`
 **Requirement**: BN-01
@@ -211,7 +212,7 @@ T21
 ### T4: POM: a bundle is not a value at a declaration (`E0264`)
 
 **What**: A bundle as a param type, a nature's type argument or a function result, and a bundle signal or port with an initial value, are `E0264` (§7 rules 9, 10; design D7). Delete the `E0264` row once T7 also raises the checker positions, or now if the guard only counts spellings (it does: PI-13).
-**Where**: `crates/piperine-lang/src/pom/resolve/shape.rs`
+**Where**: `crates/piperine-language/src/pom/resolve/shape.rs`
 **Depends on**: T3
 **Reuses**: `BundleShape`
 **Requirement**: BN-01
@@ -231,7 +232,7 @@ T21
 ### T5: Contract: merge `main` and re-read the anchors
 
 **What**: Merge `main` (with `composite-values` A–B and `explicit-unknowns` phase A) into the branch, by hunk; re-read `types/carrier.rs` (`port_type`), field access and struct types as `composite-values` left them, `resolved-nets`' `NatureRules` and `pom/resolve/shape.rs` (`E0261`: still the `resolve` field, or the capability if `resolved-nets` T16 has run); give every fixture of this feature's targets that declares a `Bit` field or signal with no initial value one (`E0187` otherwise, design "Goldens"); write the moved anchors on the Handoff. Stop and report if `explicit-unknowns` phase A is not on `main`.
-**Where**: `crates/piperine-lang/tests/pom_bundles.rs`
+**Where**: `crates/piperine-language/tests/pom_bundles.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: design.md
 **Requirement**: BN-02
@@ -252,8 +253,8 @@ T21
 ---
 ### T6: Checker: bundle types and views
 
-**What**: Design C2: a bundle port or signal is `Ty::Bundle { decl, view }`, matched before the value-struct arm; `flip` and the observer view set the view; `tx.valid` is a carrier with the view's direction; writing an input field is `E0222`; a field's direction is required exactly when its nature is one-driver (does not implement `Resolve`, §7 rule 2 as amended), and fields without a direction are drivable in every view (D8). Create `crates/piperine-lang/tests/types_bundles.rs`; its fixtures use one-driver and continuous fields only (a resolved field is T15's).
-**Where**: `crates/piperine-lang/src/types/bundle.rs`
+**What**: Design C2: a bundle port or signal is `Ty::Bundle { decl, view }`, matched before the value-struct arm; `flip` and the observer view set the view; `tx.valid` is a carrier with the view's direction; writing an input field is `E0222`; a field's direction is required exactly when its nature is one-driver (does not implement `Resolve`, §7 rule 2 as amended), and fields without a direction are drivable in every view (D8). Create `crates/piperine-language/tests/types_bundles.rs`; its fixtures use one-driver and continuous fields only (a resolved field is T15's).
+**Where**: `crates/piperine-language/src/types/bundle.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `port_type`, `NatureRules`, `types/definition.rs` (`E0222`)
 **Requirement**: BN-02
@@ -274,7 +275,7 @@ T21
 ### T7: Checker: literals and bundles in value positions
 
 **What**: A bundle literal's field given a carrier of another nature is `E0263`; a literal written anywhere but a connection, and a bundle as an operand of a value operator, are `E0264` (design D7); two bundles of different types with the same field names do not connect (`E0251`).
-**Where**: `crates/piperine-lang/src/types/bundle.rs`
+**Where**: `crates/piperine-language/src/types/bundle.rs`
 **Depends on**: T6
 **Reuses**: C2, `E0263` of `classify.rs`
 **Requirement**: BN-03
@@ -294,7 +295,7 @@ T21
 ### T8: POM: a carrier method on a whole bundle is `E0211`
 
 **What**: `Recv::Bundle` joins the `E0211` rule of `members.rs`, the message naming the bundle and the method (design D5).
-**Where**: `crates/piperine-lang/src/pom/resolve/members.rs`
+**Where**: `crates/piperine-language/src/pom/resolve/members.rs`
 **Depends on**: T7
 **Reuses**: the `on_array` path
 **Requirement**: BN-04
@@ -313,8 +314,8 @@ T21
 ---
 ### T9: Elaborator: `BundleFields` flattens ports and signals
 
-**What**: Design C3, D3: each bundle port and `signal a: Stream;` becomes one carrier or node per leaf field named by dotted path; the declaring module drives none of its one-driver fields unless it writes them (§7 rule 7). Create `crates/piperine-lang/tests/elab_bundles.rs`.
-**Where**: `crates/piperine-lang/src/elab/bundles.rs`
+**What**: Design C3, D3: each bundle port and `signal a: Stream;` becomes one carrier or node per leaf field named by dotted path; the declaring module drives none of its one-driver fields unless it writes them (§7 rule 7). Create `crates/piperine-language/tests/elab_bundles.rs`.
+**Where**: `crates/piperine-language/src/elab/bundles.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Structure`, `elab/carriers.rs`
 **Requirement**: BN-02
@@ -334,7 +335,7 @@ T21
 ### T10: Elaborator: connections and literals field by field
 
 **What**: `BundleConnection::bind`: a bundle carrier passed to a bundle port, and a literal `Cell { wl: w, bl: b }`, connect each leaf field to the one of the same name (§7 rules 8, 14).
-**Where**: `crates/piperine-lang/src/elab/children.rs`
+**Where**: `crates/piperine-language/src/elab/children.rs`
 **Depends on**: T9
 **Reuses**: `BundleFields`, `place.rs`
 **Requirement**: BN-03
@@ -354,7 +355,7 @@ T21
 ### T11: Elaborator: one driver per field after views
 
 **What**: Design C4: after placement, a one-driver leaf field that two instances see as `out` is `E0220` naming the field's path (§7 rule 15); an observer adds no drive.
-**Where**: `crates/piperine-lang/src/elab/place.rs`
+**Where**: `crates/piperine-language/src/elab/place.rs`
 **Depends on**: T10
 **Reuses**: the net table of placement
 **Requirement**: BN-02
@@ -475,7 +476,7 @@ T21
 ### T17: Functions on a bundle
 
 **What**: Waits for `generics` B on `main`. `impl Diff { fn vd(self) -> f64 }`: `self` is a read-only handle (§3.1.1, §1.4.7); `d.vd()` in `analog` gives `v(d.p, d.n)`; a write through it is `E0133` naming the field; `impl Trait for` a bundle stays `E0134` (§3.1.9 as `explicit-unknowns` narrowed it). Merge `main` first.
-**Where**: `crates/piperine-lang/src/types/bundle.rs`
+**Where**: `crates/piperine-language/src/types/bundle.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `generics` handles
 **Requirement**: BN-05
@@ -516,7 +517,7 @@ T21
 ### T19: Generic bundles
 
 **What**: Waits for `generics` A (generic value types) on `main`. `struct Stream<T: Repr> { .. }` instantiated per type argument, each instance flattened as in T9.
-**Where**: `crates/piperine-lang/src/elab/bundles.rs`
+**Where**: `crates/piperine-language/src/elab/bundles.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Instantiations`
 **Requirement**: BN-06
@@ -536,7 +537,7 @@ T21
 ### T20: Arrays of bundles
 
 **What**: Waits for `composite-values` C (L24) on `main`. `[flip Stream<u8>; 4]` connects each element field by field; `rx[k].valid` is a carrier.
-**Where**: `crates/piperine-lang/src/elab/bundles.rs`
+**Where**: `crates/piperine-language/src/elab/bundles.rs`
 **Depends on**: T19
 **Reuses**: arrays of carriers
 **Requirement**: BN-06
@@ -556,7 +557,7 @@ T21
 ### T22: B4 limits
 
 **What**: Closes the forms spec §7 allows that T19 and T20 left refused. (1) An array of bundles indexed by a generation loop variable (`for k in 0..N { Raise(lanes[k]) }`, `tx[k].a`) folds the index per iteration: the checker reads an index that is no written integer as an element of the array (every element has the type and the view of the first), the elaborator folds it over the iteration (`Elaboration::bundle_leaf`), and each element field is judged per instance (`E0187`, `E0220`). (2) The constant parameter of a generic struct named in an array length of a field (`struct Word<const W: usize> { out bits: [Bit; W] }`, `Word<3>`, `Word<W + 1>`) is replaced by the argument of each port (`TypeSubstitution::of_length`); an array of bundles whose length is not an integer written in the source (`[Lane; N]`) stays a `P0001` that names that form. (3) An array of carriers as a field of a bundle (`struct Word { out bits: [Bit; 2] }`): the element `w.bits[k]` is a place and a read, and the field is handed whole.
-**Where**: `crates/piperine-lang/src/pom/bundles.rs`, `src/elab/bundles.rs`, `src/types/`
+**Where**: `crates/piperine-language/src/pom/bundles.rs`, `src/elab/bundles.rs`, `src/types/`
 **Depends on**: T20
 **Reuses**: arrays of carriers (`Element::Unfolded`, `elab/drive_overlaps.rs`)
 **Requirement**: BN-06
@@ -578,7 +579,7 @@ T21
 ### T23: Arrays of bundles of any length (struct of arrays)
 
 **What**: The last B4 limit. An array of bundles whose length is no written integer (`[Lane; N]` with a const generic or a module param, `[flip Stream<T>; N]`, `N + 1`) runs. Design D12 (amendment of 2026-11-24; **Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu"): every array of bundles, the written length included, is a struct of arrays: one leaf per field typed as the array of the field's type with the owner's lengths (`tx.a: [Bit; N]`), and `tx[k].a` is element `k` of `tx.a`, so substitution, per-instance folding, element-granular `E0187`/`E0220`, places, reads, events and connections by window are the arrays-of-carriers machinery. Host names stay `tx[1].valid` (`Probe::field_first` maps them to the leaf and element). The `P0001` and its test are removed.
-**Where**: `crates/piperine-lang/src/pom/resolve/leaves.rs`, `src/pom/bundles.rs`, `src/types/`, `src/elab/`, `crates/piperine-api/src/probe.rs`
+**Where**: `crates/piperine-language/src/pom/resolve/leaves.rs`, `src/pom/bundles.rs`, `src/types/`, `src/elab/`, `crates/piperine-api/src/probe.rs`
 **Depends on**: T22
 **Reuses**: arrays of carriers (`element_lookup`, `carrier_window`, `node_run`, `element_target.rs`, `drive_overlaps.rs`, `element_coverage.rs`)
 **Requirement**: BN-06, BN-07
@@ -590,7 +591,7 @@ T21
 - [x] `an_array_of_bundles_of_a_generic_length_has_the_length_of_each_instance`, `a_computed_length_of_an_array_of_bundles_is_folded_per_instance`, `a_second_producer_of_one_element_in_a_generic_instance_is_e0220_naming_it`, `an_element_no_iteration_drives_in_a_generic_instance_is_e0187_naming_it`, `a_node_field_of_an_array_of_bundles_is_one_array_of_nodes` and the re-pinned `a_loop_variable_index_folds_to_the_element_of_each_iteration` pass under `**Run elabbundles**`
 - [x] `an_array_of_bundles_of_a_generic_length_runs_with_each_length`, `a_generation_loop_drives_each_element_of_an_array_of_bundles_by_its_index`, `an_array_of_bundles_of_a_computed_length_runs` and `an_array_of_flipped_streams_completes_a_handshake_per_lane` pass under `**Run sourcebundles**`
 - [x] `a_field_of_an_element_of_an_array_of_bundles_is_named_element_first` passes under `**Run apimetadata**`
-- [x] Gate check passes: the coordinator's B4 gate (the `**Build**` line, `cargo test -p piperine-lang`, parity source_bundles/source_nets/source_natures/source_aggregates/source_carrier_arrays, Book natures/modules/cheatsheet/inventory)
+- [x] Gate check passes: the coordinator's B4 gate (the `**Build**` line, `cargo test -p piperine-language`, parity source_bundles/source_nets/source_natures/source_aggregates/source_carrier_arrays, Book natures/modules/cheatsheet/inventory)
 
 **Tests**: integration
 **Gate**: quick
@@ -686,7 +687,7 @@ Proof: run pombundles | test a_carrier_method_on_a_whole_bundle_is_e0211 ... ok
 Proof: run typesbundles | test self_on_a_bundle_is_a_read_only_handle ... ok
 
 **C22** - `d.vd()` in `analog` gives `v(d.p, d.n)` (BN-05, AC 2)
-Proof: run sourcebundles | test vd_on_a_diff_bundle_gives_the_differential_voltage ... ok
+Proof: run sourcebundles | test bundles::differential_voltage_method_on_a_diff_bundle_gives_the_differential_voltage ... ok
 
 **C23** - `on rx.beat(clk)` runs exactly at the rising edges with `valid` and `ready` true (BN-05, AC 3)
 Proof: run sourcebundles | test beat_fires_on_rising_edges_with_valid_and_ready ... ok
@@ -712,8 +713,8 @@ Proof: run apimetadata | test a_bundle_field_is_named_by_its_dotted_path ... ok
 **C30** - The POM shows a bundle port with its type and view, not one port per field (BN-07, AC 2)
 Proof: run pomreflect | test a_bundle_port_reflects_its_type_and_view ... ok
 
-**C31** - `GAPS.md` lists no L25 and §9 gives Part II §7 its share (BN-08, AC 1)
-Proof: run docs | test gaps_no_longer_lists_bundles ... ok
+**C31** - `GAPS.md` lists no L25 and §9 gives Part II §7 its share (BN-08, AC 1) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C32** - No row of `code_owners.tsv` names a raised code, `E0260` to `E0262` and `E0264` included (BN-08, AC 2)
 Proof: run speccodes | test no_owned_code_is_raised ... ok
@@ -726,7 +727,7 @@ Proof: run booknatures | test the_stream_bundle_and_its_slice_run ... ok
 
 **C37** - The Book's `MemoryBank` over the bundle `Cell` and the template card run (BN-08, AC 1; Book modules#10, modules#11, cheatsheet#8; generics C verdict G3)
 Proof: run bookmodules | test the_memory_bank_of_bundle_cells_runs ... ok
-Proof: run bookcheatsheet | test the_template_card_runs ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_template_card_runs ... ok
 
 **C35** - The Book inventory agrees with `GAPS.md` §11 (BN-08, AC 1)
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
@@ -796,12 +797,12 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Settled B1:** B1 (T1-T4) done. Defaults taken (user AFK): `code_owners.tsv` is on the branch after the rebase onto origin/main, so each task deleted its row (E0260 to E0262, E0264) with the GAPS section 10 list and count, and added its row to docs/pom/resolution.md (the `pom_docs` guard). One-driver means a discrete nature without `resolve` (spec part II 5.2), so a signal-flow field takes no direction. A flipped generic or unresolved type, and a field of a generic nature, are not judged by the POM. `E0264` at the declaration covers a param type, a nature's type argument, a function result (not a module result) and an initial value of a bundle signal or port. Two fixtures that declared an invalid bundle were corrected (pom_classify `Port2`, types_buck `Bn`), named in the T1 and T2 bodies. `is_carrier_type` and `has_unresolved_bound` of classify.rs became `pub(super)` for shape.rs.
 **Settled re-plan (2026-11-22):** B2 onward amended for the explicit-unknowns model (MD-78; spec amendment A6, design "Amendment of 2026-11-22"): T5 merges `main` after `explicit-unknowns` phase A and gives the fixtures initial values; T6 states the direction rule on the capability; T15 declares `Sda` with `impl Resolve<Driven>`; T17 keeps `E0134` for `impl Trait for` a bundle; gates follow the user's policy (batch-end tasks T8, T16, T21). `resolved-nets` T16 moves `E0261`'s question and the `Wire` fixtures of `pom_bundles.rs`. No question is open.
 **Settled T6:** see design.md "Amendment of 2026-11-24" (D11): fields are leaf declarations of `pom/bundles.rs`, no `Ty::Bundle`. `types_buck`/`types_subset` bundle rows left their tables; `std_galleries` and Book natures#8 re-pinned to the new exact refusals (generic bundle `Stream<T>`: T19). `book_claims::every_value_sentence_has_a_claim_row` (natures~1197ebef) fails on the branch before and after T6 (not this feature's).
-**Settled B3 (2026-11-24):** T9 to T16 done on `feature/resolved-nets-bundles`. Host names need no change: a leaf carrier is named by its path, so `--print s.valid`, records and `Metadata::ports` (one entry per field of a top's bundle port, in declaration order) already name fields by dotted path (`metadata.rs::a_bundle_field_is_named_by_its_dotted_path`); `Port::bundle_view` (public `BundleView`) is the POM's reflection of the view (`pom_reflect::a_bundle_port_reflects_its_type_and_view`), documented in docs/pom. A leaf's span is its owner's (declaration order and diagnostics point at the port). Known limits left for B4: arrays as fields of a bundle (`an array field of a bundle`, T20), functions on a bundle (`a function on a bundle`, T17/T18, P0001 by name), generic bundles (T19). Gates run at B3 end: Build line clean, `piperine-lang` (all targets), `piperine-api` (all targets), Book natures/modules/cheatsheet/inventory, parity source_bundles/source_natures/source_nets/source_carrier_arrays/source_aggregates green; `book_claims::every_value_sentence_has_a_claim_row` (natures~1197ebef) fails before and after, not this feature's.
-**Settled B4 (T17 to T20, 2026-11-24):** done on `feature/resolved-nets-bundles`. T17: `impl` on a bundle types `self` as `Ty::Struct` of the bundle (`types/bundle_handles.rs`, `Checker::naming_bundle`), a field of the handle is read through `bundle_handle_field`, a write is `E0133` naming `self.field`; the elaborator resolves leaves through handles with `Elaboration::bundle_leaf`/`named_bundle` (`elab/bundles.rs`, `Design::bundle_field_through`). T18 needed no code. T19: leaves of a generic bundle are typed by `TypeSubstitution` in `pom/resolve/leaves.rs` (type arguments only; a const parameter named inside an array length is not substituted), generic modules type bundle ports as the struct so a connection teaches `T`; E.6 `Slice` checks clean and Book natures#8 / std_galleries are re-pinned (what remains of natures#8 is the harness's two E0187: `b.valid`, `d.ready`, for T21). T20: arrays of bundles need a written integer-literal length and a literal element index (`rx[1]`); an element index that is a loop variable is not folded (`bundle_named` gives nothing, so `E0264`); an array of nodes as a field of a bundle connects whole, an array of carriers as a field is untested. T21 waits for `generics` D T93 on main (modules#10, modules#11, cheatsheet#8). Gates: Build line clean, piperine-lang all targets, parity source_bundles/natures/nets/carrier_arrays/aggregates, Book natures/modules/cheatsheet/inventory green.
+**Settled B3 (2026-11-24):** T9 to T16 done on `feature/resolved-nets-bundles`. Host names need no change: a leaf carrier is named by its path, so `--print s.valid`, records and `Metadata::ports` (one entry per field of a top's bundle port, in declaration order) already name fields by dotted path (`metadata.rs::a_bundle_field_is_named_by_its_dotted_path`); `Port::bundle_view` (public `BundleView`) is the POM's reflection of the view (`pom_reflect::a_bundle_port_reflects_its_type_and_view`), documented in docs/pom. A leaf's span is its owner's (declaration order and diagnostics point at the port). Known limits left for B4: arrays as fields of a bundle (`an array field of a bundle`, T20), functions on a bundle (`a function on a bundle`, T17/T18, P0001 by name), generic bundles (T19). Gates run at B3 end: Build line clean, `piperine-language` (all targets), `piperine-api` (all targets), Book natures/modules/cheatsheet/inventory, parity source_bundles/source_natures/source_nets/source_carrier_arrays/source_aggregates green; `book_claims::every_value_sentence_has_a_claim_row` (natures~1197ebef) fails before and after, not this feature's.
+**Settled B4 (T17 to T20, 2026-11-24):** done on `feature/resolved-nets-bundles`. T17: `impl` on a bundle types `self` as `Ty::Struct` of the bundle (`types/bundle_handles.rs`, `Checker::naming_bundle`), a field of the handle is read through `bundle_handle_field`, a write is `E0133` naming `self.field`; the elaborator resolves leaves through handles with `Elaboration::bundle_leaf`/`named_bundle` (`elab/bundles.rs`, `Design::bundle_field_through`). T18 needed no code. T19: leaves of a generic bundle are typed by `TypeSubstitution` in `pom/resolve/leaves.rs` (type arguments only; a const parameter named inside an array length is not substituted), generic modules type bundle ports as the struct so a connection teaches `T`; E.6 `Slice` checks clean and Book natures#8 / std_galleries are re-pinned (what remains of natures#8 is the harness's two E0187: `b.valid`, `d.ready`, for T21). T20: arrays of bundles need a written integer-literal length and a literal element index (`rx[1]`); an element index that is a loop variable is not folded (`bundle_named` gives nothing, so `E0264`); an array of nodes as a field of a bundle connects whole, an array of carriers as a field is untested. T21 waits for `generics` D T93 on main (modules#10, modules#11, cheatsheet#8). Gates: Build line clean, piperine-language all targets, parity source_bundles/natures/nets/carrier_arrays/aggregates, Book natures/modules/cheatsheet/inventory green.
 **Settled T22 (B4 limits, 2026-11-24):** loop-variable indexes (`lanes[k]`, `tx[k].a`) fold per iteration (`Elaboration::bundle_leaf`, checker reads an unwritten index as element 0, element leaves are judged per instance: `E0187` in `elab/element_coverage.rs`, overlaps via `Design::leaves_of_each_element`); an array of carriers as a field is a place and a read by element (checker `place_steps` stops at a bundle field) and is handed whole; the constant parameter of a generic struct in a field's array length is substituted (`TypeSubstitution::of_length`). **Still open, refused by name:** an array of bundles whose length is not an integer written in the source (`[Lane; N]` in a generic module, or a length computed from a constant), `P0001` from `Checker::lower_type_node`. It needs the leaves of an element to exist per instance (today `pom/resolve/leaves.rs` plans them once, at the declaration, `[0]`..`[n-1]`): either a struct-of-arrays leaf per field (`tx.a: [Bit; N]`, every `tx[k].a` site then reads element `k` of it) or per-instance leaves in the elaborator's frame. T21's Book rows do not need it (`MemoryBank` has arrays of carriers and one bundle `Cell` per cell). T21: GAPS L25 keeps this one line.
 **Settled T23 (2026-11-24):** the limit is closed (design D12, struct of arrays; **Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu"): every array of bundles is one leaf per field typed `[F; N]`, `tx[k].a` is element `k` of `tx.a`; generic, param and computed lengths fold per instance; `E0187`/`E0220` name `lanes[1].a` (`Design::element_naming`); the host reads `Top.lanes[1].a` (`Probe::field_first`). The IR keeps arrays (`lanes.a` count N, nodes `d.p[k]`): `elab_bundles::a_loop_variable_index_folds_to_the_element_of_each_iteration` re-pinned to that shape. The P0001 and `an_array_of_bundles_of_a_generic_length_is_refused_naming_the_form` are gone; C41 now proves the run. T21: GAPS L25 has no line for this limit to keep.
 **Settled T21 (2026-11-24):** `origin/main` merged (e9fefe239). The merge needed one real fix: generics D's `Fn(P)` bound path lowered a bundle input (`C: Fn(Cell)`) as a value type (`P0001`), so a bundle input is named (`bounds.rs::callable_type`, `module_bounds.rs`) and the argument of a placement through the bound, a carrier or a literal of the struct, is checked (`bundle.rs::connect_bundle_input`); E.6 `Slice` and F.3 `MemoryBank` check clean (`std_galleries` `REMAINING_REFUSALS` is empty). Book: natures#8 and natures~52790298 (harness: a `Producer` and a `Consumer` that give `b.valid`/`d.ready` a value through initial-valued signals, `Slice::<Logic<4>>`, two transfers of `0101`), modules#10 with #11 (the bank of 64 x 32 cells, bit lines 1 V behind 1k, a cell's analog behavior added by the harness; the cell conduction does not read `c.wl`: an analog read of a digital element of an array net fails to bind, not a bundle gap), cheatsheet#8 run; GAPS L25 closed (counts 20 loud, section 9 II section 7 95 %, section 11 rows removed, `gaps_no_longer_lists_bundles`); `code_owners.tsv` had no row left. The compiler chapter's P0001 example (`compiler~79f44db1`) and the welcome sentence (now `welcome~28a764f7`) use an array of module templates (L88).
-**Settled fix round 1 (2026-11-24):** `origin/main` (7cf35a4f7) merged (df72502a1); F1 271f33816, F2 and F4 8a7abe6cf, F3 74b31a963 (the field default, spec part II 7 rule 10; **Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu"). An `Fn(P)` bound carries the view of its input, so an observer or flipped template is E0360 at the bound. `NameMap::window_bytes` treats an empty seed as no bytes. The sparse test bound is 30 s (2 s alone). Gates: piperine-lang, solver, digital-solver (all targets), api, parity source_bundles/natures/nets/carrier_arrays/aggregates/templates/generic_modules/modules/resolved, Book targets, `piperine-cli --test docs`: green.
+**Settled fix round 1 (2026-11-24):** `origin/main` (7cf35a4f7) merged (df72502a1); F1 271f33816, F2 and F4 8a7abe6cf, F3 74b31a963 (the field default, spec part II 7 rule 10; **Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu"). An `Fn(P)` bound carries the view of its input, so an observer or flipped template is E0360 at the bound. `NameMap::window_bytes` treats an empty seed as no bytes. The sparse test bound is 30 s (2 s alone). Gates: piperine-language, solver, digital-solver (all targets), api, parity source_bundles/natures/nets/carrier_arrays/aggregates/templates/generic_modules/modules/resolved, Book targets, `piperine-cli --test docs`: green.
 **Settled fix round 2 (2026-11-25):** R1 closed by the coordinator's ruling (extends the §7 rule 10 field default; **Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu"): a struct field's initial value starts the carrier on the side that drives it, so `in ready: Bit = false` is the `flip` consumer's start and a bundle signal's leaf takes either direction's; E0261 stays for a value `struct` field, a nested bundle field (its own fields carry theirs) and an undirected field. The E0187 help names the field with its written direction (`field `in d``). Check C44 added.
 **Settled fix round 3 (2026-11-25):** M1 - the passed-value record (from main's idtmod fix) stores an array net as its analog windows (`Store::analog_value`) in `instant.rs` and `PassingValues::read_state`, and records a change only when an element of a window changed (`Store::analog_changed`). The other `Store::value` uses are digital-side reads of scalar nets (observations, pin fills, relax) or the host's `net` read, not analog-read paths. Check C45 added.
 **Dispatched:** none

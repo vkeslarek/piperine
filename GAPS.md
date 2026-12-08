@@ -11,7 +11,7 @@ an entry in the commit that closes it.
 **Ranking**, most serious first: **silent** (accepted, then wrong or ignored) › **broken** (does
 not build or run) › **loud** (refused with a diagnostic) › **spec hole** (the spec does not say, or
 says something the code does not do) › **unproven** (works, nothing falsifies it). The section
-numbers are the previous file's (`piperine-cli/tests/docs.rs` reads them), so *Broken* is §2 and
+numbers are the previous file's, so *Broken* is §2 and
 *Silent* §3.
 
 **Evidence.** `probe` means a lone `.msl` file run on 2026-11-17 with
@@ -30,8 +30,8 @@ change of the IR or the ABI.
 | ------- | --- |
 | §2 Broken | B3, B4 |
 | §3 Silent (read this first) | none (S3 closed by `generics` phase C; S6 and S8 closed by `explicit-unknowns`) |
-| §4 Loud | L1–L97 (L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure`; L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure`; L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84), `closures` (L85, with `spec-closure` for its code, and L86) and `params-and-io` (L87); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix, owners `spec-closure` and `generics` phase E (T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure`; L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
-| §5 Spec holes and disagreements | G1–G5 (the buck's; G6 closed by `explicit-unknowns`), X2 (X1 closed by `fix/idtmod-wrap`; X6 decided by `generics`; X3, X4, X7, X8, X9 decided by `host-ii`; X5 closed by `params-and-io`), X10 (the Book's two device-ABI chapters, written ahead of `device-abi-simplification`) |
+| §4 Loud | L1–L98 (L98 found by `code-clarity` T115 and closed by its T117; L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure`; L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure`; L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84), `closures` (L85, with `spec-closure` for its code, and L86) and `params-and-io` (L87); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix, owners `spec-closure` and `generics` phase E (T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure`; L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
+| §5 Spec holes and disagreements | G1–G5 (the buck's; G6 closed by `explicit-unknowns`), X2 (X1 closed by `fix/idtmod-wrap`; X6 decided by `generics`; X3, X4, X7, X8, X9 decided by `host-ii`; X5 closed by `params-and-io`) |
 | §6 Solver, numerics, performance | V13, V16 (V12 closed by `transient-performance`) |
 | §7 Host surface | H1–H18 (H11 closed by `root-e2e`, H12 by `params-and-io`) |
 | §8 Unproven | U1–U11 (U5, U10 closed by `root-e2e`, U7 by `analog-operators`) |
@@ -53,22 +53,30 @@ change of the IR or the ABI.
 | digital and mixed-signal | on the Rust backend only: `examples/buck` whole, closed loop at 0.8 V (`buck_closed_loop`, `buck_long`), scenarios S2 to S10 on the Rust host (`buck_scenarios`) |
 | stdlib that runs | `since`, `idt`, `idtmod`, `zi_*`, `laplace_*`, `noise_table`, `Stable`, `Setup`, `Hold`, `MinPulse`, `inertial`, `TribufDelayed`, `Short`, `cast`, `same`, `rise`, `fall`, `init`, `every`, `settle`, `vt`, `pnjlim`, `fetlim`, `deltalim`, `limexp`, `above`, `last_crossing`, `transition`, `normal`, `D2A`, `A2D`, `Never`, `State`, `log`, `require`, `cover`, `target`, the six constants. About 30 of the 75 names of the §22 index |
 | command line and host library | `check`, `build`, `run`, `test`, `new`, `clean`, `fmt`; tables, record lines, CSV, JSON Lines, SVG; `--param` before a run; a transient keeps rows, not steps: `piperine run startup` in `examples/buck` prints the whole 600 µs start |
-| language server | **does not build**, deferred by the user |
 
 ---
 
 ## 2. Broken — does not build or run
 
-### B3. `piperine-lang-server` does not build — size M, deferred
+### B3. No language server — size M, deferred
 
-- It targets the deleted front end and sits outside `default-members`. User, 2026-11-16: "O
-  lang-server é o menos importante, vai ficar para bem depois." `piperine check` gives the same
-  diagnostics meanwhile.
+- `piperine-lang-server` and the VS Code extension targeted the deleted front end and were removed
+  by `code-clarity` (user, 2026-11-25, Q1). The `lang-server` feature rebuilds it on the POM's
+  reflection (`ROADMAP.md`). User, 2026-11-16: "O lang-server é o menos importante, vai ficar para
+  bem depois." `piperine check` gives the same diagnostics meanwhile.
 
 ### B4. No Python host — size L
 
-- There is no Python crate; `examples/buck/README.md`'s Python and the sketches of §23 have no
-  implementation.
+- Delivered in part by `python-host` (current host): the `piperine` Python package
+  (`crates/piperine-python`, a PyO3/maturin extension with a pure-Python facade) opens a project or a
+  lone file, runs a `Session`, sets params and drives top inputs, and returns typed tables, records,
+  verdicts and typed failures; `piperine py init` creates a project venv. The Python host is held to
+  the Rust host's typed tables value for value (the seven twins), not to the CLI's text; CSV and SVG
+  are Python-side presentation, with no byte-parity claim.
+- Left with `host-iii`: `force` and `release`, waits for an event, `run_until`, a read at an
+  instant, continued transients, interrupting a run. `examples/buck/README.md`'s Python scenarios
+  and the sketches of §23 that need them stay deferred. No Python test discovery was added and the
+  solver is unchanged.
 
 ---
 
@@ -81,7 +89,7 @@ S3, the check of a generic module's body, closed by `generics` phase C (T60 to T
 ## 4. Loud — refused, though the spec allows it
 
 Every entry is a diagnostic at type check or elaboration unless it says otherwise. The refusals
-are tables with no wildcard arm: `types/unsupported.rs`, `elab/unlowered.rs`,
+are tables with no wildcard arm: `types/unsupported.rs`, `elaboration/unlowered.rs`,
 `types/catalogue.rs` (`F64_METHODS`, `INTEGER_METHODS`, `CORE_ROWS`). The diagnostic column
 quotes the text after `P0001:` unless another code is shown.
 
@@ -93,7 +101,7 @@ quotes the text after `P0001:` unless another code is shown.
 | L83 | a call whose callee names a declaration that is no function, module, struct, variant or local: an `enum`'s name called, `E(1.0)`. Owner `spec-closure` (Part III's `callee` admits the path and §1.5 gives calling such a name no code; `E0180` is the likely reading) (found by the `generics` phase D fix round 14) | §1.5.10, §3.2 | `P0001`: "call of this declaration" | S |
 | L84 | a deferred `let` of a function type, `let f; f = h; f(1.0)`, and a call of one no path assigned, `let f; f(1.0)` (which §1.7.5 makes `E0183`). `let f = h;` and a `let` of a closure run. Owner `generics` (found by the phase D fix round 14) | §1.7.5, §1.2.10 | `P0001`: "a deferred `let` of a type with no zero in the IR"; "a call of a value whose type is unknown" | S |
 | L85 | a closure that captures where a function pointer `fn(..) -> R` is expected: `apply(\|y\| y * k, 1.0)` for `fn apply(f: fn(f64) -> f64, x: f64)` with `k` a local. A closure that captures nothing coerces to one, and a capturing closure held by a `let` and called runs. A language rule stated as a refusal: owner `closures`, with `spec-closure` to give it a code (found by the `generics` phase D fix round 14) | §1.2.10, §1.5.14 | `P0001`: "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one)" | S |
-| L86 | a function whose parameter or result is an `Option` used as a value: `let f = h;` or `apply(h)` for `fn h(x: Option<f64>) -> f64` or `fn h(x: f64) -> Option<f64>`. A function of other types used as a value runs. Owner `closures` (found by the `generics` phase D fix round 14; the lowering's own refusal, "a function with an `Option` parameter or result used as a value", sits behind the two the probe meets) | §1.2.10 | `P0001`: "a name whose type is not a value type"; "an expression the type checker gave no value type" | S |
+| L86 | a function whose parameter or result is an `Option` used as a value: `let f = h;` or `apply(h)` for `fn h(x: Option<f64>) -> f64` or `fn h(x: f64) -> Option<f64>`. A function of other types used as a value runs. Owner `closures` (found by the `generics` phase D fix round 14; the lowering's own refusal, "a function with an `Option` parameter or result used as a value", sits behind the two the probe meets) | §1.2.10 | `P0001`: "a name whose type is not a value type"; "an expression the type checker gave no value type"; "a function with an `Option` parameter or result used as a value" | S |
 | L92 | a param of type `Option<Option<T>>` read as a value: `c: Option<Option<f64>> = Some(None)` with `c.unwrap_or(None).unwrap_or(2.0)` or `match c { Some(Some(v)) => v, _ => 2.0 }`, in a module with a result or without one; the param declared and left unread elaborates, and an `Option` of any other payload runs as a param (`generics` phase E fix round 1). Owner `spec-closure` (found by the `generics` phase E round 2 verification; the ids L90 and L91, named in phase E's Handoff for gaps that became S9 and were fixed in place, were never rows) | §3.2.3, §3.2.10 | `P0001`: "this form of an `Option` value"; "an `Option` whose payload has no value in the IR" | S |
 | L93 | a param of type `str`: `c: str = "hi"`, in a module with a result or without one. Owner `spec-closure` (found by the `generics` phase E round 2 verification; pinned in `elab_entry.rs` as the generic `P0001` example) | §8.1 | `P0001`: "param of type `str`" | S |
 
@@ -130,12 +138,12 @@ blocks.
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L73 | the value of the flow of a branch the module gives no potential contribution, read in `analog` (`i(a, gnd)` beside `i(a, gnd) +> ..`), and so a `ddx` whose derivative still reads it (`ddx(i * i, i)` is `2 i`): no solve reads the sum of the flow contributions of a flow branch. `ddx` against such a flow runs when its derivative reads no value of it (`ddx(5.0 * i(a, gnd), i(a, gnd))` is 5, `analog-operators` round 2 finding 36); the read is the leaf of the derivative only (owner `spec-closure`: the gap was found by the `analog-operators` closing round and has no feature of its own; a flow-read feature would take it) | §6 rule 5, §14.1, §14.2.3 | `P0001`: "a flow probe of a branch without a potential contribution"; "a `ddx` whose derivative reads the value of the flow of a branch with no potential contribution" | M |
-| L74 | a `fn` called inside a `ddx` whose body has a form with no finite symbolic reading: a `while` or `loop`, a `break` or `continue`, a `for` whose bounds do not fold to constants (or that is not over a range), an `if let`, a `let` of a pattern that is no name (`let (a, b) = ..`), an assignment to a field or an element, a composite value that is not a struct or a tuple written out (an array, an index, a struct chosen by an `if`; a struct method, a field of a struct held in a `let` and of a `Gain { k: 7.0 }` run), an expression statement made for its effect, a `match` that is a statement, and a `fn` that emits. The derivative of a loop whose trip count depends on the operating point is a loop over the derivative, which is no expression the symbolic pass builds (`ddx` runs the body symbolically: `if`, early `return`, assignments, a `for` over constant bounds, an `Option`, `str` or handle parameter, a method, a generic `fn` and a recursion that folds run, `analog-operators` round 2 finding 35). Owner `spec-closure`, whose spec amendment of §14.2.3 naming the forms `ddx` differentiates is approved by the user 2026-11-23 and written into Part IV | §14.2.3 | `P0001`: "a `while` or `loop` in a `fn` called inside a `ddx`"; "a `break`, a `continue` or a nested `while` in a loop"; "a `for` whose bounds do not fold to constants"; "an `if let`"; "a `let` of a pattern that is no name"; "an expression statement that is no assignment, `if` or `for`" | M |
-| L75 | a function that returns `Event` whose body has a form the inliner cannot run: a `match` arm with a guard of its own or a name bound by its pattern, an `if let`, a `while` or `loop`, a `break`, a `continue` or a `return` with no value, a `let` of a pattern that is no name, and an expression statement that is no assignment, `if`, `match` or `for`. What runs: `let`s and assignments, a `for` over constant bounds, an `if` or a `match` that folds (the branch it takes) or is decided at the instant (each branch's event guarded by the choice), a `return`, a call of another event function, a recursion that folds. A `fn` that calls `emit!` is `E0122` in an event position (§3 rule 5, §19 rule 10), by the spec and not a gap. Owner `spec-closure` | §3, §13 rule 7 | `P0001`: "a `match` arm with a guard in a function that returns an `Event`"; "a `match` arm whose pattern binds a name"; "an `if let` in a function that returns an `Event`"; "a `while`, `loop`, `break`, `continue` or `return` with no value"; "a `let` of a pattern that is no name in a `fn` that returns an `Event`"; "a statement that is no `let`, assignment, `if`, `match` or `for`" | M |
+| L74 | a `fn` called inside a `ddx` whose body has a form with no finite symbolic reading: a `while` or `loop`, a `break` or `continue`, a `for` whose bounds do not fold to constants (or that is not over a range), an `if let`, a `let` of a pattern that is no name (`let (a, b) = ..`), an assignment to a field or an element, a composite value that is not a struct or a tuple written out (an array, an index, a struct chosen by an `if`; a struct method, a field of a struct held in a `let` and of a `Gain { k: 7.0 }` run), an expression statement made for its effect, a `match` that is a statement, and a `fn` that emits. The derivative of a loop whose trip count depends on the operating point is a loop over the derivative, which is no expression the symbolic pass builds (`ddx` runs the body symbolically: `if`, early `return`, assignments, a `for` over constant bounds, an `Option`, `str` or handle parameter, a method, a generic `fn` and a recursion that folds run, `analog-operators` round 2 finding 35). Owner `spec-closure`, whose spec amendment of §14.2.3 naming the forms `ddx` differentiates is approved by the user 2026-11-23 and written into Part IV | §14.2.3 | `P0001`: "a `while` or `loop` in a `fn` called inside a `ddx`"; "a `break`, a `continue` or a nested `while` in a loop"; "a `for` whose bounds do not fold to constants"; "an `if let` in a `fn` called inside a `ddx`"; "a `let` of a pattern that is no name"; "an expression statement that is no assignment, `if` or `for`"; "a statement that is no `let` of a name, assignment, `if` or `for`" | M |
+| L75 | a function that returns `Event` whose body has a form the inliner cannot run: a `match` arm with a guard of its own or a name bound by its pattern, an `if let`, a `while` or `loop`, a `break`, a `continue` or a `return` with no value, a `let` of a pattern that is no name, and an expression statement that is no assignment, `if`, `match` or `for`. What runs: `let`s and assignments, a `for` over constant bounds, an `if` or a `match` that folds (the branch it takes) or is decided at the instant (each branch's event guarded by the choice), a `return`, a call of another event function, a recursion that folds. A `fn` that calls `emit` is `E0122` in an event position (§3 rule 5, §19 rule 10), by the spec and not a gap. Owner `spec-closure` | §3, §13 rule 7 | `P0001`: "a `match` arm with a guard in a function that returns an `Event`"; "a `match` arm whose pattern binds a name"; "an `if let` in a function that returns an `Event`"; "a `while`, `loop`, `break`, `continue` or `return` with no value"; "a `let` of a pattern that is no name in a `fn` that returns an `Event`"; "a statement that is no `let`, assignment, `if`, `match` or `for`" | M |
 
 Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, coupled inductors),
 `limit` with a closure and a seed, `ac_stim` with a phase, `temperature()`, `gmin()`,
-`source_scale()`, `now()`, `analysis(Static)`, an `if` *expression* on a probe, `E0415`.
+`source_scale()`, `now()`, `is_static()`, an `if` *expression* on a probe, `E0415`.
 
 ### 4.5 Digital and events (Part IV §12–§13)
 
@@ -170,7 +178,6 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
 
 - **67 of the spec's 187 error codes are raised nowhere in the source** (list in §10). Most belong to
   a refused construct; `E0105` does not.
-- `P0001` says "outside the M1 subset" for forms the spec defines.
 
 | ID | Gap | Where | Size |
 | -- | --- | ----- | ---- |
@@ -193,22 +200,6 @@ G1 to G5 are the buck's (`examples/buck/GAPS.md`; G6, unknown integers per value
 - **X2 — Appendix C.2.3 and G.38 say "nothing is executed".** Of the conformance set,
   `transition` runs; `zi_nd`, `inertial` and `Tran` are refused; the §15.1 trace has no test from
   source.
-- **X10 — the Book's chapters 18 and 19 teach a device ABI the tree does not implement yet.** "The
-  device ABI" (`abi`) and "Writing a device" (`device-authoring`) were written ahead of the feature
-  `device-abi-simplification` (user, 2026-11-27: "Eu gostaria que antecipasse criar os capítulos do
-  book do ABI"), in the names its approved design fixes: `ContinuousPin`, `Linkage`, aspects,
-  `CommitSite`, `evaluate`, `react`, `DeviceImplementation`, the builder and the attributes of
-  `piperine-abi-macros`. The crate `piperine-abi` of the tree still has the contract before it
-  (`Cell`, `Statement`, `Device`, `eval`), and `piperine-abi-macros` does not exist, so none of the 31
-  `rust` and `text` listings of the two chapters compiles or is run by a test, and the sentences
-  that describe the new contract are asserted by nothing. In `tests/book/inventory.tsv` those rows
-  carry `X10` in the gap column: the listings as `shown`, the sentences as `prose` (the inventory has
-  no verdict for a `rust` listing that waits for a feature: `refused` fits an `msl` block only). The
-  two `msl` listings (`abi#1`, `abi#3`) and the two values stated about them run today
-  (`book_abi`). Owner: `device-abi-simplification`, whose ABI-18 turns every `rust` listing into a
-  region of a compiled file with the verdict `run` or `held`, re-judges each `X10` sentence, and
-  removes this entry (its tasks T59 to T65 and T72 to T77). Size L.
-
 ---
 
 ## 6. Solver, numerics and performance
@@ -233,7 +224,7 @@ step only (60 001 rows peak at about 11 MiB).
 ## 7. Host surface (Part VIII, §21)
 
 `piperine-solver` still has noise, transfer function, pole-zero, S-parameters, sensitivity,
-adjoint and PSS (`core/circuit.rs:111` to `:172`); the host exposes four analyses.
+adjoint and PSS (`circuit/circuit.rs:111` to `:172`); the host exposes four analyses.
 
 | # | Missing | Spec | Size |
 | - | ------- | ---- | ---- |
@@ -247,12 +238,13 @@ adjoint and PSS (`core/circuit.rs:111` to `:172`); the host exposes four analyse
 | H8 | Gradients: gradient params, `∂(record)/∂p`, saltation, `E0807` to `E0809`. The solver's `adjoint` and `sens` are not reached from MSL | §21 rule 7, §23.3 | L |
 | H9 | Host error codes: `E0804` (drive of a carrier that is no top `in` port), `E0805` (late subscription) and `E0806` (past time) are delivered. `E0803` (timed `set` of a structural param) is checked and is reachable by a param an array length reads (structural since composite-values phase C, QC2: marked by the IR's `structural`); generation in a module body is still `P0001` | §23.1 | with L-generation |
 | H10 | Command line: `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot | — | S each |
-| H13 | Stale repository documents: the first 270 lines of `ROADMAP.md` (PHDL, a Python bench, Cranelift), the `STATE.md` handoff below `solver-restructure`, `editors/vscode` (a Verilog-AMS extension) and `piperine-lang-server` (postponed); `SPEC_DEVIATIONS.md`, `CLEANUP_PLAN.md`, `docs/audit/`, `docs/reference/` and `VAMS-LRM-2-4.md` are deleted (2026-11-20) | — | S |
+| H13 | Stale repository documents: the first 270 lines of `ROADMAP.md` (PHDL, a Python bench, Cranelift), the `STATE.md` handoff below `solver-restructure`, `SPEC_DEVIATIONS.md`, `CLEANUP_PLAN.md`, `docs/audit/`, `docs/reference/` and `VAMS-LRM-2-4.md` are deleted (2026-11-20) | — | S |
 | H14 | A flow term `i(<instance>)` of an instance with no potential branch prints in `op` and `dc` only; `transient`, `ac`, `pss` and `sens` refuse it (`E0801`/`P0010`) because `StepView` carries no device term, so a transient table cannot show it. Needs a `StepView` read of `Assembly::term_value`. Owner: `host-analyses` | §21 | S |
 | H15 | `pss` of a design whose `transition` holds an absolute time (`ramp.t0`, a `D2A` driven by a discrete clock) never closes its digital periodicity (`digital state is not periodic at T`), so a D2A-driven design cannot shoot; the `pss_rc` twin drives the source from `now()` instead. Any digital state that grows with time breaks it too (the stdlib `every` counter rises +2 per period). Needs time-like state marked through lang, IR, plan, transpile and solver; a `now()`-computed edge also lacks a breakpoint, so it needs a step cap. Owner: `periodic-small-signal` (user, 2026-11-18) | §16.3 | M |
 | H16 | No run key or flag for the transient's minimum step (`dt_min`, ngspice's `delmin`): `piperine run` always runs the default floor, so a design that needs ngspice's `delmin=1n` (the `tran_corner` twin) is run through the library (`Session::circuit` into `transient`). Owner: `host-analyses` | §23 table | S |
 | H17 | A `--stream <name>` that is also the name of a signal fails after the run prints: `error: cannot decode a value of type bool: 24 bytes where its layout holds 2` (the record layout of the stream is read with the signal's). Owner: `host-analyses` | §19 | S |
 | H18 | A root file whose stem is a keyword (`module.msl`, `analog.msl`, `extern.msl`) is `E0171`: the crate takes the stem as its name, so the file must be renamed; the message says the crate would be named `module_`. Owner: `cli-packages` | §3.5 | S |
+| H19 | The owner's `force` and `release` overlay on a net: specified (`docs/spec/` Part VIII; the device ABI's P8), implemented nowhere (no `force` in `piperine-solver`, `piperine-digital-solver` or `piperine-api`; the only `release` is the checkpoint's). By its specification no device takes part, so the device ABI is not involved. Under the project's rule that code follows the specification this is a defect, accepted knowingly until the feature is scheduled (`device-abi-simplification` decision 7). Owner: the host surface (`host-iii`) | Part VIII | M |
 
 ---
 
@@ -279,7 +271,7 @@ adjoint and PSS (`core/circuit.rs:111` to `:172`); the host exposes four analyse
   part (§16.1.4) or a DC sweep that crosses a threshold (§16.1.2).
 - **U9. The two backends agree on the M1 subset only** (`backends`, `twins`); everything else has
   one implementation and no second opinion.
-- **U11. `analysis(Noise)` is proven in the solver and from source.** The noise analysis's operating point carries
+- **U11. `analysis(Analysis::Noise)` is proven in the solver and from source.** The noise analysis's operating point carries
   the `NOISE` flag (`piperine-solver/tests/environment.rs`) and `source_noise` runs a design that reads it through a
   noise run from source (`analysis_noise_is_true_and_ac_stim_zero_in_a_noise_run`).
 
@@ -303,7 +295,7 @@ does not count.
 | III §8.4–§8.5 templates, run settings (`temperature()`, `multiplicity()`), extern | 85 % | templates (of generic modules too), placement through a template or a binning function, `Fn(P)` bounds, `inst.name` through a template, the run settings `temperature()` and `multiplicity()` run, and `inst.name` reads a node, a carrier, a param and a `let` through children of children at any depth; left: `extern` modules (L33) |
 | IV §10–§11 analog | 80 % | an ideal-step `slew` (L60) |
 | IV §12–§13 digital, events | 70 % | the forms L75 lists; arrays of carriers, element and field commits run (composite-values phase C) |
-| IV §14 core primitives | 85 % | `others`, `include_str!` |
+| IV §14 core primitives | 85 % | `others`, `include_str` |
 | V §15–§18 execution | 60 % | digital-only runs, error naming |
 | VI §19–§21 output, input, metadata | 45 % | files, host metadata |
 | VII §22 stdlib | 60 % (about 45 of 75 names; `normal` runs, and the generics group since `generics` phase E) | `AckWithin` and `limvds` as a function value (L58); the nets of §22.3 run: `Strength`, `Driven`, `Tribuf`, `Pullup`, `Pulldown`, `Keeper`, `Tran`, `Tgate`, `Bidir` |
@@ -347,7 +339,7 @@ E0807 E0808 E0809`
 | Generics and generation (delivered, phases A to E: L4, L7, L8, L9, L29, L30, L31, L32, L40, L77, L88, L89, X6; S3 closed) | nothing open (L89, a param of an array of templates, closed by phase E T121) | S |
 | Resolved nets and bundles (delivered) | nothing open (L25, bundles, closed by `resolved-nets-bundles`; the nets of §22.3 run) | L |
 | Unknown semantics (delivered) | nothing open (L18 and L19 closed by `unknown-semantics`; L51, L52 and L53 by `unknown-semantics-events`; S6, S8 and G6 closed by `explicit-unknowns`; its phase B delivered `Logic<N>`, `logic` and `matches_bits`, L68) | L |
-| Host II (delivered in part by `host-ii`) | H1, H3, H6, H9, then B4 (Python) | L |
+| Host II (delivered in part by `host-ii`) | H1, H3, H6, H9; B4 (Python) is closed for the current host by `python-host`, the rest with `host-iii` | L |
 | Speed | V13, V16, PSS on the device ABI | L |
 | Foreign models | L12, L33 | L |
 | Language server | B3 | M, deferred |
@@ -372,7 +364,3 @@ each with its owner. A run has no key or flag for `dt_min` (H16, `host-analyses`
 a signal fails decoding (H17, `host-analyses`); a root file stem that is a keyword is `E0171` (H18,
 `cli-packages`).
 
-The listings of chapters 18 and 19 that teach the device ABI of `device-abi-simplification` are no row
-of the table either: they are `rust` and `text` blocks, which the inventory holds as `shown`, and the
-table lists what the binary refuses. They are tracked as X10 (§5), which their inventory rows name
-in the gap column.

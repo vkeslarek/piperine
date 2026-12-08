@@ -1,0 +1,5 @@
+# Kept (ABI-28): the language requires a proc-macro entry to be a free function with the attribute on it.
+crates/piperine-abi-macros/src/lib.rs::shape_tables	1
+crates/piperine-abi-macros/src/lib.rs::device_code	1
+crates/piperine-abi-macros/src/lib.rs::function	1
+crates/piperine-abi-macros/src/lib.rs::reaction	1

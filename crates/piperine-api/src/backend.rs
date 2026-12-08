@@ -1,4 +1,4 @@
-//! `Backend`: which backend runs a design (CLI-04 AC 7 and 8). The command line's flag, then
+//! `Backend`: which backend runs a design. The command line's flag, then
 //! the variable `PIPERINE_BACKEND`, then the run's `backend` key, then `rust`. The choice is a
 //! pure function of the three texts, so no test sets a variable.
 
@@ -7,20 +7,20 @@ use crate::failure::Failure;
 /// A backend a design runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
-    /// The reference interpreter (`piperine-interp`): the M1 analog subset.
-    Interp,
+    /// The reference interpreter (`piperine-interpreter`): the M1 analog subset.
+    Interpreter,
     /// The generated Rust compiled by `rustc` (`piperine-transpile`): everything.
     Rust,
 }
 
 impl Backend {
     /// Every backend, in the order their names are listed to a user.
-    pub const ALL: [Backend; 2] = [Backend::Interp, Backend::Rust];
+    pub const ALL: [Backend; 2] = [Backend::Interpreter, Backend::Rust];
 
     /// The name a user writes.
     pub fn name(&self) -> &'static str {
         match self {
-            Backend::Interp => "interp",
+            Backend::Interpreter => "interp",
             Backend::Rust => "rust",
         }
     }
@@ -53,12 +53,12 @@ mod tests {
         let (flag, variable, key) = ("interp", "rust", "interp");
         let cases: [(Option<&str>, Option<&str>, Option<&str>, Backend); 8] = [
             (None, None, None, Backend::Rust),
-            (None, None, Some(key), Backend::Interp),
+            (None, None, Some(key), Backend::Interpreter),
             (None, Some(variable), None, Backend::Rust),
-            (None, Some("interp"), Some("rust"), Backend::Interp),
-            (Some(flag), None, None, Backend::Interp),
-            (Some(flag), None, Some("rust"), Backend::Interp),
-            (Some(flag), Some(variable), None, Backend::Interp),
+            (None, Some("interp"), Some("rust"), Backend::Interpreter),
+            (Some(flag), None, None, Backend::Interpreter),
+            (Some(flag), None, Some("rust"), Backend::Interpreter),
+            (Some(flag), Some(variable), None, Backend::Interpreter),
             (Some("rust"), Some("interp"), Some("interp"), Backend::Rust),
         ];
         for (f, v, k, want) in cases {

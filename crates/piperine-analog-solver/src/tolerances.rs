@@ -2,11 +2,11 @@
 //! per-run numerics plus the convergence tests that read only them) and
 //! `Policy` (the mutable convergence tunables a driver owns, MD-04).
 //!
-//! Distinct from `config.rs`, which is pure data — the tunable
+//! Distinct from `configuration.rs`, which is pure data — the tunable
 //! schedule/gain/trace literals with no logic beyond construction.
 
-use crate::config::TraceFlags;
-use crate::netlist::Netlist;
+use crate::configuration::TraceFlags;
+use crate::netlist::AnalogNetlist;
 use ndarray::ArrayView1;
 
 // ── Tolerances (immutable, Clone) ───────────────────────────────────────────
@@ -14,7 +14,7 @@ use ndarray::ArrayView1;
 /// Immutable per-run numerical tolerances. Shared across every analysis
 /// through `Context`. Extracted from the old flat `Context` fields (MD-04).
 ///
-/// `Clone`, not `Copy` (as of T48/LRMW2-53): `node_vntol_overrides` is an
+/// `Clone`, not `Copy` (§6.5.8's per-node override): `node_vntol_overrides` is an
 /// `Rc<HashMap<..>>`, needed for §6.5.8's per-node nature-`abstol`
 /// inheritance ("The node shall be treated as having a potential abstol
 /// with a value equal to the smallest abstol of all the potential natures
@@ -25,22 +25,28 @@ use ndarray::ArrayView1;
 /// map copy.
 #[derive(Debug, Clone)]
 pub struct Tolerances {
+    /// Minimum conductance supplied to devices and used as a homotopy floor.
     pub gmin: f64,
+    /// Relative tolerance for convergence updates and residuals.
     pub reltol: f64,
+    /// Default absolute tolerance for node potential convergence.
     pub vntol: f64,
+    /// Default absolute tolerance for branch flow convergence.
     pub abstol: f64,
-    pub min_res: f64,
+    /// Stored minimum-resistance setting; currently not read by the solver.
+    pub min_resistance: f64,
     /// Truncation error tolerance for adaptive timestep (default: 7.0)
     pub trtol: f64,
     /// Charge tolerance in Coulombs for truncation error (default: 1e-14)
     pub chgtol: f64,
+    /// Run temperature in kelvin, meaningful as an override when explicitly given.
     pub temperature: f64,
     /// Whether the run set its temperature (`temp`): `temperature()` is `Some(temperature)` when it did, `None` otherwise.
     pub temperature_given: bool,
     /// Circuit-wide diagonal conductance to ground on every node (default 0).
     /// Helps convergence on floating/poorly-damped topologies (ngspice gshunt).
     pub gshunt: f64,
-    /// Per-node potential-`abstol` override (§6.5.8, LRMW2-53, T48) — a
+    /// Per-node potential-`abstol` override (§6.5.8) — a
     /// node present here uses this value instead of `vntol` in both
     /// `has_converged`'s update test and `residual_test`'s residual
     /// check, which is what makes a tighter nature `abstol` *observably*
@@ -52,10 +58,10 @@ pub struct Tolerances {
     ///
     /// Flow-nature `abstol` inheritance (§6.5.8's other half, "a flow
     /// abstol... of all the flow natures") is not covered by this field
-    /// — a disclosed scope cut, not silently dropped: LRMW2-53's
-    /// Done-when asks for "a tighter nature abstol observably tightens
-    /// convergence on the connected net," which the potential/node case
-    /// alone already demonstrates.
+    /// — a disclosed scope cut, not silently dropped: the potential/node
+    /// case alone already shows that a tighter nature `abstol` observably
+    /// tightens convergence on the connected net, which is what this field
+    /// exists to make true.
     pub node_vntol_overrides: std::rc::Rc<std::collections::HashMap<crate::netlist::NodeIdentifier, f64>>,
     /// Per-branch flow-`abstol` override (§17.1 rules 1 and 2): a branch unknown present here
     /// uses the smaller of its nature's flow `abstol` and `abstol`, in the update test and in the
@@ -70,7 +76,7 @@ impl Default for Tolerances {
             reltol: 1e-3,
             vntol: 1e-6,
             abstol: 1e-12,
-            min_res: 1e-12,
+            min_resistance: 1e-12,
             trtol: 7.0,
             chgtol: 1e-14,
             temperature: 300.15,
@@ -139,17 +145,15 @@ impl Tolerances {
         &self,
         old_values_opt: Option<ArrayView1<f64>>,
         new_values: &ArrayView1<f64>,
-        netlist: &Netlist,
+        netlist: &AnalogNetlist,
     ) -> bool {
         let Some(old_values) = old_values_opt else { return false; };
 
         netlist
             .all_references()
             .iter()
-            .filter(|s| s.idx().is_some())
-            .all(|reference| {
-                let index = reference.idx().unwrap();
-
+            .filter_map(|reference| reference.index().map(|index| (reference, index)))
+            .all(|(reference, index)| {
                 if index >= old_values.len() || index >= new_values.len() {
                     return true;
                 }
@@ -162,7 +166,7 @@ impl Tolerances {
     /// row's equation residual) must be within tolerance.
     pub fn residual_test(
         &self,
-        netlist: &Netlist,
+        netlist: &AnalogNetlist,
         residual: &[f64],
         scale: &[f64],
     ) -> bool {
@@ -186,7 +190,7 @@ impl Tolerances {
         &self,
         old_values: ArrayView1<f64>,
         new_values: &ArrayView1<f64>,
-        netlist: &Netlist,
+        netlist: &AnalogNetlist,
         residual: &[f64],
         scale: &[f64],
     ) -> Vec<usize> {
@@ -217,9 +221,11 @@ impl Tolerances {
 /// immutable `Context` (MD-04). Hosts configure it per analysis.
 #[derive(Debug, Clone)]
 pub struct Policy {
+    /// Maximum Newton iterations per solve.
     pub max_iter: usize,
+    /// Stored direct-current damping tolerance; currently not read by the solver.
     pub dc_damp_tolerance: f64,
-    /// Diagnostic trace toggles (SS-08). `Default` seeds them from the
+    /// Diagnostic trace toggles. `Default` seeds them from the
     /// `PIPERINE_TRACE_{GMIN,SRC,TRAN}` env vars — the single env read left;
     /// every trace site reads these typed fields.
     pub trace: TraceFlags,
@@ -230,8 +236,7 @@ impl Default for Policy {
         Self {
             max_iter: 500,
             dc_damp_tolerance: 0.5,
-            trace: TraceFlags::from_env(),
+            trace: TraceFlags::from_environment(),
         }
     }
 }
-

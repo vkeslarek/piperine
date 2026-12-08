@@ -41,7 +41,7 @@ digital for Meter {
         stops <- stops + 1;
         t_off <- now();
     }
-    on settle {
+    on settle() {
         let p = v(src) * v(src, vcc) / rs;
         if p > p_peak {
             p_peak <- p;
@@ -61,20 +61,20 @@ digital for Meter {
         v_rail <- v(vcc);
     }
     on at(t_end) {
-        emit!(
+        emit(
             "metrics",
-            starts = starts,
-            stops = stops,
-            t_on = t_on,
-            t_off = t_off,
-            run_on = t_off - t_empty,
-            v_coil = v_coil,
-            v_rail = v_rail,
-            p_peak = p_peak,
-            p_avg_on = e_on / (t_off - t_on),
-            p_idle = p_idle,
-            p_idle_empty = v(src) * v(src, vcc) / rs,
-            pump_off_at_end = v(pump) < 0.1,
+            starts: starts,
+            stops: stops,
+            t_on: t_on,
+            t_off: t_off,
+            run_on: t_off - t_empty,
+            v_coil: v_coil,
+            v_rail: v_rail,
+            p_peak: p_peak,
+            p_avg_on: e_on / (t_off - t_on),
+            p_idle: p_idle,
+            p_idle_empty: v(src) * v(src, vcc) / rs,
+            pump_off_at_end: v(pump) < 0.1,
         );
     }
 }

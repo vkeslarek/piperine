@@ -1,4 +1,4 @@
-//! `pwm_filter` (IT-06): a 100 MHz counter PWM with 2 counts of dead time, its high side through `D2A` and
+//! `pwm_filter`: a 100 MHz counter PWM with 2 counts of dead time, its high side through `D2A` and
 //! 900 ohm into 10 nF (tau = 10 us). Rows are on a 10 ns grid and the clock's rising edges at
 //! 5 ns offsets, so row `n` holds what edge `n` committed. The digital side is compared bit for bit
 //! with [`PwmReference`], written from the counter's rules; the filter with [`PiecewiseRc`] under
@@ -22,7 +22,7 @@ impl PwmHost {
 
     /// The schedule the run takes.
     fn stimulus() -> Stimulus {
-        PwmHost::DUTIES.iter().fold(Stimulus::new(), |stimulus, (at, duty)| stimulus.drive("duty", ParamValue::Int(*duty), *at))
+        PwmHost::DUTIES.iter().fold(Stimulus::new(), |stimulus, (at, duty)| stimulus.drive("duty", ParamValue::Integer(*duty), *at))
     }
 }
 

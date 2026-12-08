@@ -18,7 +18,7 @@ module Digit(w: Digits) {
 
 /// Writes the value of a `Digits` net at each of its changes.
 module DigitsLook(w: Digits) { }
-digital for DigitsLook { on w.changed() { emit!("digits", value = w); } }
+digital for DigitsLook { on w.changed() { emit("digits", value: w); } }
 
 /// A top module whose port `w` is a `Digits` net: the host drives it, three digits 1, 2 and 3 follow.
 module HostFirstBench(w: Digits) {
@@ -45,7 +45,7 @@ module Push(w: Offset) {
 
 /// Writes the value of an `Offset` net at each of its changes.
 module OffsetLook(w: Offset) { }
-digital for OffsetLook { on w.changed() { emit!("offsets", value = w); } }
+digital for OffsetLook { on w.changed() { emit("offsets", value: w); } }
 
 /// One drive of 5 on an `Offset` net: `resolve` of one drive, 105.
 module OneDriveBench() {
@@ -69,7 +69,7 @@ impl Resolve<u8, f64> for Rule {
 
 /// Writes the value of a `Rule` net at each of its changes.
 module RuleLook(w: Rule) { }
-digital for RuleLook { on w.changed() { emit!("rules", value = w); } }
+digital for RuleLook { on w.changed() { emit("rules", value: w); } }
 
 /// Nobody drives the net: the `impl Resolve<V>` answers, 10.
 module UndrivenRuleBench() {

@@ -1,0 +1,148 @@
+//! The native mirror of `ApiProject`: opening a package or a lone file, its runs in manifest
+//! order, and the whole check. The public facade `piperine.project` wraps these values and adds
+//! the Python spelling; this module only moves the Rust host's results across the boundary.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use piperine_api::{ApiProject, Checked};
+use pyo3::exceptions::PyRuntimeError;
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyTuple};
+
+use crate::failure::{FailureMap, MappedFailure};
+
+/// The native project: the opened package or lone file, kept for the session it builds.
+#[pyclass(module = "piperine._piperine", name = "_Project")]
+pub(crate) struct NativeProject {
+    /// The project every operation of this object reads; the session worker shares it.
+    pub(crate) project: Arc<ApiProject>,
+}
+
+impl NativeProject {
+    /// Registers the project class on the extension module.
+    pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add_class::<NativeProject>()
+    }
+
+    /// Opens `path` by Rust's rule: a directory is the package at it, anything else a lone file.
+    fn opened(py: Python<'_>, path: PathBuf) -> PyResult<NativeProject> {
+        let opened = if path.is_dir() { ApiProject::at(&path) } else { ApiProject::file(&path) };
+        opened.map(|project| NativeProject { project: Arc::new(project) }).map_err(|failure| FailureMap::raised(py, &failure))
+    }
+
+    /// One failure raised as its mapped exception; several as `ExceptionGroup`.
+    fn raise_group(py: Python<'_>, failures: Vec<piperine_api::Failure>) -> PyErr {
+        let exceptions: PyResult<Vec<Py<PyAny>>> = failures.iter().map(|failure| FailureMap::create(py, &MappedFailure::of(failure))).collect();
+        let exceptions = match exceptions {
+            Ok(exceptions) => exceptions,
+            Err(error) => return error,
+        };
+        let mut exceptions = exceptions.into_iter();
+        let first = match exceptions.next() {
+            Some(first) if failures.len() == 1 => return PyErr::from_value(first.into_bound(py)),
+            Some(first) => first,
+            None => return PyErr::new::<PyRuntimeError, _>("check failed with no failure"),
+        };
+        let all = std::iter::once(first).chain(exceptions).collect::<Vec<_>>();
+        let members = match PyTuple::new(py, all.iter().map(|exception| exception.bind(py))) {
+            Ok(members) => members,
+            Err(error) => return error,
+        };
+        match py.import("builtins").and_then(|builtins| builtins.getattr("ExceptionGroup")).and_then(|class| class.call1(("project check failed", members))) {
+            Ok(group) => PyErr::from_value(group),
+            Err(error) => error,
+        }
+    }
+}
+
+#[pymethods]
+impl NativeProject {
+    /// The project at a package directory or a lone `.msl` file.
+    #[staticmethod]
+    fn open(py: Python<'_>, path: PathBuf) -> PyResult<NativeProject> {
+        NativeProject::opened(py, path)
+    }
+
+    /// The package's name; a lone file's stem.
+    #[getter]
+    fn name(&self) -> &str {
+        self.project.name()
+    }
+
+    /// The package directory; a lone file's directory when it has no package.
+    #[getter]
+    fn directory(&self) -> PathBuf {
+        self.project.directory().to_path_buf()
+    }
+
+    /// The manifest's run names in source order; empty for a lone file.
+    #[getter]
+    fn runs(&self) -> Vec<String> {
+        self.project.runs().iter().map(|run| run.name.clone()).collect()
+    }
+
+    /// The run `run` (the named or sole package run, or a lone file's request) opened as a
+    /// session; `keywords` are the request overrides.
+    #[pyo3(signature = (run=None, keywords=None))]
+    fn session(&self, py: Python<'_>, run: Option<String>, keywords: Option<&Bound<'_, PyDict>>) -> PyResult<crate::session::NativeSession> {
+        let empty = PyDict::new(py);
+        let keywords = keywords.unwrap_or(&empty);
+        crate::session::NativeSession::open(py, self.project.clone(), run, keywords)
+    }
+
+    /// Every stage before a backend; a single failure is raised as its mapped exception, several
+    /// as a Python `ExceptionGroup` preserving their order and individual codes.
+    fn check(&self, py: Python<'_>) -> PyResult<NativeChecked> {
+        match self.project.check() {
+            Ok(checked) => Ok(NativeChecked { checked }),
+            Err(failures) => Err(NativeProject::raise_group(py, failures)),
+        }
+    }
+}
+
+/// What a passing check covered: the package, its crates and runs, and whether it was typed.
+#[pyclass(module = "piperine._piperine", name = "_Checked")]
+pub(crate) struct NativeChecked {
+    /// The Rust check result.
+    pub(crate) checked: Checked,
+}
+
+impl NativeChecked {
+    /// Registers the checked-result class on the extension module.
+    pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add_class::<NativeChecked>()
+    }
+}
+
+#[pymethods]
+impl NativeChecked {
+    /// The package's name; a lone file's stem.
+    #[getter]
+    fn package(&self) -> &str {
+        &self.checked.package
+    }
+
+    /// The crates of the package graph, the embedded `std` among them.
+    #[getter]
+    fn crates(&self) -> usize {
+        self.checked.crates
+    }
+
+    /// The runs whose top was checked.
+    #[getter]
+    fn runs(&self) -> usize {
+        self.checked.runs
+    }
+
+    /// Whether the package was type-checked.
+    #[getter]
+    fn typed(&self) -> bool {
+        self.checked.typed
+    }
+
+    /// A readable summary of what was checked.
+    fn __repr__(&self) -> String {
+        format!("Checked(package={:?}, crates={}, runs={}, typed={})", self.checked.package, self.checked.crates, self.checked.runs, self.checked.typed)
+    }
+}

@@ -29,8 +29,8 @@
 
 | Criterion | Spec-defined outcome | `file:line` + assertion | Result |
 |---|---|---|---|
-| bench block → parse failure | plain syntax error (total removal, user choice) | `crates/piperine-lang/tests/bench_removed.rs:19-20` — `parse_str(src).expect_err("a bench block must not parse")` + non-empty diagnostic | ✅ PASS |
-| no bench AST/interpreter/allowlist/`Design::benches()` | grep-clean public API | verifier grep: no `Bench` AST node, no `benches` member, `eval/tasks.rs` pure-only (`is_pure`: assert/diagnostics/display, "never an effectful task"). **Residual**: `crates/piperine-lang/src/pom/design.rs:385` error string `"bench root module `{root_module}` not found"` on pub `with_overrides_applied`, reachable via `SimSession::new` + analysis with unknown module | ⚠️ Minor leak (gap #2) |
+| bench block → parse failure | plain syntax error (total removal, user choice) | `crates/piperine-language/tests/bench_removed.rs:19-20` — `parse_str(src).expect_err("a bench block must not parse")` + non-empty diagnostic | ✅ PASS |
+| no bench AST/interpreter/allowlist/`Design::benches()` | grep-clean public API | verifier grep: no `Bench` AST node, no `benches` member, `eval/tasks.rs` pure-only (`is_pure`: assert/diagnostics/display, "never an effectful task"). **Residual**: `crates/piperine-language/src/pom/design.rs:385` error string `"bench root module `{root_module}` not found"` on pub `with_overrides_applied`, reachable via `SimSession::new` + analysis with unknown module | ⚠️ Minor leak (gap #2) |
 | const-eval unchanged | elaboration folds params as before | `bench_removed.rs:26-41` — design with `{ .r = 2.0e3 }` override elaborates; full lang suites green in gate | ✅ PASS |
 
 ### P1: Root crate is the Rust library face
@@ -73,7 +73,7 @@
 
 | Mutation | File:line | Description | Killed? |
 |---|---|---|---|
-| M1 | `crates/piperine-lang/src/parse/mod.rs:51` | `parse_str` swallows parse errors → `bench` parses again | ✅ Killed (`bench_removed::bench_block_is_a_syntax_error`) |
+| M1 | `crates/piperine-language/src/parse/mod.rs:51` | `parse_str` swallows parse errors → `bench` parses again | ✅ Killed (`bench_removed::bench_block_is_a_syntax_error`) |
 | M2 | `crates/piperine-cli/src/commands/test.rs:42` | discovery filter `_tb.py` → `.py` | ✅ Killed (`test_tb::discovery_finds_tb_files_and_skips_venv_and_target`) |
 | M3 | `crates/piperine-cli/src/commands/test.rs:155` | drop `exit(1)` on failure | ✅ Killed (`failing_testbench…` + `hanging_testbench…`) |
 | M4 | `crates/piperine-plugin/src/manifest.rs:112` | `bench_tasks` rejection disabled | ✅ Killed (`manifest::bench_tasks_manifest_is_a_clear_removal_error`) |
@@ -221,7 +221,7 @@ All mutations reverted; `git status` clean.
 ## New Gaps (found by the mandated full-surface sweep)
 
 1. **Minor (BRM-02/BRM-10)** — `crates/piperine-cli/src/lib.rs:33`: clap doc on `Run::entry` — `piperine run --help` prints "The entry point to run: `module::fn` (bench), …", advertising a removed entry-point form to users (verified live: `./target/debug/piperine run --help`). Same leak class as round-1 gap #2, one surface over. Fix: drop "`module::fn` (bench), " from the help text.
-2. **Cosmetic (BRM-02)** — stale present-tense bench comments in files outside the fix commit's claimed sweep: `piperine-codegen/src/device/circuit.rs:41,122,646`; `piperine-lang/src/pom/staging.rs:36` (documents `"bench"` as a live `staged_by` value — no code writes it anymore), `eval/const_host.rs:3`, `eval/interp.rs:102,131,151,330,415` (incl. a "bench spec §1" citation), `eval/error.rs:2`; `piperine-python/src/lib.rs:3` (crate doc "exposes the Piperine bench") + test comments `lib.rs:351,427-450,797-1053`, `module.rs:33,76`, `instance.rs:162`.
+2. **Cosmetic (BRM-02)** — stale present-tense bench comments in files outside the fix commit's claimed sweep: `piperine-codegen/src/device/circuit.rs:41,122,646`; `piperine-language/src/pom/staging.rs:36` (documents `"bench"` as a live `staged_by` value — no code writes it anymore), `eval/const_host.rs:3`, `eval/interp.rs:102,131,151,330,415` (incl. a "bench spec §1" citation), `eval/error.rs:2`; `piperine-python/src/lib.rs:3` (crate doc "exposes the Piperine bench") + test comments `lib.rs:351,427-450,797-1053`, `module.rs:33,76`, `instance.rs:162`.
 
 **Intentional, not flagged**: `run.rs:18,44` migration notice (names the removal); `manifest.rs:74-114` `bench_tasks` rejection field + loud removal error; test assertions naming the removed surface; "testbench"/"_tb.py" new-world vocabulary; historical docs/spec tombstones.
 

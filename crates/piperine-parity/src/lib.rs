@@ -1,17 +1,39 @@
-//! The M1 parity harness: ngspice is run at test time on `tests/e2e/twins/*.cir` and the MSL twins
-//! of those fixtures are compared against it under one tolerance contract. The library serves the
-//! integration targets of this crate only.
+//! The parity and test-support harness. Its core is the M1 parity check: ngspice is run at test time on `tests/e2e/twins/*.cir`
+//! and the MSL twins of those fixtures are compared against it under one tolerance contract. The library serves the
+//! integration targets of this crate and, for part of it, those of the host and transpiler crates.
+//!
+//! - Parity: `ngspice` (locating and running it), `golden` (what one run produced), `corpus` (where the twins live), `contract`
+//!   (the tolerance contracts), `deviation`, `operating_point`, `waveform`, `scratch`, `scenario`.
+//! - Running a design: `backend` (the interpreter or the transpiled backend), `bench`, `host` (a twin run as a user runs it),
+//!   `source` (the model-file runners), `project`, `buck_fixture`, `probe`, `mixed_design`, `compiled` (one body compiled and
+//!   called through the ABI).
+//! - Shared by other crates' tests: `compile_cache` (the one compile cache of a test run), `panic_message`, `tree_copy`,
+//!   `table_columns`, `sinks` (the record sinks).
+//!
+//! Data path: `Twin` → `NgspiceReference` (the golden) → `Deviation` from the `ToleranceContract`.
+
+#![deny(missing_docs)]
 
 pub mod backend;
 pub mod bench;
+pub mod buck_fixture;
+pub mod compile_cache;
+pub mod compiled;
 pub mod contract;
+pub mod tree_copy;
 pub mod corpus;
 pub mod deviation;
 pub mod golden;
 pub mod host;
+pub mod mixed_design;
 pub mod ngspice;
+pub mod panic_message;
 pub mod operating_point;
+pub mod probe;
 pub mod project;
 pub mod scenario;
 pub mod scratch;
+pub mod source;
+pub mod sinks;
+pub mod table_columns;
 pub mod waveform;

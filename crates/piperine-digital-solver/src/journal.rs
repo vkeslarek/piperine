@@ -1,4 +1,4 @@
-//! The undo log behind `mark`/`rewind` (HYG-14): what a run changed since a mark, kept in the
+//! The undo log behind `mark`/`rewind`: what a run changed since a mark, kept in the
 //! order it changed, so a rewind undoes it in reverse without copying the state at the mark.
 //!
 //! A log records only while a mark is open; marks nest, and the log empties when the outermost
@@ -50,6 +50,7 @@ impl<T> Journal<T> {
         self.depth > 0
     }
 
+    /// Records an undo entry while a mark is open.
     pub(crate) fn push(&mut self, entry: T) {
         if self.depth > 0 {
             self.entries.push(entry);
@@ -61,6 +62,7 @@ impl<T> Journal<T> {
         if self.entries.len() > len { self.entries.pop() } else { None }
     }
 
+    /// The number of recorded undo entries.
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
     }

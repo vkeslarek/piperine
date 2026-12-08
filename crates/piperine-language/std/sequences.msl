@@ -1,0 +1,84 @@
+//! Arrays, ranges and iterators (Appendix H.5 to H.7): the types of a range expression and of an iterator, named so that a
+//! signature can write them, and the methods of the three. The core provides both types and every method; a range or an
+//! iterator lives inside the statement that makes it or the `let` that binds it, so a model writes neither type.
+
+/// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
+/// (§1.5.11, H.6); an integer range with both bounds is an iterator (H.6 rule 3).
+pub extern "intrinsic" struct Range<T>;
+
+/// The type of an iterator over elements of type `T`: `iter()` of an array, an integer range and every adaptor of
+/// H.7 (H.7 rule 1).
+pub extern "intrinsic" struct Iterator<T>;
+
+/// The methods of an array `[T; N]` (Appendix H.5), whose bodies the core gives. Every receiver, argument and result is a
+/// value.
+impl<T, const N: usize> [T; N] {
+    /// The number of elements, `N`.
+    pub extern "intrinsic" fn len(self) -> usize;
+
+    /// Whether the array has no element.
+    pub extern "intrinsic" fn is_empty(self) -> bool;
+
+    /// The elements from index 0 upwards, as an iterator that `rev` reverses (H.7 rule 3).
+    pub extern "intrinsic" fn iter(self) -> Iterator<T>;
+
+    /// `Some` of element 0, `None` for an empty array.
+    pub extern "intrinsic" fn first(self) -> Option<T>;
+
+    /// `Some` of the last element, `None` for an empty array.
+    pub extern "intrinsic" fn last(self) -> Option<T>;
+
+    /// `Some` of element `i`, `None` past the end; it never panics.
+    pub extern "intrinsic" fn get(self, i: usize) -> Option<T>;
+}
+
+/// The method of an array whose elements can be compared (Appendix H.5): the bound is a bound of an `impl`, so `contains`
+/// is no method of an array of a type without `PartialEq`.
+impl<T: PartialEq, const N: usize> [T; N] {
+    /// Whether some element equals `x` under `==`.
+    pub extern "intrinsic" fn contains(self, x: T) -> bool;
+}
+
+/// The methods of a range (Appendix H.6), whose bodies the core gives. An integer range with both bounds is also an
+/// iterator, and has the methods of `Iterator<T>` too (H.6 rule 3).
+impl<T> Range<T> {
+    /// Whether `x` lies between the bounds the range has.
+    pub extern "intrinsic" fn contains(self, x: T) -> bool;
+
+    /// Whether no value lies between the bounds.
+    pub extern "intrinsic" fn is_empty(self) -> bool;
+}
+
+/// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3
+/// allows it, which the core keeps track of, and a closure literal argument is inlined, any other argument (a function's name, a closure variable) is called as a function value, except for `and_then`, which wants a closure literal.
+impl<T> Iterator<T> {
+    /// `f(x)` for each element `x`.
+    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
+
+    /// The elements for which `f` is true.
+    pub extern "intrinsic" fn filter<F: Fn(T) -> bool>(self, f: F) -> Iterator<T>;
+
+    /// `init` replaced by `f(acc, x)` for each element, the last `acc`.
+    pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
+
+    /// The elements added with `+` from zero; `T` is an integer or a float type.
+    pub extern "intrinsic" fn sum(self) -> T;
+
+    /// The number of elements.
+    pub extern "intrinsic" fn count(self) -> usize;
+
+    /// The pairs of the elements at the same position, ending when either ends.
+    pub extern "intrinsic" fn zip<U>(self, o: Iterator<U>) -> Iterator<(T, U)>;
+
+    /// `(k, x)` with `k` counting from 0.
+    pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
+
+    /// The same elements from the last to the first, on an iterator H.7 rule 3 allows.
+    pub extern "intrinsic" fn rev(self) -> Iterator<T>;
+
+    /// Whether `f` is true for some element, stopping at the first.
+    pub extern "intrinsic" fn any<F: Fn(T) -> bool>(self, f: F) -> bool;
+
+    /// Whether `f` is true for every element, stopping at the first for which it is false.
+    pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
+}

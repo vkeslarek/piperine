@@ -1,9 +1,8 @@
-//! What a `noise` run names: the output it measures and the input it refers the noise to
-//! (analog-operators AO-05). Both are resolved against the design before anything compiles, so
+//! What a `noise` run names: the output it measures and the input it refers the noise to. Both are resolved against the design before anything compiles, so
 //! a name that matches nothing is `E0801`, never a solver fault.
 
 use piperine_ir::Ir;
-use piperine_solver::prelude::{FlowOutput, NodeIdentifier, NoiseAnalysisResult};
+use piperine_solver::prelude::{FlowOutput, GroundName, NodeIdentifier, NoiseAnalysisResult};
 
 use crate::failure::Failure;
 use crate::probe::Probe;
@@ -12,7 +11,12 @@ use crate::probe::Probe;
 #[derive(Debug, Clone, PartialEq)]
 pub enum NoiseOutput {
     /// The potential `plus` against `minus`: a node alone is measured against ground.
-    Potential { plus: NodeIdentifier, minus: NodeIdentifier },
+    Potential {
+        /// Node at the positive side of the measurement.
+        plus: NodeIdentifier,
+        /// Reference node at the negative side of the measurement.
+        minus: NodeIdentifier,
+    },
     /// A flow: the current of an instance's branch, or of its one flow term.
     Flow(FlowOutput),
 }
@@ -66,12 +70,17 @@ impl NoiseProbe {
 
     /// The node `path` names; `entry` is the whole request for the fault.
     fn node_of(ir: &Ir, top: &str, path: &str, entry: &str) -> Result<NodeIdentifier, Failure> {
-        if matches!(path, "gnd" | "GND" | "vss" | "VSS") {
+        if GroundName::names(path) {
             return Ok(NodeIdentifier::Gnd);
         }
-        match Probe::resolve(ir, top, path)? {
-            Probe::Node { id, .. } => Ok(id),
-            _ => Err(NoiseProbe::nothing(entry, &format!("`{path}` is not a node")))
+        match Probe::resolve(ir, top, path) {
+            Ok(Probe::Node { id, .. }) => Ok(id),
+            Ok(_) => Err(NoiseProbe::nothing(entry, &format!("`{path}` is not a node"))),
+            // `GND`, `vss` and `VSS` are ordinary names (only `gnd` is core): refused only when the design declares none
+            Err(unresolved) => match GroundName::refusal(path) {
+                Some(refusal) => Err(NoiseProbe::nothing(entry, &refusal)),
+                None => Err(unresolved),
+            },
         }
     }
 
@@ -79,7 +88,7 @@ impl NoiseProbe {
     fn input_of(ir: &Ir, top: &str, path: &str) -> Result<String, Failure> {
         let found = [path.to_string(), format!("{top}.{path}")].into_iter().find_map(|full| ir.instance_at(&full));
         let Some(instance) = found else { return Err(NoiseProbe::nothing(path, "no instance of that path")) };
-        if instance.body().stims().is_empty() {
+        if instance.body().stimuli().is_empty() {
             return Err(NoiseProbe::nothing(path, &format!("the instance `{}` has no `ac_stim`, so it cannot be the input of a noise run", instance.path())));
         }
         Ok(instance.path().to_string())
@@ -127,8 +136,8 @@ impl NoiseReport {
         }
         NoiseReport {
             frequencies: result.frequencies.clone(),
-            output: root(&result.out_noise_sq),
-            input: result.input_noise_sq.as_deref().map(root),
+            output: root(&result.out_noise_squared),
+            input: result.input_noise_squared.as_deref().map(root),
             output_total: result.output_total,
             input_total: result.input_total,
             groups: powers.into_iter().map(|(name, series)| (name, root(&series))).collect(),

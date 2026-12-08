@@ -10,9 +10,10 @@
 
 use std::collections::BTreeSet;
 
-use piperine_plan::{Mode, Source, Target};
+use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
-use crate::Error;
+use crate::print::frame::FrameAccess;
+use crate::TranspileError;
 use crate::print::{AnalogPrinter, Text};
 
 /// The state bindings of a body's derivative sites: the lines, and the reads they use.
@@ -21,7 +22,7 @@ pub struct States {
     /// One `let d<k>_state_ = …;` per site, in site order.
     pub lines: Vec<String>,
     /// The reads the states use.
-    pub sources: BTreeSet<Source>,
+    pub sources: BTreeSet<PlanSource>,
 }
 
 /// Prints the derivative sites of one body from its plan.
@@ -43,28 +44,28 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
 
     /// The `let` of each site's state, in site order, and what they read. A state reads no local:
     /// the elaborator inlines every block-local `let` it reads (design mechanism 3).
-    pub fn states(&self) -> Result<States, Error> {
+    pub fn states(&self) -> Result<States, TranspileError> {
         let body = self.printer.body;
         let mut states = States::default();
         for (k, site) in body.derivatives().iter().enumerate() {
             let mut locals = BTreeSet::new();
-            self.printer.reads(site.state, Mode::Terms, &mut locals, &mut states.sources);
+            self.printer.reads(site.state, PlanMode::Terms, &mut locals, &mut states.sources);
             if !locals.is_empty() {
                 return Err(self.printer.unsupported(&format!("the state of derivative site {k}, which reads a local")));
             }
-            let value = self.printer.values.expr(site.state)?;
+            let value = self.printer.values.expression(site.state)?;
             states.lines.push(format!("let {} = {value};", Self::state_name(k as u32)));
         }
         Ok(states)
     }
 
     /// `derivative<k>_abstol_block` and `derivative<k>_abstol`, for function `k` of the plan, which
-    /// runs `Mode::DerivativeAbstol`: the site's `abstol`, a block generic over `Real` run over
+    /// runs `PlanMode::DerivativeAbstol`: the site's `abstol`, a block generic over `RuntimeReal` run over
     /// `f64`, written to the site's `abstol` pin.
-    pub fn abstol(&self, k: usize) -> Result<String, Error> {
+    pub fn abstol(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;
         let Some((f, site)) = printer.plan.functions().get(k).and_then(|f| match f.mode {
-            Mode::DerivativeAbstol(s) => Some((f, s)),
+            PlanMode::DerivativeAbstol(s) => Some((f, s)),
             _ => None,
         }) else {
             return Err(printer.unsupported(&format!("function {k} as a derivative abstol function")));
@@ -74,11 +75,11 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
             return Err(printer.unsupported(&format!("derivative site {site}, which has no abstol")));
         };
         let name = format!("derivative{site}_abstol");
-        let reads: Vec<(usize, Source)> = f.reads.iter().copied().enumerate().collect();
+        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
         t.comment(&format!("{}.derivative {site}: its abstol", printer.body.name()), &derivative.origin);
-        t.line(&format!("fn {name}_block<R: Real>({}) -> R {{", printer.block_params(&reads)?));
-        let expression = printer.values.expr(value)?;
+        t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&reads)?));
+        let expression = printer.values.expression(value)?;
         t.indented(|t| t.line(&expression));
         t.line("}");
         t.line("");
@@ -90,12 +91,12 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
             writes.join(", "),
             printer.function_origin(k)
         ));
-        t.line(&format!("fn {name}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(&reads)?;
-        body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_args(&reads)));
+        body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                Target::DerivativeAbstol(_) => body.push(format!("cx_.set({j}, value_);")),
+                PlanTarget::DerivativeAbstol(_) => body.push(FrameAccess::write(j, "value_")),
                 other => return Err(printer.unsupported(&format!("the write {other:?} of the abstol of derivative site {site}"))),
             }
         }

@@ -11,32 +11,31 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/resolved-nets/design.md`
 **Status**: In Progress - B1 and B2 (T1 to T10) done and on `main`; B3 onward (T11 to T39) re-planned 2026-11-22 for the explicit-unknowns model (MD-78) and waiting for the user's approval of this plan and of spec Q2 to Q4
 **Approved**: 2026-11-21 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12" and, 2026-11-21, "pode ir tocando como previsto, parando só depois da revisão no item 13" (B1 and B2 as planned then; the re-plan of B3 onward has no approval yet)
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`
-**Run typesnatures**: `cargo test -p piperine-lang --test types_natures`
-**Run elabnatures**: `cargo test -p piperine-lang --test elab_natures`
-**Run sourcenatures**: `cargo test -p piperine-parity --test source_natures`
-**Run relax**: `cargo test -p piperine-digital-solver --test relax`
-**Run prototran**: `cargo test -p piperine-solver --test protocol_transient`
-**Run irresolved**: `cargo test -p piperine-ir --test resolved`
-**Run interp**: `cargo test -p piperine-interp --test frozen`
-**Run planshape**: `cargo test -p piperine-plan --test digital_shape`
-**Run transresolve**: `cargo test -p piperine-transpile --test resolve`
-**Run sourceresolved**: `cargo test -p piperine-parity --test source_resolved`
-**Run sourcenets**: `cargo test -p piperine-parity --test source_nets`
-**Run typesgenmod**: `cargo test -p piperine-lang --test types_generic_modules`
-**Run elabgenmod**: `cargo test -p piperine-lang --test elab_generic_modules`
-**Run booknatures**: `cargo test -p piperine --test book_natures`
-**Run bookmodules**: `cargo test -p piperine --test book_modules`
-**Run bookdigital**: `cargo test -p piperine --test book_digital`
-**Run bookcorestd**: `cargo test -p piperine --test book_core_std`
-**Run bookinventory**: `cargo test -p piperine --test book_inventory`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run typesnatures**: `cargo test -p piperine-language --test types_analog natures::`
+**Run elabnatures**: `cargo test -p piperine-language --test elab_analog natures::`
+**Run sourcenatures**: `cargo test -p piperine-parity --test source_carriers natures::`
+**Run relax**: `cargo test -p piperine-digital-solver --test engine relax::`
+**Run prototran**: `cargo test -p piperine-solver --test protocol protocol_transient::`
+**Run irresolved**: `cargo test -p piperine-ir --test model resolved::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
+**Run transresolve**: `cargo test -p piperine-transpile --test digital resolve::`
+**Run sourceresolved**: `cargo test -p piperine-parity --test source_carriers resolved::`
+**Run sourcenets**: `cargo test -p piperine-parity --test source_carriers nets::`
+**Run typesgenmod**: `cargo test -p piperine-language --test types_generics generic_modules::`
+**Run elabgenmod**: `cargo test -p piperine-language --test elab_structure generic_modules::`
+**Run booknatures**: `cargo test -p piperine --test book natures::`
+**Run bookmodules**: `cargo test -p piperine --test book modules::`
+**Run bookdigital**: `cargo test -p piperine --test book digital::`
+**Run bookcorestd**: `cargo test -p piperine --test book core_std::`
+**Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
 **Run clibook**: `cargo test -p piperine-cli --test book`
-**Run docs**: `cargo test -p piperine-cli --test docs`
-**Run spectext**: `cargo test -p piperine-lang --test spec_text`
-**Run speccodes**: `cargo test -p piperine-lang --test spec_codes`
-**Run typesaggregates**: `cargo test -p piperine-lang --test types_aggregates`
-**Run sourcelogic**: `cargo test -p piperine-parity --test source_logic`
-**Run hostpatterns**: `cargo test -p piperine-api --test host_patterns`
+**Run speccodes**: `cargo test -p piperine-language --test spec_structure codes::`
+**Run typesaggregates**: `cargo test -p piperine-language --test types_patterns aggregates::`
+**Run sourcelogic**: `cargo test -p piperine-parity --test source_stdlib logic::`
+**Run hostpatterns**: `cargo test -p piperine-api --test host host_patterns::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets (only in a task whose `Done when` says "with the buck", MD-77): `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test source_commits --test source_records --test buck_supervisor --test source_time --test buck_boundary --test buck_closed_loop --test buck_power`, `cargo test -p piperine-cli --test buck`
 
 Executors: **every task is Sonnet**. Opus verifies each batch and the feature.
@@ -67,7 +66,7 @@ Rules every task follows:
 - **Code clarity (user rules, `.specs/features/code-clarity/spec.md`) is part of every task's done-criteria.** Readable at a glance; the module tree says where each thing is; each crate one purpose; no free function (every function has an owner type); one purpose per type; object-oriented names with no abbreviation; no god method and no needless abstraction; the data path evident. Every new or changed struct, enum, method, field and variant carries a `///` doc comment; a non-evident block cites its spec rule. A removal removes the whole concept, with no dead field, no unused variant and no comment about what used to be there. AGENTS.md idiom rules bind (MD-13): no macro, no `unwrap()`/`expect()` on a path user input reaches.
 - **Conventions.** New IR enum variants, `CarrierRole` and plan `Source` variants are appended last. The interpreter refuses every new IR form by name (codegen context R1) in the task that adds it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level models go in `crates/piperine-parity/tests/natures/*.msl`, `tests/resolved/*.msl` and `tests/nets/*.msl`.
 - **The Book** (21 chapters, Part 1 Fundamentals and Part 2 In depth): its prose never defers to Rust, its tone is respectful, every listing has a row in `tests/book/inventory.tsv` and a test. When a refused row starts to run its test fails with "now runs": the row becomes `run`, its `GAPS.md` §11 line is deleted, and a sentence that described the refusal is rewritten to what the binary prints.
-- **Code owners (D16).** A task that first raises `E0203` or `E0225` deletes the code's row from `crates/piperine-lang/tests/support/code_owners.tsv` and the code from the `GAPS.md` §10 list in its commit.
+- **Code owners (D16).** A task that first raises `E0203` or `E0225` deletes the code's row from `crates/piperine-language/tests/support/code_owners.tsv` and the code from the `GAPS.md` §10 list in its commit.
 - **Cross-lane files** (design.md "Cross-lane touches"): `spec_text.rs` and `docs.rs` are appended to, never edited above; `GAPS.md` keeps its section numbering; `inventory.tsv` rows are edited in place, never reordered.
 - Zero warnings on every crate the `**Build**` line names. In a worktree sharing a target directory, `touch crates/<crate>/src/lib.rs` before a gate.
 - One atomic commit per task, message as given (lowercase conventional subject of at most 72 characters), ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No merge; push only as the orchestrator asks.
@@ -77,21 +76,21 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-72 (root Book tests), MD-77 (the buck runs on demand).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-72 (root Book tests), MD-77 (the buck runs on demand).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Checker (`piperine-lang/src/types`) | integration | every static AC; each code with its span and the names it cites | `crates/piperine-lang/tests/types_natures.rs` | `cargo test -p piperine-lang --test types_natures` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to; `E0225`, `E0242`, `E0339` across instances, `E0187` of a drive; the instances of `resolve` | `crates/piperine-lang/tests/elab_natures.rs` | `cargo test -p piperine-lang --test elab_natures` |
+| Checker (`piperine-language/src/types`) | integration | every static AC; each code with its span and the names it cites | `crates/piperine-language/tests/types_natures.rs` | `cargo test -p piperine-language --test types_natures` |
+| Elaborator (`piperine-language/src/elab`) | integration | the IR each form lowers to; `E0225`, `E0242`, `E0339` across instances, `E0187` of a drive; the instances of `resolve` | `crates/piperine-language/tests/elab_natures.rs` | `cargo test -p piperine-language --test elab_natures` |
 | IR (`piperine-ir`) | integration | the new forms built, checked, printed | `crates/piperine-ir/tests/resolved.rs` | `cargo test -p piperine-ir --test resolved` |
-| Interpreter refusals | integration | each new IR form refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | each new IR form refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan (`piperine-plan`) | integration | the value, drive and others pins; the drive layout; the resolver's binding | `crates/piperine-plan/tests/digital_shape.rs` | `cargo test -p piperine-plan --test digital_shape` |
 | Printer (`piperine-transpile`) | integration | `Expr::Resolve` compiled and called per count | `crates/piperine-transpile/tests/resolve.rs` | `cargo test -p piperine-transpile --test resolve` |
 | Digital solver | integration | relaxation with absent and present drives, the pass bound, no latch | `crates/piperine-digital-solver/tests/relax.rs` | `cargo test -p piperine-digital-solver --test relax` |
 | Owner protocol | integration | the loop that does not settle reaches the owner as one `E0511` fault | `crates/piperine-solver/tests/protocol_transient.rs` | `cargo test -p piperine-solver --test protocol_transient` |
 | Source-level runs | integration | one test per run-time AC and edge case, from MSL source on the Rust backend; expected values from the rule; the host's `E0511` message | `crates/piperine-parity/tests/{source_natures,source_resolved,source_nets}.rs` | `cargo test -p piperine-parity --test source_natures` / `source_resolved` / `source_nets` |
 | The Book | integration | each of the ten rows, through the binary and the root package | `tests/book/*.rs`, `tests/book/inventory.tsv`, `crates/piperine-cli/tests/book.rs` | `cargo test -p piperine --test book_<chapter>`, `cargo test -p piperine-cli --test book` |
-| Spec text and repository records | integration | one assertion per amended sentence, removed `GAPS.md` row or code owner row | `crates/piperine-lang/tests/{spec_text,spec_codes}.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-lang --test spec_text`, `--test spec_codes`, `cargo test -p piperine-cli --test docs` |
+| Spec text and repository records | integration | one assertion per amended sentence, removed `GAPS.md` row or code owner row | `crates/piperine-language/tests/{spec_text,spec_codes}.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-language --test spec_text`, `--test spec_codes`, `cargo test -p piperine-cli --test docs` |
 
 ## Gate Check Commands
 
@@ -172,8 +171,8 @@ T34 → T35 → T39 → T36
 
 ### T1: Checker: carriers of any discrete nature
 
-**What**: `Checker::bit_type` becomes `discrete_carrier_type`: every `NatureKind::Discrete` nature, the stdlib's or the project's, generic with defaults (§4 rule 12) or not, gives `Ty::Carrier { nature, value }`; `port_type`'s `Discrete` arm stops being `P0001`. `NatureRules::of` (design C2) answers "one driver, resolved, flow" for every kind and replaces the scattered `matches!` on `NatureKind` in `types/`. Create `crates/piperine-lang/tests/types_natures.rs` with its `//!` header.
-**Where**: `crates/piperine-lang/src/types/carrier.rs`
+**What**: `Checker::bit_type` becomes `discrete_carrier_type`: every `NatureKind::Discrete` nature, the stdlib's or the project's, generic with defaults (§4 rule 12) or not, gives `Ty::Carrier { nature, value }`; `port_type`'s `Discrete` arm stops being `P0001`. `NatureRules::of` (design C2) answers "one driver, resolved, flow" for every kind and replaces the scattered `matches!` on `NatureKind` in `types/`. Create `crates/piperine-language/tests/types_natures.rs` with its `//!` header.
+**Where**: `crates/piperine-language/src/types/carrier.rs`
 **Depends on**: None
 **Reuses**: `bit_type`, `carried_type` (`E0112`), the one-driver checks of `types/module.rs`
 **Requirement**: RN-01
@@ -196,7 +195,7 @@ T34 → T35 → T39 → T36
 ### T2: A project discrete nature elaborates and runs
 
 **What**: The elaborator lowers a carrier of a project discrete nature as it lowers `Bit<T>` (`elab/nature.rs`: the net's value type is the nature's `value`, with its type arguments); placement connects it to a port of the same nature. Create `crates/piperine-parity/tests/source_natures.rs` and `tests/natures/byte_counter.msl`.
-**Where**: `crates/piperine-lang/src/elab/nature.rs`
+**Where**: `crates/piperine-language/src/elab/nature.rs`
 **Depends on**: T1
 **Reuses**: the `Bit<T>` path of `elab/carriers.rs`, `place.rs`
 **Requirement**: RN-01
@@ -218,7 +217,7 @@ T34 → T35 → T39 → T36
 ### T3: Checker: `others()` on a one-driver carrier is `E0224`
 
 **What**: `s.others()` on a carrier whose nature has no `resolve` is `E0224` naming the carrier (§5.2.7); on a resolved carrier it stays `P0001` until T17. Delete the `E0224` row of `code_owners.tsv` (D16).
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T2
 **Reuses**: `NatureRules`, `CARRIER_METHODS`
 **Requirement**: RN-04
@@ -240,7 +239,7 @@ T34 → T35 → T39 → T36
 ### T4: Checker: signal-flow ports and signals, `E0413`, `E0206`
 
 **What**: `port_type`'s `SignalFlow` arm gives `Ty::Node(nature)`; a flow contribution to a branch whose nature has no `flow` is `E0413` (§11 rule 11); a flow probe (`i`, `flow`) on it is `E0206` (§6 rule 10), whichever layer raises it today. Delete the `E0413` row of `code_owners.tsv` (D16).
-**Where**: `crates/piperine-lang/src/types/analog.rs`
+**Where**: `crates/piperine-language/src/types/analog.rs`
 **Depends on**: T3
 **Reuses**: `NatureRules`, `E0240` of `types/analog.rs`
 **Requirement**: RN-08
@@ -261,8 +260,8 @@ T34 → T35 → T39 → T36
 
 ### T5: Elaborator: `SignalFlowCheck` and `E0242`
 
-**What**: After placement, `SignalFlowCheck::run` (design C8, D10, D11) counts, for every node whose natures all lack `flow`, the instances holding a potential contribution to `(n, gnd)`; zero or more than one is `E0242` naming the node and each driver; a node where any nature has `flow` is conservative and not counted. Create `crates/piperine-lang/tests/elab_natures.rs`. Delete the `E0242` row of `code_owners.tsv` (D16).
-**Where**: `crates/piperine-lang/src/elab/signal_flow.rs`
+**What**: After placement, `SignalFlowCheck::run` (design C8, D10, D11) counts, for every node whose natures all lack `flow`, the instances holding a potential contribution to `(n, gnd)`; zero or more than one is `E0242` naming the node and each driver; a node where any nature has `flow` is conservative and not counted. Create `crates/piperine-language/tests/elab_natures.rs`. Delete the `E0242` row of `code_owners.tsv` (D16).
+**Where**: `crates/piperine-language/src/elab/signal_flow.rs`
 **Depends on**: T4
 **Reuses**: the node table of `elab/place.rs`, the contribution list of `elab/contribute.rs`
 **Requirement**: RN-08
@@ -502,7 +501,7 @@ T34 → T35 → T39 → T36
 ### T16: Checker: natures that implement `Resolve`
 
 **What**: Design C3 as amended, D15, D23. Remove the `resolve` field: `NatureFieldKind::Resolve` and its parser arm, `NatureFieldNode::Resolve`, `Nature::resolve_fn`, and the kind `Resolved` that the field gave, with the statements of `docs/pom/reflection.md`, `model.md`, `mapping.md` and `resolution.md` that describe the field and their `pom_docs::DocAheadOfTheCode::WAITING` entries (explicit-unknowns F14); a `resolve:` line is then the parser's error for any word that is not a nature field. `ResolveImpls::check` at each `impl Resolve<X, V> for N`: `N` discrete, `V` its `value`, `resolve` pure with one const parameter `N: usize`, one parameter `[X; N]`, result `V`; anything else `E0203` naming nature and `impl`. `NatureRules::of` answers "resolved" from the nature's `impl`s; `port_type`'s resolved arm gives `Ty::Carrier`; `E0310` for `in`/`out` on a resolved port; `E0220` skipped for resolved carriers; `resolved-nets-bundles`' `E0261` (`pom/resolve/shape.rs`) asks the same capability. `pom_bundles.rs` fixtures that still use the library's `Wire` declare a nature with `impl Resolve<bool>` (design "Goldens"). Delete the `E0203` row of `code_owners.tsv` and of `GAPS.md` §10 (D16).
-**Where**: `crates/piperine-lang/src/types/nature.rs`
+**Where**: `crates/piperine-language/src/types/nature.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `NatureRules`, `generics`' trait `impl` checks
 **Requirement**: RN-02
@@ -511,7 +510,7 @@ T34 → T35 → T39 → T36
 **Done when**:
 
 - [x] `an_impl_resolve_makes_a_discrete_nature_resolved`, `resolve_may_call_a_library_or_project_function`, `an_impl_resolve_of_another_shape_is_e0203`, `a_resolve_field_is_not_a_nature_field` and `a_direction_on_a_resolved_port_is_e0310` pass under `**Run typesnatures**`
-- [x] `cargo test -p piperine-lang --test pom_bundles --test pom_docs` passes with the `Wire` fixtures replaced (both names in the commit body)
+- [x] `cargo test -p piperine-language --test pom_bundles --test pom_docs` passes with the `Wire` fixtures replaced (both names in the commit body)
 - [x] Gate check passes: Full
 
 **Tests**: integration
@@ -524,7 +523,7 @@ T34 → T35 → T39 → T36
 ### T17: Checker: `others()`, `E0221`, `E0220` and loops of resolved drives
 
 **What**: `s.others()` on a resolved carrier has the nature's `value` type `V`, in definitions, reactions and `analog`; one module holding a definition and a commit of one resolved carrier is `E0221`; a second drive of a carrier whose nature does not implement `Resolve` is `E0220` whose diagnostic names the nature and `Resolve` (§5.2.1); `E0339` counts a module-local loop only when it passes through a one-driver carrier (§8.2.3).
-**Where**: `crates/piperine-lang/src/types/definition.rs`
+**Where**: `crates/piperine-language/src/types/definition.rs`
 **Depends on**: T16
 **Reuses**: the loop walk of `definition.rs`, `types/call.rs`, `types/module.rs` (`E0220`)
 **Requirement**: RN-03
@@ -545,7 +544,7 @@ T34 → T35 → T39 → T36
 ### T37: Checker: a drive picks its `impl` (`E0180`, `E0181`)
 
 **What**: `ResolveImpls::pick`: the type of a definition or commit to a resolved carrier picks the nature's `impl Resolve<X, V>` whose `X` it is (§5.2.15); a type no `impl` accepts is `E0180` naming the nature and the driven type (a `Logic` into `AndWire`); a literal several `impl`s accept is `E0181`. The drive's type is recorded for the elaborator.
-**Where**: `crates/piperine-lang/src/types/nature.rs`
+**Where**: `crates/piperine-language/src/types/nature.rs`
 **Depends on**: T17
 **Reuses**: `ResolveImpls`, the literal inference of `types/`
 **Requirement**: RN-02
@@ -566,7 +565,7 @@ T34 → T35 → T39 → T36
 ### T18: Elaborator: a body's resolved carriers, drives and `others()`
 
 **What**: A resolved port or signal is a carrier of role `Resolved { driven }`; the body's definition or commits of it are its drive, of type `X`; `s.others()` lowers to `Expr::Others`.
-**Where**: `crates/piperine-lang/src/elab/carriers.rs`
+**Where**: `crates/piperine-language/src/elab/carriers.rs`
 **Depends on**: T37
 **Reuses**: `Structure`, `Frame`, `elab/drives.rs`
 **Requirement**: RN-03
@@ -587,7 +586,7 @@ T34 → T35 → T39 → T36
 ### T19: Elaborator: `ResolverBodies` and the instances of `resolve`
 
 **What**: Design C7, D4, D5, D8, D21: after placement, per resolved net, `DriveOrder::of` sorts the holders (§4 rule 2 Resolution, host first), the drive and others nets are added, the net's `impl` is the one its drives picked (for a net nobody drives, and for the host's drive, D21: the only `impl`, else `impl Resolve<V>`, else `E0181`; spec Q4), its `resolve::<k>` is instantiated for `k` in `0..=N` through `Instantiations`, one resolver body per (nature, `impl`, `N`, others readers) and one resolver instance `<net path>$resolve` are placed; `NetData::resolution` is filled.
-**Where**: `crates/piperine-lang/src/elab/resolvers.rs`
+**Where**: `crates/piperine-language/src/elab/resolvers.rs`
 **Depends on**: T18
 **Reuses**: `Instantiations`, `IrBuilder`, `elab/place.rs`
 **Requirement**: RN-02
@@ -608,7 +607,7 @@ T34 → T35 → T39 → T36
 ### T38: Elaborator: one driven type per net (`E0225`)
 
 **What**: Design D22: in `ResolverBodies`, two drives of one net whose driven types differ are `E0225` naming both holders' instance paths and both types (§5.2.15). Delete the `E0225` row of `code_owners.tsv` (owner `explicit-unknowns`) and the code from the `GAPS.md` §10 list (D16).
-**Where**: `crates/piperine-lang/src/elab/resolvers.rs`
+**Where**: `crates/piperine-language/src/elab/resolvers.rs`
 **Depends on**: T19
 **Reuses**: the drive types T37 records
 **Requirement**: RN-02
@@ -630,7 +629,7 @@ T34 → T35 → T39 → T36
 ### T20: Elaborator: initial values of resolved carriers
 
 **What**: §5.2.3 and §5.2.12 as amended: `= v` on a resolved signal or port is the declaring module's drive's first commit at `(0, 0)`, of type `X`; a resolved carrier with no drive of the declaring module needs no initial value; a drive with no initial value starts at `Default::default()` of `X`, and a type without `Default` whose driver gives none is `E0187` naming the carrier and `Default` (an undelayed definition gives one, explicit-unknowns Handoff).
-**Where**: `crates/piperine-lang/src/elab/place.rs`
+**Where**: `crates/piperine-language/src/elab/place.rs`
 **Depends on**: T38
 **Reuses**: the initial-value path of one-driver carriers, `explicit-unknowns`' `E0187`
 **Requirement**: RN-03
@@ -651,7 +650,7 @@ T34 → T35 → T39 → T36
 ### T21: Elaborator: loops across instances
 
 **What**: `DriveLoops` over the placed drive graph: a loop that passes through a one-driver carrier is `E0339` naming its drives (today it may only fail at bind); a loop among resolved drives is accepted and left to relaxation (§8.2.3).
-**Where**: `crates/piperine-lang/src/elab/loops.rs`
+**Where**: `crates/piperine-language/src/elab/loops.rs`
 **Depends on**: T20
 **Reuses**: the drive table of `NetData::resolution`, the definition dependencies of `elab/drives.rs`
 **Requirement**: RN-05
@@ -798,7 +797,7 @@ T34 → T35 → T39 → T36
 ### T28: A nature with two `impl`s, and a typed bus
 
 **What**: Design D19 as amended, spec RN-02 AC 9, RN-06 AC 3: a nature `Bus { value: bool }` with `impl Resolve<bool> for Bus` (high when every drive is) and `impl Resolve<u8, bool> for Bus` (high when every drive is non-zero) resolves each carrier by its drives' type (the resolver body's key carries `X`); `DataBus` with `impl Resolve<Option<u8>, Data>` (Appendix F.4.4) gives `Free`, `Byte(b)`, `Contended`.
-**Where**: `crates/piperine-lang/src/elab/resolvers.rs`
+**Where**: `crates/piperine-language/src/elab/resolvers.rs`
 **Depends on**: T27
 **Reuses**: `ResolverBodies`, `ResolveImpls`
 **Requirement**: RN-06
@@ -819,7 +818,7 @@ T34 → T35 → T39 → T36
 ### T40: A generic module over a resolved nature parameter (`W: Nature + Resolve<Driven>`)
 
 **What**: Added 2026-11-24 by the coordinator's ruling (first numbered T29a, renumbered T40 in round 3 for F22): the library of §22.3 (`Tribuf`, `Pullup`, `Pulldown`, `Keeper`, `Tran`, `Tgate`, `Bidir`) is generic over a *discrete* nature, which T27 found the checker could not express (a port typed by a nature parameter was always a node; `Resolve<Driven>` as a bound was `E0161`). `Bound::Resolve { arguments }` in `GenericSignature::bound`; a nature parameter with it is a resolved carrier in the generic body (`Ty::Carrier { nature: <the parameter>, value: V }`, `V` the second argument or `X`; drives typed `X`; `others()` typed `V`; `NatureRules` says resolved, `ResolveImpls::of` answers from the bound); `satisfies` asks `ResolveImpls::of` of the argument nature (`E0187` naming the argument and the bound); `Substitution::apply` replaces the carrier's nature; the placement's inference learns the nature from a carrier meeting a carrier of a parameter; the elaborator reads the instance's carrier (`typed_carrier`) and picks the concrete `impl` by `X` (`concrete_implementation`). A bound with no, or three, arguments or with no `Nature` is `E0187`.
-**Where**: `crates/piperine-lang/src/types/` (`generics.rs`, `bounds.rs`, `carrier.rs`, `nature.rs`, `nature_rules.rs`, `substitution.rs`, `inference.rs`, `module_generics.rs`), `crates/piperine-lang/src/elab/carriers.rs`, `body.rs`
+**Where**: `crates/piperine-language/src/types/` (`generics.rs`, `bounds.rs`, `carrier.rs`, `nature.rs`, `nature_rules.rs`, `substitution.rs`, `inference.rs`, `module_generics.rs`), `crates/piperine-language/src/elab/carriers.rs`, `body.rs`
 **Depends on**: T28
 **Reuses**: `ResolveImpls`, `NatureRules`, the generic module instances of `generics` C
 **Requirement**: RN-06
@@ -1127,7 +1126,7 @@ Proof: run elabnatures | test a_loop_through_a_one_driver_carrier_across_instanc
 Proof: run relax | test a_released_loop_keeps_no_earlier_level ... ok
 
 **C31** - In a relaxation pass `resolve` gets only the present drives, in order; a present drive holds a value of its type and is passed (RN-05, AC 7)
-Proof: run relax | test an_absent_drive_is_left_out_and_a_present_one_is_passed ... ok
+Proof: run relax | test relax::an_absent_drive_is_left_out_and_a_present_one_is_passed_whatever_its_value ... ok
 
 **C32** - A nature resolved by `Driven::strongest` gives the four rows of §22.3.2 (RN-06, AC 1)
 Proof: run sourcenets | test strongest_gives_the_table_of_22_3_2 ... ok
@@ -1145,13 +1144,13 @@ Proof: run sourcenets | test tribuf_drives_strong_or_high_impedance ... ok
 Proof: run sourcenets | test a_pull_wins_only_while_every_stronger_drive_is_released ... ok
 
 **C37** - `Keeper` drives X at `Weak` before any 0 or 1, holds the last level the others drove at `Weak` after they release, and does not record an X (RN-06, AC 6)
-Proof: run sourcenets | test a_keeper_drives_weak_x_until_it_sees_a_level_then_holds_it ... ok
+Proof: run sourcenets | test nets::a_keeper_drives_weak_unknown_until_it_sees_a_level_then_holds_it ... ok
 
 **C38** - `Tran` with `en` high drives each side with the other's `others()`; low `Driven::Z` (RN-06, AC 7)
 Proof: run sourcenets | test tran_drives_each_side_with_the_others_of_the_other ... ok
 
 **C39** - `Tgate` joins `a` and `y` while `s` is high or `sn` low, and drives neither otherwise (RN-06, AC 8)
-Proof: run sourcenets | test tgate_joins_while_s_high_or_sn_low ... ok
+Proof: run sourcenets | test nets::tgate_joins_while_select_high_or_select_complement_low ... ok
 
 **C40** - In `op` and `dc` resolved nets run at `(0, ·)` and each sweep point; in `ac` they are constant (RN-06, AC 9)
 Proof: run sourceresolved | test resolved_nets_run_at_the_microsteps_of_each_sweep_point_and_hold_in_ac ... ok
@@ -1169,7 +1168,7 @@ Proof: run sourcenets | test bidir_acts_as_driven_on_a_contended_net ... ok
 Proof: run sourcenets | test a_change_of_driving_is_a_time_point_and_a_jump ... ok
 
 **C45** - Two `Bidir`s alone on a net stop the run with `E0511` naming both drives (RN-07, AC 5)
-Proof: run sourcenets | test two_bidirs_alone_stop_the_run_with_e0511 ... ok
+Proof: run sourcenets | test nets::two_bidirectionals_alone_stop_the_run_with_e0511 ... ok
 
 **C46** - A `VSignal` node with one potential driver solves and its readers load it with no flow (RN-08, AC 1)
 Proof: run sourcenatures | test a_signal_flow_node_with_one_driver_solves_and_loads_nothing ... ok
@@ -1198,11 +1197,11 @@ Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_print
 **C54** - With `Pulldown` the alarm prints the exercise answer's records (RN-09, AC 3)
 Proof: run booknatures | test the_pulldown_alarm_prints_the_exercise_answer ... ok
 
-**C55** - `GAPS.md` lists none of L21, L22, L23 nor the resolved-net group of L58 but `TribufDelayed` (RN-10, AC 1)
-Proof: run docs | test gaps_lists_no_resolved_net_gap ... ok
+**C55** - `GAPS.md` lists none of L21, L22, L23 nor the resolved-net group of L58 but `TribufDelayed` (RN-10, AC 1) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C56** - Appendix C.2.3 and G.38 say `Tran` on nets of a `Resolve<Driven>` nature runs (RN-10, AC 2)
-Proof: run spectext | test c_2_3_and_g_38_say_tran_on_a_resolved_nature_runs ... ok
+**C56** - Appendix C.2.3 and G.38 say `Tran` on nets of a `Resolve<Driven>` nature runs (RN-10, AC 2) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C57** - No row of `code_owners.tsv` names a code a source raises, `E0203` and `E0225` included (RN-10, AC 3)
 Proof: run speccodes | test no_owned_code_is_raised ... ok
@@ -1262,13 +1261,13 @@ Proof: run typesnatures | test a_library_module_on_a_nature_without_resolve_driv
 Proof: run booknatures | test the_book_no_longer_says_the_alarm_is_refused ... ok
 
 **C76** - The four worked nets of "Driving with strength" (digital#17 to digital#20) give the tables of Appendix F.4.1 to F.4.4 (RN-09, AC 5)
-Proof: run bookdigital | test the_four_worked_nets_give_the_tables_of_f_4 ... ok
+Proof: run bookdigital | test digital::the_four_worked_nets_give_the_tables_of_function_4 ... ok
 
 **C77** - The chapter's block of signal families (natures#2) elaborates and each carrier starts at the value its line states, `sda` at `Driven::Z` (RN-09, AC 6)
 Proof: run booknatures | test signals_of_every_family_run ... ok
 
-**C78** - `GAPS.md` §11 holds no row for natures#2, natures#3, natures~e99c1920, natures~91c3bffe, digital#16 to digital#20 or core-std#6 (RN-09, AC 7)
-Proof: run docs | test gaps_section_11_holds_no_net_row ... ok
+**C78** - `GAPS.md` §11 holds no row for natures#2, natures#3, natures~e99c1920, natures~91c3bffe, digital#16 to digital#20 or core-std#6 (RN-09, AC 7) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C79** - A nature parameter bound by `Resolve<X, V>` is a resolved carrier in a generic body: drives typed `X`, `others()` typed `V` (RN-06, AC 10)
 Proof: run typesgenmod | test a_nature_parameter_bound_by_resolve_is_a_resolved_carrier_in_the_body ... ok
@@ -1318,8 +1317,8 @@ Proof: run hostpatterns | test a_logic_param_of_any_width_is_set_exactly_by_its_
 **C94** - `Ir::check` refuses a net's `Resolution` whose holders do not fit: a count other than the drives', a holder instance or carrier out of range, a holder carrier in range that is no resolved carrier (RN-03, round 3 fix F20)
 Proof: run irresolved | test a_resolution_whose_holders_do_not_fit_its_drives_is_refused ... ok
 
-**C95** - §4 rule 2's Resolution orders the drives one instance holds on one net by its carriers' declaration order, after the instance path (RN-03, AC 3, round 3 fix F21; AFK default 2026-11-24, pending user review)
-Proof: run spectext | test rule_2_orders_the_drives_of_one_instance_by_carrier_declaration ... ok
+**C95** - §4 rule 2's Resolution orders the drives one instance holds on one net by its carriers' declaration order, after the instance path (RN-03, AC 3, round 3 fix F21; AFK default 2026-11-24, pending user review) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C96** - A generic module over a resolved nature parameter lowers, per placement, to a body of the instance's nature whose carrier is a resolved port, and the net holds one drive per placed instance (RN-06, AC 10, T40, round 3 fix F22)
 Proof: run elabgenmod | test a_resolved_nature_parameter_lowers_to_a_resolved_carrier_of_the_instance_nature ... ok

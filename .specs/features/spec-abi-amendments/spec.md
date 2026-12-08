@@ -8,9 +8,9 @@ The device ABI (`.specs/features/device-abi/abi.md`) and the kept solver algorit
 
 ## Goals
 
-- [ ] `docs/spec/` states the seven accepted ABI amendments, each guarded by one test in `crates/piperine-lang/tests/spec_text.rs` (MD-57).
+- [ ] `docs/spec/` states the seven accepted ABI amendments, each guarded by one test in `crates/piperine-language/tests/spec_text.rs` (MD-57).
 - [ ] §15.2, Appendix C.2 and §17.1.2 describe what the solver does today, with no "gap" left on the jump row.
-- [ ] `cargo test -p piperine-lang` stays green after every commit.
+- [ ] `cargo test -p piperine-language` stays green after every commit.
 
 ## Out of Scope
 
@@ -34,7 +34,7 @@ The device ABI (`.specs/features/device-abi/abi.md`) and the kept solver algorit
 | Source of truth for the solver amendments | the code: `crates/piperine-solver/src/analyses/transient.rs` (`predict_step`, `attempt_step`, `assess_step`, `accept_step`, `propose_dt`), `crates/piperine-analog-solver/src/tolerances.rs` (`residual_test`), `math/integration.rs` (`stage_coeffs`) | user, Q7: "eu manteria o algoritmo atual do solver"; Q9: "mantém Q7 e Q9" | y |
 | The word "jump" | kept. A jump is still a change at one time of something `analog` reads; what changes is that it has no solve of its own | 170 mentions across seven pages keep their meaning; only §15.2 and its dependents are rewritten | y - follows from Q7 |
 | Guard style | one `spec_text` test per requirement asserting a row, a code or a short phrase, never a sentence | MD-57 rule 1 | y - settled by MD-57 |
-| `gmin`, `source_scale` in `piperine-lang` | the two rows are added to `crates/piperine-lang/src/pom/builtin.rs` in the commit of SAA-06 only if an existing guard ties that table to §14.4; otherwise the edit is spec-only | MD-57 rule 2: an edit travels with its implementation only when an existing guard reads it | y - settled by MD-57 |
+| `gmin`, `source_scale` in `piperine-language` | the two rows are added to `crates/piperine-language/src/pom/builtin.rs` in the commit of SAA-06 only if an existing guard ties that table to §14.4; otherwise the edit is spec-only | MD-57 rule 2: an edit travels with its implementation only when an existing guard reads it | y - settled by MD-57 |
 
 **Open questions:** none - all resolved or logged above.
 
@@ -61,9 +61,9 @@ The device ABI (`.specs/features/device-abi/abi.md`) and the kept solver algorit
 7. §5.3 of Part II SHALL say that the value bytes of an unknown level are zero.
 8. §14.4 SHALL list `gmin()` and `source_scale()` as core environment functions, and §14.4.6 SHALL still name no `simparam` session parameter.
 9. Appendix C SHALL carry a note under the `emit!` row saying that records travel as commits to quiet pins and add no microstep.
-10. WHEN the test suite of `piperine-lang` runs after any commit of this feature THEN every test SHALL pass.
+10. WHEN the test suite of `piperine-language` runs after any commit of this feature THEN every test SHALL pass.
 
-**Independent Test**: `cargo test -p piperine-lang --test spec_text` passes with seven new tests, one per amendment.
+**Independent Test**: `cargo test -p piperine-language --test spec_text` passes with seven new tests, one per amendment.
 
 ---
 
@@ -86,13 +86,13 @@ The device ABI (`.specs/features/device-abi/abi.md`) and the kept solver algorit
 9. The "Solves" table of §15 SHALL define the jump solve as the transient step that reads a jump, so that every "Jump solve" column of Parts IV and VII keeps a meaning.
 10. The walkthrough of Appendix F.5 SHALL say that its right values are those of the first step that reads the jump.
 
-**Independent Test**: `cargo test -p piperine-lang --test spec_text` passes with four new tests: the jump, the reference rows, the residual mapping, the dependents.
+**Independent Test**: `cargo test -p piperine-language --test spec_text` passes with four new tests: the jump, the reference rows, the residual mapping, the dependents.
 
 ---
 
 ## Edge Cases
 
-- IF an existing guard of `piperine-lang` (`msl_corpus`, `pom_corpus`, `pom_docs`, `msl_errors`, `spec_text`) fails on an amended page THEN the task SHALL fix the page, never the guard.
+- IF an existing guard of `piperine-language` (`msl_corpus`, `pom_corpus`, `pom_docs`, `msl_errors`, `spec_text`) fails on an amended page THEN the task SHALL fix the page, never the guard.
 - IF an amendment needs a new error code THEN the task SHALL stop and report, because no accepted amendment adds one.
 - WHEN a page cross-references §15.2.1 to §15.2.10 by rule number THEN the amended §15.2 SHALL keep a rule under each number that is still cited, or the citing sentence SHALL be updated in the same commit.
 
@@ -133,4 +133,4 @@ The device ABI (`.specs/features/device-abi/abi.md`) and the kept solver algorit
 
 - [ ] Eleven new tests in `spec_text.rs` pass, and each fails when its amendment is reverted.
 - [ ] `grep -n "gap (G.6)" docs/spec/appendix_c_implementation.md` no longer matches a jump row.
-- [ ] `cargo test -p piperine-lang` is green at every commit.
+- [ ] `cargo test -p piperine-language` is green at every commit.

@@ -15,7 +15,7 @@ module Echo(rx: flip Lane) { rx.b = rx.a; }
 
 /// Records the `b` of both lanes of a pair of lanes at each rising edge.
 module Probe(in clk: Bit, in ps: [Lane; 2]) { }
-digital for Probe { on clk.rise() { emit!("lanes", first = ps[0].b, second = ps[1].b); } }
+digital for Probe { on clk.rise() { emit("lanes", first: ps[0].b, second: ps[1].b); } }
 
 /// Two lanes in one array: each element is given to its own producer and consumer, and the whole array to the probe.
 module ArrayBench() {
@@ -51,7 +51,7 @@ module ColumnBench() {
 
 /// Records the `b` of three lanes at each rising edge.
 module Probe3(in clk: Bit, in ps: [Lane; 3]) { }
-digital for Probe3 { on clk.rise() { emit!("loop", first = ps[0].b, second = ps[1].b, third = ps[2].b); } }
+digital for Probe3 { on clk.rise() { emit("loop", first: ps[0].b, second: ps[1].b, third: ps[2].b); } }
 
 /// Three lanes in one array, each given to a producer and a consumer by a generation loop over the element index: the producer of
 /// the middle lane drives `false`, the others `true`.
@@ -77,7 +77,7 @@ module Relay(w: Word) { let fill = Fill(w); }
 
 /// Records the bits of a word at each rising edge.
 module Read(in clk: Bit, in w: Word) { }
-digital for Read { on clk.rise() { emit!("word", low = w.bits[0], high = w.bits[1]); } }
+digital for Read { on clk.rise() { emit("word", low: w.bits[0], high: w.bits[1]); } }
 
 /// A word signal passed through one level to its producer and read by index.
 module WordBench() {
@@ -96,7 +96,7 @@ module Even<const W: usize>(w: Sized<W>) { for k in 0..W { w.bits[k] = k % 2 == 
 
 /// Records the first three bits of a sized word at each rising edge.
 module Tap<const W: usize>(in clk: Bit, in w: Sized<W>) { }
-digital<W> for Tap<W> { on clk.rise() { emit!("sized", zero = w.bits[0], one = w.bits[1], two = w.bits[2]); } }
+digital<W> for Tap<W> { on clk.rise() { emit("sized", zero: w.bits[0], one: w.bits[1], two: w.bits[2]); } }
 
 /// A word of three bits, driven and read through the parameter of the modules.
 module SizedBench() {
@@ -165,7 +165,7 @@ module Offer(tx: Stream<u8>) { value: u8 = 0; tx.valid = true; tx.data = value; 
 /// Consumes `N` streams: each lane's `ready` answers its own `valid` (one handshake per lane); at each rising edge it records the
 /// data of the first two lanes and whether both handshakes hold.
 module Sinks<const N: usize>(in clk: Bit, rx: [flip Stream<u8>; N]) { for k in 0..N { rx[k].ready = rx[k].valid; } }
-digital<N> for Sinks<N> { on clk.rise() { emit!("streams", first = rx[0].data, second = rx[1].data, both = rx[0].valid && rx[0].ready && rx[1].valid && rx[1].ready); } }
+digital<N> for Sinks<N> { on clk.rise() { emit("streams", first: rx[0].data, second: rx[1].data, both: rx[0].valid && rx[0].ready && rx[1].valid && rx[1].ready); } }
 
 /// Two streams offered 11 and 22 and consumed by one sink of `N = 2`.
 module StreamBench() {

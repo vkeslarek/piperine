@@ -7,8 +7,9 @@
 //! or `bool`: these rules apply once an operand is an integer, or for the operators M1 does not
 //! have.
 
-use crate::model::{BinaryOp, Carrier, Method, TypeData, TypeKind, UnaryOp, ValueType};
+use crate::model::{BinaryOp, Carrier, ValueMethod, TypeData, ModelTypeKind, UnaryOp, ValueType};
 
+/// Checks value-form operand types and derives their result types.
 pub(crate) struct Typing;
 
 impl Typing {
@@ -22,14 +23,13 @@ impl Typing {
         t.is_float() || t.is_integer()
     }
 
-    /// A type a carrier can hold: `bool`, `f64`, an integer type or an enum (its tag is its `Repr`
+    /// A type a carrier can hold: `bool`, a float, an integer type or an enum (its tag is its `Repr`
     /// layout, §2).
     pub(crate) fn scalar(t: &ValueType) -> bool {
         matches!(t, ValueType::Bool | ValueType::Enum(_)) || t.is_float() || t.is_integer()
     }
 
-    /// A scalar, or a tuple, an array, a struct or an `Option`: a value with a `Repr` layout (§2),
-    /// which `cast` takes.
+    /// A scalar, tuple, array, struct or `Option` accepted as a laid-out value (§2).
     pub(crate) fn laid_out(t: &ValueType) -> bool {
         Typing::scalar(t) || matches!(t, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
     }
@@ -40,11 +40,11 @@ impl Typing {
     }
 
     /// The type of a read of the whole carrier `carrier`: its value, or the array of its elements' values when it is
-    /// an array of carriers (CV-24).
+    /// an array of carriers.
     pub(crate) fn read_of_carrier(carrier: &Carrier) -> ValueType {
         match carrier.count {
-            Some(count) => ValueType::Array(Box::new(carrier.ty.clone()), count),
-            None => Typing::read_of(&carrier.ty),
+            Some(count) => ValueType::Array(Box::new(carrier.value_type.clone()), count),
+            None => Typing::read_of(&carrier.value_type),
         }
     }
 
@@ -53,6 +53,7 @@ impl Typing {
         matches!(op, BinaryOp::Rem | BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor | BinaryOp::Shl | BinaryOp::Shr)
     }
 
+    /// The binary operator's result type, or `None` if its operand types do not fit.
     pub(crate) fn binary(op: BinaryOp, l: &ValueType, r: &ValueType) -> Option<ValueType> {
         let (lb, rb) = (l, r);
         let same = lb == rb;
@@ -61,7 +62,7 @@ impl Typing {
             BinaryOp::Rem if same && lb.is_integer() => lb.clone(),
             BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor if same && (lb.is_integer() || *lb == ValueType::Bool) => lb.clone(),
             BinaryOp::Shl | BinaryOp::Shr if lb.is_integer() && rb.is_integer() => lb.clone(),
-            BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge if same && (Typing::numeric(lb) || matches!(lb, ValueType::Enum(_))) => ValueType::Bool,
+            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual if same && (Typing::numeric(lb) || matches!(lb, ValueType::Enum(_))) => ValueType::Bool,
             BinaryOp::Eq | BinaryOp::Ne if same && Typing::scalar(lb) => ValueType::Bool,
             // `&&` and `||` decide control: their operands are plain `bool`.
             BinaryOp::And | BinaryOp::Or if *l == ValueType::Bool && *r == ValueType::Bool => ValueType::Bool,
@@ -81,6 +82,7 @@ impl Typing {
         if has_compound_form { Typing::binary(op, target, value) } else { None }
     }
 
+    /// The unary operator's result type, or `None` if its operand type does not fit.
     pub(crate) fn unary(op: UnaryOp, t: &ValueType) -> Option<ValueType> {
         let base = t;
         let fits = match op {
@@ -90,7 +92,7 @@ impl Typing {
         fits.then(|| base.clone())
     }
 
-    /// `t as to`: among integer types and `f64`, or from `bool` or an enum to an integer type (an
+    /// `t as to`: among integer and float types, or from `bool` or an enum to an integer type (an
     /// enum without fields gives its discriminant, §1.3.7).
     pub(crate) fn cast(t: &ValueType, to: &ValueType) -> Option<ValueType> {
         let from = t;
@@ -98,8 +100,8 @@ impl Typing {
         fits.then(|| to.clone())
     }
 
-    /// How many levels a value of this type has (§2): 1 for `bool`, `N` for `uN` and `iN`, 64
-    /// for `f64`; `None` for a type with no levels.
+    /// How many levels a scalar value has (§2): 1 for `bool` and the width for integers and floats;
+    /// `None` for other types.
     pub(crate) fn levels(t: &ValueType) -> Option<u32> {
         match t {
             ValueType::Bool => Some(1),
@@ -107,14 +109,14 @@ impl Typing {
             ValueType::F32 => Some(32),
             ValueType::F16 => Some(16),
             ValueType::F128 => Some(128),
-            ValueType::UInt(n) | ValueType::Int(n) => Some(*n),
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => Some(*n),
             _ => None,
         }
     }
 
     /// How many levels a value of this type has in the type arena `types` (§2 table): the scalars as
     /// `levels`, a tuple, an array, an `Option` and a struct from their parts, an enum its tag then
-    /// its widest payload. `None` for a type with no `Repr`.
+    /// its widest payload. `None` for an unsupported layout, invalid type reference or overflow.
     pub(crate) fn levels_in(t: &ValueType, types: &[TypeData]) -> Option<u32> {
         let sum = |parts: &[ValueType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(Typing::levels_in(part, types)?));
         match t {
@@ -122,15 +124,15 @@ impl Typing {
             ValueType::Array(element, length) => u32::try_from(*length).ok()?.checked_mul(Typing::levels_in(element, types)?),
             ValueType::Option(inner) => Typing::levels_in(inner, types)?.checked_add(1),
             ValueType::Struct(id) => match &types.get(id.index())?.kind {
-                TypeKind::Struct { fields, .. } => sum(&fields.iter().map(|(_, ty)| ty.clone()).collect::<Vec<_>>()),
-                TypeKind::Enum { .. } => None,
+                ModelTypeKind::Struct { fields, .. } => sum(&fields.iter().map(|(_, value_type)| value_type.clone()).collect::<Vec<_>>()),
+                ModelTypeKind::Enum { .. } => None,
             },
             ValueType::Enum(id) => match &types.get(id.index())?.kind {
-                TypeKind::Enum { tag_levels, variants } => {
-                    let widest = variants.iter().map(|v| sum(&v.fields.iter().map(|(_, ty)| ty.clone()).collect::<Vec<_>>())).try_fold(0u32, |widest, payload| Some(widest.max(payload?)))?;
+                ModelTypeKind::Enum { tag_levels, variants } => {
+                    let widest = variants.iter().map(|v| sum(&v.fields.iter().map(|(_, value_type)| value_type.clone()).collect::<Vec<_>>())).try_fold(0u32, |widest, payload| Some(widest.max(payload?)))?;
                     tag_levels.checked_add(widest)
                 }
-                TypeKind::Struct { .. } => None,
+                ModelTypeKind::Struct { .. } => None,
             },
             other => Typing::levels(other),
         }
@@ -150,62 +152,63 @@ impl Typing {
         fits.then(|| ValueType::Option(Box::new(to.clone())))
     }
 
-    pub(crate) fn method(method: Method, receiver: &ValueType, args: &[&ValueType]) -> Option<ValueType> {
+    /// The value method's result type, or `None` if the receiver or argument types do not fit.
+    pub(crate) fn method(method: ValueMethod, receiver: &ValueType, args: &[&ValueType]) -> Option<ValueType> {
         let base = receiver;
-        let signed = matches!(base, ValueType::Int(_));
+        let signed = matches!(base, ValueType::Integer(_));
         let float = base.is_float();
         let arity = match method {
-            Method::Clamp => 2,
-            Method::Min
-            | Method::Max
-            | Method::Atan2
-            | Method::Powf
-            | Method::Powi
-            | Method::RemEuclid
-            | Method::Hypot
-            | Method::Pow
-            | Method::SaturatingAdd
-            | Method::SaturatingSub
-            | Method::SaturatingMul
-            | Method::AddOverflows
-            | Method::SubOverflows
-            | Method::MulOverflows => 1,
+            ValueMethod::Clamp => 2,
+            ValueMethod::Min
+            | ValueMethod::Max
+            | ValueMethod::Atan2
+            | ValueMethod::Powf
+            | ValueMethod::Powi
+            | ValueMethod::RemEuclid
+            | ValueMethod::Hypot
+            | ValueMethod::Pow
+            | ValueMethod::SaturatingAdd
+            | ValueMethod::SaturatingSub
+            | ValueMethod::SaturatingMul
+            | ValueMethod::AddOverflows
+            | ValueMethod::SubOverflows
+            | ValueMethod::MulOverflows => 1,
             _ => 0,
         };
         let same = args.iter().all(|a| *a == base);
         let fits = args.len() == arity
             && match method {
-                Method::Min | Method::Max | Method::Clamp | Method::RemEuclid => Typing::numeric(base) && same,
-                Method::Floor
-                | Method::Sin
-                | Method::Cos
-                | Method::Tan
-                | Method::Asin
-                | Method::Acos
-                | Method::Atan
-                | Method::Sinh
-                | Method::Cosh
-                | Method::Tanh
-                | Method::Log10
-                | Method::Log2
-                | Method::Ceil
-                | Method::Round
-                | Method::Trunc
-                | Method::Fract
-                | Method::IsNan
-                | Method::IsFinite
-                | Method::IsInfinite => float,
-                Method::Atan2 | Method::Powf | Method::Hypot => float && same,
-                Method::Powi => float && args.iter().all(|a| **a == ValueType::Int(32)),
-                Method::Signum => float || signed,
-                Method::IntAbs => signed,
-                Method::Pow => base.is_integer() && args.iter().all(|a| **a == ValueType::UInt(32)),
-                Method::SaturatingAdd | Method::SaturatingSub | Method::SaturatingMul | Method::AddOverflows | Method::SubOverflows | Method::MulOverflows => {
+                ValueMethod::Min | ValueMethod::Max | ValueMethod::Clamp | ValueMethod::RemEuclid => Typing::numeric(base) && same,
+                ValueMethod::Floor
+                | ValueMethod::Sin
+                | ValueMethod::Cos
+                | ValueMethod::Tan
+                | ValueMethod::Asin
+                | ValueMethod::Acos
+                | ValueMethod::Atan
+                | ValueMethod::Sinh
+                | ValueMethod::Cosh
+                | ValueMethod::Tanh
+                | ValueMethod::Log10
+                | ValueMethod::Log2
+                | ValueMethod::Ceil
+                | ValueMethod::Round
+                | ValueMethod::Trunc
+                | ValueMethod::Fract
+                | ValueMethod::IsNan
+                | ValueMethod::IsFinite
+                | ValueMethod::IsInfinite => float,
+                ValueMethod::Atan2 | ValueMethod::Powf | ValueMethod::Hypot => float && same,
+                ValueMethod::Powi => float && args.iter().all(|a| **a == ValueType::Integer(32)),
+                ValueMethod::Signum => float || signed,
+                ValueMethod::IntegerAbs => signed,
+                ValueMethod::Pow => base.is_integer() && args.iter().all(|a| **a == ValueType::UnsignedInteger(32)),
+                ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows => {
                     base.is_integer() && same
                 }
             };
         let result = match method {
-            Method::IsNan | Method::IsFinite | Method::IsInfinite | Method::AddOverflows | Method::SubOverflows | Method::MulOverflows => ValueType::Bool,
+            ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows => ValueType::Bool,
             _ => base.clone(),
         };
         fits.then_some(result)

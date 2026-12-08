@@ -4,13 +4,13 @@
 
 use std::path::Path;
 
-/// The standard library's source files, `crates/piperine-lang/std`.
+/// The standard library's source files, `crates/piperine-language/std`.
 pub struct StandardLibrary;
 
 impl StandardLibrary {
     /// The text of the files `files` of `std`, joined and normalized (see [`StandardLibrary::normalize`]).
     pub fn normalized(files: &[&str]) -> String {
-        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/piperine-lang/std");
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/piperine-language/std");
         let text: String = files.iter().map(|file| std::fs::read_to_string(directory.join(file)).unwrap_or_else(|error| panic!("{file}: {error}"))).collect();
         Self::normalize(&text)
     }

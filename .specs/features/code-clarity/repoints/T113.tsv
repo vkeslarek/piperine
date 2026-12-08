@@ -1,0 +1,2 @@
+# T113 (fix round 1 of phase 16): `expect` is typed from its declared signature, so the checker no longer refuses a message that is not a literal; the claim (CAT-03 AC 8) is now proved where the message is read, at elaboration.
+replace piperine-language/types_patterns::compound::expect_with_a_non_literal_message_is_p0001 piperine-language/elab_values::values::expect_with_a_message_elaboration_cannot_read_is_p0001

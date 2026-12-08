@@ -44,10 +44,10 @@ digital for ByteBench {
     on at(58n) { d <- 6u8; }
     on at(62n) { d <- 7u8; }
     on at(66n) { d <- 8u8; }
-    on at(15n) { emit!("viol", value = viol); }
-    on at(35n) { emit!("viol", value = viol); }
-    on at(55n) { emit!("viol", value = viol); }
-    on at(75n) { emit!("viol", value = viol); }
+    on at(15n) { emit("viol", value: viol); }
+    on at(35n) { emit("viol", value: viol); }
+    on at(55n) { emit("viol", value: viol); }
+    on at(75n) { emit("viol", value: viol); }
 }
 
 module LevelBench() {
@@ -67,8 +67,8 @@ digital for LevelBench {
     on at(58n) { d <- Level::Low; }
     on at(62n) { d <- Level::Mid; }
     on at(66n) { d <- Level::High; }
-    on at(15n) { emit!("viol", value = viol); }
-    on at(35n) { emit!("viol", value = viol); }
-    on at(55n) { emit!("viol", value = viol); }
-    on at(75n) { emit!("viol", value = viol); }
+    on at(15n) { emit("viol", value: viol); }
+    on at(35n) { emit("viol", value: viol); }
+    on at(55n) { emit("viol", value: viol); }
+    on at(75n) { emit("viol", value: viol); }
 }

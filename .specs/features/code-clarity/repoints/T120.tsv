@@ -1,0 +1,2 @@
+# T120 (fix round 1): a reserved field is no longer written through `emit`; the test covers the repeated field and the event field.
+replace piperine-language/types_analog::events::a_repeated_or_reserved_field_is_e0604 piperine-language/types_analog::events::a_repeated_field_is_e0604_and_an_event_field_is_a_bool

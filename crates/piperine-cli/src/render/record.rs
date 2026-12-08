@@ -1,10 +1,10 @@
-//! `RecordLine`: an `emit!` record as one line (CLI-06 AC 2, 4 and 5).
+//! `RecordLine`: an `emit` record as one line.
 
 use std::io::{self, Write};
 
-use piperine_api::{Cell, Field, Record};
+use piperine_api::{TableCell, ApiRecordField, Record};
 
-use crate::render::number::Number;
+use crate::render::number::RenderNumber;
 
 /// A record laid out for a terminal.
 pub struct RecordLine;
@@ -13,17 +13,17 @@ impl RecordLine {
     /// `@<time> <instance> <stream> <field>=<value> ...`, one space between fields; a text in
     /// double quotes, an absent `Option` value as `None`.
     pub fn write(record: &Record, out: &mut dyn Write) -> io::Result<()> {
-        write!(out, "@{} {} {}", Number::text(&Cell::Real(record.time)), record.instance, record.stream)?;
+        write!(out, "@{} {} {}", RenderNumber::text(&TableCell::Real(record.time)), record.instance, record.stream)?;
         for (name, field) in &record.fields {
             let value = match field {
-                Field::Real(v) => Number::text(&Cell::Real(*v)),
-                Field::Bool(v) => Number::text(&Cell::Bool(*v)),
-                Field::Int(v) => Number::text(&Cell::Int(*v)),
-                Field::Float(v) => Number::text(&Cell::Float(*v)),
-                Field::Wide(v) => Number::text(&Cell::Wide(v.clone())),
-                Field::Text(v) => format!("\"{v}\""),
-                Field::Variant(v) => v.clone(),
-                Field::Composite(v) => Number::text(&Cell::Composite(v.clone())),
+                ApiRecordField::Real(v) => RenderNumber::text(&TableCell::Real(*v)),
+                ApiRecordField::Bool(v) => RenderNumber::text(&TableCell::Bool(*v)),
+                ApiRecordField::Integer(v) => RenderNumber::text(&TableCell::Integer(*v)),
+                ApiRecordField::Float(v) => RenderNumber::text(&TableCell::Float(*v)),
+                ApiRecordField::Wide(v) => RenderNumber::text(&TableCell::Wide(v.clone())),
+                ApiRecordField::Text(v) => format!("\"{v}\""),
+                ApiRecordField::Variant(v) => v.clone(),
+                ApiRecordField::Composite(v) => RenderNumber::text(&TableCell::Composite(v.clone())),
             };
             write!(out, " {name}={value}")?;
         }
@@ -36,14 +36,19 @@ mod tests {
     use super::*;
     use piperine_api::CompositeCell;
 
-    fn line(record: &Record) -> String {
-        let mut out = Vec::new();
-        RecordLine::write(record, &mut out).expect("a vector takes writes");
-        String::from_utf8(out).expect("text")
-    }
+    /// A record of the render tests and the terminal line it lays out as.
+    struct SampleRecord;
 
-    fn record(time: f64, instance: &str, stream: &str, fields: Vec<(&str, Field)>) -> Record {
-        Record { time, instance: instance.into(), stream: stream.into(), fields: fields.into_iter().map(|(n, f)| (n.to_string(), f)).collect(), iteration: None, analysis: None }
+    impl SampleRecord {
+        fn record(time: f64, instance: &str, stream: &str, fields: Vec<(&str, ApiRecordField)>) -> Record {
+            Record { time, instance: instance.into(), stream: stream.into(), fields: fields.into_iter().map(|(n, f)| (n.to_string(), f)).collect(), iteration: None, analysis: None }
+        }
+
+        fn line(record: &Record) -> String {
+            let mut out = Vec::new();
+            RecordLine::write(record, &mut out).expect("a vector takes writes");
+            String::from_utf8(out).expect("text")
+        }
     }
 
     #[test]
@@ -51,18 +56,18 @@ mod tests {
         // CLI-06 AC 2: `@<time> <instance path> <stream> <field>=<value> ...`; the lines are the
         // Book's (chapter 13): a real, a text in double quotes (AC 4), a bool, an integer, an
         // an absent `Option` as `None` (AC 5), and a record with no field
-        let trip = record(6.931472e-7, "Step.mon", "trip", vec![("v", Field::Real(0.5))]);
-        assert_eq!(line(&trip), "@6.931472e-7 Step.mon trip v=5.000000e-1\n");
-        let check = record(
+        let trip = SampleRecord::record(6.931472e-7, "Step.mon", "trip", vec![("v", ApiRecordField::Real(0.5))]);
+        assert_eq!(SampleRecord::line(&trip), "@6.931472e-7 Step.mon trip v=5.000000e-1\n");
+        let check = SampleRecord::record(
             6.931472e-7,
             "Step.mon",
             "checks",
-            vec![("kind", Field::Text("require".into())), ("name", Field::Text("crossed_upward".into())), ("pass", Field::Bool(true))],
+            vec![("kind", ApiRecordField::Text("require".into())), ("name", ApiRecordField::Text("crossed_upward".into())), ("pass", ApiRecordField::Bool(true))],
         );
-        assert_eq!(line(&check), "@6.931472e-7 Step.mon checks kind=\"require\" name=\"crossed_upward\" pass=true\n");
-        let absent = Field::Composite(Box::new(CompositeCell::Option(None)));
-        let lost = record(5e-7, "AdderTop.add", "lost", vec![("t", Field::Real(5e-7)), ("a", Field::Int(3)), ("b", absent)]);
-        assert_eq!(line(&lost), "@5.000000e-7 AdderTop.add lost t=5.000000e-7 a=3 b=None\n");
-        assert_eq!(line(&record(0.0, "Top", "tick", vec![])), "@0.000000e0 Top tick\n");
+        assert_eq!(SampleRecord::line(&check), "@6.931472e-7 Step.mon checks kind=\"require\" name=\"crossed_upward\" pass=true\n");
+        let absent = ApiRecordField::Composite(Box::new(CompositeCell::Option(None)));
+        let lost = SampleRecord::record(5e-7, "AdderTop.add", "lost", vec![("t", ApiRecordField::Real(5e-7)), ("a", ApiRecordField::Integer(3)), ("b", absent)]);
+        assert_eq!(SampleRecord::line(&lost), "@5.000000e-7 AdderTop.add lost t=5.000000e-7 a=3 b=None\n");
+        assert_eq!(SampleRecord::line(&SampleRecord::record(0.0, "Top", "tick", vec![])), "@0.000000e0 Top tick\n");
     }
 }

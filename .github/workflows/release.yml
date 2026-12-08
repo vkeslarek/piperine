@@ -1,135 +1,169 @@
+# Builds the `piperine` binary for five targets and publishes them as a GitHub release.
+# Each target is smoke-tested with no Rust toolchain on PATH: the first compiled run
+# downloads the pinned compiler (crates/piperine-transpile/src/toolchain), which is the
+# path a user without Rust takes.
+#
+# Run it by hand with a version (`0.3.0`); the release is tagged `v0.3.0` at the commit the
+# run was started on. Pushing a `v*` tag runs it too. The version must equal the workspace
+# version in Cargo.toml.
 name: Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, without the v (e.g. 0.3.0)'
+        required: true
   push:
-    branches:
-      - 'release/v*'
+    tags: ['v*']
 
 permissions:
   contents: write
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  build:
-    name: Build on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            artifact_name: piperine
-            archive_name: piperine-linux-x86_64.tar.gz
-          - os: macos-latest
-            artifact_name: piperine
-            archive_name: piperine-macos-aarch64.tar.gz
-          - os: windows-latest
-            artifact_name: piperine.exe
-            archive_name: piperine-windows-x86_64.zip
-
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Build release binary
-        run: cargo build --release -p piperine-cli -p piperine-lang-server
-
-      - name: Package binary
+      - uses: actions/checkout@v5
+      - name: Check the version against Cargo.toml
+        id: version
         shell: bash
         run: |
-          cd target/release
-          if [[ "${{ matrix.archive_name }}" == *.zip ]]; then
-            7z a ../../${{ matrix.archive_name }} piperine.exe piperine-lang-server.exe
-          else
-            tar -czvf ../../${{ matrix.archive_name }} piperine piperine-lang-server
+          if [ "${{ github.event_name }}" = "push" ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="${{ github.event.inputs.version }}"; fi
+          VERSION="${VERSION#v}"
+          CARGO=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$VERSION" != "$CARGO" ]; then
+            echo "::error::version $VERSION is not the workspace version $CARGO in Cargo.toml"
+            exit 1
           fi
-          cd ../..
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.archive_name }}
-          path: ${{ matrix.archive_name }}
-
-  build-ide:
-    name: Build VS Code Extension
-    needs: build
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: editors/vscode
+  build:
+    name: Build ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, archive: tar.gz }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, archive: tar.gz }
+          - { target: aarch64-apple-darwin, os: macos-latest, archive: tar.gz }
+          - { target: x86_64-apple-darwin, os: macos-15-intel, archive: tar.gz }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      # The archives ship README.md and LICENSE byte-identical on every target: no CRLF on Windows.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
 
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
-          path: downloaded_artifacts
+          targets: ${{ matrix.target }}
 
-      - name: Extract and organize binaries
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      # The workspace's release profile keeps debug info for profiling; a published binary
+      # does not (unstripped, the Linux `piperine` is 300 MB).
+      - name: Build
+        shell: bash
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: 'false'
+          CARGO_PROFILE_RELEASE_STRIP: 'true'
+        run: cargo build --release --locked -p piperine-cli --target ${{ matrix.target }}
+
+      - name: Smoke test with no Rust on PATH
+        shell: bash
         run: |
-          mkdir -p bin
-          
-          # Linux
-          tar -xzf $GITHUB_WORKSPACE/downloaded_artifacts/piperine-linux-x86_64.tar.gz/piperine-linux-x86_64.tar.gz
-          mv piperine bin/piperine-linux-x86_64
-          mv piperine-lang-server bin/piperine-lang-server-linux-x86_64
-          
-          # Mac
-          tar -xzf $GITHUB_WORKSPACE/downloaded_artifacts/piperine-macos-aarch64.tar.gz/piperine-macos-aarch64.tar.gz
-          mv piperine bin/piperine-macos-aarch64
-          mv piperine-lang-server bin/piperine-lang-server-macos-aarch64
-          
-          # Windows
-          7z x $GITHUB_WORKSPACE/downloaded_artifacts/piperine-windows-x86_64.zip/piperine-windows-x86_64.zip
-          mv piperine.exe bin/piperine-windows-x86_64.exe
-          mv piperine-lang-server.exe bin/piperine-lang-server-windows-x86_64.exe
-          
-          chmod +x bin/*
+          EXE=""; case "${{ matrix.target }}" in *windows*) EXE=".exe";; esac
+          SMOKE="$RUNNER_TEMP/smoke"
+          mkdir -p "$SMOKE/bin"
+          cp "target/${{ matrix.target }}/release/piperine$EXE" "$SMOKE/bin/"
+          # No Rust (any PATH directory holding a rustc: rustup's ~/.cargo/bin, Homebrew's
+          # rustup) and, on Windows, no MinGW gcc: the downloaded toolchain must bring its own
+          # linker there.
+          KEPT=""
+          IFS=':'; for DIR in $PATH; do
+            if [ -e "$DIR/rustc" ] || [ -e "$DIR/rustc.exe" ]; then continue; fi
+            case "$(echo "$DIR" | tr 'A-Z' 'a-z')" in *mingw*|*strawberry*|*msys64*|*rtools*) continue;; esac
+            KEPT="$KEPT:$DIR"
+          done; unset IFS
+          export PATH="$SMOKE/bin$KEPT"
+          if command -v rustc; then echo "::error::rustc is still on PATH"; exit 1; fi
+          export PIPERINE_CACHE_DIR="$RUNNER_TEMP/piperine-cache"
+          piperine --version
+          cd "$SMOKE"
+          piperine new rc
+          cd rc
+          piperine run step 2> stderr.txt | tee stdout.txt || { cat stderr.txt; exit 1; }
+          cat stderr.txt
+          grep -q "downloading Rust" stderr.txt || { echo "::error::the first run did not provision the compiler"; exit 1; }
+          grep -q "backend rust" stdout.txt
+          grep -q "Step.vout" stdout.txt
+          # the second run finds the toolchain and the compiled design in the cache
+          piperine run step 2> again.txt > /dev/null
+          if grep -q "downloading Rust" again.txt; then echo "::error::the toolchain was downloaded twice"; exit 1; fi
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Archive
+        id: archive
+        shell: bash
+        run: |
+          EXE=""; case "${{ matrix.target }}" in *windows*) EXE=".exe";; esac
+          NAME="piperine-$VERSION-${{ matrix.target }}"
+          mkdir -p "dist/$NAME"
+          cp "target/${{ matrix.target }}/release/piperine$EXE" README.md LICENSE "dist/$NAME/"
+          cd dist
+          if [ "${{ matrix.archive }}" = "zip" ]; then 7z a "$NAME.zip" "$NAME" > /dev/null; FILE="$NAME.zip"; else tar -czf "$NAME.tar.gz" "$NAME"; FILE="$NAME.tar.gz"; fi
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: 'editors/vscode/package-lock.json'
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Package Extension
-        run: npx vsce package
-
-      - name: Upload VSIX artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: piperine-vscode-extension
-          path: editors/vscode/*.vsix
+          name: ${{ steps.archive.outputs.file }}
+          path: dist/${{ steps.archive.outputs.file }}
+          if-no-files-found: error
 
   release:
-    name: Create GitHub Release
-    needs: [build, build-ide]
+    name: Publish
+    needs: [version, build]
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          merge-multiple: true
 
-      - name: Get Version
-        id: get_version
+      - name: Checksums
         run: |
-          # The branch name is like release/v0.0.1
-          # This extracts just v0.0.1
-          VERSION=${GITHUB_REF#refs/heads/release/}
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          cd artifacts
+          sha256sum piperine-* > SHA256SUMS
+          cat SHA256SUMS
 
-      - name: Create Release
+      - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.VERSION }}
-          name: Release ${{ env.VERSION }}
+          tag_name: v${{ env.VERSION }}
+          name: Piperine v${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
-          files: artifacts/**/*
-          token: ${{ secrets.GITHUB_TOKEN }}
+          body: |
+            Prebuilt `piperine` for Linux (x86_64, aarch64), macOS (Apple silicon, Intel) and Windows (x86_64).
+            No Rust installation is needed: the first compiled run downloads a pinned Rust compiler once into the
+            user cache. Linux needs a C linker (`sudo apt install build-essential` or `sudo dnf install gcc`); macOS
+            needs the Xcode Command Line Tools (`xcode-select --install`). Verify downloads against `SHA256SUMS`.
+          files: |
+            artifacts/piperine-*
+            artifacts/SHA256SUMS
+          fail_on_unmatched_files: true

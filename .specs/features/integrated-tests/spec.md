@@ -52,7 +52,7 @@ Every row is a default; each is reported and each can be overturned.
 | # | Question | Default taken | Why |
 | - | -------- | ------------- | --- |
 | D1 | How the buck leaves the default run | Each buck target gets an explicit `[[test]]` table with `test = false` in its own crate's manifest (cargo: excluded from `cargo test`, `--tests` and `--all-targets`; still run by `cargo test -p <crate> --test <name>`). Verified on a scratch package with cargo of this machine | No `#[ignore]`, no `cfg`, no feature flag, no file moved: every path, test name, `covered_by` row of `tests/book/inventory.tsv`, `CARGO_BIN_EXE_piperine` of the CLI target and every historical `**Run**` line of a closed feature stays valid. A crate outside `default-members` would move the CLI target away from its binary; `required-features` adds a feature with no product meaning |
-| D2 | What keeps `test = false` from becoming a way to switch tests off | A registry `ON_DEMAND_TARGETS` in `crates/piperine-lang/tests/suite_hygiene.rs` (crate, target, reason); the guard fails for a `test = false` target that is not registered, for a registered entry whose target is gone or runs by default, and for one that `examples/buck/README.md`'s on-demand block does not name | The registry-plus-exhaustiveness shape the guard already uses (MD-33, `ROOT_TARGET_EXEMPTIONS`) |
+| D2 | What keeps `test = false` from becoming a way to switch tests off | A registry `ON_DEMAND_TARGETS` in `crates/piperine-language/tests/suite_hygiene.rs` (crate, target, reason); the guard fails for a `test = false` target that is not registered, for a registered entry whose target is gone or runs by default, and for one that `examples/buck/README.md`'s on-demand block does not name | The registry-plus-exhaustiveness shape the guard already uses (MD-33, `ROOT_TARGET_EXEMPTIONS`) |
 | D3 | Which buck targets leave | Every target that simulates the buck or its blocks from `examples/buck`: root `buck_scenarios`; `piperine-parity` `buck_whole`, `buck_dpwm`, `buck_control`, `buck_boundary`, `buck_power`, `buck_supervisor`, `buck_closed_loop`; `piperine-api` `buck_long`; `piperine-cli` `buck`; and the two Book holders below. The static proofs stay | User: "Deixa o buck só como example". The block targets are cheap (5 to 16 s each, measured) but prove the buck's SPEC, which is the example's business; their capabilities are re-proven by the suite |
 | D4 | The three `piperine-parity` targets named `buck_*` that prove language rules, not the buck (`buck_commits`: §12.1 commits; `buck_records`: `Never`, `log`; `buck_time`: `every`, `now()`, edges) | Renamed `source_commits`, `source_records`, `source_time` (the `source_*` family: "from MSL source on the Rust backend"), fixtures moved from `tests/buck/` to `tests/digital/`, the `buck::dpwm::Osc` they borrow replaced by a local clock of the same frequency; every assertion unchanged | They are not the buck and stay in the default run; the rename keeps "buck" out of the default target list |
 | D5 | The Book's `cli#44` (the buck's bench, run 2 µs) | `book_cli` keeps the text equality (cheap); the short run moves to an on-demand root target `book_buck` (`tests/book/buck.rs`, `test = false`), which the inventory row names | The run compiles the whole buck (about 15 s, like `buck_whole`); the inventory's fingerprint still catches any edit of the block in the default run |
@@ -182,7 +182,7 @@ The closed forms, the reference models and the numbers each criterion uses are d
 3. IF `examples/buck/README.md`'s on-demand block does not name a registered target's `--test <name>` THEN `suite_hygiene` SHALL fail naming the target.
 4. WHEN the detector reads a planted manifest with two `[[test]]` tables, one with `test = false` THEN it SHALL return exactly that target.
 
-**Independent Test**: `cargo test -p piperine-lang --test suite_hygiene` passes on the tree and its detector tests pass on planted manifests.
+**Independent Test**: `cargo test -p piperine-language --test suite_hygiene` passes on the tree and its detector tests pass on planted manifests.
 
 ---
 
@@ -456,9 +456,9 @@ integrated; cargo test -p piperine-parity --test source_commits --test source_re
 - The user's words (relayed): "lança um agent para compor um conjunto de testes integrados. Deixa o buck só como example, para nós mesmos."
 - Every buck target's `//!` header and tests at `main` `856d2668` (Coverage inventory).
 - `.specs/STATE.md` MD-28, MD-33, MD-38, MD-72, MD-73 - placement, hygiene, tolerances, the root's integrated tests, scenario packages.
-- `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs` - the guards.
+- `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs` - the guards.
 - `crates/piperine-parity/src/scenario/` - the harness; `crates/piperine-parity/tests/buck_boundary.rs` - the crossing-by-voltage rule; `crates/piperine-parity/tests/source_host.rs`, `tests/e2e/twins/tran_pwl_rc.cir` - the host-driven twin precedent.
-- `crates/piperine-lang/std/convert.msl` (`D2A`, `A2D`), `std/analog.msl` (`transition`), `std/monitor.msl` (`Never`).
+- `crates/piperine-language/std/convert.msl` (`D2A`, `A2D`), `std/analog.msl` (`transition`), `std/monitor.msl` (`Never`).
 - Cargo's `test = false` target flag, verified on a scratch package with this machine's cargo.
 - The in-flight `tasks.md` of `composite-values`, `resolved-nets`, `unknown-semantics-per-level`, `analog-operators`, `generics`, `params-and-io`, `unknown-semantics-events` at their branch heads (Gate migration).
 

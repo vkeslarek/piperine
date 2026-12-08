@@ -11,7 +11,7 @@ Paths below are relative to `crates/piperine-solver/src/`.
 | Command | Result |
 | --- | --- |
 | `cargo build -p piperine-solver` | green: the library compiles |
-| `cargo test -p piperine-solver` | **does not build**: the dev-dependency `piperine-codegen` fails with 296 errors (it targets the deleted VAMS frontend). Cargo compiles dev-dependencies for every test target, so none of the 155 unit tests and 198 integration tests run, although only 5 of the 39 integration targets import `piperine_codegen` or `piperine_lang` (`adjoint_dc`, `adjoint_vs_sens`, `pss`, `sens`, `transient_reentry`) |
+| `cargo test -p piperine-solver` | **does not build**: the dev-dependency `piperine-codegen` fails with 296 errors (it targets the deleted VAMS frontend). Cargo compiles dev-dependencies for every test target, so none of the 155 unit tests and 198 integration tests run, although only 5 of the 39 integration targets import `piperine_codegen` or `piperine_language` (`adjoint_dc`, `adjoint_vs_sens`, `pss`, `sens`, `transient_reentry`) |
 
 The solver has no runnable test today. Every other gap is unverifiable until this one closes.
 
@@ -146,7 +146,7 @@ Surplus items (section 3): 14.
 | S11 | `$simprobe` | `core/introspect.rs::simprobe` | ~90 | no MSL construct; a model cannot read another instance's opvars |
 | S12 | Seq/comb two-phase device contract and the A2D sampling flags (`seq_phase`, `comb_phase`, `SAMPLES_ANALOG`, `DEPENDS_ON_DIGITAL`, `interpolate_a2d_crossing`) | `core/element.rs`, `digital/interface.rs` | - | MSL reactions and definitions are not clocked/combinational processes; `A2D` and `D2A` are stdlib modules over `cross` and a carrier read |
 | S13 | Runtime-operator observability for stateful VAMS operators (`runtime_banks`, `record_device_state`, `list_state_slot_names`, `list_force_terminal_pairs`) | `core/element.rs`, `analyses/transient.rs` | - | `idt`, `slew`, `transition`, `laplace_*`, `zi_*` are stdlib source over `ddt` and carriers; their state is nodes and carriers, already recorded. Keep only if `delay`/`limit` state must be host-visible |
-| S14 | Unused dependencies | `Cargo.toml`: `rayon`, `rand_distr` (0 uses); `tracing-subscriber` and the Cranelift log filter in `Context::init_global`; `piperine-ir` (one function, `predict_crossing`); dev-dependencies `piperine-lang`, `piperine-codegen` | - | a core crate should be a leaf; the dev-dependencies are why no test runs |
+| S14 | Unused dependencies | `Cargo.toml`: `rayon`, `rand_distr` (0 uses); `tracing-subscriber` and the Cranelift log filter in `Context::init_global`; `piperine-ir` (one function, `predict_crossing`); dev-dependencies `piperine-language`, `piperine-codegen` | - | a core crate should be a leaf; the dev-dependencies are why no test runs |
 
 Roughly 3.4k source lines (S1, S2, S3, S5, S6, S7, S11) plus their tests.
 
@@ -156,7 +156,7 @@ Candidates that stay, flagged: `tf`, `pz`, `sp`, `sens`, `adjoint`, `pss` are ho
 
 | Concern | Owner |
 | --- | --- |
-| Parsing, name resolution, type checking, const evaluation, generation, monomorphization, bundles, templates (§1 to §9, C.1.1) | `piperine-lang` and the elaborator |
+| Parsing, name resolution, type checking, const evaluation, generation, monomorphization, bundles, templates (§1 to §9, C.1.1) | `piperine-language` and the elaborator |
 | Known-flag propagation through operators, unknown control in reactions (§3.3, §12.1.19) | codegen. The solver stores the bytes of a carrier, flags included, and compares them (row 20) |
 | Value inputs, results, named expressions: inlining and hoisting (§8.3) | elaborator |
 | `m` and `dtemp` scaling of contributions, probes and noise (§8.5.4) | codegen |
@@ -237,4 +237,4 @@ Section 6, replaced by:
 | 5 | `solver-host-seam` | logic | to be set |
 | 6 | `solver-numerics` | logic | to be set |
 
-Crates of the workspace after (A): kept `piperine-lang`, `piperine-project`, `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-api`, `piperine-cli`, `piperine-lang-server`; removed `piperine-ir`, `piperine-codegen`, `piperine-python`, `piperine-plugin`, `piperine-plugin-macros`.
+Crates of the workspace after (A): kept `piperine-language`, `piperine-project`, `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-api`, `piperine-cli`, `piperine-lang-server`; removed `piperine-ir`, `piperine-codegen`, `piperine-python`, `piperine-plugin`, `piperine-plugin-macros`.

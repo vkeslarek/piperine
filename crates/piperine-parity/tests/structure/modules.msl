@@ -58,7 +58,7 @@ module CarrierBench() {
 
 /// Records `x` at 1 ms: a value input read in a reaction of the callee.
 module Sample(x: f64) {}
-digital for Sample { on at(1m) { emit!("d", x = x); } }
+digital for Sample { on at(1m) { emit("d", x: x); } }
 
 module SampleBench() {
     signal a: Electrical;
@@ -129,7 +129,7 @@ module Integ(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
     potential(y)
 }
 analog for Integ {
-    let hold = reset.unwrap_or(false) || (ic.is_some() && analysis(Static));
+    let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
     if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(potential(y)) - x; }
 }
 

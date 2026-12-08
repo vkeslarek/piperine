@@ -1,0 +1,405 @@
+//! Substitution (part I §3.8.9): what a generic item's parameters are replaced by,
+//! and the checker's reading of a written use of a generic type, `Pair<f64>`, `Maybe<T>`,
+//! `Delay<u8, 4>`: each argument lowered by the kind of its parameter, an omitted one taken from
+//! the parameter's default, and the use recorded as the `Nominal` of its type.
+
+use std::collections::BTreeMap;
+
+use crate::refusal::forms::GenericsForm;
+use crate::msl::Span;
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PomResolution, BodyStatementKind, BodyTypeId, BodyTypeKind, SyntaxUnaryOperator};
+
+use super::GenericsSolver;
+use super::bounds::BoundCheck;
+use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
+use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
+
+/// The values the parameters of a generic item are replaced by, by parameter declaration.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Substitution {
+    values: BTreeMap<DeclarationId, GenericValue>,
+}
+
+impl Substitution {
+    /// The empty substitution: every type is itself.
+    pub fn new() -> Substitution {
+        Substitution::default()
+    }
+
+    /// The substitution that gives the parameters of `signature` the `arguments`, in order; a
+    /// parameter with no argument is left unbound.
+    pub fn of(signature: &GenericSignature, arguments: &[GenericValue]) -> Substitution {
+        let mut substitution = Substitution::new();
+        for (parameter, argument) in signature.parameters().iter().zip(arguments) {
+            substitution.bind(parameter.declaration, argument.clone());
+        }
+        substitution
+    }
+
+    /// Replaces `parameter` by `value`.
+    pub fn bind(&mut self, parameter: DeclarationId, value: GenericValue) {
+        self.values.insert(parameter, value);
+    }
+
+    /// What `parameter` is replaced by.
+    pub fn get(&self, parameter: DeclarationId) -> Option<&GenericValue> {
+        self.values.get(&parameter)
+    }
+
+    /// Every parameter and what it is replaced by.
+    pub fn entries(&self) -> impl Iterator<Item = (DeclarationId, &GenericValue)> {
+        self.values.iter().map(|(parameter, value)| (*parameter, value))
+    }
+
+    /// Whether nothing is replaced.
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+
+    /// `ty` with every bound parameter replaced, through every part of the type (a generic
+    /// argument and an array length included).
+    pub fn apply(&self, ty: &CheckedType) -> CheckedType {
+        match ty {
+            CheckedType::Param(parameter) => match self.get(*parameter) {
+                Some(GenericValue::Type(replacement)) => replacement.clone(),
+                _ => ty.clone(),
+            },
+            CheckedType::Fn(params, ret) => CheckedType::Fn(params.iter().map(|p| self.apply(p)).collect(), Box::new(self.apply(ret))),
+            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.apply(inner))),
+            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.apply(item)).collect()),
+            CheckedType::Carrier { nature, value } => CheckedType::Carrier { nature: self.replaced_nature(*nature), value: Box::new(self.apply(value)) },
+            CheckedType::Struct(nominal) => CheckedType::Struct(self.apply_nominal(nominal)),
+            CheckedType::Enum(nominal) => CheckedType::Enum(self.apply_nominal(nominal)),
+            CheckedType::Module(nominal) => CheckedType::Module(self.apply_nominal(nominal)),
+            CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.apply(element)), self.apply_length(length)),
+            CheckedType::Range { element, iterable } => CheckedType::Range { element: Box::new(self.apply(element)), iterable: *iterable },
+            CheckedType::Iterator { element, reversible } => CheckedType::Iterator { element: Box::new(self.apply(element)), reversible: *reversible },
+            CheckedType::GenericInteger { signed, width } => match self.apply_term(width) {
+                ConstTerm::Value(n @ 1..=4_294_967_295) if *signed => CheckedType::Integer(n as u32),
+                ConstTerm::Value(n @ 1..=4_294_967_295) => CheckedType::UnsignedInteger(n as u32),
+                replaced => CheckedType::GenericInteger { signed: *signed, width: replaced },
+            },
+            CheckedType::GenericFloat { width } => match self.apply_term(width) {
+                ConstTerm::Value(n) => u32::try_from(n).ok().and_then(CheckedType::float).unwrap_or(CheckedType::GenericFloat { width: ConstTerm::Value(n) }),
+                replaced => CheckedType::GenericFloat { width: replaced },
+            },
+            // the node of a nature parameter an enclosing generic passed on (`Tran::<W>` inside `Tgate<W>`) follows the parameter
+            CheckedType::Node(nature) => CheckedType::Node(self.replaced_nature(*nature)),
+            CheckedType::Record(record) => CheckedType::Record(self.apply_record(record)),
+            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::Unit | CheckedType::AnyNode | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Event | CheckedType::Str | CheckedType::Never => ty.clone(),
+        }
+    }
+
+    /// The record type `record` with its fields' types replaced and, when the named variadic it forwards is given a record
+    /// type, that record's fields appended after its own (§3.2.15): an instantiation's record has every field it writes.
+    fn apply_record(&self, record: &RecordType) -> RecordType {
+        let mut fields: Vec<RecordField> = record.fields.iter().map(|field| RecordField { name: field.name.clone(), value_type: self.apply(&field.value_type) }).collect();
+        let forward = match record.forward.map(|parameter| (parameter, self.get(parameter))) {
+            Some((_, Some(GenericValue::Type(CheckedType::Record(given))))) => {
+                fields.extend(given.fields.iter().cloned());
+                given.forward
+            }
+            Some((_, Some(GenericValue::Type(CheckedType::Param(outer))))) => Some(*outer),
+            Some((parameter, _)) => Some(parameter),
+            None => None,
+        };
+        RecordType { fields, forward }
+    }
+
+    /// The nature a carrier of the nature parameter `nature` is a carrier of once the parameter is replaced: the nature of the
+    /// node or carrier it was given, or the parameter of an enclosing generic that stands for it.
+    fn replaced_nature(&self, nature: DeclarationId) -> DeclarationId {
+        match self.get(nature) {
+            Some(GenericValue::Type(CheckedType::Node(given) | CheckedType::Carrier { nature: given, .. } | CheckedType::Param(given))) => *given,
+            _ => nature,
+        }
+    }
+
+    /// `value` with every bound parameter replaced.
+    pub fn apply_value(&self, value: &GenericValue) -> GenericValue {
+        match value {
+            GenericValue::Type(ty) => GenericValue::Type(self.apply(ty)),
+            GenericValue::Const(term) => GenericValue::Const(self.apply_term(term)),
+            GenericValue::Function(_) | GenericValue::Closure(_) => value.clone(),
+        }
+    }
+
+    /// The const argument `term` with a const parameter replaced by the const it is given.
+    pub fn apply_term(&self, term: &ConstTerm) -> ConstTerm {
+        match term {
+            ConstTerm::Param(parameter) => match self.get(*parameter) {
+                Some(GenericValue::Const(replacement)) => replacement.clone(),
+                _ => term.clone(),
+            },
+            // `T::WIDTH` follows `T` to the parameter it is replaced by; a concrete type's width is read
+            // where the instantiation is made (`CheckedType::levels`)
+            ConstTerm::Width(parameter) => match self.get(*parameter) {
+                Some(GenericValue::Type(CheckedType::Param(replacement))) => ConstTerm::Width(*replacement),
+                _ => term.clone(),
+            },
+            ConstTerm::Value(_) | ConstTerm::Bool(_) | ConstTerm::Expression(_) => term.clone(),
+        }
+    }
+
+    /// `length` with its const parameter replaced; a generic length that becomes a number is fixed.
+    pub fn apply_length(&self, length: &Length) -> Length {
+        match length {
+            Length::Fixed(_) => length.clone(),
+            Length::Generic(term) => match self.apply_term(term) {
+                ConstTerm::Value(n) => u64::try_from(n).map_or_else(|_| length.clone(), Length::Fixed),
+                replaced => Length::Generic(replaced),
+            },
+        }
+    }
+
+    /// The substitution that replaces first as `self` does and then as `outer` does: a parameter
+    /// `self` gives a type that names an outer parameter ends as what `outer` gives that one.
+    pub fn compose(&self, outer: &Substitution) -> Substitution {
+        let mut composed = Substitution::new();
+        for (parameter, value) in &self.values {
+            composed.bind(*parameter, outer.apply_value(value));
+        }
+        for (parameter, value) in &outer.values {
+            composed.values.entry(*parameter).or_insert_with(|| value.clone());
+        }
+        composed
+    }
+
+    /// The type and the arguments of a nominal type with every bound parameter replaced.
+    fn apply_nominal(&self, nominal: &Nominal) -> Nominal {
+        Nominal { declaration: nominal.declaration, arguments: nominal.arguments.iter().map(|argument| self.apply_value(argument)).collect() }
+    }
+}
+
+impl GenericsSolver<'_, '_> {
+    /// The type a written use of the generic struct or enum `decl` is (`Pair<f64>`, `Maybe<T>`):
+    /// its list held to §3.8, the arguments counted (`E0187`), each lowered by the kind of its
+    /// parameter, an omitted one taken from the default (§3.8.7). `None` when one is refused.
+    pub(in crate::types) fn generic_nominal(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
+        let arguments = self.written_arguments(path, decl, file, span)?;
+        // the declaration is typed over its own parameters once, for every use (fields, derives, E0186)
+        let declared = if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { self.expressions().enum_type(decl, file, span) } else { self.expressions().struct_type(decl, file, span) };
+        declared?;
+        self.arguments_have_repr(decl, &arguments, file, span)?;
+        let nominal = Nominal { declaration: decl, arguments };
+        Some(if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { CheckedType::Enum(nominal) } else { CheckedType::Struct(nominal) })
+    }
+
+    /// The type `G<2>` of a template of the generic module `decl` written at `path` (§8.4.3): its arguments, a left-out one its
+    /// default, each satisfying its bounds. `None` after a diagnostic (`E0187` for the wrong number of arguments).
+    pub(in crate::types) fn generic_module_type(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
+        let arguments = self.written_arguments(path, decl, file, span)?;
+        Some(CheckedType::Module(Nominal { declaration: decl, arguments }))
+    }
+
+    /// The generic arguments of the generic item `decl` written at `path`, a left-out one its default, each satisfying its bounds
+    /// (§3.8.7). `None` after a diagnostic (`E0187` for the wrong number of arguments).
+    fn written_arguments(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> Option<Vec<GenericValue>> {
+        let signature = self.generic_signature(decl);
+        let nodes = match self.state.design.path_node(path).segments.last().and_then(|segment| segment.arguments.clone()) {
+            Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args,
+            _ => Vec::new(),
+        };
+        if !self.generic_argument_count(decl, nodes.len(), file, span) {
+            return None;
+        }
+        let mut arguments: Vec<GenericValue> = Vec::new();
+        let mut substitution = Substitution::new();
+        for (index, parameter) in signature.parameters().iter().enumerate() {
+            let value = match nodes.get(index) {
+                Some(node) => self.generic_argument(parameter, node, file)?,
+                None => self.default_argument(parameter, &substitution, file)?,
+            };
+            substitution.bind(parameter.declaration, value.clone());
+            arguments.push(value);
+        }
+        self.arguments_satisfy_bounds(&signature, &arguments, decl, file, span)?;
+        Some(arguments)
+    }
+
+    /// Every argument satisfies every bound of its parameter (§3.8.7); one that does not is `E0187`
+    /// naming the argument and the bound. A template parameter (`C: Fn(..)`, phase D) takes a template of a module whose ports fit
+    /// (§8.4.5) or a generic parameter of the caller bounded by the same `Fn` (the caller's template, forwarded); any other argument
+    /// of it is `P0001` naming it. `None` after a refusal.
+    pub(in crate::types) fn arguments_satisfy_bounds(&mut self, signature: &GenericSignature, arguments: &[GenericValue], item: DeclarationId, file: FileId, span: Span) -> Option<()> {
+        let item_name = self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let mut satisfied = true;
+        for (parameter, argument) in signature.parameters().iter().zip(arguments) {
+            let GenericValue::Type(ty) = argument else { continue };
+            for bound in &parameter.bounds {
+                if let (GenericBound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
+                    // §8.4.5: a template of a module whose ports have the types of `P`
+                    satisfied &= self.module_fits_callable(module, &parameter.name, inputs, file, span);
+                } else if matches!(bound, GenericBound::Callable { .. }) && !matches!(ty, CheckedType::Param(_)) {
+                    self.refuse_with(file, span, GenericsForm::TemplateParameterOfBoundedByFn, [parameter.name.to_string(), item_name.to_string()]);
+                    satisfied = false;
+                } else if !BoundCheck::new(self).satisfies(ty, bound) {
+                    let message = format!("`{}` does not satisfy the bound `{}` of `{}` in `{item_name}` (§3.8.7)", ty.source_name(self.state.design), self.bound_name(bound), parameter.name);
+                    self.coded(file, "E0187", span, message, "an argument that does not satisfy its bound");
+                    satisfied = false;
+                }
+            }
+        }
+        satisfied.then_some(())
+    }
+
+    /// H.8 rule 6, §2 rule 3: `#[derive(Repr)]` on a generic type holds for the instance whose every type
+    /// argument has a `Repr`; one that has none is `E0110` naming the argument. `None` after a refusal.
+    fn arguments_have_repr(&mut self, decl: DeclarationId, arguments: &[GenericValue], file: FileId, span: Span) -> Option<()> {
+        if !self.expressions().derives(decl, crate::pom::LanguageItem::Repr) {
+            return Some(());
+        }
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let mut holds = true;
+        for argument in arguments {
+            let GenericValue::Type(ty) = argument else { continue };
+            if !ty.has_param() && self.trait_typing().repr_levels(ty).is_none() {
+                self.checker.coded(file, "E0110", span, format!("`{name}` derives `Repr`, and its argument `{}` has no `Repr` (§2 rule 3)", ty.source_name(self.checker.state.design)), "an argument without `Repr`");
+                holds = false;
+            }
+        }
+        holds.then_some(())
+    }
+
+    /// The argument `node` for `parameter`: a type for a type or nature parameter, a const for a
+    /// const parameter, which a lone name may also spell (`Delay<u8, N>`, §3.8.5).
+    pub(in crate::types) fn generic_argument(&mut self, parameter: &GenericParameter, node: &GenericArgumentNode, file: FileId) -> Option<GenericValue> {
+        match (&parameter.kind, node) {
+            (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Type(ty)) => self.expressions().lower_type(*ty).map(GenericValue::Type),
+            (ParameterKind::Const(_), GenericArgumentNode::Const(expr)) => self.const_term(*expr, file).map(GenericValue::Const),
+            (ParameterKind::Const(_), GenericArgumentNode::Type(ty)) => match self.const_parameter_named_by(*ty) {
+                Some(named) => Some(GenericValue::Const(ConstTerm::Param(named))),
+                None => {
+                    self.checker.coded(file, "E0187", self.checker.state.design.type_node(*ty).span, format!("`{}` takes a constant here, found a type (§3.8.5)", parameter.name), "a constant");
+                    None
+                }
+            },
+            (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Const(expr)) => {
+                let at = self.state.design.expression_node(*expr).span;
+                self.coded(file, "E0187", at, format!("`{}` takes a type here, found a constant (§3.8.5)", parameter.name), "a type");
+                None
+            }
+        }
+    }
+
+    /// The argument an omitted `parameter` takes from its default, with the earlier parameters
+    /// already replaced (`struct Pair<T, U = T>`); a parameter with no default is not omitted
+    /// here, the count was checked.
+    pub(in crate::types) fn default_argument(&mut self, parameter: &GenericParameter, earlier: &Substitution, file: FileId) -> Option<GenericValue> {
+        match parameter.default.as_ref()? {
+            ParameterDefault::Type(ty) => {
+                let lowered = self.expressions().lower_type(*ty)?;
+                Some(GenericValue::Type(earlier.apply(&lowered)))
+            }
+            ParameterDefault::Const(expr) => {
+                self.const_term(*expr, file).map(|term| GenericValue::Const(earlier.apply_term(&term)))
+            }
+        }
+    }
+
+    /// The const parameter a type node spells: `N` in `Delay<u8, N>` reads as a type name.
+    pub(in crate::types) fn const_parameter_named_by(&self, ty: BodyTypeId) -> Option<DeclarationId> {
+        let BodyTypeKind::Path(path) = &self.state.design.type_node(ty).kind else { return None };
+        match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+            Some(PomResolution::Declaration(decl)) if self.is_const_parameter(decl) => Some(decl),
+            _ => None,
+        }
+    }
+
+    /// Whether `decl` is a const generic parameter.
+    fn is_const_parameter(&self, decl: DeclarationId) -> bool {
+        matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::GenericParam(crate::pom::GenericParamData::Const { .. }))
+    }
+
+    /// A const generic argument as the checker knows it (§3.8.5): an integer or `bool` literal, a
+    /// literal with `-`, the name of a const parameter, or an expression over const parameters
+    /// (`{ N + 1 }`) which the elaborator folds per instantiation; a constant expression with no
+    /// parameter is folded now. Anything else is `E0188`.
+    pub(in crate::types) fn const_term(&mut self, expr: BodyExpressionId, file: FileId) -> Option<ConstTerm> {
+        let node = self.state.design.expression_node(expr).clone();
+        match &node.kind {
+            BodyExpressionKind::Literal(lit) => match &lit.kind {
+                LiteralKind::Bool(value) => return Some(ConstTerm::Bool(*value)),
+                LiteralKind::Integer(_) => {
+                    if let Some(value) = self.expressions().fold_integer(expr, u8::MAX) {
+                        return i128::try_from(value).ok().map(ConstTerm::Value);
+                    }
+                }
+                _ => {}
+            },
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: inner } => {
+                if let Some(ConstTerm::Value(value)) = self.const_term(*inner, file) {
+                    return Some(ConstTerm::Value(-value));
+                }
+            }
+            BodyExpressionKind::Parenthesized(inner) => return self.const_term(*inner, file),
+            // `{ N + 1 }`: a block of one expression is that expression (§3.8.5)
+            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression: inner, semi: false } = &self.state.design.statement_node(*only).kind => return self.const_term(*inner, file),
+            BodyExpressionKind::Path(_) => {
+                if let Some(parameter) = self.generic_parameter_of(expr) {
+                    return Some(ConstTerm::Param(parameter));
+                }
+            }
+            _ if self.mentions_generic_parameter(expr) => return Some(ConstTerm::Expression(expr)),
+            _ => {}
+        }
+        if let Some(value) = self.expressions().fold_integer(expr, u8::MAX) {
+            return i128::try_from(value).ok().map(ConstTerm::Value);
+        }
+        // `{ count }` over a param of the module: the elaborator folds it per body variant, which makes the param structural
+        if self.reads_module_param(expr) {
+            return Some(ConstTerm::Expression(expr));
+        }
+        let what = self.expressions().expression_name(expr);
+        self.coded(file, "E0188", node.span, format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"), "not a constant");
+        None
+    }
+
+    /// The generic parameter the const expression `expr` is the bare name of, if it is one.
+    pub(in crate::types) fn generic_parameter_of(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::GenericParam(_)) => Some(decl),
+                _ => None,
+            },
+            BodyExpressionKind::Parenthesized(inner) => self.generic_parameter_of(*inner),
+            _ => None,
+        }
+    }
+
+    /// The type parameter `T` the const expression `expr` is `T::WIDTH` of (§2), if it is.
+    pub(in crate::types) fn width_parameter_of(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
+        let [owner, member] = self.state.design.path_node(*path).segments.as_slice() else { return None };
+        let PomResolution::Declaration(parameter) = owner.resolution else { return None };
+        (self.state.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) && matches!(self.state.design.declaration_data(parameter).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. }))).then_some(parameter)
+    }
+
+    /// Whether the const expression `expr` names a generic parameter anywhere in it, or the `WIDTH` of one.
+    pub(in crate::types) fn mentions_generic_parameter(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(_) => self.generic_parameter_of(expr).is_some() || self.width_parameter_of(expr).is_some(),
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.mentions_generic_parameter(*inner),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.mentions_generic_parameter(*lhs) || self.mentions_generic_parameter(*rhs),
+            BodyExpressionKind::Block(block) => block.statements.iter().any(|stmt| match &self.state.design.statement_node(*stmt).kind {
+                BodyStatementKind::Expression { expression: expr, .. } => self.mentions_generic_parameter(*expr),
+                _ => false,
+            }),
+            _ => false,
+        }
+    }
+
+    /// Whether the const expression `expr` reads a param of a module anywhere in it (`[Bit; n]`, `[Bit; n + 1]`): an
+    /// array length the elaborator folds per body variant, which makes the param structural (§8.1.2).
+    pub(in crate::types) fn reads_module_param(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) => matches!(
+                self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution),
+                Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_))
+            ),
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.reads_module_param(*inner),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.reads_module_param(*lhs) || self.reads_module_param(*rhs),
+            _ => false,
+        }
+    }
+}

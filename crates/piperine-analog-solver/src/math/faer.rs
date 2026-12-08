@@ -1,29 +1,29 @@
 //! The `faer` sparse LU linear system: symbolic analysis + numeric
-//! factorization behind the `LinearSystem`/`SymbolicLinearSystem`
-//! contracts.
-use crate::error::Error;
-use crate::math::linear::{
-    AsIndex, LinearSystem, Stamp, SymbolicLinearSystem, SymbolicMatrix,
-};
-use crate::math::num::Scalar;
+//! factorization.
+use crate::error::AnalogError;
+use crate::math::linear::{AsIndex, Stamp};
+use crate::math::number::NumberScalar;
 use faer::prelude::{Solve, SparseColMat};
 use faer::sparse::Triplet;
 use faer::sparse::linalg::solvers::SymbolicLu;
 use faer::Col;
 use ndarray::Array1;
 
+/// Reusable symbolic sparse LU analysis of a matrix pattern.
 #[derive(Clone)]
 pub struct FaerSymbolicMatrix {
     size: usize,
     pattern: SymbolicLu<usize>,
 }
 
-impl SymbolicMatrix for FaerSymbolicMatrix {
-    fn size(&self) -> usize {
+impl FaerSymbolicMatrix {
+    /// The order of the matrix.
+    pub fn size(&self) -> usize {
         self.size
     }
 
-    fn new<A: AsIndex, E: Scalar>(
+    /// The symbolic analysis of the pattern `stamps` fill in a matrix of order `size`.
+    pub fn new<A: AsIndex, E: NumberScalar>(
         size: usize,
         stamps: Vec<Stamp<A, E>>,
     ) -> crate::error::Result<Self> {
@@ -37,7 +37,7 @@ impl SymbolicMatrix for FaerSymbolicMatrix {
         }
 
         let mat = SparseColMat::try_new_from_triplets(size, size, &triplets).map_err(|err| {
-            Error::cause(
+            AnalogError::cause(
                 crate::error::SolverDomain::SpaceMatrix,
                 "The library threw an error while trying to create the symbolic matrix",
                 Box::new(err),
@@ -45,7 +45,7 @@ impl SymbolicMatrix for FaerSymbolicMatrix {
         })?;
 
         let pattern = SymbolicLu::try_new(mat.symbolic()).map_err(|err| {
-            Error::cause(
+            AnalogError::cause(
                 crate::error::SolverDomain::SpaceMatrix,
                 "The library threw an error while trying to create the symbolic matrix",
                 Box::new(err),
@@ -56,28 +56,32 @@ impl SymbolicMatrix for FaerSymbolicMatrix {
     }
 }
 
-pub struct FaerSparseLinearSystem<E: Scalar> {
+/// Stamped sparse matrix and right-hand side for a numeric LU solve.
+pub struct FaerSparseLinearSystem<E: NumberScalar> {
+    /// Matrix contributions, including entries at repeated coordinates.
     pub triplets: Vec<Triplet<usize, usize, E>>,
-    pub b_vec: Vec<E>,
+    /// Accumulated right-hand-side contributions by row.
+    pub right_hand_side_vector: Vec<E>,
+    /// Number of unknowns and equations.
     pub size: usize,
 }
 
-impl<E: Scalar> FaerSparseLinearSystem<E> {
+impl<E: NumberScalar> FaerSparseLinearSystem<E> {
     /// Clear the stamped triplets and the RHS vector in-place, without
     /// reallocating, so the buffer is reused across Newton iterations.
     ///
     /// The symbolic LU (`SymbolicLu`) is already reused for a whole run; this
     /// closes the other half of per-iteration allocation cost — the `Vec`
-    /// rebuild that `LinearSystem::new` would do. Call this instead of
+    /// rebuild that `FaerSparseLinearSystem::new` would do. Call this instead of
     /// reconstructing the system each iteration.
     pub fn reset(&mut self) {
         self.triplets.clear();
-        self.b_vec.fill(E::zero());
+        self.right_hand_side_vector.fill(E::zero());
     }
 }
 
 impl FaerSparseLinearSystem<f64> {
-    /// Solve `Jᵀ x = b` reusing the symbolic LU of `J` (DVG-08): the matrix
+    /// Solve `Jᵀ x = b` reusing the symbolic LU of `J`: the matrix
     /// `J` is factored once and `solve_transpose` is dispatched on the same
     /// factorization — never by building a separate transposed system and
     /// re-factoring it. Sibling of `analyses/noise.rs:240`'s complex adjoint
@@ -101,28 +105,28 @@ impl FaerSparseLinearSystem<f64> {
     ) -> crate::error::Result<Array1<f64>> {
         let a = SparseColMat::try_new_from_triplets(self.size, self.size, &self.triplets)
             .map_err(|err| {
-                Error::cause(
+                AnalogError::cause(
                     crate::error::SolverDomain::SpaceMatrix,
                     "The library threw an error while trying to create the LHS of the sparse matrix",
                     Box::new(err),
                 )
             })?;
 
-        let b = Col::from_fn(self.size, |i| self.b_vec[i]);
+        let b = Col::from_fn(self.size, |i| self.right_hand_side_vector[i]);
 
         let lu = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(
             symbolic.pattern.clone(),
             a.as_ref(),
         )
         .map_err(|err| {
-            Error::cause(
+            AnalogError::cause(
                 crate::error::SolverDomain::SpaceMatrix,
                 "the transpose solve requires a structurally non-singular Jacobian",
                 Box::new(err),
             )
         })?;
 
-        let lambda = lu.solve_transpose(&b).to_ndarray();
+        let lambda = lu.solve_transpose(&b).as_ref().iter().cloned().collect::<Array1<f64>>();
         // faer's symbolic LU catches *structural* singularity (a rank-
         // deficient sparsity pattern) at `try_new_with_symbolic`, but a
         // numerically singular matrix whose pattern is non-singular slips
@@ -131,7 +135,7 @@ impl FaerSparseLinearSystem<f64> {
         // the adjoint must refuse garbage just as loud — a silent NaN here
         // would propagate as a wrong gradient to every host consumer.
         if lambda.iter().any(|x| !x.is_finite()) {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 crate::error::SolverDomain::SpaceMatrix,
                 "the transpose solve returned a non-finite result — the Jacobian is \
                  numerically singular or ill-conditioned",
@@ -141,16 +145,18 @@ impl FaerSparseLinearSystem<f64> {
     }
 }
 
-impl<E: 'static + Scalar> LinearSystem<E> for FaerSparseLinearSystem<E> {
-    fn new(size: usize) -> Self {
+impl<E: NumberScalar> FaerSparseLinearSystem<E> {
+    /// An empty system of order `size`.
+    pub fn new(size: usize) -> Self {
         Self {
             triplets: Vec::with_capacity(size * 4),
-            b_vec: vec![E::zero(); size],
+            right_hand_side_vector: vec![E::zero(); size],
             size,
         }
     }
 
-    fn apply_stamps_from<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>]) {
+    /// Adds every stamp of `stamps`, which the caller keeps (and can refill) afterwards.
+    pub fn apply_stamps_from<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>]) {
         for stamp in stamps {
             match stamp {
                 Stamp::Matrix(r, c, val) => {
@@ -158,38 +164,39 @@ impl<E: 'static + Scalar> LinearSystem<E> for FaerSparseLinearSystem<E> {
                         self.triplets.push(Triplet::new(ri, ci, *val));
                     }
                 }
-                Stamp::Rhs(r, val) => {
+                Stamp::RightHandSide(r, val) => {
                     if let Some(ri) = r.as_index() {
-                        self.b_vec[ri] += *val;
+                        self.right_hand_side_vector[ri] += *val;
                     }
                 }
             }
         }
     }
 
-    fn reset(&mut self) {
-        self.triplets.clear();
-        self.b_vec.fill(E::zero());
+    /// Adds every stamp of `stamps`.
+    pub fn apply_stamps<A: AsIndex>(&mut self, stamps: Vec<Stamp<A, E>>) {
+        self.apply_stamps_from(&stamps);
     }
 
-    fn matrix_entries(&self) -> Vec<(usize, usize, E)> {
+    /// The matrix entries stamped since the last reset, as `(row, column, value)`: what a
+    /// singularity diagnosis reads after a failed solve.
+    pub fn matrix_entries(&self) -> Vec<(usize, usize, E)> {
         self.triplets.iter().map(|t| (t.row, t.col, t.val)).collect()
     }
 }
 
-impl<E: Scalar + 'static> SymbolicLinearSystem<E> for FaerSparseLinearSystem<E> {
-    type SymbolicType = FaerSymbolicMatrix;
-
-    fn solve_with_backend(
+impl<E: NumberScalar> FaerSparseLinearSystem<E> {
+    /// Solves the stamped system against `symbolic`, the analysis of its pattern.
+    pub fn solve_with_backend(
         &self,
-        symbolic: &Self::SymbolicType,
+        symbolic: &FaerSymbolicMatrix,
     ) -> crate::error::Result<Array1<E>> {
         let a = SparseColMat::try_new_from_triplets(self.size, self.size, &self.triplets).map_err(
-            |err| Error::cause(crate::error::SolverDomain::SpaceMatrix,
+            |err| AnalogError::cause(crate::error::SolverDomain::SpaceMatrix,
                                "The library threw an error while trying to create the LHS of the sparse matrix", Box::new(err))
         )?;
 
-        let b = Col::from_fn(self.size, |i| self.b_vec[i]);
+        let b = Col::from_fn(self.size, |i| self.right_hand_side_vector[i]);
 
         // REUSE Symbolic
         let lu = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(
@@ -197,24 +204,14 @@ impl<E: Scalar + 'static> SymbolicLinearSystem<E> for FaerSparseLinearSystem<E> 
             a.as_ref(),
         )
         .map_err(|err| {
-            Error::cause(
+            AnalogError::cause(
                 crate::error::SolverDomain::SpaceMatrix,
                 "The library threw an error while trying to create the RHS of the sparse matrix",
                 Box::new(err),
             )
         })?;
 
-        Ok(lu.solve(&b).to_ndarray())
-    }
-}
-
-pub trait FaerToNdarray<E> {
-    fn to_ndarray(&self) -> Array1<E>;
-}
-
-impl<E: Clone + 'static> FaerToNdarray<E> for Col<E> {
-    fn to_ndarray(&self) -> Array1<E> {
-        self.as_ref().iter().cloned().collect()
+        Ok(lu.solve(&b).as_ref().iter().cloned().collect())
     }
 }
 
@@ -227,26 +224,26 @@ mod tests {
         use crate::math::linear::{AsIndex, Stamp};
 
         #[derive(Clone, Copy)]
-        struct Idx(usize);
-        impl AsIndex for Idx {
+        struct FaerIndex(usize);
+        impl AsIndex for FaerIndex {
             fn as_index(&self) -> Option<usize> { Some(self.0) }
         }
 
-        let mut sys: FaerSparseLinearSystem<f64> = LinearSystem::new(4);
+        let mut sys: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(4);
         // Stamp a matrix entry and an RHS entry.
         sys.apply_stamps(vec![
-            Stamp::Matrix(Idx(0), Idx(1), 3.0),
-            Stamp::Rhs(Idx(2), -7.0),
+            Stamp::Matrix(FaerIndex(0), FaerIndex(1), 3.0),
+            Stamp::RightHandSide(FaerIndex(2), -7.0),
         ]);
         assert_eq!(sys.triplets.len(), 1);
-        assert_eq!(sys.b_vec[2], -7.0);
+        assert_eq!(sys.right_hand_side_vector[2], -7.0);
         let cap_before = sys.triplets.capacity();
 
         sys.reset();
 
         // Cleared: no triplets, RHS back to zero.
         assert!(sys.triplets.is_empty(), "triplets not cleared");
-        for v in &sys.b_vec {
+        for v in &sys.right_hand_side_vector {
             assert_eq!(*v, 0.0, "b_vec not zeroed");
         }
         // Capacity retained (no reallocation) — the whole point of reset().
@@ -265,30 +262,35 @@ mod tests {
 
     /// Bare index carrier — the same shape the `reset…` test above uses.
     #[derive(Clone, Copy, Debug)]
-    struct Idx(usize);
-    impl AsIndex for Idx {
+    struct FaerIndex(usize);
+    impl AsIndex for FaerIndex {
         fn as_index(&self) -> Option<usize> {
             Some(self.0)
         }
     }
 
-    /// Build a stamped system + its symbolic pattern from raw `(r, c, v)`
-    /// rows plus an RHS — the smallest legible assembly of a Jacobian.
-    fn assemble(size: usize, matrix: &[(usize, usize, f64)], rhs: &[f64])
-        -> (FaerSparseLinearSystem<f64>, FaerSymbolicMatrix)
-    {
-        let mut stamps: Vec<Stamp<Idx, f64>> = Vec::new();
-        for &(r, c, v) in matrix {
-            stamps.push(Stamp::Matrix(Idx(r), Idx(c), v));
+    /// A stamped system the tests solve.
+    struct StampedSystem;
+
+    impl StampedSystem {
+        /// Build a stamped system + its symbolic pattern from raw `(r, c, v)`
+        /// rows plus an RHS — the smallest legible assembly of a Jacobian.
+        fn assemble(size: usize, matrix: &[(usize, usize, f64)], rhs: &[f64])
+            -> (FaerSparseLinearSystem<f64>, FaerSymbolicMatrix)
+        {
+            let mut stamps: Vec<Stamp<FaerIndex, f64>> = Vec::new();
+            for &(r, c, v) in matrix {
+                stamps.push(Stamp::Matrix(FaerIndex(r), FaerIndex(c), v));
+            }
+            for (i, &v) in rhs.iter().enumerate() {
+                stamps.push(Stamp::RightHandSide(FaerIndex(i), v));
+            }
+            let symbolic = FaerSymbolicMatrix::new(size, stamps.clone())
+                .expect("symbolic pattern builds");
+            let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(size);
+            system.apply_stamps(stamps);
+            (system, symbolic)
         }
-        for (i, &v) in rhs.iter().enumerate() {
-            stamps.push(Stamp::Rhs(Idx(i), v));
-        }
-        let symbolic = FaerSymbolicMatrix::new(size, stamps.clone())
-            .expect("symbolic pattern builds");
-        let mut system: FaerSparseLinearSystem<f64> = LinearSystem::new(size);
-        system.apply_stamps(stamps);
-        (system, symbolic)
     }
 
     // DVG-08: a real transpose solve against a known small system.
@@ -302,7 +304,7 @@ mod tests {
     // Hand-derived expected: λ = [3, −5].
     #[test]
     fn real_transpose_solve_matches_a_hand_computed_lambda() {
-        let (system, symbolic) = assemble(
+        let (system, symbolic) = StampedSystem::assemble(
             2,
             &[(0, 0, 2.0), (0, 1, 5.0), (1, 0, 1.0), (1, 1, 3.0)],
             &[1.0, 0.0],
@@ -339,7 +341,7 @@ mod tests {
         // (det = 1). Forward solve Jx = b for b = [4, 1] → x = J⁻¹ b = [7, −2].
         // Transpose solve Jᵀλ = c for c = [1, 0] → λ = [3, −5] (hand-derived
         // above).
-        let (system, symbolic) = assemble(
+        let (system, symbolic) = StampedSystem::assemble(
             2,
             &[(0, 0, 2.0), (0, 1, 5.0), (1, 0, 1.0), (1, 1, 3.0)],
             &[4.0, 1.0],
@@ -356,14 +358,14 @@ mod tests {
         // Re-stamp the RHS only — the matrix triplets stay; only `b`
         // changes. This is the exact pattern the adjoint driver uses: one
         // Jacobian, two right-hand sides, one symbolic pattern.
-        let mut again: FaerSparseLinearSystem<f64> = LinearSystem::new(2);
+        let mut again: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(2);
         again.apply_stamps(vec![
-            Stamp::Matrix(Idx(0), Idx(0), 2.0),
-            Stamp::Matrix(Idx(0), Idx(1), 5.0),
-            Stamp::Matrix(Idx(1), Idx(0), 1.0),
-            Stamp::Matrix(Idx(1), Idx(1), 3.0),
-            Stamp::Rhs(Idx(0), 1.0),
-            Stamp::Rhs(Idx(1), 0.0),
+            Stamp::Matrix(FaerIndex(0), FaerIndex(0), 2.0),
+            Stamp::Matrix(FaerIndex(0), FaerIndex(1), 5.0),
+            Stamp::Matrix(FaerIndex(1), FaerIndex(0), 1.0),
+            Stamp::Matrix(FaerIndex(1), FaerIndex(1), 3.0),
+            Stamp::RightHandSide(FaerIndex(0), 1.0),
+            Stamp::RightHandSide(FaerIndex(1), 0.0),
         ]);
 
         let lambda = again
@@ -385,7 +387,7 @@ mod tests {
     // silent NaN.
     #[test]
     fn singular_system_fails_loud_through_the_existing_error_family() {
-        let (system, symbolic) = assemble(
+        let (system, symbolic) = StampedSystem::assemble(
             2,
             &[(0, 0, 1.0), (0, 1, 1.0), (1, 0, 1.0), (1, 1, 1.0)],
             &[1.0, 0.0],

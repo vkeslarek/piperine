@@ -33,7 +33,7 @@ graph TD
     subgraph POM
       M["Module / Var / Port / Wire<br/>attributes: Vec&lt;AttrInstance&gt;"]
     end
-    subgraph "piperine-lang: schema"
+    subgraph "piperine-language: schema"
       S["extern attribute model/name/unit/<br/>description/kind (textual header)"]
     end
     M -->|"CircuitCompiler resolves<br/>(like Design::rfports)"| IM[IntrospectionMeta sidecar]
@@ -97,7 +97,7 @@ catalog rides the kernel (the only place that sees the emit-time literal).
 
 - **Purpose**: Declare `@model`/`@name`/`@unit`/`@description`/`@kind` as textual
   `extern attribute` schemas so name lookup + LSP go-to-def resolve (MD-24).
-- **Location**: new `crates/piperine-lang/headers/introspection.phdl`; registered
+- **Location**: new `crates/piperine-language/headers/introspection.phdl`; registered
   unconditionally into `SchemaRegistry` at prelude seed time.
 - **Interfaces** (PHDL surface):
   - `extern attribute model { type: String, version: String }`

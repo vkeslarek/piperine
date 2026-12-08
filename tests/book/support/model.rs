@@ -1,19 +1,21 @@
 //! `Model`: a model of the Book written into a directory of its own and run through `piperine::`
-//! (`Project`, `Session`), the way the host library runs it. A model is the Book's text, never a
+//! (`ApiProject`, `Session`), the way the host library runs it. A model is the Book's text, never a
 //! copy a test wrote by hand: blocks come by id through `Inventory::checked_block`, so a block
 //! that moved or changed fails by name instead of running another text.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::OnceLock;
 
-use piperine::{Cell, Failure, Metadata, Overrides, Project, Record, Session, Table};
+use piperine::{TableCell, Failure, Metadata, RequestOverrides, ApiProject, Record, Session, Table};
 use piperine_transpile::Settings;
 
 use super::book::Book;
 use super::inventory::Inventory;
 use super::records::KeptRecords;
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::tree_copy::TreeCopy;
+use piperine_parity::table_columns::TableColumns;
 
 /// What opens a model: a lone file, or the package in the model's directory.
 enum Opening {
@@ -72,7 +74,7 @@ impl Model {
             }
             Some((package, inside)) => {
                 let root = directory.path().join(package);
-                Self::copy_tree(&Self::repository().join("examples").join(package), &root);
+                TreeCopy::copy(&Self::repository().join("examples").join(package), &root);
                 Self::write(&root, inside, &text);
                 let opening = Opening::File(root.join(inside));
                 Model { directory, opening, named: None }
@@ -102,7 +104,7 @@ impl Model {
     pub fn example(name: &str) -> Model {
         let directory = Self::directory();
         let root = directory.path().join(name);
-        Self::copy_tree(&Self::repository().join("examples").join(name), &root);
+        TreeCopy::copy(&Self::repository().join("examples").join(name), &root);
         Model { directory, opening: Opening::Package(root), named: None }
     }
 
@@ -148,10 +150,10 @@ impl Model {
 
     /// The model run as `overrides` ask, on the default backend, in a build directory shared by the
     /// target: the table and the records, or the failure.
-    pub fn run(&self, overrides: Overrides) -> Result<Ran, Failure> {
+    pub fn run(&self, overrides: RequestOverrides) -> Result<Ran, Failure> {
         let project = match &self.opening {
-            Opening::File(path) => Project::file(path)?,
-            Opening::Package(root) => Project::at(root)?,
+            Opening::File(path) => ApiProject::file(path)?,
+            Opening::Package(root) => ApiProject::at(root)?,
         };
         let spec = project.request(self.named.as_deref(), &overrides)?;
         let mut session = Session::open(&project, &spec, &Self::settings())?;
@@ -162,12 +164,10 @@ impl Model {
         Ok(Ran { table, records, metadata })
     }
 
-    /// The settings of every run of this target: the compiled backend builds into one cache directory
-    /// shared by the target, as the host library's own tests do.
+    /// The settings of every run of this target: the compiled backend builds into the run's one
+    /// compile cache, as the host library's own tests do.
     fn settings() -> Settings {
-        static CACHE: OnceLock<tempfile::TempDir> = OnceLock::new();
-        let cache = CACHE.get_or_init(|| tempfile::tempdir().expect("a build cache directory"));
-        Settings { rustc: None, cache: cache.path().to_path_buf() }
+        CompileCache::shared().settings()
     }
 
     /// A new directory for a model.
@@ -186,34 +186,19 @@ impl Model {
         std::fs::create_dir_all(path.parent().expect("a file has a directory")).expect("a directory for the model's file");
         std::fs::write(&path, text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     }
-
-    /// Copies the tree `from` to `to`.
-    fn copy_tree(from: &Path, to: &Path) {
-        std::fs::create_dir_all(to).expect("a directory for the copy");
-        for entry in std::fs::read_dir(from).unwrap_or_else(|error| panic!("{}: {error}", from.display())) {
-            let entry = entry.expect("a directory entry");
-            let target = to.join(entry.file_name());
-            if entry.file_type().expect("a file type").is_dir() {
-                Self::copy_tree(&entry.path(), &target);
-            } else {
-                std::fs::copy(entry.path(), &target).unwrap_or_else(|error| panic!("{}: {error}", target.display()));
-            }
-        }
-    }
 }
 
 impl Ran {
     /// The cell of `row` under the column named `column`. Panics naming the column when the table
     /// has none.
-    pub fn cell(&self, row: usize, column: &str) -> &Cell {
-        let at = self.table.columns.iter().position(|name| name == column).unwrap_or_else(|| panic!("no column `{column}` in {:?}", self.table.columns));
-        &self.table.rows[row][at]
+    pub fn cell(&self, row: usize, column: &str) -> &TableCell {
+        TableColumns::cell(&self.table, row, column)
     }
 
     /// The real number of `row` under `column`. Panics when the cell is not a real number.
     pub fn real(&self, row: usize, column: &str) -> f64 {
         match self.cell(row, column) {
-            Cell::Real(value) => *value,
+            TableCell::Real(value) => *value,
             other => panic!("row {row}, column `{column}`: a real number, found {other:?}"),
         }
     }
@@ -221,7 +206,7 @@ impl Ran {
     /// The value of the signal `name` of an operating point (a `signal | value` table). Panics naming
     /// the signal when the table has no such row.
     pub fn signal(&self, name: &str) -> f64 {
-        let row = self.table.rows.iter().position(|row| row[0] == Cell::Text(name.to_string())).unwrap_or_else(|| panic!("no signal `{name}` in {:?}", self.table.rows));
+        let row = self.table.rows.iter().position(|row| row[0] == TableCell::Text(name.to_string())).unwrap_or_else(|| panic!("no signal `{name}` in {:?}", self.table.rows));
         self.real(row, "value")
     }
 

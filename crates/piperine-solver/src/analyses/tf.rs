@@ -5,13 +5,12 @@
 //! There is no per-analysis `TfContext`: MD-03 is superseded
 //! (p6-cleanup-architecture D2). The input source and output measurement
 //! travel on [`TransferFunctionAnalysisOptions`], and the shared
-//! [`Context`](crate::analyses::Context) carries what every analysis shares.
+//! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::faer::FaerSymbolicMatrix;
-use piperine_analog_solver::math::linear::{SymbolicLinearSystem, SymbolicMatrix};
 use crate::prelude::DcAnalysisResult;
 use crate::prelude::{TransferFunctionAnalysisResult, TransferType};
 
@@ -47,8 +46,8 @@ pub struct TransferFunctionAnalysisOptions {
     ///
     /// Identifies the voltage or current source to use as input.
     /// Examples:
-    /// - `BranchIdentifier::from_component("V1")` for voltage source V1
-    /// - `BranchIdentifier::from_component("I1")` for current source I1
+    /// - `BranchIdentifier::from_component(name)` for a voltage source, `name` its netlist name (V1)
+    /// - `BranchIdentifier::from_component(name)` for a current source, `name` its netlist name (I1)
     pub input_source: BranchIdentifier,
 }
 
@@ -68,7 +67,7 @@ pub struct TransferFunctionAnalysisOptions {
 /// 3. Solving the linearized system with unit excitations
 pub struct TransferFunctionSolver<'a> {
     circuit: &'a mut CircuitInstance,
-    context: Context,
+    context: AnalysisContext,
     dc_point: DcAnalysisResult,
     options: TransferFunctionAnalysisOptions,
     symbolic_matrix: FaerSymbolicMatrix,
@@ -104,9 +103,9 @@ impl<'a> TransferFunctionSolver<'a> {
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: TransferFunctionAnalysisOptions,
-        context: Context,
-    ) -> crate::core::result::Result<Self> {
-        Context::init_global();
+        context: AnalysisContext,
+    ) -> crate::circuit::result::Result<Self> {
+        AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
         // Solve DC operating point
@@ -118,7 +117,7 @@ impl<'a> TransferFunctionSolver<'a> {
             .netlist()
             .reference_for(&input_branch_var)
             .ok_or_else(|| {
-                piperine_analog_solver::error::Error::simple(
+                piperine_analog_solver::error::AnalogError::simple(
                     piperine_analog_solver::error::SolverDomain::Tf,
                     format!(
                         "Input source branch '{}' not found",
@@ -133,7 +132,7 @@ impl<'a> TransferFunctionSolver<'a> {
             .netlist()
             .reference_for(&options.output)
             .ok_or_else(|| {
-                piperine_analog_solver::error::Error::simple(
+                piperine_analog_solver::error::AnalogError::simple(
                     piperine_analog_solver::error::SolverDomain::Tf,
                     "Output variable not found in circuit",
                 )
@@ -148,7 +147,7 @@ impl<'a> TransferFunctionSolver<'a> {
                     .netlist()
                     .reference_for(&ref_var)
                     .ok_or_else(|| {
-                        piperine_analog_solver::error::Error::simple(
+                        piperine_analog_solver::error::AnalogError::simple(
                             piperine_analog_solver::error::SolverDomain::Tf,
                             "Output reference node not found in circuit",
                         )
@@ -183,7 +182,7 @@ impl<'a> TransferFunctionSolver<'a> {
     ///
     /// # Returns
     /// Complete transfer function analysis result with gain, R_in, R_out, and transfer type
-    pub fn solve(&mut self) -> crate::core::result::Result<TransferFunctionAnalysisResult> {
+    pub fn solve(&mut self) -> crate::circuit::result::Result<TransferFunctionAnalysisResult> {
         // Determine TF type from input/output variables
         let tf_type = self.determine_tf_type();
 
@@ -211,8 +210,8 @@ impl<'a> TransferFunctionSolver<'a> {
     fn assemble_dc_stamps(
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
-        context: &Context,
-    ) -> crate::core::result::Result<Vec<piperine_analog_solver::math::linear::Stamp<AnalogReference, f64>>> {
+        context: &AnalysisContext,
+    ) -> crate::circuit::result::Result<Vec<piperine_analog_solver::math::linear::Stamp<AnalogReference, f64>>> {
         // Create state buffer with DC operating point values
         let netlist = circuit.netlist();
         let size = netlist.max_index().map(|i| i + 1).unwrap_or(0);
@@ -221,15 +220,15 @@ impl<'a> TransferFunctionSolver<'a> {
         let dc_values_iv = netlist.initial_values(dc_point.values());
         let mut dc_state_array = ndarray::Array1::zeros(size);
         for iv in dc_values_iv {
-            if let Some(idx) = iv.reference.idx() {
+            if let Some(idx) = iv.reference.index() {
                 dc_state_array[idx] = iv.value;
             }
         }
 
-        let bound = circuit.abi.as_mut().expect("a circuit of devices");
-        let amb = piperine_analog_solver::device::Ambient {
+        let bound = &mut circuit.abi;
+        let amb = piperine_analog_solver::device::SolveEnvironment {
             time: 0.0,
-            freq: 0.0,
+            frequency: 0.0,
             is_static: true,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
@@ -271,16 +270,16 @@ impl<'a> TransferFunctionSolver<'a> {
     /// 2. Apply ONLY unit excitation at input (all other RHS = 0)
     /// 3. Solve linearized system
     /// 4. Read output response
-    fn calculate_gain(&mut self) -> crate::core::result::Result<(f64, Array1<f64>)> {
+    fn calculate_gain(&mut self) -> crate::circuit::result::Result<(f64, Array1<f64>)> {
         use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
-        use piperine_analog_solver::math::linear::{LinearSystem, Stamp};
+        use piperine_analog_solver::math::linear::Stamp;
 
         // Build linear system with ONLY matrix stamps (no RHS)
         // Filter out RHS stamps - we only want the Jacobian matrix
         let all_stamps = Self::assemble_dc_stamps(self.circuit, &self.dc_point, &self.context)?;
         let matrix_only_stamps: Vec<_> = all_stamps
             .into_iter()
-            .filter(|stamp| !matches!(stamp, Stamp::Rhs(_, _)))
+            .filter(|stamp| !matches!(stamp, Stamp::RightHandSide(_, _)))
             .collect();
 
         let mut system = FaerSparseLinearSystem::new(self.symbolic_matrix.size());
@@ -291,9 +290,9 @@ impl<'a> TransferFunctionSolver<'a> {
 
         if input_is_voltage {
             // Voltage source: apply 1V by setting RHS[branch] = 1.0
-            system.apply_stamps(vec![Stamp::Rhs(self.input_branch_ref.clone(), 1.0)]);
+            system.apply_stamps(vec![Stamp::RightHandSide(self.input_branch_ref.clone(), 1.0)]);
         } else {
-            return Err(piperine_analog_solver::error::Error::simple(
+            return Err(piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Tf,
                 "TF: current-source input is not supported (D5)",
             ));
@@ -305,14 +304,14 @@ impl<'a> TransferFunctionSolver<'a> {
         // Extract output from solution
         let output_value = if self.options.output.is_node() {
             // Output is voltage V(node) or V(n1, n2)
-            let v_pos = if let Some(idx) = self.output_ref.idx() {
+            let v_pos = if let Some(idx) = self.output_ref.index() {
                 solution[idx]
             } else {
                 0.0
             };
 
             let v_neg = if let Some(ref_node) = &self.output_ref_node {
-                if let Some(idx) = ref_node.idx() {
+                if let Some(idx) = ref_node.index() {
                     solution[idx]
                 } else {
                     0.0
@@ -324,7 +323,7 @@ impl<'a> TransferFunctionSolver<'a> {
             v_pos - v_neg
         } else {
             // Output is current I(branch)
-            if let Some(idx) = self.output_ref.idx() {
+            if let Some(idx) = self.output_ref.index() {
                 solution[idx]
             } else {
                 0.0
@@ -340,7 +339,7 @@ impl<'a> TransferFunctionSolver<'a> {
     /// Calculates input resistance from the gain solution: R_in = V_source
     /// / I_source = 1V / I_branch.
     ///
-    /// PB-08 (P3b): `calculate_gain` (called before this, `run`'s call
+    /// (P3b): `calculate_gain` (called before this, `run`'s call
     /// order at the top of this impl) already fails loud whenever
     /// `input_is_voltage_source()` is false — so by construction
     /// this function only ever runs for a voltage-source input. The
@@ -351,7 +350,7 @@ impl<'a> TransferFunctionSolver<'a> {
     /// invariant asserted so a future refactor that reintroduces a
     /// current-source path here fails loud instead of silently resurrecting
     /// the dead branch's wrong `1e20`.
-    fn calculate_input_resistance(&self, solution: &Array1<f64>) -> crate::core::result::Result<f64> {
+    fn calculate_input_resistance(&self, solution: &Array1<f64>) -> crate::circuit::result::Result<f64> {
         debug_assert_eq!(
             self.input_is_voltage_source(),
             true,
@@ -360,7 +359,7 @@ impl<'a> TransferFunctionSolver<'a> {
         );
         // Voltage source: R_in = -1.0 / I_branch. The current through the
         // voltage-source branch tells us the input current.
-        let Some(idx) = self.input_branch_ref.idx() else {
+        let Some(idx) = self.input_branch_ref.index() else {
             return Ok(1e20); // No valid index — open circuit.
         };
         let i_source = solution[idx];
@@ -376,16 +375,16 @@ impl<'a> TransferFunctionSolver<'a> {
     /// Applies unit perturbation at output and measures response.
     /// For voltage output: Apply 1A test current, measure voltage change
     /// For current output: Apply 1V test voltage, measure current change
-    fn calculate_output_resistance(&mut self) -> crate::core::result::Result<f64> {
+    fn calculate_output_resistance(&mut self) -> crate::circuit::result::Result<f64> {
         use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
-        use piperine_analog_solver::math::linear::{LinearSystem, Stamp};
+        use piperine_analog_solver::math::linear::Stamp;
 
         // Build the linear system the way the gain does: the Jacobian only. The right-hand side
         // of the operating point (a source's own value) is not part of the small-signal problem,
         // and would add the DC solution to the test response.
         let stamps = Self::assemble_dc_stamps(self.circuit, &self.dc_point, &self.context)?;
         let mut system = FaerSparseLinearSystem::new(self.symbolic_matrix.size());
-        system.apply_stamps(stamps.into_iter().filter(|stamp| !matches!(stamp, Stamp::Rhs(_, _))).collect());
+        system.apply_stamps(stamps.into_iter().filter(|stamp| !matches!(stamp, Stamp::RightHandSide(_, _))).collect());
 
         // Apply unit excitation at OUTPUT
         if self.options.output.is_node() {
@@ -393,12 +392,12 @@ impl<'a> TransferFunctionSolver<'a> {
             let out_stamps = if let Some(ref_node) = &self.output_ref_node {
                 // Differential: I flows from output to ref
                 vec![
-                    Stamp::Rhs(self.output_ref.clone(), -1.0),
-                    Stamp::Rhs(ref_node.clone(), 1.0),
+                    Stamp::RightHandSide(self.output_ref.clone(), -1.0),
+                    Stamp::RightHandSide(ref_node.clone(), 1.0),
                 ]
             } else {
                 // Single-ended: I flows from output to GND
-                vec![Stamp::Rhs(self.output_ref.clone(), -1.0)]
+                vec![Stamp::RightHandSide(self.output_ref.clone(), -1.0)]
             };
 
             system.apply_stamps(out_stamps);
@@ -407,14 +406,14 @@ impl<'a> TransferFunctionSolver<'a> {
             let solution = system.solve_with_backend(&self.symbolic_matrix)?;
 
             // Measure voltage response
-            let v_pos = if let Some(idx) = self.output_ref.idx() {
+            let v_pos = if let Some(idx) = self.output_ref.index() {
                 solution[idx]
             } else {
                 0.0
             };
 
             let v_neg = if let Some(ref_node) = &self.output_ref_node {
-                if let Some(idx) = ref_node.idx() {
+                if let Some(idx) = ref_node.index() {
                     solution[idx]
                 } else {
                     0.0
@@ -430,13 +429,13 @@ impl<'a> TransferFunctionSolver<'a> {
             Ok(-v_response / 1.0)
         } else {
             // Current output: apply 1V test voltage at branch
-            system.apply_stamps(vec![Stamp::Rhs(self.output_ref.clone(), 1.0)]);
+            system.apply_stamps(vec![Stamp::RightHandSide(self.output_ref.clone(), 1.0)]);
 
             // Solve
             let solution = system.solve_with_backend(&self.symbolic_matrix)?;
 
             // Measure current response
-            let i_response = if let Some(idx) = self.output_ref.idx() {
+            let i_response = if let Some(idx) = self.output_ref.index() {
                 solution[idx]
             } else {
                 0.0
@@ -448,53 +447,6 @@ impl<'a> TransferFunctionSolver<'a> {
                 // R_out = V_test / I_response
                 Ok(1.0 / i_response)
             }
-        }
-    }
-}
-
-// A.13 — `TransferFunctionSolver::new` historically called `eprintln!`
-// twice to dump the DC operating point and output-reference resolution to
-// stderr. That is debug noise in production. The regression test pins the
-// contract: the source must contain zero `eprintln!` calls in non-test code.
-// We assert on the literal source string instead of capturing stderr at
-// runtime because the solver's `new` requires a fully built `CircuitInstance`,
-// which would make a proper runtime test heavyweight.
-//
-// If you legitimately need to re-add a debug print, gate it behind
-// `tracing::debug!` instead so it respects the standard logging machinery.
-#[cfg(test)]
-mod a13_no_debug_eprintln {
-    #[test]
-    fn no_eprintln_in_tf_solver_a13() {
-        // Track when we enter / leave this test module so its own lines
-        // (which mention the macro name in comments and assertions) do
-        // not trip the check.
-        let src = include_str!("tf.rs");
-        let mut in_test_module = false;
-        for (idx, line) in src.lines().enumerate() {
-            if line.contains("mod a13_no_debug_eprintln") {
-                in_test_module = true;
-                continue;
-            }
-            if in_test_module {
-                if line.starts_with("}") {
-                    in_test_module = false;
-                }
-                continue;
-            }
-            let trimmed = line.trim_start();
-            assert!(
-                !trimmed.starts_with("eprintln!"),
-                "A.13: `eprintln!` found at line {}: `{}`",
-                idx + 1,
-                trimmed
-            );
-            assert!(
-                !trimmed.contains(" eprintln!"),
-                "A.13: inline `eprintln!` found at line {}: `{}`",
-                idx + 1,
-                trimmed
-            );
         }
     }
 }

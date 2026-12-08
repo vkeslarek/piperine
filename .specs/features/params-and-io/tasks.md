@@ -11,40 +11,42 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/params-and-io/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-project -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`
-**Run speccodes**: `cargo test -p piperine-lang --test spec_codes`
-**Run typesvalues**: `cargo test -p piperine-lang --test types_values`
-**Run typesmodules**: `cargo test -p piperine-lang --test types_modules`
-**Run typescarriers**: `cargo test -p piperine-lang --test types_carriers`
-**Run typesresults**: `cargo test -p piperine-lang --test types_results`
-**Run hygiene**: `cargo test -p piperine-lang --test suite_hygiene`
-**Run typesstructure**: `cargo test -p piperine-lang --test types_structure`
-**Run elabvalues**: `cargo test -p piperine-lang --test elab_values`
-**Run elabanalog**: `cargo test -p piperine-lang --test elab_analog`
-**Run elabentry**: `cargo test -p piperine-lang --test elab_entry`
-**Run elabinstances**: `cargo test -p piperine-lang --test elab_instances`
-**Run elabparams**: `cargo test -p piperine-lang --test elab_params`
-**Run elabfiles**: `cargo test -p piperine-lang --test elab_files`
-**Run msformat**: `cargo test -p piperine-lang --test msl_format`
-**Run stdgalleries**: `cargo test -p piperine-lang --test std_galleries`
-**Run spectext**: `cargo test -p piperine-lang --test spec_text`
-**Run irchecks**: `cargo test -p piperine-ir --test check`
-**Run interp**: `cargo test -p piperine-interp --test frozen`
-**Run apisources**: `cargo test -p piperine-api --test host_sources`
-**Run apisession**: `cargo test -p piperine-api --test session`
-**Run runerrors**: `cargo test -p piperine-parity --test run_errors`
-**Run sourcehost**: `cargo test -p piperine-parity --test source_host`
-**Run sourceparams**: `cargo test -p piperine-parity --test source_params`
-**Run sourcetables**: `cargo test -p piperine-parity --test source_tables`
-**Run clirun**: `cargo test -p piperine-cli --test run`
-**Run clicommands**: `cargo test -p piperine-cli --test commands`
+**Build**: `cargo build -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-project -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run speccodes**: `cargo test -p piperine-language --test spec_structure codes::`
+**Run typesvalues**: `cargo test -p piperine-language --test types_values values::`
+**Run typesmodules**: `cargo test -p piperine-language --test types_modules modules::`
+**Run typescarriers**: `cargo test -p piperine-language --test types_carriers carriers::`
+**Run typesresults**: `cargo test -p piperine-language --test types_modules results::`
+**Run hygiene**: `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run hygiene_repository_records**: `cargo test -p piperine-repository-guards --test suite repository_records::`
+**Run typesstructure**: `cargo test -p piperine-language --test types_modules structure::`
+**Run elabvalues**: `cargo test -p piperine-language --test elab_values values::`
+**Run elabanalog**: `cargo test -p piperine-language --test elab_analog analog::`
+**Run elabentry**: `cargo test -p piperine-language --test elab_values entry::`
+**Run elabentry_entry_points**: `cargo test -p piperine-language --test elab_values entry_points::`
+**Run elabinstances**: `cargo test -p piperine-language --test elab_structure instances::`
+**Run elabparams**: `cargo test -p piperine-language --test elab_values params::`
+**Run elabfiles**: `cargo test -p piperine-language --test elab_structure files::`
+**Run msformat**: `cargo test -p piperine-language --test msl format::`
+**Run stdgalleries**: `cargo test -p piperine-language --test std galleries::`
+**Run irchecks**: `cargo test -p piperine-ir --test model check::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run apisources**: `cargo test -p piperine-api --test host host_sources::`
+**Run apisession**: `cargo test -p piperine-api --test session session::`
+**Run runerrors**: `cargo test -p piperine-parity --test boundary run_errors::`
+**Run sourcehost**: `cargo test -p piperine-parity --test source_host host::`
+**Run sourceparams**: `cargo test -p piperine-parity --test source_structure params::`
+**Run sourcetables**: `cargo test -p piperine-parity --test source_io tables::`
+**Run clirun**: `cargo test -p piperine-cli --test commands run::`
+**Run clicommands**: `cargo test -p piperine-cli --test commands commands::`
 **Run clibook**: `cargo test -p piperine-cli --test book`
-**Run docs**: `cargo test -p piperine-cli --test docs`
-**Run bookdigital**: `cargo test -p piperine --test book_digital`
-**Run bookcorestd**: `cargo test -p piperine --test book_core_std`
-**Run bookpackages**: `cargo test -p piperine --test book_packages`
-**Run bookcheatsheet**: `cargo test -p piperine --test book_cheatsheet`
-**Run bookinventory**: `cargo test -p piperine --test book_inventory`
+**Run bookdigital**: `cargo test -p piperine --test book digital::`
+**Run bookcorestd**: `cargo test -p piperine --test book core_std::`
+**Run bookpackages**: `cargo test -p piperine --test book packages::`
+**Run bookcheatsheet**: `cargo test -p piperine --test book cheatsheet::`
+**Run bookcheatsheet_cheat_sheet**: `cargo test -p piperine --test book cheat_sheet::`
+**Run bookinventory**: `cargo test -p piperine --test book inventory_guard::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_commits --test buck_records --test buck_supervisor --test buck_time --test buck_boundary --test buck_closed_loop --test buck_power`
 
 Executors: **every task is Sonnet**. Opus verifies the feature.
@@ -61,7 +63,7 @@ Rules every task follows:
 - **The code follows the spec.** `docs/spec/` is the grammar and semantics authority; where today's behaviour contradicts it for a construct this feature touches, the task fixes it (design.md "Divergences found"). A spec text that is wrong is amended explicitly with its `spec_text` guard, never left. A divergence a task cannot fix in its scope stops the task and is reported.
 - **Tests state the spec, not the code.** Expected values come from the spec's criteria and the rule each cites, or from a value Rust computes in the test; each assertion cites its rule. Test functions have exactly the names `## Checks` cites. No test is removed, weakened or skipped beyond the table above.
 - **Code clarity (user rules, `.specs/features/code-clarity/spec.md`) is part of every task's done-criteria.** Readable at a glance; the module tree says where each thing is; each crate one purpose; no free function (every function has an owner type); one purpose per type; object-oriented names with no abbreviation; no god method and no needless abstraction; the data path evident. Every new or changed struct, enum, method, field and variant carries a `///` doc comment; a non-evident block cites its spec rule. AGENTS.md idiom rules bind (MD-13): no macro, no `unwrap()`/`expect()` on a path user input reaches.
-- **The guard of codes.** From T2 on, a task that raises a code listed in `crates/piperine-lang/tests/support/code_owners.tsv` removes its row in the same commit (`no_owned_code_is_raised` fails otherwise).
+- **The guard of codes.** From T2 on, a task that raises a code listed in `crates/piperine-language/tests/support/code_owners.tsv` removes its row in the same commit (`no_owned_code_is_raised` fails otherwise).
 - **Conventions.** New IR enum variants are appended last (msl-digital convention). The interpreter refuses every new IR form by name (codegen context R1) in the task that adds it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`.
 - **Cross-lane files** (design.md "Cross-lane touches"): `spec_text.rs` and `docs.rs` are appended to, never edited above; `GAPS.md` keeps its section numbering; `inventory.tsv` rows are edited in place, never reordered.
 - Zero warnings on every crate the `**Build**` line names. In a worktree sharing a target directory, `touch crates/<crate>/src/lib.rs` before a gate.
@@ -72,23 +74,23 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-72 (root Book tests).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-72 (root Book tests).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Checker (`piperine-lang/src/types`) | integration | every code with its span and named subject; one test per AC | `crates/piperine-lang/tests/types_*.rs` | `cargo test -p piperine-lang --test types_<area>` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to; every elaboration code | `crates/piperine-lang/tests/elab_*.rs` (new `elab_files.rs`) | `cargo test -p piperine-lang --test elab_<area>` |
-| The guard of codes | integration | every code raised or owned; stale entries; no `P0002` | `crates/piperine-lang/tests/spec_codes.rs` | `cargo test -p piperine-lang --test spec_codes` |
-| Formatter output of shipped sources | integration | each file a fixed point; printed tree unchanged | `crates/piperine-lang/tests/{msl_format,std_galleries}.rs` | `cargo test -p piperine-lang --test msl_format` / `--test std_galleries` |
+| Checker (`piperine-language/src/types`) | integration | every code with its span and named subject; one test per AC | `crates/piperine-language/tests/types_*.rs` | `cargo test -p piperine-language --test types_<area>` |
+| Elaborator (`piperine-language/src/elab`) | integration | the IR each form lowers to; every elaboration code | `crates/piperine-language/tests/elab_*.rs` (new `elab_files.rs`) | `cargo test -p piperine-language --test elab_<area>` |
+| The guard of codes | integration | every code raised or owned; stale entries; no `P0002` | `crates/piperine-language/tests/spec_codes.rs` | `cargo test -p piperine-language --test spec_codes` |
+| Formatter output of shipped sources | integration | each file a fixed point; printed tree unchanged | `crates/piperine-language/tests/{msl_format,std_galleries}.rs` | `cargo test -p piperine-language --test msl_format` / `--test std_galleries` |
 | IR (`piperine-ir`) | integration | the new expressions built, checked, printed | `crates/piperine-ir/tests/check.rs` | `cargo test -p piperine-ir --test check` |
-| Interpreter refusals | integration | each new form refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | each new form refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan and printer | integration | from source on the Rust backend, values from the rule | `crates/piperine-parity/tests/{source_params,source_tables}.rs` | `cargo test -p piperine-parity --test source_params` / `--test source_tables` |
 | Host library (`piperine-api`) | integration | each host action, its refusal and its code | `crates/piperine-api/tests/{host_sources,session}.rs` | `cargo test -p piperine-api --test host_sources` / `--test session` |
 | ngspice parity | integration | each comparison under an existing contract | `crates/piperine-parity/tests/source_host.rs`, `tests/e2e/twins/` | `cargo test -p piperine-parity --test source_host` |
 | Run faults | integration | the code of a run panic | `crates/piperine-parity/tests/run_errors.rs` | `cargo test -p piperine-parity --test run_errors` |
 | CLI | integration | the binary's exit and its code | `crates/piperine-cli/tests/{run,commands,book}.rs` | `cargo test -p piperine-cli --test run` / `--test commands` / `--test book` |
 | The Book | integration | each row this feature changes | `tests/book/*.rs`, `tests/book/inventory.tsv` | `cargo test -p piperine --test book_<chapter>` |
-| Spec text and repository records | integration | one assertion per amended sentence or removed `GAPS.md` row | `crates/piperine-lang/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-lang --test spec_text`, `cargo test -p piperine-cli --test docs` |
+| Spec text and repository records | integration | one assertion per amended sentence or removed `GAPS.md` row | `crates/piperine-language/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-language --test spec_text`, `cargo test -p piperine-cli --test docs` |
 | Contract re-read (T1) | none | - (build gate; findings on the Handoff) | - | build gate only |
 
 ## Gate Check Commands
@@ -185,7 +187,7 @@ T44
 
 ### T1: Re-read the anchors
 
-**What**: Re-read every anchor of design.md "What the code does today" at `HEAD`; for `E0244`, `E0354` and `E0906` write the smallest source that reaches each condition and the diagnostic it gets today; run the formatter over `crates/piperine-lang/std/`, `examples/buck/src/` and the D/E/F fences and count the files it changes; say whether `tests/e2e/buck` is a copy of `examples/buck`. Every finding goes on the Handoff's `**Settled mid-build:**` line; a finding that contradicts design.md stops the batch and is reported.
+**What**: Re-read every anchor of design.md "What the code does today" at `HEAD`; for `E0244`, `E0354` and `E0906` write the smallest source that reaches each condition and the diagnostic it gets today; run the formatter over `crates/piperine-language/std/`, `examples/buck/src/` and the D/E/F fences and count the files it changes; say whether `tests/e2e/buck` is a copy of `examples/buck`. Every finding goes on the Handoff's `**Settled mid-build:**` line; a finding that contradicts design.md stops the batch and is reported.
 **Where**: `.specs/features/params-and-io/tasks.md`
 **Depends on**: None
 **Reuses**: design.md
@@ -208,10 +210,10 @@ T44
 
 ### T2: The guard of spec codes
 
-**What**: Create `crates/piperine-lang/tests/spec_codes.rs` (`CodeTable` from every `| \`Ennnn\` |` row of `docs/spec/*.md` through `support/spec_tables.rs`, `SourceSpellings` from every non-comment line of `crates/*/src/**/*.rs`, `CodeOwners` from `tests/support/code_owners.tsv`) and the allow-list `crates/piperine-lang/tests/support/code_owners.tsv` with the 68 rows of spec.md "Gaps closed" (code, owner feature, construct).
-**Where**: `crates/piperine-lang/tests/spec_codes.rs`
+**What**: Create `crates/piperine-language/tests/spec_codes.rs` (`CodeTable` from every `| \`Ennnn\` |` row of `docs/spec/*.md` through `support/spec_tables.rs`, `SourceSpellings` from every non-comment line of `crates/*/src/**/*.rs`, `CodeOwners` from `tests/support/code_owners.tsv`) and the allow-list `crates/piperine-language/tests/support/code_owners.tsv` with the 68 rows of spec.md "Gaps closed" (code, owner feature, construct).
+**Where**: `crates/piperine-language/tests/spec_codes.rs`
 **Depends on**: T1
-**Reuses**: `crates/piperine-lang/tests/support/spec_tables.rs`
+**Reuses**: `crates/piperine-language/tests/support/spec_tables.rs`
 **Requirement**: PI-13
 **Executor**: Sonnet
 
@@ -232,7 +234,7 @@ T44
 ### T3: `E0182` for `as`
 
 **What**: `Checker::cast` reports `E0182` naming both types for an `as` between two types that are not a row of §1.4.5, in place of the mismatch text.
-**Where**: `crates/piperine-lang/src/types/expr.rs`
+**Where**: `crates/piperine-language/src/types/expr.rs`
 **Depends on**: None
 **Reuses**: `Checker::coded`
 **Requirement**: PI-06
@@ -241,7 +243,7 @@ T44
 **Done when**:
 
 - [x] `an_as_between_types_without_a_row_is_e0182` passes under `**Run typesvalues**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -255,7 +257,7 @@ T44
 ### T4: `E0141` for the arity of a call through a value
 
 **What**: `Checker::apply` reports `E0141` with the expected and found counts where it reported `P0002` (a call through a function value, a probe, a builtin).
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T3
 **Reuses**: the `E0141` arm of `bind_arguments`
 **Requirement**: PI-06
@@ -277,7 +279,7 @@ T44
 ### T5: `E0180` at every other mismatch
 
 **What**: `check` passes `E0180` to `check_as`; every remaining "mismatched types" site (`types/expr.rs`, `types/call.rs`, `types/analog.rs`) carries `E0180`; every test and Book listing that asserted `P0002` asserts the new code (design.md "may move"); `spec_codes.rs` gains `no_source_spells_p0002`.
-**Where**: `crates/piperine-lang/src/types/expr.rs`
+**Where**: `crates/piperine-language/src/types/expr.rs`
 **Depends on**: T4
 **Reuses**: `check_as`
 **Requirement**: PI-06
@@ -288,7 +290,7 @@ T44
 - [x] `a_mismatch_no_row_names_is_e0180_naming_both_types` passes under `**Run typesvalues**`
 - [x] `no_source_spells_p0002` passes under `**Run speccodes**`
 - [x] `no_book_listing_prints_p0002` passes under `**Run clibook**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] `tests/book/inventory.tsv` rows that printed `P0002` are corrected in place; `**Run bookinventory**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Full
@@ -303,7 +305,7 @@ T44
 ### T6: A param that hides a function (L20)
 
 **What**: When a callee path resolves to a param, a `let` or a `const` that is not a function and a function of that name is in an enclosing namespace, the checker reports `E0180` "expected a function, found `<type>`" with a note at the function's declaration (§3.5.4), in place of `P0001` "call of this declaration".
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T5
 **Reuses**: the POM's name resolution of the enclosing namespace
 **Requirement**: PI-06
@@ -325,7 +327,7 @@ T44
 ### T7: `E0188` for const expressions
 
 **What**: `const_fault` reports `E0188` naming the `const` when the position is a `const` item: a `Dynamic` read (a probe, a param, a carrier), a `NoValue` outside a trait, and a `const` that depends on itself (§3.9.2); a param default keeps `E0321`.
-**Where**: `crates/piperine-lang/src/elab/diagnose.rs`
+**Where**: `crates/piperine-language/src/elab/diagnose.rs`
 **Depends on**: T6
 **Reuses**: `ConstFault`
 **Requirement**: PI-06
@@ -334,7 +336,7 @@ T44
 **Done when**:
 
 - [x] `a_const_reading_a_run_value_is_e0188`, `a_const_that_depends_on_itself_is_e0188` pass under `**Run elabvalues**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -348,7 +350,7 @@ T44
 ### T8: `E0204` and `E0205` on natures
 
 **What**: A quantity attribute other than `access`, `units`, `abstol`, one of the wrong type, or an `abstol` that is not positive is `E0204` naming it; equal `access` names of one nature are `E0205` naming them.
-**Where**: `crates/piperine-lang/src/elab/nature.rs`
+**Where**: `crates/piperine-language/src/elab/nature.rs`
 **Depends on**: None
 **Reuses**: `Elaboration::report`
 **Requirement**: PI-12
@@ -357,7 +359,7 @@ T44
 **Done when**:
 
 - [x] `a_quantity_attribute_outside_the_three_is_e0204`, `a_non_positive_abstol_is_e0204`, `equal_access_names_are_e0205` pass under `**Run elabanalog**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -371,7 +373,7 @@ T44
 ### T9: `E0315` on a carrier port that is not `in`
 
 **What**: `Checker::connect` reports `E0315` naming the port when an expression is connected to a carrier port that is not an `in` port (`R(2.0 * v(a), gnd)`).
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: T8
 **Reuses**: `Checker::connect`
 **Requirement**: PI-12
@@ -380,7 +382,7 @@ T44
 **Done when**:
 
 - [x] `an_expression_on_a_carrier_port_that_is_not_in_is_e0315` passes under `**Run typesmodules**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -394,7 +396,7 @@ T44
 ### T10: `E0333` on an instance used as a value
 
 **What**: The name of an instance of a module without a result, read as a value, is `E0333` naming the instance (§8.2.14).
-**Where**: `crates/piperine-lang/src/types/result.rs`
+**Where**: `crates/piperine-language/src/types/result.rs`
 **Depends on**: T9
 **Reuses**: `Checker::placement_type`
 **Requirement**: PI-12
@@ -403,7 +405,7 @@ T44
 **Done when**:
 
 - [x] `an_instance_without_a_result_used_as_a_value_is_e0333` passes under `**Run typesmodules**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -417,7 +419,7 @@ T44
 ### T11: `E0904` from the attribute table of A.1
 
 **What**: `types/attributes.rs` (`AttributeCatalogue`): A.1's table as data (attribute name, the item kinds it may sit on); one walk over every attribute of the design reports `E0904` naming the attribute and the item for one A.1 does not list (`#[cfg(test)]`, `#[allow(..)]`) or one on the wrong kind of item (`#[link]` on a `fn`, `#[repr(u2)]` on a `struct`).
-**Where**: `crates/piperine-lang/src/types/attributes.rs`
+**Where**: `crates/piperine-language/src/types/attributes.rs`
 **Depends on**: T10
 **Reuses**: `types/compound.rs` attribute reads
 **Requirement**: PI-12
@@ -426,7 +428,7 @@ T44
 **Done when**:
 
 - [x] `an_attribute_a1_does_not_list_is_e0904`, `a_listed_attribute_on_the_wrong_item_is_e0904` pass under `**Run typesstructure**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Every stdlib, gallery and Book source still checks (no shipped source carries an unlisted attribute); `**Run stdgalleries**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Full
@@ -441,7 +443,7 @@ T44
 ### T12: `E0244` on a node the module cannot reach
 
 **What**: A probe or a contribution naming a node §6 rule 7 does not let the module reach (a child's node that is not `pub`; the form T1 recorded) is `E0244` naming the node.
-**Where**: `crates/piperine-lang/src/types/analog.rs`
+**Where**: `crates/piperine-language/src/types/analog.rs`
 **Depends on**: T11
 **Reuses**: the `inst.name` resolution of `analog-structure`
 **Requirement**: PI-12
@@ -450,7 +452,7 @@ T44
 **Done when**:
 
 - [x] `a_probe_on_a_childs_private_node_is_e0244` passes under `**Run typescarriers**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -464,7 +466,7 @@ T44
 ### T13: `E0354` on a result read out of place
 
 **What**: A continuous result read where probes are not allowed, or an `Event` result outside an event position, is `E0354` naming the placement (§8.3.10).
-**Where**: `crates/piperine-lang/src/types/result.rs`
+**Where**: `crates/piperine-language/src/types/result.rs`
 **Depends on**: T12
 **Reuses**: `Checker::placement_type`
 **Requirement**: PI-12
@@ -473,7 +475,7 @@ T44
 **Done when**:
 
 - [x] `a_continuous_result_read_where_probes_are_not_allowed_is_e0354`, `an_event_result_outside_an_event_position_is_e0354` pass under `**Run typesresults**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -487,7 +489,7 @@ T44
 ### T14: `E0906` on `Unknown` with no type
 
 **What**: `Unknown` where no type can be inferred (`let x = Unknown;`) is `E0906`.
-**Where**: `crates/piperine-lang/src/types/expr.rs`
+**Where**: `crates/piperine-language/src/types/expr.rs`
 **Depends on**: T13
 **Reuses**: the `Unknown` arm of `infer`
 **Requirement**: PI-12
@@ -496,7 +498,7 @@ T44
 **Done when**:
 
 - [x] `unknown_with_no_inferable_type_is_e0906` passes under `**Run typesunknowns**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -519,7 +521,7 @@ T44
 **Done when**:
 
 - [x] `a_division_by_zero_under_known_control_fails_the_run_with_e0105`, `an_unwrap_of_none_under_known_control_fails_the_run_with_e0105` pass under `**Run runerrors**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Full
 
@@ -556,7 +558,7 @@ T44
 ### T17: Elaborator: one host source per node port of the top
 
 **What**: `elab/host_sources.rs` (`HostSources`): when the top has a node port, the IR gains the body `HostSource` (design.md, built from IR expressions, no MSL source, D8) and one instance per node port at `<top>.<port>.source`, its node bound to the port; a value input of the top is `E0811` naming it; the `P0001` "continuous port" refusal leaves; the POM is unchanged.
-**Where**: `crates/piperine-lang/src/elab/host_sources.rs`
+**Where**: `crates/piperine-language/src/elab/host_sources.rs`
 **Depends on**: T16
 **Reuses**: `IrBuilder`, the analog lowering's contribution and `ac_stim` IR forms
 **Requirement**: PI-07
@@ -649,7 +651,7 @@ T44
 ### T21: Checker: a param of module type
 
 **What**: `Checker::param` accepts a module type; its default or binding is a template value `Name { params }` typed as that module, a template of another module `E0180` naming both; a placement whose head is such a param is checked against the module's ports, and a param block on it is `E0361`; the `P0001` "placement through a template value" leaves for this form.
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: None
 **Reuses**: `Checker::placement`, `Checker::connections`
 **Requirement**: PI-04
@@ -658,7 +660,7 @@ T44
 **Done when**:
 
 - [x] `a_module_typed_param_takes_a_template`, `a_param_block_on_a_placement_through_a_param_is_e0361`, `a_template_of_another_module_is_e0180_naming_both` pass under `**Run typesmodules**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -672,7 +674,7 @@ T44
 ### T22: Elaborator: placement through a module-typed param
 
 **What**: The param is structural; the elaborator folds its template (module and param block, `E0319` for a required param left unbound) and places the concrete module where `cell(c)` is written; a parent's binding replaces the default; the POM keeps `cell(c)`, the IR holds the concrete instance (MD-25); a host `--param`/`set` of it is `E0802` (D13).
-**Where**: `crates/piperine-lang/src/elab/children.rs`
+**Where**: `crates/piperine-language/src/elab/children.rs`
 **Depends on**: T21
 **Reuses**: `ChildValue`, the structural-param path of `analog-structure`
 **Requirement**: PI-04
@@ -695,7 +697,7 @@ T44
 ### T23: Checker: `include_str!` in a `const` only
 
 **What**: `include_str!(..)` is `&str` in the initializer of a `const` item; anywhere else `E0610`; the `P0001` "`include_str!`" leaves.
-**Where**: `crates/piperine-lang/src/types/expr.rs`
+**Where**: `crates/piperine-language/src/types/expr.rs`
 **Depends on**: None
 **Reuses**: `Context::Const`
 **Requirement**: PI-08
@@ -704,7 +706,7 @@ T44
 **Done when**:
 
 - [ ] `include_str_outside_a_const_is_e0610`, `include_str_in_a_const_is_a_str` pass under `**Run typesvalues**`
-- [ ] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [ ] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [ ] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [ ] Gate check passes: Quick
 
@@ -717,8 +719,8 @@ T44
 
 ### T24: Elaborator: files read once at elaboration
 
-**What**: `elab/files.rs` (`IncludedFiles`): the path resolved against the directory of the source file (absolute as it is; a source with no directory `E0612`, D14), each resolved path read once and cached, `E0612` naming the resolved path, `E0613` with the byte offset of the first invalid sequence (D15); the text is the `const`'s `Constant::Text`. Create `crates/piperine-lang/tests/elab_files.rs` with a fixture package under `crates/piperine-lang/tests/fixtures/files/`.
-**Where**: `crates/piperine-lang/src/elab/files.rs`
+**What**: `elab/files.rs` (`IncludedFiles`): the path resolved against the directory of the source file (absolute as it is; a source with no directory `E0612`, D14), each resolved path read once and cached, `E0612` naming the resolved path, `E0613` with the byte offset of the first invalid sequence (D15); the text is the `const`'s `Constant::Text`. Create `crates/piperine-language/tests/elab_files.rs` with a fixture package under `crates/piperine-language/tests/fixtures/files/`.
+**Where**: `crates/piperine-language/src/elab/files.rs`
 **Depends on**: T23
 **Reuses**: `ConstEval`, the `SourceMap` paths
 **Requirement**: PI-08
@@ -727,7 +729,7 @@ T44
 **Done when**:
 
 - [ ] `include_str_reads_the_file_beside_the_source`, `an_unreadable_file_is_e0612_naming_the_path`, `a_file_that_is_not_utf8_is_e0613_with_the_offset`, `a_changed_file_needs_a_new_elaboration`, `one_file_named_twice_is_read_once` pass under `**Run elabfiles**`
-- [ ] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [ ] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [ ] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [ ] Gate check passes: Quick
 
@@ -740,8 +742,8 @@ T44
 
 ### T25: The stdlib in the formatter's form
 
-**What**: Every file of `crates/piperine-lang/std/` rewritten by `Formatter::format`; `msl_format` gains the guard and the printed-tree comparison.
-**Where**: `crates/piperine-lang/std/`
+**What**: Every file of `crates/piperine-language/std/` rewritten by `Formatter::format`; `msl_format` gains the guard and the printed-tree comparison.
+**Where**: `crates/piperine-language/std/`
 **Depends on**: None
 **Reuses**: `Formatter::format`, `msl::print`
 **Requirement**: PI-11
@@ -833,7 +835,7 @@ T44
 ### T29: Rebase and re-read the anchors
 
 **What**: Rebase the branch on `main` once `composite-values` A–B is there; re-read `CompositeLayout`, `TypeArena`, `ConstValue`/`Constant::Aggregate`, `types/class.rs`, the host's `set` by leaf path; every `P0002` the rebase brings in becomes the code `docs/spec` names; `code_owners.tsv` loses every row the guard now reports stale (`E0102`, `E0181`, `E0183` to `E0186`, and any other); add the check of the handed-over `E0102`.
-**Where**: `crates/piperine-lang/tests/support/code_owners.tsv`
+**Where**: `crates/piperine-language/tests/support/code_owners.tsv`
 **Depends on**: None
 **Reuses**: design.md
 **Requirement**: PI-13
@@ -857,7 +859,7 @@ T44
 ### T30: Checker: integer, enum and `Option` params
 
 **What**: `Checker::param` accepts `UInt<N>`/`Int<N>` (1..=64), unit enums and `Option<T>` of these, with defaults and `where`; a `where` reading an `Option` param as a number is `E0180`; the `P0001` "param of type" leaves for these types.
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `composite-values`' param typing (its T47)
 **Requirement**: PI-01
@@ -879,7 +881,7 @@ T44
 ### T31: Elaborator: integer, enum and `Option` params
 
 **What**: Defaults and bindings fold to `Constant::Int`, the IR enum constant and the IR `Option` constant (an `as` in a default under Part I §1 rule 1); reads in reactions and `analog` (`n as f64`, `match md`, `rs.unwrap_or(..)`, `if let Some(x) = rs`).
-**Where**: `crates/piperine-lang/src/elab/body.rs`
+**Where**: `crates/piperine-language/src/elab/body.rs`
 **Depends on**: T30
 **Reuses**: `composite-values`' composite params (its T58)
 **Requirement**: PI-01
@@ -947,7 +949,7 @@ T44
 ### T34: Interpreter: params of other types are refused
 
 **What**: The interpreter refuses a design with a param that is not `f64` or `bool`, naming the param and the transpiled backend (R1).
-**Where**: `crates/piperine-interp/src/walk.rs`
+**Where**: `crates/piperine-interpreter/src/walk.rs`
 **Depends on**: T33
 **Reuses**: the interpreter's refusal pattern
 **Requirement**: PI-05
@@ -993,7 +995,7 @@ T44
 ### T36: `E0122` for named functions
 
 **What**: A named emitting function called where `emit!` is not allowed, or a named solve-reading function called in a const context, is `E0122` naming the function and its class (§3, V3), using `composite-values`' function classes; `E0601` stays for `emit!` written directly.
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: None
 **Reuses**: `types/class.rs` (`composite-values` T16)
 **Requirement**: PI-12
@@ -1002,7 +1004,7 @@ T44
 **Done when**:
 
 - [x] `a_named_emitting_fn_where_emit_is_not_allowed_is_e0122`, `a_named_solve_reading_fn_in_a_const_is_e0122` pass under `**Run typesvalues**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -1016,7 +1018,7 @@ T44
 ### T37: `parse_table`
 
 **What**: `elab/tables.rs` (`TableText`): `parse_table` typed from the `const`'s declared type (D16) folds to `Constant::Aggregate`; rows of whitespace-separated real literals (SI suffixes, blank lines and `#` comments skipped); a wrong row count or column count `E0614` naming file and row; a token that is not a real literal, or a value whose nearest `f64` is infinite, `E0706` naming file, row and token.
-**Where**: `crates/piperine-lang/src/elab/tables.rs`
+**Where**: `crates/piperine-language/src/elab/tables.rs`
 **Depends on**: None
 **Reuses**: `ConstEval`, `IncludedFiles`
 **Requirement**: PI-09
@@ -1025,7 +1027,7 @@ T44
 **Done when**:
 
 - [x] `parse_table_reads_64_rows_in_order`, `a_table_of_the_wrong_shape_is_e0614_naming_file_and_row`, `a_token_that_is_not_a_real_is_e0706`, `an_infinite_row_value_is_e0706` pass under `**Run elabfiles**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -1039,7 +1041,7 @@ T44
 ### T38: `parse_hex`
 
 **What**: `HexText`: a `$readmemh` text (`_` inside a word, `//` and `/* */`, `@address`) into `[T; N]`, a digit `x` or `z` is `E0706` (spec §22.6.4 resolution and explicit-unknowns MD-78: integers hold no unknown level; amended B6); an address the text does not write `E0614`; a word that is not hexadecimal `E0706`.
-**Where**: `crates/piperine-lang/src/elab/tables.rs`
+**Where**: `crates/piperine-language/src/elab/tables.rs`
 **Depends on**: T37
 **Reuses**: `TableText`'s row reading
 **Requirement**: PI-09
@@ -1061,7 +1063,7 @@ T44
 ### T39: `table_model`: control and table at elaboration
 
 **What**: `elab/table_model.rs` (`TableControl`): the checker types `table_model(x, &T, ctrl)` from the catalogue; the elaborator parses the control (`E0703` naming it) and validates the table (`E0704` naming the first offending row: abscissae not strictly increasing, fewer points than the degree needs, one row under `D`).
-**Where**: `crates/piperine-lang/src/elab/table_model.rs`
+**Where**: `crates/piperine-language/src/elab/table_model.rs`
 **Depends on**: T38
 **Reuses**: the intrinsic catalogue
 **Requirement**: PI-10
@@ -1070,7 +1072,7 @@ T44
 **Done when**:
 
 - [x] `a_bad_control_string_is_e0703`, `non_increasing_abscissae_are_e0704`, `too_few_points_for_the_degree_is_e0704`, `a_one_row_table_under_d_is_e0704` pass under `**Run elabfiles**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
 
@@ -1116,7 +1118,7 @@ T44
 **Done when**:
 
 - [x] `linear_table_model_is_the_interpolation_at_op_and_dc_sweep`, `discrete_control_gives_the_closest_sample`, `cubic_reproduces_a_cubic_polynomial`, `extrapolation_c_and_l_at_each_end`, `extrapolation_e_outside_is_e0705` pass under `**Run sourcetables**`
-- [x] The code's row leaves `crates/piperine-lang/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
+- [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] The transpile goldens are byte-identical
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Full
@@ -1205,7 +1207,7 @@ Proof: run sourceparams | test an_integer_param_runs_with_its_value ... ok
 Proof: run elabparams | test an_integer_param_is_bound_and_read ... ok
 
 **C3** - `analog` reading `n as f64` contributes 7.0 for that instance. (PI-01, AC 3; T31)
-Proof: run elabparams | test n_as_f64_reaches_the_contribution ... ok
+Proof: run elabparams | test params::count_as_f64_reaches_the_contribution ... ok
 
 **C4** - A host value that is not an integer literal of the type, or out of its range, is `E0802` naming the param and the value. (PI-01, AC 4; T33)
 Proof: run apisession | test a_param_flag_is_read_by_the_params_type_before_the_run ... ok
@@ -1298,13 +1300,13 @@ Proof: run apisources | test a_timed_source_change_is_a_jump ... ok
 Proof: run apisources | test an_undriven_node_port_is_e0810 ... ok
 
 **C34** - A top with a value input is `E0811` naming it. (PI-07, AC 6; T17)
-Proof: run elabentry | test a_top_value_input_is_e0811 ... ok
+Proof: run elabentry_entry_points | test entry_points::a_top_value_input_is_e0811 ... ok
 
 **C35** - Q1 is (a): a value input of the top is refused, never bound by the host (AC 7 applies only under (c)). (PI-07, AC 7; T17)
-Proof: run elabentry | test a_top_value_input_is_e0811 ... ok
+Proof: run elabentry_entry_points | test entry_points::a_top_value_input_is_e0811 ... ok
 
-**C36** - §8.1.14 and §23.1 state the host's sources and carry `E0810` and `E0811`. (PI-07, AC 8; T16)
-Proof: run spectext | test the_host_drives_a_tops_node_ports_e0810_e0811 ... ok
+**C36** - §8.1.14 and §23.1 state the host's sources and carry `E0810` and `E0811`. (PI-07, AC 8; T16) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C37** - `include_str!` in a `const` gives the file's text, resolved beside the source. (PI-08, AC 1; T24)
 Proof: run elabfiles | test include_str_reads_the_file_beside_the_source ... ok
@@ -1343,10 +1345,10 @@ Proof: run sourcetables | test discrete_control_gives_the_closest_sample ... ok
 Proof: run sourcetables | test cubic_reproduces_a_cubic_polynomial ... ok
 
 **C49** - Extrapolation `C` holds the end value, `L` the end slope's line, per end. (PI-10, AC 4; T41)
-Proof: run sourcetables | test extrapolation_c_and_l_at_each_end ... ok
+Proof: run sourcetables | test tables::extrapolation_capacitance_and_inductance_at_each_end ... ok
 
 **C50** - `E` outside the table under known control fails the analysis with `E0705` naming the instance and the call. (PI-10, AC 5; T41)
-Proof: run sourcetables | test extrapolation_e_outside_is_e0705 ... ok
+Proof: run sourcetables | test tables::extrapolation_error_outside_is_e0705 ... ok
 
 **C51** - A control string not of §22.2.15's form is `E0703`. (PI-10, AC 6; T39)
 Proof: run elabfiles | test a_bad_control_string_is_e0703 ... ok
@@ -1357,11 +1359,11 @@ Proof: run elabfiles | test non_increasing_abscissae_are_e0704 ... ok
 **C53** - The table diode passes the partials verifier. (PI-10, AC 8; T42)
 Proof: run sourcetables | test the_table_diode_passes_the_partials_verifier ... ok
 
-**C54** - Appendix C.2 states the spline end conditions. (PI-10, AC 9; T27)
-Proof: run spectext | test appendix_c2_states_the_spline_end_conditions ... ok
+**C54** - Appendix C.2 states the spline end conditions. (PI-10, AC 9; T27) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C55** - `piperine fmt --check` exits 0 over each stdlib file. (PI-11, AC 1; T26)
-Proof: run clicommands | test fmt_check_passes_on_every_stdlib_file ... ok
+Proof: run clicommands | test commands::fmt_check_passes_on_every_standard_library_file ... ok
 
 **C56** - `piperine fmt --check` exits 0 in `examples/buck`. (PI-11, AC 2; T26)
 Proof: run clicommands | test fmt_check_passes_in_examples_buck ... ok
@@ -1420,8 +1422,8 @@ Proof: run speccodes | test no_owned_code_is_raised ... ok
 **C74** - At merge the allow-list holds none of this feature's 22 codes, nor `E0810` or `E0811`. (PI-13, AC 4; T44)
 Proof: run speccodes | test this_features_codes_are_all_raised ... ok
 
-**C75** - `GAPS.md` no longer lists L20, L28, L39, L57, X5 and H12, and §10 lists only the allow-list. (PI-14, AC 1; T44)
-Proof: run docs | test gaps_no_longer_lists_this_features_ids ... ok
+**C75** - `GAPS.md` no longer lists L20, L28, L39, L57, X5 and H12, and §10 lists only the allow-list. (PI-14, AC 1; T44) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C76** - `n: u8 = K as u8` evaluates the `as` under Part I §1 rule 1. (edge case; T31)
 Proof: run elabparams | test an_integer_default_converts_with_as ... ok
@@ -1439,7 +1441,7 @@ Proof: run elabfiles | test one_file_named_twice_is_read_once ... ok
 Proof: run elabfiles | test an_infinite_row_value_is_e0706 ... ok
 
 **C81** - A one-row table under `D` is `E0704`. (edge case; T39)
-Proof: run elabfiles | test a_one_row_table_under_d_is_e0704 ... ok
+Proof: run elabfiles | test files::a_one_row_table_under_discrete_control_is_e0704 ... ok
 
 **C82** - A cyclic `const` is `E0188`. (PI-06, AC 7; T7)
 Proof: run elabvalues | test a_const_that_depends_on_itself_is_e0188 ... ok
@@ -1469,10 +1471,10 @@ Proof: run typesvalues | test a_named_solve_reading_fn_in_a_const_is_e0122 ... o
 Proof: run runerrors | test an_unwrap_of_none_under_known_control_fails_the_run_with_e0105 ... ok
 
 **C91** - A top with a node port gets one `HostSource` instance per port in the IR. (PI-07, AC 1; T17)
-Proof: run elabentry | test a_top_node_port_gets_one_host_source_instance ... ok
+Proof: run elabentry_entry_points | test entry_points::a_top_node_port_gets_one_host_source_instance ... ok
 
 **C92** - The POM keeps a top with node ports as written (MD-25). (PI-07, AC 1; T17)
-Proof: run elabentry | test the_pom_keeps_a_top_with_node_ports_as_written ... ok
+Proof: run elabentry_entry_points | test entry_points::the_pom_keeps_a_top_with_node_ports_as_written ... ok
 
 **C93** - A module-typed param takes a template as its default. (PI-04, AC 1; T21)
 Proof: run typesmodules | test a_module_typed_param_takes_a_template ... ok
@@ -1484,10 +1486,10 @@ Proof: run apisession | test a_module_typed_param_is_not_set_by_text ... ok
 Proof: run typesvalues | test include_str_in_a_const_is_a_str ... ok
 
 **C96** - Every stdlib file is a fixed point of the formatter. (PI-11, AC 1; T25)
-Proof: run msformat | test every_stdlib_file_is_in_the_formatters_form ... ok
+Proof: run msformat | test format::every_standard_library_file_is_in_the_formatters_form ... ok
 
-**C97** - `GAPS.md` no longer lists X5, L20, L39 and H12 after B4. (PI-14, AC 1; T28)
-Proof: run docs | test gaps_no_longer_lists_x5_l20_l39_h12 ... ok
+**C97** - `GAPS.md` no longer lists X5, L20, L39 and H12 after B4. (PI-14, AC 1; T28) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C98** - Integer, enum and `Option` params type check with defaults and `where`. (PI-01, AC 1; T30)
 Proof: run typesmodules | test integer_enum_and_option_params_type_check ... ok
@@ -1505,7 +1507,7 @@ Proof: run bookcorestd | test the_watchdog_builds_with_its_u16_param ... ok
 Proof: run bookinventory | test every_block_of_the_book_has_one_row ... ok
 
 **C103** - `x` and `z` hex digits are `E0706` (integers hold no unknown level). (PI-09, AC 2; T38)
-Proof: run elabfiles | test x_and_z_digits_are_e0706_integers_hold_no_unknown ... ok
+Proof: run elabfiles | test files::unknown_and_high_impedance_digits_are_e0706_integers_hold_no_unknown ... ok
 
 **C104** - An address the hex text does not write is `E0614`. (PI-09, AC 3; T38)
 Proof: run elabfiles | test an_address_the_text_does_not_write_is_e0614 ... ok
@@ -1529,10 +1531,10 @@ Proof: run bookpackages | test the_include_str_table_runs ... ok
 Proof: run bookpackages | test e0610_is_raised_for_include_str_in_a_module ... ok
 
 **C111** - The Book's files card (cheatsheet#10) runs. (PI-09, AC 1; T43)
-Proof: run bookcheatsheet | test the_files_card_runs ... ok
+Proof: run bookcheatsheet_cheat_sheet | test cheat_sheet::the_files_card_runs ... ok
 
 **C112** - `GAPS.md` §10 lists exactly the allow-list's codes. (PI-14, AC 1; T44)
-Proof: run docs | test gaps_section_10_lists_exactly_the_owned_codes ... ok
+Proof: run hygiene_repository_records | test repository_records::gaps_section_10_lists_exactly_the_owned_codes ... ok
 
 ---
 
@@ -1540,7 +1542,7 @@ Proof: run docs | test gaps_section_10_lists_exactly_the_owned_codes ... ok
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** Planning (2026-11-20): the user was away and asked for the most reasonable default on every open point ("Eu gostaria que engatilhasse até o 12"); the defaults are design.md D1 to D25 and the spec amendments A1 to A6. T1 re-read (2026-11-20, `HEAD` 79fd5ca9, Build green): `E0244` - the source `module Child(p: Electrical) { signal hidden: Electrical; }` placed as `let c = Child(x);` in `Step`, with `analog for Step { i(x) +> v(c.hidden); }` (also `v(m.c.hidden)` and `i(m.c.hidden) +> 1.0`) is `E0343` "`hidden` is not `pub` in module `Child`" from the name resolver (`pom/resolve/members.rs:84`), before the checker runs; with `pub` it is accepted; `v(c.p)` and `i(c.p) +> 1.0` on a child's port are accepted, so no form reaches `E0244` today and T12 raises it where the resolver's `E0343` names a probe or contribution operand (the same form, a different code at that position). `E0354` - a continuous result read where probes are not allowed (`module Step() { signal a: Electrical; let g = ddt(v(a)); q: f64 = g; }`) is `P0001` "a name whose type is unknown" at `g`; an `Event` read outside an event position (`i(a) +> g + e;` with `let e = cross(v(a));`) is already `E0441` (§13 rule 8) and `if e` is `P0001` "an event read as a `bool`"; T13 gives the first form `E0354`. `E0906` - `let x = Unknown;` in a module body and in a reaction is `P0001` "`Unknown` literal where no carried type is expected"; T14 gives it `E0906`. Formatter: `piperine fmt --check` would change 10 of 10 files of `crates/piperine-lang/std/`, 9 of 9 files of `examples/buck` (8 under `src/`, `benches/startup.msl`) and 18 of 18 `rust` fences of Appendices D (6), E (7) and F (5); `tests/e2e/buck` is not a copy of `examples/buck` (`src/lib.msl` and `Piperine.toml` differ, and it lacks `control`, `dpwm`, `power`, `sense` and the benches). Nothing in T1 contradicts design.md. B1 defaults (T2 to T7, 2026-11-20): T2 - `spec_codes.rs` counts a line as a comment when it starts with `//` after trimming; a code is a word `E` or `P` plus four digits. T3 - `E0182` is raised by `Checker::cast` only; the tuple form `(1.0, 2.0) as f64` is `P0001` (tuples are outside the subset), so the test uses `true as f64` and `1.5 as bool`. T4 - the arity sites that were `P0002` (`apply`, the one-argument `Option` rows) share one `arity_mismatch`, and a call through a function value (a `fn`-typed param or local) with the wrong count is `E0141` where the right count stays `P0001`; the Book's `compiler` test proved `P0002` with a count, so it moved to a type mismatch until T5 removed the row. T5 - the closure parameter count and `None` with no type are `E0180`; the Book's compiler chapter drops its `P0002` row ("Three more belong to the compiler"), its claim row `compiler~79f450b1` leaves `inventory.tsv` and `docs/book/index.html` is rebuilt by `build.py`; tests named `*_is_p0002` were renamed `*_is_e0180`. T6 - the hiding forms are a param and a module `let` (a `const` cannot sit in a module body, `E0900`); the note is a secondary label on the `fn`'s name, written only when the `fn` is in the same file. T7 - a fault found folding a `const` item is `E0188` (new `ConstFault::{NotConstant, Cyclic}`, `ConstEval::open_constants`); a `const` without a value outside a trait is `E0188` from `Checker::constant` (a trait's stays `P0001`); a probe, a param or a carrier cannot reach a `const` initializer (the checker and the resolver refuse them with `E0323`, `E0352`, `E0161` first), so the reachable run-value form is a call of a function that reads the environment (it was `E0321`); a param default keeps `E0321`. Commit trailer: tasks.md's rule (`Claude Opus 5.5`) was followed over the harness attribution reminder. B2 defaults (T8 to T15, 2026-11-20): T8 - a bool or integer `abstol` is `E0204` (was `P0001`); `E0205` is reported at the flow quantity's name; the test sources reach the nature through a signal of a child, because a top's continuous port is still `P0001` until T17. T9 - the node-port form of `E0315` is any non-node value at a node port (the `E0180` assertion in `a_node_of_another_nature_is_e0251` moved to `E0315`). T10 - `E0333` is raised where a name of a module `let` whose type is an instance of a module without a result is read as a value; the receiver of `inst.name` is a place and is exempt (`infer_receiver`); a param default is checked before module `let`s, so the test reads the instance from a later `let`. T11 - `AttributeCatalogue` is walked once per `Types::check` over every declaration and statement of the design (the standard library included, which carries only listed attributes); `#[derivative]` is listed for an `extern "C" fn` and `#[link]` for an `extern` module. T12 - the design is never type-checked when it holds a diagnostic, so `E0244` is raised in the resolver (`pom/resolve/members.rs`) where it reported `E0343` for a non-`pub` item that is an operand of an access call (`v(c.x)`, `i(c.x) +> ..`, `potential`/`flow`); a missing item and any other use stay `E0343`; `docs/pom/resolution.md` gained the `E0244` row (`pom_docs` requires it). T13 - the continuous form is a `let` of a continuous value read in a const context (param default, `where`, `const`), decided by the syntactic `continuous`; the `Event` form is the result of a placement read outside an event position (was `E0441`; a bare `cross` keeps `E0443`). T14 - `Unknown` with no expected `Repr` type outside `analog` is `E0906` (inside `analog` it stays `E0150`); `check_commit.py` rejects tasks.md's capitalised subject, so it is lowercase. T15 - `Failure::from_fault` returns `Failure::Host { code: "E0105" }` (no new variant) for a solver error whose text holds the thunk's `panic: ` marker; a payload that starts with a code of `PanicFault::leading_code`'s table keeps it (only `E0105` for now: spelling `E0705` in a source makes the guard of codes see it raised, so it joins the table in the task that raises it); the instance comes from the analog fault's "instance `X`" or the digital fault's "in `X`", the time from the run (op is 0, transient is the last step the recorder reached, a digital fault gives its tick, other analyses name the analysis); the test sources add a digital `Idle` module because an analog-only design gets only `rt/real.rs`, and the tests run on the Rust backend only because the interpreter refuses `Int` arithmetic and `unwrap` by name. Not run in full: the final root `cargo test --no-fail-fast` was stopped when `df /` passed 90 % (other lanes share the disk) and re-run after freeing `/var/tmp/piperine-tmp-b`. B3 defaults (T16 to T22, 2026-11-20): T16 - the host source is stated in §8.1.14 and §23.1 rule 1 with a Resolution (potential to `gnd`, never a current source; corners are time points; a gnd-tied port is still the host's), E0810 (host) and E0811 (elaboration) rows in §23.1. T17 - `elab/host_sources.rs`: one body `HostSource` per nature of the top's node ports (`HostSource`, then `HostSource__<n>`), params `mag, phase, t0, v0, t1, v1` (defaults 0, 0, 0, 0, 1, 0; `HostSourceParam` is public for the host), value `v0 + (v1 - v0) * clamp((t - t0) / (t1 - t0), 0, 1) + ac_stim(mag, phase)` (radians, §14.3.1); the top's node port is the design node `<Top>.<port>`; E0811 sits at the input's name; the frozen interpreter already refuses the body by name (it reads `now()`), so every host-source run is on the compiled backend. T18 - `Session::source(port, NodeSource)` sets `v0 = v1 = dc`, `mag`, `phase` through `set_at`; E0810 is raised at `run()` before the circuit is taken; E0801 for a path that is no node port, E0804 for a discrete port, E0802 for a non-finite value; the parity targets compare with ngspice present (no SKIP): AC max |diff| 4.9e-10 (magnitude) and 1.2e-9 rad (phase), DC step 8.6e-5 V. T19 - corners become timed sets of `t0, v0, t1, v1` at each corner and a hold after the last (`t1 = t0 + 1`); a corner past the stop gives no set; `source_at` does not count as giving the port a source; `tran_pwl_rc.cir` is an ngspice-only fixture (no `.msl`, no `.command`, so the CLI twin count is unchanged) and both simulators run the same explicit step cap, ngspice `tran 0.1u 10u 0 10n uic` and the host run's `max_step 1e-8` (fair configuration, the user confirmed: no contract, corner or `.options` change): with ngspice's default TMAX one point (0.2 us) missed `TRAN_VOLTAGE` (ngspice 6.038e-3, piperine 6.031e-3, closed form 6.028e-3, bound 7.04e-6), with equal caps every point passes (worst |diff| 8.3e-7 at 0.1 us, bound 2.54e-6); the DC-step and PWL comparisons run one print step past 10 us because the table's last grid row falls one ulp short of 1e-5. T20 - `piperine run` of a top with a node port is the library's E0810 (stdout holds the header only); the test text arrived in the T19 commit and was fixed and gated in T20. T21 - a module named as a type is `Ty::Module` everywhere `lower_type` runs (a generic module stays unsupported); `Checker::template_value` types a template as its module, so a template of another module is the ordinary `E0180` naming both. T22 - `elab/templates.rs`: a param of module type is always a key param; its template is folded (nested templates too, over the placing body's keys) and interned, the param holds the template's number as a `Constant::Int` and the IR types it `UInt<32>` (structural), two equal templates select one body variant; a placement through the param places the template's module with the template's constants (a template field must fold: a read of a non-key param is a const fault); `E0319` comes from the instance's `bind_params`; a request param that names a module-typed param is E0802 at elaboration (`apply_overrides`, D13), while `Session::set_at` of it stays `E0803` (the existing structural refusal cannot tell a module-typed param, the IR having no such type), a deviation from D13's wording for a `set`. B4 defaults (T23 to T28, 2026-11-20; rebased onto `f9a29dd0` first, the Book now split into 21 chapters, value semantics specified and not yet implemented): REBASE - `E0102` left `code_owners.tsv` (retired by the value-semantics amendment), `E0331` stays raised by the parser (allowed to be ahead of the spec), the Book's `P0002` table rows of the language and types chapters say `E0180` with claim rows rehashed `79f450b1` to `39ba351d`, `docs/book/content.html` conflicts were resolved by keeping both sides; the spec has 189 error codes, the guard counts 51 unraised. T23 - `Checker::include_str` allows `include_str!` in a `const` item only (`Context::Const` with a `const` as the owner, so a param default is `E0610`), returns no type after `E0610` (no follow-up `P0001`), and the bare spelling `str` now lowers to `Ty::Str` (the spec's; `&str` still works) because `let`/param/return of `str` stay `P0001` (a `str` is read only by a `sim` record's `msg`); the `types_subset` row for `include_str!` and the Book's `packages~64f2121d` test were replaced (its claim row is `holds`, its GAPS row left). T24 - the text is a `ConstEval` value (`Arc<str>` through `ConstEval::text`), NOT a `Constant::Text`: `piperine_ir::Constant` is `Copy` with no text variant on this base and the design's `Constant::Text` waits on `composite-values`; elaboration reads the file of every reached text `const` up front (`read_included_files`) and an `emit!` field reading one takes its text; D14 is decided on the source's path having no directory (a virtual source has a path like `top.msl`, indistinguishable from a bare disk path, so both are `E0612` for a relative `include_str!`; a disk root file beside the working directory must be named with a directory); `E0613` names the resolved path and the byte offset. T25 - formatting is mechanical (`piperine fmt`); it fights nothing in value-semantics' T6/T7, which start from this form; Part VII fences, the Part II nature fence and Part IV's `Short` block were remapped token by token to the formatted file (a scratch script, not committed), `elab_digital.rs` reads `rise`/`fall` with one blank, `StandardLibrary::normalize` drops a comma before `}` and two Book listings that quote std positions (natures#6, analog#6) are the binary's new output. T26 - Vco and RSwitch fixtures follow their D/E/F fences, the other fixtures keep the one-line spelling of Appendix D's table; `tests/e2e/buck` untouched (not a copy, D20); the Book's `cli#44` (the startup bench) is the formatted file. T27 - one row in C.2's table. T28 - `GAPS.md` counts are 39 loud, section 10 is the 51 rows of `code_owners.tsv` (51 of 189), `docs.rs` edits above the append are the L39-stays assertion, the `E0105` split and the `E0906` expectation (the codes they named are closed), MD number is MD-75 (renumbered at the rebase onto `unknown-semantics-events`, which took MD-74). PAUSE (D7): `composite-values` phases A-B are NOT on `main` (`f9a29dd0`), so the feature pauses after B4; B5 and B6 (T29 to T44) wait. Not run: lessons.py; the Verifier and `check_proofs.py` (batch end of the whole feature).
+**Settled mid-build:** Planning (2026-11-20): the user was away and asked for the most reasonable default on every open point ("Eu gostaria que engatilhasse até o 12"); the defaults are design.md D1 to D25 and the spec amendments A1 to A6. T1 re-read (2026-11-20, `HEAD` 79fd5ca9, Build green): `E0244` - the source `module Child(p: Electrical) { signal hidden: Electrical; }` placed as `let c = Child(x);` in `Step`, with `analog for Step { i(x) +> v(c.hidden); }` (also `v(m.c.hidden)` and `i(m.c.hidden) +> 1.0`) is `E0343` "`hidden` is not `pub` in module `Child`" from the name resolver (`pom/resolve/members.rs:84`), before the checker runs; with `pub` it is accepted; `v(c.p)` and `i(c.p) +> 1.0` on a child's port are accepted, so no form reaches `E0244` today and T12 raises it where the resolver's `E0343` names a probe or contribution operand (the same form, a different code at that position). `E0354` - a continuous result read where probes are not allowed (`module Step() { signal a: Electrical; let g = ddt(v(a)); q: f64 = g; }`) is `P0001` "a name whose type is unknown" at `g`; an `Event` read outside an event position (`i(a) +> g + e;` with `let e = cross(v(a));`) is already `E0441` (§13 rule 8) and `if e` is `P0001` "an event read as a `bool`"; T13 gives the first form `E0354`. `E0906` - `let x = Unknown;` in a module body and in a reaction is `P0001` "`Unknown` literal where no carried type is expected"; T14 gives it `E0906`. Formatter: `piperine fmt --check` would change 10 of 10 files of `crates/piperine-language/std/`, 9 of 9 files of `examples/buck` (8 under `src/`, `benches/startup.msl`) and 18 of 18 `rust` fences of Appendices D (6), E (7) and F (5); `tests/e2e/buck` is not a copy of `examples/buck` (`src/lib.msl` and `Piperine.toml` differ, and it lacks `control`, `dpwm`, `power`, `sense` and the benches). Nothing in T1 contradicts design.md. B1 defaults (T2 to T7, 2026-11-20): T2 - `spec_codes.rs` counts a line as a comment when it starts with `//` after trimming; a code is a word `E` or `P` plus four digits. T3 - `E0182` is raised by `Checker::cast` only; the tuple form `(1.0, 2.0) as f64` is `P0001` (tuples are outside the subset), so the test uses `true as f64` and `1.5 as bool`. T4 - the arity sites that were `P0002` (`apply`, the one-argument `Option` rows) share one `arity_mismatch`, and a call through a function value (a `fn`-typed param or local) with the wrong count is `E0141` where the right count stays `P0001`; the Book's `compiler` test proved `P0002` with a count, so it moved to a type mismatch until T5 removed the row. T5 - the closure parameter count and `None` with no type are `E0180`; the Book's compiler chapter drops its `P0002` row ("Three more belong to the compiler"), its claim row `compiler~79f450b1` leaves `inventory.tsv` and `docs/book/index.html` is rebuilt by `build.py`; tests named `*_is_p0002` were renamed `*_is_e0180`. T6 - the hiding forms are a param and a module `let` (a `const` cannot sit in a module body, `E0900`); the note is a secondary label on the `fn`'s name, written only when the `fn` is in the same file. T7 - a fault found folding a `const` item is `E0188` (new `ConstFault::{NotConstant, Cyclic}`, `ConstEval::open_constants`); a `const` without a value outside a trait is `E0188` from `Checker::constant` (a trait's stays `P0001`); a probe, a param or a carrier cannot reach a `const` initializer (the checker and the resolver refuse them with `E0323`, `E0352`, `E0161` first), so the reachable run-value form is a call of a function that reads the environment (it was `E0321`); a param default keeps `E0321`. Commit trailer: tasks.md's rule (`Claude Opus 5.5`) was followed over the harness attribution reminder. B2 defaults (T8 to T15, 2026-11-20): T8 - a bool or integer `abstol` is `E0204` (was `P0001`); `E0205` is reported at the flow quantity's name; the test sources reach the nature through a signal of a child, because a top's continuous port is still `P0001` until T17. T9 - the node-port form of `E0315` is any non-node value at a node port (the `E0180` assertion in `a_node_of_another_nature_is_e0251` moved to `E0315`). T10 - `E0333` is raised where a name of a module `let` whose type is an instance of a module without a result is read as a value; the receiver of `inst.name` is a place and is exempt (`infer_receiver`); a param default is checked before module `let`s, so the test reads the instance from a later `let`. T11 - `AttributeCatalogue` is walked once per `Types::check` over every declaration and statement of the design (the standard library included, which carries only listed attributes); `#[derivative]` is listed for an `extern "C" fn` and `#[link]` for an `extern` module. T12 - the design is never type-checked when it holds a diagnostic, so `E0244` is raised in the resolver (`pom/resolve/members.rs`) where it reported `E0343` for a non-`pub` item that is an operand of an access call (`v(c.x)`, `i(c.x) +> ..`, `potential`/`flow`); a missing item and any other use stay `E0343`; `docs/pom/resolution.md` gained the `E0244` row (`pom_docs` requires it). T13 - the continuous form is a `let` of a continuous value read in a const context (param default, `where`, `const`), decided by the syntactic `continuous`; the `Event` form is the result of a placement read outside an event position (was `E0441`; a bare `cross` keeps `E0443`). T14 - `Unknown` with no expected `Repr` type outside `analog` is `E0906` (inside `analog` it stays `E0150`); `check_commit.py` rejects tasks.md's capitalised subject, so it is lowercase. T15 - `Failure::from_fault` returns `Failure::Host { code: "E0105" }` (no new variant) for a solver error whose text holds the thunk's `panic: ` marker; a payload that starts with a code of `PanicFault::leading_code`'s table keeps it (only `E0105` for now: spelling `E0705` in a source makes the guard of codes see it raised, so it joins the table in the task that raises it); the instance comes from the analog fault's "instance `X`" or the digital fault's "in `X`", the time from the run (op is 0, transient is the last step the recorder reached, a digital fault gives its tick, other analyses name the analysis); the test sources add a digital `Idle` module because an analog-only design gets only `rt/real.rs`, and the tests run on the Rust backend only because the interpreter refuses `Int` arithmetic and `unwrap` by name. Not run in full: the final root `cargo test --no-fail-fast` was stopped when `df /` passed 90 % (other lanes share the disk) and re-run after freeing `/var/tmp/piperine-tmp-b`. B3 defaults (T16 to T22, 2026-11-20): T16 - the host source is stated in §8.1.14 and §23.1 rule 1 with a Resolution (potential to `gnd`, never a current source; corners are time points; a gnd-tied port is still the host's), E0810 (host) and E0811 (elaboration) rows in §23.1. T17 - `elab/host_sources.rs`: one body `HostSource` per nature of the top's node ports (`HostSource`, then `HostSource__<n>`), params `mag, phase, t0, v0, t1, v1` (defaults 0, 0, 0, 0, 1, 0; `HostSourceParam` is public for the host), value `v0 + (v1 - v0) * clamp((t - t0) / (t1 - t0), 0, 1) + ac_stim(mag, phase)` (radians, §14.3.1); the top's node port is the design node `<Top>.<port>`; E0811 sits at the input's name; the frozen interpreter already refuses the body by name (it reads `now()`), so every host-source run is on the compiled backend. T18 - `Session::source(port, NodeSource)` sets `v0 = v1 = dc`, `mag`, `phase` through `set_at`; E0810 is raised at `run()` before the circuit is taken; E0801 for a path that is no node port, E0804 for a discrete port, E0802 for a non-finite value; the parity targets compare with ngspice present (no SKIP): AC max |diff| 4.9e-10 (magnitude) and 1.2e-9 rad (phase), DC step 8.6e-5 V. T19 - corners become timed sets of `t0, v0, t1, v1` at each corner and a hold after the last (`t1 = t0 + 1`); a corner past the stop gives no set; `source_at` does not count as giving the port a source; `tran_pwl_rc.cir` is an ngspice-only fixture (no `.msl`, no `.command`, so the CLI twin count is unchanged) and both simulators run the same explicit step cap, ngspice `tran 0.1u 10u 0 10n uic` and the host run's `max_step 1e-8` (fair configuration, the user confirmed: no contract, corner or `.options` change): with ngspice's default TMAX one point (0.2 us) missed `TRAN_VOLTAGE` (ngspice 6.038e-3, piperine 6.031e-3, closed form 6.028e-3, bound 7.04e-6), with equal caps every point passes (worst |diff| 8.3e-7 at 0.1 us, bound 2.54e-6); the DC-step and PWL comparisons run one print step past 10 us because the table's last grid row falls one ulp short of 1e-5. T20 - `piperine run` of a top with a node port is the library's E0810 (stdout holds the header only); the test text arrived in the T19 commit and was fixed and gated in T20. T21 - a module named as a type is `Ty::Module` everywhere `lower_type` runs (a generic module stays unsupported); `Checker::template_value` types a template as its module, so a template of another module is the ordinary `E0180` naming both. T22 - `elab/templates.rs`: a param of module type is always a key param; its template is folded (nested templates too, over the placing body's keys) and interned, the param holds the template's number as a `Constant::Int` and the IR types it `UInt<32>` (structural), two equal templates select one body variant; a placement through the param places the template's module with the template's constants (a template field must fold: a read of a non-key param is a const fault); `E0319` comes from the instance's `bind_params`; a request param that names a module-typed param is E0802 at elaboration (`apply_overrides`, D13), while `Session::set_at` of it stays `E0803` (the existing structural refusal cannot tell a module-typed param, the IR having no such type), a deviation from D13's wording for a `set`. B4 defaults (T23 to T28, 2026-11-20; rebased onto `f9a29dd0` first, the Book now split into 21 chapters, value semantics specified and not yet implemented): REBASE - `E0102` left `code_owners.tsv` (retired by the value-semantics amendment), `E0331` stays raised by the parser (allowed to be ahead of the spec), the Book's `P0002` table rows of the language and types chapters say `E0180` with claim rows rehashed `79f450b1` to `39ba351d`, `docs/book/content.html` conflicts were resolved by keeping both sides; the spec has 189 error codes, the guard counts 51 unraised. T23 - `Checker::include_str` allows `include_str!` in a `const` item only (`Context::Const` with a `const` as the owner, so a param default is `E0610`), returns no type after `E0610` (no follow-up `P0001`), and the bare spelling `str` now lowers to `Ty::Str` (the spec's; `&str` still works) because `let`/param/return of `str` stay `P0001` (a `str` is read only by a `sim` record's `msg`); the `types_subset` row for `include_str!` and the Book's `packages~64f2121d` test were replaced (its claim row is `holds`, its GAPS row left). T24 - the text is a `ConstEval` value (`Arc<str>` through `ConstEval::text`), NOT a `Constant::Text`: `piperine_ir::Constant` is `Copy` with no text variant on this base and the design's `Constant::Text` waits on `composite-values`; elaboration reads the file of every reached text `const` up front (`read_included_files`) and an `emit!` field reading one takes its text; D14 is decided on the source's path having no directory (a virtual source has a path like `top.msl`, indistinguishable from a bare disk path, so both are `E0612` for a relative `include_str!`; a disk root file beside the working directory must be named with a directory); `E0613` names the resolved path and the byte offset. T25 - formatting is mechanical (`piperine fmt`); it fights nothing in value-semantics' T6/T7, which start from this form; Part VII fences, the Part II nature fence and Part IV's `Short` block were remapped token by token to the formatted file (a scratch script, not committed), `elab_digital.rs` reads `rise`/`fall` with one blank, `StandardLibrary::normalize` drops a comma before `}` and two Book listings that quote std positions (natures#6, analog#6) are the binary's new output. T26 - Vco and RSwitch fixtures follow their D/E/F fences, the other fixtures keep the one-line spelling of Appendix D's table; `tests/e2e/buck` untouched (not a copy, D20); the Book's `cli#44` (the startup bench) is the formatted file. T27 - one row in C.2's table. T28 - `GAPS.md` counts are 39 loud, section 10 is the 51 rows of `code_owners.tsv` (51 of 189), `docs.rs` edits above the append are the L39-stays assertion, the `E0105` split and the `E0906` expectation (the codes they named are closed), MD number is MD-75 (renumbered at the rebase onto `unknown-semantics-events`, which took MD-74). PAUSE (D7): `composite-values` phases A-B are NOT on `main` (`f9a29dd0`), so the feature pauses after B4; B5 and B6 (T29 to T44) wait. Not run: lessons.py; the Verifier and `check_proofs.py` (batch end of the whole feature).
 **B5 amendments (2026-11-23, `HEAD` 37911891 = main with explicit-unknowns A and composite-values A-B):** (1) T29: the branch is already on main, there is no rebase; the guard (`spec_codes`, 4 tests) is green, `code_owners.tsv` has no stale row; `E0102` is retired (value-semantics V1, `msl_errors::e0102_and_e0331_are_raised_nowhere`), so the handed-over check is `a_borrow_outside_a_call_argument_is_not_e0102` (types_values). (2) T30-T33: "not given" is `Option<T>` with a presence BOOL `some` and no known byte (explicit-unknowns P5, pin `{ some: BOOL @0, v: T }`); no param is unknown. (3) T35: the debouncer loses `known_or(clean)`; `GAPS.md` L59 loses its unknown clause (the closure and `expect` clauses stay). (4) C20 of explicit-unknowns, `an_unbound_option_param_is_none`, is implemented in T31 and its interim `an_unbound_option_param_waits_for_params_and_io` is replaced; GAPS L28 clause closed. (5) Enum params (L28, refused by name since composite-values finding 10) run from T30. (6) Per explicit-unknowns D4 no primitive numeric type implements `Default`: a param with no default and no binding of integer, enum or `bool` type is `E0187`-style required (`E0319`, a required param), only `Option<T>` defaults to `None`.
 (7) T33: the host text channel is `RunSpec.param_texts` (`--param` keeps a real for a number or a flag and the text for anything else, read by the param's type: `ParamText`), `Session::set_text` sets one before the run; a `Changed` of an integer or enum param writes `ParamValue::Int`. `cargo test -p piperine-cli --test book` is red from T33 until T35 by design: the debouncer and PWM "Run it" listings (digital#10, digital#13) now run, and T35 corrects them.
 (8) T36: `E0122` was never in `code_owners.tsv` (the guard already saw it raised for closures), so no row leaves it. Moved tests: `types_events::emit_where_it_is_not_allowed_is_e0601` (the three named-function calls and the library's `require` are `E0122`, the two `emit!` written directly stay `E0601`), `elab_values::a_const_reading_a_run_value_is_e0188` (its `temperature()` function case is now `E0122` at the checker; the `const K: u8;` case stays `E0188`) and the `u32` param body of `types_entry::every_diagnostic_has_a_span_and_a_code` (now `str`, since `u32` params type check). `types_modules::params_are_f64_or_bool` lost its `u32`/`Option<f64>` P0001 pins (T30). `the_section_18_diode_waits_for_params_and_io` is renamed `the_section_18_diode_type_checks_with_its_option_param` (and analog-structure's tasks.md follows).\n(9) B5 closed (T29 to T36, 2026-11-23). Gate: `env -u PIPERINE_NGSPICE cargo test --workspace --exclude piperine-lang-server --no-fail-fast` exit 0 (no failed target), `cargo test -p piperine-parity -- --nocapture` exit 0 (only the deliberate `PIPERINE_NGSPICE=skip` lines of the skip-contract tests), `cargo test -p piperine --test buck_scenarios` 61 passed. For B6: GAPS.md has no L28 row (its "after L28" mentions are gone; the counts of section 9 and `docs.rs` say 28 loud rows, so T44 lowers them again by L57), T35 already appended `gaps_no_longer_lists_l28_or_its_book_rows` to `docs.rs`; `cheatsheet#10`, `packages#12` and `core-std` L57 rows are B6's. Open for B6: the interpreter refuses every param that is not `f64`/`bool` (a module-typed param is a `UInt<32>` template number, so the interpreter refuses it too); text values reach structural params only as numbers in the request (`E0803` otherwise); `Option` params take text for a scalar payload only.

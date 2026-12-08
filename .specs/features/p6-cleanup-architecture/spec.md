@@ -132,7 +132,7 @@ to types that do not exist, which is actively wrong, not merely stale.
 1. WHEN `crates/piperine-codegen/src/device/mod.rs` is read THEN its
    `CircuitCompiler` doc SHALL name the POM types it actually walks, with no
    link to `crate::resolve::IrProgram`.
-2. WHEN `crates/piperine-lang/src/math.rs` is read THEN its header SHALL name
+2. WHEN `crates/piperine-language/src/math.rs` is read THEN its header SHALL name
    the live const-evaluator entry point, not `IrExpr::eval_const`.
 3. WHEN `src` is searched for `IrProgram|IrModule|IrExpr|IrInstance|piperine-ir|piperine_ir`
    THEN at most **one** hit SHALL remain — a single historical note in
@@ -333,7 +333,7 @@ in value.
 
 **Acceptance Criteria**:
 
-1. WHEN `crates/piperine-lang/src` is scanned THEN every module-level `fn` SHALL
+1. WHEN `crates/piperine-language/src` is scanned THEN every module-level `fn` SHALL
    either belong to a trait/struct or carry a one-line justification (D8).
 2. WHEN `crates/piperine-lang-server/src` is scanned THEN the same SHALL hold,
    with handler helpers owned by `DocumentState`, `SymbolIndex`, or the handler

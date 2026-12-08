@@ -4,59 +4,162 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use piperine_ir::{Broken, Origin};
+use piperine_ir::{Broken, IrOrigin};
 
+/// A failure to print, compile, cache, load, or configure a transpiled design.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Error {
+pub enum TranspileError {
     /// The `Ir` fails `check()`: its entries, each naming an item and its origin.
     Rejected(Vec<Broken>),
     /// A form with no Rust lowering, found while printing.
-    Unsupported { form: String, path: String, origin: Origin },
-    /// No compiler where `PIPERINE_RUSTC` or `PATH` says.
-    NoCompiler { looked_for: String },
-    CompilerTooOld { found: String, required: &'static str },
+    Unsupported {
+        /// The form that cannot be lowered.
+        form: String,
+        /// The IR item containing the form.
+        path: String,
+        /// The source location of the item.
+        origin: IrOrigin,
+    },
+    /// No compiler where `PIPERINE_RUSTC` or `PATH` says, and none can be provisioned.
+    NoCompiler {
+        /// The compiler search or invocation that failed.
+        looked_for: String,
+    },
+    /// The located compiler is older than the minimum supported release.
+    CompilerTooOld {
+        /// The compiler release found.
+        found: String,
+        /// The minimum supported release.
+        required: &'static str,
+    },
+    /// The system linker `rustc` drives is missing; `hint` installs it.
+    NoLinker {
+        /// The linker search that failed.
+        looked_for: String,
+        /// A command suggesting how to install the linker.
+        hint: &'static str,
+    },
+    /// The pinned toolchain could not be placed in `directory`.
+    Toolchain {
+        /// The directory where provisioning failed.
+        directory: PathBuf,
+        /// The underlying provisioning failure.
+        cause: String,
+    },
+    /// A toolchain archive could not be downloaded.
+    Download {
+        /// The archive URL.
+        url: String,
+        /// The underlying download failure.
+        cause: String,
+    },
+    /// A downloaded archive is not the one pinned: it is removed, never unpacked.
+    HashMismatch {
+        /// The downloaded archive.
+        file: PathBuf,
+        /// The pinned SHA-256.
+        expected: String,
+        /// The SHA-256 of the downloaded bytes.
+        found: String,
+    },
+    /// A toolchain archive could not be unpacked.
+    Unpack {
+        /// The archive being unpacked.
+        file: PathBuf,
+        /// The underlying unpacking failure.
+        cause: String,
+    },
     /// The compiler refused generated source: a transpiler defect, the source kept on disk.
-    CompileFailed { stderr: String, source: PathBuf },
-    Cache { dir: PathBuf, cause: String },
-    Load { file: PathBuf, cause: String },
+    CompileFailed {
+        /// The compiler's standard error.
+        stderr: String,
+        /// The retained generated source.
+        source: PathBuf,
+    },
+    /// A cache directory or its contents could not be used.
+    Cache {
+        /// The affected cache directory.
+        directory: PathBuf,
+        /// The underlying cache failure.
+        cause: String,
+    },
+    /// A compiled library could not be loaded.
+    Load {
+        /// The library being loaded.
+        file: PathBuf,
+        /// The underlying load failure.
+        cause: String,
+    },
     /// A loaded module's shape differs from the plan's: a transpiler defect.
-    ShapeMismatch { body: String, entry: String },
-    Setting { name: &'static str, value: String, valid: &'static str },
+    ShapeMismatch {
+        /// The body whose compiled shape differs.
+        body: String,
+        /// The first differing entry and its values.
+        entry: String,
+    },
+    /// A backend setting is missing or invalid.
+    Setting {
+        /// The setting's name.
+        name: &'static str,
+        /// The value supplied, or an empty string when absent.
+        value: String,
+        /// The accepted value or how to provide a default.
+        valid: &'static str,
+    },
 }
 
-impl fmt::Display for Error {
+impl fmt::Display for TranspileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let at = |o: &Origin| format!("{}:{}:{}", o.file, o.line, o.col);
+        let at = |o: &IrOrigin| format!("{}:{}:{}", o.file, o.line, o.column);
         match self {
-            Error::Rejected(entries) => {
+            TranspileError::Rejected(entries) => {
                 write!(f, "the IR fails check() with {} entries", entries.len())?;
                 for e in entries {
                     write!(f, "\n  {} @ {}: {}", e.item, at(&e.origin), e.what)?;
                 }
                 Ok(())
             }
-            Error::Unsupported { form, path, origin } => {
+            TranspileError::Unsupported { form, path, origin } => {
                 write!(f, "`{form}` has no Rust lowering yet: {path} @ {}", at(origin))
             }
-            Error::NoCompiler { looked_for } => write!(
+            TranspileError::NoCompiler { looked_for } => write!(
                 f,
                 "the compiled backend needs `rustc` and none was found (looked for {looked_for}); install a Rust \
                  toolchain or set PIPERINE_RUSTC; the interpreter backend needs no compiler"
             ),
-            Error::CompilerTooOld { found, required } => {
+            TranspileError::CompilerTooOld { found, required } => {
                 write!(f, "`rustc` {found} is too old: the compiled backend needs {required} or newer")
             }
-            Error::CompileFailed { stderr, source } => {
+            TranspileError::NoLinker { looked_for, hint } => write!(
+                f,
+                "the compiled backend needs the system linker and none was found (looked for {looked_for}); install it \
+                 with `{hint}`; the interpreter backend needs no linker"
+            ),
+            TranspileError::Toolchain { directory, cause } => {
+                write!(f, "the Rust toolchain cannot be provisioned in {}: {cause}", directory.display())
+            }
+            TranspileError::Download { url, cause } => write!(
+                f,
+                "cannot download {url}: {cause}; set PIPERINE_TOOLCHAIN_MIRROR to a reachable mirror, or install a Rust \
+                 toolchain or set PIPERINE_RUSTC"
+            ),
+            TranspileError::HashMismatch { file, expected, found } => write!(
+                f,
+                "the downloaded {} has SHA-256 {found}, not the pinned {expected}; it was removed and nothing was unpacked",
+                file.display()
+            ),
+            TranspileError::Unpack { file, cause } => write!(f, "cannot unpack {}: {cause}", file.display()),
+            TranspileError::CompileFailed { stderr, source } => {
                 write!(f, "rustc refused the generated source {} (a transpiler defect):\n{stderr}", source.display())
             }
-            Error::Cache { dir, cause } => write!(f, "the cache directory {} cannot be used: {cause}", dir.display()),
-            Error::Load { file, cause } => write!(f, "the library {} cannot be loaded: {cause}", file.display()),
-            Error::ShapeMismatch { body, entry } => {
+            TranspileError::Cache { directory: dir, cause } => write!(f, "the cache directory {} cannot be used: {cause}", dir.display()),
+            TranspileError::Load { file, cause } => write!(f, "the library {} cannot be loaded: {cause}", file.display()),
+            TranspileError::ShapeMismatch { body, entry } => {
                 write!(f, "the compiled `{body}` declares {entry} unlike its plan (a transpiler defect)")
             }
-            Error::Setting { name, value, valid } => write!(f, "{name} = `{value}` is not valid: {valid}"),
+            TranspileError::Setting { name, value, valid } => write!(f, "{name} = `{value}` is not valid: {valid}"),
         }
     }
 }
 
-impl std::error::Error for Error {}
+impl std::error::Error for TranspileError {}

@@ -17,7 +17,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| lang grammar+elab (new stmts) | integration | CONSTMT-01/09 parse/elab halves + edge cases | `crates/piperine-lang/tests/vams_constraint_block.rs` (extend) | `cargo test -p piperine-lang --test vams_constraint_block` |
+| lang grammar+elab (new stmts) | integration | CONSTMT-01/09 parse/elab halves + edge cases | `crates/piperine-language/tests/vams_constraint_block.rs` (extend) | `cargo test -p piperine-language --test vams_constraint_block` |
 | codegen lowering (var/target/cover) | integration | CONSTMT-01..03, 06, 07 lowering+kernel value-level | `crates/piperine-codegen/tests/{margin_lowering,cover_bin_mapping}.rs` (migrate the red) | `cargo test -p piperine-codegen` |
 | api reduced + coverage channels | integration | CONSTMT-04, 05, 08 | `crates/piperine-api/tests/{reduced_metrics,coverage_merge,margins_channel,violations_channel}.rs` (migrate) | `cargo test -p piperine-api` |
 | python parity | e2e | the reduced-var python test unblocks | `crates/piperine-python/tests/margins_surface.rs` | `cargo test -p piperine-python --test margins_surface` |
@@ -27,7 +27,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
-| Quick | lang/codegen tasks | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-lang -p piperine-codegen` |
+| Quick | lang/codegen tasks | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-language -p piperine-codegen` |
 | Full | api/python tasks | `CARGO_TARGET_DIR=/var/tmp/piperine-target cargo test -p piperine-api -p piperine-python` |
 | Build | every commit + final | `cargo build --workspace` zero warnings; final `cargo test --workspace` |
 
@@ -57,7 +57,7 @@ T5 → T6 → T7
 ### T1: AST + grammar for var/target/cover/cross
 
 **What**: `ConstraintStmt` enum (replaces `requires` field) + parser arms.
-**Where**: `crates/piperine-lang/src/ast/item.rs`, `grammar/item.rs`
+**Where**: `crates/piperine-language/src/ast/item.rs`, `grammar/item.rs`
 **Depends on**: None
 **Requirement**: CONSTMT-01/02 grammar halves, CONSTMT-06/07 grammar
 **Done when**:

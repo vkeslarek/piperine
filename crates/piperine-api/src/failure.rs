@@ -4,9 +4,12 @@
 use std::path::PathBuf;
 
 use piperine_ir::Ir;
-use piperine_lang::msl::Diagnostic;
-use piperine_lang::pom::{Design, DesignDiagnostic};
+use piperine_language::msl::Diagnostic;
+use piperine_language::pom::{Design, DesignDiagnostic};
+use piperine_language::types::PatternFault;
 use piperine_project::PackageError;
+
+mod report;
 
 /// Why a request failed.
 #[derive(Debug)]
@@ -16,23 +19,67 @@ pub enum Failure {
     Package(Vec<PackageError>),
     /// A stage of the language (`parse`, `resolve`, `typeck`, `elaborate`) reported diagnostics;
     /// `design` owns the sources they point into.
-    Diagnostics { stage: &'static str, design: Box<Design>, found: Vec<DesignDiagnostic> },
+    Diagnostics {
+        /// Language stage that reported the diagnostics.
+        stage: &'static str,
+        /// Design owning the sources referenced by the diagnostics.
+        design: Box<Design>,
+        /// Diagnostics reported by the stage.
+        found: Vec<DesignDiagnostic>,
+    },
     /// A run request that is malformed (`P0010`), at a span of `text`, the content of `file`.
-    Request { diagnostic: Diagnostic, file: PathBuf, text: String },
+    Request {
+        /// Fault and span within the request text.
+        diagnostic: Diagnostic,
+        /// Manifest containing the request.
+        file: PathBuf,
+        /// Manifest text referenced by the diagnostic.
+        text: String,
+    },
     /// `run` named no run of the project (`asked`), or named none while the project has no run
     /// or several: a usage error, with the project's run names.
-    NoRun { asked: Option<String>, runs: Vec<String> },
+    NoRun {
+        /// Run name requested, if one was given.
+        asked: Option<String>,
+        /// Available run names.
+        runs: Vec<String>,
+    },
     /// A host error with a code and no span: `P0010` without a span, `P0011`, `E0801`, `E0802`.
-    Host { code: &'static str, message: String },
+    Host {
+        /// Diagnostic code.
+        code: &'static str,
+        /// Explanation for the host to report.
+        message: String,
+    },
     /// The backend refused or could not build the design; the message is the backend's.
     Backend(String),
     /// The solver failed an analysis.
-    Solver { analysis: &'static str, error: piperine_solver::prelude::Error },
+    Solver {
+        /// Analysis that failed.
+        analysis: &'static str,
+        /// Failure reported by the solver.
+        error: piperine_solver::prelude::AnalogError,
+    },
     /// A file could not be read or written.
-    Io { path: PathBuf, error: std::io::Error },
+    Io {
+        /// File that could not be accessed.
+        path: PathBuf,
+        /// Underlying input or output error.
+        error: std::io::Error,
+    },
 }
 
 impl Failure {
+    /// `E0702` for the text `text`, given for `what` as a pattern of `width` levels, that `fault` says is none (§22.1.4 rule 2).
+    pub fn logic_pattern(fault: PatternFault, text: &str, width: u32, what: &str) -> Failure {
+        let text = text.trim();
+        let message = match fault {
+            PatternFault::Character(bad) => format!("`{text}` for {what}: the character `{bad}` is none of `0`, `1`, `x` and `z` (§22.1.4)"),
+            PatternFault::Length(length) => format!("`{text}` for {what} has {length} levels, and the value has {width} (§22.1.4)"),
+        };
+        Failure::Host { code: "E0702", message }
+    }
+
     /// The stage that failed, as a user reads it.
     pub fn stage(&self) -> &'static str {
         match self {
@@ -103,7 +150,7 @@ impl<'ir> LoopDrives<'ir> {
 
     /// The host failure `error` stands for when it is an unsettled loop (the engine's fault carries the drive nets as
     /// data), `None` for any other fault. The message is the engine's own, with the holders in place of the drive nets.
-    fn failure(&self, error: &piperine_solver::prelude::Error) -> Option<Failure> {
+    fn failure(&self, error: &piperine_solver::prelude::AnalogError) -> Option<Failure> {
         let (tick, named) = error.unsettled()?;
         let mut holders: Vec<((String, usize), String)> = named.iter().enumerate().map(|(place, drive)| self.holder(drive, place)).collect();
         holders.sort();
@@ -131,7 +178,7 @@ impl Failure {
     /// simulated time the run had reached, when the analysis has one; a digital fault gives its
     /// own tick. A loop that did not settle is `E0511` naming its drives by their holders (`ir` knows them). Any other
     /// error is the solver's, as it was.
-    pub fn from_fault(analysis: &'static str, error: piperine_solver::prelude::Error, time: Option<f64>, ir: &Ir) -> Failure {
+    pub fn from_fault(analysis: &'static str, error: piperine_solver::prelude::AnalogError, time: Option<f64>, ir: &Ir) -> Failure {
         if let Some(unsettled) = LoopDrives::of(ir).failure(&error) {
             return unsettled;
         }

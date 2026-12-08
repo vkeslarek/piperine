@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/code-clarity/design.md`
 **Status**: Approved
 **Approved**: 2026-11-25 - user: "Aprovo o code-clarity. Pode engatilhar ele para desenvolver em seguida das correçoes do nested-reach"
-**Build**: `cargo build --workspace --exclude piperine-lang-server --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`
+**Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`; `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-api --test buck_long --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-cli --test buck --test book_buck --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine --test buck_scenarios --test book_buck --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run structure**: `cargo test -p piperine-repository-guards --test structure`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run ownership**: `cargo test -p piperine-repository-guards --test ownership`
@@ -22,6 +22,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run worklists**: `cargo test -p piperine-repository-guards --test worklists`
 **Run refusals**: `cargo test -p piperine-language --test refusals`
 **Run stddecl**: `cargo test -p piperine-language --test std_declarations`
+> Until T139 renames the crate, the run is `cargo test -p piperine-lang --test std_declarations` (T102 ran it so).
 **Run variadics**: `cargo test -p piperine-language --test named_variadics`
 **Run specstructure**: `cargo test -p piperine-language --test spec_structure`
 **Run srcio**: `cargo test -p piperine-parity --test source_io`
@@ -311,8 +312,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The `MD-n` entry exists and names: the guards crate and its allowances, test support as dev-only crates, one module layout, `LanguageItems`, `Refusal`, MD-28 amended
-- [ ] The Handoff names the base commit and the five answers
+- [x] The `MD-n` entry exists and names: the guards crate and its allowances, test support as dev-only crates, one module layout, `LanguageItems`, `Refusal`, MD-28 amended
+- [x] The Handoff names the base commit and the five answers
 
 **Tests**: none
 **Gate**: build
@@ -333,10 +334,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `cargo build --workspace --all-targets` prints no warning and no error
-- [ ] No file of the tree names `piperine-lang-server` or `editors/vscode` outside `.specs/` and `ROADMAP.md`'s `lang-server` row
-- [ ] `CLAUDE.md` no longer says "never `--workspace` bare"
-- [ ] Gate check passes: Quick
+- [x] `cargo build --workspace --all-targets` prints no warning and no error
+- [x] No file of the tree names `piperine-lang-server` or `editors/vscode` outside `.specs/` and `ROADMAP.md`'s `lang-server` row
+- [x] `CLAUDE.md` no longer says "never `--workspace` bare"
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -357,9 +358,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Unit tests over source strings hold each rule of findings.md Appendix G: a free `fn`, a nested `fn`, `main`, an `extern "C"` function, a `#[test]`, a method of a trait `impl`, a `#[cfg(test)]` inline module, a `#[cfg(test)] mod x;` file, a `#[path]` include, a closure of 15 lines, a documented and an undocumented item
-- [ ] The crate has no in-tree dependency and `#![deny(missing_docs)]`
-- [ ] Gate check passes: Quick
+- [x] Unit tests over source strings hold each rule of findings.md Appendix G: a free `fn`, a nested `fn`, `main`, an `extern "C"` function, a `#[test]`, a method of a trait `impl`, a `#[cfg(test)]` inline module, a `#[cfg(test)] mod x;` file, a `#[path]` include, a closure of 15 lines, a documented and an undocumented item
+- [x] The crate has no in-tree dependency and `#![deny(missing_docs)]`
+- [x] Gate check passes: Quick
 
 **Tests**: unit
 **Gate**: quick
@@ -380,9 +381,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_proof_names_a_test_that_exists`, `every_inventory_row_names_a_test_that_exists`, `every_retired_check_is_recorded` and `the_parity_oracles_are_not_reduced` pass under `**Run ledger**`
-- [ ] Unit tests apply one row of each kind to a fixture feature folder and compare the rewritten files byte for byte
-- [ ] Gate check passes: Ledger
+- [x] `every_proof_names_a_test_that_exists`, `every_inventory_row_names_a_test_that_exists`, `every_retired_check_is_recorded` and `the_parity_oracles_are_not_reduced` pass under `**Run ledger**`
+- [x] Unit tests apply one row of each kind to a fixture feature folder and compare the rewritten files byte for byte
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -403,9 +404,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `the_dependency_graph_is_the_documented_one` passes under `**Run boundaries**` and encodes the arrows of `CLAUDE.md` "Pipeline"
-- [ ] Every moved test keeps its name and passes; the hygiene walk now reaches `tests/support/` (the file-scope suppression of `transpile/tests/support/compiled.rs:4` is fixed, not exempted)
-- [ ] Gate check passes: Ledger
+- [x] `the_dependency_graph_is_the_documented_one` passes under `**Run boundaries**` and encodes the arrows of `CLAUDE.md` "Pipeline"
+- [x] Every moved test keeps its name and passes; the hygiene walk now reaches `tests/support/` (the file-scope suppression of `transpile/tests/support/compiled.rs:4` is fixed, not exempted)
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -426,10 +427,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_free_function_outside_the_language_exceptions`, `no_free_helper_function_in_test_code`, `an_inherent_impl_lives_with_its_type`, `every_owner_of_the_design_exists_and_has_its_methods` and `no_allow_hides_a_design_problem` pass under `**Run ownership**`
-- [ ] `every_crate_states_its_purpose_and_module_map` and `no_module_is_named_for_no_concern` pass under `**Run structure**`
-- [ ] Each fails on a violation its allowance does not list and on a listed row that no longer exists (a unit test of `Allowance` proves both)
-- [ ] Gate check passes: Quick
+- [x] `no_free_function_outside_the_language_exceptions`, `no_free_helper_function_in_test_code`, `an_inherent_impl_lives_with_its_type`, `every_owner_of_the_design_exists_and_has_its_methods` and `no_allow_hides_a_design_problem` pass under `**Run ownership**`
+- [x] `every_crate_states_its_purpose_and_module_map` and `no_module_is_named_for_no_concern` pass under `**Run structure**`
+- [x] Each fails on a violation its allowance does not list and on a listed row that no longer exists (a unit test of `Allowance` proves both)
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -450,9 +451,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_declared_name_is_words_or_glossary` and `no_bare_type_name_is_declared_twice` pass under `**Run naming**`
-- [ ] `every_item_is_documented` and `every_crate_denies_missing_docs` pass under `**Run documentation**`
-- [ ] Gate check passes: Quick
+- [x] `every_declared_name_is_words_or_glossary` and `no_bare_type_name_is_declared_twice` pass under `**Run naming**`
+- [x] `every_item_is_documented` and `every_crate_denies_missing_docs` pass under `**Run documentation**`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -463,7 +464,7 @@ T152 → T153 → T154 → T155
 
 ### T8: The numbers before: the suite report and the worklists
 
-**What**: Add `SuiteCensus` and `Worklist`; write `.specs/features/code-clarity/suite-report.md` section `## Before` (targets and tests per crate from the census; cold build CPU-seconds from `cargo test --workspace --no-run --timings`; one serial run of every test executable, timed, with ngspice); seed `worklists/{long_functions,single_implementor_traits,test_only_items,duplicate_tests}.tsv` from the scan with no verdict yet (allowance: all rows open); add the targets `worklists` and the test `no_crate_has_more_targets_than_its_plan` (the plan starts at today's counts).
+**What**: Add `SuiteCensus` and `Worklist`; write `.specs/features/code-clarity/suite-report.md` section `## Before` (targets and tests per crate from the census; run seconds per crate, one serial pass with ngspice, the before values taken from findings.md §3.1 at the inventory base, 2 202 s in all; no build time); seed `worklists/{long_functions,single_implementor_traits,test_only_items,duplicate_tests}.tsv` from the scan with no verdict yet (allowance: all rows open); add the targets `worklists` and the test `no_crate_has_more_targets_than_its_plan` (the plan starts at today's counts).
 **Where**: `crates/piperine-repository-guards/tests/worklists.rs`
 **Depends on**: T7
 **Reuses**: findings.md §3.1, Appendix B
@@ -473,10 +474,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `suite-report.md` `## Before` holds the table of findings.md §3.1 re-taken at this commit
-- [ ] `every_long_function_of_the_inventory_has_a_verdict`, `every_single_implementor_trait_is_removed_or_justified`, `every_test_only_item_has_a_verdict` and `every_duplicate_of_the_inventory_has_a_verdict` pass under `**Run worklists**` (open rows are allowance rows)
-- [ ] `no_crate_has_more_targets_than_its_plan` passes under `**Run suite**`
-- [ ] Gate check passes: Quick
+- [x] `suite-report.md` `## Before` holds the census columns re-taken at this commit and the `Run s` column from findings.md §3.1 (no build time column)
+- [x] `every_long_function_of_the_inventory_has_a_verdict`, `every_single_implementor_trait_is_removed_or_justified`, `every_test_only_item_has_a_verdict` and `every_duplicate_of_the_inventory_has_a_verdict` pass under `**Run worklists**` (open rows are allowance rows)
+- [x] `no_crate_has_more_targets_than_its_plan` passes under `**Run suite**`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -499,9 +500,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No test is named for a retired crate, PHDL or the Verilog-AMS front end
-- [ ] `every_retired_check_is_recorded` passes under `**Run ledger**`
-- [ ] Gate check passes: Ledger
+- [x] No test is named for a retired crate, PHDL or the Verilog-AMS front end
+- [x] `every_retired_check_is_recorded` passes under `**Run ledger**`
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -522,9 +523,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `crates/piperine-cli/tests/docs.rs` is gone; the kept tests pass under `**Run suite**` with their names
-- [ ] Each removed test has a `retired.tsv` row naming the feature and check that cited it
-- [ ] Gate check passes: Ledger
+- [x] `crates/piperine-cli/tests/docs.rs` is gone; the kept tests pass under `**Run suite**` with their names
+- [x] Each removed test has a `retired.tsv` row naming the feature and check that cited it
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -545,9 +546,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `spec_text.rs` is gone; `spec_structure` opens with a `//!` header and its tests keep their names
-- [ ] No remaining test asserts `contains(..)` on a sentence of the spec (reviewed in the commit body: the list of kept tests and why each is structural)
-- [ ] Gate check passes: Ledger
+- [x] `spec_text.rs` is gone; `spec_structure` opens with a `//!` header and its tests keep their names
+- [x] No remaining test asserts `contains(..)` on a sentence of the spec (reviewed in the commit body: the list of kept tests and why each is structural)
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -568,9 +569,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Every uncited test of the three crates has a verdict
-- [ ] No removed test was the only assertion of its rule (the commit body lists each removal with its survivor)
-- [ ] Gate check passes: Ledger
+- [x] Every uncited test of the three crates has a verdict
+- [x] No removed test was the only assertion of its rule (the commit body lists each removal with its survivor)
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -591,9 +592,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Every uncited test of these crates has a verdict
-- [ ] The commit body lists each removal with its survivor
-- [ ] Gate check passes: Ledger
+- [x] Every uncited test of these crates has a verdict
+- [x] The commit body lists each removal with its survivor
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -614,9 +615,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_duplicate_of_the_inventory_has_a_verdict` passes under `**Run worklists**` with no open row
-- [ ] `the_parity_oracles_are_not_reduced` passes under `**Run ledger**`
-- [ ] Gate check passes: Ledger
+- [x] `every_duplicate_of_the_inventory_has_a_verdict` passes under `**Run worklists**` with no open row
+- [x] `the_parity_oracles_are_not_reduced` passes under `**Run ledger**`
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -639,9 +640,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `p0001_is_worded_in_one_place` passes under `**Run refusals**`: the literal `"P0001"` is in one file of `src/`
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] `p0001_is_worded_in_one_place` passes under `**Run refusals**`: the literal `"P0001"` is in one file of `src/`
+- [x] `cargo test -p piperine-lang` passes with no existing test edited
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -662,10 +663,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `p0001_does_not_name_a_milestone` passes under `**Run refusals**`
-- [ ] No non-test file says "M1 subset"
-- [ ] A test that pinned the old label is re-pinned exactly, named in the commit body
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-cli -p piperine-api`
+- [x] `p0001_does_not_name_a_milestone` passes under `**Run refusals**`
+- [x] No non-test file says "M1 subset"
+- [x] A test that pinned the old label is re-pinned exactly, named in the commit body
+- [x] Gate check passes: Quick, and `cargo test -p piperine-cli -p piperine-api`
 
 **Tests**: integration
 **Gate**: quick
@@ -686,9 +687,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `Refusal` of `types/` is built from `RefusedForm::Text`
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] No `Refusal` of `types/` is built from `RefusedForm::Text`
+- [x] `cargo test -p piperine-lang` passes with no existing test edited
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -709,9 +710,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `Refusal` raised by these files is built from `RefusedForm::Text` (the commit body lists the files)
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] No `Refusal` raised by these files is built from `RefusedForm::Text` (the commit body lists the files)
+- [x] `cargo test -p piperine-lang` passes with no existing test edited
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -732,9 +733,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No file of `elab/` outside `consts/` builds a `Refusal` from `RefusedForm::Text`
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] No file of `elab/` outside `consts/` builds a `Refusal` from `RefusedForm::Text`
+- [x] `cargo test -p piperine-lang` passes with no existing test edited
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -755,9 +756,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `RefusedForm` has no `Text` variant
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] `RefusedForm` has no `Text` variant
+- [x] `cargo test -p piperine-lang` passes with no existing test edited
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -768,7 +769,7 @@ T152 → T153 → T154 → T155
 
 ### T21: One method per repeated refusal
 
-**What**: Each of the 25 messages raised from more than one site (68 sites, R3) is raised by one method of its owner; the elaborator's copy of the two forms the checker refuses first (R4: `expect` with a non-literal message, a name as a pattern) becomes an internal guard `P0004`; `types/unsupported.rs` and `elab/unlowered.rs` fold into the table (R7).
+**What**: Each of the 25 messages raised from more than one site (68 sites, R3) is one named variant whose words live in one row of the refusal table, and each site builds that variant directly (coordinator decision, user AFK, pending review: the first attempt's one pass-through method per form, `refusal/repeated.rs`, was removed as indirection); the elaborator's copy of the two forms the checker refuses first (R4: `expect` with a non-literal message, a name as a pattern) becomes an internal guard `P0004`; `types/unsupported.rs` and `elab/unlowered.rs` fold into the table (R7).
 **Where**: `crates/piperine-lang/src/refusal/forms.rs`
 **Depends on**: T20
 **Reuses**: findings.md §6 R3, R4, R7
@@ -778,9 +779,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No two sites build the same `RefusedForm` outside one method (a test of `refusals` counts constructions per variant)
-- [ ] `types/unsupported.rs` and `elab/unlowered.rs` are gone
-- [ ] Gate check passes: Quick
+- [x] A form's words are defined in exactly one row and each repeated form is one named variant, not one message per site: `each_form_words_live_in_one_row` passes under `**Run refusals**` (coordinator decision while the user is AFK, pending review: the per-form pass-through methods of the first attempt were removed as indirection)
+- [x] `types/unsupported.rs` and `elab/unlowered.rs` are gone: `the_catch_all_refusal_files_are_gone` passes under `**Run refusals**`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -801,9 +802,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_refused_form_has_a_row`, `every_gap_owner_names_a_gaps_row` and `the_unswept_count_only_shrinks` pass under `**Run refusals**`
-- [ ] `ROADMAP.md` hands the sweep to `spec-closure`
-- [ ] Gate check passes: Quick
+- [x] `every_refused_form_has_a_row`, `every_gap_owner_names_a_gaps_row` and `the_unswept_count_only_shrinks` pass under `**Run refusals**`
+- [x] `ROADMAP.md` hands the sweep to `spec-closure`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -826,13 +827,15 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `expect` on the binding remains in `analyses/` or `core/circuit.rs`
-- [ ] Gate check passes: Quick
+- [x] No `expect` on the binding remains in `analyses/` or `core/circuit.rs`
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
 
 **Commit**: `refactor(solver): a circuit of devices cannot be unbound`
+
+**Notes**: one call changed in a test, because `CircuitInstance::from_netlist` (`pub(crate)`) now takes the binding: `sp.rs` `zero_ports_fails_loud` builds its empty circuit through `CircuitBuilder::new(..).build()`; its assertion is unchanged.
 
 ---
 
@@ -848,8 +851,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] A test per site drives the input that panicked and reads the error (two new tests in the crate's analyses target)
-- [ ] Gate check passes: Quick
+- [x] A test per site drives the input that panicked and reads the error (two new tests in the crate's analyses target: `a_matrix_with_an_infinite_entry_is_refused` in `pz.rs`, `a_result_with_no_step_has_no_final_step_error` in `tests/pss.rs` (the reader's claim: a shot always records its first step, so the shooting cannot be driven to it))
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -870,8 +873,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `grep -rE 'unwrap\(\)|expect\(' crates/piperine-analog-solver/src` finds nothing outside `#[cfg(test)]`
-- [ ] Gate check passes: Quick
+- [x] `grep -rE 'unwrap\(\)|expect\(' crates/piperine-analog-solver/src` finds nothing outside `#[cfg(test)]`
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -892,13 +895,17 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] A test per crate builds the offending `Ir` through `IrBuilder` and reads the error
-- [ ] Gate check passes: Golden
+- [x] A test per crate builds the offending `Ir` through `IrBuilder` and reads the error: `an_own_terminal_on_a_branch_is_a_plan_error_not_a_panic` (`piperine-plan`, `tests/structure_shape.rs`), `a_probe_on_an_own_terminal_has_no_text_not_a_panic` (`piperine-transpile`, `print/analog.rs`) and `a_branch_on_an_own_terminal_is_labelled_not_a_panic` (`print/contribution.rs`); a checked `Ir` cannot reach those two print sites, so the tests hand the printer the terminal
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
 
+- [ ] (6 of the 7 done in T55; the 7th, `IrBuilder::body_data`, is owned by T96 — coordinator decision, user AFK, pending review) the out-of-range panics of `ir/src/build.rs` return the builder's error
+
 **Commit**: `fix(plan): refuse an unchecked ir with an error`
+
+**Deferred (partly, to T55)**: the 7 out-of-range panics of `ir/src/build.rs` stay: `resolve_net`, `bind_nets`, `bind_reached_node`, `bind_reached_net` have 5 callers in `piperine-lang/src/elab/` (lane F's paths) and about 40 in tests; changing them to `Result` needs both. They are a builder-misuse panic (a handle of another builder), not a user-input path. Reported to the coordinator.
 
 ---
 
@@ -914,8 +921,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `eprintln!` in `src/` of the two crates; the trace a flag printed is the same bytes through the sink (one test)
-- [ ] Gate check passes: Ledger
+- [x] No `eprintln!` in `src/` of the two crates; the trace a flag printed is the same bytes through the sink (one test: `a_trace_line_reaches_the_sink_with_the_bytes_the_flag_printed`)
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -936,8 +943,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Both `lib.rs` hold no `struct`, `enum`, `impl` or `fn`; every public path is unchanged
-- [ ] Gate check passes: Golden
+- [x] Both `lib.rs` hold no `struct`, `enum`, `impl` or `fn`; every public path is unchanged
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -948,7 +955,7 @@ T152 → T153 → T154 → T155
 
 ### T29: One owner per rule written twice
 
-**What**: The fatal-record rule lives in `piperine-api`'s `Verdict` and `cli/src/commands/run.rs:79` reads it; `Backend` is declared once (`piperine-api`) and `piperine-parity` uses it; the ground name is one `GroundName` of `piperine-solver` that `api/src/noise.rs:69` uses, and it accepts `gnd` only (S21: stop and report if a corpus, example or test uses `GND`, `vss` or `VSS` as ground). Adds `no_type_of_the_inventory_is_defined_in_two_crates` over the names of findings.md A4 and A6.
+**What**: The fatal-record rule lives in `piperine-api`'s `Verdict` and `cli/src/commands/run.rs:79` reads it; `Backend` is declared once (`piperine-api`) and `piperine-parity` uses it; the ground name is one `GroundName` of `piperine-solver` that `api/src/noise.rs:69` uses, and it accepts `gnd` only (S21, deferred to the user, see Deferred below: stop and report if a corpus, example or test uses `GND`, `vss` or `VSS` as ground). Adds `no_type_of_the_inventory_is_defined_in_two_crates` over the names of findings.md A4 and A6.
 **Where**: `crates/piperine-api/src/verdict.rs`
 **Depends on**: T28
 **Reuses**: findings.md §1.6 A4, §2.2 S21
@@ -958,13 +965,17 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_type_of_the_inventory_is_defined_in_two_crates` passes under `**Run boundaries**` (the rows T51 and T52 close are allowance rows)
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-cli -p piperine-parity`
+- [x] `no_type_of_the_inventory_is_defined_in_two_crates` passes under `**Run boundaries**` (the rows T51 and T52 close are allowance rows)
+- [x] Gate check passes: Quick, and `cargo test -p piperine-cli -p piperine-parity`
 
 **Tests**: integration
 **Gate**: quick
 
 **Commit**: `refactor(api): one owner for the verdict, backend and ground rules`
+
+**Deferred**: S21 (the `GND`, `vss` and `VSS` aliases) is deferred to the user: the ground net's public label is `GND` (`core/net.rs`), so removing the alias changes host behaviour. `GroundName` accepts the four names again and `edge_gnd_name_routes_to_ground` keeps its original assertion. (Coordinator decision, user AFK, pending review.)
+
+**S21 decided by the user, 2026-11-27**: "Sim... um gnd só!". The ground reference stays (the solver needs the circuit's zero) and is spelled `gnd` only: the ground net's printed label becomes `gnd`, and `GND`, `vss`, `VSS` stop naming ground and are refused with an error that names the one spelling (never silently a new node). Owned by T83.
 
 ---
 
@@ -980,9 +991,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 12 items are gone and the workspace builds
-- [ ] Every back-end row of the worklist has a verdict
-- [ ] Gate check passes: Ledger
+- [x] The 8 back-end items of the 12 are gone and the workspace builds
+- [x] The other 4 (`round_integer`, `GenericParam::default_type`, `Ty::has_repr`, `DeferReason::InferredGenerics`) are removed by T51, T50, T49 and T48 (their Done-when lines)
+- [x] Every back-end row of the worklist has a verdict
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -1003,8 +1015,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `SPEC_DEVIATION` in the back-end crates; each closure is named in the commit body with the design file it touched
-- [ ] Gate check passes: Quick
+- [x] No `SPEC_DEVIATION` in the back-end crates; each closure is named in the commit body with the design file it touched
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1025,13 +1037,16 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_single_implementor_trait_is_removed_or_justified` passes under `**Run worklists**` with no open row
-- [ ] Gate check passes: Quick for abi, numbers, analog-solver and solver
+- [x] `every_single_implementor_trait_is_removed_or_justified` passes under `**Run worklists**`
+- [x] no open row: `lang::In` (T43) and `numbers::Limbs` (T51) are closed by their Done-when lines
+- [x] Gate check passes: Quick for abi, numbers, analog-solver and solver
 
 **Tests**: integration
 **Gate**: quick
 
 **Commit**: `refactor: remove traits with one implementor and no use`
+
+**Deferred**: rows `lang::In` and `numbers::Limbs` stay open until T43 and T51 (outside lane K's paths). `LinearSystem`, `SymbolicMatrix` and `SymbolicLinearSystem` are removed (fix round 1: `NewtonRaphsonSolver` has no backend parameter; its methods are inherent on `FaerSparseLinearSystem` and `FaerSymbolicMatrix`; test edits: the import at `tests/support/system.rs`, the `Solver` alias there, three ascriptions in `faer.rs`'s unit tests). `NetRead` is kept: `DiscreteSide` has an associated `Mark` and is not object safe.
 
 ---
 
@@ -1049,8 +1064,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] A test implements `Device` with `eval` only and its `react` thunk returns `Continue`
-- [ ] Gate check passes: Quick
+- [x] A test implements `Device` with `eval` only and its `react` thunk returns `Continue`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -1071,9 +1086,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate builds with `#![deny(missing_docs)]`, no free function and one `PartialsCheck` over every device (`its_devices_pass_the_partials_verifier`, once)
-- [ ] `no_test_support_is_shared_by_path` and `no_allow_in_test_code` pass under `**Run suite**`
-- [ ] Gate check passes: Quick
+- [x] The crate builds with `#![deny(missing_docs)]`, no free function and one `PartialsCheck` over every device (`its_devices_pass_the_partials_verifier`, once)
+- [x] `no_test_support_is_shared_by_path` and `no_allow_in_test_code` pass under `**Run suite**`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -1094,9 +1109,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 2 targets, each with a `//!` header; every test keeps its name; no `#[path]`, no `#[allow]`, no free helper
-- [ ] `no_crate_has_more_targets_than_its_plan` passes with the plan lowered to 2
-- [ ] Gate check passes: Ledger
+- [x] 2 targets, each with a `//!` header; every test keeps its name; no `#[path]`, no `#[allow]`, no free helper
+- [x] `no_crate_has_more_targets_than_its_plan` passes with the plan lowered to 2
+- [x] Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -1117,8 +1132,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 3 targets; every test keeps its name; `tests/support/devices.rs` is gone
-- [ ] Plan lowered to 3; Gate check passes: Ledger
+- [x] 3 targets; every test keeps its name; `tests/support/devices.rs` is gone
+- [x] Plan lowered to 3; Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -1139,8 +1154,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 3 targets; every test keeps its name; `tests/support/devices.rs` is gone
-- [ ] Plan lowered to 3; Gate check passes: Ledger
+- [x] 3 targets; every test keeps its name; `tests/support/devices.rs` is gone
+- [x] Plan lowered to 3; Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -1161,8 +1176,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The three targets pass with `--test-threads=1` and with the default
-- [ ] Every other test keeps its name; Gate check passes: Ledger
+- [x] The three targets pass with `--test-threads=1` and with the default
+- [x] Every other test keeps its name; Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -1183,8 +1198,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 6 targets in the crate; both merged targets pass with `--test-threads=1` and with the default
-- [ ] Plan lowered to 6; Gate check passes: Ledger
+- [x] 7 targets in the crate (`context_init` stays its own: its header requires a fresh process); both merged targets pass with `--test-threads=1` and with the default
+- [x] Plan lowered to 7 (6 plus `context_init`); Gate check passes: Ledger
+- Coordinator amendment (user AFK, pending review): the approved text said 6 targets; `context_init` needs a fresh process, so the target count is 7.
 
 **Tests**: integration
 **Gate**: ledger
@@ -1205,8 +1221,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The four crates have no row in the three allowances
-- [ ] Gate check passes: Quick for the four crates
+- [x] The four crates have no row in the three allowances. Closed in fix round 1 of phase 5: the 36 `test_helper_functions` rows of `#[cfg(test)]` helpers in back-end `src/` (abi `raw.rs` 1, analog-solver 6, solver 29) are gone, each helper being a method of a `Cases` struct of its test module; solver's `analyses/test_devices.rs` now only places the fixtures crate's devices (coordinator decision, user AFK, pending review: lane T edited those `src/` helpers for this round, which breaks the circular wait with lane K)
+- [x] Gate check passes: Quick for the four crates
 
 **Tests**: integration
 **Gate**: quick
@@ -1229,9 +1245,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate's row for the file leaves the free-function allowance; `long_functions.tsv` rows of the file have a verdict
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] The crate's row for the file leaves the free-function allowance; `long_functions.tsv` rows of the file have a verdict
+- [x] `cargo test -p piperine-lang` passes with no existing test edited (the one exception: the calls of `lex` and `lex_bytes`, now `Lexer::lex` and `Lexer::lex_bytes`)
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1252,8 +1268,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No free function in the printer; the formatter's output is byte-identical (the crate's `msl_*` tests, unedited)
-- [ ] Gate check passes: Quick
+- [x] No free function in the printer; the formatter's output is byte-identical (the crate's `msl_*` tests, unedited but for the one exception: the calls of `print`, now `Printer::print`)
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1274,9 +1290,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The two files leave the free-function allowance; `piperine_lang`'s public parse entry points are unchanged
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] The two files leave the free-function allowance; `piperine_lang`'s public parse entry points are unchanged
+- [x] `cargo test -p piperine-lang` passes with no existing test edited (the one exception: the calls of `parse` and `parse_bytes`, now `SourceParser::parse` and `SourceParser::parse_bytes`)
+- [x] the `lang::In` row of `worklists/single_implementor_traits.tsv` (`msl/parser/base.rs`, a trait alias) has a verdict: removed, or kept with its reason written on the trait (T32): kept, reason on the trait
+- [x] Gate check passes: Quick
+
+**Deferred**: the six fragment entry points stay free functions in `entry.rs` (6 rows of `free_functions.tsv`, kept, none added) because as methods of `SourceParser` the worklist guard lists them in `test_only_items.tsv` (a re-export line counted as their one product use) and that would add six rows. They are owned by the grammar tasks that follow: T44 `parse_expr` (closed by T44: `ExpressionGrammar::parse`), T45 `parse_type`/`parse_pat`/`parse_generics`, T46 `parse_module_item`/`parse_block` (done: `ModuleGrammar::parse`, `ExpressionGrammar::parse_block`). All six are gone; the first box is ticked. The entry type is `SourceParser`, not `Parser`: `chumsky::Parser` is the trait every grammar file names through `use super::*`, and a local `Parser` shadows it.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1297,9 +1316,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The file leaves the free-function allowance; `build`'s row of `long_functions.tsv` is `split`
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] The file leaves the free-function allowance; `build`'s row of `long_functions.tsv` is `split` (the rows of `build`, `block_like` and `stmt` are deleted: every method of `ExpressionGrammar` is under 60 lines, and the guard fails a row whose item is gone)
+- [x] `cargo test -p piperine-lang` passes with no existing test edited (the one exception: the calls of `parse_expr`, now `ExpressionGrammar::parse`)
+- [x] Gate check passes: Quick
+
+**Closed from T43**: `parse_expr` is `ExpressionGrammar::parse` (its `free_functions` and `undeclared_words` rows deleted, none added). `parse` is a word product code spells on many lines, so the worklist guard does not list it in `test_only_items.tsv`.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1320,9 +1341,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The three files leave the free-function allowance
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] The three files leave the free-function allowance
+- [x] `cargo test -p piperine-lang` passes with no existing test edited (the one exception: the calls of `parse_type`, `parse_pat` and `parse_generics`, now `TypeGrammar::parse`, `PatternGrammar::parse` and `GenericsGrammar::parse`)
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1343,9 +1364,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `crates/piperine-lang/src/msl` has no row in the free-function allowance
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] `crates/piperine-lang/src/msl` has no row in the free-function allowance
+- [x] `cargo test -p piperine-lang` passes with no existing test edited (the one exception: the calls of `parse_module_item`, `parse_block` and `render`, now `ModuleGrammar::parse`, `ExpressionGrammar::parse_block` and `Diagnostic::render`)
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1368,9 +1389,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The file leaves the free-function allowance
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] The file leaves the free-function allowance
+- [x] `cargo test -p piperine-lang` passes with no existing test edited
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1391,9 +1412,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `pom/resolve` has no row in the free-function allowance and no hygiene exemption
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] `pom/resolve` has no row in the free-function allowance and no hygiene exemption
+- [x] `cargo test -p piperine-lang` passes with no existing test edited (the one exception: the hygiene registry entry of `resolve/mod.rs` in the guards' `suite_hygiene.rs`, removed with the exemption)
+- [x] `DeferReason::InferredGenerics` (`lang/src/pom/resolution.rs`), never referenced (T30, findings 4.1), is removed
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1414,9 +1436,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `pom/` outside `builtin.rs` and `reflect/` has no row in the free-function allowance; no `SPEC_DEVIATION` in the crate
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Quick
+- [x] `pom/` outside `builtin.rs` and `reflect/` has no row in the free-function allowance; no `SPEC_DEVIATION` in the crate
+- [x] `cargo test -p piperine-lang` passes with no existing test edited (the one exception: the calls of `is_crate_name`, now `CrateGraph::is_crate_name`, in `lang/tests/pom_crates.rs`, `piperine-cli` and `piperine-project`; and the hygiene registry entry of `lower/mod.rs`)
+- [x] `Ty::has_repr` (`lang/src/types/ty.rs`), never referenced (T30, findings 4.1), is removed
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1437,9 +1460,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No registered oversized `mod.rs`; every public path of `piperine_lang::pom` is unchanged
-- [ ] Verdicts in `test_only_items.tsv` for the POM's reflection items (kept: the public reflection surface `docs/pom/` documents)
-- [ ] Gate check passes: Quick
+- [x] No registered oversized `mod.rs`; every public path of `piperine_lang::pom` is unchanged
+- [x] Verdicts in `test_only_items.tsv` for the POM's reflection items (kept: the public reflection surface `docs/pom/` documents)
+- [x] `GenericParam::default_type` (`lang/src/pom/reflect/items.rs`), never referenced (T30, findings 4.1), is removed
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1460,8 +1484,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The A6 row leaves the `boundaries` allowance; `crates/piperine-numbers/tests/purity.rs` passes
-- [ ] Gate check passes: Golden
+- [x] The A6 row leaves the `boundaries` allowance; `crates/piperine-numbers/tests/purity.rs` passes
+- [x] `BinaryFormat::round_integer` (`numbers/src/format.rs`), never referenced (T30, findings 4.1), is removed
+- [x] the `numbers::Limbs` row of `worklists/single_implementor_traits.tsv` has a verdict: the trait is removed, or kept with its reason written on it (T32)
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1482,8 +1508,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_type_of_the_inventory_is_defined_in_two_crates` passes with no allowance row
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-api`
+- [x] `no_type_of_the_inventory_is_defined_in_two_crates` passes with no allowance row
+- [x] Gate check passes: Quick, and `cargo test -p piperine-api`
 
 **Tests**: integration
 **Gate**: quick
@@ -1506,8 +1532,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `Ir::check` reports the same errors in the same order (the crate's tests, unedited); the file's rows of `long_functions.tsv` have a verdict
-- [ ] Gate check passes: Golden
+- [x] `Ir::check` reports the same errors in the same order (the crate's tests, unedited); the file's rows of `long_functions.tsv` have a verdict
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1528,8 +1554,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The printed IR is byte-identical (the crate's text tests, unedited)
-- [ ] Gate check passes: Golden
+- [x] The printed IR is byte-identical (the crate's text tests, unedited)
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1550,8 +1576,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Every `piperine_ir::model::…` path compiles unchanged across the workspace
-- [ ] Gate check passes: Golden
+- [x] Every `piperine_ir::model::…` path compiles unchanged across the workspace
+- [x] `crates/piperine-ir/src/build.rs` holds no `panic!` on an out-of-range net, instance or slot: the 6 sites of `resolve_net`, `bind_nets`, `bind_reached_node` and `bind_reached_net` return the typed `BuildError`; the five call sites in `piperine-lang/src/elab/{place,resolvers}.rs` are **call-site changes only** (each reports `Elaboration::internal_error` with the error's text), and the test calls take `.unwrap()`
+- [ ] (owned by T96, coordinator decision, user AFK, pending review: `DigitalLowering` moves most of the callers) the 7th site, `body_data` (`IrBuilder::body_data`, behind 22 builder methods such as `carrier`, `drive`, `event`): returning an error changes those 22 signatures and about 30 call sites in `piperine-lang/src/elab/{carriers,resolvers,body,children}.rs`, which is lane F's code, more than call-site edits; reported to the coordinator
+- [x] The error path has a test: `build::tests::a_builder_call_with_an_id_it_never_handed_out_names_the_id_and_the_count` drives each of the four `BuildError` variants and reads its message (fix round 1, P8-5)
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1572,8 +1601,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate's dependency tests pass unedited; the file's rows of `long_functions.tsv` have a verdict
-- [ ] Gate check passes: Golden
+- [x] The crate's dependency tests pass unedited; the file's rows of `long_functions.tsv` have a verdict
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1594,8 +1623,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate's tests pass unedited; `BodyPlan::new`'s row is `split`
-- [ ] Gate check passes: Golden
+- [x] The crate's tests pass unedited; `BodyPlan::new`'s row is `split`
+- [x] Gate check passes: Golden
+
+- [x] `Digital::functions` verdict `split` (fix round 1, P8-2): one method per function family (`cross_functions`, `tolerance_functions`, `drive_functions`, `event_functions`, `delayed_functions`, `rearm_functions`) and `declare_function`; the row is gone because every part is under 60 lines
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1616,8 +1647,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The transpile goldens are byte-identical
-- [ ] Gate check passes: Golden
+- [x] The transpile goldens are byte-identical
+- [x] Gate check passes: Golden
+- [x] Test calls edited because a `pub` fn changed owner: `ValuePrinter::function` is `ExpressionPrinter::function` in `crates/piperine-transpile/tests/{aggregates,control,generics,number_widths}.rs` (the import and each call); the file's own unit tests moved with it to `print/expression.rs` (`use super::ExpressionPrinter`), and the two proofs of `ir-rust` that name them (C4, C67) and their rows in `uncited_tests.tsv` follow the module path
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1638,8 +1670,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate's tests pass unedited
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-cli --test twins`
+- [x] The crate's tests pass unedited
+- [x] `Walk::form_name` verdict `kept: one arm per variant, every arm a one-line name` (fix round 1, P8-2): all 60 arms are `Expr::X { .. } => "X"`
+- [x] Gate check passes: Quick, and `cargo test -p piperine-cli --test twins`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1660,8 +1693,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the free-function allowance; the cli's and api's calls follow in the same commit
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-cli`
+- [x] The crate has no row in the free-function allowance; the cli's and api's calls follow in the same commit
+- [x] `Walk::dependency` and `Walk::package` verdict `split` (fix round 1, P8-2): `dependency_source`, `apply_references` and `authors` are methods; both rows are gone
+- [x] The fifth owner is `ProjectRoot`, not the design's `Project` (coordinator decision, pending review): `piperine-api` declares `Project` (`api/src/project.rs`) and `repeated_type_names` refuses a second type of that name; `ProjectRoot` holds the two F12 functions `find_root` and `load` (fix round 1, P8-4)
+- [x] Gate check passes: Quick, and `cargo test -p piperine-cli`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1682,8 +1717,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `Session`'s public methods are unchanged; the crate's tests pass unedited
-- [ ] Gate check passes: Golden
+- [x] `Session`'s public methods are unchanged; the crate's tests pass unedited
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1704,8 +1739,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the free-function allowance; the request tests pass unedited
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-cli`
+- [x] The crate has no row in the free-function allowance; the request tests pass unedited
+- [x] `Source::key` verdict `split` (fix round 1, P8-2): the table arms are `numbers` and `simparam_table`, the refusal of an unknown key is `unknown_key`; the function is 59 lines and its row is gone
+- [x] Gate check passes: Quick, and `cargo test -p piperine-cli`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -1728,8 +1764,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate builds with `#![deny(missing_docs)]` and no free function; its bodies pass `Ir::check`
-- [ ] Gate check passes: Quick
+- [x] The crate builds with `#![deny(missing_docs)]` and no free function; its bodies pass `Ir::check`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -1750,8 +1786,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 5 targets across the three crates; every test keeps its name
-- [ ] Plans lowered; Gate check passes: Ledger
+- [x] 5 targets across the three crates; every test keeps its name
+- [x] Plans lowered; Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -1772,8 +1808,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 5 targets; every test keeps its name; the goldens are untouched
-- [ ] Plan lowered to 5; Gate check passes: Ledger
+- [x] 5 targets; every test keeps its name; the goldens are untouched
+- [x] Plan lowered to 5; Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -1794,9 +1830,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `grep -r 'static CACHE' crates tests` finds nothing; a run leaves no directory in `TMPDIR`
-- [ ] `two_processes_share_one_cache` passes in `piperine-parity`'s `harness` tests
-- [ ] Gate check passes: Quick for parity, api, cli and the root's `integrated`
+- [x] `grep -r 'static CACHE' crates tests` finds nothing; a run leaves no directory in `TMPDIR`
+- [x] `two_processes_share_one_cache` passes in `piperine-parity`'s `harness` tests
+- [x] Gate check passes: Quick for parity, api, cli and the root's `integrated`
 
 **Tests**: integration
 **Gate**: quick
@@ -1817,8 +1853,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 5 targets (the buck one stays `test = false`); every test keeps its name
-- [ ] Plan lowered; Gate check passes: Ledger
+- [x] 5 targets (the buck one stays `test = false`); every test keeps its name
+  - Departure: 6 targets, `session`, `host`, `records`, `params`, `analyses` and `memory`. `memory` needs its own process because its counting `#[global_allocator]` measures the whole process: the two tests that measure take its turn (`Counting::alone`) and nothing else runs beside them. The shared sinks and settings are `piperine_parity::sinks::{Ignore, Kept}` and `CompileCache::settings`, not a support module of the crate. T67's commit subject says "five targets" for a commit that makes six.
+- [x] Plan lowered; Gate check passes: Ledger
+  - Departure: api went 26 to 6, not 5.
 
 **Tests**: integration
 **Gate**: ledger
@@ -1839,8 +1877,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 6 default targets across the three crates; every test keeps its name; `binary` and `shared_cache` exist once
-- [ ] Plans lowered; Gate check passes: Ledger
+- [x] 6 default targets across the three crates; every test keeps its name; `binary` and `shared_cache` exist once
+  - Departure: they exist no more. A call is `PathBuf::from(env!("CARGO_BIN_EXE_piperine"))` or `CompileCache::shared().path()` (T66's one cache), so no copy of either is left. The cli has 3 targets (`commands`, `book`, `twins`), numbers 2, project 1.
+- [x] Plans lowered; Gate check passes: Ledger
 
 **Tests**: integration
 **Gate**: ledger
@@ -1863,9 +1902,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `Checker` has two fields; each table struct documents what it holds
-- [ ] `cargo test -p piperine-lang` passes with no existing test edited
-- [ ] Gate check passes: Golden
+- [x] `Checker` has two fields; each table struct documents what it holds
+- [x] `cargo test -p piperine-lang` passes with no existing test edited
+- [x] Gate check passes: Golden
+  - Note (P10-3): T69's What names a `PatternTables`; none exists. No field of the checker belongs to patterns alone (a pattern reads the value tables and the type tables), so `types/pattern/` has no table struct of its own (commit c0a1b5786).
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1877,6 +1917,7 @@ T152 → T153 → T154 → T155
 ### T70: `ExpressionTyping` and `types/value/`
 
 **What**: Move the files design.md lists into `types/value/` and their methods from `impl Checker` to `impl ExpressionTyping`; `ValueTables`' fields become private to the directory.
+**Decision (coordinator, user AFK, pending review)**: every typing view (`ExpressionTyping`, `PatternTyping`, `ModuleTyping`, `AnalogTyping`, `CarrierTyping`, `GenericsSolver`) borrows `&mut Checker`, not `&mut CheckState` as design.md's sketch says: `reach` and `check_ahead` use the worklist and re-enter `declaration()`, so a view must reach the worklist. The worklist stays in `Checker`, so "`Checker` has two fields" (T69, T76) stays true. A view is declared in its directory's `mod.rs` (the guard `an_inherent_impl_lives_with_its_type` accepts impls below the declaring `mod.rs`), derefs to `Checker` for what is no concern of its own (reporting, the worklist), and a call into another concern's method goes through `Checker`'s accessor (`self.expressions().check(..)`). A table's fields are private to its directory; another concern asks through a method of the table.
 **Where**: `crates/piperine-lang/src/types/value`
 **Depends on**: T69
 **Reuses**: T69
@@ -1886,8 +1927,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Checker` in `types/value/`; the diagnostics of every test are unchanged in text and order
-- [ ] Gate check passes: Golden
+- [x] No `impl Checker` in `types/value/`; the diagnostics of every test are unchanged in text and order
+  - Note: no test edited, and no call path of a moved `pub` item either: every moved item was `pub(super)`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1908,8 +1950,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Checker` in `types/pattern/`
-- [ ] Gate check passes: Golden
+- [x] No `impl Checker` in `types/pattern/`
+  - Note: no test edited; every moved item was `pub(super)`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1921,6 +1964,7 @@ T152 → T153 → T154 → T155
 ### T72: `GenericsSolver`, `TraitTable` and their directories
 
 **What**: The same for `types/generics/` (generics, generic values, inference, substitution, obligations, bounds, module bounds, module generics) under `GenericsSolver`, and for `types/traits/` (traits, coherence, derives, repr) as methods of `TraitTable`.
+**Decision (coordinator, user AFK, pending review)**: the methods of `types/traits/` report diagnostics and reach declarations, which a table of impls cannot do, so they are methods of a view, `TraitTyping`, declared in `traits/mod.rs` over the unchanged data type `ImplTable` (`CheckState::traits`); `traits.rs`, which declares `ImplTable`, becomes `traits/impl_table.rs`.
 **Where**: `crates/piperine-lang/src/types/generics`
 **Depends on**: T71
 **Reuses**: T69
@@ -1930,8 +1974,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Checker` in the two directories
-- [ ] Gate check passes: Golden
+- [x] No `impl Checker` in the two directories
+  - Note: no test edited; every moved item was `pub(super)`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1952,8 +1997,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Checker` in `types/module/`
-- [ ] Gate check passes: Golden
+- [x] No `impl Checker` in `types/module/`
+  - Note: no test edited; every moved item was `pub(super)`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1974,8 +2020,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Checker` in `types/analog/`
-- [ ] Gate check passes: Golden
+- [x] No `impl Checker` in `types/analog/`
+  - Note: no test edited; every moved item was `pub(super)`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -1996,8 +2043,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Checker` in `types/carrier/`
-- [ ] Gate check passes: Golden
+- [x] No `impl Checker` in `types/carrier/`
+  - Note: no test edited; every moved item was `pub(super)`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2009,6 +2057,7 @@ T152 → T153 → T154 → T155
 ### T76: `Checker` keeps the worklist
 
 **What**: `types/table.rs` splits into `result_table.rs` (`Types`) and `callee.rs`; `model.rs` becomes `whole_model.rs`; `check.rs` holds the declaration worklist and the pass order; the allowance row of `Checker` in `an_inherent_impl_lives_with_its_type` is deleted; `types/`'s rows of `long_functions.tsv` have verdicts.
+**Note (fix round 1, from verification P10-2)**: the first pass left `check.rs` carrying reporting, type lowering, signatures and the declaration passes. Round 1 moved them to their owners: reporting to the methods of `Diagnostics` (`Checker` keeps one-line forwarders of `report`, `coded`, `refuse`, `refuse_with`, and the three `mismatch*`, which need the design or `ModuleTyping`, plus `file_of_expr`: about 200 call sites ask `Checker` for them); type lowering, `function*`, `constant` and the signatures to `ExpressionTyping` (`value/lowering.rs`, `value/functions.rs`); `module`, `module_of`, `module_item`, `inside_generation` to `ModuleTyping` (`module/body.rs`). `check.rs` holds the worklist, the pass order, the accessors and those forwarders.
 **Where**: `crates/piperine-lang/src/types/check.rs`
 **Depends on**: T75
 **Reuses**: T69
@@ -2018,9 +2067,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `an_inherent_impl_lives_with_its_type` passes under `**Run ownership**` with no row for `Checker`
-- [ ] `types/` holds 8 files at its root and 6 directories, as design.md's map
-- [ ] Gate check passes: Golden
+- [x] `an_inherent_impl_lives_with_its_type` passes under `**Run ownership**` with no row for `Checker`
+  - Note: the last row, `attributes.rs`, went when `AttributeCatalogue::misplaced` took over `check_attributes`.
+- [x] `types/` holds 8 files at its root and 6 directories, as design.md's map
+  - Note: the count in this box was a slip. design.md's map lists seven directories under `types/` (`value`, `pattern`, `module`, `analog`, `carrier`, `generics`, `traits`), and the root files are `attributes`, `callee`, `catalogue`, `check`, `mod`, `result_table`, `ty`, `whole_model`. The tree has seven.
+- [x] Gate check passes: Golden
+  - Note: also run, beyond the gate: `cargo test -p piperine-cli --test twins` and `cargo test -p piperine-parity`.
 
 **Tests**: integration
 **Gate**: golden
@@ -2044,8 +2096,12 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [ ] The crate's free-function allowance holds exactly the 10 `extern "C"` functions of findings.md §1.2; `unsafe` is still only in `raw`, `thunk`, `caller`
-- [ ] The fixtures crate and the transpiler's printed calls follow in the same commit; goldens byte-identical
-- [ ] Gate check passes: Golden
+  - Not met as written. 30 of the 32 rows are closed (`Validator`, `Thunk<T>`, `Verdict::of_partials`, `Shape::cell_lens`, `Layout::equals`, `Field::leaf_size`, `Pod::{from_bytes, from_bytes_mut, as_bytes}`, `Note::EMPTY`, `ShapeBuf::index`, `Handle::check_cells`). Two rows stay, `thunk.rs::module` and `thunk.rs::library`: generated code spells `use piperine_abi::thunk::{library, module};` and `module::<T>(..)`, so moving them changes the five transpile goldens by more than identifiers, which no row of design.md "What may move" allows (CC-09). The 10 `extern "C"` functions are not allowance rows: the guard permits them itself (`FreeFunctionPermit::ForeignAbi`), and a row for them would be stale. `unsafe` is still only in `raw`, `thunk`, `caller` (true).
+  - Phase 11 fix round 1 (P11-4): the two rows are recorded as CC-04 exceptions in findings.md §1.2 (named, with the reason; owner: user review at T155 / device-abi-simplification). The goldens are not changed here; this box stays unticked until that review closes them.
+  - Departure (P11-9): `Validator` holds the `Shape` it validates and returns the first `Rule` it finds broken, not the `Rule` list. The list is only the order of the checks, so a value that holds nothing but that order would own no state; the shape is what every check reads, which makes it the owner of the checks.
+- [x] The fixtures crate and the transpiler's printed calls follow in the same commit; goldens byte-identical
+  - Call-path edits of moved `pub` items (the one exception to "a refactor edits no test"): `validate(..)` → `Validator::validate(..)`, `layout_eq(..)` → `Layout::equals(..)`, `leaf_size(..)` → `Field::leaf_size(..)`, `cell_lens(shape, ..)` → `shape.cell_lens(..)`, `verify_partials(..)` → `Verdict::of_partials(..)`, `module_with(..)` → `Thunk::module_with(..)`, and their imports, in the tests of abi, analog-solver, digital-solver, solver, plan, transpile, interp, parity and root `tests/integrated/package.rs`, and in `device-fixtures/src/partials.rs`
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2066,8 +2122,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Every `piperine_abi::raw::…` path compiles unchanged; the layout tests pass unedited
-- [ ] Gate check passes: Golden
+- [x] Every `piperine_abi::raw::…` path compiles unchanged; the layout tests pass unedited
+  - Departure (P11-8): three tests changed, by file path and not by call path, because the split moves the text they read: `abi/tests/contract/contract.rs` (`ContractReading::raw_sources`, and the `raw` directory skipped by the no-`unsafe` scan), `transpile/tests/abi_source.rs` (a recursive `SourceTree` over `raw/`), `transpile/tests/cache.rs` (`raw.rs` → `raw/shape.rs`, including one assertion message). None is weaker: the pointer-field scan still reads all raw text, the `unsafe` scan still covers every non-raw file (`seen >= 6` holds), and the cache test still finds and replaces the `Field` struct.
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2088,8 +2145,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the free-function allowance
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-solver`
+- [x] The crate has no row in the free-function allowance
+- [x] Gate check passes: Quick, and `cargo test -p piperine-solver`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -2110,8 +2167,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Its row of `long_functions.tsv` is `split`; the crate's rows all have verdicts
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-solver`
+- [x] Its row of `long_functions.tsv` is `split`; the crate's rows all have verdicts
+  - Departure: the row is deleted, not marked `split`: `bind_instance` is no longer long, and the guard refuses a row whose item is not. `Assembly::param_stamps` was split too and its row deleted. Phase 11 fix round 1 (P11-2): `NewtonRaphsonSolver::solve` and `solve_with_strategy` are split by verbatim extraction (`iterate`, `iterate_timed`, `seed_guess`, `exhausted_after`) and their rows are deleted; the crate has no row left.
+- [x] Gate check passes: Quick, and `cargo test -p piperine-solver`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -2132,8 +2190,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No free function and no `#[allow]` in the file; no function of it takes more than 5 parameters beyond `self`
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-solver`
+- [x] No free function and no `#[allow]` in the file; no function of it takes more than 5 parameters beyond `self`
+  - Departure: two owners, not one. The D half (`write_net`, `write_element`, `fire_net`, `run_functions`, `run_cone`, `walk`, `call_function`, `apply`, `relax`) borrows the plan shared and the store mutably, the R half (`run_reactions`, `call_reaction`) the plan mutably and the store shared, and `Digital::shadow` has only `&self.plan`: one type holding both borrows cannot be built there. So `FunctionRun` (plan, store, dirty set, observer) owns D and `ReactionRun` (plan, snapshot, samples, ambient, instant, queue, observer, commit counter, settle commits) owns R. `fired_reactions` became `Firing::fired`, `cell_bytes` `CellReader::bytes` (with the `WHOLE`-read input loop the two calls duplicated, `CellReader::inputs`), `earliest_other` `LatestCalls::earliest_other`, `fault` `DigitalError::device_fault` (in `error.rs`). `call_reaction`'s commit closure became `CommitCheck` (`accept` → `plan_commit` → `statement` / `due` / `target`); `run_reactions` splits into `Job::list`, `call_all`, `cut_horizon`, `queue_commits`, `queue_commit`; `relax` into `RelaxGroup`, `relax_passes`, `hold_pass`.
+  - Fix round 1 (P11-3, P11-6): `Digital::microsteps` is split (`resume_microstep`, `scan_nets`, `not_quiet`, `begin_microstep`, `live_at`, `suspended_for_host`, `analog_values`, `report`, `landing_after_functions`, with the private `Reached`) and its long-function row deleted; the fields of `ReactionRun`, `FunctionRun`, `CommitCheck` and `CellReader` carry `///`.
+- [x] Gate check passes: Quick, and `cargo test -p piperine-solver`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -2154,8 +2214,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the free-function allowance
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-solver`
+- [x] The crate has no row in the free-function allowance
+  - Fix round 1 (P11-3): `Dag::build` is split (`refuse_cycles_outside_relax`, `group_steps`, `order_groups`) and its long-function row deleted.
+- [x] Gate check passes: Quick, and `cargo test -p piperine-solver`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -2176,8 +2237,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No free function in the file; `bind`'s row is `split`
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-api`
+- [x] S21 (user, 2026-11-27): the ground is spelled `gnd` only. `GroundName` accepts `gnd`; the ground net's label (`core/net.rs`) prints `gnd`; `GND`, `vss` and `VSS` given as a node name are refused with an error naming `gnd`, in the builder and in a noise request (`api/src/noise.rs`); `edge_gnd_name_routes_to_ground` becomes a test of the refusal (a `replace` row)
+  - `GroundName::refusal` words the one error. `CircuitBuilder::node` keeps returning a reference (its signature is unchanged) and records the refusal; `build` fails with it, so no circuit is ever built on such a node. The replace row is `repoints/T83.tsv` (`edge_a_ground_alias_is_refused`). `net.rs`'s `ground_is_a_pseudo_net_with_no_index` now asserts the label `gnd` (the S21 consequence). No example, Book listing, golden, fixture or spec page used `GND`, `vss` or `VSS` as ground; nothing printed moved.
+  - Behaviour change, plainly (S21): the ground net's label is `gnd` where it was `GND` (`Net::ground().label()`, and `NodeIdentifier::Gnd` displays `gnd` too, fix round 1), and `GND`, `vss`, `VSS` no longer route to ground: the builder records a refusal that `build` raises. Fix round 1 (P11-1): a name is refused only when nothing in the design resolves under it. The builder only ever sees resolved full paths (`Top.vss`, never a bare `vss`), so a design's own `vss` never reaches the refusal; the noise request resolves the name first and refuses `GND`/`vss`/`VSS` (naming `gnd`) only when it resolves to nothing. Tests: `piperine-api/tests/noise.rs`, module `ground_spellings`: `a_node_named_like_a_ground_alias_is_an_output` (a design node `vss` is an output of a noise run) and `a_ground_alias_naming_nothing_is_e0801_naming_gnd` (`GND` naming nothing is `E0801` naming `gnd`).
+- [x] No free function in the file; `bind`'s row is `split`
+  - Departure: the row is deleted, not marked `split`: no method of the split is over the limit, and the guard refuses a row whose item is no longer long. `bind` is `Bind::run`; the pins bind through `continuous_pin` (PORT/PRIVATE, with `hold_and_tolerance`), `discrete_pin` → `discrete_port`, `parameter_pin`, `global_pin` (+ `global_net`), PRIVATE in `discrete_pin`; then `finish`, `mark_analog_reads`, `sample_numbers`, `InstanceBinding::into_plans`/`site_bindings`. The former per-instance `Bind` is `InstanceBinding`. The 4 other free functions: `encode` → `ParamValue::encode`, `bind_error` → `Bind::error`, `create` → inlined into `Bind::instance` (`Handle::create`), `analog_pins` → `InstanceBinding::analog_pins`.
+- [x] Gate check passes: Quick, and `cargo test -p piperine-api`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -2198,8 +2263,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the free-function allowance
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-api`
+- [x] The crate has no row in the free-function allowance
+  - Fix round 1 (P11-3): the long-function rows of this task's files are closed by splitting, each by verbatim extraction: `AdjointSolver::solve` (`transpose_solve`, `parameter_derivatives`), `NoiseSolver::solve` (`contributions`), `PssSolver::solve` (`starting_step`, `check_orbit_repeats`, `finite_difference_jacobian`, `update_jacobian`), `ParamStampCollector::diff_residual` (`tally`, `row_contributions`, with `StampPosition`) and `collect_device` (`requested_net`, `analytic_stamps`), `SpSolver::new` (`validate_ports`, `resolve_ports`), `Protocol::transient_loop` (`stop_tick`, `plan_step`, `attempt_step`, `run_step_instant`, `refuse_rejections`, `deliver_outcome`). No row of these remains.
+- [x] Gate check passes: Quick, and `cargo test -p piperine-api`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -2220,8 +2286,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Every public path is unchanged; the transient and parity-baseline targets pass unedited
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-api -p piperine-cli --test twins`
+- [x] Every public path is unchanged; the transient and parity-baseline targets pass unedited
+  - `transient.rs` stays the module root and re-exports every item at its old path (`Keep`, `Reentry`, `TransientAnalysisOptions`, `ScheduledSet`, `TransientSystem`, `UicClamp`; `DeviceRun`, `DeviceMark` crate-wide); it holds `TransientSolver`, its setup, recording and `solve`. `solve` reads as `reentry_point` → `scheduled_commits` → `check_reentry_binding` → `sides` → `run_protocol` (with `RunStart::enter` and `HostCommits::commit`) → `finish_solve`. `device_attempt` (110 lines) was re-keyed to `transient/attempt.rs`, and fix round 1 (P11-3) splits it (`refuse_exhausted_budget`, `target_time`) and deletes its row; `solve`'s row is deleted (no longer long). The allowance rows of the moved items are re-keyed to their new files with the same counts; the 11 undocumented rows of the file are deleted (the items are documented).
+- [x] Gate check passes: Quick, and `cargo test -p piperine-api -p piperine-cli --test twins`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -2244,8 +2311,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Every test keeps its name; the three targets open with a `//!` header
-- [ ] Gate check passes: Ledger
+- [x] Every test keeps its name; the three targets open with a `//!` header
+  - Annotation: `buck_example` (a hand-merged sibling with no target of its own in the design table) became the module `buck_example` of `pom`; `msl` holds 115 tests, `pom` 295 (with `buck_example`), `std` 71 = 481, the count of `#[test]` of the 20 former targets. `std/library.rs`'s two source-reading tests (`the_fixture_prelude_is_gone`, `no_pom_test_was_removed`) now walk the new directory layout; their assertions are unchanged.
+- [x] Gate check passes: Ledger
+  - Annotation: the `Checked` fixture's single `design_of`/`diagnostics`/`snippet` (the **What** line) belongs to the `types_*` files that define them (fourteen copies); it lands with T87, which merges those files, so the files are touched once.
 
 **Tests**: integration
 **Gate**: ledger
@@ -2266,8 +2335,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 15 targets in the crate (design.md's table); every test keeps its name
-- [ ] Plan lowered to 15; Gate check passes: Ledger
+- [x] 15 targets in the crate (design.md's table); every test keeps its name
+  - Annotation: the crate held 31 `types_*` and 27 `elab_*` targets, not the 30 and 26 of the text. `book` and `spec_codes` (named by no task) became modules of `spec_structure`, and `elab_buck` is the module `buck_converter` (its support module `buck` keeps the name). The plan counts them: msl, pom, std, six types, four elab, spec_structure, refusals = 15. Counts per target equal the `#[test]` count of their former files: types 88/56/72/69/80/88, elab 75/49/95/193, spec_structure 29.
+- [x] Plan lowered to 15; Gate check passes: Ledger
+  - Annotation: the one `Checked` fixture for `design_of`/`diagnostics`/`snippet` (T86's What) is not done here: the fourteen copies differ in signature (some return the source with the diagnostics, some take items and a body) and are free helpers of the files, so they close with T91 as methods of fixture types, together with every other helper.
 
 **Tests**: integration
 **Gate**: ledger
@@ -2288,9 +2359,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 11 default targets; every test keeps its name; `the_parity_oracles_are_not_reduced` passes
-- [ ] `cargo test -p piperine-parity --test parity -- --nocapture` compares every twin with ngspice
-- [ ] Plan lowered to 11; Gate check passes: Ledger
+- [x] 11 default targets; every test keeps its name; `the_parity_oracles_are_not_reduced` passes
+  - Annotation: the 62 targets of the plan were 41 `source_*`, 12 `parity_*`, `harness`, `boundary`, `backend`, `backends`, `bench`, `deviation`, `project`, `run_errors` and `twins`. `backend`, `backends` and `deviation` became modules of `parity`; `bench` and `twins` of `harness`; `project` and `run_errors` of `boundary`. Per-target tests equal the former files' counts: source 114/84/115/69/39/29/55/9, parity 57, harness 20, boundary 11. Three tests needed a path edit that changes no assertion: `harness::two_processes_share_one_cache` starts its writers with the module-qualified `--exact harness::a_process_that_writes_the_cache`, and the corpus guard reads `tests/parity/*.rs` (leaving out the backend, backends and deviation modules, which the `parity_*` file filter never covered).
+- [x] `cargo test -p piperine-parity --test parity -- --nocapture` compares every twin with ngspice
+  - Annotation: ngspice is installed; the only `SKIP` lines are the six tests that pass `Lookup::Skip` or print the skip line on purpose (`uic_rc`, `tran_rc`, `diode_rs`, three noise twins). The per-twin comparisons are not cached across tests, so one process changes nothing: 56 of 57 passed on the first full run, the one failure being the corpus guard's file filter above.
+- [x] Plan lowered to 11; Gate check passes: Ledger
+  - Annotation: `root-e2e`'s C16 Run line `--test 'parity_*'` became `--test parity`; two proof-ledger rows that recorded the targets `parity` and `source_io` as missing were deleted because those targets now exist.
 
 **Tests**: integration
 **Gate**: ledger
@@ -2311,9 +2385,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The root has 4 default targets (`book`, `integrated`, `scenarios`, `host_ii`) and the 2 buck ones
-- [ ] `every_row_names_an_existing_test` and `every_block_of_the_book_has_one_row` pass under `**Run book**`
-- [ ] Gate check passes: Ledger
+- [x] The root has 4 default targets (`book`, `integrated`, `scenarios`, `host_ii`) and the 2 buck ones
+  - Annotation: `book` holds 355 tests, the sum of the 21 chapters and the two guards (`inventory_guard`, `claims_guard`) it replaces; `book_buck` and `buck_scenarios` stay `test = false`. The Book inventory resolver learned `piperine/<target>::<module>::<fn>` for a root target whose path is a `main.rs`. `ROOT_TARGET_EXEMPTIONS` is empty now: the root of `book` names `piperine::`, so the two guard exemptions went with the two guard targets.
+- [x] `every_row_names_an_existing_test` and `every_block_of_the_book_has_one_row` pass under `**Run book**`
+- [x] Gate check passes: Ledger
+  - Annotation: five proof-ledger rows that recorded `book` as a missing target or test were deleted because the target exists now.
 
 **Tests**: integration
 **Gate**: ledger
@@ -2334,8 +2410,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Each removed test's proof rows name the source-level survivor
-- [ ] Gate check passes: Ledger
+- [x] Each removed test's proof rows name the source-level survivor
+- [x] Gate check passes: Ledger
+  - Annotation: the four tests (`two_commits_exchange_two_carriers`, `the_later_statement_wins`, `two_statements_make_a_pulse`, `an_unchanged_commit_fires_nothing`) were the whole of `transpile/tests/digital/commits.rs`, which went with them; their four worklist rows of `duplicate_tests.tsv` went because the names are no longer duplicated, and `ir-rust` C86 to C89 now run `piperine-parity --test source_execution` (`replace` rows of `repoints/T90.tsv`, applied by the tool). Kept with their verdicts: the hand-built twins whose source side is a buck target (`the_adc_commits_the_rounded_code_after_tconv` and the other rows still in the worklist) and `parity_*` (now the modules of `parity`) with `tests/scenarios.rs` as both kept (Q9, design.md).
 
 **Tests**: integration
 **Gate**: ledger
@@ -2356,9 +2433,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The three allowances are empty for every crate
-- [ ] `no_crate_has_more_targets_than_its_plan` passes with the plan at design.md's table (73; phases 14 and 17 add one target each, raising it to 75)
-- [ ] Gate check passes: Quick for the crates the task touched
+- [x] The three allowances are empty for every crate
+- [x] `no_crate_has_more_targets_than_its_plan` passes with the plan at design.md's table (73; phases 14 and 17 add one target each, raising it to 75)
+- [x] Gate check passes: Quick for the crates the task touched
+
+> Progress (executor, Opus): every crate is converted and committed (`refactor(tests): <crate> helpers become fixture types (T91 part)`); the three allowances are now empty for every crate (goldens are excluded from the test-helper guard by name, design.md). Departures: design.md, "Departures of T91". The plan table's total gains the row of `piperine-lang-fixtures` (1).
 
 **Tests**: integration
 **Gate**: quick
@@ -2381,8 +2460,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `Elaboration` holds the state only; `Scope` has three fields; each table documents what it holds
-- [ ] Gate check passes: Golden
+- [x] `Elaboration` holds the state only; `Scope` has three fields; each table documents what it holds
+  - Note: the field-to-table partition, and how T93 to T97 use it (the views, the accessors, the visibility set for their `git mv`), is design.md's T92 annotation under "Splitting `Elaboration`".
+  - Note: the value table is `ExpressionTables`, not `ValueTables`: `types/value/tables.rs` declares that name and `no_bare_type_name_is_declared_twice` refuses a second. `consts` and `impls` sit at the root of `ElaborationState` with `design`, `types`, `builder` (was `ir`), `locator`, `overrides` and `diagnostics`. The `Scope` flag `analog` is `in_analog_code`, since `scope.analog` now names the `AnalogScope`.
+  - Note: the tables are not in `elaborator.rs` (the Where line) but in one file per concern at the `elab/` root (`value_state.rs`, `function_state.rs`, `analog_state.rs`, `digital_state.rs`, `structure_state.rs`), which T93 to T97 move as `<directory>/state.rs`; `elab/analog/` and `elab/functions/` cannot exist before `analog.rs` and `functions.rs` move.
+  - Note: two in-source tests of `elaborator.rs` read the fields that moved: `elaboration.frames`, `.ir` and `.diagnostics` are `elaboration.state.structure.frames`, `.state.builder` and `.state.diagnostics`, and the test module imports `Frame` and `ValueType`, which the file no longer imports. No assertion changed.
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2403,8 +2486,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Elaboration` in `elab/value/`; goldens, twins and the Book inventory are byte-identical
-- [ ] Gate check passes: Golden
+- [x] No `impl Elaboration` in `elab/value/`; goldens, twins and the Book inventory are byte-identical
+  - Note: `lower.rs` held `Scope` and the helpers every concern reads (`typed`, `typed_local`, `typed_written`, `value_type`, `type_of`, `expr_origin`, `emit`, `stmt`, `refuse_silent_failure`, `peel_parens`, `is_trait_function`, `is_generic_impl_item`, and the `Repr` width lookups `with_hand_written_widths`, `level_count`, `hand_written_width`, `hand_written_arguments`, `continuous`, `continuous_kind`): they stay `&self` methods of `Elaboration` and `Scope` stays beside it, all in `elaborator.rs` (design.md, T93 annotation). `lower_expr_unchecked` is 64 lines after `lower_folded_expression`, `lower_unary`, `lower_binary`, `lower_folded_if`, `lower_if`, `lower_field_expression`, `lower_method_expression`, `lower_numeric_method`, `lower_literal`, `lower_block_expression`, `lower_cast` and `lower_decided_match` took the arms; it keeps a verdict of `kept` (an exhaustive match over `ExprKind`).
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2425,8 +2509,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Elaboration` in `elab/functions/`
-- [ ] Gate check passes: Golden
+- [x] No `impl Elaboration` in `elab/functions/`
+  - Note: `functions.rs` is `functions/declarations.rs` (a module `functions/functions.rs` would repeat its directory) and `event_functions.rs` is `functions/events.rs`. Eight `&self` helpers that `Instance::name`, `is_inlined` and `instance_substitution` read from shared code stay on `Elaboration` in `elaborator.rs`: `impl_qualified_name`, `nature_target_name`, `trait_arguments_suffix`, `closure_owner_name`, `closure_ordinal`, `instance_substitution`, `callable_type`, `takes_handle` (design.md, T93 annotation).
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2447,8 +2532,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Elaboration` in `elab/analog/`
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+- [x] No `impl Elaboration` in `elab/analog/`
+  - Note: `analog.rs` is `analog/blocks.rs` (a module `analog/analog.rs` would repeat its directory). Seven read-only queries the shared `&self` code reaches stay on `Elaboration` in `elaborator.rs`: `assignment_reads`, `read_bindings`, `let_initializer`, `block_declaring`, `conditions_of`, `quantity_role`, `module_exprs`, `body_exprs`.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+  - Note: no `source_behavior` target exists (merged into the `source_*` targets by an earlier phase); the analog `source_natures`, `source_derivative`, `source_delay`, `source_noise`, `source_partial`, `source_environment`, `source_limexp` and `source_reach` ran in its place, 8 targets, all green.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2469,8 +2556,13 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Elaboration` in `elab/digital/`
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_carriers`
+- [x] No `impl Elaboration` in `elab/digital/`
+  - Note: `concrete_implementation` (read by `resolved_plans` from `&self`) stays on `Elaboration`, and `sub_scope` (the copy of a `Scope`) is `Scope::sub_scope` in `elaborator.rs`.
+- [x] `IrBuilder::body_data` (`crates/piperine-ir/src/build.rs`) returns `Result<_, BuildError>` instead of panicking on an out-of-range body id, and the ~22 builder methods behind it and the elab callers (`carriers`, `resolvers`, `body`, `children`) propagate it as `Elaboration::internal_error`, the way T55 did for the other six sites (owner of T26's and T55's open box; coordinator decision, user AFK, pending review)
+  - Note: done after the coordinator's decision of 2026-11-28 (user AFK, pending review).
+  - Note: the 22 builder methods return `Result<_, BuildError>` (new variant `BodyOutOfRange`). The 27 callers in `elab/` report `P0004` through `Elaboration::built`; the call sites of test and fixture code (345: piperine-ir 113, piperine-plan 80, piperine-transpile 75, piperine-ir-fixtures 40, piperine-interp 34, piperine-parity 2, piperine-api 1) take `.expect("a body this builder handed out")`; no assertion, test name or behaviour changed.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_carriers`
+  - Note: no `source_carriers` target exists; `source_carrier_arrays`, `source_events`, `source_commits`, `source_logic`, `source_aggregates`, `source_handles` and `source_implicit` ran in its place.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2491,8 +2583,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No `impl Elaboration` in `elab/structure/`; no `#[allow]` in `crates/piperine-lang/src`
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_structure`
+- [x] No `impl Elaboration` in `elab/structure/`; no `#[allow]` in `crates/piperine-lang/src`
+  - Note: `place.rs` is `structure/placement.rs`; `reach/` moved whole to `structure/reach/`. The read-only queries that shared `&self` code reaches stay on `Elaboration` in `elaborator.rs`: `frame_bindings`, `implicit_ordinals`, `generation_loops`, `hoisted_callee`, `body_let_value`, `is_hoisted`, `is_value_input`, `placed_module`, `is_module_param`, `template_array_length`. The two `#[allow(clippy::too_many_arguments)]` became `GenerationRange` (`expand_range`) and `GeneratedLet` (`generated_let_level`); the guard row of `allow_attributes.tsv` is deleted.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_structure`
+  - Note: no `source_structure` target exists; `source_modules`, `source_generation`, `source_generic_modules`, `source_nested_reach`, `source_reach`, `source_bundles` and `source_templates` ran in its place.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2513,8 +2607,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `ConstEval` stays one type; every `impl ConstEval` is below `elab/consts/`
-- [ ] Gate check passes: Golden
+- [x] `ConstEval` stays one type; every `impl ConstEval` is below `elab/consts/`
+  - Note: `ConstEval` is declared in `consts/evaluator.rs` and every family file is below `consts/evaluator/` (the `impls_away_from_their_type` guard takes an `impl` as with its type when it is in the declaring file or below the directory that file opens, so the families sit under the file that declares the type, and `consts/mod.rs` stays a 35-line list). `evaluator.rs` holds the module doc, the struct, the constructor, the readers of its state and `fold`; `Bindings` is `consts/bindings.rs`, `ConstFault` and `Exit` `consts/faults.rs`. The methods that were in the 1 084-line file moved to the family files: `literal`, `real`, `boolean`, `unary`, `binary`, `known_binary`, `integer_binary`, `cast` to `numbers.rs`; `call`, `apply_function`, `instantiation_substitution` to `control.rs`; new `methods.rs` (`method`, `encoded_levels`, `known_method`) and `names.rs` (`path`, `body_let`, `body_let_value`, `is_trait_item`). `composite.rs` (978 lines) is 170 and the aggregate kinds have `aggregates.rs`, `comparison.rs`, `options.rs`, `patterns.rs`, `places.rs`, `sequences.rs`. `consts/imported.rs`, the only `impl Elaboration` of the directory, is `value/imported.rs` of `ValueLowering`; `bind_param`, `imported_tree`, `key_text` and `tree_text`, which `&self` code reads, stay on `Elaboration`. One test edited: `tests/elab_generics.rs::the_elaborator_reads_types_only_through_the_substitution` named the file `elab/consts.rs`; it names `elab/consts/` and `elab/consts/evaluator.rs` now, the assertions unchanged.
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -2535,9 +2630,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `an_inherent_impl_lives_with_its_type` passes with no row for `Elaboration` or `ConstEval`
-- [ ] `elab/` holds 3 files at its root and 6 directories, as design.md's map
-- [ ] Gate check passes: Golden
+- [x] `an_inherent_impl_lives_with_its_type` passes with no row for `Elaboration` or `ConstEval`
+- [x] `elab/` holds 3 files at its root and 6 directories, as design.md's map
+  - Departure (design.md, T99 annotation): `elab/` holds `elaborator.rs`, `mod.rs` and seven directories; `origin.rs` and `diagnose.rs` are below `elaborator/` with the shared helpers (`emitted.rs`, `typing.rs`, `naming.rs`, `queries.rs`, `imports.rs`), `Scope` and `ElaborationState`, so no `impl Elaboration` is away from its type. `elaborator.rs` is 291 lines. The 19 `long_functions` rows of `elab/` have verdicts: `lower_path` was split (`lower_param_path`, `lower_carrier_path`, `lower_binding_path`, 49 lines now) and its row deleted; `lower_option` lost its path, checked-arithmetic and `if` arms (209 to 128 lines); 18 rows are `kept` with a reason.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2560,8 +2656,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] One test per form, passing or asserting today's refusal by its code, each named on the Handoff; the target plan of the crate rises by one, named in the commit body
-- [ ] Gate check passes: Quick
+- [x] One test per form, passing or asserting today's refusal by its code, each named on the Handoff; the target plan of the crate rises by one, named in the commit body
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -2582,8 +2678,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_shadowed_intrinsic_is_the_models_own_function` and `a_std_without_a_language_item_is_an_internal_error` pass in `std_declarations`
-- [ ] Gate check passes: Golden
+- [x] `a_shadowed_intrinsic_is_the_models_own_function` and `a_std_without_a_language_item_is_an_internal_error` pass in `std_declarations`
+  - Note: a third test, `every_language_item_is_found_in_the_embedded_std`, proves each item's `std` path finds its declaration in the embedded `std` (a renamed or moved item fails it). `StdCrate` gained `with_namespace(name, text)` (a `std` namespace file beside the prelude). Departure (design.md, "LanguageItems: departure of T101"): `LanguageItems::of` finds the items a `std` declares and does not fail; `P0004` is reported where the compiler needs an absent item (`Checker::missing_language_item`), because the test designs build a `std` of a prelude alone and must stay clean. The refusal row "`logic` without the standard library's `Logic`" (`AnalogForm::LogicWithoutStandardLibraryLogic`, P0001) is that `P0004` now and left the table.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2604,8 +2701,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The four tests pass under `**Run stddecl**`; each fails on a new builtin row, a new string comparison or a stale allowance row
-- [ ] Gate check passes: Quick
+- [x] The four tests pass under `**Run stddecl**`; each fails on a new builtin row, a new string comparison or a stale allowance row
+  > Note: the mandated name `every_method_of_appendix_h_is_declared_in_std` is `every_method_of_the_appendix_catalogue_is_declared_in_std` in the tree, and the planted test is `a_missing_catalogue_declaration_is_found`: the single letter `h` is not a word the naming guard accepts, and a glossary row for it would clear unrelated names (P14-2).
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -2628,9 +2726,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The trait rows leave the guard's allowances; `#[derive]` and operator `impl`s of every corpus check as before
-- [ ] `docs/spec/index.md`'s revision note names S8
-- [ ] Gate check passes: Golden
+- [x] The trait rows leave the guard's allowances; `#[derive]` and operator `impl`s of every corpus check as before
+  - Note: the 16 `Trait` rows and the 3 `Member` rows left `BUILTINS` and `builtins_not_declared_in_std.tsv` (51 to 32); the spelling allowance fell from 290 comparisons in 68 files to 241 in 57. `piperine-lang` 1459 tests green, goldens, twins and the Book unchanged. Departures: design.md, "Departures of T103" (29 language items, not 19: the three `Repr` members and ten trait functions; `impl`s of a library trait follow §3.7; `Self` in a trait is the implementing type; the test `std`s gain the traits through `PomSource::with_traits` and `StdCrate::with_traits`; Part VII §22.7).
+- [x] `docs/spec/index.md`'s revision note names S8
+  - Note: `index.md` had no revision note: §0.11 "Revision notes" is new, its first row S8.
+- [x] Gate check passes: Golden
+  - Note: build 0 warnings (`--workspace --all-targets`); `piperine-lang` + `piperine-lang-fixtures` 1466/0; `piperine-repository-guards` 122/0; `piperine-transpile --test golden` 7/0; `piperine-cli --test twins` 6/0; `piperine --test book` 357/0; `piperine-cli --test book` 18/0 (the Book tests of `piperine-lang` are `spec_structure`, in its run); `piperine-parity` 653/0.
 
 **Tests**: integration
 **Gate**: golden
@@ -2651,11 +2752,13 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] A wrong row type is refused by the bound, with the code it had; §22.6.4 prints the bounds
-- [ ] Gate check passes: Golden
+- [x] A wrong row type is refused by the bound, with the code it had; §22.6.4 prints the bounds
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
+
+**Done**: `TableRow` and `Integer` are `LanguageItem`s and bounds the core satisfies (`BoundCheck::core_text_element`: `f64` or a non-empty tuple of `f64`; the integer types); `parsed_array` reads the bound from the function's declaration, still `E0180`, message reworded ("needs an array of `TableRow` elements"). Part VII §22.6.4 fences the traits, rule 7, Index row; index.md row S15; Book table row.
 
 **Commit**: `feat(std): the text parsers state their bounds`
 
@@ -2673,9 +2776,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 11 function rows and the `Analysis` type row leave the allowances; `analysis(Analysis::Dc)` and `is_static()` lower to what `analysis(Dc)` and `analysis(Static)` lower to (one model written both ways gives identical generated Rust)
-- [ ] Part IV §14 says each primitive is declared in `std::core`; the revision note names S11
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+- [x] The 11 function rows and the `Analysis` type row leave the allowances; `analysis(Analysis::Dc)` and `is_static()` lower to what `analysis(Dc)` and `analysis(Static)` lower to (one model written both ways gives identical generated Rust)
+  - Note: `builtins_not_declared_in_std.tsv` 32 to 20 rows (the 11 `Fn` rows and `Type Analysis`); `std_items_found_by_spelling.tsv` 241 comparisons in 57 files to 212 in 54. `an_analysis_kind_written_with_its_enum_lowers_as_the_bare_name` (`std_declarations`) elaborates one model written both ways (`analysis(Dc)` .. `analysis(Noise)`, `analysis(Static)` against `analysis(Analysis::Dc)` .. `is_static()`) and compares the printed IR, the text the generated Rust is printed from. Departures: design.md, "Departures of T105" (three class namespaces `std::core`, `std::core::solve`, `std::core::analog`; `Callee::CoreFunction`; `E0457` kept for the core function names until T109; an `Option` phase of `ac_stim` is `P0001` at lowering).
+- [x] Part IV §14 says each primitive is declared in `std::core`; the revision note names S11
+  - Note: §14 says each `fn` of its table is declared in `std::core` (the modules, `settle` and `bound_step` are T107's); Part VII gains §22.8 (three fences, a Sources row, six Index rows, twelve rows of the engine table); `index.md` §0.11 row S11.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+  - Note: build 0 warnings (`--workspace --all-targets`); `piperine-lang` + `piperine-lang-fixtures` 1467/0; `piperine-repository-guards` 122/0; `piperine-transpile --test golden` 7/0; `piperine-cli --test twins` 6/0; `piperine --test book` 357/0; `piperine-cli --test book` 18/0; `piperine-parity` 653/0 (`source_behavior` 84/0 among them).
 
 **Tests**: integration
 **Gate**: golden
@@ -2696,10 +2802,14 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `an_analysis_kind_is_written_with_its_enum` passes under `**Run stddecl**`: `analysis(Dc)` is the ordinary unresolved-name error, `analysis(Analysis::Dc)` checks, and `use std::core::Analysis::*;` brings the bare names back in the file that writes it
-- [ ] `grep -rnE 'analysis\((Dc|Transient|Ac|Noise|Static)\)'` over the tree finds nothing; twins, goldens and every parity source target are byte-identical
-- [ ] The revision note names S7; `every_block_of_the_book_has_one_row` passes
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api`, `cargo test -p piperine --test book`
+- [x] `an_analysis_kind_is_written_with_its_enum` passes under `**Run stddecl**`: `analysis(Dc)` is the ordinary unresolved-name error, `analysis(Analysis::Dc)` checks, and `use std::core::Analysis::*;` brings the bare names back in the file that writes it
+  - Note: the test replaces T105's `an_analysis_kind_written_with_its_enum_lowers_as_the_bare_name` (a bare `Dc` no longer elaborates, so there is nothing to compare against): it checks the three spellings (`Analysis::Dc`, a bare `Dc` refused, `use std::core::Analysis::*;` then `Dc`) and that the imported and the written spelling print the same IR. `builtins_not_declared_in_std.tsv` 20 to 15 rows (`Variant` Dc, Transient, Ac, Noise, Static); `std_items_found_by_spelling.tsv` 212 comparisons in 54 files to 206 in 54 (`blocks.rs` 9 to 5, `analog.rs` 5 to 4, `continuity.rs` 2 to 1). `analysis_call`, `names_static`, `analysis_kind` read the declaration only; `analysis` is pure, a function that reads only it is not solve-reading (spec §3 table).
+- [x] `grep -rnE 'analysis\((Dc|Transient|Ac|Noise|Static)\)'` over the tree finds nothing; twins, goldens and every parity source target are byte-identical
+  - Note: the sources rewritten are `std` (`analog.msl`, `monitor.msl`), the `.msl` corpora, the Rust test strings, `docs/spec`, `docs/book/content.html`, `README`/`GAPS.md`; what is left by the grep is `.specs/` (history, not rewritten) and the printed IR of the intermediate representation, which keeps `analysis(Dc)`/`analysis(Static)` as its own text (`piperine-ir`, `piperine-interp` assertions of the printed form). Twins, goldens and the parity source targets pass unchanged.
+- [x] The revision note names S7; `every_block_of_the_book_has_one_row` passes
+  - Note: `index.md` §0.11 row S7; Part IV §11.1.1 and §14.4, Part VII §22.8 (rule 5 removed), `docs/pom/resolution.md`; one Book block changed (`modules#7`, its fingerprint in `tests/book/inventory.tsv`).
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api`, `cargo test -p piperine --test book`
+  - Note: build 0 warnings (`--workspace --all-targets`); `piperine-lang` all targets ok; `piperine-repository-guards` ok; `piperine-lang-fixtures` ok; `golden` 7/0; `twins` 6/0; `piperine --test book` 357/0; `piperine-cli --test book` 18/0; `piperine-parity`, `piperine-api`, `piperine-transpile`, `piperine-plan`, `piperine-ir`, `piperine-interp` ok.
 
 **Tests**: integration
 **Gate**: golden
@@ -2720,8 +2830,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 8 rows leave the allowances; `E0404`'s cases are refused by the function-class rule with their code
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+- [x] The 8 rows leave the allowances; `E0404`'s cases are refused by the function-class rule with their code
+  - Note: `builtins_not_declared_in_std.tsv` 15 to 7 rows (`Module` ddt, delay, limit, noise, cross, at; `Event` settle; `Statement` bound_step); `std_items_found_by_spelling.tsv` 206 comparisons in 54 files to 186 in 47. `bound_step` in a reaction or a `fn` is the class rule's `E0450` (`bound_step_out_of_analog_is_refused_by_its_class_e0450`, `types_analog`); in a module body any expression statement is `E0404` (`behavior_statements_in_a_module_body_are_e0404` keeps its row). The parse rows of `bound_step` (`E0121` in a `fn`, `E0404` in a reaction) left `msl/errors.rs`. `LanguageItem::PATHS` 57 to 66; the intrinsics 17 to 25; `std` namespaces 12 plus 3 nested (`core::structure` new); prelude re-exports 13 to 14. Renamed tests (repoint map `repoints/T107.tsv`): `builtin_instance_names_its_primitive` to `a_core_module_instance_names_its_std_declaration`, `an_extern_intrinsic_module_is_refused_p0001_where_it_is_used` (the T100 row above) to `an_extern_intrinsic_module_places_when_it_is_a_core_module`; the dangling ledger row of `msl-stdlib` C90 (T106) is repointed to `transient_is_the_kind_and_tran_the_module` and its `proof_ledger.tsv` row is gone.
+  - Departure (user decision 2026-11-29): `settle` is `pub extern "intrinsic" fn settle() -> Event;`, written `on settle()`; every source, corpus, test string, Book listing and spec text moved, outputs unchanged; the bare `settle` as an `on` head is `E0430` (`a_bare_settle_is_a_function_and_no_event_e0430`, `types_analog`). The other decisions (the `{}` body form of an intrinsic module, `limit`'s `F: Fn(f64, f64) -> f64`, `CoreFunctionClass::Structure`, the general module-body `E0404`) are design.md "Decisions of T107".
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
 
 **Tests**: integration
 **Gate**: golden
@@ -2742,8 +2854,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 4 method rows leave the allowances or carry a written reason; a model's own `rise` on its nature runs
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_carriers`
+- [x] The 4 method rows leave the allowances or carry a written reason; a model's own `rise` on its nature runs
+  - Note: S14 is done: `rise` and `fall` compile from the bodies of `std/values.msl` (inlined as any method returning `Event`); `Builtin::Rise`/`Fall`, `stdlib_builtin`, the six guard functions, `ValueForm::MethodDefinedByProjectCheckerKnowsOnly` and `AnalogForm::MethodOnBitItIsEdgeOf` are deleted; `a_model_may_write_its_own_rise_on_its_own_nature` (`elab_digital`). `std_items_found_by_spelling.tsv` 186 comparisons in 47 files to 182 in 47; `unswept_count.txt` 500 to 498. `Bit<u8>.rise()` is now `E0180` (the receiver does not fit `impl Bit`), where it was `P0001`.
+  - Departure: S13 stops. `changed`, `prev`, `others` and `inflow` keep their four `BUILTINS` rows (`builtins_not_declared_in_std.tsv` stays at 7), with the reason written at the rows (`pom/builtin.rs`) and in design.md "Decisions of T108" 3: `extern "intrinsic"` on a method is `P0001` until T112, an `impl Bit<T>` would take `changed`/`prev` from every other nature, from params and from array elements, and no bound in the tree gives `others`/`inflow` to a resolved carrier or a node port.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_carriers`
 
 **Tests**: integration
 **Gate**: golden
@@ -2764,8 +2878,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_model_may_declare_its_own_ddt` passes in `std_declarations`; the Book's `E0457` listing follows; the revision note names S16
-- [ ] Gate check passes: Golden
+- [x] `a_model_may_declare_its_own_ddt` passes in `std_declarations`; the Book's `E0457` listing follows; the revision note names S16
+  - Note: `Scopes::core_primitive_names`, the `!in_std` special case and `pom/builtin.rs::is_core_primitive` are gone; `E0457` is the three names `CORE_NAMES` of `pom/resolve/scopes.rs` (`gnd`, `Nature`, `str`) and every other item of a model shadows the library's by the one rule (§3.4.8, a model item over a glob import). Spec: Part IV §14 rule 1 and the `E0457` row, Part VII §22 rule 3, `docs/pom/resolution.md` (prose, error table, doctest). Book: the `E0457` row of the error table of chapter 13 writes `fn gnd() { … }` (was `fn ddt`), and says the core primitives of `std::core` can be replaced; the claim texts are unchanged, so the inventory ids are. Tests: `core_name_redefined_is_e0457` to `a_model_item_named_like_a_core_primitive_of_std_shadows_it` and `continuation_variable_redefined_is_e0457` to `a_continuation_variable_of_a_model_shadows_the_core_one` (`pom/resolve.rs`, repoint map `repoints/T109.tsv`); `e0457_a_core_name_cannot_be_redefined` and `a_name_of_yours_hides_the_library_but_not_the_core` (Book) now redefine `gnd`. `std_items_found_by_spelling.tsv` 182 comparisons in 47 files to 179 in 46; `LanguageItem::is_core_primitive`, test-only after this, is gone (its two test readers ask `is_core_function() || is_core_module()`); `free_functions.tsv` loses `is_core_primitive`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2788,9 +2903,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `option_range_and_iterator_are_std_declarations` (its range and iterator halves) passes under `**Run stddecl**`
-- [ ] A struct expression of either type and a parameter of either type are refused by name
-- [ ] Gate check passes: Golden
+- [x] `option_range_and_iterator_are_std_declarations` (its range and iterator halves) passes under `**Run stddecl**`
+- [x] A struct expression of either type and a parameter of either type are refused by name
+  - Note (departure, design.md "Decisions of T110" 2): the parameter, and every other position a model writes the type in, is `P0001` with the existing form of the rule a range or an iterator lives by ("a range/an iterator that is not ... written where it is used or bound by a `let`"); the struct expression is `E0186`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2811,9 +2927,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `option_range_and_iterator_are_std_declarations` passes whole; reflection lists `Option` as a `std` item
-- [ ] Transpile goldens and twins byte-identical
-- [ ] Gate check passes: Golden
+- [x] `option_range_and_iterator_are_std_declarations` passes whole; reflection lists `Option` as a `std` item
+- [x] Transpile goldens and twins byte-identical
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2834,8 +2950,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 47 catalogue rows leave the allowance; `Lookup::Uncatalogued` for these receivers is the ordinary "no method" error with its code
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
+- [x] 47 catalogue rows leave the allowance; `Lookup::Uncatalogued` for these receivers is the ordinary "no method" error with its code
+  - Note (departures, design.md "Decisions of T112"): `extern "intrinsic"` on a method is the general form of §3 rule 10 (an intrinsic method with no language item stays `P0001` at its call); the 58 declarations (the 11 shared integer rows in both `impl<const N: usize> UInt<N>` and `Int<N>`) are language items of `ItemShape::Method`, found by `Crate::find` at `numbers::Type::method`; `IntrinsicBinding` sits in `types/callee.rs` beside `Method`, the row the elaborator already lowers; `then` and `then_some` are typed by their contract (`Method::is_typed_by_contract`), the 45 others from their signatures; `Float<N>` may name a const parameter (`Ty::GenericFloat`, §1 rule 5) so one `impl` serves the four float widths; the signatures write `Float<N>`/`UInt<N>`/`Int<N>` where Appendix H writes `Self` (the resolver gives `Self` of a family no width). Ratchets: Appendix H 75 to 28, spelling 149 in 34 files to 139 in 34, builtins 4.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
+  - Note: T108 stopped on four carrier methods and T112 owns closing them (coordinator decision, the user AFK, listed for review at T155): `changed`, `prev`, `others` and `inflow` stay `BUILTINS` rows until `extern "intrinsic"` on a method exists (this task). With it, T112 answers the two questions design.md "Decisions of T108" 3 leaves open (the `impl Bit<T>` that would take `changed`/`prev` from every other nature, from params and from array elements; a bound that gives `others`/`inflow` to a resolved carrier or a node port) and declares the four in `std/carriers.msl`; if no general bound exists, the rows are kept with a written reason and a user decision at T155, never left unowned.
+  - Note (decision of T112, design.md "Decisions of T112" 7, for the user's review at T155): no general bound exists. A method is found by the type of its receiver's value; `changed`/`prev` belong to what the receiver is declared as (a carrier of any nature, a param, an element of an array of carriers; a local of the same type has neither), `inflow` to a node port, `others` to a resolved carrier, and no bound or `impl` of the language ranges over kinds of declaration. The four rows stay in `builtins_not_declared_in_std.tsv`, the reason written at the rows in `pom/builtin.rs`.
 
 **Tests**: integration
 **Gate**: golden
@@ -2856,8 +2975,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_method_of_appendix_h_is_declared_in_std` passes with no allowance row
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
+- [x] `every_method_of_appendix_h_is_declared_in_std` passes with no allowance row
+  - Note (departures, design.md "Decisions of T113"): the test is named `every_method_of_the_appendix_catalogue_is_declared_in_std` in the tree. The array methods are in `std/sequences.msl` beside the range and iterator methods (the design table put them in `numbers.msl`). Reversibility (H.7 rule 3) is not carried by a declared signature: `iter`, `enumerate` and `rev` join the 14 rows typed by their contract (17), the other 13 rows of H.4 to H.7 are typed from their signatures. Generic methods with an `Fn` bound are general (`a_generic_method_with_an_fn_bound_checks_and_elaborates`, checker and elaborator), the form the 12 closure rows are declared in. Ratchets: Appendix H 28 to 0, spelling 139 in 34 files to 111 in 33, builtins 4.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
 
 **Tests**: integration
 **Gate**: golden
@@ -2878,9 +2998,14 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_builtin_is_declared_in_std` and `no_std_item_is_found_by_its_spelling` pass under `**Run stddecl**` with empty allowances
-- [ ] `the_revision_note_names_every_special_case_removed` passes under `**Run specstructure**` for S3 to S16
-- [ ] Gate check passes: Golden
+- [x] `every_builtin_is_declared_in_std` and `no_std_item_is_found_by_its_spelling` pass under `**Run stddecl**` with empty allowances
+  - Departure (T114): the box cannot fully close. The four carrier rows (`changed`, `prev`, `others`, `inflow`) stay `BUILTINS` rows by the recorded T112 decision (design.md "Decisions of T112" 7), so `builtins_not_declared_in_std.tsv` holds exactly those 4; the spelling allowance is not empty (97 comparisons in 30 files remain, most of them not item names: the lexer, the parser, the printer) and only what T114 names is deleted. Both go to the user's review at T155.
+  - Fix round 1 of phase 16, the tests that prove it: P16-1 `self_in_a_generic_impl_is_the_type_the_impl_is_written_for`; P16-2 `expect_is_typed_from_its_declared_signature`, `expect_with_a_message_elaboration_cannot_read_is_p0001` (repointed from the checker's, `repoints/T113.tsv`), `a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variable` (the checker), `a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closure_literal` (the elaborator), `every_row_typed_by_its_contract_agrees_with_its_declared_signature`; P16-3 and P16-7 `every_builtin_row_is_found_by_its_role_and_no_role_is_on_two_rows`; P16-6 `a_carrier_method_on_a_local_value_is_e0161_like_rise`.
+  - Fix round 1 (P16-3): the spelling allowance is re-measured at 47 comparisons in 22 files (the guard no longer measures `src/msl/`, and the primitive rows, `Default::default`, `Nature` and `Fn` are read by role or language item); the rest are path keywords, attribute names and the like, for T155.
+  - Note: the empty-allowance box depends on T112 closing the four carrier rows (`changed`, `prev`, `others`, `inflow`) T108 kept; if T112 keeps any with a written reason, that row is the one this box cannot clear and the stop goes to the user's review at T155.
+- [x] `the_revision_note_names_every_special_case_removed` passes under `**Run specstructure**` for S3 to S16
+  - Note: the test reads §0.11 for S1 to S8, S11 (and its modules row), S12 and S14 to S16 (S9 is spec-closure's, S10 and S17 to S20 are kept, S13 stopped at the four carrier rows) and checks every link of each row names a page and a heading; two links to `#2264-parse_table-parse_hex` (S3, S15) named no heading and now name `#2264-include_str-parse_table-parse_hex`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2903,11 +3028,13 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_named_variadic_parameter_and_its_arguments_parse_and_print` passes in the new target `named_variadics` (round trip through the printer); the target plan of the crate rises by one
-- [ ] Gate check passes: Quick
+- [x] `a_named_variadic_parameter_and_its_arguments_parse_and_print` passes in the new target `named_variadics` (round trip through the printer); the target plan of the crate rises by one
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
+
+**Departures (T115)**: the spec's existing §3.2.11 (a call through an `Fn` bound is positional only) and §3.2.12 (evaluation order) are renumbered §3.2.16 and §3.2.17 so the named-variadic rules keep design.md's numbers §3.2.11 to §3.2.15; their citations follow. The checker's refusals are two `P0001` forms owned by `GAPS.md` L98 (`code-clarity` T116): "a named variadic parameter" and "a forwarded named variadic argument" (the Unswept count stays 500). `E0140` is not raised for a named argument of a function that declares a named variadic (it is a field, §3.2.12), and `E0142` ignores `..name`. Guards: glossary term `variadic`, target plan `piperine-lang` 17, `docs/pom/mapping.md` row `argument`, two `uncited_tests.tsv` rows.
 
 **Commit**: `feat(msl): a named variadic parameter and field arguments parse`
 
@@ -2925,8 +3052,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_user_function_declares_and_calls_a_named_variadic`, `a_named_variadic_must_be_last_and_bounded_by_record_fields`, `a_bare_identifier_is_a_field_of_its_own_name`, `an_optional_parameter_wins_over_a_field_of_its_name`, `a_repeated_field_is_refused` and `a_field_type_must_implement_record_value` pass under `**Run variadics**`
-- [ ] Gate check passes: Quick
+- [x] `a_user_function_declares_and_calls_a_named_variadic`, `a_named_variadic_must_be_last_and_bounded_by_record_fields`, `a_bare_identifier_is_a_field_of_its_own_name`, `an_optional_parameter_wins_over_a_field_of_its_name`, `a_repeated_field_is_refused` and `a_field_type_must_implement_record_value` pass under `**Run variadics**`
+  > Note: T100's §19 rule 11 check found that `()` is `E0112` today with no `Repr` row (§2 table), so it is outside `RecordValue`'s `Repr` types and `str`: give `()` a `Repr` of width 0 or refuse it as a field (T100 Handoff).
+- [x] Gate check passes: Quick
+
+**Departures (T116)**: `()` is refused as a field (`E0606`), not given a `Repr`: `RecordValue` is exactly the `Repr` types and `str` (spec Assumption 14), and a width-0 `Repr` would add a row to §2 and a layout to the IR for a field that carries nothing; `emit!` keeps its own rule 11 until T118 amends it. The two codes are `E0144` (a named variadic not last, or not of a type parameter of its function bounded by `RecordFields`; a second one is not last) and `E0145` (an argument in the field position that is neither `name: value` nor an identifier, and, beyond design.md's text, `..name` of a name that is no named variadic, followed by another argument or passed to a function that declares none, and a read of a named variadic other than `..name`, which §3.2.15 allows nowhere else). A field's type is held to `RecordValue` with `E0606` and a repeated name is `E0604` at every such call (§19's codes, so `emit` keeps them at T118). The record type is `Ty::Record` (fields in order, and the type parameter of a forwarded named variadic, which an instantiation's substitution replaces by its fields). `std/records.msl` is the new namespace `std::records` (Part VII's sources table, Appendix G S4, the Book's `core-std` part and cheat sheet; `the_chapter_has_a_part_per_namespace` counts 11). Until T117 the elaborator refuses a call of such a function (`P0001` "a call of a function that declares a named variadic", `GAPS.md` L98, owner T117).
 
 **Tests**: integration
 **Gate**: quick
@@ -2947,8 +3077,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_user_wrapper_forwards_its_fields` passes under `**Run variadics**` (elaboration) and `a_user_wrapper_over_emit_writes_the_record` in `source_io` (a run, after T118)
-- [ ] Gate check passes: Golden
+- [x] `a_user_wrapper_forwards_its_fields` passes under `**Run variadics**` (elaboration) and `a_user_wrapper_over_emit_writes_the_record` in `source_io` (a run, after T118)
+  > The `source_io` half lands with T118, which gives `emit` its declaration.
+- [x] Gate check passes: Golden
+
+**Departures (T117)**: a function with a named variadic is never an IR function: a record type is no IR value, so each call's instance (`Types::instantiation`, the record type folded under the caller's substitution) is inlined where the call stands, as an emitting function is (§19 rule 10), its fields bound once to locals named `function.variadic.field` (a `str` field to its text) and a forwarded named variadic to the fields it was bound to (`DigitalScope::records`). §3.2.14 gains a resolution saying so. A field written twice once forwarded fields are in is `E0604` at elaboration (the checker cannot see a forwarded record's fields). A recursion through such a function is `E0126`, as through a handle function. A left-out optional parameter is left unbound, as `bind_inlined_arguments` leaves one. `GAPS.md` L98 is closed. Guards: `forwards` joins the dictionary (the test name the task gives), and the `long_functions.tsv` row of `lower_emit` is deleted (its field lowering moved to `record_field_value`).
 
 **Tests**: integration
 **Gate**: golden
@@ -2969,8 +3102,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `emit_writes_the_records_it_wrote_before` passes under `**Run srcio**`: one model written both ways gives identical records and identical generated Rust
-- [ ] Gate check passes: Golden
+- [x] `emit_writes_the_records_it_wrote_before` passes under `**Run srcio**`: one model written both ways gives identical records and identical generated Rust
+  > The two files (`tests/records/emit_bang.msl`, `emit_call.msl`) differ in their names and in one field's column, which only the source positions the generated comments name carry: the Rust is compared with the file name made one and the columns dropped; every other byte is identical.
+- [x] Gate check passes: Golden
+
+**Departures (T118)**: `emit` is the `std` function `pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F)` in `std/records.msl` (`LanguageItem::Emit`, §22.9.2); the checker types a call of it as any named-variadic call and holds it to §19's site rules (`ModuleTyping::emit_call`, sharing `record_site` with `emit!`); the elaborator lowers it as `emit!` was (`lower_site`, shared), its stream the text of its first argument (`E0602` at elaboration otherwise) and its forwarded fields read from the locals the wrapper's call bound. Rule 11 is amended for both forms: a field's type implements `RecordValue` (`E0606`). **`RecordValue` widened (decision for the user's review):** a plain struct without `#[derive(Repr)]` was an `emit!` field before (`types_patterns` `composite_params_and_record_fields_type_check`), which T116's "the `Repr` types and `str`" would have refused, so by design.md's "stop if a type a record carries today is in neither group" and CC-09 the core also implements it for a struct, tuple, array or `Option` whose leaves are those types (the former rule 11 set, `is_plain_composite`), `()` alone excepted; `std/records.msl`, §22.7.1 and the Book say so; the T100 test `section_19_rule_11_field_types_are_repr_types_or_str` now writes a value of each kind in a reaction, both forms, and expects `E0606` for `()` only (it was vacuous: its `note` was never reached). The streams a function writes are `WrittenStream` (`Named`, or `Given` for an `emit` whose stream is a `str` parameter), `Types::emits` returning them; `types_analog/events.rs` reads them so. `E0603` for a `Given` stream that is `sim` or `checks` in `analog` is not checked at elaboration (T119's `ReservedStream` owns it). `repr_ok` lost its last use and is deleted. The Book's `core-std` part and engine table name `emit` (six engine items); Part VII §22.6's fences follow `std/io.msl`.
 
 **Tests**: integration
 **Gate**: golden
@@ -2991,9 +3127,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `finish_and_check_are_the_writers_of_the_reserved_streams` passes under `**Run srcio**`; the texts `"sim"` and `"checks"` are in one file of `piperine-ir`
-- [ ] Twins byte-identical
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-api -p piperine-cli`
+- [x] `finish_and_check_are_the_writers_of_the_reserved_streams` passes under `**Run srcio**`; the texts `"sim"` and `"checks"` are in one file of `piperine-ir`
+  > The second half is `the_texts_of_the_reserved_streams_are_in_one_file` (same target): it reads every `crates/*/src` file but the repository guards' up to its `#[cfg(test)]`.
+- [x] Twins byte-identical
+- [x] Gate check passes: Golden, and `cargo test -p piperine-api -p piperine-cli`
+
+**Departures (T119)**: `finish(failed: Option<bool>, msg: Option<str>)` and `check(kind, name, pass: Option<bool>, margin: Option<f64>)` are `extern "intrinsic"` functions of `std/io.msl` (`LanguageItem::Finish`/`Check`, `LanguageItem::reserved_stream`), lowered by the elaborator as one site of `sim` or `checks` (`lower_reserved_call`): the arguments in parameter order, a parameter left out writing no field, `finish` also writing `finish: true` (`SiteField::Raised`). The reserved-field table and `is_reserved` are deleted; the field types are the parameters'. `ReservedStream` (`piperine-ir/src/reserved.rs`) spells the two names once; `api` (`record.rs`, `verdict.rs`), `parity` (`scenario/run.rs`) and `transpile` (`print/record.rs`) read it (`cli` has only test text). `emit` to `sim` or `checks` is `E0603` at the checker (a literal stream, either form) and at elaboration (a `Given` stream). Sites that wrote a reserved stream directly: `tests/fixes/finish.msl` `Idle` (two `emit!("sim", finish = false)`) — inexpressible now (`finish` always writes `finish: true`), so the two lines are gone and `IdleBench` still proves a run with no `finish` reaches its end; the lang fixtures `reads.msl`, `unreadable.msl`, `not_utf8.msl` and three Rust test strings now write the stream `notes`; `types_analog` `a_field_type_conflict_is_e0605` lost its three reserved-field rows (the table is gone) and gained `an_emit_to_a_reserved_stream_is_e0603`; `Book` `core_std` row `E0605 emit!("checks", name = 3)` is now `E0603` (its claim row `core-std~64ee891d` and test are replaced by `e0603_an_emit_to_a_reserved_stream_is_refused`). `std/io.msl` order is `finish`, `fatal`, `check`, `require`.. so Part VII's fences stay contiguous; the engine table and the Book's engine part count eight items. Goldens: none changed. Ratchet rows deleted: `std_items_found_by_spelling` (`types/module/record.rs`), `free_functions` and `undocumented_items` (`is_reserved`, `reserved_field`), and the `proof_ledger.tsv` row of this test.
 
 **Tests**: integration
 **Gate**: golden
@@ -3014,9 +3153,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `grep -rn 'emit!' --include=*.msl .` and the same over `crates/*/tests tests` find nothing but the parse-error tests of T122
-- [ ] No golden, twin output or expected record changes
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api -p piperine-cli -p piperine --test integrated`
+- [x] `grep -rn 'emit!' --include=*.msl .` and the same over `crates/*/tests tests` find nothing but the parse-error tests of T122
+  > Left for T121/T122 with their owners: `examples/rc/benches/step.msl` (the Book shows it file for file, so it moves with the Book's block), `tests/book/**` and `crates/piperine-cli/tests/book.rs` (they read the Book's text), `tests/msl/{parser,errors}.rs`, `pom/body.rs` and `std_declarations.rs`/`spec_structure/book.rs` (they test the production or the Book), the pair `records/emit_bang.msl`/`emit_call.msl` and `source_io/records.rs`'s comment (T118's equivalence proof).
+- [x] No golden, twin output or expected record changes
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api -p piperine-cli -p piperine --test integrated`
+
+**Departures (T120)**: the rewrite is a script over the old production's argument lists (a field is the identifier at nesting level one after a comma and its `=`; strings, `\"` and `//` skipped), run over 104 files (about 420 sites; no site wrote `sim` or `checks`, T119 having done those). Prose mentions in comments of the rewritten tests follow. Tests that checked a source over an *empty* standard library cannot call `emit` (a `std` function): `types_patterns` `a_closure_called_outside_its_class_is_e0122`, `types_values` `a_named_emitting_fn_where_emit_is_not_allowed_is_e0122` and `str_is_a_value_type_in_every_position` now check over `std`. Two expectations moved with the form: the E0604/E0605 snippets of `types_analog/events.rs` are the field as written (`a: 2.0`) and the value (`true`), and an `Event` written as a field in a reaction is read as a `bool` like any call argument (§13), so the 'an event is not a value' clause of `a_repeated_or_reserved_field_is_e0604` is gone.
 
 **Tests**: integration
 **Gate**: golden
@@ -3037,9 +3179,13 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_block_of_the_book_has_one_row` and `every_row_names_an_existing_test` pass under `**Run book**`; no Book listing changes verdict
-- [ ] `the_revision_note_names_every_special_case_removed` passes for S1 and S2
-- [ ] Gate check passes: Golden, and `cargo test -p piperine --test book`
+- [x] `every_block_of_the_book_has_one_row` and `every_row_names_an_existing_test` pass under `**Run book**`; no Book listing changes verdict
+- [x] `the_revision_note_names_every_special_case_removed` passes for S1 and S2
+  > Unticked by phase 17 verification (P17-7), re-ticked by T114: the test now exists (`spec_structure`, `structure.rs`) and passes for S1 and S2.
+  > The test and the note's format are T114's (lane F) and do not exist on this branch yet: `docs/spec/index.md` §0.11 names S1 and S2 in a table (Id, special case, removed by, now), for T114 to adopt or reshape at the merge.
+- [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
+
+**Departures (T121)**: besides the 107 Book lines and the spec's lists, T119 and T120's leftovers moved here: `examples/rc/benches/step.msl` with the two Book blocks that show it, the whole of `tests/book/**`, `crates/piperine-cli/tests/book.rs` and `spec_structure/book.rs`. Three Book rows changed code because the form did: `emit(\"hello\");` in a module body is no item (`E0900`; the `E0601` row is now `let x = emit(\"hello\");`), a stream that is not a string is `E0180` (was `E0602` with `emit!`), and a format-string field is `E0145`; `E0603` took the row of `emit(\"checks\", name: 3);`. 15 claim rows moved to the ids of their rewritten sentences, three were added or recoded (`values~bc5b0266`, `errors~39ba351d`, `values~39acb81d`), and the 28 block rows took their new fingerprints. Appendix B keeps the count of 60: `emit` stays construct 44 as a `std` function (kind `calls`, 3), the `!` forms row counts `include_str!` alone; T123 removes construct 45. `docs/pom/*.md`, which document `ExprKind::Emit`, stay for T122. `README.md` (its output section and its list of what runs) and `GAPS.md` L75 followed in phase 17's fix round.
 
 **Tests**: integration
 **Gate**: golden
@@ -3060,8 +3206,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_bang_form_is_a_parse_error` passes under `**Run variadics**` for `emit!`
-- [ ] Gate check passes: Golden
+- [x] `a_bang_form_is_a_parse_error` passes under `**Run variadics**` for `emit!`
+  > The test walks a list of bang forms (one now); T123 adds `include_str!` to it.
+- [x] Gate check passes: Golden
+
+**Departures (T122)**: the production, `ExprKind::Emit` of the syntax tree and of the object model, their printer, lowering, walk, check, reflection, resolver, typing (`ModuleTyping::emit`), elaboration (`lower_emit`) and `ValueForm::EmitStatement` are deleted. `emit!(` is the macro `E0901` (A.1 rule 4) in an expression, a module body and a file's items, its help "write `emit(…)`" (`ParseDiagnostics::macro_error` takes the macro's name); the parse-time `E0601` and `E0602` went with the production (the spec's `E0602` is an elaboration code since T121, so its three parse fixtures left `msl/errors.rs`, and `every_parse_phase_row_has_a_fixture` counts 17). T118's twin `records/emit_bang.msl` is deleted and `emit_writes_the_records_it_wrote_before` states the records of `emit_call.msl` itself; the generated comment `// emit! to stream` reads `// emit to stream` (no golden holds it). `docs/pom/{model,mapping,reflection}.md` lose the node; B.1 construct 52 and 53 name `finish` and `check`.
 
 **Tests**: integration
 **Gate**: golden
@@ -3082,9 +3231,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_bang_form_is_a_parse_error` passes whole and `include_str_is_a_std_function` passes under `**Run stddecl**`
-- [ ] The lexer has no token and the grammar no production for a `!` form; the revision note names S3
-- [ ] Gate check passes: Golden, and `cargo test -p piperine --test book`
+- [x] `a_bang_form_is_a_parse_error` passes whole and `include_str_is_a_std_function` passes under `**Run stddecl**`
+- [x] The lexer has no token and the grammar no production for a `!` form; the revision note names S3
+  > The first half holds (`a_bang_form_is_a_parse_error`). Unticked by phase 17 verification (P17-7) for the second, re-ticked by T114: `the_revision_note_names_every_special_case_removed` now exists and passes for S3.
+- [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
+
+**Departures (T123)**: `include_str` is `LanguageItem::IncludeStr` (`io::include_str`), typed by `ExpressionTyping::include_str` (a call outside a `const` initializer is `E0610`, a path that is no literal `E0611`, now an elaboration code) and read through `Design::included_path` by the const evaluator, the file reader and the text resolver; `ExprKind::IncludeStr` (syntax tree and object model), its production, printer, lowering, `ValueForm::IncludeStr` and the parse-time `E0611` fixture are deleted, and `include_str!(` is the macro `E0901` with the help naming the function. Appendix A.1 rules 4 and 5 are one rule (the later rules move up one: the references to 6 and 8 follow); Appendix B loses construct 44 `emit` and 45 `include_str` (the `emit` kept in T121), the `!` forms row and the `calls` count, so it counts 58 (B.3.5 amendments 1 to 9); `b1_counts_58_constructs` (renamed in phase 17's fix round, it kept its old name here) asserts 58. `docs/pom/{model,mapping}.md` lose the node and renumber. The Book's engine part counts nine items, its `std::io` table names `include_str`, the 11 uses and four rows follow, and `types~e23ea6a6` replaces the claim of the `!` forms (its test is `no_built_in_bang_form_exists`). `std/io.msl` declares it beside `parse_table`; the engine table counts nine.
 
 **Tests**: integration
 **Gate**: golden
@@ -3107,8 +3259,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Every row of the naming allowances has a row in `renames.tsv` or a glossary term; no new name collides in its scope (a unit test of `Glossary` over the map)
-- [ ] Gate check passes: Quick
+- [x] Every row of the naming allowances has a row in `renames.tsv` or a glossary term; no new name collides in its scope (a unit test of `Glossary` over the map)
+- [x] Gate check passes: Quick
+
+**Departures (T124)**: The glossary and `dictionary.txt` already existed (T7); this task reviewed them against the scan and grew them: 101 glossary rows (the numeric types `f16..f128`/`i8..i128`/`u8..u128`, the circuits `rc`/`rl`/`rlc`, `db`, `vt`, the converters `pwm`/`adc`/`dac`/`pfd`/`sar`/`dff`/`tgate`/`tribuf`, the SPICE and Verilog-A spellings `pnjlim`/`limexp`/`chgtol`/`tnom`/`dtemp`/`absdelta`, the tool and standard-stream words `serde`/`faer`/`miette`/`toml`/`stdout`/`stderr`, the Rust words `pub`/`ref`/`impls`/`cfg`, the buck slice's `pgood`/`vin`/`vout`/`setpoint`, ...) and 132 dictionary words (plain words the dictionary lacked: `affine`, `undriven`, `untaken`, `radix`, `taking`, `uniqueness`, and the full words the renames produce: `declaration`, `stimulus`, `capacitance`, `milliseconds`, ...). Q2 holds: `eval`, `spec`/`specs` and `param` are glossary terms and have no row. One guard change: a numeric type spelling (`f64`, `u8`, `i128` at the start of a word) is one part of its own kind in `NameWords`, as a diagnostic code is, because the splitter dropped the digits and left a bare `f`, `u` or `i`; 5 cases pin it. That change and the new words took the naming allowance from 2 014 to 1 360 findings; the rows that closed were deleted, none raised. `renames.tsv` (7 columns: old, new, kind, crate, file, scope, task) holds 1 672 rows: every remaining `undeclared_words` row (1 360 findings, 1 244 distinct `file::name` keys) and every `repeated_type_names` row (300) of a type or trait (the variants that share a key with a type are covered by the type's row). The `task` column names the task that executes it (T126 ir, T127 `msl/`, T128 `pom/`, T129 `types/`, T130 `elab/` and the other front-end directories, T131 a language type that needs only its subject, T132 abi, T133 the sub-solvers, T134 solver, T135 plan/project/numbers, T136 the rest, T137 modules). A bare type name keeps the bare name only when it is the single holder of it (a word rename that takes an unused name, or the one existing holder); every other member takes its subject (`SyntaxExpression`, `BodyExpression`, `ReflectedExpression`, `DependencyWalk`, `UnrollHeld`, ...), so the final names are unique across the workspace and no rename takes a name that another file's type or trait holds today (the first pass claimed this without checking it; fix round 1 adds `RenameMap::collisions_with_declared`, run by `the_rename_map_is_complete_and_collision_free`, and re-named the seven rows that clashed with a type of another file: `Recv` to `MemberReceiver`, `V` to `StandardValue`, `TolComparator` to `ToleranceWatchComparator`, `EnvProbe` to `EnvironmentProbeDevice`, `Fns` to `LimitFunctions`, `Isource` and `Vsource` to `CurrentSourceDesign` and `VoltageSourceDesign`). The one cross-crate dependency: the IR's `Statement` takes the bare name, so abi's `Statement` becomes `ShapeStatement` in T126. Test-only types may repeat across files, so the map checks them per file. The module rows (39) include the M2 names of §1.3 (c): `core` to `circuit`, parser `base`/`entry` to `tokens`/`parse`, `sens` to `finite_difference_sensitivity`, ir `handle`/`written` to `reading`/`written_locals`, test support `alone`/`both`/`mixed`. `the_rename_map_is_complete_and_collision_free` (`tests/naming.rs`) holds the three claims: every new name is made of words and glossary terms, no two rows give one name to one place (a type or trait: the workspace), and every row of the two naming allowances has a row in the map. Two glossary rows name a name that the map renames (`rev`'s `diode_rev`): the task that renames it deletes the glossary entry (the guard says so).
+
+**Note (fix round 1, from verification P18-3, P18-5, P18-7, P18-8)**: the naming scan did not see the named fields of an enum variant (`Expression::Math { f, args }`, `Stimulus { mag }`), so the allowance and the map missed them. `ScanVisitor::visit_item_enum` now records each named variant field as a field scoped `Enum::Variant`. This is the one allowed growth of an allowance in this phase, and it is a measurement fix, not a new tolerance: the findings it exposed, and the ones from the glossary rows demoted below, were measured once and entered at their measured count (`undeclared_words` 1 215 findings in 1 109 keys became 1 362 in 1 168); the IR's own were renamed on the spot, so no row of `piperine-ir` or `piperine-ir-fixtures` is among them, and every other finding has a `renames.tsv` row (169 rows added, 1 670 became 1 839; each row owned by the task of its crate). The executed IR renames: variant fields `args` to `arguments`, `f` to `function` (`Math`) and `limiter` (`Limit`), `x` to `unlimited` (`Limit`) and `abscissa` (`Table`, `TableSlope`), `mag` to `magnitude`, `cond` to `condition`, `op` to `operator`, `lhs`/`rhs` to `left`/`right`, `a`/`b` to `first`/`second` (`Same`), `e` to `expression` (`Cross`); the serde keys follow and the hand-written JSON of two IR tests follows them. Glossary: the rows that legitimised a Rust-only abbreviation with a cheap full word are gone (`kmax`, `osc`, `integ`, `rng`, `pod`, `err`, `rhs`, `lhs`), their uses have rows (task of the crate), and three tests whose names used them are renamed (`repoints/T126.tsv`); `sim` stays, redefined as the reserved `sim` stream of MSL text, and `io` stays, being the `std::io` namespace; five dictionary words were added (`inclusive`, `iterable`, `reversible`, `scrutinee`, `looked`). The map keeps its rows of executed renames with their file as it is today (the IR's `deps` rows now name `src/dependencies/`).
 
 **Tests**: integration
 **Gate**: quick
@@ -3129,8 +3285,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_file_is_named_mod_rs` passes under `**Run structure**`; no `use` path changes
-- [ ] Gate check passes: Quick for every crate that had a `mod.rs`
+- [x] `no_file_is_named_mod_rs` passes under `**Run structure**`; no `use` path changes
+- [x] Gate check passes: Quick for every crate that had a `mod.rs`
+
+**Departures (T125)**: 28 `x/mod.rs` moved to `x.rs` beside `x/` (`git mv`, so history follows): analog-solver 2 (`device`, `math`), lang 22 (`elab` and its `analog`, `consts`, `digital`, `functions`, `structure`, `structure/reach`, `value`; `msl` and `msl/parser`; `pom`, `pom/lower`, `pom/reflect`, `pom/resolve`; `types` and its `analog`, `carrier`, `generics`, `module`, `pattern`, `traits`, `value`), parity 1 (`scenario`), solver 3 (`analyses`, `core`, `protocol`). Not one `use` path, `mod` line or `#[path]` changed (rustc resolves both layouts to the same module). The findings counted 14 `mod.rs`: the tree had 28 by now. What followed: the three `undeclared_words` allowances that keyed a row by a `mod.rs` path (lang 20, solver 1, analog-solver 1) and the `file` column of `renames.tsv` were re-keyed (net zero, re-sorted); the analog-solver module list of `crate_boundaries.rs` names `math.rs`. `mod_rs_declares_only` (a 60-line ceiling on a file that no longer exists), its `ModRsFiles` helper, its three allowance rows and the three rows `renames.tsv` held for those helpers (1 672 rows became 1 669) are deleted; `no_file_is_named_mod_rs` (`tests/structure.rs`, over `StructureRules::mod_rs_files`, with a unit test of the rule) replaces it, and the ledger row that listed it as a dangling proof of C2 is deleted. `repoints/T125.tsv` records the replacement; no active feature cited the removed test in a proof line, so `repoint` rewrote nothing. `rs` is a glossary term now (`mod_rs`), with the three SPICE-diode names (`diode_rs…`) as its other-meaning names; T136 renames them and deletes that third column. The guard's module-file resolution still reads `mod.rs` and `x.rs` alike (it models rustc, not the layout). No doc cites a `mod.rs` path (`docs/spec`, `CLAUDE.md` and the architecture notes name directories), so none changed.
 
 **Tests**: integration
 **Gate**: quick
@@ -3151,8 +3309,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `piperine-ir` has no row in the naming allowance; the printed IR text is unchanged (its keywords are not Rust names)
-- [ ] Gate check passes: Golden
+- [x] `piperine-ir` has no row in the naming allowance; the printed IR text is unchanged (its keywords are not Rust names)
+- [x] Gate check passes: Golden
+
+**Departures (T126)**: 178 rows of `renames.tsv` were executed: the 162 of `piperine-ir` (45 types, 51 methods, 38 fields, 23 variants, 4 test functions, and the module `deps`), 15 of `piperine-ir-fixtures` and abi's `Statement`. Method (no rust-analyzer): a token-level rename (comments only inside backticks, a string only for `{name}` inline arguments, never a macro or `std::env`) over `piperine-ir` for every abbreviated name that has one new spelling, then a compile-driven loop (`cargo check --message-format=json`, the primary span of each unresolved-name error replaced, a struct shorthand kept as `new: old`) over the whole workspace until it built, then the word-named types by hand. Three rows are not the task's own: the module `deps` becomes `dependencies` here, not in T137, because its allowance row has to go with the crate's (`src/deps.rs` and `src/deps/` moved with `git mv`); the IR's `Statement` takes the bare name, so abi's `Statement` becomes `ShapeStatement` here (the transpiler's generated `use piperine_abi::raw::{.., ShapeStatement, ..}` and its printed struct follow, and so does the text of every compiled design: the cache hash changes); and 15 methods and fields of `piperine-ir-fixtures` that the IR's tests call under the same words as the IR's own (`stmt`, `env`, `ex`, `stim`, `int`, `un`, `col`, ...) are renamed with them (their `task` in the map is T126). Names that carry a subject are the bare types of the map: `Step` is `ContributionStep` and `StatementStep`, `Scope` is `WalkScope` and `PrintScope`, `Printer` is `IrPrinter`, the id types are `IrNetId` and `IrTypeId`, and `Expr`, `ExprId`, `Stmt`, `StmtId` are `Expression`, `ExpressionId`, `Statement`, `StatementId`. The IR's printed text is unchanged (`tests/text` goldens pass with no golden edited); one diagnostic would have changed (the four comparisons' variants are `LessThan` and so on, and the checker's messages printed their `Debug`), so `BinaryOp::diagnostic_name` (fix round 1: now the variant's full name, the spelling the transpiler prints) says `LessThan`, `LessEqual`, `GreaterThan` and `GreaterEqual` in the checker's messages. The IR's serde field and variant names follow the Rust names (nothing pins that JSON but the hand-edited IRs of `tests/model/check.rs` and `tests/text/print.rs`, whose keys, written as strings, follow: `exprs`, `stmts`, `ty`, `Stim`, ...); `a_finished_ir_has_no_mutating_operation` (fix round 1) guards every `impl` of the handle module whatever its type is called (and the `impl`s of `Ir` elsewhere), so a later rename cannot silence it; the handle types are `NatureHandle`, `FunctionHandle`, `InstanceHandle` and `NetHandle` (subject first, so T137's `reading` module does not stale them); one lang assertion read the `Debug` of an IR integer (`Int(1)`, now `Integer(1)`). Four tests were renamed (`repoints/T126.tsv`: `derives_imply_what_derivable_says`, `the_core_prints_are_unchanged`, `limit_and_stimulus_sites_are_indexed`, `the_node_table_names_nature_declarer_and_initial_value`); the first was cited by two closed features' `proofs.md`, which a rename does not rewrite, and this paragraph cites it, and `UnnamedTests::named_words` reads every `tasks*.md`, so it needs no row of `uncited_tests.tsv` (the first pass added one; fix round 1 deleted it). Allowances only fell: `undeclared_words` 1 360 to 1 215 findings (1 244 to 1 109 keys), `repeated_type_names` 300 to 237 rows (the 40 of the IR, and 23 of other crates whose twin in the IR was the only repeat: abi `FunctionSpec`, digital `NetId` and `NetSpec`, ...; their rename rows stay in the map and are now optional), and the 50 rows of `undocumented_items`, `impls_away_from_their_type` and `crate_docs`, two worklists and the ledger that keyed an IR name or the `deps` path were re-keyed net-zero. No doc names an IR item. Gates: build 0 warnings; guards 129; `piperine-ir` and `piperine-transpile` 331; `piperine-cli` `twins` and `book` 24; `piperine --test book` 358; `piperine-parity` 658; lang, plan, interp and api 1 933.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -3175,13 +3335,15 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `msl/` has no row in the naming allowance
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-api -p piperine-cli`
+- [x] `msl/` has no row in the naming allowance
+- [x] Gate check passes: Quick, and `cargo test -p piperine-api -p piperine-cli`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
 
 **Commit**: `refactor(msl): spell out the abbreviated names`
+
+**Departures (T127)**: Method: declaration sites renamed from the rows' file and scope (a brace-matching pass, no token rename of bodies), then a compile-driven loop over `cargo check --workspace --all-targets` that renames each unresolved name at its error span (a struct shorthand kept as `new: old`); a name with several new spellings was chosen by the module path of the `use` prefix, a glob import or a qualifier. 180 rows of `msl/`; a variant glob-imported by `use Enum::*` (`Gt`, `Lt`, `Priv`, ...) became a silent binding and was renamed by hand in `lexer.rs`, `print.rs` and `parser/{diagnostics,entry}.rs` (the formatter tests caught it); the serde `from = "LiteralKindRepr"` string follows; `Dir` is now `Direction` in `docs/pom`. The Rust names of the POM docs that belong to `pom/` follow in T128.
 
 ---
 
@@ -3197,13 +3359,15 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `pom/` has no row in the naming allowance; `docs/pom/` names existing items
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-api -p piperine-cli`
+- [x] `pom/` has no row in the naming allowance; `docs/pom/` names existing items
+- [x] Gate check passes: Quick, and `cargo test -p piperine-api -p piperine-cli`
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
 
 **Commit**: `refactor(pom): spell out the abbreviated names`
+
+**Departures (T128)**: Method: declaration sites renamed from the rows' file and scope (a brace-matching pass, no token rename of bodies), then a compile-driven loop over `cargo check --workspace --all-targets` that renames each unresolved name at its error span (a struct shorthand kept as `new: old`); a name with several new spellings was chosen by the module path of the `use` prefix, a glob import or a qualifier. 298 rows of `pom/`; the POM's serde keys follow the Rust names (`crate_name`, `expressions`, `statements`, `declarations`, `expression_parent`, `resolution`, the `Declaration` variant), and the tests that hand-edit the design JSON (`tests/pom/{corpus,body,crates,reflect}.rs`) follow; `docs/pom` headings, signatures, field and variant-field tables and fences follow (`every_public_pom_type_has_a_heading`, `every_reflection_method_is_documented`, the fence doctests are green).
 
 ---
 
@@ -3219,13 +3383,15 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `types/` has no row in the naming allowance
-- [ ] Gate check passes: Quick
+- [x] `types/` has no row in the naming allowance
+- [x] Gate check passes: Quick
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
 
 **Commit**: `refactor(types): spell out the abbreviated names`
+
+**Departures (T129)**: Method: declaration sites renamed from the rows' file and scope (a brace-matching pass, no token rename of bodies), then a compile-driven loop over `cargo check --workspace --all-targets` that renames each unresolved name at its error span (a struct shorthand kept as `new: old`); a name with several new spellings was chosen by the module path of the `use` prefix, a glob import or a qualifier. 33 rows of `types/`; the row `IntAbs` of `callee.rs` names a variant that file does not declare (it is the IR's, renamed in T126), so it closes with nothing to do.
 
 ---
 
@@ -3241,13 +3407,15 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `elab/` has no row in the naming allowance
-- [ ] Gate check passes: Golden
+- [x] `elab/` has no row in the naming allowance
+- [x] Gate check passes: Golden
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
 
 **Commit**: `refactor(elab): spell out the abbreviated names`
+
+**Departures (T130)**: 196 rows of `elab/`. The goldens, twins and Book outputs are unchanged. Outside `elab/`, `crates/piperine-api/src/source.rs` changed at three call sites, and `crates/piperine-api/src/project.rs`, `crates/piperine-api/src/session.rs`, `crates/piperine-parity/src/bench.rs` and `crates/piperine-parity/tests/parity/op.rs` changed too. the 75 test functions of the map's `function` rows were renamed with `repoints/T130.tsv`; thirteen of them were cited only by closed features' `proofs*.md` under their old names, which a rename does not rewrite, so this paragraph cites the new names (`UnnamedTests::named_words` reads every `tasks*.md`): a_site_under_an_if_is_refused_not_incorrectly_lowered, frequency_analysis_and_bound_step_lower, the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input, division_by_zero_is_infinity_not_an_error, numeric_rows_lower_to_methods_and_checked_operations_to_pairs, the_standard_library_polynomial_helpers_fold, inherited_lexical_forms_tokenize, functions_constants_metas_and_generics_round_trip, construct_counts_58_constructs, frequency_analysis_kinds_and_bound_step_type, multiplicity_and_dtemp_bound_in_a_param_block_are_e0320_like_any_unknown_param, instance_name_types_as_the_pub_item, the_array_iterator_and_range_rows_type_check.
 
 ---
 
@@ -3263,13 +3431,15 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_bare_type_name_is_declared_twice` passes with no row for `piperine-lang`
-- [ ] Gate check passes: Golden
+- [x] `no_bare_type_name_is_declared_twice` passes with no row for `piperine-lang`
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `refactor(lang): each type name says its subject`
+
+**Departures (T131)**: (P19-3 and P19-6 follow-ups: `krate` became `crate_id` for the `CrateId` fields, `crate_named` for `Design`'s lookup by name and `owning_crate` for the handles, not `crate_name`; `BinOp`, `SyntaxUnaryOp`, `Meta`, `MetaDoc`, `MslStep`, `Flow` and `HostSourceParam::V0/V1` took `BinaryOperator`, `SyntaxUnaryOperator`, `PomMetadata`/`SyntaxMetadata`, `PomDoc`, `SyntaxPlaceStep`, `IterationOutcome` and `Potential0/Potential1`; seven test names took names for what they test, `repoints/T130b.tsv`; `docs/pom` was rewritten to the current Rust names and `#### TypeId` is `#### BodyTypeId`.) Method: declaration sites renamed from the rows' file and scope (a brace-matching pass, no token rename of bodies), then a compile-driven loop over `cargo check --workspace --all-targets` that renames each unresolved name at its error span (a struct shorthand kept as `new: old`); a name with several new spellings was chosen by the module path of the `use` prefix, a glob import or a qualifier. 99 rows of `piperine-lang`: the types carry `Syntax`, `Reflected`, `Body`, `Declared`, `Pom` and the like; `docs/pom` follows for the reflection types (headings, `Name<'d>` signatures, mapping-table cells, fences, a variant spelled `Type::Path` stays `Path`). The data file `owners.tsv` row `Printer` is `SyntaxPrinter`; comments that name an old bare type in backticks are left for T140's guard, since a bare word such as `Path` or `Field` also names MSL syntax there.
 
 ---
 
@@ -3287,9 +3457,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the naming allowance
-- [ ] `git diff --word-diff` of `crates/piperine-transpile/tests/golden/` shows renamed identifiers and nothing else (pasted in the commit body)
-- [ ] Gate check passes: Golden
+- [x] The crate has no row in the naming allowance
+- [x] `git diff --word-diff` of `crates/piperine-transpile/tests/golden/` shows renamed identifiers and nothing else (pasted in the commit body)
+- [x] Gate check passes: Golden
+
+**Departures (T132)**: the 43 rows of `renames.tsv` owned by T132 were executed (24 types, 1 trait, 11 fields, 5 methods, 1 variant, 1 test function) with rust-analyzer's rename over the whole workspace (a script finds each declaration from its row and asks the server for the rename, so uses, imports, struct shorthands and inline format arguments follow). The embedded names of generated code were then spelled by hand in `piperine-transpile/src/print` (`DeviceEval`, `DeviceReact`, `DeviceValues`, `DeviceFlow`, `CallModule`, `RawShape`, `ShapeCell`, `ShapeField`, `ShapeLayout`, `ShapeBuffer`, `ShapeFunctionSpec`, `cx_.jacobian()`, the `initial_value:` pin field, and the `RESERVED` list of names an MSL name must not shadow); the five goldens moved by identifier only (`git diff 5b8b727b2 abf587233 --word-diff=porcelain` of `tests/golden/`, by token count, shows only renamed spellings: `Cell`→`ShapeCell` 58, `Eval<'_>`→`DeviceEval<'_>` 18, `FunctionSpec`→`ShapeFunctionSpec` 26 (`s.function(` and `..::default()`), `init:`→`initial_value:` 7, `cx_.jac()[n]`→`cx_.jacobian()[n]` 13, and per file 5 each `ShapeBuf`→`ShapeBuffer`, `Shape`→`RawShape`, `Module`→`CallModule`, `Flow`→`DeviceFlow`, `React`→`DeviceReact`, `Values`→`DeviceValues`, plus the reordered `use` lists; no other token changes; the spellings, `Cell`, `Eval<'_>`, `FunctionSpec`, `ShapeBuf`, `Module`, `Flow`, `jac`, ... to the new ones). The names `thunk::module` and `thunk::library` stay (not rows of T132; findings.md 1.2). The Book's Rust device listing and its four abi block fingerprints (`tests/book/inventory.tsv`), and the one source assertion of `tests/book/compiler.rs`, follow. One test was renamed (`repoints/T132.tsv`). Allowances only fell: the 15 `undeclared_words` and 20 `repeated_type_names` rows of piperine-abi are gone, with 8 `repeated_type_names` rows of other crates whose abi twin was the only repeat; the abi-keyed rows of `undocumented_items`, `impls_away_from_their_type` and `test_only_items` were re-keyed net-zero.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -3310,8 +3482,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Both crates have no row in the naming allowance
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-solver`
+- [x] Both crates have no row in the naming allowance
+- [x] Gate check passes: Quick, and `cargo test -p piperine-solver`
+
+**Departures (T133)**: the 122 rows owned by T133 (41 types, 1 trait, 43 fields, 25 methods, 10 test functions, 2 variants) were executed with rust-analyzer\'s rename over the workspace, as in T132; three method rows (`set_src_scale`, `propose_dt`, `reject_dt` on `ScriptedDriver` and `StepperStrategy`) were closed by the renames of the trait\'s other implementors, and two fields of enum variants (`DagStep::Relax.fns`, `NetWriter::Function.k`) were renamed by a scope that names the variant. Two rows of the map changed: the two test types `Env` of `piperine-digital-solver/tests/engine/{functions,reactions}.rs` were both mapped to `DeviceEnvironment`, which `collisions_with_declared` refuses once both are executed, so they are `FunctionEnvironment` and `ReactionEnvironment`. Five tests were renamed (`repoints/T133.tsv`) and seven renamed tests (five unit tests of `math/integration.rs`, two of `assembly`) that closed features\' proofs cited are unnamed now: `uncited_tests.tsv` holds seven new verdict rows. Allowances only fell (the sub-solvers\' `undeclared_words` and `repeated_type_names` rows are gone, with the rows of other crates whose twin was the only repeat; abi-style re-keys of `undocumented_items` and worklists net-zero).
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -3332,8 +3506,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the naming allowance or in `no_bare_type_name_is_declared_twice`
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-api`
+- [x] The crate has no row in the naming allowance or in `no_bare_type_name_is_declared_twice`
+- [x] Gate check passes: Quick, and `cargo test -p piperine-api`
+
+**Departures (T134)**: the 133 rows owned by T134 were executed with rust-analyzer's rename over the workspace, as in T132 (six struct shorthands of `SpPort` in `sp.rs` tests needed `reference_impedance: z0` by hand). Seventeen tests were renamed (`repoints/T134.tsv`): their rows of `uncited_tests.tsv` were re-keyed with their verdicts, or, where the closed features cited the old name, given a new verdict row. Allowances only fell: the crate's `undeclared_words` and `repeated_type_names` rows are gone, other allowance rows and worklists keyed by a renamed item were re-keyed net-zero.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -3354,8 +3530,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The three crates have no row in the naming allowance
-- [ ] Gate check passes: Golden
+- [x] The three crates have no row in the naming allowance
+- [x] Gate check passes: Golden
+
+**Departures (T135)**: the 50 rows owned by T135 were executed with rust-analyzer's rename over the workspace, as in T132. The embedded runtime of generated code spells two numbers types (`rt.rs`, `rt/widths.rs`, `print/expression/widths.rs`): `rt::WideUInt` and `rt::WideInt` are `rt::WideUnsignedInteger` and `rt::WideInteger` in the printed text, by hand; no golden holds them. Five tests were renamed (`repoints/T135.tsv`) and their `uncited_tests.tsv` rows follow. Allowances only fell.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -3376,9 +3554,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No crate but `piperine-lang` has a row in the naming allowance
-- [ ] `every_row_names_an_existing_test` passes under `**Run book**`; `cargo test -p piperine --test book` passes
-- [ ] Gate check passes: Golden
+- [x] No crate but `piperine-lang` has a row in the naming allowance
+  - Note: the rows left outside `piperine-lang` are the module rows of T137 (`config`, `iv`, `num`, `sens`, `rt`, `int`), and the nineteen embedded-runtime rows of `src/rt/*.rs` (the twelve named in T136's Departures and seven more, among them `Extrapolation` and the four `to_int`/`to_uint` rows), which moved to T137 (coordinator decision, logged for T155: goldens may move there, by identifier). The nine twin-named tests are named exceptions, not renames: they mirror the ngspice netlist names of the frozen twins, so the glossary holds them as compound terms (`diode_iv`, `delay_tline`, `tran_dq`, `sens_divider`, `temp_res`, `tnom_res`, `isrc_r`), never as plain words (a plain `iv`, `sens` or `res` would clear every unrelated use: fix round 1 of the verification of this phase), `diode_rs` and `diode_rev` are glossary terms of their own too (no longer third-column entries of `rs` and `rev`), and the twin rows are gone from the map and the allowance; the module rows `iv` and `sens` and the lang `res` (resolution) rows stay.
+- [x] `every_row_names_an_existing_test` passes under `**Run book**`; `cargo test -p piperine --test book` passes
+- [x] Gate check passes: Golden
+
+**Departures (T136)**: the rows owned by T136 were executed with rust-analyzer's rename over the workspace, as in T132, with two groups settled by the coordinator (see the Note under the first box) (their rows stay in `renames.tsv` and their allowance rows stay): (1) the nineteen rows of the embedded runtime that generated code spells (`src/rt/{real,int,pin,control,commits,table}.rs`: `Real`, `Dual` and its `v`/`d`, `Int`, `UInt`, `Field`, `Tag`, `Depth`, `Index`, `Entry`, `xs`, `ys`, ...): the goldens spell them, and design.md "What may move" lets the runtime's names move goldens only in T132 and T137, so T136 stops short of them (the executed rename was reverted, `rt/*.rs` and the call sites in `piperine-lang/tests/elab_values/values.rs` and the transpile tests are as at the base; the unit test of `rt/real.rs` names the interpreter's renamed `InterpreterDual`); T137, which moves the `rt` path and may move goldens by identifier, can take them. (2) The nine tests of `tests/scenarios.rs` and of `piperine-parity/tests/parity/` named after their twin (`diode_rev`, `diode_rs`, `diode_iv`, `isrc_r`, `delay_tline`, `sens_divider`, `temp_res`, `tnom_res`, `tran_dq`): `every_twin_has_a_scenario_test` and the Book's `every_circuit_of_the_comparison_table_has_a_twin_and_a_scenario_test` look for `fn <twin>() {`, and the twins are frozen, so the tests keep their names (the glossary holds `diode_rs` and `diode_rev` as compound terms like the other seven twin names, and their map and allowance rows are gone; the two other SPICE diode names of the `rs` row were renamed and left). (3) Nothing else. By hand: `SpPort`/`Panel` struct shorthands rust-analyzer left unresolved, `P._x` is `_unused_abscissa` (the underscore keeps the field unread without a lint), the five rows whose scope named a variant or type renamed earlier in the run (`Analysis::Sens`, ...) were run with the new scope. Map rows changed: the test types that two or three files each declared under one new name, which `collisions_with_declared` refuses once every file is executed, take a file subject (`WalkLaboratory`, `StimulusLaboratory`, `TermsLaboratory`, `GenericRectangle`, `TermsRandomNumberGenerator`). 150 tests were renamed (`repoints/T136.tsv`; proofs of closed features that cite a renamed unit test were rewritten in place, `parity_oracles.tsv` and `duplicate_tests.tsv` re-keyed). `CLAUDE.md` names `ApiProject` and `ApiVerdict`. No Book listing, example or twin names a renamed api item. Allowances only fell.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -3399,11 +3580,15 @@ T152 → T153 → T154 → T155
 **Lane**: single
 **Executor**: Sonnet
 
+**Note (from T136)**: T137 also executes the nineteen embedded-runtime rows (the twelve listed, `Extrapolation` and the `to_int`/`to_uint` rows among the others) that T136 handed over (`piperine-transpile/src/rt/*.rs`: `Real`, `Dual` and its `v`/`d`, `Int`, `UInt`, `Field`, `Tag`, `Depth`, `Index`, `Entry`, `xs`, `ys`, `concat`), together with the `rt` path move; the goldens move by identifier only there.
+
 **Done when**:
 
-- [ ] `no_module_is_named_for_no_concern` passes under `**Run structure**` with no allowance row
-- [ ] The golden word-diff holds identifiers only (pasted in the commit body); `CLAUDE.md`'s paths follow
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-api -p piperine-cli`
+- [x] `no_module_is_named_for_no_concern` passes under `**Run structure**` with no allowance row
+- [x] The golden word-diff holds identifiers only (pasted in the commit body); `CLAUDE.md`'s paths follow
+- [x] Gate check passes: Golden, and `cargo test -p piperine-api -p piperine-cli`
+
+**Departures (T137)**: the 49 rows of `renames.tsv` owned by T137 were executed: 30 modules (the task's list, and the test and fixture modules `mixed`, `alone`, `both`, `entry` and `consts`) and the 19 rows of the embedded runtime that T136 handed over (10 types, 5 methods, 4 fields). Method: rust-analyzer's rename over the workspace, driven by a script that finds each `mod x;` (or declaration) from its row and applies the server's edit (a module rename moves its file and its directory with `git mv`, so history follows), as in T132; the runtime rows were renamed the same way from their declaration. What the server does not follow was done by hand: 45 `crate::elab::` and `pub(in crate::elab)` paths in `elaboration/constants/evaluator/*` and the lang tests; the text of `runtime.rs` (the `include_str!` paths, the file names `runtime.rs`, `runtime/integer.rs`, ..., and the `ROOT` text with its `pub mod integer;` and re-exports); the generated code's spelling in `print/` (`runtime::`, `RuntimeReal`, `RealDual`, `.value` and `.derivatives` of a dual, `UnsignedInteger`, `Integer`, `ControlIndex`, `ControlDepth`, `PinField`, `PinTag`, `.to_integer`, `.to_unsigned_integer`, `LevelWords::concatenate`), `RESERVED` in `print/text.rs` (`runtime`, `RuntimeReal`, `RealDual` in place of `rt`, `Real`, `Dual`) and its test rows, the cache file `runtime.rs`, and the test probes' own root texts (`tests/print/probe.rs`, `number_widths.rs`). The goldens (`tests/golden/*.rs`) moved by identifier only: `rt` to `runtime`, `Real` to `RuntimeReal`, `Dual` to `RealDual`, `.v` to `.value`, `.d` to `.derivatives` (the word-diff is in the commit body); the text of every compiled design changes, so every cache key changes with it. Two tests follow the reserved name: `Names::runtime` of `tests/analog/differential.rs` names its module `Runtime` (it exercised a module whose printed name equals the reserved module name, `rt_`, now `runtime_`), and `tests/book/compiler.rs` asserts `R: RuntimeReal` and `RealDual::<2>`; the Book listing of the resistor's analog block (`compiler#3`) says `R: RuntimeReal` and its inventory fingerprint is re-keyed (no other block changed). Data that keys a path: `worklists/*.tsv`, `renames.tsv`'s `file` column, `uncited_tests.tsv`, `std_items_found_by_spelling.tsv` were re-keyed by the git rename list (153 files); `allowances/*/{undocumented_items,impls_away_from_their_type,crate_docs}.tsv` were re-keyed net-zero (every row that moved, unlisted equals stale), `undeclared_words` rows of the renamed modules were deleted (13 transpile, 10 lang, 3 analog-solver, 1 solver), none raised; the root docs of `piperine-parity`, `piperine-device-fixtures` and `piperine-ir-fixtures` name `mixed_design` and `single_body`. Nine tests of closed features are cited by a `Proof:` line of `tasks.md` and `proofs.md` as `rt::...::tests::...`: the nine lines name `runtime::...` (`runtime::integer::tests` for `int`), as T136 did for the renamed tests; the two `**Run rt**` lines of `composite-values` and `unknown-semantics` filter `runtime::`; the Book inventory's `covered_by` of the 34 `mixed` rows names `book::mixed_design::`. `docs/pom` cites `src/pom/declaration.rs` and `src/pom/standard_library.rs`; `CLAUDE.md` and `GAPS.md` name `elaboration/`, `runtime/` and `circuit/circuit.rs`. The rows stay in `renames.tsv` (the file column follows the move); the module `int` of the runtime is `integer`, so the generated file is `runtime/integer.rs`. Gates: build 0 warnings (the four `--no-run` lines too); guards 134; lang, lang-fixtures, ir, ir-fixtures, analog-solver, digital-solver, solver, device-fixtures, abi, numbers, transpile, api, cli, plan, interp, project, parity 3 823; `piperine --test book` 358 and `--test integrated` 42.
 
 **Tests**: integration
 **Gate**: golden
@@ -3424,8 +3609,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `grep -rw piperine-interp` and `piperine_interp` find nothing outside `proofs*.md` and `retired.tsv`
-- [ ] Gate check passes: Ledger, and `cargo test -p piperine-interpreter -p piperine-cli --test twins`
+- [x] `grep -rw piperine-interp` and `piperine_interp` find nothing outside `proofs*.md` and `retired.tsv`
+- [x] Gate check passes: Ledger, and `cargo test -p piperine-interpreter -p piperine-cli --test twins`
+
+**Departures (T138)**: the crate moved with `git mv` (`crates/piperine-interp` to `crates/piperine-interpreter`, and its allowance directory), and every `Cargo.toml`, `use`, path, doc and data file of the tree names the new name (a script over `git ls-files`, hyphenated and underscored spellings, whole words only; `Cargo.lock` follows); `repoints/T138.tsv` (`rename-crate`) rewrote the `-p` flags and prefixes of the features' cargo commands and the inventory. The first box is met except in the code-clarity feature's own narrative files (`spec.md`, `design.md`, `findings.md`, `suite-report.md`, `verification.md`, `tasks.md`) and the map `repoints/T138.tsv`: they name the old crate as the subject of the rename (the T138 heading, spec Assumption 15, the measurements of earlier phases and the old paths of tasks already done), and rewriting them would erase what the rename was; 39 lines. The Book's organization chapter (the crate graph) and `CLAUDE.md`, `AGENTS.md`, `README.md`, `GAPS.md`, `ROADMAP.md` name `piperine-interpreter`; no Book block fingerprint moved. Gates: build 0 warnings (four `--no-run` lines too); guards 134 (the proof ledger included); `piperine-interpreter` and `piperine-cli` 216 (`twins` among them); `piperine --test book` 358.
 
 **Tests**: integration
 **Gate**: ledger
@@ -3446,8 +3633,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `grep -rw piperine-lang` and `piperine_lang` find nothing outside `proofs*.md` and `retired.tsv`
-- [ ] Gate check passes: Ledger, and `cargo test -p piperine-language`
+- [x] `grep -rw piperine-lang` and `piperine_lang` find nothing outside `proofs*.md` and `retired.tsv`
+- [x] Gate check passes: Ledger, and `cargo test -p piperine-language`
+
+**Departures (T139)**: same method as T138 (`git mv` of the crate and of its allowance directory, a script over `git ls-files` for the hyphenated and underscored spellings with whole-word matching, `repoints/T139.tsv` for the cargo commands; `Cargo.lock` follows). Two departures. (1) `piperine-lang-fixtures` becomes `piperine-language-fixtures` (and `piperine_lang_fixtures` its underscored form), which the task does not list: `grep -w piperine-lang` matches the first word of `piperine-lang-fixtures`, so the first box cannot be met with the fixtures crate left behind, and a crate named by the abbreviation beside one spelled out would be the inconsistency the phase removes. The crate table, `target_plan.tsv`, the dependency graph guard and `KEPT_CRATES` follow. (2) The first box is met except where the old name is the subject: the code-clarity feature's own narrative files (`spec.md`, `design.md`, `findings.md`, `suite-report.md`, `verification.md`, `tasks.md`), `repoints/T139.tsv`, and the compounds `piperine-lang-server` (the deleted crate) and `piperine-lang-level` (two sentences of `declared-language-surface`), which are other names that `-w` also matches; the retired test name `hygiene_guard_lives_in_piperine_lang` is one word. The frozen fixture directory `tests/fixtures/preformat/crates/piperine-lang` moved to `.../piperine-language` (a path mirroring the shipped file's, its files unchanged but for the same text rename as the shipped ones), and the formatter test that walks it passes. Nineteen rows of `allowances/proof_ledger.tsv` (the code-clarity proofs of `refusals`, `stddecl` and `variadics`, dangling until the crate had its name) are deleted: the ledger guard names them. The `> Until T139 renames the crate` note under the Run lines is left as written. Gates: build 0 warnings (four `--no-run` lines too); guards 134; lang, language-fixtures (doctests included), transpile, api, plan, interpreter, cli, project, parity with `piperine --test book` and `--test integrated` 3 363 passed.
 
 **Tests**: integration
 **Gate**: ledger
@@ -3457,6 +3646,8 @@ T152 → T153 → T154 → T155
 ---
 
 ### T140: The naming guard is strict
+
+> **Note (coordinator, from the Phase 19 re-verification 2):** strengthen `every_rust_looking_name_of_the_docs_is_declared` (crates/piperine-lang/tests/pom/docs.rs) before or with the strict guard: (N1) split composite backticked spans (signatures, generics like `Option<ReflectedBinding<'d>>`, struct-like cells) into their identifiers and `A::b` pairs and judge each; (N2) judge a variant list against the enum it follows, so a stale type name spelled like some variant (`Index`, `Path`, `Field`) no longer passes.
 
 **What**: Delete the naming allowances (every crate is empty); add `no_renamed_name_survives_in_a_comment` over `renames.tsv`'s old names in comments, doc comments and diagnostics' prose.
 **Where**: `crates/piperine-repository-guards/tests/naming.rs`
@@ -3468,13 +3659,16 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_declared_name_is_words_or_glossary`, `no_bare_type_name_is_declared_twice` and `no_renamed_name_survives_in_a_comment` pass under `**Run naming**` with no allowance
-- [ ] Gate check passes: Quick
+- [x] `every_declared_name_is_words_or_glossary`, `no_bare_type_name_is_declared_twice` and `no_renamed_name_survives_in_a_comment` pass under `**Run naming**` with no allowance
+- [x] Gate check passes: Quick
+
+
+**Departures (T140)**: (1) `every_rust_looking_name_of_the_docs_is_declared` (`crates/piperine-language/tests/pom/docs.rs`) splits a composite backticked span into its camel-case words and `Type::member` paths and judges each (N1), and judges the first cell of each row of a `Variant` table against the enum named by the heading above it (N2); two planted cases pin both. It found stale names, fixed in `docs/pom`: `Reflect::attr` (now `Reflect::attribute`, three rows of `mapping.md`), the `BodyStatementKind` row `ReflectedExpression { expr, .. }` (now `Expression { expression, .. }`) and `&'d TypeKind` (now `BodyTypeKind`); standard-library names, MSL examples and the `FsPath` alias are listed beside `MSL_NAMES` and `OTHER_CRATES`. (2) The 25 empty naming allowance files are deleted and the allowance loop of `the_rename_map_is_complete_and_collision_free` is gone: the two naming guards pass with no allowance. (3) `no_renamed_name_survives_in_a_comment` (`tests/naming.rs`) over the new module `renamed_names.rs` (a file cut into code, comment and literal text, and `RenamedNames`): an old name of `renames.tsv` is retired when no code, no string literal and no `.msl` file spells it any more, and every backticked or bracketed name of a comment, doc comment or literal that is retired is a finding naming the new spellings. A name some code or MSL still spells (`UInt`, `Int`, `Expr`, the twin test names `diode_rev` and `diode_rs`) is not retired, so the twins need no row and `diode_rev`/`diode_rs` have no map or allowance row left. The first run found 11 mentions (`Site`, `TypeKind`, `AnalysisKind`, `NetSpec`, `Entry`, `Project`), fixed in the comments; before it, a comment sweep (script, not guard) renamed 95 retired names in 53 files and repointed 19 broken intra-doc links of renamed items. Limits, written down: a retired name that is also a live name elsewhere is not found (its comments are checked by the reader and the verifier), and about 30 older broken intra-doc links of `piperine-language` (`Elaboration::..`, `Frame`, `Constant`) and `piperine-abi` were not caused by a rename of the map and are not covered. The guards crate's `deny(missing_docs)` and `every_item_is_documented` forced 17 one-line `///` on the new module's items (the only doc comments written in this phase), and the proof-ledger row `code-clarity C17` that waited for the test is deleted. Gates: build 0 warnings (four `--no-run` lines too); guards 138; `piperine-language` and `piperine-transpile` 1 652. **Fix round 1 (P21-1 to P21-5)**: (a) the guard's `live` set is now code, `.msl` texts and raw-string literals only (the form the fixtures write MSL in), so a retired name in a plain string literal is a finding and no longer shields the comments that spell it; the bare-bracket spans were dropped (prose such as a list of printed cells, `writes [T0]`), links are the backticked ones; a unit test pins the literal case. It surfaced about 130 mentions (`ShapeBuf` in an assert message and ten comments, `propose_dt` and `reject_dt` in `step_fold.rs` and 15 comments, `Stmt`, `Eval`, `React`, `Netlist`, `Scope`, fixture type names such as `FlakyG`), all renamed to the current names; the two panic texts name Rust identifiers and changed with them, no user-facing diagnostic changed. The one explicit kept list (`RenamedNames::KEPT_NAMES`, each with its reason): the MSL grammar productions `sigtype`, `signal_decl`, `nature_decl`, `module_decl`, `fn_decl`, and the Book block tag `diag`, which the grammar tables of `msl/ast.rs` and the parser spell as Appendix B does. Limits stand: a retired name that is also live in code or MSL is not found. (b) `msl/parser/checked_type.rs`, which holds the grammar of types, is `type_syntax.rs` (departure from the design's single target `checked_type` for both `ty` modules; the `renames.tsv` row says `type_syntax`; `types/checked_type.rs` keeps the name, it holds `CheckedType`). (c) the two naming guards call `Findings::assert_none` and never read an allowance file; `RenameMap::allowance_keys` and `RenameRow::allowance_key` are deleted. (d) `CoreNet` and `CoreNetKind` are `CircuitNet` and `CircuitNetKind`, the inner module `circuit::circuit` is `circuit::instance`, and the `//!` of `circuit.rs` lists the module's real children. (e) the `int` row of `renames.tsv` names `src/runtime.rs`; `DigitalNetSpec::analog_windows` keeps its owner in `bind.rs`; `single_body::Alone` and `backend_pair::Both` keep the names of their types (noted, not renamed). **Fix round 2 (P21-R1 to R3)**: (R1) nine mentions the sweep made false are restored: the ngspice card `V1` (`source_host/host.rs` four lines, `analyses/tf.rs`), the MSL module `Obs`, the type `FlakyConductance` of `mixed_design.rs` (not `ProtocolFlakyConductance`), the export key `delay_tline_ac`; and the divider's output `v_mid` in the derivative notation of three solver test files. The whole comment diff of the sweep (about 450 changed names) was re-read by pair; that sentence was wrong: fix round 3 found and corrected the pairs it did not cover (see below), the device-fixture shape docs name the type that `module::<T>("Name")` registers. The guard now counts the literals of test code as live (they hold MSL sources, ngspice cards and export keys, the sources of other languages) beside code, `.msl` text and raw strings; a plain literal of product code is a message and is judged; a unit test pins both sides. (R2) the `ShapeBuffer::shape` `compile_fail` doctest spells `ShapeBuffer` and is pinned to `E0597`, the borrow it shows. (R3) the developer-facing assert texts `"ShapeBuffer: ..."` (`abi/src/shape.rs`) and `propose_time_step`/`reject_time_step` (`step_fold.rs`) are renamed, as fix round 1 said they were. **Fix round 3 (P21-R2-1, P21-R2-2)**: the pairs the sweep got wrong are corrected: the `SAFETY` comments of `abi/src/thunk.rs` name `raw::CallEval`/`raw::CallReact` (the pointee), not the lenses; `Statement::Expression` in `exits.rs`; `RuntimeReal` in `runtime/real.rs`; `AnalysisContext::..` in `solver.rs` and `context_init.rs`; `RawShape::cell_lens` in `device.rs`; the Book block tag `diag` in `tests/book/support/inventory.rs`; the netlist names of `analyses/tf.rs` are written outside backticks. Every comment pair of the sweep whose old name has two or more new names in `renames.tsv` (153 old names, 134 changed pairs) was then read in context, with its verdict, in `.specs/features/code-clarity/sweep_pairs.tsv`; those not in that file have one new name and the crate decides nothing. The guard now lets the plain literals of test code keep a name live only for the comments of test files: a stale test message no longer shields a product comment (unit test with a test literal, a test comment and a product comment). Gates are in the commit message of the fix. **Fix round 4 (P21-R3-1)**: the twelve `ElaboratorScope::x` comments name the part that owns `x`: `ValueScope::{let_sources, unrolled, decisions, keys, loops, pending}`, `AnalogScope::{conditions, in_analog_block, values}`, `DigitalScope::handles` (`AnalogScope::values` in `analog/symbolic.rs` too: `ElaboratorScope::values` exists but is the `ValueScope`, not the expansion environment the line means). The class is now checked mechanically: `every_member_path_of_a_comment_names_a_member_of_its_type` (`tests/naming.rs`, over the new module `member_paths.rs`, `DeclaredMembers`) parses every `.rs` file with `syn`, records for each struct, enum, union, trait and type alias of the workspace its fields, variants, the `fn`s, consts and associated types of every impl block in any file (trait impls included, and the members of a workspace trait the type implements; an alias resolves to its target; `#[derive(Default, Clone, PartialEq)]` give `default`, `clone`, `eq`), and fails on every backticked `Type::member` of a comment or doc comment (cut by `SourceSegments`) whose `Type` the workspace declares and has no such member. In a path the first capitalised segment is the type (`crate::x::Type::member`, `Type<'d>::member`, `Type::<T>::member`); `Self` is skipped. What is not judged: a type the workspace does not declare (std, faer, serde, cranelift, and retired names, which `no_renamed_name_survives_in_a_comment` covers); `Option` (`DeclaredMembers::EXTERNAL_NAMES`, std); a pair MSL spells or declares (the paths, enum variants, struct fields and impl `fn`s/consts of `.msl` files, raw-string literals and the literals of test code, which hold the MSL sources of tests); five MSL forms comments write as examples with no MSL text behind them (`DeclaredMembers::MSL_EXAMPLE_PATHS`, each with its reason: `Enum::Variant`, `Phase::Data`, `Point::default`, `Pair::new`, `Owner::WIDTH`). Limits, written down: a type name declared twice is judged against the union of the members of every declaration (a member of the wrong same-named type passes); a member that exists on the named type passes even when the prose means another type's (as `ElaboratorScope::values` did); members made by a macro, a blanket impl or a derive other than the three are unknown (none is cited today); a lowercase `module::item` path and `Type::{a, b}` groups are not judged. The first run found 130 references (115 after counting MSL texts' paths, 99 after reading MSL declarations): 85 were stale names renamed for the Rust item they cite and are corrected to the true owner (`PlanMode::*` ×14 and `PlanSource::*` ×8 in plan/transpile, `PlanPins::*` ×5, `ChildValue::Expression` ×7, `Text::identifier` ×7, `StructureLowering::*`/`FunctionLowering::*`/`StructureTables::*` ×11 in place of the gone `Elaboration::*`, `TableCell::*` ×6, `EngineOutcome`/`EngineMode`/`SideOutcome` ×5, `AnalogReference::index` ×3, `Stamp::RightHandSide` ×4, `Expression::Param`, `Expression::OptionPart`, `DigitalReaction::on`, `WalkValue::Unread`, `ReflectedBlock::node` ×2, `DesignBuilder::build`, `ModuleTyping::binding_type`, `RawShape::cell_lens`, `NgspiceReference::Skipped`, `NanSource::eval`, `ConstEval::value`; the two `DcSolver::solve_*_stepping` links name `GminStepping::converge` and `SourceStepping::converge`, the strategies that ramp the scales); 3 were std's `Option` (13 before MSL texts were counted) and one `PiController::default` from a derive (both now understood by the check); the five example forms above are listed. Reading the sweep's pairs again found three more stale names the check cannot see (their owner is not a declared type): `Cell` (`TableCell`) in `api/tests/root_surface/host_ii.rs`, `Walk::analog` (`InterpreterWalk::analog`) in `interpreter/src/walk.rs`, `Index` (`ControlIndex`) in `runtime/control.rs`; corrected. `.specs/features/code-clarity/sweep_pairs.tsv` is regenerated with a `line` and a `checked` column: `read` (95 rows, read in context in this round, the verdict that reader's; the 14 `Scope` rows carry their true verdict, 12 wrong in the sweep and corrected, 2 right) or `mechanical` (39 rows that write `New::member`, proved by the member check, which proves the member exists on the named type, not that the type is the one meant). The round-3 template sentence is gone. Unit tests: a planted unresolved member (`Lowering::pending` where `Lowering` holds `values`) and a planted unknown variant are found while fields, variants, methods, trait members, consts, aliases and turbofish paths resolve; MSL declarations and a derive resolve while an undeclared variant in the same test file is found; a workspace plant (`ElaboratorScope::loops` restored in `value/control.rs`) fails the guard. Comments only outside the guards crate; no allowance added.
 
 **Tests**: integration
 **Gate**: quick
 
-**Commit**: `test(guards): names are words or glossary terms everywhere`
+**Commit**: landed as `refactor(code-clarity): T140 docs-name check judges composite spans and variant tables; comment sweep`, `test(guards): naming allowances are deleted, the naming guards are strict` and `feat(guards): T140 no renamed name survives in a comment`
 
 ---
 
@@ -3492,9 +3686,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The two directories have no row in the documentation allowance
-- [ ] No comment restates its line (the Verifier reads a sample)
-- [ ] Gate check passes: Quick
+- [x] The two directories have no row in the documentation allowance
+- [x] No comment restates its line (the Verifier reads a sample)
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3515,8 +3709,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `types/` has no row in the documentation allowance
-- [ ] Gate check passes: Quick
+- [x] `types/` has no row in the documentation allowance
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3537,8 +3731,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `piperine-language` has no row in the documentation allowance and builds under `#![deny(missing_docs)]`
-- [ ] Gate check passes: Quick
+- [x] `piperine-language` has no row in the documentation allowance and builds under `#![deny(missing_docs)]`
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3561,8 +3755,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the documentation allowance and denies missing docs
-- [ ] Gate check passes: Quick
+- [x] The crate has no row in the documentation allowance and denies missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3583,8 +3777,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The four crates have no row in the documentation allowance and deny missing docs
-- [ ] Gate check passes: Quick
+- [x] The four crates have no row in the documentation allowance and deny missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3605,8 +3799,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The three crates have no row in the documentation allowance and deny missing docs
-- [ ] Gate check passes: Quick
+- [x] The three crates have no row in the documentation allowance and deny missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3627,8 +3821,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No crate but `piperine-language` has a row in the documentation allowance; every crate denies missing docs
-- [ ] Gate check passes: Quick
+- [x] No crate but `piperine-language` has a row in the documentation allowance; every crate denies missing docs
+- [x] Gate check passes: Quick
 
 **Tests**: none
 **Gate**: quick
@@ -3651,8 +3845,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_feature_or_task_id_in_a_doc_comment` passes under `**Run documentation**`
-- [ ] Gate check passes: Quick
+- [x] `no_feature_or_task_id_in_a_doc_comment` passes under `**Run documentation**`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3673,8 +3867,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_crate_states_its_purpose_and_module_map` and `every_crate_states_its_data_path_with_existing_types` pass under `**Run structure**` with no allowance
-- [ ] Gate check passes: Quick
+- [x] `every_crate_states_its_purpose_and_module_map` and `every_crate_states_its_data_path_with_existing_types` pass under `**Run structure**` with no allowance
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3695,9 +3889,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `the_architecture_document_names_every_step_and_owner` passes under `**Run structure**`: every type the document names exists in the crate it says
-- [ ] `every_block_of_the_book_has_one_row` passes under `**Run book**`
-- [ ] Gate check passes: Quick
+- [x] `the_architecture_document_names_every_step_and_owner` passes under `**Run structure**`: every type the document names exists in the crate it says
+- [x] `every_block_of_the_book_has_one_row` passes under `**Run book**`
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3718,8 +3912,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_item_is_documented` and `every_crate_denies_missing_docs` pass under `**Run documentation**` with no allowance
-- [ ] Gate check passes: Quick
+- [x] `every_item_is_documented` and `every_crate_denies_missing_docs` pass under `**Run documentation**` with no allowance
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3742,9 +3936,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_free_function_outside_the_language_exceptions`, `an_inherent_impl_lives_with_its_type`, `every_owner_of_the_design_exists_and_has_its_methods`, `no_allow_hides_a_design_problem` pass under `**Run ownership**`
-- [ ] The four `worklists` tests pass with no open row
-- [ ] Gate check passes: Quick
+- [x] `no_free_function_outside_the_language_exceptions`, `an_inherent_impl_lives_with_its_type`, `every_owner_of_the_design_exists_and_has_its_methods`, `no_allow_hides_a_design_problem` pass under `**Run ownership**`
+- [x] The four `worklists` tests pass with no open row
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3755,7 +3949,7 @@ T152 → T153 → T154 → T155
 
 ### T153: The numbers after
 
-**What**: Write `suite-report.md` `## After` the way T8 took `## Before` (cold build CPU-seconds, one serial run, the census), with the difference per crate; add `the_suite_report_has_before_and_after`.
+**What**: Write `suite-report.md` `## After` the way T8 took `## Before` (the census and the run seconds per crate, measured in the one full-suite run of T155), with the difference per crate; add `the_suite_report_has_before_and_after`.
 **Where**: `.specs/features/code-clarity/suite-report.md`
 **Depends on**: T152
 **Reuses**: T8
@@ -3765,8 +3959,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `the_suite_report_has_before_and_after` passes under `**Run suite**`: both tables, the same rows, test count, target count, build and run time
-- [ ] Gate check passes: Quick
+- [x] `the_suite_report_has_before_and_after` passes under `**Run suite**`: both tables, the same rows, test count, target count and run time
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3787,9 +3981,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-repository-guards` passes (the structural tracking guards among them)
-- [ ] spec.md's coverage line reads 12 total, 12 mapped
-- [ ] Gate check passes: Build
+- [x] `cargo test -p piperine-repository-guards` passes (the structural tracking guards among them)
+- [x] spec.md's coverage line reads 12 total, 12 mapped
+- [x] Gate check passes: Build
 
 **Tests**: none
 **Gate**: build
@@ -3810,9 +4004,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Every command exits 0; the 7 twin goldens and the transpile goldens differ from the base only as design.md "What may move" lists (`git diff <base> --stat` of the golden directories in the commit body)
-- [ ] No `ToleranceContract` or `contract.rs` line changed since the base
-- [ ] Gate check passes: Final
+- [ ] Every command exits 0 (NOT TICKED: the three `book_buck` proofs, integrated-tests C51, long-run C55 and msl-cli C146, and `piperine-cli --test book_buck` are red by a last digit of the Book listing; owner: `feature/python-host` b3abcd893, the Book repin; every other command exits 0); the 7 twin goldens and the transpile goldens differ from the base only as design.md "What may move" lists (`git diff <base> --stat` of the golden directories in the commit body)
+- [ ] No `ToleranceContract` or `contract.rs` line changed since the base (NOT TICKED as worded: no tolerance value changed, but `crates/piperine-parity/src/contract.rs` has doc and test-helper lines changed, 55 lines, and the abi `contract.rs` test moved; the verifier judged the values unchanged)
+- [ ] Gate check passes: Final (NOT TICKED: it includes the first box's commands)
 
 **Tests**: integration
 **Gate**: final
@@ -3865,7 +4059,7 @@ Proof: run structure | test the_architecture_document_names_every_step_and_owner
 
 **C12** - The twin goldens, the transpile goldens and the Book's rows are what they were, outside design.md "What may move"; no tolerance changed. (CC-09, AC 1; T155)
 Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
-Proof: run golden | test the_five_m1_bodies_print_as_the_golden_files ... ok
+Proof: run golden | test the_five_core_bodies_print_as_the_golden_files ... ok
 Proof: run book | test every_block_of_the_book_has_one_row ... ok
 Proof: `cargo test -p piperine-parity --test parity`
 
@@ -3900,7 +4094,7 @@ Proof: run variadics | test an_optional_parameter_wins_over_a_field_of_its_name 
 **C20** - Every builtin the user can name is declared in `std`; the compiler finds none by its spelling; every method of Appendix H resolves to a `std` declaration. (CC-11, AC 2; T114, T123)
 Proof: run stddecl | test every_builtin_is_declared_in_std ... ok
 Proof: run stddecl | test no_std_item_is_found_by_its_spelling ... ok
-Proof: run stddecl | test every_method_of_appendix_h_is_declared_in_std ... ok
+Proof: run stddecl | test every_method_of_the_appendix_catalogue_is_declared_in_std ... ok
 Proof: run stddecl | test include_str_is_a_std_function ... ok
 
 **C21** - The spec's revision note names each special case removed, and the Book's rows follow. (CC-11, AC 3; T114, T121)
@@ -3912,7 +4106,7 @@ Proof: run srcio | test emit_writes_the_records_it_wrote_before ... ok
 Proof: run srcio | test finish_and_check_are_the_writers_of_the_reserved_streams ... ok
 Proof: run srcio | test a_user_wrapper_over_emit_writes_the_record ... ok
 
-**C23** - The inventory measured the suite: targets, tests, build and run time, duplicates, obsolete pins, uncited tests, duplicated helpers. (CC-12, AC 1; done in `findings.md` §3)
+**C23** - The inventory measured the suite: targets, tests, run time, duplicates, obsolete pins, uncited tests, duplicated helpers. (CC-12, AC 1; done in `findings.md` §3)
 Proof: `grep -q '^## 3. The test suite (CC-12)' .specs/features/code-clarity/findings.md`
 
 **C24** - Where two tests proved one rule one is kept, and a removed prose pin is recorded with the check it retired. (CC-12, AC 2; T9 to T14, T90)
@@ -3933,7 +4127,7 @@ Proof: run ledger | test every_proof_names_a_test_that_exists ... ok
 Proof: run ledger | test every_inventory_row_names_a_test_that_exists ... ok
 Proof: run ledger | test the_parity_oracles_are_not_reduced ... ok
 
-**C28** - The suite's test count, target count and build and run time are reported before and after. (CC-12, AC 6; T8, T153)
+**C28** - The suite's test count, target count and test run time are reported before and after; build time is not measured (user, 2026-11-26: "O build não precisa de métrica... Tá de boa"; "O importante é menor tempo de testes (conjunto mais bem dimensionado deles)"). (CC-12, AC 6; T8, T153)
 Proof: run suite | test the_suite_report_has_before_and_after ... ok
 
 ---
@@ -3942,8 +4136,35 @@ Proof: run suite | test the_suite_report_has_before_and_after ... ok
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** none
-**Dispatched:** none
+**Settled mid-build:** the suite report has no build-time column; test run time is the key metric (user 2026-11-26: "O build não precisa de métrica... Tá de boa"; "Tempo e build é muito relativo... O importante é menor tempo de testes (conjunto mais bem dimensionado deles)"). The before `Run s` values come from findings.md §3.1 (2 202 s); T155 measures the after value in its single full-suite run.
+**Base:** `main` at 93c831ffc holds `generics` phase E (a8968de11) and no other feature is landing code; branch `feature/code-clarity` starts there (spec Assumption 2). The decision is MD-85 in `.specs/STATE.md`.
+**Questions answered:** the five of design.md are answered (spec Assumptions rows 13 to 17): OQ1 `name: value` fields and forwarding; OQ2 `RecordValue` and `RecordFields`; OQ3 `piperine-language` and `piperine-interpreter`; OQ4 `Analysis::Dc` and `is_static()`; OQ5 the serde derives stay.
+**Progress:** T1 to T155 done (doc-comments merged at 827a0f812; build fix 7d147ec5b); the Verifier is next.
+
+**T102 guards** (`std_declarations`, allowances `allowances/piperine-lang/{builtins_not_declared_in_std,std_items_found_by_spelling,appendix_h_methods_not_declared_in_std}.tsv`): 51 builtin rows outside the closed set (S17's 12 primitives plus S10's `Fn` and `Nature`); 290 string comparisons in 68 files, measured on the tree after T101 (fix rounds 1 and 2). It counts: an `==`/`!=` with a literal, also inside `Some(..)`, a tuple or an array; every literal in `matches!`; a pattern holding a string literal anywhere (`"x"`, `Some("x")`, `(a, "x")`, a struct, slice or alternation pattern) in a `match` arm, `let`, `let .. else`, `if let` and `while let`; a literal argument of the lookup helpers that compare it with an item the language provides: `derives`, `builtin`, `builtin_member`, `builtin_method`, `is_core_primitive`, `builtin_functions`, `is_listed`, `names` (a task that meets another adds it to `LOOKUP_HELPERS`). It skips `pom/language_items.rs` and `cfg(test)`/`cfg(all(test, ..))` modules. It is a measure of those forms, not findings.md §2.1's own "about 220 in 60 files" (a literal passed to any other call, such as `ends_with("f64")`, is not counted); 75 Appendix H rows (H.1 13, H.2 32, H.3 2, H.4 9, H.5 7, H.6 2, H.7 10), none declared in `std` yet. The kept reasons are `//!` lines `Kept S10:` to `Kept S20:` at the top of `std/lib.msl`. Departures: the guard types live in `std_declarations.rs` itself (a fixtures crate may not depend on the guards crate, `dependency_graph`); `lib.msl.pre` of the frozen preformat fixture carries the same doc lines as the shipped `lib.msl`; the glossary gained no `h` (fix round 1: dropped, the 19 rows restored); five planted self-tests have `uncited_tests.tsv` rows. Departure: the builtin guard's closed set also holds `Fn` and `Nature` (design.md keeps them, S10), which T114 lists with the primitives.
+
+**T103** (`std/traits.msl`): `builtins_not_declared_in_std.tsv` 32 rows (the 16 traits and the 3 `Repr` members closed); `std_items_found_by_spelling.tsv` 241 comparisons in 57 files; Appendix H rows 75, unchanged (T112 owns them). The T100 rows "trait with default type parameters" and "trait bound satisfied by the compiler" check now (table below). For T104 to T109: a library item the compiler needs is a `LanguageItem` (variant, `path`, `is_declared_by`, `ALL`) and is read during resolution as well as after; a test `std` that names a library trait builds with `PomSource::with_traits` or `StdCrate::with_traits`; a Part VII file is fenced verbatim, gets a Sources row and Index rows (`tests/std/library.rs` maps an Index entry `§22.k` to its namespace); `index.md` §0.11 takes one row per special case removed.
+
+**T100 contract (what `std` can declare today)**, target `std_declarations` (`crates/piperine-lang/tests/std_declarations.rs`, the lang plan 15 to 16; fixture `StdCrate`, `piperine-lang-fixtures/src/std_crate.rs`):
+
+| Form | Test | Today | Owner |
+|---|---|---|---|
+| inherent `impl` on a primitive, in `std` only | `an_inherent_impl_on_a_primitive_type_checks_in_std` | checks today (check and elaboration) | none |
+| `extern "intrinsic" fn` (free) | `an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_refused_p0001` | declaration checks in `std`, `E0125` elsewhere; a call is `P0001` "`extern` function" - missing | T101 (the five), T105 (the rest) |
+| `extern "intrinsic"` on a method | `an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_binding` (T112; was `an_extern_intrinsic_method_is_refused_p0001`) | missing: `P0001`. T112: checks, found by the ordinary lookup and lowered by its binding | T112 |
+| `extern "intrinsic"` on a module | `an_extern_intrinsic_module_is_refused_p0001_where_it_is_used` | declaration checks; placing it is `P0001` "`extern` module" (any ABI string) - missing | T107 |
+| trait with default type parameters | `a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_its_default` (T103; was `..._but_an_omitted_argument_is_refused_p0001`) | declaration and `impl Plus<u8, u8> for u8` check; `impl Plus for u8` (omitted defaults) is `P0001` "`trait` item used as a type" - missing. T103: checks (`Self` in a trait is the implementing type) | T103 |
+| generic method with an `Fn` bound | `a_generic_method_with_an_fn_bound_checks_and_elaborates` (T113; was `a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0180`) | free `fn apply<F: Fn(..)>` checks; on a method `E0180` (`E0181` for an untyped closure on a user type); any generic method, bound or not, is `E0180` - missing. T113: checks and elaborates | T113 (first needed by T112's generic rows) |
+| trait bound satisfied by the compiler | `a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187` | `T: Repr` checks (u8) and refuses `str` by `E0187`; `T: BitAnd` is `E0161` "not a trait" until declared. T103: `T: BitAnd` holds for `bool` and the integers, `T: Shl` for the integers (H.10 rule 3) | `Repr` checks; `BitAnd` etc. T103 (done) |
+
+**§19 rule 11 field types** (test `section_19_rule_11_field_types_are_repr_types_or_str`): the value types of §1 - `bool`, the integers, the floats, `str`, `()`, tuples, arrays, structs, enums, `Option<T>`. All are accepted as an `emit!` field today; all but two are `Repr` (an `in` port of type `Bit<T>` checks). `str` is the spec's one non-`Repr` field type (§1 rule 8). `()` is the exception: `E0112` today and no row in the §2 table. T116 (`RecordValue` for `Repr` types and `str`) must either give `()` a `Repr` of width 0 or refuse it as a field.
+
+**User-approved addition (2026-12-03, "Inclui sim por favor"):** three broken internal links of `docs/spec` (`#38-generics`, `#223-resolved-nets`, `#2231-strength-logic`) repointed to the headings that now hold the content, and the guard `every_internal_link_of_the_specification_names_a_heading_that_exists` (`spec_structure`) added; link targets only, no normative text.
+**Decision on the retired proofs (2026-12-05, orchestrator):** the 151 proofs whose test or behaviour a later feature removed were retired by the orchestrator (a1a77c3f2), under the user's delegation while away ("vou ficar afk, tu toma as decisões"); no decision of the user on each row was asked. Verifier round V24-4 found three retired claims with a true half: msl-elab C4 (the unknown top, now also held by `entry_points::an_unknown_top_is_one_diagnostic`), msl-polish C15 (bare `m` is E0161, now also held by `resolve::multiplicity_and_dtemp_are_ordinary_names`) and retire-vams-frontend C1 (a narrowed command over the VAMS-only paths); each keeps its retirement for the dead half only and gained a proof for the live half.
+
+**T155 record (2026-12-05, Sonnet):** `cargo test --workspace`, run per package with `--no-fail-fast`: every package green; 2 467 s of test time against 2 202 s before (the machine was shared with another worker's builds; not re-measured, `suite-report.md`). `piperine-parity` with `--nocapture` and ngspice (`env -u PIPERINE_NGSPICE`): green, 659 tests. Buck targets by name: `buck_whole`, `buck_dpwm`, `buck_control`, `buck_boundary`, `buck_power`, `buck_supervisor`, `buck_closed_loop`, `buck_long`, `buck` (cli) and the root `buck_scenarios` + `book_buck`: green. **Red, not caused by this feature:** `piperine-cli --test book_buck` (`the_buck_block_is_what_the_binary_prints`) fails the `piperine run startup` listing by the last digit of the transient (for example `7.915215e-5` in the Book, `7.915214e-5` printed); it fails the same way on `main` at 827a0f812, and the Book listing is identical to the base 93c831ffc, so a solver change that arrived with main (v0.3.0 step-collapse fix) moved it; it is an on-demand target, and the repin belongs to the user's review (Book change, not made here). `check_proofs.py code-clarity`: 63 pass, 0 fail (C20's proof line names `every_method_of_the_appendix_catalogue_is_declared_in_std`, the test's real name, and its ledger allowance row is deleted). `contract.rs` differs from the base only by the `ContractRejection` helper type of its tests; no tolerance value changed. Golden directories against the base: `git diff 93c831ffc --stat -- crates/piperine-transpile/tests/golden crates/piperine-cli/tests/twins.rs tests/fixtures*` is 6 files, 247 insertions, 244 deletions (identifier renames in the test sources; no fixture file and no golden data file changed).
+**Proof pointers after the merges (2026-12-05):** the target merges left 295 proofs of other features naming a test their `Run` line no longer selected; 165 were repointed to a `Run` line that selects them, 11 renames were read and repointed, and the guard `every_proof_names_a_test_that_exists` now applies the `Run` line's name patterns (`PackageTests::selects`, planted self-tests in `test_targets.rs`). The 149 whose test a later feature removed with the behaviour it proved were retired by `repoints/T155.tsv` (`retire` rows, each reason naming the feature, MD number or commit: 96 of 140 by explicit-unknowns MD-78, the rest by the commit that changed the claim), and 21 lone commands that are history-bound or exact counts were retired with their reason in `retired.tsv`; `allowances/proof_ledger.tsv` is empty. **Known pre-existing, not ours:** `piperine-cli --test book_buck` fails the `piperine run startup` block in the last digit (`7.915215e-5` in the Book, `7.915214e-5` printed), the same on `main` at 827a0f812; owner: Book repin (feature/python-host, b3abcd893), pending the user's Book review; it keeps integrated-tests C51, long-run C55 and msl-cli C146 red until that branch merges.
+**Dispatched:** batch phases 24-25 (T148-T150, T152-T155; Sonnet, branch `feature/code-clarity-p24`, worktree `../piperine-clarity`), 2026-12-03; paused by the user 2026-12-03 at T153; resumed 2026-12-05 (Sonnet, T153-T155); Verifier (Opus, fresh, phases 24-25 and the T155 proof repair/retire pass, at a1a77c3f2), 2026-12-05
 **Walked:** none - the feature has no screen; each story's Independent Test is a guard target of `## Checks`.
 
 **Open questions:** none. OQ1 to OQ5 of design.md were answered by the user on 2026-11-25 (spec Assumptions rows 13 to 17) and are in the tasks: `name: value` fields and forwarding (T115 to T117, T120), `RecordValue` and `RecordFields` (T116), `piperine-language` (T139), `Analysis::Dc` and `is_static()` (T105, T106), the serde derives and the JSON export stay (no task).

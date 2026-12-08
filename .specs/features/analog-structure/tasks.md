@@ -11,29 +11,29 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/analog-structure/design.md`
 **Status**: Approved
 **Approved**: 2026-11-18 - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interp -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
-**Run irstruct**: `cargo test -p piperine-ir --test structure`
-**Run plan**: `cargo test -p piperine-plan --test structure_shape`
-**Run tstruct**: `cargo test -p piperine-transpile --test structure`
+**Build**: `cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Run irstruct**: `cargo test -p piperine-ir --test model structure::`
+**Run plan**: `cargo test -p piperine-plan --test shape structure_shape::`
+**Run tstruct**: `cargo test -p piperine-transpile --test analog structure::`
 **Run tgolden**: `cargo test -p piperine-transpile --test golden`
-**Run watch**: `cargo test -p piperine-analog-solver --test assembly_watch`
-**Run frozen**: `cargo test -p piperine-interp --test frozen`
-**Run typestruct**: `cargo test -p piperine-lang --test types_structure`
-**Run elabstruct**: `cargo test -p piperine-lang --test elab_structure`
-**Run sswitch**: `cargo test -p piperine-parity --test source_switch`
-**Run sderiv**: `cargo test -p piperine-parity --test source_derivative`
-**Run smodules**: `cargo test -p piperine-parity --test source_modules`
-**Run sreach**: `cargo test -p piperine-parity --test source_reach`
-**Run sparams**: `cargo test -p piperine-parity --test source_params`
-**Run partran**: `cargo test -p piperine-parity --test parity_tran`
-**Run parac**: `cargo test -p piperine-parity --test parity_ac`
-**Run parop**: `cargo test -p piperine-parity --test parity_op`
-**Run pardc**: `cargo test -p piperine-parity --test parity_dc`
-**Run corpus**: `cargo test -p piperine-parity --test parity_corpus`
-**Run apibind**: `cargo test -p piperine-api --test bindings`
+**Run watch**: `cargo test -p piperine-analog-solver --test assembly assembly_watch::`
+**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run typestruct**: `cargo test -p piperine-language --test types_modules structure::`
+**Run elabstruct**: `cargo test -p piperine-language --test elab_structure structure::`
+**Run sswitch**: `cargo test -p piperine-parity --test source_behavior switch::`
+**Run sderiv**: `cargo test -p piperine-parity --test source_behavior derivative::`
+**Run smodules**: `cargo test -p piperine-parity --test source_structure modules::`
+**Run sreach**: `cargo test -p piperine-parity --test source_structure reach::`
+**Run sparams**: `cargo test -p piperine-parity --test source_structure params::`
+**Run partran**: `cargo test -p piperine-parity --test parity tran::`
+**Run parac**: `cargo test -p piperine-parity --test parity ac::`
+**Run parop**: `cargo test -p piperine-parity --test parity op::`
+**Run pardc**: `cargo test -p piperine-parity --test parity dc::`
+**Run corpus**: `cargo test -p piperine-parity --test parity corpus::`
+**Run apibind**: `cargo test -p piperine-api --test session bindings::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
-**Run docs**: `cargo test -p piperine-cli --test docs`
 **Run clibook**: `cargo test -p piperine-cli --test book`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: every task is Sonnet (user rule: "Implementação sempre em Sonnet e verificação em Opus"); a different Opus verifies the feature. The worktree is `/home/keslarek/Git/piperine-analog-structure`, branch `feature/analog-structure`. Every cargo command runs with `CARGO_TARGET_DIR=/var/tmp/piperine-target-a CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 TMPDIR=/var/tmp/piperine-tmp-a`; where parallel worktrees share the target directory, `touch crates/<crate>/src/lib.rs` before a gate so cargo rebuilds this tree's sources. If `df /` passes 90 %, stop and report.
 
@@ -43,7 +43,7 @@ Rules every task follows:
 
 - **Parity is untouched.** `crates/piperine-parity/src/contract.rs`, the existing files of `tests/ngspice/`, the existing functions of the `parity_*` targets, `crates/piperine-cli/tests/goldens/` and `crates/piperine-transpile/tests/golden/` are not edited. New twins (`uic_rc.msl`, `diode_rs.msl`, `diode_rs.cir`) and new test functions are appended. No tolerance is written outside `ToleranceContract`, and none is changed. A task whose change moves a twin's bytes or a generated golden stops and reports.
 - **Cross-lane touches are only those `design.md` names**: `piperine-analog-solver/src/device/watch.rs` and the `CAP` row of `.specs/features/device-abi/abi.md` (T14); `piperine-api/src/session.rs` (T22); the new target `crates/piperine-api/tests/bindings.rs` (T22, T32, T33, T34). No other file of `piperine-api`, `piperine-cli`, `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver` or `piperine-abi` is edited, except `crates/piperine-cli/tests/docs.rs` (T36).
-- **The interpreter is frozen (R1).** `piperine-interp` gains refusal rows only (T15) and one arm per new `Terminal` (T2); none of its existing targets is edited except `frozen.rs`, which gains tests.
+- **The interpreter is frozen (R1).** `piperine-interpreter` gains refusal rows only (T15) and one arm per new `Terminal` (T2); none of its existing targets is edited except `frozen.rs`, which gains tests.
 - **Fail loud.** A form this feature does not run is `P0001` naming it, or the spec's code; never a default, a skipped statement or a value of 0.
 - **Tests state what the spec says, not what the code does.** Expected values come from `docs/spec/`, the criterion's closed form or ngspice, with the derivation written beside the assertion. Test functions have exactly the names `## Checks` cites.
 - **No existing test is removed, weakened or skipped.** A test that asserts a refusal this feature lifts (a row of `elab_unlowered.rs` or `types_subset.rs`, the `S4` line of `docs.rs`) is rewritten to assert the new behavior, and its commit says which test and why.
@@ -56,7 +56,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits and their guards), `.specs/features/code-clarity/spec.md` (the user's cleanliness rules).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits and their guards), `.specs/features/code-clarity/spec.md` (the user's cleanliness rules).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -64,9 +64,9 @@ Rules every task follows:
 | Plan (`piperine-plan`) | integration | each new pin, term, function and read in the shape; a body with no new form keeps its shape | `crates/piperine-plan/tests/structure_shape.rs` | `Run plan` |
 | Printer (`piperine-transpile`) | integration | each new form printed, built and evaluated against its hand-derived value; the goldens byte-identical | `crates/piperine-transpile/tests/structure.rs`, `golden.rs` | `Run tstruct`, `Run tgolden` |
 | Solver touch | integration | the one behavior the touch adds; `parity_baseline` unedited | `crates/piperine-analog-solver/tests/assembly_watch.rs` | `Run watch` |
-| Interpreter (`piperine-interp`) | integration | one refusal per new form, by name | `crates/piperine-interp/tests/frozen.rs` | `Run frozen` |
-| Type checker (`piperine-lang/src/types`) | integration | 1:1 to the spec's typing ACs; each code (`E0210`, `E0222`, `E0243`, `E0336`, `E0343`, `E0353`, `E0410`) named | `crates/piperine-lang/tests/types_structure.rs` | `Run typestruct` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to; every refusal and code (`E0321`, `E0350`, `E0414`, `E0415`) by name | `crates/piperine-lang/tests/elab_structure.rs` | `Run elabstruct` |
+| Interpreter (`piperine-interpreter`) | integration | one refusal per new form, by name | `crates/piperine-interpreter/tests/frozen.rs` | `Run frozen` |
+| Type checker (`piperine-language/src/types`) | integration | 1:1 to the spec's typing ACs; each code (`E0210`, `E0222`, `E0243`, `E0336`, `E0343`, `E0353`, `E0410`) named | `crates/piperine-language/tests/types_structure.rs` | `Run typestruct` |
+| Elaborator (`piperine-language/src/elab`) | integration | the IR each form lowers to; every refusal and code (`E0321`, `E0350`, `E0414`, `E0415`) by name | `crates/piperine-language/tests/elab_structure.rs` | `Run elabstruct` |
 | Runs from source (`piperine-parity` `Project`, `Bench`) | e2e | every runtime AC on the Rust backend, values from the spec's closed forms | `crates/piperine-parity/tests/source_{switch,derivative,modules,reach,params}.rs`, fixtures `tests/structure/*.msl` | `Run sswitch` and siblings |
 | ngspice twins | e2e | the new twins against ngspice under the unchanged contract; the 7 twins unchanged | `crates/piperine-parity/tests/parity_*.rs`, `tests/ngspice/` | `Run partran`, `Run parac`, `Run parop`, `Run pardc`, `Run corpus` |
 | Host library (`piperine-api`) | integration | before-run bindings, timed sets and their events | `crates/piperine-api/tests/bindings.rs` | `Run apibind` |
@@ -192,8 +192,8 @@ T35 → T36
 
 ### T2: `Terminal::Own` in the IR
 
-**What**: `Terminal::Own(u32)`: valid only in a `Child::nodes` slot of an own signal of the child's body (`Ir::check` names any other use and an index that is no signal of the child), printed `own:<name>` in the tree and `own<k>` in the arenas, serialized by serde; every exhaustive match over `Terminal` in `piperine-plan`, `piperine-transpile` and `piperine-interp` gains an arm that panics naming the `Ir::check` invariant (Q1, design C1).
-**Where**: `crates/piperine-ir/src/model.rs` (with `check.rs`, `print.rs`, and the one arm per match in `piperine-plan/src/plan.rs`, `piperine-transpile/src/print/*.rs`, `piperine-interp/src/*.rs`)
+**What**: `Terminal::Own(u32)`: valid only in a `Child::nodes` slot of an own signal of the child's body (`Ir::check` names any other use and an index that is no signal of the child), printed `own:<name>` in the tree and `own<k>` in the arenas, serialized by serde; every exhaustive match over `Terminal` in `piperine-plan`, `piperine-transpile` and `piperine-interpreter` gains an arm that panics naming the `Ir::check` invariant (Q1, design C1).
+**Where**: `crates/piperine-ir/src/model.rs` (with `check.rs`, `print.rs`, and the one arm per match in `piperine-plan/src/plan.rs`, `piperine-transpile/src/print/*.rs`, `piperine-interpreter/src/*.rs`)
 **Depends on**: T1
 **Reuses**: `Terminal::Ground` printing; `tests/serde.rs` round trip
 **Requirement**: AS-16
@@ -484,7 +484,7 @@ T35 → T36
 ### T15: The interpreter refuses every new form by name
 
 **What**: `Interpreter::amended_forms` gains one row per form (design C5): a contribution under a selector, a switch branch, a module placed in an expression with a node or an analog block, a `ddt` off a whole addend or with `abstol`, a reached node or carrier, `inflow()`, `changed()` or `prev()` on a param, a guarded `limit`, a `bound_step` under a selector (R1, AS-17).
-**Where**: `crates/piperine-interp/src/lib.rs`
+**Where**: `crates/piperine-interpreter/src/lib.rs`
 **Depends on**: T7
 **Reuses**: the rows of msl-fixes T12
 **Requirement**: AS-17
@@ -506,7 +506,7 @@ T35 → T36
 ### T16: Contributions under `if`, `match` and a nested block; branch kinds
 
 **What**: `elab/selectors.rs`: `Scope` keeps the stack of enclosing `ArmCondition`s (pushed by the `if` arm of `lower_expr`, by `arms_chain` for a `match` arm, by the right of `&&`/`||`); `lower_contribution` no longer refuses under a selector or in a nested block and records a `ContributionRecord`; after every analog block of the body is lowered, `BranchKinds::decide` fixes each branch's kind (`Flow`, `Potential`, `Switch`) and reports `E0415` for unselected potential and flow contributions; `potential_branch` scans nested contributions; `E0241` holds under an `if`; the rows `ConditionalContribution` and `NestedContribution` of `elab/unlowered.rs` go (design mechanisms 1, 2).
-**Where**: `crates/piperine-lang/src/elab/selectors.rs` (with `contribute.rs`, `lower.rs`, `compound.rs`, `analog.rs`, `unlowered.rs`)
+**Where**: `crates/piperine-language/src/elab/selectors.rs` (with `contribute.rs`, `lower.rs`, `compound.rs`, `analog.rs`, `unlowered.rs`)
 **Depends on**: T3, T11
 **Reuses**: `lower_expr`'s `If` arm, `arms_chain`
 **Requirement**: AS-01, AS-02, AS-03
@@ -514,11 +514,11 @@ T35 → T36
 
 **Done when**:
 
-- [x] Creates the targets `crates/piperine-lang/tests/elab_structure.rs` and `crates/piperine-parity/tests/source_switch.rs` (`//!` headers: the IR of each `analog-structure` form and its refusals; contributions under control flow, switch branches and guarded sites run from source on the Rust backend), fixtures under `crates/piperine-parity/tests/structure/`
+- [x] Creates the targets `crates/piperine-language/tests/elab_structure.rs` and `crates/piperine-parity/tests/source_switch.rs` (`//!` headers: the IR of each `analog-structure` form and its refusals; contributions under control flow, switch branches and guarded sites run from source on the Rust backend), fixtures under `crates/piperine-parity/tests/structure/`
 - [x] Tests with exactly these names pass in `Run elabstruct`: `a_contribution_in_a_nested_block_lowers_as_at_the_top`, `a_contribution_in_a_closure_is_refused_at_parse`, `a_selector_on_a_carrier_or_the_environment_keeps_the_flow_unknown`, `a_contribution_to_a_branch_from_a_node_to_itself_under_an_if_is_e0241`
 - [x] Tests with exactly these names pass in `Run sswitch`: `a_flow_contribution_under_an_if_on_a_probe_gives_one_volt`, `a_match_on_a_carrier_adds_only_the_selected_arm`, `an_untaken_contribution_leaves_the_branch_with_zero_flow`, `the_switch_shorts_at_one_microsecond`, `a_switch_changes_kind_at_the_step_after_the_instant`, `both_kinds_enabled_in_one_solve_fail_with_e0418`, `an_ac_sweep_takes_the_switch_kind_with_static_false`, `two_enabled_flow_arms_sum`
 - [x] The rows of `elab_unlowered.rs` that asserted the two lifted refusals are rewritten to assert the lowering, named in the commit
-- [x] Gate check passes: Full (`Run elabstruct`, `Run sswitch`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run elabstruct`, `Run sswitch`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 12 tests named above, and no existing test removed
 
 **Tests**: e2e
@@ -531,7 +531,7 @@ T35 → T36
 ### T17: The selector rule, `E0414`
 
 **What**: after the branch kinds are decided, every contribution to a branch that has a potential contribution anywhere in the body (hoisted frames included) whose enclosing conditions read a probe, a branch flow, a derivative site or a `limit` value is `E0414` naming the branch and the probe; the check runs on the lowered conditions, so a hoisted frame is judged per placement after its value inputs are substituted (§11 rule 3).
-**Where**: `crates/piperine-lang/src/elab/selectors.rs`
+**Where**: `crates/piperine-language/src/elab/selectors.rs`
 **Depends on**: T16
 **Reuses**: `Elaboration::continuous`-style walks over lowered expressions
 **Requirement**: AS-02
@@ -540,7 +540,7 @@ T35 → T36
 **Done when**:
 
 - [x] Tests with exactly these names pass in `Run elabstruct`: `a_probe_in_the_selector_of_a_potential_capable_branch_is_e0414`, `a_probe_selecting_between_flow_contributions_is_accepted`
-- [x] Gate check passes: Quick (`Run elabstruct`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run elabstruct`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -553,7 +553,7 @@ T35 → T36
 ### T18: Key params and body variants
 
 **What**: `elab/structural.rs`: `KeyParams::of` classifies a module's key params (structural: read by a params-only selector of a potential-capable branch; initial: read by a node's or carrier's initial value; transitive through a placement's param value), a fixpoint over the reached modules; `BodyKey { module, keys }`: an unkeyed module keeps its reached-order id and name, a keyed variant is allocated on request after every unkeyed body, named `Name~p=v`, lowered with its key params bound to constants; a structural key param is marked `Param::structural` (design mechanism 4).
-**Where**: `crates/piperine-lang/src/elab/structural.rs` (with `elaborator.rs`, `body.rs`, `children.rs`, `place.rs`)
+**Where**: `crates/piperine-language/src/elab/structural.rs` (with `elaborator.rs`, `body.rs`, `children.rs`, `place.rs`)
 **Depends on**: T16
 **Reuses**: `Variants` (`elab/variants.rs`), `ConstEval`, `Bindings`
 **Requirement**: AS-02
@@ -562,7 +562,7 @@ T35 → T36
 **Done when**:
 
 - [x] Tests with exactly these names pass in `Run elabstruct`: `params_only_selectors_fix_the_kind_and_mark_the_params_structural`, `two_instances_with_different_key_values_get_two_bodies`, `a_parent_param_feeding_a_key_param_is_a_key`, `a_design_without_key_params_keeps_its_body_ids`
-- [x] Gate check passes: Full (`Run elabstruct`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run elabstruct`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 4 tests named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -575,7 +575,7 @@ T35 → T36
 ### T19: Params-only selectors fold; `E0415` per variant; the merge of a zero-potential branch
 
 **What**: in a variant, a condition that reads only key params and constants folds and only the arm it selects is lowered; unselected potential and flow contributions left after the fold are `E0415`; a fixed `Potential` branch whose potential contributions are unselected literal zeros and whose flow nothing reads is dropped and recorded as `Merge`, and placement calls `IrBuilder::merge_nodes` for every instance of that body (design mechanism 4).
-**Where**: `crates/piperine-lang/src/elab/selectors.rs` (with `place.rs`, `lower.rs`)
+**Where**: `crates/piperine-language/src/elab/selectors.rs` (with `place.rs`, `lower.rs`)
 **Depends on**: T6, T18
 **Reuses**: `ConstEval::value` over the variant's bindings
 **Requirement**: AS-02
@@ -584,7 +584,7 @@ T35 → T36
 **Done when**:
 
 - [x] Tests with exactly these names pass in `Run elabstruct`: `a_fixed_zero_potential_branch_merges_its_nodes`, `params_only_selectors_enabling_both_kinds_are_e0415`, `a_zero_potential_branch_whose_flow_is_read_is_not_merged`, `a_merge_with_ground_binds_the_node_to_ground`
-- [x] Gate check passes: Full (`Run elabstruct`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run elabstruct`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 4 tests named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -597,7 +597,7 @@ T35 → T36
 ### T20: `ddt` wherever a core module goes
 
 **What**: `elab/derivatives.rs`: `DerivativeUses::of(module)` decides per `ddt` call whether it is a whole addend (written as a leaf of an unconditional contribution with no `abstol`, directly or through a body `let` read only so) or a site; a site's state (and `abstol`) is lowered standalone (no locals, block-local `let`s inlined, scrutinees re-read), one site per frame and call (`Frame::derivatives`); every read lowers to `Expr::Derivative(k)` in analog, body `let`s, events and reactions; `let y = ddt(f(y));` stays `E0353`; a `ddt` in a closure is `E0350`; the rows `DdtOffTop` and `DdtTolerance` go (design mechanism 3).
-**Where**: `crates/piperine-lang/src/elab/derivatives.rs` (with `contribute.rs`, `analog.rs`, `lower.rs`, `hoist.rs`, `unlowered.rs`)
+**Where**: `crates/piperine-language/src/elab/derivatives.rs` (with `contribute.rs`, `analog.rs`, `lower.rs`, `hoist.rs`, `unlowered.rs`)
 **Depends on**: T12, T16
 **Reuses**: `Scope::no_locals`, `Subject::Reread`, `Frame::placements` as the memo pattern
 **Requirement**: AS-07, AS-04
@@ -609,7 +609,7 @@ T35 → T36
 - [x] Tests with exactly these names pass in `Run partran`: `tran_rc_with_a_scaled_derivative`; in `Run parac`: `ac_rc_with_a_scaled_derivative` (each against the existing `tran_rc` or `ac_rc` reference, Rust backend)
 - [x] Tests with exactly these names pass in `Run sderiv`: `a_derivative_times_a_probe_is_k_v_dv_dt`, `an_event_reads_the_derivative_of_the_step`, `a_looser_derivative_abstol_takes_fewer_steps`, `bounded_holds_its_state_at_the_bound`
 - [x] Tests with exactly these names pass in `Run elabstruct`: `a_body_let_of_ddt_read_as_an_addend_gives_the_inline_rows`, `a_ddt_read_in_analog_and_in_an_event_is_one_site`, `a_ddt_feedback_through_its_own_result_is_e0353`
-- [x] Gate check passes: Full (`Run sderiv`, `Run elabstruct`, `Run partran`, `Run parac`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run sderiv`, `Run elabstruct`, `Run partran`, `Run parac`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 9 tests named above, and no existing test removed or edited
 
 **Tests**: e2e
@@ -622,7 +622,7 @@ T35 → T36
 ### T21: Guarded core sites: `limit`, `ac_stim` and `bound_step` under a selector, reading a carrier
 
 **What**: a `limit` under a selector lowers its `x`, `f` and `seed` standalone and carries `enabled` (the conjunction of its enclosing conditions, standalone); an `ac_stim` under a selector lowers its magnitude and phase standalone; a `bound_step` under a selector moves to the top of the analog block with `when`; a `limit` or `ac_stim` input that reads a carrier through `known_or` or `level` is accepted (lifting the refusal T1 found); a `limit` in a closure is `E0350`; the rows `ConditionalLimit`, `ConditionalStim` and `ConditionalBoundStep` go (design "Guarded core sites").
-**Where**: `crates/piperine-lang/src/elab/analog.rs` (with `unlowered.rs`, `derivatives.rs` for the shared standalone lowering)
+**Where**: `crates/piperine-language/src/elab/analog.rs` (with `unlowered.rs`, `derivatives.rs` for the shared standalone lowering)
 **Depends on**: T13, T14, T16, T20
 **Reuses**: the standalone lowering of T20
 **Requirement**: AS-06, AS-01
@@ -632,7 +632,7 @@ T35 → T36
 
 - [x] Tests with exactly these names pass in `Run sswitch`: `a_limit_under_an_untaken_branch_neither_vetoes_nor_moves`, `a_junction_enabled_after_the_operating_point_reaches_the_rdiode_solution`, `a_limit_reads_a_carrier_through_known_or`, `an_ac_stim_under_an_if_drives_only_when_enabled`, `an_ac_stim_reads_its_magnitude_from_a_carrier`, `a_bound_step_under_an_if_caps_only_the_steps_that_executed_it`
 - [x] Test with exactly this name passes in `Run elabstruct`: `a_limit_in_a_closure_is_e0350`
-- [x] Gate check passes: Full (`Run sswitch`, `Run elabstruct`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run sswitch`, `Run elabstruct`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 7 tests named above, and no existing test removed
 
 **Tests**: e2e
@@ -645,7 +645,7 @@ T35 → T36
 ### T22: Before-run bindings of key params are elaboration inputs (cross-lane)
 
 **What**: `Overrides` and `Elaborator::run_with(top, &Overrides)` (`run` is `run_with` with none): a binding of a key param, by instance path, selects that instance's variant at placement; a binding of any other param is ignored by the elaborator; `Session::open` passes the run's resolved before-run bindings and still writes the others as today (design mechanism 4, C6).
-**Where**: `crates/piperine-lang/src/elab/structural.rs` (with `elaborator.rs`, `place.rs`, and the one call in `crates/piperine-api/src/session.rs`)
+**Where**: `crates/piperine-language/src/elab/structural.rs` (with `elaborator.rs`, `place.rs`, and the one call in `crates/piperine-api/src/session.rs`)
 **Depends on**: T18
 **Reuses**: `host-ii`'s `ParamPath::resolve`
 **Requirement**: AS-15, AS-14, AS-02
@@ -694,7 +694,7 @@ T35 → T36
 ### T24: The `diode_rs` twin and a local `DiodeRs`
 
 **What**: `tests/ngspice/diode_rs.cir` (5 V, 1 kΩ, the `rdiode` diode with `rs=100`) and `diode_rs.msl` with a local `DiodeRs` whose `rs: f64` selects `i(a, ai) +> v(a, ai) / rs` (`rs > 0.0`) or `v(a, ai) +> 0.0` (the params-only pattern of the §18 `Diode` without `Option`, Q2); `parity_op.rs` gains `fn diode_rs()` (`rs` = 100 against `diode_rs.cir`) and a run with `rs` = 0 against `rdiode.cir`, whose bound circuit has one node fewer (AS-02 AC 4), and its skip-line test; `elab_structure.rs` gains the §18 `Diode` refused by name until `params-and-io` (AS-05 AC 3).
-**Where**: `tests/ngspice/diode_rs.msl` (with `diode_rs.cir`, `crates/piperine-parity/tests/parity_op.rs`, `crates/piperine-lang/tests/elab_structure.rs`)
+**Where**: `tests/ngspice/diode_rs.msl` (with `diode_rs.cir`, `crates/piperine-parity/tests/parity_op.rs`, `crates/piperine-language/tests/elab_structure.rs`)
 **Depends on**: T19, T21
 **Reuses**: `OperatingPoint` of `piperine-parity`
 **Requirement**: AS-02, AS-05, AS-18
@@ -718,7 +718,7 @@ T35 → T36
 ### T25: Feedback through an instance; `E0353`
 
 **What**: `Checker::self_read` types a body `let` whose value is a placement as the placed module's declared result type when every result on the cycle back to it has no direct dependence on its input (§8.3.5), and reports `E0353` naming the cycle's names when every result on it has one; the `P0001` "the feedback of .. through an instance" goes.
-**Where**: `crates/piperine-lang/src/types/result.rs`
+**Where**: `crates/piperine-language/src/types/result.rs`
 **Depends on**: T1
 **Reuses**: `result_depends_directly`, `placement_type`
 **Requirement**: AS-10
@@ -726,9 +726,9 @@ T35 → T36
 
 **Done when**:
 
-- [x] Creates the target `crates/piperine-lang/tests/types_structure.rs` (`//!` header: the typing of each `analog-structure` form and its codes)
+- [x] Creates the target `crates/piperine-language/tests/types_structure.rs` (`//!` header: the typing of each `analog-structure` form and its codes)
 - [x] Tests with exactly these names pass in `Run typestruct`: `feedback_through_an_unknown_of_a_module_is_accepted`, `a_cycle_with_a_direct_dependence_at_every_result_is_e0353`
-- [x] Gate check passes: Quick (`Run typestruct`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run typestruct`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above, and no existing test removed
 
 **Tests**: integration
@@ -741,7 +741,7 @@ T35 → T36
 ### T26: A continuous argument read by a callee's definition is `E0336`
 
 **What**: at a placement of a module with a value input, an argument that is a continuous expression (§8.2) for an input the callee reads in a definition, directly or through a `let`, is `E0336` at the call naming the input (§8.3.9).
-**Where**: `crates/piperine-lang/src/types/definition.rs`
+**Where**: `crates/piperine-language/src/types/definition.rs`
 **Depends on**: T1
 **Reuses**: `Checker::analog_value_input` (`types/result.rs`) as the pattern; `reads_decl`
 **Requirement**: AS-08
@@ -750,7 +750,7 @@ T35 → T36
 **Done when**:
 
 - [x] Tests with exactly these names pass in `Run typestruct`: `a_continuous_argument_read_by_a_callee_definition_is_e0336`, `a_discrete_argument_read_by_a_callee_definition_is_accepted`
-- [x] Gate check passes: Quick (`Run typestruct`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run typestruct`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -763,7 +763,7 @@ T35 → T36
 ### T27: Modules in expressions: value inputs, results that hold a node, feedback
 
 **What**: a module with a value input is hoisted like one with a result (`refuse_digital_forms` and the `ValueInput` row go); `Frame::nodes` maps a node port to the caller's terminal and a node `signal` to a body node named under the placement; `hoistable` accepts nodes and `analog` blocks; after the body's own `analog` blocks, each hoisted frame's blocks are lowered in frame order into the body's statements; `BodyData::hoisted` records each frame that adds a node or an analog statement (design mechanism 5).
-**Where**: `crates/piperine-lang/src/elab/hoist.rs` (with `carriers.rs`, `analog.rs`, `body.rs`, `elaborator.rs`, `unlowered.rs`)
+**Where**: `crates/piperine-language/src/elab/hoist.rs` (with `carriers.rs`, `analog.rs`, `body.rs`, `elaborator.rs`, `unlowered.rs`)
 **Depends on**: T17, T20, T25, T26
 **Reuses**: `Frame`, `frame_of`, `in_caller`, `hoisted_params`
 **Requirement**: AS-08, AS-09, AS-10, AS-04, AS-02, AS-05
@@ -774,7 +774,7 @@ T35 → T36
 - [x] Creates the target `crates/piperine-parity/tests/source_modules.rs` (`//!` header: value inputs, results that hold a node, feedback and the local `Integ`, run from source on the Rust backend)
 - [x] Tests with exactly these names pass in `Run smodules`: `a_value_input_of_a_module_without_a_result_drives_its_contribution`, `a_value_input_is_differentiated_in_ac`, `a_value_input_reads_the_callers_carrier_from_its_change`, `a_value_input_read_in_a_reaction_is_the_callers_value_at_that_instant`, `lag_follows_one_minus_exp`, `lag_is_a_first_order_low_pass_in_ac`, `a_lag_under_an_untaken_branch_keeps_integrating`, `a_named_lag_is_one_instance_for_analog_and_its_event`, `feedback_through_integ_decays_exponentially`, `integ_holds_ic_while_reset_then_integrates`, `integ_is_one_over_j_omega_in_ac`, `integ_holds_its_result_at_ic_at_the_operating_point`
 - [x] Tests with exactly these names pass in `Run elabstruct`: `two_placements_with_equal_arguments_are_two_instances`, `a_selector_through_a_value_input_is_judged_per_placement`, `the_stdlib_idt_waits_for_generics`, `the_water_model_waits_for_generics`
-- [x] Gate check passes: Full (`Run smodules`, `Run elabstruct`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run smodules`, `Run elabstruct`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 16 tests named above, and no existing test removed
 
 **Tests**: e2e
@@ -796,7 +796,7 @@ T35 → T36
 **Done when**:
 
 - [x] Test with exactly this name passes in `Run smodules`: `slew_bounds_the_rate_and_tracks_at_the_operating_point`
-- [x] Gate check passes: Full (`Run smodules`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run smodules`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 1 test named above, and no existing test removed or edited
 
 **Tests**: e2e
@@ -809,7 +809,7 @@ T35 → T36
 ### T29: Typing `inst.name`; `E0343` and `E0222`
 
 **What**: `types/reach.rs`: `c.x` where `c` names a placement of a module without a result types as the `pub` item `x` of the placed module (a node, a carrier's type, a param's type, a `let`'s type); an item that is not `pub` is `E0343` naming it; a commit or a definition of a child's carrier is `E0222` naming it; a field of anything else keeps the `field access` refusal, so the Book's alarm listing does not move.
-**Where**: `crates/piperine-lang/src/types/reach.rs` (with `expr.rs`, `definition.rs`)
+**Where**: `crates/piperine-language/src/types/reach.rs` (with `expr.rs`, `definition.rs`)
 **Depends on**: T1
 **Reuses**: `Checker::placement_type`; the `E0222` checks of `types/module.rs`
 **Requirement**: AS-11
@@ -819,7 +819,7 @@ T35 → T36
 
 - [x] Tests with exactly these names pass in `Run typestruct`: `inst_name_of_an_item_that_is_not_pub_is_e0343`, `a_commit_to_a_childs_carrier_is_e0222`, `inst_name_types_as_the_pub_item`
 - [x] `Run clibook` passes unedited
-- [x] Gate check passes: Quick (`Run typestruct`, `Run clibook`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run typestruct`, `Run clibook`), then `cargo test -p piperine-language`
 - [x] Test count: the 3 tests named above, and no existing test removed
 
 **Tests**: integration
@@ -832,7 +832,7 @@ T35 → T36
 ### T30: Reaching into a child: nodes, carriers, params and `let`s
 
 **What**: `elab/reach.rs`: a reached `pub` node is a parent body node (`NodeRole::Reached`), a reached carrier a parent carrier (`CarrierRole::Reached`), each listed in `BodyData::reaches` and bound by placement after the child is placed (`bind_reached_node`, `bind_reached_net`); a `pub` param reads the value its placement gives and is marked structural; a `pub let` lowers in a reach frame of the child (§8.2.25); a probe and a contribution may name a reached node.
-**Where**: `crates/piperine-lang/src/elab/reach.rs` (with `analog.rs`, `place.rs`, `carriers.rs`)
+**Where**: `crates/piperine-language/src/elab/reach.rs` (with `analog.rs`, `place.rs`, `carriers.rs`)
 **Depends on**: T29, T6, T13
 **Reuses**: `Frame` (a reach frame), `lower_given`
 **Requirement**: AS-11
@@ -842,7 +842,7 @@ T35 → T36
 
 - [x] Creates the target `crates/piperine-parity/tests/source_reach.rs` (`//!` header: `inst.name` and `inflow()` run from source on the Rust backend)
 - [x] Tests with exactly these names pass in `Run sreach`: `the_parent_probes_a_pub_node_of_its_child`, `the_parent_loads_a_pub_node_of_its_child`, `the_parent_reads_a_pub_carrier_of_its_child`, `the_parent_reads_a_pub_param_and_a_pub_let_of_its_child`
-- [x] Gate check passes: Full (`Run sreach`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run sreach`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 4 tests named above, and no existing test removed or edited
 
 **Tests**: e2e
@@ -855,7 +855,7 @@ T35 → T36
 ### T31: `p.inflow()`: the ammeter; `E0243` and `E0410`
 
 **What**: the checker types `p.inflow()` on a port of a nature with `flow` as `f64`, `E0243` otherwise, `E0410` on the left of `+>`; `elab/inflow.rs` gives a module that reads `p.inflow()` an inside node `p.inflow`, moves every branch end and child connection written on `p` to it, adds the zero-potential branch `(p, p.inflow)` (never merged: its flow is read) and lowers the read as its `Expr::Flow`; `BodyData::inflows` records it (design "inflow()").
-**Where**: `crates/piperine-lang/src/elab/inflow.rs` (with `types/call.rs`, `elab/analog.rs`, `elab/children.rs`)
+**Where**: `crates/piperine-language/src/elab/inflow.rs` (with `types/call.rs`, `elab/analog.rs`, `elab/children.rs`)
 **Depends on**: T16, T19
 **Reuses**: `lower_flow_read`
 **Requirement**: AS-13
@@ -865,7 +865,7 @@ T35 → T36
 
 - [x] Tests with exactly these names pass in `Run sreach`: `inflow_sums_the_flows_of_the_modules_branches_at_the_port`, `inflow_includes_a_childs_branch_on_the_port`, `inflow_is_differentiated_in_ac`
 - [x] Tests with exactly these names pass in `Run typestruct`: `inflow_of_a_node_that_is_not_a_port_is_e0243`, `inflow_on_the_left_of_a_contribution_is_e0410`
-- [x] Gate check passes: Full (`Run sreach`, `Run typestruct`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run sreach`, `Run typestruct`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 5 tests named above, and no existing test removed
 
 **Tests**: e2e
@@ -878,7 +878,7 @@ T35 → T36
 ### T32: A body `let` as a param value
 
 **What**: `ConstEval` evaluates a body `let` by its value expression (a cycle guard names the `let`), so a placement's param value that reads a body `let` over params is a `ChildValue::Expr` (recomputed by `host-ii`'s derive plan on a `set`); a `let` that reads a carrier, a probe, the environment or a result is `E0321` naming the `let` (§8.1.19).
-**Where**: `crates/piperine-lang/src/elab/consts.rs` (with `children.rs`, `diagnose.rs`)
+**Where**: `crates/piperine-language/src/elab/consts.rs` (with `children.rs`, `diagnose.rs`)
 **Depends on**: T1
 **Reuses**: `ConstFault::Dynamic`, `lower_given`
 **Requirement**: AS-12
@@ -890,7 +890,7 @@ T35 → T36
 - [x] Test with exactly this name passes in `Run sparams`: `a_body_let_as_a_param_value_sets_the_corner`
 - [x] Tests with exactly these names pass in `Run elabstruct`: `a_param_value_let_may_read_another_let`, `a_param_value_let_that_reads_a_probe_is_e0321`
 - [x] Test with exactly this name passes in `Run apibind`: `a_binding_of_k_recomputes_the_scale_a_body_let_derives`
-- [x] Gate check passes: Full (`Run sparams`, `Run elabstruct`, `Run apibind`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run sparams`, `Run elabstruct`, `Run apibind`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 4 tests named above, and no existing test removed or edited
 
 **Tests**: e2e
@@ -903,7 +903,7 @@ T35 → T36
 ### T33: `changed()` and `prev()` on a param
 
 **What**: the checker types `r.changed()` on a param as an `Event` and `r.prev()` as the param's type; the elaborator lowers them to `EventSource::ParamChanged(p)` and `Expr::ParamPrevious(p)`; a binding before the run fires nothing (if T1's fact 1 or 2 does not hold, the one solver function that writes a param pin's `CHANGED` or `PREVIOUS` is the cross-lane touch of this task, reported first).
-**Where**: `crates/piperine-lang/src/elab/events.rs` (with `types/call.rs`, `types/event.rs`, `elab/lower.rs`)
+**Where**: `crates/piperine-language/src/elab/events.rs` (with `types/call.rs`, `types/event.rs`, `elab/lower.rs`)
 **Depends on**: T7, T13, T22
 **Reuses**: the `Changed` event and `Previous` read of msl-digital
 **Requirement**: AS-14
@@ -912,7 +912,7 @@ T35 → T36
 **Done when**:
 
 - [x] Tests with exactly these names pass in `Run apibind`: `a_timed_set_fires_changed_once_at_its_time`, `prev_of_a_param_reads_its_own_value_then_the_value_before_a_set`, `a_binding_before_the_run_fires_no_changed`
-- [x] Gate check passes: Full (`Run apibind`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run apibind`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 3 tests named above, and no existing test removed
 
 **Tests**: e2e
@@ -925,7 +925,7 @@ T35 → T36
 ### T34: An initial value that reads a param
 
 **What**: the checker accepts a node's or a carrier's initial value over params and constants (`E0210` for a carrier or a probe, as today); the variant of T18 folds it per instance into the body's init (`BodyNode::init`, `Carrier::init`) and the instance's net, so `signal s: Bit<f64> = k0;` holds `k0` from `(0, 0)` and `--param Top.k0=4.0` gives 4.0 through T22.
-**Where**: `crates/piperine-lang/src/elab/body.rs` (with `carriers.rs`, `types/module.rs`, `types/carrier.rs`)
+**Where**: `crates/piperine-language/src/elab/body.rs` (with `carriers.rs`, `types/module.rs`, `types/carrier.rs`)
 **Depends on**: T18, T22
 **Reuses**: `KeyParams` (initial class)
 **Requirement**: AS-15
@@ -936,7 +936,7 @@ T35 → T36
 - [x] Test with exactly this name passes in `Run apibind`: `an_initial_value_over_a_param_follows_its_binding`
 - [x] Test with exactly this name passes in `Run sparams`: `a_node_initial_value_over_a_param_holds_the_operating_point`
 - [x] Test with exactly this name passes in `Run typestruct`: `an_initial_value_that_reads_a_carrier_is_e0210`
-- [x] Gate check passes: Full (`Run apibind`, `Run sparams`, `Run typestruct`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run apibind`, `Run sparams`, `Run typestruct`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 3 tests named above, and no existing test removed
 
 **Tests**: e2e
@@ -949,7 +949,7 @@ T35 → T36
 ### T35: The authored child binds its own signals with `Own`
 
 **What**: `lower_child` binds each own signal slot of the authored `Child` to `Terminal::Own(k)`, `k` the child body's node index, and the `SPEC_DEVIATION` note at `children.rs:112` goes (S4, AS-16).
-**Where**: `crates/piperine-lang/src/elab/children.rs`
+**Where**: `crates/piperine-language/src/elab/children.rs`
 **Depends on**: T2
 **Reuses**: T2's `Terminal::Own`
 **Requirement**: AS-16
@@ -958,7 +958,7 @@ T35 → T36
 **Done when**:
 
 - [x] Tests with exactly these names pass in `Run elabstruct`: `a_childs_own_signal_is_bound_to_own_in_the_authored_child`, `a_design_with_own_terminals_passes_check`
-- [x] Gate check passes: Full (`Run elabstruct`, `cargo test -p piperine-lang`, `Run twins`, `Run tgolden`)
+- [x] Gate check passes: Full (`Run elabstruct`, `cargo test -p piperine-language`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 2 tests named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -1023,7 +1023,7 @@ Proof: run elabstruct | test params_only_selectors_fix_the_kind_and_mark_the_par
 
 **C10** - A fixed zero-potential branch with no flow probe merges its nodes: one node fewer than with `v(a, b) +> 1.0`. (AS-02, AC 4; T19)
 Proof: run elabstruct | test a_fixed_zero_potential_branch_merges_its_nodes ... ok
-Proof: run parop | test diode_rs_with_rs_zero_merges_and_matches_rdiode ... ok
+Proof: run parop | test op::diode_series_resistance_with_series_resistance_zero_merges_and_matches_resistor_and_diode ... ok
 
 **C11** - Params-only selectors that enable both a potential and a flow contribution are `E0415` naming the branch. (AS-02, AC 5; T19)
 Proof: run elabstruct | test params_only_selectors_enabling_both_kinds_are_e0415 ... ok
@@ -1048,38 +1048,38 @@ Proof: run sswitch | test an_ac_sweep_takes_the_switch_kind_with_static_false ..
 Proof: run partran | test uic_rc ... ok
 
 **C18** - `CapIc` in AC behind 1 kΩ from 1 V gives `|v(out)|` = 1/√2 at 100 kHz within `AC_MAGNITUDE`. (AS-03, AC 6; T23)
-Proof: run sswitch | test capic_has_the_admittance_of_a_capacitor_in_ac ... ok
+Proof: run sswitch | test switch::capacitor_with_initial_condition_has_the_admittance_of_a_capacitor_in_ac ... ok
 
 **C19** - `Bounded` (`hi` = 1.0, ±1 kV): `pos(xs)` = 0.5 at 0.5 s, 1.0 from 1 s to 2 s, 0.5 at 2.5 s, within `TRAN_VOLTAGE`. (AS-04, AC 1; T20)
 Proof: run sderiv | test bounded_holds_its_state_at_the_bound ... ok
 
 **C20** - The local `Integ` with `x` = 1, `ic` = 0.5 and `reset` true until 1 ms gives 0.5, then `0.5 + (t − 1 ms)`, within `TRAN_VOLTAGE`. (AS-04, AC 2; T27)
-Proof: run smodules | test integ_holds_ic_while_reset_then_integrates ... ok
+Proof: run smodules | test modules::integrator_holds_initial_condition_while_reset_then_integrates ... ok
 
 **C21** - `Integ` with `ic` in AC gives `|result|` = 1/(2πf) within `AC_MAGNITUDE`. (AS-04, AC 3; T27)
-Proof: run smodules | test integ_is_one_over_j_omega_in_ac ... ok
+Proof: run smodules | test modules::integrator_is_one_over_imaginary_unit_omega_in_ac ... ok
 
 **C22** - `Integ` with `ic` holds its result at `ic` at an operating point. (AS-04, AC 4; T27)
-Proof: run smodules | test integ_holds_its_result_at_ic_at_the_operating_point ... ok
+Proof: run smodules | test modules::integrator_holds_its_result_at_initial_condition_at_the_operating_point ... ok
 
 **C23** - WHERE `generics` has merged the stdlib `idt` runs; until then it is refused by name as a generic module. (AS-05, AC 1; T27, Q2)
-Proof: run elabstruct | test the_stdlib_idt_waits_for_generics ... ok
+Proof: run elabstruct | test structure::the_standard_library_idt_is_the_generic_module_at_its_default_nature ... ok
 
-**C24** - WHERE `generics` has merged `Water` runs; until then it is refused by name as a generic module. (AS-05, AC 2; T27, Q2)
-Proof: run elabstruct | test the_water_model_waits_for_generics ... ok
+**C24** - WHERE `generics` has merged `Water` runs; until then it is refused by name as a generic module. (AS-05, AC 2; T27, Q2) (retired by code-clarity T155: generic modules left the unfinished-forms gate (generics phase C, commit b0d6148ea); the Water model now stops at the flow probe read as a value, GAPS L73, held by the_water_model_places_idt_and_waits_for_the_flow_probe)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C25** - WHERE `params-and-io` has merged the §18 `Diode` with `rs: Some(100.0)` runs `diode_rs`; until then it is refused by name and the twin runs the local `DiodeRs`. (AS-05, AC 3; T24, Q2)
 Proof: run elabstruct | test the_section_18_diode_type_checks_with_its_option_param ... ok
-Proof: run parop | test diode_rs ... ok
+Proof: run parop | test op::diode_rs ... ok
 
-**C26** - WHERE `params-and-io` has merged the §18 `Diode` with `rs` left out merges `a` and `ai`; until then `GAPS.md` keeps one L40 line naming the three spec models and their dependencies. (AS-05, AC 4; T36, Q2)
-Proof: run docs | test gaps_keeps_l40_for_the_spec_models_that_wait ... ok
+**C26** - WHERE `params-and-io` has merged the §18 `Diode` with `rs` left out merges `a` and `ai`; until then `GAPS.md` keeps one L40 line naming the three spec models and their dependencies. (AS-05, AC 4; T36, Q2) (retired by code-clarity T10: a pin on a sentence of a tracking file; the test was already gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C27** - A `limit` under a branch not taken neither vetoes convergence nor moves its last value. (AS-06, AC 1; T21)
 Proof: run sswitch | test a_limit_under_an_untaken_branch_neither_vetoes_nor_moves ... ok
 
 **C28** - The `devices.msl` diode junction enabled by `en.high()` after the operating point converges to the `rdiode` solution within `DC_VOLTAGE`. (AS-06, AC 2; T21)
-Proof: run sswitch | test a_junction_enabled_after_the_operating_point_reaches_the_rdiode_solution ... ok
+Proof: run sswitch | test switch::a_junction_enabled_after_the_operating_point_reaches_the_resistor_and_diode_solution ... ok
 
 **C29** - A `limit` whose value input reads a carrier through `known_or` is accepted and limits the sum. (AS-06, AC 3; T21)
 Proof: run sswitch | test a_limit_reads_a_carrier_through_known_or ... ok
@@ -1095,7 +1095,7 @@ Proof: run partran | test tran_rc_with_a_scaled_derivative ... ok
 Proof: run parac | test ac_rc_with_a_scaled_derivative ... ok
 
 **C33** - `k * v(c) * ddt(v(p, n))` gives `k · v(c) · dv/dt` in a transient and `k · v(c) · jω · v(p, n)` in AC, within their contracts. (AS-07, AC 2; T20)
-Proof: run sderiv | test a_derivative_times_a_probe_is_k_v_dv_dt ... ok
+Proof: run sderiv | test derivative::a_derivative_times_a_probe_is_gain_voltage_derivative_over_time ... ok
 
 **C34** - A body `let` bound to `ddt(x)` and read by `analog` as an addend gives the same rows as the inline form. (AS-07, AC 3; T20)
 Proof: run elabstruct | test a_body_let_of_ddt_read_as_an_addend_gives_the_inline_rows ... ok
@@ -1141,7 +1141,7 @@ Proof: run smodules | test a_named_lag_is_one_instance_for_analog_and_its_event 
 Proof: run smodules | test slew_bounds_the_rate_and_tracks_at_the_operating_point ... ok
 
 **C48** - `let y = Integ(-y / 1m, 1.0, None);` gives 1.0 at the operating point and e^(−t/1 ms) after, within `TRAN_VOLTAGE`. (AS-10, AC 1; T27)
-Proof: run smodules | test feedback_through_integ_decays_exponentially ... ok
+Proof: run smodules | test modules::feedback_through_the_integrator_decays_exponentially ... ok
 
 **C49** - A cycle with a direct dependence at every result is `E0353` naming the cycle's names. (AS-10, AC 2; T25)
 Proof: run typestruct | test a_cycle_with_a_direct_dependence_at_every_result_is_e0353 ... ok
@@ -1162,7 +1162,7 @@ Proof: run sreach | test the_parent_reads_a_pub_carrier_of_its_child ... ok
 Proof: run sreach | test the_parent_reads_a_pub_param_and_a_pub_let_of_its_child ... ok
 
 **C55** - `inst.name` on an item that is not `pub` is `E0343` naming it. (AS-11, AC 5; T29)
-Proof: run typestruct | test inst_name_of_an_item_that_is_not_pub_is_e0343 ... ok
+Proof: run typestruct | test structure::instance_name_of_an_item_that_is_not_pub_is_e0343 ... ok
 
 **C56** - A commit to or a definition of a child's carrier is `E0222` naming it. (AS-11, AC 6; T29)
 Proof: run typestruct | test a_commit_to_a_childs_carrier_is_e0222 ... ok
@@ -1177,7 +1177,7 @@ Proof: run elabstruct | test a_param_value_let_may_read_another_let ... ok
 Proof: run elabstruct | test a_param_value_let_that_reads_a_probe_is_e0321 ... ok
 
 **C60** - WHERE `host-ii` X9 has merged, a host `set` of `r` recomputes the child's `c`. (AS-12, AC 4; T32)
-Proof: run apibind | test a_binding_of_k_recomputes_the_scale_a_body_let_derives ... ok
+Proof: run apibind | test bindings::a_binding_of_count_recomputes_the_scale_a_body_let_derives ... ok
 
 **C61** - `v(m) +> p.inflow() * 1k;` gives `1k · (1 mA + v(p, n)/1 kΩ)`. (AS-13, AC 1; T31)
 Proof: run sreach | test inflow_sums_the_flows_of_the_modules_branches_at_the_port ... ok
@@ -1227,22 +1227,22 @@ Proof: run frozen | test the_interpreter_refuses_each_analog_structure_form_by_n
 **C76** - Each of the 7 twins prints, on each backend, the bytes it printed before this feature; the generated goldens are unchanged. (AS-18, AC 1; every task)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
 Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
-Proof: run tgolden | test the_five_m1_bodies_print_as_the_golden_files ... ok
+Proof: run tgolden | test the_five_core_bodies_print_as_the_golden_files ... ok
 
 **C77** - `parity_op`, `parity_dc`, `parity_ac`, `parity_tran` and `parity_corpus` pass with `contract.rs` unedited. (AS-18, AC 2; every task)
 Proof: run partran | test tran_rc ... ok
 Proof: run parac | test ac_rc ... ok
 Proof: run parop | test divider ... ok
-Proof: run pardc | test diode_iv ... ok
-Proof: run corpus | test every_twin_has_a_cir_and_a_test ... ok
+Proof: run pardc | test dc::diode_iv ... ok
+Proof: run corpus | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 Proof: `git diff --exit-code origin/main -- crates/piperine-parity/src/contract.rs`
 
 **C78** - With the ngspice comparison disabled the new twins run and print the harness's skip line. (AS-18, AC 3; T23, T24)
 Proof: run partran | test uic_rc_runs_and_prints_the_skip_line_without_ngspice ... ok
-Proof: run parop | test diode_rs_runs_and_prints_the_skip_line_without_ngspice ... ok
+Proof: run parop | test op::diode_series_resistance_runs_and_prints_the_skip_line_without_ngspice ... ok
 
-**C79** - `GAPS.md` no longer lists L26, L27, L34 to L38, L42, L50 and S4, lists L40 only for the AS-05 models, and the Book's listings equal the binary's output. (AS-18, AC 4; T36)
-Proof: run docs | test gaps_drops_what_analog_structure_closed ... ok
+**C79** - `GAPS.md` no longer lists L26, L27, L34 to L38, L42, L50 and S4, lists L40 only for the AS-05 models, and the Book's listings equal the binary's output. (AS-18, AC 4; T36) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
 ---
@@ -1251,7 +1251,7 @@ Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_print
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** (B1, IR phase; implementation choices the design left open) `Terminal::Own(k)` sits at slot `k` of a `Child::nodes` and names a `Signal` node of the callee; it prints `own:<name>` in the tree and `own<k>` in the arenas. `Body::contributions()` is `contributions.rs` (`Contribution`, `Condition { expr, holds }`); each shared expression or statement is walked once. A contribution under a non-`Constant` condition makes its branch non-affine; the condition's sources join the branch's `Flow`/`Charge` targets. `Ir::check` treats every `Switch` branch as driven (a flow probe reads its private flow). `Site::enabled` is required exactly when a `limit` is read under a condition (`ctx.conditional`); an `ac_stim` needs none. `Target::Limit(k)` also reads `enabled`, `Target::BoundStep(k)` also reads `when`. `Body::param_changes(target)` lists the params whose `ParamChanged` event `target` reads through `Expr::Fired` (the IR query, sorted); `param_previous_reads(target)` lists `Expr::ParamPrevious`. `Reach::child` indexes `instance.children` in the same order as `BodyData::children`; `Ir::check` requires a reached node or net to equal the child instance's. `IrBuilder::bind_reached_net` replaces a net `bind_nets` already put at that slot. `NodeRole::Reached`/`CarrierRole::Reached` bodies get a placeholder (`Ground`, a fresh net) from `place.rs` until T30. Plan, printer and interpreter arms for the new forms fail loud (`panic!` in `piperine-plan` and `print/analog.rs`, `Error::Unsupported` in the value printer) until T8 to T15 give them meaning: no elaborator emits a new form yet. Cross-lane note for T30: `piperine-api/src/metadata.rs:85` lists every non-`Signal` carrier as a port, so a `Reached` carrier would read as `out`. (B2, backends) A switch branch has a potential branch's pin and terms; its `b<k>.eq` is never affine, reads its own flow pin and picks per solve the potential equation, `f - Σ flow`, or `f`. A `ddt` addend under a condition is a Charge term of a flow or potential branch, never of a switch branch. Derivative pins follow the branch flow pins (before `temperature`), derivative terms (`d<k>.rate` FLOW, `d<k>.state` DDT) follow the branch terms, the `d<k>.abstol` pins follow the `etol` pins and the `d<k>.abstol` functions follow every other function; `Source::Derivative` sits between `BranchFlow` and `LimitValue` (a differentiable pin read, read as 0 by the affine rule). `Source::ParamPrevious` and `Source::ParamChanged` sit right after `Param`; a param event's function reads `[Param, ParamChanged]`. A limit's `enabled` and a `bound_step`'s `when` already join the site's dependency set in the IR, so the plan needed no code for them. Printer: a body with a nested contribution or a switch branch prints the structured `terms_block` (`ContributionSums`): `let mut` sums per quantity, one `_on_` flag per switch quantity, the block as written, `let b<k>_eq_` for the equation; the block returns a `Result` only when a switch branch receives both quantities (deviation from the design, which returns `Result` for every structured block: no fault source, no `Result`), and takes `exclusive_: bool` so E0418 is checked at the iterate and not in the evaluation at 0 that gives an affine term its slopes (conditions that read probes would raise it falsely there). The states of derivative sites are the first lines of `terms_block`. A guarded limit or `bound_step` evaluates its condition in its own `<site>_limit_enabled_block` / `cap<k>_when_block` over f64; the carrier-read refusal in those functions stays for T21. `Fault` code of E0418 is 418. The `CAP` watch of `+∞` caps nothing; `accept_fails_with_e0509_on_an_invalid_cap` lost `+∞` from its list of invalid caps (the design lifts that refusal). The interpreter refuses nine forms by name (`Interpreter::structure_forms`); `Interpreter::targets` was extracted from `amended_forms`. Shared test fixtures live in `crates/piperine-ir/tests/support/structure.rs` (`Switching`, `ParamEvents`). T14 also turned red two tests outside its listed files that assert `+∞` fails with E0509 (`piperine-solver/tests/crossing_rules.rs::an_invalid_step_cap_fails_the_analysis_with_e0509`, `piperine-parity/tests/source_environment.rs::a_non_positive_bound_step_is_e0509`); each now lists `-∞`/NaN/0/negative as E0509 and asserts `+∞` runs, in a follow-up commit (cross-lane test edit the orchestrator may revert). Facts 1 and 2 of the contract (a param's CHANGED true and PREVIOUS 0.0 at (0,0)) are untouched: no param read was changed in the solver, T33 still owns them. (B3, ruling Part V §16.2 rule 5) The printed `cap<k>` function checks every EXECUTED `bound_step` step (`AnalogPrinter::step_check`): not finite or <= 0 (so a user-written `+∞` too) is `Fault` 509 `E0509: `bound_step` at <file:line:col>`; a guarded call not executed writes `+∞` without the check, and `+∞` at the solver stays only the internal "not executed" encoding. `source_environment::a_non_positive_bound_step_is_e0509` asserts `+∞ -> E0509` again; `crossing_rules::an_invalid_step_cap_fails_the_analysis_with_e0509` is a hand-built device that writes the watch directly, so it keeps `+∞ caps nothing` with its comment now saying it is the internal encoding. New transpile test `an_executed_cap_that_is_not_finite_and_positive_is_e0509`. (B3, T16) `Scope::conditions` is the stack of `piperine_ir::Condition { expr, holds }` (IR ids, not the design's POM-level `ArmCondition`: T20 and T21 add the source form when their standalone lowering needs it): pushed by the `if` arm of `lower_expr`, by `lower_if_let` and, per arm, by `arms_chain` (arm k holds under `not test_j` for j < k and `test_k`); `&&`/`||` push none (a contribution cannot sit in an operand). `scope.nesting`/`block_depth` stay for `limit`, `ac_stim` and `bound_step` until T21. `lower_contribution` records a `ContributionRecord` and gives a new branch the kind of its first contribution; `Elaboration::decide_branch_kinds` (`elab/selectors.rs`, after `lower_analog`, before the body is built) then fixes each kind: flow only `Flow`; potential only with one unconditional `Potential`, else `Switch`; potential and flow both unconditional `E0415` (at the later of the two, as before); any other mix `Switch`. `potential_branch` (a flow read written before its branch) now finds a potential contribution anywhere in the block (`nested_stmts`, re-exported `pub(crate)` from `pom::reflect`). Rows lifted: `ConditionalContribution` and `NestedContribution` (three rows of `a_site_or_contribution_under_if_is_p0001` became `a_contribution_under_control_flow_lowers_where_it_was_written` in `elab_unlowered.rs`; `a_diagnostic_means_no_ir` and `elab_entry::every_diagnostic_has_code_span_and_path` swapped their lifted source for a `limit`/`ac_stim` under an `if`, which T21 lifts). (B3, T17) `Elaboration::check_selector_rule` runs after `decide_branch_kinds`: every contribution to a branch that is not `Flow` whose enclosing conditions read a probe, a branch flow, a derivative or a `limit` (through operators, call arguments and the initializer of a local, `scope.local_inits`) is `E0414` at the contribution naming the branch and the probe. The lowered conditions are read through the new `IrBuilder::expr_kind` accessor (`piperine-ir/src/build.rs`). (B3, T18) `elab/structural.rs`: `KeyParams` (params read by a params-only `if` condition that encloses a contribution to a branch with a potential contribution, found by a POM walk `ContributionWalk`; a fixpoint adds params that feed a child's key param through a placement). Only the structural class exists so far: the initial class (params read by a node or carrier initial value) waits for T34, which lowers those values. Only `if` conditions and `match` scrutinees fold (`Elaboration::folded_condition` and `folded_arm`, in `lower_expr`: only the selected arm is lowered, no `If` and no `match` is emitted). B4 corrected B3's earlier "a match never folds", which diverged from Part IV §11 (the selector is the conjunction of the `if` AND `match` arms) and AS-02 AC 3: a `match` on key params folds when its patterns are `_`, literals, consts, unit variants, ranges or `|` of those and no arm has a guard; a binding or destructuring pattern, a guard or a scrutinee that is not params-only stays a run-time selector. A `local` read in a condition is not params-only. `BodyKey { module, values: Vec<String> }`; `request_body` hands out ids from one past the unkeyed bodies, `lower_pending_bodies` lowers them in id order, `body_plan` lowers on demand at placement (the top, T22's overrides); `plans` is keyed by `BodyKey`; param plans moved out of `ModulePlan` into `Elaboration::param_plans` (`plan_params`, before any body) so placement binds values before the variant is known; `add_functions` now runs after placement (late variants may request function variants). A variant is named `Name~p=v[,q=w]`; `Text::spelled` prints `=`, `,`, `-` as `_q`, `_c`, `_m` so a variant body is a valid Rust name. A child's `Child::body` is the variant of the constants the placing body gives it (`child_key_values`, E0319 when a key param has neither value nor default). (B3, T19) The merge is decided before lowering by a POM prepass (`Elaboration::merged_branches`, `structural.rs`): the contributions of the module with key-param conditions folded (`ContributionWalk` now folds), a branch whose every contribution is an unconditional potential constant zero and that no `Call` of the flow quantity outside a contribution left side reads (scan of every expression owned by the module or its behaviors) is skipped in `lower_contribution` (`Scope::merged`), recorded with `IrBuilder::merge` (`ModulePlan::merges`) and merged per instance in `place` (`merge_instance_nodes`: ground absorbs the node it meets). `inflow()` does not exist yet: T31 must also block the merge of a branch whose port it measures. A zero inside a plain nested block still counts (it is unconditional). `E0415` per variant needs no extra code: the folded conditions are not conditions, so `decide_branch_kinds` sees the contributions unconditional. The potential arm of the `SWITCH` source of the T18 tests became `+> 1.0` (a `+> 0.0` there merges since T19). (B3, T20) `elab/derivatives.rs`: a `ddt` is a whole addend when it is a one-argument call that is a leaf of an unconditional contribution (`LeafRules::whole_addends`, `Scope::conditions` empty) or a path to a module-body `let` that binds a bare one-argument `ddt` and whose every read in the module is such a leaf (`addend_only_ddt_lets`, computed per body into `Scope::addend_lets`); every other `ddt` reaching `lower_core` is `lower_derivative`: one site per call per frame (`Frame::derivatives`, sites pushed to `Structure::derivatives`, named `d<k>`), state and `abstol` lowered in `standalone_scope` (no locals, `Scope::let_sources` inlines a block-local `let`, keys and `analog` kept). A `ddt` of a value that may be unknown is `P0001`. The `E0353` of `let y = ddt(f(y))` was already the type checker's; the `E0350` of a `ddt` in a closure is not added here (the checker refuses a core module in a closure first, as for `limit`). Rows lifted: `DdtOffTop`, `DdtTolerance`; the tests `elab_unlowered::ddt_off_the_top_of_a_flow_contribution_is_p0001` and `elab_analog::a_ddt_off_the_top_of_a_flow_contribution_is_refused` keep their names and assert the lowering (one derivative site per form). The scaled-capacitor twins agree with ngspice on the Rust backend (`parity_tran::tran_rc_with_a_scaled_derivative`, `parity_ac::ac_rc_with_a_scaled_derivative`; fixtures `tests/structure/*_scaled.msl` carry their own `Resistor`/`Vsource`/`Capacitor` since `mod devices` is not reachable from there). (B3, T21) `Scope::guards: Vec<ArmCondition>` (`selectors.rs`; `If { condition, holds }` for an `if` arm and the right of `&&`/`||`, `MatchArm { scrutinee, earlier, pat }`, `IfLet`) is the source form of the enclosing conditions beside `Scope::conditions`; `Scope::nesting` now counts only closure and `Option`-method bodies (a `limit`/`ac_stim`/`bound_step` there is `P0001`; a closure is already `E0350` from the type checker, so no elaboration code for it). `standalone_guard` lowers the conjunction in a no-locals scope (an `if let` arm or a condition that may be unknown is `P0001`) and gives a `limit` its `Site::enabled` and a `bound_step` its `when`; a guarded `limit` lowers `x` and `seed` standalone and keeps the closure `f` in the body scope; a guarded or nested-block `bound_step` is appended at the end of the analog block (`Scope::hoisted_steps`); an `ac_stim` under a condition lowers magnitude and phase standalone. Rows lifted: `ConditionalLimit`, `ConditionalStim`, `ConditionalBoundStep`; the tests `elab_unlowered::a_site_or_contribution_under_if_is_p0001`, `elab_analog::a_site_under_an_if_is_refused_not_mis_lowered` and `bound_step_under_an_if_is_p0001` keep their names and assert the lowering, `elab_unlowered::a_diagnostic_means_no_ir` and `elab_entry::every_diagnostic_has_code_span_and_path` use a digital element commit as their refused source, and `reject::a_limit_or_stim_function_reading_a_carrier_is_refused_by_name` became `a_limit_or_stim_function_reading_a_carrier_lowers`. Printer: `refuse_carrier_reads` is gone; `bind_reads`/`block_params` of the site functions decode and type a carrier as `terms` does (`decode`, `block_type`), a limit function that reads no real names its generic (`::<Dual<N>>`/`::<f64>`) only then, so the twins' text did not move. `bound_step` semantics per Part V §16.2 rule 5: it caps the step that FOLLOWS the point that executed it, so `a_bound_step_under_an_if...` checks the steps after the first point past the rise. (B3, T22) `piperine_lang::elab::Overrides` (`structural.rs`: `<instance>.<param>` and a value, the instance in full or relative to the top; `none()`, `new(&[(String, f64)])`) and `Elaborator::run_with(top, &Overrides)`; `run` is `run_with` with none. `place` applies a binding to each key param of the module after `bind_params` (`apply_overrides`: the value takes the type of the param's default, the instance's param table holds it) and then asks for the variant, so an instance may be a variant other than the one its parent's authored `Child` names; `Ir::check` accepts that. `Session::elaborate` (the one stage `open` and `Project::check` share) passes `spec.params`; the host loop still writes every binding afterwards (idempotent for a key param, so no `E0803` since it is not timed). The api `Overrides` type is a different type of the same name (the request overrides); the lang one is named by path in `session.rs`. Tests: `tests/bindings.rs` (`Run apibind`) and `elab_structure::an_override_of_a_key_param_lowers_its_variant`. (B4, T23) The twin lives in `tests/ngspice/uic_rc.msl` (this branch's layout; the e2e layout after root-e2e merges: move it with `uic_rc.cir`, `parity_tran::uic_rc` and the `deviation.rs` row, and keep the parity_corpus append-only rule). `CapIc` is local to the twin (`ic: f64 = 0.0`) and a second copy in `tests/structure/switch.msl` serves the AC test. `deviation.rs` gained a Rust-only row for `uic_rc` (`COMPILED_ONLY`) and `parity_corpus.rs`'s twin count follows the corpus (16 to 17; `Run corpus` could not pass unedited because the guard pins the count, as 72bb5e9d did for earlier twins). `uic_rc` worst deviation from ngspice on the Rust backend: 2.58e-4 V absolute, 0.0777 of the `TRAN_VOLTAGE` bound, ToleranceContract unchanged. (B4, T24) `tests/ngspice/diode_rs.{cir,msl}` (same relocation note as uic_rc). `DiodeRs` is local to the twin: `rs: f64 = 0.0`, internal `signal ai`, `if rs > 0.0 { i(a, ai) +> v(a, ai) / rs; } else { v(a, ai) +> 0.0; }`, the `Diode` junction on `(ai, k)` (no `cj0`). The rs = 0 case is not a second file: `Bench::load_file_with_on` (new, `piperine-parity/src/bench.rs`, with `Bench::ir`) hands the elaborator the before-run binding `d1.rs` = 0 (T22), so the twin's own file elaborates the merged variant; the test compares `v(a)` with ngspice's `v(out)` of `rdiode.cir` and counts one node fewer. `deviation.rs` row (Rust only, `COMPILED_ONLY`) and the corpus count 17 to 18. Deviations from ngspice on the Rust backend: `diode_rs` `v(a)`, `v(vin)` both under 5e-5 of the `DC_VOLTAGE` bound (the table prints 0.0000). The spec's own `Diode` still refuses by name (`P0001` on the `Option<f64>` param); a `match` on an `Option` param stays a run-time selector in the folder (`TupleStruct` patterns are not folded), which `params-and-io` revisits. (B4, T25) `Checker::self_read` returns the type of the read: `lets_open` is now a map from the `let`'s binding to its value expression; a read inside a placement is `E0353` only when EVERY placement on the stack is directly dependent (a core module always is, §8.3.6; B3 and before used `any`, which refused `let y = Integ(ddt(y))`, a legal cycle through the unknown of `Integ`), else the `let` is typed as the declared result type of the placement that is the whole of its value (parentheses aside); any other value (a core module around the placement, a placement inside an operator) stays `P0001` naming the form. `E0353` names the cycle as `y -> twice -> y`. `types_results::a_let_that_reads_itself_is_e0332_or_e0353` lost its final `P0001` row (the lifted refusal) and asserts the `integ` feedback now type-checks; the `E0353` rows are unchanged. (B4, T26) `Checker::definition_value_input` (`types/definition.rs`), called from `connections` beside `analog_value_input`: the callee's definitions (children of kind `Definition`: value and `after`) are scanned with `reads_decl` (now `pub(super)`), which follows a `let` of the callee; the argument is judged with `continuous` as the caller's expression; `E0336` is at the call and names the input and the module. (B4, T27) A module is hoisted when it declares a result OR takes a value input (`Elaboration::is_hoisted`, `hoisted_callee`; `result_callee` stays for the result). A hoisted module gets no body (`run` filters it from `modules`; `lower_natures` still sees every reached module). `Frame::nodes` is the node map (frame 0's is the body's own nodes and replaced `Scope::nodes`): a node port maps to the caller's terminal for its argument (`lower_terminal` in the parent frame), a node `signal` to a node the body gained, named `<prefix><name>` (`lag.y`, `Lag$1.y`), appended after the body's own signals (`Structure::nodes` holds every body node in IR order; `add_node`). `hoist_nodes` + `record_hoisted` write `BodyData::hoisted` for each frame that adds a node or has an `analog` block. `lower_hoisted_analog` lowers each frame's `analog` blocks in frame order after the body's own (a frame hoisted lazily by an earlier frame joins the walk). `hoistable` keeps only two refusals: an `out` carrier and a placement of a module that is not hoisted. `refuse_digital_forms` and the `ValueInput` row of `Unlowered` are gone; `elab_unlowered` lost the row `a value input` of `a_form_the_checker_accepts_..._is_p0001_until_it_is_lowered` (lifted) and gained `a_value_input_of_a_module_without_a_result_lowers_hoisted`. Printer fixes the new forms needed (both in `piperine-transpile`): `Text::spelled` lowercases a front-end name that carries `~`, `.` or `$` (an unnamed placement of a capitalised module, `Lag$0.y`, printed `Lag_s0_dy`, a rustc warning), and the flag `let mut <b>_<q>_on_ = false` of a switch branch carries `#[allow(unused_assignments)]` (every arm of an `if`/`else` sets it). Test models are written from the spec text in `tests/structure/modules.msl` (the node is `o`, `out` being a keyword); with the step cap at 0.05 us the `above` of `NamedBench` fires within 1 ps of tau ln 2, with 10 us it is 18 ns late (the error of the integrated waveform, not of the locator). A contribution of a hoisted frame to a branch the BODY merges is skipped like the body's own (`Scope::merged` compares terminals): both ends are one node, so a flow between them is nothing; the merge prepass itself reads the body module only, so a hoisted frame's constant-zero potential does not merge nodes. (B4, T28) The stdlib `slew` (Part VII 22.2.10) elaborates and runs unchanged on the Rust backend: no lowering gap met beyond T27's. Precision gap in AS-09 AC 6: with an ideal step (0 to 1 V in one instant) the input jump is taken whole inside one solver step, in `Track` mode, before `above(dx - r)` can run, so `slew` passes it through; the test drives a 0.1 us edge (10 V/us, 10 steps at the 0.01 us cap), where the reaction sees the rate pass the bound and the output follows 1 V/us from 1 us to 2 us. `GAPS.md`: `slew` can leave the L58 list of `generics` (Q3). (B5, T29) `Types::check_ahead` checks a module out of queue order (state saved and restored) so the type of a child's `pub let` is known when the parent reads it; the members stage gives `v(c.mid)` the access of the reached node's nature (`reached_access`, a second segment write after `set_member`). (B5, T30) `elab/reach.rs`: a reach frame is a `Frame` with `child: Some(k)` (never lowered as a hoisted analog block); `Elaboration::child_indices` numbers the placements as `lower_children` will; a `pub` param read through `inst.name`, and the params a `pub let` reads, are key params (`params_read_through_reaches`), the frame holds the placement's constants; a reached node connected to another placement is refused. A carrier a parent reads is a PORT pin of the child's body (`Body::is_reached`, `Digital::is_port`) so the child's signal and the parent's pin meet on one net; the placeholder net of a reached carrier is named `<path>.reach.<name>`. (B5, T31) `elab/inflow.rs`: the inside node and branch are made before any name is read (`lower_ammeters`, after `lower_nodes`), `Frame::nodes` maps the port to the inside node, so the zero-potential merge (`merged_branches`) sees the inside node and never the ammeter; the authored child's node slots are set after every body is built (`pad_child_nodes`, `IrBuilder::set_child_nodes`). (B5, T32) `ConstEval::body_let` evaluates a body `let` with a cycle guard; `body_let_value` moved to `ConstEval`; a flag read of a carrier in a param value is E0321. (B5, T33) param history: `NetSpec::param`, `Store::seed`, `Digital::seed_param` (piperine-digital-solver) and `DigitalSide::start` seeding a param net: facts 1 and 2 of the contract held, mutation-checked. (B5, T34) initial class of `KeyParams` (`params_read_by_initial_values`), `Elaboration::body_keys` and `frame_bindings`; `Text::spelled_cased` so a body variant's struct is camel case. (B5, T35) `pad_child_nodes` binds `Terminal::Own(k)` for a `Signal` node, ground for any other. (B5, user rulings 2026-11-19) AC 5 of AS-09 says the event lands within `ttol` of the crossing of the NUMERICAL solution (spec.md, Part V §17.3 Resolution, test `a_named_lag_event_lands_within_ttol_of_the_computed_crossing`; the 50 ns closed-form test stays); AC 6 of AS-09 is narrowed to a step with a finite edge: the ideal step is GAPS.md L60 and AO-13 of `analog-operators` (§15.2 rule 4 fires a jump's crossing after the solve; fix = retake the step when a jump-crossing flips a carrier read by `analog`). (Fix round, F1 to F9) F1: no spec text defines a sweep of a key param, so every host write of a key param after `Session::open` (a `set`/`set_at` at any time, the swept param of a `dc` run) is refused `E0803` (Part VIII §23.1 rule 7, "the host re-elaborates"); the before-run request param stays an elaboration input; `GAPS.md` L61 (owner `sweeps-montecarlo-optimization`) records the per-value elaboration. `piperine-api`'s `structural_session` test now expects `E0803` for a set at 0 (the structural check applies at any time). F2: `ParamReads::within(placements)` reads a value input as the caller's argument; `Elaboration::folded_condition`/`folded_arm` take the placement chain (`Frame::call`, `placement_chain`) and fold only a condition that reads at least one value input; the merge prepass and the flow reads now walk hoisted frames (ends resolved through `terminal_in`), so a frame's constant zero potential merges. F3: `Ir::aliases` (`NodeAlias`, `#[serde(default)]`) keeps the path of a merged node; `node_at` resolves one merged into a survivor, `is_ground_alias` one merged into ground (a probe of it is `E0801` naming the merge: no `Probe::Ground`). F4: a `Reached` node of a child is `Terminal::Own(k)` too, `Ir::check` accepts `Own` for any non-port slot. F6 C29: a limiter that clamps never converges (the solver vetoes a gap forever, §14.7.4), so the sum is limited through a damped step with the input as its fixed point and the test asserts the sum's value (4.0 V against 2.0 V for the carrier alone); C27's "keeps its last value" stays unobservable in the bench and is unchanged. F7 C70: Part V §16 step 3 starts an operating point from the node's `= value`, which only a transient read (`Bound::holds`); `DcSolver::start_values` now seeds Newton from the nodeset, else the holds.
+**Settled mid-build:** (B1, IR phase; implementation choices the design left open) `Terminal::Own(k)` sits at slot `k` of a `Child::nodes` and names a `Signal` node of the callee; it prints `own:<name>` in the tree and `own<k>` in the arenas. `Body::contributions()` is `contributions.rs` (`Contribution`, `Condition { expr, holds }`); each shared expression or statement is walked once. A contribution under a non-`Constant` condition makes its branch non-affine; the condition's sources join the branch's `Flow`/`Charge` targets. `Ir::check` treats every `Switch` branch as driven (a flow probe reads its private flow). `Site::enabled` is required exactly when a `limit` is read under a condition (`ctx.conditional`); an `ac_stim` needs none. `Target::Limit(k)` also reads `enabled`, `Target::BoundStep(k)` also reads `when`. `Body::param_changes(target)` lists the params whose `ParamChanged` event `target` reads through `Expr::Fired` (the IR query, sorted); `param_previous_reads(target)` lists `Expr::ParamPrevious`. `Reach::child` indexes `instance.children` in the same order as `BodyData::children`; `Ir::check` requires a reached node or net to equal the child instance's. `IrBuilder::bind_reached_net` replaces a net `bind_nets` already put at that slot. `NodeRole::Reached`/`CarrierRole::Reached` bodies get a placeholder (`Ground`, a fresh net) from `place.rs` until T30. Plan, printer and interpreter arms for the new forms fail loud (`panic!` in `piperine-plan` and `print/analog.rs`, `Error::Unsupported` in the value printer) until T8 to T15 give them meaning: no elaborator emits a new form yet. Cross-lane note for T30: `piperine-api/src/metadata.rs:85` lists every non-`Signal` carrier as a port, so a `Reached` carrier would read as `out`. (B2, backends) A switch branch has a potential branch's pin and terms; its `b<k>.eq` is never affine, reads its own flow pin and picks per solve the potential equation, `f - Σ flow`, or `f`. A `ddt` addend under a condition is a Charge term of a flow or potential branch, never of a switch branch. Derivative pins follow the branch flow pins (before `temperature`), derivative terms (`d<k>.rate` FLOW, `d<k>.state` DDT) follow the branch terms, the `d<k>.abstol` pins follow the `etol` pins and the `d<k>.abstol` functions follow every other function; `Source::Derivative` sits between `BranchFlow` and `LimitValue` (a differentiable pin read, read as 0 by the affine rule). `Source::ParamPrevious` and `Source::ParamChanged` sit right after `Param`; a param event's function reads `[Param, ParamChanged]`. A limit's `enabled` and a `bound_step`'s `when` already join the site's dependency set in the IR, so the plan needed no code for them. Printer: a body with a nested contribution or a switch branch prints the structured `terms_block` (`ContributionSums`): `let mut` sums per quantity, one `_on_` flag per switch quantity, the block as written, `let b<k>_eq_` for the equation; the block returns a `Result` only when a switch branch receives both quantities (deviation from the design, which returns `Result` for every structured block: no fault source, no `Result`), and takes `exclusive_: bool` so E0418 is checked at the iterate and not in the evaluation at 0 that gives an affine term its slopes (conditions that read probes would raise it falsely there). The states of derivative sites are the first lines of `terms_block`. A guarded limit or `bound_step` evaluates its condition in its own `<site>_limit_enabled_block` / `cap<k>_when_block` over f64; the carrier-read refusal in those functions stays for T21. `Fault` code of E0418 is 418. The `CAP` watch of `+∞` caps nothing; `accept_fails_with_e0509_on_an_invalid_cap` lost `+∞` from its list of invalid caps (the design lifts that refusal). The interpreter refuses nine forms by name (`Interpreter::structure_forms`); `Interpreter::targets` was extracted from `amended_forms`. Shared test fixtures live in `crates/piperine-ir/tests/support/structure.rs` (`Switching`, `ParamEvents`). T14 also turned red two tests outside its listed files that assert `+∞` fails with E0509 (`piperine-solver/tests/crossing_rules.rs::an_invalid_step_cap_fails_the_analysis_with_e0509`, `piperine-parity/tests/source_environment.rs::a_non_positive_bound_step_is_e0509`); each now lists `-∞`/NaN/0/negative as E0509 and asserts `+∞` runs, in a follow-up commit (cross-lane test edit the orchestrator may revert). Facts 1 and 2 of the contract (a param's CHANGED true and PREVIOUS 0.0 at (0,0)) are untouched: no param read was changed in the solver, T33 still owns them. (B3, ruling Part V §16.2 rule 5) The printed `cap<k>` function checks every EXECUTED `bound_step` step (`AnalogPrinter::step_check`): not finite or <= 0 (so a user-written `+∞` too) is `Fault` 509 `E0509: `bound_step` at <file:line:col>`; a guarded call not executed writes `+∞` without the check, and `+∞` at the solver stays only the internal "not executed" encoding. `source_environment::a_non_positive_bound_step_is_e0509` asserts `+∞ -> E0509` again; `crossing_rules::an_invalid_step_cap_fails_the_analysis_with_e0509` is a hand-built device that writes the watch directly, so it keeps `+∞ caps nothing` with its comment now saying it is the internal encoding. New transpile test `an_executed_cap_that_is_not_finite_and_positive_is_e0509`. (B3, T16) `Scope::conditions` is the stack of `piperine_ir::Condition { expr, holds }` (IR ids, not the design's POM-level `ArmCondition`: T20 and T21 add the source form when their standalone lowering needs it): pushed by the `if` arm of `lower_expr`, by `lower_if_let` and, per arm, by `arms_chain` (arm k holds under `not test_j` for j < k and `test_k`); `&&`/`||` push none (a contribution cannot sit in an operand). `scope.nesting`/`block_depth` stay for `limit`, `ac_stim` and `bound_step` until T21. `lower_contribution` records a `ContributionRecord` and gives a new branch the kind of its first contribution; `Elaboration::decide_branch_kinds` (`elab/selectors.rs`, after `lower_analog`, before the body is built) then fixes each kind: flow only `Flow`; potential only with one unconditional `Potential`, else `Switch`; potential and flow both unconditional `E0415` (at the later of the two, as before); any other mix `Switch`. `potential_branch` (a flow read written before its branch) now finds a potential contribution anywhere in the block (`nested_stmts`, re-exported `pub(crate)` from `pom::reflect`). Rows lifted: `ConditionalContribution` and `NestedContribution` (three rows of `a_site_or_contribution_under_if_is_p0001` became `a_contribution_under_control_flow_lowers_where_it_was_written` in `elab_unlowered.rs`; `a_diagnostic_means_no_ir` and `elab_entry::every_diagnostic_has_code_span_and_path` swapped their lifted source for a `limit`/`ac_stim` under an `if`, which T21 lifts). (B3, T17) `Elaboration::check_selector_rule` runs after `decide_branch_kinds`: every contribution to a branch that is not `Flow` whose enclosing conditions read a probe, a branch flow, a derivative or a `limit` (through operators, call arguments and the initializer of a local, `scope.local_inits`) is `E0414` at the contribution naming the branch and the probe. The lowered conditions are read through the new `IrBuilder::expr_kind` accessor (`piperine-ir/src/build.rs`). (B3, T18) `elab/structural.rs`: `KeyParams` (params read by a params-only `if` condition that encloses a contribution to a branch with a potential contribution, found by a POM walk `ContributionWalk`; a fixpoint adds params that feed a child's key param through a placement). Only the structural class exists so far: the initial class (params read by a node or carrier initial value) waits for T34, which lowers those values. Only `if` conditions and `match` scrutinees fold (`Elaboration::folded_condition` and `folded_arm`, in `lower_expr`: only the selected arm is lowered, no `If` and no `match` is emitted). B4 corrected B3's earlier "a match never folds", which diverged from Part IV §11 (the selector is the conjunction of the `if` AND `match` arms) and AS-02 AC 3: a `match` on key params folds when its patterns are `_`, literals, consts, unit variants, ranges or `|` of those and no arm has a guard; a binding or destructuring pattern, a guard or a scrutinee that is not params-only stays a run-time selector. A `local` read in a condition is not params-only. `BodyKey { module, values: Vec<String> }`; `request_body` hands out ids from one past the unkeyed bodies, `lower_pending_bodies` lowers them in id order, `body_plan` lowers on demand at placement (the top, T22's overrides); `plans` is keyed by `BodyKey`; param plans moved out of `ModulePlan` into `Elaboration::param_plans` (`plan_params`, before any body) so placement binds values before the variant is known; `add_functions` now runs after placement (late variants may request function variants). A variant is named `Name~p=v[,q=w]`; `Text::spelled` prints `=`, `,`, `-` as `_q`, `_c`, `_m` so a variant body is a valid Rust name. A child's `Child::body` is the variant of the constants the placing body gives it (`child_key_values`, E0319 when a key param has neither value nor default). (B3, T19) The merge is decided before lowering by a POM prepass (`Elaboration::merged_branches`, `structural.rs`): the contributions of the module with key-param conditions folded (`ContributionWalk` now folds), a branch whose every contribution is an unconditional potential constant zero and that no `Call` of the flow quantity outside a contribution left side reads (scan of every expression owned by the module or its behaviors) is skipped in `lower_contribution` (`Scope::merged`), recorded with `IrBuilder::merge` (`ModulePlan::merges`) and merged per instance in `place` (`merge_instance_nodes`: ground absorbs the node it meets). `inflow()` does not exist yet: T31 must also block the merge of a branch whose port it measures. A zero inside a plain nested block still counts (it is unconditional). `E0415` per variant needs no extra code: the folded conditions are not conditions, so `decide_branch_kinds` sees the contributions unconditional. The potential arm of the `SWITCH` source of the T18 tests became `+> 1.0` (a `+> 0.0` there merges since T19). (B3, T20) `elab/derivatives.rs`: a `ddt` is a whole addend when it is a one-argument call that is a leaf of an unconditional contribution (`LeafRules::whole_addends`, `Scope::conditions` empty) or a path to a module-body `let` that binds a bare one-argument `ddt` and whose every read in the module is such a leaf (`addend_only_ddt_lets`, computed per body into `Scope::addend_lets`); every other `ddt` reaching `lower_core` is `lower_derivative`: one site per call per frame (`Frame::derivatives`, sites pushed to `Structure::derivatives`, named `d<k>`), state and `abstol` lowered in `standalone_scope` (no locals, `Scope::let_sources` inlines a block-local `let`, keys and `analog` kept). A `ddt` of a value that may be unknown is `P0001`. The `E0353` of `let y = ddt(f(y))` was already the type checker's; the `E0350` of a `ddt` in a closure is not added here (the checker refuses a core module in a closure first, as for `limit`). Rows lifted: `DdtOffTop`, `DdtTolerance`; the tests `elab_unlowered::ddt_off_the_top_of_a_flow_contribution_is_p0001` and `elab_analog::a_ddt_off_the_top_of_a_flow_contribution_is_refused` keep their names and assert the lowering (one derivative site per form). The scaled-capacitor twins agree with ngspice on the Rust backend (`parity_tran::tran_rc_with_a_scaled_derivative`, `parity_ac::ac_rc_with_a_scaled_derivative`; fixtures `tests/structure/*_scaled.msl` carry their own `Resistor`/`Vsource`/`Capacitor` since `mod devices` is not reachable from there). (B3, T21) `Scope::guards: Vec<ArmCondition>` (`selectors.rs`; `If { condition, holds }` for an `if` arm and the right of `&&`/`||`, `MatchArm { scrutinee, earlier, pat }`, `IfLet`) is the source form of the enclosing conditions beside `Scope::conditions`; `Scope::nesting` now counts only closure and `Option`-method bodies (a `limit`/`ac_stim`/`bound_step` there is `P0001`; a closure is already `E0350` from the type checker, so no elaboration code for it). `standalone_guard` lowers the conjunction in a no-locals scope (an `if let` arm or a condition that may be unknown is `P0001`) and gives a `limit` its `Site::enabled` and a `bound_step` its `when`; a guarded `limit` lowers `x` and `seed` standalone and keeps the closure `f` in the body scope; a guarded or nested-block `bound_step` is appended at the end of the analog block (`Scope::hoisted_steps`); an `ac_stim` under a condition lowers magnitude and phase standalone. Rows lifted: `ConditionalLimit`, `ConditionalStim`, `ConditionalBoundStep`; the tests `elab_unlowered::a_site_or_contribution_under_if_is_p0001`, `elab_analog::a_site_under_an_if_is_refused_not_mis_lowered` and `bound_step_under_an_if_is_p0001` keep their names and assert the lowering, `elab_unlowered::a_diagnostic_means_no_ir` and `elab_entry::every_diagnostic_has_code_span_and_path` use a digital element commit as their refused source, and `reject::a_limit_or_stim_function_reading_a_carrier_is_refused_by_name` became `a_limit_or_stim_function_reading_a_carrier_lowers`. Printer: `refuse_carrier_reads` is gone; `bind_reads`/`block_params` of the site functions decode and type a carrier as `terms` does (`decode`, `block_type`), a limit function that reads no real names its generic (`::<Dual<N>>`/`::<f64>`) only then, so the twins' text did not move. `bound_step` semantics per Part V §16.2 rule 5: it caps the step that FOLLOWS the point that executed it, so `a_bound_step_under_an_if...` checks the steps after the first point past the rise. (B3, T22) `piperine_language::elab::Overrides` (`structural.rs`: `<instance>.<param>` and a value, the instance in full or relative to the top; `none()`, `new(&[(String, f64)])`) and `Elaborator::run_with(top, &Overrides)`; `run` is `run_with` with none. `place` applies a binding to each key param of the module after `bind_params` (`apply_overrides`: the value takes the type of the param's default, the instance's param table holds it) and then asks for the variant, so an instance may be a variant other than the one its parent's authored `Child` names; `Ir::check` accepts that. `Session::elaborate` (the one stage `open` and `Project::check` share) passes `spec.params`; the host loop still writes every binding afterwards (idempotent for a key param, so no `E0803` since it is not timed). The api `Overrides` type is a different type of the same name (the request overrides); the lang one is named by path in `session.rs`. Tests: `tests/bindings.rs` (`Run apibind`) and `elab_structure::an_override_of_a_key_param_lowers_its_variant`. (B4, T23) The twin lives in `tests/ngspice/uic_rc.msl` (this branch's layout; the e2e layout after root-e2e merges: move it with `uic_rc.cir`, `parity_tran::uic_rc` and the `deviation.rs` row, and keep the parity_corpus append-only rule). `CapIc` is local to the twin (`ic: f64 = 0.0`) and a second copy in `tests/structure/switch.msl` serves the AC test. `deviation.rs` gained a Rust-only row for `uic_rc` (`COMPILED_ONLY`) and `parity_corpus.rs`'s twin count follows the corpus (16 to 17; `Run corpus` could not pass unedited because the guard pins the count, as 72bb5e9d did for earlier twins). `uic_rc` worst deviation from ngspice on the Rust backend: 2.58e-4 V absolute, 0.0777 of the `TRAN_VOLTAGE` bound, ToleranceContract unchanged. (B4, T24) `tests/ngspice/diode_rs.{cir,msl}` (same relocation note as uic_rc). `DiodeRs` is local to the twin: `rs: f64 = 0.0`, internal `signal ai`, `if rs > 0.0 { i(a, ai) +> v(a, ai) / rs; } else { v(a, ai) +> 0.0; }`, the `Diode` junction on `(ai, k)` (no `cj0`). The rs = 0 case is not a second file: `Bench::load_file_with_on` (new, `piperine-parity/src/bench.rs`, with `Bench::ir`) hands the elaborator the before-run binding `d1.rs` = 0 (T22), so the twin's own file elaborates the merged variant; the test compares `v(a)` with ngspice's `v(out)` of `rdiode.cir` and counts one node fewer. `deviation.rs` row (Rust only, `COMPILED_ONLY`) and the corpus count 17 to 18. Deviations from ngspice on the Rust backend: `diode_rs` `v(a)`, `v(vin)` both under 5e-5 of the `DC_VOLTAGE` bound (the table prints 0.0000). The spec's own `Diode` still refuses by name (`P0001` on the `Option<f64>` param); a `match` on an `Option` param stays a run-time selector in the folder (`TupleStruct` patterns are not folded), which `params-and-io` revisits. (B4, T25) `Checker::self_read` returns the type of the read: `lets_open` is now a map from the `let`'s binding to its value expression; a read inside a placement is `E0353` only when EVERY placement on the stack is directly dependent (a core module always is, §8.3.6; B3 and before used `any`, which refused `let y = Integ(ddt(y))`, a legal cycle through the unknown of `Integ`), else the `let` is typed as the declared result type of the placement that is the whole of its value (parentheses aside); any other value (a core module around the placement, a placement inside an operator) stays `P0001` naming the form. `E0353` names the cycle as `y -> twice -> y`. `types_results::a_let_that_reads_itself_is_e0332_or_e0353` lost its final `P0001` row (the lifted refusal) and asserts the `integ` feedback now type-checks; the `E0353` rows are unchanged. (B4, T26) `Checker::definition_value_input` (`types/definition.rs`), called from `connections` beside `analog_value_input`: the callee's definitions (children of kind `Definition`: value and `after`) are scanned with `reads_decl` (now `pub(super)`), which follows a `let` of the callee; the argument is judged with `continuous` as the caller's expression; `E0336` is at the call and names the input and the module. (B4, T27) A module is hoisted when it declares a result OR takes a value input (`Elaboration::is_hoisted`, `hoisted_callee`; `result_callee` stays for the result). A hoisted module gets no body (`run` filters it from `modules`; `lower_natures` still sees every reached module). `Frame::nodes` is the node map (frame 0's is the body's own nodes and replaced `Scope::nodes`): a node port maps to the caller's terminal for its argument (`lower_terminal` in the parent frame), a node `signal` to a node the body gained, named `<prefix><name>` (`lag.y`, `Lag$1.y`), appended after the body's own signals (`Structure::nodes` holds every body node in IR order; `add_node`). `hoist_nodes` + `record_hoisted` write `BodyData::hoisted` for each frame that adds a node or has an `analog` block. `lower_hoisted_analog` lowers each frame's `analog` blocks in frame order after the body's own (a frame hoisted lazily by an earlier frame joins the walk). `hoistable` keeps only two refusals: an `out` carrier and a placement of a module that is not hoisted. `refuse_digital_forms` and the `ValueInput` row of `Unlowered` are gone; `elab_unlowered` lost the row `a value input` of `a_form_the_checker_accepts_..._is_p0001_until_it_is_lowered` (lifted) and gained `a_value_input_of_a_module_without_a_result_lowers_hoisted`. Printer fixes the new forms needed (both in `piperine-transpile`): `Text::spelled` lowercases a front-end name that carries `~`, `.` or `$` (an unnamed placement of a capitalised module, `Lag$0.y`, printed `Lag_s0_dy`, a rustc warning), and the flag `let mut <b>_<q>_on_ = false` of a switch branch carries `#[allow(unused_assignments)]` (every arm of an `if`/`else` sets it). Test models are written from the spec text in `tests/structure/modules.msl` (the node is `o`, `out` being a keyword); with the step cap at 0.05 us the `above` of `NamedBench` fires within 1 ps of tau ln 2, with 10 us it is 18 ns late (the error of the integrated waveform, not of the locator). A contribution of a hoisted frame to a branch the BODY merges is skipped like the body's own (`Scope::merged` compares terminals): both ends are one node, so a flow between them is nothing; the merge prepass itself reads the body module only, so a hoisted frame's constant-zero potential does not merge nodes. (B4, T28) The stdlib `slew` (Part VII 22.2.10) elaborates and runs unchanged on the Rust backend: no lowering gap met beyond T27's. Precision gap in AS-09 AC 6: with an ideal step (0 to 1 V in one instant) the input jump is taken whole inside one solver step, in `Track` mode, before `above(dx - r)` can run, so `slew` passes it through; the test drives a 0.1 us edge (10 V/us, 10 steps at the 0.01 us cap), where the reaction sees the rate pass the bound and the output follows 1 V/us from 1 us to 2 us. `GAPS.md`: `slew` can leave the L58 list of `generics` (Q3). (B5, T29) `Types::check_ahead` checks a module out of queue order (state saved and restored) so the type of a child's `pub let` is known when the parent reads it; the members stage gives `v(c.mid)` the access of the reached node's nature (`reached_access`, a second segment write after `set_member`). (B5, T30) `elab/reach.rs`: a reach frame is a `Frame` with `child: Some(k)` (never lowered as a hoisted analog block); `Elaboration::child_indices` numbers the placements as `lower_children` will; a `pub` param read through `inst.name`, and the params a `pub let` reads, are key params (`params_read_through_reaches`), the frame holds the placement's constants; a reached node connected to another placement is refused. A carrier a parent reads is a PORT pin of the child's body (`Body::is_reached`, `Digital::is_port`) so the child's signal and the parent's pin meet on one net; the placeholder net of a reached carrier is named `<path>.reach.<name>`. (B5, T31) `elab/inflow.rs`: the inside node and branch are made before any name is read (`lower_ammeters`, after `lower_nodes`), `Frame::nodes` maps the port to the inside node, so the zero-potential merge (`merged_branches`) sees the inside node and never the ammeter; the authored child's node slots are set after every body is built (`pad_child_nodes`, `IrBuilder::set_child_nodes`). (B5, T32) `ConstEval::body_let` evaluates a body `let` with a cycle guard; `body_let_value` moved to `ConstEval`; a flag read of a carrier in a param value is E0321. (B5, T33) param history: `NetSpec::param`, `Store::seed`, `Digital::seed_param` (piperine-digital-solver) and `DigitalSide::start` seeding a param net: facts 1 and 2 of the contract held, mutation-checked. (B5, T34) initial class of `KeyParams` (`params_read_by_initial_values`), `Elaboration::body_keys` and `frame_bindings`; `Text::spelled_cased` so a body variant's struct is camel case. (B5, T35) `pad_child_nodes` binds `Terminal::Own(k)` for a `Signal` node, ground for any other. (B5, user rulings 2026-11-19) AC 5 of AS-09 says the event lands within `ttol` of the crossing of the NUMERICAL solution (spec.md, Part V §17.3 Resolution, test `a_named_lag_event_lands_within_ttol_of_the_computed_crossing`; the 50 ns closed-form test stays); AC 6 of AS-09 is narrowed to a step with a finite edge: the ideal step is GAPS.md L60 and AO-13 of `analog-operators` (§15.2 rule 4 fires a jump's crossing after the solve; fix = retake the step when a jump-crossing flips a carrier read by `analog`). (Fix round, F1 to F9) F1: no spec text defines a sweep of a key param, so every host write of a key param after `Session::open` (a `set`/`set_at` at any time, the swept param of a `dc` run) is refused `E0803` (Part VIII §23.1 rule 7, "the host re-elaborates"); the before-run request param stays an elaboration input; `GAPS.md` L61 (owner `sweeps-montecarlo-optimization`) records the per-value elaboration. `piperine-api`'s `structural_session` test now expects `E0803` for a set at 0 (the structural check applies at any time). F2: `ParamReads::within(placements)` reads a value input as the caller's argument; `Elaboration::folded_condition`/`folded_arm` take the placement chain (`Frame::call`, `placement_chain`) and fold only a condition that reads at least one value input; the merge prepass and the flow reads now walk hoisted frames (ends resolved through `terminal_in`), so a frame's constant zero potential merges. F3: `Ir::aliases` (`NodeAlias`, `#[serde(default)]`) keeps the path of a merged node; `node_at` resolves one merged into a survivor, `is_ground_alias` one merged into ground (a probe of it is `E0801` naming the merge: no `Probe::Ground`). F4: a `Reached` node of a child is `Terminal::Own(k)` too, `Ir::check` accepts `Own` for any non-port slot. F6 C29: a limiter that clamps never converges (the solver vetoes a gap forever, §14.7.4), so the sum is limited through a damped step with the input as its fixed point and the test asserts the sum's value (4.0 V against 2.0 V for the carrier alone); C27's "keeps its last value" stays unobservable in the bench and is unchanged. F7 C70: Part V §16 step 3 starts an operating point from the node's `= value`, which only a transient read (`Bound::holds`); `DcSolver::start_values` now seeds Newton from the nodeset, else the holds.
 
 **Contract (T1):** `contract.md`. Anchors moved by 1-2 lines only; `Frame` is in `carriers.rs`, `no_locals` in `compound.rs`/`drives.rs`. host-ii added `piperine-api/src/params.rs` (`Params`, `Derive`), `piperine-plan/src/derive.rs` (`DerivePlan`), `Context.nodeset`; solver-hygiene V1 (`TermPlan::abstol`) is merged. **Facts 1 and 2 do not hold**: a param pin's `init` and a before-run binding are committed at `(0, 0)` from a zeroed store, so `CHANGED` reads true at `(0, 0)` and `PREVIOUS` reads 0.0 until a later write; T33 must guard the start microstep (reported to the orchestrator before phase 5). Fact 8: the `limit`/`ac_stim` carrier refusal is in `piperine-transpile/src/print/analog.rs:583`, asserted by `tests/reject.rs`; T21 rewrites it.
 **Dispatched:** B1 - Sonnet worker, 2026-11-18 (host-ii merged 1a3d69dc). B1 done (871ab0ea, 2317/0). B2 (phase 2, T8-T15) - Sonnet worker, 2026-11-18. B2 done (afb9134c; 2342+2 fixed). Ruling: T14 diverges from Part V §16.2 Resolution (an executed bound_step with non-finite dt is E0509) — the generated code must raise E0509 for an executed non-finite or non-positive dt, +∞ stays only the internal 'not executed' encoding at the solver; restore the user-level +∞→E0509 assertions in crossing_rules.rs and source_environment.rs. B3 (that fix first, then phase 3 T16-T22) - Sonnet worker, 2026-11-18. B3 done (cf58c00f, 2387/0). Check for B4: if §11 rule 3 / AS-02 treat a params-only match selector like an if, 'a match never folds' diverges and is fixed. B4 (phase 4, T23-T28) - Sonnet worker, 2026-11-19. B4 done (ad77811f, 2418/0; match fold divergence fixed). Rulings (code follows spec): AS-09 AC 6 — slew must limit an ideal step (output ramps at the rate; the jump must not pass through in one solver step), fix the code, keep the step test; the named lag must fire within the default ttol without a user step cap (event location refines to ttol), fix the code. Both first in B5, each its own commit with a test that fails before. B5 (those, then phase 5 T29-T36, last) - Sonnet worker, 2026-11-19.

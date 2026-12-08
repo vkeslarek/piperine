@@ -10,21 +10,20 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Status**: Implemented
 **Approved**: 2026-11-25 - user: "write `.specs/features/nested-reach/{spec,tasks}.md` (criteria in EARS, one check per criterion with its proof test), then execute." (the delegation names the form of the tasks, the gates and the commit rule; the gate policy is the user's standing one: no full suite)
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`
-**Run typesnested**: `cargo test -p piperine-lang --test types_nested_reach`
-**Run elabnested**: `cargo test -p piperine-lang --test elab_nested_reach`
-**Run elabhandles**: `cargo test -p piperine-lang --test elab_handles`
-**Run elabtemplates**: `cargo test -p piperine-lang --test elab_templates`
-**Run sourcenested**: `cargo test -p piperine-parity --test source_nested_reach`
-**Run docs**: `cargo test -p piperine-cli --test docs`
-**Run spectext**: `cargo test -p piperine-lang --test spec_text`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run typesnested**: `cargo test -p piperine-language --test types_modules nested_reach::`
+**Run elabnested**: `cargo test -p piperine-language --test elab_structure nested_reach::`
+**Run elabhandles**: `cargo test -p piperine-language --test elab_structure handles::`
+**Run elabtemplates**: `cargo test -p piperine-language --test elab_structure templates::`
+**Run sourcenested**: `cargo test -p piperine-parity --test source_structure nested_reach::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Opus (the delegating agent's instruction).
 
 Rules every task follows:
 
 - **Environment.** `CARGO_TARGET_DIR=/var/tmp/piperine-target-d TMPDIR=/var/tmp/piperine-tmp-d CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0` exported in the same command as every cargo call; cargo in the foreground; never `git stash`; stop if `df /` passes 90 %.
-- **Gate policy.** No full suite. Per task: the `**Build**` line (zero warnings), `cargo test -p piperine-lang --no-fail-fast`, the parity targets the task touched, `cargo test -p piperine-cli --test docs` and the root package.
+- **Gate policy.** No full suite. Per task: the `**Build**` line (zero warnings), `cargo test -p piperine-language --no-fail-fast`, the parity targets the task touched, `cargo test -p piperine-cli --test docs` and the root package.
 - **Code rules** (CLAUDE.md, `.specs/features/code-clarity/spec.md`): no macro, no free function, no abbreviation, every new item doc-commented, no god method; a `P0001` is the way to refuse.
 - One atomic commit per task, trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; no merge.
 
@@ -32,21 +31,21 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` ("Where the tests are", MD-28), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-25.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` ("Where the tests are", MD-28), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-25.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Checker (`piperine-lang/src/types`) | integration | each item kind, the cycle and the private item at depth three and four | `crates/piperine-lang/tests/types_nested_reach.rs` | `cargo test -p piperine-lang --test types_nested_reach` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the reached node, carrier, `let` and param, the iteration, the order, the refusals, the cycle | `crates/piperine-lang/tests/elab_nested_reach.rs` | `cargo test -p piperine-lang --test elab_nested_reach` |
+| Checker (`piperine-language/src/types`) | integration | each item kind, the cycle and the private item at depth three and four | `crates/piperine-language/tests/types_nested_reach.rs` | `cargo test -p piperine-language --test types_nested_reach` |
+| Elaborator (`piperine-language/src/elab`) | integration | the reached node, carrier, `let` and param, the iteration, the order, the refusals, the cycle | `crates/piperine-language/tests/elab_nested_reach.rs` | `cargo test -p piperine-language --test elab_nested_reach` |
 | Source-level runs | integration | one test per run-time criterion, values computed by Rust | `crates/piperine-parity/tests/source_nested_reach.rs` | `cargo test -p piperine-parity --test source_nested_reach` |
-| The records | integration | the removed rows and the spec text | `crates/piperine-cli/tests/docs.rs`, `crates/piperine-lang/tests/spec_text.rs` | `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-lang --test spec_text` |
+| The records | integration | the removed rows and the spec text | `crates/piperine-cli/tests/docs.rs`, `crates/piperine-language/tests/spec_text.rs` | `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-language --test spec_text` |
 
 ## Gate Check Commands
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
 | Quick | A task whose tests are one or two targets | the `**Build**` line, then the `Run` lines the task names |
-| Full | A task that changes the elaborator | Quick, then `cargo test -p piperine-lang --no-fail-fast`, the touched parity targets, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine` (the root package) |
+| Full | A task that changes the elaborator | Quick, then `cargo test -p piperine-language --no-fail-fast`, the touched parity targets, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine` (the root package) |
 
 ---
 
@@ -65,7 +64,7 @@ T1 → T2 → T3
 ### T1: The reach is one recursive path (done)
 
 **What**: A read through children of children is one mechanism at every depth. A reach frame below another (`Frame::placement`) is made for each name of the path; the slot of a node or carrier of the last is the entry of the first hop's module that names it; the demands of a run are found by running it and run again with them (`Elaborator::run_with`). The two tables of one level (`nested_value`'s folded constants, `reach_grandchild`) are gone. A carrier a parent reaches is the child's net the grandchild's replaced (`Placed::nets`). Tests: the checker and elaboration targets; the two tests that pinned the old limit are amended (`elab_handles`, `elab_templates`).
-**Where**: `crates/piperine-lang/src/elab/reach.rs`
+**Where**: `crates/piperine-language/src/elab/reach.rs`
 **Depends on**: None
 **Reuses**: `merge_nodes` of the reached slots, `with_generation_of`, the key params of `params_read_through_reaches`
 **Requirement**: NR-01, NR-02, NR-03, NR-04
@@ -169,11 +168,11 @@ Proof: run typesnested | test an_item_that_is_not_pub_is_refused_three_and_four_
 **C15** - A missing or private item is `E0343` from the checker or at elaboration through a template (NR-04, AC 2)
 Proof: run elabnested | test a_missing_or_private_item_is_e0343_three_and_four_levels_below_the_reader ... ok
 
-**C16** - `GAPS.md` has no row L81 or L82, section 9 does not name them, the counts are 17 loud (NR-05, AC 1)
-Proof: run docs | test gaps_drops_the_reach_rows_nested_reach_closed ... ok
+**C16** - `GAPS.md` has no row L81 or L82, section 9 does not name them, the counts are 17 loud (NR-05, AC 1) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C17** - Part III §8.2.8 says each name of the path is `pub` and the item reads as one level down (NR-05, AC 2)
-Proof: run spectext | test section_8_2_8_reads_through_children_of_children_at_any_depth ... ok
+**C17** - Part III §8.2.8 says each name of the path is `pub` and the item reads as one level down (NR-05, AC 2) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C18** - The reads two levels deep that ran before still run: the cycles by template and generation bind their ports (NR-01, AC 2; regression)
 Proof: run elabhandles | test a_cycle_of_node_connections_through_any_depth_of_reach_binds_each_port ... ok

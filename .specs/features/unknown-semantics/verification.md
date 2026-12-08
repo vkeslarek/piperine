@@ -19,11 +19,11 @@ Own examples (throwaway test in `piperine-parity`, not committed), run at HEAD:
 | C1 | `crates/piperine-parity/tests/source_unknowns.rs` `an_unknown_initial_value_starts_every_level_unknown` | yes |
 | C2 | `crates/piperine-parity/tests/source_unknowns.rs` `an_unknown_initial_value_fires_no_change_at_zero` | yes |
 | C3 | `crates/piperine-parity/tests/source_unknowns.rs` `a_const_holding_unknown_reads_unknown_everywhere` | yes |
-| C4 | `crates/piperine-lang/tests/elab_unknowns.rs` `unknown_deciding_structure_is_e0151` | yes |
+| C4 | `crates/piperine-language/tests/elab_unknowns.rs` `unknown_deciding_structure_is_e0151` | yes |
 | C5 | `crates/piperine-parity/tests/source_unknowns.rs` `committing_unknown_makes_every_level_unknown` | yes |
 | C6 | `crates/piperine-parity/tests/source_unknowns.rs` `level_reads_each_level_of_a_known_value` | yes |
 | C7 | `crates/piperine-parity/tests/source_unknowns.rs` `level_with_a_known_index_is_known` | yes |
-| C8 | `crates/piperine-lang/tests/elab_unknowns.rs` `width_is_the_level_count_of_each_repr_type` | yes |
+| C8 | `crates/piperine-language/tests/elab_unknowns.rs` `width_is_the_level_count_of_each_repr_type` | yes |
 | C9 | `crates/piperine-parity/tests/source_unknowns.rs` `level_out_of_range_is_a_panic_naming_k` | no - asserts `level 8` and `out of range` only; AC 4 also requires the message to name the expression (the origin is printed but not asserted) (F7) |
 | C10 | `crates/piperine-parity/tests/source_unknowns.rs` `level_with_an_unknown_index_merges_every_level` | yes |
 | C11 | `crates/piperine-parity/tests/source_unknowns.rs` `merge_of_equal_known_values_is_that_value` | yes |
@@ -33,8 +33,8 @@ Own examples (throwaway test in `piperine-parity`, not committed), run at HEAD:
 | C15 | `crates/piperine-parity/tests/source_unknowns.rs` `cast_to_a_tag_with_no_variant_is_unknown` | no - `cast::<u2, Mode>(bad).known_or(Mode::Idle) == Mode::Idle` is also true if the cast gave a known `Idle`; nothing asserts the result is unknown (F5) |
 | C16 | `crates/piperine-parity/tests/source_unknowns.rs` `logic_builds_known_and_unknown_values` | yes |
 | C17 | `crates/piperine-parity/tests/source_unknowns.rs` `matches_bits_follows_its_table` | yes |
-| C18 | `crates/piperine-lang/tests/types_unknowns.rs` `cast_between_widths_is_e0701` | yes |
-| C19 | `crates/piperine-lang/tests/types_unknowns.rs` `a_bad_pattern_is_e0702` | yes |
+| C18 | `crates/piperine-language/tests/types_unknowns.rs` `cast_between_widths_is_e0701` | yes |
+| C19 | `crates/piperine-language/tests/types_unknowns.rs` `a_bad_pattern_is_e0702` | yes |
 | C20 | `crates/piperine-parity/tests/source_unknowns.rs` `an_unknown_if_runs_both_arms_without_a_fault` | yes |
 | C21 | `crates/piperine-parity/tests/source_unknowns.rs` `both_arms_committing_commit_their_merge` | yes |
 | C22 | `crates/piperine-parity/tests/source_unknowns.rs` `one_arm_committing_merges_with_the_value_then` | partly - the one-arm merge with the held value is proven; the check's clause "another reaction's commit in the same microstep included" is not exercised by this test (F4) |
@@ -45,7 +45,7 @@ Own examples (throwaway test in `piperine-parity`, not committed), run at HEAD:
 | C27 | `crates/piperine-parity/tests/source_unknowns.rs` `short_circuit_operands_follow_the_merge` | yes |
 | C28 | `crates/piperine-parity/tests/source_unknowns.rs` `an_unknown_guard_runs_the_reaction_as_a_maybe` | yes |
 | C29 | `crates/piperine-parity/tests/source_unknowns.rs` `definitions_lets_and_functions_merge_alike` | yes |
-| C30 | `crates/piperine-lang/tests/spec_text.rs` `appendix_c_states_the_loop_bound_under_unknown_control` | yes |
+| C30 | `crates/piperine-language/tests/spec_text.rs` `appendix_c_states_the_loop_bound_under_unknown_control` | yes |
 | C31 | `crates/piperine-cli/tests/docs.rs` `gaps_carries_the_unknown_index_merge_to_composite_values` | yes |
 | C32 | `crates/piperine-parity/tests/source_unknowns.rs` `an_unknown_delay_under_unknown_control_commits_unknown_next` | yes |
 | C33 | `crates/piperine-parity/tests/source_unknowns.rs` `a_record_under_unknown_control_is_maybe` | yes |
@@ -55,10 +55,10 @@ Own examples (throwaway test in `piperine-parity`, not committed), run at HEAD:
 | C37 | `crates/piperine-parity/tests/source_unknowns.rs` `a_record_field_keeps_its_flag` | yes |
 | C38 | `crates/piperine-parity/tests/source_unknowns.rs` `a_math_function_of_an_unknown_value_is_unknown` | yes |
 | C39 | `crates/piperine-parity/tests/source_unknowns.rs` `known_or_with_an_unknown_default_gives_that_default` | yes |
-| C40 | `crates/piperine-lang/tests/elab_unknowns.rs` `analog_reading_a_maybe_unknown_value_is_e0150` | partly - covers contribution, `known_or` default, math, `ddt`, `ac_stim` through a `const`; AC 3 also names `delay`, `limit`, `noise`, and the literal `Unknown` in `analog` is still P0001 (F2, F8) |
-| C41 | `crates/piperine-lang/tests/types_unknowns.rs` `a_flag_total_function_may_take_a_carrier_in_analog` | yes |
+| C40 | `crates/piperine-language/tests/elab_unknowns.rs` `analog_reading_a_maybe_unknown_value_is_e0150` | partly - covers contribution, `known_or` default, math, `ddt`, `ac_stim` through a `const`; AC 3 also names `delay`, `limit`, `noise`, and the literal `Unknown` in `analog` is still P0001 (F2, F8) |
+| C41 | `crates/piperine-language/tests/types_unknowns.rs` `a_flag_total_function_may_take_a_carrier_in_analog` | yes |
 | C42 | `crates/piperine-cli/tests/docs.rs` `gaps_drops_l18_and_l19` | yes |
-| C43 | `crates/piperine-lang/tests/spec_text.rs` `appendix_c_lists_the_loop_bound_among_the_defaults` | yes |
+| C43 | `crates/piperine-language/tests/spec_text.rs` `appendix_c_lists_the_loop_bound_among_the_defaults` | yes |
 | C44 | `crates/piperine-cli/tests/book.rs` `every_cli_listing_of_the_book_is_what_the_binary_prints` | yes |
 | C45 | `crates/piperine-parity/tests/source_unknowns.rs` `neither_arm_committing_commits_nothing` | yes |
 | C46 | `crates/piperine-digital-solver/tests/instant.rs` `a_merge_commit_equal_to_the_value_fires_no_change` | yes |
@@ -72,7 +72,7 @@ Own examples (throwaway test in `piperine-parity`, not committed), run at HEAD:
 | C54 | `crates/piperine-abi/tests/layouts.rs` `merge_keeps_equal_known_fields_and_clears_the_rest` | yes |
 | C55 | `crates/piperine-abi/tests/caller.rs` `a_host_without_commit_with_is_a_named_fault` | yes |
 | C56 | `crates/piperine-ir/tests/digital.rs` `the_unknown_nodes_type_print_and_check` | yes |
-| C57 | `crates/piperine-interp/tests/frozen.rs` `the_unknown_nodes_are_refused_by_name` | yes |
+| C57 | `crates/piperine-interpreter/tests/frozen.rs` `the_unknown_nodes_are_refused_by_name` | yes |
 | C58 | `crates/piperine-plan/tests/digital_shape.rs` `every_record_layout_ends_with_maybe` | yes |
 | C59 | `crates/piperine-api/tests/records.rs` `maybe_is_decoded_beside_the_fields` | yes |
 | C60 | `crates/piperine-api/src/verdict.rs` `verdict::tests::a_maybe_fatal_is_not_fatal` | yes |
@@ -82,7 +82,7 @@ Own examples (throwaway test in `piperine-parity`, not committed), run at HEAD:
 | Finding | Evidence | Fix | Closed |
 | --- | --- | --- | --- |
 | F1 (Major) Nested unknown control loses an earlier commit of the same path: a join reduces each path to its last commit per key, so a MERGE commit made by an inner join no longer merges with the plain commit the same path made before it; §3.3.3 is violated with every test green | own example above: `if d { q <- 3; if e { q <- 5; } }` over a held 5 stays 5 (expected merge(merge(5,3),5) = unknown); same for both-arms and for an unknown guard (`Commits::run`); `rt/commits.rs` `Paths::into_effects` keeps `last[side]` only | inside a path, resolve a key's MERGE commit against the earlier commit of the same key on that path (merge the bytes, drop MERGE) before the outer join; add the three cases to `rt::commits` tests and to `reaction_merge.msl`/`guards.msl` | 8fd18bc0; `rt::commits::tests::a_nested_merge_commit_merges_with_the_earlier_commit_of_its_path`, `source_unknowns.rs` `a_nested_one_armed_commit_merges_with_the_path_before_it` |
-| F2 (Major, ruled: code follows spec) The literal `Unknown` in an `analog` block is `P0001`, not `E0150` (US-06 AC 3, goal 3, §3.3.5) | `crates/piperine-lang/src/types/expr.rs:410` (`unsupported("`Unknown` literal in an `analog` block")`), pinned by `crates/piperine-lang/tests/types_subset.rs:49` row "Unknown"; C40's test reaches E0150 only through a `const` | report `E0150` naming `Unknown` in `types/expr.rs`; move the `types_subset.rs` row out of the P0001 table into an E0150 assertion (`elab_unknowns.rs` `ANALOG_FORMS` gains `v(p) +> Unknown;`) | 2defd47c; `elab_unknowns.rs` `analog_reading_a_maybe_unknown_value_is_e0150` (the `Unknown` row) |
+| F2 (Major, ruled: code follows spec) The literal `Unknown` in an `analog` block is `P0001`, not `E0150` (US-06 AC 3, goal 3, §3.3.5) | `crates/piperine-language/src/types/expr.rs:410` (`unsupported("`Unknown` literal in an `analog` block")`), pinned by `crates/piperine-language/tests/types_subset.rs:49` row "Unknown"; C40's test reaches E0150 only through a `const` | report `E0150` naming `Unknown` in `types/expr.rs`; move the `types_subset.rs` row out of the P0001 table into an E0150 assertion (`elab_unknowns.rs` `ANALOG_FORMS` gains `v(p) +> Unknown;`) | 2defd47c; `elab_unknowns.rs` `analog_reading_a_maybe_unknown_value_is_e0150` (the `Unknown` row) |
 | F3 (Major, ruling: diverges from spec) A function that emits and returns a value, called in value position in a reaction, is the internal error `P0004`; §19 rule 10 makes such a `fn` callable wherever `emit!` is (a reaction), and the only error for a wrong position is `E0122`. It also limits US-04 AC 8 ("a right operand that can emit"): `u && noisy()` fails to elaborate | own example above, both under known control (`q <- noisy()`) and as a right operand; `piperine-ir/src/check.rs:869` "an emit outside a reaction" surfacing as P0004 from `elab/elaborator.rs:130` | inline an emitting function at a value-position call inside a reaction (as statement calls are), so its `emit!` runs against `commits_`; add a source-level test for `q <- noisy()` and `u && noisy()` (maybe record on the merged path). If deferred, a GAPS row with a spec code, never P0004 | 2b9d1ce9; `source_unknowns.rs` `a_function_that_emits_runs_in_a_value_position_of_a_reaction` |
 | F4 (Minor) C22 claims "another reaction's commit in the same microstep included", its test has none | `source_unknowns.rs` `one_arm_committing_merges_with_the_value_then` (single reaction); the C2-order case is only in `instant.rs` `a_merge_commit_merges_with_the_value_then` (one device) | add a source-level case where a plain commit lands before the MERGE commit in the same microstep, or reword C22 to what is proven | 8fd18bc0; `source_unknowns.rs` `a_merge_commit_meets_another_reactions_commit_of_the_same_microstep` |
 | F5 (Minor) C15 holds on a wrong result; C14 uses a value that cannot tell reinterpretation from conversion | `contracts.msl` `missing = cast::<u2, Mode>(bad).known_or(Mode::Idle) == Mode::Idle`; `signed = cast::<u8, i8>(a)` with `a = 5` | assert `!cast::<u2, Mode>(bad).is_known()`; cast 200 and assert -56 | 0e3cc2f6; `cast_keeps_each_level_and_its_flag` (200 gives -56), `cast_to_a_tag_with_no_variant_is_unknown` (not known) |

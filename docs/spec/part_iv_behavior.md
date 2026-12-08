@@ -60,9 +60,11 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
   another. What blocks share is a named expression of the body (§8.2).
 - **§10 rule 8** `contribution` is a statement of an `analog` block and of every nested block inside
   it. `commit` is a statement of a reaction body and of every nested block inside it. Neither
-  appears anywhere else, nor inside a closure or a `fn`. `<-`, `+>`, `bound_step`, `on` and
+  appears anywhere else, nor inside a closure or a `fn`. `<-`, `+>`, `on` and
   `signal` written in a block or body that is not theirs, a module body included, are `E0404`;
-  inside a `fn` body, a closure in it included, the code is `E0121`.
+  inside a `fn` body, a closure in it included, the code is `E0121`. A module body holds no
+  expression statement either (a call such as `bound_step(dt);` or `emit("s");`, `E0404`). `bound_step` is a
+  function (§14.10): where it may be called is the class of its namespace (§14 rule 2).
 - **§10 rule 9** A block places no item in the netlist. Signals, params and named instances are
   declared in the body. A placement inside a block is an anonymous instance of the module (§8.3.4).
 
@@ -90,7 +92,7 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 | `E0401` | a block whose path names no module of the same file | elaboration |
 | `E0402` | a block for an `extern` module | elaboration |
 | `E0403` | generic names that do not match the module's generic parameters (§10 rule 6) | elaboration |
-| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` or `bound_step` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `bound_step` or `signal` in a module body (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907` | parse |
+| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `signal` or an expression statement in a module body (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907`. A call of `bound_step` outside `analog` is `E0450` (§14) | parse |
 
 ---
 
@@ -112,7 +114,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 - **§11 rule 3** **A branch's kind is constant during a solve.** For a branch that has a potential
   contribution anywhere in the module, the selector of every contribution to it, potential or flow,
   **MUST** depend only on what is constant during a solve: params, discrete carriers and the
-  environment (§14.4), `now()` and `analysis(Static)` included. A selector that depends on a probe,
+  environment (§14.4), `now()` and `is_static()` included. A selector that depends on a probe,
   or on a result that reads a node, is an elaboration error. The check is made per instance, after
   value inputs are substituted (§8.3.9).
   - When the selectors of a branch depend on params only, its kind is fixed at elaboration, and
@@ -138,7 +140,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 - **§11 rule 11** A flow contribution needs a nature with a `flow`. A node of a nature without one
   takes potential contributions only, from exactly one module (§6).
 - **§11 rule 12** An `analog` block holds value statements (`let`, assignments to locals,
-  `if`, `match`, `for`, calls), contributions, `bound_step` (§14.10) and `emit!` (§19). A loop that
+  `if`, `match`, `for`, calls, `bound_step` among them, §14.10), contributions and `emit` (§19). A loop that
   contains a contribution or a placement **MUST** have a constant trip count (§8.3.4).
 - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of
   `bool`, an integer, a float or an enum is read directly, and a `Logic` through a function that
@@ -185,12 +187,12 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   | --- | --- | --- | --- | --- |
   | the block | executed each iteration | executed each iteration | executed each iteration | linearized, not executed |
   | a contribution `x` | `x` with `ddt` terms 0 | `x` with `ddt` as the derivative | `x` with `ddt` as the derivative of the step that reads the jump | `Σ ∂x/∂probe · response`, plus `ac_stim` and `noise` terms |
-  | a branch's kind | from the selectors, `analysis(Static)` true | from the selectors | from the selectors after the change | from the selectors under the sweep's flags (§11.1.4) |
+  | a branch's kind | from the selectors, `is_static()` true | from the selectors | from the selectors after the change | from the selectors under the sweep's flags (§11.1.4) |
 
 - **§11 rule 18** A change of kind happens only between solves. A discrete carrier or param that
   flips a selector is a jump (§15.2); the solve after it uses the new kind.
 - **§11 rule 19** A non-finite contribution fails the solve (§17.1).
-- **§11 rule 20** `emit!` in `analog` runs at every evaluation, rejected iterations and steps included
+- **§11 rule 20** `emit` in `analog` runs at every evaluation, rejected iterations and steps included
   (§19 rule 3). It does not run in a small-signal sweep.
 
 **Errors**
@@ -254,26 +256,28 @@ analog for Coupled {
 | `Switch (a, b)` | the carrier `ctl` | chosen per solve: a switch branch | kept |
 | `Short (a, b)` | nothing | potential, fixed; nodes merged | none |
 | `Diode (a, ai)` (§18), `match rs` | the param `rs`, structural | fixed at elaboration; merged when `rs` is `None` | none when merged |
-| `idt (y, gnd)` (§8.3) | `reset`, `ic`, `analysis(Static)` | chosen per solve | kept |
+| `idt (y, gnd)` (§8.3) | `reset`, `ic`, `is_static()` | chosen per solve | kept |
 
 Coupling among any number of separate inductors goes through a port: each inductor has a
 `Magnetic` node (potential: magnetomotive force, flow: flux rate) and a core module connects them.
 
 ### 11.1 One block, every analysis
 
-An **analysis** is one run the host asks of an elaborated design: `Dc`, `Transient`, `Ac`, `Noise`, or
+An **analysis** is one run the host asks of an elaborated design: `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac`, `Analysis::Noise`, or
 a host procedure over them (§16.3). One `analog` block serves every analysis. What each primitive is in each kind of solve is one table
 (§16.2). `analysis(a)` tells the block which analysis and which solve it is in.
 
 **Static semantics**
 
-- **§11.1.1** `Analysis` is a closed enum with five variants: `Dc`, `Transient`, `Ac`, `Noise`,
-  `Static`. `fn analysis(a: Analysis) -> bool` is an environment function (§14.4).
+- **§11.1.1** `Analysis` is a closed enum of `std::core` with four variants, written with their enum:
+  `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac`, `Analysis::Noise` (a model that wants the bare
+  names writes `use std::core::Analysis::*;`). `fn analysis(a: Analysis) -> bool` is an environment
+  function (§14.4). A solve is not an analysis: `fn is_static() -> bool` tells an equilibrium solve.
 
-  | `Analysis` | True during | Constant during an analysis |
+  | | True during | Constant during an analysis |
   | --- | --- | --- |
-  | `Dc`, `Transient`, `Ac`, `Noise` | the whole of that analysis, its operating point included | yes |
-  | `Static` | an equilibrium solve: a `Dc` point and every operating point, all its rounds. False in a transient step, a jump and a small-signal sweep | no: it is the one variant that names a solve, not an analysis |
+  | `analysis(Analysis::Dc)`, `analysis(Analysis::Transient)`, `analysis(Analysis::Ac)`, `analysis(Analysis::Noise)` | the whole of that analysis, its operating point included | yes |
+  | `is_static()` | an equilibrium solve: a `Dc` point and every operating point, all its rounds. False in a transient step, a jump and a small-signal sweep | no: it names a solve, not an analysis |
 
 - **§11.1.2** Every other analysis a host offers is built by the host from these solves. The model
   sees the kind it is built from (§16.3).
@@ -281,9 +285,9 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
 **Dynamic semantics**
 
 - **§11.1.3** In a reaction, the solve is the one whose solution the reaction reads. So
-  `analysis(Static)` holds there exactly at the instants of an operating point or a `Dc` point.
+  `is_static()` holds there exactly at the instants of an operating point or a `Dc` point.
 - **§11.1.4** **The small-signal rule.** A small-signal sweep linearizes the equations the
-  `analog` blocks execute *under the sweep's own flags* (`analysis(Static)` false, `ddt(x)` read as
+  `analog` blocks execute *under the sweep's own flags* (`is_static()` false, `ddt(x)` read as
   `jω·x`), at the solution and discrete state it is taken around. That is the operating point's
   solution and state or, in a periodic analysis (§16.3), those of each point of a periodic
   transient. Nothing else is said about the sweep.
@@ -291,14 +295,14 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
 
   | Construct | In the operating point | In the sweep |
   | --- | --- | --- |
-  | a switch branch | the kind its selector gives with `analysis(Static)` true | the kind its selector gives with `analysis(Static)` false |
+  | a switch branch | the kind its selector gives with `is_static()` true | the kind its selector gives with `is_static()` false |
   | `idt` with an `ic` | held at `ic` | `1/jω` |
   | a capacitor held at an initial voltage (`CapIc`, §16) | a potential source | a capacitor |
   | a discrete carrier | its settled value | constant: no response |
   | `delay(x, td)` | `x` | `exp(−jω·td)·x` |
 
 - **§11.1.6** A sampled system that has a small-signal response around an operating point states
-  it: under `!analysis(Transient)` it writes the same transfer with `delay`. `zi_nd` (§22.2) is written
+  it: under `!analysis(Analysis::Transient)` it writes the same transfer with `delay`. `zi_nd` (§22.2) is written
   this way, which gives `H(exp(jωT))` in `Ac` and `Noise` and `H(1)` in `Dc` (VAMS 4.5.12).
 - **§11.1.7** Around a periodic trajectory a real-valued carrier carries the perturbation
   committed to it, and event times move (§23.3.4). Every sampled system then has a response with
@@ -312,7 +316,7 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
 
 Two points are open: whether "constant during an analysis" in §11.1.1 needs a row for a periodic
 analysis (G.36), and that an analysis without time run at a transient's last instant (§16.4) has
-equilibrium solves, so `analysis(Static)` is true there (G.33).
+equilibrium solves, so `is_static()` is true there (G.33).
 
 **Examples**
 
@@ -380,7 +384,7 @@ later microstep.
 | `q <- x after d;` | applies `d` later; `d <= 0` is the next microstep |
 | `bits[3] <- true;` `mem[a] <- d;` `st.n <- 3;` | commits one element or field: those levels only |
 | `let x = …;` | a local |
-| `emit!(…)`, or a function that calls it | output (§19) |
+| `emit(…)`, or a function that calls it | output (§19) |
 
 **Static semantics**
 
@@ -391,7 +395,7 @@ later microstep.
   names.
 - **§12.1.10** The head of `on` **MUST** have type `Event` (§13). A `bool` alone is not an event.
 - **§12.1.11** A reaction body holds value statements (`let`, assignments to locals,
-  `if`, `match`, loops, calls), commits and `emit!`. It holds no placement (§8.3.4), no
+  `if`, `match`, loops, calls), commits and `emit`. It holds no placement (§8.3.4), no
   contribution and no definition. It reads named results of the body.
 - **§12.1.12** A reaction body **MAY** probe and read the environment (§14.1, §14.4). A named
   expression it reads is evaluated at its instant (§8.2.25).
@@ -539,7 +543,7 @@ An **event** is a value of type `Event`: something that fires at instants. `on` 
 | `s.changed()` | `s`, a discrete carrier or a param, changed in this microstep |
 | `at(t: f64)` | time reaches `t` |
 | `cross(e: f64, ttol: Option<f64>, etol: Option<f64>)` | `e` goes from `≤ 0` to `> 0` between two successive solutions; located by the solver when the two are time points |
-| `settle` | once per time point, after the instant has gone quiet (§15) |
+| `settle()` | once per time point, after the instant has gone quiet (§15) |
 
 An **event position** is the head of an `on`, a body `let`, the result of a module, the return
 value of a function, or an operand of `||` or `&&` in one of these. A **guard** is the right operand
@@ -558,15 +562,16 @@ of `&&` whose left operand is an `Event`.
 - **§13 rule 9** Inside a guard, a subexpression of type `Event` reads as a `bool`, as in a reaction
   body (§13 rule 2): `on d.changed() && en && !en.changed()`.
 - **§13 rule 10** `cross` and `at` are core modules with an `Event` result (§14.9). They are placed in
-  event positions only, under §8.3.4. `settle` is a core `Event` value; `s.changed()` is a core
+  event positions only, under §8.3.4. `settle()` is a core function with an `Event` result (§22.8.1); the bare name `settle` is that function,
+  `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a core
   method.
 - **§13 rule 11** The argument of `at` **MUST** be a discrete expression (§8.2): no probe, no `now()`,
-  no `freq()`, no `gmin()`, no `source_scale()`, no `analysis(Static)`. The check is made per instance, after value inputs are
+  no `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`. The check is made per instance, after value inputs are
   substituted.
 - **§13 rule 12** The argument `e` of `cross` is any `f64` expression, continuous or not.
 - **§13 rule 13** `changed()` applies to a discrete carrier, an element or field of one, a bundle
   field, and a param. A node has none (§5.3).
-- **§13 rule 14** `settle` **MAY** be combined with `&&` and `||` like any event. The phase in which a
+- **§13 rule 14** `settle()` **MAY** be combined with `&&` and `||` like any event. The phase in which a
   reaction ran decides when its commits are due (§12.1.17).
 
 > **Resolution.** §13 rule 9 extends "an event used as a `bool`" from reaction bodies to guards. The
@@ -576,7 +581,7 @@ of `&&` whose left operand is an `Event`.
 > an `at` time is recomputed only when a carrier or param changes, exactly as a definition is
 > (G.50).
 
-> **Resolution.** §13 rule 14 gives `settle || ev` a meaning instead of rejecting it.
+> **Resolution.** §13 rule 14 gives `settle() || ev` a meaning instead of rejecting it.
 
 > **Resolution.** §13 rule 2 reads an event as a `bool` in the value of a commit too: in a reaction
 > `on up || dn { q <- up; }`, the `Comparator` of this section, commits whether `up` fired in this
@@ -626,7 +631,7 @@ of `&&` whose left operand is an `Event`.
   resolved carrier it follows the resolved value. On an element or field it follows those levels.
 - **§13 rule 16** `p.changed()` on a param fires at the instant a host `set` during a run changes it
   (§9 rule 4). It does not fire at `(0, 0)`.
-- **§13 rule 17** `settle` fires once per time point, after the microstep loop has gone quiet (§15 step
+- **§13 rule 17** `settle()` fires once per time point, after the microstep loop has gone quiet (§15 step
   4). Its reactions read the final state. Their commits do not reopen the loop: they are due at
   microstep 0 of the next time point.
 - **§13 rule 18** An event fires in a microstep or does not; firing is a `bool` (`fired(k)`, rule 2). Two events that
@@ -647,10 +652,10 @@ of `&&` whose left operand is an `Event`.
 | Need | Written | Mechanism |
 | --- | --- | --- |
 | once per analysis | `init()` (§22.1) | a carrier whose first commit is its only one (§13 rule 6) |
-| through the whole operating point, every round | the guard `analysis(Static)` | §11.1.1 |
+| through the whole operating point, every round | the guard `is_static()` | §11.1.1 |
 | a crossing that is right at time 0 | `above(e)` (§22.2) | `cross(e) \|\| (init() && e > 0.0)` |
 
-Any of them is restricted to an analysis with a guard: `init() && analysis(Transient)`.
+Any of them is restricted to an analysis with a guard: `init() && analysis(Analysis::Transient)`.
 
 **Errors**
 
@@ -742,23 +747,34 @@ library (§22), written in the language over this section.
 | `ddx(e, probe)` | `fn` | partial derivative | `analog` | 14.2 |
 | `ac_stim(mag, phase: Option<f64>)` | `fn` | small-signal stimulus | `analog` | 14.3 |
 | `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | everywhere | 14.4 |
-| `now()`, `freq()`, `gmin()`, `source_scale()`, `analysis(Static)` | `fn` | environment of the solve (§16.2) | everywhere but definitions (§8.2.5) | 14.4 |
+| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | `fn` | environment of the solve (§16.2) | everywhere but definitions (§8.2.5) | 14.4 |
 | `ddt(x, abstol: Option<f64>)` | module | time derivative; its argument is a state of the jump rule (§15.2) | where instances go (§8.3.4) and `analog` reads them | 14.5 |
 | `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | the same | 14.6 |
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | the same | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | the same | 14.8 |
 | `cross`, `at` | module, result `Event` | located and scheduled events (§13) | event positions | 14.9 |
-| `s.changed()`, `settle` | `Event` values | (§13) | event positions | 14.9 |
-| `bound_step(dt)` | statement | the next step is at most `dt` | `analog` | 14.10 |
-| `emit!` | statement | output (§19) | reactions, `analog` | 14.11 |
-| `include_str!` | `const` expression | the text of a file, read at elaboration (§20) | `const` items | 14.11 |
+| `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | event positions | 14.9 |
+| `bound_step(dt)` | `fn` | the next step is at most `dt` | `analog` | 14.10 |
+| `emit(…)` | `std` function | output (§19) | reactions, `analog` | 14.11 |
+| `include_str(…)` | `const` expression | the text of a file, read at elaboration (§20) | `const` items | 14.11 |
 | `s.prev()`, `s.others()` | methods | history, drives | wherever the carrier is read | 14.12 |
+
+Each `fn` and each module of the table is declared in `std::core`
+([Part VII §22.8](part_vii_stdlib.md#228-core-primitives)): `temperature`, `simparam`, `analysis`, the enum
+`Analysis`, the event modules `cross` and `at` and the event function `settle` in `std::core`, the probes `potential` and
+`flow` and the environment of the solve (`now`, `freq`, `gmin`, `source_scale`, `is_static`) in
+`std::core::solve`, `ddx`, `ac_stim` and `bound_step` in `std::core::analog`, and the modules `ddt`, `delay`,
+`limit` and `noise` in `std::core::structure`. Each is `extern "intrinsic"`: a function (§3 rule 10) or a module
+(§8.5.17) whose declaration is the signature this section prints and whose contract is this
+section; the prelude re-exports them. The column "Allowed in" is the class of the namespace that declares it
+(§22.8 rules 1 to 3 and 6).
 
 **Static semantics**
 
-- **§14 rule 1** The names in the table, and `gnd`, `Nature` and `str`, are core
-  names. A model **MUST NOT** redefine them at item
-  level. An `access` alias is declared by its nature (§4).
+- **§14 rule 1** `gnd`, `Nature` and `str` are the core names: the language provides them with no
+  declaration, and a model **MUST NOT** redefine them at item level (`E0457`). The functions and modules of the table
+  are declared in `std::core` (§22.8) and are library items: a model's own item of the same name
+  shadows one as it shadows any imported item (§3.4.8), with no privilege lent to it by the name. An `access` alias is declared by its nature (§4).
 - **§14 rule 2** A core `fn` follows §3: a function that calls one is callable only where that
   primitive is allowed.
 - **§14 rule 3** A core module follows §8.3.1–§8.3.5 and no other rule (§8.3.6). It takes no param block of its own. It has no `pub` items.
@@ -774,7 +790,7 @@ library (§22), written in the language over this section.
   reaction reads. Where they differ, §16.2 governs.
 - **§14 rule 7** A continuous core result read in a reaction, a guard or an event argument has the
   value it has in the solution that context reads (§15 step 3.3): the solution at `t`, solved in
-  §15 step 1 on the left value, also in `on settle`.
+  §15 step 1 on the left value, also in `on settle()`.
 - **§14 rule 8** State of a core module advances only on accepted steps (§17.2.4) and is restored by
   a rejected one (§17.2.3). It is kept by an analysis run at a transient's last instant (§16.4).
 - **§14 rule 9** A core module's state advances whatever control flow surrounds its placement
@@ -787,15 +803,15 @@ library (§22), written in the language over this section.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0450` | a core primitive written where the table does not allow it. Reached through a function, it is that call's `E0122`; `emit!` is `E0601` | elaboration |
+| `E0450` | a core primitive written where the table does not allow it. Reached through a function, it is that call's `E0122`; `emit` is `E0601` | elaboration |
 | `E0451` | the second argument of `ddx` is not a potential or flow probe of a branch (§14.2.2) | elaboration |
 | `E0452` | `delay` without `max` whose `td` is not constant during an analysis (§14.6.2) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`) | run |
-| `E0457` | a core name redefined by a model (§14 rule 1) | elaboration |
+| `E0457` | `gnd`, `Nature` or `str` redefined by a model (§14 rule 1) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`) | elaboration |
-| §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `analysis(Static)` or a probe in a definition (`E0336`) | elaboration |
+| §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body (`E0350`) | elaboration |
 
 ### 14.1 Probes
@@ -817,7 +833,7 @@ entering the module at its port `p`.
 
 - **§14.1.4** A probe is a plain `f64` (§3.3.1).
 - **§14.1.5** In `analog` a probe is the first row of §16.2. In a reaction or a guard it reads
-  the solution §12.1.5 states, and makes the instant a time point. In `on settle` it reads the
+  the solution §12.1.5 states, and makes the instant a time point. In `on settle()` it reads the
   final solution of the time point; as the argument of `cross`, each successive solution
   (§13 rule 5).
 
@@ -876,12 +892,12 @@ with `mag` and `phase` evaluated at the operating point.
 | --- | --- | --- |
 | `temperature() -> Option<f64>` | `Some` of the run's temperature in kelvin when the run set it, else `None` (§8.5.2) | constant during an analysis |
 | `simparam(name: str) -> Option<f64>` | `Some` of the session parameter `name` when the run gave it, else `None` | constant during an analysis |
-| `analysis(a: Analysis) -> bool`, `a` in `Dc`, `Transient`, `Ac`, `Noise` | whether the analysis is of that kind (§11.1.1) | constant during an analysis |
+| `analysis(a: Analysis) -> bool`, `a` in `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac`, `Analysis::Noise` | whether the analysis is of that kind (§11.1.1) | constant during an analysis |
 | `now() -> f64` | the time of the solve | environment of the solve |
 | `freq() -> f64` | the frequency of the sweep point | environment of the solve |
 | `gmin() -> f64` | the conductance of the shunt the solver adds on every node, in siemens | environment of the solve |
 | `source_scale() -> f64` | the factor, in `[0, 1]`, by which the solver scales independent sources | environment of the solve |
-| `analysis(Static) -> bool` | whether the solve is an equilibrium solve (§11.1.1) | environment of the solve |
+| `is_static() -> bool` | whether the solve is an equilibrium solve (§11.1.1) | environment of the solve |
 
 **Static semantics**
 
@@ -907,7 +923,7 @@ with `mag` and `phase` evaluated at the operating point.
 
 - **§14.4.4** In a reaction, `now()` is the time `t` of its instant, `freq()` is 0,
   `gmin()` is the session `gmin` and `source_scale()` is 1.0 (their values at rest, §14.4.7),
-  and `analysis(Static)` follows §11.1.3.
+  and `is_static()` follows §11.1.3.
 - **§14.4.5** In a periodic analysis the last column is taken at each point of the trajectory,
   with `now()` its time. In an analysis run at a transient's last instant, `now()` is that instant
   (§16.2, §16.4).
@@ -967,7 +983,7 @@ operating point.
 
 ### 14.7 `limit`
 
-`module limit(x: f64, f, seed: Option<f64>) -> f64`, with `f: fn(new: f64, old: f64) -> f64`, bounds
+`module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64`, with `f(new, old)`, bounds
 how far Newton moves `x` per iteration. §18 defines it; it changes the path, never the answer.
 
 **Static semantics**
@@ -1007,8 +1023,9 @@ the operating point and the point's `freq()` (§11.1.9).
 ### 14.9 `cross`, `at`, `changed`, `settle`
 
 `module cross(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event` and
-`module at(t: f64) -> Event` are the located and the scheduled event. `s.changed()` and `settle`
-are `Event` values. §13 defines all four; this section adds their state.
+`module at(t: f64) -> Event` are the located and the scheduled event. `s.changed()` is an `Event`
+value and `settle()` a call of `extern "intrinsic" fn settle() -> Event`. §13 defines all four; this
+section adds their state.
 
 | Primitive | State | Arguments |
 | --- | --- | --- |
@@ -1025,11 +1042,12 @@ Per analysis, all four follow §13 rule 19.
 
 ### 14.10 `bound_step`
 
-`bound_step(dt);` caps the next transient step at `dt`.
+`fn bound_step(dt: f64)` caps the next transient step at `dt`.
 
 **Static semantics**
 
-- **§14.10.1** `bound_step` is a statement of `analog` (§11 rule 12). `dt` is an `f64`.
+- **§14.10.1** `bound_step` is a function of `std::core::analog`: it is called in `analog` alone (§22.8 rule 3),
+  and a call anywhere else is `E0450`. `dt` is an `f64`.
 
 **Dynamic semantics.** Per solve: the `bound_step` row of §16.2.
 
@@ -1040,10 +1058,10 @@ Per analysis, all four follow §13 rule 19.
 > **Resolution.** §14.10.2 takes the cap from the accepted solution, not from intermediate
 > iterates.
 
-### 14.11 `emit!` and `include_str!`
+### 14.11 `emit` and `include_str`
 
-`emit!("name", field = value, …)` writes a record (§19). `include_str!(path)` is the text of a
-file, read at elaboration (§20). Both are defined in Part VI. For Part IV: `emit!` is a statement of
+`emit("name", field: value, …)` writes a record (§19). `include_str(path)` is the text of a
+file, read at elaboration (§20). Both are defined in Part VI. For Part IV: `emit` is a call that is a statement of
 reactions and of `analog`; in `analog` it is a trace (§19 rule 4) and is not run in a small-signal sweep
 (§11 rule 20).
 

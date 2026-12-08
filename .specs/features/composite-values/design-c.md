@@ -14,15 +14,15 @@ CV-A, CV-B, GN-A, GN-B, **CV-C**, GN-C, …). Phases A and B are `design.md`; ph
 
 | Area | Today | Where |
 | ---- | ----- | ----- |
-| Checker | `[T; N]` of a non-value element is `P0001` "an array of `Bit<bool>`"; an element or field target of a commit or a definition is `P0001` "an element or field commit/definition" | `crates/piperine-lang/src/types/aggregate.rs` (`array_type`), `types/definition.rs` (`drive_target`) |
-| POM | `Recv::CarrierArray(nature, depth)` already walks `x[k]` to one carrier and raises `E0211` for a carrier method on the whole array (POL-19 AC 2) | `crates/piperine-lang/src/pom/resolve/members.rs` |
+| Checker | `[T; N]` of a non-value element is `P0001` "an array of `Bit<bool>`"; an element or field target of a commit or a definition is `P0001` "an element or field commit/definition" | `crates/piperine-language/src/types/aggregate.rs` (`array_type`), `types/definition.rs` (`drive_target`) |
+| POM | `Recv::CarrierArray(nature, depth)` already walks `x[k]` to one carrier and raises `E0211` for a carrier method on the whole array (POL-19 AC 2) | `crates/piperine-language/src/pom/resolve/members.rs` |
 | IR | `Carrier { name, ty, role, init, origin }` is one carrier; `Expr::Carrier(u32)`, `Expr::Previous(u32)`, `EventSource::Changed(u32)`, `Stmt::Commit { carrier, value, after }`, `Drive { carrier, .. }`; nodes are `BodyNode`s; `Param.structural` exists | `crates/piperine-ir/src/model.rs` |
 | ABI | a discrete pin is `layout.size` bytes; a `Statement { pin, offset, len }` already commits part of a pin, and C2/C3 order and transport per byte range, so a field commit needs no ABI change; `MAJOR` 1, `MINOR` 0, edited in place while unreleased (MD-78 item 4) | `crates/piperine-abi/src/raw.rs`, `.specs/features/device-abi/abi.md` §3, §6 |
 | Engine | `Store` holds every net's bytes, `PREVIOUS` and change stamps densely; undo is the `Journal` behind `mark`/`rewind`; `write(net, offset, bytes)` | `crates/piperine-digital-solver/src/{store,journal,run,queue}.rs` |
 | Binding | `CircuitBuilder::device(.., ports: &[Port])`, `Port` binds a pin to a node or a net by name | `crates/piperine-solver/src/core/{builder,bind}.rs` |
 | Plan | `PinLayout` (scalar or `CompositeLayout`) per carrier, param and record field | `crates/piperine-plan/src/{pin,plan,netlist}.rs` |
 | Runtime | `rt::Commits::commit(statement, value, after)`, `rt::pin::Field` | `crates/piperine-transpile/src/rt/{commits,pin}.rs` |
-| Elaborator | one IR carrier per discrete port or signal (`elab/carriers.rs`), children bind whole carriers and nodes (`elab/children.rs`, `elab/place.rs`); analog loops that contribute are unrolled with the loop variable folded (`elab/unroll.rs`) | `crates/piperine-lang/src/elab/` |
+| Elaborator | one IR carrier per discrete port or signal (`elab/carriers.rs`), children bind whole carriers and nodes (`elab/children.rs`, `elab/place.rs`); analog loops that contribute are unrolled with the loop variable folded (`elab/unroll.rs`) | `crates/piperine-language/src/elab/` |
 | Host | `Probe::Shaped`/`Column::Shaped`, `Cell::Composite`, leaf paths `v[1]`; a printed path naming a leaf prints that leaf alone | `crates/piperine-api/src/` |
 | `explicit-unknowns` C13 | `source_explicit.rs::an_element_never_committed_reads_its_initial_value` proves EU-04 AC 3 on a composite `Bit<[u8; 4]>` stand-in and is marked DEFERRED to `GAPS.md` L24 | `crates/piperine-parity/tests/source_explicit.rs:159` |
 
@@ -51,7 +51,7 @@ flowchart LR
     plan --> bind["piperine-solver: Port::Window binding"]
     eng --> api["piperine-api: element probes, whole array as CompositeCell"]
     api --> cli["piperine-cli: literal syntax / one column per element"]
-    ir --> interp["piperine-interp: refuses each new form by name (R1)"]
+    ir --> interp["piperine-interpreter: refuses each new form by name (R1)"]
 ```
 
 ### The array pin (ABI, edited in place, `MINOR` stays 0 — QC1)
@@ -143,18 +143,18 @@ node array prints `Top.bl[2]` and, whole, one column per node.
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| `Recv::CarrierArray`, `E0211` | `crates/piperine-lang/src/pom/resolve/members.rs` | element walking and the whole-array method refusal stay as they are; the checker no longer masks them with `P0001` |
-| `array_type`, `fold_length`, `Length` (generics A) | `crates/piperine-lang/src/types/aggregate.rs`, `types/lengths.rs`, generics `types/ty.rs` | `Ty::CarrierArray { element, length: Length }` reuses the folded length; `Length::Generic` stays refused until `generics` GN-13 |
-| `drive_target`, the `committed`/`defined` books | `crates/piperine-lang/src/types/definition.rs`, `types/reaction.rs` | keyed by `(carrier, element)` for `E0221` per element |
+| `Recv::CarrierArray`, `E0211` | `crates/piperine-language/src/pom/resolve/members.rs` | element walking and the whole-array method refusal stay as they are; the checker no longer masks them with `P0001` |
+| `array_type`, `fold_length`, `Length` (generics A) | `crates/piperine-language/src/types/aggregate.rs`, `types/lengths.rs`, generics `types/ty.rs` | `Ty::CarrierArray { element, length: Length }` reuses the folded length; `Length::Generic` stays refused until `generics` GN-13 |
+| `drive_target`, the `committed`/`defined` books | `crates/piperine-language/src/types/definition.rs`, `types/reaction.rs` | keyed by `(carrier, element)` for `E0221` per element |
 | `E0313` (array shape of a connection) | `docs/spec/part_iii_structure.md` §8.1.10 | CV-23 AC 3 |
-| `HandleBinding::Carrier(u32)` (generics B) | generics `crates/piperine-lang/src/elab/handles.rs` | gains `Element { carrier, index }` so `f(lines[k])` binds one carrier (QC3) |
-| `Unrolling` | `crates/piperine-lang/src/elab/unroll.rs` | folds the loop variable that indexes a node array (CV-26) |
+| `HandleBinding::Carrier(u32)` (generics B) | generics `crates/piperine-language/src/elab/handles.rs` | gains `Element { carrier, index }` so `f(lines[k])` binds one carrier (QC3) |
+| `Unrolling` | `crates/piperine-language/src/elab/unroll.rs` | folds the loop variable that indexes a node array (CV-26) |
 | `Place`/`Projection` | `crates/piperine-ir/src/model.rs` | `CommitTarget.path` and `Drive.path` reuse `Projection` |
 | `CompositeLayout`, `PinLayout` | `crates/piperine-plan/src/{composite,pin}.rs` | element layout and the byte range of a field projection |
 | `Statement { offset, len }`, C2/C3 overlap order | `piperine-abi`, `crates/piperine-digital-solver/src/queue.rs` | field commits with no ABI change; per-element ordering extends the same comparison |
 | `Journal` | `crates/piperine-digital-solver/src/journal.rs` | undo of element writes |
 | `CellShape`, `CompositeCell`, leaf paths | `crates/piperine-api/src/{composite,table}.rs` | whole-array and element cells |
-| `CompositeForms` (interpreter refusals) | `crates/piperine-interp/src/composite.rs` | one arm per new form |
+| `CompositeForms` (interpreter refusals) | `crates/piperine-interpreter/src/composite.rs` | one arm per new form |
 | `ElementsBench` (explicit-unknowns C13) | `crates/piperine-parity/tests/explicit/` | becomes the real `[Bit<Option<u8>>; 1 << 20]` |
 
 ### Integration Points
@@ -187,18 +187,18 @@ sibling file under an `impl` block of that owner.
   §12.1.14), `deps.rs` (an element read is a read of the carrier).
 - **`piperine-plan`**: `array.rs` (`ArrayPin`: count, element layout, init form, element cells,
   element statements), `netlist.rs` (windows).
-- **`piperine-lang` checker**: `types/carrier_array.rs` (`impl Checker`: the array of carriers as
+- **`piperine-language` checker**: `types/carrier_array.rs` (`impl Checker`: the array of carriers as
   a signal or port type, nested arrays, initial value `E0210`), `types/element.rs` (element reads,
   history, events, probes, `E0211` passes through), `types/definition.rs` (element and field
   targets, `E0221` per element), `types/connection.rs` (array and element connections, `E0313`,
   `E0223`).
-- **`piperine-lang` elaborator**: `elab/carrier_arrays.rs` (`CarrierArrays`: declarations, init
+- **`piperine-language` elaborator**: `elab/carrier_arrays.rs` (`CarrierArrays`: declarations, init
   form, node arrays), `elab/elements.rs` (`impl Elaboration`: reads, history, events, handle
   binding of an element), `elab/element_commits.rs` (commit targets and element drives),
   `elab/children.rs` (windows), `elab/unroll.rs` (node-array indices after unrolling).
 - **`piperine-api`**: `array_probe.rs` (`ArrayProbe`: element and whole-array cells of an array
   net or a node array).
-- **`piperine-interp`**: `composite.rs` (one refusal arm per new IR form).
+- **`piperine-interpreter`**: `composite.rs` (one refusal arm per new IR form).
 
 ---
 
@@ -228,7 +228,7 @@ pub enum Expr { /* …, */ CarrierElement { carrier: u32, index: ExprId },
     ElementPrevious { carrier: u32, index: ExprId }, ElementChanged { carrier: u32, index: ExprId } }
 pub enum EventSource { /* …, */ ElementChanged { carrier: u32, element: u64 } }
 
-// piperine-lang types/ty.rs
+// piperine-language types/ty.rs
 pub enum Ty { /* …, */ CarrierArray { element: Box<Ty>, length: Length } }   // element: Ty::Carrier, Ty::Node or a nested CarrierArray
 ```
 
@@ -259,13 +259,13 @@ Nested arrays (`[[Bit; 4]; 2]`, allowed by `sigtype`) are one array net, row-maj
 
 | What | Why | Task |
 | ---- | --- | ---- |
-| `crates/piperine-lang/tests/types_aggregates.rs::phase_c_and_d_forms_stay_p0001_by_name` | its `[Bit<u8>; 4]` case runs now; the `f32`/`u128` cases (phase D) stay | T74 (the array case leaves, the test keeps the phase D cases and its name) |
+| `crates/piperine-language/tests/types_aggregates.rs::phase_c_and_d_forms_stay_p0001_by_name` | its `[Bit<u8>; 4]` case runs now; the `f32`/`u128` cases (phase D) stay | T74 (the array case leaves, the test keeps the phase D cases and its name) |
 | `tests/book/natures.rs::signals_of_every_family_are_refused_for_the_arrays_the_option_the_logic_and_the_net` | `[Bit; 8]` runs; `Bit<Logic<4>>` and `Sda` stay refused | T89 (renamed `the_signal_list_elaborates_and_only_the_net_nature_is_missing`, `inventory.tsv` follows) |
 | `tests/book/modules.rs::the_memory_bank_is_refused_for_its_struct_arrays_and_generics` | the arrays of carriers no longer refuse; the generic module and template stay | T89 (renamed `the_memory_bank_is_refused_for_its_generic_module`) |
 | `crates/piperine-parity/tests/source_explicit.rs::an_element_never_committed_reads_its_initial_value` (model `ElementsBench`) | the stand-in becomes the real array of EU-04 AC 3 | T86 (same test name, stronger model) |
 | A test asserting `P0001` "an element or field commit"/"definition" | the form runs | T76 (`types_buck.rs` 2 rows, `elab_unlowered.rs`, `types_subset.rs`, `elab_entry.rs`) |
 | `crates/piperine-abi/tests/contract.rs::the_host_has_one_commit` (EU-16: "Host is 16 bytes, one commit") | QC1, approved by the user 2026-11-23: `Host` is 24 bytes with `commit_element`; supersedes EU-16 AC 2 | T65 |
-| `crates/piperine-lang/tests/types_buck.rs` `an array type` row | `[Bit; 4]` runs | T74 |
+| `crates/piperine-language/tests/types_buck.rs` `an array type` row | `[Bit; 4]` runs | T74 |
 
 Never moving: the twin goldens, `crates/piperine-parity/src/contract.rs`, the transpile goldens of
 `crates/piperine-transpile/tests/golden/`, every parity target, every buck target's assertions.

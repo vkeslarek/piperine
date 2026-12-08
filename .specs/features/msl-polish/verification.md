@@ -4,7 +4,7 @@
 **Proofs**: `proofs.md` at 5230a28a (137 pass, uncommitted, not rerun); round 1 read f9d533ae
 **Verifier**: independent sub-agent (author != verifier)
 
-Method: read spec.md, tasks.md `## Checks`, the audit report and the test of every check; re-ran the audit's own evidence and about 300 adversarial sources at f9d533ae through `parse`, `print` (round trip), `Design::build`, `to_ast`, `Design::from_json` and the reflection handles, from a throwaway target (`tests/zz_verify_probe.rs`, removed; a copy is at the scratchpad `verify-polish/zz_verify_probe.rs`). Cargo ran with `-p piperine-lang` only.
+Method: read spec.md, tasks.md `## Checks`, the audit report and the test of every check; re-ran the audit's own evidence and about 300 adversarial sources at f9d533ae through `parse`, `print` (round trip), `Design::build`, `to_ast`, `Design::from_json` and the reflection handles, from a throwaway target (`tests/zz_verify_probe.rs`, removed; a copy is at the scratchpad `verify-polish/zz_verify_probe.rs`). Cargo ran with `-p piperine-language` only.
 
 ## Checks
 

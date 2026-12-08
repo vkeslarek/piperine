@@ -176,7 +176,7 @@ Part V §16.3 defines periodic small-signal and periodic noise as host analyses:
 2. WHEN this feature merges THEN the spec SHALL hold a traced example of `SampleHold` under PAC with the values of PER-04, and G.37 SHALL be closed.
 3. WHEN this feature merges THEN Appendix C.2's row "analyses the host builds" SHALL have no "not implemented" status, `GAPS.md` SHALL no longer list V16, and `ROADMAP.md` SHALL mark the feature delivered with its commit.
 
-**Independent Test**: `cargo test -p piperine-lang --test spec_text`, `cargo test -p piperine-cli --test docs`.
+**Independent Test**: `cargo test -p piperine-language --test spec_text`, `cargo test -p piperine-cli --test docs`.
 
 ---
 

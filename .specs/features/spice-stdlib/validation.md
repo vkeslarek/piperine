@@ -11,7 +11,7 @@
 
 | Task | Status | Notes |
 |---|---|---|
-| T1 headers/spice + namespace | ✅ Done | 10 `.phdl` in `crates/piperine-lang/headers/spice/`; namespace in both source maps |
+| T1 headers/spice + namespace | ✅ Done | 10 `.phdl` in `crates/piperine-language/headers/spice/`; namespace in both source maps |
 | T2 smoke tests | ✅ Done | `spice_smoke.rs` (junction + validate), both pass |
 | T3 shadowing | ✅ Done | insert-if-absent in `piperine-project/src/source_map.rs:60` + test |
 | T4 docs + retirement | ✅ Done | CLAUDE.md:62, README.md:49, `docs/spec/part_v_builtins.md:229`; external repo README deprecated (verified on disk); stale fork absent on disk |
@@ -32,8 +32,8 @@ All ngspice golden values were independently re-derived by running `/usr/bin/ngs
 
 | AC | Spec-defined outcome | Evidence (`file:line` + assertion) | Result |
 |---|---|---|---|
-| SPICE-01 use spice:: resolves from headers/spice | elaboration succeeds via builtin path, no Piperine.toml | `crates/piperine-lang/tests/spice_headers.rs:10-26` — `parse_and_elaborate(src, &SourceMap::dummy()).expect(…)` + `design.module("Top").is_some()`; project path: `crates/piperine-project/src/source_map.rs:93-115` — `map.namespaces.get("spice")` + full elaboration through `project_source_map` | ✅ PASS |
-| SPICE-02 every headers/spice file elaborates | no parse/elab errors, all files | `crates/piperine-lang/tests/spice_headers.rs:30-49` — `assert_eq!(files.len(), 10)` + per-file `parse_and_elaborate` with `failures.is_empty()` | ✅ PASS |
+| SPICE-01 use spice:: resolves from headers/spice | elaboration succeeds via builtin path, no Piperine.toml | `crates/piperine-language/tests/spice_headers.rs:10-26` — `parse_and_elaborate(src, &SourceMap::dummy()).expect(…)` + `design.module("Top").is_some()`; project path: `crates/piperine-project/src/source_map.rs:93-115` — `map.namespaces.get("spice")` + full elaboration through `project_source_map` | ✅ PASS |
+| SPICE-02 every headers/spice file elaborates | no parse/elab errors, all files | `crates/piperine-language/tests/spice_headers.rs:30-49` — `assert_eq!(files.len(), 10)` + per-file `parse_and_elaborate` with `failures.is_empty()` | ✅ PASS |
 | SPICE-03 migrated smoke tests pass | junction + validate benches pass | `crates/piperine-bench/tests/spice_smoke.rs:46-54` — `spice_junction_devices_converge`, `spice_validate_smoke_passes`; `run_fixture` asserts non-empty results + `failures.is_empty()` (:30,:40) | ✅ PASS |
 | SPICE-04 project `spice` shadows builtin | project `src/` wins over headers | `crates/piperine-project/src/source_map.rs:120-134` — `assert_eq!(spice_dir, &src_dir, "project `spice` package must win…")`; branch at `source_map.rs:60` (`!namespaces.contains_key("spice")`) | ✅ PASS |
 | SPICE-05 each circuit pair compared per node | `\|Δ\| ≤ 1e-6 + 1e-3·max(\|a\|,\|b\|)` for every shared node | `ngspice_validation.rs:52-54` (formula), `:124-154` (`compare_op` every golden node), `:279-317` (8 OP `#[test]`s); formula itself pinned by `ngspice_tolerance_contract` `:422-430` with boundary cases | ✅ PASS |

@@ -1,0 +1,2 @@
+# T105 renamed one test whose subject changed: gmin and source_scale are core functions declared in `std/core.msl`, no longer built-in rows.
+replace piperine-language/pom::resolve::continuation_variables_are_builtin_functions piperine-language/pom::resolve::continuation_variables_are_core_functions

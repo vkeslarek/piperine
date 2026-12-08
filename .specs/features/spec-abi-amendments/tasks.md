@@ -12,15 +12,15 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: none - the feature edits prose; the decisions are in `spec.md` (Assumptions) and abi.md §15.
 **Status**: Done
-**Build**: `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
-**Run spec**: `cargo test -p piperine-lang --test spec_text`
-**Run lang**: `cargo test -p piperine-lang`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Run lang**: `cargo test -p piperine-language`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: Sonnet sub-agents, one commit per task. Verifier: Opus. Work in `/home/keslarek/Git/piperine-solver-completeness`, branch `feature/solver-completeness`. Never pass `--workspace`, never run `cargo clean`, do not set `CARGO_TARGET_DIR`, do not push.
 
 Rules every task follows:
 
-- **MD-57.** The prose is written with its guard in the same commit: one test in `crates/piperine-lang/tests/spec_text.rs` that asserts a row, a code or a short phrase inside the named section (use the file's `spec` and `section` helpers), never a whole sentence. No existing guard is relaxed.
+- **MD-57.** The prose is written with its guard in the same commit: one test in `crates/piperine-language/tests/spec_text.rs` that asserts a row, a code or a short phrase inside the named section (use the file's `spec` and `section` helpers), never a whole sentence. No existing guard is relaxed.
 - **The wording source.** ABI amendments take the wording of `.specs/features/device-abi/abi.md` §15 (column "Proposed change", as trimmed by the critic's verdict). Solver amendments describe the code named in the task; read the functions before writing.
 - **Normative style.** Keep the page's own voice: numbered rules, `SHALL`/`MAY` in bold where the page uses it, `> **Resolution.**` notes for decided ambiguities. An amended rule keeps its number.
 - **No solver code changes.** If the prose cannot be made true of the present solver, stop and report.
@@ -36,8 +36,8 @@ Rules every task follows:
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Specification prose (`docs/spec/*.md`) | unit | one `spec_text` test per requirement, asserting the decided phrase inside its section | `crates/piperine-lang/tests/spec_text.rs` | `cargo test -p piperine-lang --test spec_text` |
-| Existing spec guards (`msl_corpus`, `pom_corpus`, `pom_docs`, `msl_errors`, `suite_hygiene`) | unit | all pass unchanged after every commit | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang` |
+| Specification prose (`docs/spec/*.md`) | unit | one `spec_text` test per requirement, asserting the decided phrase inside its section | `crates/piperine-language/tests/spec_text.rs` | `cargo test -p piperine-language --test spec_text` |
+| Existing spec guards (`msl_corpus`, `pom_corpus`, `pom_docs`, `msl_errors`, `suite_hygiene`) | unit | all pass unchanged after every commit | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language` |
 
 ## Gate Check Commands
 
@@ -45,9 +45,9 @@ Rules every task follows:
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
-| Quick | never alone: every task edits a page other guards read | `cargo test -p piperine-lang --test spec_text` |
-| Full | every task | `cargo test -p piperine-lang` |
-| Build | last task of each phase | Full, plus `cargo build -p piperine-lang --all-targets` with zero warnings |
+| Quick | never alone: every task edits a page other guards read | `cargo test -p piperine-language --test spec_text` |
+| Full | every task | `cargo test -p piperine-language` |
+| Build | last task of each phase | Full, plus `cargo build -p piperine-language --all-targets` with zero warnings |
 
 ---
 
@@ -74,9 +74,9 @@ T8 → T9 → T10 → T11
 ### T1: Amendment 1: a commit that always advances time is not a time point
 
 **What**: Rewrite the second bullet of §17.2 rule 2 with the wording of abi.md §15 row 1 and add its guard.
-**Where**: `docs/spec/part_v_execution.md` (§17.2 rule 2; test in `crates/piperine-lang/tests/spec_text.rs`)
+**Where**: `docs/spec/part_v_execution.md` (§17.2 rule 2; test in `crates/piperine-language/tests/spec_text.rs`)
 **Depends on**: None
-**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-lang/tests/spec_text.rs`; the wording of abi.md §15
+**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-language/tests/spec_text.rs`; the wording of abi.md §15
 **Requirement**: SAA-01, SAA-12
 
 **Done when**:
@@ -84,7 +84,7 @@ T8 → T9 → T10 → T11
 - [x] The bullet contains the phrases `at that instant` and `by at least one tick`, and says the due time of such a commit is a scheduled time tested on its own
 - [x] A1 of the advance procedure and §15 "Event times that are not time points" do not contradict the bullet (read them; edit only if they do)
 - [x] Test `later_commit_is_not_a_time_point` asserts both phrases inside the section `### 17.2`
-- [x] Gate: full (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: full (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: full
@@ -97,7 +97,7 @@ T8 → T9 → T10 → T11
 **What**: Rewrite the definition of *time point* in §15 with the wording of abi.md §15 row 2.
 **Where**: `docs/spec/part_v_execution.md` (§15 definition; test in `spec_text.rs`)
 **Depends on**: T1
-**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-lang/tests/spec_text.rs`; the wording of abi.md §15
+**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-language/tests/spec_text.rs`; the wording of abi.md §15
 **Requirement**: SAA-02, SAA-12
 
 **Done when**:
@@ -106,7 +106,7 @@ T8 → T9 → T10 → T11
 - [x] It says a simulator `MAY accept solutions at other times`, that those are not time points and that `settle` does not fire there
 - [x] §17.2 rule 4 still says instance state advances on every accepted step, and the glossary row of `index.md` for *time point* matches the new definition
 - [x] Test `time_point_runs_the_procedure` asserts both quoted phrases inside `## 15.`
-- [x] Gate: full (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: full (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: full
@@ -119,7 +119,7 @@ T8 → T9 → T10 → T11
 **What**: State in §8.5.8 and its contract table that an extern module is reached through the device ABI, and close G.65.
 **Where**: `docs/spec/part_iii_structure.md` (§8.5.8, contract table, the note that cites G.65; `appendix_g_scope.md` G.65; test in `spec_text.rs`)
 **Depends on**: T2
-**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-lang/tests/spec_text.rs`; the wording of abi.md §15
+**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-language/tests/spec_text.rs`; the wording of abi.md §15
 **Requirement**: SAA-03, SAA-12
 
 **Done when**:
@@ -128,7 +128,7 @@ T8 → T9 → T10 → T11
 - [x] §8.5.11, §8.5.15 and §8.5.16 are unchanged (3b is not accepted): `"cosim"` ports stay discrete-only
 - [x] The G.65 row of Appendix G no longer reads `Open`; its section says what closed it, in the status vocabulary the appendix already uses
 - [x] Test `extern_c_interface_is_the_device_abi` asserts `piperine_abi_1` inside §8.5 and that the G.65 table row does not contain `Open`
-- [x] Gate: full (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: full (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: full
@@ -141,7 +141,7 @@ T8 → T9 → T10 → T11
 **What**: Extend §8.5.10 and §23.1 rule 7 so that `E0803` covers a `set` that would change the structure of an extern module.
 **Where**: `docs/spec/part_iii_structure.md` (§8.5.10; `part_viii_host.md` §23.1 rule 7 and the `E0803` row; test in `spec_text.rs`)
 **Depends on**: T3
-**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-lang/tests/spec_text.rs`; the wording of abi.md §15
+**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-language/tests/spec_text.rs`; the wording of abi.md §15
 **Requirement**: SAA-04, SAA-12
 
 **Done when**:
@@ -150,7 +150,7 @@ T8 → T9 → T10 → T11
 - [x] §23.1 rule 7 and the `E0803` row say the same, and that in a `Dc` sweep that point re-elaborates the instance
 - [x] `E0803` is still defined once (the existing code guard of `spec_text.rs` passes)
 - [x] Test `structure_changing_set_is_refused` asserts `E0803` and `extern` inside §23.1 rule 7's section and `re-elaborates` in the same section
-- [x] Gate: full (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: full (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: full
@@ -163,7 +163,7 @@ T8 → T9 → T10 → T11
 **What**: Add the two accepted sentences on the byte form: one in Part I §2 (`Repr`), one in Part II §5.3.
 **Where**: `docs/spec/part_i_values.md` (§2; `part_ii_carriers.md` §5.3.4 to §5.3.6; test in `spec_text.rs`)
 **Depends on**: T4
-**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-lang/tests/spec_text.rs`; the wording of abi.md §15
+**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-language/tests/spec_text.rs`; the wording of abi.md §15
 **Requirement**: SAA-05, SAA-12
 
 **Done when**:
@@ -172,7 +172,7 @@ T8 → T9 → T10 → T11
 - [x] Part II §5.3 says the value bytes of an unknown level are zero
 - [x] Neither page says where the known flags live ("one known byte per level" was rejected)
 - [x] Test `zero_bytes_are_the_unknown_value` asserts `all-zero bytes` in `part_i_values.md` and `value bytes` in the §5.3 section of `part_ii_carriers.md`
-- [x] Gate: full (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: full (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: full
@@ -185,7 +185,7 @@ T8 → T9 → T10 → T11
 **What**: List the two continuation variables in §14.4 as core environment functions in the class of `now()` and `freq()`.
 **Where**: `docs/spec/part_iv_behavior.md` (§14.4 table and rules; every table that enumerates the core environment functions; test in `spec_text.rs`)
 **Depends on**: T5
-**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-lang/tests/spec_text.rs`; the wording of abi.md §15
+**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-language/tests/spec_text.rs`; the wording of abi.md §15
 **Requirement**: SAA-06, SAA-12
 
 **Done when**:
@@ -193,15 +193,15 @@ T8 → T9 → T10 → T11
 - [x] §14.4 lists `gmin()` and `source_scale()` with their class (they change between solves, like `now()` and `freq()`, so they are not constant during an analysis: §14.4.1 is not contradicted), their value at rest (the session `gmin`; 1.0) and the solves in which they differ from it
 - [x] §14.4.6 still names no `simparam` session parameter
 - [x] Every other list of the core environment functions in `docs/spec/` (grep `now()` and `freq()`: Part VII, Appendix H, `index.md`) carries the two names, and the construct-count guard of `spec_text.rs` passes
-- [x] If a guard of `piperine-lang` ties `crates/piperine-lang/src/pom/builtin.rs` to that list, the two rows are added there in this commit; otherwise `builtin.rs` is untouched
+- [x] If a guard of `piperine-language` ties `crates/piperine-language/src/pom/builtin.rs` to that list, the two rows are added there in this commit; otherwise `builtin.rs` is untouched
 - [x] Test `continuation_variables_are_core_functions` asserts `gmin()` and `source_scale()` inside the `### 14.4` section
-- [x] Gate: full (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: full (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: full
 **Commit**: `docs(spec): gmin() and source_scale() are core environment functions (ABI amendment 8)`
 
-**Follow-up (B2, own commit, no new task id)**: `gmin` and `source_scale` added as built-in `Fn` rows (§14.4) in `crates/piperine-lang/src/pom/builtin.rs` and `docs/pom/resolution.md`; tests `continuation_variables_are_builtin_functions` and `continuation_variable_redefined_is_e0457` in `pom_resolve.rs` (red first, then green).
+**Follow-up (B2, own commit, no new task id)**: `gmin` and `source_scale` added as built-in `Fn` rows (§14.4) in `crates/piperine-language/src/pom/builtin.rs` and `docs/pom/resolution.md`; tests `continuation_variables_are_core_functions` and `continuation_variable_redefined_is_e0457` in `pom_resolve.rs` (red first, then green).
 
 ---
 
@@ -210,7 +210,7 @@ T8 → T9 → T10 → T11
 **What**: Add the implementation note on records to Appendix C.1.
 **Where**: `docs/spec/appendix_c_implementation.md` (C.1 notes on single rows; test in `spec_text.rs`)
 **Depends on**: T6
-**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-lang/tests/spec_text.rs`; the wording of abi.md §15
+**Reuses**: `spec`, `section` and `all_specs` helpers of `crates/piperine-language/tests/spec_text.rs`; the wording of abi.md §15
 **Requirement**: SAA-07, SAA-12
 
 **Done when**:
@@ -218,7 +218,7 @@ T8 → T9 → T10 → T11
 - [x] A numbered note of C.1 says an `emit!` record travels as a commit to a quiet pin, is delivered stamped with the instant it was made, and adds no microstep
 - [x] §19 rule 1 is unchanged
 - [x] Test `records_travel_as_quiet_commits` asserts `quiet` and `no microstep` inside the `## C.1` section
-- [x] Gate: build (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: build (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: build
@@ -243,7 +243,7 @@ T8 → T9 → T10 → T11
 - [x] Step 3.4 of the time-point procedure no longer requires a jump solve inside the instant
 - [x] `E0504` is defined once and names the failure of a transient step that reads a jump
 - [x] Test `jump_has_no_solve_of_its_own` asserts, inside `### 15.2`: the phrase `no solve of its own` is present, and `h → 0` and `repeated once` are absent
-- [x] Gate: full (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: full (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: full
@@ -266,7 +266,7 @@ T8 → T9 → T10 → T11
 - [x] C.2.1 row "restart step after a jump" says the same condition
 - [x] G.6 no longer lists "the jump as a zero-length backward-Euler solve"; the "Highest impact" line of Appendix G no longer names the jump solve
 - [x] Test `reference_rows_describe_the_kept_jump` asserts: no line of `appendix_c_implementation.md` that starts with `| the jump` contains `gap`, and the `| restart` row contains `set`
-- [x] Gate: full (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: full (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: full
@@ -289,7 +289,7 @@ T8 → T9 → T10 → T11
 - [x] Rule 1 (the update test) is compared with `Tolerances::has_converged` and corrected only where it states something the code does not do
 - [x] C.2.1's tolerance row agrees with the rule
 - [x] Test `residual_test_uses_the_present_mapping` asserts, inside `### 17.1`, that the sentence of rule 2 about a node's row contains `potential` and the one about a branch row contains `flow`
-- [x] Gate: full (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: full (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: full
@@ -312,7 +312,7 @@ T8 → T9 → T10 → T11
 - [x] F.5 says its right values (0.25 V on both capacitors) are those of the first step that reads the jump, and drops the `h → 0` derivation as normative
 - [x] No other sentence of `docs/spec/` says a jump is solved at the same `t` (grep `jump solve`, `right value`, `second pass`)
 - [x] Test `jump_solve_is_a_transient_step` asserts the "Solves" table row that starts with `| **jump solve**` contains `transient step`
-- [x] Gate: build (`cargo test -p piperine-lang` green; test count is the previous count plus 1)
+- [x] Gate: build (`cargo test -p piperine-language` green; test count is the previous count plus 1)
 
 **Tests**: unit
 **Gate**: build
@@ -322,41 +322,41 @@ T8 → T9 → T10 → T11
 
 ## Checks
 
-**C1** - The second bullet of §17.2 rule 2 carries `at that instant` and `by at least one tick` (SAA-01, AC 1)
-Proof: run spec | test later_commit_is_not_a_time_point ... ok
+**C1** - The second bullet of §17.2 rule 2 carries `at that instant` and `by at least one tick` (SAA-01, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C2** - §15 defines a time point as an accepted solution that runs the time-point procedure, and allows accepted solutions elsewhere (SAA-02, AC 2)
-Proof: run spec | test time_point_runs_the_procedure ... ok
+**C2** - §15 defines a time point as an accepted solution that runs the time-point procedure, and allows accepted solutions elsewhere (SAA-02, AC 2) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C3** - §8.5.8 names the device ABI by `piperine_abi_1` and the G.65 row is not `Open` (SAA-03, AC 3 and 4)
-Proof: run spec | test extern_c_interface_is_the_device_abi ... ok
+**C3** - §8.5.8 names the device ABI by `piperine_abi_1` and the G.65 row is not `Open` (SAA-03, AC 3 and 4) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C4** - §23.1 rule 7 refuses a structure-changing `set` on an extern module with `E0803` and re-elaborates in a `Dc` sweep (SAA-04, AC 5)
-Proof: run spec | test structure_changing_set_is_refused ... ok
+**C4** - §23.1 rule 7 refuses a structure-changing `set` on an extern module with `E0803` and re-elaborates in a `Dc` sweep (SAA-04, AC 5) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C5** - Part I says all-zero bytes are the all-unknown value and Part II says an unknown level's value bytes are zero (SAA-05, AC 6 and 7)
-Proof: run spec | test zero_bytes_are_the_unknown_value ... ok
+**C5** - Part I says all-zero bytes are the all-unknown value and Part II says an unknown level's value bytes are zero (SAA-05, AC 6 and 7) (retired by code-clarity T11: a pin on a sentence of the specification; the test was already gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C6** - §14.4 lists `gmin()` and `source_scale()` (SAA-06, AC 8)
-Proof: run spec | test continuation_variables_are_core_functions ... ok
+**C6** - §14.4 lists `gmin()` and `source_scale()` (SAA-06, AC 8) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C7** - Appendix C.1 notes that records are commits to quiet pins and add no microstep (SAA-07, AC 9)
-Proof: run spec | test records_travel_as_quiet_commits ... ok
+**C7** - Appendix C.1 notes that records are commits to quiet pins and add no microstep (SAA-07, AC 9) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C8** - §15.2 says a jump has no solve of its own and no longer states `h → 0` or a repeated solve (SAA-08, AC 1 to 4)
-Proof: run spec | test jump_has_no_solve_of_its_own ... ok
+**C8** - §15.2 says a jump has no solve of its own and no longer states `h → 0` or a repeated solve (SAA-08, AC 1 to 4) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C9** - No jump row of Appendix C carries a gap mark and the restart row names the host `set` (SAA-09, AC 5 to 7)
-Proof: run spec | test reference_rows_describe_the_kept_jump ... ok
+**C9** - No jump row of Appendix C carries a gap mark and the restart row names the host `set` (SAA-09, AC 5 to 7) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C10** - §17.1 rule 2 tests a node's row against the potential `abstol` and a branch row against the flow `abstol` (SAA-10, AC 8)
-Proof: run spec | test residual_test_uses_the_present_mapping ... ok
+**C10** - §17.1 rule 2 tests a node's row against the potential `abstol` and a branch row against the flow `abstol` (SAA-10, AC 8) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C11** - The "Solves" table defines the jump solve as a transient step (SAA-11, AC 9 and 10)
-Proof: run spec | test jump_solve_is_a_transient_step ... ok
+**C11** - The "Solves" table defines the jump solve as a transient step (SAA-11, AC 9 and 10) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C12** - Every guard of `piperine-lang` passes on the amended pages (SAA-12, AC 10)
-Proof: `cargo test -p piperine-lang`
+**C12** - Every guard of `piperine-language` passes on the amended pages (SAA-12, AC 10)
+Proof: `cargo test -p piperine-language`
 
 ---
 

@@ -5,8 +5,11 @@ edition.workspace = true
 
 [dependencies]
 git2 = "0.21.0"
-piperine-lang = { path = "../piperine-lang" }
+piperine-language = { path = "../piperine-language" }
 toml = "1.1.2"
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

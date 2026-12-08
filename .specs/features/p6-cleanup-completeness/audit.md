@@ -20,7 +20,7 @@ The measurement this feature acts on. Produced by
 | piperine-api | 13 | 10 | 3 | 10 | 3 | 0 | 0 | 0 |
 | piperine-cli | 24 | 0 | 24 | 2 | 22 | 0 | 0 | 0 |
 | piperine-codegen | 164 | 6 | 158 | 6 | 158 | 0 | **38** | **27** |
-| piperine-lang | 354 | 61 | 293 | 82 | 272 | 0 | 0 | 0 |
+| piperine-language | 354 | 61 | 293 | 82 | 272 | 0 | 0 | 0 |
 | piperine-lang-server | 69 | 6 | 63 | 6 | 63 | 0 | 0 | 0 |
 | piperine-plugin | 50 | 1 | 49 | 27 | 23 | 0 | 0 | 0 |
 | piperine-plugin-macros | 7 | 0 | 7 | 2 | 5 | 0 | 0 | 0 |
@@ -37,7 +37,7 @@ The measurement this feature acts on. Produced by
         ppr_ir.rs      27 tests (all also #[ignore]d)
         analog_jit.rs  11 tests — and CLAUDE.md lists it as a test of record
 =1121 live #[test] functions
-  +2  passing doctests (piperine-lang: parse/mod.rs, lib.rs)
+  +2  passing doctests (piperine-language: parse/mod.rs, lib.rs)
 =1123 exactly what `cargo test --workspace` reports
 ```
 
@@ -81,7 +81,7 @@ the remaining conflicts cannot be silently re-litigated later.
 | `crates/piperine-plugin/tests/phase3.rs` (6 tests) | **regroup** | Named after a *plan phase*, not a functionality (MD-28 rule 2): split into a hooks suite + the existing `inject.rs` staging suite |
 | `crates/piperine-cli/tests/cli_check.rs` (1 test) | **regroup** → `check_cmd.rs` | Header reads "Phase 3 — CLI integration tests"; the crate's own convention is `<command>_cmd.rs` (`add_cmd.rs`, `build_cmd.rs`) |
 | `crates/piperine-cli/tests/run_examples.rs` (1 test) | **delete** | survivor: `tests/run_examples.rs::every_example_phdl_elaborates` — same layer, same assertion (elaborate every `examples/*.phdl`) |
-| `crates/piperine-lang/tests/run_examples.rs` (1 test) | **delete** | survivor: same — this is the **third** copy of the same gate (root, cli, lang) |
+| `crates/piperine-language/tests/run_examples.rs` (1 test) | **delete** | survivor: same — this is the **third** copy of the same gate (root, cli, lang) |
 
 Everything else: `keep`. Amendments made during T8–T16 are appended to §6 with
 their reason (a verdict change is recorded, never silent).
@@ -120,13 +120,13 @@ deleted files.
 
 ```
 crates/piperine-cli/tests/run_examples.rs          (deleted in T9)
-crates/piperine-lang/tests/run_examples.rs         (deleted in T13)
+crates/piperine-language/tests/run_examples.rs         (deleted in T13)
 crates/piperine-lang-server/tests/integration_test.rs   (T14 — also renamed)
-crates/piperine-lang/tests/bundle_connections.rs   (T13)
-crates/piperine-lang/tests/elab.rs                 (T13)
-crates/piperine-lang/tests/parse_elab.rs           (T13)
-crates/piperine-lang/tests/rfport.rs               (T13)
-crates/piperine-lang/tests/type_casts.rs           (T13)
+crates/piperine-language/tests/bundle_connections.rs   (T13)
+crates/piperine-language/tests/elab.rs                 (T13)
+crates/piperine-language/tests/parse_elab.rs           (T13)
+crates/piperine-language/tests/rfport.rs               (T13)
+crates/piperine-language/tests/type_casts.rs           (T13)
 crates/piperine-solver/tests/abi_surface.rs        (T15)
 crates/piperine-solver/tests/digital_topology.rs   (T15)
 crates/piperine-solver/tests/mixed_signal.rs       (T15)
@@ -214,7 +214,7 @@ extracted:
 moved every test and deleted none. `--check piperine-lang-server`: 0 violations,
 zero warnings.
 
-### T13 — `piperine-lang`
+### T13 — `piperine-language`
 
 | Change | Detail |
 |---|---|
@@ -230,8 +230,8 @@ but each is cohesive (the elaboration stage; SPEC-driven simulation dynamics).
 Splitting them further would be a taste call, which the spec's Out of Scope
 explicitly excludes ("rewriting test content beyond the touched files").
 
-`cargo test -p piperine-lang`: 355 passed (354 tests + 1 doctest target minus
-the deleted one, plus the 2 lang doctests), 0 failed. `--check piperine-lang`:
+`cargo test -p piperine-language`: 355 passed (354 tests + 1 doctest target minus
+the deleted one, plus the 2 lang doctests), 0 failed. `--check piperine-language`:
 0 violations.
 
 ### T12 — `piperine-codegen`
@@ -547,7 +547,7 @@ audit_tests.py --check   →  0 violations, every crate (11/11)
 | **+20** | restored | the two dead suites, rewritten against today's API: `resolve_lowering.rs` (14), `analog_kernel.rs` (6) — T5 |
 | **+4** | added | the hygiene guards in `tests/suite_hygiene.rs` — T6 |
 | **−1** | deleted | `piperine-cli/tests/run_examples.rs::test_all_examples_compile` → survivor `tests/run_examples.rs::every_example_phdl_elaborates` — T9 |
-| **−1** | deleted | `piperine-lang/tests/run_examples.rs::test_all_examples_compile` → same survivor (the triplicate's third copy) — T13 |
+| **−1** | deleted | `piperine-language/tests/run_examples.rs::test_all_examples_compile` → same survivor (the triplicate's third copy) — T13 |
 | **−1** | deleted | `piperine-plugin/tests/phase3.rs::undeclared_type_fails_loud` → survivor `inject.rs::injection_of_an_undeclared_module_fails_loud` — T10 |
 | | **1123 + 20 + 4 − 3 = 1144** | ✅ |
 
@@ -580,4 +580,4 @@ listed with its survivor in §6b.
 The heuristic still reports 295 hint/placement conflicts. That is expected and
 recorded in §2: `--check` enforces the **verdicts**, and the conflicts are
 concentrated exactly where the reasoning says the hint is wrong
-(`piperine-solver` 181, root 19, `piperine-lang` 33).
+(`piperine-solver` 181, root 19, `piperine-language` 33).

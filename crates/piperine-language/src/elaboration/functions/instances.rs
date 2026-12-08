@@ -1,0 +1,269 @@
+//! An instantiation of a generic function made concrete (part I §3.8): the arguments the checker recorded for a call, folded under the substitution of the
+//! instance the call sits in, the obligations the definition deferred discharged for them, and the
+//! instance named in the turbofish spelling of D8 (`clamp::<u8>`). A false `where` is `E0127`, two
+//! array lengths that differ are `E0180`, and a const expression that does not fold is `E0104`, each
+//! naming the item and its arguments.
+
+use super::FunctionLowering;
+use std::collections::BTreeMap;
+
+use piperine_ir::TypeConstant;
+
+use crate::elaboration::constants::Bindings;
+use crate::elaboration::elaborator::Elaboration;
+use crate::refusal::forms::StructureForm;
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
+use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Obligation, CheckedType};
+use crate::msl::{Diagnostic, Span};
+
+/// One argument of an instance, with nothing left to fold.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::elaboration) enum ConcreteValue {
+    /// A type, with no parameter in it.
+    Type(CheckedType),
+    /// An integer const argument.
+    Const(i128),
+    /// A `bool` const argument.
+    Bool(bool),
+    /// A function named for an `Fn` bound.
+    Function(DeclarationId),
+    /// A closure written for an `Fn` bound.
+    Closure(BodyExpressionId),
+}
+
+/// A generic function and the concrete argument of each of its parameters: what one IR function is
+/// made for (§3.8.10).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::elaboration) struct FunctionInstance {
+    /// The generic function.
+    pub(in crate::elaboration) item: DeclarationId,
+    /// The arguments, in the order of its parameters.
+    pub(in crate::elaboration) arguments: Vec<ConcreteValue>,
+}
+
+impl FunctionInstance {
+    /// The name of the instance in the turbofish spelling, `clamp::<u8>` (D8).
+    pub(in crate::elaboration) fn name(&self, elaboration: &Elaboration<'_, '_>) -> String {
+        let item = elaboration.impl_qualified_name(self.item);
+        format!("{item}::<{}>", self.argument_names(elaboration).join(", "))
+    }
+
+    /// The name of the generic item without its arguments, `clamp`.
+    pub(in crate::elaboration) fn item_name(&self, elaboration: &Elaboration<'_, '_>) -> String {
+        elaboration.impl_qualified_name(self.item)
+    }
+
+    /// Each argument as the source spells it: a type as written, a number, a function's name, `closure$k`.
+    pub(in crate::elaboration) fn argument_names(&self, elaboration: &Elaboration<'_, '_>) -> Vec<String> {
+        let design = elaboration.state.design;
+        self.arguments
+            .iter()
+            .map(|argument| match argument {
+                ConcreteValue::Type(ty) => ty.source_name(design),
+                ConcreteValue::Const(value) => value.to_string(),
+                ConcreteValue::Bool(value) => value.to_string(),
+                ConcreteValue::Function(function) => design.declaration_data(*function).name.as_ref().map_or_else(|| "fn".to_string(), |n| n.text.clone()),
+                ConcreteValue::Closure(closure) => format!("closure${}${}", elaboration.closure_owner_name(*closure), elaboration.closure_ordinal(*closure)),
+            })
+            .collect()
+    }
+}
+
+impl FunctionLowering<'_, '_, '_> {
+    /// The instance the call `call` makes, from the instantiation the checker recorded folded under the
+    /// substitution of the instance being lowered, with its obligations discharged. `None` after a diagnostic.
+    pub(in crate::elaboration) fn concrete_instance(&mut self, call: BodyExpressionId) -> Option<FunctionInstance> {
+        let recorded = self.state.types.instantiation(call)?.clone();
+        let (file, span) = (self.state.design.declaration_data(self.state.design.expression_node(call).owner).file, self.state.design.expression_node(call).span);
+        let mut arguments = Vec::new();
+        for value in &recorded.arguments {
+            arguments.push(self.fold_argument(value, file, span)?);
+        }
+        let instance = FunctionInstance { item: recorded.item, arguments };
+        let bindings = self.instance_bindings(&instance);
+        self.discharge(&instance, &bindings)?;
+        Some(instance)
+    }
+
+    /// The argument `value` with the enclosing instance's substitution applied and every const folded.
+    pub(in crate::elaboration) fn concrete_argument(&mut self, value: &GenericValue, file: FileId, span: Span) -> Option<ConcreteValue> {
+        self.fold_argument(value, file, span)
+    }
+
+    /// The argument `value`, folded under the substitution.
+    fn fold_argument(&mut self, value: &GenericValue, file: FileId, span: Span) -> Option<ConcreteValue> {
+        match value {
+            GenericValue::Type(ty) => {
+                let ty = self.state.constants.substitution().apply(ty);
+                if ty.has_param() {
+                    self.refuse(file, span, StructureForm::GenericArgumentThatIsStillParameter);
+                    return None;
+                }
+                Some(ConcreteValue::Type(ty))
+            }
+            GenericValue::Const(term) => self.fold_term(term, file, span),
+            GenericValue::Function(function) => Some(ConcreteValue::Function(*function)),
+            GenericValue::Closure(closure) => Some(ConcreteValue::Closure(*closure)),
+        }
+    }
+
+    /// A const argument as a value: a number, a `bool`, a const parameter of the enclosing instance or an
+    /// expression over them.
+    fn fold_term(&mut self, term: &ConstTerm, file: FileId, span: Span) -> Option<ConcreteValue> {
+        match self.state.constants.substitution().apply_term(term) {
+            ConstTerm::Value(value) => Some(ConcreteValue::Const(value)),
+            ConstTerm::Bool(value) => Some(ConcreteValue::Bool(value)),
+            // an expression over const parameters folds the way the checker folds a length: syntactically, over their values
+            ConstTerm::Expression(expr) if let Some(value) = self.state.types.fold_with(expr, self.enclosing_values()).and_then(|value| i128::try_from(value).ok()) => Some(ConcreteValue::Const(value)),
+            ConstTerm::Expression(expr) => {
+                let bindings = self.enclosing_bindings();
+                match self.state.constants.value(expr, &bindings) {
+                    Ok(TypeConstant::Integer(value)) => Some(ConcreteValue::Const(value)),
+                    Ok(TypeConstant::Bool(value)) => Some(ConcreteValue::Bool(value)),
+                    Ok(_) => {
+                        self.refuse(file, span, StructureForm::ConstArgumentThatIsNotIntegerOr);
+                        None
+                    }
+                    Err(fault) => {
+                        self.const_fault(&fault, "a generic argument");
+                        None
+                    }
+                }
+            }
+            ConstTerm::Param(_) | ConstTerm::Width(_) => {
+                self.refuse(file, span, StructureForm::ConstArgumentThatIsStillParameter);
+                None
+            }
+        }
+    }
+
+    /// The integer const arguments of the instance being lowered by parameter: what a syntactic fold of an expression reads.
+    fn enclosing_values(&self) -> BTreeMap<DeclarationId, u128> {
+        let generic = self.state.constants.substitution().entries().filter_map(|(parameter, value)| match value {
+            GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).ok().map(|number| (parameter, number)),
+            _ => None,
+        });
+        // the key params of the body being lowered: an argument `{ count }` reads the value the body was lowered for
+        let keys = self.state.structure.body_keys.integers().into_iter().filter_map(|(param, number)| u128::try_from(number).ok().map(|number| (param, number)));
+        generic.chain(keys).collect()
+    }
+
+    /// The const parameters of the instance being lowered bound to their values.
+    fn enclosing_bindings(&self) -> Bindings {
+        let mut bindings = Bindings::new();
+        for (parameter, value) in self.state.constants.substitution().entries() {
+            match value {
+                GenericValue::Const(ConstTerm::Value(number)) => bindings.bind(parameter, TypeConstant::Integer(*number)),
+                GenericValue::Const(ConstTerm::Bool(flag)) => bindings.bind(parameter, TypeConstant::Bool(*flag)),
+                _ => {}
+            }
+        }
+        bindings
+    }
+
+    /// The integer const arguments of `instance` by parameter, and the level count of each type argument: what an array
+    /// length folds over.
+    fn instance_values(&self, instance: &FunctionInstance) -> BTreeMap<DeclarationId, u128> {
+        let signature = GenericSignature::of(self.state.design, instance.item);
+        signature
+            .parameters()
+            .iter()
+            .zip(&instance.arguments)
+            .filter_map(|(parameter, argument)| match argument {
+                ConcreteValue::Const(value) => u128::try_from(*value).ok().map(|value| (parameter.declaration, value)),
+                // a type argument stands for its level count, which `T::WIDTH` in a length reads (§2)
+                ConcreteValue::Type(ty) => self.level_count(ty).map(|levels| (parameter.declaration, u128::from(levels))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The const parameters of `instance`'s function bound to its const arguments.
+    pub(in crate::elaboration) fn instance_bindings(&self, instance: &FunctionInstance) -> Bindings {
+        let mut bindings = Bindings::new();
+        let signature = GenericSignature::of(self.state.design, instance.item);
+        for (parameter, argument) in signature.parameters().iter().zip(&instance.arguments) {
+            if !matches!(self.state.design.declaration_data(parameter.declaration).kind, DeclarationKind::GenericParam(GenericParamData::Const { .. })) {
+                continue;
+            }
+            match argument {
+                ConcreteValue::Const(value) => bindings.bind(parameter.declaration, TypeConstant::Integer(*value)),
+                ConcreteValue::Bool(flag) => bindings.bind(parameter.declaration, TypeConstant::Bool(*flag)),
+                _ => {}
+            }
+        }
+        bindings
+    }
+
+    /// Discharges what the definition of `instance`'s function deferred (Q1 (c)): the `where`, the pairs of
+    /// array lengths and the const expressions, for these arguments. `None` after a diagnostic.
+    pub(in crate::elaboration) fn discharge(&mut self, instance: &FunctionInstance, bindings: &Bindings) -> Option<()> {
+        // the `where` reads the instance's own type arguments (`A::WIDTH == B::WIDTH`)
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
+        let discharged = self.discharge_under_substitution(instance, bindings);
+        self.state.constants.set_substitution(outer);
+        discharged
+    }
+
+    /// [`FunctionLowering::discharge`] with the substitution of `instance` set.
+    fn discharge_under_substitution(&mut self, instance: &FunctionInstance, bindings: &Bindings) -> Option<()> {
+        let name = instance.name(self);
+        let values = self.instance_values(instance);
+        let mut holds = true;
+        for obligation in self.state.types.obligations(instance.item).to_vec() {
+            match obligation {
+                Obligation::Where { item, condition } => match self.state.constants.value(condition, bindings) {
+                    Ok(TypeConstant::Bool(true)) => {}
+                    Ok(TypeConstant::Bool(false)) => {
+                        let data = self.state.design.declaration_data(item);
+                        let span = self.state.design.expression_node(condition).span;
+                        self.report(data.file, Diagnostic::new("E0127", format!("the `where` of `{name}` is false for these arguments (§3 rule 8)"), span, "a `where` that is false"));
+                        holds = false;
+                    }
+                    Ok(_) => {}
+                    Err(fault) => {
+                        self.const_fault(&fault, &format!("the `where` of `{name}`"));
+                        holds = false;
+                    }
+                },
+                Obligation::SameLength { file, span, expected, found } => {
+                    let (wanted, given) = (self.fold_length(instance, &expected, &values), self.fold_length(instance, &found, &values));
+                    if let (Some(wanted), Some(given)) = (wanted, given)
+                        && wanted != given
+                    {
+                        self.report(file, Diagnostic::new("E0180", format!("mismatched types in `{name}`: an array of {wanted} elements is expected, found one of {given}"), span, "array lengths that differ"));
+                        holds = false;
+                    }
+                }
+                Obligation::Constant { expression: expr, file, span } => {
+                    if self.state.types.fold_with(expr, values.clone()).is_none() {
+                        self.report(file, Diagnostic::new("E0104", format!("a const expression of `{name}` does not fold: it underflows, overflows or divides by zero for these arguments"), span, "panics"));
+                        holds = false;
+                    }
+                }
+            }
+        }
+        holds.then_some(())
+    }
+
+    /// The number of elements `length` stands for when the const parameters have `values`, `None` when it does not fold.
+    fn fold_length(&mut self, instance: &FunctionInstance, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> Option<i128> {
+        match length {
+            Length::Fixed(count) => Some(i128::from(*count)),
+            Length::Generic(ConstTerm::Value(count)) => Some(*count),
+            Length::Generic(ConstTerm::Expression(expr)) => self.state.types.fold_with(*expr, values.clone()).and_then(|count| i128::try_from(count).ok()),
+            Length::Generic(ConstTerm::Param(parameter)) => values.get(parameter).and_then(|count| i128::try_from(*count).ok()),
+            // `T::WIDTH` of the argument the instance gives the parameter `T` (§2)
+            Length::Generic(ConstTerm::Width(parameter)) => {
+                let signature = GenericSignature::of(self.state.design, instance.item);
+                let argument = signature.parameters().iter().zip(&instance.arguments).find_map(|(candidate, argument)| (candidate.declaration == *parameter).then_some(argument))?;
+                match argument {
+                    ConcreteValue::Type(given) => self.level_count(given).map(i128::from),
+                    _ => None,
+                }
+            }
+            Length::Generic(_) => None,
+        }
+    }
+
+}

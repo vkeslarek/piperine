@@ -149,12 +149,12 @@ User, 2026-11-18, verbatim: "Coloca na feature do code-clarity também para come
 
 **Acceptance Criteria** (CC-12):
 
-1. WHEN the inventory runs THEN it SHALL measure the test suite: targets per crate, tests per target, build and run time per target, duplicated or near-duplicated tests, tests that pin an obsolete or superseded behaviour, tests no `## Checks` row or criterion needs, and helpers duplicated across targets (CC-12)
+1. WHEN the inventory runs THEN it SHALL measure the test suite: targets per crate, tests per target, run time, duplicated or near-duplicated tests, tests that pin an obsolete or superseded behaviour, tests no `## Checks` row or criterion needs, and helpers duplicated across targets (CC-12)
 2. WHEN two or more tests prove the same rule THEN design SHALL keep one (the strongest) and remove the others; WHEN a test pins behaviour the spec no longer has THEN it SHALL be removed or rewritten to the current rule (CC-12)
 3. WHEN many small targets in one crate cover one concern THEN they SHALL be merged into fewer targets (fewer link steps), each still opening with its `//!` scope header (MD-28 placement rule kept) (CC-12)
 4. WHEN shared test helpers are duplicated THEN they SHALL live once, as methods of owner types in each crate's test support (no free functions, the user's rules) (CC-12)
 5. WHEN a test is removed or merged THEN every `## Checks` proof line, `inventory.tsv` row and Book claim that cites it SHALL be re-pointed in the same commit, and the parity oracles (ngspice twins, `ToleranceContract`, buck) SHALL NOT be reduced — no criterion of any feature may lose its proof (CC-09, CC-12)
-6. WHEN the feature closes THEN the suite's test count, target count and total build+run time SHALL be reported before and after (CC-12)
+6. WHEN the feature closes THEN the suite's test count, target count and test run time SHALL be reported before and after; build time is not measured (user, 2026-11-26: "O build não precisa de métrica... Tá de boa"; "O importante é menor tempo de testes (conjunto mais bem dimensionado deles)") (CC-12)
 
 **Independent Test**: the before/after report; `check_proofs.py` of every feature still green; `suite_hygiene` green.
 
@@ -182,22 +182,22 @@ User, 2026-11-18, verbatim: "Coloca na feature do code-clarity também para come
 
 ## Requirement Traceability
 
-| Requirement ID | Story | Phase | Status |
-| -------------- | ----- | ----- | ------ |
-| CC-01 | P1: structure | Design | Pending |
-| CC-02 | P1: structure | Design | Pending |
-| CC-03 | P1: structure | Design | Pending |
-| CC-04 | P1: owners | Design | Pending |
-| CC-05 | P1: names | Design | Pending |
-| CC-06 | P2: small methods | Design | Pending |
-| CC-07 | P2: abstractions | Design | Pending |
-| CC-08 | P2: data path | Design | Pending |
-| CC-09 | P1: no behaviour change | Design | Pending |
-| CC-10 | P1: commented code | Design | Pending |
-| CC-11 | P1: no special cases | Design | Pending |
-| CC-12 | P1: lean tests | Design | Pending |
+| Requirement ID | Story | Tasks | Phase | Status |
+| -------------- | ----- | ----- | ----- | ------ |
+| CC-01 | P1: structure | T6, T149, T154 | Execute | Done |
+| CC-02 | P1: structure | T6, T28, T31, T48-T50, T55, T59, T70-T75, T78, T85, T125, T137 | Execute | Done |
+| CC-03 | P1: structure | T2, T5, T29, T51-T52 | Execute | Done |
+| CC-04 | P1: owners | T3, T6, T41-T50, T60, T62, T77, T79, T81-T84, T152 | Execute | Done |
+| CC-05 | P1: names | T7, T53, T58, T61, T69-T76, T92-T97, T99, T124, T126-T140 | Execute | Done |
+| CC-06 | P2: small methods | T53-T54, T56-T57, T62, T76, T80-T81, T83, T85, T93, T97-T99, T152 | Execute | Done |
+| CC-07 | P2: abstractions | T15, T17-T27, T30, T32-T33, T152 | Execute | Done |
+| CC-08 | P2: data path | T61, T149-T150 | Execute | Done |
+| CC-09 | P1: no behaviour change | T1, T16, T132, T136, T155 | Execute | Done |
+| CC-10 | P1: commented code | T7, T16, T140-T148, T151 | Execute | Done |
+| CC-11 | P1: no special cases | T100-T123 | Execute | Done |
+| CC-12 | P1: lean tests | T4, T8-T14, T34-T40, T63-T68, T86-T91, T153, T155 | Execute | Done |
 
-**Coverage:** 11 total, 0 mapped to tasks, 11 unmapped (tasks come after the Fable inventory).
+**Coverage:** 12 total, 12 mapped to tasks, 0 unmapped.
 
 ## Assumptions & Open Questions
 
@@ -228,4 +228,4 @@ User, 2026-11-18, verbatim: "Coloca na feature do code-clarity também para come
 - [ ] The seven rules hold over every crate, checked by the guards CC-01, CC-04, CC-05, CC-06 and by the inventory closed.
 - [ ] Every type and method is commented (CC-10).
 - [ ] Every test, golden and Book listing is byte-identical before and after (tests removed or merged under CC-12 keep every criterion proved).
-- [ ] The test suite is sanitised: duplicates and obsolete pins removed, small targets merged, helpers shared; before/after counts and times reported (CC-12).
+- [ ] The test suite is sanitised: duplicates and obsolete pins removed, small targets merged, helpers shared; before/after counts and run time reported (CC-12).

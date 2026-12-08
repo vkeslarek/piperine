@@ -14,8 +14,10 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Status**: Done
 **Build**: `cargo build -p piperine-abi --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run abi**: `cargo test -p piperine-abi`
-**Run guards**: `cargo test -p piperine-solver --test crate_boundaries --test workspace_shape`
+**Run guards**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run owner**: `cargo test -p piperine-solver`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
+**Run contract**: `cargo test -p piperine-abi --test contract`
 
 Executors: Sonnet sub-agents by default, one commit per task; verifier: Opus. The orchestrator may have Opus implement instead (a different Opus then verifies): Phase 3 is protocol-delicate, nothing here is numerically delicate. Work in `/home/keslarek/Git/piperine-solver-completeness`, branch `feature/solver-completeness`. Never pass `--workspace`, never run `cargo clean`, do not set `CARGO_TARGET_DIR`, do not push. Five kept crates do not compile (`piperine-project`, `piperine-cli`, `piperine-lang-server`, `piperine-api`, the root shell) and stay that way.
 
@@ -52,7 +54,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | never alone | `cargo test -p piperine-abi` |
 | Full | every task | `cargo test -p piperine-abi`; from T10 also `cargo test -p piperine-solver` (every existing test unchanged) |
-| Build | last task of each phase | Full, plus the two `**Build**` commands (zero warnings), plus `cargo test -p piperine-lang --test suite_hygiene`, plus `cargo metadata --no-deps --format-version 1 > /dev/null` |
+| Build | last task of each phase | Full, plus the two `**Build**` commands (zero warnings), plus `cargo test -p piperine-language --test suite_hygiene`, plus `cargo metadata --no-deps --format-version 1 > /dev/null` |
 
 ---
 
@@ -306,7 +308,7 @@ T11 → T12 → T13 → T14 → T15 → T16
 - [x] Test `abi_crate_is_a_leaf` asserts `piperine-abi` has no dependency (C23)
 - [x] Test `instruction_files_and_state_name_the_abi_crate` of `workspace_shape.rs` asserts `CLAUDE.md` and `AGENTS.md` name `piperine-abi` and `.specs/STATE.md` carries `### MD-61` (C24)
 - [x] MD-61 is written in the form of MD-60 (decision, the user's words where they exist, trade-off, scope, status) and says it amends MD-60's "no in-tree crate sits under any of them"; its status is `Proposed` until the user confirms
-- [x] `cargo test -p piperine-lang --test suite_hygiene` passes
+- [x] `cargo test -p piperine-language --test suite_hygiene` passes
 - [x] Gate: build
 
 **Tests**: unit
@@ -462,20 +464,20 @@ Proof: run abi | test list_reads_by_the_producers_stride ... ok
 **C3** - `piperine-abi` declares no dependency (SAC-01, AC 1)
 Proof: run abi | test crate_declares_no_dependency ... ok
 
-**C4** - `BIT`, `REAL`, `BYTE` ship with their stated fields (SAC-03, AC 4)
-Proof: run abi | test shipped_layouts_have_their_stated_fields ... ok
+**C4** - `BIT`, `REAL`, `BYTE` ship with their stated fields (SAC-03, AC 4) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C5** - Layout equality ignores names and nothing else (SAC-03, AC 5)
 Proof: run abi | test layout_equality_ignores_names ... ok
 
-**C6** - A field with known byte 0 and non-zero value bytes is not canonical (SAC-03, AC 6)
-Proof: run abi | test a_valueless_field_with_value_bytes_is_not_canonical ... ok
+**C6** - A field with known byte 0 and non-zero value bytes is not canonical (SAC-03, AC 6) (retired by code-clarity T155: a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C7** - A frozen shape reads back through its raw pointers (SAC-07, AC 7)
 Proof: run abi | test resistor_shape_reads_back_through_raw_pointers ... ok
 
 **C8** - Each of the twenty shape-local rules (the spec's twelve, the three settled mid-build, `UnreadableList` and the four §3 rules of round 1) refuses its planted defect, naming rule and entry (SAC-09, AC 1)
-Proof: run abi | test every_shape_local_rule_is_enforced ... ok
+Proof: run contract | test validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin ... ok
 
 **C9** - The pointers of `module::<D>` call the device (SAC-04, AC 1)
 Proof: run abi | test module_pointers_call_the_device ... ok
@@ -490,7 +492,7 @@ Proof: run abi | test a_panic_is_a_fault_with_its_message ... ok
 Proof: run abi | test a_fault_carries_its_code_and_a_cut_message ... ok
 
 **C13** - A typed access that does not fit its cell is `None` (SAC-06, AC 6)
-Proof: run abi | test typed_access_that_does_not_fit_is_none ... ok
+Proof: run abi | test typed_access_that_does_not_fit_is_a_fault ... ok
 
 **C14** - `cx.commit` calls `Host.commit` once with the statement, offset 0, the length and `after` (SAC-06, AC 5)
 Proof: run abi | test commit_reaches_the_host_once ... ok
@@ -522,8 +524,8 @@ Proof: run guards | test sub_solvers_depend_on_the_abi_crate_only ... ok
 **C23** - The workspace lists the crate and it is a leaf (SAC-12, AC 1)
 Proof: run guards | test abi_crate_is_a_leaf ... ok
 
-**C24** - MD-61 and the instruction files name the crate (SAC-12, AC 3)
-Proof: run guards | test instruction_files_and_state_name_the_abi_crate ... ok
+**C24** - MD-61 and the instruction files name the crate (SAC-12, AC 3) (retired by code-clarity T9: a guard against a retired architecture; no way back to it)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C25** - The protocol module names no sub-solver item (SAC-13, Protocol AC 1)
 Proof: run owner | test the_protocol_module_names_no_sub_solver_item ... ok

@@ -1,4 +1,4 @@
-//! `Float16`: IEEE 754 binary16 (`f16`) stored as its bits (CV-30).
+//! `Float16`: IEEE 754 binary16 (`f16`) stored as its bits.
 //!
 //! `+ - * /` and `sqrt` are computed in `f32` and rounded once to `f16`; that is exact, because a
 //! 24-bit significand is at least `2 * 11 + 2` (Figueroa, "When is double rounding innocuous?").

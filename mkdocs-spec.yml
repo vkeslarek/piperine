@@ -5,7 +5,7 @@ site_description: Piperine mixed-signal language specification
 # Change this field when the language specification evolves.
 # Independent of the Rust simulator codebase version.
 extra:
-  spec_version: "0.4.0"
+  spec_version: "0.4.1"
 # ===================================
 theme:
   name: material
@@ -17,7 +17,7 @@ plugins:
       output_path: pdf/piperine-spec.pdf
       cover_title: "Piperine Mixed-Signal Language"
       cover_subtitle: "Complete Specification"
-      cover_version: "v0.4.0" # Update here as well to reflect on the PDF cover
+      cover_version: "v0.4.1" # Update here as well to reflect on the PDF cover
 
 nav:
   - Specification:
@@ -37,3 +37,15 @@ nav:
     - "E. Gallery: digital": spec/appendix_e_gallery_digital.md
     - "F. Gallery: mixed-signal": spec/appendix_f_gallery_mixed.md
     - "G. Scope and open questions": spec/appendix_g_scope.md
+  - Device ABI:
+    - Overview: abi/index.md
+    - "I. Packaging": abi/part_i_packaging.md
+    - "II. Pins, linkage and the analog tables": abi/part_ii_tables.md
+    - "III. Code and aspects": abi/part_iii_code.md
+    - "IV. Conformance": abi/part_iv_conformance.md
+    - "A. Concepts": abi/annex_a_concepts.md
+    - "B. Glossary": abi/annex_b_glossary.md
+    - "C. Run-time data areas": abi/annex_c_runtime_areas.md
+    - "D. Solver phases": abi/annex_d_solver_phases.md
+    - "E. The Rust authoring surface": abi/annex_e_rust_authoring.md
+    - "F. The previous contract": abi/annex_f_previous_contract.md

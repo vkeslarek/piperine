@@ -4,20 +4,20 @@
 
 ## Problem Statement
 
-Part VII of `docs/spec/` describes a standard library that does not exist as source. `crates/piperine-lang/std/` holds a root and an empty `prelude` (`msl-packages`, PKG-06), so every gallery model of Appendices D, E and F fails to resolve: 0 of 18 gallery fences build clean, with 250 `E0161`. The front end has only ever resolved names against a hand-written test fixture of stand-ins (`tests/fixtures/pom/prelude.msl`, audit findings A-03 and A-42).
+Part VII of `docs/spec/` describes a standard library that does not exist as source. `crates/piperine-language/std/` holds a root and an empty `prelude` (`msl-packages`, PKG-06), so every gallery model of Appendices D, E and F fails to resolve: 0 of 18 gallery fences build clean, with 250 `E0161`. The front end has only ever resolved names against a hand-written test fixture of stand-ins (`tests/fixtures/pom/prelude.msl`, audit findings A-03 and A-42).
 
 Decision D4 (user, 2026-11-14: "sim") makes the library a normative source: `std/*.msl` ships, Part VII's fences are excerpts of it, every export is `pub`, and "the galleries build clean" is a gate. This feature delivers that, the things the library needs from the language and the POM to be writable at all, and a chapter of The MSL Book that tells a reader what is core and what is `std`.
 
 ## Goals
 
-- [ ] `crates/piperine-lang/std/*.msl` holds every item of Part VII and the prelude items of §1, §4 and §11, and builds with zero diagnostics.
+- [ ] `crates/piperine-language/std/*.msl` holds every item of Part VII and the prelude items of §1, §4 and §11, and builds with zero diagnostics.
 - [ ] Every item MSL can express has an MSL body. Five functions, the ones that read the characters of a string, are declared `extern "intrinsic"`, and a test holds the list to exactly those five.
 - [ ] Every `rust` fence of Part VII is, character for character, a block of a `std` file, and every item of `std` is shown in a `rust` fence of `docs/spec/`. Two tests hold both directions.
 - [ ] All 18 gallery fences of Appendices D, E and F build clean against the embedded library, with no stand-in.
 - [ ] The analysis kind is `Transient` everywhere; `Tran` is the pass switch of §22.3.7 and nothing else.
 - [ ] The built-in table holds core names only: the six prelude constants leave it, and no `std` export shares a name with a core row.
 - [ ] The MSL Book's source is in `docs/book/`, has a chapter "Core and standard library", and a test ties that chapter to the built-in table and to `std`.
-- [ ] `cargo test -p piperine-lang` is green at every commit.
+- [ ] `cargo test -p piperine-language` is green at every commit.
 
 ## Out of Scope
 
@@ -30,7 +30,7 @@ Decision D4 (user, 2026-11-14: "sim") makes the library a normative source: `std
 | A device library (`Resistor`, `Capacitor`, `Switch`, SPICE models) in `std` | they are not Part VII items; the galleries take them from §8, §11, §12, §13. They are supplied to the gate as checked excerpts (STD-13) |
 | The fences of Parts I to VI built clean against `std` | most are pieces that need context; the gate D4 names is the galleries |
 | An improper `laplace_nd` (`N > D`) | the body written here needs `N <= D`; a general form differentiates the input more than once (Assumptions) |
-| `piperine-project`, the CLI, the LSP, the Python binding | `std` is embedded in `piperine-lang`; no host changes |
+| `piperine-project`, the CLI, the LSP, the Python binding | `std` is embedded in `piperine-language`; no host changes |
 | Publishing The MSL Book (the artifact `https://claude.ai/artifact/6nvqf1rKtF3TteqjEv6z26`) | done by the orchestrator after the merge, from `docs/book/`; no task publishes. This feature delivers the source and its checks (STD-18) |
 | Rewriting the Book's existing chapters | only the new chapter, the packages note of chapter 9 and the cheat sheet change; an existing block is edited only where STD-18 AC 9 or AC 13 finds it wrong |
 | `git push`, merge to `main` | needs the user's go-ahead for that action |
@@ -45,7 +45,7 @@ D4, D3, U2 and Q1 to Q5 are the user's decisions (`context.md`, "Answers"). The 
 | --------------------- | -------------- | --------- | ---------- |
 | D4 The library is a normative source | `std/*.msl` ships; Part VII's fences are excerpts; `pub` on exports; the galleries build clean | user decision | y - user: "sim" (audit D4, MD-56) |
 | D3 Core names | `gnd`, `Nature`, `m`, `dtemp`, `str` and the §14 primitives stay in the built-in table and out of `std` | user decision | y - user: "sim" (MD-56) |
-| U2 Where `std` lives | embedded in `piperine-lang`, `include_str!` of `crates/piperine-lang/std/*.msl` | user decision | y - user: "std fica embutida o binário." |
+| U2 Where `std` lives | embedded in `piperine-language`, `include_str!` of `crates/piperine-language/std/*.msl` | user decision | y - user: "std fica embutida o binário." |
 | Q1 An item the engine implements | `extern "intrinsic"`, legal only in the crate `std`; no grammar change, no new code | user decision | y - user: "extern \"intrinsic\" (Recommended)" |
 | Q2 Bodies now or intrinsic | every item MSL can express today gets an MSL body with Part VII's semantics, though nothing runs it yet; only what MSL cannot express is `extern "intrinsic"` | user decision | y - user: "As many as possible" |
 | Q3 `Tran` names a module and an analysis kind | the module keeps `Tran`; the analysis kind is renamed; a guard keeps every `std` export off the core names | user decision | y - user: "Rename the analysis kind" |
@@ -106,7 +106,7 @@ D4, D3, U2 and Q1 to Q5 are the user's decisions (`context.md`, "Answers"). The 
 8. §22.2.14 SHALL state that `laplace_nd` requires `D >= 1` and `N <= D`, and that a placement that breaks it is `E0304`.
 9. The entry G.64 of Appendix G SHALL say that the generator of `normal` is the one written in `std::analog`.
 
-**Independent Test**: `cargo test -p piperine-lang --test spec_text` passes with one test per criterion above; each new test fails on the specification as it is today.
+**Independent Test**: `cargo test -p piperine-language --test spec_text` passes with one test per criterion above; each new test fails on the specification as it is today.
 
 ---
 
@@ -155,7 +155,7 @@ D4, D3, U2 and Q1 to Q5 are the user's decisions (`context.md`, "Answers"). The 
 2. The file of each namespace SHALL hold the items of its section: `constants` §1 rule 3; `carriers` the natures `Bit`, `Electrical`, `Thermal`, `VSignal` (§4) and the module `Short` (§11); `values` §22.1; `analog` §22.2; `nets` §22.3; `convert` §22.4; `monitor` §22.5; `io` §22.6.
 3. The file `std/prelude.msl` SHALL hold one `pub use crate::<namespace>::*;` per namespace of rule 1 other than `prelude`, and no other item.
 4. The embedded list of `std` files SHALL name the root first and every other file once.
-5. WHEN a `.msl` file exists under `crates/piperine-lang/std/` that the embedded list does not name THEN a test SHALL fail and name the file.
+5. WHEN a `.msl` file exists under `crates/piperine-language/std/` that the embedded list does not name THEN a test SHALL fail and name the file.
 
 **Acceptance Criteria** (STD-08, The content of the library):
 
@@ -247,7 +247,7 @@ D4, D3, U2 and Q1 to Q5 are the user's decisions (`context.md`, "Answers"). The 
 7. IF the same fences are built against a `std` of an empty `prelude` THEN the gate's control SHALL observe at least one `E0161` in every fence.
 8. The gate's table of rule 4 SHALL hold at least one `std` item for each of the 18 fences.
 
-**Independent Test**: `cargo test -p piperine-lang --test std_galleries` passes; deleting `pub` from `nature Bit` in `std/carriers.msl` makes it fail with `E0161` on `Bit`.
+**Independent Test**: `cargo test -p piperine-language --test std_galleries` passes; deleting `pub` from `nature Bit` in `std/carriers.msl` makes it fail with `E0161` on `Bit`.
 
 ---
 
@@ -267,7 +267,7 @@ D4, D3, U2 and Q1 to Q5 are the user's decisions (`context.md`, "Answers"). The 
 
 **Acceptance Criteria** (STD-16, The fixture prelude is retired):
 
-1. The file `tests/fixtures/pom/prelude.msl` SHALL NOT exist, and no test file of `piperine-lang` SHALL name it.
+1. The file `tests/fixtures/pom/prelude.msl` SHALL NOT exist, and no test file of `piperine-language` SHALL name it.
 2. The targets `pom_classify`, `pom_reflect` and `pom_resolve` SHALL hold at least 39, 31 and 48 tests.
 
 **Acceptance Criteria** (STD-17, The reference documentation):
@@ -305,7 +305,7 @@ D4, D3, U2 and Q1 to Q5 are the user's decisions (`context.md`, "Answers"). The 
 12. IF the chapter omits a core name or an export THEN the check SHALL fail and list every missing name.
 13. No block of the Book SHALL contain `analysis(Tran)`.
 
-**Independent Test**: `cargo test -p piperine-lang --test book` passes; adding a `pub fn extra() {}` to `std/values.msl` (and to Part VII) makes it fail naming `extra`.
+**Independent Test**: `cargo test -p piperine-language --test book` passes; adding a `pub fn extra() {}` to `std/values.msl` (and to Part VII) makes it fail naming `extra`.
 
 ---
 
@@ -369,7 +369,7 @@ D4, D3, U2 and Q1 to Q5 are the user's decisions (`context.md`, "Answers"). The 
 
 ## Success Criteria
 
-- [ ] `cargo test -p piperine-lang` passes, with the targets `std_library`, `std_excerpts`, `std_galleries` and `book` in it.
+- [ ] `cargo test -p piperine-language` passes, with the targets `std_library`, `std_excerpts`, `std_galleries` and `book` in it.
 - [ ] 18 of 18 gallery fences are clean against the embedded library; the same fences against an empty prelude are not.
 - [ ] Exactly five functions of `std` have no body, and each takes a `&str`.
 - [ ] A one-character edit of `std` or of a Part VII fence fails a guard that names the place.

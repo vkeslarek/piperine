@@ -41,7 +41,7 @@ Rows marked `y` are settled by a recorded decision, by `docs/spec/`, by `abi.md`
 | Jacobians by forward-mode dual numbers | one tangent per differentiable read of the function | S4, user: "Concordo e pode disparar"; abi.md §8 | y |
 | One generic device for every body (INT-Q5) | `Interpreted`, created by a per-body factory that holds the plan | abi.md §3: `Module.data` is "the module's own (an interpreter's IR, an OSDI descriptor)"; §7 "One path" | y |
 | The ABI crate gains a constructor of a `Module` that carries data (Q1) | `piperine_abi::thunk::module_with::<F: Factory>(name, &'static F)`; `Device` and `module::<D>` stay as they are | `Device::prototype()` and `Device::create()` are static functions and `module::<D>` sets `data` to null (`thunk.rs:28`), so one Rust type cannot serve many bodies today. The alternative is `unsafe` thunks outside `piperine-abi`, which its own rule forbids | y - Q1, user 2026-11-15: "Add Factory to abi (Recommended)" |
-| Crate (INT-Q6) | `piperine-interp`: depends on the IR crate, `piperine-abi` and `piperine-solver` | the solver crates may depend only on `piperine-abi` (MD-61), so the arrow can only point this way; the solver dependency is for `Interpreter::circuit` alone | y |
+| Crate (INT-Q6) | `piperine-interpreter`: depends on the IR crate, `piperine-abi` and `piperine-solver` | the solver crates may depend only on `piperine-abi` (MD-61), so the arrow can only point this way; the solver dependency is for `Interpreter::circuit` alone | y |
 | Where the IR is turned into a solver circuit | `Interpreter::circuit`, in this crate, until a host crate builds | `piperine-api` does not compile; the function reads only the instance table and a body-to-module map, so moving it later changes no logic | y |
 | Modules live for the process | one leaked `Module` and one leaked factory per body per `Interpreter` | `CircuitBuilder::device` and `Handle::create` take `&'static Module` (`builder.rs:99`, `caller.rs:130`); the count is bounded by the bodies of a design | y |
 | Linear terms (the T5 lesson) | an affine `FLOW` term is written as `c + Σ partial·read`, summed as the assembly sums | `piperine-analog-solver/src/device/flow.rs:24`: the right side is `−(v − Σ g·x)`, folded from `0.0` in partial order | y |
@@ -296,4 +296,4 @@ INT-04 (discrete evaluation) and INT-07 (debug mode) of the first draft are M2; 
 
 - [ ] The five M1 twins bind and run their analysis on the solver from the IR.
 - [ ] Every function of every M1 body passes `verify_partials`.
-- [ ] `piperine-interp` holds no `unsafe`.
+- [ ] `piperine-interpreter` holds no `unsafe`.

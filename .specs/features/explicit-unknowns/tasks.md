@@ -11,33 +11,32 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/explicit-unknowns/design.md`
 **Status**: In Progress
 **Approved**: 2026-11-21 - user: "Aceito os recomendados" (Q4: no separate strength trait, `impl Resolve<Driven>` carries it; Q5: Strength set B, five levels HighZ < Weak < Pull < Strong < Supply), after R1–R10, Q1–Q3 and the ABI (major 1, edited in place) the same day; D1–D21 stand.
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`
-**Run spectext**: `cargo test -p piperine-lang --test spec_text`
-**Run docs**: `cargo test -p piperine-cli --test docs`
-**Run bookvalues**: `cargo test -p piperine --test book_values`
-**Run booklang**: `cargo test -p piperine --test book_language`
-**Run booknatures**: `cargo test -p piperine --test book_natures`
-**Run bookabi**: `cargo test -p piperine --test book_abi`
-**Run bookinv**: `cargo test -p piperine --test book_inventory`
-**Run types**: `cargo test -p piperine-lang --test types_explicit`
-**Run src**: `cargo test -p piperine-parity --test source_explicit`
-**Run ir**: `cargo test -p piperine-ir --test digital`
-**Run abi**: `cargo test -p piperine-abi --test layouts`
-**Run plan**: `cargo test -p piperine-plan --test digital_shape`
-**Run cache**: `cargo test -p piperine-transpile --test cache`
-**Run abicontract**: `cargo test -p piperine-abi --test contract`
-**Run relax**: `cargo test -p piperine-digital-solver --test relax`
-**Run records**: `cargo test -p piperine-api --test records`
-**Run session**: `cargo test -p piperine-api --test session`
-**Run clirun**: `cargo test -p piperine-cli --test run`
-**Run hygiene**: `cargo test -p piperine-lang --test suite_hygiene`
-**Run excerpts**: `cargo test -p piperine-lang --test std_excerpts`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run bookvalues**: `cargo test -p piperine --test book values::`
+**Run booklang**: `cargo test -p piperine --test book language::`
+**Run booknatures**: `cargo test -p piperine --test book natures::`
+**Run bookabi**: `cargo test -p piperine --test book abi::`
+**Run bookinv**: `cargo test -p piperine --test book inventory_guard::`
+**Run types**: `cargo test -p piperine-language --test types_values explicit::`
+**Run src**: `cargo test -p piperine-parity --test source_values explicit::`
+**Run ir**: `cargo test -p piperine-ir --test model digital::`
+**Run abi**: `cargo test -p piperine-abi --test contract layouts::`
+**Run plan**: `cargo test -p piperine-plan --test shape digital_shape::`
+**Run cache**: `cargo test -p piperine-transpile --test compile cache::`
+**Run abicontract**: `cargo test -p piperine-abi --test contract contract::`
+**Run relax**: `cargo test -p piperine-digital-solver --test engine relax::`
+**Run records**: `cargo test -p piperine-api --test records records::`
+**Run session**: `cargo test -p piperine-api --test session session::`
+**Run clirun**: `cargo test -p piperine-cli --test commands run::`
+**Run hygiene**: `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run excerpts**: `cargo test -p piperine-language --test std excerpts::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
 **Run buckcli**: `cargo test -p piperine-cli --test buck`
 **Run integrated**: `cargo test -p piperine --test integrated`
-**Run cliintegrated**: `cargo test -p piperine-cli --test integrated`
-**Run ops**: `cargo test -p piperine-lang --test types_operators`
-**Run logic**: `cargo test -p piperine-parity --test source_logic`
+**Run cliintegrated**: `cargo test -p piperine-cli --test commands integrated::`
+**Run ops**: `cargo test -p piperine-language --test types_values operators::`
+**Run logic**: `cargo test -p piperine-parity --test source_stdlib logic::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 
 Executors: **every task is Sonnet**. Opus verifies each batch and the feature.
 
@@ -60,23 +59,23 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Build and test", "Where the tests are"), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-77 (the buck runs on demand; the integrated suite is the gate).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Build and test", "Where the tests are"), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-77 (the buck runs on demand; the integrated suite is the gate).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Specification text (`docs/spec`) | integration | one assertion per rule written; one walk that the removed words are absent | `crates/piperine-lang/tests/spec_text.rs` | `cargo test -p piperine-lang --test spec_text` |
+| Specification text (`docs/spec`) | integration | one assertion per rule written; one walk that the removed words are absent | `crates/piperine-language/tests/spec_text.rs` | `cargo test -p piperine-language --test spec_text` |
 | `abi.md`, `STATE.md`, `GAPS.md` | integration | one assertion per record changed | `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-cli --test docs` |
 | Book (`docs/book`) | integration | every listing and every claim has a row and a test; refused listings assert the refusal | `tests/book/*.rs`, `tests/book/inventory.tsv` | `cargo test -p piperine --test book_<chapter>` |
-| Parser (`piperine-lang/src/msl`) | integration | the removed token: its code, its span, its help | `crates/piperine-lang/tests/msl_errors.rs` | `cargo test -p piperine-lang --test msl_errors` |
-| Checker (`piperine-lang/src/types`) | integration | every AC the checker decides; each code with its span and the name it gives | `crates/piperine-lang/tests/types_explicit.rs`, `types_operators.rs` | `cargo test -p piperine-lang --test types_explicit` |
+| Parser (`piperine-language/src/msl`) | integration | the removed token: its code, its span, its help | `crates/piperine-language/tests/msl_errors.rs` | `cargo test -p piperine-language --test msl_errors` |
+| Checker (`piperine-language/src/types`) | integration | every AC the checker decides; each code with its span and the name it gives | `crates/piperine-language/tests/types_explicit.rs`, `types_operators.rs` | `cargo test -p piperine-language --test types_explicit` |
 | Elaborator and runs | integration | one test per run-time AC, from source on the Rust backend, expected values from the specification | `crates/piperine-parity/tests/source_explicit.rs`, `source_logic.rs` | `cargo test -p piperine-parity --test source_explicit` |
 | IR (`piperine-ir`) | integration | no flagged type is constructible | `crates/piperine-ir/tests/digital.rs` | `cargo test -p piperine-ir --test digital` |
 | Generated code (`piperine-transpile`) | integration | one path per control; goldens moved once | `crates/piperine-transpile/tests/reaction.rs`, `golden.rs` | `cargo test -p piperine-transpile` |
 | ABI (`piperine-abi`) | integration | each layout byte for byte; the refusal of major 1 | `crates/piperine-abi/tests/layouts.rs`, `contract.rs` | `cargo test -p piperine-abi` |
 | Engines | integration | relaxation and its failure | `crates/piperine-digital-solver/tests/relax.rs` | `cargo test -p piperine-digital-solver --test relax` |
 | Host and CLI | integration | each cell form in each output format | `crates/piperine-api/tests/records.rs`, `session.rs`, `crates/piperine-cli/tests/run.rs` | `cargo test -p piperine-api`, `cargo test -p piperine-cli` |
-| Standard library | integration | builds clean; Part VII fences are excerpts | `crates/piperine-lang/tests/std_excerpts.rs` | `cargo test -p piperine-lang --test std_excerpts` |
-| Tree hygiene | integration | no removed name in any `.msl`; every replaced test has a successor | `crates/piperine-lang/tests/suite_hygiene.rs` | `cargo test -p piperine-lang --test suite_hygiene` |
+| Standard library | integration | builds clean; Part VII fences are excerpts | `crates/piperine-language/tests/std_excerpts.rs` | `cargo test -p piperine-language --test std_excerpts` |
+| Tree hygiene | integration | no removed name in any `.msl`; every replaced test has a successor | `crates/piperine-language/tests/suite_hygiene.rs` | `cargo test -p piperine-language --test suite_hygiene` |
 | Parity | integration | twins byte-identical; integrated suites green | `crates/piperine-cli/tests/twins.rs`, `tests/integrated` | `cargo test -p piperine-cli --test twins` |
 | Contract re-reads (T19, T41) | none | - (build gate; findings on the Handoff) | - | build gate only |
 
@@ -389,7 +388,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 
 ### T11: Records of the amendment
 
-**What**: `.specs/STATE.md`: append MD-78 (spec.md "MD entry"; renumber if `composite-values` took the number), mark MD-70 superseded and MD-64 superseded in part. `GAPS.md`: S6 and G6 closed by redesign, new S8 ("the implementation still carries the known flag", with the layers of spec.md's code inventory), the rows of spec.md "`GAPS.md`". `.specs/features/unknown-semantics-per-level/spec.md`: a first line that says dropped, by the user, 2026-11-21, MD-78. `ROADMAP.md`: the `KNOWN_LEVELS` line removed. `crates/piperine-lang/tests/support/code_owners.tsv`: `E0511` and `E0225` owned by `explicit-unknowns`, `E0150`, `E0151`, `E0906`, `E0908` out.
+**What**: `.specs/STATE.md`: append MD-78 (spec.md "MD entry"; renumber if `composite-values` took the number), mark MD-70 superseded and MD-64 superseded in part. `GAPS.md`: S6 and G6 closed by redesign, new S8 ("the implementation still carries the known flag", with the layers of spec.md's code inventory), the rows of spec.md "`GAPS.md`". `.specs/features/unknown-semantics-per-level/spec.md`: a first line that says dropped, by the user, 2026-11-21, MD-78. `ROADMAP.md`: the `KNOWN_LEVELS` line removed. `crates/piperine-language/tests/support/code_owners.tsv`: `E0511` and `E0225` owned by `explicit-unknowns`, `E0150`, `E0151`, `E0906`, `E0908` out.
 **Where**: `.specs/STATE.md`
 **Depends on**: T10
 **Reuses**: MD-76 as the form of an entry; `spec_codes.rs`
@@ -591,7 +590,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T20: Checker: `analog` reads a binary carrier directly
 
 **What**: Delete `types/flag_total.rs` and the rule of `types/analog.rs` that refuses a read outside `level` or a flag-total function (`E0150`). A discrete carrier read in `analog` is typed like any expression. Create `types_explicit.rs` from `types_unknowns.rs`: its `E0150` tests become tests that the same sources are accepted.
-**Where**: `crates/piperine-lang/src/types/analog.rs`
+**Where**: `crates/piperine-language/src/types/analog.rs`
 **Depends on**: T19
 **Reuses**: `Checker` in `types/check.rs`
 **Requirement**: EU-01
@@ -613,7 +612,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T21: Checker: the `Default` table
 
 **What**: `Defaults`: `Default` holds for `()`, `Option<T>`, tuples and arrays of types that have it, and a struct that derives it; it does not hold for `bool`, the integers, the floats and `str`. `#[derive(Default)]` over a field without it, and `T::default()` on a type without it, are `E0187` naming the field or the type.
-**Where**: `crates/piperine-lang/src/types/compound.rs`
+**Where**: `crates/piperine-language/src/types/compound.rs`
 **Depends on**: T20
 **Reuses**: the derive table `composite-values` T44 built
 **Requirement**: EU-05
@@ -635,7 +634,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T22: Elaborator: a carrier starts at its written value or its default
 
 **What**: `InitialValue`: every carrier pin gets init bytes, from `= value` or from `Default::default()` of its value type (`None`, the derived struct). An `Option<T>` param no instance binds is `None`. An array element never committed reads its initial value (sparse storage kept). The commit of the initial value at `(0, 0)` is a change, and the `PREVIOUS` part of a carrier is seeded with the same bytes, so `prev()` reads the initial value until a later change (D8). A carrier of a type without `Default` and no value still elaborates here, with zero bytes; T30 refuses it. A composite carrier (`Bit<Pair>`, `Bit<(u8, u8)>`, `Bit<[T; N]>`, `Bit<Option<T>>`) is committed its initial value the same way, so the run fault of `GAPS.md` L64 cannot arise on a plain read.
-**Where**: `crates/piperine-lang/src/elab/carriers.rs`
+**Where**: `crates/piperine-language/src/elab/carriers.rs`
 **Depends on**: T21
 **Reuses**: `elab/consts.rs`; the `HAS_INIT` pins of `piperine-plan`
 **Requirement**: EU-04
@@ -656,8 +655,8 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 
 ### T23: `std` in the explicit form
 
-**What**: `std/values.msl`: `Known` and `merge` deleted; `same` and `cast` as D10, D11. `std/carriers.msl`: `rise` and `fall` as D9, `high` deleted. `std/nets.msl`, `convert.msl`, `monitor.msl`, `analog.msl`: the text of Part VII as amended: `nets.msl` holds `Strength`, `Driven`, `strongest`, `sum` and the generic modules, and no `Wire`, `Tri` or `SumNet` (they stay refused with `P0001` until `resolved-nets`). Regenerate `fixtures/preformat/crates/piperine-lang/std/*.pre`. Write on the Handoff every model in the tree whose output moves because an edge no longer fires at `(0, 0)`.
-**Where**: `crates/piperine-lang/std/carriers.msl`
+**What**: `std/values.msl`: `Known` and `merge` deleted; `same` and `cast` as D10, D11. `std/carriers.msl`: `rise` and `fall` as D9, `high` deleted. `std/nets.msl`, `convert.msl`, `monitor.msl`, `analog.msl`: the text of Part VII as amended: `nets.msl` holds `Strength`, `Driven`, `strongest`, `sum` and the generic modules, and no `Wire`, `Tri` or `SumNet` (they stay refused with `P0001` until `resolved-nets`). Regenerate `fixtures/preformat/crates/piperine-language/std/*.pre`. Write on the Handoff every model in the tree whose output moves because an edge no longer fires at `(0, 0)`.
+**Where**: `crates/piperine-language/std/carriers.msl`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: Part VII §22.1.5 as T7 wrote it
 **Requirement**: EU-13
@@ -722,7 +721,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 
 ### T26: The parity and CLI fixtures in the explicit form
 
-**What**: Rewrite the models under `crates/piperine-parity/tests/{digital,events,fixes,structure,natures,run_errors,buck}/`, `crates/piperine-cli/tests/projects/`, and `crates/piperine-lang/tests/fixtures/gallery/` that use a removed name or leave a binary carrier without a value. Regenerate `fixtures/preformat/**` and `fixtures/elab/buck.txt`.
+**What**: Rewrite the models under `crates/piperine-parity/tests/{digital,events,fixes,structure,natures,run_errors,buck}/`, `crates/piperine-cli/tests/projects/`, and `crates/piperine-language/tests/fixtures/gallery/` that use a removed name or leave a binary carrier without a value. Regenerate `fixtures/preformat/**` and `fixtures/elab/buck.txt`.
 **Where**: `crates/piperine-parity/tests/digital/time.msl`
 **Depends on**: T25
 **Reuses**: the spelling of T24 and T25
@@ -731,7 +730,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 
 **Done when**:
 
-- [x] Every `source_*` target of `piperine-parity` and `cargo test -p piperine-lang` pass
+- [x] Every `source_*` target of `piperine-parity` and `cargo test -p piperine-language` pass
 - [x] No expected value of a source test is edited; a test whose meaning was an unknown is listed on the Handoff for T27
 - [x] Gate check passes: Full
 
@@ -767,7 +766,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T28: Lexer and parser: `Unknown` is no token
 
 **What**: Remove `Token::Unknown`, `LitKind::Unknown` and their arms from `msl/lexer.rs`, `msl/ast.rs`, the parser, the printer, the formatter and `pom`. `Unknown` lexes as an identifier and resolves to nothing: `E0161`, with the `RemovedName` help. `E0906` and `E0908` are raised nowhere. The `LitKind::Unknown` statement of `docs/pom/mapping.md` leaves with it, and so does its entry in `pom_docs::DocAheadOfTheCode::WAITING`.
-**Where**: `crates/piperine-lang/src/msl/lexer.rs`
+**Where**: `crates/piperine-language/src/msl/lexer.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: the `Clone`/`Copy` help of `value-semantics` T13
 **Requirement**: EU-02
@@ -789,7 +788,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T29: Checker: the flag methods are gone
 
 **What**: Delete `level`, `known`, `known_or`, `is_known`, `high` and `merge` from `types/intrinsic.rs` and `elab/intrinsics.rs`; a call is `E0161` naming the method and the type, with the help. `logic` and `matches_bits` are refused by name with `P0001` (`GAPS.md` L58) until T45. The flag reads of a composite carrier and of an `Option` (`composite-values` T57, `Typing::read_of` in `piperine-ir/src/typing.rs`, `lower_flag_receiver` in `elab/known.rs`, `GAPS.md` L65) leave with the methods. The `level` statement of `docs/pom/mapping.md` and its `pom_docs::DocAheadOfTheCode::WAITING` entry leave with it.
-**Where**: `crates/piperine-lang/src/types/intrinsic.rs`
+**Where**: `crates/piperine-language/src/types/intrinsic.rs`
 **Depends on**: T28
 **Reuses**: `RemovedName`
 **Requirement**: EU-02
@@ -798,7 +797,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 **Done when**:
 
 - [x] `types_explicit::the_flag_methods_do_not_resolve` passes
-- [x] `cargo test -p piperine-lang` passes
+- [x] `cargo test -p piperine-language` passes
 - [x] Gate check passes: Full
 
 **Tests**: integration
@@ -811,7 +810,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T30: Checker: a missing initial value is `E0187`
 
 **What**: Refill the two E0150 output blocks of the Book (welcome#19 and the buck's) with the real run now that the front end no longer prints `E0150`, and take the exemption out of `the_book_uses_no_removed_name` (its exempt count goes to 0, so EU-18 AC 3 holds). A signal, an `out` port, a drive of a resolved carrier, and a one-driver carrier with no drive, whose value type does not implement `Default` and that has no initial value: `E0187` at the declaration, naming the carrier and `Default`, once per declaration (an array of carriers is one). A top-level `in` port is left to the host (T38).
-**Where**: `crates/piperine-lang/src/types/carrier.rs`
+**Where**: `crates/piperine-language/src/types/carrier.rs`
 **Depends on**: T29
 **Reuses**: `Defaults` (T21), `InitialValue` (T22)
 **Requirement**: EU-04
@@ -835,7 +834,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T31: Elaborator: no expression is flagged
 
 **What**: Delete `elab/known.rs` and every use: the merge lowering in `compound.rs`, `lower.rs`, `events.rs`, `variants.rs`, `selectors.rs`, `derivatives.rs`; the unknown index; `E0151`; the refusal of an unknown struct part; `guard_may_be_unknown` and `decides_on_unknown` in `piperine-plan/src/digital.rs`. `elab_unknowns.rs` becomes `elab_explicit.rs`. The elaborator builds no `ValueType::Flagged`.
-**Where**: `crates/piperine-lang/src/elab/known.rs`
+**Where**: `crates/piperine-language/src/elab/known.rs`
 **Depends on**: T30
 **Reuses**: design.md "What exists"
 **Requirement**: EU-01
@@ -856,7 +855,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 
 ### T32: IR: `ValueType::Flagged` is removed
 
-**What**: Remove `ValueType::Flagged` and its rules from `model.rs`, `typing.rs`, `check.rs`, `deps.rs`, `print.rs`, and the flag forms from `piperine-interp`'s refusal list. Regenerate `crates/piperine-ir/tests/golden/buck/**` and `fixtures/elab/buck.txt` once: the only diff allowed is a flagged type becoming its plain type.
+**What**: Remove `ValueType::Flagged` and its rules from `model.rs`, `typing.rs`, `check.rs`, `deps.rs`, `print.rs`, and the flag forms from `piperine-interpreter`'s refusal list. Regenerate `crates/piperine-ir/tests/golden/buck/**` and `fixtures/elab/buck.txt` once: the only diff allowed is a flagged type becoming its plain type.
 **Where**: `crates/piperine-ir/src/model.rs`
 **Depends on**: T31
 **Reuses**: `value-semantics` T12 as the form of an IR removal
@@ -1081,7 +1080,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T42: Checker: operators through the operator traits
 
 **What**: `OperatorTraits`: `&`, `|`, `^`, `!`, `<<`, `>>`, `==`, `!=` on a struct or an enum operand resolve to the one `impl` of the H.10 trait for the two operand types and take its `Out`; none is `E0180`; two `impl`s for one type and one `Rhs` are `E0187`. A trait may have type parameters with defaults; `PartialEq` alone is `PartialEq<Self, bool>`. `From<T>` joins the built-in traits. The built-in operand types keep the §1.5 path. Create `types_operators.rs`.
-**Where**: `crates/piperine-lang/src/types/expr.rs`
+**Where**: `crates/piperine-language/src/types/expr.rs`
 **Depends on**: T41
 **Reuses**: the `ImplTable` of `generics` T24
 **Requirement**: EU-08
@@ -1090,7 +1089,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 **Done when**:
 
 - [x] `types_operators::control_refuses_a_logic_and_an_option`, `analog_refuses_a_bare_logic`, `arithmetic_and_ordering_refuse_a_logic`, `deriving_partial_eq_over_a_logic_is_e0187` pass (against a test-local four-state struct until T44)
-- [x] `cargo test -p piperine-lang` passes
+- [x] `cargo test -p piperine-language` passes
 - [x] Gate check passes: Full
 
 **Tests**: integration
@@ -1103,7 +1102,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T43: Elaborator: an operator on a library type is a call
 
 **What**: An operator the checker resolved to a trait `impl` lowers to the call of that instance's function (`generics` T36's dispatch); a compound assignment lowers through the binary form.
-**Where**: `crates/piperine-lang/src/elab/compound.rs`
+**Where**: `crates/piperine-language/src/elab/compound.rs`
 **Depends on**: T42
 **Reuses**: `generics` T36
 **Requirement**: EU-08
@@ -1124,7 +1123,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T44: `std/logic.msl`: `Logic<N>` from source
 
 **What**: Add `std/logic.msl` with the source of design.md "Part VII §22.1": `Logic`, `LogicState`, `Default`, the consts, the tests, `at`, `to_bits`, `to_bit`, `to_volts`, the operator `impl`s and the mixed forms, `From`. Re-export from the prelude. `Logic` is in no built-in table. `std_excerpts.rs` drops the §22.1 fences from its ahead-of-`std` list.
-**Where**: `crates/piperine-lang/std/logic.msl`
+**Where**: `crates/piperine-language/std/logic.msl`
 **Depends on**: T43
 **Reuses**: Part VII §22.1 as T7 wrote it
 **Requirement**: EU-07
@@ -1148,7 +1147,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 ### T45: `logic` and `matches_bits` over `Logic<N>`
 
 **What**: `logic(p)` gives a `Logic<N>` from a pattern of `0`, `1`, `x`, `z`, highest level first; `matches_bits(s, p)` takes a `Logic<N>`, where `x` in the pattern matches any state. Both stay `extern "intrinsic"` (they read the characters of a `str`); any other character or length is `E0702`.
-**Where**: `crates/piperine-lang/src/elab/intrinsics.rs`
+**Where**: `crates/piperine-language/src/elab/intrinsics.rs`
 **Depends on**: T44
 **Reuses**: §22.1.4
 **Requirement**: EU-07
@@ -1357,38 +1356,38 @@ Proof: run logic | test a_logic_converts_to_an_option_of_bits ... ok
 **C40** - `to_volts(1.8)` gives 1.8, 0.0 and 0.9 for 1, 0 and X or Z, and drives a node from `analog` (EU-10, AC 3; T46)
 Proof: run logic | test to_volts_gives_the_level_of_each_state ... ok
 
-**C41** - §3.1 and §3.7 say a nature takes trait `impl`s, that a trait is a capability, and that `E0134` is for a bundle only (EU-11, AC 1; T1)
-Proof: run spectext | test a_nature_takes_trait_impls ... ok
+**C41** - §3.1 and §3.7 say a nature takes trait `impl`s, that a trait is a capability, and that `E0134` is for a bundle only (EU-11, AC 1; T1) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C42** - §4 declares `Resolve<X: Repr, V: Repr = X>` with its one function, `V` the nature's value (`E0203`), and no `resolve` field or keyword is left (EU-11, AC 2; T3)
-Proof: run spectext | test resolve_is_a_trait_of_two_parameters ... ok
+**C42** - §4 declares `Resolve<X: Repr, V: Repr = X>` with its one function, `V` the nature's value (`E0203`), and no `resolve` field or keyword is left (EU-11, AC 2; T3) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C43** - §5.2 says many drives need `Resolve`, and that `E0220` names the nature and the trait (EU-11, AC 3; T3)
-Proof: run spectext | test many_drives_need_the_resolve_capability ... ok
+**C43** - §5.2 says many drives need `Resolve`, and that `E0220` names the nature and the trait (EU-11, AC 3; T3) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C44** - §5.2.15 says a drive picks its `impl` by its type, with `E0225` and `E0180` (EU-11, AC 4; T3)
-Proof: run spectext | test a_drive_picks_its_impl_by_its_type ... ok
+**C44** - §5.2.15 says a drive picks its `impl` by its type, with `E0225` and `E0180` (EU-11, AC 4; T3) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C45** - §4 rule 15 and §5.2.10 say `resolve` receives the present drives as plain values, for every count from zero (EU-11, AC 5; T3)
-Proof: run spectext | test resolve_receives_plain_values_for_every_count ... ok
+**C45** - §4 rule 15 and §5.2.10 say `resolve` receives the present drives as plain values, for every count from zero (EU-11, AC 5; T3) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C46** - §5.2.12 says a drive with no initial value starts at its type's default or is `E0187`, and that a resolved carrier needs none (EU-11, AC 6; T3)
-Proof: run spectext | test a_drive_without_a_value_starts_at_its_default ... ok
+**C46** - §5.2.12 says a drive with no initial value starts at its type's default or is `E0187`, and that a resolved carrier needs none (EU-11, AC 6; T3) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C47** - §8.2.3 says a relaxing drive starts each relaxation absent (the passes of one relaxation build on the previous pass), and that absence is not a value (EU-11, AC 7; T4)
-Proof: run spectext | test a_relaxing_drive_starts_absent ... ok
+**C47** - §8.2.3 says a relaxing drive starts each relaxation absent (the passes of one relaxation build on the previous pass), and that absence is not a value (EU-11, AC 7; T4) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C48** - §8.2.3 step 4 and its error row say a loop that still moves is `E0511` naming its drives (EU-11, AC 8; T4)
-Proof: run spectext | test a_loop_that_does_not_settle_is_e0511 ... ok
+**C48** - §8.2.3 step 4 and its error row say a loop that still moves is `E0511` naming its drives (EU-11, AC 8; T4) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C49** - §22.3 defines `Strength`, `Driven` and `Driven::strongest` with its four-row table (EU-12, AC 1; T7)
-Proof: run spectext | test strongest_resolves_by_strength ... ok
+**C49** - §22.3 defines `Strength`, `Driven` and `Driven::strongest` with its four-row table (EU-12, AC 1; T7) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C50** - §22.3 declares no `Wire`, `Tri` or `SumNet`, and its modules are generic over `W: Nature + Resolve<Driven>` (EU-12, AC 2; T7)
-Proof: run spectext | test the_library_declares_no_net_nature ... ok
+**C50** - §22.3 declares no `Wire`, `Tri` or `SumNet`, and its modules are generic over `W: Nature + Resolve<Driven>` (EU-12, AC 2; T7) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C51** - Appendix F.4 holds the four worked nets, each with nature, `impl` and module code (EU-12, AC 3; T9)
-Proof: run spectext | test the_gallery_works_four_nets ... ok
+**C51** - Appendix F.4 holds the four worked nets, each with nature, `impl` and module code (EU-12, AC 3; T9) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C52** - A commit of another value is a change; a commit of the held value is not (EU-13, AC 1; T23)
 Proof: run src | test a_change_is_a_different_value ... ok
@@ -1438,7 +1437,7 @@ Proof: run abi | test the_shipped_layouts_hold_the_value_only ... ok
 **C67** - `Host` offers `commit` and no `commit_with`; no `commit_flag` exists (EU-16, AC 3; T35)
 
 *Amendment (composite-values phase C, QC1, approved by the user 2026-11-23):* `Host` is 24 bytes: it gains `commit_element` (an array pin's element commit, `piperine-abi` `the_host_has_one_commit` pins it), so EU-16 AC 2's "Host is 16 bytes, one commit" is superseded.
-Proof: run abicontract | test the_host_has_one_commit ... ok
+Proof: run abicontract | test the_commit_queue_has_one_commit ... ok
 
 **C68** - An `Option<u8>` pin is a `BOOL` presence field then `U8` (EU-16, AC 4; T36)
 Proof: run plan | test an_option_carrier_pin_is_presence_then_payload ... ok
@@ -1451,23 +1450,23 @@ Proof: run logic | test the_plan_lays_a_logic_pin_as_two_planes ... ok
 **C70** - A drive pin is the driven type's layout then `driving: BOOL`; 0 leaves the drive out of the resolver (EU-16, AC 6; T37)
 Proof: run relax | test a_drive_pin_ends_with_a_plain_driving_byte ... ok
 
-**C71** - Part I §3.3 holds the six rules of the explicit model and says no primitive numeric type implements `Default`, unlike Rust (EU-17, AC 1; T1)
-Proof: run spectext | test section_3_3_states_the_explicit_model ... ok
+**C71** - Part I §3.3 holds the six rules of the explicit model and says no primitive numeric type implements `Default`, unlike Rust (EU-17, AC 1; T1) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C72** - Part VII §22.1 holds the tables of `&`, `|`, `^`, `!`, `==` beside the `Logic` source (EU-17, AC 2; T7)
-Proof: run spectext | test section_22_1_holds_the_four_state_tables ... ok
+**C72** - Part VII §22.1 holds the tables of `&`, `|`, `^`, `!`, `==` beside the `Logic` source (EU-17, AC 2; T7) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C73** - No file of `docs/spec` outside G.72 holds a removed word (EU-17, AC 3; T9)
-Proof: run spectext | test the_removed_words_are_absent_from_the_specification ... ok
+**C73** - No file of `docs/spec` outside G.72 holds a removed word (EU-17, AC 3; T9) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C74** - Appendix G holds G.72 and marks G.29, G.46, G.57 closed by it (EU-17, AC 4; T9)
-Proof: run spectext | test appendix_g_records_the_explicit_model ... ok
+**C74** - Appendix G holds G.72 and marks G.29, G.46, G.57 closed by it (EU-17, AC 4; T9) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C75** - `abi.md` describes the contract without known bytes, with C7 and weak point 6 removed, and says the ABI is unreleased and changes in place (EU-17, AC 5; T10)
-Proof: run docs | test abi_md_describes_the_unreleased_contract ... ok
+**C75** - `abi.md` describes the contract without known bytes, with C7 and weak point 6 removed, and says the ABI is unreleased and changes in place (EU-17, AC 5; T10) (retired by code-clarity T10: a pin on sentences of .specs/features/device-abi/abi.md; the document is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C76** - Appendix H holds the `Default` table, `From`, `PartialEq<Rhs, Out>` and H.10 (EU-17, AC 6; T2)
-Proof: run spectext | test appendix_h_holds_default_from_and_the_operator_traits ... ok
+**C76** - Appendix H holds the `Default` table, `From`, `PartialEq<Rhs, Out>` and H.10 (EU-17, AC 6; T2) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C77** - The Book's "Values in hardware" teaches the explicit model in its three rewritten sections (EU-18, AC 1; T12)
 Proof: run bookvalues | test the_values_chapter_teaches_the_explicit_model ... ok
@@ -1487,14 +1486,14 @@ Proof: run bookinv | test every_listing_that_does_not_run_names_its_gap ... ok
 **C82** - The Book's "Device ABI" chapter describes the contract without known bytes and says it is unreleased (EU-18, AC 6; T17)
 Proof: run bookabi | test the_abi_chapter_describes_the_unreleased_contract ... ok
 
-**C83** - `STATE.md` holds MD-78 and marks MD-70 superseded by it (EU-19, AC 1; T11)
-Proof: run docs | test state_holds_the_explicit_unknowns_decision ... ok
+**C83** - `STATE.md` holds MD-78 and marks MD-70 superseded by it (EU-19, AC 1; T11) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C84** - `GAPS.md` closes S6 and G6 by redesign; S8 exists after the amendment and is gone after phase A (EU-19, AC 2; T40)
-Proof: run docs | test gaps_closes_s6_and_tracks_the_flag ... ok
+**C84** - `GAPS.md` closes S6 and G6 by redesign; S8 exists after the amendment and is gone after phase A (EU-19, AC 2; T40) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C85** - The per-level feature's spec opens with its dropped line (EU-19, AC 3; T11)
-Proof: run docs | test the_per_level_feature_is_recorded_as_dropped ... ok
+**C85** - The per-level feature's spec opens with its dropped line (EU-19, AC 3; T11) (retired by code-clarity T10: a pin on the first line of the unknown-semantics-per-level spec and a sentence of ROADMAP.md; neither is behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C86** - No `.msl` under `std`, `examples`, `tests` or `crates/*/tests` uses a removed name outside a refusal test (EU-20, AC 1; T27)
 Proof: run hygiene | test no_source_uses_a_removed_unknown_form ... ok
@@ -1503,7 +1502,7 @@ Proof: run hygiene | test no_source_uses_a_removed_unknown_form ... ok
 Proof: run hygiene | test every_unknown_test_has_a_successor ... ok
 
 **C88** - `std` builds with no diagnostic and every Part VII fence is consecutive lines of its file (EU-20, AC 3; T23)
-Proof: run excerpts | test every_part_vii_fence_is_in_its_file ... ok
+Proof: run excerpts | test excerpts::every_part_seven_fence_is_in_its_file ... ok
 
 **C89** - The 7 twins print the bytes they printed before (EU-21, AC 1; T40)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
@@ -1555,7 +1554,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - **Buck (T24).** The hand fixtures `crates/piperine-ir/tests/golden/buck/**` are untouched; `elab_buck.rs`'s listed differences grew (plain reads, `dithered_width~11`). `fixtures/elab/buck.txt` moved 57 lines (plain reads, `flagged<..>` locals, `init 0.0` on `transition`'s carriers).
 - **Tests pending a task:** `PENDING` in `suite_hygiene::RemovedUnknownForms` (std/values.msl T29; aggregates/carriers.msl and normal.msl T31: a plain carrier read inside a struct, a variant or a tuple-returning call is refused while the flag is carried); `SUCCESSORS` marks the `level`/`merge`/`same`/`cast`/`logic`/`matches_bits` tests Some("T45"/"T46"). `pom_reflect::nature_impls_lists_its_impl_blocks` expects two `impl Bit` until T29 removes `high`. T36 must keep a zero initial value a change (the store marker already does).
 - **Generated code and IR without a flag (T32, T33, B6).** `ValueType::Flagged` and `Expr::{Unknown, KnownOr, IsKnown, High, Merge, Level}` are gone from the IR; `rt/flag.rs` is deleted and what it held that is no flag stays as `rt/pin.rs` (`Carried`, `LevelWords`, `Field`, `Tag`: the pin codec, with `from_pin`, `pin` and `write_pin`, which still set the known byte to 1 until T36). `rt/commits.rs` is `Commits::{commit, record, arm, finish, flow, flush}` and nothing else (no `Due`, no join, no `controlled`, no `maybe`); `rt/control.rs` keeps `Panic`, `Trips`, `Depth`, `Index::{of, at}`. `same` and `cast` print as `to_levels` compared and `from_levels` moved (a tag naming no variant decodes as the enum's `Default`, a payload enum cast is plain); a `cast` result no longer carries `tags` in its print. `Source::Resolution` and `Pins.resolution` are removed from `piperine-plan` (and the interpreter's arm). A record's `maybe` field is still in the layout (T34) and the generated code writes it false. The array-length check of the type checker raised the retired `E0151`: it is `E0188` now (the code the spec gives an array length that is no const), `suite_hygiene::retired_unknown_codes_are_raised_nowhere` guards it. The hand fixtures of the buck (`crates/piperine-ir/tests/support/digital.rs`) follow the migrated source: `&&`/`||` of the dpwm and the pid windup are `And`/`Or`, `rev3~1` and `dithered_width~01` are gone, `elab_buck.rs` lists only the rise guard, the pid fold, the GateDriver initial values and the A2D/Never additions; `buck::golden` no longer strips a flag. `crates/piperine-transpile/tests/analog_merge.rs` became `analog_if.rs` (one path). Tests that pinned a flag are listed in the commit body.
-- **B6 batch gate, 2026-11-22 (T32 and T33 committed; first run red, closed below: the gate is GREEN, B7 starts from `origin` of this branch).** Closed after the first run, one commit per group: the Book (`test(book)`: welcome#21 and pom#2 give their out port a first value, inline models read directly, E0187 rows become `holds`, core-std~6e04c51d `unraised` under T45), the T45 successor row for `the_library_items_that_took_borrows_give_the_same_results`, `fix(api)` (a leaf of a variant the value does not hold has no cell yet: `CellShape::can_hold_leaf`), and the cli run/docs targets (GAPS section 10 lists E0702). Final run `env -u PIPERINE_NGSPICE cargo test --workspace --exclude piperine-lang-server --no-fail-fast`: every target ok. The list that was red at the first run: Green: the `**Build**` line (zero warnings), `piperine --test integrated`, `piperine-cli --test integrated`, `piperine-cli --test twins` and `piperine-parity --test twins` (ngspice present, no SKIP line), `piperine-cli --test buck` (8 tests), every `buck_*` target of `piperine-parity`, `piperine-ir`, `-transpile`, `-plan`, `-interp`, `-lang` (except `piperine-lang-server`, which does not build on `main` either: it names `piperine_lang::ast` and friends). Fixed after the gate, one commit per group: the transpiler texts of an emit value, a commit value and a last assignment (`cbfa7d44`), the parity models and helpers (`ae92deca`, `7c51857f`: every `out` port and `signal` starts at a value, an initial value goes on the declaring `out` port and never on the signal handed to it (E0223), `first_edge_value` reads the value after the first edge), the api host tests (`4e199fbc`). Still red, none of them a flag in the code: (1) the root Book targets `book_cheatsheet`, `book_cli`, `book_compiler`, `book_core_std`, `book_digital`, `book_errors`, `book_mixed`, `book_natures`, `book_pom`, `book_solver`, `book_values`, `book_welcome` and `piperine-cli --test book`: Book listings and the inline sources of `tests/book/*.rs` still spell `.high()`, `known_or`, a carrier with no initial value (e.g. welcome#21's `Inv` out port `y` with a delayed definition, the SAR ADC, the digital card) so they fail E0161 or E0187; each needs its listing refilled in `docs/book/content.html` and `inventory.tsv`, with the output blocks regenerated, in one commit per chapter; (2) `piperine-cli --test docs` (`gaps_no_longer_lists_x5_l20_l39_h12`: GAPS section 10 against `code_owners.tsv`) and `piperine-cli --test run` (three tests, inline models); (3) `piperine-api --test composites::a_carried_enum_reads_as_its_variant_name` ("the value has no leaf `Data.n`": the printed `tx` is not the committed `Data { n: 5 }`; not diagnosed); (4) `piperine-parity --test source_value_semantics::the_library_items_that_took_borrows_give_the_same_results` and the Book test `e0702_is_raised_for_a_logic_pattern_with_z`: `logic` and `matches_bits` are generic `std` items refused `P0001` until T45. `tools` used to fix the models were throwaway scripts (not kept): the rule they applied is E0187 -> `= zero` on the `out` port (or the `signal` when no child out port holds it), E0223 -> no initial value on the placing module's declaration.
+- **B6 batch gate, 2026-11-22 (T32 and T33 committed; first run red, closed below: the gate is GREEN, B7 starts from `origin` of this branch).** Closed after the first run, one commit per group: the Book (`test(book)`: welcome#21 and pom#2 give their out port a first value, inline models read directly, E0187 rows become `holds`, core-std~6e04c51d `unraised` under T45), the T45 successor row for `the_library_items_that_took_borrows_give_the_same_results`, `fix(api)` (a leaf of a variant the value does not hold has no cell yet: `CellShape::can_hold_leaf`), and the cli run/docs targets (GAPS section 10 lists E0702). Final run `env -u PIPERINE_NGSPICE cargo test --workspace --exclude piperine-lang-server --no-fail-fast`: every target ok. The list that was red at the first run: Green: the `**Build**` line (zero warnings), `piperine --test integrated`, `piperine-cli --test integrated`, `piperine-cli --test twins` and `piperine-parity --test twins` (ngspice present, no SKIP line), `piperine-cli --test buck` (8 tests), every `buck_*` target of `piperine-parity`, `piperine-ir`, `-transpile`, `-plan`, `-interp`, `-lang` (except `piperine-lang-server`, which does not build on `main` either: it names `piperine_language::ast` and friends). Fixed after the gate, one commit per group: the transpiler texts of an emit value, a commit value and a last assignment (`cbfa7d44`), the parity models and helpers (`ae92deca`, `7c51857f`: every `out` port and `signal` starts at a value, an initial value goes on the declaring `out` port and never on the signal handed to it (E0223), `first_edge_value` reads the value after the first edge), the api host tests (`4e199fbc`). Still red, none of them a flag in the code: (1) the root Book targets `book_cheatsheet`, `book_cli`, `book_compiler`, `book_core_std`, `book_digital`, `book_errors`, `book_mixed`, `book_natures`, `book_pom`, `book_solver`, `book_values`, `book_welcome` and `piperine-cli --test book`: Book listings and the inline sources of `tests/book/*.rs` still spell `.high()`, `known_or`, a carrier with no initial value (e.g. welcome#21's `Inv` out port `y` with a delayed definition, the SAR ADC, the digital card) so they fail E0161 or E0187; each needs its listing refilled in `docs/book/content.html` and `inventory.tsv`, with the output blocks regenerated, in one commit per chapter; (2) `piperine-cli --test docs` (`gaps_no_longer_lists_x5_l20_l39_h12`: GAPS section 10 against `code_owners.tsv`) and `piperine-cli --test run` (three tests, inline models); (3) `piperine-api --test composites::a_carried_enum_reads_as_its_variant_name` ("the value has no leaf `Data.n`": the printed `tx` is not the committed `Data { n: 5 }`; not diagnosed); (4) `piperine-parity --test source_value_semantics::the_library_items_that_took_borrows_give_the_same_results` and the Book test `e0702_is_raised_for_a_logic_pattern_with_z`: `logic` and `matches_bits` are generic `std` items refused `P0001` until T45. `tools` used to fix the models were throwaway scripts (not kept): the rule they applied is E0187 -> `= zero` on the `out` port (or the `signal` when no child out port holds it), E0223 -> no initial value on the placing module's declaration.
 - **Process notes.** One shell call without the lane A environment ran two `cargo` commands in `/var/tmp/piperine-target` early in T20 (no build was left running there). T20's CLI Book listings and T22's `source_natures` compile fix are folded into T22 (the first as part of its commit, the second as a fixup squashed into it).
 
 - **Delivered (batch B7, T34 to T40, 2026-11-22; phase A closes).** Settled defaults a later task starts from:
@@ -1568,7 +1567,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
   - **T40.** `GAPS.md`: S8, L64 and L65 removed (1 silent, 2 broken, 28 loud); G.72 says the implementation meets the item in every layer and names `Logic<N>` (phase B, L58) and `Resolve` (`resolved-nets`, L21); `docs.rs::gaps_closes_s6_and_tracks_the_flag` replaces `gaps_closes_s6_and_g6_by_the_redesign`; the `E0511` row left `code_owners.tsv` (a source raises it); MD-78's status line says phase A is delivered. The Book rows of the T40 list were all flipped by their own tasks (T20, T21, T22, T30, T38); T40 re-checked each against `inventory.tsv`.
   - **Gate (B7), 2026-11-22.** `env -u PIPERINE_NGSPICE cargo test --workspace --exclude piperine-lang-server --no-fail-fast`: 314 targets, every one `ok` after one fix commit. The first run was red in five targets, all of one cause (a top `in` port with no initial value now refuses the run, E0187): `book_analog`, `book_digital`, `book_mixed`, `book_modules` and `host_ii`; their wrapped tops give the port a first value and only those five targets were rerun. The integrated suites, `piperine-cli --test twins`, `piperine-parity --test twins`, the buck (`piperine-cli --test buck`, every `buck_*` target of `piperine-parity`) and the parity tests against ngspice ran in the workspace run (ngspice present: the only SKIP lines are the two skip-line tests). The Build line is clean (zero warnings). Twin goldens and `contract.rs` did not move.
 
-**T41 (B8, 2026-11-23): rebase and re-read at `origin/main` `2fda3089`** (generics A and B, MD-81, are on `main`; the branch was reset to `origin/main`, nothing unmerged). Where an operator is typed today: `Types::binary` and the `UnOp::Not` arm of `infer_kind` in `crates/piperine-lang/src/types/expr.rs` (built-in operands only; `==`/`!=` on a struct or enum only through the derived `PartialEq`, `require_trait`); the elaborator lowers them in `elab/lower.rs` and `elab/compound.rs` (`Pair`, compound assignment). The generics units T42 extends: `ImplTable` (`types/traits.rs`: `implementing`, `visible`, `implementation`), the checker's `Callee::Method` / `Callee::Bound` resolution (`types/methods.rs`, `types/call.rs`), and the elaborator's `lower_method_call` / `lower_bound_call` (generics T35 and T36). Findings: `PartialEq`, `Default`, `Repr` are `Resolution::Builtin` traits and `ImplTable::entry` indexes a builtin trait `impl` only for `Repr`; `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` and `From` are not in `BUILTINS` (`pom/builtin.rs`), so T42 adds them (the `From` row empties `SPEC_TRAITS_AHEAD_OF_THE_TABLE`).
+**T41 (B8, 2026-11-23): rebase and re-read at `origin/main` `2fda3089`** (generics A and B, MD-81, are on `main`; the branch was reset to `origin/main`, nothing unmerged). Where an operator is typed today: `Types::binary` and the `UnOp::Not` arm of `infer_kind` in `crates/piperine-language/src/types/expr.rs` (built-in operands only; `==`/`!=` on a struct or enum only through the derived `PartialEq`, `require_trait`); the elaborator lowers them in `elab/lower.rs` and `elab/compound.rs` (`Pair`, compound assignment). The generics units T42 extends: `ImplTable` (`types/traits.rs`: `implementing`, `visible`, `implementation`), the checker's `Callee::Method` / `Callee::Bound` resolution (`types/methods.rs`, `types/call.rs`), and the elaborator's `lower_method_call` / `lower_bound_call` (generics T35 and T36). Findings: `PartialEq`, `Default`, `Repr` are `Resolution::Builtin` traits and `ImplTable::entry` indexes a builtin trait `impl` only for `Repr`; `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` and `From` are not in `BUILTINS` (`pom/builtin.rs`), so T42 adds them (the `From` row empties `SPEC_TRAITS_AHEAD_OF_THE_TABLE`).
 
 - **Delivered (batch B8, T41 to T48, 2026-11-23; phase B).** Settled defaults and amendments a later task starts from:
   - **Operator traits (T42, T43).** `From`, `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` are built-in rows (appended to `BUILTINS`, so no id moved); `ImplTable` indexes an `impl` of any of them, `PartialEq` and `Default` (`builtin_trait`), `types/operators.rs` picks the one `impl` by the left type and the right operand's type, `E0180` when none, `E0187` for two with one `Rhs` (`coherence.rs`), a signature check per built-in trait (`builtin_impl_rules`). A function of an `impl` brings its `impl` into the check (`reach`). A derived `PartialEq` over a field whose `==` is not a `bool` is `E0187` naming the field. The elaborator lowers the operator as the call of that function (`Callee::Method` on the operator's expression; a compound assignment through the binary form).

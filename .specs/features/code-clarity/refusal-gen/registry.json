@@ -1,0 +1,2123 @@
+{
+ "`#[repr(..)]` other than `#[repr(uN)]` with `N` from 1 to 64": {
+  "family": "Generics",
+  "name": "ReprOtherThanSizedInteger"
+ },
+ "`?` expression": {
+  "family": "Value",
+  "name": "TryExpression"
+ },
+ "`?` outside a function that returns an `Option`": {
+  "family": "Value",
+  "name": "OutsideFunctionThatReturnsOption"
+ },
+ "`?` where the payload has no zero in the IR": {
+  "family": "Value",
+  "name": "WherePayloadHasNoZeroInIr"
+ },
+ "`@` pattern": {
+  "family": "Pattern",
+  "name": "Pattern"
+ },
+ "`Iterator<T>` written as a type in a model (H.9)": {
+  "family": "Value",
+  "name": "IteratorTypeWrittenInModel"
+ },
+ "`Option::default()` without the payload type written as `Option::<T>::default()`": {
+  "family": "Generics",
+  "name": "OptionDefaultWithoutPayloadTypeWrittenAs"
+ },
+ "`Option` of a const argument": {
+  "family": "Value",
+  "name": "OptionOfConstArgument"
+ },
+ "`Option` without one type argument": {
+  "family": "Value",
+  "name": "OptionWithoutOneTypeArgument"
+ },
+ "`Range<T>` written as a type in a model (H.9)": {
+  "family": "Value",
+  "name": "RangeTypeWrittenInModel"
+ },
+ "`Self` outside an `impl` or a trait": {
+  "family": "Generics",
+  "name": "SelfOutsideImplOrTrait"
+ },
+ "`analysis` of something other than a variant of `Analysis`": {
+  "family": "Analog",
+  "name": "AnalysisOfSomethingOtherThanAnAnalysisVariant"
+ },
+ "`as` cast": {
+  "family": "Value",
+  "name": "AsCast"
+ },
+ "`break`": {
+  "family": "Value",
+  "name": "Break"
+ },
+ "`const` item": {
+  "family": "Item",
+  "name": "ConstItem"
+ },
+ "`const` without a value": {
+  "family": "Value",
+  "name": "ConstWithoutValue"
+ },
+ "`contains` of a value that is not a range": {
+  "family": "Constant",
+  "name": "ContainsOfValueThatIsNotRange"
+ },
+ "`continue`": {
+  "family": "Value",
+  "name": "Continue"
+ },
+ "`emit!` statement": {
+  "family": "Value",
+  "name": "EmitStatement"
+ },
+ "`encode` on a value whose level count is not known where it is lowered": {
+  "family": "Analog",
+  "name": "EncodeOnValueWhoseLevelCountIs"
+ },
+ "`enum` item": {
+  "family": "Item",
+  "name": "EnumItem"
+ },
+ "`enum` variant": {
+  "family": "Item",
+  "name": "EnumVariant"
+ },
+ "`expect` with a message that is not a string literal": {
+  "family": "Value",
+  "name": "ExpectWithMessageThatIsNotString"
+ },
+ "`extern` function": {
+  "family": "Value",
+  "name": "ExternFunction"
+ },
+ "`extern` module": {
+  "family": "Value",
+  "name": "ExternModule"
+ },
+ "`flip` type": {
+  "family": "Value",
+  "name": "FlipType"
+ },
+ "`fn` item": {
+  "family": "Item",
+  "name": "FnItem"
+ },
+ "`for` loop": {
+  "family": "Value",
+  "name": "ForLoop"
+ },
+ "`if let` condition": {
+  "family": "Value",
+  "name": "IfLetCondition"
+ },
+ "`if` expression": {
+  "family": "Value",
+  "name": "IfExpression"
+ },
+ "`impl` item": {
+  "family": "Item",
+  "name": "ImplItem"
+ },
+ "`include_str!`": {
+  "family": "Value",
+  "name": "IncludeStr"
+ },
+ "`inflow()` of a port of a module that is placed in an expression": {
+  "family": "Value",
+  "name": "InflowOfPortOfModuleThatIs"
+ },
+ "`is_empty` of a range with a missing bound": {
+  "family": "Value",
+  "name": "IsEmptyOfRangeWithMissingBound"
+ },
+ "`let ... else`": {
+  "family": "Value",
+  "name": "LetElse"
+ },
+ "`let` statement": {
+  "family": "Value",
+  "name": "LetStatement"
+ },
+ "`logic` of a pattern that is no literal where no `Logic<N>` is expected": {
+  "family": "Analog",
+  "name": "LogicOfPatternThatIsNoLiteral"
+ },
+ "`logic` without the standard library's `Logic`": {
+  "family": "Analog",
+  "name": "LogicWithoutStandardLibraryLogic"
+ },
+ "`loop`": {
+  "family": "Value",
+  "name": "Loop"
+ },
+ "`match` expression": {
+  "family": "Value",
+  "name": "MatchExpression"
+ },
+ "`match` expression over `{}`": {
+  "family": "Value",
+  "name": "MatchExpressionOver"
+ },
+ "`mod` item": {
+  "family": "Item",
+  "name": "ModItem"
+ },
+ "`module` item": {
+  "family": "Item",
+  "name": "ModuleItem"
+ },
+ "`nature` item": {
+  "family": "Item",
+  "name": "NatureItem"
+ },
+ "`on` reaction": {
+  "family": "Item",
+  "name": "OnReaction"
+ },
+ "`parse_table` or `parse_hex` outside a `const`: a run never reads a file (§20)": {
+  "family": "Analog",
+  "name": "ParseTableOrParseHexOutsideConst"
+ },
+ "`pow` by a non-constant exponent": {
+  "family": "Constant",
+  "name": "PowByNonConstantExponent"
+ },
+ "`powi` by a non-constant exponent": {
+  "family": "Constant",
+  "name": "PowiByNonConstantExponent"
+ },
+ "`return`": {
+  "family": "Value",
+  "name": "Return"
+ },
+ "`self` parameter": {
+  "family": "Value",
+  "name": "SelfParameter"
+ },
+ "`signal` item": {
+  "family": "Item",
+  "name": "SignalItem"
+ },
+ "`signal` statement": {
+  "family": "Value",
+  "name": "SignalStatement"
+ },
+ "`struct` item": {
+  "family": "Item",
+  "name": "StructItem"
+ },
+ "`struct` item used as a type: `{}` has a carrier field, a bundle": {
+  "family": "Value",
+  "name": "StructItemUsedAsTypeHasCarrier"
+ },
+ "`trait` item": {
+  "family": "Item",
+  "name": "TraitItem"
+ },
+ "`use` item": {
+  "family": "Item",
+  "name": "UseItem"
+ },
+ "`while` loop": {
+  "family": "Value",
+  "name": "WhileLoop"
+ },
+ "`{}` literal": {
+  "family": "Value",
+  "name": "Literal"
+ },
+ "`{}` of a const argument": {
+  "family": "Digital",
+  "name": "OfConstArgument"
+ },
+ "`{}` whose result type is not written (the array type is the `const`'s, §22.6.4 rule 2)": {
+  "family": "Analog",
+  "name": "WhoseResultTypeIsNotWrittenArray"
+ },
+ "`{}` with a width that is not an integer literal": {
+  "family": "Value",
+  "name": "WithWidthThatIsNotIntegerLiteral"
+ },
+ "`{}` with these generic arguments": {
+  "family": "Digital",
+  "name": "WithTheseGenericArguments"
+ },
+ "`{}` with {} generic arguments": {
+  "family": "Digital",
+  "name": "WithGenericArguments"
+ },
+ "`{}` without its type argument": {
+  "family": "Digital",
+  "name": "WithoutItsTypeArgument"
+ },
+ "a `bool` initial value": {
+  "family": "Structure",
+  "name": "BoolInitialValue"
+ },
+ "a `bool` where an `f64` is required": {
+  "family": "Constant",
+  "name": "BoolWhereFloatIsRequired"
+ },
+ "a `bound_step` inside a closure or an `Option` method": {
+  "family": "Analog",
+  "name": "BoundStepInsideClosureOrOptionMethod"
+ },
+ "a `bound_step` under a condition whose step binds a local": {
+  "family": "Analog",
+  "name": "BoundStepUnderConditionWhoseStepBinds"
+ },
+ "a `break` outside a loop": {
+  "family": "Value",
+  "name": "BreakOutsideLoop"
+ },
+ "a `break`, `continue` or `return` outside the loop or function it leaves in {}": {
+  "family": "Value",
+  "name": "BreakContinueOrReturnOutsideLoopOr"
+ },
+ "a `break`, a `continue` or a `return` with no value in a `fn` called inside a `ddx`": {
+  "family": "Analog",
+  "name": "BreakContinueOrReturnWithNoValue"
+ },
+ "a `break`, a `continue` or a nested `while` in a loop of {}": {
+  "family": "Analog",
+  "name": "BreakContinueOrNestedWhileInLoop"
+ },
+ "a `const` composite of a type with no constant form": {
+  "family": "Constant",
+  "name": "ConstCompositeOfTypeWithNoConstant"
+ },
+ "a `const` without a value": {
+  "family": "Constant",
+  "name": "ConstWithoutValue"
+ },
+ "a `const` without a value in {}": {
+  "family": "Value",
+  "name": "ConstWithoutValueIn"
+ },
+ "a `ddx` whose derivative reads the value of the flow of a branch with no potential contribution": {
+  "family": "Analog",
+  "name": "DdxWhoseDerivativeReadsValueOfFlow",
+  "owner": "L73"
+ },
+ "a `fn` called inside a `ddx` that forks into more than 4096 paths": {
+  "family": "Analog",
+  "name": "FnCalledInsideDdxThatForksInto"
+ },
+ "a `fn` with no value inside a `ddx`": {
+  "family": "Analog",
+  "name": "FnWithNoValueInsideDdx"
+ },
+ "a `for` of more than 4096 iterations in {}": {
+  "family": "Analog",
+  "name": "ForOfMoreThanIterationsIn"
+ },
+ "a `for` over anything but an array, a range or an iterator chain": {
+  "family": "Value",
+  "name": "ForOverAnythingButArrayRangeOr"
+ },
+ "a `for` pattern that is not a name": {
+  "family": "Value",
+  "name": "ForPatternThatIsNotName"
+ },
+ "a `for` range whose bounds are not integers": {
+  "family": "Constant",
+  "name": "ForRangeWhoseBoundsAreNotIntegers"
+ },
+ "a `for` that is not over a range with both bounds, in {}": {
+  "family": "Analog",
+  "name": "ForThatIsNotOverRangeWith"
+ },
+ "a `for` whose bounds do not fold to constants, in {}": {
+  "family": "Analog",
+  "name": "ForWhoseBoundsDoNotFoldTo"
+ },
+ "a `for` whose variable is no name, in {}": {
+  "family": "Analog",
+  "name": "ForWhoseVariableIsNoNameIn"
+ },
+ "a `let .. else` whose `else` does not leave": {
+  "family": "Constant",
+  "name": "LetElseWhoseElseDoesNotLeave"
+ },
+ "a `let` declared in a generation `if` that not every iteration of the `for` around it elaborates (a generated array with gaps), read as an array": {
+  "family": "Structure",
+  "name": "LetDeclaredInGenerationIfThatNot"
+ },
+ "a `let` in a param value": {
+  "family": "Structure",
+  "name": "LetInParamValue"
+ },
+ "a `let` in the argument of an event": {
+  "family": "Analog",
+  "name": "LetInArgumentOfEvent"
+ },
+ "a `let` in the discrete part of a guard": {
+  "family": "Analog",
+  "name": "LetInDiscretePartOfGuard"
+ },
+ "a `let` in the guard of a head split per disjunct": {
+  "family": "Analog",
+  "name": "LetInGuardOfHeadSplitPer"
+ },
+ "a `let` inside a definition": {
+  "family": "Digital",
+  "name": "LetInsideDefinition"
+ },
+ "a `let` of a child whose type is not known": {
+  "family": "Structure",
+  "name": "LetOfChildWhoseTypeIsNot"
+ },
+ "a `let` of a pattern that is no name in {}": {
+  "family": "Analog",
+  "name": "LetOfPatternThatIsNoName"
+ },
+ "a `let` pattern that is not a name": {
+  "family": "Value",
+  "name": "LetPatternThatIsNotName"
+ },
+ "a `let` with a pattern and no value": {
+  "family": "Pattern",
+  "name": "LetWithPatternAndNoValue"
+ },
+ "a `let` written in generation read as no array": {
+  "family": "Structure",
+  "name": "LetWrittenInGenerationReadAsNo"
+ },
+ "a `logic` call whose type is not a `Logic<N>` of known width": {
+  "family": "Analog",
+  "name": "LogicCallWhoseTypeIsNotLogic"
+ },
+ "a `logic` pattern that is no literal": {
+  "family": "Constant",
+  "name": "LogicPatternThatIsNoLiteral"
+ },
+ "a `logic` pattern with a character that names no level": {
+  "family": "Constant",
+  "name": "LogicPatternWithCharacterThatNamesNo"
+ },
+ "a `match` arm whose pattern binds a name, in a function that returns an `Event`": {
+  "family": "EventFunction",
+  "name": "MatchArmWhosePatternBindsNameIn",
+  "owner": "L75"
+ },
+ "a `match` arm with a guard in a function that returns an `Event`": {
+  "family": "EventFunction",
+  "name": "MatchArmWithGuardInFunctionThat",
+  "owner": "L75"
+ },
+ "a `match` no arm of which matches": {
+  "family": "Constant",
+  "name": "MatchNoArmOfWhichMatches"
+ },
+ "a `match` whose last arm has a guard": {
+  "family": "Value",
+  "name": "MatchWhoseLastArmHasGuard"
+ },
+ "a `matches_bits` subject that is not a `Logic<N>` of known width": {
+  "family": "Analog",
+  "name": "MatchesBitsSubjectThatIsNotLogic"
+ },
+ "a `noise` name that is not a text literal": {
+  "family": "Analog",
+  "name": "NoiseNameThatIsNotTextLiteral"
+ },
+ "a `return` outside a function that returns early": {
+  "family": "Value",
+  "name": "ReturnOutsideFunctionThatReturnsEarly"
+ },
+ "a `return` with no value in an inlined function that returns an `Option`": {
+  "family": "Value",
+  "name": "ReturnWithNoValueInInlinedFunction"
+ },
+ "a `rev` of an iterator that was filtered": {
+  "family": "Value",
+  "name": "RevOfIteratorThatWasFiltered"
+ },
+ "a `simparam` name that is not a text literal": {
+  "family": "Value",
+  "name": "SimparamNameThatIsNotTextLiteral"
+ },
+ "a `str` that is not a text after expansion, inside a `ddx`": {
+  "family": "Structure",
+  "name": "StrThatIsNotTextAfterExpansion"
+ },
+ "a `str` that is not a text after inlining": {
+  "family": "Value",
+  "name": "StrThatIsNotTextAfterInlining"
+ },
+ "a `table_model` called with other than three arguments": {
+  "family": "Analog",
+  "name": "TableModelCalledWithOtherThanThree"
+ },
+ "a `table_model` table that is not an array of `(f64, f64)` pairs known at elaboration": {
+  "family": "Analog",
+  "name": "TableModelTableThatIsNotArray"
+ },
+ "a `where` that is not a `bool`": {
+  "family": "Value",
+  "name": "WhereThatIsNotBool"
+ },
+ "a `while` or `loop` in a `fn` called inside a `ddx`: it has no finite symbolic reading": {
+  "family": "Analog",
+  "name": "WhileOrLoopInFnCalledInside",
+  "owner": "L74"
+ },
+ "a `while`, `loop`, `break`, `continue` or `return` with no value in a function that returns an `Event`": {
+  "family": "EventFunction",
+  "name": "WhileLoopBreakContinueOrReturnWith",
+  "owner": "L75"
+ },
+ "a `zip` of an iterator that was filtered": {
+  "family": "Value",
+  "name": "ZipOfIteratorThatWasFiltered"
+ },
+ "a `{}` inside a tuple": {
+  "family": "Value",
+  "name": "InsideTuple"
+ },
+ "a `{}` inside a tuple type": {
+  "family": "Value",
+  "name": "InsideTupleType"
+ },
+ "a `{}` inside an `Option` method": {
+  "family": "Analog",
+  "name": "InsideOptionMethod"
+ },
+ "a `{}` inside an array": {
+  "family": "Value",
+  "name": "InsideArray"
+ },
+ "a `{}` row read as a value": {
+  "family": "Value",
+  "name": "RowReadAsValue"
+ },
+ "a `{}` row read as a value rather than as an `Option`": {
+  "family": "Value",
+  "name": "RowReadAsValueRatherThanAs"
+ },
+ "a binding inside `Some` in a definition": {
+  "family": "Pattern",
+  "name": "BindingInsideSomeInDefinition"
+ },
+ "a built-in name used as a value": {
+  "family": "Value",
+  "name": "BuiltInNameUsedAsValue"
+ },
+ "a call inside a `ddx` that expands to no expression": {
+  "family": "Analog",
+  "name": "CallInsideDdxThatExpandsToNo"
+ },
+ "a call of a function that emits inside a `ddx`": {
+  "family": "Structure",
+  "name": "CallOfFunctionThatEmitsInsideDdx"
+ },
+ "a call of a function with no body (an `extern` function) that must be inlined": {
+  "family": "Value",
+  "name": "CallOfFunctionWithNoBodyExtern"
+ },
+ "a call of a function with no body inside a `ddx`": {
+  "family": "Structure",
+  "name": "CallOfFunctionWithNoBodyInside"
+ },
+ "a call of a name that is not a function": {
+  "family": "Constant",
+  "name": "CallOfNameThatIsNotFunction"
+ },
+ "a call of a struct or variant with named fields: write a struct expression `Name { .. }`": {
+  "family": "Value",
+  "name": "CallOfStructOrVariantWithNamed"
+ },
+ "a call of a trait's function with no `self`": {
+  "family": "Generics",
+  "name": "CallOfTraitFunctionWithNoReceiver"
+ },
+ "a call of a value that is not a function": {
+  "family": "Value",
+  "name": "CallOfValueThatIsNotFunction"
+ },
+ "a call of a value whose type is unknown": {
+  "family": "Value",
+  "name": "CallOfValueWhoseTypeIsUnknown",
+  "owner": "L84"
+ },
+ "a call of the generic `extern` function `{}`": {
+  "family": "Value",
+  "name": "CallOfGenericExternFunction"
+ },
+ "a call that leaves out an argument, inside a `ddx`": {
+  "family": "Structure",
+  "name": "CallThatLeavesOutArgumentInsideDdx"
+ },
+ "a call the type checker did not resolve": {
+  "family": "Value",
+  "name": "CallTypeCheckerDidNotResolve"
+ },
+ "a call whose arguments the type checker did not bind": {
+  "family": "Value",
+  "name": "CallWhoseArgumentsTypeCheckerDidNot"
+ },
+ "a call whose arguments the type checker did not bind, as an event": {
+  "family": "EventFunction",
+  "name": "CallWhoseArgumentsTypeCheckerDidNot"
+ },
+ "a call whose arguments the type checker did not bind, inside a `ddx`": {
+  "family": "Structure",
+  "name": "CallWhoseArgumentsTypeCheckerDidNot"
+ },
+ "a callee whose function value has no function type once lowered": {
+  "family": "Value",
+  "name": "CalleeWhoseFunctionValueHasNoFunction"
+ },
+ "a carrier of a child read by its parent that the child's body could not place where the parent expects it": {
+  "family": "Value",
+  "name": "CarrierOfChildReadByItsParent"
+ },
+ "a carrier of the single-variant enum `{}` (its tag has zero levels)": {
+  "family": "Digital",
+  "name": "CarrierOfSingleVariantEnumItsTag"
+ },
+ "a carrier whose value type has no value in the IR": {
+  "family": "Digital",
+  "name": "CarrierWhoseValueTypeHasNoValue"
+ },
+ "a cast of a composite value": {
+  "family": "Constant",
+  "name": "CastOfCompositeValue"
+ },
+ "a cast of a variant outside its enum": {
+  "family": "Constant",
+  "name": "CastOfVariantOutsideItsEnum"
+ },
+ "a choice of arrays of templates with no array in the arm it takes": {
+  "family": "Structure",
+  "name": "ChoiceOfArraysOfTemplatesWithNo"
+ },
+ "an `and_then` argument that is not a closure literal: a function whose result is an `Option` is no function value, so only a closure literal is inlined": {
+  "family": "Value",
+  "name": "ClosureArgumentThatIsNotClosureLiteral"
+ },
+ "a closure of more than one parameter": {
+  "family": "Value",
+  "name": "ClosureOfMoreThanOneParameter"
+ },
+ "a closure or an `Option` binding inside a `ddt` state": {
+  "family": "Analog",
+  "name": "ClosureOrOptionBindingInsideDdtState"
+ },
+ "a closure or an `Option` binding inside a `delay` input": {
+  "family": "Analog",
+  "name": "ClosureOrOptionBindingInsideDelayInput"
+ },
+ "a closure or an `Option` binding inside a `noise` density": {
+  "family": "Analog",
+  "name": "ClosureOrOptionBindingInsideNoiseDensity"
+ },
+ "a closure parameter pattern that does not match its argument": {
+  "family": "Constant",
+  "name": "ClosureParameterPatternThatDoesNotMatch"
+ },
+ "a closure parameter that is not a name": {
+  "family": "Value",
+  "name": "ClosureParameterThatIsNotName"
+ },
+ "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one)": {
+  "family": "Value",
+  "name": "ClosureThatCapturesWhereFunctionPointerFn",
+  "owner": "L85"
+ },
+ "a closure that does not give a `bool`": {
+  "family": "Constant",
+  "name": "ClosureThatDoesNotGiveBool"
+ },
+ "a closure with another number of parameters than the row gives it": {
+  "family": "Value",
+  "name": "ClosureWithAnotherNumberOfParametersThan"
+ },
+ "a commit or a definition of a whole array of carriers, or of a part of one: name an element": {
+  "family": "Digital",
+  "name": "CommitOrDefinitionOfWholeArrayOf"
+ },
+ "a comparison of an `f64` and a `bool`": {
+  "family": "Constant",
+  "name": "ComparisonOfFloatAndBool"
+ },
+ "a composite initial value": {
+  "family": "Structure",
+  "name": "CompositeInitialValue"
+ },
+ "a composite param in a const expression": {
+  "family": "Constant",
+  "name": "CompositeParamInConstExpression"
+ },
+ "a composite value bound from outside the evaluation": {
+  "family": "Constant",
+  "name": "CompositeValueBoundFromOutsideEvaluation"
+ },
+ "a composite value input in a const expression": {
+  "family": "Constant",
+  "name": "CompositeValueInputInConstExpression"
+ },
+ "a composite value of a type that has no value type": {
+  "family": "Structure",
+  "name": "CompositeValueOfTypeThatHasNo"
+ },
+ "a composite value that does not have the type its position needs": {
+  "family": "Constant",
+  "name": "CompositeValueThatDoesNotHaveType"
+ },
+ "a composite value where a `bool` is required": {
+  "family": "Constant",
+  "name": "CompositeValueWhereBoolIsRequired"
+ },
+ "a composite value where a scalar is required": {
+  "family": "Constant",
+  "name": "CompositeValueWhereScalarIsRequired"
+ },
+ "a composite value where an `f64` is required": {
+  "family": "Constant",
+  "name": "CompositeValueWhereFloatIsRequired"
+ },
+ "a composite value with a different number of parts than its type": {
+  "family": "Constant",
+  "name": "CompositeValueWithDifferentNumberOfParts"
+ },
+ "a compound assignment through an operator of a type, in {}": {
+  "family": "Analog",
+  "name": "CompoundAssignmentThroughOperatorOfTypeIn"
+ },
+ "a condition that is not a `bool`": {
+  "family": "Structure",
+  "name": "ConditionThatIsNotBool"
+ },
+ "a const argument of a template that is not an integer or a `bool`": {
+  "family": "Constant",
+  "name": "ConstArgumentOfTemplateThatIsNot"
+ },
+ "a const argument that is not an integer or a `bool`": {
+  "family": "Structure",
+  "name": "ConstArgumentThatIsNotIntegerOr"
+ },
+ "a const argument that is still a parameter": {
+  "family": "Structure",
+  "name": "ConstArgumentThatIsStillParameter"
+ },
+ "a contribution target that is not a probe": {
+  "family": "Analog",
+  "name": "ContributionTargetThatIsNotProbe"
+ },
+ "a contribution to a probe of more than two nodes": {
+  "family": "Analog",
+  "name": "ContributionToProbeOfMoreThanTwo"
+ },
+ "a deferred `let` of a type with no zero in the IR": {
+  "family": "Value",
+  "name": "DeferredLetOfTypeWithNoZero",
+  "owner": "L84"
+ },
+ "a deferred `let` whose pattern is not a name": {
+  "family": "Value",
+  "name": "DeferredLetWhosePatternIsNotName"
+ },
+ "a delayed definition of an element of an array of carriers": {
+  "family": "Digital",
+  "name": "DelayedDefinitionOfElementOfArrayOf"
+ },
+ "a discriminant of `{}` that is not an integer literal, a `const` or integer arithmetic of them": {
+  "family": "Generics",
+  "name": "DiscriminantOfThatIsNotIntegerLiteral"
+ },
+ "a drive of a child's carrier that is not of a resolved nature": {
+  "family": "Value",
+  "name": "DriveOfChildCarrierThatIsNot"
+ },
+ "a drive value": {
+  "family": "Digital",
+  "name": "DriveValue"
+ },
+ "a field access that is not an item of a placed module": {
+  "family": "Value",
+  "name": "FieldAccessThatIsNotItemOf"
+ },
+ "a field of a bundle that is no carrier of this module": {
+  "family": "Digital",
+  "name": "FieldOfBundleThatIsNoCarrier"
+ },
+ "a field of a bundle that is no node of this module": {
+  "family": "Digital",
+  "name": "FieldOfBundleThatIsNoNode"
+ },
+ "a field of a child of a child": {
+  "family": "Value",
+  "name": "FieldOfChildOfChild"
+ },
+ "a field of a type that has none": {
+  "family": "Digital",
+  "name": "FieldOfTypeThatHasNone"
+ },
+ "a field of a value that is no tuple or struct": {
+  "family": "Digital",
+  "name": "FieldOfValueThatIsNoTuple"
+ },
+ "a field of an element of an array of bundles in this position": {
+  "family": "Value",
+  "name": "FieldOfElementOfArrayOfBundles"
+ },
+ "a field of an element of an array of bundles that is no carrier, read as a value": {
+  "family": "Digital",
+  "name": "FieldOfElementOfArrayOfBundles"
+ },
+ "a field of an element of an array of bundles that is no node": {
+  "family": "Analog",
+  "name": "FieldOfElementOfArrayOfBundles"
+ },
+ "a field of something that is not a name bound to a placement": {
+  "family": "Value",
+  "name": "FieldOfSomethingThatIsNotName"
+ },
+ "a field of type `{}` in a value type": {
+  "family": "Value",
+  "name": "FieldOfTypeInValueType"
+ },
+ "a field out of range": {
+  "family": "Constant",
+  "name": "FieldOutOfRange"
+ },
+ "a field pattern that names no field": {
+  "family": "Constant",
+  "name": "FieldPatternThatNamesNoField"
+ },
+ "a field read of a value that is not a template": {
+  "family": "Constant",
+  "name": "FieldReadOfValueThatIsNot"
+ },
+ "a field the struct does not have": {
+  "family": "Constant",
+  "name": "FieldStructDoesNotHave"
+ },
+ "a field the value does not have": {
+  "family": "Constant",
+  "name": "FieldValueDoesNotHave"
+ },
+ "a float literal": {
+  "family": "Constant",
+  "name": "FloatLiteral"
+ },
+ "a flow probe of a branch without a potential contribution": {
+  "family": "Analog",
+  "name": "FlowProbeOfBranchWithoutPotentialContribution",
+  "owner": "L73"
+ },
+ "a form with no value where a value is needed": {
+  "family": "Constant",
+  "name": "FormWithNoValueWhereValueIs"
+ },
+ "a function body with no value": {
+  "family": "Constant",
+  "name": "FunctionBodyWithNoValue"
+ },
+ "a function bound by a pattern that is not a name": {
+  "family": "Constant",
+  "name": "FunctionBoundByPatternThatIsNot"
+ },
+ "a function of §22.1 called with the wrong number of arguments": {
+  "family": "Analog",
+  "name": "FunctionOfCalledWithWrongNumberOf"
+ },
+ "a function returning an `Option` whose payload has no value in the IR": {
+  "family": "Value",
+  "name": "FunctionReturningOptionWhosePayloadHasNo"
+ },
+ "a function returning an `Option` with no tail value": {
+  "family": "Value",
+  "name": "FunctionReturningOptionWithNoTailValue"
+ },
+ "a function that returns an `Event` and has no body": {
+  "family": "EventFunction",
+  "name": "FunctionThatReturnsEventAndHasNo"
+ },
+ "a function that returns an `Event` that does not end in its event": {
+  "family": "EventFunction",
+  "name": "FunctionThatReturnsEventThatDoesNot"
+ },
+ "a function that returns an `Event` with an empty body": {
+  "family": "EventFunction",
+  "name": "FunctionThatReturnsEventWithEmptyBody"
+ },
+ "a function with an `Option` parameter or result used as a value": {
+  "family": "Value",
+  "name": "FunctionWithOptionParameterOrResultUsed",
+  "owner": "L86"
+ },
+ "a function without a body": {
+  "family": "Value",
+  "name": "LoweredFunctionWithoutBody"
+ },
+ "a generated node outside the generation that declares it, without an index": {
+  "family": "Analog",
+  "name": "GeneratedNodeOutsideGenerationThatDeclaresIt"
+ },
+ "a generation `for` over anything but a range with both bounds": {
+  "family": "Structure",
+  "name": "GenerationForOverAnythingButRangeWith"
+ },
+ "a generation `for` whose variable is not a name": {
+  "family": "Structure",
+  "name": "GenerationForWhoseVariableIsNotName"
+ },
+ "a generation condition that is not a `bool`": {
+  "family": "Structure",
+  "name": "GenerationConditionThatIsNotBool"
+ },
+ "a generation range whose bound is not an integer": {
+  "family": "Constant",
+  "name": "GenerationRangeWhoseBoundIsNotInteger"
+ },
+ "a generic argument of a template that is still a parameter": {
+  "family": "Constant",
+  "name": "GenericArgumentOfTemplateThatIsStill"
+ },
+ "a generic argument that is still a parameter": {
+  "family": "Structure",
+  "name": "GenericArgumentThatIsStillParameter"
+ },
+ "a generic parameter read as a value": {
+  "family": "Value",
+  "name": "GenericParameterReadAsValue"
+ },
+ "a guarded `ac_stim` whose input binds a local": {
+  "family": "Analog",
+  "name": "GuardedAcStimWhoseInputBindsLocal"
+ },
+ "a guarded `limit` whose input binds a local": {
+  "family": "Analog",
+  "name": "GuardedLimitWhoseInputBindsLocal"
+ },
+ "a hex image of other than integers": {
+  "family": "Constant",
+  "name": "HexImageOfOtherThanIntegers"
+ },
+ "a hoisted module that holds {},": {
+  "family": "Structure",
+  "name": "HoistedModuleThatHolds",
+  "owner": "L95"
+ },
+ "a length or a bound that is not an integer constant": {
+  "family": "Value",
+  "name": "LengthOrBoundThatIsNotInteger"
+ },
+ "a level cast to a type that has no value type in the IR": {
+  "family": "Analog",
+  "name": "LevelCastToTypeThatHasNo"
+ },
+ "a method call": {
+  "family": "Value",
+  "name": "LoweredMethodCall"
+ },
+ "a method call through a bound that no impl gives for this type": {
+  "family": "Generics",
+  "name": "MethodCallThroughBoundThatNoImpl"
+ },
+ "a method of a float over a non-float": {
+  "family": "Constant",
+  "name": "MethodOfFloatOverNonFloat"
+ },
+ "a method of a generic impl whose parameters the receiver leaves open": {
+  "family": "Generics",
+  "name": "MethodOfGenericImplWhoseParametersReceiver"
+ },
+ "a method of an integer over a non-integer": {
+  "family": "Constant",
+  "name": "MethodOfIntegerOverNonInteger"
+ },
+ "a method on a nature that returns an `Option`": {
+  "family": "Value",
+  "name": "MethodOnNatureThatReturnsOption"
+ },
+ "a method outside the catalogue": {
+  "family": "Value",
+  "name": "MethodOutsideCatalogue"
+ },
+ "a method that returns an `Event` that no impl gives for this type": {
+  "family": "EventFunction",
+  "name": "MethodThatReturnsEventThatNoImpl"
+ },
+ "a name": {
+  "family": "Constant",
+  "name": "Name"
+ },
+ "a name bound by a pattern in a definition": {
+  "family": "Pattern",
+  "name": "NameBoundByPatternInDefinition"
+ },
+ "a name of a child that is not one of its nodes, as a node": {
+  "family": "Value",
+  "name": "NameOfChildThatIsNotOne",
+  "owner": "L96"
+ },
+ "a name that is not a node of this module": {
+  "family": "Analog",
+  "name": "NameThatIsNotNodeOfThis"
+ },
+ "a name whose type is not a value type": {
+  "family": "Value",
+  "name": "NameWhoseTypeIsNotValueType",
+  "owner": "L86"
+ },
+ "a name whose type is unknown": {
+  "family": "Value",
+  "name": "NameWhoseTypeIsUnknown"
+ },
+ "a name with no value here": {
+  "family": "Value",
+  "name": "NameWithNoValueHere"
+ },
+ "a named argument of a constructor": {
+  "family": "Value",
+  "name": "NamedArgumentOfConstructor"
+ },
+ "a node argument that is not a name": {
+  "family": "Analog",
+  "name": "NodeArgumentThatIsNotName"
+ },
+ "a node argument that is not a node": {
+  "family": "Analog",
+  "name": "NodeArgumentThatIsNotNode"
+ },
+ "a node declared in generation of a module a parent reads through": {
+  "family": "Value",
+  "name": "NodeDeclaredInGenerationOfModuleParent",
+  "owner": "L94"
+ },
+ "a node of a child read as a value": {
+  "family": "Value",
+  "name": "NodeOfChildReadAsValue"
+ },
+ "a node of a child read by its parent that the child's body could not place where the parent expects it": {
+  "family": "Value",
+  "name": "NodeOfChildReadByItsParent"
+ },
+ "a node or a port read as a value": {
+  "family": "Value",
+  "name": "NodeOrPortReadAsValue"
+ },
+ "a number-width value where a `bool` is required": {
+  "family": "Constant",
+  "name": "NumberWidthValueWhereBoolIsRequired"
+ },
+ "a number-width value where an `f64` is required": {
+  "family": "Constant",
+  "name": "NumberWidthValueWhereFloatIsRequired"
+ },
+ "a param `{}` the template's module does not have": {
+  "family": "Constant",
+  "name": "ParamTemplateModuleDoesNotHave"
+ },
+ "a param of a child that no placement value fixes": {
+  "family": "Value",
+  "name": "ParamOfChildThatNoPlacementValue"
+ },
+ "a param of a type that has no value in the IR": {
+  "family": "Structure",
+  "name": "ParamOfTypeThatHasNoValue"
+ },
+ "a param of another module": {
+  "family": "Value",
+  "name": "ParamOfAnotherModule"
+ },
+ "a parsed array whose length is a generic argument": {
+  "family": "Constant",
+  "name": "ParsedArrayWhoseLengthIsGenericArgument"
+ },
+ "a parser called with other than one text": {
+  "family": "Constant",
+  "name": "ParserCalledWithOtherThanOneText"
+ },
+ "a parser whose array type the checker did not give": {
+  "family": "Constant",
+  "name": "ParserWhoseArrayTypeCheckerDidNot"
+ },
+ "a part of a nested array of carriers as a value: name an element": {
+  "family": "Digital",
+  "name": "PartOfNestedArrayOfCarriersAs"
+ },
+ "a part of an array of generated instances as the receiver of a field: name an instance": {
+  "family": "Value",
+  "name": "PartOfArrayOfGeneratedInstancesAs"
+ },
+ "a path pattern that is not a constant or a unit variant": {
+  "family": "Constant",
+  "name": "PathPatternThatIsNotConstantOr"
+ },
+ "a pattern naming something that is no struct or variant": {
+  "family": "Pattern",
+  "name": "PatternNamingSomethingThatIsNoStruct"
+ },
+ "a pattern other than a name, `_` or a tuple of them here": {
+  "family": "Value",
+  "name": "PatternOtherThanNameOrTupleOf"
+ },
+ "a pattern that is not a text known where it is read": {
+  "family": "Analog",
+  "name": "PatternThatIsNotTextKnownWhere"
+ },
+ "a pattern that names no struct or variant": {
+  "family": "Constant",
+  "name": "PatternThatNamesNoStructOrVariant"
+ },
+ "a pattern with fields over a value that is not a struct, a tuple or an enum": {
+  "family": "Pattern",
+  "name": "PatternWithFieldsOverValueThatIs"
+ },
+ "a pattern with fields that names no variant": {
+  "family": "Value",
+  "name": "PatternWithFieldsThatNamesNoVariant"
+ },
+ "a placement of a generic module whose arguments the checker did not record": {
+  "family": "Generics",
+  "name": "PlacementOfGenericModuleWhoseArgumentsChecker"
+ },
+ "a placement that sets `{}`": {
+  "family": "Structure",
+  "name": "PlacementThatSets"
+ },
+ "a placement through a template value": {
+  "family": "Structure",
+  "name": "PlacementThroughTemplateValue"
+ },
+ "a placement used as a value": {
+  "family": "Value",
+  "name": "PlacementUsedAsValue"
+ },
+ "a probe of more than two nodes": {
+  "family": "Analog",
+  "name": "ProbeOfMoreThanTwoNodes"
+ },
+ "a range index bound that is not a non-negative integer": {
+  "family": "Constant",
+  "name": "RangeIndexBoundThatIsNotNon"
+ },
+ "a range of anything but integers": {
+  "family": "Value",
+  "name": "RangeOfAnythingButIntegers"
+ },
+ "a range pattern over values that are not both integers or both floats": {
+  "family": "Constant",
+  "name": "RangePatternOverValuesThatAreNot"
+ },
+ "a range that is not written where it is used or bound by a `let`": {
+  "family": "Value",
+  "name": "RangeThatIsNotWrittenWhereIt"
+ },
+ "a range whose bounds are not integers": {
+  "family": "Constant",
+  "name": "RangeWhoseBoundsAreNotIntegers"
+ },
+ "a range with no high bound": {
+  "family": "Constant",
+  "name": "RangeWithNoHighBound"
+ },
+ "a range with no low bound": {
+  "family": "Constant",
+  "name": "RangeWithNoLowBound"
+ },
+ "a receiver that is not a carrier of this module": {
+  "family": "Analog",
+  "name": "ReceiverThatIsNotCarrierOfThis"
+ },
+ "a recursion reached from `analog` whose function returns early or returns an `Option`": {
+  "family": "Structure",
+  "name": "RecursionReachedFromAnalogWhoseFunctionReturns"
+ },
+ "a recursion reached from `analog` with an `Option` parameter": {
+  "family": "Structure",
+  "name": "RecursionReachedFromAnalogWithOptionParameter"
+ },
+ "a recursion through a function without a body": {
+  "family": "Structure",
+  "name": "RecursionThroughFunctionWithoutBody"
+ },
+ "a refutable pattern in a `let` without `else`": {
+  "family": "Constant",
+  "name": "RefutablePatternInLetWithoutElse"
+ },
+ "a resolved carrier whose drive type has no value in the IR": {
+  "family": "Value",
+  "name": "ResolvedCarrierWhoseDriveTypeHasNo"
+ },
+ "a row outside Appendix H.5 to H.7": {
+  "family": "Constant",
+  "name": "RowOutsideAppendixRows"
+ },
+ "a shift by a non-integer": {
+  "family": "Constant",
+  "name": "ShiftByNonInteger"
+ },
+ "a statement that is no `let` of a name before the event of a function that returns an `Event`": {
+  "family": "EventFunction",
+  "name": "StatementThatIsNoLetOfNameBefore"
+ },
+ "a statement that is no `let` of a name, assignment, `if` or `for` in a `fn` called inside a `ddx`": {
+  "family": "Analog",
+  "name": "StatementThatIsNoLetOfName",
+  "owner": "L74"
+ },
+ "a statement that is no `let`, assignment, `if`, `match` or `for` before the event of a function that returns an `Event`": {
+  "family": "EventFunction",
+  "name": "StatementThatIsNoLetAssignmentIf",
+  "owner": "L75"
+ },
+ "a string literal bound by a `let`": {
+  "family": "Structure",
+  "name": "StringLiteralBoundByLet"
+ },
+ "a string with an undefined escape": {
+  "family": "Constant",
+  "name": "StringWithUndefinedEscape"
+ },
+ "a struct expression that leaves a field out": {
+  "family": "Constant",
+  "name": "StructExpressionThatLeavesFieldOut"
+ },
+ "a struct expression that names neither a struct nor a variant": {
+  "family": "Value",
+  "name": "StructExpressionThatNamesNeitherStructNor"
+ },
+ "a target that is not a carrier of this module": {
+  "family": "Digital",
+  "name": "TargetThatIsNotCarrierOfThis"
+ },
+ "a text that is no `include_str!` or `const` of one": {
+  "family": "Constant",
+  "name": "TextThatIsNoIncludeStrOr"
+ },
+ "a text value other than `include_str!`": {
+  "family": "Constant",
+  "name": "TextValueOtherThanIncludeStr"
+ },
+ "a tuple `let` component that is not a name": {
+  "family": "Value",
+  "name": "TupleLetComponentThatIsNotName"
+ },
+ "a tuple `let` of another number of components": {
+  "family": "Value",
+  "name": "TupleLetOfAnotherNumberOfComponents"
+ },
+ "a tuple `let` whose value is not a tuple expression": {
+  "family": "Value",
+  "name": "TupleLetWhoseValueIsNotTuple"
+ },
+ "a tuple pattern over a value that is not a tuple": {
+  "family": "Value",
+  "name": "TuplePatternOverValueThatIsNot"
+ },
+ "a type that has no value in the IR": {
+  "family": "Value",
+  "name": "TypeThatHasNoValueInIr"
+ },
+ "a value built from a name that is neither a struct nor a variant": {
+  "family": "Constant",
+  "name": "ValueBuiltFromNameThatIsNeither"
+ },
+ "a value input left out, read as a value": {
+  "family": "Value",
+  "name": "ValueInputLeftOutReadAsValue"
+ },
+ "a value parameter in the `where` of a `fn`": {
+  "family": "Value",
+  "name": "ValueParameterInWhereOfFn"
+ },
+ "a value that is not an array": {
+  "family": "Value",
+  "name": "ValueThatIsNotArray"
+ },
+ "a variant outside its enum": {
+  "family": "Value",
+  "name": "VariantOutsideItsEnum"
+ },
+ "a window of an array of carriers at the `out` port of a hoisted module": {
+  "family": "Structure",
+  "name": "WindowOfArrayOfCarriersAtOut"
+ },
+ "a {} of a whole array of carriers or of a part of one: name an element": {
+  "family": "Value",
+  "name": "OfWholeArrayOfCarriersOrOf"
+ },
+ "an `Option` parameter whose payload has no value in the IR": {
+  "family": "Value",
+  "name": "OptionParameterWhosePayloadHasNoValue"
+ },
+ "an `Option` parameter whose payload has no zero in the IR": {
+  "family": "Value",
+  "name": "OptionParameterWhosePayloadHasNoZero"
+ },
+ "an `Option` record field whose payload has no value in the IR": {
+  "family": "Value",
+  "name": "OptionRecordFieldWhosePayloadHasNo"
+ },
+ "an `Option` whose payload has no value in the IR": {
+  "family": "Value",
+  "name": "OptionWhosePayloadHasNoValueIn",
+  "owner": "L92"
+ },
+ "an `Option` whose payload has no zero in the IR": {
+  "family": "Value",
+  "name": "OptionWhosePayloadHasNoZeroIn"
+ },
+ "an `else` that is no block or `if` in {}": {
+  "family": "Analog",
+  "name": "ElseThatIsNoBlockOrIf"
+ },
+ "an `encode` of a value that is no scalar": {
+  "family": "Constant",
+  "name": "EncodeOfValueThatIsNoScalar"
+ },
+ "an `encode` that gives a level that is not a `bool`": {
+  "family": "Constant",
+  "name": "EncodeThatGivesLevelThatIsNot"
+ },
+ "an `f64` where a `bool` is required": {
+  "family": "Constant",
+  "name": "FloatWhereBoolIsRequired"
+ },
+ "an `if let` in a `fn` called inside a `ddx`": {
+  "family": "Analog",
+  "name": "IfLetInFnCalledInsideDdx",
+  "owner": "L74"
+ },
+ "an `if let` in a function that returns an `Event`": {
+  "family": "EventFunction",
+  "name": "IfLetInFunctionThatReturnsEvent",
+  "owner": "L75"
+ },
+ "an `if let` of `Option` values whose block is more than its value": {
+  "family": "Pattern",
+  "name": "IfLetOfOptionValuesWhoseBlock"
+ },
+ "an `include_str!` path with an undefined escape": {
+  "family": "Constant",
+  "name": "IncludeStrPathWithUndefinedEscape"
+ },
+ "an analog loop whose variable is not a name": {
+  "family": "Structure",
+  "name": "AnalogLoopWhoseVariableIsNotName"
+ },
+ "an argument at an array port of nodes that is no array of nodes": {
+  "family": "Digital",
+  "name": "ArgumentAtArrayPortOfNodesThat"
+ },
+ "an argument that is not a closure or a function": {
+  "family": "Constant",
+  "name": "ArgumentThatIsNotClosureOrFunction"
+ },
+ "an argument with neither a value nor a function": {
+  "family": "Constant",
+  "name": "ArgumentWithNeitherValueNorFunction"
+ },
+ "an array length that is not a non-negative integer": {
+  "family": "Constant",
+  "name": "ArrayLengthThatIsNotNonNegative"
+ },
+ "an array of `{}`": {
+  "family": "Value",
+  "name": "ArrayOf"
+ },
+ "an array of carriers as a `let` type": {
+  "family": "Value",
+  "name": "ArrayOfCarriersAsLetType"
+ },
+ "an array of carriers as a function parameter": {
+  "family": "Value",
+  "name": "ArrayOfCarriersAsFunctionParameter"
+ },
+ "an array of nodes, or a part of a nested one, as a node argument: name an element": {
+  "family": "Digital",
+  "name": "ArrayOfNodesOrPartOfNested"
+ },
+ "an array of resolved carriers": {
+  "family": "Digital",
+  "name": "ArrayOfResolvedCarriers"
+ },
+ "an array of templates inside an array of templates": {
+  "family": "Structure",
+  "name": "ArrayOfTemplatesInsideArrayOfTemplates"
+ },
+ "an array of templates that is not an array": {
+  "family": "Structure",
+  "name": "ArrayOfTemplatesThatIsNotArray"
+ },
+ "an array of templates that is not written out, held by a `let`, a `const` or a `param`": {
+  "family": "Structure",
+  "name": "ArrayOfTemplatesThatIsNotWritten"
+ },
+ "an array of {} whose length is not a constant yet": {
+  "family": "Digital",
+  "name": "ArrayOfWhoseLengthIsNotConstant"
+ },
+ "an array that is not an array value": {
+  "family": "Value",
+  "name": "ArrayThatIsNotArrayValue"
+ },
+ "an array too long to parse": {
+  "family": "Constant",
+  "name": "ArrayTooLongToParse"
+ },
+ "an assignment into a local with no value": {
+  "family": "Constant",
+  "name": "AssignmentIntoLocalWithNoValue"
+ },
+ "an assignment to a field of a type that has none": {
+  "family": "Value",
+  "name": "AssignmentToFieldOfTypeThatHas"
+ },
+ "an assignment to a field or an element": {
+  "family": "Value",
+  "name": "AssignmentToFieldOrElement"
+ },
+ "an assignment to a local of type `Option`": {
+  "family": "Pattern",
+  "name": "AssignmentToLocalOfTypeOption"
+ },
+ "an assignment to a local that is not mutable here": {
+  "family": "Value",
+  "name": "AssignmentToLocalThatIsNotMutable"
+ },
+ "an assignment to a name that is not a local": {
+  "family": "Value",
+  "name": "AssignmentToNameThatIsNotLocal"
+ },
+ "an assignment to a place whose type has no value in the IR": {
+  "family": "Value",
+  "name": "AssignmentToPlaceWhoseTypeHasNo"
+ },
+ "an assignment to a range index": {
+  "family": "Value",
+  "name": "AssignmentToRangeIndex"
+ },
+ "an assignment to something that is no name of {}": {
+  "family": "Analog",
+  "name": "AssignmentToSomethingThatIsNoName"
+ },
+ "an assignment to something that is not a local, a field or an element": {
+  "family": "Constant",
+  "name": "AssignmentToSomethingThatIsNotLocal"
+ },
+ "an element index that is not a non-negative integer": {
+  "family": "Constant",
+  "name": "ElementIndexThatIsNotNonNegative"
+ },
+ "an element of a value that is no array": {
+  "family": "Digital",
+  "name": "ElementOfValueThatIsNoArray"
+ },
+ "an element of an array whose length is not a constant yet": {
+  "family": "Digital",
+  "name": "ElementOfArrayWhoseLengthIsNot"
+ },
+ "an enum of one variant, whose tag has no level,": {
+  "family": "Value",
+  "name": "EnumOfOneVariantWhoseTagHas"
+ },
+ "an event that is not an event read": {
+  "family": "Analog",
+  "name": "EventThatIsNotEventRead"
+ },
+ "an expression at an `out` carrier port": {
+  "family": "Structure",
+  "name": "ExpressionAtOutCarrierPort"
+ },
+ "an expression statement that is no assignment, `if` or `for` in a `fn` called inside a `ddx`": {
+  "family": "Analog",
+  "name": "ExpressionStatementThatIsNoAssignmentIf",
+  "owner": "L74"
+ },
+ "an expression the type checker gave no value type": {
+  "family": "Value",
+  "name": "ExpressionTypeCheckerGaveNoValueType",
+  "owner": "L86"
+ },
+ "an implicit `Some` of a value with no value type": {
+  "family": "Constant",
+  "name": "ImplicitSomeOfValueWithNoValue"
+ },
+ "an index of a value that is no array of nodes": {
+  "family": "Analog",
+  "name": "IndexOfValueThatIsNoArray"
+ },
+ "an index of a value that is not an array": {
+  "family": "Value",
+  "name": "IndexOfValueThatIsNotArray"
+ },
+ "an index of an array of carriers past its levels": {
+  "family": "Digital",
+  "name": "IndexOfArrayOfCarriersPastIts"
+ },
+ "an index of an array of nodes past its levels": {
+  "family": "Digital",
+  "name": "IndexOfArrayOfNodesPastIts"
+ },
+ "an index that is not an integer": {
+  "family": "Structure",
+  "name": "IndexThatIsNotInteger"
+ },
+ "an initial value of a nested array of carriers other than `[x; K]`": {
+  "family": "Digital",
+  "name": "InitialValueOfNestedArrayOfCarriers"
+ },
+ "an initial value of an array of nodes other than `[x; K]` or `[a, b, c]`": {
+  "family": "Digital",
+  "name": "InitialValueOfArrayOfNodesOther"
+ },
+ "an initial value of an array of nodes that is not an `f64`": {
+  "family": "Digital",
+  "name": "InitialValueOfArrayOfNodesThat"
+ },
+ "an integer literal": {
+  "family": "Constant",
+  "name": "IntegerLiteral"
+ },
+ "an integer operator outside an integer type": {
+  "family": "Constant",
+  "name": "IntegerOperatorOutsideIntegerType"
+ },
+ "an integer operator over a non-integer": {
+  "family": "Constant",
+  "name": "IntegerOperatorOverNonInteger"
+ },
+ "an integer or number-width initial value": {
+  "family": "Structure",
+  "name": "IntegerOrNumberWidthInitialValue"
+ },
+ "an integer where a `bool` is required": {
+  "family": "Constant",
+  "name": "IntegerWhereBoolIsRequired"
+ },
+ "an integer where an `f64` is required": {
+  "family": "Constant",
+  "name": "IntegerWhereFloatIsRequired"
+ },
+ "an item declared in a generation `if` that not every iteration of the `for` around it elaborates (a generated array with gaps)": {
+  "family": "Structure",
+  "name": "ItemDeclaredInGenerationIfThatNot",
+  "owner": "L76"
+ },
+ "an item of a child placed in generation, read without naming its iteration: index every loop": {
+  "family": "Value",
+  "name": "ItemOfChildPlacedInGenerationRead"
+ },
+ "an iteration over a value that is not an array, a range or an iterator": {
+  "family": "Constant",
+  "name": "IterationOverValueThatIsNotArray"
+ },
+ "an iterator consumer with other arguments than the row takes": {
+  "family": "Value",
+  "name": "IteratorConsumerWithOtherArgumentsThanRow"
+ },
+ "an iterator method outside Appendix H.7": {
+  "family": "Value",
+  "name": "IteratorMethodOutsideAppendix"
+ },
+ "an iterator that is not a chain written where it is used or bound by a `let`": {
+  "family": "Value",
+  "name": "IteratorThatIsNotChainWrittenWhere"
+ },
+ "an operator other than a comparison on `Option`s": {
+  "family": "Generics",
+  "name": "OperatorOtherThanComparisonOnOptions"
+ },
+ "an operator other than a comparison on a composite value": {
+  "family": "Constant",
+  "name": "OperatorOtherThanComparisonOnCompositeValue"
+ },
+ "an operator over a float and another type": {
+  "family": "Constant",
+  "name": "OperatorOverFloatAndAnotherType"
+ },
+ "an unresolved name": {
+  "family": "Value",
+  "name": "UnresolvedName"
+ },
+ "array expression": {
+  "family": "Value",
+  "name": "ArrayExpression"
+ },
+ "array pattern": {
+  "family": "Pattern",
+  "name": "ArrayPattern"
+ },
+ "array repeat expression": {
+  "family": "Value",
+  "name": "ArrayRepeatExpression"
+ },
+ "array type": {
+  "family": "Value",
+  "name": "ArrayType"
+ },
+ "assignment": {
+  "family": "Value",
+  "name": "Assignment"
+ },
+ "behavior block": {
+  "family": "Item",
+  "name": "BehaviorBlock"
+ },
+ "binary expression": {
+  "family": "Value",
+  "name": "BinaryExpression"
+ },
+ "binding": {
+  "family": "Pattern",
+  "name": "BindingPattern"
+ },
+ "block expression": {
+  "family": "Value",
+  "name": "BlockExpression"
+ },
+ "built-in `{}`": {
+  "family": "Value",
+  "name": "BuiltIn"
+ },
+ "call": {
+  "family": "Value",
+  "name": "Call"
+ },
+ "call of this declaration": {
+  "family": "Value",
+  "name": "CallOfThisDeclaration",
+  "owner": "L83"
+ },
+ "call that is not a function call": {
+  "family": "Value",
+  "name": "CallThatIsNotFunctionCall"
+ },
+ "closure": {
+  "family": "Value",
+  "name": "Closure"
+ },
+ "commit `<-`": {
+  "family": "Value",
+  "name": "Commit"
+ },
+ "commit `<-` outside a reaction body": {
+  "family": "Analog",
+  "name": "CommitOutsideReactionBody"
+ },
+ "comparison of values that are neither `f64`, `bool` nor an integer": {
+  "family": "Value",
+  "name": "ComparisonOfValuesThatAreNeitherFloatBoolNorInteger"
+ },
+ "contribution": {
+  "family": "Value",
+  "name": "Contribution"
+ },
+ "contribution outside an `analog` block": {
+  "family": "Analog",
+  "name": "ContributionOutsideAnalogBlock"
+ },
+ "core primitive `{}`": {
+  "family": "Analog",
+  "name": "CorePrimitive"
+ },
+ "definition `=`": {
+  "family": "Item",
+  "name": "Definition"
+ },
+ "empty statement": {
+  "family": "Value",
+  "name": "EmptyStatement"
+ },
+ "expression statement": {
+  "family": "Value",
+  "name": "ExpressionStatement"
+ },
+ "field": {
+  "family": "Item",
+  "name": "Field"
+ },
+ "field access": {
+  "family": "Value",
+  "name": "FieldAccess"
+ },
+ "flow probe read as a value": {
+  "family": "Analog",
+  "name": "FlowProbeReadAsValue"
+ },
+ "function parameter": {
+  "family": "Item",
+  "name": "FunctionParameter"
+ },
+ "function type": {
+  "family": "Value",
+  "name": "FunctionType"
+ },
+ "function without a body": {
+  "family": "Value",
+  "name": "FunctionWithoutBody"
+ },
+ "generation `for`/`if`": {
+  "family": "Item",
+  "name": "GenerationForIf"
+ },
+ "generic arguments on `{}`, which has no generic parameter": {
+  "family": "Value",
+  "name": "GenericArgumentsOnWhichHasNoGeneric"
+ },
+ "generic function": {
+  "family": "Value",
+  "name": "GenericFunction"
+ },
+ "generic parameter": {
+  "family": "Item",
+  "name": "GenericParameter"
+ },
+ "index expression": {
+  "family": "Value",
+  "name": "IndexExpression"
+ },
+ "inferred type `_`": {
+  "family": "Value",
+  "name": "InferredType"
+ },
+ "integer type `{}`": {
+  "family": "Value",
+  "name": "IntegerType"
+ },
+ "item inside a block": {
+  "family": "Value",
+  "name": "ItemInsideBlock"
+ },
+ "literal": {
+  "family": "Value",
+  "name": "LiteralExpression"
+ },
+ "literal pattern": {
+  "family": "Pattern",
+  "name": "LiteralPattern"
+ },
+ "malformed expression": {
+  "family": "Value",
+  "name": "MalformedExpression"
+ },
+ "malformed item": {
+  "family": "Item",
+  "name": "MalformedItem"
+ },
+ "method `others` on this receiver": {
+  "family": "Digital",
+  "name": "MethodOthersOnThisReceiver"
+ },
+ "method `prev` on this receiver": {
+  "family": "Digital",
+  "name": "MethodPrevOnThisReceiver"
+ },
+ "method `{}`": {
+  "family": "Value",
+  "name": "Method"
+ },
+ "method `{}` on `{}`": {
+  "family": "Value",
+  "name": "MethodOn"
+ },
+ "method `{}` on this receiver": {
+  "family": "Analog",
+  "name": "MethodOnThisReceiver"
+ },
+ "method call": {
+  "family": "Value",
+  "name": "MethodCall"
+ },
+ "module param": {
+  "family": "Item",
+  "name": "ModuleParam"
+ },
+ "module port": {
+  "family": "Item",
+  "name": "ModulePort"
+ },
+ "module result": {
+  "family": "Structure",
+  "name": "ModuleResult"
+ },
+ "module-body `let`": {
+  "family": "Item",
+  "name": "ModuleBodyLet"
+ },
+ "nature `{}` without a potential": {
+  "family": "Analog",
+  "name": "NatureWithoutPotential"
+ },
+ "nature quantity": {
+  "family": "Item",
+  "name": "NatureQuantity"
+ },
+ "operator `!=`": {
+  "family": "Value",
+  "name": "OperatorNotEqual"
+ },
+ "operator `%`": {
+  "family": "Value",
+  "name": "OperatorRemainder"
+ },
+ "operator `&&`": {
+  "family": "Value",
+  "name": "OperatorLogicalAnd"
+ },
+ "operator `&`": {
+  "family": "Value",
+  "name": "OperatorBitAnd"
+ },
+ "operator `*`": {
+  "family": "Value",
+  "name": "OperatorMultiply"
+ },
+ "operator `+`": {
+  "family": "Value",
+  "name": "OperatorAdd"
+ },
+ "operator `-`": {
+  "family": "Value",
+  "name": "OperatorSubtract"
+ },
+ "operator `/`": {
+  "family": "Value",
+  "name": "OperatorDivide"
+ },
+ "operator `<<`": {
+  "family": "Value",
+  "name": "OperatorShiftLeft"
+ },
+ "operator `<=`": {
+  "family": "Value",
+  "name": "OperatorLessOrEqual"
+ },
+ "operator `<`": {
+  "family": "Value",
+  "name": "OperatorLess"
+ },
+ "operator `==`": {
+  "family": "Value",
+  "name": "OperatorEqual"
+ },
+ "operator `>=`": {
+  "family": "Value",
+  "name": "OperatorGreaterOrEqual"
+ },
+ "operator `>>`": {
+  "family": "Value",
+  "name": "OperatorShiftRight"
+ },
+ "operator `>`": {
+  "family": "Value",
+  "name": "OperatorGreater"
+ },
+ "operator `^`": {
+  "family": "Value",
+  "name": "OperatorBitXor"
+ },
+ "operator `|`": {
+  "family": "Value",
+  "name": "OperatorBitOr"
+ },
+ "operator `||`": {
+  "family": "Value",
+  "name": "OperatorLogicalOr"
+ },
+ "or-pattern": {
+  "family": "Pattern",
+  "name": "OrPattern"
+ },
+ "param block on a call": {
+  "family": "Value",
+  "name": "ParamBlockOnCall"
+ },
+ "param of type `{}`": {
+  "family": "Structure",
+  "name": "ParamOfType"
+ },
+ "parenthesized expression": {
+  "family": "Value",
+  "name": "ParenthesizedExpression"
+ },
+ "path expression": {
+  "family": "Value",
+  "name": "PathExpression"
+ },
+ "path pattern": {
+  "family": "Pattern",
+  "name": "PathPattern"
+ },
+ "port default value": {
+  "family": "Structure",
+  "name": "PortDefaultValue"
+ },
+ "probe through an access that names several natures": {
+  "family": "Analog",
+  "name": "ProbeThroughAccessThatNamesSeveralNatures"
+ },
+ "probe through an unresolved name": {
+  "family": "Analog",
+  "name": "ProbeThroughUnresolvedName"
+ },
+ "probe through this name": {
+  "family": "Analog",
+  "name": "ProbeThroughThisName"
+ },
+ "range expression": {
+  "family": "Value",
+  "name": "RangeExpression"
+ },
+ "range pattern": {
+  "family": "Pattern",
+  "name": "RangePattern"
+ },
+ "rest pattern": {
+  "family": "Pattern",
+  "name": "RestPattern"
+ },
+ "struct expression": {
+  "family": "Value",
+  "name": "StructExpression"
+ },
+ "struct expression of a name that is no struct": {
+  "family": "Value",
+  "name": "StructExpressionOfNameThatIsNo"
+ },
+ "struct pattern": {
+  "family": "Pattern",
+  "name": "StructPattern"
+ },
+ "the default of this type": {
+  "family": "Constant",
+  "name": "DefaultOfThisType"
+ },
+ "the feedback of `{}` through an instance whose value is not a placement of a module with a result": {
+  "family": "Structure",
+  "name": "FeedbackOfThroughInstanceWhoseValueIs"
+ },
+ "the name of {}, which has fields, used as a value: build it with a call or a struct expression": {
+  "family": "Value",
+  "name": "NameOfWhichHasFieldsUsedAs"
+ },
+ "the param `{}` of a template, which has no value": {
+  "family": "Constant",
+  "name": "ParamOfTemplateWhichHasNoValue"
+ },
+ "the range `..` without a bound": {
+  "family": "Value",
+  "name": "RangeWithoutBound"
+ },
+ "the template parameter `{}` of `{}`, bounded by `Fn`": {
+  "family": "Generics",
+  "name": "TemplateParameterOfBoundedByFn"
+ },
+ "the top module (its elaboration failed without a diagnostic)": {
+  "family": "Value",
+  "name": "TopModuleItsElaborationFailedWithoutDiagnostic"
+ },
+ "this `Option` row in a const expression": {
+  "family": "Constant",
+  "name": "OptionRowInConstExpression"
+ },
+ "this call as an event": {
+  "family": "Analog",
+  "name": "CallAsEvent"
+ },
+ "this cast": {
+  "family": "Constant",
+  "name": "Cast"
+ },
+ "this expression": {
+  "family": "Value",
+  "name": "ThisExpression"
+ },
+ "this form in a const expression": {
+  "family": "Constant",
+  "name": "FormInConstExpression"
+ },
+ "this form of an `Option` value": {
+  "family": "Value",
+  "name": "FormOfOptionValue",
+  "owner": "L92"
+ },
+ "this form of an event": {
+  "family": "Analog",
+  "name": "FormOfEvent"
+ },
+ "this literal": {
+  "family": "Constant",
+  "name": "Literal"
+ },
+ "this method as an event": {
+  "family": "Analog",
+  "name": "MethodAsEvent"
+ },
+ "this method in a const expression": {
+  "family": "Constant",
+  "name": "MethodInConstExpression"
+ },
+ "this method of a float": {
+  "family": "Constant",
+  "name": "MethodOfFloat"
+ },
+ "this method of an integer": {
+  "family": "Constant",
+  "name": "MethodOfInteger"
+ },
+ "this name as a pattern": {
+  "family": "Pattern",
+  "name": "NameAsPattern"
+ },
+ "this name as a value": {
+  "family": "Value",
+  "name": "NameAsValue"
+ },
+ "this name as an event": {
+  "family": "Analog",
+  "name": "NameAsEvent"
+ },
+ "this name in a const expression": {
+  "family": "Constant",
+  "name": "NameInConstExpression"
+ },
+ "this operator": {
+  "family": "Constant",
+  "name": "Operator"
+ },
+ "this operator on a float": {
+  "family": "Constant",
+  "name": "OperatorOnFloat"
+ },
+ "this operator on integers": {
+  "family": "Constant",
+  "name": "OperatorOnIntegers"
+ },
+ "this parser over this element type": {
+  "family": "Constant",
+  "name": "ParserOverThisElementType"
+ },
+ "this pattern": {
+  "family": "Pattern",
+  "name": "ThisPattern"
+ },
+ "this pattern in a const expression": {
+  "family": "Constant",
+  "name": "PatternInConstExpression"
+ },
+ "this pattern inside `Some` in a definition": {
+  "family": "Pattern",
+  "name": "PatternInsideSomeInDefinition"
+ },
+ "this pattern of an `Option`": {
+  "family": "Pattern",
+  "name": "PatternOfOption"
+ },
+ "this statement": {
+  "family": "Value",
+  "name": "Statement"
+ },
+ "this statement in a const expression": {
+  "family": "Constant",
+  "name": "StatementInConstExpression"
+ },
+ "this type": {
+  "family": "Value",
+  "name": "ThisType"
+ },
+ "tuple expression": {
+  "family": "Value",
+  "name": "TupleExpression"
+ },
+ "tuple pattern": {
+  "family": "Pattern",
+  "name": "TuplePattern"
+ },
+ "tuple type": {
+  "family": "Value",
+  "name": "TupleType"
+ },
+ "tuple-struct pattern": {
+  "family": "Pattern",
+  "name": "TupleStructPattern"
+ },
+ "type": {
+  "family": "Value",
+  "name": "TypeName"
+ },
+ "type `{}`": {
+  "family": "Value",
+  "name": "Type"
+ },
+ "unary expression": {
+  "family": "Value",
+  "name": "UnaryExpression"
+ },
+ "unit type": {
+  "family": "Value",
+  "name": "UnitType"
+ },
+ "value input port of type `{}`": {
+  "family": "Digital",
+  "name": "ValueInputPortOfType",
+  "owner": "L87"
+ },
+ "wildcard pattern": {
+  "family": "Pattern",
+  "name": "WildcardPattern"
+ },
+ "{}": {
+  "family": "Analog",
+  "name": "FormWithNoDerivativeRule"
+ },
+ "{} `{}`": {
+  "family": "Value",
+  "name": "PrimitiveWithNoSignatureRow"
+ },
+ "{} as a pattern": {
+  "family": "Pattern",
+  "name": "AsPattern"
+ },
+ "{} as a struct expression": {
+  "family": "Value",
+  "name": "AsStructExpression"
+ },
+ "{} inside a module": {
+  "family": "Value",
+  "name": "InsideModule"
+ },
+ "{} that is not a composite value": {
+  "family": "Constant",
+  "name": "ThatIsNotCompositeValue"
+ },
+ "{} that is not a constant or a param": {
+  "family": "Analog",
+  "name": "ThatIsNotConstantOrParam"
+ },
+ "{} that reads a param": {
+  "family": "Value",
+  "name": "ThatReadsParam"
+ },
+ "{} under a `match` arm with a guard": {
+  "family": "Value",
+  "name": "UnderMatchArmWithGuard"
+ },
+ "{} under a condition that binds a local": {
+  "family": "Value",
+  "name": "UnderConditionThatBindsLocal"
+ },
+ "{} under an `if let`": {
+  "family": "Value",
+  "name": "UnderIfLet"
+ },
+ "{} used as a type": {
+  "family": "Value",
+  "name": "UsedAsType"
+ },
+ "{} used as a value": {
+  "family": "Value",
+  "name": "UsedAsValue"
+ }
+}

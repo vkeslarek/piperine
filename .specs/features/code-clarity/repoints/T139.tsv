@@ -1,0 +1,3 @@
+# T139: the language crate and its fixtures crate are spelled out.
+rename-crate piperine-lang piperine-language
+rename-crate piperine-lang-fixtures piperine-language-fixtures

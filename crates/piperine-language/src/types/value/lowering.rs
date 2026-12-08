@@ -1,0 +1,194 @@
+//! Types as written: the type a type node names, lowered to a [`CheckedType`] (§1, §3.8).
+
+use crate::refusal::forms::ValueForm;
+use crate::refusal::RefusedForm;
+use crate::msl::lexer::Keyword;
+use crate::msl::{Diagnostic, Span};
+use crate::pom::{BuiltinId, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, NumberFamily, PathId, PomResolution, BodyTypeId, BodyTypeKind};
+
+use super::ExpressionTyping;
+use crate::types::analog::nature_rules::NatureRules;
+use crate::types::{ConstTerm, CheckedType};
+
+impl ExpressionTyping<'_, '_> {
+    /// The type a type node writes, or a `P0001` and `None` for one outside the subset.
+    pub(in crate::types) fn lower_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        let lowered = self.lower_type_node(ty);
+        if let Some(t) = &lowered {
+            self.state.result.written.insert(ty, t.clone());
+        }
+        lowered
+    }
+
+    /// Whether the path of a struct or enum type writes no generic argument where the declaration `decl`
+    /// has no generic parameter: `Pair<4>` over a plain `struct Pair` is `P0001` (it would be read as `Pair`,
+    /// silently ignoring `4`). A generic declaration is read by `generic_nominal`.
+    fn writes_no_arguments_to_a_plain_type(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> bool {
+        let written = self.state.design.path_node(path).segments.last().is_some_and(|segment| segment.arguments.is_some());
+        if !written || self.state.design.declaration_data(decl).generics_span.is_some() {
+            return true;
+        }
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        self.refuse_with(file, span, ValueForm::GenericArgumentsOnWhichHasNoGeneric, [name.to_string()]);
+        false
+    }
+
+    /// The type a built-in name written as a type stands for: a primitive or `Event`; any other built-in is
+    /// refused.
+    fn lower_builtin_type(&mut self, id: BuiltinId, path: PathId, file: FileId, span: Span) -> Option<CheckedType> {
+        if let Some(family) = id.number_family() {
+            return self.sized_type(file, span, path, family);
+        }
+        // §1: a primitive, `str` and `Event` (§13); any other built-in is refused
+        CheckedType::primitive(id).or_else(|| {
+            self.refuse_with(file, span, ValueForm::Type, [id.name().to_string()]);
+            None
+        })
+    }
+
+    /// The type node `Self` stands for when `ty` is written `Self` inside an `impl` (§1.2.13, §3.7.2): the `impl`'s own
+    /// self type, with the `impl`'s generic arguments (`Maybe<T>` in `impl<T> Maybe<T>`), not the bare name it resolves to.
+    fn type_the_impl_gives_self(&self, ty: BodyTypeId) -> Option<BodyTypeId> {
+        let design = self.state.design;
+        let node = design.type_node(ty);
+        let BodyTypeKind::Path(path) = &node.kind else { return None };
+        let segments = &design.path_node(*path).segments;
+        if segments.len() != 1 || segments[0].name.text != Keyword::SelfUpper.as_str() || segments[0].arguments.is_some() {
+            return None;
+        }
+        let nearest = std::iter::successors(Some(node.owner), |at| design.declaration_data(*at).parent)
+            .find_map(|at| matches!(design.declaration_data(at).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)).then_some(at))?;
+        match &design.declaration_data(nearest).kind {
+            DeclarationKind::Impl(data) => Some(data.self_value_type),
+            _ => None,
+        }
+    }
+
+    /// The type a type node writes, by what its path resolves to: a built-in, a nature, a struct, an enum, a type parameter or a
+    /// module; or by its shape, a tuple, an array or a function pointer.
+    fn lower_type_node(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        let node = self.state.design.type_node(ty).clone();
+        let file = self.state.design.declaration_data(node.owner).file;
+        if let Some(self_type) = self.type_the_impl_gives_self(ty) {
+            return self.lower_type(self_type);
+        }
+        match &node.kind {
+            BodyTypeKind::Path(path) => match self.state.design.type_resolution(ty) {
+                PomResolution::Builtin(id) => self.lower_builtin_type(id, *path, file, node.span),
+                // §3.3: `Option<T>`, the enum of `std/option.msl`, is the checker's option type
+                PomResolution::Declaration(d) if self.state.design.language_items().item(d) == Some(LanguageItem::Option) => self.option_type(file, node.span, *path),
+                // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
+                PomResolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(CheckedType::Node(d)),
+                // §3.8.5: a generic struct or enum is written with its arguments; its fields are typed where it is used
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_nominal(*path, d, file, node.span),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_) | DeclarationKind::Struct(_)) && !self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span) => None,
+                // §3.8.2: a type or nature parameter is a type of the generic body, opaque
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { .. })) => Some(CheckedType::Param(d)),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_)) => self.enum_type(d, file, node.span),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Struct(_)) => self.struct_type(d, file, node.span),
+                // A module named as a type is the type of a param (§8.1.1, PI-04): a template of it; a generic one's names its
+                // arguments, `G<2>` (§8.4.3)
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) && self.state.design.declaration_data(d).generics_span.is_some() => self.generics().generic_module_type(*path, d, file, node.span),
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Module(_)) => self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span).then(|| CheckedType::module(d)),
+                // §3.7.1: inside a trait, `Self` is the type the trait is implemented for, a parameter of its items and of
+                // its generic defaults (`trait BitAnd<Rhs = Self>`); an `impl` substitutes it
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(CheckedType::Param(d)),
+                PomResolution::Declaration(d) => {
+                    let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
+                    self.refuse_with(file, node.span, ValueForm::UsedAsType, [what.to_string()]);
+                    None
+                }
+                _ => {
+                    self.refuse(file, node.span, ValueForm::ThisType);
+                    None
+                }
+            },
+            BodyTypeKind::Tuple(items) if items.is_empty() => Some(CheckedType::Unit),
+            BodyTypeKind::Tuple(items) => self.tuple_type(items),
+            BodyTypeKind::Array { element: elem, len } => self.array_type(file, node.span, *elem, *len),
+            BodyTypeKind::Flip(_) | BodyTypeKind::Infer => {
+                self.refuse(file, node.span, RefusedForm::type_form(&node.kind));
+                None
+            }
+            BodyTypeKind::FnPointer { params, return_type: ret } => {
+                let params: Option<Vec<CheckedType>> = params.iter().map(|p| self.lower_type(*p)).collect();
+                let ret = match ret {
+                    Some(r) => self.lower_type(*r),
+                    None => Some(CheckedType::Unit),
+                };
+                Some(CheckedType::Fn(params?, Box::new(ret?)))
+            }
+        }
+    }
+
+    /// `UInt<N>`, `Int<N>` or `Float<N>` written with its width argument. The width is an integer
+    /// literal; a width computed from a const expression is outside the subset (`P0001`).
+    fn sized_type(&mut self, file: FileId, span: Span, path: PathId, family: NumberFamily) -> Option<CheckedType> {
+        let args = self.state.design.path_node(path).segments.last().and_then(|s| s.arguments.clone());
+        // a width that names const parameters is an integer of the instantiation's width (`UInt<N>`, `Int<{ N + 1 }>`)
+        let term = match &args {
+            Some(GenericArgumentsNode::Angle { arguments: args, .. }) if args.len() == 1 => match &args[0] {
+                GenericArgumentNode::Const(expr) => self.generics().const_term(*expr, file),
+                GenericArgumentNode::Type(ty) => self.generics().const_parameter_named_by(*ty).map(ConstTerm::Param),
+            },
+            _ => None,
+        };
+        let width = match term {
+            Some(ConstTerm::Value(value)) => u128::try_from(value).ok(),
+            Some(generic @ (ConstTerm::Param(_) | ConstTerm::Expression(_))) => {
+                if let ConstTerm::Expression(expr) = &generic {
+                    self.generics().defer_constant(*expr);
+                }
+                return Some(Self::generic_number(family, generic));
+            }
+            _ => None,
+        };
+        let Some(width) = width else {
+            self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.name().to_string()]);
+            return None;
+        };
+        let written = format!("{}<{width}>", family.name());
+        match family {
+            NumberFamily::Unsigned => self.integer_type(file, span, CheckedType::UnsignedInteger, width, &written),
+            NumberFamily::Signed => self.integer_type(file, span, CheckedType::Integer, width, &written),
+            NumberFamily::Float => match u32::try_from(width).ok().and_then(CheckedType::float) {
+                Some(float) => Some(float),
+                None => {
+                    let message = format!("`{written}`: a float width is one of 16, 32, 64 and 128");
+                    self.report(file, Diagnostic::new("E0103", message, span, "float width outside {16, 32, 64, 128}"));
+                    None
+                }
+            },
+        }
+    }
+
+    /// The type of the family `family` whose width `width` names const parameters: an integer or a float of the width the
+    /// instantiation gives (`UInt<N>` in `impl<const N: usize> Logic<N>`, `Float<N>` in `impl<const N: usize> Float<N>`).
+    fn generic_number(family: NumberFamily, width: ConstTerm) -> CheckedType {
+        match family {
+            NumberFamily::Unsigned => CheckedType::GenericInteger { signed: false, width },
+            NumberFamily::Signed => CheckedType::GenericInteger { signed: true, width },
+            NumberFamily::Float => CheckedType::GenericFloat { width },
+        }
+    }
+
+    /// An integer type of width `width`, written `written`: any width from 1 to 2^32 - 1 (§1 rule 5; the
+    /// limit is an implementation limit, Appendix C.2). A width below 1 or past the limit is `E0103`.
+    pub(in crate::types) fn integer_type(&mut self, file: FileId, span: Span, make: fn(u32) -> CheckedType, width: u128, written: &str) -> Option<CheckedType> {
+        match width {
+            0 => {
+                let message = format!("`{written}`: an integer width is a const expression `>= 1`");
+                self.report(file, Diagnostic::new("E0103", message, span, "integer width below 1"));
+                None
+            }
+            1..=0xFFFF_FFFF => Some(make(width as u32)),
+            _ => {
+                let message = format!("`{written}`: an integer width is at most 2^32 - 1 (Appendix C.2)");
+                self.report(file, Diagnostic::new("E0103", message, span, "integer width past the implementation limit"));
+                None
+            }
+        }
+    }
+}

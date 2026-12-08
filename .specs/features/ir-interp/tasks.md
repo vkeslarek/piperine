@@ -12,21 +12,21 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/ir-interp/design.md`
 **Status**: Done
-**Build**: `cargo build -p piperine-abi --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-interp || cargo build -p piperine-interp --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
-**Run factory**: `cargo test -p piperine-abi --test factory`
-**Run lib**: `cargo test -p piperine-interp --lib`
-**Run shape**: `cargo test -p piperine-interp --test shape`
-**Run terms**: `cargo test -p piperine-interp --test terms`
-**Run limit**: `cargo test -p piperine-interp --test limit`
-**Run stim**: `cargo test -p piperine-interp --test stim`
-**Run circuit**: `cargo test -p piperine-interp --test circuit`
-**Run partials**: `cargo test -p piperine-interp --test partials`
+**Build**: `cargo build -p piperine-abi --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-interpreter || cargo build -p piperine-interpreter --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Run factory**: `cargo test -p piperine-abi --test thunks factory::`
+**Run lib**: `cargo test -p piperine-interpreter --lib`
+**Run shape**: `cargo test -p piperine-interpreter --test interpreter shape::`
+**Run terms**: `cargo test -p piperine-interpreter --test interpreter terms::`
+**Run limit**: `cargo test -p piperine-interpreter --test interpreter limit::`
+**Run stim**: `cargo test -p piperine-interpreter --test interpreter stimulus::`
+**Run circuit**: `cargo test -p piperine-interpreter --test interpreter circuit::`
+**Run partials**: `cargo test -p piperine-interpreter --test interpreter partials::`
 
-Executors: Opus implements T1 and T5 to T9 (the one task with `unsafe`, and the tasks that decide numbers: the shape plan, the `Terms` walk, the affine rule, `limit`); Sonnet implements T2 to T4 and T10 to T12; a different Opus verifies the feature. The worktree and branch are told at dispatch. This feature runs in wave 2: it needs `msl-ir` merged into the worktree first (the crate `piperine-ir` and `crates/piperine-ir/tests/support/devices.rs`). It does not need `piperine-lang`: every test runs on IR built by hand.
+Executors: Opus implements T1 and T5 to T9 (the one task with `unsafe`, and the tasks that decide numbers: the shape plan, the `Terms` walk, the affine rule, `limit`); Sonnet implements T2 to T4 and T10 to T12; a different Opus verifies the feature. The worktree and branch are told at dispatch. This feature runs in wave 2: it needs `msl-ir` merged into the worktree first (the crate `piperine-ir` and `crates/piperine-ir/tests/support/devices.rs`). It does not need `piperine-language`: every test runs on IR built by hand.
 
 Rules every task follows:
 
-- **abi.md is the contract** (`.specs/features/device-abi/abi.md`). The interpreter meets the solver through shapes and `eval` only. `piperine-interp` holds no `unsafe`; the only `unsafe` this feature writes is in `crates/piperine-abi/src/thunk.rs` (T1).
+- **abi.md is the contract** (`.specs/features/device-abi/abi.md`). The interpreter meets the solver through shapes and `eval` only. `piperine-interpreter` holds no `unsafe`; the only `unsafe` this feature writes is in `crates/piperine-abi/src/thunk.rs` (T1).
 - **`piperine-abi`'s existing surface does not change.** `Device`, `module::<D>`, every existing test of `piperine-abi` and `piperine-solver` stay as they are and green (INT-08 AC 4). No solver crate is edited: a defect found there is reported, not patched here.
 - **Shapes follow the mapping table of `design.md`** ("From a body to a shape"): pin order, term names, function order, read order. The comments above `R`, `C`, `Vsrc`, `Iac` in `crates/piperine-solver/tests/helpers/abi_devices.rs` are the reference shapes.
 - **Partials are exact.** Every function of every M1 body passes `piperine_abi::verify::verify_partials` with `rel_tol` 1e-6; a partial that needs a looser tolerance is a bug.
@@ -44,17 +44,17 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-lang/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-language/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | `Factory` and `module_with` (in `piperine-abi`) | unit | each AC of INT-08; a panic in the factory's `eval` becomes a `FAULT` | `crates/piperine-abi/tests/factory.rs` | `cargo test -p piperine-abi --test factory` |
-| `Dual` and the value walk | unit | each AC of INT-02, INT-03 AC 5, INT-05 AC 2; every operator and method, value and tangent | unit tests in `crates/piperine-interp/src/{dual,walk}.rs` | `cargo test -p piperine-interp --lib` |
-| `BodyPlan`: shapes | unit | each AC of INT-09, INT-10 AC 5, INT-01 AC 5, INT-05 AC 1, edge cases 1 and 2; all five device shapes entry by entry | `crates/piperine-interp/tests/shape.rs` | `cargo test -p piperine-interp --test shape` |
-| Analog evaluation, affine rule | unit | each AC of INT-03 (1 to 3), INT-12, INT-10 AC 4, INT-11 AC 2, edge case 4; closed forms at fixed bias | `crates/piperine-interp/tests/terms.rs` | `cargo test -p piperine-interp --test terms` |
-| `limit`, `ac_stim` functions | unit | each AC of INT-10 (1 to 3) and INT-11 AC 1; every `AGE`/`STATIC` combination | `crates/piperine-interp/tests/{limit,stim}.rs` | `cargo test -p piperine-interp --test limit --test stim` |
-| `Interpreter::circuit` on the solver | integration | INT-01, INT-14, edge case 3; divider, diode, RC in `Dc`, `Ac`, transient with a held node | `crates/piperine-interp/tests/circuit.rs` | `cargo test -p piperine-interp --test circuit` |
-| Partials of every M1 function | unit | INT-03 AC 4 over all five bodies, at three bias points each | `crates/piperine-interp/tests/partials.rs` | `cargo test -p piperine-interp --test partials` |
+| `Dual` and the value walk | unit | each AC of INT-02, INT-03 AC 5, INT-05 AC 2; every operator and method, value and tangent | unit tests in `crates/piperine-interpreter/src/{dual,walk}.rs` | `cargo test -p piperine-interpreter --lib` |
+| `BodyPlan`: shapes | unit | each AC of INT-09, INT-10 AC 5, INT-01 AC 5, INT-05 AC 1, edge cases 1 and 2; all five device shapes entry by entry | `crates/piperine-interpreter/tests/shape.rs` | `cargo test -p piperine-interpreter --test shape` |
+| Analog evaluation, affine rule | unit | each AC of INT-03 (1 to 3), INT-12, INT-10 AC 4, INT-11 AC 2, edge case 4; closed forms at fixed bias | `crates/piperine-interpreter/tests/terms.rs` | `cargo test -p piperine-interpreter --test terms` |
+| `limit`, `ac_stim` functions | unit | each AC of INT-10 (1 to 3) and INT-11 AC 1; every `AGE`/`STATIC` combination | `crates/piperine-interpreter/tests/{limit,stim}.rs` | `cargo test -p piperine-interpreter --test limit --test stim` |
+| `Interpreter::circuit` on the solver | integration | INT-01, INT-14, edge case 3; divider, diode, RC in `Dc`, `Ac`, transient with a held node | `crates/piperine-interpreter/tests/circuit.rs` | `cargo test -p piperine-interpreter --test circuit` |
+| Partials of every M1 function | unit | INT-03 AC 4 over all five bodies, at three bias points each | `crates/piperine-interpreter/tests/partials.rs` | `cargo test -p piperine-interpreter --test partials` |
 
 ## Gate Check Commands
 
@@ -62,9 +62,9 @@ Rules every task follows:
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
-| Quick | while iterating on one target | `cargo test -p piperine-interp --test <the task's target>` (T1: `cargo test -p piperine-abi --test factory`) |
-| Full | every task | T1: `cargo test -p piperine-abi`; `cargo test -p piperine-solver`. From T2: `cargo test -p piperine-interp` |
-| Build | T1 and the last task of each phase | `cargo test -p piperine-interp`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
+| Quick | while iterating on one target | `cargo test -p piperine-interpreter --test <the task's target>` (T1: `cargo test -p piperine-abi --test factory`) |
+| Full | every task | T1: `cargo test -p piperine-abi`; `cargo test -p piperine-solver`. From T2: `cargo test -p piperine-interpreter` |
+| Build | T1 and the last task of each phase | `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
 
 ---
 
@@ -127,7 +127,7 @@ T10 → T11 → T12
 - [x] `Device`, `module::<D>` and every existing test are untouched: `git diff` shows only additions in `device.rs`/`thunk.rs`, the new target and abi.md §7
 - [x] Tests with exactly these names pass in `cargo test -p piperine-abi --test factory`: `module_with_carries_the_factory`, `create_goes_through_the_factory_and_validates`, `eval_and_react_run_the_created_instance`
 - [x] Exits 0: `cargo test -p piperine-abi && cargo test -p piperine-solver`
-- [x] Gate check passes: `cargo test -p piperine-abi`; `cargo test -p piperine-solver`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-abi`; `cargo test -p piperine-solver`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -141,8 +141,8 @@ T10 → T11 → T12
 
 ### T2: The crate and Interpreter::new
 
-**What**: The crate `piperine-interp` (dependencies `piperine-ir`, `piperine-abi`, `piperine-solver`), `Interpreter::new(Arc<Ir>) -> Result<Interpreter, Rejected>` refusing an `Ir` whose `check()` is not empty, joined to the workspace.
-**Where**: `crates/piperine-interp/` (the new crate)
+**What**: The crate `piperine-interpreter` (dependencies `piperine-ir`, `piperine-abi`, `piperine-solver`), `Interpreter::new(Arc<Ir>) -> Result<Interpreter, Rejected>` refusing an `Ir` whose `check()` is not empty, joined to the workspace.
+**Where**: `crates/piperine-interpreter/` (the new crate)
 **Depends on**: None (and, outside this feature: `msl-ir` merged)
 **Reuses**: `piperine_ir::Ir::check`; `crates/piperine-solver/tests/workspace_shape.rs` (`DEFAULT_MEMBERS`)
 **Requirement**: INT-01
@@ -152,23 +152,23 @@ T10 → T11 → T12
 
 - [x] Root `Cargo.toml` lists the crate in `members` and `default-members`; `workspace_shape.rs::DEFAULT_MEMBERS` gains it; `crate_boundaries` stays green (no solver crate gains an edge)
 - [x] `Rejected` carries the `check()` entries
-- [x] `the_crate_spawns_nothing_and_reads_no_file` scans `crates/piperine-interp/src` for `std::process`, `std::fs` and `unsafe` and finds none
-- [x] `crates/piperine-interp/tests/support/circuits.rs` builds, over `devices.rs`: the divider, a diode behind a source and 1 Ω, an RC low-pass with an AC source, an RC with the node `out` held at 0
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test circuit`: `an_ir_that_fails_check_is_rejected`, `the_crate_spawns_nothing_and_reads_no_file`
-- [x] Gate check passes: `cargo test -p piperine-interp`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] `the_crate_spawns_nothing_and_reads_no_file` scans `crates/piperine-interpreter/src` for `std::process`, `std::fs` and `unsafe` and finds none
+- [x] `crates/piperine-interpreter/tests/support/circuits.rs` builds, over `devices.rs`: the divider, a diode behind a source and 1 Ω, an RC low-pass with an AC source, an RC with the node `out` held at 0
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test circuit`: `an_ir_that_fails_check_is_rejected`, `the_crate_spawns_nothing_and_reads_no_file`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
 **Gate**: build
 
-**Commit**: `feat(interp): the piperine-interp crate and Interpreter::new`
+**Commit**: `feat(interp): the piperine-interpreter crate and Interpreter::new`
 
 ---
 
 ### T3: Dual numbers
 
 **What**: `Dual { v, d }` with an empty tangent meaning zero: `Add`, `Sub`, `Mul`, `Div`, `Neg`, and methods `exp`, `ln`, `sqrt`, `abs`, `constant`, `seeded(v, slot, slots)`.
-**Where**: `crates/piperine-interp/src/dual.rs`
+**Where**: `crates/piperine-interpreter/src/dual.rs`
 **Depends on**: T2
 **Reuses**: design "Dual numbers"
 **Requirement**: INT-03
@@ -179,8 +179,8 @@ T10 → T11 → T12
 - [x] Each operator and method is tested for value and tangent against the analytic formula at three points
 - [x] Arithmetic between two constants allocates no tangent
 - [x] `abs` at a negative value gives the negated tangent
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --lib`: `dual::tests::abs_has_the_derivative_of_sign`
-- [x] Gate check passes: `cargo test -p piperine-interp`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --lib`: `dual::tests::abs_has_the_derivative_of_sign`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -193,7 +193,7 @@ T10 → T11 → T12
 ### T4: The value walk
 
 **What**: `Walk` over value code: constants, locals, params, operators with short-circuit `&&`/`||`, `if`, blocks, `let`, function calls, `Math`, closures called with plain reals; an IR form it does not execute is a `Fault` naming the form and its origin.
-**Where**: `crates/piperine-interp/src/walk.rs`
+**Where**: `crates/piperine-interpreter/src/walk.rs`
 **Depends on**: T3
 **Reuses**: `Dual`; `piperine_ir` handles; `std`'s `pnjlim` as built by `devices.rs`
 **Requirement**: INT-02, INT-05
@@ -204,8 +204,8 @@ T10 → T11 → T12
 - [x] `pnjlim` evaluated at the six branch points of its source equals the same formula written in the test
 - [x] `1.0 / 0.0` is `inf` and nothing fails
 - [x] A closure reached outside a `limit` faults with the closure's origin in the message
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --lib`: `walk::tests::f64_arithmetic_and_methods_match_rust`, `walk::tests::division_by_zero_is_ieee`, `walk::tests::short_circuit_and_if_evaluate_one_side`, `walk::tests::calls_bind_parameters_and_closures_see_locals`, `walk::tests::an_unexecuted_form_faults_with_its_origin`
-- [x] Gate check passes: `cargo test -p piperine-interp`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --lib`: `walk::tests::f64_arithmetic_and_methods_match_rust`, `walk::tests::division_by_zero_is_ieee`, `walk::tests::short_circuit_and_if_evaluate_one_side`, `walk::tests::calls_bind_parameters_and_closures_see_locals`, `walk::tests::an_unexecuted_form_faults_with_its_origin`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -220,7 +220,7 @@ T10 → T11 → T12
 ### T5: BodyPlan: pins, terms and inputs
 
 **What**: `BodyPlan::new(body)` writes through `ShapeBuf` the pins (params, body nodes as `PORT` with nature `abstol` and `HAS_INIT`, one `PRIVATE` pin per potential branch, the `TEMPERATURE` global when read), the terms (`FLOW`, `DDT`, the two terms of a potential branch) and the inputs (`LIMIT`, `STIM`), in the order of design "From a body to a shape"; `BodyFactory` and `Interpreted` exist and `Interpreter::module(body)` returns the leaked module (its `eval` still faults).
-**Where**: `crates/piperine-interp/src/plan.rs`
+**Where**: `crates/piperine-interpreter/src/plan.rs`
 **Depends on**: T1, T4
 **Reuses**: `piperine_abi::shape` (`ShapeBuf`, `PinSpec`, `TermSpec`, `InputSpec`), `layout` (`F64`, `BIT`), `thunk::module_with`; `Body::dependencies`
 **Requirement**: INT-09, INT-01, INT-05
@@ -231,8 +231,8 @@ T10 → T11 → T12
 - [x] Resistor pins `r, p, n` and term `FLOW{p,n}`; Capacitor term `DDT{p,n}`; Vsource pins `dc, ac, p, n, b0.flow` and terms `FLOW{p,n}`, `FLOW{b0.flow, GROUND}`; Diode pins `is, n, cj0, a, k, temperature`, one `LIMIT` input `vd`, terms `FLOW{a,k}` and `DDT{a,k}`
 - [x] A node with `= value` has `HAS_INIT` and the value as `init`; continuous pins carry `abstol = [1e-6, 1e-12]` for `Electrical`
 - [x] `Handle::create` with 4 bytes for an `f64` param faults naming the param
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test shape`: `a_held_node_gives_has_init`, `pins_come_in_the_declared_order`, `a_flow_branch_declares_flow_and_ddt_terms`, `a_potential_branch_declares_its_pin_and_two_terms`, `sites_declare_limit_and_stim_inputs`, `a_value_of_the_wrong_layout_faults_naming_the_param`, `a_block_without_contributions_gives_no_term`, `a_held_node_without_analog_is_ports_only`
-- [x] Gate check passes: `cargo test -p piperine-interp`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test shape`: `a_held_node_gives_has_init`, `pins_come_in_the_declared_order`, `a_flow_branch_declares_flow_and_ddt_terms`, `a_potential_branch_declares_its_pin_and_two_terms`, `sites_declare_limit_and_stim_inputs`, `a_value_of_the_wrong_layout_faults_naming_the_param`, `a_block_without_contributions_gives_no_term`, `a_held_node_without_analog_is_ports_only`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -245,7 +245,7 @@ T10 → T11 → T12
 ### T6: BodyPlan: functions, reads and partials
 
 **What**: The shape's functions (`limit:<name>` per site, `stim:<k>` per site, `terms`), each with exactly the read cells of its dependency set in the read order of the design, the partials of each written term or `PROPOSED` against each differentiable read of its own set, origins on every entry, and the `FunctionPlan` table the walk uses.
-**Where**: `crates/piperine-interp/src/plan.rs` (modify)
+**Where**: `crates/piperine-interpreter/src/plan.rs` (modify)
 **Depends on**: T5
 **Reuses**: `FunctionSpec`, `Cell`, `Partial`; `Body::dependencies`, `Body::is_affine`; `piperine_abi::validate::validate`
 **Requirement**: INT-09, INT-10
@@ -257,8 +257,8 @@ T10 → T11 → T12
 - [x] Resistor `terms`: reads `[p, n, r]`, partials `(flow←p)`, `(flow←n)`, none against `r`
 - [x] No function writes both a limit and a term
 - [x] `validate` accepts all five device shapes and the two edge-case shapes
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test shape`: `one_function_per_site_and_one_for_terms`, `reads_and_partials_are_the_dependency_sets`, `every_entry_carries_its_origin`, `every_m1_shape_validates`, `no_function_writes_a_limit_and_a_term`
-- [x] Gate check passes: `cargo test -p piperine-interp`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test shape`: `one_function_per_site_and_one_for_terms`, `reads_and_partials_are_the_dependency_sets`, `every_entry_carries_its_origin`, `every_m1_shape_validates`, `no_function_writes_a_limit_and_a_term`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -271,7 +271,7 @@ T10 → T11 → T12
 ### T7: The Terms walk
 
 **What**: `Mode::Terms`: one walk of the `analog` block over `Dual`, probes reading pin differences (ground is 0), `Env` from the `TEMPERATURE` pin and the ambients, addends accumulated per term with their signs, values written to `output` and tangents to `jac` for seeded partials; a `limit` or `ac_stim` site answers its input's `VALUE` with tangent 1 (the site functions themselves land in T9 and T10).
-**Where**: `crates/piperine-interp/src/device.rs`
+**Where**: `crates/piperine-interpreter/src/device.rs`
 **Depends on**: T6
 **Reuses**: `Walk`, `Dual`, `FunctionPlan`; `piperine_abi::device::Eval`
 **Requirement**: INT-03, INT-02
@@ -283,8 +283,8 @@ T10 → T11 → T12
 - [x] Diode at `vd.VALUE = 0.6`, 300.15 K: flow `is·(exp(vd/vt) − 1) + gmin·vd` and partial `is·exp(vd/vt)/vt + gmin`, both to 1e-12 relative; charge `cj0·vd`
 - [x] Vsource: `b0.flow` term equals the private pin with partial 1; `b0.eq` equals `vp − vn − dc·source_scale` with `source_scale` read from the ambient
 - [x] An unseeded partial is left zero; two evaluations with equal inputs write equal bytes
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test terms`: `evaluating_twice_writes_the_same_bytes`, `the_terms_function_sums_addends_with_signs`, `seeded_partials_are_the_dual_derivatives`, `environment_reads_come_from_pin_and_ambients`, `a_non_finite_value_is_written_as_is`
-- [x] Gate check passes: `cargo test -p piperine-interp`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test terms`: `evaluating_twice_writes_the_same_bytes`, `the_terms_function_sums_addends_with_signs`, `seeded_partials_are_the_dual_derivatives`, `environment_reads_come_from_pin_and_ambients`, `a_non_finite_value_is_written_as_is`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -297,7 +297,7 @@ T10 → T11 → T12
 ### T8: The affine rule
 
 **What**: For a `FLOW` term the plan marks affine: the walk runs with every continuous pin read as 0, giving `c` and the partials `g`, and the value written is `c` plus the fold of `g_j·x_j` from `0.0` in the order of the term's declared partials (design "How one function runs"; the T5 lesson).
-**Where**: `crates/piperine-interp/src/device.rs` (modify)
+**Where**: `crates/piperine-interpreter/src/device.rs` (modify)
 **Depends on**: T7
 **Reuses**: `crates/piperine-analog-solver/src/device/flow.rs` (`Linear::dot`, read only: the fold this must match)
 **Requirement**: INT-12
@@ -309,8 +309,8 @@ T10 → T11 → T12
 - [x] The Vsource's `b0.flow` and `b0.eq` terms follow the same rule
 - [x] The diode's flow term, not affine, is evaluated at the iterate as in T7
 - [x] A body with affine and non-affine terms evaluates each by its own rule (hand-built test body)
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test terms`: `an_affine_term_is_constant_plus_folded_products`, `the_resistor_matches_the_hand_written_products_bit_for_bit`
-- [x] Gate check passes: `cargo test -p piperine-interp`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test terms`: `an_affine_term_is_constant_plus_folded_products`, `the_resistor_matches_the_hand_written_products_bit_for_bit`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -323,7 +323,7 @@ T10 → T11 → T12
 ### T9: limit
 
 **What**: `Mode::Limit(k)`: walk to site `k`, evaluate `x` over `Dual`, choose `old` (seed, or `x` with no seed, when `AGE` is 0 or `STATIC` and `AGE` is 1; else `LAST`), `LIMITED = f(x, old)` over plain reals, raised to the seed when it starts from the seed and falls below it (§18 rule 2); write `PROPOSED` with its partials and `LIMITED`.
-**Where**: `crates/piperine-interp/src/device.rs` (modify)
+**Where**: `crates/piperine-interpreter/src/device.rs` (modify)
 **Depends on**: T8
 **Reuses**: `.specs/features/device-abi/abi.md` A2, A3, §11.2; `docs/spec/part_v_execution.md` §18; `crates/piperine-solver/tests/limiting_report.rs` (how a `LIMIT` device is driven)
 **Requirement**: INT-10
@@ -335,9 +335,9 @@ T10 → T11 → T12
 - [x] Each of the four `(AGE, STATIC)` cases picks the `old` the criterion states; a site with no seed uses `x`
 - [x] With `x` below `vcrit` on the first iteration, `LIMITED` is `vcrit`
 - [x] In `terms`, the site's `x`, `f` and seed are not evaluated: a test body whose `x` would fault proves it
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test limit`: `a_limit_writes_proposed_and_limited`, `old_is_seed_or_last_by_age_and_static`, `the_seed_is_kept_when_the_limited_value_falls_below`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test terms`: `the_terms_function_reads_the_limit_value_untouched`
-- [x] Gate check passes: `cargo test -p piperine-interp`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test limit`: `a_limit_writes_proposed_and_limited`, `old_is_seed_or_last_by_age_and_static`, `the_seed_is_kept_when_the_limited_value_falls_below`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test terms`: `the_terms_function_reads_the_limit_value_untouched`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -352,7 +352,7 @@ T10 → T11 → T12
 ### T10: ac_stim
 
 **What**: `Mode::Stim(k)`: walk to site `k`, evaluate `mag` and `phase` as plain reals, write `RE = mag·cos(phase)` and `IM = mag·sin(phase)`, or `RE = mag`, `IM = 0` exactly when the site has no phase.
-**Where**: `crates/piperine-interp/src/device.rs` (modify)
+**Where**: `crates/piperine-interpreter/src/device.rs` (modify)
 **Depends on**: None
 **Reuses**: `Iac` in `crates/piperine-solver/tests/helpers/abi_devices.rs` (the reference `STIM` device)
 **Requirement**: INT-11
@@ -363,9 +363,9 @@ T10 → T11 → T12
 - [x] Vsource `stim:0` with `ac = 1` writes `RE = 1.0`, `IM = 0.0`
 - [x] A hand-built site with phase `π/2` writes `RE` within 1e-16 of 0 and `IM = mag`
 - [x] In `terms`, the Vsource's `b0.eq` has partial `-1` against the stim's `VALUE`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test stim`: `a_stim_writes_its_phasor`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test terms`: `the_terms_function_reads_the_stim_value`
-- [x] Gate check passes: `cargo test -p piperine-interp`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test stim`: `a_stim_writes_its_phasor`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test terms`: `the_terms_function_reads_the_stim_value`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -378,7 +378,7 @@ T10 → T11 → T12
 ### T11: Interpreter::circuit
 
 **What**: `Interpreter::circuit()`: one solver node per IR node by path, one `CircuitBuilder::device` per instance whose body has an `analog` block or a held node, ports bound by body-node position, params by name as `ParamValue`; opens with a spike test that a shape of `PORT` pins and no function binds and holds its node.
-**Where**: `crates/piperine-interp/src/netlist.rs`
+**Where**: `crates/piperine-interpreter/src/netlist.rs`
 **Depends on**: T10
 **Reuses**: `piperine_solver::prelude` (`CircuitBuilder::{node, ground, device, build}`, `Port`, `ParamValue`, the analysis drivers); `tests/support/circuits.rs`
 **Requirement**: INT-01
@@ -391,8 +391,8 @@ T10 → T11 → T12
 - [x] `an_rc_low_pass_is_at_minus_three_db_at_its_corner`: magnitude `1/√2` to 1e-9 at 100 kHz
 - [x] `a_held_node_starts_the_transient`: `out` is 0 V at the first step and follows `1 − exp(−t/RC)` within 1e-3 at `t = RC`
 - [x] If the spike shows bind rejects a function-less shape: stop and report; the design's fallback (`TransientSolver::apply_initial_conditions` from the IR's node inits) is taken only with the orchestrator's word
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test circuit`: `one_module_per_body_with_behaviour_or_a_held_node`, `a_circuit_binds_instances_nodes_and_params`, `an_unset_param_keeps_its_default`
-- [x] Gate check passes: `cargo test -p piperine-interp`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test circuit`: `one_module_per_body_with_behaviour_or_a_held_node`, `a_circuit_binds_instances_nodes_and_params`, `an_unset_param_keeps_its_default`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: integration
@@ -405,7 +405,7 @@ T10 → T11 → T12
 ### T12: where check pins and the partials sweep
 
 **What**: For a param with a `where`: a `PRIVATE` discrete `BIT` pin `check:<p>`, a discrete function `check:<p>` reading the params the condition names, `HAS_CHECK` on the param's pin (`Mode::Check`); and the `verify_partials` sweep over every function of the five device bodies.
-**Where**: `crates/piperine-interp/src/plan.rs` (modify)
+**Where**: `crates/piperine-interpreter/src/plan.rs` (modify)
 **Depends on**: T11
 **Reuses**: `.specs/features/device-abi/abi.md` P6; `piperine_abi::verify::verify_partials`; `crates/piperine-solver/tests/helpers/partials.rs` (how the solver's tests sweep); `CircuitInstance::set`
 **Requirement**: INT-14, INT-03
@@ -417,10 +417,10 @@ T10 → T11 → T12
 - [x] `set` of a legal value changes the result
 - [x] Every function of every body passes `verify_partials` at three bias points with `rel_tol` 1e-6, the diode's limit probed where `LIMITED = PROPOSED`
 - [x] All shapes still validate with the check pins
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test partials`: `every_m1_function_passes_verify_partials`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test shape`: `a_where_declares_a_check_pin_and_function`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-interp --test circuit`: `a_set_that_breaks_a_where_is_refused`
-- [x] Gate check passes: `cargo test -p piperine-interp`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test partials`: `every_m1_function_passes_verify_partials`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test shape`: `a_where_declares_a_check_pin_and_function`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test circuit`: `a_set_that_breaks_a_where_is_refused`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: integration
@@ -447,10 +447,10 @@ Proof: run circuit | test an_ir_that_fails_check_is_rejected ... ok
 Proof: run circuit | test the_crate_spawns_nothing_and_reads_no_file ... ok
 
 **C5** - WHEN a body node has an initial potential THEN the system SHALL give its pin `HAS_INIT` with that value. (INT-01, AC 5; T5)
-Proof: run shape | test a_held_node_gives_has_init ... ok
+Proof: run shape | test shape::a_held_node_gives_has_initial_value ... ok
 
 **C6** - WHEN `thunk::module_with` is given a name and a `&'static` factory THEN the system SHALL return a `Module` whose `data` is that factory and whose `prototype` is the factory's. (INT-08, AC 1; T1)
-Proof: run factory | test module_with_carries_the_factory ... ok
+Proof: run factory | test made_by_carries_the_factory ... ok
 
 **C7** - WHEN `create` of that module is called THEN the system SHALL call the factory's `create` with the given values and SHALL validate the returned shape as `module::<D>` does. (INT-08, AC 2; T1)
 Proof: run factory | test create_goes_through_the_factory_and_validates ... ok
@@ -471,7 +471,7 @@ Proof: run shape | test a_flow_branch_declares_flow_and_ddt_terms ... ok
 Proof: run shape | test a_potential_branch_declares_its_pin_and_two_terms ... ok
 
 **C13** - The system SHALL declare one `LIMIT` input per `limit` site and one `STIM` input per `ac_stim` site. (INT-09, AC 4; T5)
-Proof: run shape | test sites_declare_limit_and_stim_inputs ... ok
+Proof: run shape | test shape::sites_declare_limit_and_stimulus_inputs ... ok
 
 **C14** - The system SHALL declare one function per `limit` site that writes its `PROPOSED` and `LIMITED`, one function per `ac_stim` site that writes its `RE` and `IM`, and one function that writes every term of the body. (INT-09, AC 5; T6)
 Proof: run shape | test one_function_per_site_and_one_for_terms ... ok
@@ -483,7 +483,7 @@ Proof: run shape | test reads_and_partials_are_the_dependency_sets ... ok
 Proof: run shape | test every_entry_carries_its_origin ... ok
 
 **C17** - WHEN a shape is produced for any M1 body THEN `piperine_abi::validate::validate` SHALL accept it. (INT-09, AC 8; T6)
-Proof: run shape | test every_m1_shape_validates ... ok
+Proof: run shape | test shape::every_core_shape_validates ... ok
 
 **C18** - The system SHALL evaluate `f64` arithmetic, comparisons and the methods `exp`, `ln`, `sqrt` and `abs` with the results of Rust's `f64`. (INT-02, AC 1; T4)
 Proof: run lib | test walk::tests::f64_arithmetic_and_methods_match_rust ... ok
@@ -510,7 +510,7 @@ Proof: run terms | test seeded_partials_are_the_dual_derivatives ... ok
 Proof: run terms | test environment_reads_come_from_pin_and_ambients ... ok
 
 **C26** - WHEN a function of any M1 body is given to `verify_partials` at a point where its limits hold `LIMITED = PROPOSED` THEN the verifier SHALL pass every declared partial with `rel_tol` 1e-6. (INT-03, AC 4; T12)
-Proof: run partials | test every_m1_function_passes_verify_partials ... ok
+Proof: run partials | test partials::every_core_function_passes_verify_partials ... ok
 
 **C27** - The system SHALL give `abs` the derivative `sign(x)` and every other method of the catalogue its analytic derivative. (INT-03, AC 5; T3)
 Proof: run lib | test dual::tests::abs_has_the_derivative_of_sign ... ok
@@ -537,10 +537,10 @@ Proof: run terms | test the_terms_function_reads_the_limit_value_untouched ... o
 Proof: run shape | test no_function_writes_a_limit_and_a_term ... ok
 
 **C35** - WHEN the function of an `ac_stim` site is evaluated THEN the system SHALL write `RE` as `mag·cos(phase)` and `IM` as `mag·sin(phase)`, and `RE = mag`, `IM = 0` when the site has no phase. (INT-11, AC 1; T10)
-Proof: run stim | test a_stim_writes_its_phasor ... ok
+Proof: run stim | test stimulus::a_stimulus_writes_its_phasor ... ok
 
 **C36** - WHEN the terms function reaches an `ac_stim` site THEN the system SHALL use the input's `VALUE` as the call's result with derivative 1 against that read. (INT-11, AC 2; T10)
-Proof: run terms | test the_terms_function_reads_the_stim_value ... ok
+Proof: run terms | test terms::the_terms_function_reads_the_stimulus_value ... ok
 
 **C37** - IF `create` is given a value for a param whose layout it does not match THEN the system SHALL return a `FAULT` naming the param. (INT-05, AC 1; T5)
 Proof: run shape | test a_value_of_the_wrong_layout_faults_naming_the_param ... ok

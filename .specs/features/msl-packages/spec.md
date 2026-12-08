@@ -11,10 +11,10 @@ This feature gives MSL Rust's package model, whole: a crate reaches another only
 ## Goals
 
 - [ ] `docs/spec/` defines crates (§3.5) and packages (§3.6) normatively: crate root, dependency names in paths, `crate`/`self`/`super`, `pub` across crates, the implicit `std`, the manifest, path and git dependencies, the lockfile, the ambiguity code `E0163`, and seven error codes of a new phase `package`.
-- [ ] `piperine_lang::pom::Design` is built over a crate graph given as plain data, holds every crate as authored, resolves names across crates by Rust's rules and offers a `Crate` handle. `piperine-lang` gains no dependency.
-- [ ] `std` is a crate embedded in `piperine-lang`; the prelude is `std::prelude`. The builder's prelude sources are gone.
+- [ ] `piperine_language::pom::Design` is built over a crate graph given as plain data, holds every crate as authored, resolves names across crates by Rust's rules and offers a `Crate` handle. `piperine-language` gains no dependency.
+- [ ] `std` is a crate embedded in `piperine-language`; the prelude is `std::prelude`. The builder's prelude sources are gone.
 - [ ] `piperine-project` reads `Piperine.toml`, resolves path and git dependencies into that graph, keeps `Piperine.lock`, and loads a project with one call. Everything else in the crate is deleted. It builds with zero warnings.
-- [ ] `cargo test -p piperine-lang` and `cargo test -p piperine-project` are green at every commit from the task that touches each.
+- [ ] `cargo test -p piperine-language` and `cargo test -p piperine-project` are green at every commit from the task that touches each.
 
 ## Out of Scope
 
@@ -38,7 +38,7 @@ U1 to U6 are the user's decisions (`context.md`, 2026-11-14). The other rows are
 | Assumption / decision | Chosen default | Rationale | Confirmed? |
 | --------------------- | -------------- | --------- | ---------- |
 | U1 Search paths | none: a crate is reached only through a dependency named in the manifest | user decision | y - user: "-I é ruim demais, faremos modelo RUST 100%." |
-| U2 Where `std` lives | embedded in `piperine-lang` (`include_str!` of `crates/piperine-lang/std/*.msl`) | user decision | y - user: "std fica embutida o binário." |
+| U2 Where `std` lives | embedded in `piperine-language` (`include_str!` of `crates/piperine-language/std/*.msl`) | user decision | y - user: "std fica embutida o binário." |
 | U3 Scope of `piperine-project` | manifest, path and git dependencies, lockfile; the rest is deleted | user decision | y - user: "trazer ele apenas para dependencias, manifesto e lockfile mesmo" |
 | U4 Order | this feature first; `msl-stdlib` after | user decision | y - user: "Legal, gostei!" |
 | U5 Roles | Sonnet implements, Opus verifies | user decision | y - standing rule |
@@ -58,11 +58,11 @@ U1 to U6 are the user's decisions (`context.md`, 2026-11-14). The other rows are
 | Renaming a dependency | `package = "real"`, as in Cargo | cheap, and the only way to depend on two packages of one name or to escape a name clash | y - planner default; brief: "only if cheap" |
 | Lockfile | `Piperine.lock` of the root package only; git packages only; TOML with `version = 1` | a path package is pinned by its location; Cargo ignores dependencies' lockfiles too | y - planner default |
 | Git checkouts | `<root package>/target/deps/<sanitized url>/<commit>` | the existing code already uses `target/deps`; one directory per commit lets two revisions of one repository coexist; no hash crate needed | y - planner default |
-| Front-end input | `CrateGraph`: crates (name, root path) and named edges, acyclic by construction, the first crate is the root | the brief: `piperine-lang` takes a resolved graph as plain data and must not read TOML or git | y - settled by the brief |
+| Front-end input | `CrateGraph`: crates (name, root path) and named edges, acyclic by construction, the first crate is the root | the brief: `piperine-language` takes a resolved graph as plain data and must not read TOML or git | y - settled by the brief |
 | What replaces `DesignBuilder::prelude` | `std_source(path, text)`: virtual files of the `std` crate, replacing the embedded ones | tests and docs need a small library of their own; a "prelude source" is not a thing in the package model | y - planner default |
 | File numbering | the root crate's files first, then the other crates in graph order, `std` last | `FileId(0)` stays the root file, which most existing tests and every single-file caller assume | y - planner default |
 | Listings of `Design` | typed collections list the root crate; `Crate` lists any crate; by-name lookups prefer the root crate, then crate order | carries `msl-polish` A-12 (project first) over from "non-prelude files" to crates | y - planner default |
-| Diagnostics of `piperine-project` | `piperine_lang::msl::Diagnostic` with the manifest text, rendered by the same `miette` report | one diagnostic type and one renderer in the workspace | y - planner default |
+| Diagnostics of `piperine-project` | `piperine_language::msl::Diagnostic` with the manifest text, rendered by the same `miette` report | one diagnostic type and one renderer in the workspace | y - planner default |
 | Pace | one task per commit, tests first; Sonnet workers, an Opus Verifier | the brief | y - settled by the brief |
 
 **Open questions:** none - U1 to U6 are answered; every planner default above is stated with its reason and is listed in the hand-off for the user to correct.
@@ -123,7 +123,7 @@ U1 to U6 are the user's decisions (`context.md`, 2026-11-14). The other rows are
 3. IF a dependency would close a cycle, a crate that depends on itself included, THEN the graph SHALL return `GraphError::Cycle` with the crate names of the cycle in order and stay unchanged.
 4. IF a crate already has a dependency of the given name THEN the graph SHALL return `GraphError::DuplicateDependency`.
 5. IF a `CrateId` does not belong to the graph THEN the graph SHALL return `GraphError::UnknownCrate` and SHALL NOT panic.
-6. The `piperine-lang` crate SHALL depend on no manifest or git library: its `Cargo.toml` names neither `toml` nor `git2` nor `piperine-project`.
+6. The `piperine-language` crate SHALL depend on no manifest or git library: its `Cargo.toml` names neither `toml` nor `git2` nor `piperine-project`.
 
 **Acceptance Criteria** (PKG-04, A design holds its crates as authored):
 
@@ -166,7 +166,7 @@ U1 to U6 are the user's decisions (`context.md`, 2026-11-14). The other rows are
 
 **Acceptance Criteria** (PKG-06, `std` is embedded and its prelude is implicit):
 
-1. The standard library embedded in `piperine-lang` SHALL build with zero diagnostics, and its root SHALL declare a `pub` namespace `prelude`.
+1. The standard library embedded in `piperine-language` SHALL build with zero diagnostics, and its root SHALL declare a `pub` namespace `prelude`.
 2. WHEN a file uses by its single name a `pub` item of `std::prelude` THEN the POM SHALL resolve the name to that item without an import.
 3. IF a file uses by its single name an item of `std::prelude` that is not `pub`, or a `pub` item of another namespace of `std`, THEN the POM SHALL report `E0161`.
 4. WHEN the builder is given `std_source` files THEN the design SHALL build the standard library from them in place of the embedded one, the first being its root.
@@ -374,7 +374,7 @@ Each is covered by the criterion named.
 - `docs/spec/` - the specification this feature amends (§0.3, §0.8, §0.9, §3.4, Appendix B.3.6, Appendix G); `.specs/features/msl-spec/STYLE.md` - how it is written
 - `.specs/STATE.md` MD-54 (the POM is built once; only lowering creates nodes), MD-55 (`.msl`, Rust's `mod` layout), MD-56 (D3 core names, D5 `E0162`), MD-57 (a spec edit lands where its guard can pass)
 - `CLAUDE.md`, "POM navigability mirrors the source" - the rule PKG-04 AC 6 holds the design to
-- `crates/piperine-lang/src/pom/`, `docs/pom/` - the object model this feature extends
+- `crates/piperine-language/src/pom/`, `docs/pom/` - the object model this feature extends
 - `crates/piperine-project/src/` - the crate this feature cuts down and ports
 - *The Rust Reference* (edition 2024), "Names: preludes" and "Paths", and *The Cargo Book*, "Specifying dependencies" - the rules §3.5 and §3.6 follow
 
@@ -383,7 +383,7 @@ Each is covered by the criterion named.
 ## Success Criteria
 
 - [ ] All 117 checks of `tasks.md` are green at `HEAD` (`check_proofs.py msl-packages`).
-- [ ] `cargo test -p piperine-lang` and `cargo test -p piperine-project` report 0 failed, with no test removed and no `#[ignore]`.
+- [ ] `cargo test -p piperine-language` and `cargo test -p piperine-project` report 0 failed, with no test removed and no `#[ignore]`.
 - [ ] Both crates build all targets with no warning.
 - [ ] A package `app` with a path dependency `util` loads with `load_project` into a design with zero diagnostics whose instance links into `util`.
 - [ ] No test contacts the network: every git repository of the suite is created in a temporary directory.

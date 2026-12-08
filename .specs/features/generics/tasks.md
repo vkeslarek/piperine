@@ -11,27 +11,26 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/generics/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-lang --test suite_hygiene`
-**Run typesmodel**: `cargo test -p piperine-lang --test types_model`
-**Run typesgen**: `cargo test -p piperine-lang --test types_generics`
-**Run typestraits**: `cargo test -p piperine-lang --test types_traits`
-**Run typeshandles**: `cargo test -p piperine-lang --test types_handles`
-**Run elabgen**: `cargo test -p piperine-lang --test elab_generics`
-**Run elabhandles**: `cargo test -p piperine-lang --test elab_handles`
-**Run irgen**: `cargo test -p piperine-ir --test generics`
-**Run interp**: `cargo test -p piperine-interp --test frozen`
-**Run tgen**: `cargo test -p piperine-transpile --test generics`
-**Run plancomp**: `cargo test -p piperine-plan --test composite_shape`
-**Run srcgen**: `cargo test -p piperine-parity --test source_generics`
-**Run srchandles**: `cargo test -p piperine-parity --test source_handles`
-**Run parityproject**: `cargo test -p piperine-parity --test project`
-**Run apiproject**: `cargo test -p piperine-api --test project`
-**Run apisession**: `cargo test -p piperine-api --test session`
-**Run clicommands**: `cargo test -p piperine-cli --test commands`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run typesmodel**: `cargo test -p piperine-language --test types_modules model::`
+**Run typesgen**: `cargo test -p piperine-language --test types_generics generics::`
+**Run typestraits**: `cargo test -p piperine-language --test types_generics traits::`
+**Run typeshandles**: `cargo test -p piperine-language --test types_carriers handles::`
+**Run elabgen**: `cargo test -p piperine-language --test elab_structure generics::`
+**Run elabhandles**: `cargo test -p piperine-language --test elab_structure handles::`
+**Run irgen**: `cargo test -p piperine-ir --test model generics::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
+**Run tgen**: `cargo test -p piperine-transpile --test print generics::`
+**Run plancomp**: `cargo test -p piperine-plan --test shape composite_shape::`
+**Run srcgen**: `cargo test -p piperine-parity --test source_structure generics::`
+**Run srchandles**: `cargo test -p piperine-parity --test source_structure handles::`
+**Run parityproject**: `cargo test -p piperine-parity --test boundary project::`
+**Run apiproject**: `cargo test -p piperine-api --test session project::`
+**Run apisession**: `cargo test -p piperine-api --test session session::`
+**Run clicommands**: `cargo test -p piperine-cli --test commands commands::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
-**Run spectext**: `cargo test -p piperine-lang --test spec_text`
-**Run docs**: `cargo test -p piperine-cli --test docs`
-**Run galleries**: `cargo test -p piperine-lang --test std_galleries`
+**Run galleries**: `cargo test -p piperine-language --test std galleries::`
+**Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_commits --test buck_records --test buck_supervisor --test buck_time --test buck_boundary --test buck_closed_loop --test buck_power`
 
 Executors: **every task is Sonnet**. Opus verifies the feature.
@@ -48,7 +47,7 @@ Rules every task follows:
 - **The code follows the spec.** `docs/spec/` is the grammar and semantics authority; where today's behaviour contradicts it for a construct this feature touches, the task fixes it (design.md "Divergences found"). A divergence a task cannot fix in its scope stops the task and is reported.
 - **Tests state the spec, not the code.** Expected values are the same expression evaluated by Rust in the test, or the spec's own value; each assertion cites its rule. Test functions have exactly the names `## Checks` cites. No test is removed, weakened or skipped beyond the table above.
 - **Code clarity (user rules, `.specs/features/code-clarity/spec.md`).** Readable at a glance; the module tree says where each thing is; each crate one purpose; no free function (every function has an owner type); one purpose per type; no abbreviated name; no god method and no needless abstraction; the data path evident. Every new type, method, field and variant carries a `///` doc comment; a non-evident block cites its spec rule. AGENTS.md idiom rules bind (MD-13): no macro, no `unwrap()`/`expect()` on a path user input reaches. New concerns go to the files design.md "Components" names, never into `types/expr.rs`, `types/call.rs` or `print/value.rs` beyond a dispatch arm.
-- **Conventions.** No new IR `Expr`/`Stmt` variant; new IR fields carry `#[serde(default)]`. The interpreter refuses every new IR marker by name (R1) in the task that adds it, and `crates/piperine-interp/tests/frozen.rs::each_generics_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level tests put their models in `crates/piperine-parity/tests/generics/*.msl` and `tests/handles/*.msl`.
+- **Conventions.** No new IR `Expr`/`Stmt` variant; new IR fields carry `#[serde(default)]`. The interpreter refuses every new IR marker by name (R1) in the task that adds it, and `crates/piperine-interpreter/tests/frozen.rs::each_generics_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level tests put their models in `crates/piperine-parity/tests/generics/*.msl` and `tests/handles/*.msl`.
 - **Cross-lane files** (design.md "Scheduling against the other lanes"): `spec_text.rs` and `docs.rs` are appended to, never edited above; `GAPS.md` keeps its section numbering.
 - Zero warnings on every crate the `**Build**` line names. In a worktree sharing a target directory, `touch crates/<crate>/src/lib.rs` before a gate.
 - One atomic commit per task, message as given, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push, no merge.
@@ -58,21 +57,21 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-64 (hoisting, pure IR functions).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits with `spec_text.rs`), MD-63 (the compiled backend), MD-64 (hoisting, pure IR functions).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Whole-model check (`piperine-lang/src/types/model.rs`) | integration | every item kind unreached; each code as when reached; `std` left out | `crates/piperine-lang/tests/types_model.rs` | `cargo test -p piperine-lang --test types_model` |
-| Checker, generics (`piperine-lang/src/types`) | integration | every AC the checker decides; each error code with its span and the names it gives; definition vs instantiation split | `crates/piperine-lang/tests/{types_generics,types_traits,types_handles}.rs` | `cargo test -p piperine-lang --test types_generics` / `--test types_traits` / `--test types_handles` |
-| Elaborator (`piperine-lang/src/elab`) | integration | every elaboration-time AC; instance identity and names; each code; the POM untouched | `crates/piperine-lang/tests/{elab_generics,elab_handles}.rs` | `cargo test -p piperine-lang --test elab_generics` / `--test elab_handles` |
+| Whole-model check (`piperine-language/src/types/model.rs`) | integration | every item kind unreached; each code as when reached; `std` left out | `crates/piperine-language/tests/types_model.rs` | `cargo test -p piperine-language --test types_model` |
+| Checker, generics (`piperine-language/src/types`) | integration | every AC the checker decides; each error code with its span and the names it gives; definition vs instantiation split | `crates/piperine-language/tests/{types_generics,types_traits,types_handles}.rs` | `cargo test -p piperine-language --test types_generics` / `--test types_traits` / `--test types_handles` |
+| Elaborator (`piperine-language/src/elab`) | integration | every elaboration-time AC; instance identity and names; each code; the POM untouched | `crates/piperine-language/tests/{elab_generics,elab_handles}.rs` | `cargo test -p piperine-language --test elab_generics` / `--test elab_handles` |
 | IR (`piperine-ir`) | integration | each new field built, checked (valid and refused), printed | `crates/piperine-ir/tests/generics.rs` | `cargo test -p piperine-ir --test generics` |
-| Interpreter refusals (`piperine-interp`) | integration | each new marker refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals (`piperine-interpreter`) | integration | each new marker refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Printer (`piperine-transpile/src/print`) | integration | instance names compile and do not collide; a hand-written `Repr` round-trips through `rustc` | `crates/piperine-transpile/tests/generics.rs` | `cargo test -p piperine-transpile --test generics` |
 | Plan (`piperine-plan`) | integration | a hand-written `Repr` layout of `WIDTH` levels | `crates/piperine-plan/tests/composite_shape.rs` | `cargo test -p piperine-plan --test composite_shape` |
 | Source-level runs (end to end) | integration | one test per run-time AC, from MSL source on the Rust backend, expected values computed by Rust in the test | `crates/piperine-parity/tests/{source_generics,source_handles,project}.rs`, models in `tests/generics/`, `tests/handles/` | `cargo test -p piperine-parity --test source_generics` / `--test source_handles` / `--test project` |
 | Host library (`piperine-api`) | integration | library and dependency checks; a run failing as the check does | `crates/piperine-api/tests/{project,session}.rs` | `cargo test -p piperine-api --test project` / `--test session` |
 | Command line (`piperine-cli`) | integration | `check`, `build`, `run` on a library fixture with one error per item kind | `crates/piperine-cli/tests/commands.rs`, fixture `tests/projects/unreached_errors/` | `cargo test -p piperine-cli --test commands` |
-| Spec text and repository records | integration | one assertion per decided fact or removed `GAPS.md` row | `crates/piperine-lang/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs`, `crates/piperine-lang/tests/std_galleries.rs` | `cargo test -p piperine-lang --test spec_text`, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-lang --test std_galleries` |
+| Spec text and repository records | integration | one assertion per decided fact or removed `GAPS.md` row | `crates/piperine-language/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs`, `crates/piperine-language/tests/std_galleries.rs` | `cargo test -p piperine-language --test spec_text`, `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-language --test std_galleries` |
 | Contract re-check (T7) | none | - (build gate; its findings on the Handoff) | - | build gate only |
 
 ## Gate Check Commands
@@ -171,8 +170,8 @@ T49 → T50 → T51 → T52
 
 ### T1: `ModelCheck`: every item of every non-std crate
 
-**What**: New `types/model.rs` with `ModelCheck` (and `Types::check_model(design) -> Result<(), Vec<DesignDiagnostic>>` in `table.rs`): one `Checker` seeded with every module, function, `const` and `impl` function of every crate but `std` (D2), in declaration order, whose table is dropped and whose diagnostics are returned in source order; a design that already holds diagnostics gives them back. `Types::check` is unchanged (D3). Create `crates/piperine-lang/tests/types_model.rs` with its `//!` header.
-**Where**: `crates/piperine-lang/src/types/model.rs`
+**What**: New `types/model.rs` with `ModelCheck` (and `Types::check_model(design) -> Result<(), Vec<DesignDiagnostic>>` in `table.rs`): one `Checker` seeded with every module, function, `const` and `impl` function of every crate but `std` (D2), in declaration order, whose table is dropped and whose diagnostics are returned in source order; a design that already holds diagnostics gives them back. `Types::check` is unchanged (D3). Create `crates/piperine-language/tests/types_model.rs` with its `//!` header.
+**Where**: `crates/piperine-language/src/types/model.rs`
 **Depends on**: None
 **Reuses**: `Checker::new`, `reach`, the worklist of `types/check.rs`
 **Requirement**: GN-08
@@ -427,8 +426,8 @@ T49 → T50 → T51 → T52
 
 ### T13: `Ty::Param`, `GenericValue` and `ConstTerm`
 
-**What**: In `types/ty.rs`: `Ty::Param(DeclId)` (opaque; `name` prints the parameter's name; `has_repr` and `levels` answer through its bounds once T19 lands, `None` before), `GenericValue::{Type, Const, Function, Closure}`, `ConstTerm::{Value, Bool, Param, Expr}`; `Ty` derives `Ord` for instance keys. "There is no type variable" in the `Ty` doc comment becomes the rule of Q1 (c). Create `crates/piperine-lang/tests/types_generics.rs` with its `//!` header.
-**Where**: `crates/piperine-lang/src/types/ty.rs`
+**What**: In `types/ty.rs`: `Ty::Param(DeclId)` (opaque; `name` prints the parameter's name; `has_repr` and `levels` answer through its bounds once T19 lands, `None` before), `GenericValue::{Type, Const, Function, Closure}`, `ConstTerm::{Value, Bool, Param, Expr}`; `Ty` derives `Ord` for instance keys. "There is no type variable" in the `Ty` doc comment becomes the rule of Q1 (c). Create `crates/piperine-language/tests/types_generics.rs` with its `//!` header.
+**Where**: `crates/piperine-language/src/types/ty.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Ty::name`
 **Requirement**: GN-01, GN-07
@@ -449,7 +448,7 @@ T49 → T50 → T51 → T52
 ### T14: `Ty::Struct` and `Ty::Enum` carry their generic arguments
 
 **What**: Refactor composite-values' `Ty::Struct(DeclId)`/`Ty::Enum(DeclId)` to `Ty::Struct(Nominal)`/`Ty::Enum(Nominal)`, `Nominal { decl, arguments }` (empty for a non-generic type), at every match site. No behaviour change.
-**Where**: `crates/piperine-lang/src/types/ty.rs`
+**Where**: `crates/piperine-language/src/types/ty.rs`
 **Depends on**: T13
 **Reuses**: composite-values `Ty::Struct`, `Ty::Enum`
 **Requirement**: GN-06
@@ -457,7 +456,7 @@ T49 → T50 → T51 → T52
 
 **Done when**:
 
-- [x] `cargo test -p piperine-lang --test types_aggregates --test elab_aggregates` and `cargo test -p piperine-parity --test source_aggregates` (composite-values' targets) pass unchanged
+- [x] `cargo test -p piperine-language --test types_aggregates --test elab_aggregates` and `cargo test -p piperine-parity --test source_aggregates` (composite-values' targets) pass unchanged
 - [x] Gate check passes: Build
 
 **Tests**: integration
@@ -470,7 +469,7 @@ T49 → T50 → T51 → T52
 ### T15: `Ty::Array` carries a `Length`
 
 **What**: Refactor composite-values' `Ty::Array(Box<Ty>, u64)` to `Ty::Array(Box<Ty>, Length)`, `Length::{Fixed(u64), Generic(ConstTerm)}`, at every match site; a `Generic` length is legal only inside a generic item (D14). No behaviour change.
-**Where**: `crates/piperine-lang/src/types/ty.rs`
+**Where**: `crates/piperine-language/src/types/ty.rs`
 **Depends on**: T14
 **Reuses**: composite-values `Ty::Array`
 **Requirement**: GN-01
@@ -478,7 +477,7 @@ T49 → T50 → T51 → T52
 
 **Done when**:
 
-- [x] `cargo test -p piperine-lang --test types_aggregates --test elab_aggregates` and `cargo test -p piperine-parity --test source_aggregates` (composite-values' targets) pass unchanged
+- [x] `cargo test -p piperine-language --test types_aggregates --test elab_aggregates` and `cargo test -p piperine-parity --test source_aggregates` (composite-values' targets) pass unchanged
 - [x] Gate check passes: Build
 
 **Tests**: integration
@@ -491,7 +490,7 @@ T49 → T50 → T51 → T52
 ### T16: `GenericSignature`
 
 **What**: New `types/generics.rs`: `GenericSignature::of(design, item)` reads an item's generic parameters (type, nature, const with its integer or `bool` type), their bounds (`Bound::{Trait, Library, Repr, Nature, Callable}`, the `Fn(A) -> R` sugar from `GenericArgsNode::Paren`) and defaults; refuses a defaulted parameter before an undefaulted one (§3.8.4), a const parameter of another type (§3.8.3), a bound name that is no trait (`E0161`, H.8 intro), and a wrong number of generic arguments at a use (`E0187`). A trait takes type parameters with defaults (`PartialEq<Rhs = Self, Out = bool>`, `Resolve<X, V = X>`): the default of an omitted argument is read here, and `Self` may appear in a default. `Default` is the table of explicit-unknowns D4 (`Defaults`), not a flag-era rule: `bool`, the integers and the floats do not satisfy `T: Default` unless that table says so.
-**Where**: `crates/piperine-lang/src/types/generics.rs`
+**Where**: `crates/piperine-language/src/types/generics.rs`
 **Depends on**: T15
 **Reuses**: `GenericParamData`, `GenericArgsNode`, composite-values `Derives` (H.8 names)
 **Requirement**: GN-01, GN-06
@@ -512,7 +511,7 @@ T49 → T50 → T51 → T52
 ### T17: `Substitution` and written generic types
 
 **What**: New `types/substitution.rs`: `Substitution` (parameter to `GenericValue`), `apply(&Ty) -> Ty`, composition. `lower_type_node` lowers a written use of a generic struct or enum (`Pair<f64>`, `Maybe<T>`), a type parameter (`T` to `Ty::Param`) and an array length naming a const parameter, recording the use's `Instantiation` (`Types::written_instantiation`). The `generic parameter used as a type` refusal leaves.
-**Where**: `crates/piperine-lang/src/types/substitution.rs`
+**Where**: `crates/piperine-language/src/types/substitution.rs`
 **Depends on**: T16
 **Reuses**: `Checker::lower_type`, `GenericSignature`
 **Requirement**: GN-01, GN-06
@@ -533,7 +532,7 @@ T49 → T50 → T51 → T52
 ### T18: The definition check of a generic function
 
 **What**: `signature_parts` no longer refuses a generic function: its parameters are typed with `Ty::Param`, its `where` is checked as a `bool` const expression over its const parameters (§3 rule 8), its body once against its declared result (Q1 (c)). The `types_subset.rs` row `generic function` moves to this task's test (design "may move").
-**Where**: `crates/piperine-lang/src/types/check.rs`
+**Where**: `crates/piperine-language/src/types/check.rs`
 **Depends on**: T17
 **Reuses**: `Checker::function`, `function_body`
 **Requirement**: GN-07
@@ -554,7 +553,7 @@ T49 → T50 → T51 → T52
 ### T19: What a type parameter's bounds give, and §3 rule 9
 
 **What**: New `types/bounds.rs`: `BoundCheck::satisfies(ty, bound)` (H.8 traits through `Derives`, `Repr` through `Ty::has_repr`, a project trait through the `ImplTable` once T24 lands, `Fn` through a callable's signature); an `impl Checker` block giving a `Ty::Param` the members its bounds offer: H.8 operators (`==` from `PartialEq`, `<` from `PartialOrd`), `Repr`'s `WIDTH`, `encode`, `decode` (no `level`, no flag read: a value has none, MD-78), `.clone()`; `T: Default` holds where the `Defaults` table (explicit-unknowns D4) says; a method no bound gives is `E0161` naming the method, the parameter and the bound (D4); an operator is `P0002` naming the trait. `docs/spec/part_i_values.md` §3 rule 9 gains the sentence of design.md "The two checks of a generic item", with its `spec_text` guard (GN-07 AC 4, MD-57).
-**Where**: `crates/piperine-lang/src/types/bounds.rs`
+**Where**: `crates/piperine-language/src/types/bounds.rs`
 **Depends on**: T18
 **Reuses**: composite-values `Derives`, `Defaults` (explicit-unknowns), `Catalogue`
 **Requirement**: GN-07
@@ -576,7 +575,7 @@ T49 → T50 → T51 → T52
 ### T20: `Inference`
 
 **What**: New `types/inference.rs`: at a call of a generic function, explicit turbofish arguments first (`f::<u8>(x)`, §3.8.5), then unification of each parameter type with its argument's type and of the result with the expected type (`call_expected`), a const from an array argument's length, then defaults; a parameter left open is `E0181` naming it (D6). The method-call `generics` refusal (`method x` with a turbofish) leaves.
-**Where**: `crates/piperine-lang/src/types/inference.rs`
+**Where**: `crates/piperine-language/src/types/inference.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Substitution`, `Checker::infer`, `check_as`
 **Requirement**: GN-01
@@ -597,7 +596,7 @@ T49 → T50 → T51 → T52
 ### T21: Bounds at a call and the recorded instantiation
 
 **What**: In `types/call.rs` (`function_call`, a dispatch arm into `Inference` and `BoundCheck`): each inferred argument is checked against its bounds (`E0187` naming the argument and the bound); the call's `Instantiation` is recorded (`Types::instantiation(expr)`); the call is typed by the substituted signature and its arguments bound by `bind_arguments`.
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T20
 **Reuses**: `bind_arguments`, `BoundCheck`
 **Requirement**: GN-01, GN-02
@@ -618,7 +617,7 @@ T49 → T50 → T51 → T52
 ### T22: `Fn` bounds take closures and function names
 
 **What**: In `types/call.rs`: an argument for a parameter of type `F` with `F: Fn(A, ..) -> R` may be a capturing closure, a non-capturing closure or a `fn` name whose signature is `(A, ..) -> R` (§3.8.6); it becomes `GenericValue::Closure(expr)` or `GenericValue::Function(decl)` in the instantiation (D9); in the body, `f(x)` on such a parameter is a positional call (§3.2.11; a named argument is `E0140`). A capturing closure passed to a user `fn` (composite-values' remaining refusal) leaves.
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T21
 **Reuses**: composite-values `Ty::Closure`, `closure_typed`
 **Requirement**: GN-01
@@ -639,7 +638,7 @@ T49 → T50 → T51 → T52
 ### T23: `Obligations`: what an instantiation must check
 
 **What**: New `types/obligations.rs`: the checks a definition defers (Q1 (c)): a function's `where`, an array-length equality where a `Length::Generic` meets another length, a const expression built from const parameters; recorded per item (`Types::obligations(item)`), discharged by the elaborator (T33). A `Generic` length never mismatches at the definition.
-**Where**: `crates/piperine-lang/src/types/obligations.rs`
+**Where**: `crates/piperine-language/src/types/obligations.rs`
 **Depends on**: T22
 **Reuses**: `Checker::mismatch`
 **Requirement**: GN-07
@@ -659,8 +658,8 @@ T49 → T50 → T51 → T52
 
 ### T24: `ImplTable`
 
-**What**: New `types/traits.rs`: `ImplTable::new(design)` collects every trait (items, supertraits), inherent `impl`, trait `impl` and blanket `impl<T: B> Tr for T`; `inherent(ty, name)`, `visible(ty, name, from)` (§3.7.8: in scope, G.67 when two traits give it), `implementation(trait_item, ty)` (the `impl`'s own item, else the trait's default under `Self = ty`), `implements(ty, trait)`. Built once in `Checker::new`; `project_methods` is replaced by it. Create `crates/piperine-lang/tests/types_traits.rs` with its `//!` header.
-**Where**: `crates/piperine-lang/src/types/traits.rs`
+**What**: New `types/traits.rs`: `ImplTable::new(design)` collects every trait (items, supertraits), inherent `impl`, trait `impl` and blanket `impl<T: B> Tr for T`; `inherent(ty, name)`, `visible(ty, name, from)` (§3.7.8: in scope, G.67 when two traits give it), `implementation(trait_item, ty)` (the `impl`'s own item, else the trait's default under `Self = ty`), `implements(ty, trait)`. Built once in `Checker::new`; `project_methods` is replaced by it. Create `crates/piperine-language/tests/types_traits.rs` with its `//!` header.
+**Where**: `crates/piperine-language/src/types/traits.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `impls_in_order`, `impls_of`, `members.rs`'s scope rule
 **Requirement**: GN-03, GN-04
@@ -681,7 +680,7 @@ T49 → T50 → T51 → T52
 ### T25: `self`, methods, `Self` and associated paths
 
 **What**: New `types/methods.rs` (`impl Checker`): a `self` parameter in an `impl` or a trait is the `impl`'s type (`Self`); `self` outside an `impl` or a trait, or not first, is `E0187`; a method call on a value type resolves through `ImplTable::inherent` then `visible` (§3.7.8) and records `Callee::Method`; `Type::f(..)` and `Type::NAME` resolve to associated functions and constants (`Logic::wired`, `Logic::Z`). The refusals `` `self` parameter `` and "method `x` defined by the project" leave; the `types_subset.rs` row "struct with an impl" moves (design "may move").
-**Where**: `crates/piperine-lang/src/types/methods.rs`
+**Where**: `crates/piperine-language/src/types/methods.rs`
 **Depends on**: T24
 **Reuses**: `method_call` (dispatch arm), `ImplTable`
 **Requirement**: GN-03
@@ -702,7 +701,7 @@ T49 → T50 → T51 → T52
 ### T26: The declaration rules of `impl`
 
 **What**: New `types/coherence.rs` (`Coherence`), run on every `impl` the check sees (the model check: all of them): a method named `changed`, `prev`, `others` or `inflow` (the carrier methods that remain; `level` is gone with the flag, MD-78) is `E0131` (§3.1.3); an item that is not a function in an inherent `impl` on a nature or bundle is `E0132`; `impl Tr for` a bundle is `E0134` (§3.1.9), while `impl Tr for` a nature is accepted (traits are capabilities, MD-78: `impl Resolve<Driven> for Wire`), its `self` being a handle (phase B) and its items the trait's. A module type takes trait impls too (user, 2026-11-22), but only at GN-21: `E0130` stays the classifier's for an `impl` on a module until then. `E0130` stays the classifier's and gets its test here.
-**Where**: `crates/piperine-lang/src/types/coherence.rs`
+**Where**: `crates/piperine-language/src/types/coherence.rs`
 **Depends on**: T25
 **Reuses**: `pom/resolve/classify.rs` (`E0130`)
 **Requirement**: GN-03, GN-04, GN-10
@@ -723,7 +722,7 @@ T49 → T50 → T51 → T52
 ### T27: The rules of a trait `impl`
 
 **What**: In `types/coherence.rs`: `impl Tr for T` defines every item of `Tr` without a default and no item `Tr` lacks, each with the trait's signature under `Self = T` (§3.7.4); `T` implements every supertrait (§3.7.3); the `impl` is in the crate of `Tr` or of `T` (§3.7.7, value types and natures; D10); `Tr` may take type parameters with defaults and the `impl` names its arguments (`impl Resolve<Driven> for Wire`), each item checked under them; no `pub` on its items (§3.7.11). Each is `E0187` naming the trait and the type (D5).
-**Where**: `crates/piperine-lang/src/types/coherence.rs`
+**Where**: `crates/piperine-language/src/types/coherence.rs`
 **Depends on**: T26
 **Reuses**: `ImplTable`, `Substitution`
 **Requirement**: GN-04
@@ -744,7 +743,7 @@ T49 → T50 → T51 → T52
 ### T28: Trait methods on values and through bounds
 
 **What**: In `types/methods.rs`: a trait method on a concrete value records `Callee::Method` of the `impl`'s item or of the trait's default; on a `Ty::Param` through a bound it records `Callee::Bound { item }`; `Tr::f(x)` and `T::f(x)` paths call trait items without the trait in scope (§3.7.8). `BoundCheck` answers project traits through `ImplTable::implements`, a trait with arguments by those arguments too (`W: Nature + Resolve<Driven>` is satisfied by `impl Resolve<Driven> for W`, a nature included). The `types_subset.rs` row `trait` moves (design "may move").
-**Where**: `crates/piperine-lang/src/types/methods.rs`
+**Where**: `crates/piperine-language/src/types/methods.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `ImplTable::visible`, `implementation`
 **Requirement**: GN-04
@@ -765,7 +764,7 @@ T49 → T50 → T51 → T52
 ### T29: Blanket `impl`s and overlap
 
 **What**: In `types/traits.rs`: a blanket `impl<T: B> Tr for T` applies to every type that satisfies `B` (§3.7.5; `impl<T: Repr> Known for T {}` included); two `impl`s of one trait that both apply to some type are `E0187` naming the trait and the type, used or not (§3.7.6); the overlap rule compares the trait's arguments too, so `impl Resolve<A> for N` and `impl Resolve<B> for N` do not overlap.
-**Where**: `crates/piperine-lang/src/types/traits.rs`
+**Where**: `crates/piperine-language/src/types/traits.rs`
 **Depends on**: T28
 **Reuses**: `BoundCheck`
 **Requirement**: GN-04
@@ -786,7 +785,7 @@ T49 → T50 → T51 → T52
 ### T30: A hand-written `impl Repr`
 
 **What**: New `types/repr.rs` (`impl Checker`): `impl Repr for T` with `const WIDTH: u32`, `fn encode(self) -> [bool; Self::WIDTH]` and `fn decode(levels: [bool; Self::WIDTH]) -> Option<Self>` (§2); `T` must be `Copy` (§2's supertrait); `Ty::has_repr` and `levels` answer through the `ImplTable` for such a type, so `Bit<T>` accepts it.
-**Where**: `crates/piperine-lang/src/types/repr.rs`
+**Where**: `crates/piperine-language/src/types/repr.rs`
 **Depends on**: T29
 **Reuses**: `ImplTable`, composite-values `Ty::has_repr`
 **Requirement**: GN-05
@@ -807,7 +806,7 @@ T49 → T50 → T51 → T52
 ### T31: Generic structs and enums in the checker
 
 **What**: In composite-values' `types/aggregate.rs`: a struct or enum with type or const parameters is typed per `Nominal`: struct expressions, field access, variant construction and patterns substitute the declaration's field types; a derive holds for the arguments that implement it (H.8 rule 6); `#[derive(Repr)]` on an instance whose argument has no `Repr` is `E0110` naming the argument. The "generic struct/enum" refusal leaves.
-**Where**: `crates/piperine-lang/src/types/aggregate.rs`
+**Where**: `crates/piperine-language/src/types/aggregate.rs`
 **Depends on**: T30
 **Reuses**: composite-values struct/enum checks, `Substitution`, `Derives`
 **Requirement**: GN-06
@@ -827,8 +826,8 @@ T49 → T50 → T51 → T52
 
 ### T32: The elaborator reads the type table through the substitution
 
-**What**: `Scope::substitution` (empty outside an instance) and `Elaboration::typed(scope, expr)`, `typed_local(scope, decl)`, `typed_written(scope, ty)`: the type table's answer with the scope's substitution applied. Every elaborator read of `self.types.ty`, `local` and `written` goes through them. No behaviour change. Create `crates/piperine-lang/tests/elab_generics.rs` with its `//!` header and a source-walking test that no direct read remains outside `lower.rs`.
-**Where**: `crates/piperine-lang/src/elab/lower.rs`
+**What**: `Scope::substitution` (empty outside an instance) and `Elaboration::typed(scope, expr)`, `typed_local(scope, decl)`, `typed_written(scope, ty)`: the type table's answer with the scope's substitution applied. Every elaborator read of `self.types.ty`, `local` and `written` goes through them. No behaviour change. Create `crates/piperine-language/tests/elab_generics.rs` with its `//!` header and a source-walking test that no direct read remains outside `lower.rs`.
+**Where**: `crates/piperine-language/src/elab/lower.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Scope`, `Substitution`
 **Requirement**: GN-01
@@ -850,7 +849,7 @@ T49 → T50 → T51 → T52
 ### T33: `Instantiations`: fold, check and name
 
 **What**: New `elab/instances.rs`: `Instantiations::concrete(scope, instantiation) -> Option<Instance>` folds every argument under the scope's substitution (`ConstEval` with the const parameters bound), discharges the item's `Obligations`: a false `where` is `E0127` naming the instance (`clamp::<u8>`), a length mismatch `P0002` and a panic `E0104`, each naming the item and its arguments (GN-07 AC 3); an instantiation chain past depth 1 024 is `E0341` naming the function (D7); `Instance::name` gives the turbofish spelling of D8.
-**Where**: `crates/piperine-lang/src/elab/instances.rs`
+**Where**: `crates/piperine-language/src/elab/instances.rs`
 **Depends on**: T32
 **Reuses**: composite-values `ConstEval` environment, `Obligations`
 **Requirement**: GN-01, GN-07
@@ -871,7 +870,7 @@ T49 → T50 → T51 → T52
 ### T34: One IR function per distinct instance
 
 **What**: `Variants` is keyed by `(DeclId, Instance, Vec<Flag>)`; `request` takes the call's `Instance`; `lower_function` lowers the body with `Scope::substitution` set and fills `FunctionSpec::instance`; `Variants::name` is the instance's name plus the flag suffix. Equal arguments reach one instance (§3.8.10).
-**Where**: `crates/piperine-lang/src/elab/variants.rs`
+**Where**: `crates/piperine-language/src/elab/variants.rs`
 **Depends on**: T33
 **Reuses**: `Variants`, `lower_function`
 **Requirement**: GN-01, GN-02
@@ -892,7 +891,7 @@ T49 → T50 → T51 → T52
 ### T35: Methods and associated items in the elaborator
 
 **What**: New `elab/methods.rs` (`impl Elaboration`): `self` lowers as the first parameter; a `Callee::Method` call is a `Call` of the method's variant with the receiver first; `Type::f(..)` a `Call`; `Type::NAME` the folded constant; a generic `impl`'s item is instantiated with the `impl`'s arguments. Source test from MSL with `Point::new`, `p.norm()`, `Logic::Z`.
-**Where**: `crates/piperine-lang/src/elab/methods.rs`
+**Where**: `crates/piperine-language/src/elab/methods.rs`
 **Depends on**: T34
 **Reuses**: `request`, `ConstEval`
 **Requirement**: GN-03
@@ -913,7 +912,7 @@ T49 → T50 → T51 → T52
 ### T36: Static trait dispatch
 
 **What**: In `elab/methods.rs`: a `Callee::Bound { item }` call inside an instance resolves with `ImplTable::implementation(item, concrete self)` to the `impl`'s item or the trait's default body (instantiated with `Self` bound), blanket `impl`s included; a trait method on a concrete value calls its `impl` statically; the `impl` is chosen by the trait's arguments as well as the type's.
-**Where**: `crates/piperine-lang/src/elab/methods.rs`
+**Where**: `crates/piperine-language/src/elab/methods.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `ImplTable::implementation`, `request`
 **Requirement**: GN-04
@@ -934,7 +933,7 @@ T49 → T50 → T51 → T52
 ### T37: Closures and function names as generic arguments
 
 **What**: New `elab/callable.rs` (`CallableArgument`): a `GenericValue::Function` makes `f(x)` in the instance a direct call of the named function's variant; a `GenericValue::Closure` inlines the closure's body at `f(x)` with its parameters bound to the arguments, its captures copied at the closure's definition (§3 rule 3) and passed as trailing parameters `f.<name>` of the instance (D9); the instance is named with `closure$k` (D8).
-**Where**: `crates/piperine-lang/src/elab/callable.rs`
+**Where**: `crates/piperine-language/src/elab/callable.rs`
 **Depends on**: T36
 **Reuses**: composite-values `closure_parts`, `Variants`
 **Requirement**: GN-01
@@ -955,7 +954,7 @@ T49 → T50 → T51 → T52
 ### T38: Generic types in the type arena
 
 **What**: In composite-values' `elab/types.rs`: `TypeArena` keys an entry by the concrete `Ty` (a `Nominal` with folded arguments), names it `Pair<f64>` with `TypeData::instance`, and lays a derived `Repr` instance out per §2 with the arguments' layouts. Every composite-values construct runs on an instance (GN-06 AC 1).
-**Where**: `crates/piperine-lang/src/elab/types.rs`
+**Where**: `crates/piperine-language/src/elab/types.rs`
 **Depends on**: T37
 **Reuses**: composite-values `TypeArena`
 **Requirement**: GN-06
@@ -976,7 +975,7 @@ T49 → T50 → T51 → T52
 ### T39: A hand-written `Repr` carried end to end
 
 **What**: In `elab/types.rs`: a type with a hand-written `Repr` gets `TypeData::repr = HandWritten { width, encode, decode }`, `encode` and `decode` lowered as IR functions; a carrier of it commits by `encode` and reads by `decode`. Source tests: a one-hot and a Gray-coded `Bit<T>` carry their own layouts; a `decode` returning `None` is returned to the caller as `None` (§2 rule 9 as MD-78 amends it): the carrier holds no unknown level.
-**Where**: `crates/piperine-lang/src/elab/types.rs`
+**Where**: `crates/piperine-language/src/elab/types.rs`
 **Depends on**: T38
 **Reuses**: T9, T11, T12
 **Requirement**: GN-05
@@ -1019,7 +1018,7 @@ T49 → T50 → T51 → T52
 ### T41: Gallery fences and Book listings that now check
 
 **What**: `std/values.msl` holds `same` and `cast` only (`level` and `merge` are gone with the flag, MD-78; the intrinsics' removal is `generics` phase C batch B9's, T55 of `tasks-c.md`, right after the L70 task: user's ruling 2026-11-23, handed over by explicit-unknowns T48). Every Appendix D–F fence and Book listing that phase A lets check (generic functions, `impl`, traits, `Pair<T>`, `apply`) is held to the checker in its existing test (GN-31 AC 2); an expectation of a green `check` over an unreached refused item (S3) becomes that item's diagnostic, listed in `GAPS.md` (design "may move").
-**Where**: `crates/piperine-lang/tests/std_galleries.rs`
+**Where**: `crates/piperine-language/tests/std_galleries.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `std_galleries.rs`, `tests/book/inventory.tsv`
 **Requirement**: GN-31
@@ -1040,7 +1039,7 @@ T49 → T50 → T51 → T52
 ### T42: Later phases stay refused by name
 
 **What**: A test pins that the forms of phases C, D and E stay `P0001` naming the form: a generic module, generation `for`/`if`, a template value, `m`/`dtemp` bound, a placement through a template (GN-29 AC 2).
-**Where**: `crates/piperine-lang/tests/types_generics.rs`
+**Where**: `crates/piperine-language/tests/types_generics.rs`
 **Depends on**: T41
 **Reuses**: `Unsupported`
 **Requirement**: GN-29
@@ -1081,8 +1080,8 @@ T49 → T50 → T51 → T52
 
 ### T44: Handles in the checker
 
-**What**: New `types/handles.rs` (`impl Checker`): a function parameter of a nature or bundle type, and `self` of an `impl` on a nature, is a handle (`Types::handle(param)`); a handle may be read (a discrete one gives its value, §3.1.6), probed (`v(a)`, `temp(self)`), passed to another function and have carrier methods called on it (§3.1.5). The `E0450` of a probe in a function leaves for a probe whose operands are handles (GN-12 AC 3); a probe of anything else in a function keeps it. Create `crates/piperine-lang/tests/types_handles.rs` with its `//!` header.
-**Where**: `crates/piperine-lang/src/types/handles.rs`
+**What**: New `types/handles.rs` (`impl Checker`): a function parameter of a nature or bundle type, and `self` of an `impl` on a nature, is a handle (`Types::handle(param)`); a handle may be read (a discrete one gives its value, §3.1.6), probed (`v(a)`, `temp(self)`), passed to another function and have carrier methods called on it (§3.1.5). The `E0450` of a probe in a function leaves for a probe whose operands are handles (GN-12 AC 3); a probe of anything else in a function keeps it. Create `crates/piperine-language/tests/types_handles.rs` with its `//!` header.
+**Where**: `crates/piperine-language/src/types/handles.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `Checker::probe` (`types/analog.rs`), `Ty::Node`, `Ty::Carrier`
 **Requirement**: GN-11, GN-12
@@ -1103,7 +1102,7 @@ T49 → T50 → T51 → T52
 ### T45: `E0133`
 
 **What**: In `types/handles.rs`: a handle returned (a nature-typed result), stored in a value (a `let`, a struct field, a tuple or array element, a closure capture, D12) or written through is `E0133` naming the handle.
-**Where**: `crates/piperine-lang/src/types/handles.rs`
+**Where**: `crates/piperine-language/src/types/handles.rs`
 **Depends on**: T44
 **Reuses**: composite-values `assign.rs` places
 **Requirement**: GN-11
@@ -1124,7 +1123,7 @@ T49 → T50 → T51 → T52
 ### T46: `impl` on a nature and the lookup order
 
 **What**: In `types/methods.rs`: a method call on a carrier expression follows §3.1.7: the carrier methods, then the `impl`s of its nature, inherent and trait (`impl Resolve<Driven> for Wire` is a capability of the nature; a project nature or a prelude one: `Thermal`, `Electrical`, `Bit<T>`, `impl Bit` being `impl Bit<bool>` by §3.1.8), then the methods of the value read; `self` is a handle. `docs/spec/part_i_values.md` §3.1 gains the Resolution of D10 (an inherent `impl` on a nature may be written in any crate) with its `spec_text` guard.
-**Where**: `crates/piperine-lang/src/types/methods.rs`
+**Where**: `crates/piperine-language/src/types/methods.rs`
 **Depends on**: T45
 **Reuses**: `members.rs`'s §3.1.7 order, `ImplTable`
 **Requirement**: GN-10
@@ -1146,7 +1145,7 @@ T49 → T50 → T51 → T52
 ### T47: Function classes and `E0122`
 
 **What**: New `types/classes.rs` (`FunctionClasses`), extending composite-values T16's class inference: a function is solve-reading when its body probes, reads `now()`, `freq()`, `gmin()`, `source_scale()` or `analysis(Static)`, or calls a solve-reading function (a fixed point over recursion); a call of it in a const context or a definition is `E0122` naming the function and the position (D13); `analog`, event expressions, reaction bodies, body `let`s and value inputs accept it.
-**Where**: `crates/piperine-lang/src/types/classes.rs`
+**Where**: `crates/piperine-language/src/types/classes.rs`
 **Depends on**: T46
 **Reuses**: composite-values T16's classes, `Context`
 **Requirement**: GN-12
@@ -1167,7 +1166,7 @@ T49 → T50 → T51 → T52
 ### T48: A function generic over a nature
 
 **What**: In `types/handles.rs`: `fn f<N: Nature>(a: N)` types `a` as a handle of `Ty::Param(N)`; probes and carrier methods are the ones `Nature` gives and a bound such as `W: Nature + Resolve<Driven>` is satisfied by the nature's trait `impl`s (functions and, in phase C, modules); the call's nature is inferred from the carrier passed and recorded in its `Instantiation`.
-**Where**: `crates/piperine-lang/src/types/handles.rs`
+**Where**: `crates/piperine-language/src/types/handles.rs`
 **Depends on**: T47
 **Reuses**: `Inference`, `BoundCheck`
 **Requirement**: GN-11
@@ -1187,8 +1186,8 @@ T49 → T50 → T51 → T52
 
 ### T49: Handle functions inlined at elaboration
 
-**What**: New `elab/handles.rs` (`impl Elaboration`, `HandleBinding`): a call of a function with a handle parameter is inlined (as `records.rs` inlines an emitting function), its value parameters bound to locals holding the arguments and each handle bound in `Scope::handles` to the caller's terminal or carrier, resolved in the caller's `Frame`; a probe of a handle lowers to the bound terminals, a read of a discrete handle to `Expr::Carrier` with its flags; a recursion through it reached from `analog` unrolls through `Unrolling` or is `E0126`. Create `crates/piperine-lang/tests/elab_handles.rs` and `crates/piperine-parity/tests/source_handles.rs`, each with its `//!` header.
-**Where**: `crates/piperine-lang/src/elab/handles.rs`
+**What**: New `elab/handles.rs` (`impl Elaboration`, `HandleBinding`): a call of a function with a handle parameter is inlined (as `records.rs` inlines an emitting function), its value parameters bound to locals holding the arguments and each handle bound in `Scope::handles` to the caller's terminal or carrier, resolved in the caller's `Frame`; a probe of a handle lowers to the bound terminals, a read of a discrete handle to `Expr::Carrier` with its flags; a recursion through it reached from `analog` unrolls through `Unrolling` or is `E0126`. Create `crates/piperine-language/tests/elab_handles.rs` and `crates/piperine-parity/tests/source_handles.rs`, each with its `//!` header.
+**Where**: `crates/piperine-language/src/elab/handles.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `records.rs` (`inline_emitting`), `Scope::texts`, `analog-structure` `Frame`, composite-values `Unrolling`
 **Requirement**: GN-11, GN-29
@@ -1274,7 +1273,7 @@ T49 → T50 → T51 → T52
 
 **C1** - A generic function with trait, `Repr`, project-trait, `Fn` and const parameters runs with explicit and inferred arguments as Rust gives. (GN-01, AC 1; T40)
 Proof: run srcgen | test generic_functions_run_with_explicit_and_inferred_arguments ... ok
-Proof: run srcgen | test a_function_bounded_by_an_h8_trait_or_repr_runs_per_instance ... ok
+Proof: run srcgen | test generics::a_function_bounded_by_a_derivable_trait_or_repr_runs_per_instance ... ok
 Proof: run srcgen | test a_hand_written_repr_runs_through_a_repr_bound ... ok
 Proof: run elabgen | test encode_and_decode_of_every_layout_lower_through_the_level_cast ... ok
 
@@ -1297,8 +1296,8 @@ Proof: run elabgen | test the_pom_keeps_the_generic_function_as_written ... ok
 **C7** - Methods with `self`, associated functions and associated constants of an `impl` on a struct or enum run with Rust's meaning. (GN-03, AC 1; T35)
 Proof: run srcgen | test methods_associated_functions_and_constants_run_with_rusts_meaning ... ok
 
-**C8** - An `impl` on a module is `E0130`. (GN-03, AC 2; T26)
-Proof: run typestraits | test an_impl_on_a_module_is_e0130 ... ok
+**C8** - An `impl` on a module is `E0130`. (GN-03, AC 2; T26) (retired by code-clarity T155: an impl on a module type is accepted, E0130 is gone (generics phase D, templates are values, user decision 2026-11-22, commit cd9af339d))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C9** - A method named `changed`, `prev`, `others` or `inflow` is `E0131`. (GN-03, AC 3; T26)
 Proof: run typestraits | test a_method_named_like_a_carrier_method_is_e0131 ... ok
@@ -1345,8 +1344,8 @@ Proof: run typesgen | test a_member_no_bound_gives_is_refused_at_the_definition 
 **C21** - An instantiation that makes a `where`, an array length or a const expression invalid is reported at the instantiation, naming the item and its arguments. (GN-07, AC 3; T33)
 Proof: run elabgen | test instantiation_errors_name_the_item_and_its_arguments ... ok
 
-**C22** - §3 rule 9 says which errors belong to a definition and which to an instantiation. (GN-07, AC 4; T19)
-Proof: run spectext | test rule_9_splits_definition_and_instantiation_errors ... ok
+**C22** - §3 rule 9 says which errors belong to a definition and which to an instantiation. (GN-07, AC 4; T19) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C23** - The model check types every function, module, behavior block, `const` and `impl` of every crate, reached or not, and of the package's dependencies. (GN-08, AC 1; T1, T2)
 Proof: run typesmodel | test every_item_kind_of_every_crate_is_checked_unreached ... ok
@@ -1380,9 +1379,9 @@ Proof: run typestraits | test a_non_function_item_in_an_impl_on_a_nature_is_e013
 **C31** - A handle parameter is bound to the carrier passed and is read, probed, passed on and has carrier methods called. (GN-11, AC 1; T44, T49)
 Proof: run srchandles | test a_handle_is_read_probed_passed_on_and_has_carrier_methods ... ok
 
-**C32** - A handle returned, stored in a value or written through is `E0133`. (GN-11, AC 2; T45)
+**C32** - A handle returned, stored in a value or written through is `E0133`. (GN-11, AC 2; T45) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run typeshandles | test a_handle_returned_stored_or_written_is_e0133 ... ok
-Proof: run spectext | test a_discrete_handle_used_as_a_value_is_no_e0133_in_the_handle_rules ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C33** - A discrete handle reads the carrier's value with its flags. (GN-11, AC 3; T49)
 Proof: run srchandles | test a_discrete_handle_reads_the_value_with_its_flags ... ok
@@ -1394,9 +1393,9 @@ Proof: run srchandles | test a_nature_generic_handle_function_instantiates_per_n
 Proof: run srchandles | test a_probing_function_runs_from_analog_and_a_reaction ... ok
 Proof: run typeshandles | test solve_reading_functions_are_accepted_where_the_table_allows ... ok
 
-**C36** - A solve-reading call where that class is not allowed is `E0122`. (GN-12, AC 2; T47)
+**C36** - A solve-reading call where that class is not allowed is `E0122`. (GN-12, AC 2; T47) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run typeshandles | test a_solve_reading_call_in_a_const_context_is_e0122 ... ok
-Proof: run spectext | test a_solve_reading_call_in_a_definition_is_e0336_in_the_function_classes ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C37** - A probe of a handle in a function body is not `E0450`. (GN-12, AC 3; T44)
 Proof: run typeshandles | test a_probe_of_a_handle_in_a_function_is_not_e0450 ... ok
@@ -1405,18 +1404,18 @@ Proof: run typeshandles | test a_probe_of_a_handle_in_a_function_is_not_e0450 ..
 Proof: run interp | test each_generics_form_is_refused_by_name ... ok
 Proof: run elabhandles | test a_handle_call_lowers_to_its_written_out_body ... ok
 
-**C39** - The forms of phases C, D and E stay `P0001` naming the form. (GN-29, AC 2; T42)
-Proof: run typesgen | test phase_c_d_and_e_forms_stay_p0001_by_name ... ok
+**C39** - The forms of phases C, D and E stay `P0001` naming the form. (GN-29, AC 2; T42) (retired by code-clarity T155: the interim gate (UnfinishedForms) that kept later-phase forms P0001 was deleted when the phases landed (commit 52e5b1d14))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C40** - The 7 ngspice twins print the bytes they printed before. (GN-30, AC 1; every phase)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C41** - The build gives no warning on the crates this feature touches, and the hygiene guard passes. (GN-30, AC 2; every phase)
-Proof: `cargo build -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-lang --test suite_hygiene`
+Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
-**C42** - `GAPS.md` narrows S3, then no longer lists L7, the generic-enum part of L4, S3, X6 and L8, and §9 is updated. (GN-31, AC 1; T6, T43, T52)
-Proof: run docs | test gaps_drops_what_generics_phase_a_closed ... ok
-Proof: run docs | test gaps_drops_what_generics_phase_b_closed ... ok
+**C42** - `GAPS.md` narrows S3, then no longer lists L7, the generic-enum part of L4, S3, X6 and L8, and §9 is updated. (GN-31, AC 1; T6, T43, T52) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C43** - Every gallery fence and Book listing phase A lets check is held to the checker. (GN-31, AC 2; T41)
 Proof: run galleries | test the_fences_generics_lifted_are_checked ... ok
@@ -1436,12 +1435,12 @@ Proof: run elabgen | test the_elaborator_reads_types_only_through_the_substituti
 **C48** - Instance names compile to Rust and nested argument lists spell apart. (GN-02, AC 1; T10)
 Proof: run tgen | test instance_names_compile_and_nested_arguments_spell_apart ... ok
 
-**C49** - A call of a generic `extern "intrinsic"` function types through the generic path (`E0181` for a parameter nothing gives, `E0187` for a missing bound) and elaboration refuses it by name, never as "generic function". (GN-01, AC 1; fix round, finding 10)
-Proof: run typesgen | test a_call_of_a_generic_extern_intrinsic_types_through_the_generic_path ... ok
+**C49** - A call of a generic `extern "intrinsic"` function types through the generic path (`E0181` for a parameter nothing gives, `E0187` for a missing bound) and elaboration refuses it by name, never as "generic function". (GN-01, AC 1; fix round, finding 10) (retired by code-clarity T155: logic and matches_bits are lowered, so elaboration no longer refuses a generic extern call by name (explicit-unknowns phase B, MD-78, commit 80960adda); typing is held by a_call_of_an_extern_intrinsic_types_over_the_logic_of_std)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C50** - A call whose lowering is unsupported is never dropped from a reaction, `analog` or a body `let`, whatever the position in the function that holds it (tail, `if` arm, block tail, `match` arm). (GN-29; fix round 2, finding 12)
-Proof: run elabgen | test a_generic_extern_call_is_never_dropped_in_any_position ... ok
-Proof: run elabgen | test a_logic_call_in_a_function_tail_is_refused_by_name ... ok
+Proof: run elabgen | test generics::a_pattern_call_lowers_in_any_position ... ok
+Proof: run elabgen | test generics::a_logic_call_in_a_function_tail_lowers ... ok
 
 ---
 

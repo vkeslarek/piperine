@@ -72,7 +72,7 @@ Verified by grep. These are ALL the external `piperine_solver::` paths in use:
 | piperine-bench | `solver::Context`, `solver::{Context, Policy}`, `analysis::*` results/options, `analog::{Netlist, NodeIdentifier}`, `core::circuit::CircuitInstance`, `digital::{DigitalNet, LogicValue}`, `analysis::transient::TransientAnalysisResult`, `analysis::dc::DcAnalysisResult` | `piperine_solver::prelude::{…}` (host role); `abi::` only where it touches `Netlist`/states |
 | piperine-python | `result::SolverStats` | `piperine_solver::prelude::SolverStats` |
 | piperine-solver `tests/` | `analog::{AnalogReference, Netlist, NodeIdentifier}`, `analysis::dc::DcAnalysisState`, `analysis::transient::TransientAnalysisOptions`, `core::circuit::CircuitInstance`, `core::element::{Element, ElementCapabilities}`, `digital::…` (incl. `interface::QueueSink`, `scheduler::{DigitalState, DigitalTopology}`), `math::circular_array::CircularArrayBuffer2`, `math::linear::Stamp`, `solver::Context` | `piperine_solver::abi::{…}` (tests are device authors + hosts) |
-| piperine-plugin, piperine-lang | none (dependency exists, no source imports) | no change |
+| piperine-plugin, piperine-language | none (dependency exists, no source imports) | no change |
 
 **Design consequence:** `abi` must export everything in the codegen + tests
 rows. `QueueSink` and `DigitalState`/`DigitalTopology` are used by tests →

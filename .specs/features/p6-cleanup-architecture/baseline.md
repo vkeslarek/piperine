@@ -31,7 +31,7 @@ Exit code `0`.
 | `piperine-api` | 4 | 13 | 0 | 0 |
 | `piperine-cli` | 7 | 23 | 0 | 0 |
 | `piperine-codegen` | 26 | 152 | 0 | 0 |
-| `piperine-lang` | 29 | 355 | 0 | 0 |
+| `piperine-language` | 29 | 355 | 0 | 0 |
 | `piperine-lang-server` | 15 | 69 | 0 | 0 |
 | `piperine-plugin` | 12 | 49 | 0 | 1 |
 | `piperine-plugin-macros` | 5 | 7 | 0 | 0 |
@@ -71,7 +71,7 @@ Finished `dev` profile [unoptimized + debuginfo] target(s) in 53.17s
 exit code 0
 ```
 
-**Zero warnings, zero errors.** Every crate checked: `piperine-lang`,
+**Zero warnings, zero errors.** Every crate checked: `piperine-language`,
 `piperine-solver`, `piperine-codegen`, `piperine-api`, `piperine`,
 `piperine-plugin`, `piperine-python`, `piperine-lang-server`,
 `piperine-project`, `piperine-cli`, `piperine-plugin-macros`.
@@ -116,7 +116,7 @@ and treat "no *new* warnings, ICE unchanged" as the doc criterion. **Do not
 
 | Crate | rustdoc warnings |
 |---|---:|
-| `piperine-lang` | 16 |
+| `piperine-language` | 16 |
 | `piperine-solver` | 18 |
 | `piperine-codegen` | 10 |
 | `piperine-api` | 3 |
@@ -149,7 +149,7 @@ Plus 4 warnings that are not rustdoc-content warnings and will not change:
 | `unresolved link to `crate::resolve::IrProgram`` | `crates/piperine-codegen/src/device/mod.rs:8` |
 | `unresolved link to `ppr_to_ir`` | `crates/piperine-codegen/src/resolve/pom/mod.rs:51` |
 
-`crates/piperine-lang/src/math.rs:2`'s `IrExpr::eval_const` reference is prose
+`crates/piperine-language/src/math.rs:2`'s `IrExpr::eval_const` reference is prose
 inside a `//!` header, not a link, so it produces no warning — it is caught by
 CLA-06/CLA-08's grep, not by rustdoc.
 
@@ -157,7 +157,7 @@ The other 31 unresolved links are pre-existing and **out of scope** for this
 feature (T8 targets only the two named above). Recorded here so a later task
 cannot mistake them for new damage. Full list, by crate:
 
-- `piperine-lang`: `validate`, `EventRegistry`, `ElabPass::run`, `ElabContext`
+- `piperine-language`: `validate`, `EventRegistry`, `ElabPass::run`, `ElabContext`
   (×2), `crate::elab::validate` (×2), `eat_ident`, `Lexer::tokenize`, `Stmt`,
   `Id`, `Value::PartialEq`
 - `piperine-solver`: `NewtonRaphsonSolver`,
@@ -221,7 +221,7 @@ grep -hE '^(pub )?(pub\(crate\) )?(pub\(super\) )?(const )?(async )?(unsafe )?(e
 
 | Crate | `src` LOC | Module-level `fn` |
 |---|---:|---:|
-| `piperine-lang` | 15 511 | 75 |
+| `piperine-language` | 15 511 | 75 |
 | `piperine-codegen` | 14 918 | **112** |
 | `piperine-solver` | 13 629 | **5** ✅ reference |
 | `piperine-python` | 5 206 | 11 |
@@ -235,7 +235,7 @@ grep -hE '^(pub )?(pub\(crate\) )?(pub\(super\) )?(const )?(async )?(unsafe )?(e
 | **Total** | **61 208** | **332** |
 
 Reproduces `CLEANUP_PLAN.md` §0's table exactly. Phase 7 (T40) targets
-`piperine-codegen`'s 112; Phase 9 (T47/T48) targets `piperine-lang`'s 75 and
+`piperine-codegen`'s 112; Phase 9 (T47/T48) targets `piperine-language`'s 75 and
 `piperine-lang-server`'s 66.
 
 ### 5.2 `mod.rs` files over 60 lines (MD-34 / CLA-09)
@@ -249,12 +249,12 @@ Under `crates/*/src` and `src` (the guard's scope, T19):
 | 859 | `crates/piperine-codegen/src/device/mod.rs` |
 | 615 | `crates/piperine-codegen/src/resolve/pom/mod.rs` |
 | 269 | `crates/piperine-solver/src/analyses/mod.rs` |
-| 259 | `crates/piperine-lang/src/parse/parser/mod.rs` |
-| 229 | `crates/piperine-lang/src/elab/lower/mod.rs` |
-| 172 | `crates/piperine-lang/src/elab/mod.rs` |
-| 148 | `crates/piperine-lang/src/parse/format/mod.rs` |
-| 95 | `crates/piperine-lang/src/parse/mod.rs` |
-| 90 | `crates/piperine-lang/src/elab/registry/mod.rs` |
+| 259 | `crates/piperine-language/src/parse/parser/mod.rs` |
+| 229 | `crates/piperine-language/src/elab/lower/mod.rs` |
+| 172 | `crates/piperine-language/src/elab/mod.rs` |
+| 148 | `crates/piperine-language/src/parse/format/mod.rs` |
+| 95 | `crates/piperine-language/src/parse/mod.rs` |
+| 90 | `crates/piperine-language/src/elab/registry/mod.rs` |
 | 90 | `crates/piperine-codegen/src/resolve/mod.rs` |
 
 **12 offenders.** Two more `mod.rs` files exceed 60 lines but sit in `tests/`,
@@ -272,11 +272,11 @@ numbers by construction. **2673 functions total.**
 | Lines | Site |
 |---:|---|
 | 581 | `crates/piperine-codegen/src/kernel/analog/compile.rs:218` — `fn compile` |
-| 253 | `crates/piperine-lang/src/parse/parser/expr.rs:96` — `fn parse_primary` |
+| 253 | `crates/piperine-language/src/parse/parser/expr.rs:96` — `fn parse_primary` |
 | 253 | `crates/piperine-codegen/src/resolve/pom/mod.rs:315` — `fn lower_bodies` |
-| 223 | `crates/piperine-lang/src/elab/lower/module.rs:198` — `fn lower_mod_stmt` |
+| 223 | `crates/piperine-language/src/elab/lower/module.rs:198` — `fn lower_mod_stmt` |
 | 215 | `crates/piperine-lang-server/src/symbol_index.rs:183` — `fn resolve_at` |
-| 212 | `crates/piperine-lang/src/parse/parser/stmt.rs:22` — `fn parse_mod_stmt` |
+| 212 | `crates/piperine-language/src/parse/parser/stmt.rs:22` — `fn parse_mod_stmt` |
 | 207 | `crates/piperine-lang-server/src/handlers/symbols.rs:46` — `fn extract_symbols` |
 
 **7 functions over 200 lines**, not 4. `CLEANUP_PLAN.md` §0 and `design.md`

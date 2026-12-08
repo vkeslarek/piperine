@@ -1,0 +1,21 @@
+# T86: the msl_* targets become `msl`, the pom_* targets and buck_example become `pom`, the std_* targets become `std`; one module per former target (the prefix of the old name is dropped).
+move piperine-language/msl_corpus piperine-language/msl::corpus
+move piperine-language/msl_errors piperine-language/msl::errors
+move piperine-language/msl_format piperine-language/msl::format
+move piperine-language/msl_lexer piperine-language/msl::lexer
+move piperine-language/msl_parser piperine-language/msl::parser
+move piperine-language/msl_print piperine-language/msl::print
+move piperine-language/pom_body piperine-language/pom::body
+move piperine-language/pom_bundles piperine-language/pom::bundles
+move piperine-language/pom_classify piperine-language/pom::classify
+move piperine-language/pom_corpus piperine-language/pom::corpus
+move piperine-language/pom_crates piperine-language/pom::crates
+move piperine-language/pom_design piperine-language/pom::design
+move piperine-language/pom_docs piperine-language/pom::docs
+move piperine-language/pom_reflect piperine-language/pom::reflect
+move piperine-language/pom_resolve piperine-language/pom::resolve
+move piperine-language/pom_tree piperine-language/pom::tree
+move piperine-language/buck_example piperine-language/pom::buck_example
+move piperine-language/std_excerpts piperine-language/std::excerpts
+move piperine-language/std_galleries piperine-language/std::galleries
+move piperine-language/std_library piperine-language/std::library

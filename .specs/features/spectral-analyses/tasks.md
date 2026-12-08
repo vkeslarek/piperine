@@ -31,7 +31,7 @@ without it.**
 | Solver analysis driver (`pz.rs`/`sp.rs`/`disto.rs`) | unit | All branches; 1:1 to spec ACs; every listed edge case (fail-loud paths) | `crates/piperine-solver/src/analyses/*.rs` `#[cfg(test)]` + root `tests/{pz,sp,disto}.rs` | `cargo test -p piperine-solver` + `cargo test -p piperine <name>` |
 | Host API result/waveform (`piperine-api`) | unit | All ACs for the host surface (FOUR-*, result shapes) | root `tests/four.rs`, `piperine-api` inline `#[cfg(test)]` | `cargo test -p piperine four` / `cargo test -p piperine-api` |
 | Codegen JIT kernel (`disto` derivatives) | unit | 2nd/3rd derivative value-for-value vs symbolic reference; fail-loud on unlowerable | `crates/piperine-codegen/tests/analog_jit.rs` | `cargo test -p piperine-codegen` |
-| Frontend attribute (`@rfport`) | unit | `@rfport` resolves to `(num, z0, node)`; fail-loud on bad args | `crates/piperine-lang/tests/*.rs` | `cargo test -p piperine-lang` |
+| Frontend attribute (`@rfport`) | unit | `@rfport` resolves to `(num, z0, node)`; fail-loud on bad args | `crates/piperine-language/tests/*.rs` | `cargo test -p piperine-language` |
 | Python facade parity (MD-22) | integration | Same call shape + same values Rust==Py for every new analysis | `crates/piperine-python/tests/*_parity.rs` | `cargo test -p piperine-python` |
 | ngspice cross-check | integration | Where ngspice supports the analysis: `.four`/`.disto`/`.pz` within tolerance | root `tests/ngspice_validation.rs` (+`tests/ngspice/`) | `cargo test -p piperine ngspice` |
 | Docs (ROADMAP/STATE) | none | build gate only | `ROADMAP.md`, `.specs/STATE.md` | build gate |
@@ -248,8 +248,8 @@ returning the same `PoleZeroResult` shape; parity test.
 **What**: Register the stdlib `@rfport(num, z0)` attribute schema; resolve it on
 a node/wire during elaboration to `(num, z0, node_ref)` reachable by the host;
 fail loud on bad args.
-**Where**: `crates/piperine-lang/src/…` (attribute schema registration; follow
-Part VI `@schema`/`@attribute`), `crates/piperine-lang/tests/*.rs`
+**Where**: `crates/piperine-language/src/…` (attribute schema registration; follow
+Part VI `@schema`/`@attribute`), `crates/piperine-language/tests/*.rs`
 **Depends on**: None
 **Reuses**: existing attribute-schema machinery (Part VI, `piperine-plugin`
 attr schemas), POM node attribute storage
@@ -260,7 +260,7 @@ attr schemas), POM node attribute storage
 **Done when**:
 - [x] `@rfport(num=1, z0=50) wire p;` elaborates; host reads `(1, 50.0, p)`
 - [x] Fail loud: `z0≤0`, duplicate `num`, unknown node (SP-05)
-- [x] Gate passes: `cargo test -p piperine-lang`
+- [x] Gate passes: `cargo test -p piperine-language`
 - [x] Test count: ≥3 new tests pass
 
 **Tests**: unit · **Gate**: quick

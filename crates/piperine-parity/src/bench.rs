@@ -4,11 +4,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use piperine_interp::Interpreter;
+use piperine_interpreter::Interpreter;
 use piperine_ir::{BranchKind, Ir};
-use piperine_lang::elab::{Elaborator, Overrides};
-use piperine_lang::types::Types;
-use piperine_lang::pom::{Design, DesignDiagnostic, Reflect};
+use piperine_language::elaboration::{Elaborator, StructuralOverrides};
+use piperine_language::types::Types;
+use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_solver::prelude::{BranchIdentifier, CircuitInstance, NodeIdentifier, ParamValue};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
@@ -37,7 +37,7 @@ impl Bench {
 
     /// Loads `tests/e2e/twins/<fixture>.msl` on the interpreter.
     pub fn load(fixture: &str) -> Bench {
-        Self::load_on(fixture, Backend::Interp)
+        Self::load_on(fixture, Backend::Interpreter)
     }
 
     /// Loads `tests/e2e/twins/<fixture>.msl` on `backend`.
@@ -47,19 +47,19 @@ impl Bench {
 
     /// Loads the twin text at `path` on the interpreter, reported under the name `fixture`.
     pub fn load_file(fixture: &str, path: impl Into<PathBuf>) -> Bench {
-        Self::load_file_on(fixture, path, Backend::Interp)
+        Self::load_file_on(fixture, path, Backend::Interpreter)
     }
 
     /// Loads the twin text at `path` on `backend`, reported under the name `fixture`. The Rust
     /// backend transpiles the design and builds it with `rustc` into a cache directory of this
     /// bench's own, unless `PIPERINE_CACHE_DIR` names one; a failure names its stage.
     pub fn load_file_on(fixture: &str, path: impl Into<PathBuf>, backend: Backend) -> Bench {
-        Self::load_file_with_on(fixture, path, backend, &Overrides::none())
+        Self::load_file_with_on(fixture, path, backend, &StructuralOverrides::none())
     }
 
     /// [`load_file_on`](Self::load_file_on) with the before-run bindings `overrides` (`<instance>.<param>`)
     /// handed to the elaborator, so a binding of a structural param selects its body variant.
-    pub fn load_file_with_on(fixture: &str, path: impl Into<PathBuf>, backend: Backend, overrides: &Overrides) -> Bench {
+    pub fn load_file_with_on(fixture: &str, path: impl Into<PathBuf>, backend: Backend, overrides: &StructuralOverrides) -> Bench {
         let design = Design::builder().root_file(path).build();
         if !design.diagnostics().is_empty() {
             Self::fail(fixture, "parse", design.diagnostics());
@@ -73,7 +73,7 @@ impl Bench {
         }
         let ir = Elaborator::new(&design).run_with(top, overrides).unwrap_or_else(|found| Self::fail(fixture, "elaborate", &found));
         let (circuit, compiled, cache) = match backend {
-            Backend::Interp => {
+            Backend::Interpreter => {
                 let interpreter = match Interpreter::new(Arc::new(ir.clone())) {
                     Ok(interpreter) => interpreter,
                     Err(rejected) => panic!("{fixture}: stage `interpret`: {} entries\n{:#?}", rejected.entries.len(), rejected.entries),
@@ -122,15 +122,18 @@ impl Bench {
         self.compiled.as_ref()
     }
 
+    /// Panics with the fixture, failed stage and rendered design diagnostics.
     fn fail(fixture: &str, stage: &str, found: &[DesignDiagnostic]) -> ! {
         let rendered: Vec<String> = found.iter().map(|d| format!("{} (file {:?}): {} at {:?}", d.diagnostic.code, d.file, d.diagnostic.message, d.diagnostic.primary.0)).collect();
         panic!("{fixture}: stage `{stage}` failed with {} diagnostic(s):\n{}", found.len(), rendered.join("\n"))
     }
 
+    /// The fixture name used to identify this bench in failures.
     pub fn fixture(&self) -> &str {
         &self.fixture
     }
 
+    /// The bound circuit, available for solver analyses and parameter changes.
     pub fn circuit(&mut self) -> &mut CircuitInstance {
         &mut self.circuit
     }

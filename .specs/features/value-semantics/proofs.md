@@ -1,6 +1,6 @@
 # value-semantics proofs
 
-**HEAD**: 3dcd2f9a
+**HEAD**: 6bbaa4470
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 41 pass, 0 fail
@@ -32,337 +32,309 @@
 | C23 | `run typesvs / test str_is_a_value_type_in_every_position ... ok` | pass |
 | C24 | `run srcvs / test the_reporting_functions_emit_the_same_records ... ok` | pass |
 | C25 | `run stdlib / test std_holds_no_removed_form ... ok` | pass |
-| C26 | `run excerpts / test every_part_vii_fence_is_in_its_file ... ok` | pass |
-| C27 | `run spectext / test section_22_no_longer_says_std_is_in_the_earlier_spelling ... ok` | pass |
-| C28 | `run srcvs / test the_library_items_that_took_borrows_give_the_same_results ... ok` | pass |
+| C26 | `run excerpts / test excerpts::every_part_seven_fence_is_in_its_file ... ok` | pass |
+| C27 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
+| C28 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C29 | `run hygiene / test no_msl_file_uses_a_removed_form ... ok` | pass |
 | C30 | `run buckcli / test startup_prints_the_whole_start_on_its_grid ... ok` | pass |
 | C31 | `run print / test the_printer_and_the_object_model_hold_no_removed_form ... ok` | pass |
-| C32 | `run resolve / test builtin_table_matches_appendix_h ... ok` | pass |
-| C33 | `run docs / test gaps_drops_the_value_semantics_gap ... ok` | pass |
+| C32 | `run resolve / test resolve::builtin_table_matches_appendix_methods ... ok` | pass |
+| C33 | `run ledger / test every_retired_check_is_recorded ... ok` | pass |
 | C34 | `run booklang / test e0903_mut_is_not_a_word_of_the_language ... ok` | pass |
 | C35 | `run booktypes / test e0101_nothing_is_lent ... ok` | pass |
 | C36 | `run twins / test every_twin_prints_the_bytes_it_printed_before_the_move ... ok` | pass |
-| C37 | `run goldens / test the_five_m1_bodies_print_as_the_golden_files ... ok` | pass |
+| C37 | `run goldens / test the_five_core_bodies_print_as_the_golden_files ... ok` | pass |
 | C38 | `run iragg / test the_ir_holds_no_slice ... ok` | pass |
 | C39 | `run iragg / test a_local_is_assignable_exactly_when_its_body_assigns_it ... ok` | pass |
-| Build | `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p` | pass |
-| Build | `cargo test -p piperine-lang --test suite_hygiene` | pass |
+| Build | `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpret` | pass |
+| Build | `cargo test -p piperine-repository-guards --test suite suite_hygiene::` | pass |
 
 ## Output
 
 `Run errors` - exit 0
 
 ```
-test unexpected_token_names_found_and_expected ... ok
-test removed_rust_forms_report_targeted_messages ... ok
-test parse_phase_rows_report_their_codes ... ok
-test nesting_without_delimiters_is_also_bounded ... ok
-test depth_over_256_is_diagnostic_not_overflow ... ok
-test depth_limit_fits_8mib_stack_in_debug ... ok
-test flat_chain_past_4096_links_is_e0910 ... ok
-test comparison_lists_are_not_nesting ... ok
-test flat_chains_up_to_4096_links_are_not_nesting ... ok
-test flat_chains_survive_a_default_2_mib_thread ... ok
+test errors::raw_identifier_of_another_word_is_e0900 ... ok
+test errors::removed_rust_forms_report_targeted_messages ... ok
+test errors::rendered_output_is_miette_graphical ... ok
+test errors::reserved_keyword_help_is_true_and_a_doc_before_else_documents_nothing ... ok
+test errors::signal_outside_a_module_body_is_e0404 ... ok
+test errors::statement_errors_recover_inside_the_block ... ok
+test errors::statements_of_the_wrong_block_kind_report_e0404 ... ok
+test errors::the_markers_are_reserved_words_with_a_help_each ... ok
+test errors::unclosed_delimiter_is_reported_at_the_opener ... ok
+test errors::unexpected_token_names_found_and_expected ... ok
 
-test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.07s
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 4.76s
 
-    Finished `test` profile [unoptimized] target(s) in 0.10s
-     Running tests/msl_errors.rs (/var/tmp/piperine-target-c/debug/deps/msl_errors-7ad5845525a83174)
+    Finished `test` profile [unoptimized] target(s) in 0.61s
+     Running tests/msl/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/b0812aff9957e082/out/msl-b0812aff9957e082)
 ```
 
 `Run srcvs` - exit 0
 
 ```
-running 9 tests
-test a_closure_keeps_the_value_it_captured ... ok
-test a_callee_cannot_change_the_callers_local ... ok
-test an_enum_without_copy_is_carried_and_compared ... ok
-test the_library_items_that_took_borrows_give_the_same_results ... ok
-test a_value_is_read_twice ... ok
-test the_reporting_functions_emit_the_same_records ... ok
-test an_assigned_loop_variable_does_not_change_the_loop ... ok
-test a_string_is_passed_and_compared_by_value ... ok
-test a_let_without_mut_runs_in_a_function_a_reaction_and_analog ... ok
+running 8 tests
+test value_semantics::a_callee_cannot_change_the_callers_local ... ok
+test value_semantics::a_closure_keeps_the_value_it_captured ... ok
+test value_semantics::a_let_without_mut_runs_in_a_function_a_reaction_and_analog ... ok
+test value_semantics::a_string_is_passed_and_compared_by_value ... ok
+test value_semantics::a_value_is_read_twice ... ok
+test value_semantics::an_assigned_loop_variable_does_not_change_the_loop ... ok
+test value_semantics::an_enum_without_copy_is_carried_and_compared ... ok
+test value_semantics::the_reporting_functions_emit_the_same_records ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.10s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 106 filtered out; finished in 13.22s
 
     Finished `test` profile [unoptimized] target(s) in 0.11s
-     Running tests/source_value_semantics.rs (/var/tmp/piperine-target-c/debug/deps/source_value_semantics-a54b1ba10ea014c3)
+     Running tests/source_values/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-parity/ba73699157965daf/out/source_values-ba73699157965daf)
 ```
 
 `Run typesvs` - exit 0
 
 ```
-test a_range_index_out_of_the_array_is_refused ... ok
-test an_array_rest_pattern_binds_an_array ... ok
-test a_range_index_is_an_array_of_the_folded_length ... ok
-test a_pattern_bound_name_is_a_place ... ok
-test clone_and_copy_are_e0161_with_a_help ... ok
-test a_deferred_let_is_assigned_twice_and_never_read_first ... ok
-test an_array_is_passed_as_itself ... ok
-test a_let_without_mut_is_assigned_with_every_operator ... ok
-test str_is_a_value_type_in_every_position ... ok
-test a_parameter_a_capture_and_a_body_let_are_not_places ... ok
+test value_semantics::a_parameter_a_capture_and_a_body_let_are_not_places ... ok
+test value_semantics::a_pattern_bound_name_is_a_place ... ok
+test value_semantics::a_range_bound_that_is_not_const_is_e0188 ... ok
+test value_semantics::a_range_index_is_an_array_of_the_folded_length ... ok
+test value_semantics::a_range_index_out_of_the_array_is_refused ... ok
+test value_semantics::an_array_is_passed_as_itself ... ok
+test value_semantics::an_array_rest_pattern_binds_an_array ... ok
+test value_semantics::clone_and_copy_are_e0161_with_a_help ... ok
+test value_semantics::clone_as_a_method_is_e0161 ... ok
+test value_semantics::str_is_a_value_type_in_every_position ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 2.16s
 
-    Finished `test` profile [unoptimized] target(s) in 0.10s
-     Running tests/types_value_semantics.rs (/var/tmp/piperine-target-c/debug/deps/types_value_semantics-711cf21a8dcd52a9)
+    Finished `test` profile [unoptimized] target(s) in 0.07s
+     Running tests/types_values/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/e54f3167f144e5d2/out/types_values-e54f3167f144e5d2)
 ```
 
 `Run stdlib` - exit 0
 
 ```
-test root_forms_place_their_coefficient_form ... ok
-test std_declares_no_core_name ... ok
-test pure_bodies_name_no_primitive ... ok
-test the_index_lists_stay_honest ... ok
-test tgate_places_two_tran ... ok
-test std_has_no_unresolved_member ... ok
-test std_root_comment_names_the_namespaces ... ok
-test std_root_declares_nine_namespaces ... ok
-test transient_is_the_kind_and_tran_the_module ... ok
+test library::root_params_carry_a_where ... ok
+test library::std_declares_no_core_name ... ok
+test library::std_has_no_unresolved_member ... ok
+test library::std_holds_no_removed_form ... ok
+test library::std_root_comment_names_the_namespaces ... ok
+test library::std_root_declares_its_namespaces ... ok
+test library::tgate_places_two_tran ... ok
+test library::the_fixture_prelude_is_gone ... ok
+test library::the_index_lists_stay_honest ... ok
+test library::transient_is_the_kind_and_tran_the_module ... ok
 
-test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 10.02s
 
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-composite-values/crates/piperine-lang)
-    Finished `test` profile [unoptimized] target(s) in 0.73s
-     Running tests/std_library.rs (/var/tmp/piperine-target-c/debug/deps/std_library-91744a3bb3abad26)
+    Finished `test` profile [unoptimized] target(s) in 0.07s
+     Running tests/std/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/9622a44f275d9fbd/out/std-9622a44f275d9fbd)
 ```
 
 `Run excerpts` - exit 0
 
 ```
-test the_forward_guard_covers_part_vii ... ok
-test a_missing_item_is_named ... ok
-test the_reverse_guard_counts_only_valid_fences_by_whole_line ... ok
-test every_part_vii_fence_is_in_its_file ... ok
-test prelude_items_outside_part_vii_are_shown_pub ... ok
-test the_reverse_guard_covers_std ... ok
-test every_std_behavior_block_is_in_a_fence ... ok
-test every_std_item_is_in_a_fence ... ok
-test the_ahead_lists_hold_only_what_still_differs ... ok
+test excerpts::a_missing_item_is_named ... ok
+test excerpts::every_part_seven_fence_is_in_its_file ... ok
+test excerpts::every_std_behavior_block_is_in_a_fence ... ok
+test excerpts::every_std_item_is_in_a_fence ... ok
+test excerpts::part_seven_examples_are_fragments ... ok
+test excerpts::prelude_items_outside_part_seven_are_shown_pub ... ok
+test excerpts::the_ahead_lists_hold_only_what_still_differs ... ok
+test excerpts::the_forward_guard_covers_part_seven ... ok
+test excerpts::the_reverse_guard_counts_only_valid_fences_by_whole_line ... ok
+test excerpts::the_reverse_guard_covers_std ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out; finished in 0.57s
 
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-composite-values/crates/piperine-lang)
-    Finished `test` profile [unoptimized] target(s) in 0.58s
-     Running tests/std_excerpts.rs (/var/tmp/piperine-target-c/debug/deps/std_excerpts-cbdd03ac9b332509)
+    Finished `test` profile [unoptimized] target(s) in 0.07s
+     Running tests/std/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/9622a44f275d9fbd/out/std-9622a44f275d9fbd)
 ```
 
-`Run spectext` - exit 0
+`Run ledger` - exit 0
 
 ```
-test the_commit_of_an_event_read_as_a_bool_is_stated ... ok
-test tran_in_fences_is_the_module ... ok
-test the_host_drives_a_tops_node_ports_e0810_e0811 ... ok
-test zero_bytes_are_the_default_value ... ok
-test the_library_declares_no_net_nature ... ok
-test section_22_no_longer_says_std_is_in_the_earlier_spelling ... ok
-test there_is_no_slice_and_no_borrow_in_the_grammar ... ok
-test no_spec_text_says_stimulus_is_host_only ... ok
-test every_error_code_is_defined_exactly_once ... ok
-test the_removed_words_are_absent_from_the_specification ... ok
+running 4 tests
+test every_inventory_row_names_a_test_that_exists ... ok
+test every_proof_names_a_test_that_exists ... ok
+test every_retired_check_is_recorded ... ok
+test the_parity_oracles_are_not_reduced ... ok
 
-test result: ok. 117 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.05s
 
-    Finished `test` profile [unoptimized] target(s) in 0.10s
-     Running tests/spec_text.rs (/var/tmp/piperine-target-c/debug/deps/spec_text-909ae6bbf798e8b5)
+    Finished `test` profile [unoptimized] target(s) in 0.04s
+     Running tests/proof_ledger.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/ec42828586d20688/out/proof_ledger-ec42828586d20688)
 ```
 
 `Run hygiene` - exit 0
 
 ```
-test the_walk_covers_the_three_solver_crates ... ok
-test every_integration_target_declares_its_scope ... ok
-test root_targets_match_the_naming_rule ... ok
-test mod_rs_declares_only ... ok
-test every_ignored_doc_example_is_registered ... ok
-test no_file_scope_lint_suppression ... ok
-test no_ignored_tests ... ok
-test lrm_covers_declarations_are_well_formed ... ok
-test no_dead_architecture_identifiers ... ok
-test no_disabled_test_code ... ok
+test suite_hygiene::root_targets_match_the_naming_rule ... ok
+test suite_hygiene::the_buck_readme_names_every_on_demand_target ... ok
+test suite_hygiene::the_detectors_recognise_what_they_forbid ... ok
+test suite_hygiene::the_on_demand_reader_finds_test_false ... ok
+test suite_hygiene::the_on_demand_registry_names_only_on_demand_targets ... ok
+test suite_hygiene::the_on_demand_targets_are_compiled_by_a_documented_command ... ok
+test suite_hygiene::the_on_demand_targets_are_the_buck_set ... ok
+test suite_hygiene::the_removed_form_walk_fails_on_a_planted_line ... ok
+test suite_hygiene::the_root_manifest_names_its_test_targets ... ok
+test suite_hygiene::the_walk_covers_the_three_solver_crates ... ok
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 3.11s
 
-    Finished `test` profile [unoptimized] target(s) in 0.10s
-     Running tests/suite_hygiene.rs (/var/tmp/piperine-target-c/debug/deps/suite_hygiene-354b8333c6c0effe)
+    Finished `test` profile [unoptimized] target(s) in 0.03s
+     Running tests/suite/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-repository-guards/eb794a6cccd908e9/out/suite-eb794a6cccd908e9)
 ```
 
 `Run buckcli` - exit 0
 
 ```
-test startup_prints_no_failed_check has been running for over 60 seconds
-test startup_prints_the_whole_start_on_its_grid has been running for over 60 seconds
-test the_buck_runs_print_at_most_16_lines has been running for over 60 seconds
-test the_buck_runs_print_at_most_16_lines ... ok
-test startup_ends_within_3_mv_of_0_8_volts ... ok
-test startup_ends_with_the_reference_at_128 ... ok
-test startup_prints_the_whole_start_on_its_grid ... ok
+running 8 tests
+test idle_keeps_the_mode_off ... ok
 test piperine_test_passes_on_the_buck ... ok
+test startup_ends_with_the_reference_at_128 ... ok
+test startup_ends_within_3_millivolts_of_0_8_volts ... ok
 test startup_prints_no_failed_check ... ok
+test startup_prints_the_whole_start_on_its_grid ... ok
+test the_buck_has_its_bench_and_two_runs ... ok
+test the_buck_runs_print_at_most_16_lines ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 182.77s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 55.52s
 
-   Compiling piperine-cli v0.2.0 (/home/keslarek/Git/piperine-composite-values/crates/piperine-cli)
-    Finished `test` profile [unoptimized] target(s) in 0.64s
-     Running tests/buck.rs (/var/tmp/piperine-target-c/debug/deps/buck-e0a5ced46b7d0d71)
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running tests/buck.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-cli/1d93f3f99a4995bc/out/buck-1d93f3f99a4995bc)
 ```
 
 `Run print` - exit 0
 
 ```
-test statement_and_hardware_docs_round_trip ... ok
-test field_shorthand_prints_as_written ... ok
-test raw_strings_print_as_written ... ok
-test string_literals_are_printed_verbatim ... ok
-test the_printer_and_the_object_model_hold_no_removed_form ... ok
-test printer_preserves_docs_and_attrs ... ok
-test roundtrip_ast_equal_over_corpus ... ok
-test print_is_idempotent_over_corpus ... ok
-test long_chains_print_without_overflow ... ok
+test print::inherited_lexical_forms_roundtrip ... ok
+test print::long_chains_print_without_overflow ... ok
+test print::print_is_idempotent_over_corpus ... ok
+test print::printer_preserves_docs_and_attributes ... ok
+test print::raw_identifiers_print_with_their_prefix ... ok
+test print::raw_strings_print_as_written ... ok
+test print::roundtrip_ast_equal_over_corpus ... ok
+test print::statement_and_hardware_docs_round_trip ... ok
+test print::string_literals_are_printed_verbatim ... ok
+test print::the_printer_and_the_object_model_hold_no_removed_form ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.11s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 102 filtered out; finished in 2.88s
 
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-composite-values/crates/piperine-lang)
-    Finished `test` profile [unoptimized] target(s) in 0.47s
-     Running tests/msl_print.rs (/var/tmp/piperine-target-c/debug/deps/msl_print-59890e37e76e2ff2)
+    Finished `test` profile [unoptimized] target(s) in 0.07s
+     Running tests/msl/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/b0812aff9957e082/out/msl-b0812aff9957e082)
 ```
 
 `Run resolve` - exit 0
 
 ```
-test use_in_a_block_resolves_with_block_scope ... ok
-test unresolved_path_is_one_e0161 ... ok
-test use_self_with_alias_and_nesting ... ok
-test type_paths_resolve_to_declarations ... ok
-test a_model_constant_hides_the_prelude_constant ... ok
-test embedded_std_declares_no_core_name ... ok
-test k_b_resolves_to_std_constants ... ok
-test embedded_std_builds_clean ... ok
-test prelude_source_items_are_visible_everywhere ... ok
+test resolve::two_globs_of_one_declaration_are_clean ... ok
+test resolve::two_visible_blankets_keep_declaration_order ... ok
+test resolve::type_paths_resolve_to_declarations ... ok
+test resolve::unknown_repr_member_is_e0161 ... ok
+test resolve::unresolved_path_is_one_e0161 ... ok
+test resolve::use_and_qualified_paths_resolve ... ok
+test resolve::use_in_a_block_resolves_with_block_scope ... ok
+test resolve::use_leaf_text_is_its_own_segments ... ok
+test resolve::use_self_imports_the_namespace ... ok
+test resolve::use_self_with_alias_and_nesting ... ok
 
-test result: ok. 74 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 71 passed; 0 failed; 0 ignored; 0 measured; 224 filtered out; finished in 3.48s
 
-   Compiling piperine-lang v0.2.0 (/home/keslarek/Git/piperine-composite-values/crates/piperine-lang)
-    Finished `test` profile [unoptimized] target(s) in 0.90s
-     Running tests/pom_resolve.rs (/var/tmp/piperine-target-c/debug/deps/pom_resolve-c485c5a83a39f901)
-```
-
-`Run docs` - exit 0
-
-```
-test the_buck_readme_says_how_to_run_it ... ok
-test the_per_level_feature_is_recorded_as_dropped ... ok
-test the_instructions_name_the_integrated_gate_and_the_buck_on_demand ... ok
-test gaps_no_longer_lists_x5_l20_l39_h12 ... ok
-test the_buck_spec_holds_the_bench_bounds ... ok
-test the_instruction_files_say_the_host_crates_build ... ok
-test the_roadmap_is_forward_looking ... ok
-test state_holds_the_explicit_unknowns_decision ... ok
-test the_book_no_longer_says_settle_is_not_compiled ... ok
-test abi_md_describes_the_unreleased_contract ... ok
-
-test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-
-    Finished `test` profile [unoptimized] target(s) in 0.12s
-     Running tests/docs.rs (/var/tmp/piperine-target-c/debug/deps/docs-93bbd657b5852db6)
+    Finished `test` profile [unoptimized] target(s) in 0.07s
+     Running tests/pom/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-language/2736e58bc5f53e0b/out/pom-2736e58bc5f53e0b)
 ```
 
 `Run booklang` - exit 0
 
 ```
-test nothing_converts_by_itself_and_a_condition_is_a_bool ... ok
-test the_prelude_gives_its_constants ... ok
-test the_sum_below_listing_runs_with_the_literal_typed_by_its_use ... ok
-test e0909_e0905_and_e0903_a_literal_too_large_a_character_and_a_keyword_as_a_name ... ok
-test e0903_mut_is_not_a_word_of_the_language ... ok
-test the_literal_forms_have_the_values_their_comments_give ... ok
-test blocks_ifs_and_matches_are_expressions_with_one_value ... ok
-test a_fault_ends_the_analysis_or_the_build_and_a_non_finite_value_ends_the_solve ... ok
-test constants_and_functions_compute_before_and_during_the_run ... ok
-test arithmetic_keeps_the_low_bits_and_as_converts_without_failing ... ok
+test language::blocks_ifs_and_matches_are_expressions_with_one_value ... ok
+test language::constants_and_functions_compute_before_and_during_the_run ... ok
+test language::e0903_mut_is_not_a_word_of_the_language ... ok
+test language::e0909_e0905_and_e0903_a_literal_too_large_a_character_and_a_keyword_as_a_name ... ok
+test language::floats_of_every_width_and_wide_integers_run ... ok
+test language::nothing_converts_by_itself_and_a_condition_is_a_bool ... ok
+test language::the_book_says_numbers_have_no_default ... ok
+test language::the_literal_forms_have_the_values_their_comments_give ... ok
+test language::the_prelude_gives_its_constants ... ok
+test language::the_sum_below_listing_runs_with_the_literal_typed_by_its_use ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.45s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 345 filtered out; finished in 20.13s
 
-    Finished `test` profile [unoptimized] target(s) in 0.11s
-     Running tests/book/language.rs (/var/tmp/piperine-target-c/debug/deps/book_language-f568cd1da330e959)
+    Finished `test` profile [unoptimized] target(s) in 0.08s
+     Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
 `Run booktypes` - exit 0
 
 ```
-test an_enum_without_repr_runs_as_a_value ... ok
-test a_table_const_runs_where_a_top_reaches_it ... ok
-test e0161_copying_is_not_a_trait ... ok
-test the_forms_still_on_the_way_are_refused_where_the_solver_reaches_them ... ok
-test optional_arguments_may_be_left_out_or_named ... ok
-test a_match_that_misses_a_variant_stops_the_build ... ok
-test an_enum_is_matched_compared_and_printed_by_the_name_of_its_variant ... ok
-test tuples_and_structs_run_where_a_top_reaches_them ... ok
-test an_option_is_read_with_its_methods_a_match_and_an_if_let ... ok
-test an_impl_gives_a_type_its_constants_and_functions ... ok
+test types::e0142_a_positional_argument_cannot_follow_a_named_one ... ok
+test types::e0143_there_are_no_default_arguments ... ok
+test types::e0161_an_enum_has_no_other_variant ... ok
+test types::e0161_copying_is_not_a_trait ... ok
+test types::e0161_there_are_no_heap_types ... ok
+test types::no_built_in_bang_form_exists ... ok
+test types::optional_arguments_may_be_left_out_or_named ... ok
+test types::the_forms_still_on_the_way_are_refused_where_the_solver_reaches_them ... ok
+test types::the_listings_still_on_the_way_are_refused_where_a_top_reaches_them ... ok
+test types::tuples_and_structs_run_where_a_top_reaches_them ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.07s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 339 filtered out; finished in 18.32s
 
-    Finished `test` profile [unoptimized] target(s) in 0.11s
-     Running tests/book/types.rs (/var/tmp/piperine-target-c/debug/deps/book_types-48876d7b796ff112)
+    Finished `test` profile [unoptimized] target(s) in 0.08s
+     Running tests/book/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine/f972e9453a55b7d1/out/book-f972e9453a55b7d1)
 ```
 
 `Run twins` - exit 0
 
 ```
 running 6 tests
-test the_three_op_twins_run_on_both_backends ... ok
-test the_sweep_and_transient_twins_run_on_both_backends ... ok
-test tran_rc_prints_the_bytes_it_printed_before_the_long_run ... ok
-test the_two_backends_print_the_same_bytes ... ok
 test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
 test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
+test the_sweep_and_transient_twins_run_on_both_backends ... ok
+test the_three_op_twins_run_on_both_backends ... ok
+test the_two_backends_print_the_same_bytes ... ok
+test tran_rc_prints_the_bytes_it_printed_before_the_long_run ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.16s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.86s
 
-    Finished `test` profile [unoptimized] target(s) in 0.11s
-     Running tests/twins.rs (/var/tmp/piperine-target-c/debug/deps/twins-9b01bd7200d69219)
+    Finished `test` profile [unoptimized] target(s) in 0.08s
+     Running tests/twins.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-cli/35b634ab1e585d21/out/twins-35b634ab1e585d21)
 ```
 
 `Run goldens` - exit 0
 
 ```
 running 7 tests
-test a_keyword_identifier_is_raw_and_the_abi_name_is_not ... ok
 test a_body_without_analog_prints_no_terms_function ... ok
-test the_five_m1_bodies_print_as_the_golden_files ... ok
-test every_item_sits_under_its_path_and_origin ... ok
-test each_function_is_a_generic_fn_and_each_body_a_device_mod ... ok
-test transpiling_twice_gives_the_same_bytes ... ok
 test a_design_with_nothing_to_run_has_no_module ... ok
+test a_keyword_identifier_is_raw_and_the_abi_name_is_not ... ok
+test each_function_is_a_generic_fn_and_each_body_a_device_mod ... ok
+test every_item_sits_under_its_path_and_origin ... ok
+test the_five_core_bodies_print_as_the_golden_files ... ok
+test transpiling_twice_gives_the_same_bytes ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
 
-   Compiling piperine-transpile v0.2.0 (/home/keslarek/Git/piperine-composite-values/crates/piperine-transpile)
-    Finished `test` profile [unoptimized] target(s) in 0.61s
-     Running tests/golden.rs (/var/tmp/piperine-target-c/debug/deps/golden-ab85f3ee5d658ee1)
+    Finished `test` profile [unoptimized] target(s) in 0.08s
+     Running tests/golden.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-transpile/f541f6c57ca46f75/out/golden-f541f6c57ca46f75)
 ```
 
 `Run iragg` - exit 0
 
 ```
-test derives_imply_what_h8_says ... ok
-test aggregate_forms_the_derives_do_not_allow_are_refused ... ok
-test a_malformed_aggregate_type_is_refused ... ok
-test ill_typed_aggregate_expressions_are_refused ... ok
-test an_enum_tag_holds_its_discriminants ... ok
-test the_type_arena_builds_checks_and_prints ... ok
-test composite_constants_check_print_and_round_trip ... ok
-test the_ir_holds_no_slice ... ok
-test ir_check_types_every_aggregate_expression ... ok
-test variant_tests_option_packs_and_comparisons_check ... ok
+test aggregates::a_type_that_contains_itself_is_refused ... ok
+test aggregates::aggregate_forms_the_derives_do_not_allow_are_refused ... ok
+test aggregates::an_enum_tag_holds_its_discriminants ... ok
+test aggregates::composite_constants_check_print_and_round_trip ... ok
+test aggregates::derives_imply_what_derivable_says ... ok
+test aggregates::ill_typed_aggregate_expressions_are_refused ... ok
+test aggregates::ir_check_types_every_aggregate_expression ... ok
+test aggregates::the_ir_holds_no_slice ... ok
+test aggregates::the_type_arena_builds_checks_and_prints ... ok
+test aggregates::variant_tests_option_packs_and_comparisons_check ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 137 filtered out; finished in 0.02s
 
-    Finished `test` profile [unoptimized] target(s) in 0.05s
-     Running tests/aggregates.rs (/var/tmp/piperine-target-c/debug/deps/aggregates-787016fdf83073e7)
+    Finished `test` profile [unoptimized] target(s) in 0.04s
+     Running tests/model/main.rs (/var/tmp/piperine-clarity-target/debug/build/piperine-ir/828a6097b4de2b79/out/model-828a6097b4de2b79)
 ```

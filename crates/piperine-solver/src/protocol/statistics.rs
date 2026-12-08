@@ -5,13 +5,13 @@
 
 use std::collections::HashMap;
 
-use super::sides::LandingCause;
+use super::sides::SideLandingCause;
 
 /// How one accepted step ended: exactly one per step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StepEnd {
     /// The step ended on a landing, for this cause.
-    Landing(LandingCause),
+    Landing(SideLandingCause),
     /// The step was retaken to a located crossing and ended there.
     Crossing,
     /// The analog side's step was bounded by its `max_step`.
@@ -27,11 +27,11 @@ pub enum StepEnd {
 impl StepEnd {
     /// Every end a step can have.
     pub const ALL: [StepEnd; 10] = [
-        StepEnd::Landing(LandingCause::AnalogReadChanged),
-        StepEnd::Landing(LandingCause::ContinuousRead),
-        StepEnd::Landing(LandingCause::DeclaredReach),
-        StepEnd::Landing(LandingCause::Irreversible),
-        StepEnd::Landing(LandingCause::HostWaiter),
+        StepEnd::Landing(SideLandingCause::AnalogReadChanged),
+        StepEnd::Landing(SideLandingCause::ContinuousRead),
+        StepEnd::Landing(SideLandingCause::DeclaredReach),
+        StepEnd::Landing(SideLandingCause::Irreversible),
+        StepEnd::Landing(SideLandingCause::HostWaiter),
         StepEnd::Crossing,
         StepEnd::MaxStep,
         StepEnd::Cap,
@@ -90,11 +90,13 @@ impl StepStatistics {
     }
 
     /// The zero-width solves made for `cause`.
+    /// Kept for a host that reports the zero-width instants of one cause (`tests/protocol_transient.rs`).
     pub fn zero_width_for(&self, cause: ZeroWidthCause) -> u64 {
         self.zero_width.get(&cause).copied().unwrap_or(0)
     }
 
     /// The zero-width solves made, whatever their cause.
+    /// Kept for a host that reports the zero-width solves of a run.
     pub fn zero_width_solves(&self) -> u64 {
         self.zero_width.values().sum()
     }
@@ -110,16 +112,18 @@ impl StepStatistics {
     }
 
     /// The accepted steps that ended on a landing for `cause`.
-    pub fn landings(&self, cause: LandingCause) -> u64 {
+    pub fn landings(&self, cause: SideLandingCause) -> u64 {
         self.ended(StepEnd::Landing(cause))
     }
 
     /// The instants the protocol ran at accepted steps.
+    /// Kept for a host that reports the instants a run took (`piperine-api` `tests/buck_long.rs`).
     pub fn instants_run(&self) -> u64 {
         self.instants.values().sum()
     }
 
     /// The instants the protocol ran at accepted steps for `cause`.
+    /// Kept for a host that reports the instants one cause ran (`piperine-api` `tests/buck_accuracy.rs`).
     pub fn instants_for(&self, cause: InstantCause) -> u64 {
         self.instants.get(&cause).copied().unwrap_or(0)
     }
@@ -131,10 +135,11 @@ impl StepStatistics {
 
     /// The share of accepted steps that ended on a landing only because a reaction reads a
     /// continuous pin, 0.0 when no step was accepted.
+    /// Kept for a host that reports the share of instants spent sampling (`piperine-api` `tests/buck_long.rs`).
     pub fn sampling_share(&self) -> f64 {
         match self.accepted() {
             0 => 0.0,
-            accepted => self.landings(LandingCause::ContinuousRead) as f64 / accepted as f64,
+            accepted => self.landings(SideLandingCause::ContinuousRead) as f64 / accepted as f64,
         }
     }
 }
@@ -143,19 +148,24 @@ impl StepStatistics {
 mod tests {
     use super::*;
 
-    fn filled() -> StepStatistics {
-        let mut statistics = StepStatistics::default();
-        for (index, end) in StepEnd::ALL.iter().enumerate() {
-            for _ in 0..=index {
-                statistics.record_end(*end);
+    /// Statistics filled with values the tests read.
+    struct FilledStatistics;
+
+    impl FilledStatistics {
+        fn filled() -> StepStatistics {
+            let mut statistics = StepStatistics::default();
+            for (index, end) in StepEnd::ALL.iter().enumerate() {
+                for _ in 0..=index {
+                    statistics.record_end(*end);
+                }
             }
+            statistics
         }
-        statistics
     }
 
     #[test]
     fn the_ends_sum_to_the_accepted_steps() {
-        let statistics = filled();
+        let statistics = FilledStatistics::filled();
         let summed: u64 = StepEnd::ALL.iter().map(|end| statistics.ended(*end)).sum();
         assert_eq!(statistics.accepted(), summed);
         assert_eq!(statistics.accepted(), 55, "1 + 2 + ... + 10");
@@ -164,14 +174,14 @@ mod tests {
 
     #[test]
     fn landings_read_the_landing_ends() {
-        let statistics = filled();
-        assert_eq!(statistics.landings(LandingCause::AnalogReadChanged), 1);
-        assert_eq!(statistics.landings(LandingCause::HostWaiter), 5);
+        let statistics = FilledStatistics::filled();
+        assert_eq!(statistics.landings(SideLandingCause::AnalogReadChanged), 1);
+        assert_eq!(statistics.landings(SideLandingCause::HostWaiter), 5);
     }
 
     #[test]
     fn the_sampling_share_is_continuous_read_landings_over_accepted_steps() {
-        assert_eq!(filled().sampling_share(), 2.0 / 55.0);
+        assert_eq!(FilledStatistics::filled().sampling_share(), 2.0 / 55.0);
         assert_eq!(StepStatistics::default().sampling_share(), 0.0);
     }
 

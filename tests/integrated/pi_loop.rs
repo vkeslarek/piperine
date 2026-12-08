@@ -1,4 +1,4 @@
-//! `pi_loop` (IT-08): the plant of `pwm_filter` closed through an 8-bit ADC (one sample at each wrap of the
+//! `pi_loop`: the plant of `pwm_filter` closed through an 8-bit ADC (one sample at each wrap of the
 //! counter, 100 in 100 us) and a Q6 PI controller in a reaction. [`PiController`] is the controller
 //! written from its equations; it is run on the codes the table commits and must give every duty
 //! the run committed, bit for bit. The regulation bounds are derived in the design: one count of
@@ -6,7 +6,7 @@
 //! within 128 +- 3, and the output within 0.5 V +- 50 mV (25 mV of ripple, 20 mV of limit cycle,
 //! one LSB) once the loop has settled, from 50 us.
 
-use piperine::{Field, Record};
+use piperine::{ApiRecordField, Record};
 use piperine_parity::scenario::{CompletedRun, Stimulus};
 
 use crate::suite::{Scenario, Suite};
@@ -110,7 +110,7 @@ impl Samples {
     /// The integer field `name` of `record`.
     fn field(record: &Record, name: &str) -> i64 {
         match record.fields.iter().find(|(label, _)| label == name).map(|(_, value)| value) {
-            Some(Field::Int(value)) => *value as i64,
+            Some(ApiRecordField::Integer(value)) => *value as i64,
             other => panic!("the `{}` record at {:e} s has no integer `{name}`: {other:?}", record.stream, record.time),
         }
     }
@@ -142,7 +142,7 @@ fn every_duty_follows_the_pi_reference() {
 }
 
 #[test]
-fn the_code_stays_within_three_of_128_after_50_us() {
+fn the_code_stays_within_three_of_128_after_50_microseconds() {
     // IT-08 AC 2: every code committed after 50 us is within 128 +- 3
     let ran = Suite::get().ran(PiLoopScenario::RUN);
     let code = PrintedColumn::integers(&ran.table, "code");
@@ -153,10 +153,10 @@ fn the_code_stays_within_three_of_128_after_50_us() {
 }
 
 #[test]
-fn every_regulated_check_passes_after_50_us() {
+fn every_regulated_check_passes_after_50_microseconds() {
     // IT-08 AC 3: after 50 us the `regulated` check delivers records, none before, and every one passes
     let ran = Suite::get().ran(PiLoopScenario::RUN);
-    let regulated: Vec<&Record> = ran.records.iter().filter(|record| record.stream == "checks" && record.fields.iter().any(|(name, field)| name == "name" && *field == Field::Text("regulated".to_string()))).collect();
+    let regulated: Vec<&Record> = ran.records.iter().filter(|record| record.stream == "checks" && record.fields.iter().any(|(name, field)| name == "name" && *field == ApiRecordField::Text("regulated".to_string()))).collect();
     let failed = regulated.iter().filter(|record| !record.is_passing_check()).count();
     println!("pi_loop: {} `regulated` records, {failed} failed", regulated.len());
     assert!(!regulated.is_empty(), "the `regulated` check delivered no record");
@@ -183,7 +183,7 @@ fn one_loop_record_per_sample() {
 }
 
 #[test]
-fn the_table_has_10001_rows_on_the_10_ns_grid() {
+fn the_table_has_10001_rows_on_the_10_nanoseconds_grid() {
     // IT-08 AC 5: 100 us on a 10 ns grid, both ends, row `k` at `k * 10 ns`
     let ran = Suite::get().ran(PiLoopScenario::RUN);
     let times: Vec<f64> = PrintedColumn::reals(&ran.table, "filtered").into_iter().map(|(time, _)| time).collect();

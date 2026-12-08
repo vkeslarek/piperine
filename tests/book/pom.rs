@@ -1,23 +1,13 @@
-//! Scope: chapter 17 of the Book, "The object model" (feature `root-e2e`, RE-02 and RE-03): the `Front`
+//! Scope: chapter 17 of the Book, "The object model": the `Front`
 //! comparator the chapter walks through, run through `piperine::`, and the statements the chapter makes
 //! about what building a design gives (it always builds, a syntax error goes to `diagnostics()`, a
 //! generation `for` stays one `for`, a later stage raises the type errors), asserted on the object
-//! model of `piperine_lang::pom`. Each test opens with the inventory ids it holds, from
+//! model of `piperine_language::pom`. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
-#[allow(dead_code)] // the support modules are shared by every Book target; this one uses part of each
-#[path = "support"]
-mod support {
-    pub mod book;
-    pub mod chapter;
-    pub mod faulty;
-    pub mod inventory;
-    pub mod model;
-    pub mod records;
-    pub mod refusal;
-}
+use crate::support;
 
-use piperine_lang::pom::Design;
+use piperine_language::pom::Design;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 

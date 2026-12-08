@@ -1,0 +1,402 @@
+# Checks whose test was removed with no replacement (code-clarity CC-12 AC 5).
+# feature<TAB>check<TAB>removed test<TAB>reason. Written by `repoint`; never edited by hand.
+msl-cli	C4	piperine-repository-guards/boundaries::workspace_shape::host_crates_name_no_deleted_surface	a guard against a retired architecture; no way back to it
+solver-abi-core	C24	piperine-repository-guards/boundaries::workspace_shape::instruction_files_and_state_name_the_abi_crate	a guard against a retired architecture; no way back to it
+solver-abi-integration	C25	piperine-solver/removed_surface::the_element_contract_is_gone	a guard against names a past refactor removed; no way back to them
+solver-abi-integration	C26	piperine-solver/removed_surface::the_old_digital_engine_is_gone	a guard against names a past refactor removed; no way back to them
+solver-abi-integration	C24	piperine-solver/removed_surface::removed_tests_are_listed_with_their_item	a guard against names a past refactor removed; no way back to them
+solver-hygiene	C58	piperine-solver/removed_surface::the_dead_newton_hooks_are_gone	a guard against names a past refactor removed; no way back to them
+solver-hygiene	C59	piperine-solver/removed_surface::the_phdl_port_text_is_gone	a guard against names a past refactor removed; no way back to them
+solver-restructure	C14	piperine-solver/removed_surface::disto_is_gone	a guard against names a past refactor removed; no way back to them
+solver-restructure	C15	piperine-solver/removed_surface::text_io_is_gone	a guard against names a past refactor removed; no way back to them
+solver-restructure	C16	piperine-solver/removed_surface::verification_channels_are_gone	a guard against names a past refactor removed; no way back to them
+solver-restructure	C17	piperine-solver/removed_surface::specify_timing_is_gone	a guard against names a past refactor removed; no way back to them
+solver-restructure	C18	piperine-solver/removed_surface::regions_are_gone	a guard against names a past refactor removed; no way back to them
+solver-restructure	C19	piperine-solver/removed_surface::simprobe_is_gone	a guard against names a past refactor removed; no way back to them
+solver-restructure	C20	piperine-solver/removed_surface::the_scan_catches_a_planted_name	a guard against names a past refactor removed; no way back to them
+solver-restructure	C7	piperine-repository-guards/boundaries::workspace_shape::retired_crates_are_gone	a guard against a retired architecture; no way back to it
+solver-restructure	C8	piperine-repository-guards/boundaries::workspace_shape::no_manifest_names_a_retired_crate	a guard against a retired architecture; no way back to it
+solver-restructure	C13	piperine-repository-guards/boundaries::workspace_shape::workflows_name_no_retired_crate	a guard against a retired architecture; no way back to it
+solver-restructure	C35	piperine-repository-guards/boundaries::workspace_shape::instructions_have_no_entry_for_a_retired_crate	a guard against a retired architecture; no way back to it
+solver-restructure	C43	piperine-repository-guards/boundaries::workspace_shape::hygiene_guard_lives_in_piperine_lang	a guard against a retired architecture; no way back to it
+analog-operators	C63	piperine-cli/docs::gaps_and_roadmap_follow_analog_operators	a pin on a sentence of a tracking file; the tracking file is not behaviour
+analog-structure	C79	piperine-cli/docs::gaps_drops_what_analog_structure_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+analog-structure	C26	piperine-cli/docs::gaps_keeps_l40_for_the_spec_models_that_wait	a pin on a sentence of a tracking file; the test was already gone
+buck-scenarios	C76	piperine-cli/docs::gaps_narrows_what_buck_scenarios_ran	a pin on a sentence of a tracking file; the tracking file is not behaviour
+buck-scenarios	C74	piperine-cli/docs::the_buck_spec_holds_the_bench_bounds	a pin on sentences of examples/buck/SPEC.md; the document is not behaviour
+composite-values	C141	piperine-cli/docs::gaps_drops_what_composite_values_phase_c_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+composite-values	C189	piperine-cli/docs::gaps_drops_what_composite_values_phase_d_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+composite-values	C98	piperine-cli/docs::gaps_drops_what_composite_values_phase_a_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+composite-values	C99	piperine-cli/docs::gaps_drops_what_composite_values_phase_b_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+explicit-unknowns	C83	piperine-cli/docs::state_holds_the_explicit_unknowns_decision	a pin on a sentence of a tracking file; the tracking file is not behaviour
+explicit-unknowns	C85	piperine-cli/docs::the_per_level_feature_is_recorded_as_dropped	a pin on the first line of the unknown-semantics-per-level spec and a sentence of ROADMAP.md; neither is behaviour
+explicit-unknowns	C75	piperine-cli/docs::abi_md_describes_the_unreleased_contract	a pin on sentences of .specs/features/device-abi/abi.md; the document is not behaviour
+explicit-unknowns	C84	piperine-cli/docs::gaps_closes_s6_and_tracks_the_flag	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C42	piperine-cli/docs::gaps_drops_what_generics_phase_a_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C42	piperine-cli/docs::gaps_drops_what_generics_phase_b_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C81	piperine-cli/docs::gaps_drops_s3	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C81	piperine-cli/docs::gaps_drops_what_generics_phase_c_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C81	piperine-cli/docs::gaps_drops_l70	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C86	piperine-cli/docs::gaps_drops_the_cast_and_same_intrinsics	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C81	piperine-cli/docs::gaps_drops_l69	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C138	piperine-cli/docs::gaps_l77_is_owned_by_generics_phase_e	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C106	piperine-cli/docs::gaps_drops_what_generics_phase_d_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C96	piperine-cli/docs::gaps_drops_what_generics_phase_d_fix_round_2_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C110	piperine-cli/docs::gaps_drops_what_generics_phase_d_fix_round_2_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C111	piperine-cli/docs::gaps_drops_what_generics_phase_d_fix_round_2_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C148	piperine-cli/docs::gaps_drops_the_generics_group_of_l58	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C155	piperine-cli/docs::gaps_drops_the_generics_group_of_l58	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C158	piperine-cli/docs::gaps_records_a_reach_three_levels_deep	a pin on a sentence of a tracking file; the test was already gone
+generics	C81	piperine-cli/docs::gaps_drops_s3	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C81	piperine-cli/docs::gaps_drops_what_generics_phase_c_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C81	piperine-cli/docs::gaps_drops_l70	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C86	piperine-cli/docs::gaps_drops_the_cast_and_same_intrinsics	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C81	piperine-cli/docs::gaps_drops_l69	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C138	piperine-cli/docs::gaps_l77_is_owned_by_generics_phase_e	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C106	piperine-cli/docs::gaps_drops_what_generics_phase_d_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C96	piperine-cli/docs::gaps_drops_what_generics_phase_d_fix_round_2_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C110	piperine-cli/docs::gaps_drops_what_generics_phase_d_fix_round_2_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C111	piperine-cli/docs::gaps_drops_what_generics_phase_d_fix_round_2_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C158	piperine-cli/docs::gaps_records_a_reach_three_levels_deep	a pin on a sentence of a tracking file; the test was already gone
+generics	C148	piperine-cli/docs::gaps_drops_the_generics_group_of_l58	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C155	piperine-cli/docs::gaps_drops_the_generics_group_of_l58	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C42	piperine-cli/docs::gaps_drops_what_generics_phase_a_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+generics	C42	piperine-cli/docs::gaps_drops_what_generics_phase_b_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+host-ii	C89	piperine-cli/docs::gaps_drops_what_host_ii_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+host-ii	C90	piperine-cli/docs::the_roadmap_lists_the_host_follow_ups	a pin on a sentence of a tracking file; the test was already gone
+long-run	C56	piperine-cli/docs::gaps_says_a_host_run_is_bounded	a pin on a sentence of a tracking file; the tracking file is not behaviour
+long-run	C59	piperine-cli/docs::state_records_the_observation_decision	a pin on a sentence of a tracking file; the tracking file is not behaviour
+long-run	C57	piperine-cli/docs::the_roadmap_lists_what_the_long_run_leaves	a pin on a sentence of a tracking file; the test was already gone
+msl-cli	C154	piperine-cli/docs::gaps_drops_what_closed_and_lists_what_is_left	a pin on a sentence of a tracking file; the tracking file is not behaviour
+msl-cli	C156	piperine-cli/docs::state_records_the_cli_decision	a pin on a sentence of a tracking file; the tracking file is not behaviour
+msl-cli	C155	piperine-cli/docs::the_roadmap_marks_the_cli_item_done	a pin on a sentence of a tracking file; the test was already gone
+msl-fixes	C79	piperine-cli/docs::gaps_drops_what_msl_fixes_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+msl-fixes	C80	piperine-cli/docs::the_roadmap_and_state_record_msl_fixes	a pin on a sentence of a tracking file; the test was already gone
+nested-reach	C16	piperine-cli/docs::gaps_drops_the_reach_rows_nested_reach_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+params-and-io	C97	piperine-cli/docs::gaps_no_longer_lists_x5_l20_l39_h12	a pin on a sentence of a tracking file; the tracking file is not behaviour
+params-and-io	C75	piperine-cli/docs::gaps_no_longer_lists_this_features_ids	a pin on a sentence of a tracking file; the tracking file is not behaviour
+resolved-nets	C55	piperine-cli/docs::gaps_lists_no_resolved_net_gap	a pin on a sentence of a tracking file; the tracking file is not behaviour
+resolved-nets	C78	piperine-cli/docs::gaps_section_11_holds_no_net_row	a pin on a sentence of a tracking file; the tracking file is not behaviour
+resolved-nets-bundles	C31	piperine-cli/docs::gaps_no_longer_lists_bundles	a pin on a sentence of a tracking file; the tracking file is not behaviour
+root-e2e	C30	piperine-cli/docs::gaps_drops_what_root_e2e_closed	a pin on a sentence of a tracking file; the tracking file is not behaviour
+root-e2e	C31	piperine-cli/docs::the_roadmap_and_state_record_root_e2e	a pin on a sentence of a tracking file; the test was already gone
+transient-performance	C42	piperine-cli/docs::the_scenario_package_states_its_measured_step_count	a pin on a comment of tests/e2e/buck/Piperine.toml and the table of the transient-performance moved.md; neither is behaviour
+transient-performance	C45	piperine-cli/docs::the_scenario_package_states_its_measured_step_count	a pin on a comment of tests/e2e/buck/Piperine.toml and the table of the transient-performance moved.md; neither is behaviour
+transient-performance	C43	piperine-cli/docs::transient_performance_closes_v12	a pin on a sentence of a tracking file; the tracking file is not behaviour
+transient-performance	C45	piperine-cli/docs::transient_performance_closes_v12	a pin on a sentence of a tracking file; the tracking file is not behaviour
+unknown-semantics	C31	piperine-cli/docs::gaps_carries_the_unknown_index_merge_to_composite_values	a pin on a sentence of a tracking file; the test was already gone
+unknown-semantics	C42	piperine-cli/docs::gaps_drops_l18_and_l19	a pin on a sentence of a tracking file; the test was already gone
+unknown-semantics-events	C37	piperine-cli/docs::the_book_no_longer_says_settle_is_not_compiled	a pin on a sentence of the Book (docs/book); the Book's claims are tied to runs by tests/book, not by a wording pin
+unknown-semantics-events	C36	piperine-cli/docs::gaps_no_longer_lists_settle_or_limexp	a pin on a sentence of a tracking file; the tracking file is not behaviour
+unknown-semantics-events	C36	piperine-cli/docs::gaps_no_longer_lists_l51_or_l53	a pin on a sentence of a tracking file; the tracking file is not behaviour
+value-semantics	C33	piperine-cli/docs::gaps_drops_the_value_semantics_gap	a pin on a sentence of a tracking file; the tracking file is not behaviour
+analog-operators	C64	piperine-lang/spec_text::part_v_retakes_the_step_a_jump_crossing_changes	a pin on a sentence of the specification; the specification is the authority
+composite-values	C33	piperine-lang/spec_text::section_1_rule_11_states_the_loop_and_depth_bounds	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C71	piperine-lang/spec_text::section_3_3_states_the_explicit_model	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C41	piperine-lang/spec_text::a_nature_takes_trait_impls	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C76	piperine-lang/spec_text::appendix_h_holds_default_from_and_the_operator_traits	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C42	piperine-lang/spec_text::resolve_is_a_trait_of_two_parameters	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C43	piperine-lang/spec_text::many_drives_need_the_resolve_capability	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C44	piperine-lang/spec_text::a_drive_picks_its_impl_by_its_type	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C45	piperine-lang/spec_text::resolve_receives_plain_values_for_every_count	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C46	piperine-lang/spec_text::a_drive_without_a_value_starts_at_its_default	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C47	piperine-lang/spec_text::a_relaxing_drive_starts_absent	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C48	piperine-lang/spec_text::a_loop_that_does_not_settle_is_e0511	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C72	piperine-lang/spec_text::section_22_1_holds_the_four_state_tables	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C49	piperine-lang/spec_text::strongest_resolves_by_strength	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C50	piperine-lang/spec_text::the_library_declares_no_net_nature	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C73	piperine-lang/spec_text::the_removed_words_are_absent_from_the_specification	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C74	piperine-lang/spec_text::appendix_g_records_the_explicit_model	a pin on a sentence of the specification; the specification is the authority
+explicit-unknowns	C51	piperine-lang/spec_text::the_gallery_works_four_nets	a pin on a sentence of the specification; the specification is the authority
+generics	C22	piperine-lang/spec_text::rule_9_splits_definition_and_instantiation_errors	a pin on a sentence of the specification; the specification is the authority
+generics	C36	piperine-lang/spec_text::a_solve_reading_call_in_a_definition_is_e0336_in_the_function_classes	a pin on a sentence of the specification; the specification is the authority
+generics	C32	piperine-lang/spec_text::a_discrete_handle_used_as_a_value_is_no_e0133_in_the_handle_rules	a pin on a sentence of the specification; the specification is the authority
+generics	C97	piperine-lang/spec_text::a_module_type_takes_trait_and_inherent_impls_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C97	piperine-lang/spec_text::a_bound_combines_a_trait_and_fn_p_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C102	piperine-lang/spec_text::instances_have_no_implicit_params_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C102	piperine-lang/spec_text::temperature_and_multiplicity_are_run_settings_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C101	piperine-lang/spec_text::the_recommended_fallback_is_the_ambient_temperature_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C110	piperine-lang/spec_text::a_param_default_reads_earlier_params_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C96	piperine-lang/spec_text::a_template_item_takes_the_type_its_context_wants_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C117	piperine-lang/spec_text::a_node_chosen_by_an_expression_is_e0133_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C97	piperine-lang/spec_text::a_module_type_takes_trait_and_inherent_impls_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C97	piperine-lang/spec_text::a_bound_combines_a_trait_and_fn_p_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C102	piperine-lang/spec_text::instances_have_no_implicit_params_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C102	piperine-lang/spec_text::temperature_and_multiplicity_are_run_settings_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C101	piperine-lang/spec_text::the_recommended_fallback_is_the_ambient_temperature_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C110	piperine-lang/spec_text::a_param_default_reads_earlier_params_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C96	piperine-lang/spec_text::a_template_item_takes_the_type_its_context_wants_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C117	piperine-lang/spec_text::a_node_chosen_by_an_expression_is_e0133_in_the_spec	a pin on a sentence of the specification; the specification is the authority
+generics	C22	piperine-lang/spec_text::rule_9_splits_definition_and_instantiation_errors	a pin on a sentence of the specification; the specification is the authority
+generics	C36	piperine-lang/spec_text::a_solve_reading_call_in_a_definition_is_e0336_in_the_function_classes	a pin on a sentence of the specification; the specification is the authority
+generics	C32	piperine-lang/spec_text::a_discrete_handle_used_as_a_value_is_no_e0133_in_the_handle_rules	a pin on a sentence of the specification; the specification is the authority
+msl-cli	C13	piperine-lang/spec_text::the_manifest_rule_admits_the_run_table	a pin on a sentence of the specification; the specification is the authority
+msl-cli	C158	piperine-lang/spec_text::part_viii_defines_a_bench	a pin on a sentence of the specification; the specification is the authority
+msl-cli	C159	piperine-lang/spec_text::the_index_says_benches_are_msl_and_sweeps_are_host	a pin on a sentence of the specification; the specification is the authority
+msl-cli	C160	piperine-lang/spec_text::the_testbench_table_splits_stimulus_and_host_work	a pin on a sentence of the specification; the specification is the authority
+msl-cli	C161	piperine-lang/spec_text::no_spec_text_says_stimulus_is_host_only	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C1	piperine-lang/spec_text::s35_defines_crate_root_and_dependency_name	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C2	piperine-lang/spec_text::s35_orders_the_first_segment_lookup	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C3	piperine-lang/spec_text::s35_local_names_win_in_paths_and_clash_in_use	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C4	piperine-lang/spec_text::s35_crate_and_super_are_per_crate	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C5	piperine-lang/spec_text::s35_only_pub_crosses_a_crate	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C6	piperine-lang/spec_text::std_is_implicit_and_the_prelude_is_std_prelude	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C7	piperine-lang/spec_text::e0161_row_covers_an_unknown_crate	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C10	piperine-lang/spec_text::e0163_is_defined_in_3_5	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C11	piperine-lang/spec_text::phase_package_is_listed	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C12	piperine-lang/spec_text::s36_fixes_the_package_layout	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C13	piperine-lang/spec_text::s36_lists_every_manifest_key	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C14	piperine-lang/spec_text::s36_names_are_identifiers	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C15	piperine-lang/spec_text::s36_states_the_dependency_sources	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C16	piperine-lang/spec_text::s36_gives_the_version_requirement_table	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C17	piperine-lang/spec_text::s36_has_no_search_path_and_no_cycle	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C18	piperine-lang/spec_text::s36_states_the_lockfile_rule	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C19	piperine-lang/spec_text::s36_defines_the_package_codes	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C8	piperine-lang/spec_text::b36_lists_extern_crate	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C20	piperine-lang/spec_text::appendix_g_records_the_package_decisions	a pin on a sentence of the specification; the specification is the authority
+msl-packages	C21	piperine-lang/spec_text::glossary_and_file_map_name_crates_and_packages	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C1	piperine-lang/spec_text::b36_lists_every_removed_form	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C2	piperine-lang/spec_text::b36_names_the_forms_taken_in	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C4	piperine-lang/spec_text::appendix_h_has_every_group	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C6	piperine-lang/spec_text::catalogue_is_closed_by_e0161	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C19	piperine-lang/spec_text::e0162_is_defined_in_3_4	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C20	piperine-lang/spec_text::glob_shadowing_and_e0143_are_stated	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C32	piperine-lang/spec_text::identifier_pattern_rule_is_stated	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C27	piperine-lang/spec_text::behavior_generics_are_repeated_not_positional	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C28	piperine-lang/spec_text::items_sit_at_namespace_scope	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C36	piperine-lang/spec_text::e0404_and_e0121_state_their_precedence	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C37	piperine-lang/spec_text::value_blocks_may_hold_contributions_and_commits	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C38	piperine-lang/spec_text::place_has_no_parentheses	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C39	piperine-lang/spec_text::attrs_are_allowed_before_statements_and_hardware_items	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C40	piperine-lang/spec_text::quantity_and_reaction_docs_are_metadata	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C41	piperine-lang/spec_text::post_parse_constraints_name_their_phase	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C42	piperine-lang/spec_text::e0125_covers_bodies	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C43	piperine-lang/spec_text::raw_identifiers_are_specified_and_g15_is_closed	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C44	piperine-lang/spec_text::field_shorthand_is_specified_and_g14_is_closed	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C68	piperine-lang/spec_text::e0909_is_defined_for_out_of_range_literals	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C85	piperine-lang/spec_text::e0910_counts_nesting_and_bounds_chains	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C47	piperine-lang/spec_text::appendix_g_records_the_decisions	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C133	piperine-lang/spec_text::appendix_h_renders_every_code_span	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C136	piperine-lang/spec_text::block_items_follow_the_namespace_rules	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C11	piperine-lang/spec_text::s3_lists_the_intrinsic_abi	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C12	piperine-lang/spec_text::s3_states_the_intrinsic_contract	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C13	piperine-lang/spec_text::e0125_covers_intrinsic_outside_std	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C1	piperine-lang/spec_text::s22_says_std_is_the_normative_source	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C2	piperine-lang/spec_text::s22_maps_sections_to_namespaces	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C3	piperine-lang/spec_text::s22_drops_the_implied_pub_resolution	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C14	piperine-lang/spec_text::s22_lists_the_engine_items	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C15	piperine-lang/spec_text::s22_rule_4_names_extern_intrinsic	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C7	piperine-lang/spec_text::analysis_kinds_list_transient	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C8	piperine-lang/spec_text::no_analysis_tran_remains	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C9	piperine-lang/spec_text::tran_in_fences_is_the_module	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C10	piperine-lang/spec_text::appendix_g_records_the_stdlib_decisions	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C6	piperine-lang/spec_text::s1_constants_are_std_items	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C19	piperine-lang/spec_text::g64_names_the_normal_generator	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C17	piperine-lang/spec_text::e0707_is_replaced_by_e0317	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C18	piperine-lang/spec_text::laplace_states_the_proper_rule	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C4	piperine-lang/spec_text::g38_is_closed	a pin on a sentence of the specification; the specification is the authority
+msl-stdlib	C5	piperine-lang/spec_text::appendix_c_says_parsed_and_resolved	a pin on a sentence of the specification; the specification is the authority
+nested-reach	C17	piperine-lang/spec_text::section_8_2_8_reads_through_children_of_children_at_any_depth	a pin on a sentence of the specification; the specification is the authority
+params-and-io	C36	piperine-lang/spec_text::the_host_drives_a_tops_node_ports_e0810_e0811	a pin on a sentence of the specification; the specification is the authority
+params-and-io	C54	piperine-lang/spec_text::appendix_c2_states_the_spline_end_conditions	a pin on a sentence of the specification; the specification is the authority
+resolved-nets	C56	piperine-lang/spec_text::c_2_3_and_g_38_say_tran_on_a_resolved_nature_runs	a pin on a sentence of the specification; the specification is the authority
+resolved-nets	C95	piperine-lang/spec_text::rule_2_orders_the_drives_of_one_instance_by_carrier_declaration	a pin on a sentence of the specification; the specification is the authority
+solver-hygiene	C31	piperine-lang/spec_text::part_v_states_the_solver_hygiene_rules	a pin on a sentence of the specification; the specification is the authority
+solver-hygiene	C32	piperine-lang/spec_text::appendix_c_states_the_solver_hygiene_numerics	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C1	piperine-lang/spec_text::later_commit_is_not_a_time_point	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C2	piperine-lang/spec_text::time_point_runs_the_procedure	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C3	piperine-lang/spec_text::extern_c_interface_is_the_device_abi	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C4	piperine-lang/spec_text::structure_changing_set_is_refused	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C6	piperine-lang/spec_text::continuation_variables_are_core_functions	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C7	piperine-lang/spec_text::records_travel_as_quiet_commits	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C8	piperine-lang/spec_text::jump_has_no_solve_of_its_own	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C9	piperine-lang/spec_text::reference_rows_describe_the_kept_jump	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C10	piperine-lang/spec_text::residual_test_uses_the_present_mapping	a pin on a sentence of the specification; the specification is the authority
+spec-abi-amendments	C11	piperine-lang/spec_text::jump_solve_is_a_transient_step	a pin on a sentence of the specification; the specification is the authority
+transient-performance	C24	piperine-lang/spec_text::part_v_rule_6_tests_the_step_that_reads_a_jump_with_the_first_order_estimate	a pin on a sentence of the specification; the specification is the authority
+transient-performance	C18	piperine-lang/spec_text::appendix_c_2_tests_the_landing_step_and_the_jump_step	a pin on a sentence of the specification; the specification is the authority
+transient-performance	C18	piperine-lang/spec_text::appendix_d_and_f_restart_rows_say_the_step_to_the_landing_is_ordinary	a pin on a sentence of the specification; the specification is the authority
+transient-performance	C44	piperine-lang/spec_text::appendix_c_2_time_points_row_names_the_dynamic_test_its_exceptions_and_the_reference_mode	a pin on a sentence of the specification; the specification is the authority
+unknown-semantics	C30	piperine-lang/spec_text::appendix_c_states_the_loop_bound_under_unknown_control	a pin on a sentence of the specification; the test was already gone
+unknown-semantics	C43	piperine-lang/spec_text::appendix_c_lists_the_loop_bound_among_the_defaults	a pin on a sentence of the specification; the test was already gone
+unknown-semantics-events	C11	piperine-lang/spec_text::the_commit_of_an_event_read_as_a_bool_is_stated	a pin on a sentence of the specification; the specification is the authority
+value-semantics	C27	piperine-lang/spec_text::section_22_no_longer_says_std_is_in_the_earlier_spelling	a pin on a sentence of the specification; the specification is the authority
+msl-polish	C10	piperine-lang/spec_text::gnd_and_the_implicit_params_are_core_names	a pin on a sentence of the specification; the test was already gone
+msl-polish	C31	piperine-lang/spec_text::shared_borrow_of_any_argument_is_allowed	a pin on a sentence of the specification; the test was already gone
+msl-polish	C46	piperine-lang/spec_text::b1_still_counts_65_constructs	a pin on a sentence of the specification; the test was already gone
+msl-stdlib	C16	piperine-lang/spec_text::b1_still_counts_65_constructs	a pin on a sentence of the specification; the test was already gone
+spec-abi-amendments	C5	piperine-lang/spec_text::zero_bytes_are_the_unknown_value	a pin on a sentence of the specification; the test was already gone
+buck-scenarios	C75	piperine-repository-guards/suite::repository_records::the_buck_readme_points_at_the_scenarios	a pin on sentences of examples/buck/README.md, three of them absences; the README is not behaviour
+integrated-tests	C64	piperine-repository-guards/suite::repository_records::the_instructions_name_the_integrated_gate_and_the_buck_on_demand	a pin on sentences of CLAUDE.md; the document is not behaviour
+integrated-tests	C63	piperine-repository-guards/suite::repository_records::the_buck_readme_points_at_the_scenarios	a pin on sentences of examples/buck/README.md, three of them absences; the README is not behaviour
+msl-cli	C153	piperine-repository-guards/suite::repository_records::the_instruction_files_say_the_host_crates_build	a pin on a table row of CLAUDE.md and a line of AGENTS.md; the documents are not behaviour
+analog-structure	C24	piperine-language/elab_structure::the_water_model_waits_for_generics	generic modules left the unfinished-forms gate (generics phase C, commit b0d6148ea); the Water model now stops at the flow probe read as a value, GAPS L73, held by the_water_model_places_idt_and_waits_for_the_flow_probe
+composite-values	C143	piperine/book::the_memory_bank_is_refused_for_its_generic_module	generic modules left the unfinished-forms gate (generics phase C, commit b0d6148ea) and the memory bank row now runs (commit 2882e166f, resolved-nets-bundles, MD-83)
+composite-values	C143	piperine/book::the_signal_list_elaborates_and_only_the_net_nature_is_missing	the signal-family Book rows run, so natures#2 no longer refuses (commit 66e598f29)
+composite-values	C92	piperine-language/types_patterns::phase_c_and_d_forms_stay_p0001_by_name	f16, f32, f128 and integers of any width type-check (composite-values phase D, commit 80461e8f1), the refused forms of this claim now run
+composite-values	C77	piperine-parity/source_values::a_tag_naming_no_variant_reads_unknown	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+composite-values	C108	piperine-parity/source_values::an_unknown_composite_is_refused_by_name	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+composite-values	C61	piperine-parity/source_values::an_unknown_index_reads_and_writes_by_merge	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+composite-values	C35	piperine-transpile/lib::rt::control::tests::unrolled_cuts_at_sixty_four	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+composite-values	C36	piperine-transpile/print::a_reaction_loop_committing_after_an_unknown_decision_commits_maybe	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+composite-values	C34	piperine-transpile/print::unknown_decisions_merge_written_locals_and_loop_exits	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+generics	C49	piperine-language/types_generics::a_call_of_a_generic_extern_intrinsic_types_through_the_generic_path	logic and matches_bits are lowered, so elaboration no longer refuses a generic extern call by name (explicit-unknowns phase B, MD-78, commit 80960adda); typing is held by a_call_of_an_extern_intrinsic_types_over_the_logic_of_std
+generics	C8	piperine-language/types_generics::an_impl_on_a_module_is_e0130	an impl on a module type is accepted, E0130 is gone (generics phase D, templates are values, user decision 2026-11-22, commit cd9af339d)
+generics	C39	piperine-language/types_generics::phase_c_d_and_e_forms_stay_p0001_by_name	the interim gate (UnfinishedForms) that kept later-phase forms P0001 was deleted when the phases landed (commit 52e5b1d14)
+generics	C127	piperine/book::a_bundle_is_refused_where_the_solver_reaches_it	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run)
+generics	C127	piperine/book::the_memory_bank_is_refused_for_its_template_and_bundle	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 4081a3b87)
+generics	C107	piperine/book::the_memory_bank_is_refused_only_for_its_bundle	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run)
+generics	C127	piperine/book::the_template_card_is_refused_for_its_template_and_bundle	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 4081a3b87)
+generics	C107	piperine/book::the_template_card_is_refused_only_for_its_bundle	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run)
+generics	C127	piperine/book::a_bundle_is_refused_where_the_solver_reaches_it	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run)
+generics	C127	piperine/book::the_memory_bank_is_refused_for_its_template_and_bundle	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 4081a3b87)
+generics	C127	piperine/book::the_template_card_is_refused_for_its_template_and_bundle	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 4081a3b87)
+generics	C107	piperine/book::the_memory_bank_is_refused_only_for_its_bundle	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run)
+generics	C107	piperine/book::the_template_card_is_refused_only_for_its_bundle	the Book rows once pinned as refused run (resolved-nets-bundles, MD-83, commit 2882e166f: bundles run)
+generics	C49	piperine-language/types_generics::a_call_of_a_generic_extern_intrinsic_types_through_the_generic_path	logic and matches_bits are lowered, so elaboration no longer refuses a generic extern call by name (explicit-unknowns phase B, MD-78, commit 80960adda); typing is held by a_call_of_an_extern_intrinsic_types_over_the_logic_of_std
+generics	C8	piperine-language/types_generics::an_impl_on_a_module_is_e0130	an impl on a module type is accepted, E0130 is gone (generics phase D, templates are values, user decision 2026-11-22, commit cd9af339d)
+generics	C39	piperine-language/types_generics::phase_c_d_and_e_forms_stay_p0001_by_name	the interim gate (UnfinishedForms) that kept later-phase forms P0001 was deleted when the phases landed (commit 52e5b1d14)
+host-ii	C54	piperine-api/host::an_undriven_top_input_is_unknown	a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2)
+ir-rust	C56	piperine-ir/model::unknown_values_and_their_reads_print	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+ir-rust	C75	piperine-plan/shape::carriers_are_discrete_pins_with_a_known_byte	a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2)
+ir-rust	C110	piperine-transpile/compile::a_limit_or_stim_function_reading_a_carrier_is_refused_by_name	limit, ac_stim and bound_step under a selector are lowered, the refusal rows were lifted (commit 855164375)
+ir-rust	C71	piperine-transpile/digital::a_known_or_over_an_unwritten_input_gives_the_default	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+ir-rust	C107	piperine-transpile/digital::a_net_with_its_own_init_is_refused	a parent signal now reaches its children and a net starts at its init, so Netlist::circuit no longer refuses them (commit e55bd3f13)
+ir-rust	C106	piperine-transpile/digital::a_parent_signal_its_children_meet_on_is_refused	a parent signal now reaches its children and a net starts at its init, so Netlist::circuit no longer refuses them (commit e55bd3f13)
+ir-rust	C73	piperine-transpile/digital::an_unknown_condition_faults_and_commits_nothing	an unknown if in a reaction merges its arms instead of faulting (unknown-semantics, commit ef3eb49dd); the merge itself left with explicit-unknowns MD-78
+ir-rust	C74	piperine-transpile/digital::an_unknown_delay_commits_unknown_at_the_next_microstep	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+ir-rust	C68	piperine-transpile/lib::rt::flag::tests::an_unknown_operand_gives_an_unknown_result	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+ir-rust	C72	piperine-transpile/lib::rt::flag::tests::an_unknown_value_is_written_as_zero_bytes	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+ir-rust	C69	piperine-transpile/lib::rt::flag::tests::bool_operators_follow_the_level_rules	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+ir-rust	C70	piperine-transpile/lib::rt::flag::tests::known_or_is_known_and_high	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+long-run	C63	piperine-api/lib::recorder::tests::an_unknown_net_value_is_an_unknown_cell	a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2)
+long-run	C23	piperine-cli/commands::a_transient_that_ends_before_its_stop_fails_for_table_csv_and_plot	a digital-only transient runs to its stop, so it no longer fails for table, CSV or plot (commit c9368197c)
+msl-cli	C172	piperine-api/lib::plot::tests::an_unknown_value_breaks_the_run	a cell is a value and a top port needs its first value, no unknown cell (explicit-unknowns (MD-78: no value carries a flag), commit c7b1777aa)
+msl-cli	C124	piperine-api/lib::verdict::tests::an_unknown_pass_fails	a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f)
+msl-cli	C122	piperine-api/lib::verdict::tests::no_false_and_no_unknown_pass_is_a_pass	a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f)
+msl-cli	C62	piperine-api/records::an_unknown_field_is_unknown	the host tests models start at values and read directly, no unknown field (explicit-unknowns (MD-78: no value carries a flag), commit 4e199fbc7)
+msl-cli	C46	piperine-api/session::a_top_with_a_continuous_port_is_the_front_ends_diagnostic	a node port of the top gets a host source (params-and-io PI-07, MD-75, commit 167638125), no longer refused
+msl-cli	C45	piperine-api/session::a_top_with_discrete_in_ports_runs_with_them_unknown	a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2)
+msl-cli	C201	piperine-cli/commands::a_transient_that_ends_before_its_stop_fails_for_table_csv_and_plot	a digital-only transient runs to its stop, so it no longer fails for table, CSV or plot (commit c9368197c)
+msl-cli	C114	piperine-cli/commands::check_without_a_run_says_type_checking_needs_one	check types a package with no run, so its ok line no longer says type checking needs a run (commit 7f57de4e1, GN-09)
+msl-cli	C5	piperine-cli/commands::help_lists_exactly_the_seven_commands	piperine info adds an eighth command, the seven-command list no longer holds (commit 0bee023ec)
+msl-cli	C139	piperine-language/spec_structure::the_cli_chapter_sits_between_compiler_and_cheatsheet	the Book was reordered into two parts and its chapter ids and numbers changed (commit cdf8bffb3)
+msl-digital	C83	piperine-language/elab_digital::a_head_the_ir_cannot_hold_is_p0001	an event read as a bool is fired, no longer P0001 (unknown-semantics-events, MD-74, commit b31fdd60d)
+msl-digital	C178	piperine-language/elab_digital::the_stdlib_d2a_reads_its_match_scrutinee_at_each_test	edges are transitions, no std unit reads a flag (explicit-unknowns (MD-78: no value carries a flag), commit f61f84103)
+msl-digital	C68	piperine-language/elab_values::a_carrier_read_is_flagged_and_the_flag_reads_are_not	Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9)
+msl-digital	C71	piperine-language/elab_values::a_function_gets_one_variant_per_flag_pattern	Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9)
+msl-digital	C70	piperine-language/elab_values::a_partial_right_operand_under_a_flagged_short_circuit_is_p0001	the P0001 refusal became the merge lowering of a short-circuit operand (unknown-semantics US-04 AC 8, commit efd7f3ded); the merge left with explicit-unknowns MD-78
+msl-digital	C69	piperine-language/elab_values::a_short_circuit_over_a_flagged_operand_becomes_bitwise	Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9)
+msl-digital	C182	piperine-language/types_analog::an_emit_in_analog_is_p0001_by_name	an emit reached from analog through a fn is the trace of its call (finding 28, GAPS L72, commit 74ada2547), no longer P0001
+msl-digital	C24	piperine-language/types_carriers::the_flag_reads_are_typed	level, known_or and merge no longer resolve (explicit-unknowns (MD-78: no value carries a flag), commit 12c76b9fc)
+msl-digital	C58	piperine-language/types_modules::an_analog_read_of_a_carrier_outside_the_flag_reads_is_e0150	analog reads a discrete carrier as its value, the flag-total gate and E0150 rule are gone (explicit-unknowns (MD-78: no value carries a flag), commit 830204c28)
+msl-digital	C18	piperine-language/types_patterns::a_match_that_is_not_exhaustive_is_p0002	every P0002 of the checker is E0180 (params-and-io PI-06, commit ab5af9008), the P0002 of this claim no longer exists
+msl-digital	C15	piperine-language/types_patterns::an_enum_outside_the_subset_is_p0001	an enum without Repr is a value and a payload variant is accepted (composite-values CV-11 AC 1, commit ee71114af)
+msl-digital	C12	piperine-language/types_values::an_uncatalogued_method_is_p0001_by_name	a method miss on an integer is E0161 since the integer rows of Appendix H.1, the P0001 of this claim no longer exists (commit 817d505d6)
+msl-digital	C9	piperine-language/types_values::an_unsupported_width_or_float_is_named	f16, f32, f128 and integers of any width type-check (composite-values phase D, commit 80461e8f1), the refused forms of this claim now run
+msl-digital	C162	piperine-parity/buck_time::rise_and_fall_fire_on_edges_to_and_from_unknown	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+msl-digital	C112	piperine-transpile/digital::a_past_or_unknown_time_does_not_fire	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+msl-elab	C32	piperine-language/elab_structure::a_digital_block_is_p0001	a digital block is lowered, events guards and heads included (msl-elab, commit 9a657c20d), no longer P0001
+msl-elab	C18	piperine-language/elab_structure::a_node_init_that_reads_a_param_is_p0001	an initial value that reads a param folds per body variant (msl-elab, commit a5793bf3b), no longer P0001
+msl-elab	C4	piperine-language/elab_values::an_unknown_or_ported_top_is_one_diagnostic	a node port of the top gets a host source (params-and-io PI-07, MD-75, commit 167638125), no longer refused
+msl-fixes	C9	piperine-api/records::a_short_run_without_finish_still_fails	a digital-only transient runs to its stop and nothing ends it short (commits c9368197c and 3ca9898a7); the defect L56 this claim premised is closed
+msl-fixes	C78	piperine-cli/book::the_clipper_refusal_no_longer_names_sin	the clipper runs, its refusal is gone (unknown-semantics-events, MD-74, commit 140f88423)
+msl-fixes	C38	piperine-language/types_analog::simparam_stays_p0001	simparam is lowered (analog-operators AO-07, MD-82); its P0001 test became a mismatch check in commit dc093091b
+msl-fixes	C28	piperine-language/types_values::comparing_an_enum_without_partial_ord_is_p0002	every P0002 of the checker is E0180 (params-and-io PI-06, commit ab5af9008), the P0002 of this claim no longer exists
+msl-fixes	C56	piperine-parity/source_stdlib::a_row_over_an_unknown_value_is_unknown	every model carrier starts at a value, no unknown row (explicit-unknowns (MD-78: no value carries a flag), commit ae92deca8)
+msl-parser	C26	piperine-language/msl::unknown_as_value_ok_as_name_e0908	Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9)
+msl-polish	C16	piperine-language/pom::a_local_shadows_an_implicit_param	m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311)
+msl-polish	C15	piperine-language/pom::m_and_dtemp_are_unknown_outside_a_module	m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311)
+msl-polish	C14	piperine-language/pom::m_and_dtemp_resolve_inside_a_module	m and dtemp leave the built-in table, no implicit params (generics phase D, user decision 2026-11-23, L29, commit 49c3ce311)
+msl-pom	C62	piperine-language/pom::impl_on_module_is_e0130	an impl on a module type is accepted, E0130 is gone (generics phase D, templates are values, user decision 2026-11-22, commit cd9af339d)
+msl-stdlib	C58	piperine-language/std::known_resolves_into_std_values	level, known_or and merge no longer resolve (explicit-unknowns (MD-78: no value carries a flag), commit 12c76b9fc)
+msl-stdlib	C36	piperine-language/std::prelude_is_eight_reexports	the standard library gained the logic namespace so the nine-namespace and eight-reexport counts no longer hold (explicit-unknowns (MD-78: no value carries a flag), commit 08fd1771d)
+msl-stdlib	C34	piperine-language/std::std_root_declares_nine_namespaces	the standard library gained the logic namespace so the nine-namespace and eight-reexport counts no longer hold (explicit-unknowns (MD-78: no value carries a flag), commit 08fd1771d)
+msl-stdlib	C84	piperine-language/std::the_gate_builds_18_fences	the galleries were rewritten in the explicit model, the gate counts other fences than 18 (explicit-unknowns (MD-78: no value carries a flag), commit 1cf00c4a6)
+msl-typeck	C37	piperine-language/types_values::a_closure_outside_an_argument_is_p0001	closures are typed wherever they stand (commit 2837c128a), the P0001 of this claim no longer exists
+msl-typeck	C41	piperine-language/types_values::a_function_is_a_value_only_as_an_argument	a function name is a value wherever it stands (commit d22938e51), the P0001 of this claim no longer exists
+msl-typeck	C35	piperine-language/types_values::a_let_without_type_or_value_is_p0001	a let with neither type nor value is no longer P0001, the loop forms type-check (commit 2cff07be3)
+solver-abi-core	C6	piperine-abi/lib::a_valueless_field_with_value_bytes_is_not_canonical	a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2)
+solver-abi-core	C4	piperine-abi/lib::shipped_layouts_have_their_stated_fields	a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2)
+solver-abi-digital	C17	piperine-digital-solver/lib::a_moving_known_field_is_zeroed_and_observed	a pin holds the bytes of its type, no known byte (explicit-unknowns (MD-78: no value carries a flag), commit 173dea8f2)
+solver-abi-digital	C29	piperine-digital-solver/lib::a_settle_commit_with_no_delay_is_refused	a settle commit with no delay is held for the next time point, not refused (MD-74, commit b847252a9)
+solver-restructure	C28	piperine-digital-solver/lib::external_model_emits_through_the_sink	the two-phase digital engine and its sink were removed, the device ABI is the only contract (MD-62, commit 3bdbc5fca)
+solver-restructure	C23	piperine-solver/lib::owner_depends_on_both_sub_solvers_only	owner_depends_on_the_abi_and_both_sub_solvers_only replaces it since the owner binds devices over piperine-abi (MD-61, commit 84457807a)
+solver-restructure	C29	piperine-solver/lib::same_time_events_order_by_seq	the Element contract and the stratified event regions were removed (MD-62, commit 52713faf7)
+solver-restructure	C22	piperine-solver/lib::sub_solvers_depend_on_no_workspace_crate	sub_solvers_depend_on_the_abi_crate_only replaces it since piperine-abi sits under the solver crates (MD-61, commit 593182662)
+unknown-semantics	C54	piperine-abi/contract::merge_keeps_equal_known_fields_and_clears_the_rest	one commit entry, no commit flags in the ABI (explicit-unknowns (MD-78: no value carries a flag), commit c4881df48)
+unknown-semantics	C55	piperine-abi/thunks::a_host_without_commit_with_is_a_named_fault	one commit entry, no commit flags in the ABI (explicit-unknowns (MD-78: no value carries a flag), commit c4881df48)
+unknown-semantics	C60	piperine-api/lib::verdict::tests::a_maybe_fatal_is_not_fatal	a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f)
+unknown-semantics	C59	piperine-api/records::maybe_is_decoded_beside_the_fields	a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f)
+unknown-semantics	C34	piperine-cli/commands::a_maybe_record_prints_maybe_and_a_known_one_does_not	the run and docs targets follow the explicit model, no maybe print (explicit-unknowns (MD-78: no value carries a flag), commit 68ad0795e)
+unknown-semantics	C49	piperine-digital-solver/engine::a_maybe_commit_converts_the_pending_it_would_remove	one commit entry, no commit flags in the ABI (explicit-unknowns (MD-78: no value carries a flag), commit c4881df48)
+unknown-semantics	C46	piperine-digital-solver/engine::a_merge_commit_equal_to_the_value_fires_no_change	one commit entry, no commit flags in the ABI (explicit-unknowns (MD-78: no value carries a flag), commit c4881df48)
+unknown-semantics	C57	piperine-interpreter/interpreter::the_unknown_nodes_are_refused_by_name	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+unknown-semantics	C56	piperine-ir/model::the_unknown_nodes_type_print_and_check	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+unknown-semantics	C40	piperine-language/elab_unknowns::analog_reading_a_maybe_unknown_value_is_e0150	Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9)
+unknown-semantics	C4	piperine-language/elab_unknowns::unknown_deciding_structure_is_e0151	Unknown is a name, not a literal (explicit-unknowns (MD-78: no value carries a flag), commit dbe7529d9)
+unknown-semantics	C19	piperine-language/types_unknowns::a_bad_pattern_is_e0702	level, known_or and merge no longer resolve (explicit-unknowns (MD-78: no value carries a flag), commit 12c76b9fc)
+unknown-semantics	C41	piperine-language/types_unknowns::a_flag_total_function_may_take_a_carrier_in_analog	analog reads a discrete carrier as its value, the flag-total gate and E0150 rule are gone (explicit-unknowns (MD-78: no value carries a flag), commit 830204c28)
+unknown-semantics	C18	piperine-language/types_unknowns::cast_between_widths_is_e0701	Intrinsic cast and same are gone, both run from std/values.msl and a width mismatch is E0127 (explicit-unknowns, MD-78, commit 3cadd981d)
+unknown-semantics	C3	piperine-parity/source_unknowns::a_const_holding_unknown_reads_unknown_everywhere	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C38	piperine-parity/source_unknowns::a_math_function_of_an_unknown_value_is_unknown	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C36	piperine-parity/source_unknowns::a_maybe_check_is_judged_as_unknown	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C35	piperine-parity/source_unknowns::a_maybe_finish_does_not_end_the_run	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C26	piperine-parity/source_unknowns::a_panic_under_unknown_control_makes_the_merge_unknown	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C37	piperine-parity/source_unknowns::a_record_field_keeps_its_flag	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C33	piperine-parity/source_unknowns::a_record_under_unknown_control_is_maybe	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C24	piperine-parity/source_unknowns::an_if_expression_and_an_if_statement_commit_the_same	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C32	piperine-parity/source_unknowns::an_unknown_delay_under_unknown_control_commits_unknown_next	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C28	piperine-parity/source_unknowns::an_unknown_guard_runs_the_reaction_as_a_maybe	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C20	piperine-parity/source_unknowns::an_unknown_if_runs_both_arms_without_a_fault	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C2	piperine-parity/source_unknowns::an_unknown_initial_value_fires_no_change_at_zero	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C1	piperine-parity/source_unknowns::an_unknown_initial_value_starts_every_level_unknown	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C25	piperine-parity/source_unknowns::an_unknown_match_merges_every_arm	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C21	piperine-parity/source_unknowns::both_arms_committing_commit_their_merge	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C14	piperine-parity/source_unknowns::cast_keeps_each_level_and_its_flag	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C15	piperine-parity/source_unknowns::cast_to_a_tag_with_no_variant_is_unknown	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C5	piperine-parity/source_unknowns::committing_unknown_makes_every_level_unknown	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C29	piperine-parity/source_unknowns::definitions_lets_and_functions_merge_alike	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C50	piperine-parity/source_unknowns::delays_one_tick_apart_are_one_key	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C23	piperine-parity/source_unknowns::equal_known_commits_stay_known	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C39	piperine-parity/source_unknowns::known_or_with_an_unknown_default_gives_that_default	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C9	piperine-parity/source_unknowns::level_out_of_range_is_a_panic_naming_k	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C6	piperine-parity/source_unknowns::level_reads_each_level_of_a_known_value	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C7	piperine-parity/source_unknowns::level_with_a_known_index_is_known	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C10	piperine-parity/source_unknowns::level_with_an_unknown_index_merges_every_level	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C16	piperine-parity/source_unknowns::logic_builds_known_and_unknown_values	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C17	piperine-parity/source_unknowns::matches_bits_follows_its_table	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C47	piperine-parity/source_unknowns::merge_of_a_value_with_itself_is_that_value	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C12	piperine-parity/source_unknowns::merge_of_different_values_is_unknown_and_commutative	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C11	piperine-parity/source_unknowns::merge_of_equal_known_values_is_that_value	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C45	piperine-parity/source_unknowns::neither_arm_committing_commits_nothing	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C22	piperine-parity/source_unknowns::one_arm_committing_merges_with_the_value_then	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C13	piperine-parity/source_unknowns::same_compares_flags_and_values	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C27	piperine-parity/source_unknowns::short_circuit_operands_follow_the_merge	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C48	piperine-parity/source_unknowns::the_pfd3_reaction_keeps_state_unknown_until_a_known_commit	the unknown tests became explicit-model tests: source_unknowns.rs and tests/unknowns are gone, successors in source_values explicit.rs (explicit-unknowns (MD-78: no value carries a flag), commit 029388153)
+unknown-semantics	C58	piperine-plan/shape::every_record_layout_ends_with_maybe	a record holds its declared fields only, no maybe field (explicit-unknowns (MD-78: no value carries a flag), commit 0f6f7cd2f)
+unknown-semantics	C53	piperine-transpile/digital::an_unknown_condition_merges_both_arms	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+unknown-semantics	C52	piperine-transpile/lib::rt::commits::tests::a_join_merges_keys_by_carrier_and_due	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+unknown-semantics	C51	piperine-transpile/lib::rt::control::tests::choose_runs_one_arm_or_merges_both	no flag in the IR, generated code runs one path (explicit-unknowns (MD-78: no value carries a flag), commit d7ad648d2)
+value-semantics	C28	piperine-parity/source_values::the_library_items_that_took_borrows_give_the_same_results	its logic and matches_bits half became logic_and_matches_bits_give_the_table_values, the successor named by commit 0d24f0ba0 (explicit-unknowns (MD-78: no value carries a flag))
+integrated-tests	C4	command-proof	history-bound command against 856d2668; red at base 93c831ffc
+integrated-tests	C46	command-proof	history-bound command against 856d2668; red at base 93c831ffc
+solver-restructure	C30	command-proof	history-bound command against e129b869; red at base 93c831ffc
+solver-restructure	C31	command-proof	history-bound command against e129b869; red at base 93c831ffc
+solver-restructure	C37	command-proof	history-bound command against e129b869; red at base 93c831ffc
+solver-restructure	C40	command-proof	history-bound command against e129b869; red at base 93c831ffc
+solver-restructure	C32	command-proof	the baseline of e129b869 was superseded by MD-62: the Element contract and the two-phase digital engine were removed with their tests (commits 52713faf7, 3bdbc5fca, 97ab24772, 951fb9acf); red at base 93c831ffc
+solver-abi-integration	C23	command-proof	history-bound command against 98b30ad6; red at base 93c831ffc
+solver-abi-integration	C11	command-proof	needs differential.txt and the local tag solver-abi-integration-differential, absent from this repository; red at base 93c831ffc
+long-run	C44	command-proof	history-bound command against a5f23ea4; red at base 93c831ffc
+msl-fixes	C15	command-proof	history-bound command against 4293de6b; red at base 93c831ffc
+msl-fixes	C82	command-proof	history-bound command against 4293de6b; red at base 93c831ffc
+msl-digital	C155	command-proof	snapshot of GAPS.md at the time of the feature; GAPS.md was rewritten by later features; red at base 93c831ffc
+msl-digital	C156	command-proof	snapshot of GAPS.md at the time of the feature; GAPS.md was rewritten by later features; red at base 93c831ffc
+solver-hygiene	C49	command-proof	snapshot of GAPS.md at the time of the feature; GAPS.md was rewritten by later features; red at base 93c831ffc
+solver-abi-analog	C23	command-proof	exact count: the crate has 45 unit tests, grown by later features; the claim said 24; red at base 93c831ffc (44)
+solver-abi-digital	C45	command-proof	the old engine unit tests were removed with the two-phase engine (MD-62, commit 3bdbc5fca); the crate has 2 unit tests; red at base 93c831ffc
+transient-performance	C48	command-proof	branch-relative command (git merge-base origin/main HEAD): it judged the transient-performance branch, and on this branch code-clarity edits the parity files; green at base 93c831ffc only because merge-base is HEAD there
+retire-vams-frontend	C1	command-proof	history-bound: asserts the old VAMS front-end paths absent under crates/piperine-language, which later features recreated (src/pom, src/elab, then src/elaboration); red at base 93c831ffc
+retire-vams-frontend	C2	command-proof	history-bound: asserts every test file of piperine-language is named msl_*, which later features outgrew; red at base 93c831ffc
+retire-vams-frontend	C4	command-proof	exact count that grew: the 49 tests of the MSL front end became the merged msl target of 114 tests as later features added tests; the claim said 49; red at base 93c831ffc

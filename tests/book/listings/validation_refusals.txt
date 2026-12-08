@@ -1,0 +1,9 @@
+: shape `terms` (V1 UnreadableList): its stride or pointer does not fit its element
+book.msl:7:1: terms `i` (V2 UnrecognizedConstant): operator 9
+book.msl:7:1: terms `i` (V3 IndexOutOfRange): positive 7 of 2
+book.msl:1:1: continuous_pins `p` (V4 NotApplicable): hold_potential is set and its presence bit is clear
+book.msl:1:1: continuous_pins `p` (V5 LinkageNotAllowed): linkage kind 3 is not allowed in continuous_pins
+book.msl:4:1: discrete_pins `r` (V6 LinkageRepeated): another parameter has this name
+book.msl:9:1: functions `current` (V7 ValueNotAsRequired): partial 0 write byte 4 is not the start of a real
+book.msl:9:1: functions `current` (V8 AccessNotAllowed): read 2 of aspect 4 is not allowed to AnalogFunction
+book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a term without OWNS_LIMIT_CORRECTION

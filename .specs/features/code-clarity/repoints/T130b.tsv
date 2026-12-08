@@ -1,0 +1,7 @@
+# T130b (P19-4): the interim names T130 gave six tests said something else; each takes a name for what it tests.
+replace piperine-language/types_patterns::aggregates::the_rows_of_aggregate_method_to_aggregate_method_type_check piperine-language/types_patterns::aggregates::the_array_iterator_and_range_rows_type_check
+replace piperine-language/types_patterns::compound::a_method_outside_compound_method_compound_method_is_e0161 piperine-language/types_patterns::compound::a_method_missing_from_bool_and_option_is_e0161
+replace piperine-language/elab_structure::files::a_one_row_table_under_a_dimension_is_e0704 piperine-language/elab_structure::files::a_one_row_table_under_discrete_control_is_e0704
+replace piperine-language/std::galleries::the_fences_generics_phase_three_lifted_are_checked piperine-language/std::galleries::the_generic_module_fences_are_checked
+replace piperine-language/types_generics::generics::phase_four_and_five_forms_stay_p0001_by_name piperine-language/types_generics::generics::a_form_a_later_phase_delivers_stays_p0001_by_name
+replace piperine-language/elab_structure::instances::an_unnamed_placement_is_module_hash_count piperine-language/elab_structure::instances::an_unnamed_placement_is_module_hash_index

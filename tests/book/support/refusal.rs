@@ -1,10 +1,10 @@
 //! `Refusal`: what a Book test reads from a run that failed, and the assertion that a block the
-//! Book shows refused is still refused (RE-02 AC 2 and 3).
+//! Book shows refused is still refused.
 
 use std::ops::Range;
 
 use piperine::Failure;
-use piperine_lang::msl::Diagnostic;
+use piperine_language::msl::Diagnostic;
 
 use super::model::Ran;
 

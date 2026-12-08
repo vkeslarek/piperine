@@ -204,7 +204,7 @@ configuration (TMAX 10 n on both sides), as `tran_pwl_rc.cir` does.
 ### On-demand registry (`suite_hygiene.rs`)
 
 - **Purpose**: keep every `test = false` target registered, documented and really on demand.
-- **Location**: `crates/piperine-lang/tests/suite_hygiene.rs`
+- **Location**: `crates/piperine-language/tests/suite_hygiene.rs`
 - **Interfaces**:
   - `OnDemandManifest::targets(manifest: &str) -> Vec<String>` - the `[[test]]` names with `test = false`.
   - `const ON_DEMAND_TARGETS: [(&str, &str, &str); N]` - crate directory, target, why.

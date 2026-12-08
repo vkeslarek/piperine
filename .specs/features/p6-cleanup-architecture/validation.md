@@ -39,7 +39,7 @@
 
 | Criterion | Spec-defined outcome | Evidence | Result |
 |---|---|---|---|
-| AC2: no POM traversal / `CircuitCompiler` in `design.rs`/`module.rs`/`instance.rs` | zero hits | `rg "piperine_lang::pom\|CircuitCompiler" crates/piperine-python/src/{design,module,instance}.rs` → **empty**; delegation shape confirmed at `design.rs:53-69` (forward + `PyValueError` map), `module.rs:92-130` | ✅ PASS |
+| AC2: no POM traversal / `CircuitCompiler` in `design.rs`/`module.rs`/`instance.rs` | zero hits | `rg "piperine_language::pom\|CircuitCompiler" crates/piperine-python/src/{design,module,instance}.rs` → **empty**; delegation shape confirmed at `design.rs:53-69` (forward + `PyValueError` map), `module.rs:92-130` | ✅ PASS |
 | AC3 (D6): names/signatures/defaults/returns/messages byte-identical | python suite unchanged at 59; parity green | `cargo test -p piperine-python` → **59 passed / 0 failed**; `tests/host_parity.rs:274-287` green | ✅ PASS |
 | AC4: parity enumerates the lifted model both sides | canonical lists; Rust compile-time + Python runtime `missing:`/`extra:` both directions | `tests/host_parity.rs:30-38` (lists), `:177-216` (`call_every_rust_model_method`), `:242-250` (both-direction probe), `:275` test | ✅ PASS |
 

@@ -1,0 +1,75 @@
+crates/piperine-api/src/probe.rs::Probe::resolve	-
+crates/piperine-interpreter/src/composite.rs::CompositeForms::walk	-
+crates/piperine-interpreter/src/device.rs::Interpreted::inputs	-
+crates/piperine-interpreter/src/walk/diagnostics.rs::InterpreterWalk::form_name	kept: one arm per variant, every arm a one-line name
+crates/piperine-ir/src/model/reading/dependencies/walk/expressions.rs::DependencyWalk::leaf_value	kept: one arm per variant
+crates/piperine-ir/src/differentiate.rs::Differentiation::method	-
+crates/piperine-ir/src/model/print/arenas.rs::IrPrinter::form	kept: one arm per variant
+crates/piperine-ir/src/model/print/expression.rs::IrPrinter::expression	kept: one arm per variant
+crates/piperine-ir/src/model/print/expression.rs::IrPrinter::statement	kept: one arm per variant
+crates/piperine-ir/src/statements.rs::Statements::of	-
+crates/piperine-language/src/elaboration/structure/body.rs::StructureLowering::lower_body_under_substitution	kept: the pass order of one body, each step a call into its concern
+crates/piperine-language/src/elaboration/digital/carriers.rs::DigitalLowering::lower_carrier	kept: one carrier built in the order its parts depend on each other (role and initial value, nature, type, array shape, initializer, name), each stage reading the one before
+crates/piperine-language/src/elaboration/value/compound.rs::ValueLowering::lower_option	kept: an exhaustive match over the forms of an `Option` expression, one arm per form; the repeated unpacking of a packed read is `option_halves`, the long arms already methods
+crates/piperine-language/src/elaboration/value/compound.rs::ValueLowering::lower_option_row	kept: an exhaustive match over the Option rows of Appendix H.4, one arm per row
+crates/piperine-language/src/elaboration/constants/evaluator/methods.rs::ConstEval::known_method	kept: one arm per method row of Appendix H, each folding its constants
+crates/piperine-language/src/elaboration/constants/evaluator/sequences.rs::ConstEval::run_row	kept: one arm per sequence row of Appendix H.7
+crates/piperine-language/src/elaboration/digital/element_commits.rs::DigitalLowering::place_target	kept: one place read from its root outward (reached place, root, carrier, element, then each path step), the steps sharing the type being narrowed
+crates/piperine-language/src/elaboration/digital/elements.rs::DigitalLowering::node_run	kept: one name resolved to a run of nodes in order (peel the indexes, find the frame and declaration, the shape, the implicit generation ordinals, each index folded into the flat position), the stages sharing the shape's dims
+crates/piperine-language/src/elaboration/functions/declarations.rs::FunctionLowering::lower_function	kept: one variant in the order its IR function needs (name, parameters, declared result, body, half-specific locals), the stages sharing the scope and the flag the parameters set
+crates/piperine-language/src/elaboration/structure/hoist.rs::StructureLowering::hoist	kept: one hoisted placement in the order its frame needs (the callee and the cycle check, the params under the caller's substitution, the frame, the out and node ports, the lowering inside it), the substitution swapped around two of the stages
+crates/piperine-language/src/elaboration/value/iterators.rs::ValueLowering::prepare	kept: the source of the sequence, then each adaptor in order, the stages and the length built up by both
+crates/piperine-language/src/elaboration/value/expressions.rs::ValueLowering::lower_call	kept: the dispatch over the callee the checker resolved, one arm per callee kind
+crates/piperine-language/src/elaboration/value/expressions.rs::ValueLowering::lower_expression_unchecked	kept: an exhaustive match over BodyExpressionKind, one arm per expression kind, each arm a call into its family
+crates/piperine-language/src/elaboration/value/patterns.rs::ValueLowering::test_pattern	kept: an exhaustive match over the forms of a pattern, one arm per form
+crates/piperine-language/src/elaboration/structure/placement.rs::StructureLowering::bind_params	kept: the params of a placement in the order they depend on each other (host override, given value or default, each bound before the next default reads it; then the `where` of each and of the instance), the stages sharing the bindings
+crates/piperine-language/src/elaboration/structure/placement.rs::StructureLowering::place_instance	kept: one instance in the order the IR needs it (params and key, body plan, nodes, nets, resolved carriers, children), the stages sharing the plan and the nets
+crates/piperine-language/src/elaboration/value/returns.rs::ValueLowering::lower_inlined_option_call	kept: the inlined call of an `Option` function in the order its pair needs (arguments, tail, exit slots, statements, the two reads), the stages sharing the locals of the exit slots
+crates/piperine-language/src/elaboration/structure/structural.rs::StructureLowering::classify_key_params	kept: one rule per way a param becomes a key (initial values, array lengths, generation, const generic arguments, template heads, reaches), each a loop over the modules, then the fixed point of the last rule
+crates/piperine-language/src/msl/parser/check.rs::ParseCheck::expression_inner	kept: an exhaustive match over the expression kinds, one short arm per kind; splitting it would only scatter the arms
+crates/piperine-language/src/msl/parser/check.rs::ParseCheck::statement	kept: an exhaustive match over the statement kinds, one short arm per kind
+crates/piperine-language/src/msl/parser/parse.rs::SourceParser::tokenize_limited	kept: one scan over the token vector with a single cursor and the two E0910 counters; every branch is a few lines of one state machine
+crates/piperine-language/src/msl/parser/item.rs::ItemGrammar::definition	kept: a flat list of one `let` per item form joined by one `first_of`; no branching, each form reads on its own
+crates/piperine-language/src/msl/parser/item.rs::ItemGrammar::fn_declaration	kept: one combinator chain for the signature and body of a function; each stage is a line of the grammar production
+crates/piperine-language/src/msl/parser/msl.rs::ModuleGrammar::module_declaration	kept: one combinator chain for the module production of B.3; each stage is a line of the grammar
+crates/piperine-language/src/msl/parser/msl.rs::ModuleGrammar::recover_item	kept: one list of recovery alternatives for a module item, one `let` per form joined by one `first_of`
+crates/piperine-language/src/msl/parser/pattern.rs::PatternGrammar::definition	kept: a flat list of one `let` per pattern form joined by one `first_of`; no branching
+crates/piperine-language/src/msl/parser/type_syntax.rs::TypeGrammar::definition	kept: a flat list of one `let` per type form joined by one `first_of`; no branching
+crates/piperine-language/src/msl/print/expressions.rs::SyntaxPrinter::expression_inner	kept: an exhaustive match over the expression kinds, one short arm per kind
+crates/piperine-language/src/pom/check.rs::Design::check_nodes	-
+crates/piperine-language/src/pom/check.rs::Refs::declaration	-
+crates/piperine-language/src/pom/check.rs::Refs::expression	-
+crates/piperine-language/src/pom/index.rs::IndexBuilder::build	kept: one pass per table in the order the tables fill; each pass reads one arena, a split only moves the loops
+crates/piperine-language/src/pom/lower/body.rs::Lowerer::expression_inner	-
+crates/piperine-language/src/pom/resolve/name_resolution.rs::NameResolution::run	kept: the stages run in the one order the resolution depends on; each stage is a call, so a split only renames the calls
+crates/piperine-language/src/pom/resolve/names.rs::Names::declaration	-
+crates/piperine-language/src/pom/resolve/names.rs::Names::expression_inner	-
+crates/piperine-language/src/pom/reflect/body/to_ast.rs::Rebuild::expression_inner	-
+crates/piperine-language/src/types/analog/analog.rs::AnalogTyping::probe	kept: the rules of one probe in the order of their diagnostics (the access it names, the place, the arity, the natures of its nodes, then the role it reads); each rule is a guard and an early return, and the access lookup is already its own method
+crates/piperine-language/src/types/value/expression.rs::ExpressionTyping::binary	kept: one match over the binary operators, an arm per rule of §1.5; each arm names the operand rule of its operators
+crates/piperine-language/src/types/value/expression.rs::ExpressionTyping::expected_flow	kept: an exhaustive match over the expression kinds, one arm per form that hands the expected type to the part it flows into; the arms that took more than a line are the methods `if_as` and `negated_integer_as`
+crates/piperine-language/src/types/value/expression.rs::ExpressionTyping::infer_kind	kept: an exhaustive match over the expression kinds, each arm dispatching to the method of its form
+crates/piperine-language/src/types/value/expression.rs::ExpressionTyping::let_statement	kept: the steps of one `let` of a plain name in order (the annotation, a closure whose parameters wait for a call, the initializer, the bookkeeping of the binding), each reading what the one before it fixed, with an early return where one ends it
+crates/piperine-language/src/types/module/module.rs::ModuleTyping::connections	kept: the connection rules of one placement in order (the ports and their types, the arity as E0141 or E0312, then one arm per kind of port, each arm one call); the order is the order of the diagnostics
+crates/piperine-language/src/types/module/module.rs::ModuleTyping::placement	kept: the steps of one placement in the order its rules need them: the place is judged first, the placement is pushed before its arguments are typed so a feedback through it reads it, and popped after the connections; each step reads what the one before fixed, with an early return where one ends it
+crates/piperine-plan/src/netlist.rs::PlanNetlist::circuit	-
+crates/piperine-solver/src/analyses/tf.rs::TransferFunctionSolver::calculate_gain	-
+crates/piperine-solver/src/analyses/tf.rs::TransferFunctionSolver::calculate_output_resistance	-
+crates/piperine-solver/src/analyses/tf.rs::TransferFunctionSolver::new	-
+crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::closure	-
+crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::reads	-
+crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::terms_function	-
+crates/piperine-transpile/src/print/digital/cross.rs::DigitalPrinter::cross	-
+crates/piperine-transpile/src/print/digital.rs::DigitalPrinter::bind	-
+crates/piperine-transpile/src/print/digital.rs::DigitalPrinter::event	-
+crates/piperine-transpile/src/print/library.rs::LibraryPrinter::body	-
+crates/piperine-transpile/src/print/library.rs::LibraryPrinter::closure	-
+crates/piperine-transpile/src/print/library.rs::LibraryPrinter::design	-
+crates/piperine-transpile/src/print/analog/limit.rs::AnalogPrinter::limit	-
+crates/piperine-transpile/src/print/analog/site.rs::AnalogPrinter::cap	-
+crates/piperine-transpile/src/print/analog/site.rs::AnalogPrinter::stimulus	-
+crates/piperine-transpile/src/print/types.rs::TypeItems::enum_carried	-
+crates/piperine-transpile/src/print/types.rs::TypeItems::item	-
+crates/piperine-transpile/src/print/expression.rs::ExpressionPrinter::piece	kept: one arm per variant
+crates/piperine-language/src/types/callee.rs::IntrinsicBinding::method	kept: one arm per variant
+crates/piperine-language/src/types/generics/inference.rs::Inference::unify	kept: one arm per form of type that can hold a parameter, each arm unifying the parts of that form

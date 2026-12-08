@@ -32,7 +32,7 @@ This feature makes `piperine run` execute a complete MSL project, shows `emit!` 
 | The language server, in any form, and the VS Code extension | deferred by the user, 2026-11-16: "O lang-server é o menos importante, vai ficar para bem depois." `piperine-lang-server` and `editors/` are not touched; the crate stays a workspace member outside `default-members` and still does not build |
 | Formatting options, a configuration file for `fmt`, formatting a range | one canonical layout, as the printer has today |
 | A terminal plot, PNG output, interactive plots, more than one chart layout | Q3: one SVG per run, written by hand with no plotting dependency. A terminal plot would put variable-width drawing on a standard output the Book compares byte for byte |
-| Reformatting `crates/piperine-lang/std`, the galleries or `examples/buck/src` | the formatter is proven on them; rewriting them is a separate, reviewable change |
+| Reformatting `crates/piperine-language/std`, the galleries or `examples/buck/src` | the formatter is proven on them; rewriting them is a separate, reviewable change |
 | Host stimulus: `drive`, `force`, `release`, waits, sequences, a `set` during a run | the stimulus of a CLI run is an MSL bench module; the host API for sequences comes with the host library |
 | Monte Carlo, optimization, sensitivities, noise, transfer function, pole-zero, periodic steady state, S-parameters from the CLI | the solver has them; the CLI asks for `op`, `dc`, `ac` and `transient` only. Each further analysis is a table key away, added when a design needs it |
 | ngspice raw files | Q3 |
@@ -475,7 +475,7 @@ Rows `Q1` to `Q8` are the user's answers of 2026-11-15, in the user's words. The
 4. The system SHALL NOT state anywhere in `docs/spec/` that stimulus or a testbench lives only in the host.
 5. The system SHALL keep every error code of `docs/spec/` defined exactly once.
 
-**Independent Test**: `cargo test -p piperine-lang --test spec_text`.
+**Independent Test**: `cargo test -p piperine-language --test spec_text`.
 
 ---
 
@@ -521,9 +521,9 @@ Rows `Q1` to `Q8` are the user's answers of 2026-11-15, in the user's words. The
 8. WHEN two statements or two members are separated by one or more blank lines THEN the system SHALL print exactly one blank line between them.
 9. IF the source does not parse THEN the system SHALL return the diagnostics and no text.
 10. The system SHALL satisfy criteria 1 to 3 on every file of the standard library, every gallery fixture, every file of `examples/buck` and `examples/rc`, every MSL twin of `tests/ngspice/` and every `msl` block of the Book.
-11. The system SHALL leave `piperine_lang::msl::print` giving the text it gives today for every tree.
+11. The system SHALL leave `piperine_language::msl::print` giving the text it gives today for every tree.
 
-**Independent Test**: `cargo test -p piperine-lang --test msl_format`.
+**Independent Test**: `cargo test -p piperine-language --test msl_format`.
 
 ---
 

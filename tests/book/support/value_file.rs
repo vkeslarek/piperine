@@ -2,7 +2,7 @@
 //! with no ports and a reaction at 1 us that writes one record), so their targets run a statement and
 //! read the record it wrote the same way.
 
-use piperine::{Field, Overrides, Record};
+use piperine::{ApiRecordField, RequestOverrides, Record};
 
 use super::faulty::Faulty;
 use super::model::{Model, Ran};
@@ -14,8 +14,8 @@ pub struct ValueFile;
 
 impl ValueFile {
     /// The overrides of `piperine run <file> --analysis transient --stop 2e-6`.
-    pub fn transient() -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), stop: Some(2e-6), ..Overrides::default() }
+    pub fn transient() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), stop: Some(2e-6), ..RequestOverrides::default() }
     }
 
     /// The one record of the stream `stream` of the run `result`, written at 1 us. Panics with the failure
@@ -43,17 +43,17 @@ impl ValueFile {
     }
 
     /// Asserts that the field `name` of `record` is the integer `value`.
-    pub fn int(record: &Record, name: &str, value: i128) {
-        assert_eq!(Fields::of(record, name), &Field::Int(value), "the field `{name}`");
+    pub fn integer(record: &Record, name: &str, value: i128) {
+        assert_eq!(Fields::of(record, name), &ApiRecordField::Integer(value), "the field `{name}`");
     }
 
     /// Asserts that the field `name` of `record` is the variant named `variant` of an enum with no payload.
     pub fn variant(record: &Record, name: &str, variant: &str) {
-        assert_eq!(Fields::of(record, name), &Field::Variant(variant.to_string()), "the field `{name}`");
+        assert_eq!(Fields::of(record, name), &ApiRecordField::Variant(variant.to_string()), "the field `{name}`");
     }
 
     /// Asserts that the field `name` of `record` is the bool `value`.
     pub fn flag(record: &Record, name: &str, value: bool) {
-        assert_eq!(Fields::of(record, name), &Field::Bool(value), "the field `{name}`");
+        assert_eq!(Fields::of(record, name), &ApiRecordField::Bool(value), "the field `{name}`");
     }
 }
