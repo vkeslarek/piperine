@@ -382,6 +382,106 @@ mod tests {
         }
     }
 
+    /// The table of the attributes of the specification (`docs/abi/annex_e_rust_authoring.md`), read as data:
+    /// one row per attribute with its kind, its aspect form and its keys, each as the text writes it.
+    struct SpecificationTable {
+        rows: Vec<SpecificationRow>,
+    }
+
+    /// One row of the table of the attributes.
+    #[derive(Debug, PartialEq, Eq)]
+    struct SpecificationRow {
+        name: String,
+        is_macro: bool,
+        takes_aspect: bool,
+        keys: Vec<(String, KeyShape)>,
+    }
+
+    impl SpecificationTable {
+        /// The heading that opens the table in the specification.
+        const HEADING: &'static str = "### E.4.2 The table of the attributes";
+
+        /// The table of the specification file.
+        fn read() -> SpecificationTable {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/abi/annex_e_rust_authoring.md");
+            Self::of(&std::fs::read_to_string(path).expect("the specification of the Rust authoring surface"))
+        }
+
+        /// The table under the heading in `text`: the rows up to the next heading.
+        fn of(text: &str) -> SpecificationTable {
+            let section = text.split(Self::HEADING).nth(1).unwrap_or("");
+            let section = section.split("\n#").next().unwrap_or("");
+            let rows = section.lines().filter(|line| line.starts_with("| `")).map(SpecificationRow::parse).collect();
+            SpecificationTable { rows }
+        }
+
+        /// What the specification and the crate disagree on, one line each: an attribute or a key in one and not the other.
+        fn differences(&self) -> Vec<String> {
+            let crate_rows: Vec<SpecificationRow> = AttributeName::ALL.iter().map(|attribute| SpecificationRow::of_crate(*attribute)).collect();
+            let mut found = Vec::new();
+            for row in &crate_rows {
+                match self.rows.iter().find(|written| written.name == row.name) {
+                    None => found.push(format!("`{}` is in the crate and not in the specification", row.name)),
+                    Some(written) if written != row => found.push(format!("`{}` differs: the specification has {written:?}, the crate {row:?}", row.name)),
+                    Some(_) => {}
+                }
+            }
+            for written in &self.rows {
+                if !crate_rows.iter().any(|row| row.name == written.name) {
+                    found.push(format!("`{}` is in the specification and not in the crate", written.name));
+                }
+            }
+            found
+        }
+    }
+
+    impl SpecificationRow {
+        /// The row of an attribute as the crate has it.
+        fn of_crate(attribute: AttributeName) -> SpecificationRow {
+            SpecificationRow {
+                name: attribute.name().to_string(),
+                is_macro: attribute.is_macro(),
+                takes_aspect: attribute.takes_aspect(),
+                keys: attribute.keys().into_iter().map(|key| (key.name.to_string(), key.shape)).collect(),
+            }
+        }
+
+        /// A row of the table: `| `name` | kind | on | keys | generates |`; a key is a flag when bare, a field as
+        /// `key = …` and a list as `key(…)`; `<aspect>(<index>)` is the aspect form.
+        fn parse(line: &str) -> SpecificationRow {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            let quoted = |cell: &str| cell.split('`').skip(1).step_by(2).map(str::to_string).collect::<Vec<String>>();
+            let name = quoted(cells[1]).remove(0);
+            let written = quoted(cells[4]);
+            let takes_aspect = written.iter().any(|token| token.starts_with('<'));
+            let keys = written.iter().filter(|token| !token.starts_with('<')).map(|token| Self::key(token)).collect();
+            SpecificationRow { name, is_macro: cells[2] == "entry", takes_aspect, keys }
+        }
+
+        /// The key and its shape that one written token stands for.
+        fn key(token: &str) -> (String, KeyShape) {
+            if let Some((name, _)) = token.split_once(" = ") {
+                (name.to_string(), KeyShape::Field)
+            } else if let Some((name, _)) = token.split_once('(') {
+                (name.to_string(), KeyShape::List)
+            } else {
+                (token.to_string(), KeyShape::Flag)
+            }
+        }
+    }
+
+    #[test]
+    fn the_specification_lists_the_attributes_and_keys_of_the_crate() {
+        assert_eq!(SpecificationTable::read().differences(), Vec::<String>::new(), "the specification and the crate agree on every attribute and key");
+        let violating = SpecificationTable::of("### E.4.2 The table of the attributes\n\n| `limit` | helper | a field | `name = …`, `colour = …` | one |\n| `ghost` | helper | a field | | one |\n");
+        let found = violating.differences();
+        assert!(found.iter().any(|line| line.starts_with("`limit` differs")), "a key only the specification has: {found:?}");
+        assert!(found.contains(&"`ghost` is in the specification and not in the crate".to_string()));
+        assert!(found.contains(&"`trace` is in the crate and not in the specification".to_string()));
+        let shape = SpecificationTable::of("### E.4.2 The table of the attributes\n\n| `event_pin` | helper | a field | `name = …`, `linkage` | one |\n");
+        assert!(shape.differences().iter().any(|line| line.starts_with("`event_pin` differs")), "a flag where the crate has a field");
+    }
+
     #[test]
     fn the_catalogue_is_four_macros_and_thirteen_helpers() {
         let macros: Vec<&str> = AttributeName::ALL.iter().filter(|attribute| attribute.is_macro()).map(|attribute| attribute.name()).collect();

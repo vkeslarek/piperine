@@ -47,4 +47,5 @@ nav:
     - "B. Glossary": abi/annex_b_glossary.md
     - "C. Run-time data areas": abi/annex_c_runtime_areas.md
     - "D. Solver phases": abi/annex_d_solver_phases.md
+    - "E. The Rust authoring surface": abi/annex_e_rust_authoring.md
     - "F. The previous contract": abi/annex_f_previous_contract.md

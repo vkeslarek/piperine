@@ -51,10 +51,11 @@ reader who holds the nine kinds is oriented and can place anything else by looki
 | [`annex_b_glossary.md`](annex_b_glossary.md) | every noun against the language specification | informative |
 | [`annex_c_runtime_areas.md`](annex_c_runtime_areas.md) | where memory is | informative |
 | [`annex_d_solver_phases.md`](annex_d_solver_phases.md) | how each phase of the solver uses the ABI | informative |
+| [`annex_e_rust_authoring.md`](annex_e_rust_authoring.md) | the Rust authoring surface and the attributes | normative for `piperine-abi` and `piperine-abi-macros`, informative for the contract |
 | [`annex_f_previous_contract.md`](annex_f_previous_contract.md) | the mapping from the contract before this one | informative |
 | `build.py` | builds the specification as one page | |
 
-Chapters 1 to 13 are normative and use MUST, MUST NOT, MAY and SHOULD as RFC 2119 does.
+Chapters 1 to 13 are normative and use MUST, MUST NOT, MAY and SHOULD as RFC 2119 does. Annex E is normative for the two crates it names and adds nothing to the binary contract.
 
 ## How to cite
 

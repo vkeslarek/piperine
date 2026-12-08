@@ -2615,9 +2615,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the structure guards pass with the annex listed
-- [ ] an attribute or key in the crate and not in the annex, or the reverse, fails
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi-macros`, `cargo test -p piperine-repository-guards --test documentation`)
+- [x] the structure guards pass with the annex listed
+- [x] an attribute or key in the crate and not in the annex, or the reverse, fails
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi-macros`, `cargo test -p piperine-repository-guards --test documentation`)
 
 **Tests**: integration
 **Gate**: quick
