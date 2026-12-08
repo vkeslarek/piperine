@@ -639,9 +639,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new test: `an_observation_is_named_only_when_it_is_drained`
-- [ ] every existing test that reads `observations()` passes unedited
-- [ ] Gate check passes: Engine
+- [x] new test: `an_observation_is_named_only_when_it_is_drained`
+- [x] every existing test that reads `observations()` passes unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

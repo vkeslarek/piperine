@@ -10,7 +10,10 @@ use piperine_abi::shape::specification::LinkageKind;
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
+use std::sync::Arc;
+
 use crate::dag::Dag;
+use crate::observe::ObservationNames;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::tick::TickResolution;
 use crate::error::DigitalError;
@@ -448,6 +451,8 @@ pub struct DigitalPlan {
     /// What the view says of each instance's shape, in instance order.
     pub(crate) readings: Vec<InstanceReading>,
     cone: Vec<bool>,
+    /// The names an observation is named and ordered by, taken once at bind.
+    pub(crate) names: Arc<ObservationNames>,
 }
 
 impl DigitalPlan {
@@ -459,7 +464,17 @@ impl DigitalPlan {
         let analysis = Self::analyze_readings(&nets, &inputs, &readings, resolution)?;
         let dag = Dag::build(analysis.functions(), &nets)?;
         let cone = Self::parameter_cone(&nets, &instances, &readings, &analysis, &dag);
-        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, readings, cone })
+        let names = Arc::new(ObservationNames::new(
+            nets.iter().map(|net| net.name.clone()).collect(),
+            instances.iter().map(|instance| instance.path.clone()).collect(),
+            readings.iter().map(|reading| reading.pins.map(|pin| pin.name.clone())).collect(),
+        ));
+        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, readings, cone, names })
+    }
+
+    /// The names an observation of this plan is named and ordered by.
+    pub fn observation_names(&self) -> &Arc<ObservationNames> {
+        &self.names
     }
 
     /// The layout of the pins on `net` (P4 made them equal): the first pin's.

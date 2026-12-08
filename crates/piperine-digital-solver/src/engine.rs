@@ -7,7 +7,7 @@ pub mod instant;
 
 use crate::engine::instant::SettleSlots;
 use crate::net::{DigitalNetId, DigitalNetKind};
-use crate::observe::{ObservationBuffer, ObserveObservation};
+use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation};
 use crate::passing::PassingValues;
 
 use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
@@ -616,8 +616,14 @@ impl EngineDigital {
         self.observation.list()
     }
 
-    /// Hands out every observation made since the last drain.
+    /// Hands out every observation made since the last drain, named.
     pub fn drain_observations(&mut self) -> Vec<ObserveObservation> {
         self.observation.drain()
+    }
+
+    /// Hands out every observation made since the last drain by id: the owner names each with
+    /// `plan().observation_names()` where it delivers it.
+    pub fn drain_events(&mut self) -> Vec<ObservedEvent> {
+        self.observation.drain_events()
     }
 }

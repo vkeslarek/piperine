@@ -13,9 +13,9 @@ use crate::reading::{CellReading, CellSource, InstanceReading, PinAspect, Reacti
 
 use crate::dag::DagStep;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
-use crate::observe::{ObservationBuffer, ObserveObservation};
+use crate::observe::{ObservationBuffer, ObservedEvent};
 use crate::plan::{PlanAnalysis, DigitalBinding, DigitalPlan, DigitalInstancePlan};
-use crate::pin_tables::PinTables;
+use crate::pin_tables::{PinPlace, PinTables};
 use crate::queue::{Instant, Pending, Queue, QueueWriter};
 use crate::settle::SettleCommits;
 use crate::store::{Aligned, Store};
@@ -327,7 +327,7 @@ impl<'a> FunctionRun<'a> {
             // the pin of a record stream delivers the record (`ObserveObservation::Record`), not a value of a net: it may share its path
             // with a signal of the same size, and a host could not tell the two apart
             if !self.plan.nets[net.0 as usize].record {
-                self.observer.push(ObserveObservation::Change { net: self.plan.nets[net.0 as usize].name.clone(), at, bytes: self.store.value(net).to_vec() });
+                self.observer.push(&self.plan.names, ObservedEvent::Change { net, element: None, at, bytes: self.store.value(net).to_vec() });
             }
             self.dirty.mark_net(self.plan, net);
         }
@@ -338,8 +338,7 @@ impl<'a> FunctionRun<'a> {
     pub fn write_element(&mut self, net: DigitalNetId, element: u64, offset: u32, bytes: &[u8], at: Instant) -> bool {
         let changed = self.store.write_element(net, element, offset, bytes);
         if changed {
-            let name = format!("{}[{element}]", self.plan.nets[net.0 as usize].name);
-            self.observer.push(ObserveObservation::Change { net: name, at, bytes: self.store.element_value(net, element).to_vec() });
+            self.observer.push(&self.plan.names, ObservedEvent::Change { net, element: Some(element), at, bytes: self.store.element_value(net, element).to_vec() });
             self.dirty.mark_net(self.plan, net);
         }
         changed
@@ -348,7 +347,7 @@ impl<'a> FunctionRun<'a> {
     /// Fires event net `net`: observes it and dirties the functions that read its `CHANGED`.
     pub fn fire_net(&mut self, net: DigitalNetId, at: Instant) {
         self.store.fire(net);
-        self.observer.push(ObserveObservation::Fire { net: self.plan.nets[net.0 as usize].name.clone(), at });
+        self.observer.push(&self.plan.names, ObservedEvent::Fire { net, at });
         self.dirty.mark_net(self.plan, net);
     }
 
@@ -596,7 +595,8 @@ struct Planned {
     /// `None`: it never comes due, or (a settle commit) has no instant until it lands.
     due: Option<Instant>,
     replace: bool,
-    record: Option<String>,
+    /// The pin of the instance the record stream is, for a commit to a `RECORD` net.
+    record: Option<PinPlace>,
     /// A settle commit (§15 S1): made in the settle phase with no advancing delay, held by
     /// `SettleCommits` instead of queued.
     settle: bool,
@@ -751,9 +751,7 @@ impl CommitCheck<'_> {
         let s = self.statement(c)?;
         let due = self.due(c)?;
         let (net, element) = self.target(c, s)?;
-        let record = net
-            .filter(|n| self.nets[n.0 as usize].record)
-            .map(|_| format!("{}.{}", self.path, self.pin_names[s.pin]));
+        let record = net.filter(|n| self.nets[n.0 as usize].record).map(|_| s.pin);
         // a record is observed where it is made, `(t, n)` (§19 rules 7, 8): it is no settle commit,
         // which is a change of state due at the next time point (§15 S1); a commit with an advancing
         // delay is an ordinary one (S7)
@@ -991,22 +989,22 @@ impl ReactionRun<'_> {
             fired.ran += 1;
             fired.irreversible |= job.irreversible;
             fired.finish |= result.finish;
-            let path = self.plan.instances[job.instance].path.clone();
             for p in result.plan {
-                self.queue_commit(job, &path, p);
+                self.queue_commit(job, p);
             }
         }
         fired
     }
 
-    /// Observes commit `p` of `job` (of the instance at `path`) and its record, then queues it, holds it as a settle
-    /// commit, or cancels the pending commit it replaces.
-    fn queue_commit(&mut self, job: &Job, path: &str, p: Planned) {
+    /// Observes commit `p` of `job` and its record, then queues it, holds it as a settle commit, or cancels the
+    /// pending commit it replaces.
+    fn queue_commit(&mut self, job: &Job, p: Planned) {
         let at = self.at;
-        self.observer.push(ObserveObservation::Commit { instance: path.to_string(), reaction: job.reaction as u32, statement: p.statement, made: at, due: p.due });
+        let (instance, reaction) = (job.instance as u32, job.reaction as u32);
+        self.observer.push(&self.plan.names, ObservedEvent::Commit { instance, reaction, statement: p.statement, made: at, due: p.due });
         let Some(net) = p.net else { return };
-        if let Some(stream) = p.record {
-            self.observer.push(ObserveObservation::Record { stream, reaction: job.reaction as u32, statement: p.statement, at, bytes: p.bytes.clone() });
+        if let Some(pin) = p.record {
+            self.observer.push(&self.plan.names, ObservedEvent::Record { instance, pin, reaction, statement: p.statement, at, bytes: p.bytes.clone() });
         }
         *self.call += 1;
         let mut pending = Pending {

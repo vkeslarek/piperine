@@ -19,7 +19,7 @@ use piperine_digital_solver::engine::{
     EngineCheckpoint, EngineDigital, EngineHorizon as DigitalHorizon, Mark as DigitalMark, EngineMode, EngineShadow as DigitalShadow,
 };
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_digital_solver::observe::ObserveObservation as DigitalObservation;
+use piperine_digital_solver::observe::{ObservedEvent, ObserveObservation as DigitalObservation};
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick as DigitalTick};
 use piperine_digital_solver::error::DigitalError;
@@ -379,11 +379,14 @@ impl DigitalSide for DigitalSolverAdapter {
     }
 
     fn drain(&mut self, out: &mut Vec<SideObservation>) {
-        for o in self.digital.drain_observations() {
-            let (path, at, kind) = match o {
+        let events = self.digital.drain_events();
+        let names = std::sync::Arc::clone(self.digital.plan().observation_names());
+        for event in events {
+            // a firing is a crossing when its net is a crossing's: read by the net's id, before the event is named
+            let crossing = matches!(event, ObservedEvent::Fire { net, .. } if self.digital.plan().nets[net.0 as usize].crossing);
+            let (path, at, kind) = match names.name(event) {
                 DigitalObservation::Change { net, at, bytes } => (net, at.0, ObservationKind::Change { bytes }),
                 DigitalObservation::Fire { net, at } => {
-                    let crossing = self.digital.plan().nets.iter().any(|n| n.name == net && n.crossing);
                     let kind = if crossing { ObservationKind::Crossing } else { ObservationKind::Change { bytes: Vec::new() } };
                     (net, at.0, kind)
                 }

@@ -482,3 +482,11 @@ about 1.6 µs per flop at 1 000 and 4.6 µs per flop at 10 000; its stages each 
 is the call path (DP-P3), the walks (DP-P4) and the cache of a ten-times larger state, with no single dominant stage.
 The front end of `flops10000` (35 s, three passes of `Design::impls_of` in the type check) is compile time, not cost per
 cycle, and no task of this plan covers it.
+
+### T19: observations by id
+
+The engine's buffer holds `ObservedEvent` (net ids, instance positions); `ObservationNames`, built once at bind, names
+an event where it leaves the engine (`drain`, `list`, and the solver's adapter through `drain_events`), and the
+adapter reads the crossing flag by the firing's net id: the scan of every net name per firing (the profile above) is
+gone. A record is held by its instance and pin, not by a net id as design.md §5 writes: its stream path is
+`instance.pin`, which no net id gives.
