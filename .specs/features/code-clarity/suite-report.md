@@ -69,7 +69,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-parity` | 11 | 608 | 49 | 0 | 16220 | 472 |
 | `piperine-plan` | 2 | 63 | 6 | 1 | 3331 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
-| `piperine-repository-guards` | 9 | 107 | 92 | 1 | 3266 | 27 |
+| `piperine-repository-guards` | 9 | 107 | 92 | 1 | 3267 | 27 |
 | `piperine-solver` | 7 | 300 | 38 | 1 | 9925 | 1 |
 | `piperine-transpile` | 5 | 119 | 63 | 0 | 8706 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |

@@ -2743,8 +2743,8 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] both guards pass
-- [ ] Gate check passes: Book and `cargo test -p piperine-repository-guards`
+- [x] both guards pass
+- [x] Gate check passes: Book and `cargo test -p piperine-repository-guards`
 
 **Tests**: integration
 **Gate**: book

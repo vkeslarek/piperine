@@ -183,6 +183,7 @@ fn default_members_are_the_green_crates() {
 /// The crates the workspace keeps.
 const KEPT_CRATES: &[&str] = &[
     "piperine-abi",
+    "piperine-abi-macros",
     "piperine-language",
     "piperine-interpreter",
     "piperine-heap-fixtures",

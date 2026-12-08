@@ -17,7 +17,8 @@ Ir                  piperine-ir     arenas + typed ids, check, printer/parser
 device library      piperine-transpile  IR ─► Rust ─► rustc ─► cdylib exporting piperine_abi_1 (cached)
                     piperine-interpreter     reference interpreter over the same plan (differential oracle)
   ▼
-piperine-abi        the device ABI (#[repr(C)] contract, DeviceImplementation trait) — the only device contract
+piperine-abi        the device ABI (#[repr(C)] contract, DeviceImplementation trait) — the only device contract,
+                    specified in docs/abi/ and cited ABI §n.m; piperine-abi-macros writes a device's bookkeeping
   ▼
 piperine-solver     owner: analyses + owner protocol ─┬─ piperine-analog-solver  (MNA, Newton, TR-BDF2)
                                                      └─ piperine-digital-solver (byte nets, events)
@@ -53,6 +54,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-transpile` | Compiled backend: IR printed as Rust, built by `rustc`, cached by hash, loaded. |
 | `piperine-interpreter` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
 | `piperine-abi` | Device ABI: raw layout, shapes, `DeviceImplementation` and `DeviceFactory` traits, thunks, `caller::Handle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
+| `piperine-abi-macros` | The device-authoring attributes (`shape_tables`, `device_code`, `function`, `reaction`): the one crate that may define macros; a proc-macro crate, used only by its own tests and the Book's listings. |
 | `piperine-numbers` | Integers of any width, exact `f16`, correctly rounded `f128`; also embedded as runtime source. |
 | `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CircuitNet` naming. |
 | `piperine-analog-solver` | MNA + linear algebra, `ConvergencePlan` (gmin/source stepping, Newton), `TrBdf2` + LTE, device assembly. |
@@ -133,6 +135,8 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
 ## Documentation and tracking
 
 - `docs/spec/` — the MSL specification (Parts I–VIII, appendices A–H; `index.md` is the map).
+- `docs/abi/` — the device ABI specification, the one document of record of the device contract (cited
+  `ABI §n.m`; chapters 1–13 and Annexes A–F; `index.md` is the map).
 - `docs/book/` — the Book (`content.html`, built by `build.py`). Every listing is held by a test
   in `tests/book/` and a row in `tests/book/inventory.tsv` (runs / holds / refused + owner).
 - `GAPS.md` — what is refused or wrong today (L-numbers, each with an owner).
