@@ -2,7 +2,7 @@
 //! and bind it into a circuit. Hosts use [`crate::prelude`]; device implementors
 //! use this module.
 
-// The device contract (abi.md): what a device author writes against.
+// The device contract (the device ABI specification, `docs/abi/`): what a device author writes against.
 pub use piperine_abi::{device, layout, raw, shape, thunk};
 pub use crate::circuit::builder::CircuitBuilder;
 pub use crate::circuit::instance::CircuitInstance;

@@ -1,5 +1,4 @@
-//! The input contract of the engine and the discrete half of bind (abi.md
-//! §3.1 P1 and P4, §6 C1, §9): which net each pin is on, who writes each net,
+//! The input contract of the engine and the discrete half of bind (ABI §9.2, §10, §8.6, §8.2, §8.3): which net each pin is on, who writes each net,
 //! which functions the engine runs and which statements keep `LATER`.
 //!
 //! The rules need shapes, not devices, so `DigitalPlan::analyze` takes bare shapes;
@@ -197,7 +196,7 @@ pub struct FnNode {
     pub reads: Vec<DigitalNetId>,
     /// The nets written by the function.
     pub writes: Vec<DigitalNetId>,
-    /// The part of each net in `reads` it reads, for the order (abi.md §9 D1): a function after the writers of the
+    /// The part of each net in `reads` it reads, for the order (ABI §9.1): a function after the writers of the
     /// elements it reads, so definitions of different elements of one array net chain without a cycle.
     pub read_parts: Vec<NetPart>,
     /// The part of each net in `writes` it writes.
@@ -217,7 +216,7 @@ pub struct PlanAnalysis {
     settle_nets: Vec<DigitalNetId>,
     /// Per net: some pin on it has role `PARAM` or `GLOBAL`.
     param_nets: Vec<bool>,
-    /// `[instance][reaction]`: running it makes the instant a time point (abi.md §5 R4).
+    /// `[instance][reaction]`: running it makes the instant a time point (ABI Annex D).
     probes: Vec<Vec<bool>>,
     /// `[instance][reaction]`: the reaction reads a continuous pin itself (R4, second clause).
     samples: Vec<Vec<bool>>,
@@ -226,7 +225,7 @@ pub struct PlanAnalysis {
 }
 
 impl PlanAnalysis {
-    /// Whether a `CROSS` watch can reach reaction `reaction` of `instance` (abi.md R5): its
+    /// Whether a `CROSS` watch can reach reaction `reaction` of `instance` (ABI §7.1, Annex D): its
     /// `HORIZON` is then bounded by the owner's `crossing` limit.
     pub fn crossing_reach(&self, instance: u32, reaction: u32) -> bool {
         self.crossing[instance as usize][reaction as usize]

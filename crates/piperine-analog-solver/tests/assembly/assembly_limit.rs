@@ -2,8 +2,8 @@
 //! limit is linearized at the held iterate with Jacobian `g·p` and right side
 //! `g·(x − x̂)` (C6); a limit beyond `1e-6 + 1e-4·|x|` vetoes convergence
 //! (C7); `OWNS_CORRECTION` gets no correction and keeps the veto (C8); the
-//! diode of abi.md §11.2 reaches the unlimited operating point from a 5 V
-//! start; `LAST` and `AGE` follow the table of abi.md §4.1; a limit no
+//! diode with limiting (the Book chapter "Writing a device") reaches the unlimited operating point from a 5 V
+//! start; `LAST` and `AGE` follow the table of ABI §7.1; a limit no
 //! function writes is answered `LAST` (A3).
 //!
 //! Numerically sensitive: stamps are computed here by hand.

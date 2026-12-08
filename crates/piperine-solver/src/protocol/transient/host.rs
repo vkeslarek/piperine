@@ -1,5 +1,4 @@
-//! The host's two entries into the protocol (abi.md R7, P5, P6, §10 "Host
-//! actions"). A host waiter is an `IRREVERSIBLE` reaction on an event net: the
+//! The host's two entries into the protocol (ABI Annex D, §5.2, §9.3, §9.4). A host waiter is an `IRREVERSIBLE` reaction on an event net: the
 //! discrete side stops before an instant that fires it, the owner lands there,
 //! runs the instant after the acceptance, calls the waiter once and queues what
 //! it writes at the next microstep. A host write to a net is checked on the
@@ -20,7 +19,7 @@ pub enum SetOutcome {
         /// Explanation of the failed check or transient reshape.
         reason: String,
     },
-    /// Outside a transient, the write needs `instance` re-created (abi.md P6);
+    /// Outside a transient, the write needs `instance` re-created (ABI §9.3, §9.4);
     /// nothing was committed.
     Reshape {
         /// Instance that must be recreated for the write.
@@ -82,8 +81,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         })
     }
 
-    /// Writes `bytes` at `offset` of `net` from the host (abi.md §10 "Host
-    /// actions"): checked on the discrete side's shadow first (P6), then queued
+    /// Writes `bytes` at `offset` of `net` from the host (ABI Annex D): checked on the discrete side's shadow first (P6), then queued
     /// as a host commit at `at` (a scheduled write) or at the current time.
     /// A false `check` refuses it; a `RESHAPE` is refused inside a transient and
     /// reported outside one, with nothing committed.

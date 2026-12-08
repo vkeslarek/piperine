@@ -1,9 +1,9 @@
-//! One solve's evaluation (design `device::assembly`, abi.md F3, A4): the
+//! One solve's evaluation (design `device::assembly`, ABI §9.1, §9.5): the
 //! assembly keeps, per analog function, the bytes it last read and the
 //! outputs and partials it returned. A function whose read bytes are
 //! unchanged is not called and its outputs are reused (F3). The discrete pins
 //! analog functions read are the assembly's own byte slots, written by
-//! `set_discrete` (abi.md §10). A non-finite value or seeded partial that the
+//! `set_discrete` (ABI Annex D). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
 use piperine_abi::shape::index::DiscretePinIndex;
@@ -23,7 +23,7 @@ use crate::math::integration::DdtState;
 use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
 
-/// The coordinates of one solve (abi.md §4.2, ambient inputs).
+/// The coordinates of one solve (ABI §7.1, ambient inputs).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SolveEnvironment {
     /// The time of the solve; 0 where time does not exist.
@@ -39,7 +39,7 @@ pub struct SolveEnvironment {
     pub source_scale: f64,
 }
 
-/// What the solver holds for one limit (abi.md §4.2, §4.3).
+/// What the solver holds for one limit (ABI §7.1, §6).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct AssemblyHeld {
     /// `VALUE`: for a `LIMIT`, the iterate `x̂` held for this iteration.
@@ -126,7 +126,7 @@ impl InstanceState {
             RunCode::E0507,
             SolverDomain::Device,
             format!(
-                "instance `{}`: {cell} ({origin}) is not finite: {value} (abi.md A4; §17.1 rule 4: a \
+                "instance `{}`: {cell} ({origin}) is not finite: {value} (ABI §9.5; §17.1 rule 4: a \
                  contribution or stamp shall not be NaN or infinity)",
                 inst.path
             ),
@@ -219,7 +219,7 @@ pub struct Rising {
     pub etol: Option<f64>,
 }
 
-/// What a rejected step must undo (abi.md §5 I8): every term history and
+/// What a rejected step must undo (ABI Annex D): every term history and
 /// every limit's held state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AssemblySnapshot {
@@ -533,7 +533,7 @@ impl Assembly {
 
     /// The noise sources at operating point `op` and sweep frequency
     /// `amb.freq`: one column per `NOISE` input, through every term that
-    /// reads it, with its density `PSD` (abi.md §10 "Noise"). Densities are
+    /// reads it, with its density `PSD` (ABI Annex D). Densities are
     /// evaluated here only (A4).
     pub fn noise_sources(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<Vec<NoiseColumn>, AnalogError> {
         self.evaluate_for(op, amb, Need::NOISE)?;
@@ -631,7 +631,7 @@ impl Assembly {
         out
     }
 
-    /// `∂F/∂param` of one instance at the equilibrium iterate `x` (abi.md §10
+    /// `∂F/∂param` of one instance at the equilibrium iterate `x` (ABI Annex D
     /// "Host procedures"): the residual-shaped right-side stamps
     /// `Rhs(plus, Σ g·d)` and `Rhs(minus, −Σ g·d)` of every `FLOW` term whose
     /// value has a partial `g` against a discrete pin of `wrt`. `wrt` lists

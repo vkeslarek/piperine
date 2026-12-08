@@ -3,7 +3,7 @@
 //! rule, and builds the matrix pattern as terms × partials, through a
 //! `LIMIT`'s `PROPOSED` partials (C13). It also holds the fixture devices to
 //! the contract: every shape validates and every declared partial agrees with
-//! the finite-difference verifier of abi.md §8.
+//! the finite-difference verifier of ABI §7.4.
 
 use piperine_device_fixtures::analog::{FixtureModules};
 use piperine_device_fixtures::assembly::{Circuits, AssemblySolves};

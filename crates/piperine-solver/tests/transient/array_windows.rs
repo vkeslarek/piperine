@@ -1,4 +1,4 @@
-//! Windows of an array net (ABI §3.1 P4a): the builder declares an array net, a scalar pin
+//! Windows of an array net (ABI §4.2, §5.1): the builder declares an array net, a scalar pin
 //! binds to one of its elements, an array pin to the whole net or to a run of its elements, and a pin of another
 //! count is a bind error naming both counts. The bound circuit's digital engine then runs on the elements.
 

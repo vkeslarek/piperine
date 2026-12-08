@@ -1,4 +1,4 @@
-//! Why a look-ahead stops before an instant (abi.md §5 R4 and R6), and which rule decides it.
+//! Why a look-ahead stops before an instant (ABI §8.5, Annex D), and which rule decides it.
 
 use crate::net::DigitalNetId;
 use crate::plan::DigitalPlan;
@@ -36,7 +36,7 @@ impl DigitalLandingCause {
 pub enum TimePointRule {
     /// Land only where something observable happens: a carrier the analog side reads changed, or a
     /// firing reaction reads a continuous pin. A design with a reaction on `settle` or a host
-    /// waiter keeps the `Declared` rule (abi.md R4 as implemented).
+    /// waiter keeps the `Declared` rule (ABI Annex D as implemented).
     #[default]
     Observable,
     /// Land on every instant the static reach analysis marks (R4 as declared).
@@ -52,7 +52,7 @@ pub struct LandingTest<'a> {
 }
 
 impl<'a> LandingTest<'a> {
-    /// The test of `rule` over `plan` and the event nets a host waiter listens to (abi.md R7). The
+    /// The test of `rule` over `plan` and the event nets a host waiter listens to (ABI Annex D). The
     /// rule in force is `Declared` whatever `rule` says when some pin is bound to `SETTLE` (a
     /// reaction on `settle`, or the event function that guards one) or a host waiter is
     /// registered: a settle phase or the host can see every time point.

@@ -361,7 +361,7 @@ impl<'a> ParamStampCollector<'a> {
     /// path and `PARAM` pin name. The declared route seeds the partials against
     /// the param's pin and, chained through the declared partials of the
     /// discrete functions between it and the terms, against every pin the
-    /// param reaches (abi.md §10 "Host procedures"); where no declared path
+    /// param reaches (ABI Annex D); where no declared path
     /// reaches a term the derivative is a finite difference by re-evaluation at
     /// the same operating point (F5). A `STRUCTURAL` param fails loud: a
     /// derivative across a rebuild is not a sensitivity.

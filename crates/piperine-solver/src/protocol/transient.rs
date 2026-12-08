@@ -1,4 +1,4 @@
-//! The transient protocol of abi.md §5 over the two sides:
+//! The transient protocol of ABI §8.5, Annex D over the two sides:
 //!
 //! ```text
 //! C := checkpoint(discrete, analog, sink buffer)                 at accepted time t
@@ -92,7 +92,7 @@ pub struct Protocol<D: DigitalSide, A: AnalogSide> {
     pub(super) started: bool,
     /// The continuous values reactions read, at the last accepted solution.
     pub(super) samples: Vec<f64>,
-    /// Host waiters by event net (abi.md R7).
+    /// Host waiters by event net (ABI Annex D).
     pub(super) waiters: Vec<(EventNetId, Waiter)>,
     /// The host's observer of accepted steps.
     pub(super) observer: Option<Box<dyn StepObserver>>,
@@ -621,7 +621,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
 
     /// §15 S1: the accepted instant `tick` lands the settle commits the last time point held, due
     /// at its microstep 0. Only an instant that is a time point (`settle`) lands them: a forced
-    /// landing that is not one runs on the old value (S4; abi.md R6), as does every instant the
+    /// landing that is not one runs on the old value (S4; ABI §8.5, Annex D), as does every instant the
     /// step skipped.
     fn land_settle_commits(&mut self, tick: Tick, time_point: bool) {
         if time_point {

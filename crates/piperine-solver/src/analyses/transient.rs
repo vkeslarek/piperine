@@ -251,7 +251,7 @@ impl<'a> TransientSolver<'a> {
     }
 
     /// The `(plus, minus, ic)` seeds of the circuit: a continuous pin's `init`
-    /// (abi.md §3.1).
+    /// (ABI §4).
     fn initial_seeds(&self) -> Vec<(Option<AnalogReference>, Option<AnalogReference>, f64)> {
         let bound = &self.system.circuit.abi;
         bound.holds.iter().map(|h| (Some(h.reference.clone()), None, h.value)).collect()
@@ -442,7 +442,7 @@ struct RunEnd {
 }
 
 impl TransientSolver<'_> {
-    /// A transient of a circuit of devices, through the protocol (abi.md §5,
+    /// A transient of a circuit of devices, through the protocol (ABI §8.5, Annex D,
     /// §10): the operating point with every continuous `init` held, then the
     /// step loop. The digital engine leaves the circuit for the run and comes
     /// back after it, whatever the outcome.
@@ -506,7 +506,7 @@ impl TransientSolver<'_> {
         let spt = bound.digital.plan().resolution.seconds_per_tick;
         let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
         // Reactions and discrete functions read the continuation values at rest: every
-        // instant runs after the last solve of its sequence (abi.md §4.2).
+        // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
         let mut side = DigitalSolverAdapter::new(digital, bound, piperine_abi::shape::specification::LinkageKind::AnalysisTransient)?;

@@ -1,4 +1,4 @@
-//! The discrete half of bind (abi.md §3.1 P1 and P4, §6 C1, §9): one writer per net, equal
+//! The discrete half of bind (ABI §9.2, §10, §8.6, §8.2, §8.3): one writer per net, equal
 //! layouts, an unbound session pin, a minimum delay against the resolution and shape
 //! validation. Fixtures are bare shapes: no device stands behind them.
 

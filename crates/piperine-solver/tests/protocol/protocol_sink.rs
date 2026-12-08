@@ -1,4 +1,4 @@
-//! The protocol's sink (ABI C5, A5):
+//! The protocol's sink (ABI §4.2, §6.6):
 //! observations of the discrete side reach the host's sink only after the
 //! acceptance that makes them final, in instant order, stamped with their
 //! path, analysis kind and time; an undone instant delivers nothing; a trace

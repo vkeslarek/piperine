@@ -49,8 +49,7 @@ pub enum DigitalError {
         /// The names of nets still changing.
         nets: Vec<String>,
     },
-    /// A relaxing cycle that still moved after its bounded passes (spec §8.2.3 step 4; abi.md §9
-    /// D1): the loop's drives, in name order. The run stops; no level is made up.
+    /// A relaxing cycle that still moved after its bounded passes (spec §8.2.3 step 4; ABI §8.2, §8.3, §9.1): the loop's drives, in name order. The run stops; no level is made up.
     Unsettled {
         /// The diagnostic code.
         code: &'static str,
@@ -71,7 +70,7 @@ pub enum DigitalError {
         /// The path of the instance associated with the fault.
         instance: String,
     },
-    /// A bind rule failed; `rule` is abi.md's name for it, `what` the pins or
+    /// A bind rule failed; `rule` is the name of the rule of ABI §9 or §10 it breaks, `what` the pins or
     /// functions that break it.
     Bind {
         /// The name of the failed bind rule.

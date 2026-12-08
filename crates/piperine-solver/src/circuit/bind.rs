@@ -1,4 +1,4 @@
-//! Bind (abi.md §3.1, §9; design `bind`): turns a netlist of device instances
+//! Bind (ABI §4, §8.2, §8.3; design `bind`): turns a netlist of device instances
 //! into the two plans. Each instance's `PORT` pins are bound by position, its
 //! `PARAM` pins by name to a net seeded with the value given or the pin's
 //! default, its `GLOBAL` pins by constant (or by name for `NAMED`) to one
@@ -337,20 +337,19 @@ pub struct BindBound {
     /// `ANALYSIS_NOISE`): the linkage, its net and the bytes that mean "this analysis runs".
     pub analyses: Vec<(LinkageKind, DigitalNetId, Vec<u8>)>,
     /// The host's writes to param nets between analyses: committed at the
-    /// start of every analysis after the `init`s (abi.md §10 "the host's
-    /// initial writes").
+    /// start of every analysis after the `init`s (ABI Annex D).
     pub host_writes: Vec<(DigitalNetId, Vec<u8>)>,
     /// The run's temperature and whether the run set it, each when it is not
     /// what its net was seeded with: committed at the start of every analysis
     /// (the `TEMPERATURE` and `TEMPERATURE_GIVEN` globals hold the session's
-    /// values, abi.md §9).
+    /// values, ABI §8.2, §8.3).
     pub temperature: Vec<(DigitalNetId, Vec<u8>)>,
     /// The bound on the microsteps of one instant the digital engine was built with.
     pub microsteps: usize,
 }
 
 /// What bind ran on, kept so that an instance can be created and bound again
-/// (abi.md P5, P6: a `STRUCTURAL` write or a `RESHAPE` between analyses).
+/// (ABI §5.2, §9.3, §9.4: a `STRUCTURAL` write or a `RESHAPE` between analyses).
 #[derive(Clone, Debug)]
 pub(crate) struct Recipe {
     pub specs: Vec<DeviceSpec>,
@@ -407,7 +406,7 @@ impl BindBound {
         let net = DigitalNetId(at as u32);
         let layout = self.digital.plan().net_layout(net).ok_or_else(|| fail("no device pin reads it, so it has no layout".into()))?;
         let mut bytes = value.encode(layout).map_err(fail)?;
-        // a write to a drive net of a resolved net is a drive that is present (abi.md §9 D1): its `driving` byte is 1
+        // a write to a drive net of a resolved net is a drive that is present (ABI §9.1): its `driving` byte is 1
         if let Some(driving) = layout.fields.iter().find(|field| field.name.as_bytes() == b"driving")
             && let Some(byte) = bytes.get_mut(driving.offset as usize)
             && !matches!(value, ParamValue::Bytes(_))
@@ -737,7 +736,7 @@ impl InstanceInput<'_> {
     }
 }
 
-/// Bind in progress (abi.md §3.1, §9): what the builder declared design-wide, and what binding the instances one
+/// Bind in progress (ABI §4, §8.2, §8.3): what the builder declared design-wide, and what binding the instances one
 /// by one builds — the nets, the continuous pins' holds and tolerances, the param nets, the analysis flags. Each
 /// pin is bound by its kind and its role (`PORT`, `PARAM`, `GLOBAL`, `PRIVATE`).
 pub(crate) struct Bind<'a> {

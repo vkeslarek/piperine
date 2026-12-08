@@ -1,4 +1,4 @@
-//! Relaxation below the language (spec §8.2.3 steps 1 and 4, §5.2.12; ABI §9 D1 and its drive presence field, design D3): a relaxing cycle starts with
+//! Relaxation below the language (spec §8.2.3 steps 1 and 4, §5.2.12; ABI §9.1 and its drive presence field, design D3): a relaxing cycle starts with
 //! every drive absent, stops within the drive count plus one passes, keeps no level of an earlier
 //! microstep once released, leaves an absent drive out of what `resolve` receives and passes a
 //! present one of any value, ends with a plain `driving` byte; a loop that never settles is `E0511`
@@ -35,7 +35,7 @@ static DRIVE_FIELDS: [ShapeField; 2] = [
     ShapeField { name: VALUE, leaf: leaf::BOOL, offset: 0, count: 1 },
     ShapeField { name: DRIVING, leaf: leaf::BOOL, offset: 1, count: 1 },
 ];
-/// A drive net's layout (ABI §9 D1): the value's layout followed by `driving`, size 2.
+/// A drive net's layout (ABI §9.1): the value's layout followed by `driving`, size 2.
 static DRIVE: ShapeLayout = ShapeLayout { size: 2, align: 1, fields: List::from_slice(&DRIVE_FIELDS) };
 
 /// The bytes of a drive: its value, then `driving`.
@@ -418,7 +418,7 @@ fn an_absent_drive_is_left_out_and_a_present_one_is_passed_whatever_its_value() 
 
 #[test]
 fn an_unsettled_loop_is_e0511_naming_its_drives() {
-    // §8.2.3 step 4, ABI §9 D1: a loop still moving after its last pass stops the run with
+    // §8.2.3 step 4, ABI §9.1: a loop still moving after its last pass stops the run with
     // `E0511`, not a level made up: it names the loop's drives, in name order
     let mut run = Loop::oscillating();
     run.dirty = DirtySet::all(&run.plan);
@@ -429,7 +429,7 @@ fn an_unsettled_loop_is_e0511_naming_its_drives() {
 
 #[test]
 fn a_drive_pin_ends_with_a_plain_driving_byte() {
-    // EU-16 AC 3, ABI §9 D1: a drive pin is the bytes of its driven type, then `driving: BOOL`,
+    // EU-16 AC 3, ABI §9.1: a drive pin is the bytes of its driven type, then `driving: BOOL`,
     // 0 for absent; nothing else is in it. A present drive of a zero value is `[0, 1]`, an absent
     // one is `[0, 0]`: the byte, not the value, says whether it drives
     let mut run = Loop::new();

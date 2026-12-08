@@ -1,9 +1,9 @@
-//! The analog half of bind (ABI §9 "bind", design `device::plan`): each
+//! The analog half of bind (ABI §8.2, §8.3, design `device::plan`): each
 //! instance's shape is validated, its analog functions are taken (F2: a
 //! function that writes no pin), every term target is resolved to a row, and
 //! the matrix pattern is built from the declarations alone: each term row
 //! against each continuous pin a partial of that term names, directly or
-//! through a `LIMIT` input's `PROPOSED` partials (`g·p`, abi.md A2). The
+//! through a `LIMIT` input's `PROPOSED` partials (`g·p`, ABI §6.2). The
 //! pattern depends on no value, so it is the same in every solve (C13).
 
 use std::collections::HashSet;
@@ -283,7 +283,7 @@ pub struct AnalogPlan {
 
 impl AnalogPlan {
     /// Binds `instances`. Fails naming the instance and the entry when a
-    /// shape breaks a rule of ABI §9 or a binding does not fit its pin.
+    /// shape breaks a rule of ABI §10 or a binding does not fit its pin.
     pub fn bind(instances: Vec<AnalogInstance>, netlist: &AnalogNetlist) -> Result<AnalogPlan, AnalogError> {
         let mut bound = Vec::with_capacity(instances.len());
         let mut slots = Vec::new();
@@ -647,7 +647,7 @@ impl AnalogPlan {
         Ok(())
     }
 
-    /// The continuous pins the digital side's reactions read (abi.md R2), appended to `samples`.
+    /// The continuous pins the digital side's reactions read (ABI §8.5), appended to `samples`.
     fn sample_reactions(reading: &ShapeReading<'_, '_>, samples: &mut Vec<Option<usize>>) -> Result<(), AnalogError> {
         for (_, reaction) in reading.view.reactions() {
             for typed in &reaction.reads {

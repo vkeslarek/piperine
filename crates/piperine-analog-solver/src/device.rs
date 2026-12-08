@@ -1,4 +1,4 @@
-//! The device assembly (`.specs/features/device-abi/abi.md` §4, §9, §10): the
+//! The device assembly (ABI §7, §8.2, §8.3, Annex D): the
 //! analog half of bind (`plan`) and, per solve, the evaluation of a device's
 //! analog functions and the rows its terms and partials make. Devices are
 //! called through `piperine_abi::caller::DeviceHandle`; nothing here is `unsafe`.

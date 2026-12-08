@@ -1,4 +1,4 @@
-//! Small-signal assembly (abi.md §10 "Ac", design `assemble_ac`): at the
+//! Small-signal assembly (ABI Annex D, design `assemble_ac`): at the
 //! operating point, with every limit holding `x̂ = x`, each term adds its
 //! partials against continuous pins times its operator's response, 1 for
 //! `FLOW`, `jω` for `DDT`, `exp(−jω·td)` for `DELAY`; each partial `g` of a

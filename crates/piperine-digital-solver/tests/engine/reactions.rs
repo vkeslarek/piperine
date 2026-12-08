@@ -1,4 +1,4 @@
-//! Running the reactions of one microstep and taking their commits (abi.md §5 R1 to R3, §6 C1 and C4): once per fired event, one snapshot, a commit due at
+//! Running the reactions of one microstep and taking their commits (ABI §8.5, §8.6, §4.3): once per fired event, one snapshot, a commit due at
 //! the next microstep or at a tick, a commit that breaks its statement's range
 //! or `LATER` bound is a fault, `FINISH`, and a device fault with its site.
 

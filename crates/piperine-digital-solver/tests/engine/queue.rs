@@ -1,4 +1,4 @@
-//! The commit queue of the ABI engine (abi.md §6 C2 and C3): pending commits by due instant, the order commits to
+//! The commit queue of the ABI engine (ABI §9.2): pending commits by due instant, the order commits to
 //! one instant apply in, and transport removal.
 
 use piperine_digital_solver::net::DigitalNetId;
@@ -144,7 +144,7 @@ fn a_queue_rewind_restores_its_pending_commits() {
 
 #[test]
 fn a_plain_commit_removes_the_pending_it_transports() {
-    // abi.md C3 with one kind of commit: the pending commits of its statement that are due at or
+    // ABI §9.2 with one kind of commit: the pending commits of its statement that are due at or
     // after it and share a byte with it go; earlier due, another statement and another range stay.
     let mut q = Queue::new();
     q.push(QueueEntries::commit(0, 0, 1, 0, 5), false); // earlier due: untouched

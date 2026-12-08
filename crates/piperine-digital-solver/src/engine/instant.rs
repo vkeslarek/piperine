@@ -1,4 +1,4 @@
-//! One instant: the microstep loop (abi.md §5, §6; `docs/spec/part_v_execution.md`
+//! One instant: the microstep loop (ABI §8.5, Annex D, §8.6; `docs/spec/part_v_execution.md`
 //! §15). Each microstep applies the commits due at it (C2 order), runs the
 //! functions to a fixed point (D), runs the reactions of the events that fired
 //! (R) and goes on while a commit to a non-`QUIET` net is due at the next
@@ -113,7 +113,7 @@ impl EngineDigital {
     }
 
     /// `HORIZON`: the last tick before the earliest pending commit and before `limit`, never
-    /// before the instant itself (abi.md §5 R5).
+    /// before the instant itself (ABI §7.1, Annex D).
     pub(crate) fn horizon(&self, at: DigitalTick, limit: DigitalTick) -> DigitalTick {
         let next = self.queue.next_due().map_or(limit, |(t, _)| t.min(limit));
         DigitalTick(next.0.saturating_sub(1)).max(at)
@@ -135,7 +135,7 @@ impl EngineDigital {
         }
     }
 
-    /// The loop of `run_instant`. In a look-ahead the time-point test (abi.md §5 R4) runs after
+    /// The loop of `run_instant`. In a look-ahead the time-point test (ABI Annex D) runs after
     /// each microstep's functions and before its reactions: the instant stops, half done, when an
     /// analog-read net changed, or a reaction about to run touches the analog side or is
     /// `IRREVERSIBLE`; the caller restores its checkpoint.
@@ -166,7 +166,7 @@ impl EngineDigital {
             self.observation.flush();
             out.microsteps = n + 1;
 
-            // A host waiter's event fired: suspend until the host has answered (abi.md §5 R7).
+            // A host waiter's event fired: suspend until the host has answered (ABI Annex D).
             let host_events: Vec<DigitalNetId> = self.waited.iter().copied().filter(|w| self.store.fired(*w)).collect();
             if !lookahead && !host_events.is_empty() {
                 return Ok(Stepped::Done(self.suspended_for_host((at, n + 1), host_events, reached, out)));
@@ -220,7 +220,7 @@ impl EngineDigital {
         self.queue.due_at(next).any(|p| !self.plan.nets[p.net.0 as usize].is_quiet())
     }
 
-    /// The instant suspended for the host's waiters (abi.md §5 R7): it resumes at the microstep `resume`, and what it
+    /// The instant suspended for the host's waiters (ABI Annex D): it resumes at the microstep `resume`, and what it
     /// reached so far is reported with the `host_events` that fired.
     fn suspended_for_host(&mut self, resume: (DigitalTick, u32), host_events: Vec<DigitalNetId>, reached: Reached, mut out: EngineOutcome) -> EngineOutcome {
         self.suspended = Some(resume);
@@ -244,7 +244,7 @@ impl EngineDigital {
         Stepped::Done(out)
     }
 
-    /// In a look-ahead, the landing the time-point test (abi.md §5 R4) finds after a microstep's functions, if any.
+    /// In a look-ahead, the landing the time-point test (ABI Annex D) finds after a microstep's functions, if any.
     fn landing_after_functions(&self, lookahead: bool, analog_now: bool) -> Option<DigitalLandingCause> {
         if !lookahead {
             return None;

@@ -1,5 +1,5 @@
 //! Irreversible instants, `FINISH`, host waiters and host writes in the
-//! protocol (ABI R6, R7, P5, P6, §5 steps 2, 4, 5): an irreversible landing runs once after the acceptance
+//! protocol (ABI §8.5, §5.2, §9.3, §9.4, Annex D): an irreversible landing runs once after the acceptance
 //! and settles only at a time point; `FINISH` ends the analysis after its
 //! instant and is dropped when the step lands earlier; a host waiter runs once
 //! at an accepted instant, never during `advance`, and its writes are due at

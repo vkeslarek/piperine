@@ -1,4 +1,4 @@
-//! The levelized order of the discrete functions (abi.md §9 D1): every
+//! The levelized order of the discrete functions (ABI §9.1): every
 //! function after the writers of what it reads, a strongly connected group of
 //! functions that passes through a `RELAX` net as one relaxation step, any
 //! other cycle refused.
@@ -78,7 +78,7 @@ impl Dag {
         Ok(())
     }
 
-    /// abi.md §9 D1: every directed cycle passes through a RELAX net. Takes the edges through RELAX nets away; what
+    /// ABI §9.1: every directed cycle passes through a RELAX net. Takes the edges through RELAX nets away; what
     /// remains must have no cycle, else the `cycle` bind error naming its functions.
     fn refuse_cycles_outside_relax(functions: &[FnNode], readers: &[Vec<usize>], nets: &[DigitalNetSpec]) -> Result<(), DigitalError> {
         let strict: Vec<Vec<usize>> = functions.iter().map(|f| Self::successors(functions, readers, f, |net| !nets[net.0 as usize].relax)).collect();

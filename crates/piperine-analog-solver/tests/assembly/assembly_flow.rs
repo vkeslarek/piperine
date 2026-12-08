@@ -1,6 +1,6 @@
 //! `FLOW` terms: a term stamps the
 //! Norton form of its linearization (C2), a potential source written as
-//! abi.md A1 says stamps what `branch_force` stamps today, and analytic
+//! ABI §6.1 says a term stamps what `branch_force` stamps today, and analytic
 //! circuits (a divider, a diode fed through a resistor) solve to their known
 //! values with `assemble_dc` driving this crate's own Newton engine.
 //!

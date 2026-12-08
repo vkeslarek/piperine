@@ -537,7 +537,7 @@ impl DeviceFactory for Driver {
 
 #[test]
 fn the_last_plain_commit_of_a_microstep_is_the_value() {
-    // ABI §6 C2: the commits of one microstep apply in statement order and the later one wins
+    // ABI §9.2: the commits of one microstep apply in statement order and the later one wins
     assert_eq!(MicrostepReading::driven(HIGH, &[LOW]).0, LOW);
     assert_eq!(MicrostepReading::driven(LOW, &[LOW, HIGH]).0, HIGH, "the later commit wins");
     assert_eq!(MicrostepReading::driven(LOW, &[HIGH, LOW]).0, LOW, "the later commit wins");

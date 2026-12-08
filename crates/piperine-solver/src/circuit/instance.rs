@@ -212,7 +212,7 @@ impl CircuitInstance {
     }
 
     /// Sets `param` of the device instance at `path` to `value` between
-    /// analyses (abi.md §10 "Host actions", P5, P6): the parameter cone runs on
+    /// analyses (ABI Annex D, §5.2, §9.3, §9.4): the parameter cone runs on
     /// a shadow first. A false `check` refuses the write and nothing changes; a
     /// `RESHAPE`, or a `STRUCTURAL` param, re-creates and re-binds the instances
     /// with the new value (every param keeps its value); otherwise the write is
@@ -294,7 +294,7 @@ impl CircuitInstance {
     }
 
     /// Writes `value` to the discrete net `net` (its name in the digital plan) between analyses
-    /// (abi.md §10 "Host actions"): the net's shadow checks it first, a refusal or a `RESHAPE`
+    /// (ABI Annex D): the net's shadow checks it first, a refusal or a `RESHAPE`
     /// changes nothing, and an accepted write is one of the host's initial writes of every later
     /// analysis, which the analog copy reads at once. The value is encoded in the net's layout,
     /// its value bytes only.

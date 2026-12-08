@@ -616,7 +616,7 @@ fn a_settle_commit_at_the_stop_time_is_dropped() {
 
 #[test]
 fn an_unsettled_loop_is_e0511_naming_its_drives() {
-    // ABI §9 D1: a loop that still moves after the bounded passes stops the run with `E0511`,
+    // ABI §9.1: a loop that still moves after the bounded passes stops the run with `E0511`,
     // naming the loop's drives; the bytes of a layout hold only values, so there is nothing to
     // zero
     let mut builder = CircuitBuilder::new("unsettled");

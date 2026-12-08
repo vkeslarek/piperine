@@ -1,6 +1,6 @@
 //! The facade of the ABI engine: one value, `Digital`, owning the store, the
 //! queue and the observation buffer of a bound plan. Its methods mirror the
-//! discrete side of the owner protocol one to one (abi.md §5, §10).
+//! discrete side of the owner protocol one to one (ABI §8.5, Annex D).
 
 pub mod advance;
 pub mod instant;
@@ -19,7 +19,7 @@ use crate::error::DigitalError;
 use crate::landing::TimePointRule;
 use crate::limits::DigitalLimits;
 
-/// The latest ticks a reaction's `HORIZON` may reach at an instant (abi.md R5).
+/// The latest ticks a reaction's `HORIZON` may reach at an instant (ABI §7.1, Annex D).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EngineHorizon {
     /// The stop time: the bound when nothing queued reaches the reaction.
@@ -47,7 +47,7 @@ pub struct EngineMode {
     pub settle: bool,
 }
 
-/// The answer to a host write checked on a shadow of the store (abi.md P6).
+/// The answer to a host write checked on a shadow of the store (ABI §9.3, §9.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EngineShadow {
     /// Commit it (also the answer for a net outside the parameter cone).
@@ -79,7 +79,7 @@ pub struct EngineOutcome {
     pub microsteps: u32,
     /// Event nets with a host waiter (`Digital::wait`) that fired in the last microstep run. When
     /// not empty the instant is suspended: host commits made now are due at its next microstep,
-    /// and the next `run_instant` at the same tick continues it (abi.md §5 R7).
+    /// and the next `run_instant` at the same tick continues it (ABI Annex D).
     pub host_events: Vec<DigitalNetId>,
     /// The nets the analog side reads and the bytes the held settle commits will give them: the
     /// solve that arrives at the next time point reads these (§15 S2).
@@ -94,7 +94,7 @@ pub struct EngineOutcome {
 }
 
 /// The engine's state at one point: the store, the queue, how many observations existed, and the
-/// bookkeeping that follows them. Taking and restoring one calls no device (abi.md §5 R6, §9).
+/// bookkeeping that follows them. Taking and restoring one calls no device (ABI §8.5, Annex D, §8.2, §8.3).
 #[derive(Clone, Debug, PartialEq)]
 pub struct EngineCheckpoint {
     store: Store,
@@ -154,10 +154,10 @@ pub struct EngineDigital {
     pub(crate) now: DigitalTick,
     /// The commits of the settle phase held for the next time point (§15 S1).
     pub(crate) settle_commits: SettleCommits,
-    /// Numbers the commits of a microstep (abi.md §6 C2).
+    /// Numbers the commits of a microstep (ABI §9.2).
     pub(crate) call: u32,
     pub(crate) running: bool,
-    /// Event nets a host waiter listens to (abi.md §5 R7): an `IRREVERSIBLE` reaction of the host's.
+    /// Event nets a host waiter listens to (ABI Annex D): an `IRREVERSIBLE` reaction of the host's.
     pub(crate) waited: Vec<DigitalNetId>,
     /// An instant suspended for the host's waiters: its tick and the microstep it continues at.
     pub(crate) suspended: Option<(DigitalTick, u32)>,
@@ -212,7 +212,7 @@ impl EngineDigital {
     }
 
     /// Sets the values reactions and discrete functions read as `GMIN` and `SOURCE_SCALE`
-    /// (abi.md §4.2): the owner's continuation values at rest, given before `start`, where every
+    /// (ABI §7.1): the owner's continuation values at rest, given before `start`, where every
     /// function is evaluated. 0 and 1 until set.
     pub fn set_continuation(&mut self, gmin: f64, source_scale: f64) {
         self.continuation = (gmin, source_scale);
@@ -224,7 +224,7 @@ impl EngineDigital {
         InstantEnvironment { gmin, source_scale, ..InstantEnvironment::at(tick, self.plan.resolution.seconds_per_tick) }
     }
 
-    /// An analysis from initial values (abi.md §9): zero the store, drop the queue, commit every
+    /// An analysis from initial values (ABI §8.2, §8.3): zero the store, drop the queue, commit every
     /// `init` at (0, 0) and fire `START`. No device is called; the first instant applies them. The
     /// held settle commits stay: those of the previous sweep point land at this point (§15 S6),
     /// and the owner drops them at a sweep's end (`drop_settle_commits`).
@@ -367,7 +367,7 @@ impl EngineDigital {
         self.store.element_value(net, element)
     }
 
-    /// A commit by the host, due at microstep 0 of `at` (abi.md §6 C6); while the instant `at` is
+    /// A commit by the host, due at microstep 0 of `at` (ABI §4.3, §6.4); while the instant `at` is
     /// suspended for the host's waiters, due at the microstep it continues at (R7).
     ///
     /// A write to a `STRUCTURAL` net while a run is in progress is refused, and nothing changes (P5).
@@ -404,7 +404,7 @@ impl EngineDigital {
         Ok(())
     }
 
-    /// Registers a host waiter on event net `net` (abi.md §5 R7): the host is an `IRREVERSIBLE`
+    /// Registers a host waiter on event net `net` (ABI Annex D): the host is an `IRREVERSIBLE`
     /// reaction on it. A look-ahead stops before an instant that fires it; `run_instant` suspends
     /// that instant after the microstep it fired in and reports it in `EngineOutcome::host_events`.
     pub fn wait(&mut self, net: DigitalNetId) {
@@ -446,7 +446,7 @@ impl EngineDigital {
         }
     }
 
-    /// Fires event net `net`: a commit due at microstep 0 of `at` (abi.md §6 C6).
+    /// Fires event net `net`: a commit due at microstep 0 of `at` (ABI §4.3, §6.4).
     pub fn fire(&mut self, net: DigitalNetId, at: DigitalTick) -> Result<(), DigitalError> {
         if self.plan.nets[net.0 as usize].kind != DigitalNetKind::Event {
             return Err(DigitalError::Bind {
@@ -540,7 +540,7 @@ impl EngineDigital {
         self.settle_commits = cp.settle_commits.clone();
     }
 
-    /// Checks a host write to a `PARAM` or `GLOBAL` net before it is committed (abi.md P6): the
+    /// Checks a host write to a `PARAM` or `GLOBAL` net before it is committed (ABI §9.3, §9.4): the
     /// parameter cone downstream of the net runs on a copy of the store. A false `check` pin anywhere
     /// in the design (every dependent `where` is re-checked, §8.1.23) refuses
     /// the write and names the pin; a `RESHAPE` names the instance. Nothing of the engine changes.

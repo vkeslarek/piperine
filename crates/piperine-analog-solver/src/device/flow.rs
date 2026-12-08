@@ -1,4 +1,4 @@
-//! `FLOW` terms (abi.md A1, design `FLOW`): a term `{plus, minus}` of value
+//! `FLOW` terms (ABI §6.1, design `FLOW`): a term `{plus, minus}` of value
 //! `v` with partials `g_j` against continuous pins `j` adds the Norton form
 //! of its linearization at the iterate: `g_j` at (`plus`, `j`), `−g_j` at
 //! (`minus`, `j`), `−(v − Σ g_j·x_j)` to the right side of `plus` and its

@@ -1,4 +1,4 @@
-//! The solver's host surface on a circuit of devices (ABI C5, A5, §5 R6 R7): `Solver::with_sink` receives every observation of a
+//! The solver's host surface on a circuit of devices (ABI §4.2, §6.6, §8.5, Annex D): `Solver::with_sink` receives every observation of a
 //! real mixed run in instant order and none of an undone instant; an
 //! irreversible reaction and a host waiter (`Solver::on_event`) run once at
 //! an accepted time; `FINISH` ends the analysis at its instant.

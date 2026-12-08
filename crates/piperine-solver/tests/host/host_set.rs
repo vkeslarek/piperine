@@ -1,4 +1,4 @@
-//! Host writes to device params (ABI §10 "Host actions", P5, P6):
+//! Host writes to device params (ABI Annex D, §5.2, §9.3, §9.4):
 //! a false `check` refuses a `set`; a `RESHAPE` is refused inside a transient
 //! and re-creates and re-binds the instance between analyses; a scheduled
 //! write is a landing followed by a step of 1e-3 of the last; a `STRUCTURAL`

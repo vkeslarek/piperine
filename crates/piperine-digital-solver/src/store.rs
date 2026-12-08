@@ -1,4 +1,4 @@
-//! The bytes of every net (abi.md §3.1, §4.1): the value, the `PREVIOUS`
+//! The bytes of every net (ABI §4, §7.1): the value, the `PREVIOUS`
 //! bytes, and the microstep stamps behind `CHANGED` and a fired event.
 //!
 //! A device reads a cell through a typed lens that refuses a misaligned

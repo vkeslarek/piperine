@@ -1,4 +1,4 @@
-//! The seam between the owner and its two sub-solvers (abi.md §5, §10): the
+//! The seam between the owner and its two sub-solvers (ABI §8.5, Annex D): the
 //! traits `DigitalSide` and `AnalogSide` and the plain data they exchange.
 //! Every type in a signature is a number, bytes, a `String` or defined here, so
 //! neither sub-solver depends on the owner; `solver-abi-integration` writes one
@@ -13,7 +13,7 @@ pub type Tick = i64;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NetId(pub u32);
 
-/// A slot of the analog side's own copy of the discrete values its functions read (abi.md §10).
+/// A slot of the analog side's own copy of the discrete values its functions read (ABI Annex D).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AnalogCopySlot(pub u32);
 
@@ -25,7 +25,7 @@ impl AnalogCopySlot {
 }
 
 /// An event net as the seam names it: the net a firing is committed to, a host waiter listens on
-/// and a `CROSS` watch fires (abi.md C6).
+/// and a `CROSS` watch fires (ABI §4.3, §6.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EventNetId(pub u32);
 
@@ -39,7 +39,7 @@ impl SampleIndex {
 }
 
 /// A discrete value the analog side reads, changed: `slot` indexes the analog
-/// side's own copy of the discrete pins its functions read (abi.md §10
+/// side's own copy of the discrete pins its functions read (ABI Annex D
 /// "its own copy, updated only by boundary events").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeliveredChange {
@@ -73,7 +73,7 @@ impl SideLandingCause {
     }
 }
 
-/// How far `DigitalSide::advance` got (abi.md §5 step 2).
+/// How far `DigitalSide::advance` got (ABI §8.5, Annex D).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdvanceOutcome {
     /// Every due instant strictly before the target ran; none was a landing.
@@ -102,7 +102,7 @@ pub struct InstantMode {
     pub settle: bool,
 }
 
-/// The latest ticks a reaction's `HORIZON` may reach at an instant (abi.md R5).
+/// The latest ticks a reaction's `HORIZON` may reach at an instant (ABI §7.1, Annex D).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SideHorizon {
     /// The stop time: the bound when nothing queued reaches the reaction.
@@ -127,7 +127,7 @@ pub struct InstantOutcome {
     /// Event nets with a host waiter (`DigitalSide::wait`) that fired in the
     /// last microstep. When not empty the instant is suspended: the owner calls
     /// the waiters, queues their writes at this tick (the next microstep) and
-    /// calls `run_instant` again at the same tick to continue it (abi.md R7).
+    /// calls `run_instant` again at the same tick to continue it (ABI Annex D).
     pub host_events: Vec<EventNetId>,
     /// The values the analog side reads that the settle commits held by the instant will give: the
     /// solve that arrives at the next time point reads them (§15 S2). Not yet applied on the
@@ -153,7 +153,7 @@ impl InstantOutcome {
     }
 }
 
-/// The discrete side's answer to a host write checked on a shadow (abi.md P6).
+/// The discrete side's answer to a host write checked on a shadow (ABI §9.3, §9.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShadowOutcome {
     /// Commit it (also the answer for a net outside the parameter cone).
@@ -170,7 +170,7 @@ pub enum ShadowOutcome {
     },
 }
 
-/// The result of one analog attempt (abi.md §5 step 3).
+/// The result of one analog attempt (ABI §8.5, Annex D).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AttemptOutcome {
     /// The analog attempt converged and can be accepted.
@@ -204,7 +204,7 @@ pub enum Restart {
 /// An accepted analog solution, as the discrete side needs it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AcceptedSolution {
-    /// The event pins of the `CROSS` watches that fired (abi.md §4.3, C6).
+    /// The event pins of the `CROSS` watches that fired (ABI §6, §4.3, §6.4).
     pub fired: Vec<EventNetId>,
     /// The continuous values reactions read, in the discrete side's order.
     pub samples: Vec<f64>,
@@ -236,7 +236,7 @@ pub enum SideAnalysisKind {
     Transient,
 }
 
-/// One thing the sink sees (abi.md C5, A5, §12 "Watch it"). The sides fill
+/// One thing the sink sees (ABI §4.2, §6.6, §12). The sides fill
 /// `path`, `time` and `kind`; the protocol stamps `analysis`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SideObservation {
@@ -258,7 +258,7 @@ pub enum ObservationKind {
         /// The net's new value in its layout.
         bytes: Vec<u8>,
     },
-    /// A commit, with the reaction and the statement that made it (abi.md C5) and the instants
+    /// A commit, with the reaction and the statement that made it (ABI §4.2) and the instants
     /// it was made and is due.
     Commit {
         /// Identifier of the reaction that made the commit.
@@ -275,7 +275,7 @@ pub enum ObservationKind {
     /// A `CROSS` watch fired.
     Crossing,
     /// A commit to a `RECORD` pin. `site` is the reaction and the statement that made it
-    /// (abi.md C5), so a record is decoded on its own, never by pairing it with a `Commit`;
+    /// (ABI §4.2), so a record is decoded on its own, never by pairing it with a `Commit`;
     /// `None` for a record no statement made.
     Record {
         /// Reaction and statement identifiers, if a statement made the record.
@@ -297,11 +297,11 @@ pub trait DigitalSide {
     /// A checkpoint of the discrete store, the queue and the side's buffers.
     type Mark;
     /// From initial values at tick `at` (0, or a later start time): zero, commit every `init` and
-    /// the host's initial writes, fire `START`, run the discrete functions (abi.md §10 step 1).
+    /// the host's initial writes, fire `START`, run the discrete functions (ABI Annex D).
     fn start(&mut self, at: Tick) -> Result<()>;
     /// The tick of the next queued commit, if any.
     fn next_due(&self) -> Option<Tick>;
-    /// Runs the due instants strictly before `to`, stopping before a landing (abi.md §5 step 2).
+    /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D).
     fn advance(&mut self, to: Tick) -> Result<AdvanceOutcome>;
     /// Commits a firing of event pin `net` due at microstep 0 of `at` (C6).
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()>;

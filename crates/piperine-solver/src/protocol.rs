@@ -1,4 +1,4 @@
-//! The owner's synchronization protocol (abi.md §5, §10), written once over
+//! The owner's synchronization protocol (ABI §8.5, Annex D), written once over
 //! two traits: `DigitalSide` and `AnalogSide` (`sides`). `transient` holds
 //! `Protocol` and the transient loop, `operating_point` the operating point,
 //! `sink` the delivery of observations, `host` the host's waiters and writes, `retake` what the

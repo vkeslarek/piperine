@@ -1,4 +1,4 @@
-//! The operating point of abi.md §10 over the two sides: start the discrete
+//! The operating point of ABI Annex D over the two sides: start the discrete
 //! side, solve the equilibrium, run the instant; while the instant changed a
 //! value the analog side reads, deliver it and solve again (a round, bounded:
 //! `E0506` names the nets still changing); then fire `SETTLE` once.
@@ -19,7 +19,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         )
     }
 
-    /// Solves the operating point at the current time (abi.md §10, steps 1 to 4).
+    /// Solves the operating point at the current time (ABI Annex D).
     /// A reaction that returns `FINISH` there ends the run: the result is
     /// `Ended::Finish` and a later `transient` does nothing.
     pub fn operating_point(&mut self) -> Result<Ended> {
@@ -62,7 +62,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         }
         let settled = self.run_whole_instant(at, &samples, bound, InstantMode { is_static: true, settle: true })?;
         if unknowns && !settled.boundary.is_empty() {
-            // A settle commit is read by the solve that arrives next (abi.md §10 step 4).
+            // A settle commit is read by the solve that arrives next (ABI Annex D).
             self.analog.deliver(&settled.boundary, Restart::None);
         }
         self.deliver_settle_boundary(unknowns, &settled);

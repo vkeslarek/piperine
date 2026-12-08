@@ -170,7 +170,7 @@ fn accept_fails_with_e0509_on_an_invalid_cap() {
 
 #[test]
 fn a_cap_of_infinity_caps_nothing() {
-    // abi.md, the `CAP` row: a watch of `+∞` is a `bound_step` not executed at this solution, so it
+    // ABI §7.1, the `STEP_BOUND` aspect: a watch of `+∞` is a `bound_step` not executed at this solution, so it
     // caps nothing and fails nothing. The capper's watches are W0 = a·(1 + v) and W1 = b (pins 0
     // and 1): with `a = 2e-6`, `b = +∞` and `v = 0.5` only W0 binds, 2e-6·1.5 = 3e-6; with both
     // infinite no watch binds and the cap stays the identity of the minimum, `+∞`.

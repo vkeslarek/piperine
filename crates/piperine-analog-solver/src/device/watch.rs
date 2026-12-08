@@ -1,4 +1,4 @@
-//! Watches and the accept step (abi.md §4.3 watch table, A5; design
+//! Watches and the accept step (ABI §6.6, §7.1; design
 //! Watches, `accept`). At an accepted solution: a `VAR` watch's bytes become
 //! readable by instance path and name; a `CROSS` watch whose value went from
 //! `≤ 0` at the previous accepted solution to `> 0` at this one reports its
@@ -103,7 +103,7 @@ impl<'a> Watches<'a> {
         for (crossing, w) in inst.crossings.iter().enumerate() {
             let Some((fi, write)) = w.value else { continue };
             let v = st.functions[fi].f64(write);
-            // abi.md A4: NaN is an unknown value, not a failure; it fires nothing at this solution
+            // ABI §9.5: NaN is an unknown value, not a failure; it fires nothing at this solution
             // and, with no previous value kept, nothing at the next one. Only an infinity fails.
             if v.is_infinite() {
                 return Err(AnalogError::device(format!(
@@ -132,8 +132,8 @@ impl<'a> Watches<'a> {
             let w = &step_bound.watch;
             let Some((fi, write)) = w.value else { continue };
             let v = st.functions[fi].f64(write);
-            // A `bound_step` not executed at this solution writes +∞: it caps nothing (abi.md, the
-            // `CAP` row; analog-structure AS-01 AC 5).
+            // A `bound_step` not executed at this solution writes +∞: it caps nothing (ABI §7.1, the
+            // `STEP_BOUND` aspect; analog-structure AS-01 AC 5).
             if v == f64::INFINITY {
                 continue;
             }

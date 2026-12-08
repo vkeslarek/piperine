@@ -1,4 +1,4 @@
-//! Array nets (part II §5.1.8, ABI §3.1 P4a): an array of carriers is one net
+//! Array nets (part II §5.1.8, ABI §4.2, §5.1): an array of carriers is one net
 //! whose store holds only the elements written, an element never written reads the array's initial value and its
 //! `PREVIOUS` is that value, and a rewind restores the map. Windows and element commits join this target later.
 
@@ -59,7 +59,7 @@ fn an_unwritten_element_reads_its_initial_value_and_previous() {
     // `[a, b, c]`: every element's bytes.
     let (each, net) = Arrays::store(3, &[1, 2, 3]);
     assert_eq!([0, 1, 2].map(|element| each.element_value(net, element)[0]), [1, 2, 3]);
-    // no init: all zero bytes (ABI §3.1 P3)
+    // no init: all zero bytes (ABI §4.2)
     let (zero, net) = Arrays::store(4, &[]);
     assert_eq!(zero.element_value(net, 2), [0]);
 
@@ -266,7 +266,7 @@ fn an_element_window_reads_and_writes_one_element() {
 
 #[test]
 fn element_commits_keep_the_last_write_per_level_and_transport_per_element() {
-    // ABI §6 C2 per element: two commits of one microstep to element 2 keep the last; C3 per element: a commit
+    // ABI §9.2 per element: two commits of one microstep to element 2 keep the last; ABI §9.2 per element: a commit
     // to element 0 does not remove the pending commit of the same statement to element 1.
     let nets = vec![DigitalNetSpec::array("mem", 1, 1, 4), DigitalNetSpec::event("go")];
     let mem = DigitalNetId(0);

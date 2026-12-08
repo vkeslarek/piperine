@@ -1,4 +1,4 @@
-//! `DELAY` terms (abi.md §4.3, design `DELAY`): each keeps the `(t, v)` of
+//! `DELAY` terms (ABI §6, design `DELAY`): each keeps the `(t, v)` of
 //! its accepted solutions, pushed by `accept`, pruned to what a delay up to
 //! its `max` can reach. A transient stage stamps the value at `t − td`,
 //! linearly interpolated from that history; a point inside the current step

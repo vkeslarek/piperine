@@ -1,4 +1,4 @@
-//! Calling the devices (abi.md §4 functions, §5 reactions): the discrete
+//! Calling the devices (ABI §7 functions, §8.5 reactions): the discrete
 //! functions to a fixed point over the levelized order (D), and the reactions
 //! of one microstep on one snapshot with the commit path (R).
 //!
@@ -23,7 +23,7 @@ use crate::tick::{Due, TickResolution, DigitalTick};
 use crate::error::DigitalError;
 
 /// The values a call reads that are not pins: time, `STATIC`, `TICK`, `HORIZON`, and the
-/// continuation values `GMIN` and `SOURCE_SCALE` (abi.md §4.2).
+/// continuation values `GMIN` and `SOURCE_SCALE` (ABI §7.1).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InstantEnvironment {
     /// The current evaluation tick.
@@ -252,7 +252,7 @@ struct Out {
     bytes: Vec<u8>,
 }
 
-/// One relaxing cycle (abi.md §9 D1) as its passes run it.
+/// One relaxing cycle (ABI §9.1) as its passes run it.
 struct RelaxGroup<'g> {
     /// The functions of the cycle: first those that write no `RELAX` net, then the drives.
     functions: Vec<usize>,
@@ -301,7 +301,7 @@ struct SettledCycle {
     fires: Vec<DigitalNetId>,
 }
 
-/// D, the discrete functions (abi.md §4): the plan, the store they read and write, the functions still to run, and
+/// D, the discrete functions (ABI §7): the plan, the store they read and write, the functions still to run, and
 /// what the run observes. Every write through it observes a change and dirties the functions that read the net.
 pub struct FunctionRun<'a> {
     /// The plan whose functions run.
@@ -353,7 +353,7 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// D: runs the dirty functions in the dag's order, relaxing the cycles through `RELAX` nets,
-    /// until the order is done (abi.md §3.1 P2, §9 D1). A fault, or a `RESHAPE` (which a committed
+    /// until the order is done (ABI §4.2, §9.1). A fault, or a `RESHAPE` (which a committed
     /// store never produces, P6), is a `Fault`.
     pub fn run(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<(), DigitalError> {
         match self.walk(at, ambient, None) {
@@ -363,7 +363,7 @@ impl<'a> FunctionRun<'a> {
         }
     }
 
-    /// D restricted to the parameter cone, for a shadow of the store (abi.md P6): the path of the instance
+    /// D restricted to the parameter cone, for a shadow of the store (ABI §9.3, §9.4): the path of the instance
     /// whose function returned `RESHAPE`, if one did.
     pub fn run_cone(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<Option<String>, DigitalError> {
         let plan = self.plan;
@@ -467,7 +467,7 @@ impl<'a> FunctionRun<'a> {
         }
     }
 
-    /// The cycle of `fns` through the `RELAX` nets `nets` (abi.md §9 D1): those nets start at zero
+    /// The cycle of `fns` through the `RELAX` nets `nets` (ABI §9.1): those nets start at zero
     /// bytes (every drive absent: `driving` 0), the functions run in order until no byte changes, at
     /// most `nets.len() + 1` passes. A cycle that still moves after them is `E0511`, naming the loop's
     /// drives in name order (spec §8.2.3 step 4). Each pass runs first the functions that write no `RELAX` net (the
@@ -804,7 +804,7 @@ impl CommitCheck<'_> {
     }
 }
 
-/// R, the reactions of one microstep (abi.md §5): the plan whose devices react, the snapshot they all read, the
+/// R, the reactions of one microstep (ABI §8.5, Annex D): the plan whose devices react, the snapshot they all read, the
 /// microstep's ambient values and analog samples, and where their commits go: the queue, the settle commits, and what
 /// the run observes. `call` numbers the commits of the microstep (C2).
 pub struct ReactionRun<'a> {
@@ -831,7 +831,7 @@ pub struct ReactionRun<'a> {
 impl ReactionRun<'_> {
     /// R: runs, once each, the reactions with an event pin in `on` that fired in this microstep.
     /// Every one reads the same snapshot (R2). `HORIZON` is bounded by what the other reactions of the
-    /// microstep commit (abi.md R5 "other than as a consequence of the commits this call makes"): a
+    /// microstep commit (ABI §7.1, Annex D: "other than as a consequence of the commits this call makes"): a
     /// reaction is called again with a smaller horizon while another's commits are due before it (a
     /// reaction has no memory, R3, so that is sound); an `IRREVERSIBLE` one runs last and once, with
     /// the horizon the others leave it (the instant itself when several are irreversible). Each commit

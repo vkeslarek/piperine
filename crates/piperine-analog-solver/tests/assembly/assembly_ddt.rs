@@ -239,7 +239,7 @@ fn the_assembly_reports_each_ddt_state_after_a_step() {
     // stage (restarted, prev_h = 0: backward Euler over γh) at x_g, the BDF2 stage at x_1. Each
     // state is the term's value at t_n, t_{n+γ}, t_{n+1} and its companion current at t_n (0: the
     // operating point is no stage) and t_{n+1}: c0·q_{n+1} + c1·q_{n+γ} + c2·q_n of
-    // `phase_coefficients(Bdf2, h)` (abi.md §4.3), computed here.
+    // `phase_coefficients(Bdf2, h)` (ABI §6), computed here.
     let (x_op, x_g, x_1) = ([0.50, 0.10], [0.62, 0.11], [0.80, 0.15]);
     let h = 2e-6;
     let q = |x: &[f64; 2]| C * (x[0] - x[1]);

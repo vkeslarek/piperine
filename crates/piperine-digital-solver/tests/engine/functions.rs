@@ -1,4 +1,4 @@
-//! Running the discrete functions (ABI §4 F3, §3.1 P2, §9 D1): dirty-driven evaluation
+//! Running the discrete functions (ABI §9.1, §4.2): dirty-driven evaluation
 //! in the levelized order, relaxation of cycles through `RELAX` nets, and a
 //! device fault carried with its code, tick and instance.
 
@@ -168,7 +168,7 @@ fn a_relax_group_settles_within_its_bound() {
 
 #[test]
 fn a_moving_loop_is_e0511_not_a_value_made_up() {
-    // C17, ABI §9 D1: v = d | LOW, d = not v never settles; a loop that still moves after the
+    // C17, ABI §9.1: v = d | LOW, d = not v never settles; a loop that still moves after the
     // bounded passes is `E0511`, never a value made up
     let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
         ("res", DriveDisjunction::handle(), vec![("d0", "d"), ("d1", "e"), ("v", "v")]),

@@ -1,4 +1,4 @@
-//! Limits (abi.md §4.2, §4.3, A2, A3; design `LIMIT`). Per limit the
+//! Limits (ABI §7.1, §6, §6.2; design `LIMIT`). Per limit the
 //! assembly holds the iterate `x̂` (`VALUE`), the proposed `x`, `LAST` and
 //! `AGE`. In each evaluation the functions writing limits run first, from
 //! `LAST` and `AGE`; `x̂` becomes the `LIMITED` they wrote and `x` the
@@ -56,7 +56,7 @@ impl<'a> Limits<'a> {
 
     /// Sets each limit's `x̂` and `x` from the functions that just wrote them,
     /// or to `LAST` for a limit no function writes (A3). In a small-signal sweep
-    /// `x̂ = x` (abi.md §4.3).
+    /// `x̂ = x` (ABI §6).
     pub fn take_iterates(&self, st: &mut InstanceState, small_signal: bool) {
         for (i, x) in self.instance.limits.iter().enumerate() {
             let last = st.held[i].last;

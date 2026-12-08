@@ -67,7 +67,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
     }
 
     /// Every Newton iteration but the first ends here: each limit's `LAST`
-    /// becomes the `x̂` of the iteration just assembled (abi.md A2).
+    /// becomes the `x̂` of the iteration just assembled (ABI §6.2).
     fn before_iter_callback(&mut self, _state: &CircularArrayBuffer2<f64>, iteration_number: usize) {
         if iteration_number > 0 {
             self.circuit.abi.analog.end_iteration();
@@ -87,7 +87,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
 }
 
 impl DcSystem<'_> {
-    /// The stamps of an equilibrium solve of a circuit of devices (abi.md §10):
+    /// The stamps of an equilibrium solve of a circuit of devices (ABI Annex D):
     /// the assembly's `FLOW`/`DELAY` rows at the iterate, with the homotopy's
     /// continuation values as the `GMIN` and `SOURCE_SCALE` ambient inputs,
     /// then the solver's own shunts and the hold clamps. There is no stamp
@@ -110,7 +110,7 @@ impl DcSystem<'_> {
         Ok(all_stamps)
     }
 
-    /// The coordinates of an equilibrium solve (abi.md §4.2): `STATIC`, with
+    /// The coordinates of an equilibrium solve (ABI §7.1): `STATIC`, with
     /// the homotopy's continuation values as `GMIN` and `SOURCE_SCALE`.
     pub(crate) fn ambient(&self) -> SolveEnvironment {
         SolveEnvironment {
@@ -288,7 +288,7 @@ impl<'a> DcSolver<'a> {
     }
 
     /// The operating point of a circuit of devices, through the protocol
-    /// (abi.md §10): the digital engine leaves the circuit for the run and
+    /// (ABI Annex D): the digital engine leaves the circuit for the run and
     /// comes back after it, whatever the outcome.
     pub fn solve(&mut self) -> crate::circuit::result::Result<DcAnalysisResult> {
         use crate::analyses::adapters::{DigitalSolverAdapter, EquilibriumSide};
@@ -300,7 +300,7 @@ impl<'a> DcSolver<'a> {
         let spt = bound.digital.plan().resolution.seconds_per_tick;
         let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
         // Reactions and discrete functions read the continuation values at rest: every
-        // instant runs after the last solve of its sequence (abi.md §4.2).
+        // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let side = DigitalSolverAdapter::new(digital, bound, self.analysis)?;
         let hooks = self.host.clone();

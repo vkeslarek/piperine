@@ -120,7 +120,7 @@ impl AcSystem<'_> {
 
 
     /// The small-signal system of a circuit of devices at the operating point
-    /// (abi.md §10 "Ac"): the matrix and the stimulus right side of the
+    /// (ABI Annex D): the matrix and the stimulus right side of the
     /// assembly. No reaction runs and no pin changes during a sweep.
     fn assemble_device(&mut self) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let op = Self::operating_vector(self.circuit, &self.dc_point);

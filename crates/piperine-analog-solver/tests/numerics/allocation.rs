@@ -102,7 +102,7 @@ impl Terms {
         static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
         MODULE.get_or_init(|| {
             // SAFETY: the prototype is a static shape, and the four functions keep the contracts of
-            // abi.md §2 for the process: they read nothing and the instance is never dereferenced.
+            // ABI §2.1 for the process: they read nothing and the instance is never dereferenced.
             unsafe { RawDeviceType::from_raw_parts(Str::from_static("terms"), Terms::prototype().as_raw(), std::ptr::null(), Terms::create, Terms::destroy, Terms::evaluate, Terms::react) }
         })
     }
