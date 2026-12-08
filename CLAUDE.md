@@ -53,7 +53,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-plan` | What both backends share: a body's ABI shape and function table; the design's circuit. |
 | `piperine-transpile` | Compiled backend: IR printed as Rust, built by `rustc`, cached by hash, loaded. |
 | `piperine-interpreter` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
-| `piperine-abi` | Device ABI: raw layout, shapes, `DeviceImplementation` and `DeviceFactory` traits, thunks, `caller::Handle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
+| `piperine-abi` | Device ABI: raw layout, shapes, `DeviceImplementation` and `DeviceFactory` traits, thunks, `caller::DeviceHandle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
 | `piperine-abi-macros` | The device-authoring attributes (`shape_tables`, `device_code`, `function`, `reaction`): the one crate that may define macros; a proc-macro crate, used only by its own tests and the Book's listings. |
 | `piperine-numbers` | Integers of any width, exact `f16`, correctly rounded `f128`; also embedded as runtime source. |
 | `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CircuitNet` naming. |

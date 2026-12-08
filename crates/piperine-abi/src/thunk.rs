@@ -218,7 +218,7 @@ impl<T> Thunk<T> {
     }
 
     /// The values `create` received, each checked against the parameters of the default shape: a value names a
-    /// `PARAMETER` discrete pin and has the byte length of its layout (ABI §9.5).
+    /// `PARAMETER` discrete pin and has the byte length of its layout (ABI §8.2).
     fn parameter_values<'v>(default_shape: &RawShape<'_>, values: List<'v, RawParameterValue<'v>>) -> Result<ParameterValues<'v>, Fault> {
         if !values.is_readable() {
             return Err(Fault::new(0, format!(

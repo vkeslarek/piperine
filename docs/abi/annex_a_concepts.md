@@ -55,7 +55,7 @@ contracts differ in more than a word share a table, by judgement, and here is th
 
 ## A.2 The concepts
 
-Section 0.1 gave the nine kinds of the core. This section defines each entry of the four catalogues in
+The index gave the nine kinds of the core. This section defines each entry of the four catalogues in
 one sentence; The normative chapters specify them.
 
 **Packaging.** A **library** is a versioned collection of device types exported under the symbol
