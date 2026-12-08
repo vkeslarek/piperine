@@ -289,8 +289,8 @@ impl CircuitInstance {
     /// the run, so that the write is the net's initial value; `false` for a name that is no net.
     pub fn net_written(&self, net: &str) -> bool {
         let bound = &self.abi;
-        let Some(at) = bound.digital.plan().nets.iter().position(|n| n.name == net) else { return false };
-        bound.host_writes.iter().any(|(id, _)| id.0 as usize == at)
+        let Some(at) = bound.digital.plan().net_by_name(net) else { return false };
+        bound.host_writes.iter().any(|(id, _)| *id == at)
     }
 
     /// Writes `value` to the discrete net `net` (its name in the digital plan) between analyses

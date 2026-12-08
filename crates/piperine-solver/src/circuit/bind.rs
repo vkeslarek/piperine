@@ -402,8 +402,7 @@ impl BindBound {
     /// The id of the discrete net `name` of the digital plan, and `value` in its layout.
     pub(crate) fn net_bytes(&self, name: &str, value: &ParamValue) -> Result<(DigitalNetId, Vec<u8>)> {
         let fail = |why: String| AnalogError::simple(SolverDomain::Device, format!("net `{name}`: {why}"));
-        let at = self.digital.plan().nets.iter().position(|n| n.name == name).ok_or_else(|| fail("no discrete net of the design has that name".into()))?;
-        let net = DigitalNetId(at as u32);
+        let net = self.digital.plan().net_by_name(name).ok_or_else(|| fail("no discrete net of the design has that name".into()))?;
         let layout = self.digital.plan().net_layout(net).ok_or_else(|| fail("no device pin reads it, so it has no layout".into()))?;
         let mut bytes = value.encode(layout).map_err(fail)?;
         // a write to a drive net of a resolved net is a drive that is present (ABI §9.1): its `driving` byte is 1

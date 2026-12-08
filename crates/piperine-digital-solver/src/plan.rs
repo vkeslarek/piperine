@@ -496,6 +496,67 @@ pub struct DigitalPlan {
     cone: Vec<bool>,
     /// The names an observation is named and ordered by, taken once at bind.
     pub(crate) names: Arc<ObservationNames>,
+    /// The net of each name, taken once at bind.
+    net_names: NetNames,
+    /// Where the layout of each net is read from, taken once at bind.
+    net_layouts: NetLayouts,
+}
+
+/// The id of each net by its name: a host write finds its net without scanning the nets.
+#[derive(Clone, Debug, Default)]
+pub struct NetNames {
+    by_name: std::collections::HashMap<String, DigitalNetId>,
+}
+
+impl NetNames {
+    /// Indexes `nets` by name; of two nets of one name the first is the one found, as a scan finds it.
+    pub fn new(nets: &[DigitalNetSpec]) -> NetNames {
+        let mut by_name = std::collections::HashMap::with_capacity(nets.len());
+        for (at, net) in nets.iter().enumerate() {
+            by_name.entry(net.name.clone()).or_insert(DigitalNetId(at as u32));
+        }
+        NetNames { by_name }
+    }
+
+    /// The net named `name`.
+    pub fn net(&self, name: &str) -> Option<DigitalNetId> {
+        self.by_name.get(name).copied()
+    }
+}
+
+/// Where the layout of a net is read from: the first pin on it, in instance order.
+#[derive(Clone, Copy, Debug)]
+enum LayoutSource {
+    /// The discrete pin at `position` of the shape of instance `instance`.
+    Pin { instance: u32, position: u32 },
+    /// A pin that is not discrete (an event pin): no bytes.
+    Empty,
+}
+
+/// The layout of each net by its id, as the place it is read from: `net_layout` does not scan the instances.
+#[derive(Clone, Debug, Default)]
+pub struct NetLayouts {
+    sources: Vec<Option<LayoutSource>>,
+}
+
+impl NetLayouts {
+    /// Finds, for each net of `net_count`, the first pin of `instances` bound to it.
+    pub fn new(net_count: usize, instances: &[DigitalInstancePlan]) -> NetLayouts {
+        let mut sources: Vec<Option<LayoutSource>> = vec![None; net_count];
+        for (instance, plan) in instances.iter().enumerate() {
+            for (place, binding) in plan.pins.iter() {
+                let (DigitalBinding::Net(net) | DigitalBinding::ArrayElement { net, .. } | DigitalBinding::ArrayWindow { net, .. }) = binding else { continue };
+                let source = match place {
+                    PinPlace::Discrete(pin) => LayoutSource::Pin { instance: instance as u32, position: pin.position() },
+                    _ => LayoutSource::Empty,
+                };
+                if let Some(slot) = sources.get_mut(net.0 as usize) {
+                    slot.get_or_insert(source);
+                }
+            }
+        }
+        NetLayouts { sources }
+    }
 }
 
 impl DigitalPlan {
@@ -512,7 +573,9 @@ impl DigitalPlan {
             instances.iter().map(|instance| instance.path.clone()).collect(),
             readings.iter().map(|reading| reading.pins.map(|pin| pin.name.clone())).collect(),
         ));
-        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, readings, cone, names })
+        let net_names = NetNames::new(&nets);
+        let net_layouts = NetLayouts::new(nets.len(), &instances);
+        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, readings, cone, names, net_names, net_layouts })
     }
 
     /// The names an observation of this plan is named and ordered by.
@@ -520,17 +583,20 @@ impl DigitalPlan {
         &self.names
     }
 
+    /// The net named `name`, found by index.
+    pub fn net_by_name(&self, name: &str) -> Option<DigitalNetId> {
+        self.net_names.net(name)
+    }
+
     /// The layout of the pins on `net` (P4 made them equal): the first pin's.
     pub fn net_layout(&self, net: DigitalNetId) -> Option<&ShapeLayout<'_>> {
-        self.instances.iter().find_map(|inst| {
-            inst.pins.iter().find_map(|(place, binding)| match binding {
-                DigitalBinding::Net(id) | DigitalBinding::ArrayElement { net: id, .. } | DigitalBinding::ArrayWindow { net: id, .. } if *id == net => match place {
-                    PinPlace::Discrete(pin) => ShapeView::of(inst.handle.shape()).ok()?.discrete_pins().nth(pin.position() as usize).map(|(_, spec)| spec.layout),
-                    _ => Some(&piperine_abi::layout::NONE),
-                },
-                _ => None,
-            })
-        })
+        match self.net_layouts.sources.get(net.0 as usize).copied().flatten()? {
+            LayoutSource::Pin { instance, position } => {
+                let shape = self.instances.get(instance as usize)?.handle.shape();
+                ShapeView::of(shape).ok()?.discrete_pins().nth(position as usize).map(|(_, spec)| spec.layout)
+            }
+            LayoutSource::Empty => Some(&piperine_abi::layout::NONE),
+        }
     }
 
     /// P6: per function of the dag, whether it is in the parameter cone.

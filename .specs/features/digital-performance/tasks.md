@@ -683,9 +683,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new plan test: `a_host_write_finds_its_net_and_layout_without_a_scan` (a diagnostic counter of scans stays 0)
-- [ ] `cargo test -p piperine-solver` passes unedited
-- [ ] Gate check passes: Engine
+- [x] new plan test: `a_host_write_finds_its_net_and_layout_without_a_scan` (a diagnostic counter of scans stays 0)
+- [x] `cargo test -p piperine-solver` passes unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

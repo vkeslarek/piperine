@@ -5,3 +5,4 @@
 mod array_nets;
 mod bind;
 mod dag;
+mod net_index;
