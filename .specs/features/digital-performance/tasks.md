@@ -9,8 +9,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 ---
 
 **Design**: `.specs/features/digital-performance/design.md`
-**Status**: Draft
-**Approved**: not yet - D2 to D7 answered by the user on 2026-12-07 and applied here; D1 answered too (option (a), kernels and schedule tables, T44 to T49 as written)
+**Status**: Approved
+**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision)
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
