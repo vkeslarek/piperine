@@ -573,9 +573,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new engine tests with scripted fixtures: `only_the_reactions_that_read_horizon_are_called_again` (J reactions, no reader: J calls; one reader: J plus its re-calls; the reader and the J reactions are fixture devices of `piperine-device-fixtures`, bound by the solver test; this is the whole proof of DP-P2 AC 9, the bench case having moved to `device-plugins`), `a_reader_reads_the_cap_the_scan_gave`
-- [ ] the existing `HORIZON` and `IRREVERSIBLE` tests pass unedited
-- [ ] Gate check passes: Engine
+- [x] new engine tests with scripted fixtures: `only_the_reactions_that_read_horizon_are_called_again` (J reactions, no reader: J calls; one reader: J plus its re-calls; the reader and the J reactions are fixture devices of `piperine-device-fixtures`, bound by the solver test; this is the whole proof of DP-P2 AC 9, the bench case having moved to `device-plugins`), `a_reader_reads_the_cap_the_scan_gave`
+- [x] the existing `HORIZON` and `IRREVERSIBLE` tests pass unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

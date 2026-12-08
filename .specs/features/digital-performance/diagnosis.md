@@ -423,3 +423,22 @@ With both files named (`table_file`, `record_file`, T70) `counter64` at 2 000 00
 
 Not met by DP-P1: `GATE DP-P3.3` still fails (counter64 25.71 and dpwm 32.32 allocations per device call), which is the work of DP-P3, not DP-P1.
 
+
+## DP-P2, task by task (2026-12-08)
+
+### T16: the `HORIZON` fixed point re-calls only its readers; what `jump_step` proved
+
+`jump_step.rs` asserted `ReactionCounts::of("recorder") >= 2`, "the instant ran again after the rejection", and saw 2 before
+T16 and 1 after. A temporary trace of every reaction call, every planned step and every restore (removed) shows the run:
+the first step is planned `0 -> 8e-4` (the sampler reads a continuous pin, so the instant at 8e-4 is a landing and the
+digital side stops before it, ABI Annex D "a transient step"), the attempt is rejected and retaken six times (`0 -> 1.25e-4`
+down to `0 -> 3.8e-6`), and no instant runs during any of them. The instant at 8e-4 runs once, after the step to it is
+accepted: one call of the sampler, one of the recorder. Before T16 the recorder was called a second time **inside that same
+instant**, by the `HORIZON` fixed point (the sampler's commit due at 8e-4 cut the recorder's horizon although it does not
+read `HORIZON`). So the old `>= 2` never proved a re-run after a rejection; the spec requires none for a landing. The test is
+now `the_landing_instant_of_a_rejected_step_runs_once_after_the_accept` (sampler 1, recorder 1, the eight records once), and
+the run-ahead case it was named for has its own test in the same target,
+`an_instant_run_ahead_of_a_rejected_step_is_undone_and_runs_again` (a recorder alone at 2e-4, no landing: run ahead in the
+rejected first attempt to 1e-3, undone, run again; exactly 2 calls, the eight records once). `host_surface.rs`
+`records_of_an_undone_instant_do_not_reach_the_sink` is that same scenario and is pinned to exactly 2. transient-performance
+C17 and C38 now cite the two tests.

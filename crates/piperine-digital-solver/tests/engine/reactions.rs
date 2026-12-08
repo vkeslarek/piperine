@@ -2,7 +2,7 @@
 //! the next microstep or at a tick, a commit that breaks its statement's range
 //! or `LATER` bound is a fault, `FINISH`, and a device fault with its site.
 
-use piperine_device_fixtures::digital::{CallCounts, DataFlipFlop, Odd, Rogue, Stub, Timer};
+use piperine_device_fixtures::digital::{CallCounts, ClockWatch, DataFlipFlop, Lagged, Odd, Rogue, Stub, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_digital_solver::net::DigitalNetId;
@@ -50,7 +50,12 @@ impl ReactionEnvironment {
     }
 
     fn react(&mut self) -> Result<Fired, DigitalError> {
-        let amb = InstantEnvironment::at(AT.0, 1e-15);
+        self.react_with_horizon(AT.0)
+    }
+
+    /// The reactions of the microstep, called with `HORIZON` `horizon` before the other reactions' commits cut it.
+    fn react_with_horizon(&mut self, horizon: DigitalTick) -> Result<Fired, DigitalError> {
+        let amb = InstantEnvironment { horizon, ..InstantEnvironment::at(AT.0, 1e-15) };
         let r = ReactionRun { plan: &mut self.plan, store: &self.store, samples: &[], ambient: &amb, at: AT, queue: &mut self.queue, observer: &mut self.observation, call: &mut self.calls, settle_commits: &mut SettleCommits::default() }.run(Phase::Microstep);
         self.observation.flush();
         r
@@ -225,4 +230,56 @@ fn an_irreversible_reaction_is_reported() {
     let fired = e.react().unwrap();
     assert!(fired.irreversible);
     assert_eq!(e.pending(), [("s.out".to_string(), HIGH.to_vec(), (DigitalTick(5), 1))]);
+}
+
+/// `count` reactions of `Lagged` listening to one net `go`, each committing its own net `out<k>` 2 ns on: a group of reactions on one event.
+struct LaggedGroup;
+
+/// A horizon far past every commit the group makes.
+const FAR: DigitalTick = DigitalTick(1_000_000_000);
+
+impl LaggedGroup {
+    /// The names of the instances and the nets they are placed on.
+    fn names(count: usize) -> Vec<(String, String)> {
+        (0..count).map(|k| (format!("l{k}"), format!("out{k}"))).collect()
+    }
+
+    /// A reaction environment of `count` lagged devices on `go`, `go` fired, and with a clockwatch on `go` when `reader` is set.
+    fn environment(names: &[(String, String)], reader: bool) -> ReactionEnvironment {
+        let mut devices: Vec<Placed<'_>> =
+            names.iter().map(|(instance, out)| (instance.as_str(), Lagged::handle(), vec![("go", "go"), ("out", out.as_str())])).collect();
+        if reader {
+            devices.push(("cw", ClockWatch::handle(), vec![("go", "go")]));
+        }
+        let mut e = ReactionEnvironment::new(devices);
+        e.fire("go");
+        e
+    }
+}
+
+#[test]
+fn only_the_reactions_that_read_horizon_are_called_again() {
+    // DP-P2 AC 9: J reactions that do not read HORIZON are called J times, whatever commits are due before their horizon
+    let names = LaggedGroup::names(6);
+    CallCounts::reset();
+    let mut e = LaggedGroup::environment(&names, false);
+    assert_eq!(e.react_with_horizon(FAR).unwrap().ran, 6);
+    assert_eq!(CallCounts::of("lagged").1, 6, "no reader: one call each");
+
+    // one reader: the J reactions once, the reader once more for each cut of its horizon (the first call, then the cap the scan gave)
+    CallCounts::reset();
+    let mut e = LaggedGroup::environment(&names, true);
+    assert_eq!(e.react_with_horizon(FAR).unwrap().ran, 7);
+    assert_eq!((CallCounts::of("lagged").1, CallCounts::of("clockwatch").1), (6, 2), "J calls, and the reader's one re-call");
+}
+
+#[test]
+fn a_reader_reads_the_cap_the_scan_gave() {
+    let names = LaggedGroup::names(3);
+    let mut e = LaggedGroup::environment(&names, true);
+    e.react_with_horizon(FAR).unwrap();
+    let pending = e.pending();
+    let due = pending.iter().find(|(net, ..)| net == "out0").expect("a lagged commit is pending").2;
+    let seen = &pending.iter().find(|(net, ..)| net == "cw.seen").expect("the reader committed").1;
+    assert_eq!(i64::from_le_bytes(seen[8..].try_into().unwrap()), due.0.0 - 1, "the tick before the earliest commit of the others");
 }

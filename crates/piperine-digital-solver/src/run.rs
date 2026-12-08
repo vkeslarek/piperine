@@ -617,15 +617,50 @@ impl LatestCalls {
         LatestCalls((0..count).map(|_| None).collect())
     }
 
-    /// The earliest tick a commit of any reaction but `except` is due at.
-    fn earliest_other(&self, except: usize) -> Option<DigitalTick> {
-        self.0
-            .iter()
-            .enumerate()
-            .filter(|(k, _)| *k != except)
-            .filter_map(|(_, r)| r.as_ref())
-            .flat_map(|r| r.plan.iter().filter_map(|p| p.due.map(|d| d.0)))
-            .min()
+}
+
+/// The two earliest due ticks of the commits the reactions of a microstep made, and the job of the earliest: what
+/// `LatestCalls` answers "the earliest tick any job but this one is due at" from, without a scan per question.
+struct EarliestDues {
+    /// The earliest tick any job's commit is due at, and the job that holds it.
+    first: Option<(DigitalTick, usize)>,
+    /// The earliest tick a job but the one of `first` is due at.
+    second: Option<DigitalTick>,
+}
+
+impl EarliestDues {
+    /// The two earliest of `calls`, one pass over their commits.
+    fn scan(calls: &LatestCalls) -> EarliestDues {
+        let mut dues = EarliestDues { first: None, second: None };
+        for (job, ran) in calls.0.iter().enumerate() {
+            let earliest = ran.iter().flat_map(|r| r.plan.iter().filter_map(|p| p.due.map(|d| d.0))).min();
+            if let Some(tick) = earliest {
+                dues.take(job, tick);
+            }
+        }
+        dues
+    }
+
+    /// Takes in the earliest tick `tick` of `job`.
+    fn take(&mut self, job: usize, tick: DigitalTick) {
+        match self.first {
+            Some((first, _)) if tick < first => {
+                self.second = Some(first);
+                self.first = Some((tick, job));
+            }
+            None => self.first = Some((tick, job)),
+            Some(_) if self.second.is_none_or(|second| tick < second) => self.second = Some(tick),
+            Some(_) => {}
+        }
+    }
+
+    /// The earliest tick a commit of any job but `except` is due at.
+    fn other_than(&self, except: usize) -> Option<DigitalTick> {
+        match self.first {
+            Some((_, job)) if job == except => self.second,
+            Some((tick, _)) => Some(tick),
+            None => None,
+        }
     }
 }
 
@@ -636,6 +671,8 @@ struct Job {
     on_settle: bool,
     crossing: bool,
     irreversible: bool,
+    /// Whether the reaction reads `HORIZON`.
+    reads_horizon: bool,
 }
 
 impl Job {
@@ -650,6 +687,7 @@ impl Job {
                 on_settle: f.on_settle,
                 crossing: plan.analysis().crossing_reach(f.instance as u32, f.reaction as u32),
                 irreversible: plan.readings[f.instance].reactions.get(f.reaction).is_some_and(|r| r.irreversible),
+                reads_horizon: plan.readings[f.instance].reactions.get(f.reaction).is_some_and(|r| r.reads_horizon),
             })
             .collect()
     }
@@ -865,7 +903,7 @@ impl ReactionRun<'_> {
             let base = self.base_horizon(&jobs[*j]);
             let cap = match irreversible.len() {
                 _ if pinned => at.0,
-                1 => calls.earliest_other(*j).map_or(base, |e| base.min(DigitalTick(e.0.saturating_sub(1)).max(at.0))),
+                1 => EarliestDues::scan(&calls).other_than(*j).map_or(base, |e| base.min(DigitalTick(e.0.saturating_sub(1)).max(at.0))),
                 _ => at.0,
             };
             calls.0[*j] = Some(self.call_reaction(&jobs[*j], cap)?);
@@ -874,17 +912,24 @@ impl ReactionRun<'_> {
     }
 
     /// Another reaction's commit due before a horizon cuts it down; a cut can move a commit, so it repeats, at most
-    /// once per reversible job and then the instant itself, which is always sound.
+    /// once per reversible job and then the instant itself, which is always sound. Only a reaction that reads
+    /// `HORIZON` is called again: one that does not returns the same commits (R3), so with no reader nothing runs.
     fn cut_horizon(&mut self, jobs: &[Job], reversible: &[usize], horizon: &mut [DigitalTick], calls: &mut LatestCalls) -> Result<(), DigitalError> {
         let at = self.at;
+        let readers: Vec<usize> = reversible.iter().copied().filter(|j| jobs[*j].reads_horizon).collect();
+        if readers.is_empty() {
+            return Ok(());
+        }
+        let mut dues = EarliestDues::scan(calls);
         for _ in 0..=reversible.len() {
             let mut changed = false;
-            for j in reversible {
-                let Some(e) = calls.earliest_other(*j) else { continue };
+            for j in &readers {
+                let Some(e) = dues.other_than(*j) else { continue };
                 let cap = DigitalTick(e.0.saturating_sub(1)).max(at.0);
                 if cap < horizon[*j] {
                     horizon[*j] = cap;
                     calls.0[*j] = Some(self.call_reaction(&jobs[*j], cap)?);
+                    dues = EarliestDues::scan(calls);
                     changed = true;
                 }
             }
@@ -893,7 +938,7 @@ impl ReactionRun<'_> {
             }
         }
         // no fixed point within the bound: the instant itself is always sound
-        for j in reversible {
+        for j in &readers {
             if horizon[*j] > at.0 {
                 horizon[*j] = at.0;
                 calls.0[*j] = Some(self.call_reaction(&jobs[*j], at.0)?);

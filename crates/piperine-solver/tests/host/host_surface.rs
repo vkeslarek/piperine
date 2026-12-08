@@ -84,7 +84,7 @@ fn records_of_an_undone_instant_do_not_reach_the_sink() {
     let (mut solver, seen) = SurfaceReading::with_sink(b.build().expect("build"), 1.0e-3, 1.0e-3);
     let result = SurfaceCircuit::tran(&mut solver);
     assert!(result.stats.steps_rejected >= 1);
-    assert!(mixed_design::ReactionCounts::of("recorder") >= 2, "the instant ran again after the rejection ({})", mixed_design::ReactionCounts::of("recorder"));
+    assert_eq!(mixed_design::ReactionCounts::of("recorder"), 2, "run ahead in the rejected attempt, then again after the restore");
     let expected: Vec<Vec<u8>> = (1..=8u8).map(|i| vec![i]).collect();
     assert_eq!(SurfaceReading::records(&seen.borrow()), expected, "each record reaches the sink once");
 }
