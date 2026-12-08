@@ -645,6 +645,7 @@ crates
 create
 created
 creates
+criterion
 cross
 crossed
 crosses
@@ -781,6 +782,7 @@ diagnostics
 diagonal
 dictionary
 did
+died
 diff
 differ
 difference
@@ -919,6 +921,7 @@ elementary
 elements
 eleven
 else
+elsewhere
 embeddable
 embedded
 emission
@@ -1089,6 +1092,7 @@ field
 fields
 fifteen
 fifths
+figure
 file
 files
 fill
@@ -1204,6 +1208,7 @@ gap
 gaps
 gate
 gated
+gates
 gave
 generalized
 generate
@@ -1288,6 +1293,7 @@ heap
 heard
 heat
 heats
+heavy
 height
 held
 help
@@ -1727,6 +1733,8 @@ means
 measure
 measured
 measurement
+measurements
+mebibytes
 meet
 meeting
 meets
@@ -2437,13 +2445,13 @@ retiring
 retried
 retries
 retry
-reuse
-reused
-reuses
 return
 returned
 returning
 returns
+reuse
+reused
+reuses
 reverse
 reversed
 reversible
@@ -2653,6 +2661,7 @@ six
 sixty
 size
 sized
+sizes
 skewed
 skip
 skipped
@@ -2917,6 +2926,7 @@ three
 threshold
 thresholds
 through
+throughput
 thumb
 thunk
 thunks
@@ -2996,6 +3006,8 @@ trapezoidal
 travel
 tree
 trees
+trend
+trends
 trigger
 trimmed
 trims

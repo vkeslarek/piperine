@@ -1,0 +1,77 @@
+//! One digital bench case opened and run through the host library: the part the timed bench target and the heap target share.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Instant;
+
+use piperine_api::{ApiProject, RecordSink, RequestOverrides, Session, Table, TableCell};
+use piperine_transpile::Settings;
+
+use crate::digital_cases::BenchCase;
+
+/// A case compiled and bound, ready to run its cycles once.
+pub struct BenchSession {
+    /// Holds the source file of the case for the life of the session.
+    _directory: tempfile::TempDir,
+    session: Session,
+    /// Seconds `Session::open` took: the front end, the compile (or the cache hit) and the bind.
+    pub compile_seconds: f64,
+    case_name: String,
+    probe: &'static str,
+}
+
+impl BenchSession {
+    /// Compiles a case for `cycles` clock cycles on the compiled backend, a digital-only transient that prints its probe once, at the end.
+    pub fn open(case: &BenchCase, cycles: u64) -> BenchSession {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let file = directory.path().join("bench.msl");
+        std::fs::write(&file, &case.source).expect("the case's source is written");
+        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        // the stop is a quarter period past the last rising edge's fall, so `cycles` rising edges land
+        let stop = cycles as f64 * 10e-9 + 2.5e-9;
+        let overrides = RequestOverrides {
+            backend: Some("rust".into()),
+            analysis: Some("transient".into()),
+            top: Some(case.top.into()),
+            stop: Some(stop),
+            print_step: Some(stop),
+            print: vec![case.probe.into()],
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let started = Instant::now();
+        let session = Session::open(&project, &spec, &BenchSession::settings()).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let compile_seconds = started.elapsed().as_secs_f64();
+        BenchSession { _directory: directory, session, compile_seconds, case_name: case.name.clone(), probe: case.probe }
+    }
+
+    /// The compiler settings: the cache is shared by every run of the bench, so a case compiles once per source.
+    fn settings() -> Settings {
+        let cache = std::env::var_os("PIPERINE_BENCH_CACHE").map(std::path::PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("piperine-digital-bench-cache"));
+        std::fs::create_dir_all(&cache).expect("the compile cache");
+        Settings { rustc: None, cache }
+    }
+
+    /// Runs the transient into `sink`, returning the table and the seconds the run took.
+    pub fn run(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> (Table, f64) {
+        let started = Instant::now();
+        let table = self.session.run(sink).unwrap_or_else(|failure| panic!("{}: {failure}", self.case_name));
+        (table, started.elapsed().as_secs_f64())
+    }
+
+    /// The last value of the probe in a table; the case's name is in the message when it is not an integer.
+    pub fn probe_value(&self, table: &Table) -> i128 {
+        let last = table.rows.last().expect("a row");
+        match &last[1] {
+            TableCell::Integer(value) => *value,
+            other => panic!("{}: probe `{}` is not an integer: {other:?}", self.case_name, self.probe),
+        }
+    }
+}
+
+/// A sink that drops every record: the bench times the engine, not the host.
+pub struct DroppedRecords;
+
+impl RecordSink for DroppedRecords {
+    fn record(&mut self, _: &piperine_api::Record) {}
+}

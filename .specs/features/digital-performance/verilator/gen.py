@@ -68,6 +68,28 @@ endmodule
 """ % (n, n, n)
 
 
+def pipeline_require(n):
+    """The pipeline whose stages each hold a `require`, an assertion-free flag as the DPWM's `Never`."""
+    return SRC + """module stage(input clk, input [31:0] d, output reg [31:0] q, output reg bad);
+  wire [31:0] x = (d ^ (d >> 3)) + 7;
+  initial begin q = 0; bad = 0; end
+  always @(posedge clk) begin q <= x; bad <= bad | (x == 32'hFFFFFFFF); end
+endmodule
+module top(input clk, output [31:0] last, output [31:0] first, output any);
+  wire [31:0] s [0:%d];
+  wire [%d:1] flags;
+  src u0(clk, s[0]);
+  genvar i;
+  generate for (i = 1; i <= %d; i = i + 1) begin : g
+    stage st(clk, s[i-1], s[i], flags[i]);
+  end endgenerate
+  assign last = s[%d];
+  assign first = s[0];
+  assign any = |flags;
+endmodule
+""" % (n, n, n, n)
+
+
 def flops(n):
     return SRC + """module tff(input clk, output reg q);
   initial q = 0;
@@ -152,21 +174,26 @@ int main(int argc, char** argv) {
 }
 """
 
-# case: (twin, the output the testbench prints, cycles: about a second each)
+# case: (twin, the output the testbench prints, cycles). The cycles make a run of about a second where the
+# size allows it; the bench compares ns per cycle, so they need not equal the MSL case's.
 CASES = {
     "counter64": (counter, "q", 20_000_000),
     "fsm": (fsm, "laps", 20_000_000),
-    "pipeline10": (lambda: pipeline(10), "first", 10_000_000),
-    "pipeline100": (lambda: pipeline(100), "first", 5_000_000),
-    "pipeline1000": (lambda: pipeline(1000), "first", 500_000),
-    "flops100": (lambda: flops(100), "first", 10_000_000),
-    "flops1000": (lambda: flops(1000), "first", 1_000_000),
-    "flops10000": (lambda: flops(10000), "first", 200_000),
-    "chain10": (lambda: chain(10), "first", 10_000_000),
-    "chain100": (lambda: chain(100), "first", 5_000_000),
-    "chain1000": (lambda: chain(1000), "first", 500_000),
     "dpwm": (dpwm, "first", 20_000_000),
+    "pipeline100_require": (lambda: pipeline_require(100), "first", 5_000_000),
 }
+SERIES_CYCLES = {
+    "flops": {100: 10_000_000, 1000: 1_000_000, 10000: 200_000, 100000: 20_000},
+    "pipeline": {10: 10_000_000, 100: 5_000_000, 1000: 500_000, 10000: 50_000, 100000: 5_000},
+    "chain": {10: 10_000_000, 100: 5_000_000, 1000: 500_000, 10000: 50_000, 100000: 5_000},
+}
+MAKERS = {"flops": flops, "pipeline": pipeline, "chain": chain}
+for series, sizes in SERIES_CYCLES.items():
+    for size, cycles in sizes.items():
+        CASES[f"{series}{size}"] = ((lambda m=MAKERS[series], s=size: m(s)), "first", cycles)
+
+# the second argument, a comma separated list of case names, selects the cases written
+SELECTED = set(sys.argv[2].split(",")) if len(sys.argv) > 2 and sys.argv[2] else None
 
 
 def write(path, text):
@@ -175,6 +202,8 @@ def write(path, text):
         path.write_text(text)
 
 for name, (make, probe, cycles) in CASES.items():
+    if SELECTED is not None and name not in SELECTED:
+        continue
     d = OUT / name
     d.mkdir(parents=True, exist_ok=True)
     verilog = make()

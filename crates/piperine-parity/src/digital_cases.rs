@@ -1,0 +1,334 @@
+//! The cases of the digital bench: the MSL of each design, its run length, its probe and what a clock
+//! cycle costs in device calls. Shared by the timed target and the heap target of `piperine-api`, and by the
+//! differential target of the fused evaluation.
+
+use std::fmt::Write as _;
+
+/// The clock every case runs on: 100 MHz, a 10 ns period, both edges an instant.
+const CLOCK: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 100M where f > 0.0;\n}\n\
+digital for Osc {\n    on clk.changed() {\n        clk <- !clk after 0.5 / f;\n    }\n}\n\n";
+
+/// A 32-bit counter of rising edges: the data source of the pipeline and the chain.
+const SOURCE: &str = "module Src(in clk: Bit, out q: Bit<u32> = 0) {}\n\
+digital for Src {\n    on clk.rise() {\n        q <- q + 1;\n    }\n}\n\n";
+
+/// The combinational step of the chain: a definition, so a discrete function.
+const MIX: &str = "module Mix(in a: Bit<u32>, out y: Bit<u32>) {\n    y = (a ^ (a >> 3)) + 7;\n}\n\n";
+
+/// A toggle flop: one reaction at each rising edge.
+const TOGGLE: &str = "module T(in clk: Bit, out q: Bit = false) {}\ndigital for T {\n    on clk.rise() {\n        q <- !q;\n    }\n}\n\n";
+
+/// What the last value of a case's probe must be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProbeRule {
+    /// The probe counts the clock cycles: after `n` cycles it holds `n`.
+    Cycles,
+    /// The value is only printed (it must still be an integer).
+    Printed,
+}
+
+/// One case: a design, its run length, and what one clock cycle costs in device calls. Every `on <event>`
+/// head is a discrete function of its instance (it computes the event's bit), evaluated at both clock
+/// edges, so a module clocked by `clk.rise()` costs two function calls and one reaction call per cycle.
+#[derive(Clone, Debug)]
+pub struct BenchCase {
+    /// The name the report and `DIGITAL_BENCH` use.
+    pub name: String,
+    /// The MSL of the design.
+    pub source: String,
+    /// The top module.
+    pub top: &'static str,
+    /// Clock cycles simulated by default.
+    pub cycles: u64,
+    /// Reaction calls per cycle (rising and falling edge together; the oscillator's two included).
+    pub reactions_per_cycle: u64,
+    /// Discrete-function evaluations per cycle.
+    pub functions_per_cycle: u64,
+    /// The probe whose last value is checked.
+    pub probe: &'static str,
+    /// What the probe must hold at the end.
+    pub rule: ProbeRule,
+    /// The elements the cost scales with (flops, stages, definitions); 0 when the case is not a series.
+    pub elements: u64,
+    /// Whether the case runs only under `DIGITAL_BENCH_HEAVY=1`.
+    pub heavy: bool,
+}
+
+impl BenchCase {
+    /// The device calls of one clock cycle, reactions and functions together.
+    pub fn calls_per_cycle(&self) -> u64 {
+        self.reactions_per_cycle + self.functions_per_cycle
+    }
+
+    /// The value the probe must hold after `cycles` cycles, `None` when it is only printed.
+    pub fn expected_probe(&self, cycles: u64) -> Option<i128> {
+        match self.rule {
+            ProbeRule::Cycles => Some(i128::from(cycles)),
+            ProbeRule::Printed => None,
+        }
+    }
+
+    /// A case of the table, with no series and not heavy.
+    fn single(name: &str, source: String, cycles: u64, calls: (u64, u64), probe: &'static str, rule: ProbeRule) -> BenchCase {
+        BenchCase {
+            name: name.into(),
+            source,
+            top: "Top",
+            cycles,
+            reactions_per_cycle: calls.0,
+            functions_per_cycle: calls.1,
+            probe,
+            rule,
+            elements: 0,
+            heavy: false,
+        }
+    }
+}
+
+/// The kind of design a series scales.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeriesKind {
+    /// Independent toggle flops on one clock.
+    Flops,
+    /// Registered stages with one combinational definition each.
+    Pipeline,
+    /// A combinational chain of definitions.
+    Chain,
+}
+
+/// One scaling series: the same design at growing sizes.
+#[derive(Clone, Copy, Debug)]
+pub struct BenchSeries {
+    /// The kind of design.
+    pub kind: SeriesKind,
+}
+
+impl BenchSeries {
+    /// The size from which a case is heavy.
+    pub const HEAVY_SIZE: usize = 100_000;
+
+    /// The three series.
+    pub fn all() -> [BenchSeries; 3] {
+        [BenchSeries { kind: SeriesKind::Flops }, BenchSeries { kind: SeriesKind::Pipeline }, BenchSeries { kind: SeriesKind::Chain }]
+    }
+
+    /// The name a case of this series starts with.
+    pub fn name(&self) -> &'static str {
+        match self.kind {
+            SeriesKind::Flops => "flops",
+            SeriesKind::Pipeline => "pipeline",
+            SeriesKind::Chain => "chain",
+        }
+    }
+
+    /// The sizes of the series, ascending.
+    pub fn sizes(&self) -> &'static [usize] {
+        match self.kind {
+            SeriesKind::Flops => &[100, 1_000, 10_000, 100_000],
+            SeriesKind::Pipeline | SeriesKind::Chain => &[10, 100, 1_000, 10_000, 100_000],
+        }
+    }
+
+    /// Whether a size is a heavy case.
+    pub fn is_heavy(&self, size: usize) -> bool {
+        size >= BenchSeries::HEAVY_SIZE
+    }
+
+    /// The default cycles of a size: fewer as the design grows, so a run stays inside the budget.
+    pub fn cycles_for(&self, size: usize) -> u64 {
+        match (self.kind, size) {
+            (SeriesKind::Flops, 100) => 20_000,
+            (SeriesKind::Flops, 1_000) => 1_000,
+            (SeriesKind::Pipeline | SeriesKind::Chain, 10) => 50_000,
+            (SeriesKind::Pipeline | SeriesKind::Chain, 100) => 5_000,
+            (SeriesKind::Pipeline | SeriesKind::Chain, 1_000) => 500,
+            (_, 10_000) => 20,
+            _ => 3,
+        }
+    }
+
+    /// The case of one size.
+    pub fn case(&self, size: usize) -> BenchCase {
+        let n = size as u64;
+        let (source, calls, probe) = match self.kind {
+            SeriesKind::Flops => (BenchCases::flops_source(size), (3 + n, 4 + 2 * n), "n"),
+            SeriesKind::Pipeline => (BenchCases::pipeline_source(size, false), (3 + n, 4 + 3 * n), "s0"),
+            SeriesKind::Chain => (BenchCases::chain_source(size), (3, 4 + n), "c0"),
+        };
+        BenchCase {
+            name: format!("{}{size}", self.name()),
+            elements: n,
+            heavy: self.is_heavy(size),
+            ..BenchCase::single("", source, self.cycles_for(size), calls, probe, ProbeRule::Cycles)
+        }
+    }
+}
+
+/// What the environment selects: `DIGITAL_BENCH` (comma-separated name prefixes), `DIGITAL_BENCH_CYCLES`
+/// and `DIGITAL_BENCH_HEAVY`.
+#[derive(Clone, Debug, Default)]
+pub struct BenchSelection {
+    /// The name prefixes; empty selects every case.
+    pub prefixes: Vec<String>,
+    /// A cycle count that replaces every case's own.
+    pub cycles: Option<u64>,
+    /// Whether the 100 000 cases are admitted.
+    pub heavy: bool,
+}
+
+impl BenchSelection {
+    /// The selection of this process's environment.
+    pub fn from_environment() -> BenchSelection {
+        let prefixes = std::env::var("DIGITAL_BENCH").map(|text| text.split(',').filter(|part| !part.is_empty()).map(String::from).collect()).unwrap_or_default();
+        let cycles = std::env::var("DIGITAL_BENCH_CYCLES").ok().map(|text| text.parse::<u64>().expect("DIGITAL_BENCH_CYCLES is a count"));
+        let heavy = std::env::var("DIGITAL_BENCH_HEAVY").is_ok_and(|text| text == "1");
+        BenchSelection { prefixes, cycles, heavy }
+    }
+
+    /// Whether the selection admits a case: its name starts with a prefix, and it is not heavy unless heavy runs are on.
+    pub fn admits(&self, case: &BenchCase) -> bool {
+        let named = self.prefixes.is_empty() || self.prefixes.iter().any(|prefix| case.name.starts_with(prefix.as_str()));
+        named && (self.heavy || !case.heavy)
+    }
+
+    /// The cycles a case runs: the override, or its own.
+    pub fn cycles_of(&self, case: &BenchCase) -> u64 {
+        self.cycles.unwrap_or(case.cycles)
+    }
+}
+
+/// The table of cases.
+pub struct BenchCases;
+
+impl BenchCases {
+    /// Every case, in the order the report lists them: the single designs, then the series.
+    pub fn all() -> Vec<BenchCase> {
+        let mut cases = vec![BenchCases::counter(), BenchCases::fsm(), BenchCases::dpwm(), BenchCases::sparse(10_000), BenchCases::pipeline_require(100)];
+        for series in BenchSeries::all() {
+            cases.extend(series.sizes().iter().map(|&size| series.case(size)));
+        }
+        cases
+    }
+
+    /// The cases a selection admits.
+    pub fn selected(selection: &BenchSelection) -> Vec<BenchCase> {
+        BenchCases::all().into_iter().filter(|case| selection.admits(case)).collect()
+    }
+
+    /// The case of a name.
+    pub fn named(name: &str) -> Option<BenchCase> {
+        BenchCases::all().into_iter().find(|case| case.name == name)
+    }
+
+    /// A 64-bit counter at one clock.
+    fn counter() -> BenchCase {
+        BenchCase::single("counter64", BenchCases::counter_source(0), 200_000, (3, 4), "q", ProbeRule::Cycles)
+    }
+
+    /// The counter design, with `dormant` toggle flops on a clock that never moves.
+    fn counter_source(dormant: usize) -> String {
+        let mut source = format!(
+            "{CLOCK}{TOGGLE}module Ctr(in clk: Bit, out q: Bit<u64> = 0) {{}}\n\
+             digital for Ctr {{\n    on clk.rise() {{\n        q <- q + 1;\n    }}\n}}\n\n\
+             module Top() {{\n    signal clk: Bit;\n    signal still: Bit = false;\n    pub signal q: Bit<u64>;\n    let osc = Osc(clk);\n    let ctr = Ctr(clk, q);\n"
+        );
+        for index in 0..dormant {
+            let _ = writeln!(source, "    signal d{index}: Bit;\n    let t{index} = T(still, d{index});");
+        }
+        source.push_str("}\n");
+        source
+    }
+
+    /// The `counter64` design plus `dormant` flops whose clock never moves: the cost of what does not change.
+    fn sparse(dormant: usize) -> BenchCase {
+        let name = format!("sparse{dormant}");
+        BenchCase { elements: dormant as u64, ..BenchCase::single(&name, BenchCases::counter_source(dormant), 2_000, (3, 4), "q", ProbeRule::Cycles) }
+    }
+
+    /// A four-state sequencer with an enum state, a tick counter and two decoded outputs (definitions).
+    fn fsm() -> BenchCase {
+        let source = format!(
+            "{CLOCK}#[derive(Repr, PartialEq)]\npub enum Phase {{\n    Idle,\n    Charge,\n    Hold,\n    Dump,\n}}\n\n\
+             module Fsm(in clk: Bit, out charge: Bit, out dump: Bit, out phase: Bit<Phase> = Phase::Idle, out laps: Bit<u32> = 0) {{\n\
+             \x20   signal ticks: Bit<u8> = 0;\n    charge = phase == Phase::Charge;\n    dump = phase == Phase::Dump;\n}}\n\
+             digital for Fsm {{\n    on clk.rise() {{\n        let was = phase;\n        let t = ticks + 1;\n\
+             \x20       let next = match was {{\n            Phase::Idle => Phase::Charge,\n            Phase::Charge => if t == 20 {{ Phase::Hold }} else {{ Phase::Charge }},\n\
+             \x20           Phase::Hold => if t == 10 {{ Phase::Dump }} else {{ Phase::Hold }},\n            Phase::Dump => if t == 20 {{ Phase::Charge }} else {{ Phase::Dump }},\n        }};\n\
+             \x20       phase <- next;\n        ticks <- if next != was {{ 0 }} else {{ t }};\n        if was == Phase::Dump && next == Phase::Charge {{\n            laps <- laps + 1;\n        }}\n    }}\n}}\n\n\
+             module Top() {{\n    signal clk: Bit;\n    signal charge: Bit;\n    signal dump: Bit;\n    signal phase: Bit<Phase>;\n    pub signal laps: Bit<u32>;\n\
+             \x20   let osc = Osc(clk);\n    let fsm = Fsm(clk, charge, dump, phase, laps);\n}}\n"
+        );
+        // the decodes `charge` and `dump` run only when `phase` moves: 3 changes per 50 cycles, not counted
+        BenchCase::single("fsm", source, 200_000, (3, 4), "laps", ProbeRule::Printed)
+    }
+
+    /// The buck's DPWM alone, its source verbatim (its own `Osc`, set to 100 MHz like every case), with a fixed duty word.
+    fn dpwm() -> BenchCase {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/buck/src/dpwm.msl");
+        let dpwm = std::fs::read_to_string(path).expect("the buck's dpwm.msl");
+        let dpwm = dpwm.replace(
+            "use crate::spec::{DEAD_COUNTS, N_PERIOD, SAMPLE_COUNT};",
+            "const N_PERIOD: u9 = 400;\nconst DEAD_COUNTS: u9 = 4;\nconst SAMPLE_COUNT: u9 = 0;",
+        );
+        let source = format!(
+            "{dpwm}\n{SOURCE}module Top() {{\n    signal clk: Bit;\n    signal run: Bit = true;\n    signal duty: Bit<u12> = 1000;\n    signal oc: Bit = false;\n    signal sink_oc: Bit = false;\n\
+             \x20   signal hs: Bit;\n    signal ls: Bit;\n    signal sample: Bit;\n    signal cut: Bit;\n    pub signal n: Bit<u32>;\n\
+             \x20   let osc = Osc(clk) {{ f: 100M }};\n    let pwm = Dpwm(clk, run, duty, oc, sink_oc, hs, ls, sample, cut);\n    let src = Src(clk, n);\n}}\n"
+        );
+        // reactions: Osc twice, Dpwm, its `Never` monitor, the counter; functions: the four edge events at
+        // both edges (`sample` and `hs & ls` move a few times per 400 counts, not counted)
+        BenchCase::single("dpwm", source, 200_000, (5, 8), "n", ProbeRule::Cycles)
+    }
+
+    /// The pipeline with a `require` in each stage's own reaction (`AckWithin` is refused today, GAPS L58).
+    fn pipeline_require(stages: usize) -> BenchCase {
+        let n = stages as u64;
+        BenchCase {
+            name: format!("pipeline{stages}_require"),
+            elements: n,
+            ..BenchCase::single("", BenchCases::pipeline_source(stages, true), 5_000, (3 + n, 4 + 3 * n), "s0", ProbeRule::Cycles)
+        }
+    }
+
+    /// `n` independent toggle flops on one clock, beside a counter that serves as the probe.
+    fn flops_source(n: usize) -> String {
+        let mut source = format!("{CLOCK}{TOGGLE}{SOURCE}module Top() {{\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n");
+        for index in 0..n {
+            let _ = writeln!(source, "    signal q{index}: Bit;\n    let t{index} = T(clk, q{index});");
+        }
+        source.push_str("}\n");
+        source
+    }
+
+    /// `n` registered stages with one combinational definition each, fed by a counter; a stage may hold a `require`.
+    fn pipeline_source(n: usize, with_require: bool) -> String {
+        let check = if with_require { "        require(\"fits\", x != 4294967295);\n" } else { "" };
+        let mut source = format!(
+            "{CLOCK}{SOURCE}module Stage(in clk: Bit, in d: Bit<u32>, out q: Bit<u32> = 0) {{\n    signal x: Bit<u32>;\n    x = (d ^ (d >> 3)) + 7;\n}}\n\
+             digital for Stage {{\n    on clk.rise() {{\n        q <- x;\n{check}    }}\n}}\n\nmodule Top() {{\n    signal clk: Bit;\n"
+        );
+        for index in 0..=n {
+            let _ = writeln!(source, "    {}signal s{index}: Bit<u32>;", if index == 0 { "pub " } else { "" });
+        }
+        source.push_str("    let osc = Osc(clk);\n    let src = Src(clk, s0);\n");
+        for index in 1..=n {
+            let _ = writeln!(source, "    let st{index} = Stage(clk, s{}, s{index});", index - 1);
+        }
+        source.push_str("}\n");
+        source
+    }
+
+    /// A combinational chain `depth` definitions deep, re-evaluated at every clock by its counter.
+    fn chain_source(depth: usize) -> String {
+        let mut source = format!("{CLOCK}{SOURCE}{MIX}module Top() {{\n    signal clk: Bit;\n");
+        for index in 0..=depth {
+            let _ = writeln!(source, "    {}signal c{index}: Bit<u32>;", if index == 0 { "pub " } else { "" });
+        }
+        source.push_str("    let osc = Osc(clk);\n    let src = Src(clk, c0);\n");
+        for index in 1..=depth {
+            let _ = writeln!(source, "    let m{index} = Mix(c{}, c{index});", index - 1);
+        }
+        source.push_str("}\n");
+        source
+    }
+}

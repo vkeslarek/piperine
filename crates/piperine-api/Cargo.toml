@@ -30,5 +30,15 @@ name = "buck_long"
 path = "tests/buck_long.rs"
 test = false
 
+[[test]]
+name = "digital_bench"
+path = "tests/digital_bench/main.rs"
+test = false
+
+[[test]]
+name = "digital_bench_heap"
+path = "tests/digital_bench_heap.rs"
+test = false
+
 [lints]
 workspace = true

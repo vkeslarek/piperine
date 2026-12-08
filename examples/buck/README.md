@@ -154,7 +154,14 @@ passed on the last on-demand run). To check that they still compile without runn
 
 ```sh
 cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run
-cargo test -p piperine-api --test buck_long --no-run
+cargo test -p piperine-api --test buck_long --test digital_bench --test digital_bench_heap --no-run
 cargo test -p piperine-cli --test buck --test book_buck --no-run
 cargo test -p piperine --test buck_scenarios --test book_buck --no-run
 ```
+
+Two on-demand targets are not about the buck but follow the same rule: `digital_bench` (the timed bench of
+digital-only designs beside its Verilator twins) is compiled by the second `--no-run` line above; it runs
+alone on the machine, by name, as `cargo test --release -p piperine-api --test digital_bench -- --nocapture`
+`digital_bench_heap` (memory and allocation gates under the counting allocator) by the same line and
+`cargo test --release -p piperine-api --test digital_bench_heap -- --nocapture`
+(`.specs/features/digital-performance/`).
