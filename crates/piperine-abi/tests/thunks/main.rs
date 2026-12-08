@@ -9,5 +9,6 @@ mod caller;
 mod eval_allocation;
 mod examples;
 mod factory;
+mod frame_window;
 mod thunks;
 mod verify;

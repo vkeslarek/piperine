@@ -774,10 +774,10 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] the `contract` and `thunks` targets pass unedited, `a_value_is_read_and_written_through_an_unaligned_pointer` included
-- [ ] new test: `a_position_past_the_frame_is_the_fault_of_before`
-- [ ] `AbiSource::FILES` and the transpile goldens follow if a printed identifier moved; no golden value changes
-- [ ] Gate check passes: Golden
+- [x] the `contract` and `thunks` targets pass unedited, `a_value_is_read_and_written_through_an_unaligned_pointer` included
+- [x] new test: `a_position_past_the_frame_is_the_fault_of_before`
+- [x] `AbiSource::FILES` and the transpile goldens follow if a printed identifier moved; no golden value changes
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
