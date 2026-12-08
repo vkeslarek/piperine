@@ -24,6 +24,7 @@ crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_commits	k
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_nets	kept: a host that restores checkpoints
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::observations	kept: a host that drains the digital observations
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::settle_lookups	kept: the diagnostic count of the settle lookups the digital-performance tests read (before T23)
+crates/piperine-digital-solver/src/engine.rs::Mark::dirty_steps	kept: the diagnostic of the dirty steps a mark saves, which proves a mark costs what is dirty (digital-performance T34)
 crates/piperine-digital-solver/src/observe.rs::ObservationNames::named_count	kept: the diagnostic count of the names taken at bind the digital-performance tests read (before T23)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::analyze	kept: the host that runs the bind rules over shapes alone (the bind tests)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::call_scratch_capacity	kept: the diagnostic of the bytes the function-call scratch holds, which proves a call grows none (digital-performance T28)
