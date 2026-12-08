@@ -13,15 +13,15 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Approved**: 2026-11-27 - user: "Aceito os dois que estao comigo" (answer to the coordinator listing the tasks as awaiting the user)
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run abicontract**: `cargo test -p piperine-abi --test contract`
-**Run abidoc**: `cargo test -p piperine-abi --doc`
+**Run abilib**: `cargo test -p piperine-abi --lib`
 **Run analog**: `cargo test -p piperine-analog-solver --test boundary`
+**Run assembly**: `cargo test -p piperine-analog-solver --test assembly`
 **Run digital**: `cargo test -p piperine-digital-solver --test boundary`
 **Run host**: `cargo test -p piperine-solver --test host`
 **Run transpile**: `cargo test -p piperine-transpile`
 **Run macros**: `cargo test -p piperine-abi-macros --lib`
 **Run twins**: `cargo test -p piperine-abi-macros --test twins`
 **Run expansion**: `cargo test -p piperine-abi-macros --lib twin_expansion` (the expansion tests are inline: a proc-macro crate exports no function, so no integration target can call its expanders)
-**Run macrodoc**: `cargo test -p piperine-abi-macros --doc`
 **Run book**: `cargo test -p piperine --test book`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
@@ -2763,14 +2763,16 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] `every_capability_of_the_ledger_names_a_test_that_exists` passes with 98 capability rows
-- [ ] the diff of the guards' lists against the base tag adds the four proc-macro entries and one row per reasoned `#[expect]` (at most three), each named on the Handoff
-- [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards`)
+- [x] `every_capability_of_the_ledger_names_a_test_that_exists` passes with 98 capability rows
+- [x] the diff of the guards' lists against the base tag adds the four proc-macro entries and one row per reasoned `#[expect]` (at most three), each named on the Handoff
+- [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards`)
 
 **Tests**: integration
 **Gate**: quick
 
 **Commit**: `test(guards): the device ABI's capability ledger at the close`
+
+**Handoff**: the allowances of the guards against the base tag add the four proc-macro entries (`crates/piperine-abi-macros/src/lib.rs::{shape_tables, device_code, function, reaction}`, `free_functions.tsv`) and drop the two of `piperine-abi` (`thunk.rs::{library, module}`); no row was added for any other cause and no `#[expect]` was added to the source (the one text `#[expect(clippy::too_many_arguments ..)]` of the diff is a string inside the expansion golden of `function.rs`). `capabilities.tsv` held its 98 capability rows and the S1 row with every named test present; the six proofs of `## Checks` that the proof ledger found dangling were corrected in place (C4 and C8 under a new `Run abilib`, their written paths now carry `tests::`; C9 under a new `Run assembly`; C24 names `compiled::loaded_shapes_equal_the_plans_entry_by_entry`, the final name of the comparison; C52 and C57 carry `tests::`), and the two `--doc` runs, which the ledger cannot judge, became lone proofs: C3 `cargo test -p piperine-abi --doc shape::index::ContinuousPinIndex` and C59 `cargo test -p piperine-abi-macros --doc` (judged by exit code, not by a named line; the Verifier may weigh that). No allowance row was added to `allowances/proof_ledger.tsv`. The whole guards crate is green.
 
 ---
 
@@ -2827,10 +2829,10 @@ Proof: run abicontract | test layout::every_struct_has_the_size_and_offsets_of_t
 Proof: run abicontract | test layout::every_constant_has_the_value_of_the_specification ... ok
 
 **C3** - The builder returns an index typed for the entry's table; passing an index of another table does not compile. (ABI-02, AC 3)
-Proof: run abidoc | shape::index::ContinuousPinIndex compile fail ... ok
+Proof: `cargo test -p piperine-abi --doc shape::index::ContinuousPinIndex`
 
 **C4** - A lens reads and writes by copy through a pointer that is not aligned, and offers no typed borrow. (ABI-02, AC 4)
-Proof: run abicontract | test lens::a_value_is_read_and_written_through_an_unaligned_pointer ... ok
+Proof: run abilib | test lens::tests::a_value_is_read_and_written_through_an_unaligned_pointer ... ok
 
 **C5** - Each of the 23 cases of V1 to V7 and V9 is refused with its rule, the entry's table and name, and its origin. (ABI-03, AC 5)
 Proof: run abicontract | test validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin ... ok
@@ -2842,10 +2844,10 @@ Proof: run abicontract | test validate::every_cell_outside_the_access_table_of_t
 Proof: run abicontract | test validate::the_first_rule_broken_is_the_one_reported ... ok
 
 **C8** - A function is analog when it writes an analog table or `STEP_BOUND`, digital when it writes a pin, neither when it writes nothing. (ABI-04, AC 8)
-Proof: run abicontract | test function_kind::a_function_is_analog_digital_or_neither_by_what_it_writes ... ok
+Proof: run abilib | test function_kind::tests::a_function_is_analog_digital_or_neither_by_what_it_writes ... ok
 
 **C9** - A function whose only writes are traces is never called. (ABI-04, AC 9)
-Proof: run analog | test a_function_that_writes_only_traces_is_never_called ... ok
+Proof: run assembly | test assembly_watch::a_function_that_writes_only_traces_is_never_called ... ok
 
 **C10** - Neither solver holds a predicate of its own over a function's writes. (ABI-04, AC 10)
 Proof: run boundaries | test the_function_kind_is_decided_in_the_abi_crate ... ok
@@ -2890,7 +2892,7 @@ Proof: `test -z "$(git diff --name-only device-abi-simplification-base HEAD -- c
 Proof: `cargo test -p piperine-parity -- --nocapture`
 
 **C24** - The default shape of every compiled device type equals its plan's shape, entry by entry. (ABI-10, AC 5)
-Proof: run transpile | test every_compiled_default_shape_equals_its_plan ... ok
+Proof: run transpile | test compiled::loaded_shapes_equal_the_plans_entry_by_entry ... ok
 
 **C25** - No scaffold of the migration and no identifier of the previous contract remains. (ABI-11, AC 6)
 Proof: run suite | test no_migration_scaffold_survives ... ok
@@ -2977,7 +2979,7 @@ Proof: run suite | test the_attributes_are_used_only_where_allowed ... ok
 Proof: run suite | test only_the_abi_authoring_crate_defines_a_macro ... ok
 
 **C52** - The crate exports four attribute macros and accepts thirteen helper attributes, as annex E lists them. (ABI-22, AC 4)
-Proof: run macros | test arguments::the_catalogue_is_four_macros_and_thirteen_helpers ... ok
+Proof: run macros | test arguments::tests::the_catalogue_is_four_macros_and_thirteen_helpers ... ok
 
 **C53** - Each of the six twins has the shape of its hand-written form, entry by entry. (ABI-23, AC 5)
 Proof: run twins | test every_twin_has_the_shape_of_its_hand_written_form ... ok
@@ -2992,13 +2994,13 @@ Proof: run expansion | test twin_expansion::an_expansion_holds_only_inherent_ite
 Proof: run expansion | test twin_expansion::every_twin_expands_to_its_golden_file ... ok
 
 **C57** - Each of the ten misuses stops the build with its message at the offending token. (ABI-25, AC 9)
-Proof: run macros | test authoring_error::each_of_the_ten_misuses_stops_with_its_message_at_its_token ... ok
+Proof: run macros | test tests::each_of_the_ten_misuses_stops_with_its_message_at_its_token ... ok
 
 **C58** - An entry declared by attribute has the `file:line:column` of its declaration as origin. (ABI-26, AC 10)
 Proof: run twins | test an_entry_declared_by_attribute_has_the_origin_of_its_declaration ... ok
 
 **C59** - An index of another table in an attribute is a type error at that expression. (ABI-27, AC 11)
-Proof: run macrodoc | compile fail ... ok
+Proof: `cargo test -p piperine-abi-macros --doc`
 
 **C60** - The guards pass and the feature added at most seven rows to the guards' lists: the four proc-macro entries and at most three reasoned `#[expect]` (T30, T40, T63). (ABI-28, AC 1)
 Proof: `cargo test -p piperine-repository-guards`
