@@ -185,6 +185,7 @@ Every other lever is moot while memory grows with time.
 5. WHEN a digital-only instant finishes THEN the engine SHALL release that instant's store and queue journal entries and its observations.
 6. WHILE an analog unknown exists in the design the engine SHALL keep today's checkpoint and rewind behavior of the owner protocol unchanged.
 7. WHILE a run is in progress the host's table recorder SHALL hold, for each printed net, at most one change per row of the print grid still to be made (one change in all when the run has no grid), whatever the number of changes between two accepted steps. *(added by the refinement, R3)*
+8. WHERE the host names a table file, a record file, both or neither in its request options THEN the session SHALL write the grid rows as CSV (the header and the number format of the command line's `--csv`) to the table file, each row appended as it is made, and the records as JSON Lines to the record file, each appended as it is delivered, and SHALL keep a named file's content nowhere in memory; with neither named the run SHALL be as it was. *(added on 2026-12-08 by the user's decision)*
 
 **Independent Test**: run the long `counter64` case under the memory cap and a sink that records the
 simulated time of each record together with the engine's current time; the run completes, the memory
@@ -410,6 +411,7 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | T16 (the bench half, `flops10000_horizon` and `GATE DP-P2.9`, moved to `device-plugins`: R16) | Tasks written, not approved |
 | DP-36 | P2: DP-P5 a fused record keeps its stream, site, instant and order, once (AC 13; OQ4) | T41, T45, T47, T54, T58 | Tasks written, not approved |
 | DP-37 | P2: DP-P5 the DPWM, its `Never` and the monitor bench case are fused (AC 14; OQ4) | T59, T60, T61 | Tasks written, not approved |
+| DP-38 | P1: DP-P1 a table file and a record file written as the run goes (AC 8) | T70 | Tasks written, not approved |
 
 **Coverage:** 37 total, 0 mapped to tasks (no task planned yet).
 

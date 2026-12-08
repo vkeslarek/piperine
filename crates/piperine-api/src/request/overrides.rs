@@ -83,6 +83,10 @@ pub struct RequestOverrides {
     pub nodeset: Vec<(String, f64)>,
     /// `--simparam <name>=<value>`, repeatable: an entry replaces the table's entry of the same name.
     pub simparam: Vec<(String, f64)>,
+    /// A file the run's table is written to as the run goes (`RequestOptions::table_file`): a host field, no run key and no flag.
+    pub table_file: Option<PathBuf>,
+    /// A file the run's records are appended to as they are delivered (`RequestOptions::record_file`): a host field, no run key and no flag.
+    pub record_file: Option<PathBuf>,
 }
 
 impl<T: Clone> RequestGiven<T> {
@@ -141,6 +145,12 @@ impl Keys {
         }
         if !o.streams.is_empty() {
             self.streams = o.streams.clone();
+        }
+        if o.table_file.is_some() {
+            self.table_file = o.table_file.clone();
+        }
+        if o.record_file.is_some() {
+            self.record_file = o.record_file.clone();
         }
         for (entry, value) in &o.simparam {
             match self.simparam.iter_mut().find(|(n, _)| n == entry) {

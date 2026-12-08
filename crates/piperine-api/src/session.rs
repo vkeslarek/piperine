@@ -57,7 +57,9 @@ use crate::params::{Changed, Derive, Evaluated, Params};
 use crate::plot::Plot;
 use crate::probe::Probe;
 use crate::record::{RecordDelivery, RecordSink, Streams};
+use crate::record_file::RecordFile;
 use crate::table::Table;
+use crate::table_file::TableFile;
 use crate::project::ApiProject;
 use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
@@ -118,6 +120,8 @@ pub struct Session {
     pub(crate) params: Params,
     /// The counts of the transient this session took, `None` before it and for any other analysis.
     statistics: Option<TransientStatistics>,
+    /// How many rows of the table the run's `table_file` holds, once the run has written it.
+    table_rows: Option<u64>,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -410,7 +414,7 @@ impl Session {
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, compiled.as_ref(), &mut circuit)?;
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None })
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, table_rows: None })
     }
 
     /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
@@ -716,14 +720,23 @@ impl Session {
     /// run reach `sink` as the solver delivers them. A session runs once: the analysis takes its
     /// circuit.
     pub fn run(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> Result<Table, Failure> {
+        if self.spec.options.table_file.is_some() && self.spec.plot.is_some() {
+            return Err(Failure::Backend("a table file and a plot cannot both be asked: the plot draws rows the file keeps out of memory".into()));
+        }
         if let Some(circuit) = &self.circuit {
             self.sources.require_all(&self.ir)?;
             self.require_inputs(circuit)?;
         }
         let circuit = self.circuit.take().ok_or_else(|| Failure::Backend("this session has already run: open another".into()))?;
         let failure = Rc::new(RefCell::new(None));
+        let records = self.spec.options.record_file.as_deref().map(|path| RecordFile::create(path, sink.clone())).transpose()?.map(|file| Rc::new(RefCell::new(file)));
+        let sink: Rc<RefCell<dyn RecordSink>> = match &records {
+            Some(file) => file.clone(),
+            None => sink,
+        };
         let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)) });
         let table = self.analysis(circuit, delivery);
+        let table = self.write_files(table, records);
         if let (Ok(table), Some(_)) = (&table, &self.spec.plot) {
             self.plotted.get_or_insert_with(|| table.clone());
         }
@@ -733,6 +746,24 @@ impl Session {
             Some(broken) => Err(broken),
             None => table,
         }
+    }
+
+    /// The end of a run's files: the records buffered are written out, and a table not written as the run went (any analysis but a
+    /// transient whose columns are all single values) is written to `table_file` now. A run that failed keeps its own failure.
+    fn write_files(&mut self, table: Result<Table, Failure>, records: Option<Rc<RefCell<RecordFile>>>) -> Result<Table, Failure> {
+        let flushed = records.map_or(Ok(()), |file| file.borrow_mut().finish());
+        let table = table?;
+        flushed?;
+        let Some(path) = self.spec.options.table_file.clone() else { return Ok(table) };
+        if self.table_rows.is_none() {
+            self.table_rows = Some(TableFile::write_table(&path, &table)?);
+        }
+        Ok(table)
+    }
+
+    /// How many rows the run wrote to the `table_file` of its options; `None` before the run or when the options name none.
+    pub fn table_file_rows(&self) -> Option<u64> {
+        self.table_rows
     }
 
     /// `E0187` naming the first `in` port of the top that holds no value when the analysis starts: no

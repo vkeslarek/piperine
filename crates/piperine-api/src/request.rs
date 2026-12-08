@@ -227,6 +227,8 @@ struct Keys {
     tstab: Option<RequestGiven<f64>>,
     nodeset: Vec<(String, f64)>,
     simparam: Vec<(String, f64)>,
+    table_file: Option<PathBuf>,
+    record_file: Option<PathBuf>,
 }
 
 /// The names `simparam` may not set: each has its own key (a solver option or the temperatures).
@@ -359,6 +361,8 @@ mod tests {
                 nodeset: vec![("Top.a".into(), 1.5), ("Top.b".into(), 0.0)],
                 session_parameters: vec![],
                 time_point_rule: None,
+                table_file: None,
+                record_file: None,
             }
         }
     }

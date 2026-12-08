@@ -13,6 +13,7 @@ crates/piperine-digital-solver/src/array.rs::SparseArray::written_len	kept: a ho
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::holds_settle_commits	kept: a solver reading the settle state
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::host_commit_element	kept: a host writing array nets
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_nets	kept: a host that restores checkpoints
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_commits	kept: a host that restores checkpoints reads the queue's journal as it reads the store's
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::observations	kept: a host that drains the digital observations
 crates/piperine-digital-solver/src/plan.rs::FnNode::over_whole_nets	kept: the plan shape readers
 crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host

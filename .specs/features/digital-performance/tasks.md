@@ -111,7 +111,7 @@ T1 → T2 → T3 → T4 → T5 → T6 → T7 → T10
 A digital-only run releases its journals and delivers per instant; the recorder folds.
 
 ```
-T11 → T12 → T13 → T14 → T15
+T11 → T12 → T13 → T14 → T70 → T15
 ```
 
 ### Phase 3: DP-P2: the quadratic paths
@@ -512,11 +512,35 @@ T67 → T68 → T69
 
 ---
 
+#### T70: A table file and a record file, written as the run goes
+
+**What**: Two optional host fields of `RequestOptions`, `table_file` (the grid rows as CSV, the header and number format of the CLI's `--csv`, each row appended as made) and `record_file` (the records as JSON Lines, the `JsonRecord` form, each appended as delivered). One writer per format, in `piperine-api` (`CsvTable`, `JsonRecord`, `RenderNumber`, `TableFile`, `RecordFile`); the CLI uses them and `--csv` streams with the same bytes. The Python host takes both as keywords. A table with a composite column is written whole at the run's end (its header is derived from the rows): `GAPS.md`.
+**Where**: `crates/piperine-api/src/`, `crates/piperine-cli/src/`, `crates/piperine-python/`
+**Depends on**: T14
+**Reuses**: `Recorder`, `JsonRecord`, the CLI's writers
+**Requirement**: DP-38
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] a session test: each file equals, byte for byte, what the writers make of the same run
+- [ ] a session test: with both files named the recorder's in-memory table stays empty
+- [ ] `cargo test -p piperine-cli` passes unedited
+- [ ] `host_surface.tsv`, the keywords and the facade carry the two fields
+- [ ] Gate check passes: Quick (`cargo test -p piperine-api`, `-p piperine-cli`)
+
+**Tests**: integration
+**Gate**: quick
+
+**Commit**: `feat(api): a run writes its table and its records to files as it goes`
+
+---
+
 #### T15: DP-P1 measured
 
 **What**: Run the heap target with `DIGITAL_BENCH_LONG=1` and the timed target with `DIGITAL_BENCH_LONG=1 DIGITAL_BENCH=counter64`, each alone. Paste the gate lines into `diagnosis.md` under "DP-P1". Replace the expected lines of C1 to C3 with the lines printed.
 **Where**: `.specs/features/digital-performance/diagnosis.md`
-**Depends on**: T14
+**Depends on**: T70
 **Reuses**: T5, T7
 **Requirement**: DP-06, DP-07
 **Executor**: Sonnet
@@ -525,6 +549,7 @@ T67 → T68 → T69
 
 - [ ] `GATE DP-P1.1 counter64 ... PASS` (20 000 000 cycles under 2 GiB, the probe equal to the cycles)
 - [ ] `GATE DP-P1.2 counter64 ... <= 16 MiB PASS` and `GATE DP-P1.3 flops1000 ... <= 16 MiB PASS`
+- [ ] `counter64` at 20 000 000 cycles with both files named: the peak stays flat against 2 000 000 cycles, and a gain line against the post-ABI baseline is printed
 - [ ] a `FAIL` is fixed in the task that owns the cause, or reported; the bound is never changed
 - [ ] Gate check passes: Bench (the two long runs, one at a time)
 
@@ -1972,7 +1997,7 @@ Every task depends on the task before it in its phase, and the first task of a p
 | Phase | First task depends on | Chain |
 | ----- | --------------------- | ----- |
 | 1 | None | T1 to T7 then T10, each on the one before (T8 and T9 removed, D7) |
-| 2 | T10 | T11 to T15, each on the one before |
+| 2 | T10 | T11 to T14, then T70, then T15, each on the one before |
 | 3 | T15 | T16 to T22, each on the one before |
 | 4 | T22 | T23 to T26, each on the one before |
 | 5 | T26 | T27 to T33, each on the one before |
@@ -1989,7 +2014,7 @@ Every task depends on the task before it in its phase, and the first task of a p
 | Tasks | Code Layer | Matrix Requires | Task Says | Status |
 | ----- | ---------- | --------------- | --------- | ------ |
 | T3, T14, T27 | a value type of a crate | unit | unit | ✅ OK |
-| T2, T4, T5, T6, T7, T11, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
+| T2, T4, T5, T6, T7, T11, T70, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
 | T1, T8, T9, T10, T15, T22, T33, T37, T61, T67, T69 | tracking files and measurement runs | none | none | ✅ OK |
 
 No task defers its tests: a structure's order test lands with the structure, a refusal's test with the refusal, and a guard's registration with the target it registers. The measurement tasks write no code; their result is the printed line the check reads.

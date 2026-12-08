@@ -35,10 +35,11 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 34] = [
+const KEYS: [&str; 36] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "param_texts", "backend", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
     "time_resolution", "maxrounds", "maxmicro", "max_steps", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
+    "table_file", "record_file",
 ];
 
 /// The request a Python keyword mapping describes and the backend keyword it named.
@@ -87,6 +88,8 @@ impl KeywordOverrides {
             "param_texts" => request.param_texts = KeywordOverrides::texts(py, key, value)?,
             "nodeset" => request.nodeset = KeywordOverrides::numbers(py, key, value)?,
             "simparam" => request.simparam = KeywordOverrides::numbers(py, key, value)?,
+            "table_file" => request.table_file = Some(KeywordOverrides::path(py, key, value)?),
+            "record_file" => request.record_file = Some(KeywordOverrides::path(py, key, value)?),
             "csv" | "records" | "plot" | "all_checks" => return Err(KeywordOverrides::command_line_only(py, key)),
             "resolution" | "time_resolution" => KeywordOverrides::resolution(py, request, state, key, value)?,
             other => KeywordOverrides::quantity(py, request, other, value)?,

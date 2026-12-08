@@ -1,5 +1,7 @@
 //! The session options of a run, read for every analysis.
 
+use std::path::PathBuf;
+
 use piperine_digital_solver::landing::TimePointRule;
 
 /// The session options of a run, read for every analysis: ngspice's `.options` names,
@@ -35,4 +37,11 @@ pub struct RequestOptions {
     /// the solver's reference mode (`Declared`): no run key, no flag names it, so a run table never
     /// gives it and it stays `None` (the solver's `Observable`).
     pub time_point_rule: Option<TimePointRule>,
+    /// A file the run's table is written to as the run goes, in the layout of `--csv`: each row is appended as it is made and
+    /// a transient keeps none of them in memory (a table with a column of composite values is written when the run ends).
+    /// A host field: no run key, no flag names it, so a run table never gives it. Not with a plot.
+    pub table_file: Option<PathBuf>,
+    /// A file the run's records are appended to as the solver delivers them, as JSON Lines in the layout of `--records`;
+    /// the host's own sink receives them too. A host field, as `table_file` is.
+    pub record_file: Option<PathBuf>,
 }

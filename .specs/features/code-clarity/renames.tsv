@@ -1343,7 +1343,7 @@ Outcome	FmtOutcome	type	piperine-cli	crates/piperine-cli/src/commands/fmt.rs		T1
 Stop	CommandRunStop	type	piperine-cli	crates/piperine-cli/src/commands/run.rs		T136
 Exit	CliExit	type	piperine-cli	crates/piperine-cli/src/exit.rs		T136
 Report	DiagnosticReport	type	piperine-cli	crates/piperine-cli/src/render/diagnostic.rs		T136
-Number	RenderNumber	type	piperine-cli	crates/piperine-cli/src/render/number.rs		T136
+Number	RenderNumber	type	piperine-api	crates/piperine-api/src/render_number.rs		T136
 attrs	attributes	field	piperine-cli	crates/piperine-cli/tests/book.rs	Block	T136
 attr	attribute	method	piperine-cli	crates/piperine-cli/tests/book.rs	Block	T136
 repo	repository	method	piperine-cli	crates/piperine-cli/tests/book.rs	BookHtml	T136

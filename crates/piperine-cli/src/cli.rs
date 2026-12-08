@@ -424,6 +424,8 @@ impl Cli {
             tstab: real("tstab"),
             nodeset: m.get_many::<(String, f64)>("nodeset").map(|v| v.cloned().collect()).unwrap_or_default(),
             simparam: Cli::simparam_entries(m).0,
+            table_file: None,
+            record_file: None,
         }
     }
 
@@ -608,6 +610,8 @@ mod tests {
             tstab: Some(5e-3),
             nodeset: vec![("Top.a".into(), 1.5), ("Top.b".into(), 0.0)],
             simparam: vec![("gain".into(), 2.0), ("bias".into(), 0.5)],
+            table_file: None,
+            record_file: None,
         };
         assert_eq!(overrides, want);
         // a flag not given leaves its field alone, and a bad value is a usage error

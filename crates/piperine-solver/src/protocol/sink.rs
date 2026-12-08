@@ -25,7 +25,7 @@ pub(super) struct SinkDelivery {
     scratch: Vec<SideObservation>,
     /// The seconds of one tick while a step with no unknown runs its look-ahead: each finished instant is flushed as it
     /// ends. `None` in a step with unknowns, where an instant may still be undone and observations wait for the acceptance.
-    streaming: Option<f64>,
+    per_instant_seconds: Option<f64>,
 }
 
 impl SinkDelivery {
@@ -37,7 +37,7 @@ impl SinkDelivery {
     /// Sets how the look-ahead of the next step delivers: per instant (`Some`, the seconds of one tick) or at the
     /// acceptance (`None`).
     pub(super) fn stream_instants(&mut self, seconds_per_tick: Option<f64>) {
-        self.streaming = seconds_per_tick;
+        self.per_instant_seconds = seconds_per_tick;
     }
 
     /// The checkpoint of the buffer.
@@ -108,7 +108,7 @@ impl InstantDelivery for SinkDelivery {
     /// Collects what the side drains; with no unknown in the step the instant is final, so it is flushed up to its time.
     fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut Vec<SideObservation>)) {
         self.collect(SideAnalysisKind::Transient, |out| drain(out));
-        if let Some(seconds_per_tick) = self.streaming {
+        if let Some(seconds_per_tick) = self.per_instant_seconds {
             self.flush(tick as f64 * seconds_per_tick);
         }
     }

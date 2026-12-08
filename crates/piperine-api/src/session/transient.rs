@@ -35,6 +35,10 @@ impl<'s> TransientRunner<'s> {
         if let Some(step) = print_step {
             recorder = recorder.with_grid(step, stop);
         }
+        // a table file named by the options is written as the run goes, when every column is one value
+        if let (Some(path), true) = (session.spec.options.table_file.clone(), recorder.can_stream()) {
+            recorder = recorder.with_file(&path)?;
+        }
         let recorder = Rc::new(RefCell::new(recorder));
         let finished = delivery.finished.clone();
         delivery.recorder = Some(recorder.clone());
@@ -62,14 +66,16 @@ impl<'s> TransientRunner<'s> {
             })
             .map_err(|error| Failure::from_fault("transient", error, recorder.borrow().reached(), &design))?;
         session.statistics = Some(TransientStatistics::new(result.statistics().clone(), result.stats.clone()));
-        Self::table(solver, recorder, finished.borrow().map_or(stop, |at| at.min(stop)))
+        let (table, rows) = Self::table(solver, recorder, finished.borrow().map_or(stop, |at| at.min(stop)))?;
+        session.table_rows = rows;
+        Ok(table)
     }
 
     /// The table of a finished run. A run that stopped short has no table to give:
     /// how far it got is the last step the observer saw, which a design with no analog unknown
     /// reaches too (its result holds no analog accept). A model that wrote `finish` ended
     /// the run at that instant: it is the run's end, and the grid stops there.
-    fn table(solver: Solver, recorder: Rc<RefCell<Recorder>>, end: f64) -> Result<Table, Failure> {
+    fn table(solver: Solver, recorder: Rc<RefCell<Recorder>>, end: f64) -> Result<(Table, Option<u64>), Failure> {
         recorder.borrow_mut().end_at(end);
         let reached = recorder.borrow().reached();
         if reached.is_none_or(|last| last < end * (1.0 - 1e-9)) {

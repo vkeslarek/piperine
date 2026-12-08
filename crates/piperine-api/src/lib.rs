@@ -21,6 +21,8 @@
 //!   cell, the wide numbers, one leaf of a composite param.
 //! - [`params`], [`parameters`], [`param_text`], [`held`], [`pins`]: the host's table of params, the session parameters of a
 //!   run, a param given as text, a param no pin holds, and where a written param lands.
+//! - [`csv_table`], [`json_record`], [`render_number`], [`table_file`], [`record_file`]: the layouts of a table as CSV and of a record as
+//!   JSON Lines, the one text of a cell, and the two files a run writes as it goes.
 //! - [`metadata`], [`noise`], [`recorder`], [`prelude`]: what a design declares, what a noise run names, the rows of a transient
 //!   as it runs, and the names a host imports.
 //!
@@ -30,6 +32,7 @@
 
 pub mod backend;
 pub mod composite;
+mod csv_table;
 pub mod failure;
 mod held;
 mod pins;
@@ -39,6 +42,7 @@ pub mod noise;
 pub mod number_cell;
 mod parameters;
 pub mod leaf_input;
+mod json_record;
 pub mod param_text;
 pub mod params;
 pub mod plot;
@@ -46,16 +50,22 @@ pub mod probe;
 pub mod project;
 pub mod record;
 mod recorder;
+mod record_file;
+mod render_number;
 pub mod request;
 pub mod session;
 pub mod settings;
 use session::{host, source};
 pub mod statistics;
 pub mod table;
+mod table_file;
 pub mod verdict;
 
 pub use backend::Backend;
 pub use composite::{CellShape, CompositeCell, VariantShape};
+pub use csv_table::CsvTable;
+pub use json_record::JsonRecord;
+pub use render_number::RenderNumber;
 pub use failure::Failure;
 pub use held::ApiHeld;
 pub use piperine_language::types::LogicPattern;
