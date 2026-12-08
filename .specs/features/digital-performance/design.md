@@ -80,7 +80,7 @@ Q5(a): step 0 (the bench and the baseline), DP-P1, DP-P2, DP-P3, DP-P4, measured
 | `DeviceHandle::evaluate_packed` | `crates/piperine-abi/src/caller.rs` | The model of a call that allocates nothing; the analog side keeps it |
 | `ExpressionPrinter`, `DigitalPrinter` | `crates/piperine-transpile/src/print/` | A member's statements are printed by the same printer over another read binding (`SlotAccess` beside `FrameAccess`) |
 | `runtime::Commits` | `crates/piperine-transpile/src/runtime/commits.rs` | Inline entries (DP-P3); the model of `PassGroups` (DP-P5) |
-| `ScriptedDevice` and the `HORIZON` readers | `crates/piperine-device-fixtures/src/{scripted,digital}.rs` | The run-ahead fixture of DP-P2 AC 9; the call counters of the DP-P2 tests |
+| `ScriptedDevice` and the `HORIZON` readers | `crates/piperine-device-fixtures/src/{scripted,digital}.rs` | The fixture devices of the solver-level test of DP-P2 AC 9 (T16); the call counters of the DP-P2 tests |
 | Parity harness (`Session` runs from source, sinks) | `crates/piperine-parity/src/{source,sinks,host}.rs` | The differential target of DP-P5 |
 | `ON_DEMAND_TARGETS`, `target_plan.tsv`, the `--no-run` lines | `crates/piperine-repository-guards/tests/suite/suite_hygiene.rs`, `crates/piperine-repository-guards/data/target_plan.tsv`, `examples/buck/README.md` | Each new `test = false` target is registered in the three, in the task that creates it |
 
@@ -97,7 +97,7 @@ modules under `crates/piperine-api/tests/digital_bench/`. One `#[test]` per targ
 | Type | Purpose |
 | ---- | ------- |
 | `BenchCase` | A name, its MSL source, the top, the cycles, the probe and its expected value, reactions and functions per cycle, the elements it scales with (flops, stages, definitions) |
-| `BenchCases` | The table: `counter64`, `fsm` (without `known_or`), `dpwm`, `sparse10000`, `pipeline100_require`, `flops10000_horizon`, and the series below |
+| `BenchCases` | The table: `counter64`, `fsm` (without `known_or`), `dpwm`, `sparse10000`, `pipeline100_require`, and the series below |
 | `BenchSeries` | `flops`, `pipeline`, `chain` at 10 (pipeline, chain), 100, 1 000, 10 000, 100 000 elements; knows which sizes are **heavy** (100 000) |
 | `BenchRun` | Compiles a case once through `Session`, runs it, best of three; returns a `BenchMeasurement` |
 | `BenchMeasurement` | `compile_s`, `run_s`, the probe's last value; derived `ns/cycle`, `ns/call`, `ns/element` |
@@ -107,8 +107,6 @@ modules under `crates/piperine-api/tests/digital_bench/`. One `#[test]` per targ
 | `BenchReport` | Prints every line; exits non-zero under `DIGITAL_BENCH_GATE=1` when a gate is `FAIL` |
 | `VerilatorTwins` | Finds `verilator` on `PATH`, runs `verilator/run.sh` once per session, parses its table; absent, every line that needs it is `SKIPPED (no verilator)` |
 | `BenchTrend` | One series: our ns/cycle and Verilator's per size, the ratio per size, the log-log slope of each by least squares, the trend gate |
-| `RunAheadCounter` | `piperine-device-fixtures`: a hand-written device that reads `HORIZON` and commits a count ahead (the stand-in for an MCU emulator, DP-P2 AC 9) |
-| `CircuitExtension` | `piperine-plan`: a trait with one method, `extend(&mut self, &mut CircuitBuilder)`, taken by `PlanNetlist::circuit_extended`; the only way `flops10000_horizon` adds a foreign device to an MSL design (question D7) |
 
 ### Selection and weight
 
@@ -680,6 +678,8 @@ where it cannot hold that.
 ---
 
 ## 14. Questions for the user
+
+**Answered by the user on 2026-12-07:** D2 (a), D3 (a), D4 (a: `ARCHITECTURE.md` and `.specs/STATE.md` only, no annex of `docs/abi`), D5 (a), D6 (a: 600 s per case, `SKIPPED (budget)`), D7 (neither option: no `CircuitExtension` and no temporary seam; `flops10000_horizon` and `GATE DP-P2.9` move to `device-plugins`, T8 and T9 removed, AC 9's optimization kept as T16 with a solver-level test of fixture devices). **D1 is open**: the user asked for an explanation and has not decided; the files stay written to (a), and only T44 to T49 depend on it.
 
 None blocks the design; each has a recommendation the files are written to. An answer other than the
 recommendation changes the tasks named.

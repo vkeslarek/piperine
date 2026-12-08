@@ -210,7 +210,7 @@ of 10 000 flops costs 1.9 s. "Big" is exactly where it breaks.
 6. The engine SHALL look up a net's layout in constant time at run time, and SHALL find the net of a host write by its name in constant time. *(refined, R4: no commit looks a layout up today; the remaining callers are host writes)*
 7. The engine SHALL name an observation by its net id at run time, with no scan of net names.
 8. The engine SHALL settle the K commits due at one microstep, each on its net, in time O(K). *(added by the refinement, R5)*
-9. WHEN one device of a design reads the `HORIZON` aspect (a run-ahead device: an MCU emulator of `arduino-simulator` or `esp32-simulator` behind `device-plugins`, or the hand-written run-ahead counter of the Book's "Writing a device") THEN the `HORIZON` fixed point SHALL re-call only the reactions that read `HORIZON`, and the bench SHALL print a ns-per-flop-update for `flops10000` with one such device added at most 1.2x that of `flops10000` without it. *(added 2026-12-07 at the user's request, R11)*
+9. WHEN one device of a design reads the `HORIZON` aspect (a run-ahead device: an MCU emulator of `arduino-simulator` or `esp32-simulator` behind `device-plugins`, or the hand-written run-ahead counter of the Book's "Writing a device") THEN the `HORIZON` fixed point SHALL re-call only the reactions that read `HORIZON`. *(added 2026-12-07 at the user's request, R11; the bench half of this criterion, a ns-per-flop-update for `flops10000` with one such device at most 1.2x that of `flops10000` without it, moved to `device-plugins` on 2026-12-07, R16: it needs a hand-written device beside an MSL design, which `device-plugins` will provide)*
 
 **Independent Test**: the three `flops` cases and the two large `pipeline` cases in one bench run; the
 ratio lines pass and every probe matches its expected value.
@@ -407,7 +407,7 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-32 | P1: DP-P2 the commits due at a microstep settle in O(K) (AC 8) | T18 | Tasks written, not approved |
 | DP-33 | P1: DP-P3 the device side of a call allocates nothing (AC 7) | T25, T26 | Tasks written, not approved |
 | DP-34 | P2: DP-P4 per-instant work independent of the design's size (AC 5) | T34 | Tasks written, not approved |
-| DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | T8, T9, T16, T22 | Tasks written, not approved |
+| DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | T16 (the bench half, `flops10000_horizon` and `GATE DP-P2.9`, moved to `device-plugins`: R16) | Tasks written, not approved |
 | DP-36 | P2: DP-P5 a fused record keeps its stream, site, instant and order, once (AC 13; OQ4) | T41, T45, T47, T54, T58 | Tasks written, not approved |
 | DP-37 | P2: DP-P5 the DPWM, its `Never` and the monitor bench case are fused (AC 14; OQ4) | T59, T60, T61 | Tasks written, not approved |
 
@@ -435,6 +435,7 @@ What changed against the approved text of 2026-11-22, and the evidence. Sections
 | R13 | DP-P3 AC 1 and 2 and the derived ns/cycle table printed, not gated; DP-P5 AC 11 and 12 rewritten as trend gates and a printed constant factor; the machine-of-record and Verilator rows of the assumptions | User, OQ3. The tolerance of the trend (1.5x of the ratio at 100, over three decades) is delegated and matches DP-P2's flat-cost gates | user, 2026-12-07 |
 | R14 | DP-P5 AC 5 no longer leaves out a reaction that emits a record; AC 13 and 14 added (DP-36, DP-37) | User, OQ4 ("topo suas decisões"). A record is a commit to a `RECORD` net observed where it is made, named `{instance path}.{pin}` and keyed `(3, stream)` within a microstep; the host decodes it through its site in the member's body. A fused unit keeps all three through a static site table | `crates/piperine-digital-solver/src/run.rs:711-726`, `:945-953`; `observe.rs:60-68`, `:91-94`; `crates/piperine-api/src/record.rs:226-229`; `crates/piperine-language/std/monitor.msl:8-25`; `examples/buck/src/dpwm.msl` (`Never(clk, hs & ls)`) |
 | R15 | DP-P3 AC 5 as refined (R6) confirmed | User, 2026-12-07: "topo suas decisões" | ABI §15, `abi:crates/piperine-abi/src/thunk.rs:159-167` |
+| R16 | DP-P2 AC 9 split: the optimization stays, the bench case and gate `DP-P2.9` move to `device-plugins` | User, D7 (2026-12-07): no `CircuitExtension` and no temporary seam to put a hand-written device beside an MSL design; linking external modules is done properly in `device-plugins`. T8 and T9 are removed; T16's solver-level test with fixture devices holds the optimization. `GAPS.md` carries the row, owner `device-plugins` | user, 2026-12-07 |
 
 ## Sources
 

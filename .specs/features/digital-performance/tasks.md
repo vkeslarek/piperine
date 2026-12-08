@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/digital-performance/design.md`
 **Status**: Draft
-**Approved**: not yet - waiting for the user's review of design.md, of this file and of questions D1 to D7 (design.md "Questions for the user")
+**Approved**: not yet - D2 to D7 answered by the user on 2026-12-07 and applied here; D1 (kernels and schedule tables, T44 to T49) is still open
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
@@ -29,11 +29,13 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run benchheap**: `DIGITAL_BENCH_GATE=1 DIGITAL_BENCH_LONG=1 cargo test --release -p piperine-api --test digital_bench_heap -- --nocapture`
 **Run benchnoverilator**: `PATH=/usr/bin:/bin DIGITAL_BENCH=chain10,chain100 cargo test --release -p piperine-api --test digital_bench -- --nocapture` (run with a `PATH` that holds `cargo` and no `verilator`; T1 writes the exact `PATH`)
 
-**This feature executes after `device-abi-simplification` merges to `main`.** Every path, type and test target below names the tree as that branch leaves it (read at `5bd563c86`). T1 re-takes them on the merged `main` and corrects this file before any code is written. The `Run` lines and the expected lines of the proofs name tests and bench lines this feature writes; each expected line is replaced by the line a real run prints, in the task that makes it print.
+**Phase 1 executes before `device-abi-simplification` merges to `main`; Phase 2 on executes after it** (user, 2026-12-07: do not wait for the ABI). Every path, type and test target below names the tree as that branch leaves it (read at `5bd563c86`). T1 re-takes them on the merged `main` and corrects this file before any code is written. The `Run` lines and the expected lines of the proofs name tests and bench lines this feature writes; each expected line is replaced by the line a real run prints, in the task that makes it print.
 
 **Nothing was built or run to write this file.** Every figure a gate is held to comes from spec.md; no figure of a result is stated.
 
-**Questions D1 to D7** (design.md §14) are written to their recommendations. An answer other than the recommendation changes the tasks each question names; the coordinator corrects this file before Execute.
+**Questions D1 to D7** (design.md §14). Answered by the user on 2026-12-07: D2 (a) fusion off and the forced mode are host fields of `RequestOptions`; D3 (a) the exclusions are accepted; D4 (a) the pass-group rule is written in `ARCHITECTURE.md` and `.specs/STATE.md` only; D5 (a) the `flops` twin is kept and its factor printed; D6 (a) a per-case budget of 600 s, above it `SKIPPED (budget)`; D7: no `CircuitExtension` and no temporary seam, so T8 and T9 are removed and the bench case `flops10000_horizon` with its gate `DP-P2.9` moves to `device-plugins` (`GAPS.md` L-row). **D1 is open** and is written to its recommendation (a); an answer (b) changes T44 to T49.
+
+**Removed tasks.** T8 and T9 are removed and their numbers are not reused: the numbering of every other task stays, so the user's references hold. Their entries below say so; `validate_tasks.py` reads them as removed.
 
 Executors: Sonnet, except the tasks marked **Opus** (T20, T23, T24, T25, T28, T29, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T53, T54, T55, T62, T63): the order of observations, the call objects and the lock, the lenses, the call plans, the fusion plan, every piece of generated fused code, the landing of the passes, the mode rule. Opus verifies the feature; an author never verifies their own work. A second round of fixes is Opus's, by an agent that is not the Verifier.
 
@@ -63,7 +65,7 @@ Rules every task follows (repeated so a worker needs no other file):
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| A value type of a crate (`CommitBytes`, `PendingChanges`, `HeapCounter`, `InlineCommit`, `CircuitExtension`) | unit | every branch of its storage rule (inline and heap, on a grid and without) | inline in the type's file | `cargo test -p <crate>` |
+| A value type of a crate (`CommitBytes`, `PendingChanges`, `HeapCounter`, `InlineCommit`) | unit | every branch of its storage rule (inline and heap, on a grid and without) | inline in the type's file | `cargo test -p <crate>` |
 | The digital engine (`piperine-digital-solver`) | integration | each replaced structure: the order of calls and observations against the structure it replaces; a diagnostic counter for each complexity claim; every existing target unedited | `crates/piperine-digital-solver/tests/{engine,plan,boundary}/**` | `cargo test -p piperine-digital-solver` |
 | The owner protocol and the adapters (`piperine-solver`) | integration | delivery per instant, the mark with and without unknowns, the sink's interest, slices by name | `crates/piperine-solver/tests/**` | `cargo test -p piperine-solver` |
 | The call path (`piperine-abi`, the generated runtime) | integration | call objects against the slice calls for every fixture device; lengths refused; the lock count; zero allocations on the device side | `crates/piperine-abi/tests/thunks/**`, `crates/piperine-transpile/tests/call_path.rs` | `cargo test -p piperine-abi`; `cargo test -p piperine-transpile --test call_path` |
@@ -98,10 +100,10 @@ Phases are ordered and run in sequence; tasks within a phase execute in order. O
 
 ### Phase 1: Ground: the bench of record and the baseline (step 0)
 
-Everything later tasks stand on. Runs on `main` after `device-abi-simplification` merges. T10 is a heavy run, alone.
+Everything later tasks stand on. Phase 1 runs on this branch as `main` leaves it **before** `device-abi-simplification` merges (user, 2026-12-07); a second baseline is taken after that merge. T10 is a heavy run, alone.
 
 ```
-T1 → T2 → T3 → T4 → T5 → T6 → T7 → T8 → T9 → T10
+T1 → T2 → T3 → T4 → T5 → T6 → T7 → T10
 ```
 
 ### Phase 2: DP-P1: bounded memory and streaming
@@ -200,7 +202,7 @@ T67 → T68 → T69
 
 #### T1: The baseline on the merged `main`
 
-**What**: After `device-abi-simplification` merges: rebase this branch on `main`, tag the base `digital-performance-base`, and write `baseline.md`: every path, type, method, test target and guard this file and design.md name, as the tree has it (the ABI branch was read at `5bd563c86`); the line numbers `static-analysis.md` cites, re-taken; the host's way to stop a run before its stop time, or that there is none; how `Session` learns of a host waiter before it binds; whether the Python host surface lists `time_point_rule`; how the naming and ownership guards read `data/glossary.tsv`, `dictionary.txt` and `owners.tsv`; whether `piperine-transpile` exports its `runtime` to its integration tests; any Book sentence that a fused evaluation would make false. Correct the `Where`, `Run` and `Proof` lines of this file and the names of design.md to match, in this commit. Confirm `verilator --version` and `gdb --version` and write them down.
+**What**: **Phase 1 runs before the ABI merge** (user, 2026-12-07): the baseline is taken on this branch as it is, which is `main` without `device-abi-simplification`; `baseline.md` records that, and that a **second baseline is taken after the ABI merges** (a task of the rebase, before T11) so the ABI's own effect on the figures is visible. Names that belong to the ABI branch are inventoried on the tree of the day and re-taken after the merge. When the ABI is on `main`: rebase this branch on `main`, tag the base `digital-performance-base`, and write `baseline.md`: every path, type, method, test target and guard this file and design.md name, as the tree has it (the ABI branch was read at `5bd563c86`); the line numbers `static-analysis.md` cites, re-taken; the host's way to stop a run before its stop time, or that there is none; how `Session` learns of a host waiter before it binds; whether the Python host surface lists `time_point_rule`; how the naming and ownership guards read `data/glossary.tsv`, `dictionary.txt` and `owners.tsv`; whether `piperine-transpile` exports its `runtime` to its integration tests; any Book sentence that a fused evaluation would make false. Correct the `Where`, `Run` and `Proof` lines of this file and the names of design.md to match, in this commit. Confirm `verilator --version` and `gdb --version` and write them down.
 **Where**: `.specs/features/digital-performance/baseline.md`
 **Depends on**: None
 **Reuses**: design.md "Code Reuse Analysis"; `static-analysis.md`
@@ -210,7 +212,7 @@ T67 → T68 → T69
 **Done when**:
 
 - [ ] `baseline.md` holds each inventory with the command that produced it
-- [ ] the tag `digital-performance-base` exists at the rebased base
+- [ ] the tag `digital-performance-base` exists at the rebased base (after the ABI merge; until then `baseline.md` names the pre-ABI commit it measured)
 - [ ] every `Run` line of this file selects at least one test at the base, or names a target a later task creates
 - [ ] a Book sentence found false, or a name that no longer exists and has no successor, is on the Handoff for the user, not worked around
 - [ ] Gate check passes: Build
@@ -224,7 +226,7 @@ T67 → T68 → T69
 
 #### T2: The decision record
 
-**What**: Append the next free `MD-n` to `.specs/STATE.md`: the user's words of 2026-11-22 (Q1 to Q5) and of 2026-12-07 (OQ1 to OQ4, DP-P3 AC 5), and the four rules of design.md "Project-level decision" (a fused unit is a device under the ABI; the engine lands its pass groups by a side table of the plan; a sink states what it reads; fusion is off by name where it cannot hold a result), with the user's answers to questions D1 to D7 as they were given. Add the guard `state_records_the_digital_performance_decision` to `boundaries`, with a unit test of a planted `STATE.md` without the record.
+**What**: Append the next free `MD-n` to `.specs/STATE.md`: the user's words of 2026-11-22 (Q1 to Q5) and of 2026-12-07 (OQ1 to OQ4, DP-P3 AC 5), and the four rules of design.md "Project-level decision" (a fused unit is a device under the ABI; the engine lands its pass groups by a side table of the plan; a sink states what it reads; fusion is off by name where it cannot hold a result), with the user's answers to questions D1 to D7 as they were given (D2 to D7 of 2026-12-07 as listed above, D1 when it is answered; D4 is written in `.specs/STATE.md` and `ARCHITECTURE.md` only, not in `docs/abi`). Add the guard `state_records_the_digital_performance_decision` to `boundaries`, with a unit test of a planted `STATE.md` without the record.
 **Where**: `.specs/STATE.md`
 **Depends on**: T1
 **Reuses**: `state_records_the_device_abi_decision`; design.md §13, §14
@@ -301,7 +303,7 @@ T67 → T68 → T69
 **Done when**:
 
 - [ ] tests in the target: `a_report_prints_each_figure_its_gate_and_its_verdict`, `a_failed_gate_exits_non_zero_only_under_the_gate_variable`, `a_case_over_budget_is_skipped_and_not_passed`, `a_printed_figure_never_reaches_the_exit_code`
-- [ ] the bench prints one `GATE` line per gated criterion of spec.md (DP-P1.1 to .3, DP-P2.1 to .3 and .9, DP-P3.3, DP-P4.1, DP-P5.11, DP-P5.14, DP-P6.4) and one `PRINT` line per printed one (DP-P3.1, DP-P3.2, DP-P5.12)
+- [ ] the bench prints one `GATE` line per gated criterion of spec.md (DP-P1.1 to .3, DP-P2.1 to .3, DP-P3.3, DP-P4.1, DP-P5.11, DP-P5.14, DP-P6.4) and one `PRINT` line per printed one (DP-P3.1, DP-P3.2, DP-P5.12)
 - [ ] Gate check passes: Quick, then Bench with `DIGITAL_BENCH=counter64`
 
 **Tests**: integration
@@ -355,55 +357,54 @@ T67 → T68 → T69
 
 ---
 
-#### T8: `CircuitExtension`: a foreign device beside an MSL design
+#### T8: REMOVED (user decision D7, 2026-12-07)
 
-**What**: Add the trait `CircuitExtension` (one method, `extend(&mut self, builder: &mut CircuitBuilder)`) and `PlanNetlist::circuit_extended(&self, modules, extension)`, which calls it after the design's instances and before `build`; `circuit` is `circuit_extended` with an extension that adds nothing. (Question D7: if the user chose fixtures only, this task is dropped and T9 builds both cases from fixtures.)
-**Where**: `crates/piperine-plan/src/netlist.rs`
-**Depends on**: T7
-**Reuses**: `PlanNetlist::circuit`
+**What**: Removed. The user declined `CircuitExtension` and any temporary seam that puts a hand-written device beside an MSL design: linking external modules is done properly in `device-plugins`. Nothing is written, and no number is reused.
+**Where**: none
+**Depends on**: None
+**Reuses**: none
 **Requirement**: DP-35
 **Executor**: Sonnet
 
 **Done when**:
 
-- [ ] inline tests: `an_extension_adds_its_device_after_the_design`, `a_circuit_without_an_extension_is_the_circuit_of_today`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-plan`)
+- [ ] nothing: the task is removed
+- [ ] Gate check passes: Build
 
-**Tests**: unit
-**Gate**: quick
+**Tests**: none
+**Gate**: build
 
-**Commit**: `feat(plan): a circuit extension adds a foreign device to a design`
+**Commit**: none (removed)
 
 ---
 
-#### T9: The run-ahead fixture and `flops10000_horizon`
+#### T9: REMOVED (user decision D7, 2026-12-07)
 
-**What**: Add `RunAheadCounter` to `piperine-device-fixtures` (a hand-written device whose reaction reads `HORIZON` and commits its count ahead to the horizon, re-armed by its own commit) and the bench case `flops10000_horizon`: the MSL `flops10000` compiled through the transpiler and bound with `circuit_extended`, one `RunAheadCounter` on the same clock. `GATE DP-P2.9 flops10000_horizon ns/flop <= 1.2 * flops10000`.
-**Where**: `crates/piperine-device-fixtures/src/digital.rs`
-**Depends on**: T8
-**Reuses**: T8; the `HORIZON` readers of `scripted.rs`; the Book's run-ahead counter
+**What**: Removed with T8. The bench case `flops10000_horizon` and its gate `DP-P2.9` move to `device-plugins` (`GAPS.md` L-row, owner `device-plugins`). DP-P2 AC 9's optimization stays as T16 and is held by a solver-level test with fixture devices (`only_the_reactions_that_read_horizon_are_called_again`).
+**Where**: none
+**Depends on**: None
+**Reuses**: none
 **Requirement**: DP-35
 **Executor**: Sonnet
 
 **Done when**:
 
-- [ ] a test of the fixtures crate holds what the device commits for two horizons
-- [ ] `DIGITAL_BENCH=flops100` runs its `_horizon` twin at 100 flops as a smoke case and prints its `CASE` line
-- [ ] Gate check passes: Quick (`cargo test -p piperine-device-fixtures`), then Bench with `DIGITAL_BENCH=flops100`
+- [ ] nothing: the task is removed
+- [ ] Gate check passes: Build
 
-**Tests**: integration
-**Gate**: bench
+**Tests**: none
+**Gate**: build
 
-**Commit**: `test(bench): one HORIZON reader beside the flops`
+**Commit**: none (removed)
 
 ---
 
 #### T10: The baseline run (heavy)
 
-**What**: OQ3, "um run antes". On the machine of the day, alone: the timed bench with the Verilator twins of the same session, then `DIGITAL_BENCH_HEAVY=1`, then the heap target and `DIGITAL_BENCH_LONG=1`, each a run of its own. Write `baseline.tsv` (case, ns/cycle, ns/call) and a dated section of `diagnosis.md`: the machine (`/proc/cpuinfo`, the load), the versions, the full table, every `GATE` and `PRINT` line, the cases `SKIPPED (budget)`, the compile time of each 100 000 case or the error it ends with. Run `profile/prof.sh` on `counter64` and `flops1000` and add the ten heaviest inclusive frames of each.
+**What**: Taken **before the ABI merge** (the second baseline, after it, is a task of the rebase). OQ3, "um run antes". On the machine of the day, alone: the timed bench with the Verilator twins of the same session, then `DIGITAL_BENCH_HEAVY=1`, then the heap target and `DIGITAL_BENCH_LONG=1`, each a run of its own. Write `baseline.tsv` (case, ns/cycle, ns/call) and a dated section of `diagnosis.md`: the machine (`/proc/cpuinfo`, the load), the versions, the full table, every `GATE` and `PRINT` line, the cases `SKIPPED (budget)`, the compile time of each 100 000 case or the error it ends with. Run `profile/prof.sh` on `counter64` and `flops1000` and add the ten heaviest inclusive frames of each.
 **Where**: `.specs/features/digital-performance/baseline.tsv`
-**Depends on**: T9
-**Reuses**: T4 to T9; `profile/`
+**Depends on**: T7
+**Reuses**: T4 to T7; `profile/`
 **Requirement**: DP-04, DP-14
 **Executor**: Sonnet
 
@@ -547,7 +548,7 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new engine tests with scripted fixtures: `only_the_reactions_that_read_horizon_are_called_again` (J reactions, no reader: J calls; one reader: J plus its re-calls), `a_reader_reads_the_cap_the_scan_gave`
+- [ ] new engine tests with scripted fixtures: `only_the_reactions_that_read_horizon_are_called_again` (J reactions, no reader: J calls; one reader: J plus its re-calls; the reader and the J reactions are fixture devices of `piperine-device-fixtures`, bound by the solver test; this is the whole proof of DP-P2 AC 9, the bench case having moved to `device-plugins`), `a_reader_reads_the_cap_the_scan_gave`
 - [ ] the existing `HORIZON` and `IRREVERSIBLE` tests pass unedited
 - [ ] Gate check passes: Engine
 
@@ -670,17 +671,16 @@ T67 → T68 → T69
 
 #### T22: DP-P2 measured (heavy)
 
-**What**: Run the timed bench for `flops`, `pipeline` and `flops10000_horizon`, then `DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100000` alone. Paste the lines into `diagnosis.md` under "DP-P2"; replace the expected lines of C8 to C10 and C16.
+**What**: Run the timed bench for `flops` and `pipeline`, then `DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100000` alone. Paste the lines into `diagnosis.md` under "DP-P2"; replace the expected lines of C8 to C10.
 **Where**: `.specs/features/digital-performance/diagnosis.md`
 **Depends on**: T21
-**Reuses**: T5, T9
-**Requirement**: DP-10, DP-35
+**Reuses**: T5
+**Requirement**: DP-10
 **Executor**: Sonnet
 
 **Done when**:
 
 - [ ] `GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS`, `GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS`
-- [ ] `GATE DP-P2.9 flops10000_horizon ns/flop <= 1.2 * flops10000 PASS`
 - [ ] heavy, alone: `GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 PASS`, or the case's failure to compile reported to the user
 - [ ] Gate check passes: Bench, then Bench-heavy
 
@@ -1781,8 +1781,8 @@ Proof: run engine | test the_order_by_rank_is_the_order_by_name ... ok
 **C15** - The K commits due at one microstep settle with one lookup each. (DP-32, DP-P2 AC 8)
 Proof: run engine | test the_commits_due_at_a_microstep_settle_with_one_lookup_each ... ok
 
-**C16** - With one `HORIZON` reader beside 10 000 flops, the cost per flop update is at most 1.2 times that of `flops10000`. (DP-35, DP-P2 AC 9)
-Proof: run bench | GATE DP-P2.9 flops10000_horizon ns/flop <= 1.2 PASS
+**C16** - With one `HORIZON` reader among J reactions, the fixed point re-calls only that reader; the bench case and its gate `DP-P2.9` moved to `device-plugins` (D7). (DP-35, DP-P2 AC 9)
+Proof: run engine | test only_the_reactions_that_read_horizon_are_called_again ... ok
 
 **C17** - The bench prints every case's cost per call and per cycle beside the baseline and the factor between them. (DP-14, DP-P3 AC 1)
 Proof: run bench | PRINT DP-P3.1 counter64 ns/call= baseline= factor=
@@ -1917,7 +1917,9 @@ Proof: run bench | test without_verilator_the_trend_lines_are_skipped_and_not_pa
 The feature's live state, written as it happens - a compaction gives no warning.
 
 **Settled before Execute:**
-- Nothing is approved yet. The user reviews design.md, this file and questions D1 to D7.
+- Nothing is approved yet. D2 to D7 are answered (2026-12-07) and applied; D1 is open and only affects T44 to T49.
+- D7: T8 and T9 are removed; `flops10000_horizon` and `GATE DP-P2.9` belong to `device-plugins` (`GAPS.md` L-row).
+- Phase 1 runs before the ABI merge; a second baseline follows the merge.
 - The census pin of `.specs/features/code-clarity/suite-report.md` taxes every task that adds a guard test: re-pinned exactly in that task's commit.
 - GAPS L58: `AckWithin` is refused today, so `pipeline100_require` uses a hand-written `require` in each stage's own reaction; T1 confirms the form compiles before T4 writes the case.
 - The 100 000 cases may not compile on this machine (the front end, `Dag::build`'s recursion, rustc). T10 is the first task to learn it; a failure goes to the user, not around the case.
@@ -1969,7 +1971,7 @@ Every task depends on the task before it in its phase, and the first task of a p
 
 | Phase | First task depends on | Chain |
 | ----- | --------------------- | ----- |
-| 1 | None | T1 to T10, each on the one before |
+| 1 | None | T1 to T7 then T10, each on the one before (T8 and T9 removed, D7) |
 | 2 | T10 | T11 to T15, each on the one before |
 | 3 | T15 | T16 to T22, each on the one before |
 | 4 | T22 | T23 to T26, each on the one before |
@@ -1986,8 +1988,8 @@ Every task depends on the task before it in its phase, and the first task of a p
 
 | Tasks | Code Layer | Matrix Requires | Task Says | Status |
 | ----- | ---------- | --------------- | --------- | ------ |
-| T3, T8, T14, T27 | a value type of a crate | unit | unit | ✅ OK |
-| T2, T4, T5, T6, T7, T9, T11, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
-| T1, T10, T15, T22, T33, T37, T61, T67, T69 | tracking files and measurement runs | none | none | ✅ OK |
+| T3, T14, T27 | a value type of a crate | unit | unit | ✅ OK |
+| T2, T4, T5, T6, T7, T11, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
+| T1, T8, T9, T10, T15, T22, T33, T37, T61, T67, T69 | tracking files and measurement runs | none | none | ✅ OK |
 
 No task defers its tests: a structure's order test lands with the structure, a refusal's test with the refusal, and a guard's registration with the target it registers. The measurement tasks write no code; their result is the printed line the check reads.

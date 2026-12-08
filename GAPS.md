@@ -234,6 +234,7 @@ step only (60 001 rows peak at about 11 MiB).
 | - | ----- | -------- | ---- |
 | V13 | No surrogate or averaged model for runs longer than a start | ROADMAP 3c | L |
 | V16 | The periodic small-signal and periodic noise linearization is not implemented | C.2, G.37 | L |
+| V17 | The bench case `flops10000_horizon` and its gate `GATE DP-P2.9` (one `HORIZON`-reading device beside 10 000 MSL flops, at most 1.2x the cost per flop of `flops10000`) are not written: a hand-written device cannot be put beside an MSL design until external modules link properly. Owner `device-plugins` (user decision D7, 2026-12-07; no `CircuitExtension`, no temporary seam). The optimization itself, `HORIZON` re-calls only its readers, is `digital-performance` T16, held by a solver-level test with fixture devices | `digital-performance/spec.md` DP-P2 AC 9, R16 | S |
 
 ---
 
