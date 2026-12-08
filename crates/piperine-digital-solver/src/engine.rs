@@ -5,6 +5,7 @@
 pub mod advance;
 pub mod instant;
 
+use crate::engine::instant::SettleSlots;
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObserveObservation};
 use crate::passing::PassingValues;
@@ -171,6 +172,8 @@ pub struct EngineDigital {
     pub(crate) continuation: (f64, f64),
     /// The full copies of the state `checkpoint` has taken (a diagnostic).
     pub(crate) checkpoints_taken: std::sync::atomic::AtomicU64,
+    /// Where each net's settled value sits among the commits due at the microstep being applied.
+    pub(crate) settle_slots: SettleSlots,
 }
 
 impl EngineDigital {
@@ -203,6 +206,7 @@ impl EngineDigital {
             last_run: None,
             continuation: (0.0, 1.0),
             checkpoints_taken: std::sync::atomic::AtomicU64::new(0),
+            settle_slots: SettleSlots::default(),
         }
     }
 
@@ -516,6 +520,12 @@ impl EngineDigital {
     /// diagnostic: a journal `mark` copies nothing and is not counted).
     pub fn checkpoints_taken(&self) -> u64 {
         self.checkpoints_taken.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// How many times a commit due at a microstep has looked up the slot of its net since the engine was
+    /// built: one per commit to a discrete net, whatever else is due (a diagnostic).
+    pub fn settle_lookups(&self) -> u64 {
+        self.settle_slots.lookups()
     }
 
     /// The number of nets a `rewind` would put back: those written since the oldest open mark

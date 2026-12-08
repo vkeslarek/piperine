@@ -4,7 +4,7 @@
 //! (R) and goes on while a commit to a non-`QUIET` net is due at the next
 //! microstep, up to the session's bound.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::engine::{EngineDigital, EngineHorizon, EngineMode, EngineOutcome};
 use crate::landing::{DigitalLandingCause, LandingTest};
@@ -45,6 +45,58 @@ struct Settled {
     changed: bool,
 }
 
+/// Where each net's settled value sits in the list `apply_due` builds for one microstep: a slot per net id,
+/// valid while its stamp is the microstep's, and a map by element for the elements of array nets. A due
+/// commit finds its slot with one lookup, so K commits settle in O(K).
+#[derive(Debug, Default)]
+pub(crate) struct SettleSlots {
+    /// Per net id: the stamp of the microstep that gave it a slot, and the slot.
+    nets: Vec<(u64, usize)>,
+    /// The slot of each element of an array net given one in this microstep.
+    elements: HashMap<(DigitalNetId, u64), usize>,
+    /// The stamp of the microstep being applied; 0 is no microstep's.
+    stamp: u64,
+    /// How many lookups were made (a diagnostic).
+    lookups: u64,
+}
+
+impl SettleSlots {
+    /// Starts a microstep over `count` nets: every slot given before is forgotten.
+    fn begin(&mut self, count: usize) {
+        self.stamp += 1;
+        if self.nets.len() < count {
+            self.nets.resize(count, (0, 0));
+        }
+        if !self.elements.is_empty() {
+            self.elements.clear();
+        }
+    }
+
+    /// The slot this microstep gave `net` (its `element`, for an array net), if any.
+    fn find(&mut self, net: DigitalNetId, element: Option<u64>) -> Option<usize> {
+        self.lookups += 1;
+        match element {
+            None => self.nets.get(net.0 as usize).filter(|(stamp, _)| *stamp == self.stamp).map(|(_, slot)| *slot),
+            Some(element) => self.elements.get(&(net, element)).copied(),
+        }
+    }
+
+    /// Gives `net` (its `element`, for an array net) the slot `slot` for this microstep.
+    fn give(&mut self, net: DigitalNetId, element: Option<u64>, slot: usize) {
+        match element {
+            None => self.nets[net.0 as usize] = (self.stamp, slot),
+            Some(element) => {
+                self.elements.insert((net, element), slot);
+            }
+        }
+    }
+
+    /// How many lookups were made since the slots were built.
+    pub(crate) fn lookups(&self) -> u64 {
+        self.lookups
+    }
+}
+
 /// What the microsteps of an instant reached so far.
 #[derive(Default)]
 struct Reached {
@@ -82,12 +134,13 @@ impl EngineDigital {
     /// Returns each written net, in the order of its first commit.
     fn apply_due(&mut self, here: Instant) -> Vec<Settled> {
         let mut settled: Vec<Settled> = Vec::new();
+        self.settle_slots.begin(self.plan.nets.len());
         for p in self.queue.take_due(here) {
             if self.plan.nets[p.net.0 as usize].kind == DigitalNetKind::Event {
                 self.function_run().fire_net(p.net, here);
                 continue;
             }
-            let at = match settled.iter().position(|s| s.net == p.net && s.element == p.element) {
+            let at = match self.settle_slots.find(p.net, p.element) {
                 Some(i) => i,
                 None => {
                     let bytes = match p.element {
@@ -95,10 +148,11 @@ impl EngineDigital {
                         None => self.store.value(p.net).to_vec(),
                     };
                     settled.push(Settled { net: p.net, element: p.element, bytes, host: false, changed: false });
+                    self.settle_slots.give(p.net, p.element, settled.len() - 1);
                     settled.len() - 1
                 }
             };
-            let offset = p.offset as usize;
+        let offset = p.offset as usize;
             let s = &mut settled[at];
             s.bytes[offset..offset + p.bytes.len()].copy_from_slice(&p.bytes);
             s.host |= p.writer == QueueWriter::Host;

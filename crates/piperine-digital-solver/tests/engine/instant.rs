@@ -82,6 +82,33 @@ fn a_plan_with_no_code_applies_host_commits_only() {
     assert_eq!(d.next_due(), None);
 }
 
+/// DP-P2 AC 8: the commits due at one microstep each find the slot of their net (or element) with one lookup,
+/// however many other nets are settled with them; two commits to one net still settle to one value, the later one.
+#[test]
+fn the_commits_due_at_a_microstep_settle_with_one_lookup_each() {
+    for count in [10u32, 1000] {
+        let mut nets: Vec<DigitalNetSpec> = (0..count).map(|k| DigitalNetSpec::discrete(&format!("n{k}"), 1, 1)).collect();
+        nets.push(DigitalNetSpec::array("a", 1, 1, 4));
+        let array = DigitalNetId(count);
+        let plan = piperine_digital_solver::plan::DigitalPlan::bind(nets, vec![], TickResolution::default()).unwrap();
+        let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
+        d.start().unwrap();
+        for k in 0..count {
+            d.host_commit(DigitalNetId(k), 0, &HIGH, DigitalTick(7)).unwrap();
+        }
+        d.host_commit(DigitalNetId(0), 0, &LOW, DigitalTick(7)).unwrap(); // a second commit to n0: the later wins
+        d.host_commit_element(array, 2, 0, &HIGH, DigitalTick(7)).unwrap();
+        d.host_commit_element(array, 3, 0, &HIGH, DigitalTick(7)).unwrap();
+        let before = d.settle_lookups();
+        let out = EngineBinding::instant(&mut d, DigitalTick(7));
+        assert_eq!(d.settle_lookups() - before, u64::from(count) + 3, "one lookup per commit ({count} nets)");
+        assert_eq!(out.microsteps, 1);
+        assert_eq!(d.read(DigitalNetId(0)), LOW, "two commits to one net settle to the later");
+        assert!((1..count).all(|k| d.read(DigitalNetId(k)) == HIGH), "every other net took its commit");
+        assert_eq!((d.read_element(array, 2), d.read_element(array, 3), d.read_element(array, 1)), (&HIGH[..], &HIGH[..], &[0u8][..]));
+    }
+}
+
 #[test]
 fn the_traced_instant_of_section_15_1() {
     // C23: `Front` with vin crossing the upper threshold at 10 ns, exactly when clk rises

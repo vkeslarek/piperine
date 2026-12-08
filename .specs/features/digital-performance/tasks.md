@@ -617,9 +617,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new test: `the_commits_due_at_a_microstep_settle_with_one_lookup_each` (a diagnostic counter)
-- [ ] the settle and array tests pass unedited
-- [ ] Gate check passes: Quick (`cargo test -p piperine-digital-solver`)
+- [x] new test: `the_commits_due_at_a_microstep_settle_with_one_lookup_each` (a diagnostic counter)
+- [x] the settle and array tests pass unedited
+- [x] Gate check passes: Quick (`cargo test -p piperine-digital-solver`)
 
 **Tests**: integration
 **Gate**: quick
