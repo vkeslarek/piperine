@@ -617,6 +617,7 @@ cook
 cooked
 coordinate
 coordinates
+copied
 copies
 copy
 copyable
@@ -1483,6 +1484,7 @@ invariant
 invariants
 inventory
 inverse
+invert
 inverter
 inverts
 invisible
@@ -1878,6 +1880,7 @@ newton
 newtypes
 next
 nineteen
+ninth
 no
 nobody
 node
@@ -2616,6 +2619,7 @@ settles
 settling
 setup
 seven
+seventeen
 seventy
 several
 severity
@@ -2678,6 +2682,7 @@ site
 sites
 sits
 six
+sixteen
 sixty
 size
 sized
@@ -2739,6 +2744,8 @@ spelled
 spelling
 spellings
 spells
+spill
+spills
 spline
 split
 splits

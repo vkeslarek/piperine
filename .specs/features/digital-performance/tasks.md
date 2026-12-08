@@ -797,10 +797,10 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new target test: `a_function_and_a_reaction_with_one_small_commit_allocate_nothing`
-- [ ] inline tests: `the_ninth_commit_spills_and_keeps_its_order`, `a_commit_of_seventeen_bytes_goes_to_the_heap`, `a_body_that_faults_commits_nothing`
-- [ ] `data/target_plan.tsv` lists `call_path`; the goldens move by the runtime's text only
-- [ ] Gate check passes: Golden
+- [x] new target test: `a_function_and_a_reaction_with_one_small_commit_allocate_nothing`
+- [x] inline tests: `the_ninth_commit_spills_and_keeps_its_order`, `a_commit_of_seventeen_bytes_goes_to_the_heap`, `a_body_that_faults_commits_nothing`
+- [x] `data/target_plan.tsv` lists `call_path`; the goldens move by the runtime's text only
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden

@@ -20,6 +20,7 @@ piperine-ir-fixtures = { path = "../piperine-ir-fixtures" }
 piperine-interpreter = { path = "../piperine-interpreter" }
 piperine-parity = { path = "../piperine-parity" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }
+piperine-heap-fixtures = { path = "../piperine-heap-fixtures" }
 tempfile.workspace = true
 
 [lints]
