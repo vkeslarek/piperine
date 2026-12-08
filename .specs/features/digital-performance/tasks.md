@@ -752,9 +752,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new `thunks` test: `an_unshared_handle_takes_no_lock_and_a_shared_one_one_per_instant` (a lock counter in the test build)
-- [ ] the analog side's call sites build and pass unedited
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`), then Engine
+- [x] new `thunks` test: `an_unshared_handle_takes_no_lock_and_a_shared_one_one_per_instant` (a lock counter in the test build)
+- [x] the analog side's call sites build and pass unedited
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`), then Engine
 
 **Tests**: integration
 **Gate**: engine

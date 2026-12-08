@@ -1659,6 +1659,7 @@ location
 locator
 lock
 locked
+locks
 lockfile
 log
 logarithm
@@ -3142,6 +3143,7 @@ unselected
 unseparated
 unset
 unsettled
+unshared
 unsigned
 unsized
 unsupported

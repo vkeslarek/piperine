@@ -170,10 +170,13 @@ impl<'a> ViewHandle<'a> {
 ///
 /// `DeviceHandle` is `Send`: calls on different instances may run on different threads (ABI §12). No two calls on
 /// one instance may overlap: [`share`](DeviceHandle::share)d handles of one instance take a lock for the length of
-/// each call, so they are `Sync` too.
+/// each call, or once for all the calls a [`hold`](DeviceHandle::hold) makes, so they are `Sync` too. A handle nobody
+/// shares calls through `&mut self` with no lock.
 #[derive(Debug)]
 pub struct DeviceHandle {
     inner: std::sync::Arc<Inner>,
+    /// The buffers the calls of this share reuse when it calls through `&mut self`.
+    buffers: CallBuffers,
 }
 
 /// The instance behind every share of one handle.
@@ -181,9 +184,12 @@ pub struct DeviceHandle {
 struct Inner {
     /// What a call reads of the instance.
     target: CallTarget,
-    /// Calls on one instance never overlap (ABI §12): shares of a handle take this for the length of each call. It
-    /// holds the buffers every call reuses, so a call after the first allocates nothing.
+    /// Calls on one instance never overlap (ABI §12): shares of a handle take this for the length of each call, or of
+    /// a hold. It holds the buffers the calls through `&self` and through a hold reuse, so a call after the first
+    /// allocates nothing.
     calls: std::sync::Mutex<CallBuffers>,
+    /// How many times `calls` was taken.
+    locks: std::sync::atomic::AtomicUsize,
 }
 
 /// What every call of one instance reads: the device type, the instance, its shape, and what the handle took of the
@@ -210,11 +216,16 @@ struct CallBuffers {
 }
 
 // SAFETY: ABI §12 "Calls on different instances may run on different threads": the instance is only called while
-// `calls` is held, so no two calls on it overlap whichever share or thread makes them; the pointers of `CallBuffers`
-// are read only by the call that wrote them.
+// `calls` is held, or through the `&mut` of the one handle on it, so no two calls on it overlap whichever share or
+// thread makes them.
 unsafe impl Send for Inner {}
 // SAFETY: as for `Send`; `calls` serializes every call through a shared reference.
 unsafe impl Sync for Inner {}
+// SAFETY: the pointers of `CallBuffers` are written by a call and read only by the device during that call; between
+// calls they are stale and never read, so moving the buffers to another thread moves no live borrow.
+unsafe impl Send for CallBuffers {}
+// SAFETY: as for `Send`; a shared `CallBuffers` is never read through.
+unsafe impl Sync for CallBuffers {}
 
 /// The context of the commit queue a `react` call passes: the solver's closure, and a panic it raised, resumed once
 /// the device has returned.
@@ -405,7 +416,9 @@ impl CallTarget {
 /// the function. A buffer refused is the call's error, as [`DeviceHandle::evaluate`] reports it.
 pub struct FunctionCall<'h, 'b> {
     target: &'h CallTarget,
-    buffers: std::sync::MutexGuard<'h, CallBuffers>,
+    buffers: &'h mut CallBuffers,
+    /// The instance's lock, held for the call when another share may call it.
+    lock: Option<std::sync::MutexGuard<'h, CallBuffers>>,
     function: u32,
     read_lengths: &'h [usize],
     write_lengths: &'h [usize],
@@ -414,7 +427,14 @@ pub struct FunctionCall<'h, 'b> {
     lent: PhantomData<&'b mut [u8]>,
 }
 
-impl<'b> FunctionCall<'_, 'b> {
+impl<'h, 'b> FunctionCall<'h, 'b> {
+    /// A call of function `function` of `target` over `buffers`, `lock` held for its length.
+    fn over(target: &'h CallTarget, buffers: &'h mut CallBuffers, lock: Option<std::sync::MutexGuard<'h, CallBuffers>>, function: u32) -> Result<Self, CallError> {
+        let (read_lengths, write_lengths) = target.lengths(function)?;
+        buffers.prepare(read_lengths.len(), write_lengths.len());
+        Ok(FunctionCall { target, buffers, lock, function, read_lengths, write_lengths, refusal: None, lent: PhantomData })
+    }
+
     /// Lends `buffer` as the read at `position`; it is at least as long as its cell.
     pub fn read(&mut self, position: usize, buffer: &'b [u8]) {
         match self.read_lengths.get(position) {
@@ -452,7 +472,9 @@ impl<'b> FunctionCall<'_, 'b> {
         let (reads, writes) = self.buffers.given();
         CallTarget::check_given("read", reads, self.read_lengths.len())?;
         CallTarget::check_given("write", writes, self.write_lengths.len())?;
-        self.target.evaluate(self.function, &mut self.buffers, wanted, partials)
+        let returned = self.target.evaluate(self.function, self.buffers, wanted, partials);
+        drop(self.lock.take());
+        returned
     }
 }
 
@@ -460,7 +482,9 @@ impl<'b> FunctionCall<'_, 'b> {
 /// for `'b` and checked against the length the shape gives its aspect, and [`run`](Self::run) calls the reaction.
 pub struct ReactionCall<'h, 'b> {
     target: &'h CallTarget,
-    buffers: std::sync::MutexGuard<'h, CallBuffers>,
+    buffers: &'h mut CallBuffers,
+    /// The instance's lock, held for the call when another share may call it.
+    lock: Option<std::sync::MutexGuard<'h, CallBuffers>>,
     reaction: u32,
     read_lengths: &'h [usize],
     /// The first buffer refused.
@@ -468,7 +492,14 @@ pub struct ReactionCall<'h, 'b> {
     lent: PhantomData<&'b [u8]>,
 }
 
-impl<'b> ReactionCall<'_, 'b> {
+impl<'h, 'b> ReactionCall<'h, 'b> {
+    /// A call of reaction `reaction` of `target` over `buffers`, `lock` held for its length.
+    fn over(target: &'h CallTarget, buffers: &'h mut CallBuffers, lock: Option<std::sync::MutexGuard<'h, CallBuffers>>, reaction: u32) -> Result<Self, CallError> {
+        let read_lengths = target.reaction_lengths(reaction)?;
+        buffers.prepare(read_lengths.len(), 0);
+        Ok(ReactionCall { target, buffers, lock, reaction, read_lengths, refusal: None, lent: PhantomData })
+    }
+
     /// Lends `buffer` as the read at `position`; it is at least as long as its cell.
     pub fn read(&mut self, position: usize, buffer: &'b [u8]) {
         match self.read_lengths.get(position) {
@@ -492,7 +523,36 @@ impl<'b> ReactionCall<'_, 'b> {
             return Err(refusal);
         }
         CallTarget::check_given("read", self.buffers.given().0, self.read_lengths.len())?;
-        self.target.react(self.reaction, &mut self.buffers, commit)
+        let returned = self.target.react(self.reaction, self.buffers, commit);
+        drop(self.lock.take());
+        returned
+    }
+}
+
+/// A shared instance held for an instant: the lock is taken once, by [`DeviceHandle::hold`], and every call made
+/// through the hold runs under it with no further lock. Dropping the hold releases the instance.
+pub struct HeldDevice<'h> {
+    target: &'h CallTarget,
+    buffers: std::sync::MutexGuard<'h, CallBuffers>,
+}
+
+impl HeldDevice<'_> {
+    /// A call of function `function` under the hold, as [`DeviceHandle::function_call`] makes it.
+    pub fn function_call<'b>(&mut self, function: u32) -> Result<FunctionCall<'_, 'b>, CallError> {
+        FunctionCall::over(self.target, &mut self.buffers, None, function)
+    }
+
+    /// A call of reaction `reaction` under the hold, as [`DeviceHandle::reaction_call`] makes it.
+    pub fn reaction_call<'b>(&mut self, reaction: u32) -> Result<ReactionCall<'_, 'b>, CallError> {
+        ReactionCall::over(self.target, &mut self.buffers, None, reaction)
+    }
+}
+
+impl Inner {
+    /// Takes the instance's lock, counting it.
+    fn lock(&self) -> std::sync::MutexGuard<'_, CallBuffers> {
+        self.locks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.calls.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -516,7 +576,8 @@ impl DeviceHandle {
         let lengths = view.as_ref().map(FrameLengths::of);
         let function_kinds = view.as_ref().map(|view| view.functions().filter_map(|(index, _)| view.function_kind(index)).collect()).unwrap_or_default();
         let target = CallTarget { device_type, instance: made.instance, shape: made.shape, lengths, function_kinds };
-        let handle = DeviceHandle { inner: std::sync::Arc::new(Inner { target, calls: std::sync::Mutex::new(CallBuffers::new()) }) };
+        let inner = Inner { target, calls: std::sync::Mutex::new(CallBuffers::new()), locks: std::sync::atomic::AtomicUsize::new(0) };
+        let handle = DeviceHandle { inner: std::sync::Arc::new(inner), buffers: CallBuffers::new() };
         handle.check_created_shape()?;
         Ok(handle)
     }
@@ -533,7 +594,7 @@ impl DeviceHandle {
     /// Another handle on the same instance (one `create`, several callers: the two sub-solvers of one placement). The
     /// instance is destroyed when the last share is dropped; calls through any share are serialized.
     pub fn share(&self) -> DeviceHandle {
-        DeviceHandle { inner: std::sync::Arc::clone(&self.inner) }
+        DeviceHandle { inner: std::sync::Arc::clone(&self.inner), buffers: CallBuffers::new() }
     }
 
     /// The device type this instance came from.
@@ -552,29 +613,45 @@ impl DeviceHandle {
         self.inner.target.lengths.as_ref()
     }
 
-    /// The buffers of a call, held for its length.
+    /// The buffers of a call through `&self`, held for its length.
     fn buffers(&self) -> std::sync::MutexGuard<'_, CallBuffers> {
-        self.inner.calls.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.inner.lock()
+    }
+
+    /// How many times a call or a hold took the instance's lock, over every share: a diagnostic counter.
+    pub fn locks_taken(&self) -> usize {
+        self.inner.locks.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The instance held for an instant: its lock is taken once, here, and every call made through the hold runs under
+    /// it. A shared handle calls through a hold to take its lock once per instant.
+    pub fn hold(&self) -> HeldDevice<'_> {
+        HeldDevice { target: &self.inner.target, buffers: self.inner.lock() }
+    }
+
+    /// The target, this share's buffers, and the instance's lock when another share may call it: a handle nobody
+    /// shares takes no lock.
+    fn exclusive_parts(&mut self) -> (&CallTarget, &mut CallBuffers, Option<std::sync::MutexGuard<'_, CallBuffers>>) {
+        let unshared = std::sync::Arc::get_mut(&mut self.inner).is_some();
+        let DeviceHandle { inner, buffers } = self;
+        let lock = if unshared { None } else { Some(inner.lock()) };
+        (&inner.target, buffers, lock)
     }
 
     /// A call of function `function`, to lend its buffers to one at a time and run: nothing is allocated once the
-    /// handle has made a call of a frame as large. A function the shape does not have is the error.
+    /// handle has made a call of a frame as large, and a handle nobody shares takes no lock. A function the shape does
+    /// not have is the error.
     pub fn function_call<'b>(&mut self, function: u32) -> Result<FunctionCall<'_, 'b>, CallError> {
-        let target = &self.inner.target;
-        let (read_lengths, write_lengths) = target.lengths(function)?;
-        let mut buffers = self.buffers();
-        buffers.prepare(read_lengths.len(), write_lengths.len());
-        Ok(FunctionCall { target, buffers, function, read_lengths, write_lengths, refusal: None, lent: PhantomData })
+        let (target, buffers, lock) = self.exclusive_parts();
+        FunctionCall::over(target, buffers, lock, function)
     }
 
     /// A call of reaction `reaction`, to lend its reads to one at a time and run: nothing is allocated once the
-    /// handle has made a call of a frame as large. A reaction the shape does not have is the error.
+    /// handle has made a call of a frame as large, and a handle nobody shares takes no lock. A reaction the shape does
+    /// not have is the error.
     pub fn reaction_call<'b>(&mut self, reaction: u32) -> Result<ReactionCall<'_, 'b>, CallError> {
-        let target = &self.inner.target;
-        let read_lengths = target.reaction_lengths(reaction)?;
-        let mut buffers = self.buffers();
-        buffers.prepare(read_lengths.len(), 0);
-        Ok(ReactionCall { target, buffers, reaction, read_lengths, refusal: None, lent: PhantomData })
+        let (target, buffers, lock) = self.exclusive_parts();
+        ReactionCall::over(target, buffers, lock, reaction)
     }
 
     /// Runs function `function`. `reads` holds one buffer per read, `writes` one buffer per write holding the bytes
@@ -618,13 +695,14 @@ impl DeviceHandle {
     /// Runs reaction `reaction`. `reads` holds one buffer per read; `commit` receives each commit the reaction asks
     /// for through the commit queue and returns its status.
     pub fn react(&mut self, reaction: u32, reads: &[&[u8]], commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> Result<ReactionOutcome, CallError> {
-        let target = &self.inner.target;
+        let (target, buffers, lock) = self.exclusive_parts();
         let read_lengths = target.reaction_lengths(reaction)?;
         CallTarget::check_buffers("read", reads.iter().map(|buffer| buffer.len()), read_lengths)?;
-        let mut buffers = self.buffers();
         buffers.prepare(0, 0);
         buffers.reads.extend(reads.iter().map(|buffer| buffer.as_ptr()));
-        target.react(reaction, &mut buffers, commit)
+        let returned = target.react(reaction, buffers, commit);
+        drop(lock);
+        returned
     }
 }
 

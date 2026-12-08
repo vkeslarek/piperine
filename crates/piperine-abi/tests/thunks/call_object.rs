@@ -191,3 +191,41 @@ fn a_buffer_of_the_wrong_length_is_refused_as_before() {
     assert_eq!(handle.function_call(9).err().map(|error| error.message), Some("function 9 does not exist".to_string()));
     assert_eq!(handle.reaction_call(9).err().map(|error| error.message), Some("reaction 9 does not exist".to_string()));
 }
+
+#[test]
+fn an_unshared_handle_takes_no_lock_and_a_shared_one_one_per_instant() {
+    let [.., flip_flop, _, _] = CallPair::devices();
+    let mut handle = DeviceHandle::create(flip_flop, &[]).expect("create");
+    for _ in 0..10 {
+        let (result, ..) = CallPair::by_call(&mut handle, 0);
+        assert!(result.is_ok(), "{result:?}");
+        let (result, _) = CallPair::react_by_call(&mut handle, 0);
+        assert!(result.is_ok(), "{result:?}");
+    }
+    assert_eq!(handle.locks_taken(), 0, "an unshared handle took a lock");
+
+    let analog = handle.share();
+    for instant in 1..=3 {
+        let mut held = handle.hold();
+        for _ in 0..4 {
+            let (read_lengths, write_lengths) = CallPair::function_lengths(&analog, 0);
+            let reads = CallPair::reads(&read_lengths);
+            let mut written = vec![0u8; write_lengths[0]];
+            let mut call = held.function_call(0).expect("the function exists");
+            for (position, read) in reads.iter().enumerate() {
+                call.read(position, read);
+            }
+            call.write(0, &mut written);
+            assert_eq!(call.run(&[], &mut []), Ok(()));
+            let reaction_reads = CallPair::reads(&[1]);
+            let mut call = held.reaction_call(0).expect("the reaction exists");
+            call.read(0, &reaction_reads[0]);
+            assert!(call.run(&mut |_| status::OK).is_ok());
+        }
+        drop(held);
+        assert_eq!(analog.locks_taken(), instant, "one lock per instant of a shared handle");
+    }
+    let (result, ..) = CallPair::by_call(&mut handle, 0);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(handle.locks_taken(), 4, "a call of a shared handle outside a hold takes the lock for its length");
+}
