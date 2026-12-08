@@ -892,9 +892,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new engine tests: `the_reactions_of_a_microstep_come_from_the_fired_nets`, `a_reaction_on_two_events_that_both_fire_runs_once`, `the_settle_phase_lists_its_reactions_the_same_way`
-- [ ] `reactions.rs`, `instant.rs`, `advance.rs` pass unedited
-- [ ] Gate check passes: Engine
+- [x] new engine tests: `the_reactions_of_a_microstep_come_from_the_fired_nets`, `a_reaction_on_two_events_that_both_fire_runs_once`, `the_settle_phase_lists_its_reactions_the_same_way`
+- [x] `reactions.rs`, `instant.rs`, `advance.rs` pass unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

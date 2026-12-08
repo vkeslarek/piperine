@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 use crate::call_plan::{CallPlans, SharedScratch};
 use crate::dag::Dag;
-use crate::run::MicrostepScratch;
+use crate::run::{MicrostepScratch, Phase};
+use crate::store::Store;
 use crate::observe::{ObservationNames, ObservedEvent};
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::tick::TickResolution;
@@ -227,6 +228,55 @@ pub struct PlanAnalysis {
     samples: Vec<Vec<bool>>,
     /// `[instance][reaction]`: a `CROSS` watch can reach what the reaction listens to or reads.
     crossing: Vec<Vec<bool>>,
+    /// Per event net, the reactions it triggers.
+    event_readers: EventReaders,
+}
+
+/// Per event net, the `(instance, reaction)` pairs with an event pin on it in their head (`on`), in
+/// `(instance, reaction)` order and each once: the reactions a firing of that net calls. The lists sit one
+/// after the other in one vector, so the readers of a net are one slice.
+#[derive(Clone, Debug, Default)]
+pub struct EventReaders {
+    /// Per net, where its readers start in `readers`; one more entry closes the last net's.
+    starts: Vec<u32>,
+    /// The readers of every net, net after net.
+    readers: Vec<(u32, u32)>,
+}
+
+impl EventReaders {
+    /// The readers of every event net of `nets` among the reactions of `inputs`.
+    fn of(nets: &[DigitalNetSpec], inputs: &[BoundShape<'_>]) -> EventReaders {
+        let mut lists: Vec<Vec<(u32, u32)>> = vec![Vec::new(); nets.len()];
+        for (instance, input) in inputs.iter().enumerate() {
+            for (reaction, head) in input.reading.reactions.iter().enumerate() {
+                for place in &head.on {
+                    if let DigitalBinding::Net(net) = input.pins[*place]
+                        && nets[net.0 as usize].kind == DigitalNetKind::Event
+                        && lists[net.0 as usize].last() != Some(&(instance as u32, reaction as u32))
+                    {
+                        lists[net.0 as usize].push((instance as u32, reaction as u32));
+                    }
+                }
+            }
+        }
+        let mut starts = Vec::with_capacity(nets.len() + 1);
+        let mut readers = Vec::with_capacity(lists.iter().map(Vec::len).sum());
+        for list in lists {
+            starts.push(readers.len() as u32);
+            readers.extend(list);
+        }
+        starts.push(readers.len() as u32);
+        EventReaders { starts, readers }
+    }
+
+    /// The `(instance, reaction)` pairs a firing of `net` calls, in order; none for a net that is no event net.
+    pub fn of_net(&self, net: DigitalNetId) -> &[(u32, u32)] {
+        let at = net.0 as usize;
+        match (self.starts.get(at), self.starts.get(at + 1)) {
+            (Some(&first), Some(&end)) => &self.readers[first as usize..end as usize],
+            _ => &[],
+        }
+    }
 }
 
 impl PlanAnalysis {
@@ -277,6 +327,11 @@ impl PlanAnalysis {
     /// The discrete functions, in (instance, function) order.
     pub fn functions(&self) -> &[FnNode] {
         &self.functions
+    }
+
+    /// Per event net, the reactions a firing of it calls.
+    pub fn event_readers(&self) -> &EventReaders {
+        &self.event_readers
     }
 
     /// Whether a statement still carries `LATER` after bind (C1, C18).
@@ -638,6 +693,20 @@ impl DigitalPlan {
         self.microstep.capacity()
     }
 
+    /// Lists the reactions that fire in `phase` on `store`: the readers of its fired nets, kept for the microstep's
+    /// landing test and its run.
+    pub(crate) fn list_firings(&mut self, phase: Phase, store: &Store) {
+        let mut scratch = std::mem::take(&mut self.microstep);
+        scratch.list_firings(self, phase, store);
+        self.microstep = scratch;
+    }
+
+    /// How many readers of fired nets the last listing of a microstep's reactions visited (a diagnostic): the
+    /// readers of the nets that fired, whatever the number of instances.
+    pub fn readers_visited(&self) -> usize {
+        self.microstep.readers_visited()
+    }
+
     /// The bytes and values the engine's function-call scratch holds between calls (a diagnostic): a call grows none.
     pub fn call_scratch_capacity(&self) -> usize {
         self.call_scratch.capacity()
@@ -696,6 +765,7 @@ impl DigitalPlan {
             probes,
             samples,
             crossing,
+            event_readers: EventReaders::of(nets, &bound),
         })
     }
 

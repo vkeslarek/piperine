@@ -11,7 +11,7 @@ use crate::landing::{DigitalLandingCause, LandingTest};
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::passing::PassingValues;
 use crate::queue::{Instant, QueueWriter};
-use crate::run::{InstantEnvironment, Firing, FunctionRun, Phase, ReactionRun};
+use crate::run::{InstantEnvironment, FunctionRun, Phase, ReactionRun};
 use crate::tick::DigitalTick;
 use crate::error::DigitalError;
 
@@ -212,10 +212,11 @@ impl EngineDigital {
             let ambient = self.begin_microstep(here, limit, mode, &mut out);
             self.function_run().run(here, &ambient)?;
             let analog_now = self.scan_nets(tracks_passing, &mut reached);
+            self.plan.list_firings(Phase::Microstep, &self.store);
             if let Some(cause) = self.landing_after_functions(lookahead, analog_now) {
                 return Ok(Stepped::Landing { cause });
             }
-            let ran = self.reaction_run(samples, &ambient, here).run(Phase::Microstep)?;
+            let ran = self.reaction_run(samples, &ambient, here).run_listed()?;
             out.finish |= ran.finish;
             self.observation.flush();
             out.microsteps = n + 1;
@@ -298,13 +299,13 @@ impl EngineDigital {
         Stepped::Done(out)
     }
 
-    /// In a look-ahead, the landing the time-point test (ABI Annex D) finds after a microstep's functions, if any.
+    /// In a look-ahead, the landing the time-point test (ABI Annex D) finds after a microstep's functions, if any,
+    /// over the reactions the microstep listed.
     fn landing_after_functions(&self, lookahead: bool, analog_now: bool) -> Option<DigitalLandingCause> {
         if !lookahead {
             return None;
         }
-        let firing = Firing::fired_in(&self.plan.instances, &self.plan.readings, Phase::Microstep, &self.store);
-        LandingTest::new(self.rule, &self.plan, &self.waited).after_functions(&self.store, &firing, analog_now)
+        LandingTest::new(self.rule, &self.plan, &self.waited).after_functions(&self.store, self.plan.microstep.firings(), analog_now)
     }
 
     /// The microstep an instant at `at` starts at. An instant suspended for the host's waiters (or reopened) continues

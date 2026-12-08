@@ -114,10 +114,26 @@ impl PartialEq for NetJournal {
     }
 }
 
+/// The event nets fired, each with the microstep it fired in, in the order they fired: those of the current
+/// microstep are the tail of the list. Without an open mark the list holds the current microstep's alone; under a
+/// mark it keeps every firing since the outermost one, so a rewind truncates it to the mark's length and the
+/// firings of the mark's own microstep are its tail again.
+#[derive(Clone, Debug, Default)]
+struct FiredNets(Vec<(u64, DigitalNetId)>);
+
+impl PartialEq for FiredNets {
+    /// The list is an index of the nets' own fired stamps, which the stores compare: it adds nothing to compare.
+    fn eq(&self, _: &FiredNets) -> bool {
+        true
+    }
+}
+
 /// Where a store stood when it was marked: the length of its log and its microstep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoreMark {
     len: usize,
+    /// The length of the list of fired nets.
+    fired: usize,
     /// The length of the log of element writes.
     elements: usize,
     arena: usize,
@@ -135,6 +151,8 @@ pub struct Store {
     /// The current microstep; starts at 1 so a stamp of 0 means "never".
     step: u64,
     journal: NetJournal,
+    /// The event nets fired, the current microstep's last.
+    fired: FiredNets,
 }
 
 impl Store {
@@ -163,7 +181,7 @@ impl Store {
             })
             .collect();
         let journal = NetJournal { log: Journal::default(), arena: Vec::new(), epoch: 1, stamped: vec![0; nets.len()] };
-        Store { nets, arrays, elements: Journal::default(), step: 1, journal }
+        Store { nets, arrays, elements: Journal::default(), step: 1, journal, fired: FiredNets::default() }
     }
 
     /// Starts journaling: from here to the matching `release`, the first previous state of each
@@ -171,7 +189,7 @@ impl Store {
     /// Marks nest.
     pub fn mark(&mut self) -> StoreMark {
         self.journal.epoch += 1;
-        StoreMark { len: self.journal.log.open(), elements: self.elements.open(), arena: self.journal.arena.len(), step: self.step }
+        StoreMark { len: self.journal.log.open(), fired: self.fired.0.len(), elements: self.elements.open(), arena: self.journal.arena.len(), step: self.step }
     }
 
     /// Puts every net written since `mark` back, and the microstep. The mark stays open.
@@ -192,6 +210,7 @@ impl Store {
             }
         }
         self.journal.arena.truncate(mark.arena);
+        self.fired.0.truncate(mark.fired);
         self.step = mark.step;
         self.journal.epoch += 1;
     }
@@ -402,11 +421,24 @@ impl Store {
     pub fn fire(&mut self, net: DigitalNetId) {
         self.journal_net(net.0 as usize);
         let step = self.step;
+        if self.nets[net.0 as usize].fired_at != step {
+            self.fired.0.push((step, net));
+        }
         self.nets[net.0 as usize].fired_at = step;
     }
 
-    /// Starts the next microstep: every `CHANGED` and every firing of the last one reads 0.
+    /// The event nets fired in this microstep, each a net [`Store::fired`] holds to; newest first. Found in the
+    /// list of firings, so the cost is the number fired, not the number of nets.
+    pub fn fired_nets(&self) -> impl Iterator<Item = DigitalNetId> + '_ {
+        self.fired.0.iter().rev().take_while(|(step, _)| *step == self.step).map(|(_, net)| *net).filter(|net| self.fired(*net))
+    }
+
+    /// Starts the next microstep: every `CHANGED` and every firing of the last one reads 0. Without an open mark
+    /// the firings of the last microstep are forgotten.
     pub fn begin_microstep(&mut self) {
         self.step += 1;
+        if !self.journal.log.is_open() {
+            self.fired.0.clear();
+        }
     }
 }

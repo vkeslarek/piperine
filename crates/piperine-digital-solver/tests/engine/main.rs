@@ -8,6 +8,7 @@ mod call_plan;
 mod checkpoint;
 mod devices;
 mod engine_binding;
+mod fired_nets;
 mod functions;
 mod host;
 mod instant;

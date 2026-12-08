@@ -613,30 +613,41 @@ pub struct Firing {
 }
 
 impl Firing {
-    /// R1: the reactions with an event pin in `on` that fired in this microstep, in (instance, reaction) order.
+    /// R1: the reactions with an event pin in `on` that fired in this microstep, in (instance, reaction) order,
+    /// found by a scan of every instance's reactions. The engine lists them from the fired nets instead
+    /// (`fired_into`); this scan states the rule they are held to.
     pub fn fired(instances: &[DigitalInstancePlan], phase: Phase, store: &Store) -> Vec<Firing> {
-        let readings: Vec<InstanceReading> = instances.iter().filter_map(|inst| InstanceReading::of(inst.handle.shape()).ok()).collect();
-        Self::fired_in(instances, &readings, phase, store)
-    }
-
-    /// `fired` over the readings the plan took of its instances at bind (one per instance, in order).
-    pub(crate) fn fired_in(instances: &[DigitalInstancePlan], readings: &[InstanceReading], phase: Phase, store: &Store) -> Vec<Firing> {
         let mut out = Vec::new();
-        Self::fired_into(instances, readings, phase, store, &mut out);
-        out
-    }
-
-    /// `fired_in` into `out`, which it empties first.
-    fn fired_into(instances: &[DigitalInstancePlan], readings: &[InstanceReading], phase: Phase, store: &Store, out: &mut Vec<Firing>) {
-        out.clear();
-        for (i, (inst, reading)) in instances.iter().zip(readings).enumerate() {
+        for (i, inst) in instances.iter().enumerate() {
+            let Ok(reading) = InstanceReading::of(inst.handle.shape()) else { continue };
             for (r, reaction) in reading.reactions.iter().enumerate() {
-                let fired = reaction.on.iter().any(|p| matches!(inst.pins[*p], DigitalBinding::Net(id) if store.fired(id)));
-                if fired {
+                if reaction.on.iter().any(|p| matches!(inst.pins[*p], DigitalBinding::Net(id) if store.fired(id))) {
                     out.push(Firing { instance: i, reaction: r, on_settle: phase == Phase::Settle });
                 }
             }
         }
+        out
+    }
+
+    /// R1: the reactions with an event pin in `on` on a net that fired in this microstep, in (instance, reaction)
+    /// order and each once, into `out`, which it empties first: the readers (`EventReaders`) of the nets the store
+    /// lists as fired, so no instance that did not fire is looked at. Returns how many readers it visited.
+    pub(crate) fn fired_into(plan: &DigitalPlan, phase: Phase, store: &Store, out: &mut Vec<Firing>) -> usize {
+        out.clear();
+        let readers = plan.analysis().event_readers();
+        let on_settle = phase == Phase::Settle;
+        let mut nets = 0;
+        for net in store.fired_nets() {
+            nets += 1;
+            out.extend(readers.of_net(net).iter().map(|&(instance, reaction)| Firing { instance: instance as usize, reaction: reaction as usize, on_settle }));
+        }
+        let visited = out.len();
+        // the readers of one net are already in order and each once
+        if nets > 1 {
+            out.sort_unstable_by_key(|firing| (firing.instance, firing.reaction));
+            out.dedup();
+        }
+        visited
     }
 }
 
@@ -725,8 +736,10 @@ struct CallLists {
 /// jobs, and the lists of their calls.
 #[derive(Default)]
 pub(crate) struct MicrostepScratch {
-    /// The reactions that fired.
+    /// The reactions that fired, listed once per microstep for the landing test and the run.
     firings: Vec<Firing>,
+    /// How many readers of fired nets the last listing visited (a diagnostic).
+    readers_visited: usize,
     /// The jobs of the microstep.
     jobs: Vec<Job>,
     /// The lists of the calls.
@@ -734,6 +747,21 @@ pub(crate) struct MicrostepScratch {
 }
 
 impl MicrostepScratch {
+    /// Lists the reactions of `plan` that fire in `phase` on `store`, for the landing test and the run.
+    pub(crate) fn list_firings(&mut self, plan: &DigitalPlan, phase: Phase, store: &Store) {
+        self.readers_visited = Firing::fired_into(plan, phase, store, &mut self.firings);
+    }
+
+    /// The reactions the last listing found.
+    pub(crate) fn firings(&self) -> &[Firing] {
+        &self.firings
+    }
+
+    /// How many readers of fired nets the last listing visited.
+    pub(crate) fn readers_visited(&self) -> usize {
+        self.readers_visited
+    }
+
     /// The room the lists hold, in entries, the spare lists of commits included (a diagnostic).
     pub(crate) fn capacity(&self) -> usize {
         let lists = &self.lists;
@@ -814,10 +842,9 @@ struct Job {
 }
 
 impl Job {
-    /// The reactions of `plan` that fired in `phase` on `store` into `jobs`, each with its reach of a `CROSS` watch and
-    /// its `IRREVERSIBLE` flag; `firings` is the list the firings are found in.
-    fn list_into(plan: &DigitalPlan, phase: Phase, store: &Store, firings: &mut Vec<Firing>, jobs: &mut Vec<Job>) {
-        Firing::fired_into(&plan.instances, &plan.readings, phase, store, firings);
+    /// The reactions of `firings` as jobs of `plan` into `jobs`, each with its reach of a `CROSS` watch and its
+    /// `IRREVERSIBLE` flag.
+    fn list_into(plan: &DigitalPlan, firings: &[Firing], jobs: &mut Vec<Job>) {
         jobs.clear();
         jobs.extend(firings.iter().map(|f| Job {
                 instance: f.instance,
@@ -1009,16 +1036,22 @@ impl ReactionRun<'_> {
     /// the horizon the others leave it (the instant itself when several are irreversible). Each commit
     /// then goes through the queue and is observed. The lists of the microstep are the plan's, reused.
     pub fn run(&mut self, phase: Phase) -> Result<Fired, DigitalError> {
+        self.plan.list_firings(phase, self.store);
+        self.run_listed()
+    }
+
+    /// `run` over the reactions the plan listed last (`DigitalPlan::list_firings`), on this run's store.
+    pub(crate) fn run_listed(&mut self) -> Result<Fired, DigitalError> {
         let mut scratch = std::mem::take(&mut self.plan.microstep);
-        let fired = self.run_over(&mut scratch, phase);
+        let fired = self.run_over(&mut scratch);
         self.plan.microstep = scratch;
         fired
     }
 
     /// `run` over the lists of `scratch`.
-    fn run_over(&mut self, scratch: &mut MicrostepScratch, phase: Phase) -> Result<Fired, DigitalError> {
-        let MicrostepScratch { firings, jobs, lists } = scratch;
-        Job::list_into(self.plan, phase, self.store, firings, jobs);
+    fn run_over(&mut self, scratch: &mut MicrostepScratch) -> Result<Fired, DigitalError> {
+        let MicrostepScratch { firings, jobs, lists, .. } = scratch;
+        Job::list_into(self.plan, firings, jobs);
         self.call_all(jobs, lists)?;
         Ok(self.queue_commits(jobs, lists))
     }
