@@ -54,7 +54,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-abi` | 2 | 71 | 101 | 0 | 3664 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 74 | 0 | 2724 | 0 |
 | `piperine-analog-solver` | 3 | 69 | 45 | 0 | 2338 | 0 |
-| `piperine-api` | 6 | 236 | 95 | 1 | 7808 | 172 |
+| `piperine-api` | 6 | 236 | 95 | 1 | 7831 | 172 |
 | `piperine-cli` | 3 | 142 | 10 | 0 | 3819 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 525 | 0 |
 | `piperine-digital-solver` | 3 | 165 | 2 | 0 | 4931 | 0 |

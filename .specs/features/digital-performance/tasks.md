@@ -1761,13 +1761,13 @@ T67 → T68 → T69
 One check per acceptance criterion of spec.md, in its order (DP-P1, DP-P2, DP-P3, DP-P4, DP-P5, DP-P6, DP-NN). An expected bench line is replaced by the line a real run prints, in the task that measures it.
 
 **C1** - `counter64` runs 20 000 000 cycles under 2 GiB of address space and its probe equals the cycle count. (DP-06, DP-P1 AC 1)
-Proof: run benchlong | GATE DP-P1.1 counter64 PASS
+Proof: run benchlong | GATE DP-P1.1 counter64 20000000 cycles under ulimit -v 2 GiB completes with probe = cycles PASS
 
 **C2** - The peak memory of `counter64` grows by at most 16 MiB between 2 000 000 and 20 000 000 cycles. (DP-07, DP-P1 AC 2)
-Proof: run benchheap | GATE DP-P1.2 counter64 <= 16 MiB PASS
+Proof: run benchheap | GATE DP-P1.2 counter64 peak(20000000)-peak(2000000) = 0.0 MiB <= 16 MiB PASS
 
 **C3** - The peak memory of `flops1000` grows by at most 16 MiB between 1 000 and 10 000 cycles. (DP-07, DP-P1 AC 3)
-Proof: run benchheap | GATE DP-P1.3 flops1000 <= 16 MiB PASS
+Proof: run benchheap | GATE DP-P1.3 flops1000 peak(10000)-peak(1000) = 0.0 MiB <= 16 MiB PASS
 
 **C4** - A digital-only run delivers the records of each instant to the sink before the next instant starts. (DP-08, DP-P1 AC 4)
 Proof: run solver | test a_digital_only_run_delivers_each_instant_before_the_next ... ok

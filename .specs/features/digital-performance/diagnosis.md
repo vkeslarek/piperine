@@ -398,3 +398,28 @@ growth gates (`SKIPPED`); the peak figures it prints (0.0 MiB) are not a measure
 **Gates as printed** (timed run; the Verilator-dependent gates are `SKIPPED (no verilator)` because the twins were not rebuilt):
 `DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 FAIL`; `DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 FAIL`; `DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 FAIL`;
 `DP-P2.3` and the 100 000 sizes of `DP-P5.11` `SKIPPED (not selected)`; `DP-P5.11` at 1 000 and 10 000 `SKIPPED (no verilator)`; `DP-P1.1`, `DP-P1.2`, `DP-P1.3`, `DP-P3.3` `SKIPPED (judged by the long or heap target)`; `DP-P5.14`, `DP-P6.4` `SKIPPED (not built)`.
+
+## DP-P1 measured (T15, 2026-12-08)
+
+Release, `CARGO_BUILD_JOBS=1`, each target alone, no Verilator.
+
+```
+GATE DP-P1.1 counter64 20000000 cycles under ulimit -v 2 GiB completes with probe = cycles PASS
+GATE DP-P1.2 counter64 peak(20000000)-peak(2000000) = 0.0 MiB <= 16 MiB PASS
+GATE DP-P1.3 flops1000 peak(10000)-peak(1000) = 0.0 MiB <= 16 MiB PASS
+PRINT DP-P1.2 counter64 cycles=2000000..20000000 peak_low_bytes=44757 peak_high_bytes=10057
+PRINT DP-P1.3 flops1000 cycles=1000..10000 peak_low_bytes=1888720 peak_high_bytes=1888720
+PRINT DP-P1.files counter64 cycles=2000000..20000000 peak_low_bytes=26055 peak_high_bytes=26055 growth_mib=0.0
+```
+
+With both files named (`table_file`, `record_file`, T70) `counter64` at 2 000 000 and 20 000 000 cycles peaks at the same 26 055 live bytes, and the table file's last row is the probe, equal to the cycles.
+
+| Case, metric | Post-ABI baseline | Now | Factor |
+| --- | --- | --- | --- |
+| counter64, peak at 20 M cycles (heap target) | grows 4 489 B/cycle, 20 M cycles needs 90 GB | flat, 0.0 MiB growth | bounded |
+| counter64, ns/cycle (200 000 cycles) | 5 267 | 4 587 | 1.15x |
+| counter64, calls/cycle | 7 | 7 | 1.0x |
+| flops1000, peak growth 1 000 to 10 000 cycles | 14 GB extrapolated | 0.0 MiB | bounded |
+
+Not met by DP-P1: `GATE DP-P3.3` still fails (counter64 25.71 and dpwm 32.32 allocations per device call), which is the work of DP-P3, not DP-P1.
+

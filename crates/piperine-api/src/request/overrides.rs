@@ -99,6 +99,16 @@ impl<T: Clone> RequestGiven<T> {
 }
 
 impl Keys {
+    /// The two host files of `o`, each over the key it shares when given.
+    fn host_files(&mut self, o: &RequestOverrides) {
+        if o.table_file.is_some() {
+            self.table_file = o.table_file.clone();
+        }
+        if o.record_file.is_some() {
+            self.record_file = o.record_file.clone();
+        }
+    }
+
     /// These keys with each flag of `o` over the key it shares; `params` appended.
     pub(super) fn with(mut self, o: &RequestOverrides) -> Keys {
         RequestGiven::over(&mut self.bench, &o.bench);
@@ -146,12 +156,7 @@ impl Keys {
         if !o.streams.is_empty() {
             self.streams = o.streams.clone();
         }
-        if o.table_file.is_some() {
-            self.table_file = o.table_file.clone();
-        }
-        if o.record_file.is_some() {
-            self.record_file = o.record_file.clone();
-        }
+        self.host_files(o);
         for (entry, value) in &o.simparam {
             match self.simparam.iter_mut().find(|(n, _)| n == entry) {
                 Some(found) => found.1 = *value,

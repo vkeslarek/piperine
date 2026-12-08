@@ -107,6 +107,28 @@ impl HeapGates {
         made
     }
 
+    /// The peak live bytes while a case runs `cycles` cycles with a table file and a record file named; the table file's last row is the probe.
+    fn peak_with_files(case: &BenchCase, cycles: u64) -> usize {
+        let mut session = BenchSession::open_with_files(case, cycles);
+        let base = HEAP.begin();
+        let (table, _) = session.run(Rc::new(RefCell::new(DroppedRecords)));
+        let peak = HEAP.peak_since(base);
+        assert!(table.rows.is_empty(), "{}: the rows went to the table file", case.name);
+        let text = session.table_file_text().expect("a table file");
+        let last = text.lines().last().expect("a row");
+        let probe: i128 = last.split(',').nth(1).expect("the probe column").trim().parse().expect("an integer probe");
+        HeapGates::assert_probe(case, cycles, probe);
+        peak
+    }
+
+    /// DP-P1 with both files named: the peak of two run lengths, printed (no gate of the spec names it).
+    fn peak_growth_with_files(&self, case: &BenchCase, lengths: (u64, u64)) {
+        let (low, high) = lengths;
+        let (peak_low, peak_high) = (HeapGates::peak_with_files(case, low), HeapGates::peak_with_files(case, high));
+        let growth = peak_high.saturating_sub(peak_low) as f64 / (1024.0 * 1024.0);
+        println!("PRINT DP-P1.files {} cycles={low}..{high} peak_low_bytes={peak_low} peak_high_bytes={peak_high} growth_mib={growth:.1}", case.name);
+    }
+
     /// DP-P1.2 and DP-P1.3: the peak of a short and a long run of one case, and what it grows by.
     fn peak_growth(&mut self, criterion: &str, case: &BenchCase, lengths: (u64, u64), long_lengths: (u64, u64)) {
         let (low, high) = if self.long_runs { long_lengths } else { lengths };
@@ -150,6 +172,7 @@ fn digital_memory_and_allocations() {
         println!("HEAPCASE counter64 compile_s={:.2}", BenchSession::open(&counter, 1).compile_seconds);
         let base = gates.base_cycles(&counter);
         gates.peak_growth("DP-P1.2", &counter, (base / 10, base), (base * 10, base * 100));
+        gates.peak_growth_with_files(&counter, if gates.long_runs { (base * 10, base * 100) } else { (base / 10, base) });
         gates.allocations_per_call(&counter);
     }
     if let Some(flops) = gates.case("flops1000") {

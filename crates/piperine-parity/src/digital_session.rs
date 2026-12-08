@@ -14,6 +14,7 @@ pub struct BenchSession {
     /// Holds the source file of the case for the life of the session.
     _directory: tempfile::TempDir,
     session: Session,
+    table_file: Option<std::path::PathBuf>,
     /// Seconds `Session::open` took: the front end, the compile (or the cache hit) and the bind.
     pub compile_seconds: f64,
     case_name: String,
@@ -23,6 +24,21 @@ pub struct BenchSession {
 impl BenchSession {
     /// Compiles a case for `cycles` clock cycles on the compiled backend, a digital-only transient that prints its probe once, at the end.
     pub fn open(case: &BenchCase, cycles: u64) -> BenchSession {
+        BenchSession::open_naming(case, cycles, false)
+    }
+
+    /// As `open`, with a table file and a record file named in the request options, both inside the session's own directory.
+    pub fn open_with_files(case: &BenchCase, cycles: u64) -> BenchSession {
+        BenchSession::open_naming(case, cycles, true)
+    }
+
+    /// The text of the table file after a run, which holds the header and the probe's row; `None` when no file was named.
+    pub fn table_file_text(&self) -> Option<String> {
+        self.table_file.as_ref().map(|path| std::fs::read_to_string(path).expect("the table file"))
+    }
+
+    /// Opens the case, naming the two files when `files` is set.
+    fn open_naming(case: &BenchCase, cycles: u64, files: bool) -> BenchSession {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, &case.source).expect("the case's source is written");
@@ -36,13 +52,16 @@ impl BenchSession {
             stop: Some(stop),
             print_step: Some(stop),
             print: vec![case.probe.into()],
+            table_file: files.then(|| directory.path().join("table.csv")),
+            record_file: files.then(|| directory.path().join("records.jsonl")),
             ..RequestOverrides::default()
         };
+        let table_file = overrides.table_file.clone();
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         let started = Instant::now();
         let session = Session::open(&project, &spec, &BenchSession::settings()).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         let compile_seconds = started.elapsed().as_secs_f64();
-        BenchSession { _directory: directory, session, compile_seconds, case_name: case.name.clone(), probe: case.probe }
+        BenchSession { _directory: directory, table_file, session, compile_seconds, case_name: case.name.clone(), probe: case.probe }
     }
 
     /// The compiler settings: the cache is shared by every run of the bench, so a case compiles once per source.
