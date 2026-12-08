@@ -5,6 +5,7 @@
 use std::any::Any;
 use std::ffi::c_void;
 use std::fmt;
+use std::marker::PhantomData;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
 use crate::device::ReactionOutcome;
@@ -178,6 +179,17 @@ pub struct DeviceHandle {
 /// The instance behind every share of one handle.
 #[derive(Debug)]
 struct Inner {
+    /// What a call reads of the instance.
+    target: CallTarget,
+    /// Calls on one instance never overlap (ABI §12): shares of a handle take this for the length of each call. It
+    /// holds the buffers every call reuses, so a call after the first allocates nothing.
+    calls: std::sync::Mutex<CallBuffers>,
+}
+
+/// What every call of one instance reads: the device type, the instance, its shape, and what the handle took of the
+/// shape once at `create`.
+#[derive(Debug)]
+struct CallTarget {
     device_type: &'static RawDeviceType,
     instance: *mut RawInstance,
     shape: *const RawShape<'static>,
@@ -186,20 +198,20 @@ struct Inner {
     lengths: Option<FrameLengths>,
     /// The kind of each function, computed once at `create`; empty when the view cannot read the shape.
     function_kinds: Vec<FunctionKind>,
-    /// Calls on one instance never overlap (ABI §12): shares of a handle take this for the length of each `evaluate`
-    /// and `react`. It holds the pointer lists an `evaluate` builds, so a call after the first allocates nothing.
-    calls: std::sync::Mutex<EvaluateBuffers>,
 }
 
-/// The pointer lists of one function frame, kept between calls so that building them allocates only while they grow.
-#[derive(Debug, Default)]
-struct EvaluateBuffers {
+/// The buffers every call of one instance reuses: the pointer list of the reads of a function or a reaction, the
+/// pointer list of a function's writes, and the failure message, of which a call resets only `code` and `length`.
+#[derive(Debug)]
+struct CallBuffers {
     reads: Vec<*const u8>,
     writes: Vec<*mut u8>,
+    message: RawFailureMessage,
 }
 
 // SAFETY: ABI §12 "Calls on different instances may run on different threads": the instance is only called while
-// `calls` is held, so no two calls on it overlap whichever share or thread makes them.
+// `calls` is held, so no two calls on it overlap whichever share or thread makes them; the pointers of `CallBuffers`
+// are read only by the call that wrote them.
 unsafe impl Send for Inner {}
 // SAFETY: as for `Send`; `calls` serializes every call through a shared reference.
 unsafe impl Sync for Inner {}
@@ -218,7 +230,7 @@ impl CommitQueueContext<'_> {
     /// `CommitQueue.commit`: hands one commit to the solver's closure. A panic it raises is kept (resumed once the
     /// device returned) and the device is answered `FAULT` (ABI §8.1.1).
     unsafe extern "C" fn commit(context: *mut c_void, commit_site: u32, element: u64, offset: u32, length: u32, bytes: *const u8, after: f64) -> u32 {
-        // SAFETY: ABI §8.5: `commit_queue_context` is what `DeviceHandle::react` passed, a live
+        // SAFETY: ABI §8.5: `commit_queue_context` is what `CallTarget::react` passed, a live
         // `CommitQueueContext` for this call.
         let context = unsafe { &mut *context.cast::<CommitQueueContext<'_>>() };
         if context.panic.is_some() {
@@ -241,6 +253,249 @@ impl CommitQueueContext<'_> {
     }
 }
 
+impl CallBuffers {
+    /// Buffers with no pointer and an empty failure message.
+    fn new() -> CallBuffers {
+        CallBuffers { reads: Vec::new(), writes: Vec::new(), message: RawFailureMessage::EMPTY }
+    }
+
+    /// Readies the pointer lists for a frame of `reads` reads and `writes` writes, no position given yet; they
+    /// allocate only while they grow.
+    fn prepare(&mut self, reads: usize, writes: usize) {
+        self.reads.clear();
+        self.reads.resize(reads, core::ptr::null());
+        self.writes.clear();
+        self.writes.resize(writes, core::ptr::null_mut());
+    }
+
+    /// Readies the failure message for a call: a device that fails writes it; one that does not leaves it empty.
+    fn clear_message(&mut self) {
+        self.message.code = 0;
+        self.message.length = 0;
+    }
+
+    /// The number of reads and of writes a position was given for.
+    fn given(&self) -> (usize, usize) {
+        (self.reads.iter().filter(|pointer| !pointer.is_null()).count(), self.writes.iter().filter(|pointer| !pointer.is_null()).count())
+    }
+}
+
+impl CallTarget {
+    /// The instance's shape.
+    fn shape(&self) -> &RawShape<'_> {
+        // SAFETY: ABI §8.3: the shape lives until the instance created with it is destroyed, and the instance lives
+        // as long as the `Inner` that holds this target.
+        unsafe { &*self.shape }
+    }
+
+    /// The lengths of the buffers function `function` reads and writes.
+    fn lengths(&self, function: u32) -> Result<(&[usize], &[usize]), CallError> {
+        if function as usize >= self.shape().functions.len() {
+            return Err(CallError::frame(format!("function {function} does not exist")));
+        }
+        let index = FunctionIndex::at(function);
+        let lengths = self.lengths.as_ref();
+        match lengths.and_then(|lengths| lengths.read_lengths_of(index).zip(lengths.write_lengths_of(index))) {
+            Some(both) => Ok(both),
+            None => Err(CallError::frame(format!("function {function} names a cell its shape does not have"))),
+        }
+    }
+
+    /// The lengths of the buffers reaction `reaction` reads.
+    fn reaction_lengths(&self, reaction: u32) -> Result<&[usize], CallError> {
+        if reaction as usize >= self.shape().reactions.len() {
+            return Err(CallError::frame(format!("reaction {reaction} does not exist")));
+        }
+        let lengths = self.lengths.as_ref().and_then(|lengths| lengths.reaction_read_lengths_of(ReactionIndex::at(reaction)));
+        lengths.ok_or_else(|| CallError::frame(format!("reaction {reaction} names a cell its shape does not have")))
+    }
+
+    /// Calls function `function` with the pointers in `buffers`, whose buffers the caller checked against the
+    /// function's lengths.
+    fn evaluate(&self, function: u32, buffers: &mut CallBuffers, wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
+        let declared = self.shape().functions.get(function as usize).map_or(0, |entry| entry.partials.len());
+        if wanted.len() != declared || partials.len() != declared {
+            return Err(CallError::frame(format!(
+                "function {function} declares {declared} partials; seed has {}, jac {}",
+                wanted.len(),
+                partials.len()
+            )));
+        }
+        buffers.clear_message();
+        let frame = RawFunctionFrame {
+            size: size_of::<RawFunctionFrame>() as u32,
+            reads: buffers.reads.as_ptr(),
+            writes: buffers.writes.as_ptr(),
+            wanted: wanted.as_ptr(),
+            partials: partials.as_mut_ptr(),
+            message: &mut buffers.message,
+        };
+        // SAFETY: ABI §8.4: the caller checked the buffers against the function's lengths, and the buffers are
+        // held for the call.
+        let returned = unsafe { (self.device_type.evaluate)(self.instance, function, &frame) };
+        let digital = self.function_kinds.get(function as usize) == Some(&FunctionKind::Digital);
+        if let Some(refusal) = StatusRule::evaluate(self.device_type.name().as_str(), function, digital).refusal(returned) {
+            return Err(refusal);
+        }
+        match returned {
+            status::OK => Ok(()),
+            _ => Err(CallError::from_message(returned, &buffers.message)),
+        }
+    }
+
+    /// Calls reaction `reaction` with the read pointers in `buffers`, whose buffers the caller checked; `commit`
+    /// receives each commit the reaction asks for. A panic `commit` raised is resumed once the device returned.
+    fn react(&self, reaction: u32, buffers: &mut CallBuffers, commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> Result<ReactionOutcome, CallError> {
+        let queue = CommitQueueContext::QUEUE;
+        let mut context = CommitQueueContext { commit, panic: None };
+        buffers.clear_message();
+        let frame = RawReactionFrame {
+            size: size_of::<RawReactionFrame>() as u32,
+            reads: buffers.reads.as_ptr(),
+            commit_queue: &queue,
+            commit_queue_context: (&mut context as *mut CommitQueueContext<'_>).cast::<c_void>(),
+            message: &mut buffers.message,
+        };
+        // SAFETY: ABI §8.5: the reads match the reaction's reads (the caller checked them); the queue and its context
+        // outlive the call, and the buffers are held for it.
+        let returned = unsafe { (self.device_type.react)(self.instance, reaction, &frame) };
+        if let Some(payload) = context.panic.take() {
+            resume_unwind(payload);
+        }
+        if let Some(refusal) = StatusRule::react(self.device_type.name().as_str(), reaction).refusal(returned) {
+            return Err(refusal);
+        }
+        match returned {
+            status::OK => Ok(ReactionOutcome::Continue),
+            status::FINISH => Ok(ReactionOutcome::Finish),
+            _ => Err(CallError::from_message(returned, &buffers.message)),
+        }
+    }
+
+    /// Checks a frame's buffers against the lengths the shape gives them.
+    fn check_buffers(what: &str, got: impl ExactSizeIterator<Item = usize>, want: &[usize]) -> Result<(), CallError> {
+        if got.len() != want.len() {
+            return Err(CallError::frame(format!("{} {what} buffers for {} {what} cells", got.len(), want.len())));
+        }
+        for (position, (given, wanted)) in got.zip(want).enumerate() {
+            Self::check_buffer(what, position, given, *wanted)?;
+        }
+        Ok(())
+    }
+
+    /// Checks the buffer at `position` of `given` bytes against its cell of `wanted` bytes.
+    fn check_buffer(what: &str, position: usize, given: usize, wanted: usize) -> Result<(), CallError> {
+        if given < wanted {
+            return Err(CallError::frame(format!("{what} {position} has {given} bytes, its cell {wanted}")));
+        }
+        Ok(())
+    }
+
+    /// Checks that every one of `want` buffers was given: `given` of them were.
+    fn check_given(what: &str, given: usize, want: usize) -> Result<(), CallError> {
+        if given != want {
+            return Err(CallError::frame(format!("{given} {what} buffers for {want} {what} cells")));
+        }
+        Ok(())
+    }
+}
+
+/// One call of a function, built a buffer at a time over the buffers its handle reuses (ABI §8.4): each read and
+/// each write is lent for `'b`, checked against the length the shape gives its aspect, and [`run`](Self::run) calls
+/// the function. A buffer refused is the call's error, as [`DeviceHandle::evaluate`] reports it.
+pub struct FunctionCall<'h, 'b> {
+    target: &'h CallTarget,
+    buffers: std::sync::MutexGuard<'h, CallBuffers>,
+    function: u32,
+    read_lengths: &'h [usize],
+    write_lengths: &'h [usize],
+    /// The first buffer refused.
+    refusal: Option<CallError>,
+    lent: PhantomData<&'b mut [u8]>,
+}
+
+impl<'b> FunctionCall<'_, 'b> {
+    /// Lends `buffer` as the read at `position`; it is at least as long as its cell.
+    pub fn read(&mut self, position: usize, buffer: &'b [u8]) {
+        match self.read_lengths.get(position) {
+            Some(wanted) => match CallTarget::check_buffer("read", position, buffer.len(), *wanted) {
+                Ok(()) => self.buffers.reads[position] = buffer.as_ptr(),
+                Err(refusal) => self.refuse(refusal),
+            },
+            None => self.refuse(CallError::frame(format!("read {position} does not exist: function {} has {} read cells", self.function, self.read_lengths.len()))),
+        }
+    }
+
+    /// Lends `buffer` as the write at `position`, holding the bytes the last call left in it; it is at least as long
+    /// as its cell.
+    pub fn write(&mut self, position: usize, buffer: &'b mut [u8]) {
+        match self.write_lengths.get(position) {
+            Some(wanted) => match CallTarget::check_buffer("write", position, buffer.len(), *wanted) {
+                Ok(()) => self.buffers.writes[position] = buffer.as_mut_ptr(),
+                Err(refusal) => self.refuse(refusal),
+            },
+            None => self.refuse(CallError::frame(format!("write {position} does not exist: function {} has {} write cells", self.function, self.write_lengths.len()))),
+        }
+    }
+
+    /// Keeps the first refusal of a buffer.
+    fn refuse(&mut self, refusal: CallError) {
+        self.refusal.get_or_insert(refusal);
+    }
+
+    /// Runs the function with the buffers lent, `wanted` and `partials` one entry per declared partial (`partials`
+    /// zeroed). A buffer refused, or a read or a write never lent, is the error.
+    pub fn run(mut self, wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
+        if let Some(refusal) = self.refusal.take() {
+            return Err(refusal);
+        }
+        let (reads, writes) = self.buffers.given();
+        CallTarget::check_given("read", reads, self.read_lengths.len())?;
+        CallTarget::check_given("write", writes, self.write_lengths.len())?;
+        self.target.evaluate(self.function, &mut self.buffers, wanted, partials)
+    }
+}
+
+/// One call of a reaction, built a read at a time over the buffers its handle reuses (ABI §8.5): each read is lent
+/// for `'b` and checked against the length the shape gives its aspect, and [`run`](Self::run) calls the reaction.
+pub struct ReactionCall<'h, 'b> {
+    target: &'h CallTarget,
+    buffers: std::sync::MutexGuard<'h, CallBuffers>,
+    reaction: u32,
+    read_lengths: &'h [usize],
+    /// The first buffer refused.
+    refusal: Option<CallError>,
+    lent: PhantomData<&'b [u8]>,
+}
+
+impl<'b> ReactionCall<'_, 'b> {
+    /// Lends `buffer` as the read at `position`; it is at least as long as its cell.
+    pub fn read(&mut self, position: usize, buffer: &'b [u8]) {
+        match self.read_lengths.get(position) {
+            Some(wanted) => match CallTarget::check_buffer("read", position, buffer.len(), *wanted) {
+                Ok(()) => self.buffers.reads[position] = buffer.as_ptr(),
+                Err(refusal) => {
+                    self.refusal.get_or_insert(refusal);
+                }
+            },
+            None => {
+                let refusal = CallError::frame(format!("read {position} does not exist: reaction {} has {} read cells", self.reaction, self.read_lengths.len()));
+                self.refusal.get_or_insert(refusal);
+            }
+        }
+    }
+
+    /// Runs the reaction with the reads lent; `commit` receives each commit it asks for through the commit queue and
+    /// returns its status. A buffer refused, or a read never lent, is the error.
+    pub fn run(mut self, commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> Result<ReactionOutcome, CallError> {
+        if let Some(refusal) = self.refusal.take() {
+            return Err(refusal);
+        }
+        CallTarget::check_given("read", self.buffers.given().0, self.read_lengths.len())?;
+        self.target.react(self.reaction, &mut self.buffers, commit)
+    }
+}
+
 impl DeviceHandle {
     /// Creates an instance with initial values `(discrete pin of a parameter in the default shape, bytes)`.
     pub fn create(device_type: &'static RawDeviceType, values: &[(u32, &[u8])]) -> Result<DeviceHandle, CallError> {
@@ -260,16 +515,8 @@ impl DeviceHandle {
         let view = ShapeView::of(shape).ok();
         let lengths = view.as_ref().map(FrameLengths::of);
         let function_kinds = view.as_ref().map(|view| view.functions().filter_map(|(index, _)| view.function_kind(index)).collect()).unwrap_or_default();
-        let handle = DeviceHandle {
-            inner: std::sync::Arc::new(Inner {
-                device_type,
-                instance: made.instance,
-                shape: made.shape,
-                lengths,
-                function_kinds,
-                calls: std::sync::Mutex::new(EvaluateBuffers::default()),
-            }),
-        };
+        let target = CallTarget { device_type, instance: made.instance, shape: made.shape, lengths, function_kinds };
+        let handle = DeviceHandle { inner: std::sync::Arc::new(Inner { target, calls: std::sync::Mutex::new(CallBuffers::new()) }) };
         handle.check_created_shape()?;
         Ok(handle)
     }
@@ -277,9 +524,9 @@ impl DeviceHandle {
     /// The caller's checks of ABI §8.2 on the shape `create` returned: it is valid, and it keeps ABI §3.3 against
     /// the default shape. A refusal drops the handle, which destroys the instance.
     fn check_created_shape(&self) -> Result<(), CallError> {
-        let default: &RawShape<'_> = self.inner.device_type.default_shape();
+        let default: &RawShape<'_> = self.inner.target.device_type.default_shape();
         CreatedShape::of(self.shape(), default).check().map_err(|detail| {
-            CallError::frame(format!("instance of device type `{}`: {detail}", self.inner.device_type.name().as_str()))
+            CallError::frame(format!("instance of device type `{}`: {detail}", self.inner.target.device_type.name().as_str()))
         })
     }
 
@@ -291,20 +538,43 @@ impl DeviceHandle {
 
     /// The device type this instance came from.
     pub fn device_type(&self) -> &'static RawDeviceType {
-        self.inner.device_type
+        self.inner.target.device_type
     }
 
     /// The instance's shape.
     pub fn shape(&self) -> &RawShape<'_> {
-        // SAFETY: ABI §8.3: the shape lives until the instance created with it is destroyed, and the instance lives
-        // as long as `self`.
-        unsafe { &*self.inner.shape }
+        self.inner.target.shape()
     }
 
     /// The buffer lengths of the instance's frames, as the shape gives them; `None` when the view cannot read the
     /// shape.
     pub fn frame_lengths(&self) -> Option<&FrameLengths> {
-        self.inner.lengths.as_ref()
+        self.inner.target.lengths.as_ref()
+    }
+
+    /// The buffers of a call, held for its length.
+    fn buffers(&self) -> std::sync::MutexGuard<'_, CallBuffers> {
+        self.inner.calls.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// A call of function `function`, to lend its buffers to one at a time and run: nothing is allocated once the
+    /// handle has made a call of a frame as large. A function the shape does not have is the error.
+    pub fn function_call<'b>(&mut self, function: u32) -> Result<FunctionCall<'_, 'b>, CallError> {
+        let target = &self.inner.target;
+        let (read_lengths, write_lengths) = target.lengths(function)?;
+        let mut buffers = self.buffers();
+        buffers.prepare(read_lengths.len(), write_lengths.len());
+        Ok(FunctionCall { target, buffers, function, read_lengths, write_lengths, refusal: None, lent: PhantomData })
+    }
+
+    /// A call of reaction `reaction`, to lend its reads to one at a time and run: nothing is allocated once the
+    /// handle has made a call of a frame as large. A reaction the shape does not have is the error.
+    pub fn reaction_call<'b>(&mut self, reaction: u32) -> Result<ReactionCall<'_, 'b>, CallError> {
+        let target = &self.inner.target;
+        let read_lengths = target.reaction_lengths(reaction)?;
+        let mut buffers = self.buffers();
+        buffers.prepare(read_lengths.len(), 0);
+        Ok(ReactionCall { target, buffers, reaction, read_lengths, refusal: None, lent: PhantomData })
     }
 
     /// Runs function `function`. `reads` holds one buffer per read, `writes` one buffer per write holding the bytes
@@ -312,142 +582,55 @@ impl DeviceHandle {
     /// buffer is at least the length the shape gives its aspect ([`FrameLengths`]): a stimulus strength is one write
     /// of 16 bytes.
     pub fn evaluate(&self, function: u32, reads: &[&[u8]], writes: &mut [&mut [u8]], wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
-        let (read_lengths, write_lengths) = self.lengths(function)?;
-        Self::check_buffers("read", reads.iter().map(|buffer| buffer.len()), read_lengths)?;
-        Self::check_buffers("write", writes.iter().map(|buffer| buffer.len()), write_lengths)?;
-        let mut buffers = self.inner.calls.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        buffers.reads.clear();
+        let target = &self.inner.target;
+        let (read_lengths, write_lengths) = target.lengths(function)?;
+        CallTarget::check_buffers("read", reads.iter().map(|buffer| buffer.len()), read_lengths)?;
+        CallTarget::check_buffers("write", writes.iter().map(|buffer| buffer.len()), write_lengths)?;
+        let mut buffers = self.buffers();
+        buffers.prepare(0, 0);
         buffers.reads.extend(reads.iter().map(|buffer| buffer.as_ptr()));
-        buffers.writes.clear();
         buffers.writes.extend(writes.iter_mut().map(|buffer| buffer.as_mut_ptr()));
-        self.invoke(function, &buffers, wanted, partials)
+        target.evaluate(function, &mut buffers, wanted, partials)
     }
 
     /// [`evaluate`](Self::evaluate) over buffers kept the way a caller that calls the same function every iteration
     /// keeps them: `reads` is the bytes of every read one after the other, each as long as the shape gives it, and
     /// `writes` is one buffer per write. Nothing is allocated once the handle has made a call.
     pub fn evaluate_packed(&self, function: u32, reads: &[u8], writes: &mut [Vec<u8>], wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
-        let (read_lengths, write_lengths) = self.lengths(function)?;
+        let target = &self.inner.target;
+        let (read_lengths, write_lengths) = target.lengths(function)?;
         let needed: usize = read_lengths.iter().sum();
         if reads.len() < needed {
             return Err(CallError::frame(format!("{} input bytes for {needed} bytes of read cells", reads.len())));
         }
-        Self::check_buffers("write", writes.iter().map(Vec::len), write_lengths)?;
-        let mut buffers = self.inner.calls.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        buffers.reads.clear();
+        CallTarget::check_buffers("write", writes.iter().map(Vec::len), write_lengths)?;
+        let mut buffers = self.buffers();
+        buffers.prepare(0, 0);
         let mut at = 0;
         for length in read_lengths {
             buffers.reads.push(reads[at..].as_ptr());
             at += length;
         }
-        buffers.writes.clear();
         buffers.writes.extend(writes.iter_mut().map(|buffer| buffer.as_mut_ptr()));
-        self.invoke(function, &buffers, wanted, partials)
-    }
-
-    /// The lengths of the buffers function `function` reads and writes.
-    fn lengths(&self, function: u32) -> Result<(&[usize], &[usize]), CallError> {
-        if function as usize >= self.shape().functions.len() {
-            return Err(CallError::frame(format!("function {function} does not exist")));
-        }
-        let index = FunctionIndex::at(function);
-        let lengths = self.inner.lengths.as_ref();
-        match lengths.and_then(|lengths| lengths.read_lengths_of(index).zip(lengths.write_lengths_of(index))) {
-            Some(both) => Ok(both),
-            None => Err(CallError::frame(format!("function {function} names a cell its shape does not have"))),
-        }
-    }
-
-    /// Calls function `function` with the pointers in `buffers`, whose lengths the caller checked.
-    fn invoke(&self, function: u32, buffers: &EvaluateBuffers, wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
-        let declared = self.shape().functions.get(function as usize).map_or(0, |entry| entry.partials.len());
-        if wanted.len() != declared || partials.len() != declared {
-            return Err(CallError::frame(format!(
-                "function {function} declares {declared} partials; seed has {}, jac {}",
-                wanted.len(),
-                partials.len()
-            )));
-        }
-        let mut message = RawFailureMessage::EMPTY;
-        let frame = RawFunctionFrame {
-            size: size_of::<RawFunctionFrame>() as u32,
-            reads: buffers.reads.as_ptr(),
-            writes: buffers.writes.as_ptr(),
-            wanted: wanted.as_ptr(),
-            partials: partials.as_mut_ptr(),
-            message: &mut message,
-        };
-        // SAFETY: ABI §8.4: the caller checked the buffers against the function's lengths, and the buffers are
-        // locked for the call.
-        let returned = unsafe { (self.inner.device_type.evaluate)(self.inner.instance, function, &frame) };
-        let digital = self.inner.function_kinds.get(function as usize) == Some(&FunctionKind::Digital);
-        if let Some(refusal) = StatusRule::evaluate(self.inner.device_type.name().as_str(), function, digital).refusal(returned) {
-            return Err(refusal);
-        }
-        match returned {
-            status::OK => Ok(()),
-            _ => Err(CallError::from_message(returned, &message)),
-        }
+        target.evaluate(function, &mut buffers, wanted, partials)
     }
 
     /// Runs reaction `reaction`. `reads` holds one buffer per read; `commit` receives each commit the reaction asks
     /// for through the commit queue and returns its status.
     pub fn react(&mut self, reaction: u32, reads: &[&[u8]], commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> Result<ReactionOutcome, CallError> {
-        if reaction as usize >= self.shape().reactions.len() {
-            return Err(CallError::frame(format!("reaction {reaction} does not exist")));
-        }
-        let lengths = self.inner.lengths.as_ref().and_then(|lengths| lengths.reaction_read_lengths_of(ReactionIndex::at(reaction)));
-        let Some(read_lengths) = lengths else {
-            return Err(CallError::frame(format!("reaction {reaction} names a cell its shape does not have")));
-        };
-        Self::check_buffers("read", reads.iter().map(|buffer| buffer.len()), read_lengths)?;
-        let reads: Vec<*const u8> = reads.iter().map(|buffer| buffer.as_ptr()).collect();
-        let queue = CommitQueueContext::QUEUE;
-        let mut context = CommitQueueContext { commit, panic: None };
-        let mut message = RawFailureMessage::EMPTY;
-        let frame = RawReactionFrame {
-            size: size_of::<RawReactionFrame>() as u32,
-            reads: reads.as_ptr(),
-            commit_queue: &queue,
-            commit_queue_context: (&mut context as *mut CommitQueueContext<'_>).cast::<c_void>(),
-            message: &mut message,
-        };
-        let returned = {
-            let _calls = self.inner.calls.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            // SAFETY: ABI §8.5: `reads` matches the reaction's reads (checked above); the queue and its context
-            // outlive the call.
-            unsafe { (self.inner.device_type.react)(self.inner.instance, reaction, &frame) }
-        };
-        if let Some(payload) = context.panic.take() {
-            resume_unwind(payload);
-        }
-        if let Some(refusal) = StatusRule::react(self.inner.device_type.name().as_str(), reaction).refusal(returned) {
-            return Err(refusal);
-        }
-        match returned {
-            status::OK => Ok(ReactionOutcome::Continue),
-            status::FINISH => Ok(ReactionOutcome::Finish),
-            _ => Err(CallError::from_message(returned, &message)),
-        }
-    }
-
-    /// Checks a frame's buffers against the lengths the shape gives them.
-    fn check_buffers(what: &str, got: impl ExactSizeIterator<Item = usize>, want: &[usize]) -> Result<(), CallError> {
-        if got.len() != want.len() {
-            return Err(CallError::frame(format!("{} {what} buffers for {} {what} cells", got.len(), want.len())));
-        }
-        for (position, (given, wanted)) in got.zip(want).enumerate() {
-            if given < *wanted {
-                return Err(CallError::frame(format!("{what} {position} has {given} bytes, its cell {wanted}")));
-            }
-        }
-        Ok(())
+        let target = &self.inner.target;
+        let read_lengths = target.reaction_lengths(reaction)?;
+        CallTarget::check_buffers("read", reads.iter().map(|buffer| buffer.len()), read_lengths)?;
+        let mut buffers = self.buffers();
+        buffers.prepare(0, 0);
+        buffers.reads.extend(reads.iter().map(|buffer| buffer.as_ptr()));
+        target.react(reaction, &mut buffers, commit)
     }
 }
 
 impl Drop for Inner {
     fn drop(&mut self) {
         // SAFETY: ABI §8.3: the instance came from this device type's `create` and is destroyed once, here.
-        unsafe { (self.device_type.destroy)(self.instance) }
+        unsafe { (self.target.device_type.destroy)(self.target.instance) }
     }
 }

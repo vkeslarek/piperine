@@ -729,10 +729,10 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new `thunks` tests: `a_call_object_gives_the_results_of_the_slice_call` for every fixture device, `a_buffer_of_the_wrong_length_is_refused_as_before`, `a_reaction_call_reuses_its_pointer_list`
-- [ ] the raw layout, `MAJOR`, `MINOR` and the symbol are unchanged; `contract` passes unedited
-- [ ] `unsafe` appears in `raw.rs`, `thunk.rs` and `caller.rs` only
-- [ ] Gate check passes: Quick (`cargo test -p piperine-abi`), then Engine
+- [x] new `thunks` tests: `a_call_object_gives_the_results_of_the_slice_call` for every fixture device, `a_buffer_of_the_wrong_length_is_refused_as_before`, `a_reaction_call_reuses_its_pointer_list`
+- [x] the raw layout, `MAJOR`, `MINOR` and the symbol are unchanged; `contract` passes unedited
+- [x] `unsafe` appears in `raw.rs`, `thunk.rs` and `caller.rs` only
+- [x] Gate check passes: Quick (`cargo test -p piperine-abi`), then Engine
 
 **Tests**: integration
 **Gate**: engine
