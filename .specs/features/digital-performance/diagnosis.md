@@ -534,3 +534,99 @@ Slopes (log-log, ours against Verilator): flops 1.192 against 0.828; pipeline 1.
 Other gate lines of the same run, for the owners: DP-P4.1 sparse10000 FAIL; DP-P5.11 FAIL for flops1000 (1.87), flops10000 (5.35),
 pipeline1000 (2.11), pipeline10000 (5.66), chain10000 (3.07), PASS chain1000 (1.39). The ratio at 10 000 elements is dominated by what
 the profile names: the call path (DP-P3), the walks (DP-P4) and the cache of a larger state.
+
+## Profile after T29 (2026-12-08)
+
+`perf record -g --call-graph dwarf -F 499` on the release bench binary of T29 (`c6f157d70`), one case at a time, alone,
+inside a `systemd-run` scope of 4 500 MB: `counter64` and `dpwm` at 200 000 cycles (2 827 and 6 856 ns/cycle under perf),
+`flops1000` at 3 000 cycles (1 195 195 ns/cycle) and `flops10000` at 100 cycles (24 913 455 ns/cycle). Only the samples of
+the test thread under `TransientSolver::run_protocol` are counted: compile, bind and Verilator are left out (732, 1 787,
+4 942 and 3 790 samples). Each sample goes to the stage of its innermost frame that names one; an allocator leaf
+(`malloc`, `free`, `realloc`, `finish_grow`) is its own stage, and a frame of the device library (thunk, lens,
+generated body) is "device side". The shares are those of that attribution (a stage holds its own time and that of the
+frames under it that name no other stage); ns/cycle is the share times the case's ns/cycle.
+
+| Stage | counter64 share | ns/cycle | dpwm share | ns/cycle | flops1000 share | ns/cycle | flops10000 share | ns/cycle | growth 1000 → 10000 | Removed by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Calling, engine side: `FunctionRun::call_function`, `ReactionRun::call_reaction`, `CellReader::{fill, fill_reads, in_place}`, the commit check | 22.0 % | 622 | 23.2 % | 1 591 | 30.5 % | 364 534 | 35.8 % | 8 919 017 | 24x | not covered (DP-P3's call path ends at T29); fusion (DP-P5) |
+| Calling, host ABI caller (call objects, checks, the lock) | 1.0 % | 28 | 1.6 % | 110 | 1.8 % | 21 514 | 0.7 % | 174 394 | 8x | T23 to T25 done; no lock is visible |
+| Device side (thunk, lens, generated body and runtime) | 6.0 % | 170 | 5.8 % | 398 | 9.3 % | 111 153 | 10.4 % | 2 590 999 | 23x | fusion (DP-P5) |
+| Allocator (`malloc`, `free`, `realloc`) | 17.8 % | 503 | 20.4 % | 1 399 | 16.9 % | 201 988 | 15.3 % | 3 811 759 | 19x | by site, below: T30 to T32, T34, T36; the queue's not covered |
+| Host: observation delivery (`DigitalSolverAdapter::drain`, `SinkDelivery::flush`, `RecordDelivery`, `Streams::record`) | 13.5 % | 382 | 15.3 % | 1 049 | 7.9 % | 94 420 | 4.1 % | 1 021 452 | 11x | T31, T32 (a sink reads only what it prints) |
+| The clock edge and the queue (`Queue::push`, `PendingByTarget::add` and its SipHash `HashMap`, the `BTreeMap`s) | 10.7 % | 302 | 12.5 % | 857 | 7.9 % | 94 420 | 6.9 % | 1 719 028 | 18x | not covered |
+| Applying and settling commits (`apply_due`, `write_net`, `Store::{write, journal_net}`) | 8.9 % | 252 | 5.9 % | 405 | 5.0 % | 59 760 | 6.0 % | 1 494 807 | 25x | T36 in part (the settle reads the change list); the writes stay |
+| Firing events and finding readers (`Firing::fired_into`, `fire_net`) | 3.8 % | 107 | 2.2 % | 151 | 6.3 % | 75 297 | 10.6 % | 2 640 826 | 35x | T35 |
+| Scans of nets and functions (`ReactionRun::run` over the jobs, `FunctionRun::walk`) | 6.4 % | 181 | 4.0 % | 274 | 3.7 % | 44 222 | 3.1 % | 772 317 | 17x | T34, T36 |
+| Instant loop and protocol (`EngineDigital::microsteps` self, `mark`, `release`) | 6.6 % | 187 | 4.3 % | 295 | 5.0 % | 59 760 | 3.7 % | 921 798 | 15x | T34, T36 in part |
+| Observations (`ObservationBuffer::flush`, `ObservationNames::text`, the sort) | 1.8 % | 51 | 2.1 % | 144 | 4.1 % | 49 003 | 2.1 % | 523 183 | 11x | T30 |
+| Host side, the rest (solver owner, api) | 1.6 % | 45 | 2.7 % | 185 | 1.6 % | 19 123 | 1.3 % | 323 875 | 17x | none needed |
+| Other | 0.0 % | 0 | 0.0 % | 0 | 0.0 % | 0 | 0.0 % | 0 | | |
+
+No sample falls in a `pthread_mutex` or `futex` frame in the run window: the locks of the call path are gone from the
+profile.
+
+Top ten functions by exclusive share (first named frame of the sample):
+
+| flops1000 | | flops10000 | |
+| --- | --- | --- | --- |
+| `FunctionRun::call_function` | 16.9 % | `FunctionRun::call_function` | 16.2 % |
+| `malloc` | 10.8 % | `Firing::fired_into` | 10.2 % |
+| `Firing::fired_into` | 5.9 % | `malloc` | 9.7 % |
+| `free` | 5.4 % | `ReactionRun::call_reaction` | 7.1 % |
+| `DigitalSolverAdapter::drain` | 4.8 % | `free` | 5.1 % |
+| `ReactionRun::call_reaction` | 4.6 % | `CellReader::fill` | 4.1 % |
+| `ReactionRun::run` | 3.4 % | `EngineDigital::apply_due` | 3.3 % |
+| `ReactionRun::call_reaction` (its commit closure) | 2.6 % | `CellReader::fill_reads` | 3.2 % |
+| `CellReader::in_place` | 2.5 % | `ReactionRun::run` | 2.9 % |
+| `BTreeMap<DigitalNetId, BTreeSet<..>>` (the readers' map) | 2.4 % | `FrameBuffers::bytes` (abi lens) | 2.7 % |
+
+For `counter64` and `dpwm` the first ten are `call_function` (9.6 %, 10.9 %), `DigitalSolverAdapter::drain` (8.6 %,
+7.9 %), `malloc` (8.5 %, 10.1 %), `free` (7.5 %, 6.4 %), `call_reaction`, `apply_due`, `ReactionRun::run`,
+`microsteps`, `fired_into`, and SipHash's `Hasher::write` (2.7 %, 3.4 %, the queue's `HashMap` keyed by net and time).
+
+Allocation sites (the allocator's share, by the first engine or host frame above it):
+
+| Site | counter64 | dpwm | flops1000 | flops10000 | Removed by |
+| --- | --- | --- | --- | --- | --- |
+| `Queue::push` (the pending map's entries) | 6.0 % | 4.2 % | 2.0 % | 1.3 % | not covered |
+| `SinkDelivery::flush` | 3.0 % | 3.6 % | 4.0 % | 3.5 % | T31, T32 |
+| `DigitalSolverAdapter::drain` (the `SideObservation` vector) | 2.3 % | 1.8 % | 5.0 % | 3.2 % | T31, T32 |
+| `EngineDigital::apply_due` | 0.7 % | 2.3 % | 1.6 % | 2.4 % | T36 in part |
+| `EngineDigital::microsteps` | 1.0 % | 1.3 % | 1.4 % | 1.7 % | T34, T35 |
+| `ObservationBuffer::flush` | 1.4 % | 2.2 % | 1.0 % | 1.3 % | T30 |
+| `EngineDigital::release` | 2.0 % | 0.8 % | 0.3 % | | T34 (the checkpoint's content) |
+| `FunctionRun::write_net` | 0.5 % | | 1.3 % | 0.6 % | T30 (an event built only when watched) |
+| `Statements::of` under `Streams::record` | | 2.0 % | | | T32 |
+
+**Reading.** After T29 no stage dominates. The biggest is the engine's side of a call (22 % to 36 %, about 120 ns of the
+400 ns of a call at 1 000 flops): reading the inputs into the scratch (`CellReader`), the call plan's walk over reads
+and writes, landing the results and the commit check. No task left in DP-P3 to DP-P4 removes it; it is the work fusion
+(DP-P5) folds into the generated code. The allocator is still 15 % to 20 %, now spread over the queue, the host's
+observation delivery and the engine's per-microstep lists, not the call path (T26 to T29): T30 to T32 take the
+observation share (13 % to 15 % of the small cases plus their allocations), T35 the firing list, which grows fastest
+(35x for 10x the flops, 10.6 % at 10 000), and T34 and T36 the walks. The clock edge and the queue (7 % to 13 %, a SipHash
+`HashMap` and two `BTreeMap`s per pending commit) are covered by no remaining task.
+
+### Slopes at T29
+
+`DIGITAL_BENCH=flops100,pipeline100,chain100 cargo test --release -p piperine-api --test digital_bench -- --nocapture` at
+`c6f157d70`, alone, `CARGO_BUILD_JOBS=1`, no heavy case (the prefixes admit 100, 1 000 and 10 000). Verilator's figures
+are those the bench measures beside each case.
+
+| Case | ours ns/cycle | Verilator ns/cycle | ratio | ours ns/element | Verilator ns/element |
+| --- | --- | --- | --- | --- | --- |
+| flops100 | 85 144 | 44.9 | 1 896x | 851 | 0.449 |
+| flops1000 | 1 207 177 | 279.6 | 4 318x | 1 207 | 0.280 |
+| flops10000 | 28 265 771 | 2 033.3 | 13 901x | 2 827 | 0.203 |
+| pipeline100 | 142 023 | 49.1 | 2 893x | 1 420 | 0.491 |
+| pipeline1000 | 2 117 155 | 308.3 | 6 867x | 2 117 | 0.308 |
+| pipeline10000 | 35 243 183 | 2 041.7 | 17 262x | 3 524 | 0.204 |
+| chain100 | 29 596 | 71.4 | 415x | 296 | 0.714 |
+| chain1000 | 371 067 | 660.1 | 562x | 371 | 0.660 |
+| chain10000 | 9 203 486 | 6 557.8 | 1 403x | 920 | 0.656 |
+
+Slopes (log-log least squares over 100, 1 000 and 10 000, ours against Verilator): flops 1.261 against 0.828; pipeline
+1.197 against 0.809; chain 1.246 against 0.982. The slopes are steeper than at T22 (flops 1.192, pipeline 1.106) because
+T23 to T29 cut a fixed cost per call, which the small cases feel most (flops100 1.63x faster, flops10000 1.19x): what is
+left grows faster than linearly, the firing list (35x for 10x, T35) and the engine's side of a call with the cache of a
+larger state (24x).
