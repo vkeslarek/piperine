@@ -135,7 +135,9 @@ impl EngineDigital {
     fn apply_due(&mut self, here: Instant) -> Vec<Settled> {
         let mut settled: Vec<Settled> = Vec::new();
         self.settle_slots.begin(self.plan.nets.len());
-        for p in self.queue.take_due(here) {
+        let mut due = std::mem::take(&mut self.due_commits);
+        self.queue.take_due_into(here, &mut due);
+        for p in due.drain(..) {
             if self.plan.nets[p.net.0 as usize].kind == DigitalNetKind::Event {
                 self.function_run().fire_net(p.net, here);
                 continue;
@@ -157,6 +159,7 @@ impl EngineDigital {
             s.bytes[offset..offset + p.bytes.len()].copy_from_slice(&p.bytes);
             s.host |= p.writer == QueueWriter::Host;
         }
+        self.due_commits = due;
         for s in &mut settled {
             s.changed = match s.element {
                 Some(element) => self.function_run().write_element(s.net, element, 0, &s.bytes, here),

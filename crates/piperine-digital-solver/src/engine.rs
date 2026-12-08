@@ -186,6 +186,8 @@ pub struct EngineDigital {
     pub(crate) settle_slots: SettleSlots,
     /// The nets that changed or fired in a microstep, as the store lists them: reused from microstep to microstep.
     pub(crate) changed_nets: Vec<DigitalNetId>,
+    /// The commits due at a microstep, as the queue gives them: reused from microstep to microstep.
+    pub(crate) due_commits: Vec<Pending>,
 }
 
 impl EngineDigital {
@@ -220,6 +222,7 @@ impl EngineDigital {
             checkpoints_taken: std::sync::atomic::AtomicU64::new(0),
             settle_slots: SettleSlots::default(),
             changed_nets: Vec::new(),
+            due_commits: Vec::new(),
         }
     }
 

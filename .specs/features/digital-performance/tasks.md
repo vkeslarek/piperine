@@ -958,9 +958,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new engine test: `a_push_allocates_nothing_once_the_queue_has_grown` (the queue's capacities are unchanged over 1 000 edges of a flop design)
-- [ ] `tests/engine/queue.rs` and `tests/engine/checkpoint.rs` pass unedited, every assertion kept
-- [ ] Gate check passes: Engine
+- [x] new engine test: `a_push_allocates_nothing_once_the_queue_has_grown` (the queue's capacities are unchanged over 1 000 edges of a flop design)
+- [x] `tests/engine/queue.rs` and `tests/engine/checkpoint.rs` pass unedited, every assertion kept
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

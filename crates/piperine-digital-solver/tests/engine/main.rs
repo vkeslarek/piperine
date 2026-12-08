@@ -14,6 +14,7 @@ mod functions;
 mod host;
 mod instant;
 mod queue;
+mod queue_slots;
 mod reaction_call;
 mod reactions;
 mod relax;
