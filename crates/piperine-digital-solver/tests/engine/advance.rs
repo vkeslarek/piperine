@@ -6,7 +6,7 @@ use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{And2, ClockWatch, DataFlipFlop, LaterDelayed, Inverter, Lagged, Odd, Sampler, Setter, Settler, Stub, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_digital_solver::advance::DigitalAdvance;
+use piperine_digital_solver::advance::{AdvanceStep, DigitalAdvance};
 use piperine_digital_solver::landing::{DigitalLandingCause, LandingTest, TimePointRule};
 use piperine_digital_solver::run::{Firing, Phase};
 use piperine_digital_solver::store::Store;
@@ -36,6 +36,34 @@ fn advance_stops_before_the_first_time_point_and_leaves_it_untouched() {
 }
 
 #[test]
+fn the_instants_of_an_advance_are_the_steps_of_advance_instant() {
+    // DP-08: `advance` is the loop over `advance_instant`; a free-running clock gives one `Ran` per due instant, then `Reached`
+    let clocked = || {
+        EngineBinding::started(Landings::engine_with(
+            vec![
+                ("clock", Timer::handle(), vec![("out", "clk")]),
+                ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "dn"), ("q", "q")]),
+                ("inv", Inverter::handle(), vec![("a", "q"), ("y", "dn")]),
+            ],
+            &[],
+        ))
+    };
+    let to = DigitalTick(100 * NS + 5 * NS);
+    let mut stepped = clocked();
+    let mut ran = Vec::new();
+    while let AdvanceStep::Ran(tick) = stepped.advance_instant(to).unwrap() {
+        ran.push(tick);
+    }
+    assert!(ran.len() >= 10, "an edge every 10 ns up to 100 ns, one step each");
+    assert!(ran.windows(2).all(|pair| pair[0] < pair[1]), "the instants come in order");
+    assert_eq!(stepped.advance_instant(to).unwrap(), AdvanceStep::Reached);
+    let mut whole = clocked();
+    assert_eq!(whole.advance(to).unwrap(), DigitalAdvance::Reached);
+    assert_eq!(whole.checkpoint(), stepped.checkpoint(), "the loop over the steps is the advance");
+    assert_eq!(whole.observations(), stepped.observations());
+}
+
+#[test]
 fn a_digital_only_instant_leaves_no_journal_entry() {
     // DP-09 AC 5: with no mark of the owner above it, each instant's own mark closes at depth 0 and empties both journals
     let mut d = EngineBinding::started(Landings::engine_with(
@@ -46,13 +74,26 @@ fn a_digital_only_instant_leaves_no_journal_entry() {
         ],
         &[],
     ));
-    // one advance per 10 ns target: the instants run one by one and the journals are empty after each
-    let mut targets = 0;
-    for step in 1..=10 {
-        assert_eq!(d.advance(DigitalTick(step * 10 * NS + 5 * NS)).unwrap(), DigitalAdvance::Reached);
-        targets += 1;
-        assert_eq!((d.journaled_nets(), d.journaled_commits()), (0, 0), "target {targets} left a journal entry");
+    let to = DigitalTick(100 * NS + 5 * NS);
+    let mut instants = 0;
+    while let AdvanceStep::Ran(_) = d.advance_instant(to).unwrap() {
+        instants += 1;
+        assert_eq!((d.journaled_nets(), d.journaled_commits()), (0, 0), "instant {instants} left a journal entry");
     }
+    assert!(instants >= 10, "the clock ran {instants} instants");
+}
+
+#[test]
+fn a_landing_instant_is_rewound_and_reported_once() {
+    // DP-08: a landing is one `Landing` step, the engine as before it, and the same step again until the owner runs it
+    let mut d = EngineBinding::started(Landings::engine_with(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])], &["y"]));
+    d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(5)).unwrap();
+    let before = d.checkpoint();
+    let step = AdvanceStep::Landing { tick: DigitalTick(5), cause: DigitalLandingCause::AnalogReadChanged };
+    assert_eq!(d.advance_instant(DigitalTick(20)).unwrap(), step);
+    assert_eq!(d.checkpoint(), before, "the landing instant is untouched");
+    d.run_instant(DigitalTick(5), &[], EngineHorizon::uniform(DigitalTick(20)), EngineMode::default()).unwrap();
+    assert_eq!(d.advance_instant(DigitalTick(20)).unwrap(), AdvanceStep::Reached, "once run, the landing is not reported again");
 }
 
 #[test]
