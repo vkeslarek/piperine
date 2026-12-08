@@ -22,6 +22,13 @@ impl FunctionKind {
         Self::of_aspect_list(function.writes.iter().map(|typed| typed.write.aspect()))
     }
 
+    /// Whether a solve ever calls the function (ABI §7.2): an analog function that writes something other than a
+    /// trace. A function that writes nothing is neither kind, and one whose only writes are traces is analog but
+    /// never called, because a trace never causes a call (ABI §6.6).
+    pub fn is_called(function: &FunctionSpecification) -> bool {
+        Self::of(function) == FunctionKind::Analog && function.writes.iter().any(|typed| typed.write.aspect() != Aspect::TraceRecord)
+    }
+
     /// The kind of a function that writes exactly these aspects.
     pub fn of_aspect_list(written: impl IntoIterator<Item = Aspect>) -> FunctionKind {
         let mut kind = FunctionKind::Neither;
@@ -64,6 +71,14 @@ mod tests {
     struct WritingFunction;
 
     impl WritingFunction {
+        fn function(writes: &[Write]) -> FunctionSpecification<'static> {
+            let mut function = FunctionSpecification::new("f");
+            for write in writes {
+                function.write::<f64>(*write);
+            }
+            function
+        }
+
         fn kind(writes: &[Write]) -> FunctionKind {
             let mut function = FunctionSpecification::new("f");
             for write in writes {
@@ -99,6 +114,15 @@ mod tests {
     #[test]
     fn a_function_whose_only_write_is_a_trace_is_analog() {
         assert_eq!(WritingFunction::kind(&[Write::trace_record(TraceIndex::at(1))]), FunctionKind::Analog);
+    }
+
+    #[test]
+    fn a_function_is_called_unless_it_writes_nothing_or_only_traces() {
+        assert!(!FunctionKind::is_called(&FunctionSpecification::new("f")));
+        assert!(!FunctionKind::is_called(&WritingFunction::function(&[Write::trace_record(TraceIndex::at(0))])));
+        assert!(FunctionKind::is_called(&WritingFunction::function(&[Write::trace_record(TraceIndex::at(0)), Write::step_bound()])));
+        assert!(FunctionKind::is_called(&WritingFunction::function(&[Write::term_value(TermIndex::at(0))])));
+        assert!(!FunctionKind::is_called(&WritingFunction::function(&[Write::discrete_pin_value(DiscretePinIndex::at(0))])));
     }
 
     #[test]

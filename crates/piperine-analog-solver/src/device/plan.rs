@@ -472,12 +472,6 @@ impl<'v, 'a> ShapeReading<'v, 'a> {
 }
 
 impl AnalogPlan {
-    /// Whether the solve ever calls a function: an analog function that writes something other than a trace (ABI
-    /// §6.6: a trace never causes a call).
-    fn is_called(specification: &FunctionSpecification<'_>) -> bool {
-        FunctionKind::of(specification) == FunctionKind::Analog && specification.writes.iter().any(|typed| typed.write.aspect() != Aspect::TraceRecord)
-    }
-
     /// The column a continuous pin read reaches: `None` for ground and for any other read.
     fn column(reading: &ShapeReading<'_, '_>, read: Read) -> Result<Option<AnalogReference>, AnalogError> {
         if read.aspect() != Aspect::ContinuousPinValue {
@@ -714,7 +708,7 @@ impl AnalogPlan {
     fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>) -> Result<Vec<FnPlan>, AnalogError> {
         let mut functions = Vec::new();
         for (function, specification) in reading.view.functions() {
-            if !Self::is_called(specification) {
+            if !FunctionKind::is_called(specification) {
                 continue;
             }
             tables.claim_writes(reading, function, specification, functions.len())?;

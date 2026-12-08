@@ -23,11 +23,12 @@ impl SolverCrates {
     }
 
     /// The lines of `text` that test whether a write is a pin's (`write.aspect()` against `DiscretePinValue` or
-    /// `EventPinFired`): the kind of a function is decided in the ABI crate alone.
+    /// `EventPinFired`) or that negate a comparison of a write (`write.aspect() !=`, the shape of the trace test of
+    /// `is_called`): the kind of a function, and whether it is called, are decided in the ABI crate alone.
     fn pin_write_tests(text: &str) -> Vec<String> {
         text.lines()
             .map(str::trim)
-            .filter(|line| !line.starts_with("//") && line.contains("write.aspect()") && (line.contains("DiscretePinValue") || line.contains("EventPinFired")))
+            .filter(|line| !line.starts_with("//") && line.contains("write.aspect()") && (line.contains("DiscretePinValue") || line.contains("EventPinFired") || line.contains("write.aspect() !=")))
             .map(str::to_string)
             .collect()
     }
@@ -208,6 +209,6 @@ fn the_function_kind_is_decided_in_the_abi_crate() {
         let found = SolverCrates::pin_write_tests_in_crate(crate_name);
         assert!(found.is_empty(), "{crate_name} tests whether a write is a pin's; use `FunctionKind::of`:\n{}", found.join("\n"));
     }
-    let planted = "let analog = writes.iter().all(|typed| !matches!(typed.write.aspect(), Aspect::DiscretePinValue));\nlet name = typed.write.aspect().name();";
-    assert_eq!(SolverCrates::pin_write_tests(planted).len(), 1, "a planted test of a pin write is found");
+    let planted = "let analog = writes.iter().all(|typed| !matches!(typed.write.aspect(), Aspect::DiscretePinValue));\nlet name = typed.write.aspect().name();\nlet called = writes.iter().any(|typed| typed.write.aspect() != Aspect::TraceRecord);";
+    assert_eq!(SolverCrates::pin_write_tests(planted).len(), 2, "a planted test of a pin write and a planted trace test are found");
 }
