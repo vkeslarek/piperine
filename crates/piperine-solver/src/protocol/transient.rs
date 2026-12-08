@@ -484,7 +484,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         };
         // Step 2: the discrete instants before t_c, stopping before a landing.
         let (mut settle, mut final_mark) = (true, false);
-        let advanced = self.discrete.advance(tick_c).map_err(|e| Self::at(self.time(tick_c), e))?;
+        self.delivery.stream_instants((!unknowns).then_some(self.options.seconds_per_tick));
+        let advanced = self.discrete.advance(tick_c, &mut self.delivery).map_err(|e| Self::at(self.time(tick_c), e))?;
+        self.delivery.stream_instants(None);
         match advanced {
             AdvanceOutcome::Reached => {}
             AdvanceOutcome::Landing { tick, cause } => {

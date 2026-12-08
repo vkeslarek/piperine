@@ -13,7 +13,7 @@ use std::rc::Rc;
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::AssemblySnapshot;
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
-use piperine_digital_solver::advance::DigitalAdvance as DigitalAdvance;
+use piperine_digital_solver::advance::AdvanceStep;
 use piperine_digital_solver::landing::{DigitalLandingCause as DigitalLandingCause, TimePointRule};
 use piperine_digital_solver::engine::{
     EngineCheckpoint, EngineDigital, EngineHorizon as DigitalHorizon, Mark as DigitalMark, EngineMode, EngineShadow as DigitalShadow,
@@ -26,7 +26,7 @@ use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::protocol::{
-    AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, SideHorizon, HostContext, InstantMode, SideLandingCause,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, HostContext, InstantMode, SideLandingCause,
     SideObservation, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Protocol, Restart, ShadowOutcome, Sink, StepObserver, StepView, Tick, Waiter,
     AnalogCopySlot, EventNetId, NetId,
 };
@@ -267,13 +267,16 @@ impl DigitalSide for DigitalSolverAdapter {
         self.digital.next_due().map(|t| t.0)
     }
 
-    fn advance(&mut self, to: Tick) -> Result<AdvanceOutcome> {
-        let microsteps = self.microsteps;
-        Ok(match self.digital.advance(DigitalTick(to)).map_err(|e| DigitalSolverAdapter::instant_error(e, microsteps))? {
-            DigitalAdvance::Reached => AdvanceOutcome::Reached,
-            DigitalAdvance::Landing { tick, cause } => AdvanceOutcome::Landing { tick: tick.0, cause: cause.into() },
-            DigitalAdvance::Final(tick) => AdvanceOutcome::Final(tick.0),
-        })
+    fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome> {
+        loop {
+            let microsteps = self.microsteps;
+            match self.digital.advance_instant(DigitalTick(to)).map_err(|e| DigitalSolverAdapter::instant_error(e, microsteps))? {
+                AdvanceStep::Ran(tick) => delivery.instant_finished(tick.0, &mut |out| self.drain(out)),
+                AdvanceStep::Reached => return Ok(AdvanceOutcome::Reached),
+                AdvanceStep::Landing { tick, cause } => return Ok(AdvanceOutcome::Landing { tick: tick.0, cause: cause.into() }),
+                AdvanceStep::Final(tick) => return Ok(AdvanceOutcome::Final(tick.0)),
+            }
+        }
     }
 
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()> {

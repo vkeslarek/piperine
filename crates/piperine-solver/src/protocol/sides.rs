@@ -292,6 +292,14 @@ pub enum ObservationKind {
     },
 }
 
+/// Where a look-ahead hands each instant it finished: the owner's way to take the observations of an instant
+/// before the next one runs, so a digital-only run holds one instant of them and not the run's.
+pub trait InstantDelivery {
+    /// The instant at `tick` ran and stays run. `drain` moves the observations made since the last drain into the
+    /// vector it is given, in instant order.
+    fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut Vec<SideObservation>));
+}
+
 /// The discrete sub-solver as the owner drives it.
 pub trait DigitalSide {
     /// A checkpoint of the discrete store, the queue and the side's buffers.
@@ -301,8 +309,9 @@ pub trait DigitalSide {
     fn start(&mut self, at: Tick) -> Result<()>;
     /// The tick of the next queued commit, if any.
     fn next_due(&self) -> Option<Tick>;
-    /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D).
-    fn advance(&mut self, to: Tick) -> Result<AdvanceOutcome>;
+    /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that
+    /// ran and stays run the side calls `delivery.instant_finished`; an instant it rewinds is never delivered.
+    fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome>;
     /// Commits a firing of event pin `net` due at microstep 0 of `at` (C6).
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()>;
     /// Reopens the instant `at` that `run_instant` just ran to its end, so the next `run_instant(at)`

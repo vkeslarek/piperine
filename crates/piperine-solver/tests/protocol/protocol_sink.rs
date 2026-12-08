@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_solver::protocol::{
-    AdvanceOutcome, SideAnalysisKind, AttemptOutcome, SideObservation, ObservationKind, Protocol, ProtocolOptions, Sink,
+    AdvanceOutcome, Ended, SideAnalysisKind, SideLandingCause, AttemptOutcome, SideObservation, ObservationKind, Protocol, ProtocolOptions, Sink,
 };
 
 const SPT: f64 = 0.5;
@@ -110,6 +110,104 @@ fn a_trace_of_a_rejected_attempt_is_delivered_with_its_iteration() {
     let index = seen.borrow()[0].0;
     assert!(index > SinkObservations::position(&log, 0, |c| matches!(c, Call::DiscreteRestore(_))));
     assert!(index > SinkObservations::position(&log, 0, |c| matches!(c, Call::Accept)));
+}
+
+/// A digital-only transient to tick 10 whose look-ahead finishes instants 2, 4 and 6, each observing one net.
+struct StreamedRun;
+
+impl StreamedRun {
+    /// The sides: the three instants of the first advance, then `outcome` for it.
+    fn sides(log: &Log, outcome: AdvanceOutcome) -> (ScriptedDiscrete, ScriptedAnalog) {
+        let mut d = ScriptedDiscrete::new(log);
+        let mut a = ScriptedAnalog::new(log);
+        a.unknowns = false;
+        d.advance_instants.push_back(
+            [(2, "top.a", 1.0), (4, "top.b", 2.0), (6, "top.c", 3.0)].into_iter().map(|(tick, path, time)| (tick, vec![SinkObservations::observation(path, time)])).collect(),
+        );
+        d.advances.push_back(outcome);
+        (d, a)
+    }
+
+    /// Runs to 5 s and returns what the sink saw with the log position it arrived at.
+    fn run(log: &Log, d: ScriptedDiscrete, a: ScriptedAnalog) -> Vec<(usize, SideObservation)> {
+        let (sink, seen) = SinkObservations::collecting(log);
+        let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_sink(sink);
+        p.transient(5.0).unwrap();
+        let got = seen.borrow().clone();
+        got
+    }
+}
+
+#[test]
+fn a_digital_only_run_delivers_each_instant_before_the_next() {
+    // DP-08: at each observation at most one finished instant has not been delivered
+    let log = ScriptedLog::new();
+    let (d, a) = StreamedRun::sides(&log, AdvanceOutcome::Reached);
+    let seen = StreamedRun::run(&log, d, a);
+    assert_eq!(seen.len(), 3);
+    for (index, (arrived, _)) in seen.iter().enumerate() {
+        let finished = SinkObservations::position(&log, index, |c| matches!(c, Call::InstantFinished(_)));
+        assert!(*arrived > finished, "instant {index} arrived before it finished");
+        if index + 1 < seen.len() {
+            let next = SinkObservations::position(&log, index + 1, |c| matches!(c, Call::InstantFinished(_)));
+            assert!(*arrived <= next, "instant {index} waited for the next instant to finish");
+        }
+    }
+}
+
+#[test]
+fn the_sequence_at_the_sink_is_the_sequence_of_one_flush() {
+    // DP-08: streamed per instant, the sink sees the list the one flush at the end of the step gave
+    let log = ScriptedLog::new();
+    let (d, a) = StreamedRun::sides(&log, AdvanceOutcome::Reached);
+    let streamed: Vec<(String, f64)> = StreamedRun::run(&log, d, a).iter().map(|(_, o)| (o.path.clone(), o.time)).collect();
+    let pinned = [("top.a".to_string(), 1.0), ("top.b".to_string(), 2.0), ("top.c".to_string(), 3.0)];
+    assert_eq!(streamed, pinned);
+    // the same observations as one buffer, flushed once at the acceptance (a step with an unknown only collects)
+    let log = ScriptedLog::new();
+    let (mut d, mut a) = StreamedRun::sides(&log, AdvanceOutcome::Reached);
+    d.advance_instants.clear();
+    d.advance_observations.push_back(pinned.iter().map(|(path, time)| SinkObservations::observation(path, *time)).collect());
+    a.unknowns = true;
+    let whole: Vec<(String, f64)> = StreamedRun::run(&log, d, a).iter().map(|(_, o)| (o.path.clone(), o.time)).collect();
+    assert_eq!(whole, pinned);
+}
+
+#[test]
+fn the_instants_before_a_landing_are_delivered_when_it_runs() {
+    // DP-08: two instants finish, the third is a landing the owner runs whole; the first two reached the sink before it ran
+    let log = ScriptedLog::new();
+    let (mut d, a) = StreamedRun::sides(&log, AdvanceOutcome::Landing { tick: 8, cause: SideLandingCause::Irreversible });
+    d.advance_instants[0].pop();
+    d.instant_observations.push_back(vec![SinkObservations::observation("top.landing", 4.0)]);
+    let seen = StreamedRun::run(&log, d, a);
+    let paths: Vec<&str> = seen.iter().map(|(_, o)| o.path.as_str()).collect();
+    assert_eq!(&paths[..3], ["top.a", "top.b", "top.landing"]);
+    let run_instant = SinkObservations::position(&log, 0, |c| matches!(c, Call::RunInstant { at: 8, .. }));
+    assert!(seen[0].0 < run_instant && seen[1].0 < run_instant, "the instants before the landing wait for it");
+    assert!(seen[2].0 > run_instant);
+}
+
+#[test]
+fn a_stopped_digital_only_run_has_delivered_every_finished_instant() {
+    // DP-08: the run ends on a FINISH at tick 8; the instants before it were delivered, in order
+    let log = ScriptedLog::new();
+    let (d, a) = StreamedRun::sides(&log, AdvanceOutcome::Final(8));
+    let (sink, seen) = SinkObservations::collecting(&log);
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT)).with_sink(sink);
+    assert!(matches!(p.transient(5.0).unwrap(), Ended::Finish(_)));
+    let paths: Vec<String> = seen.borrow().iter().map(|(_, o)| o.path.clone()).collect();
+    assert_eq!(&paths[..3], ["top.a", "top.b", "top.c"]);
+    assert_eq!(p.buffered(), 0, "nothing finished is left waiting");
+}
+
+#[test]
+fn a_horizon_reader_in_a_digital_only_run_reads_the_steps_end() {
+    // DP-08: the cap of a look-ahead stays the end of the step, which with no unknown is the stop tick
+    let log = ScriptedLog::new();
+    let (d, a) = StreamedRun::sides(&log, AdvanceOutcome::Reached);
+    StreamedRun::run(&log, d, a);
+    assert_eq!(ScriptedLog::calls(&log, |c| matches!(c, Call::Advance(_))), [Call::Advance(10)]);
 }
 
 #[test]

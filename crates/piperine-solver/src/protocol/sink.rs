@@ -7,7 +7,7 @@
 //! at one time the solve's traces come before its instant. With no sink
 //! nothing is kept.
 
-use super::sides::{SideAnalysisKind, SideObservation};
+use super::sides::{InstantDelivery, SideAnalysisKind, SideObservation, Tick};
 
 /// Where the host receives observations.
 pub trait Sink {
@@ -23,12 +23,21 @@ pub(super) struct SinkDelivery {
     /// Trace records not yet reached by an acceptance; a restore keeps them.
     traces: Vec<SideObservation>,
     scratch: Vec<SideObservation>,
+    /// The seconds of one tick while a step with no unknown runs its look-ahead: each finished instant is flushed as it
+    /// ends. `None` in a step with unknowns, where an instant may still be undone and observations wait for the acceptance.
+    streaming: Option<f64>,
 }
 
 impl SinkDelivery {
     /// Installs the host's destination for subsequent observations.
     pub(super) fn set_sink(&mut self, sink: Box<dyn Sink>) {
         self.sink = Some(sink);
+    }
+
+    /// Sets how the look-ahead of the next step delivers: per instant (`Some`, the seconds of one tick) or at the
+    /// acceptance (`None`).
+    pub(super) fn stream_instants(&mut self, seconds_per_tick: Option<f64>) {
+        self.streaming = seconds_per_tick;
     }
 
     /// The checkpoint of the buffer.
@@ -92,5 +101,15 @@ impl SinkDelivery {
     /// The number of observations waiting for an acceptance.
     pub(super) fn buffered(&self) -> usize {
         self.pending.len() + self.traces.len()
+    }
+}
+
+impl InstantDelivery for SinkDelivery {
+    /// Collects what the side drains; with no unknown in the step the instant is final, so it is flushed up to its time.
+    fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut Vec<SideObservation>)) {
+        self.collect(SideAnalysisKind::Transient, |out| drain(out));
+        if let Some(seconds_per_tick) = self.streaming {
+            self.flush(tick as f64 * seconds_per_tick);
+        }
     }
 }

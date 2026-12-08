@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, SideHorizon, InstantMode, SideObservation, SideOrigin, InstantOutcome,
+    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideOrigin, InstantOutcome,
     ProposalBound, Restart, ShadowOutcome, Tick,
 };
 
@@ -22,6 +22,8 @@ pub enum Call {
     Start,
     /// The discrete side advanced to a tick.
     Advance(Tick),
+    /// An instant of a look-ahead finished at a tick and was handed to the delivery.
+    InstantFinished(Tick),
     /// A function fired at a tick.
     Fire(u32, Tick),
     /// An instant ran.
@@ -124,6 +126,9 @@ pub struct ScriptedDiscrete {
     pub shadows: RefCell<VecDeque<ShadowOutcome>>,
     /// Observations made by each `advance`, in order.
     pub advance_observations: VecDeque<Vec<SideObservation>>,
+    /// The instants each `advance` finishes, in order: the tick of each and what it observed. Each is handed to the
+    /// delivery as the instant ends, before the next one; `advance_observations` stay in the buffer for the owner.
+    pub advance_instants: VecDeque<Vec<(Tick, Vec<SideObservation>)>>,
     /// Observations made by each `run_instant`, in order.
     pub instant_observations: VecDeque<Vec<SideObservation>>,
     /// The next due tick.
@@ -143,6 +148,7 @@ impl ScriptedDiscrete {
             instants: VecDeque::new(),
             shadows: RefCell::new(VecDeque::new()),
             advance_observations: VecDeque::new(),
+            advance_instants: VecDeque::new(),
             instant_observations: VecDeque::new(),
             next: None,
             names: Vec::new(),
@@ -156,6 +162,22 @@ impl ScriptedDiscrete {
     }
 }
 
+/// A delivery that keeps what a look-ahead hands it: the tick of each finished instant and what it drained.
+#[derive(Default)]
+pub struct ScriptedDelivery {
+    /// The tick of each instant finished, in order.
+    pub ticks: Vec<Tick>,
+    /// The observations drained, in order.
+    pub drained: Vec<SideObservation>,
+}
+
+impl InstantDelivery for ScriptedDelivery {
+    fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut Vec<SideObservation>)) {
+        self.ticks.push(tick);
+        drain(&mut self.drained);
+    }
+}
+
 impl DigitalSide for ScriptedDiscrete {
     type Mark = u32;
 
@@ -166,8 +188,13 @@ impl DigitalSide for ScriptedDiscrete {
     fn next_due(&self) -> Option<Tick> {
         self.next
     }
-    fn advance(&mut self, to: Tick) -> Result<AdvanceOutcome> {
+    fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome> {
         self.record(Call::Advance(to));
+        for (tick, observations) in self.advance_instants.pop_front().unwrap_or_default() {
+            self.record(Call::InstantFinished(tick));
+            self.buffer.extend(observations);
+            delivery.instant_finished(tick, &mut |out| out.append(&mut self.buffer));
+        }
         self.buffer.extend(self.advance_observations.pop_front().unwrap_or_default());
         Ok(self.advances.pop_front().unwrap_or(AdvanceOutcome::Reached))
     }
