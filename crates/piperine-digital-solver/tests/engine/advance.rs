@@ -36,6 +36,26 @@ fn advance_stops_before_the_first_time_point_and_leaves_it_untouched() {
 }
 
 #[test]
+fn a_digital_only_instant_leaves_no_journal_entry() {
+    // DP-09 AC 5: with no mark of the owner above it, each instant's own mark closes at depth 0 and empties both journals
+    let mut d = EngineBinding::started(Landings::engine_with(
+        vec![
+            ("clock", Timer::handle(), vec![("out", "clk")]),
+            ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "dn"), ("q", "q")]),
+            ("inv", Inverter::handle(), vec![("a", "q"), ("y", "dn")]),
+        ],
+        &[],
+    ));
+    // one advance per 10 ns target: the instants run one by one and the journals are empty after each
+    let mut targets = 0;
+    for step in 1..=10 {
+        assert_eq!(d.advance(DigitalTick(step * 10 * NS + 5 * NS)).unwrap(), DigitalAdvance::Reached);
+        targets += 1;
+        assert_eq!((d.journaled_nets(), d.journaled_commits()), (0, 0), "target {targets} left a journal entry");
+    }
+}
+
+#[test]
 fn each_clause_of_the_time_point_test_stops_advance() {
     // C34, first half: one case per clause of ABI Annex D (and the irreversible reaction of §8.5)
     // 1. a net the analog side reads changes

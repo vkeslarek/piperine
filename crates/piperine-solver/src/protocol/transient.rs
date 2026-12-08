@@ -140,9 +140,10 @@ struct StepInstant {
     stop_tick: Tick,
 }
 
-/// The three marks of one checkpoint.
+/// The three marks of one checkpoint. The discrete mark exists only while the analog side has unknowns: a
+/// step with none is never retaken, so a mark there would hold the engine's journal open for the whole run.
 struct TransientCheckpoint<D, A> {
-    discrete: D,
+    discrete: Option<D>,
     analog: A,
     sink: usize,
 }
@@ -295,20 +296,32 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// Captures both sides and the buffered observations for a possible retake.
-    fn checkpoint(&mut self) -> TransientCheckpoint<D::Mark, A::Mark> {
-        TransientCheckpoint { discrete: self.discrete.mark(), analog: self.analog.mark(), sink: self.delivery.mark() }
+    fn checkpoint(&mut self, unknowns: bool) -> TransientCheckpoint<D::Mark, A::Mark> {
+        let discrete = if unknowns { Some(self.discrete.mark()) } else { None };
+        TransientCheckpoint { discrete, analog: self.analog.mark(), sink: self.delivery.mark() }
     }
 
     /// Restores both sides and buffered observations to a checkpoint.
-    fn restore(&mut self, c: &TransientCheckpoint<D::Mark, A::Mark>) {
-        self.discrete.restore(&c.discrete);
+    /// A checkpoint without a discrete mark (a step with no analog unknown) cannot be restored: that is a defect of the
+    /// caller, answered by the solver's error and not by a silent no-op.
+    fn restore(&mut self, c: &TransientCheckpoint<D::Mark, A::Mark>) -> Result<()> {
+        let Some(discrete) = &c.discrete else {
+            return Err(AnalogError::simple(
+                SolverDomain::Transient,
+                "a step with no analog unknown took no discrete mark, so it cannot be restored: the protocol retook a digital-only step",
+            ));
+        };
+        self.discrete.restore(discrete);
         self.analog.restore(&c.analog);
         self.delivery.restore(c.sink);
+        Ok(())
     }
 
     /// Ends a checkpoint: the discrete side's journal closes (the analog side's snapshot is dropped).
     fn release(&mut self, c: TransientCheckpoint<D::Mark, A::Mark>) {
-        self.discrete.release(c.discrete);
+        if let Some(discrete) = c.discrete {
+            self.discrete.release(discrete);
+        }
     }
 
     /// Continues from a state both sides were put back to (a transient
@@ -371,9 +384,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         let mut jump = JumpRetake::new(self.settle_delivered);
         while self.now_tick < stop_tick {
             self.rebase_epoch(stop_tick);
-            let c = self.checkpoint();
-            let now_tick = self.now_tick;
             let unknowns = self.analog.has_unknowns();
+            let c = self.checkpoint(unknowns);
+            let now_tick = self.now_tick;
             let retaken = forced.is_some();
             let PlannedStep { tick: tick_c, settle, final_mark, bound, advance: advanced } = self.plan_step(forced.take(), stop_tick, unknowns)?;
             let t_c = self.step_time(tick_c);
@@ -385,7 +398,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
                 let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
-                        self.restore(&c);
+                        self.restore(&c)?;
                         self.release(c);
                         rejections += 1;
                         if target.is_some() {

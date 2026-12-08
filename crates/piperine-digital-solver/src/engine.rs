@@ -525,6 +525,12 @@ impl EngineDigital {
         self.store.journal_len()
     }
 
+    /// The number of operations the queue's journal holds: those made since the oldest open mark, none when no mark is
+    /// open (a diagnostic, as `journaled_nets` is for the store).
+    pub fn journaled_commits(&self) -> usize {
+        self.queue.journal_len()
+    }
+
     /// Puts the engine back as `cp` found it: store, queue and observations equal, byte for byte,
     /// and no device is called. Observations already drained stay drained.
     pub fn restore(&mut self, cp: &EngineCheckpoint) {

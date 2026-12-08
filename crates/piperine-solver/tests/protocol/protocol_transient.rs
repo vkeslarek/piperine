@@ -269,6 +269,31 @@ fn no_unknowns_means_no_attempt() {
 }
 
 #[test]
+fn a_digital_only_run_takes_no_discrete_mark() {
+    // DP-09: a step with no analog unknown is never retaken, so it opens no mark on the discrete side
+    let (log, mut d, mut a) = TransientAttempts::sides();
+    a.unknowns = false;
+    d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible });
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
+    p.transient(5.0).unwrap();
+    let marks = ScriptedLog::calls(&log, |c| matches!(c, Call::DiscreteMark(_) | Call::DiscreteRestore(_)));
+    assert!(marks.is_empty(), "a digital-only step marked or restored the discrete side: {marks:?}");
+    assert!(!ScriptedLog::calls(&log, |c| matches!(c, Call::AnalogMark(_))).is_empty(), "the analog mark is taken as before");
+}
+
+#[test]
+fn a_mixed_run_keeps_its_checkpoint_and_rewind() {
+    // DP-09: with unknowns every step marks the discrete side and a rejection restores it, as before
+    let (log, d, mut a) = TransientAttempts::sides();
+    a.proposals.extend([2.0, 1.0]);
+    a.attempts.push_back(AttemptOutcome::Rejected);
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
+    p.transient(2.0).unwrap();
+    let seq = ScriptedLog::calls(&log, |c| matches!(c, Call::DiscreteMark(_) | Call::DiscreteRestore(_)));
+    assert_eq!(&seq[..3], [Call::DiscreteMark(0), Call::DiscreteRestore(0), Call::DiscreteMark(1)], "mark, restore on the rejection, mark again");
+}
+
+#[test]
 fn settle_runs_at_time_points_and_at_the_stop_time_only() {
     let (log, mut d, mut a) = TransientAttempts::sides();
     // An irreversible landing at 1 s (not a time point), an R4 landing at 2 s,
