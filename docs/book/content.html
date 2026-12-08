@@ -9636,7 +9636,7 @@ assert_eq!(front.port("q").unwrap().writers().len(), 1); // the commit `q <- d;`
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>This chapter describes the device ABI of the feature <code>device-abi-simplification</code>. The listings marked <em>rust</em> in this chapter are regions of the source of the crate <code>piperine-abi</code> (the directory <code>src/raw</code>), so they compile with it; the listings of chapter 19 are compiled and run by the test suite. The MSL listings run too. The symbol stays <code>piperine_abi_1</code> and the version stays 1.0: the contract has not been released, so it is corrected in place.</p>
+  <p>This chapter describes the device ABI of the feature <code>device-abi-simplification</code>. The listings marked <em>rust</em> in this chapter are regions of the source of the crate <code>piperine-abi</code> (the directory <code>src/raw</code>), so they compile with it; the listings of chapter 19 are compiled and run by the test suite. The MSL listings run too. The symbol stays <code>piperine_abi_1</code> and the version stays 1.0: the contract has not been released, so it is corrected in place. The specification of record is <code>docs/abi/</code>, published as the page <a href="https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT">The Piperine device ABI</a>; this chapter cites it as <code>ABI §n.m</code>.</p>
 </div>
 
 <h3>What a device is</h3>
@@ -12131,7 +12131,7 @@ flowchart TD
 <tr><td><code>piperine-plan</code></td><td>Turns each body into the shape the solver expects: its pins, terms, functions and the order of their reads. Both backends use the same plan, so they cannot disagree on it.</td></tr>
 <tr><td><code>piperine-interpreter</code></td><td>The reference backend. It walks a body at every call and computes values with their derivatives. It needs no compiler, and every other backend is checked against it.</td></tr>
 <tr><td><code>piperine-transpile</code></td><td>The compiled backend. It prints the design as Rust, compiles it once with <code>rustc</code>, keeps the result in a cache and loads it. The generated source stays on disk for you to read.</td></tr>
-<tr><td><code>piperine-abi</code></td><td>The device interface of chapter 18: what a device is, how the solver calls it and what it may read and write. It depends on nothing else, so any device, compiled from MSL or not, plugs in the same way. Its specification is <code>docs/abi/</code>.</td></tr>
+<tr><td><code>piperine-abi</code></td><td>The device interface of chapter 18: what a device is, how the solver calls it and what it may read and write. It depends on nothing else, so any device, compiled from MSL or not, plugs in the same way. Its specification is <code>docs/abi/</code>, published as the page <a href="https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT">The Piperine device ABI</a>.</td></tr>
 <tr><td><code>piperine-abi-macros</code></td><td>The attributes that write the bookkeeping of a device written in Rust (chapter 19). It is the one crate that defines macros, and no generated code, solver or test fixture uses them.</td></tr>
 <tr><td><code>piperine-solver</code></td><td>Owns time and events, runs the analyses of chapter 20 and alternates between the two sides below.</td></tr>
 <tr><td><code>piperine-analog-solver</code></td><td>The continuous side: Newton iterations, linear algebra, TR-BDF2 integration and the location of crossings. It knows nothing digital.</td></tr>

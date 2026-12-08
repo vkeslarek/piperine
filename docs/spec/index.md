@@ -279,7 +279,7 @@ traced in [§15.1](part_v_execution.md#151-an-instant-traced).
 | [`appendix_g_scope.md`](appendix_g_scope.md) | out of scope, and every open item `G.n` | App. G | — |
 | [`appendix_h_library.md`](appendix_h_library.md) | the closed catalogue of the value library, each entry with its semantics | App. H | — |
 
-The binary contract between the solver and the code of a device is not part of this specification: it is the device ABI, specified in [`docs/abi/`](../abi/index.md) and cited as `ABI §n.m`.
+The binary contract between the solver and the code of a device is not part of this specification: it is the device ABI, specified in [`docs/abi/`](../abi/index.md) (published as one page: [The Piperine device ABI](https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT)) and cited as `ABI §n.m`.
 
 ### 0.9 Glossary index
 

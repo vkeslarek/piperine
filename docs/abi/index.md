@@ -62,5 +62,7 @@ Chapters 1 to 13 are normative and use MUST, MUST NOT, MAY and SHOULD as RFC 211
 A section is cited as `ABI §n` for a chapter or `ABI §n.m` (or `ABI §n.m.k`) for a section, by the
 number the text gives it: a heading `## n.`, `### n.m`, or a paragraph that begins with its number in
 bold (`**n.m**` or `**n.m Title.**`). A citation of a section that the text does not hold is a defect.
-Rule names V1 to V9 (chapter 10) are cited by name. The published page is linked here once it is
-published.
+Rule names V1 to V9 (chapter 10) are cited by name. The specification is also published as one
+page: [The Piperine device ABI](https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT), beside the
+[MSL Specification](https://claude.ai/artifact/7L3EzuR5pFFbN1iU5fDpzv) and
+[The MSL Book](https://claude.ai/artifact/6nvqf1rKtF3TteqjEv6z26).

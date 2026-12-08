@@ -2786,9 +2786,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] the three pages open and link to each other; logged on the Handoff's `**Walked:**` line
-- [ ] if the service is not reachable the task reports and the feature closes without the links
-- [ ] Gate check passes: Build
+- [x] the three pages open and link to each other; logged on the Handoff's `**Walked:**` line
+- [x] if the service is not reachable the task reports and the feature closes without the links
+- [x] Gate check passes: Build
 
 **Tests**: none
 **Gate**: build
@@ -3035,7 +3035,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - T30 to T32 keep `ShapeParts::present_module_of::<D: Device>` and `ListedDevice::of` for the devices not yet moved; T32 deletes both once every fixture has moved (the raw helpers `ShapeParts::pin`, `flow`, `param`, `shared` stay for the malformed devices), and T32 deletes the `Authored*` twins (`authored.rs`) and `authored_shapes.rs` with their uncited and worklist rows.
 - T30: the step-bound watches of `CapWatch` are named by the lowering (`step_bound:caps:1`), not by the author, so `assembly_watch.rs` expects that name in its E0509 text.
 **Dispatched:** none
-**Walked:** none
+**Walked:** T86, 2026-12-08: the device ABI page published (https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT) and linked from docs/abi/index.md, docs/spec/index.md and the Book (chapter 18's status, the organization chapter's `piperine-abi` row); the Book and the MSL Specification republished with the link; the ABI page links to both.
 
 ---
 
