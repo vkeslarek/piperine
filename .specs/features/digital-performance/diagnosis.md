@@ -452,3 +452,33 @@ transport removes one by its number. A push examines the pending commits of its 
 commit of one edge is due at the same instant, so scanning that list would stay O(J) per push. `take_due` moves the list
 when no mark is open; under a mark the journal keeps the list and the caller gets a copy, as before (the digital-only
 runs of the bench hold no mark since DP-P1).
+
+## Profile after T18 (2026-12-08)
+
+`perf record -g --call-graph dwarf,16384 -F 199` on the release bench binary of T18 (`0d0cdaa5a`), one case at a time,
+alone: `flops1000` at 3 000 cycles (4.30 ms/cycle) and `flops10000` at 20 cycles (563 ms/cycle). Only the samples of the
+test thread inside the run window are counted (the front end of `flops10000` takes 35 s before it and is left out).
+Each sample goes to the stage of its innermost frame that names one (an allocator or `libc` leaf goes to its caller's
+stage); ns/cycle is the share times the case's ns/cycle. 2 497 and 1 990 samples.
+
+| Stage | flops1000 share | ns/cycle | flops10000 share | ns/cycle | growth 1000 → 10000 | Removed by |
+| --- | --- | --- | --- | --- | --- | --- |
+| Observations: the crossing check of `DigitalSide::drain` (`plan().nets.iter().any(\|n\| n.name == net && n.crossing)`, every net name compared per firing) | 60.2 % | 2 588 000 | 91.4 % | 514 244 000 | 199x | T19 (the crossing flag read by id) |
+| Observations: sort, building, sink delivery | 4.9 % | 210 000 | 0.8 % | 3 960 000 | 19x | T19, T20 |
+| Calling reactions and functions (caller path, frames, lens, allocations) | 15.0 % | 646 000 | 2.3 % | 12 729 000 | 20x | DP-P3 (T23 to T33) |
+| Firing events, finding readers | 3.1 % | 133 000 | 0.7 % | 3 677 000 | 28x | DP-P4 (T35) |
+| Applying and settling commits | 2.8 % | 122 000 | 0.3 % | 1 697 000 | 14x | T18 done; the rest is the store's journal and writes |
+| Runtime inside the generated device code | 2.4 % | 105 000 | 0.6 % | 3 111 000 | 30x | DP-P5 (fusion) |
+| Event queue (push, take_due, transport) | 2.1 % | 90 000 | 0.5 % | 2 829 000 | 32x | T17 done |
+| Instant loop and protocol (self) | 2.2 % | 93 000 | 0.3 % | 1 697 000 | 18x | DP-P4 |
+| Host side (recorder, probe) | 1.5 % | 65 000 | 0.1 % | 283 000 | 4x | none needed |
+| Scanning nets and functions (self) | 0.6 % | 28 000 | 0.1 % | 283 000 | 10x | DP-P4 (T34, T36) |
+| Other (`[unknown]` leaves without a caller, the allocator) | 6.9 % | 296 000 | 3.5 % | 19 800 000 | 67x | (unattributed) |
+
+**Reading.** One cost is the quadratic one: the crossing check of the solver's adapter, a scan of every net's name for
+every firing drained (every flop's edge fires), 60 % of `flops1000` and 91 % of `flops10000`, growing 199x for 10x the
+flops. T19 removes it (`DigitalSolverAdapter::drain` reads the crossing flag by the net's id). What is left after it is
+about 1.6 µs per flop at 1 000 and 4.6 µs per flop at 10 000; its stages each grow 14x to 32x for 10x the flops, which
+is the call path (DP-P3), the walks (DP-P4) and the cache of a ten-times larger state, with no single dominant stage.
+The front end of `flops10000` (35 s, three passes of `Design::impls_of` in the type check) is compile time, not cost per
+cycle, and no task of this plan covers it.
