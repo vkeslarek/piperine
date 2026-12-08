@@ -8,7 +8,9 @@ use piperine_device_fixtures::digital::{CallCounts, Counter, DataFlipFlop, Inver
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
-use piperine_digital_solver::observe::{ObservedEvent, ObserveObservation};
+use piperine_abi::shape::index::DiscretePinIndex;
+use piperine_digital_solver::observe::{ObservationBuffer, ObservationNames, ObservedEvent, ObserveObservation};
+use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use std::sync::Arc;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::landing::TimePointRule;
@@ -98,6 +100,70 @@ fn an_observation_is_named_only_when_it_is_drained() {
     assert!(named.contains(&ObserveObservation::Record { stream: "r.log".into(), reaction: 0, statement: 0, at: (DigitalTick(3), 0), bytes: vec![1] }));
     assert!(named.contains(&ObserveObservation::Change { net: "y".into(), at: (DigitalTick(3), 0), bytes: LOW.to_vec() }));
     assert_eq!(run().drain_observations(), named, "the names and the order of the named drain");
+}
+
+/// DP-P2 AC 7: a microstep's observations sort by the rank of their names, which is the order of the names: over names
+/// that interleave under text order (`a0`, `aB`, `a[10]`, `a[2]`, `a_b`: digit, capital, bracket, underscore), elements of
+/// an array net (compared by their text), and instance paths equal to net names.
+#[test]
+fn the_order_by_rank_is_the_order_by_name() {
+    let nets = ["a", "aB", "a_b", "a0", "x"].map(String::from).to_vec();
+    let instances = ["aB", "a", "a_b"].map(String::from).to_vec();
+    let pins = (0..3).map(|_| PinTables { continuous: vec![], discrete: vec!["log".to_string(), "q".to_string()], event: vec![] }).collect();
+    let names = Arc::new(ObservationNames::new(nets, instances, pins));
+    let at = (DigitalTick(1), 0);
+    let net = DigitalNetId;
+    let (log, q) = (PinPlace::Discrete(DiscretePinIndex::at(0)), PinPlace::Discrete(DiscretePinIndex::at(1)));
+    let events = vec![
+        ObservedEvent::Record { instance: 1, pin: q, reaction: 0, statement: 0, at, bytes: vec![1] },
+        ObservedEvent::Change { net: net(4), element: None, at, bytes: vec![1] },
+        ObservedEvent::Commit { instance: 2, reaction: 0, statement: 0, made: at, due: None },
+        ObservedEvent::Change { net: net(0), element: Some(2), at, bytes: vec![1] },
+        ObservedEvent::Fire { net: net(3), at },
+        ObservedEvent::Change { net: net(2), element: None, at, bytes: vec![1] },
+        ObservedEvent::Commit { instance: 0, reaction: 0, statement: 1, made: at, due: None },
+        ObservedEvent::Record { instance: 0, pin: log, reaction: 0, statement: 0, at, bytes: vec![1] },
+        ObservedEvent::Change { net: net(1), element: None, at, bytes: vec![1] },
+        ObservedEvent::Fire { net: net(1), at },
+        ObservedEvent::Commit { instance: 1, reaction: 0, statement: 0, made: at, due: None },
+        ObservedEvent::Change { net: net(0), element: Some(10), at, bytes: vec![1] },
+        ObservedEvent::Commit { instance: 0, reaction: 0, statement: 0, made: at, due: None },
+        ObservedEvent::Change { net: net(3), element: None, at, bytes: vec![1] },
+        ObservedEvent::Record { instance: 1, pin: log, reaction: 0, statement: 0, at, bytes: vec![1] },
+    ];
+    let mut buffer = ObservationBuffer::new();
+    for event in events {
+        buffer.push(&names, event);
+    }
+    buffer.flush();
+    let sorted = buffer.list().to_vec();
+    let mut by_text = sorted.clone();
+    by_text.sort_by_key(TextOrder::key);
+    assert_eq!(sorted, by_text, "the order by rank is the order by (kind, name, statement)");
+    let order: Vec<(u8, String, u32)> = sorted.iter().map(TextOrder::key).collect();
+    let want = [
+        (0, "a0", 0), (0, "aB", 0), (0, "a[10]", 0), (0, "a[2]", 0), (0, "a_b", 0), (0, "x", 0),
+        (1, "a0", 0), (1, "aB", 0),
+        (2, "a", 0), (2, "aB", 0), (2, "aB", 1), (2, "a_b", 0),
+        (3, "a.log", 0), (3, "a.q", 0), (3, "aB.log", 0),
+    ]
+    .map(|(kind, name, statement)| (kind, name.to_string(), statement));
+    assert_eq!(order, want);
+}
+
+/// The order of a named observation by its text, as the engine sorted before the ranks: (kind, name, statement).
+struct TextOrder;
+
+impl TextOrder {
+    /// The text key of `observation`.
+    fn key(observation: &ObserveObservation) -> (u8, String, u32) {
+        match observation {
+            ObserveObservation::Change { net, .. } => (0, net.clone(), 0),
+            ObserveObservation::Fire { net, .. } => (1, net.clone(), 0),
+            ObserveObservation::Commit { instance, statement, .. } => (2, instance.clone(), *statement),
+            ObserveObservation::Record { stream, .. } => (3, stream.clone(), 0),
+        }
+    }
 }
 
 #[test]

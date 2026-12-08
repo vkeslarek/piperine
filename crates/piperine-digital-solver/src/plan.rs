@@ -13,7 +13,7 @@ use piperine_abi::validate::Validator;
 use std::sync::Arc;
 
 use crate::dag::Dag;
-use crate::observe::ObservationNames;
+use crate::observe::{ObservationNames, ObservedEvent};
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::tick::TickResolution;
 use crate::error::DigitalError;
@@ -435,6 +435,49 @@ pub struct DigitalInstancePlan {
     pub handle: DeviceHandle,
     /// The binding of each pin, by table: one vector per pin table, indexed by the table's typed index.
     pub pins: PinTables<DigitalBinding>,
+}
+
+/// The rank of every name an observation is ordered by, in text order, computed once at bind: each net name, each
+/// instance path and each record stream path (`instance.pin`, for every pin of every instance). Equal texts have equal
+/// ranks, and a smaller rank is a smaller text, so comparing ranks is comparing names.
+#[derive(Debug, Default)]
+pub struct NameRanks {
+    /// The rank of each net's name, by id.
+    nets: Vec<u32>,
+    /// The rank of each instance's path, by position.
+    instances: Vec<u32>,
+    /// The rank of each stream path `instance.pin`, by instance position and pin place.
+    streams: Vec<PinTables<u32>>,
+}
+
+impl NameRanks {
+    /// The ranks of the names of `nets`, of `instances` and of the streams of their `pins`.
+    pub fn of(nets: &[String], instances: &[String], pins: &[PinTables<String>]) -> NameRanks {
+        let streams: Vec<PinTables<String>> =
+            instances.iter().zip(pins).map(|(path, table)| table.map(|pin| format!("{path}.{pin}"))).collect();
+        let mut texts: Vec<&str> = nets.iter().chain(instances).map(String::as_str).collect();
+        for table in &streams {
+            texts.extend(table.continuous.iter().chain(&table.discrete).chain(&table.event).map(String::as_str));
+        }
+        texts.sort_unstable();
+        texts.dedup();
+        let rank = |text: &str| texts.binary_search(&text).map_or(u32::MAX, |at| at as u32);
+        NameRanks {
+            nets: nets.iter().map(|name| rank(name)).collect(),
+            instances: instances.iter().map(|path| rank(path)).collect(),
+            streams: streams.iter().map(|table| table.map(|path| rank(path))).collect(),
+        }
+    }
+
+    /// The rank of the name `event` is ordered by; none for a change of an element of an array net (`name[element]`).
+    pub(crate) fn of_event(&self, event: &ObservedEvent) -> Option<u32> {
+        match event {
+            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => self.nets.get(net.0 as usize).copied(),
+            ObservedEvent::Change { element: Some(_), .. } => None,
+            ObservedEvent::Commit { instance, .. } => self.instances.get(*instance as usize).copied(),
+            ObservedEvent::Record { instance, pin, .. } => self.streams.get(*instance as usize).and_then(|table| table.get(*pin)).copied(),
+        }
+    }
 }
 
 /// A bound design: nets, instances and everything bind derived.

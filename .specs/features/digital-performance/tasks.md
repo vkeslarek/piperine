@@ -661,9 +661,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new test: `the_order_by_rank_is_the_order_by_name` over names that interleave under text order (`a`, `a[10]`, `a[2]`, `aB`, `a_b`, an instance path equal to a net name)
-- [ ] every existing order test passes unedited
-- [ ] Gate check passes: Engine
+- [x] new test: `the_order_by_rank_is_the_order_by_name` over names that interleave under text order (`a`, `a[10]`, `a[2]`, `aB`, `a_b`, an instance path equal to a net name)
+- [x] every existing order test passes unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

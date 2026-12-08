@@ -490,3 +490,10 @@ an event where it leaves the engine (`drain`, `list`, and the solver's adapter t
 adapter reads the crossing flag by the firing's net id: the scan of every net name per firing (the profile above) is
 gone. A record is held by its instance and pin, not by a net id as design.md §5 writes: its stream path is
 `instance.pin`, which no net id gives.
+
+### T20: the sort of a microstep by rank
+
+`NameRanks` (plan.rs), computed once at bind, ranks every net name, instance path and stream path `instance.pin` in
+text order (equal texts share a rank). `ObservationOrder` compares (kind, rank, statement); a change of an element of
+an array net has no rank and compares by its text `name[element]`, built for that comparison only, so the order is the
+order of the names for every name.

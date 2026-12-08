@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
 use crate::net::DigitalNetId;
 use crate::pin_tables::{PinPlace, PinTables};
+use crate::plan::NameRanks;
 use crate::queue::Instant;
 
 /// One thing the sink sees.
@@ -146,14 +147,44 @@ pub struct ObservationNames {
     instances: Vec<String>,
     /// The name of each pin of each instance, by position and place.
     pins: Vec<PinTables<String>>,
+    /// The rank of each name in text order, which the order inside a microstep compares instead of the text.
+    ranks: NameRanks,
     /// How many observations were named (a diagnostic).
     named: AtomicU64,
+}
+
+/// The order of one observation inside its microstep: its kind, the rank of its name (none for an element of an array
+/// net, whose name `name[element]` has no rank and is compared by its text), and its statement.
+struct ObservationOrder {
+    kind: u8,
+    rank: Option<u32>,
+    statement: u32,
+}
+
+impl ObservationOrder {
+    /// The order of `event` under `names`.
+    fn of(names: &ObservationNames, event: &ObservedEvent) -> ObservationOrder {
+        ObservationOrder { kind: event.kind(), rank: names.ranks.of_event(event), statement: event.statement() }
+    }
+
+    /// `self` (of `a`) against `other` (of `b`): by kind, then by rank, or by text when either has no rank, then by
+    /// statement. A rank order is the text order, so the result is the order of the names.
+    fn compare(&self, other: &ObservationOrder, names: &ObservationNames, a: &ObservedEvent, b: &ObservedEvent) -> Ordering {
+        self.kind
+            .cmp(&other.kind)
+            .then_with(|| match (self.rank, other.rank) {
+                (Some(mine), Some(theirs)) => mine.cmp(&theirs),
+                _ => names.text(a).cmp(&names.text(b)),
+            })
+            .then_with(|| self.statement.cmp(&other.statement))
+    }
 }
 
 impl ObservationNames {
     /// The names of `nets`, of the instances at `instances` and of their `pins`.
     pub fn new(nets: Vec<String>, instances: Vec<String>, pins: Vec<PinTables<String>>) -> ObservationNames {
-        ObservationNames { nets, instances, pins, named: AtomicU64::new(0) }
+        let ranks = NameRanks::of(&nets, &instances, &pins);
+        ObservationNames { nets, instances, pins, ranks, named: AtomicU64::new(0) }
     }
 
     /// The text an event is named and ordered by: the net's name (`name[element]` for an element), the instance's
@@ -169,9 +200,9 @@ impl ObservationNames {
         }
     }
 
-    /// The order inside one microstep: by kind, then by name, then by statement.
+    /// The order inside one microstep: by kind, then by name (its rank where it has one), then by statement.
     fn order(&self, a: &ObservedEvent, b: &ObservedEvent) -> Ordering {
-        a.kind().cmp(&b.kind()).then_with(|| self.text(a).cmp(&self.text(b))).then_with(|| a.statement().cmp(&b.statement()))
+        ObservationOrder::of(self, a).compare(&ObservationOrder::of(self, b), self, a, b)
     }
 
     /// `event`, named.
