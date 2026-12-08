@@ -176,7 +176,7 @@ T66 → T67 → T68 → T69 → T70 → T71
 Lane s. Starts from phase 8 merged (the listings of the flipped structs). Wave 5.
 
 ```
-T72 → T73 → T74 → T75 → T76 → T77
+T72 → T73 → T74 → T75 → T76 → T77 → T89
 ```
 
 ### Phase 12: The specification of record
@@ -362,7 +362,7 @@ T66 → T67 → T68 → T69 → T70 → T71
 Lane s. Starts from phase 8 merged (the listings of the flipped structs). Wave 5.
 
 ```
-T72 → T73 → T74 → T75 → T76 → T77
+T72 → T73 → T74 → T75 → T76 → T77 → T89
 ```
 
 ### Phase 12: The specification of record
@@ -688,7 +688,7 @@ T66 → T67 → T68 → T69 → T70 → T71
 Lane s. Starts from phase 8 merged (the listings of the flipped structs). Wave 5.
 
 ```
-T72 → T73 → T74 → T75 → T76 → T77
+T72 → T73 → T74 → T75 → T76 → T77 → T89
 ```
 
 ### Phase 12: The specification of record
@@ -874,7 +874,7 @@ T66 → T67 → T68 → T69 → T70 → T71
 Lane s. Starts from phase 8 merged (the listings of the flipped structs). Wave 5.
 
 ```
-T72 → T73 → T74 → T75 → T76 → T77
+T72 → T73 → T74 → T75 → T76 → T77 → T89
 ```
 
 ### Phase 12: The specification of record
@@ -2581,13 +2581,35 @@ T84 → T85 → T86 → T87
 
 ---
 
+#### T89: An internal node is a `PORT` pin: the specification says what the code does
+
+**What**: The specification contradicted itself on the internal node of an MSL body (GAPS X11). Decision of the user, 2026-12-07: fix the text, leave the code. An internal node of a body is a `PORT` continuous pin that the circuit wires to a node of its own; `PRIVATE` stays the branch unknown, the flow of a potential branch (Part II §4.1). Annex A's table "Where does X go?" splits the row; Part II's `PORT` row says the netlist may wire a port to a node of its own; the Book's "Where does X go?" and "What your MSL becomes" say the same. The row of `abi_msl_rows` loses its gap and holds the corrected text; X11 leaves `GAPS.md`. The alternative, **private potential pins** (a continuous-pin flag that makes a `PRIVATE` pin a node unknown the solver allocates, an ABI MINOR addition needed by foreign models with internal nodes), is recorded in `.specs/features/foreign-models/spec.md` with its four needs.
+**Where**: `docs/abi/annex_a_concepts.md`
+**Depends on**: T77
+**Reuses**: GAPS X11; `crates/piperine-plan/src/plan/builder.rs`; `crates/piperine-plan/src/netlist.rs`
+**Requirement**: ABI-17, ABI-18
+
+**Done when**:
+
+- [x] no file of `docs/abi/` says an internal node is `PRIVATE`; the flow of a potential branch is the only `PRIVATE` continuous pin the text names
+- [x] the Book's two tables say the internal node is a `PORT` pin wired by the circuit; the row of `abi_msl_rows` has no gap and the gaps assertion is `["H4"]`
+- [x] X11 is gone from `GAPS.md`; the deferred alternative is recorded under `foreign-models`
+- [x] Gate check passes: Book
+
+**Tests**: integration
+**Gate**: book
+
+**Commit**: `docs(abi): an internal node is a PORT pin wired by the circuit, PRIVATE stays the branch unknown`
+
+---
+
 ### Phase 12: The specification of record
 
 #### T78: Annex E: the Rust authoring surface and the attributes
 
 **What**: Write `annex_e_rust_authoring.md`: the builder, the specifications, the traits, the lenses, the seventeen attributes with their keys and what each generates, the three rules, the ten errors. Normative for the two crates. `the_catalogue_is_four_macros_and_thirteen_helpers` reads its attribute table.
 **Where**: `docs/abi/annex_e_rust_authoring.md`
-**Depends on**: T71, T77
+**Depends on**: T71, T89
 **Reuses**: design.md "`piperine-abi-macros`"; proposal §20.1
 **Requirement**: ABI-14, ABI-22
 
@@ -3062,8 +3084,8 @@ Every task depends on the task before it in its phase, and the first task of a p
 | 8 | T49, T10 | T50 to T58, each on the one before |
 | 9 | T42 | T59 to T65, each on the one before |
 | 10 | T58 | T66 to T71, each on the one before |
-| 11 | T58, T65 | T72 to T77, each on the one before |
-| 12 | T71, T77 | T78 to T83, each on the one before |
+| 11 | T58, T65 | T72 to T77 and T89, each on the one before |
+| 12 | T71, T89 | T78 to T83, each on the one before |
 | 13 | T83 | T84 to T87, each on the one before |
 
 ## Test Co-location Validation
@@ -3071,7 +3093,7 @@ Every task depends on the task before it in its phase, and the first task of a p
 | Tasks | Code Layer | Matrix Requires | Task Says | Status |
 | ----- | ---------- | --------------- | --------- | ------ |
 | T13, T14, T15, T16, T17, T18, T19, T23, T24, T25, T26, T27, T29, T35, T36, T37, T38, T39, T43, T51, T52 | the contract, the authoring surface, the expanders | unit | unit | ✅ OK |
-| T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T20, T21, T22, T28, T30, T31, T32, T33, T34, T40, T41, T42, T44, T45, T46, T47, T48, T49, T50, T53, T88, T54, T55, T56, T57, T58, T59, T60, T61, T62, T63, T64, T65, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80, T81, T82, T83, T84, T85 | call path, migrations, bind checks, attributes in use, guards, the specification's text, the Book | integration | integration | ✅ OK |
+| T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T20, T21, T22, T28, T30, T31, T32, T33, T34, T40, T41, T42, T44, T45, T46, T47, T48, T49, T50, T53, T88, T54, T55, T56, T57, T58, T59, T60, T61, T62, T63, T64, T65, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T89, T78, T79, T80, T81, T82, T83, T84, T85 | call path, migrations, bind checks, attributes in use, guards, the specification's text, the Book | integration | integration | ✅ OK |
 | T1, T86, T87 | tracking files with no guard, publication, the final run | none | none | ✅ OK |
 
 No task defers its tests: a guard lands in the task that creates what it guards (as a ratchet where later tasks extend it), and a refusal's test lands with the refusal.

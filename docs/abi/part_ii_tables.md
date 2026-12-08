@@ -47,7 +47,8 @@ has one equation, to which terms contribute (section 6.1).
 - `potential_tolerance` is the absolute tolerance that applies when the pin is on a node, and
   `flow_tolerance` the one that applies when it is on a branch unknown. Each tightens the session's
   value and never loosens it. On a node shared by several instances the smallest applies. A private
-  pin, and a port that the netlist leaves unconnected, is on a branch unknown of its own.
+  pin, and a port that the netlist leaves unconnected, is on a branch unknown of its own. A private
+  pin is never a node: an internal node of a body is a `PORT` pin, wired by the netlist.
 
 **4.2 Discrete pin.** Its net holds bytes of `layout`, which change only at a microstep. With
 `element_count` present the net is an array of that many values of the layout, of which the solver
@@ -90,7 +91,7 @@ session provides for the whole design, which are the **session nets**.
 | `linkage_kind::` | Value | The net | Allowed in |
 | --- | --- | --- | --- |
 | `PRIVATE` | 1 | a net of the instance's own, which no other instance and no host write reaches | the three pin tables |
-| `PORT` | 2 | the net of the netlist's connection number `port_position`: a **port** | the three pin tables |
+| `PORT` | 2 | the net of the netlist's connection number `port_position`: a **port**. The netlist may wire a port to a node of its own, as it does for the internal node of an MSL body | the three pin tables |
 | `PARAMETER` | 3 | a net that the host writes under the pin's name, one per instance or one shared by several (a model card): a **parameter** | `discrete_pins` |
 | `TEMPERATURE` | 4 | the run's temperature | `discrete_pins` |
 | `TEMPERATURE_GIVEN` | 5 | whether the run set its temperature | `discrete_pins` |

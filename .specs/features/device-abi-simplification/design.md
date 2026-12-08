@@ -31,7 +31,7 @@ flowchart TD
     P2 --> P8
     P6 --> P9["P9 · Book: Writing a device\nT59–T65 · lane S"]
     P8 --> P10["P10 · Step E: the seam\nT66–T71 · lane C"]
-    P8 --> P11["P11 · Book: The device ABI\nT72–T77 · lane S"]
+    P8 --> P11["P11 · Book: The device ABI\nT72–T77, T89 · lane S"]
     P9 --> P11
     P10 --> P12["P12 · Specification of record\nT78–T83 · single"]
     P11 --> P12
@@ -54,7 +54,7 @@ S: days, one crate. M: one to two weeks, several crates. L: a batch of its own.
 | 8 Step D | T50–T58 (9) | L (the hardest) | C | the raw layout of Part II, the nine rules, the six refusals |
 | 9 Book: Writing a device | T59–T65 (7) | M | S | the hands-on chapter, every listing run |
 | 10 Step E | T66–T71 (6) | M, mechanical | C | the seam's names and typed identifiers |
-| 11 Book: The device ABI | T72–T77 (6) | M | S | the concepts chapter |
+| 11 Book: The device ABI | T72–T77, T89 (7) | M | S | the concepts chapter |
 | 12 Specification of record | T78–T83 (6) | M | single | annex E, `abi.md` retired, 601 citations re-pointed |
 | 13 Close | T84–T87 (4) | S | single | documents, publication, final verification |
 

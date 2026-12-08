@@ -10550,7 +10550,8 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 <thead><tr><th>You have</th><th>It goes in</th></tr></thead>
 <tbody>
 <tr><td>a port</td><td>a pin whose linkage is <code>PORT</code></td></tr>
-<tr><td>an internal node; the current through a voltage source</td><td>a continuous pin whose linkage is <code>PRIVATE</code></td></tr>
+<tr><td>an internal node</td><td>a continuous pin whose linkage is <code>PORT</code>, which the circuit wires to a node of its own</td></tr>
+<tr><td>the current through a voltage source</td><td>a continuous pin whose linkage is <code>PRIVATE</code></td></tr>
 <tr><td>the initial condition of a node</td><td><code>hold_potential</code> of its continuous pin</td></tr>
 <tr><td>a parameter; its default</td><td>a discrete pin whose linkage is <code>PARAMETER</code>; its <code>initial_value</code></td></tr>
 <tr><td>a parameter whose every change alters the structure</td><td>the same pin, flagged <code>STRUCTURAL</code></td></tr>
@@ -10595,7 +10596,7 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 <tr><td><code>on clk.rise() { … }</code></td><td>a <strong>reaction</strong> triggered by an event pin, which a digital function fires at the edge</td></tr>
 <tr><td><code>q &lt;- d</code>, with or without <code>after td</code></td><td>a <strong>commit site</strong>, and a commit through it with its delay</td></tr>
 <tr><td>a param <code>r: f64</code>; its <code>where</code></td><td>a discrete pin linked as a <code>PARAMETER</code>; a where condition and the digital function that computes it</td></tr>
-<tr><td>a <code>signal</code>; an internal node</td><td>a private discrete pin; a private continuous pin</td></tr>
+<tr><td>a <code>signal</code>; an internal node</td><td>a private discrete pin; a <code>PORT</code> continuous pin that the circuit wires to a node of its own</td></tr>
 <tr><td><code>temperature()</code>, <code>settle</code></td><td>a pin linked to a session net</td></tr>
 <tr><td><code>emit</code> in a reaction</td><td>a commit to a discrete pin flagged <code>RECORD_STREAM</code></td></tr>
 </tbody></table></div>

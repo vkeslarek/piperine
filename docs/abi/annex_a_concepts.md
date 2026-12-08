@@ -120,7 +120,8 @@ has in hand; the right is the one place it goes.
 | What the author has | Where it goes |
 | --- | --- |
 | a port | a pin whose linkage is `PORT` |
-| an internal node; the flow unknown of a potential branch | a continuous pin whose linkage is `PRIVATE` |
+| an internal node of an MSL body | a continuous pin whose linkage is `PORT`, which the circuit wires to a node of its own |
+| the flow unknown of a potential branch | a continuous pin whose linkage is `PRIVATE` |
 | the initial condition of a node (`= value`) | `hold_potential` of its continuous pin |
 | the absolute tolerances of a nature | `potential_tolerance` and `flow_tolerance` of the continuous pin |
 | a parameter; its default | a discrete pin whose linkage is `PARAMETER`; its `initial_value` |

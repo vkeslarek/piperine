@@ -132,9 +132,11 @@ impl Entries {
         shape.discrete_pins.iter().any(|pin| pin.name.as_str() == "s" && pin.linkage.linkage_kind == linkage_kind::PRIVATE)
     }
 
-    /// A private discrete pin for the signal and a private continuous pin for the internal node `x`.
-    fn private_pins_for_a_signal_and_a_node(shape: &RawShape<'_>) -> bool {
-        Self::private_discrete_pin(shape) && Self::has_continuous(shape, Some("x"), linkage_kind::PRIVATE)
+    /// A private discrete pin for the signal and a `PORT` continuous pin for the internal node `x`, never a private one.
+    fn private_signal_and_port_node(shape: &RawShape<'_>) -> bool {
+        Self::private_discrete_pin(shape)
+            && Self::has_continuous(shape, Some("x"), linkage_kind::PORT)
+            && !Self::has_continuous(shape, Some("x"), linkage_kind::PRIVATE)
     }
 
     /// Pins linked to the session nets of the temperature and the settle phase.
@@ -172,7 +174,7 @@ impl MslRow {
             row("on clk.rise() { … }", "module M(in clk: Bit, in d: Bit, out q: Bit = false) {}\ndigital for M { on clk.rise() { q <- d; } }", Entries::reaction_on_an_event, None),
             row("q <- d, with or without after td", "module M(in clk: Bit, in d: Bit, out q: Bit = false, out e: Bit = false) {}\ndigital for M { on clk.rise() { q <- d; e <- d after 1n; } }", Entries::commit_sites_with_and_without_delay, None),
             row("a param r: f64; its where", "module M(p: Electrical, n: Electrical) { r: f64 = 1k where r > 0.0; }\nanalog for M { i(p, n) +> v(p, n) / r; }", Entries::parameter_and_where_condition, None),
-            MslRow { today: Some(Entries::private_discrete_pin), ..row("a signal; an internal node", "module M(p: Electrical) { signal x: Electrical; signal s: Bit = false; }\nanalog for M { i(p, x) +> v(p, x); }", Entries::private_pins_for_a_signal_and_a_node, Some("X11")) },
+            row("a signal; an internal node", "module M(p: Electrical) { signal x: Electrical; signal s: Bit = false; }\nanalog for M { i(p, x) +> v(p, x); }", Entries::private_signal_and_port_node, None),
             row("temperature(), settle", "module M(p: Electrical, n: Electrical) { signal x: Bit = false; }\nanalog for M { i(p, n) +> temperature().unwrap_or(300.0) * v(p, n); }\ndigital for M { on settle() { x <- true; } }", Entries::session_nets, None),
             row("emit in a reaction", "module M(in clk: Bit, in d: Bit) {}\ndigital for M { on clk.rise() { emit(\"e\", v: d); } }", Entries::record_stream_commit, None),
         ]
@@ -201,6 +203,10 @@ fn each_row_of_the_table_of_what_a_module_becomes_is_run_from_a_listing() {
     let rows = MslRow::all();
     assert_eq!(printed, rows.iter().map(|row| row.written.to_string()).collect::<Vec<_>>(), "the rows of the table, in order");
 
+    let wired = section.table_rows().into_iter().find(|cells| ReferenceTables::plain(&cells[0]) == "a signal; an internal node").expect("the row of the internal node");
+    let cell = ReferenceTables::plain(&wired[1]);
+    assert!(cell.contains("PORT") && cell.contains("a node of its own"), "the row says the circuit wires a PORT pin to a node of its own: {cell}");
+
     let gaps = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("GAPS.md")).expect("GAPS.md");
     for row in &rows {
         let (ir, at) = row.shape_of().unwrap_or_else(|message| panic!("{}: the listing does not compile: {message}", row.written));
@@ -217,5 +223,5 @@ fn each_row_of_the_table_of_what_a_module_becomes_is_run_from_a_listing() {
             }
         }
     }
-    assert_eq!(rows.iter().filter_map(|row| row.gap).collect::<Vec<_>>(), ["H4", "X11"], "the rows the compiler does not honor yet, each under the gap that owns it");
+    assert_eq!(rows.iter().filter_map(|row| row.gap).collect::<Vec<_>>(), ["H4"], "the rows the compiler does not honor yet, each under the gap that owns it");
 }
