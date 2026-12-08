@@ -33,6 +33,7 @@ crates/piperine-digital-solver/src/plan.rs::DigitalPlan::shape_readings	kept: th
 crates/piperine-digital-solver/src/plan.rs::FnNode::over_whole_nets	kept: the plan shape readers
 crates/piperine-digital-solver/src/queue.rs::Queue::take_due	kept: the take of a caller that keeps no list of its own; the engine takes into its list (take_due_into, digital-performance T71)
 crates/piperine-digital-solver/src/queue.rs::Queue::visited_by_last_push	kept: the diagnostic count of the entries a push visits the digital-performance tests read (before T23)
+crates/piperine-digital-solver/src/store.rs::Store::listed_nets	kept: the diagnostic of the entries the lists of moved nets hold, which proves a released mark leaves one microstep's (digital-performance T35, T36)
 crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
 crates/piperine-ir/src/model/print.rs::Ir::print_structural	kept: an IR printing host

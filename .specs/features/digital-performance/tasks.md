@@ -936,7 +936,7 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [x] new engine tests: `the_changes_of_a_microstep_come_from_the_changed_nets`, `a_rewound_microstep_leaves_no_changed_net`
+- [x] new engine tests: `the_changes_of_a_microstep_come_from_the_changed_nets`, `a_rewound_microstep_leaves_no_changed_net`; fix after T71's heap run: `a_released_mark_leaves_only_the_current_microstep_listed` (the lists of T35 and T36 grew under a run that marks every step)
 - [x] `tests/boundary/store.rs`, `tests/engine/instant.rs` pass unedited
 - [x] Gate check passes: Engine
 

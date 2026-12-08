@@ -134,6 +134,12 @@ impl MovedNets {
     fn at(&self, step: u64) -> impl Iterator<Item = DigitalNetId> + '_ {
         self.0.iter().rev().take_while(move |(stamped, _)| *stamped == step).map(|(_, net)| *net)
     }
+
+    /// Forgets every entry of a microstep before `step`: once no mark is open, no rewind can return to them.
+    fn keep_only(&mut self, step: u64) {
+        let kept = self.at(step).count();
+        self.0.drain(..self.0.len() - kept);
+    }
 }
 
 /// Where a store stood when it was marked: the length of its log and its microstep.
@@ -234,7 +240,15 @@ impl Store {
         self.journal.log.close();
         if !self.journal.log.is_open() {
             self.journal.arena.clear();
+            self.fired.keep_only(self.step);
+            self.changed.keep_only(self.step);
         }
+    }
+
+    /// How many entries the lists of fired and changed nets hold (a diagnostic): with no mark open, those of the
+    /// current microstep alone.
+    pub fn listed_nets(&self) -> usize {
+        self.fired.0.len() + self.changed.0.len()
     }
 
     /// The number of nets the log holds a previous state of (a diagnostic).

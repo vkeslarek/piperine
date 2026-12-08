@@ -78,3 +78,18 @@ fn a_rewound_microstep_leaves_no_changed_net() {
     assert_eq!(ManyNets::changed(&store), []);
     store.release(mark);
 }
+
+#[test]
+fn a_released_mark_leaves_only_the_current_microstep_listed() {
+    // a run that marks every step and releases it keeps the lists of one microstep, not of the whole run
+    let mut store = ManyNets::store();
+    for step in 0..100u32 {
+        let mark = store.mark();
+        store.begin_microstep();
+        store.write(DigitalNetId(step % 50), 0, if step < 50 { &HIGH } else { &LOW });
+        store.fire(EVENT);
+        store.release(mark);
+    }
+    assert_eq!(store.listed_nets(), 2, "the net written and the event fired in the last microstep");
+    assert_eq!(ManyNets::changed(&store), [DigitalNetId(49), EVENT]);
+}
