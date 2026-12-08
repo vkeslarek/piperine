@@ -16,6 +16,15 @@
 >
 > The status stays Approved: no requirement and no acceptance criterion changed. Only the four ABI points of design §15.4 need the user's decision, before T84.
 
+> **Decisions of 2026-12-08 (user, 2026-12-08, relayed by the coordinator: the four T84 questions, "all as recommended").** Design §15.4, "Reconciled with `docs/abi/`":
+>
+> 1. `Term` references no function. The kernel function of a `CONVOLUTION` term is the function that writes its `TERM_KERNEL_VALUE`; a V8 rule requires exactly one per term (and one writer of `TERM_RESPONSE` and of `TERM_STEADY_GAIN`). `Term` gains the two compaction tolerances and grows from 56 to 64 bytes; the version does not change.
+> 2. The four new aspects are appended as 25 to 28; no existing constant is renumbered.
+> 3. `CONVOLUTION` is the fourth term operator; ABI Annex A is amended to say why it stays in the term table.
+> 4. ABI §7.3 lets the kernel function read only `TERM_KERNEL_LAG` and `DISCRETE_PIN_VALUE`; the parameter-cone check is in the analog solver's bind, and `E0458` refuses the capture earlier, in the language.
+>
+> T84 is ready to execute.
+
 **Status**: Approved
 **Approved**: 2026-11-27 - user (translated, relayed by the coordinator): "The package I meant is in the stdlib… Let's ship the standard spice models as part of the language. Together with this feature, add a language variation that could be called alias or template. It makes a lot of sense that cmim(l, w) could actually be `alias CMim = SemiconductorCapacitor { cj: 2m, ... };` and that at instantiation it requires only the necessary params, with replace allowed… It makes sense for all models. This would be a language amendment worth doing. I accept the recommended options, except what I told you (no CIDER and no XSPICE). Delivery order can go from simplest to most complex, so we get fast deliveries. Please write the design and break it into tasks!"
 
