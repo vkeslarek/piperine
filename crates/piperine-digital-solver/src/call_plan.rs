@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use piperine_abi::raw::WHOLE_ARRAY;
 
 use crate::pin_tables::PinPlace;
-use crate::reading::{CellReading, CellSource, FunctionReading, InstanceReading, PinAspect};
+use crate::reading::{CellReading, CellSource, FunctionReading, InstanceReading, PinAspect, ReactionReading};
 
 /// The alignment of every buffer of the scratch (the largest leaf is 8 bytes; the store aligns to 16 as well).
 const ALIGN: usize = 16;
@@ -90,6 +90,13 @@ impl CallPlan {
         CallPlan { reads, writes, read_bytes, write_bytes, whole: function.reads.iter().any(CellReading::is_whole), partials: function.partials }
     }
 
+    /// The plan of `reaction`'s call: its reads (a reaction writes through its commits, not through buffers).
+    fn of_reaction(reaction: &ReactionReading) -> CallPlan {
+        let mut read_bytes = 0;
+        let reads = reaction.reads.iter().zip(&reaction.read_lengths).map(|(cell, length)| CallPlan::cell(&mut read_bytes, Self::read_place(cell), *length)).collect();
+        CallPlan { reads, writes: Vec::new(), read_bytes, write_bytes: 0, whole: reaction.reads.iter().any(CellReading::is_whole), partials: 0 }
+    }
+
     /// The place of a read.
     fn read_place(cell: &CellReading) -> ReadPlace {
         match cell.source {
@@ -108,11 +115,13 @@ impl CallPlan {
     }
 }
 
-/// The call plans of every function of a design, by instance, then by function in shape order.
+/// The call plans of every function and reaction of a design, by instance, then in shape order.
 #[derive(Debug, Default)]
 pub(crate) struct CallPlans {
-    /// The plans, by instance, then by function.
+    /// The plans of the functions, by instance, then by function.
     plans: Vec<Vec<CallPlan>>,
+    /// The plans of the reactions, by instance, then by reaction.
+    reactions: Vec<Vec<CallPlan>>,
     /// How many function readings were taken into a plan (a diagnostic): one per function, at bind.
     readings_taken: usize,
 }
@@ -121,8 +130,14 @@ impl CallPlans {
     /// The plans of the functions of `readings`, one reading per instance.
     pub fn of(readings: &[InstanceReading]) -> CallPlans {
         let plans: Vec<Vec<CallPlan>> = readings.iter().map(|reading| reading.functions.iter().map(CallPlan::of).collect()).collect();
+        let reactions = readings.iter().map(|reading| reading.reactions.iter().map(CallPlan::of_reaction).collect()).collect();
         let readings_taken = plans.iter().map(Vec::len).sum();
-        CallPlans { plans, readings_taken }
+        CallPlans { plans, reactions, readings_taken }
+    }
+
+    /// The plan of reaction `reaction` of instance `instance`.
+    pub fn reaction_plan(&self, instance: usize, reaction: usize) -> &CallPlan {
+        &self.reactions[instance][reaction]
     }
 
     /// The plan of function `function` of instance `instance`.
@@ -137,7 +152,7 @@ impl CallPlans {
 
     /// A scratch every call of these plans fits in.
     pub fn scratch(&self) -> CallScratch {
-        let all = || self.plans.iter().flatten();
+        let all = || self.plans.iter().chain(&self.reactions).flatten();
         let partials = all().map(|plan| plan.partials).max().unwrap_or(0);
         CallScratch {
             reads: ScratchBytes::of(all().map(|plan| plan.read_bytes).max().unwrap_or(0)),
@@ -219,6 +234,11 @@ impl SharedScratch {
     /// The engine's scratch.
     pub fn new(scratch: CallScratch) -> SharedScratch {
         SharedScratch { scratch: Mutex::new(scratch) }
+    }
+
+    /// The scratch, for a call that holds the engine exclusively (a reaction's).
+    pub fn get_mut(&mut self) -> &mut CallScratch {
+        self.scratch.get_mut().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Lends the scratch to a call, leaving an empty one behind.

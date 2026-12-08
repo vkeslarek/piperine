@@ -457,6 +457,7 @@ clips
 clock
 clocked
 clone
+clones
 close
 closed
 closeness
@@ -506,6 +507,7 @@ comments
 commit
 commits
 committed
+committer
 committing
 companion
 comparator
@@ -939,6 +941,7 @@ emit
 emits
 emitted
 emitting
+emptied
 empty
 enable
 enabled
@@ -1128,6 +1131,7 @@ fire
 fired
 fires
 firing
+firings
 first
 fit
 fits
@@ -1344,6 +1348,7 @@ honest
 hooks
 hops
 horizon
+horizons
 horizontal
 host
 hosts
@@ -1511,6 +1516,7 @@ itself
 jacobian
 jitter
 job
+jobs
 join
 joined
 joins
@@ -2731,6 +2737,7 @@ spaces
 span
 spanning
 spans
+spare
 sparse
 spawns
 special

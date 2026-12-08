@@ -7,9 +7,9 @@
 
 use piperine_abi::caller::{CallError, ElementSource, RequestedCommit, ViewHandle};
 use piperine_abi::device::ReactionOutcome;
-use piperine_abi::raw::{WHOLE_ARRAY, aspect, status};
+use piperine_abi::raw::{aspect, status};
 use piperine_abi::shape::specification::Aspect;
-use crate::reading::{CellReading, CellSource, InstanceReading, PinAspect, ReactionReading, StatementReading};
+use crate::reading::{CellReading, CellSource, InstanceReading, PinAspect, PinReading, ReactionReading, StatementReading};
 
 use crate::dag::DagStep;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
@@ -20,7 +20,7 @@ use crate::call_plan::{CallPlan, CallScratch, ReadPlace, WritePlace};
 use crate::commit_bytes::CommitBytes;
 use crate::queue::{Instant, Pending, Queue, QueueWriter};
 use crate::settle::SettleCommits;
-use crate::store::{Aligned, Store};
+use crate::store::Store;
 use crate::tick::{Due, TickResolution, DigitalTick};
 use crate::error::DigitalError;
 
@@ -188,13 +188,6 @@ struct CellReader<'r> {
 }
 
 impl<'r> CellReader<'r> {
-    /// One input or output buffer of `len` bytes, filled with what `c` names.
-    fn bytes(&self, c: &CellReading, element: u64, len: usize) -> Aligned {
-        let mut buf = Aligned::zeroed(len);
-        self.fill(c, element, buf.bytes_mut());
-        buf
-    }
-
     /// The store's own bytes for a read at `place`, when they serve: the value or the previous value of a net of one
     /// carrier the pin is bound to, at least `length` long, cut to `length`.
     fn in_place(&self, place: ReadPlace, length: usize) -> Option<&'r [u8]> {
@@ -207,16 +200,17 @@ impl<'r> CellReader<'r> {
         bytes.get(..length)
     }
 
-    /// Fills the scratch `region` with every read of `plan` the store's own bytes do not serve: a whole array from
-    /// the next of `windows`, any other read with what its cell `reads` names.
-    fn fill_reads(&self, plan: &CallPlan, reads: &[CellReading], windows: &[WindowView<'_>], region: &mut [u8]) {
-        let mut whole = windows.iter();
+    /// Fills the scratch `region` with every read of `plan` the store's own bytes do not serve: a whole array with the
+    /// view of the next of `views` (which must outlive the call: the view points into it), any other read with what
+    /// its cell `reads` names.
+    fn fill_reads(&self, plan: &CallPlan, reads: &[CellReading], views: &[ViewHandle<'_>], region: &mut [u8]) {
+        let mut whole = views.iter();
         for (cell, c) in plan.reads.iter().zip(reads) {
             let out = &mut region[cell.range()];
             match cell.place {
                 ReadPlace::Whole => {
-                    let window = whole.next().expect("one view per WHOLE_ARRAY read");
-                    out.copy_from_slice(&ViewHandle::new(window).view().as_bytes()[..cell.length]);
+                    let view = whole.next().expect("one view per WHOLE_ARRAY read").view();
+                    out.copy_from_slice(&view.as_bytes()[..cell.length]);
                 }
                 place if self.in_place(place, cell.length).is_some() => {}
                 _ => self.fill(c, c.element, out),
@@ -260,25 +254,6 @@ impl<'r> CellReader<'r> {
             },
             CellSource::Nothing => {}
         }
-    }
-
-    /// The input buffers of `reads` (`lens` their sizes): a `WHOLE_ARRAY` read
-    /// takes the next of `views`, any other read its cell's bytes.
-    fn inputs(&self, reads: &[CellReading], lens: &[usize], views: &[ViewHandle<'_>]) -> Vec<Aligned> {
-        let mut whole = views.iter();
-        reads
-            .iter()
-            .zip(lens)
-            .map(|(c, len)| match c.element {
-                WHOLE_ARRAY => {
-                    let view = whole.next().expect("one view per WHOLE_ARRAY read").view();
-                    let mut buffer = Aligned::zeroed(*len);
-                    buffer.bytes_mut().copy_from_slice(&view.as_bytes()[..*len]);
-                    buffer
-                }
-                element => self.bytes(c, element, *len),
-            })
-            .collect()
     }
 }
 
@@ -465,8 +440,9 @@ impl<'a> FunctionRun<'a> {
         let reader = CellReader { pins: &inst.pins, store: self.store, ambient, samples: &[] };
         // a function reads an array at a run-time element through its view (R2), as a reaction does
         let windows = if call_plan.whole { WholeReads::windows_of(self.store, &plan.readings[instance], &func.reads, &inst.pins) } else { Vec::new() };
+        let views: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
         let CallScratch { reads, writes, wanted, partials } = scratch;
-        reader.fill_reads(call_plan, &func.reads, &windows, reads.region_mut(call_plan.read_bytes));
+        reader.fill_reads(call_plan, &func.reads, &views, reads.region_mut(call_plan.read_bytes));
         let written = writes.region_mut(call_plan.write_bytes);
         for (cell, c) in call_plan.writes.iter().zip(&func.writes) {
             reader.fill(c, 0, &mut written[cell.range()]);
@@ -646,6 +622,13 @@ impl Firing {
     /// `fired` over the readings the plan took of its instances at bind (one per instance, in order).
     pub(crate) fn fired_in(instances: &[DigitalInstancePlan], readings: &[InstanceReading], phase: Phase, store: &Store) -> Vec<Firing> {
         let mut out = Vec::new();
+        Self::fired_into(instances, readings, phase, store, &mut out);
+        out
+    }
+
+    /// `fired_in` into `out`, which it empties first.
+    fn fired_into(instances: &[DigitalInstancePlan], readings: &[InstanceReading], phase: Phase, store: &Store, out: &mut Vec<Firing>) {
+        out.clear();
         for (i, (inst, reading)) in instances.iter().zip(readings).enumerate() {
             for (r, reaction) in reading.reactions.iter().enumerate() {
                 let fired = reaction.on.iter().any(|p| matches!(inst.pins[*p], DigitalBinding::Net(id) if store.fired(id)));
@@ -654,7 +637,6 @@ impl Firing {
                 }
             }
         }
-        out
     }
 }
 
@@ -693,15 +675,86 @@ struct Ran {
     finish: bool,
 }
 
+impl Ran {
+    /// The list of commits, emptied, for another call.
+    fn emptied(mut self) -> Vec<Planned> {
+        self.plan.clear();
+        self.plan
+    }
+}
+
 /// What each reaction of a microstep made on its latest call: one slot per job, empty until the job runs.
+#[derive(Default)]
 struct LatestCalls(Vec<Option<Ran>>);
 
 impl LatestCalls {
-    /// `count` empty slots.
-    fn new(count: usize) -> LatestCalls {
-        LatestCalls((0..count).map(|_| None).collect())
+    /// `count` empty slots; the lists of commits the slots held go to `spare`.
+    fn reset(&mut self, count: usize, spare: &mut Vec<Vec<Planned>>) {
+        for ran in self.0.drain(..).flatten() {
+            spare.push(ran.emptied());
+        }
+        self.0.resize_with(count, || None);
     }
 
+    /// `ran` in the slot of `job`; the list of commits of the call it replaces goes to `spare`.
+    fn set(&mut self, job: usize, ran: Ran, spare: &mut Vec<Vec<Planned>>) {
+        if let Some(replaced) = self.0[job].replace(ran) {
+            spare.push(replaced.emptied());
+        }
+    }
+}
+
+/// The lists the calls of a microstep's reactions use, kept from microstep to microstep.
+#[derive(Default)]
+struct CallLists {
+    /// The jobs that are not `IRREVERSIBLE`.
+    reversible: Vec<usize>,
+    /// The `IRREVERSIBLE` jobs.
+    irreversible: Vec<usize>,
+    /// The reversible jobs that read `HORIZON`.
+    readers: Vec<usize>,
+    /// The `HORIZON` of each job.
+    horizons: Vec<DigitalTick>,
+    /// What each job made on its latest call.
+    latest: LatestCalls,
+    /// Empty lists of commits, for the next calls.
+    spare: Vec<Vec<Planned>>,
+}
+
+/// The lists of a microstep's reactions, kept by the plan and reused from microstep to microstep: the firings, the
+/// jobs, and the lists of their calls.
+#[derive(Default)]
+pub(crate) struct MicrostepScratch {
+    /// The reactions that fired.
+    firings: Vec<Firing>,
+    /// The jobs of the microstep.
+    jobs: Vec<Job>,
+    /// The lists of the calls.
+    lists: CallLists,
+}
+
+impl MicrostepScratch {
+    /// The room the lists hold, in entries, the spare lists of commits included (a diagnostic).
+    pub(crate) fn capacity(&self) -> usize {
+        let lists = &self.lists;
+        let spare: usize = lists.spare.iter().map(Vec::capacity).sum();
+        self.firings.capacity()
+            + self.jobs.capacity()
+            + lists.reversible.capacity()
+            + lists.irreversible.capacity()
+            + lists.readers.capacity()
+            + lists.horizons.capacity()
+            + lists.latest.0.capacity()
+            + lists.spare.capacity()
+            + spare
+    }
+}
+
+impl std::fmt::Debug for MicrostepScratch {
+    /// The room the lists hold: their entries are the microstep's, not the plan's.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("MicrostepScratch").field("capacity", &self.capacity()).finish()
+    }
 }
 
 /// The two earliest due ticks of the commits the reactions of a microstep made, and the job of the earliest: what
@@ -761,20 +814,19 @@ struct Job {
 }
 
 impl Job {
-    /// The reactions of `plan` that fired in `phase` on `store`, each with its reach of a `CROSS` watch and its
-    /// `IRREVERSIBLE` flag.
-    fn list(plan: &DigitalPlan, phase: Phase, store: &Store) -> Vec<Job> {
-        Firing::fired_in(&plan.instances, &plan.readings, phase, store)
-            .into_iter()
-            .map(|f| Job {
+    /// The reactions of `plan` that fired in `phase` on `store` into `jobs`, each with its reach of a `CROSS` watch and
+    /// its `IRREVERSIBLE` flag; `firings` is the list the firings are found in.
+    fn list_into(plan: &DigitalPlan, phase: Phase, store: &Store, firings: &mut Vec<Firing>, jobs: &mut Vec<Job>) {
+        Firing::fired_into(&plan.instances, &plan.readings, phase, store, firings);
+        jobs.clear();
+        jobs.extend(firings.iter().map(|f| Job {
                 instance: f.instance,
                 reaction: f.reaction,
                 on_settle: f.on_settle,
                 crossing: plan.analysis().crossing_reach(f.instance as u32, f.reaction as u32),
                 irreversible: plan.readings[f.instance].reactions.get(f.reaction).is_some_and(|r| r.irreversible),
                 reads_horizon: plan.readings[f.instance].reactions.get(f.reaction).is_some_and(|r| r.reads_horizon),
-            })
-            .collect()
+            }));
     }
 }
 
@@ -791,11 +843,10 @@ struct CommitCheck<'c> {
     /// The bindings of the instance's pins.
     pins: &'c PinTables<DigitalBinding>,
     /// The statements the reaction declares.
-    statements: Vec<StatementReading>,
-    /// The names of the instance's pins, by table.
-    pin_names: PinTables<String>,
-    /// The number of elements of each of the instance's pins, by table: 0 for a single value or an event pin.
-    pin_elements: PinTables<u64>,
+    statements: &'c [StatementReading],
+    /// The instance's pins as its shape reads them: each one's name, and its number of elements (0 for a single
+    /// value or an event pin).
+    reading_pins: &'c PinTables<PinReading>,
     /// Every net's spec.
     nets: &'c [DigitalNetSpec],
     /// The analyzed plan: which nets have writers.
@@ -891,7 +942,7 @@ impl CommitCheck<'_> {
     /// The element a commit names: the element index for an array pin; `None` for a single value or an event pin,
     /// whose commits name element 0, so that any other element is one the pin does not have.
     fn element(&self, c: &RequestedCommit<'_>, s: &StatementReading) -> Option<u64> {
-        let is_array = self.pin_elements[s.pin] > 0;
+        let is_array = self.reading_pins[s.pin].count > 0;
         (is_array || c.element != 0).then_some(c.element)
     }
 
@@ -908,7 +959,7 @@ impl CommitCheck<'_> {
             (binding, element) => {
                 return Err(self.reject(format!(
                     "reaction {} statement {} committed to pin {} ({binding:?}) with element {element:?}, which is not an element it has",
-                    self.job.reaction, c.commit_site, self.pin_names[s.pin]
+                    self.job.reaction, c.commit_site, self.reading_pins[s.pin].name
                 )));
             }
         };
@@ -956,11 +1007,20 @@ impl ReactionRun<'_> {
     /// reaction is called again with a smaller horizon while another's commits are due before it (a
     /// reaction has no memory, R3, so that is sound); an `IRREVERSIBLE` one runs last and once, with
     /// the horizon the others leave it (the instant itself when several are irreversible). Each commit
-    /// then goes through the queue and is observed.
+    /// then goes through the queue and is observed. The lists of the microstep are the plan's, reused.
     pub fn run(&mut self, phase: Phase) -> Result<Fired, DigitalError> {
-        let jobs = Job::list(self.plan, phase, self.store);
-        let calls = self.call_all(&jobs)?;
-        Ok(self.queue_commits(&jobs, calls))
+        let mut scratch = std::mem::take(&mut self.plan.microstep);
+        let fired = self.run_over(&mut scratch, phase);
+        self.plan.microstep = scratch;
+        fired
+    }
+
+    /// `run` over the lists of `scratch`.
+    fn run_over(&mut self, scratch: &mut MicrostepScratch, phase: Phase) -> Result<Fired, DigitalError> {
+        let MicrostepScratch { firings, jobs, lists } = scratch;
+        Job::list_into(self.plan, phase, self.store, firings, jobs);
+        self.call_all(jobs, lists)?;
+        Ok(self.queue_commits(jobs, lists))
     }
 
     /// The `HORIZON` a job starts from: the crossing horizon when a `CROSS` watch can reach it.
@@ -969,50 +1029,60 @@ impl ReactionRun<'_> {
     }
 
     /// Calls every job: the reversible ones until no other's commit cuts their horizon, then the irreversible ones.
-    fn call_all(&mut self, jobs: &[Job]) -> Result<LatestCalls, DigitalError> {
+    fn call_all(&mut self, jobs: &[Job], lists: &mut CallLists) -> Result<(), DigitalError> {
         let at = self.at;
-        let reversible: Vec<usize> = (0..jobs.len()).filter(|j| !jobs[*j].irreversible).collect();
-        let irreversible: Vec<usize> = (0..jobs.len()).filter(|j| jobs[*j].irreversible).collect();
+        let CallLists { reversible, irreversible, horizons, latest, spare, .. } = lists;
+        reversible.clear();
+        reversible.extend((0..jobs.len()).filter(|j| !jobs[*j].irreversible));
+        irreversible.clear();
+        irreversible.extend((0..jobs.len()).filter(|j| jobs[*j].irreversible));
         // an IRREVERSIBLE reaction runs last and once, so what it commits cannot bound the others: when one
         // fires together with other reactions every reaction of the microstep gets the instant itself
         let pinned = !irreversible.is_empty() && jobs.len() > 1;
-        let mut horizon: Vec<DigitalTick> = jobs.iter().map(|j| if pinned { at.0 } else { self.base_horizon(j) }).collect();
-        let mut calls = LatestCalls::new(jobs.len());
-        for j in &reversible {
-            calls.0[*j] = Some(self.call_reaction(&jobs[*j], horizon[*j])?);
+        horizons.clear();
+        horizons.extend(jobs.iter().map(|j| if pinned { at.0 } else { self.base_horizon(j) }));
+        latest.reset(jobs.len(), spare);
+        for j in reversible.iter() {
+            let ran = self.call_reaction(&jobs[*j], horizons[*j], spare)?;
+            latest.set(*j, ran, spare);
         }
-        self.cut_horizon(jobs, &reversible, &mut horizon, &mut calls)?;
-        for j in &irreversible {
+        self.cut_horizon(jobs, lists)?;
+        let CallLists { irreversible, latest, spare, .. } = lists;
+        for j in irreversible.iter() {
             let base = self.base_horizon(&jobs[*j]);
             let cap = match irreversible.len() {
                 _ if pinned => at.0,
-                1 => EarliestDues::scan(&calls).other_than(*j).map_or(base, |e| base.min(DigitalTick(e.0.saturating_sub(1)).max(at.0))),
+                1 => EarliestDues::scan(latest).other_than(*j).map_or(base, |e| base.min(DigitalTick(e.0.saturating_sub(1)).max(at.0))),
                 _ => at.0,
             };
-            calls.0[*j] = Some(self.call_reaction(&jobs[*j], cap)?);
+            let ran = self.call_reaction(&jobs[*j], cap, spare)?;
+            latest.set(*j, ran, spare);
         }
-        Ok(calls)
+        Ok(())
     }
 
     /// Another reaction's commit due before a horizon cuts it down; a cut can move a commit, so it repeats, at most
     /// once per reversible job and then the instant itself, which is always sound. Only a reaction that reads
     /// `HORIZON` is called again: one that does not returns the same commits (R3), so with no reader nothing runs.
-    fn cut_horizon(&mut self, jobs: &[Job], reversible: &[usize], horizon: &mut [DigitalTick], calls: &mut LatestCalls) -> Result<(), DigitalError> {
+    fn cut_horizon(&mut self, jobs: &[Job], lists: &mut CallLists) -> Result<(), DigitalError> {
         let at = self.at;
-        let readers: Vec<usize> = reversible.iter().copied().filter(|j| jobs[*j].reads_horizon).collect();
+        let CallLists { reversible, readers, horizons, latest, spare, .. } = lists;
+        readers.clear();
+        readers.extend(reversible.iter().copied().filter(|j| jobs[*j].reads_horizon));
         if readers.is_empty() {
             return Ok(());
         }
-        let mut dues = EarliestDues::scan(calls);
+        let mut dues = EarliestDues::scan(latest);
         for _ in 0..=reversible.len() {
             let mut changed = false;
-            for j in &readers {
+            for j in readers.iter() {
                 let Some(e) = dues.other_than(*j) else { continue };
                 let cap = DigitalTick(e.0.saturating_sub(1)).max(at.0);
-                if cap < horizon[*j] {
-                    horizon[*j] = cap;
-                    calls.0[*j] = Some(self.call_reaction(&jobs[*j], cap)?);
-                    dues = EarliestDues::scan(calls);
+                if cap < horizons[*j] {
+                    horizons[*j] = cap;
+                    let ran = self.call_reaction(&jobs[*j], cap, spare)?;
+                    latest.set(*j, ran, spare);
+                    dues = EarliestDues::scan(latest);
                     changed = true;
                 }
             }
@@ -1021,44 +1091,46 @@ impl ReactionRun<'_> {
             }
         }
         // no fixed point within the bound: the instant itself is always sound
-        for j in &readers {
-            if horizon[*j] > at.0 {
-                horizon[*j] = at.0;
-                calls.0[*j] = Some(self.call_reaction(&jobs[*j], at.0)?);
+        for j in readers.iter() {
+            if horizons[*j] > at.0 {
+                horizons[*j] = at.0;
+                let ran = self.call_reaction(&jobs[*j], at.0, spare)?;
+                latest.set(*j, ran, spare);
             }
         }
         Ok(())
     }
 
-    /// Calls reaction `job` once with `HORIZON` `horizon`, checking each commit it makes (`CommitCheck`).
-    /// Nothing of the engine changes.
-    fn call_reaction(&mut self, job: &Job, horizon: DigitalTick) -> Result<Ran, DigitalError> {
+    /// Calls reaction `job` once with `HORIZON` `horizon`, checking each commit it makes (`CommitCheck`) into a list
+    /// taken from `spare`. The call borrows its instance's path, bindings and reading, and reads the store in place
+    /// where its `CallPlan` allows. Nothing of the engine changes.
+    fn call_reaction(&mut self, job: &Job, horizon: DigitalTick, spare: &mut Vec<Vec<Planned>>) -> Result<Ran, DigitalError> {
         let ambient = InstantEnvironment { horizon, ..*self.ambient };
-        let (store, at) = (self.store, self.at);
-        let DigitalPlan { nets, instances, resolution, analysis, readings, .. } = &mut *self.plan;
-        let inst = &mut instances[job.instance];
+        let (store, at, samples) = (self.store, self.at, self.samples);
+        let DigitalPlan { nets, instances, resolution, analysis, readings, call_plans, call_scratch, .. } = &mut *self.plan;
+        let DigitalInstancePlan { path, handle, pins } = &mut instances[job.instance];
+        let (path, pins): (&str, &PinTables<DigitalBinding>) = (path, pins);
         let reading = &readings[job.instance];
-        let path = inst.path.clone();
-        let pins = inst.pins.clone();
-        let windows = WholeReads::windows(store, reading, job.reaction, &pins);
-        let handles: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
-        let (statements, pin_names, pin_elements, inputs) = {
-            let reaction: &ReactionReading = reading.reactions.get(job.reaction).expect("listed from this shape");
-            let reader = CellReader { pins: &pins, store, ambient: &ambient, samples: self.samples };
-            (
-                reaction.statements.clone(),
-                reading.pins.map(|p| p.name.clone()),
-                reading.pins.map(|p| p.count),
-                reader.inputs(&reaction.reads, &reaction.read_lengths, &handles),
-            )
-        };
-        let refs: Vec<&[u8]> = inputs.iter().map(|b| b.bytes()).collect();
-        let mut check = CommitCheck { job, at, path: &path, pins: &pins, statements, pin_names, pin_elements, nets, analysis, resolution, made: Vec::new(), failure: None };
-        let result = inst.handle.react(job.reaction as u32, &refs, &mut |commit| check.accept(commit));
+        let reaction: &ReactionReading = reading.reactions.get(job.reaction).expect("listed from this shape");
+        let call_plan = call_plans.reaction_plan(job.instance, job.reaction);
+        let scratch = call_scratch.get_mut();
+        let reader = CellReader { pins, store, ambient: &ambient, samples };
+        let windows = if call_plan.whole { WholeReads::windows(store, reading, job.reaction, pins) } else { Vec::new() };
+        let views: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
+        reader.fill_reads(call_plan, &reaction.reads, &views, scratch.reads.region_mut(call_plan.read_bytes));
+        let read = scratch.reads.region(call_plan.read_bytes);
+        let made = spare.pop().unwrap_or_default();
+        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, made, failure: None };
+        let result = handle.reaction_call(job.reaction as u32).and_then(|mut call| {
+            for (position, cell) in call_plan.reads.iter().enumerate() {
+                call.read(position, reader.in_place(cell.place, cell.length).unwrap_or(&read[cell.range()]));
+            }
+            call.run(&mut |commit| check.accept(commit))
+        });
         let finish = match result {
             Ok(ReactionOutcome::Finish) => true,
             Ok(ReactionOutcome::Continue) => false,
-            Err(e) => return Err(check.failure.take().unwrap_or_else(|| DigitalError::device_fault(e, at.0, &path))),
+            Err(e) => return Err(check.failure.take().unwrap_or_else(|| DigitalError::device_fault(e, at.0, path))),
         };
         if let Some(e) = check.failure.take() {
             return Err(e);
@@ -1066,17 +1138,19 @@ impl ReactionRun<'_> {
         Ok(Ran { plan: check.made, finish })
     }
 
-    /// Observes every commit of the microstep, then queues it, holds it as a settle commit or cancels with it.
-    fn queue_commits(&mut self, jobs: &[Job], calls: LatestCalls) -> Fired {
+    /// Observes every commit of the microstep, then queues it, holds it as a settle commit or cancels with it; each
+    /// emptied list of commits goes back to `lists`' spares.
+    fn queue_commits(&mut self, jobs: &[Job], lists: &mut CallLists) -> Fired {
         let mut fired = Fired::default();
-        for (job, result) in jobs.iter().zip(calls.0) {
-            let result = result.expect("every job ran");
+        for (job, slot) in jobs.iter().zip(lists.latest.0.iter_mut()) {
+            let mut result = slot.take().expect("every job ran");
             fired.ran += 1;
             fired.irreversible |= job.irreversible;
             fired.finish |= result.finish;
-            for p in result.plan {
+            for p in result.plan.drain(..) {
                 self.queue_commit(job, p);
             }
+            lists.spare.push(result.plan);
         }
         fired
     }

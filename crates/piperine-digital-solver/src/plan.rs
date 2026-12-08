@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use crate::call_plan::{CallPlans, SharedScratch};
 use crate::dag::Dag;
+use crate::run::MicrostepScratch;
 use crate::observe::{ObservationNames, ObservedEvent};
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::tick::TickResolution;
@@ -505,6 +506,8 @@ pub struct DigitalPlan {
     pub(crate) call_plans: CallPlans,
     /// The buffers of a function call, reused from call to call.
     pub(crate) call_scratch: SharedScratch,
+    /// The lists of a microstep's reactions, reused from microstep to microstep.
+    pub(crate) microstep: MicrostepScratch,
 }
 
 /// The id of each net by its name: a host write finds its net without scanning the nets.
@@ -582,7 +585,7 @@ impl DigitalPlan {
         let net_layouts = NetLayouts::new(nets.len(), &instances);
         let call_plans = CallPlans::of(&readings);
         let call_scratch = SharedScratch::new(call_plans.scratch());
-        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, readings, cone, names, net_names, net_layouts, call_plans, call_scratch })
+        Ok(DigitalPlan { nets, instances, resolution, analysis, dag, readings, cone, names, net_names, net_layouts, call_plans, call_scratch, microstep: MicrostepScratch::default() })
     }
 
     /// The names an observation of this plan is named and ordered by.
@@ -628,6 +631,11 @@ impl DigitalPlan {
     /// run takes another.
     pub fn shape_readings(&self) -> usize {
         self.call_plans.readings_taken()
+    }
+
+    /// The room the lists of a microstep's reactions hold between microsteps (a diagnostic): a reaction call grows none.
+    pub fn microstep_scratch_capacity(&self) -> usize {
+        self.microstep.capacity()
     }
 
     /// The bytes and values the engine's function-call scratch holds between calls (a diagnostic): a call grows none.

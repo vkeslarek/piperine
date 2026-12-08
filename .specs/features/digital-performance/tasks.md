@@ -866,9 +866,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new engine tests: `a_reaction_call_clones_nothing_of_its_instance` (scratch capacities unchanged over 1 000 calls), `every_refusal_of_a_commit_has_the_text_of_before` (one case per refusal of `CommitCheck`)
-- [ ] `tests/engine/reactions.rs`, `instant.rs`, `round1.rs` pass unedited
-- [ ] Gate check passes: Engine
+- [x] new engine tests: `a_reaction_call_clones_nothing_of_its_instance` (scratch capacities unchanged over 1 000 calls), `every_refusal_of_a_commit_has_the_text_of_before` (one case per refusal of `CommitCheck`)
+- [x] `tests/engine/reactions.rs`, `instant.rs`, `round1.rs` pass unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine
