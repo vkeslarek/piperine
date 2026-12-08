@@ -679,7 +679,7 @@ where it cannot hold that.
 
 ## 14. Questions for the user
 
-**Answered by the user on 2026-12-07:** D2 (a), D3 (a), D4 (a: `ARCHITECTURE.md` and `.specs/STATE.md` only, no annex of `docs/abi`), D5 (a), D6 (a: 600 s per case, `SKIPPED (budget)`), D7 (neither option: no `CircuitExtension` and no temporary seam; `flops10000_horizon` and `GATE DP-P2.9` move to `device-plugins`, T8 and T9 removed, AC 9's optimization kept as T16 with a solver-level test of fixture devices). **D1 is open**: the user asked for an explanation and has not decided; the files stay written to (a), and only T44 to T49 depend on it.
+**Answered by the user on 2026-12-07:** D2 (a), D3 (a), D4 (a: `ARCHITECTURE.md` and `.specs/STATE.md` only, no annex of `docs/abi`), D5 (a), D6 (a: 600 s per case, `SKIPPED (budget)`), D7 (neither option: no `CircuitExtension` and no temporary seam; `flops10000_horizon` and `GATE DP-P2.9` move to `device-plugins`, T8 and T9 removed, AC 9's optimization kept as T16 with a solver-level test of fixture devices). **D1 is closed** (option (a), kernels plus schedule tables; user: "aceito a recomendação dado que nosso target não é a velocidade 100% e sim fator constante do verilator"). Possible follow-up for DP-P6, only if the constant factor calls for it: a hybrid where small domains are inlined and large ones use kernel and table.
 
 None blocks the design; each has a recommendation the files are written to. An answer other than the
 recommendation changes the tasks named.

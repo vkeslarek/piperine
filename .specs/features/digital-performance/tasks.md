@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/digital-performance/design.md`
 **Status**: Draft
-**Approved**: not yet - D2 to D7 answered by the user on 2026-12-07 and applied here; D1 (kernels and schedule tables, T44 to T49) is still open
+**Approved**: not yet - D2 to D7 answered by the user on 2026-12-07 and applied here; D1 answered too (option (a), kernels and schedule tables, T44 to T49 as written)
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
@@ -33,7 +33,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Nothing was built or run to write this file.** Every figure a gate is held to comes from spec.md; no figure of a result is stated.
 
-**Questions D1 to D7** (design.md §14). Answered by the user on 2026-12-07: D2 (a) fusion off and the forced mode are host fields of `RequestOptions`; D3 (a) the exclusions are accepted; D4 (a) the pass-group rule is written in `ARCHITECTURE.md` and `.specs/STATE.md` only; D5 (a) the `flops` twin is kept and its factor printed; D6 (a) a per-case budget of 600 s, above it `SKIPPED (budget)`; D7: no `CircuitExtension` and no temporary seam, so T8 and T9 are removed and the bench case `flops10000_horizon` with its gate `DP-P2.9` moves to `device-plugins` (`GAPS.md` L-row). **D1 is open** and is written to its recommendation (a); an answer (b) changes T44 to T49.
+**Questions D1 to D7** (design.md §14). Answered by the user on 2026-12-07: D2 (a) fusion off and the forced mode are host fields of `RequestOptions`; D3 (a) the exclusions are accepted; D4 (a) the pass-group rule is written in `ARCHITECTURE.md` and `.specs/STATE.md` only; D5 (a) the `flops` twin is kept and its factor printed; D6 (a) a per-case budget of 600 s, above it `SKIPPED (budget)`; D7: no `CircuitExtension` and no temporary seam, so T8 and T9 are removed and the bench case `flops10000_horizon` with its gate `DP-P2.9` moves to `device-plugins` (`GAPS.md` L-row). **D1 is closed**: (a), one kernel per module body plus per-instance schedule tables (user, 2026-12-07: "aceito a recomendação dado que nosso target não é a velocidade 100% e sim fator constante do verilator"). Possible follow-up for DP-P6, only if the constant factor calls for it: a hybrid where small domains are inlined and large ones use kernel and table.
 
 **Removed tasks.** T8 and T9 are removed and their numbers are not reused: the numbering of every other task stays, so the user's references hold. Their entries below say so; `validate_tasks.py` reads them as removed.
 
@@ -1917,7 +1917,7 @@ Proof: run bench | test without_verilator_the_trend_lines_are_skipped_and_not_pa
 The feature's live state, written as it happens - a compaction gives no warning.
 
 **Settled before Execute:**
-- Nothing is approved yet. D2 to D7 are answered (2026-12-07) and applied; D1 is open and only affects T44 to T49.
+- Nothing is approved yet. D2 to D7 are answered (2026-12-07) and applied; D1 is closed (a), T44 to T49 stand as written.
 - D7: T8 and T9 are removed; `flops10000_horizon` and `GATE DP-P2.9` belong to `device-plugins` (`GAPS.md` L-row).
 - Phase 1 runs before the ABI merge; a second baseline follows the merge.
 - The census pin of `.specs/features/code-clarity/suite-report.md` taxes every task that adds a guard test: re-pinned exactly in that task's commit.
