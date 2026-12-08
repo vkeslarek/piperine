@@ -26,6 +26,24 @@ endmodule
 """
 
 
+def sparse(n):
+    """`counter64` plus `n` toggle flops whose clock never moves (`still`, held low), each flop observable."""
+    return """module tff(input clk, output reg q);
+  initial q = 0;
+  always @(posedge clk) q <= ~q;
+endmodule
+module top(input clk, output reg [63:0] q, output [%d:0] ds);
+  wire still = 1'b0;
+  initial q = 0;
+  always @(posedge clk) q <= q + 1;
+  genvar i;
+  generate for (i = 0; i < %d; i = i + 1) begin : g
+    tff t(still, ds[i]);
+  end endgenerate
+endmodule
+""" % (n - 1, n)
+
+
 def fsm():
     return """module top(input clk, output charge, output dump, output reg [31:0] laps);
   localparam IDLE = 0, CHARGE = 1, HOLD = 2, DUMP = 3;
@@ -179,6 +197,7 @@ int main(int argc, char** argv) {
 CASES = {
     "counter64": (counter, "q", 20_000_000),
     "fsm": (fsm, "laps", 20_000_000),
+    "sparse10000": (lambda: sparse(10_000), "q", 20_000_000),
     "dpwm": (dpwm, "first", 20_000_000),
     "pipeline100_require": (lambda: pipeline_require(100), "first", 5_000_000),
 }
