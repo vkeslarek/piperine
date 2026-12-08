@@ -13,7 +13,7 @@ use crate::passing::PassingValues;
 
 use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
 use crate::queue::{Pending, Queue, QueueMark, QueueWriter};
-use crate::run::{InstantEnvironment, DirtySet, FunctionRun};
+use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
 use crate::store::{Store, StoreMark};
 use crate::tick::DigitalTick;
@@ -101,7 +101,8 @@ pub struct EngineOutcome {
 pub struct EngineCheckpoint {
     store: Store,
     queue: Queue,
-    dirty: DirtySet,
+    /// The dirty steps of the order.
+    dirty: DirtyContent,
     observed: usize,
     now: DigitalTick,
     call: u32,
@@ -121,7 +122,8 @@ pub struct EngineCheckpoint {
 pub struct Mark {
     store: StoreMark,
     queue: QueueMark,
-    dirty: DirtySet,
+    /// The dirty steps of the order, in the size of what is dirty.
+    dirty: DirtyContent,
     observed: usize,
     now: DigitalTick,
     call: u32,
@@ -132,6 +134,13 @@ pub struct Mark {
     /// The settle commits held when it was taken: a restore brings them back, so a rejected step
     /// keeps them for the retried time point and a landing it made is taken back (§15 S5).
     settle_commits: SettleCommits,
+}
+
+impl Mark {
+    /// How many dirty steps of the order the mark saved (a diagnostic): a mark costs what is dirty.
+    pub fn dirty_steps(&self) -> usize {
+        self.dirty.len()
+    }
 }
 
 impl EngineCheckpoint {
@@ -151,7 +160,7 @@ pub struct EngineDigital {
     pub(crate) store: Store,
     pub(crate) queue: Queue,
     pub(crate) observation: ObservationBuffer,
-    pub(crate) dirty: DirtySet,
+    pub(crate) dirty: DirtyOrder,
     /// The tick of the last instant entered.
     pub(crate) now: DigitalTick,
     /// The commits of the settle phase held for the next time point (§15 S1).
@@ -188,7 +197,7 @@ impl EngineDigital {
                 store.seed(DigitalNetId(index as u32), &net.initial_value);
             }
         }
-        let dirty = DirtySet::all(&plan);
+        let dirty = DirtyOrder::all(&plan);
         EngineDigital {
             plan,
             limits,
@@ -243,7 +252,7 @@ impl EngineDigital {
         self.store = Store::new(&self.plan.nets);
         self.queue = Queue::new();
         self.observation = ObservationBuffer::new();
-        self.dirty = DirtySet::all(&self.plan);
+        self.dirty = DirtyOrder::all(&self.plan);
         self.now = tick;
         self.call = 0;
         self.running = true;
@@ -296,7 +305,7 @@ impl EngineDigital {
     /// functions still wait for their first evaluation.
     pub fn next_due(&self) -> Option<DigitalTick> {
         let queued = self.queue.next_due().map(|(t, _)| t);
-        match (queued, self.dirty.any()) {
+        match (queued, !self.dirty.is_empty()) {
             (Some(t), true) => Some(t.min(self.now)),
             (Some(t), false) => Some(t),
             (None, true) => Some(self.now),
@@ -310,7 +319,7 @@ impl EngineDigital {
     /// instant and [`pass_instant`](Self::pass_instant) instead.
     pub fn is_idle_at(&self, at: DigitalTick) -> bool {
         self.suspended.is_none()
-            && !self.dirty.any()
+            && !!self.dirty.is_empty()
             && self.plan.analysis().settle_nets().is_empty()
             && self.queue.next_due().is_none_or(|(due, _)| due > at)
     }
@@ -468,7 +477,7 @@ impl EngineDigital {
         EngineCheckpoint {
             store: self.store.clone(),
             queue: self.queue.clone(),
-            dirty: self.dirty.clone(),
+            dirty: self.dirty.content(),
             observed: self.observation.mark(),
             now: self.now,
             call: self.call,
@@ -485,7 +494,7 @@ impl EngineDigital {
         Mark {
             store: self.store.mark(),
             queue: self.queue.mark(),
-            dirty: self.dirty.clone(),
+            dirty: self.dirty.content(),
             observed: self.observation.mark(),
             now: self.now,
             call: self.call,
@@ -501,7 +510,7 @@ impl EngineDigital {
     pub fn rewind(&mut self, mark: &Mark) {
         self.store.rewind(&mark.store);
         self.queue.rewind(&mark.queue);
-        self.dirty = mark.dirty.clone();
+        self.dirty.restore(&mark.dirty);
         self.observation.truncate(mark.observed);
         self.now = mark.now;
         self.call = mark.call;
@@ -547,7 +556,7 @@ impl EngineDigital {
     pub fn restore(&mut self, cp: &EngineCheckpoint) {
         self.store = cp.store.clone();
         self.queue = cp.queue.clone();
-        self.dirty = cp.dirty.clone();
+        self.dirty.restore(&cp.dirty);
         self.observation.truncate(cp.observed);
         self.now = cp.now;
         self.call = cp.call;

@@ -9,6 +9,9 @@ use piperine_abi::caller::{CallError, ElementSource, RequestedCommit, ViewHandle
 use piperine_abi::device::ReactionOutcome;
 use piperine_abi::raw::{aspect, status};
 use piperine_abi::shape::specification::Aspect;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
 use crate::reading::{CellReading, CellSource, InstanceReading, PinAspect, PinReading, ReactionReading, StatementReading};
 
 use crate::dag::DagStep;
@@ -60,31 +63,156 @@ impl InstantEnvironment {
     }
 }
 
-/// Which functions will run in the next evaluation: one flag per function of the dag.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DirtySet(Vec<bool>);
+/// The steps of the dag's order whose functions run in the next walk, as positions of the order: a membership bit per
+/// position, a count, and a min-heap of the dirty positions a walk still reaches. A walk pops them in increasing
+/// position, the order the flag walk visited them in. A step that dirties a later one pushes it into the heap; one
+/// that dirties itself or an earlier one leaves it for the next walk, as the flag walk did. A relax step is one
+/// position, holding its functions.
+#[derive(Clone, Debug)]
+pub struct DirtyOrder {
+    /// Per position of the order: whether it is dirty.
+    member: Vec<bool>,
+    /// How many positions are dirty.
+    count: usize,
+    /// Dirty positions ahead of the walk, smallest first; an entry whose bit was cleared since is skipped.
+    ahead: BinaryHeap<Reverse<u32>>,
+    /// Dirty positions at or behind the walk's: the next walk's.
+    behind: Vec<u32>,
+    /// The position the walk is at, while one runs.
+    cursor: Option<u32>,
+    /// How many positions walks have popped (a diagnostic).
+    visited: u64,
+}
 
-impl DirtySet {
-    /// Every function dirty: the first instant of a run (F3).
-    pub fn all(plan: &DigitalPlan) -> DirtySet {
-        DirtySet(vec![true; plan.dag().len()])
+/// The dirty positions of a `DirtyOrder`, in increasing order: what a mark or a checkpoint saves of it, in the size of
+/// what is dirty, not of the order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DirtyContent(Vec<u32>);
+
+impl DirtyContent {
+    /// How many positions are saved.
+    pub fn len(&self) -> usize {
+        self.0.len()
     }
 
-    /// No function dirty: an instant whose writes mark the functions they reach.
-    pub fn none(plan: &DigitalPlan) -> DirtySet {
-        DirtySet(vec![false; plan.dag().len()])
+    /// Whether no position is saved.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
+}
 
-    /// Marks every function that reads `net`.
-    pub fn mark_net(&mut self, plan: &DigitalPlan, net: DigitalNetId) {
-        for f in plan.dag().readers(net) {
-            self.0[*f] = true;
+impl DirtyOrder {
+    /// Every step dirty: the first instant of a run (F3).
+    pub fn all(plan: &DigitalPlan) -> DirtyOrder {
+        let steps = plan.dag().order().len();
+        DirtyOrder {
+            member: vec![true; steps],
+            count: steps,
+            ahead: (0..steps as u32).map(Reverse).collect(),
+            behind: Vec::new(),
+            cursor: None,
+            visited: 0,
         }
     }
 
-    /// Whether a function is dirty.
-    pub fn any(&self) -> bool {
-        self.0.iter().any(|d| *d)
+    /// No step dirty: an instant whose writes mark the steps they reach.
+    pub fn none(plan: &DigitalPlan) -> DirtyOrder {
+        let steps = plan.dag().order().len();
+        DirtyOrder { member: vec![false; steps], count: 0, ahead: BinaryHeap::new(), behind: Vec::new(), cursor: None, visited: 0 }
+    }
+
+    /// Marks the step of every function that reads `net`.
+    pub fn mark_net(&mut self, plan: &DigitalPlan, net: DigitalNetId) {
+        for f in plan.dag().readers(net) {
+            self.mark(plan.dag().position(*f) as u32);
+        }
+    }
+
+    /// Marks the step at `position`: ahead of a running walk it joins this walk, otherwise the next.
+    fn mark(&mut self, position: u32) {
+        if self.member[position as usize] {
+            return;
+        }
+        self.member[position as usize] = true;
+        self.count += 1;
+        match self.cursor {
+            Some(cursor) if position <= cursor => self.behind.push(position),
+            _ => self.ahead.push(Reverse(position)),
+        }
+    }
+
+    /// The step at `position` is no longer dirty.
+    fn clear(&mut self, position: u32) {
+        if self.member[position as usize] {
+            self.member[position as usize] = false;
+            self.count -= 1;
+        }
+    }
+
+    /// Whether no step is dirty, in O(1).
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// How many steps are dirty.
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    /// How many positions the walks have popped since the order was made (a diagnostic): the dirty steps they reached,
+    /// whatever the size of the order.
+    pub fn visited(&self) -> u64 {
+        self.visited
+    }
+
+    /// The next dirty position of the walk, past the last one it returned, if any.
+    fn next_step(&mut self) -> Option<u32> {
+        while let Some(Reverse(position)) = self.ahead.pop() {
+            self.visited += 1;
+            let passed = self.cursor.is_some_and(|cursor| position <= cursor);
+            if self.member[position as usize] && !passed {
+                self.cursor = Some(position);
+                return Some(position);
+            }
+        }
+        None
+    }
+
+    /// Leaves the dirty step at `position`, which the walk passes, to the next walk.
+    fn defer(&mut self, position: u32) {
+        self.behind.push(position);
+    }
+
+    /// Ends a walk: what it left behind is the next walk's.
+    fn end_walk(&mut self) {
+        self.cursor = None;
+        let behind = std::mem::take(&mut self.behind);
+        self.ahead.extend(behind.iter().map(|position| Reverse(*position)));
+        self.behind = behind;
+        self.behind.clear();
+    }
+
+    /// The dirty positions, saved in the size of what is dirty.
+    pub fn content(&self) -> DirtyContent {
+        let mut positions: Vec<u32> = self.ahead.iter().map(|Reverse(position)| *position).chain(self.behind.iter().copied()).filter(|position| self.member[*position as usize]).collect();
+        positions.sort_unstable();
+        positions.dedup();
+        DirtyContent(positions)
+    }
+
+    /// Makes `content` the dirty positions, in the size of what is dirty now and of `content`.
+    pub fn restore(&mut self, content: &DirtyContent) {
+        for Reverse(position) in self.ahead.drain() {
+            self.member[position as usize] = false;
+        }
+        for position in self.behind.drain(..) {
+            self.member[position as usize] = false;
+        }
+        self.count = 0;
+        self.cursor = None;
+        for position in &content.0 {
+            self.mark(*position);
+        }
     }
 }
 
@@ -322,14 +450,14 @@ pub struct FunctionRun<'a> {
     /// The nets the functions read and write.
     store: &'a mut Store,
     /// The functions still to run: a write dirties the readers of its net.
-    dirty: &'a mut DirtySet,
+    dirty: &'a mut DirtyOrder,
     /// What the run observes: every change a write makes.
     observer: &'a mut ObservationBuffer,
 }
 
 impl<'a> FunctionRun<'a> {
     /// A run of `plan`'s functions over `store`, with `dirty` the functions to run and `observer` what it observes.
-    pub fn new(plan: &'a DigitalPlan, store: &'a mut Store, dirty: &'a mut DirtySet, observer: &'a mut ObservationBuffer) -> FunctionRun<'a> {
+    pub fn new(plan: &'a DigitalPlan, store: &'a mut Store, dirty: &'a mut DirtyOrder, observer: &'a mut ObservationBuffer) -> FunctionRun<'a> {
         FunctionRun { plan, store, dirty, observer }
     }
 
@@ -389,26 +517,29 @@ impl<'a> FunctionRun<'a> {
     /// Runs the dirty functions the dag orders, those of `cone` only when it is given: a `RESHAPE` is a `Stop::Reshape`
     /// inside a cone and a fault outside it.
     fn walk(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
-        let allowed = |f: usize| cone.is_none_or(|c| c[f]);
+        let walked = self.walk_steps(at, ambient, cone);
+        self.dirty.end_walk();
+        walked
+    }
+
+    /// The steps of `walk`, popped from the dirty order: a step outside `cone` stays dirty for the next walk.
+    fn walk_steps(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
+        let allowed = |f: &usize| cone.is_none_or(|c| c[*f]);
         let plan = self.plan;
-        for step in plan.dag().order() {
+        while let Some(position) = self.dirty.next_step() {
+            let step = &plan.dag().order()[position as usize];
+            let runs = match step {
+                DagStep::Run(f) => allowed(f),
+                DagStep::Relax { functions, .. } => functions.iter().all(allowed),
+            };
+            if !runs {
+                self.dirty.defer(position);
+                continue;
+            }
+            self.dirty.clear(position);
             match step {
-                DagStep::Run(f) => {
-                    if !self.dirty.0[*f] || !allowed(*f) {
-                        continue;
-                    }
-                    self.dirty.0[*f] = false;
-                    self.call_function(at, ambient, *f, cone.is_some(), Landing::Observed)?;
-                }
-                DagStep::Relax { functions: fns, nets } => {
-                    if !fns.iter().any(|f| self.dirty.0[*f]) || !fns.iter().all(|f| allowed(*f)) {
-                        continue;
-                    }
-                    for f in fns {
-                        self.dirty.0[*f] = false;
-                    }
-                    self.relax(at, ambient, fns, nets, cone.is_some())?;
-                }
+                DagStep::Run(f) => self.call_function(at, ambient, *f, cone.is_some(), Landing::Observed)?,
+                DagStep::Relax { functions: fns, nets } => self.relax(at, ambient, fns, nets, cone.is_some())?,
             }
         }
         Ok(())
@@ -564,8 +695,8 @@ impl<'a> FunctionRun<'a> {
             self.write_net(*net, 0, &relaxed.after[i], at);
         }
         // the group has just settled on what its closing writes show: they are no reason to run it again
-        for f in &group.functions {
-            self.dirty.0[*f] = false;
+        if let Some(first) = group.functions.first() {
+            self.dirty.clear(self.plan.dag().position(*first) as u32);
         }
         for net in relaxed.fires {
             self.fire_net(net, at);

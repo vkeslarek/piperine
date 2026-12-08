@@ -914,9 +914,9 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] new engine tests: `the_functions_of_a_microstep_come_from_the_dirty_order` (a diagnostic counter of steps visited equals the steps run), `a_mark_and_a_due_test_cost_what_is_dirty`, `the_calls_of_a_seeded_design_are_those_of_the_full_walk` (the sequence recorded before the change, pinned)
-- [ ] `functions.rs`, `relax.rs`, `checkpoint.rs` pass unedited
-- [ ] Gate check passes: Engine
+- [x] new engine tests: `the_functions_of_a_microstep_come_from_the_dirty_order` (a diagnostic counter of steps visited equals the steps run), `a_mark_and_a_due_test_cost_what_is_dirty`, `the_calls_of_a_seeded_design_are_those_of_the_full_walk` (the sequence recorded before the change, pinned)
+- [x] `functions.rs`, `relax.rs`, `checkpoint.rs` pass unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

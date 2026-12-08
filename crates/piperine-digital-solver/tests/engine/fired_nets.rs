@@ -7,7 +7,7 @@ use piperine_device_fixtures::digital::{CallCounts, Settler, Setter, Timer};
 use piperine_digital_solver::observe::ObservationBuffer;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::queue::Queue;
-use piperine_digital_solver::run::{DirtySet, Fired, FunctionRun, InstantEnvironment, Phase, ReactionRun};
+use piperine_digital_solver::run::{DirtyOrder, Fired, FunctionRun, InstantEnvironment, Phase, ReactionRun};
 use piperine_digital_solver::settle::SettleCommits;
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
@@ -19,7 +19,7 @@ const AT: (DigitalTick, u32) = (DigitalTick(5), 0);
 struct FiringMicrostep {
     plan: DigitalPlan,
     store: Store,
-    dirty: DirtySet,
+    dirty: DirtyOrder,
     queue: Queue,
     observation: ObservationBuffer,
     settle_commits: SettleCommits,
@@ -31,7 +31,7 @@ impl FiringMicrostep {
     fn new(devices: Vec<Placed<'_>>) -> FiringMicrostep {
         let plan = PlanBinding::bind_by_name(devices, TickResolution::default()).expect("the fixture plan binds");
         let store = Store::new(&plan.nets);
-        let dirty = DirtySet::none(&plan);
+        let dirty = DirtyOrder::none(&plan);
         FiringMicrostep { plan, store, dirty, queue: Queue::new(), observation: ObservationBuffer::new(), settle_commits: SettleCommits::default(), calls: 0 }
     }
 

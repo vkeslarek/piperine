@@ -17,7 +17,7 @@ use piperine_device_fixtures::digital::Inverter;
 use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::observe::ObservationBuffer;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{DirtySet, FunctionRun, InstantEnvironment};
+use piperine_digital_solver::run::{DirtyOrder, FunctionRun, InstantEnvironment};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
@@ -88,7 +88,7 @@ impl DeviceImplementation for SelfReader {
 struct CallEnvironment {
     plan: DigitalPlan,
     store: Store,
-    dirty: DirtySet,
+    dirty: DirtyOrder,
     observation: ObservationBuffer,
     step: u32,
 }
@@ -97,7 +97,7 @@ impl CallEnvironment {
     /// The environment of `plan`, every function dirty.
     fn new(plan: DigitalPlan) -> CallEnvironment {
         let store = Store::new(&plan.nets);
-        let dirty = DirtySet::all(&plan);
+        let dirty = DirtyOrder::all(&plan);
         CallEnvironment { plan, store, dirty, observation: ObservationBuffer::new(), step: 0 }
     }
 

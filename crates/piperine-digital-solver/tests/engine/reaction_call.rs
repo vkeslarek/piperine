@@ -20,7 +20,7 @@ use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
 use piperine_digital_solver::pin_tables::PinTables;
 use piperine_digital_solver::plan::{DigitalBinding, DigitalInstancePlan, DigitalPlan};
 use piperine_digital_solver::queue::Queue;
-use piperine_digital_solver::run::{DirtySet, FunctionRun, InstantEnvironment, Phase, ReactionRun};
+use piperine_digital_solver::run::{DirtyOrder, FunctionRun, InstantEnvironment, Phase, ReactionRun};
 use piperine_digital_solver::settle::SettleCommits;
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
@@ -32,7 +32,7 @@ const AT: (DigitalTick, u32) = (DigitalTick(5), 0);
 struct ReactionCalls {
     plan: DigitalPlan,
     store: Store,
-    dirty: DirtySet,
+    dirty: DirtyOrder,
     queue: Queue,
     observation: ObservationBuffer,
     calls: u32,
@@ -42,7 +42,7 @@ impl ReactionCalls {
     /// The state of `plan`, nothing fired.
     fn new(plan: DigitalPlan) -> ReactionCalls {
         let store = Store::new(&plan.nets);
-        let dirty = DirtySet::none(&plan);
+        let dirty = DirtyOrder::none(&plan);
         ReactionCalls { plan, store, dirty, queue: Queue::new(), observation: ObservationBuffer::new(), calls: 0 }
     }
 

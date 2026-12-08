@@ -10,7 +10,7 @@ use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::queue::Queue;
 use piperine_digital_solver::settle::SettleCommits;
-use piperine_digital_solver::run::{InstantEnvironment, DirtySet, Fired, FunctionRun, Phase, ReactionRun};
+use piperine_digital_solver::run::{InstantEnvironment, DirtyOrder, Fired, FunctionRun, Phase, ReactionRun};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
@@ -19,7 +19,7 @@ use piperine_digital_solver::error::DigitalError;
 struct ReactionEnvironment {
     plan: DigitalPlan,
     store: Store,
-    dirty: DirtySet,
+    dirty: DirtyOrder,
     queue: Queue,
     observation: ObservationBuffer,
     calls: u32,
@@ -31,7 +31,7 @@ impl ReactionEnvironment {
     fn new(devices: Vec<Placed<'_>>) -> ReactionEnvironment {
         let plan = PlanBinding::bind_by_name(devices, TickResolution::default()).expect("the fixture plan binds");
         let store = Store::new(&plan.nets);
-        let dirty = DirtySet::none(&plan);
+        let dirty = DirtyOrder::none(&plan);
         ReactionEnvironment { plan, store, dirty, queue: Queue::new(), observation: ObservationBuffer::new(), calls: 0 }
     }
 
@@ -192,7 +192,7 @@ fn a_later_commit_below_its_bound_is_a_fault() {
     // at a resolution of 1 us the flag is dropped at bind, and the same commit is no fault
     let plan = PlanBinding::bind_by_name(vec![("o", Odd::handle(), vec![])], TickResolution { seconds_per_tick: 1e-6 }).unwrap();
     let mut store = Store::new(&plan.nets);
-    let (mut queue, mut obs, mut dirty, mut calls) = (Queue::new(), ObservationBuffer::new(), DirtySet::none(&plan), 0);
+    let (mut queue, mut obs, mut dirty, mut calls) = (Queue::new(), ObservationBuffer::new(), DirtyOrder::none(&plan), 0);
     let mut plan = plan;
     let id = PlanBinding::net_named(&plan, "o.e0");
     FunctionRun::new(&plan, &mut store, &mut dirty, &mut obs).fire_net(id, AT);

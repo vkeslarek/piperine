@@ -16,7 +16,7 @@ use piperine_device_fixtures::examples::ShapeParts;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{InstantEnvironment, DirtySet, FunctionRun};
+use piperine_digital_solver::run::{InstantEnvironment, DirtyOrder, FunctionRun};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
@@ -25,7 +25,7 @@ use piperine_digital_solver::error::DigitalError;
 struct FunctionEnvironment {
     plan: DigitalPlan,
     store: Store,
-    dirty: DirtySet,
+    dirty: DirtyOrder,
     observation: ObservationBuffer,
     step: u32,
 }
@@ -33,12 +33,12 @@ struct FunctionEnvironment {
 impl FunctionEnvironment {
     fn new(plan: DigitalPlan) -> FunctionEnvironment {
         let store = Store::new(&plan.nets);
-        let dirty = DirtySet::none(&plan);
+        let dirty = DirtyOrder::none(&plan);
         FunctionEnvironment { plan, store, dirty, observation: ObservationBuffer::new(), step: 0 }
     }
 
     fn all_dirty(mut self) -> FunctionEnvironment {
-        self.dirty = DirtySet::all(&self.plan);
+        self.dirty = DirtyOrder::all(&self.plan);
         self
     }
 
@@ -235,7 +235,7 @@ fn changed_is_zero_one_microstep_later() {
     assert!(e.store.fired(rise), "a rising edge in the microstep of the change");
     e.next_microstep();
     assert!(!e.store.changed(e.net("clk")));
-    e.dirty = DirtySet::all(&e.plan); // force the function to run again
+    e.dirty = DirtyOrder::all(&e.plan); // force the function to run again
     e.run().unwrap();
     assert!(!e.store.fired(rise), "the same clk, CHANGED read 0: no edge");
 }
