@@ -2657,9 +2657,9 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [ ] no row of these crates is left in the allowance
-- [ ] the crates build; no test is edited
-- [ ] Gate check passes: Quick over the crates touched
+- [x] no row of these crates is left in the allowance
+- [x] the crates build; no test is edited
+- [x] Gate check passes: Quick over the crates touched
 
 **Tests**: integration
 **Gate**: quick

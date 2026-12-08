@@ -963,11 +963,11 @@ impl Rogue {
 
     /// `react`: commits through a range the shape does not declare.
     unsafe extern "C" fn react(_: *mut RawInstance, k: u32, frame: *const RawReactionFrame) -> u32 {
-        // SAFETY: ABI §15.5: `frame`, its `commit_queue` and its context are valid for this call.
+        // SAFETY: ABI §8.5: `frame`, its `commit_queue` and its context are valid for this call.
         let (queue, context) = unsafe { (&*(*frame).commit_queue, (*frame).commit_queue_context) };
         let bytes = [1u8, 1, 1];
         let (commit_site, len) = if k == 0 { (0, 3) } else { (9, 2) };
-        // SAFETY: ABI §15.6: `commit` is called inside `react` with the frame's own context; the target is a single
+        // SAFETY: ABI §8.6: `commit` is called inside `react` with the frame's own context; the target is a single
         // value, so the element is 0.
         unsafe { (queue.commit)(context, commit_site, 0, 0, len, bytes.as_ptr(), 0.0) }
     }
@@ -976,7 +976,7 @@ impl Rogue {
     pub fn handle() -> DeviceHandle {
         let module = ROGUE.get_or_init(|| {
             // SAFETY: `Rogue::shape` is a valid shape that lives for the process (a `OnceLock` static), and the four
-            // entries above keep the contracts of ABI §15.
+            // entries above keep the contracts of ABI §8.
             unsafe {
                 RawDeviceType::from_raw_parts(
                     Str::from_static("rogue"),

@@ -95,7 +95,7 @@ impl Gain {
         static DEVICE_TYPE: OnceLock<RawDeviceType> = OnceLock::new();
         DEVICE_TYPE.get_or_init(|| {
             // SAFETY: the default shape is a static shape, and the four entries keep the contracts of
-            // ABI §15 for the process: they read nothing and the instance is never dereferenced.
+            // ABI §8 for the process: they read nothing and the instance is never dereferenced.
             unsafe {
                 RawDeviceType::from_raw_parts(Str::from_static("gain"), Gain::default_shape().as_raw(), std::ptr::null(), Gain::create, Gain::destroy, Gain::evaluate, Gain::react)
             }

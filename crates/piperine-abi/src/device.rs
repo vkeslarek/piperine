@@ -12,7 +12,7 @@ use crate::shape::builder::SharedShape;
 use crate::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex};
 
 /// A device's error: status `FAULT` with `code` and `message` in the failure message, or
-/// `RESHAPE` when these parameter values need another shape (ABI §16.3).
+/// `RESHAPE` when these parameter values need another shape (ABI §9.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fault {
     /// Device-chosen fault code.

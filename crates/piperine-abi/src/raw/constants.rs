@@ -38,7 +38,7 @@ pub mod leaf {
     pub const F64: u32 = 11;
 }
 
-/// The status a call returns (abi.md §1, concept 13).
+/// The status a call returns (ABI Annex A, concept 13).
 pub mod status {
     /// The call succeeded.
     pub const OK: u32 = 1;

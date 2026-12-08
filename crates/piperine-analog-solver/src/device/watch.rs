@@ -107,7 +107,7 @@ impl<'a> Watches<'a> {
             // and, with no previous value kept, nothing at the next one. Only an infinity fails.
             if v.is_infinite() {
                 return Err(AnalogError::device(format!(
-                    "instance `{}`: watch `{}` ({}) is not finite: {v} (abi.md A4)",
+                    "instance `{}`: watch `{}` ({}) is not finite: {v} (ABI §9.5)",
                     inst.path, w.name, w.origin
                 )));
             }

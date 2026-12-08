@@ -1,4 +1,4 @@
-//! The C contract of abi.md §3: every struct `#[repr(C)]`
+//! The C contract of ABI §1 to §3: every struct `#[repr(C)]`
 //! with its fields in the listed order, every enumeration a group of named
 //! `u32` constants. Values start at 1 (flags at bit 0), so an all-zero entry
 //! never carries a valid kind. Beside it, the one typed view of a cell's

@@ -65,7 +65,7 @@ fn array_pins_validate_their_count_and_initial_value() {
 
 #[test]
 fn a_whole_array_read_holds_an_array_view() {
-    // The bytes of a WHOLE_ARRAY read are the view's own bytes (ABI §14.1): a lens reads an element through it.
+    // The bytes of a WHOLE_ARRAY read are the view's own bytes (ABI §7.1): a lens reads an element through it.
     let rows = [[0u8], [1], [0]];
     let view = RawArrayView { context: rows.as_ptr().cast(), element_count: 3, element_size: 1, read: ArrayViews::read };
     let read_back = RawArrayView::from_bytes(view.as_bytes()).expect("a view's bytes hold a view");
@@ -78,7 +78,7 @@ fn a_whole_array_read_holds_an_array_view() {
 struct ArrayViews;
 
 impl ArrayViews {
-    /// The bytes of a WHOLE_ARRAY read are the view's own bytes (ABI §14.1): a lens reads an element through it.
+    /// The bytes of a WHOLE_ARRAY read are the view's own bytes (ABI §7.1): a lens reads an element through it.
     unsafe extern "C" fn read(data: *const std::ffi::c_void, element: u64, _aspect: u32) -> *const u8 {
         // SAFETY: `data` is the `[[u8; 1]; 3]` the test passed as the view's data and `element` is below 3.
         unsafe { data.cast::<[u8; 1]>().add(element as usize).cast::<u8>() }

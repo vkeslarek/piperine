@@ -60,14 +60,14 @@ unsafe extern "C" fn create_made<F: DeviceFactory>(
 
 /// Entry `destroy` of a device type of the authoring surface: frees an instance holding a `T`.
 unsafe extern "C" fn destroy_authored<T>(instance: *mut RawInstance) {
-    // SAFETY: ABI §15.3: `instance` came from `create_implemented` or `create_made`, a `ThunkInstance<T>`, and is
+    // SAFETY: ABI §8.3: `instance` came from `create_implemented` or `create_made`, a `ThunkInstance<T>`, and is
     // destroyed once.
     unsafe { Thunk::<T>::destroy_instance(instance) }
 }
 
 /// Entry `evaluate` of `RawDeviceType::implemented_by::<D>`: runs function `index` of an instance of `D`.
 unsafe extern "C" fn evaluate_implemented<D: DeviceImplementation>(instance: *mut RawInstance, index: u32, frame: *const RawFunctionFrame) -> u32 {
-    // SAFETY: ABI §15.1 and §19: `instance` is a live `ThunkInstance<D>` from `create_implemented`, with no other call
+    // SAFETY: ABI §8.1 and §12: `instance` is a live `ThunkInstance<D>` from `create_implemented`, with no other call
     // on it in flight, and `frame` is one valid frame.
     unsafe { Thunk::<D>::evaluate_on(instance, index, frame, |device, function, lens| D::evaluate(device, function, lens)) }
 }
@@ -130,13 +130,13 @@ impl<T> Thunk<T> {
     /// Writes `fault` into `message`, the text cut to the capacity at a character boundary.
     fn write_message(message: *mut RawFailureMessage, fault: &Fault) {
         if !message.is_null() {
-            // SAFETY: ABI §15.1.4: a non-null `message` is one writable failure message for this call.
+            // SAFETY: ABI §8.1.4: a non-null `message` is one writable failure message for this call.
             unsafe { message.write(RawFailureMessage::of(fault.code, &fault.message)) };
         }
     }
 
     /// A request for another shape from an entry other than `evaluate`, made a fault: only `evaluate` returns
-    /// `RESHAPE` (ABI §15.2, §15.5).
+    /// `RESHAPE` (ABI §8.2, §8.5).
     fn without_reshape(fault: Fault, entry: &str) -> Fault {
         if !fault.reshape {
             return fault;
@@ -175,7 +175,7 @@ impl<T> Thunk<T> {
         if lengths.is_empty() {
             return Vec::new();
         }
-        // SAFETY: ABI §15.4: `reads` is one pointer per read (the caller's contract above).
+        // SAFETY: ABI §8.4: `reads` is one pointer per read (the caller's contract above).
         let pointers = unsafe { core::slice::from_raw_parts(pointers, lengths.len()) };
         pointers
             .iter()
@@ -184,7 +184,7 @@ impl<T> Thunk<T> {
                 if *length == 0 {
                     &[][..]
                 } else {
-                    // SAFETY: ABI §15.1.3: each read buffer has exactly the byte length the shape gives its aspect.
+                    // SAFETY: ABI §8.1.3: each read buffer has exactly the byte length the shape gives its aspect.
                     unsafe { core::slice::from_raw_parts(*pointer, *length) }
                 }
             })
@@ -201,7 +201,7 @@ impl<T> Thunk<T> {
         if lengths.is_empty() {
             return Vec::new();
         }
-        // SAFETY: ABI §15.4: `writes` is one pointer per write.
+        // SAFETY: ABI §8.4: `writes` is one pointer per write.
         let pointers = unsafe { core::slice::from_raw_parts(pointers, lengths.len()) };
         pointers
             .iter()
@@ -210,7 +210,7 @@ impl<T> Thunk<T> {
                 if *length == 0 {
                     &mut [][..]
                 } else {
-                    // SAFETY: ABI §15.1.3: one buffer per write, of its length, so no two alias.
+                    // SAFETY: ABI §8.1.3: one buffer per write, of its length, so no two alias.
                     unsafe { core::slice::from_raw_parts_mut(*pointer, *length) }
                 }
             })
@@ -298,7 +298,7 @@ impl<T> Thunk<T> {
         if instance.is_null() {
             return;
         }
-        // SAFETY: ABI §15.3: the caller's contract above.
+        // SAFETY: ABI §8.3: the caller's contract above.
         let instance = unsafe { Box::from_raw(instance.cast::<ThunkInstance<T>>()) };
         // A panicking Drop must not unwind into C; the instance is gone either way.
         let _ = catch_unwind(AssertUnwindSafe(move || drop(instance)));
@@ -309,18 +309,18 @@ impl<T> Thunk<T> {
     ///
     /// # Safety
     ///
-    /// `frame` is one valid function frame (ABI §15.4) and `instance` a live `ThunkInstance<T>` from `create_from`,
-    /// with no other call on it in flight (ABI §19).
+    /// `frame` is one valid function frame (ABI §8.4) and `instance` a live `ThunkInstance<T>` from `create_from`,
+    /// with no other call on it in flight (ABI §12).
     unsafe fn evaluate_on(
         instance: *mut RawInstance,
         index: u32,
         frame: *const RawFunctionFrame,
         run: impl FnOnce(&T, FunctionIndex, &mut FunctionFrameLens<'_>) -> Result<(), Fault>,
     ) -> u32 {
-        // SAFETY: ABI §15.1.2: `frame` is one function frame.
+        // SAFETY: ABI §8.1.2: `frame` is one function frame.
         let message = unsafe { (*frame).message };
         Self::guarded(message, || {
-            // SAFETY: ABI §19 "no two calls on one instance overlap": `instance` is a live `ThunkInstance<T>` from
+            // SAFETY: ABI §12 "no two calls on one instance overlap": `instance` is a live `ThunkInstance<T>` from
             // `create_from`, shared for this call only.
             let instance = unsafe { &*instance.cast::<ThunkInstance<T>>() };
             // SAFETY: as above, `frame` is one valid function frame.
@@ -332,13 +332,13 @@ impl<T> Thunk<T> {
             else {
                 return Err(Fault::new(0, format!("function {index} does not exist")));
             };
-            // SAFETY: ABI §15.4: `reads` and `writes` hold one pointer per read and per write, each to a buffer of the
+            // SAFETY: ABI §8.4: `reads` and `writes` hold one pointer per read and per write, each to a buffer of the
             // length the shape gives its aspect.
             let (reads, writes) = unsafe { (Self::cut(frame.reads, reads), Self::cut_mut(frame.writes, writes)) };
             let (wanted, values): (&[u8], &mut [f64]) = if partials == 0 {
                 (&[], &mut [])
             } else {
-                // SAFETY: ABI §15.4: `wanted` and `partials` hold one entry per partial.
+                // SAFETY: ABI §8.4: `wanted` and `partials` hold one entry per partial.
                 unsafe { (core::slice::from_raw_parts(frame.wanted, partials), core::slice::from_raw_parts_mut(frame.partials, partials)) }
             };
             run(&instance.device, function, &mut FunctionFrameLens::new(reads, writes, wanted, values))?;
@@ -351,15 +351,15 @@ impl<T> Thunk<T> {
     ///
     /// # Safety
     ///
-    /// `frame` is one valid reaction frame (ABI §15.5) and `instance` a live `ThunkInstance<T>` from `create_from`,
-    /// with no other call on it in flight (ABI §19).
+    /// `frame` is one valid reaction frame (ABI §8.5) and `instance` a live `ThunkInstance<T>` from `create_from`,
+    /// with no other call on it in flight (ABI §12).
     unsafe fn react_on(
         instance: *mut RawInstance,
         index: u32,
         frame: *const RawReactionFrame,
         run: impl FnOnce(&T, ReactionIndex, &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault>,
     ) -> u32 {
-        // SAFETY: ABI §15.1.2: `frame` is one reaction frame.
+        // SAFETY: ABI §8.1.2: `frame` is one reaction frame.
         let message = unsafe { (*frame).message };
         Self::guarded(message, || {
             // SAFETY: as in `evaluate_on`.
@@ -374,9 +374,9 @@ impl<T> Thunk<T> {
             ) else {
                 return Err(Fault::new(0, format!("reaction {index} does not exist")));
             };
-            // SAFETY: ABI §15.5: `reads` holds one pointer per read.
+            // SAFETY: ABI §8.5: `reads` holds one pointer per read.
             let reads = unsafe { Self::cut(frame.reads, reads) };
-            // SAFETY: ABI §15.5: `commit_queue` is the caller's queue, valid for this call.
+            // SAFETY: ABI §8.5: `commit_queue` is the caller's queue, valid for this call.
             let queue: &RawCommitQueue = unsafe { &*frame.commit_queue };
             if (queue.size as usize) < size_of::<RawCommitQueue>() {
                 return Err(Fault::new(status::FAULT, format!("the commit queue's size {} does not reach its commit entry", queue.size)));
@@ -388,7 +388,7 @@ impl<T> Thunk<T> {
                 if offset as u64 + bytes.len() as u64 > declared.length as u64 {
                     return status::FAULT;
                 }
-                // SAFETY: ABI §15.6 "It is called inside the `react` call that received this queue": this is that
+                // SAFETY: ABI §8.6 "It is called inside the `react` call that received this queue": this is that
                 // call, and `bytes` lives for it.
                 unsafe { (queue.commit)(context, site, element, declared.offset + offset, bytes.len() as u32, bytes.as_ptr(), after) }
             };

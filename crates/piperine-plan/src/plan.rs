@@ -3,11 +3,11 @@
 //! node, one `PRIVATE` continuous pin per potential branch (its flow unknown), and one `GLOBAL`
 //! `TEMPERATURE` pin when the body reads `temperature()`. Terms follow the branches: a flow
 //! branch has a `FLOW` term for its direct addends and a `DDT` term for its `ddt` addends; a
-//! potential branch has the two `FLOW` terms of abi.md A1, and a `DDT` term `{f, GROUND}` when it
+//! potential branch has the two `FLOW` terms of ABI §6.1, and a `DDT` term `{f, GROUND}` when it
 //! has `ddt` addends. Inputs: one `LIMIT` per `limit` site, then one `STIM` per `ac_stim` site.
 //!
 //! Functions: `limit:<site>` per `limit` site, `stim:<k>` per `ac_stim` site, then `terms`,
-//! which writes every term (abi.md A3 keeps limits and terms apart), then `check:<p>` per param
+//! which writes every term (ABI §6.2 keeps limits and terms apart), then `check:<p>` per param
 //! with a `where`: it reads the params the condition names and writes the param's private `BIT`
 //! pin `check:<p>`, a where condition (ABI `WHERE_CONDITION`, which the lowering writes as `HAS_CHECK`
 //! on the check pin itself). The check pins are the last M1 pins of the shape; the discrete pins of
@@ -52,7 +52,7 @@ pub static SESSION_PARAMETER: ShapeLayout = ShapeLayout { size: 16, align: 8, fi
 pub enum PlanTerm {
     /// A flow branch's direct addends, summed.
     Flow(u32),
-    /// A branch's `ddt` addends, summed (negated on a potential branch, abi.md A1).
+    /// A branch's `ddt` addends, summed (negated on a potential branch, ABI §6.1).
     Charge(u32),
     /// A potential branch's `FLOW {plus, minus}` term: its private flow pin.
     Current(u32),
@@ -60,14 +60,14 @@ pub enum PlanTerm {
     /// its direct addends. A switch branch's takes, per solve, the equation of the kind enabled
     /// in it (a potential source, the flow sum, or zero flow, §11 rule 2).
     Eq(u32),
-    /// A derivative site's `FLOW {u, GROUND}` term, `u` being its rate pin `d<k>.rate` (abi.md A1:
+    /// A derivative site's `FLOW {u, GROUND}` term, `u` being its rate pin `d<k>.rate` (ABI §6.1:
     /// the row `u - op(x) = 0`).
     DerivativeRate(u32),
     /// A derivative site's `DDT {u, GROUND}` term of value `-x`, `x` being the site's state; it
     /// names the site's `abstol` pin when the site has one.
     DerivativeState(u32),
-    /// A delay site's `FLOW {u, GROUND}` term, `u` being its output pin `delay<k>.value` (abi.md
-    /// A1: the row `u - op(x) = 0`).
+    /// A delay site's `FLOW {u, GROUND}` term, `u` being its output pin `delay<k>.value` (ABI
+    /// §6.1: the row `u - op(x) = 0`).
     DelayOutput(u32),
     /// A delay site's `DELAY {u, GROUND}` term of value `-x`, `x` being the site's input; its
     /// `TIME` is written by `terms` (`Target::DelayTime`) and its `max` is the pin
@@ -108,7 +108,7 @@ pub enum PlanMode {
     /// The `changed` event of drive `k`'s undelayed pin.
     DelayedEvent(u32),
     /// The `changed` event of `carrier`, which the time of `at` event `event` reads: it fires
-    /// that timer's arming reaction (abi.md R1).
+    /// that timer's arming reaction (ABI §8.5).
     Rearm {
         /// The `at` event to re-arm.
         event: u32,
@@ -124,10 +124,10 @@ pub enum PlanSource {
     Node(u32),
     /// A potential branch's private flow pin.
     BranchFlow(u32),
-    /// A derivative site's rate pin `d<k>.rate` (abi.md A1's private pin `u`): a continuous
+    /// A derivative site's rate pin `d<k>.rate` (ABI §6.1's private pin `u`): a continuous
     /// unknown that is 0 in an equilibrium solve.
     Derivative(u32),
-    /// A delay site's output pin `delay<k>.value` (abi.md A1's private pin `u`): a continuous
+    /// A delay site's output pin `delay<k>.value` (ABI §6.1's private pin `u`): a continuous
     /// unknown that is `x` in an equilibrium solve.
     Delay(u32),
     /// A `limit` site's input `VALUE`.
@@ -135,7 +135,7 @@ pub enum PlanSource {
     /// An `ac_stim` site's input `VALUE`.
     StimulusValue(u32),
     /// A noise source's input `VALUE`: 0 in every solve, the source's input in a noise sweep
-    /// (abi.md A2).
+    /// (ABI §6.2, ABI §6.3).
     NoiseValue(u32),
     /// The value of a parameter's pin.
     Param(u32),
@@ -148,9 +148,9 @@ pub enum PlanSource {
     Carrier(u32),
     /// The `VALUE` of a resolved carrier's others pin: what the other drives of its net resolve to (`s.others()`).
     Others(u32),
-    /// The `PREVIOUS` of a carrier's pin: its bytes before its most recent change (abi.md §4.1,
+    /// The `PREVIOUS` of a carrier's pin: its bytes before its most recent change (ABI §7.1,
     /// msl-digital A7). Between `Carrier` and `CarrierChanged`, so a function that reads all
-    /// three of one carrier reads `[VALUE, PREVIOUS, CHANGED]`, the order of abi.md §11.4.
+    /// three of one carrier reads `[VALUE, PREVIOUS, CHANGED]`, the order of the aspects of ABI §7.1.
     CarrierPrevious(u32),
     /// The `CHANGED` byte of a carrier's pin.
     CarrierChanged(u32),
@@ -174,16 +174,16 @@ pub enum PlanSource {
     LimitLast(u32),
     /// The `AGE` input of a `limit` site.
     LimitAge(u32),
-    /// The ambient `STATIC`: an equilibrium solve, or an instant of one (abi.md §4.2).
+    /// The ambient `STATIC`: an equilibrium solve, or an instant of one (ABI §7.1).
     Static,
-    /// The ambient `TIME`: the time of the solve or of the instant (abi.md §4.2).
+    /// The ambient `TIME`: the time of the solve or of the instant (ABI §7.1).
     Time,
-    /// The ambient `FREQ`: the analysis frequency, 0 outside an AC analysis (abi.md §4.2).
+    /// The ambient `FREQ`: the analysis frequency, 0 outside an AC analysis (ABI §7.1).
     Frequency,
     /// The `GLOBAL` pin of an analysis kind: whether the running analysis is of this kind.
     Analysis(ValueAnalysisKind),
     /// The `CHANGED` byte of the event pin of event `k`: whether the event fired in this
-    /// microstep (`Expr::Fired`, abi.md §4.1).
+    /// microstep (`Expr::Fired`, ABI §7.1).
     Fired(u32),
     /// The `CHANGED` byte of the `GLOBAL` `SETTLE` pin: whether the settle phase of this
     /// instant is running (§15 step 4). The event function of each `settle` event reads it
@@ -194,7 +194,7 @@ pub enum PlanSource {
     SessionParameter(u32),
     /// An array carrier read whole, or at a run-time element, whatever the part (`x`, `x[i]`, `x[i].prev()`,
     /// `x[i].changed()`): the `ArrayView` over the pin, which serves every part of every element. A reaction's read, or
-    /// a discrete function's (a definition `q = mem[at]`, abi.md §3); the read names the pin with `element` `WHOLE_ARRAY`. The
+    /// a discrete function's (a definition `q = mem[at]`, ABI §7.1); the read names the pin with `element` `WHOLE_ARRAY`. The
     /// `analog` block reads constant elements only (the elaborator spells a run-time one out).
     Whole(u32),
     /// One constant element of an array carrier: `(carrier, element, aspect)`, the aspect one of
@@ -204,7 +204,7 @@ pub enum PlanSource {
 
 impl PlanSource {
     /// The element this read names: `WHOLE_ARRAY` for a whole array read, the element for a
-    /// constant element read, 0 for every other read (abi.md §3).
+    /// constant element read, 0 for every other read (ABI §7.1).
     pub fn element(self) -> u64 {
         match self {
             PlanSource::Whole(..) => WHOLE_ARRAY,
@@ -322,8 +322,8 @@ impl ReadSet {
             ValueEnvironment::TemperatureGiven => Some(PlanSource::TemperatureGiven),
             ValueEnvironment::Gmin => Some(PlanSource::Gmin),
             ValueEnvironment::SourceScale => Some(PlanSource::SourceScale),
-            // ambient reads (abi.md §4.2): `check()` lets only `terms`, `cross:*` and reactions
-            // hold them, the readers abi.md gives `TIME` and `STATIC`
+            // ambient reads (ABI §7.1): `check()` lets only `terms`, `cross:*` and reactions
+            // hold them, the readers ABI §7.1 gives `TIME` and `STATIC`
             ValueEnvironment::Time => Some(PlanSource::Time),
             ValueEnvironment::Static => Some(PlanSource::Static),
             ValueEnvironment::Frequency => Some(PlanSource::Frequency),
@@ -355,7 +355,7 @@ impl ReadSet {
         set.0.extend(body.fired_reads(target).into_iter().map(PlanSource::Fired));
         set.0.extend(body.derivative_reads(target).into_iter().map(PlanSource::Derivative));
         set.0.extend(body.delay_reads(target).into_iter().map(PlanSource::Delay));
-        // A noise source's input is read by the analog evaluation alone (abi.md §4.2): a check, an
+        // A noise source's input is read by the analog evaluation alone (ABI §7.1): a check, an
         // event, a drive or a reaction reads 0 there, which is the value at every accepted solution.
         if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::NoiseDensity(_) | Query::Trace(_)) {
             set.0.extend(body.noise_reads(target).into_iter().map(PlanSource::NoiseValue));
@@ -411,7 +411,7 @@ pub struct PlanPins {
     /// pin itself).
     pub timers: Vec<Option<u32>>,
     /// The `GLOBAL` `START` pin, after the timer pins, when the body has an `at` event: every
-    /// timer is armed at the first instant (abi.md R1).
+    /// timer is armed at the first instant (ABI §8.5).
     pub start: Option<u32>,
     /// Per event, `(carrier, pin)` for each carrier the time of an `at` event reads: the event
     /// pin `at:<k>.<carrier>` its `changed` event fires, after the `START` pin.
@@ -432,7 +432,7 @@ pub struct PlanPins {
     /// event (§13 rule 17): the engine fires it in the settle phase (§15 step 4).
     pub settle: Option<u32>,
     /// The `PORT` pin `drive:<carrier>[<element>]` of each drive of one element of an array carrier, after the `SETTLE`
-    /// pin; `None` for any other drive. It is bound to that element of the array net by a window (abi.md §3: a
+    /// pin; `None` for any other drive. It is bound to that element of the array net by a window (ABI §5.1: a
     /// function writes one element through a scalar pin).
     pub element_drives: Vec<Option<u32>>,
     /// The drive pin and the others pin of each carrier of a resolved nature, parallel to the carriers, after the element
@@ -595,7 +595,7 @@ impl BodyPlan {
         format!("{}:{}:{}", origin.file, origin.line, origin.column)
     }
 
-    /// One private output pin per delay site, after the rate pins (abi.md A1).
+    /// One private output pin per delay site, after the rate pins (ABI §6.1).
     fn delay_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<u32> {
         body
             .delays()
@@ -807,7 +807,7 @@ impl BodyPlan {
             PlanTarget::Check(p) => s.pin_write(pins.checks.get(p as usize).copied().flatten().unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Carrier(c) => s.pin_write(pins.carrier(c), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::ResolvedDrive(c) => s.pin_write(pins.resolved_drive(c), aspect::DISCRETE_PIN_VALUE),
-            // abi.md §4.1: an event pin is written through its `CHANGED` byte (nonzero fires it).
+            // ABI §7.1: an event pin is written through its `CHANGED` byte (nonzero fires it).
             PlanTarget::EventPin(k) => s.pin_write(pins.events.get(k as usize).copied().unwrap_or(GROUND), aspect::EVENT_PIN_FIRED),
             PlanTarget::Delayed(k) => s.pin_write(pins.delayed(k).map_or(GROUND, |d| d.value), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::ElementDrive(k) => s.pin_write(pins.element_drive(k), aspect::DISCRETE_PIN_VALUE),

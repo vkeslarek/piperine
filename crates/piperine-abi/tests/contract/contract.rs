@@ -1,4 +1,4 @@
-//! The C contract of abi.md §3 as `piperine-abi` compiles it: every constant's
+//! The C contract of ABI §1 to §3 as `piperine-abi` compiles it: every constant's
 //! pinned value, stride-aware list reading and its refusal of a stride below
 //! the element, the crate's empty dependency list, the raw views' private
 //! pointer fields, and `unsafe` confined to `raw.rs`, `thunk.rs` and
@@ -30,7 +30,7 @@ fn every_constant_has_its_pinned_value() {
     assert_eq!(SESSION_DEFAULT, u32::MAX - 1);
     assert_ne!(GROUND, SESSION_DEFAULT);
     assert_eq!(MAJOR, 1);
-    // the contract is unreleased: major 1, edited in place, minor 0 (abi.md §3)
+    // the contract is unreleased: major 1, edited in place, minor 0 (ABI §11)
     assert_eq!(MINOR, 0);
     assert_eq!(SYMBOL, "piperine_abi_1");
     assert_eq!(RawFailureMessage::TEXT_CAPACITY, 248);
@@ -38,7 +38,7 @@ fn every_constant_has_its_pinned_value() {
 
 #[test]
 fn the_commit_queue_has_one_commit() {
-    // ABI §15: the reaction's handle on the commit queue is its `size` and its one `commit` entry, which names the
+    // ABI §8: the reaction's handle on the commit queue is its `size` and its one `commit` entry, which names the
     // element of its target (0 for a single value and for an event pin): no second entry for arrays, so it is 16
     // bytes and the contract is minor 0. Superseded here: the present `Host` was 24 bytes, `commit` and
     // `commit_element`.

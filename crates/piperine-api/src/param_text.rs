@@ -51,7 +51,7 @@ pub enum ParamText {
         /// The payload, zero for `None`.
         value: ParamTextScalar,
     },
-    /// A `Logic<N>` param: the exact bytes of its pin, the planes `binary` and `value` its pattern lays out (`abi.md` P3), at any
+    /// A `Logic<N>` param: the exact bytes of its pin, the planes `binary` and `value` its pattern lays out (ABI §4.2), at any
     /// `N`.
     Pattern {
         /// The pin's bytes: the plane `binary` (1 where a level is 0 or 1), then the plane `value` (the level where binary, else

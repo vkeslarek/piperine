@@ -5,7 +5,7 @@
 //! an integer of `N > 64` bits one `U64` field of `count` `ceil(N/64)`, low limb first: the bit
 //! pattern of spec §2's table (`Float<N>`: the IEEE 754 bits; an integer: two's complement at the
 //! type's width, sign-extended to the limb boundary for `Int<N>`). Two pins of one type have equal
-//! layouts (abi.md P4) because the layout is a function of the IR type alone.
+//! layouts (ABI §10) because the layout is a function of the IR type alone.
 
 use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_ir::{Ir, ValueType, WideId};

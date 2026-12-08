@@ -84,7 +84,7 @@ impl RecordLayout {
     }
 
     /// Where the record starts in a `TRACE` watch: after the `BOOL` presence byte, at the
-    /// record's own alignment (abi.md A5).
+    /// record's own alignment (ABI §6.6).
     pub fn trace_start(&self) -> u32 {
         1u32.next_multiple_of(self.align)
     }
@@ -123,8 +123,8 @@ impl PlanDigital {
     }
 
     /// Adds one `TRACE` watch per trace site of the `analog` block, `trace:<k>`, after the `CAP`
-    /// watches: its layout is a `BOOL` presence byte (0 for "not written in this evaluation", abi.md
-    /// A5) followed by the record layout of the site's stream, whose fields the site leaves out
+    /// watches: its layout is a `BOOL` presence byte (0 for "not written in this evaluation", ABI
+    /// §6.6) followed by the record layout of the site's stream, whose fields the site leaves out
     /// stay zero. Returns each site's watch.
     pub(crate) fn trace_watches(s: &mut PlanShape, body: Body<'_>) -> Result<Vec<u32>, PlanError> {
         body.traces()

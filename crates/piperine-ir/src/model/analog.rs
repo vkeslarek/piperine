@@ -14,14 +14,14 @@ pub struct AnalogSite {
     pub origin: IrOrigin,
     /// A `limit` read under a condition: the conjunction of the enclosing conditions, a `bool`
     /// lowered standalone (outside every condition). When it is false the limiter does not run
-    /// and the held value stays (abi.md A3, §14.7.4). `None` for a `limit` at the top of the
+    /// and the held value stays (ABI §6.2, §14.7.4). `None` for a `limit` at the top of the
     /// `analog` block and for every `ac_stim` site, which needs none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<ExpressionId>,
 }
 
 /// A derivative site: a `ddt` whose result is read anywhere but as a whole addend of an
-/// unconditional contribution (abi.md A1). Its rate is the private continuous pin `d<k>.rate`,
+/// unconditional contribution (ABI §6.1). Its rate is the private continuous pin `d<k>.rate`,
 /// an unknown that is 0 in an equilibrium solve, the integrator's derivative of `state` in a
 /// transient step and `jω·state` in a sweep; `Expression::Derivative(k)` reads it. Its index in the
 /// body's list is its identity.

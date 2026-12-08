@@ -1,7 +1,7 @@
 //! The shapes of the forms the IR amendments of msl-digital add (design "Amendments behind the
 //! IR", A1 to A7): the ambient reads `now()` and `is_static()`, timers, record pins, the
 //! flow of a potential branch, and the previous value of a carrier. Each test builds a small body
-//! by hand and reads its shape entry by entry; every expected entry is written from abi.md (the
+//! by hand and reads its shape entry by entry; every expected entry is written from the device ABI specification (the
 //! section cited at its assertion), and every shape passes the validator.
 
 use super::shape_entry::ShapeEntry;
@@ -356,9 +356,9 @@ fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape();
     let (l, p, n, f) = (ShapeEntry::discrete_pin(shape, "l"), ShapeEntry::continuous_pin(shape, "p"), ShapeEntry::continuous_pin(shape, "n"), ShapeEntry::continuous_pin(shape, "b0.flow"));
-    // abi.md A1: a potential branch is its private flow pin `f`, the term `FLOW {p, n}` that
+    // ABI §6.1: a potential branch is its private flow pin `f`, the term `FLOW {p, n}` that
     // carries it into KCL, and its equation row `FLOW {f, GROUND}`; a `ddt` addend of a
-    // potential contribution is a `DDT {f, GROUND}` term on that same row (abi.md §11.6, the
+    // potential contribution is a `DDT {f, GROUND}` term on that same row (ABI §6.1, the
     // DAC's `eq` row, with the charge as its own term)
     let terms: Vec<(String, u32, u32, u32)> = shape.terms.iter().map(|t| (t.name.as_str().to_string(), t.operator, t.positive, t.negative)).collect();
     let (flow, ddt, ground) = (term_operator::DIRECT, term_operator::TIME_DERIVATIVE, piperine_abi::raw::GROUND);
@@ -391,7 +391,7 @@ fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
 
 #[test]
 fn a_previous_value_is_the_previous_part_of_the_pin() {
-    // the flip-flop of abi.md §11.4 with `rise()` as the stdlib writes it (design A7, part IV
+    // the D flip-flop of ABI §8.5 with `rise()` as the stdlib writes it (design A7, part IV
     // §22.1): the previous level is low and the level is high
     //
     // ```text

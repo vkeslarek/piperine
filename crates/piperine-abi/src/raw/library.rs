@@ -196,7 +196,7 @@ impl RawFailureMessage {
     /// The capacity of `text` in bytes.
     pub const TEXT_CAPACITY: usize = 248;
 
-    /// A message with no code and no text: what a caller hands a call before it runs (ABI §15.1.4).
+    /// A message with no code and no text: what a caller hands a call before it runs (ABI §8.1.4).
     pub const EMPTY: RawFailureMessage = RawFailureMessage { code: 0, length: 0, text: [0; RawFailureMessage::TEXT_CAPACITY] };
 
     /// The message of `code` and `text`, the text cut to the capacity at a character boundary.

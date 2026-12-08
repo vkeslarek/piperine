@@ -42,7 +42,7 @@ pub struct StatementPlan {
     pub target: PlanTarget,
     /// `Some`: the statement is `LATER` with this `min_after`, in seconds.
     pub min_after: Option<f64>,
-    /// The statement is `REPLACE` (abi.md C3): a commit through it removes every pending one.
+    /// The statement is `REPLACE` (ABI §9.2, ABI §7.5): a commit through it removes every pending one.
     pub replace: bool,
     /// The byte range `(offset, len)` the statement commits inside the pin, or inside one element of an array pin
     /// (`ArrayPin::range`); `None`: the whole pin, or the whole element.
@@ -57,7 +57,7 @@ impl StatementPlan {
 
     /// The statement of a commit to `carrier` (an element of type `ty`, an array of `count` of them when `Some`) delayed
     /// by `after`, through the steps `path` into its value: over the whole element, or over the byte range of the field
-    /// or value-array element the path names (abi.md §3).
+    /// or value-array element the path names (ABI §4.2).
     pub fn commit_through(ir: &Ir, carrier: u32, ty: &ValueType, count: Option<u64>, after: Option<ExpressionId>, path: &[Projection]) -> StatementPlan {
         let range = if count.is_some() || !path.is_empty() { ArrayPin::range(ir, ty, path) } else { None };
         StatementPlan { range, ..Self::commit(ir, carrier, after) }
@@ -96,7 +96,7 @@ impl StatementPlan {
     }
 
     /// The `min_after` of a commit delayed by `after`: the delay itself when it is a real
-    /// literal greater than 0, else none (abi.md §6 C1).
+    /// literal greater than 0, else none (ABI §8.6).
     pub fn min_after(ir: &Ir, after: ExpressionId) -> Option<f64> {
         match ir.expression(after) {
             Expression::Real(r) if r.get() > 0.0 => Some(r.get()),
@@ -253,7 +253,7 @@ impl PlanDigital {
             let plan = ReactionPlan {
                 mode: ReactionMode::Reaction(k as u32),
                 on: r.on.iter().map(|e| pins.events.get(*e as usize).copied().unwrap_or(u32::MAX)).collect(),
-                // abi.md §4.2: a reaction reads no `FREQ`; the `freq()` of a function it calls is 0
+                // ABI §7.1: a reaction reads no `FREQ`; the `freq()` of a function it calls is 0
                 // (§14.4.4), which the printer binds
                 reads: Self::reaction_reads(body, k as u32).0.into_iter().filter(|s| *s != PlanSource::Frequency).collect(),
                 statements: StatementPlan::of_reaction(body, k as u32),
@@ -299,7 +299,7 @@ impl PlanDigital {
     }
 
     /// Adds `plan` to the shape as reaction `name`: each statement is a commit site that commits the whole of its
-    /// carrier's pin, or fires an event pin (no bytes, abi.md C4).
+    /// carrier's pin, or fires an event pin (no bytes, ABI §4.3).
     pub(super) fn declare(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, name: &str, origin: &str, plan: &ReactionPlan) {
         let limits = body.limits().len() as u32;
         let stims = body.stimuli().len() as u32;

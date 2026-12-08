@@ -1,5 +1,5 @@
-//! The lenses over a call's frame (ABI §15): what a device sees when it runs a function or a reaction. A lens
-//! hands out copies only: a typed value is read by copy through a pointer of any alignment (ABI §15.1.3) and
+//! The lenses over a call's frame (ABI §8): what a device sees when it runs a function or a reaction. A lens
+//! hands out copies only: a typed value is read by copy through a pointer of any alignment (ABI §8.1.3) and
 //! written by copy, so no method returns a reference to a typed value. A lens holds one buffer per read and one per
 //! write, in the shape's own order, each cut to the length the shape gives its aspect.
 
@@ -30,7 +30,7 @@ impl<'a> FrameReads<'a> {
         Ok(read(self.bytes(position)?))
     }
 
-    /// The array a whole-array read holds, as the view the call lends (ABI §15.6).
+    /// The array a whole-array read holds, as the view the call lends (ABI §8.6).
     fn array(&self, position: ReadPosition) -> Result<RawArrayView, Fault> {
         let bytes = self.bytes(position)?;
         RawArrayView::from_bytes(bytes)
@@ -76,7 +76,7 @@ impl<'a> FunctionFrameLens<'a> {
         self.reads.value(position)
     }
 
-    /// The array a whole-array read holds, as the view the call lends (ABI §15.6).
+    /// The array a whole-array read holds, as the view the call lends (ABI §8.6).
     pub fn array(&self, position: ReadPosition) -> Result<RawArrayView, Fault> {
         self.reads.array(position)
     }
@@ -185,7 +185,7 @@ impl CommitTargets {
     }
 }
 
-/// Where a reaction lens hands each commit (ABI §15.6): `(commit site, element, offset inside the site's range,
+/// Where a reaction lens hands each commit (ABI §8.6): `(commit site, element, offset inside the site's range,
 /// bytes, after)` to a status. The element is 0 for a single value and for an event pin.
 pub type CommitQueueSink<'a> = dyn FnMut(u32, u64, u32, &[u8], f64) -> u32 + 'a;
 
@@ -221,7 +221,7 @@ impl<'a> ReactionFrameLens<'a> {
         self.reads.value(position)
     }
 
-    /// The array a whole-array read holds, as the view the call lends (ABI §15.6).
+    /// The array a whole-array read holds, as the view the call lends (ABI §8.6).
     pub fn array(&self, position: ReadPosition) -> Result<RawArrayView, Fault> {
         self.reads.array(position)
     }
@@ -240,7 +240,7 @@ impl<'a> ReactionFrameLens<'a> {
 }
 
 /// A commit site of the running reaction: the one place a reaction commits through. Its one commit goes to the
-/// commit queue's one `commit` entry (ABI §15.6), with the element the target asks for: 0 for a single value and
+/// commit queue's one `commit` entry (ABI §8.6), with the element the target asks for: 0 for a single value and
 /// for an event pin, and the element named with [`element`](Self::element), below the count, for an array.
 pub struct CommitSiteHandle<'l, 'a> {
     queue: &'l RefCell<&'a mut CommitQueueSink<'a>>,

@@ -1,4 +1,4 @@
-//! The byte length of every buffer of a call's frame (ABI §15.1.3): one per read and one per write, in the shape's
+//! The byte length of every buffer of a call's frame (ABI §8.1.3): one per read and one per write, in the shape's
 //! own order, each the length the shape gives its aspect. A caller checks the buffers it hands a call against them,
 //! and a thunk cuts the frame it receives with them.
 

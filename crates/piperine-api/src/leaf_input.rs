@@ -1,5 +1,5 @@
 //! `LeafInput` and `LeafEncoding`: a value a host writes to one leaf of a composite param (`--param Top.pat.binary=<n>`,
-//! `Session::set_at`), and the bytes the leaf holds for it (abi.md P3). An integer leaf is written exactly, from its digits or
+//! `Session::set_at`), and the bytes the leaf holds for it (ABI §4.2). An integer leaf is written exactly, from its digits or
 //! from an `f64` that is a whole number, in the range of the leaf's own type (a `Logic<60>` plane is a `UInt<60>`), whatever its
 //! width: no value is rounded through an `f64` (Part VIII §23.1 rule 13).
 

@@ -1,7 +1,7 @@
 //! The shapes of the digital and mixed bodies: carriers as discrete
 //! pins, drives and events as discrete functions, reactions and their statements, `cross`
 //! watches and analog reads of carriers. Expected entries are written from the transpiler spec and
-//! abi.md (§3.1 P3, §4, §5, §6, §11.4, §11.5), cited at each assertion; the bodies are the
+//! the device ABI specification (ABI §4.2, §6.4, §7, §8.5, §8.6), cited at each assertion; the bodies are the
 //! hand-built buck slice of `piperine-ir/tests/support/digital.rs`.
 
 use super::shape_entry::ShapeEntry;
@@ -152,7 +152,7 @@ impl PinView {
 struct ShapeBodies;
 
 impl ShapeBodies {
-    // EU-16 AC 4 (C68), abi.md P3 and P5: the pin `piperine-plan` lays out for a carrier of `Option<u8>` is a `BOOL`
+    // EU-16 AC 4 (C68), ABI §4.2, ABI §5.2: the pin `piperine-plan` lays out for a carrier of `Option<u8>` is a `BOOL`
     // presence field `some` at 0 and the payload `value` (`U8`) at 1, two bytes with no field that holds a flag; an
     // `Option<f64>` is the presence byte then the eight bytes of the real
     fn options(b: &mut IrBuilder) -> BodyId {
@@ -234,7 +234,7 @@ impl ShapeBodies {
         body
     }
 
-    // abi.md §6 C1 and RS-12 AC 4: `LATER` with `min_after` only when the delay is a literal
+    // ABI §8.6 and RS-12 AC 4: `LATER` with `min_after` only when the delay is a literal
     // constant greater than 0. A body committing `q` six ways, and a drive with a literal delay:
     //   on clk.changed() {
     //       q <- x after 2n;  q <- x after 0.0;  q <- x after -1n;  q <- x;
@@ -319,7 +319,7 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     // a discrete pin (RS-12 AC 1): no other table holds a pin
     assert!(shape.continuous_pins.is_empty() && shape.event_pins.is_empty());
 
-    // RS-12 AC 1: the layouts. `BIT`, `F64` and `BYTE` are abi.md P3's shipped layouts; the
+    // RS-12 AC 1: the layouts. `BIT`, `F64` and `BYTE` are ABI §4.2's shipped layouts; the
     // rest is the narrowest leaf that holds N bits.
     let expected = [
         DigitalShapeProbe::layout(&BIT),
@@ -454,7 +454,7 @@ fn a_drive_is_a_discrete_function() {
 
 #[test]
 fn an_event_is_an_event_pin_and_its_function() {
-    // abi.md §11.4, the D flip-flop:
+    // the D flip-flop of the device ABI (ABI §8.5, §8.6):
     //   pins: clk, d (PORT BIT);  q (PORT BIT, init LOW);  rise (PRIVATE event)
     //   fn 0 "rise":  reads [clk.VALUE, clk.PREVIOUS, clk.CHANGED]   writes [rise]
     // The IR's `rise()` is `changed` guarded by `high()` (RS-12 AC 3: the function reads `VALUE`
@@ -550,7 +550,7 @@ fn a_delayed_drive_is_a_pin_an_event_and_a_reaction() {
 
 #[test]
 fn a_reaction_lists_its_events_reads_and_statements() {
-    // abi.md §11.4, reaction 0 of the D flip-flop: `on [rise]  reads [d]  writes [S0 {q}]`; the
+    // reaction 0 of the D flip-flop (ABI §8.5): `on [rise]  reads [d]  writes [S0 {q}]`; the
     // statement commits the whole `BIT` of `q` (offset 0, 2 bytes) at the next microstep, so
     // without `LATER` (RS-12 AC 4).
     let (ir, body) = Alone::design(Buck::dff);
@@ -664,7 +664,7 @@ fn a_probing_reaction_reads_the_continuous_pin() {
 
 #[test]
 fn a_cross_event_is_a_watch_with_partials() {
-    // abi.md §11.5, the comparator: two `CROSS` watches, each firing its `PRIVATE` event pin,
+    // the comparator (ABI §6.4): two `CROSS` watches, each firing its `PRIVATE` event pin,
     // written by an analog function with a partial against each continuous pin it reads; one
     // reaction per event, committing `HIGH` or `LOW` to `out` (init `LOW`) with no reads. The
     // buck's comparator is std `A2D` (convert.msl:9-13): one node `a` and the params `vth`,
@@ -774,7 +774,7 @@ fn every_buck_slice_shape_validates() {
 #[test]
 fn every_record_layout_holds_its_declared_fields_only() {
     // §19 rule 1 (EU-15 AC 1): a record layout is the stream's declared fields and no other; each
-    // is a carrier (abi.md P3: the value byte, then its known byte) at the next offset its
+    // is a carrier (ABI §4.2: the value byte, then its known byte) at the next offset its
     // alignment allows, the size rounded up to the largest alignment, so the last field of the
     // pin is the stream's last field, for a stream of any shape.
     let streams: [(&str, Vec<(&str, ValueType)>); 3] = [
@@ -945,7 +945,7 @@ fn a_settle_event_reads_the_global_settle_pin() {
 
 #[test]
 fn a_body_without_settle_has_no_settle_pin() {
-    // abi.md §4: a `GLOBAL` pin exists only for a body that asks for it
+    // ABI §5.3: a session-net pin exists only for a body that asks for it
     for make in [Buck::dff, Buck::oscillator] {
         let (ir, body) = Alone::design(make);
         let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
@@ -981,7 +981,7 @@ impl Guarding {
 }
 
 /// The levelized order of a shape's discrete functions, by the dag the digital solver runs them in
-/// (abi.md §9 D1): every discrete and event pin is a net, a function reads and writes the nets of its pins.
+/// (ABI §9.1): every discrete and event pin is a net, a function reads and writes the nets of its pins.
 struct Levelized;
 
 impl Levelized {
@@ -1020,7 +1020,7 @@ impl Levelized {
 fn an_event_function_reading_another_event_runs_after_it() {
     // §13 rule 9, design D8: the guarded event is declared first (`event:0`) and reads the
     // `CHANGED` byte of the event its guard names, declared after it (`PlanSource::Fired(1)`, `event:1`),
-    // so the order of the shape's functions is the wrong one; the dependency of abi.md D1, from
+    // so the order of the shape's functions is the wrong one; the dependency of ABI §9.1, from
     // what each function reads and writes, runs `event:1` first; the shape validates (no cycle)
     let (ir, body) = Alone::design(Guarding::body);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
@@ -1095,7 +1095,7 @@ impl Resolved {
 
 #[test]
 fn a_resolved_carrier_has_value_drive_and_others_pins() {
-    // RN-03 (abi.md §9 D1): a resolved carrier is its value pin (`V`, read), one drive pin (`RELAX`, written) and,
+    // RN-03 (ABI §9.1): a resolved carrier is its value pin (`V`, read), one drive pin (`RELAX`, written) and,
     // because the body calls `others()`, one others pin (`V`, read); a definition of the carrier writes the drive pin.
     let (ir, body) = Alone::design(Resolved::holder);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
@@ -1129,7 +1129,7 @@ fn a_resolved_carrier_has_value_drive_and_others_pins() {
 
 #[test]
 fn the_drive_layout_appends_a_plain_driving_byte() {
-    // abi.md §9 D1: the layout of a drive net is the driven type's fields followed by `driving: BOOL`; the resolver
+    // ABI §9.1: the layout of a drive net is the driven type's fields followed by `driving: BOOL`; the resolver
     // reads each drive through a pin of that layout, so the nets of a resolved carrier have equal layouts (P4).
     let (ir, body) = Alone::design(Resolved::resolver);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
@@ -1237,7 +1237,7 @@ impl Resolved {
 
 #[test]
 fn a_resolved_net_binds_drives_value_and_others() {
-    // RN-04 (abi.md §9 D1, spec §5.2.11): the holder's drive pin is the net of its drive and its others pin the net of that
+    // RN-04 (ABI §9.1, spec §5.2.11): the holder's drive pin is the net of its drive and its others pin the net of that
     // drive's others; the resolver reads each drive net and writes the value net, which every reader's value pin meets.
     let ir = Resolved::design();
     for (cell, body) in [(&HOLDER_SHAPE, "Source"), (&RESOLVER_SHAPE, "Count$resolve~2")] {

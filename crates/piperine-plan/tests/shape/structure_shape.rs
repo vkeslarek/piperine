@@ -100,7 +100,7 @@ fn a_switch_equation_is_not_affine() {
 
 #[test]
 fn a_body_without_new_forms_keeps_its_shape() {
-    // A potential branch with a `ddt` addend: the pins and the terms are those of abi.md A1, in
+    // A potential branch with a `ddt` addend: the pins and the terms are those of ABI §6.1, in
     // the order they had before this feature (`b0.flow`, `b0.eq`, `b0.charge`).
     let ir = Switching::ir(BranchKind::Potential, |b| {
         let (potential, charge) = (Switching::contribute(b, QuantityRole::Potential, 1.0), Switching::probe(b));
@@ -183,7 +183,7 @@ fn a_derivative_abstol_names_its_pin() {
 #[test]
 fn a_derivative_read_is_a_differentiable_pin_read() {
     // `i(a, gnd) +> 2.0 * rate(D0)`: `terms` reads the node `a` (the state's) and the rate pin; both
-    // are tangent slots, and the contribution has a partial against the rate (abi.md A1: the
+    // are tangent slots, and the contribution has a partial against the rate (ABI §6.1: the
     // rate is an unknown like a flow).
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let site = Switching::site(b, None);

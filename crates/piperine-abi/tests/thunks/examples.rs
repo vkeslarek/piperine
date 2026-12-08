@@ -1,4 +1,4 @@
-//! The worked examples of abi.md §11.1 to §11.6 as fixtures: each device, called through
+//! The worked examples of ABI Annex E as fixtures: each device, called through
 //! `RawDeviceType::implemented_by::<D>` and `caller::DeviceHandle`, produces the values and partials its
 //! text states at one hand-computed point, the flip-flop and the comparator
 //! commit what they state, every shape passes the validator, and every function

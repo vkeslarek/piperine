@@ -99,10 +99,10 @@ unsafe extern "C" fn record(data: *mut c_void, commit_site: u32, element: u64, o
     // SAFETY: `data` is the `Recorder` passed as `commit_queue_context` by `react_with`.
     let rec = unsafe { &mut *data.cast::<Recorder>() };
     if element != 0 {
-        // Every target of the probe is a single value or an event pin, whose element is 0 (ABI §15.6).
+        // Every target of the probe is a single value or an event pin, whose element is 0 (ABI §8.6).
         return status::FAULT;
     }
-    // SAFETY: ABI §15.6: `bytes` holds `len` bytes.
+    // SAFETY: ABI §8.6: `bytes` holds `len` bytes.
     let b = if len == 0 { Vec::new() } else { unsafe { std::slice::from_raw_parts(bytes, len as usize) }.to_vec() };
     rec.seen.push((commit_site, offset, len, b, after));
     rec.answer

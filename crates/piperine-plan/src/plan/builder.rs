@@ -210,7 +210,7 @@ impl<'a> BodyPlanBuilder<'a> {
         branches
     }
 
-    /// One private rate pin per derivative site, after the branch flow pins (abi.md A1).
+    /// One private rate pin per derivative site, after the branch flow pins (ABI §6.1).
     fn derivative_pins(&mut self) -> Vec<u32> {
         let shape = &mut self.shape;
         self.body
@@ -274,7 +274,7 @@ impl<'a> BodyPlanBuilder<'a> {
     }
 
     /// The terms of each branch: a flow branch has a `FLOW` term for its direct addends and a `DDT`
-    /// term for its `ddt` addends; a potential branch has the two `FLOW` terms of abi.md A1.
+    /// term for its `ddt` addends; a potential branch has the two `FLOW` terms of ABI §6.1.
     fn branch_terms(&mut self, pins: &PlanPins, terms: &mut Vec<PlanTerm>) -> Result<(), PlanError> {
         let body = self.body;
         for (b, branch) in body.branches().iter().enumerate() {

@@ -1,4 +1,4 @@
-//! The bytes of a carrier value as the plan lays it out (abi.md §3.1 P3): the value
+//! The bytes of a carrier value as the plan lays it out (ABI §4.2): the value
 //! little-endian and nothing else.
 
 /// The bytes a carrier of each scalar type holds.

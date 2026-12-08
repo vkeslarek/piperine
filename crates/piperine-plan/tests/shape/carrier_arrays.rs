@@ -185,7 +185,7 @@ fn a_field_commit_is_a_statement_over_its_levels() {
     assert_eq!(writes, vec![(words, 1, 2), (pair, 3, 1), (words, 0, 3)], "the byte range of each commit");
 }
 
-/// A body whose `analog` block reads an array of carriers, which the elaborator never emits (abi.md §7.3 condition 3).
+/// A body whose `analog` block reads an array of carriers, which the elaborator never emits (ABI §7.3 condition 3).
 struct AnalogArrayRead;
 
 impl AnalogArrayRead {
@@ -203,7 +203,7 @@ impl AnalogArrayRead {
 
 #[test]
 fn an_analog_function_that_reads_an_array_is_refused_by_name() {
-    // abi.md §7.3 condition 3: the plan refuses a foreign producer's analog read of an array pin
+    // ABI §7.3 condition 3: the plan refuses a foreign producer's analog read of an array pin
     let ir = AnalogArrayRead::ir();
     let refused = BodyPlan::build(ir.bodies().next().expect("a body")).expect_err("the analog read of an array is refused");
     assert_eq!(refused.body, "Op");

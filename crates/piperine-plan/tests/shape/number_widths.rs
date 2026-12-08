@@ -1,4 +1,4 @@
-//! The layouts and bytes of the number widths in the plan (abi.md §3.1 P3, P4): `f32` is the `F32` leaf, `f16` one `U16`, `f128` one `U64` field of
+//! The layouts and bytes of the number widths in the plan (ABI §4.2, ABI §10): `f32` is the `F32` leaf, `f16` one `U16`, `f128` one `U64` field of
 //! `count` 2 and an integer of `N > 64` bits one `U64` field of `count` `ceil(N/64)`, low limb
 //! first, alone, in a struct, in an array and in a record field. The oracle is the spec's §2 table
 //! (the IEEE 754 bit pattern; two's complement) written out by hand in each expectation.
@@ -77,7 +77,7 @@ impl PinReading {
 
 #[test]
 fn each_new_scalar_has_its_leaf_count_and_bytes() {
-    // §2 table, abi.md §3.1 P3: alone, a scalar is the leaf, its count, its size and its bytes
+    // §2 table, ABI §4.2: alone, a scalar is the leaf, its count, its size and its bytes
     let f32_layout = CarrierLayout::of(&ValueType::F32).expect("an f32 pin");
     assert_eq!((f32_layout.size, f32_layout.align, PinReading::fields(f32_layout)), (4, 4, vec![(leaf::F32, 0, 1)]));
     let f16_layout = CarrierLayout::of(&ValueType::F16).expect("an f16 pin");
@@ -140,7 +140,7 @@ fn a_new_scalar_inside_a_composite_is_one_leaf_with_its_count() {
     );
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape();
-    assert_eq!(piperine_abi::validate::Validator::check(shape), Ok(()), "a U64 field of count > 1 and an f32 pin validate (abi.md §3.1 P3)");
+    assert_eq!(piperine_abi::validate::Validator::check(shape), Ok(()), "a U64 field of count > 1 and an f32 pin validate (ABI §4.2)");
 
     let wide = PinReading::pin(shape, "wide");
     assert_eq!((wide.layout.size, PinReading::fields(&wide.layout)), (32, vec![(leaf::U64, 0, 4)]), "a discrete pin");

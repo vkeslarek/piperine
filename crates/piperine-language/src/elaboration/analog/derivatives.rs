@@ -1,4 +1,4 @@
-//! `ddt` wherever a core module goes (Part IV §14.5, abi.md A1; analog-structure mechanism 3).
+//! `ddt` wherever a core module goes (Part IV §14.5, ABI §6.1; analog-structure mechanism 3).
 //!
 //! A `ddt` is a **whole addend** when it is written as a leaf of the top-level `+`/`-` chain of an
 //! unconditional contribution with one argument, directly or through a body `let` that binds the

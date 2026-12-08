@@ -1,4 +1,4 @@
-//! The finite-difference verifier of declared partials (abi.md §8): purity
+//! The finite-difference verifier of declared partials (ABI §7.4): purity
 //! (F1) lets a function be re-run at perturbed inputs, so each declared
 //! partial is compared with a central difference. It calls nothing but
 //! `DeviceHandle::evaluate`.

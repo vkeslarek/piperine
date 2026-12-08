@@ -86,7 +86,7 @@ impl Session {
         let shape = CellShape::of(self.ir(), &ty).ok_or_else(not_logic)?;
         let (levels, plane) = shape.logic_planes().ok_or_else(not_logic)?;
         let mut bytes = LogicPattern::parse_with_width(pattern, levels).map_err(|fault| Failure::logic_pattern(fault, pattern, levels, &format!("the port `{port}`")))?.bytes(plane);
-        // a drive of a resolved net is present: its `driving` byte follows the value (`abi.md` P3)
+        // a drive of a resolved net is present: its `driving` byte follows the value (ABI §4.2)
         if resolved {
             bytes.push(1);
         }

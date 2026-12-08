@@ -1,6 +1,6 @@
 //! The whole buck converter runs from its MSL source (checks C145, C149 and C150): `Buck` of `examples/buck` is the top of a project whose
 //! root crate is the buck package itself, elaborated, transpiled with no `rustc` warning, every
-//! body's shape valid (abi.md §3), and run on the solver for 10 switching periods with `en` not
+//! body's shape valid (ABI §10), and run on the solver for 10 switching periods with `en` not
 //! driven. Its in-ports are nets of the top that no one writes, so `en` stays unknown, which the
 //! supervisor reads as not enabled (`examples/buck/SPEC.md` §8: `Off` until enabled). Expected
 //! values are written from SPEC §2, §5.3, §8 and §10 S10.
@@ -103,7 +103,7 @@ fn no_never_record_fails_while_not_enabled() {
     // `Never` has no result: it is a child instance of the DPWM, `no_shoot_through`
     let never_at = "Buck.ctl.pwm.no_shoot_through";
     let all = seen.all();
-    // each record names its own site (abi.md C5), decoded with `Ir::record_at`
+    // each record names its own site (ABI §4.2), decoded with `Ir::record_at`
     let decoded: Vec<(i64, Vec<u8>, Vec<(String, String)>)> = all
         .iter()
         .filter(|o| o.analysis == SideAnalysisKind::Transient)

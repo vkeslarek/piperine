@@ -25,7 +25,7 @@ impl PinLayout {
         }
     }
 
-    /// The canonical bytes of `value` held as `ty` (abi.md P3); `None` when it is no value of `ty`.
+    /// The canonical bytes of `value` held as `ty` (ABI §4.2); `None` when it is no value of `ty`.
     pub fn bytes_in(ir: &Ir, ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
         match CarrierLayout::in_ir(ir, ty) {
             Some(_) => CarrierLayout::bytes_in(ir, ty, value),

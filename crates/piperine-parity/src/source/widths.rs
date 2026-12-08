@@ -18,7 +18,7 @@ pub struct WidthCase {
     pub zero: String,
     /// The MSL expression the reaction commits.
     pub expression: String,
-    /// The bytes of the carrier's committed value (abi.md §3.1: little-endian, wide values as `U64` limbs).
+    /// The bytes of the carrier's committed value (ABI §4.2: little-endian, wide values as `U64` limbs).
     pub expected: Vec<u8>,
 }
 

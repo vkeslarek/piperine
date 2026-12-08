@@ -96,7 +96,7 @@ impl CarrierLayout {
         }
     }
 
-    /// The bytes of `value` held as `ty` (abi.md P3): the value little-endian at offset 0 and
+    /// The bytes of `value` held as `ty` (ABI §4.2): the value little-endian at offset 0 and
     /// nothing else. `None` when `value` is not a value of `ty`.
     pub fn bytes(ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
         let layout = Self::of(ty)?;

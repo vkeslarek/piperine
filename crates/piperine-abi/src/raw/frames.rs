@@ -73,7 +73,7 @@ impl RawArrayView {
             return None;
         }
         // SAFETY: `RawArrayView` is `repr(C)` plain data (pointers, integers); the bytes are enough (checked above)
-        // and `read_unaligned` needs no alignment. The caller wrote a real view into this read (ABI §14.1).
+        // and `read_unaligned` needs no alignment. The caller wrote a real view into this read (ABI §7.1).
         Some(unsafe { core::ptr::read_unaligned(bytes.as_ptr().cast::<RawArrayView>()) })
     }
 
@@ -93,7 +93,7 @@ impl RawArrayView {
         if length == 0 {
             return Some(&[]);
         }
-        // SAFETY: ABI §15.6: `read` is the caller's reader for `context` and returns `length` bytes that stay valid
+        // SAFETY: ABI §8.6: `read` is the caller's reader for `context` and returns `length` bytes that stay valid
         // and unchanged until the call that holds the view returns, which outlives this borrow of the view.
         Some(unsafe { core::slice::from_raw_parts((self.read)(self.context, element, aspect), length) })
     }

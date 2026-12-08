@@ -1,5 +1,5 @@
-//! The solver side of a call (ABI §15): a `DeviceHandle` owns one instance of a `RawDeviceType` and calls it through
-//! the device type's entries, building the frames of ABI §15 from checked buffers: one per read and one per write, in
+//! The solver side of a call (ABI §8): a `DeviceHandle` owns one instance of a `RawDeviceType` and calls it through
+//! the device type's entries, building the frames of ABI §8 from checked buffers: one per read and one per write, in
 //! the shape's own order. Both sub-solvers call every device through it, whatever produced the device type.
 
 use std::any::Any;
@@ -65,7 +65,7 @@ impl CallError {
     }
 }
 
-/// The status of a call (ABI §15), as a consumer matches on it.
+/// The status of a call (ABI §8), as a consumer matches on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CallStatus {
     /// The call did what was asked.
@@ -108,7 +108,7 @@ impl CallStatus {
     }
 }
 
-/// One commit a reaction asked for through the commit queue's `commit` entry, as the solver receives it (ABI §15.6).
+/// One commit a reaction asked for through the commit queue's `commit` entry, as the solver receives it (ABI §8.6).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RequestedCommit<'a> {
     /// The index of the commit site, in the calling reaction's `commit_sites`.
@@ -159,7 +159,7 @@ impl<'a> ViewHandle<'a> {
     /// `ArrayView.read`: the bytes of one element, from the source `context` points at.
     unsafe extern "C" fn read(context: *const c_void, element: u64, aspect: u32) -> *const u8 {
         // SAFETY: `context` is the `source` field of a live `ViewHandle` (`view` above), kept in place until the call
-        // that reads the view returns (ABI §15.6).
+        // that reads the view returns (ABI §8.6).
         let source = unsafe { *context.cast::<&dyn ElementSource>() };
         source.element(element, aspect).as_ptr()
     }
@@ -167,7 +167,7 @@ impl<'a> ViewHandle<'a> {
 
 /// One live instance of a device type.
 ///
-/// `DeviceHandle` is `Send`: calls on different instances may run on different threads (ABI §19). No two calls on
+/// `DeviceHandle` is `Send`: calls on different instances may run on different threads (ABI §12). No two calls on
 /// one instance may overlap: [`share`](DeviceHandle::share)d handles of one instance take a lock for the length of
 /// each call, so they are `Sync` too.
 #[derive(Debug)]
@@ -186,7 +186,7 @@ struct Inner {
     lengths: Option<FrameLengths>,
     /// The kind of each function, computed once at `create`; empty when the view cannot read the shape.
     function_kinds: Vec<FunctionKind>,
-    /// Calls on one instance never overlap (ABI §19): shares of a handle take this for the length of each `evaluate`
+    /// Calls on one instance never overlap (ABI §12): shares of a handle take this for the length of each `evaluate`
     /// and `react`. It holds the pointer lists an `evaluate` builds, so a call after the first allocates nothing.
     calls: std::sync::Mutex<EvaluateBuffers>,
 }
@@ -198,7 +198,7 @@ struct EvaluateBuffers {
     writes: Vec<*mut u8>,
 }
 
-// SAFETY: ABI §19 "Calls on different instances may run on different threads": the instance is only called while
+// SAFETY: ABI §12 "Calls on different instances may run on different threads": the instance is only called while
 // `calls` is held, so no two calls on it overlap whichever share or thread makes them.
 unsafe impl Send for Inner {}
 // SAFETY: as for `Send`; `calls` serializes every call through a shared reference.
@@ -216,9 +216,9 @@ impl CommitQueueContext<'_> {
     const QUEUE: RawCommitQueue = RawCommitQueue { size: size_of::<RawCommitQueue>() as u32, commit: Self::commit };
 
     /// `CommitQueue.commit`: hands one commit to the solver's closure. A panic it raises is kept (resumed once the
-    /// device returned) and the device is answered `FAULT` (ABI §15.1.1).
+    /// device returned) and the device is answered `FAULT` (ABI §8.1.1).
     unsafe extern "C" fn commit(context: *mut c_void, commit_site: u32, element: u64, offset: u32, length: u32, bytes: *const u8, after: f64) -> u32 {
-        // SAFETY: ABI §15.5: `commit_queue_context` is what `DeviceHandle::react` passed, a live
+        // SAFETY: ABI §8.5: `commit_queue_context` is what `DeviceHandle::react` passed, a live
         // `CommitQueueContext` for this call.
         let context = unsafe { &mut *context.cast::<CommitQueueContext<'_>>() };
         if context.panic.is_some() {
@@ -227,7 +227,7 @@ impl CommitQueueContext<'_> {
         let bytes: &[u8] = if length == 0 {
             &[]
         } else {
-            // SAFETY: ABI §15.6: `bytes` holds `length` bytes for this call.
+            // SAFETY: ABI §8.6: `bytes` holds `length` bytes for this call.
             unsafe { core::slice::from_raw_parts(bytes, length as usize) }
         };
         let commit = &mut context.commit;
@@ -247,7 +247,7 @@ impl DeviceHandle {
         let values: Vec<RawParameterValue> =
             values.iter().map(|(discrete_pin, bytes)| RawParameterValue { discrete_pin: *discrete_pin, bytes: raw::Bytes::from_slice(bytes) }).collect();
         let mut message = RawFailureMessage::EMPTY;
-        // SAFETY: ABI §15.2: `device_type` is a live device type; `values` and `message` live for the call.
+        // SAFETY: ABI §8.2: `device_type` is a live device type; `values` and `message` live for the call.
         let made = unsafe { (device_type.create)(device_type, List::from_slice(&values), &mut message) };
         if let Some(refusal) = StatusRule::create(device_type.name().as_str()).refusal(made.status) {
             return Err(refusal);
@@ -255,7 +255,7 @@ impl DeviceHandle {
         if made.status != status::OK || made.instance.is_null() || made.shape.is_null() {
             return Err(CallError::from_message(made.status, &message));
         }
-        // SAFETY: ABI §15.3: the shape lives until the instance created with it is destroyed.
+        // SAFETY: ABI §8.3: the shape lives until the instance created with it is destroyed.
         let shape: &RawShape<'_> = unsafe { &*made.shape };
         let view = ShapeView::of(shape).ok();
         let lengths = view.as_ref().map(FrameLengths::of);
@@ -296,7 +296,7 @@ impl DeviceHandle {
 
     /// The instance's shape.
     pub fn shape(&self) -> &RawShape<'_> {
-        // SAFETY: ABI §15.3: the shape lives until the instance created with it is destroyed, and the instance lives
+        // SAFETY: ABI §8.3: the shape lives until the instance created with it is destroyed, and the instance lives
         // as long as `self`.
         unsafe { &*self.inner.shape }
     }
@@ -377,7 +377,7 @@ impl DeviceHandle {
             partials: partials.as_mut_ptr(),
             message: &mut message,
         };
-        // SAFETY: ABI §15.4: the caller checked the buffers against the function's lengths, and the buffers are
+        // SAFETY: ABI §8.4: the caller checked the buffers against the function's lengths, and the buffers are
         // locked for the call.
         let returned = unsafe { (self.inner.device_type.evaluate)(self.inner.instance, function, &frame) };
         let digital = self.inner.function_kinds.get(function as usize) == Some(&FunctionKind::Digital);
@@ -414,7 +414,7 @@ impl DeviceHandle {
         };
         let returned = {
             let _calls = self.inner.calls.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            // SAFETY: ABI §15.5: `reads` matches the reaction's reads (checked above); the queue and its context
+            // SAFETY: ABI §8.5: `reads` matches the reaction's reads (checked above); the queue and its context
             // outlive the call.
             unsafe { (self.inner.device_type.react)(self.inner.instance, reaction, &frame) }
         };
@@ -447,7 +447,7 @@ impl DeviceHandle {
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        // SAFETY: ABI §15.3: the instance came from this device type's `create` and is destroyed once, here.
+        // SAFETY: ABI §8.3: the instance came from this device type's `create` and is destroyed once, here.
         unsafe { (self.device_type.destroy)(self.instance) }
     }
 }

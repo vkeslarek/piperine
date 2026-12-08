@@ -210,7 +210,7 @@ fn a_top_with_discrete_in_ports_starts_them_at_their_initial_values() {
     assert!(session.ir().net_at("Top.en").is_some(), "the port is a net of the top");
     let circuit = session.circuit().expect("a circuit");
     let result = circuit.transient(TransientAnalysisOptions::new(1e-9, 1e-10), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
-    // the first step is the operating point; a `Bit` is laid out as its value byte (abi.md P3):
+    // the first step is the operating point; a `Bit` is laid out as its value byte (ABI §4.2):
     // nothing wrote `en` after its initial value, so it holds `true`
     let first = result.get(0).expect("the operating point");
     let en = first.digital_named("Top.en").expect("the net `Top.en` in the result");
