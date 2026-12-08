@@ -2045,6 +2045,39 @@ extras of the package (`piperine[plot]`, `piperine[pandas]`, `piperine[polars]`)
 **Scope:** `crates/piperine-python` presentation methods and their tests.
 **Status:** Approved by the user, 2026-11-30 (spec table "CSV/plot presentation").
 
+### MD-91: digital performance: a fused unit is a device under the ABI; the engine lands pass groups by a side table; a sink states what it reads
+
+`digital-performance` (2026-12-07). The user's words. 2026-11-22: "Escreve a spec do digital-performance e
+deixa postponed por favor. Coloca no final a ordem topologica como requisito também, assim matamos a maior
+parte do problema de performance" and "ordena em topo order e reavalia até convergir ou limite de passos,
+assim ele aproveita o cache"; the answers "Q1 Sim Q2 Isso, o ABI suporta já Q3 Sim Q4 Ok Q5 Perfeito".
+2026-12-07: OQ1 to OQ4 and DP-P3 AC 5 ("topo suas decisões"), and "O importante aqui é o resultado
+assintotico (trend)".
+
+Rules (design.md "Project-level decision"):
+
+1. A fused unit is a device under the ABI; the raw layout does not move.
+2. The engine lands the pass groups of a fused unit by a side table of the plan (group g due at microstep
+   n + g). It is written here and in `ARCHITECTURE.md` only, not in `docs/abi` (D4 (a)).
+3. A sink states what it reads; a run that needs nothing is not made to deliver it.
+4. Fusion never changes a result and is off, by name, where it cannot hold that.
+
+Questions D1 to D7, as answered on 2026-12-07:
+
+- D1 (a): one kernel per module body plus per-instance schedule tables ("aceito a recomendação dado que nosso
+  target não é a velocidade 100% e sim fator constante do verilator"). A hybrid (small domains inlined, large
+  ones kernel and table) is a possible follow-up for DP-P6, only if the constant factor calls for it.
+- D2 (a): fusion off and the forced mode are host fields of `RequestOptions`, no run key, no flag.
+- D3 (a): the exclusions are accepted, each named in the report with a `GAPS.md` owner.
+- D4 (a): the pass-group rule is written in `ARCHITECTURE.md` and this file only.
+- D5 (a): the `flops` twin is kept and its factor printed, not gated.
+- D6 (a): a per-case budget of 600 s; above it the case prints `SKIPPED (budget)`.
+- D7: no `CircuitExtension` and no temporary seam; `flops10000_horizon` and `GATE DP-P2.9` move to
+  `device-plugins` (`GAPS.md` V17); linking external modules is done there, properly.
+
+**Scope:** `.specs/features/digital-performance/`.
+**Status:** Approved by the user, 2026-12-07.
+
 ## Handoff Snapshot
 
 ### Feature - `code-clarity` (2026-12-05)

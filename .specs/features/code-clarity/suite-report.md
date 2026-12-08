@@ -68,11 +68,11 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-parity` | 11 | 608 | 49 | 0 | 16210 | 472 |
 | `piperine-plan` | 2 | 62 | 6 | 1 | 3162 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
-| `piperine-repository-guards` | 8 | 79 | 83 | 1 | 2471 | 27 |
+| `piperine-repository-guards` | 8 | 81 | 83 | 1 | 2519 | 27 |
 | `piperine-solver` | 7 | 299 | 38 | 1 | 9915 | 1 |
 | `piperine-transpile` | 5 | 117 | 62 | 0 | 8639 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **80** | **3980** | **414** | **6** | **122717** | **1377** |
+| **total** | **80** | **3982** | **414** | **6** | **122765** | **1377** |
 
 ## Difference
 
@@ -98,11 +98,11 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-parity` | -51 | +12 | -152 |
 | `piperine-plan` | -7 | +1 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
-| `piperine-repository-guards` | +8 | +79 | +27 |
+| `piperine-repository-guards` | +8 | +81 | +27 |
 | `piperine-solver` | -49 | -45 | -2 |
 | `piperine-transpile` | -24 | +0 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-302** | **-148** | **-825** |
+| **total** | **-302** | **-146** | **-825** |
 
 The suite is 80 targets, not 382, with 3 958 integration tests, not 4 128, the unit tests rising from 339 to 400 (tests that
 moved into `src/`), and 6 targets of three tests or fewer, not 92. The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

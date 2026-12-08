@@ -244,6 +244,54 @@ fn state_records_the_solver_structure_decision() {
 }
 
 #[test]
+fn state_records_the_digital_performance_decision() {
+    let text = std::fs::read_to_string(SourceTree::workspace_root().join(".specs/STATE.md")).expect("read STATE.md");
+    StateDecision { heading: "### MD-91: digital performance:", words: DIGITAL_PERFORMANCE_WORDS }.assert_recorded(&text);
+}
+
+#[test]
+fn a_state_file_without_the_digital_performance_record_is_refused() {
+    let planted = "### MD-90: something else\n\nnothing here\n";
+    let outcome = std::panic::catch_unwind(|| {
+        StateDecision { heading: "### MD-91: digital performance:", words: DIGITAL_PERFORMANCE_WORDS }.assert_recorded(planted);
+    });
+    assert!(outcome.is_err(), "a STATE.md without the record must fail the guard");
+}
+
+/// What the record of the digital-performance decision must quote or name.
+const DIGITAL_PERFORMANCE_WORDS: [&str; 5] = [
+    "reavalia até convergir ou limite de passos",
+    "O importante aqui é o resultado\nassintotico (trend)",
+    "fused unit is a device under the ABI",
+    "side table of the plan",
+    "D7: no `CircuitExtension`",
+];
+
+/// A decision record of `.specs/STATE.md`: the heading that opens it and the words its section must hold.
+struct StateDecision {
+    /// The start of the heading of the record.
+    heading: &'static str,
+    /// The sentences or names the section must contain.
+    words: [&'static str; 5],
+}
+
+impl StateDecision {
+    /// The text of the section the heading opens, up to the next heading.
+    fn section<'a>(&self, text: &'a str) -> &'a str {
+        let body = text.split(self.heading).nth(1).expect("STATE.md records the decision heading");
+        body.split("\n### ").next().unwrap_or(body)
+    }
+
+    /// Panics when the record is missing or lacks one of its words.
+    fn assert_recorded(&self, text: &str) {
+        let section = self.section(text);
+        for word in self.words {
+            assert!(section.contains(word), "the decision does not hold `{word}`");
+        }
+    }
+}
+
+#[test]
 fn the_root_package_is_a_reexport_and_nothing_else() {
     // CLI-01 AC 3 (msl-cli T4): the root `src/lib.rs` holds `pub use piperine_api::*;` and no
     // other item but the crate's `#![deny(missing_docs)]` (CC-10 AC 2); comments and blank lines are not items
