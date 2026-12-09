@@ -344,6 +344,7 @@ camel
 can
 cancel
 cancels
+candidate
 candidates
 cannot
 canonical
@@ -1215,6 +1216,8 @@ function
 functional
 functions
 fundamentals
+fused
+fusion
 gain
 gains
 galleries
@@ -1416,6 +1419,7 @@ indices
 inductance
 inductor
 inductors
+inert
 inertial
 infer
 inference
@@ -2773,6 +2777,8 @@ stamping
 stamps
 standalone
 standard
+standing
+standings
 stands
 star
 start
@@ -3138,6 +3144,7 @@ unparsable
 unparsed
 unpermitted
 unplaced
+unprinted
 unquote
 unquoted
 unraised

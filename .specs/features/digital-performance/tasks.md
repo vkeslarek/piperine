@@ -1193,8 +1193,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests of `piperine-plan` on IRs built from source: `every_exclusion_leaves_its_instance_out_with_its_reason` (one design per variant), `a_reaction_that_emits_is_fused`, `the_oscillator_is_left_out_for_its_delay`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-plan`)
+- [x] tests of `piperine-plan` on IRs built from source: `every_exclusion_leaves_its_instance_out_with_its_reason` (one design per variant), `a_reaction_that_emits_is_fused`, `the_oscillator_is_left_out_for_its_delay`
+- [x] Gate check passes: Quick (`cargo test -p piperine-plan`)
 
 **Tests**: integration
 **Gate**: quick

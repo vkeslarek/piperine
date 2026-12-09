@@ -632,6 +632,22 @@ monitor inside its logic's reaction, each exclusion of §8.1. The buck: `buck_dp
 comparison; the buck targets, pinned byte for byte today, run fused at final verification. The twin
 targets hold fused transpiled code to the interpreter.
 
+### 8.8 Decisions taken in execution (Phase 7, 2026-12-09, AFK run)
+
+Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orchestrator logs it.
+
+- **T38, a placed instance that runs nothing.** An instance whose body has no plan, or a plan with no digital
+  function (`drive`, `event`, a delayed drive's event, a re-arming) and no reaction (the top that only declares the
+  carriers its children meet on) is `InstanceStanding::Inert`: neither a candidate nor left out, and neither a reader
+  nor a writer of any net. Its pins on an internal net are the netlist's business (T55).
+- **T38, `ReadsHorizon` and `Foreign`.** `ReadsHorizon` is read off the body's shape (a reaction that reads the
+  aspect `HORIZON`); no MSL form writes one (spec R7), so its test asserts its text, as for `Foreign`, which names a
+  device the IR does not hold. Every other exclusion of step 1 has its own design in the test.
+- **T38, `DelayedCommit`.** Any `after` leaves the instance out (the table of §8.1), also a literal 0, which AC 5's
+  "nonzero `after`" would admit: the stricter reading is exact.
+- **T38, where the tests live.** In the `circuit` target of `piperine-plan` (`target_plan.tsv` holds the crate at two
+  targets), on IRs elaborated from source through the dev-dependency `piperine-language-fixtures`.
+
 ---
 
 ## 9. DP-P6: the mode of a domain
