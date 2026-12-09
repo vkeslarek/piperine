@@ -435,11 +435,6 @@ impl PassGroups {
         GroupMark { entry: self.entries.len(), byte: self.bytes.len() }
     }
 
-    /// The number of groups.
-    pub fn groups(&self) -> usize {
-        self.entries.iter().filter(|entry| entry.statement == Self::REGISTERS).count()
-    }
-
     /// Hands every commit to the frame, group by group, in the order kept.
     pub fn flush(&self, cx: &ReactionFrameLens<'_>) -> Result<(), Fault> {
         for entry in &self.entries {

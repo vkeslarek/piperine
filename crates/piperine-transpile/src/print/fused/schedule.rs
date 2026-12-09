@@ -149,29 +149,27 @@ impl<'a> SchedulePrinter<'a> {
         Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, rows, about })
     }
 
-    /// The tables of the runs of `kind`, in schedule order.
-    pub fn tables(&self, kind: RunKind) -> Result<Vec<ScheduleTable>, TranspileError> {
+    /// The runs of `kind`, in schedule order.
+    fn runs(&self, kind: RunKind) -> &'a [ScheduleRun] {
         let schedule = &self.domain.schedule;
-        let runs = match kind {
+        match kind {
             RunKind::Definition => &schedule.definitions,
             RunKind::Event => &schedule.events,
             RunKind::Reaction => &schedule.reactions,
-        };
-        runs.iter().enumerate().map(|(index, run)| self.table(run, kind, index)).collect()
+        }
+    }
+
+    /// The tables of the runs of `kind`, in schedule order.
+    pub fn tables(&self, kind: RunKind) -> Result<Vec<ScheduleTable>, TranspileError> {
+        self.runs(kind).iter().enumerate().map(|(index, run)| self.table(run, kind, index)).collect()
     }
 
     /// The text of every kernel the runs of `kinds` name, each once, in the order first named.
     pub fn kernel_texts(&self, kinds: &[RunKind]) -> Result<Vec<String>, TranspileError> {
-        let schedule = &self.domain.schedule;
         let mut seen = BTreeSet::new();
         let mut texts = Vec::new();
         for kind in kinds {
-            let runs = match kind {
-                RunKind::Definition => &schedule.definitions,
-                RunKind::Event => &schedule.events,
-                RunKind::Reaction => &schedule.reactions,
-            };
-            for run in runs {
+            for run in self.runs(*kind) {
                 let kernels = self.kernels(run)?;
                 let k = run.kernel as usize;
                 let (name, text) = match kind {
