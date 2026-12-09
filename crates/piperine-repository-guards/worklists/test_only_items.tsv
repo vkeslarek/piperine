@@ -72,7 +72,7 @@ crates/piperine-parity/src/contract.rs::ToleranceContract::phase_applies	-
 crates/piperine-parity/src/corpus.rs::Twin::command_arguments	-
 crates/piperine-parity/src/corpus.rs::Twin::expected_stdout	-
 crates/piperine-parity/src/digital_cases.rs::BenchCase::calls_per_cycle	kept: the bench targets of `piperine-api` read the device calls of a cycle; the library holds the case table
-crates/piperine-parity/src/digital_cases.rs::BenchCase::expected_probe	kept: the bench targets of `piperine-api` check the probe of a case against its rule
+crates/piperine-parity/src/digital_cases.rs::BenchCase::assert_probe	kept: the bench targets of `piperine-api` check the probe of a case against its rule
 crates/piperine-parity/src/digital_cases.rs::BenchSelection::cycles_of	kept: the bench targets of `piperine-api` take the cycles a case runs from the selection
 crates/piperine-parity/src/digital_session.rs::BenchSession::open_in	kept: the bench target (`digital_bench`, test = false) opens a case with every fused domain forced into one mode
 crates/piperine-parity/src/digital_session.rs::BenchSession::open_with_files	kept: the bench targets (`digital_bench_heap`, test = false) open a case with both files named
