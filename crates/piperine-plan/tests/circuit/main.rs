@@ -4,3 +4,4 @@ mod shared;
 mod fusion_candidates;
 mod fusion_grouping;
 mod fusion_source;
+mod fusion_state;

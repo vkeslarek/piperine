@@ -7,32 +7,7 @@ use piperine_ir_fixtures::digital::Buck;
 use piperine_ir_fixtures::mixed_design::TopDesign;
 use piperine_plan::{FusedNet, FusionExclusion, InstanceStanding};
 
-use crate::fusion_source::{CLOCK, FusionSource, TOGGLE};
-
-/// A 32-bit counter of rising edges.
-const SOURCE: &str = "module Src(in clk: Bit, out q: Bit<u32> = 0) {}\ndigital for Src {\n    on clk.rise() {\n        q <- q + 1;\n    }\n}\n\n";
-
-/// A combinational step: one definition.
-const MIX: &str = "module Mix(in a: Bit<u32>, out y: Bit<u32>) {\n    y = (a ^ (a >> 3)) + 7;\n}\n\n";
-
-/// The buck's DPWM as the bench runs it: its own source with the constants of the spec written in.
-struct DpwmSource;
-
-impl DpwmSource {
-    /// The `dpwm` bench design: the oscillator, the DPWM with its `Never` monitor, and a counter.
-    fn design() -> String {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/buck/src/dpwm.msl");
-        let dpwm = std::fs::read_to_string(path).expect("the buck's dpwm.msl").replace(
-            "use crate::spec::{DEAD_COUNTS, N_PERIOD, SAMPLE_COUNT};",
-            "const N_PERIOD: u9 = 400;\nconst DEAD_COUNTS: u9 = 4;\nconst SAMPLE_COUNT: u9 = 0;",
-        );
-        format!(
-            "{dpwm}\n{SOURCE}module Top() {{\n    signal clk: Bit;\n    signal run: Bit = true;\n    signal duty: Bit<u12> = 1000;\n    signal oc: Bit = false;\n    signal sink_oc: Bit = false;\n\
-             \x20   signal hs: Bit;\n    signal ls: Bit;\n    signal sample: Bit;\n    signal cut: Bit;\n    pub signal n: Bit<u32>;\n\
-             \x20   let osc = Osc(clk) {{ f: 100M }};\n    let pwm = Dpwm(clk, run, duty, oc, sink_oc, hs, ls, sample, cut);\n    let src = Src(clk, n);\n}}\n"
-        )
-    }
-}
+use crate::fusion_source::{CLOCK, DpwmSource, FusionSource, MIX, SOURCE, TOGGLE};
 
 #[test]
 fn two_clocks_are_two_domains() {

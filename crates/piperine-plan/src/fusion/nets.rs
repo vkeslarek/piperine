@@ -165,3 +165,15 @@ impl NetUsage {
         self.instances.is_empty()
     }
 }
+
+/// What every step of the fusion plan reads: the design, the plan of each body (by body index; `None` for a body with
+/// nothing to run), and what each instance does with the nets.
+#[derive(Clone, Copy, Debug)]
+pub struct FusionInputs<'a> {
+    /// The design.
+    pub ir: &'a Ir,
+    /// The plan of each body.
+    pub plans: &'a [Option<BodyPlan>],
+    /// What each instance does with the nets.
+    pub usage: &'a NetUsage,
+}

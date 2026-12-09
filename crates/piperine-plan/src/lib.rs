@@ -29,7 +29,10 @@ pub use array::ArrayPin;
 pub use composite::{CompositeLayout, CompositeLeaf};
 pub use derive::{DeriveBinding, DerivePlan, DeriveParamReads};
 pub use error::PlanError;
-pub use fusion::{DomainGrouping, FunctionNets, FusedDomain, FusedNet, FusionCandidates, FusionExclusion, InstanceNets, InstanceStanding, NetUsage};
+pub use fusion::{
+    BoundaryInput, BoundaryOutput, BoundarySource, DomainGrouping, FunctionNets, FusedBoundary, FusedDomain, FusedNet, FusedSlot, FusedState, FusionCandidates, FusionExclusion,
+    FusionInputs, InstanceNets, InstanceStanding, MemberReaction, NetUsage, ReadAspects, SlotWriter, StateByte,
+};
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan};
 pub use netlist::{Modules, PlanNetlist};
 pub use pin::PinLayout;

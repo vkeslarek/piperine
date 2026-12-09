@@ -659,6 +659,15 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   and the grouping is taken again from the remaining candidates. `FalseLoop` is judged on the quotient graph (a node
   per domain, a node per unfused digital function, Tarjan's components): a member leaves when one of its functions
   reads a net another node of the cycle writes.
+- **T40, a net's initial value.** A slot starts with the initial value the bind gives its net: that of the first
+  carrier bound to it, in instance and carrier order, that holds one (the first pin with `HAS_INIT` seeds the net), the
+  IR net's own when none does. An `out` port's `= 3` under a parent's `signal q` with none is the net's 3.
+- **T40, a derived net read through `prev()`.** §8.2 gives previous slots to registers only; a member may read the
+  `PREVIOUS` of a net a definition writes, so `derived` holds a previous slot for each such net too, after the
+  definition slots. The definitions' order is an input of `FusedState::of` (member and function order until T41 gives
+  the static order).
+- **T40, the steps read one parameter object.** `FusionInputs` (the IR, the body plans, the `NetUsage`) is what every
+  step of the plan takes, so no method passes five arguments.
 
 ---
 

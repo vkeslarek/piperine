@@ -1235,8 +1235,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests: `an_internal_net_is_a_slot_and_a_net_read_outside_is_a_boundary_pin`, `every_slot_is_aligned_and_none_overlap`, `a_register_whose_previous_is_read_has_a_previous_slot`, `the_initial_block_holds_each_members_initial_value`, `a_members_param_is_a_boundary_input`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-plan`)
+- [x] tests: `an_internal_net_is_a_slot_and_a_net_read_outside_is_a_boundary_pin`, `every_slot_is_aligned_and_none_overlap`, `a_register_whose_previous_is_read_has_a_previous_slot`, `the_initial_block_holds_each_members_initial_value`, `a_members_param_is_a_boundary_input`
+- [x] Gate check passes: Quick (`cargo test -p piperine-plan`)
 
 **Tests**: integration
 **Gate**: quick

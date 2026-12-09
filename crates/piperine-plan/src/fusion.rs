@@ -4,12 +4,15 @@
 //! structure lives in the side table this module builds.
 //!
 //! - `exclusion`: which instances may be fused, and why each one left out is left out;
-//! - `nets`: what each instance reads, defines, commits and watches; `grouping`: the candidates grouped into domains.
+//! - `nets`: what each instance reads, defines, commits and watches; `grouping`: the candidates grouped into domains;
+//! - `state`: the edge of a domain and the flat layout of its own nets.
 
 mod exclusion;
 mod grouping;
 mod nets;
+mod state;
 
 pub use exclusion::{FusionCandidates, FusionExclusion, InstanceStanding};
 pub use grouping::{DomainGrouping, FusedDomain};
-pub use nets::{FunctionNets, FusedNet, InstanceNets, NetUsage};
+pub use nets::{FunctionNets, FusedNet, FusionInputs, InstanceNets, NetUsage};
+pub use state::{BoundaryInput, BoundaryOutput, BoundarySource, FusedBoundary, FusedSlot, FusedState, MemberReaction, ReadAspects, SlotWriter, StateByte};

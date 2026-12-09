@@ -21,6 +21,11 @@ pub struct FusedDomain {
 }
 
 impl FusedDomain {
+    /// Every definition of the members, as `(member, function)`, in member and function order.
+    pub fn definitions(&self, usage: &NetUsage) -> Vec<(InstanceId, u32)> {
+        self.members.iter().flat_map(|m| usage.instance(*m).functions.iter().filter(|f| f.definition).map(move |f| (*m, f.function))).collect()
+    }
+
     /// Whether `instance` is a member.
     pub fn holds(&self, instance: InstanceId) -> bool {
         self.members.binary_search(&instance).is_ok()
@@ -280,7 +285,9 @@ impl QuotientGraph {
             reads.push(functions.iter().flat_map(|f| f.reads.iter().copied()).collect());
             writes.push(functions.iter().flat_map(|f| f.writes.iter().copied()).collect());
         }
-        for i in (0..usage.len()).map(|i| InstanceId(i as u32)).filter(|i| !domains.iter().any(|d| d.holds(*i))) {
+        let mut fused = vec![false; usage.len()];
+        domains.iter().flat_map(|d| d.members.iter()).for_each(|m| fused[m.index()] = true);
+        for i in (0..usage.len()).filter(|i| !fused[*i]).map(|i| InstanceId(i as u32)) {
             for function in &usage.instance(i).functions {
                 reads.push(function.reads.iter().copied().collect());
                 writes.push(function.writes.iter().copied().collect());
