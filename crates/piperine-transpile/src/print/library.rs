@@ -225,8 +225,8 @@ impl LibraryPrinter {
         if functions.iter().any(|f| f.contains("WritePosition::at(")) {
             uses.insert("piperine_abi::shape::index::WritePosition");
         }
-        // a session parameter's pin and a trace's record are read and written through `Carried`
-        if !body.session_parameters().is_empty() || !body.traces().is_empty() {
+        // a trace's record is written through `Carried`; a session parameter's pin is decoded in place
+        if !body.traces().is_empty() {
             uses.insert("runtime::Carried");
         }
         let shape = shapes.prototype(plan.builder());
