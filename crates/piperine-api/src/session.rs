@@ -18,7 +18,7 @@ use piperine_ir::{BranchKind, CarrierRole, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
-use piperine_plan::{PlanNetlist, DeriveParamReads};
+use piperine_plan::{FusionChoice, PlanNetlist, DeriveParamReads};
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
@@ -46,6 +46,7 @@ use transient::TransientRunner;
 
 use crate::backend::Backend;
 use crate::failure::Failure;
+use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::{NoiseProbe, NoiseReport};
 use crate::held::ApiHeld;
 use crate::host::{HostAction, TimedChange, TimedSet};
@@ -127,6 +128,8 @@ pub struct Session {
     run_timing: Option<RunTiming>,
     /// How many rows of the table the run's `table_file` holds, once the run has written it.
     table_rows: Option<u64>,
+    /// Whether the run is fused, and the report of the design's fusion plan.
+    fusion: FusionRunReport,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -413,13 +416,15 @@ impl Session {
             _ => None,
         };
         let session_parameters = crate::parameters::SessionParameters::of(&ir, &spec.options);
-        let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters);
+        let decision = FusionDecision::of(&spec.options, backend, &ir);
+        let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters, decision.choice());
         let (mut circuit, compiled) = Session::bind(backend, &ir, &netlist, settings, &top, compiling)?;
+        let fusion = FusionRunReport { decision, plan: compiled.as_ref().map(|compiled| compiled.fusion().report(&ir)) };
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, compiled.as_ref(), &mut circuit)?;
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, table_rows: None })
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, table_rows: None, fusion })
     }
 
     /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
@@ -542,13 +547,14 @@ impl Session {
         context
     }
 
-    /// The netlist that binds the design when the run gives a `resolution`, a `maxmicro` or the design reads session parameters; `None`
-    /// leaves the backend's own `circuit()`, which is what a run with neither has always used.
-    fn netlist_of<'a>(ir: &'a Ir, options: &RequestOptions, session_parameters: &[(String, f64)]) -> Option<PlanNetlist<'a>> {
-        if options.resolution.is_none() && options.maxmicro.is_none() && options.time_point_rule.is_none() && session_parameters.is_empty() {
+    /// The netlist that binds the design when the run gives a `resolution`, a `maxmicro`, the design reads session
+    /// parameters or the run is fused (`fusion` is `FusionChoice::Units`); `None` leaves the backend's own `circuit()`,
+    /// which is what a run with none of these has always used.
+    fn netlist_of<'a>(ir: &'a Ir, options: &RequestOptions, session_parameters: &[(String, f64)], fusion: FusionChoice) -> Option<PlanNetlist<'a>> {
+        if options.resolution.is_none() && options.maxmicro.is_none() && options.time_point_rule.is_none() && session_parameters.is_empty() && fusion == FusionChoice::Members {
             return None;
         }
-        let mut netlist = PlanNetlist::new(ir).with_session_parameters(session_parameters);
+        let mut netlist = PlanNetlist::new(ir).with_session_parameters(session_parameters).with_fusion(fusion);
         if let Some(seconds) = options.resolution {
             netlist = netlist.with_resolution(seconds);
         }
@@ -721,6 +727,12 @@ impl Session {
         }
     }
 
+    /// Whether the run is fused, every reason it is not, and the report of the design's fusion plan: its domains and
+    /// each instance left out with its reason (none on the interpreter).
+    pub fn fusion_report(&self) -> &FusionRunReport {
+        &self.fusion
+    }
+
     /// The bound circuit, for a host that runs an analysis of its own; `None` once the
     /// session's run has taken it.
     pub fn circuit(&mut self) -> Option<&mut CircuitInstance> {
@@ -878,7 +890,7 @@ impl Session {
     /// plan is its id.
     fn discrete(circuit: &CircuitInstance, path: &str) -> Option<Vec<u8>> {
         let b = circuit.bound();
-        let at = b.digital.plan().nets.iter().position(|n| n.name == path)?;
+        let at = b.digital.plan().net_by_name(path)?.0 as usize;
         let spec = &b.digital.plan().nets[at];
         if spec.count == 0 {
             return Some(b.digital.read(DigitalNetId(at as u32)).to_vec());

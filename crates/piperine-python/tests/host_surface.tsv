@@ -212,6 +212,7 @@ Session::built	Session.built	bound	a property of type Built
 Session::circuit	-	exception	the bound circuit is internal
 Session::context	-	exception	the solver analysis context is internal
 Session::describe	-	exception	metadata without a session is the CLI info path
+Session::fusion_report	-	exception	the fusion report is the Rust host's and the bench's diagnostic; a Python member waits for question D2's run key (T64)
 Session::drive	Session.drive	bound	the discrete drive action
 Session::drive_pattern	Session.drive_pattern	bound	the four-state pattern action
 Session::ir	-	exception	the elaborated IR is internal
@@ -247,6 +248,8 @@ Streams::finish_of	-	exception	stream selection is internal; subscribe narrows i
 Streams::keep	-	exception	stream selection is internal; subscribe narrows it
 Streams::of	-	exception	stream selection is internal; subscribe narrows it
 Streams::paths	-	exception	stream selection is internal; subscribe narrows it
+Streams::read_paths	-	exception	stream selection is internal; subscribe narrows it
+Streams::reads_traces	-	exception	stream selection is internal; subscribe narrows it
 Table	Table	bound	the typed result table
 Table	Table.__getitem__	bound	a column by name as a read-only NumPy snapshot
 Table	Table.__len__	bound	len(table) is the row count

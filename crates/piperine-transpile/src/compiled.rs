@@ -140,6 +140,11 @@ impl Compiled {
         &self.loaded
     }
 
+    /// The fusion plan the library's units were printed from.
+    pub fn fusion(&self) -> &FusionPlan {
+        &self.fusion
+    }
+
     /// The design this was built from.
     pub fn ir(&self) -> &Ir {
         &self.ir

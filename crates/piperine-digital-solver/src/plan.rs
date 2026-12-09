@@ -593,11 +593,16 @@ pub struct NetNames {
 }
 
 impl NetNames {
-    /// Indexes `nets` by name; of two nets of one name the first is the one found, as a scan finds it.
+    /// Indexes `nets` by name; of two nets of one name the first is the one found, as a scan finds it, except that a
+    /// record stream's net yields to a net of the design of its name (a stream `q` of the instance `Top` beside the
+    /// signal `Top.q`), wherever the two were bound.
     pub fn new(nets: &[DigitalNetSpec]) -> NetNames {
-        let mut by_name = std::collections::HashMap::with_capacity(nets.len());
+        let mut by_name: std::collections::HashMap<String, DigitalNetId> = std::collections::HashMap::with_capacity(nets.len());
         for (at, net) in nets.iter().enumerate() {
-            by_name.entry(net.name.clone()).or_insert(DigitalNetId(at as u32));
+            let found = by_name.entry(net.name.clone()).or_insert(DigitalNetId(at as u32));
+            if nets[found.0 as usize].record && !net.record {
+                *found = DigitalNetId(at as u32);
+            }
         }
         NetNames { by_name }
     }

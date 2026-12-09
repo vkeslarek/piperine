@@ -35,6 +35,7 @@ pub mod backend;
 pub mod composite;
 mod csv_table;
 pub mod failure;
+pub mod fusion;
 mod held;
 mod pins;
 pub mod prelude;

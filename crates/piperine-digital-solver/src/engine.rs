@@ -648,9 +648,13 @@ impl EngineDigital {
         }
     }
 
-    /// The bytes of `net` as the analog side reads them: an array net's windows the analog copy holds, one after the other.
+    /// The bytes of `net` as the analog side reads them: an array net's windows the analog copy holds, one after the other;
+    /// a member net of a fused unit, its slot (no analog pin is bound to one).
     pub fn read_analog(&self, net: DigitalNetId) -> Vec<u8> {
-        self.store.analog_value(net, &self.plan.nets[net.0 as usize])
+        match self.plan.fused.slice(net) {
+            Some(_) => self.read(net).to_vec(),
+            None => self.store.analog_value(net, &self.plan.nets[net.0 as usize]),
+        }
     }
 
     /// The plan this engine runs.

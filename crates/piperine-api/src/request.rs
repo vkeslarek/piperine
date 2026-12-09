@@ -361,6 +361,7 @@ mod tests {
                 nodeset: vec![("Top.a".into(), 1.5), ("Top.b".into(), 0.0)],
                 session_parameters: vec![],
                 time_point_rule: None,
+                fusion: None,
                 table_file: None,
                 record_file: None,
             }

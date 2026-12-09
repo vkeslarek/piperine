@@ -2,7 +2,7 @@
 //! exclusion of the table that holds for its body. A reaction that emits a record is no exclusion (OQ4).
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, CarrierRole, EventSource, Expression, ExpressionId, InstanceId, Ir, Statement};
+use piperine_ir::{Body, CarrierRole, EventSource, Expression, ExpressionId, InstanceHandle, InstanceId, Ir, Statement};
 
 use crate::plan::{BodyPlan, PlanMode, PlanSource};
 
@@ -26,6 +26,9 @@ pub enum FusionExclusion {
     ArrayCarrier,
     /// Reads a `simparam`.
     SessionParameter,
+    /// A param with a `where`: its check is a function of the member's shape, which a host write of the param runs and a
+    /// unit does not hold.
+    ParamCondition,
     /// A carrier it commits is also written from outside its domain (the net's path).
     SharedWriter(String),
     /// Fusing it would close a loop through a definition that is not fused (the net the loop re-enters by).
@@ -48,6 +51,7 @@ impl FusionExclusion {
             FusionExclusion::TimerOrSettle => "an `at`, `settle` or `start` event".to_string(),
             FusionExclusion::ArrayCarrier => "an array of carriers".to_string(),
             FusionExclusion::SessionParameter => "reads a `simparam`".to_string(),
+            FusionExclusion::ParamCondition => "a param with a `where`".to_string(),
             FusionExclusion::SharedWriter(net) => format!("`{net}` is also written outside its domain"),
             FusionExclusion::FalseLoop(net) => format!("fusing it closes a loop through `{net}`"),
             FusionExclusion::JoinsTwoDomains => "a combinational instance between two domains".to_string(),
@@ -57,7 +61,7 @@ impl FusionExclusion {
 
     /// The first exclusion of step 1 that holds for `body` planned as `plan`; `None` when the body may be fused.
     pub fn of_body(body: Body<'_>, plan: &BodyPlan) -> Option<FusionExclusion> {
-        let checks: [(fn(Body<'_>, &BodyPlan) -> bool, FusionExclusion); 7] = [
+        let checks: [(fn(Body<'_>, &BodyPlan) -> bool, FusionExclusion); 8] = [
             (Self::has_analog_part, FusionExclusion::AnalogPart),
             (Self::has_delayed_commit, FusionExclusion::DelayedCommit),
             (Self::reads_horizon, FusionExclusion::ReadsHorizon),
@@ -65,6 +69,7 @@ impl FusionExclusion {
             (Self::has_timer_or_settle, FusionExclusion::TimerOrSettle),
             (Self::has_array_carrier, FusionExclusion::ArrayCarrier),
             (Self::reads_session_parameter, FusionExclusion::SessionParameter),
+            (Self::has_param_condition, FusionExclusion::ParamCondition),
         ];
         checks.into_iter().find(|(holds, _)| holds(body, plan)).map(|(_, exclusion)| exclusion)
     }
@@ -112,6 +117,11 @@ impl FusionExclusion {
         body.events().iter().any(|event| matches!(event.source, EventSource::At(_) | EventSource::Settle))
     }
 
+    /// A param with a `where`: a check function of the plan.
+    fn has_param_condition(_: Body<'_>, plan: &BodyPlan) -> bool {
+        plan.functions().iter().any(|function| matches!(function.mode, PlanMode::Check(_)))
+    }
+
     /// An array of carriers, or a drive of one element.
     fn has_array_carrier(body: Body<'_>, _: &BodyPlan) -> bool {
         body.carriers().iter().any(|carrier| carrier.count.is_some()) || body.drives().iter().any(|drive| drive.element.is_some())
@@ -147,8 +157,24 @@ impl FusionCandidates {
     /// instances.
     pub fn of(ir: &Ir, plans: &[Option<BodyPlan>]) -> FusionCandidates {
         let by_body: Vec<Option<InstanceStanding>> = ir.bodies().map(|body| plans.get(body.id().index()).and_then(Option::as_ref).map(|plan| Self::standing_of(body, plan))).collect();
-        let standings = ir.instances().map(|instance| by_body[instance.body().id().index()].clone().unwrap_or(InstanceStanding::Inert)).collect();
+        let standings = ir
+            .instances()
+            .map(|instance| match by_body[instance.body().id().index()].clone() {
+                // a carrier on an element or a window of an array net is an array carrier of the placement
+                Some(InstanceStanding::Candidate) if Self::binds_an_array_net(instance) => InstanceStanding::Left(FusionExclusion::ArrayCarrier),
+                standing => standing.unwrap_or(InstanceStanding::Inert),
+            })
+            .collect();
         FusionCandidates { standings }
+    }
+
+    /// Whether a carrier of `instance` is bound to an array net (an element or a window of it): the unit's port of that
+    /// net would be the whole array.
+    fn binds_an_array_net(instance: InstanceHandle<'_>) -> bool {
+        (0..instance.body().carriers().len()).filter_map(|c| instance.net(c)).any(|net| {
+            let declarer = net.declared_by();
+            declarer.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.count.is_some() && declarer.net(c).is_some_and(|held| held.id() == net.id()))
+        })
     }
 
     /// The standing of an instance of body `body`, planned as `plan`.

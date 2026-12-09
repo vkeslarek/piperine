@@ -883,6 +883,41 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   which nothing reads or writes; the slot already starts at the value that instance's carrier seeds (the first seed of
   §8.2). The alternatives (refusing the domain, or dropping inert instances, which would lose the seeds of nets outside
   every domain) were dearer or changed a run.
+- **T56, the reasons a session can meet (AFK decision 2026-12-09, for the user's review).** §8.5 names four reasons
+  a run is not fused. A session meets three of them, and one more that the session's own options carry:
+  - the host asked for no fusion (`RequestOptions::fusion` set to `FusionChoice::Members`);
+  - the host asked for the `Declared` time-point rule;
+  - a `settle` event in the design;
+  - the interpreter runs the design.
+
+  Two of §8.5's reasons a session cannot meet. Its sink always states a `Selected` interest (`RecordDelivery`), and it
+  has no API that registers a waiter. So `FusionOff` has no variant for either.
+
+  Two guards stay for a host that runs the circuit itself (`Session::circuit`):
+  - `EngineDigital::wait` refuses a waiter on an engine bound with units (T50);
+  - a sink of `Everything` interest is a gap for T60's `GAPS.md` row.
+
+  `FusionDecision`, `FusionOff` and `FusionRunReport` live in `piperine_api::fusion` and are not re-exported at the
+  root. The host surface therefore gains one row, `Session::fusion_report`, an exception. The coordinator accepted it,
+  together with the two `Streams` rows an earlier phase had left out.
+- **T56, a host's param write to a fused member.** `CircuitInstance::set` keeps the value as the seed of the unit's
+  param port (`FusedParam::seed`), so a re-bind places it.
+- **T56, a member with a `where` param is left out (AFK decision 2026-12-09, for the user's review).** A param's
+  `where` is a check function of the member's shape. A host write runs it on the shadow (E0317), and a unit does not
+  hold it, so a fused run would accept a write the event engine refuses. `FusionExclusion::ParamCondition` ("a param
+  with a `where`") leaves the member out, after `SessionParameter` in step 1 of §8.1. Carrying the check into the unit
+  is the dearer alternative; it is left to DP-P6.
+- **T56, a record stream's net is never a design net.** A unit's `RECORD` port is bound by the name of its member's
+  stream (`{member}.{stream}`). A member's own record pin makes a private net of that name. A design net of the same
+  name exists when a stream is named like a signal of its instance (`Top.q`). The bind therefore files a `RECORD`
+  port's named net under the stream namespace (`record:`), and the units of one stream share it.
+- **T56, lookup by name.** Of two nets of one name, the engine's index (`NetNames`) prefers the design net over a
+  record net. The api's probes now resolve through that index, not a scan for the first net of the name. This keeps a
+  fused run's probe of `Top.q` on the signal wherever the stream's net was bound.
+- **T56, a member bound to an array net is left out.** A carrier on an element or a window of an array net would make
+  the unit's port the whole array (the netlist binds a port by net name), so such an instance stands
+  `Left(ArrayCarrier)`, the exclusion its body would have if the carrier were the array: step 1 of §8.1 read per
+  placement as well as per body.
 - **T53, test words.** The task's test names need `g` (a glossary row: the group number of §8.4), `alive`, `forget`
   and `forgets` (dictionary words).
 

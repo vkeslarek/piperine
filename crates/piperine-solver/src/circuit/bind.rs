@@ -1022,14 +1022,18 @@ impl Bind<'_> {
         Ok((site, net))
     }
 
-    /// A discrete `PORT` pin: the named net (or array net) it is given, a window of an array net, a net of its own
-    /// when open, nothing when open and `OPTIONAL`. The window is `(first, length)` for a window.
+    /// A discrete `PORT` pin: the named net (or array net) it is given (for a `RECORD` pin, the stream net of that name), a
+    /// window of an array net, a net of its own when open, nothing when open and `OPTIONAL`. The window is
+    /// `(first, length)` for a window.
     fn discrete_port(&mut self, input: &mut InstanceInput<'_>, pin: &BindPin<'_>) -> Result<(Option<usize>, Option<(u64, u64)>)> {
         let (path, pname) = (input.path, pin.name);
         match input.port(pin.linkage.port_position()) {
             BindPort::Net(n) => match self.arrays.iter().find(|decl| decl.name == n) {
                 Some(decl) if pin.element_count == decl.count => Ok((Some(self.nets.get_or_add_array(&format!("net:{n}"), decl, pin)), None)),
                 Some(decl) => Err(Bind::error(path, format!("pin `{pname}` of {} elements bound to array net `{n}` of {} elements", pin.element_count, decl.count))),
+                // a record stream's net is the stream's alone: one of that name is no design net (a unit's ports of one
+                // member stream share it, and the member's own record pin would have made it under the same name)
+                None if pin.has(DiscretePinFlag::RecordStream) => Ok((Some(self.nets.get_or_add(&format!("record:{n}"), &n, pin)), None)),
                 None => Ok((Some(self.nets.get_or_add(&format!("net:{n}"), &n, pin)), None)),
             },
             BindPort::Window { net: n, first, length } => {
