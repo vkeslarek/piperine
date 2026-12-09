@@ -109,6 +109,7 @@ crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptio
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_probe_selection	kept: a host selecting probes
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_record_from	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_reentry	kept: a host re-entering a transient
+crates/piperine-solver/src/circuit/builder.rs::CircuitBuilder::fused_device	kept: the netlist places each fused unit through it (digital-performance T55)
 crates/piperine-solver/src/circuit/builder.rs::CircuitBuilder::param_net	kept: a host naming param nets
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
 crates/piperine-solver/src/circuit/introspect.rs::IntrospectValue::as_real	kept: the parity host
