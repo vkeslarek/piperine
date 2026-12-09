@@ -140,6 +140,16 @@ impl<Bytes> ObservedEvent<Bytes> {
             _ => 0,
         }
     }
+
+    /// The same event with the bytes of its change or record where `place` puts them.
+    fn with_bytes<Placed>(self, place: impl FnOnce(Bytes) -> Placed) -> ObservedEvent<Placed> {
+        match self {
+            ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: place(bytes) },
+            ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
+            ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
+            ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: place(bytes) },
+        }
+    }
 }
 
 /// The names of a plan's nets, instances and pins, taken once at bind: what names an `ObservedEvent` where it
@@ -397,26 +407,12 @@ type StoredEvent = ObservedEvent<ByteSpan>;
 impl StoredEvent {
     /// The event with its bytes borrowed from `arena`.
     fn lent<'a>(&self, arena: &'a ObservationBytes) -> ObservedEvent<&'a [u8]> {
-        match *self {
-            ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: arena.get(bytes) },
-            ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
-            ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
-            ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => {
-                ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: arena.get(bytes) }
-            }
-        }
+        self.clone().with_bytes(|span| arena.get(span))
     }
 
     /// The event with its bytes copied out of `arena`.
     fn resolved(&self, arena: &ObservationBytes) -> ObservedEvent {
-        match *self {
-            ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: arena.get(bytes).to_vec() },
-            ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
-            ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
-            ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => {
-                ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: arena.get(bytes).to_vec() }
-            }
-        }
+        self.clone().with_bytes(|span| arena.get(span).to_vec())
     }
 
     /// One past the last arena byte the event holds; 0 for an event with no bytes.
@@ -482,14 +478,7 @@ impl ObservationBuffer {
 
     /// Records one observation of the current microstep, made over the plan `names` belong to.
     pub fn push(&mut self, names: &Arc<ObservationNames>, event: ObservedEvent) {
-        let stored = match event {
-            ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: self.bytes.store(&bytes) },
-            ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
-            ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
-            ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => {
-                ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: self.bytes.store(&bytes) }
-            }
-        };
+        let stored = event.with_bytes(|bytes| self.bytes.store(&bytes));
         self.hold(names, stored);
     }
 
