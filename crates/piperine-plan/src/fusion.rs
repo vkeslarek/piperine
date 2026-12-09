@@ -108,7 +108,12 @@ impl FusionPlan {
         FusedUnitPlan::of(&FusionInputs { ir, plans, usage: &self.usage }, held)
     }
 
-    /// What a run prints of the plan.
+    /// The mode each domain runs in under `request`, in plan order: its rule's choice, or the mode forced on all.
+    pub fn modes(&self, request: FusionModeRequest) -> Vec<FusionMode> {
+        self.domains.iter().map(|domain| request.mode(domain.mode.mode)).collect()
+    }
+
+        /// What a run prints of the plan.
     pub fn report(&self, ir: &Ir) -> FusionReport {
         let path = |id: piperine_ir::InstanceId| ir.instance(id).path().to_string();
         let domains = self.domains.iter().map(|d| DomainReport { members: d.domain.members.iter().map(|m| path(*m)).collect(), closed: d.stability.is_closed(), unstable: d.stability.unstable.clone(), mode: d.mode }).collect();

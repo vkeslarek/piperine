@@ -67,7 +67,7 @@ impl FusionDecision {
 
     /// What the netlist is told: `Units` for a fused run, else `Members`.
     pub fn choice(&self) -> FusionChoice {
-        if self.is_fused() { FusionChoice::Units } else { FusionChoice::Members }
+        if self.is_fused() { FusionChoice::Units(piperine_plan::FusionModeRequest::Chosen) } else { FusionChoice::Members }
     }
 
     /// The decision as lines: `fused`, or `not fused: <reason>` per reason.

@@ -88,7 +88,7 @@ fn every_stage_of_the_monitor_case_is_fused() {
 #[test]
 fn a_sink_that_reads_everything_is_refused_on_a_fused_circuit_by_name() {
     let scenario = Scenario::of("closed_domain", 2e-7);
-    let fused = scenario.run_reading_everything(piperine_plan::FusionChoice::Units);
+    let fused = scenario.run_reading_everything(piperine_plan::FusionChoice::Units(piperine_plan::FusionModeRequest::Chosen));
     let error = fused.error.expect("the run is refused");
     assert!(error.contains("fusion set to Members"), "{error}");
     let unfused = scenario.run_reading_everything(piperine_plan::FusionChoice::Members);

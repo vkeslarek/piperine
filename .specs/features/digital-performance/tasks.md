@@ -3136,8 +3136,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests on units compiled in process: `the_tracked_unit_gives_the_values_of_the_full_one` over the bench cases and the fusion corpus, `a_run_whose_inputs_did_not_change_is_not_evaluated` (a counter in the test build of the unit)
-- [ ] Gate check passes: Golden
+- [x] tests on units compiled in process: `the_tracked_unit_gives_the_values_of_the_full_one` over the bench cases and the fusion corpus, `a_run_whose_inputs_did_not_change_is_not_evaluated` (a counter in the test build of the unit) — the counter is `ChangeMemo::evaluated`, driven directly (design §8.9, Phase 11): `test result: ok. 2 passed` (fused_tracked, 26.22s)
+- [x] Gate check passes: Golden — transpile `golden` 7 passed, cli `twins` 6 passed, `piperine --test integrated` 42 passed, `piperine-transpile` all targets ok
 
 **Tests**: integration
 **Gate**: golden

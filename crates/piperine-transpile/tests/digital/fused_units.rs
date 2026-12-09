@@ -12,7 +12,7 @@ use piperine_abi::device::ReactionOutcome;
 use piperine_abi::raw::{RawDeviceType, RawRead, aspect, status};
 use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
 use piperine_ir::{InstanceId, Ir, TypeConstant, ValueType};
-use piperine_plan::{BoundarySource, FusedDomainPlan, FusedNet, FusedUnitPlan, Modules, PinLayout, PlanMode, PlanSource, SlotWriter};
+use piperine_plan::{BoundarySource, FusedDomainPlan, FusedNet, FusedUnitPlan, FusionMode, Modules, PinLayout, PlanMode, PlanSource, SlotWriter};
 use piperine_transpile::{Compiled, Settings};
 
 use crate::fused_source::FusedDesign;
@@ -69,7 +69,12 @@ impl UnitLibrary {
 
     /// An instance of unit `k`, its `pass_limit` 64.
     pub fn unit(&self, k: usize) -> DeviceHandle {
-        let module: &'static RawDeviceType = self.compiled.loaded().module(&format!("fused:{k}")).unwrap_or_else(|| panic!("{}: no unit {k}", self.design.name));
+        self.unit_in(k, FusionMode::Full)
+    }
+
+    /// An instance of unit `k` in mode `mode`, its `pass_limit` 64.
+    pub fn unit_in(&self, k: usize, mode: FusionMode) -> DeviceHandle {
+        let module: &'static RawDeviceType = self.compiled.fused(k, mode).unwrap_or_else(|| panic!("{}: no unit {k} in mode {}", self.design.name, mode.text()));
         let limit = 64u32.to_le_bytes();
         let values: Vec<(u32, &[u8])> = self.unit_plan(k).pins.pass_limit.map(|pin| (pin.position(), &limit[..])).into_iter().collect();
         DeviceHandle::create(module, &values).unwrap_or_else(|e| panic!("{}: create unit {k}: {e}", self.design.name))

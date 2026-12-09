@@ -1039,3 +1039,29 @@ AFK decision 2026-12-09, for the user's review:
 - **A sink that reads everything on a fused circuit is refused by name** (GAPS V23), the alternative being a silently different stream.
 - **Owner of the new GAPS rows** is a feature `fusion-widening`, after v1, named here because the design names none.
 - **`GATE DP-P5.14`** is two lines: `dpwm` (the `Top.pwm` instance and its `Never` monitor fused, 2 members) and `pipeline100_require` (100 `Top.st*` stages fused, 100/100), read from `Session::fusion_report()` of the measured session.
+
+### 8.9 (continued) Decisions taken in execution (Phase 11, 2026-12-10, AFK run)
+
+- **T62, "unconditionally on every trigger" is a top-level commit (AFK decision 2026-12-10, for the user's review).**
+  §9 does not say how the rule reads a reaction. `ModeRule` counts the register slots committed by a `commit`
+  statement at the top level of a member reaction's statements; a commit under an `if`, a `match` or a loop does not
+  count. A domain with no register has share 0 and is `Tracked`. The share, the counts and the threshold are on the
+  domain's line of the `FusionReport`.
+- **T63, the change flags are kept against a memo of the bytes, not set by the writers (AFK decision 2026-12-10, for the
+  user's review).** §9 writes flags "set when the slot changed in this pass". `evaluate` may not read `CHANGED`
+  (ABI §7.3), and the flat state is reloaded from the frame on every call, so a flag set in one call is gone at the next.
+  `ChangeMemo` keeps, per unit, the bytes of every tracked range as the last call left them. A call first restores the
+  ranges the definitions write from the memo, then flags each range whose bytes differ from it. A definition runs
+  when a range it reads is flagged, and its write is flagged when its bytes moved. At the end the memo takes the ranges.
+  The definitions are pure functions of the bytes they read, so this gives the bytes of the full order whatever the host
+  or a rejected step did between two calls. The first call of a unit runs every definition, those that read nothing
+  included (a constant `valid = true` found it: `metadata::a_bundle_field_is_named_by_its_dotted_path`).
+- **T63, one module, two device types (AFK decision 2026-12-10, for the user's review).** The library registers
+  `fused:{k}` (`FusedUnit<false>`) and `fused:{k}:tracked` (`FusedUnit<true>`) over the same kernels and tables, so a
+  forced mode costs no second compile. `Modules::fused(domain, mode)` and `FusionChoice::Units(FusionModeRequest)`
+  carry the mode the T49 and T55 decisions left out.
+- **T63, how many definitions ran cannot be seen across the ABI.** The count test drives `ChangeMemo` directly over a
+  hand-written table. The compiled tracked unit is held to the full one value by value under forward, reversed and
+  rewound scenarios.
+- **T64, the modes a run uses are on its `FusionRunReport`** (`modes`, one per domain, and a `runs:` line). They come
+  from `FusionPlan::modes(request)`, the same call the netlist makes.

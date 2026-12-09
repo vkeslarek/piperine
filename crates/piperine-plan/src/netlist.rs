@@ -10,7 +10,7 @@ use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance,
 
 use crate::BodyPlan;
 use crate::array::ArrayPin;
-use crate::fusion::{FusedUnitPlan, FusionPlan};
+use crate::fusion::{FusedUnitPlan, FusionMode, FusionModeRequest, FusionPlan};
 use crate::pin::PinLayout;
 use crate::placement::FusedPlacement;
 
@@ -20,8 +20,9 @@ pub enum FusionChoice {
     /// Every instance is its own device: the circuit of a design with no fusion, the oracle of a fused run.
     #[default]
     Members,
-    /// Each domain whose unit the supplier has is one device; its members are not placed.
-    Units,
+    /// Each domain whose unit the supplier has is one device, in the mode the request gives it (design.md §9); its
+    /// members are not placed.
+    Units(FusionModeRequest),
 }
 
 /// Who supplies the module of a body: the interpreter, or a compiled library.
@@ -29,9 +30,10 @@ pub trait Modules {
     /// The module of `body`; `None` for a body with nothing to run, or an id out of range.
     fn module(&self, body: BodyId) -> Option<&'static RawDeviceType>;
 
-    /// The fused unit of domain `domain` of the design's `FusionPlan`; `None` (the default) when this supplier fuses
-    /// nothing, as the interpreter does, or past its last unit: the netlist then places the domain's members.
-    fn fused(&self, _domain: usize) -> Option<&'static RawDeviceType> {
+    /// The fused unit of domain `domain` of the design's `FusionPlan` in mode `mode`; `None` (the default) when this
+    /// supplier fuses nothing, as the interpreter does, or past its last unit: the netlist then places the domain's
+    /// members.
+    fn fused(&self, _domain: usize, _mode: FusionMode) -> Option<&'static RawDeviceType> {
         None
     }
 
@@ -177,15 +179,17 @@ impl<'a> PlanNetlist<'a> {
     }
 
     /// The units this netlist places: none for `FusionChoice::Members`; for `FusionChoice::Units`, each domain of the
-    /// supplier's fusion plan whose module and unit plan it supplies (a domain with no module is placed as its members).
+    /// supplier's fusion plan whose module, in the mode the request gives the domain, and unit plan it supplies (a
+    /// domain with no module is placed as its members).
     fn placed_units<'m>(&self, modules: &'m impl Modules) -> Vec<PlacedUnit<'m>>
     where
         'a: 'm,
     {
-        let Some(plan) = modules.fusion_plan().filter(|_| self.fusion == FusionChoice::Units) else { return Vec::new() };
+        let FusionChoice::Units(request) = self.fusion else { return Vec::new() };
+        let Some(plan) = modules.fusion_plan() else { return Vec::new() };
         let mut units = Vec::new();
-        for (index, domain) in plan.domains.iter().enumerate() {
-            let (Some(module), Some(unit)) = (modules.fused(index), modules.fused_unit(index)) else { continue };
+        for ((index, domain), mode) in plan.domains.iter().enumerate().zip(plan.modes(request)) {
+            let (Some(module), Some(unit)) = (modules.fused(index, mode), modules.fused_unit(index)) else { continue };
             units.push(PlacedUnit { module, index, placement: FusedPlacement::new(self.ir, domain, unit) });
         }
         units

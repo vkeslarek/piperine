@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{BodyId, Ir};
-use piperine_plan::{BodyPlan, DerivePlan, FusedUnitPlan, FusionPlan, Modules, PlanNetlist};
+use piperine_plan::{BodyPlan, DerivePlan, FusedUnitPlan, FusionMode, FusionPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
 use crate::cache::CacheEntry;
@@ -44,8 +44,8 @@ pub struct Compiled {
     pub(crate) report: CompiledReport,
     /// One module per body, by body index; `None` for a body with nothing to run.
     modules: Vec<Option<&'static RawDeviceType>>,
-    /// The module of each fused unit, by domain of the design's fusion plan.
-    units: Vec<&'static RawDeviceType>,
+    /// The modules of each fused unit, `Full` then `Tracked`, by domain of the design's fusion plan.
+    units: Vec<[&'static RawDeviceType; 2]>,
     /// The fusion plan the units were printed from.
     fusion: FusionPlan,
     /// The plan of each fused unit, by domain.
@@ -90,17 +90,22 @@ impl Compiled {
         Ok(Compiled { ir, entry, loaded, report, modules, units, fusion: fused.plan.clone(), unit_plans: fused.shapes.clone() })
     }
 
-    /// The module of each unit of `fused`, its default shape checked against the unit's plan.
-    fn units(loaded: &Loaded, fused: &FusedUnits) -> Result<Vec<&'static RawDeviceType>, TranspileError> {
+    /// The module of each unit of `fused` in each mode (`FusionMode::Full`, then `FusionMode::Tracked`), each default
+    /// shape checked against the unit's plan.
+    fn units(loaded: &Loaded, fused: &FusedUnits) -> Result<Vec<[&'static RawDeviceType; 2]>, TranspileError> {
         let mut units = Vec::with_capacity(fused.shapes.len());
         for (index, plan) in fused.shapes.iter().enumerate() {
-            let name = FusedUnitPrinter::device_name(index);
-            let mismatch = |entry: String| TranspileError::ShapeMismatch { body: name.clone(), entry };
-            let module = loaded.module(&name).ok_or_else(|| mismatch(format!("a module named `{name}` (the library has {:?})", loaded.names())))?;
-            if let Some(difference) = ShapeCheck::first_difference(plan.shape.raw(), module.default_shape()) {
-                return Err(mismatch(difference));
+            let mut modes = Vec::with_capacity(2);
+            for mode in [FusionMode::Full, FusionMode::Tracked] {
+                let name = FusedUnitPrinter::device_name(index, mode);
+                let mismatch = |entry: String| TranspileError::ShapeMismatch { body: name.clone(), entry };
+                let module = loaded.module(&name).ok_or_else(|| mismatch(format!("a module named `{name}` (the library has {:?})", loaded.names())))?;
+                if let Some(difference) = ShapeCheck::first_difference(plan.shape.raw(), module.default_shape()) {
+                    return Err(mismatch(difference));
+                }
+                modes.push(module);
             }
-            units.push(module);
+            units.push([modes[0], modes[1]]);
         }
         Ok(units)
     }
@@ -156,8 +161,8 @@ impl Modules for Compiled {
         self.modules.get(body.index()).copied().flatten()
     }
 
-    fn fused(&self, domain: usize) -> Option<&'static RawDeviceType> {
-        self.units.get(domain).copied()
+    fn fused(&self, domain: usize, mode: FusionMode) -> Option<&'static RawDeviceType> {
+        self.units.get(domain).map(|modes| modes[usize::from(mode == FusionMode::Tracked)])
     }
 
     fn fusion_plan(&self) -> Option<&FusionPlan> {

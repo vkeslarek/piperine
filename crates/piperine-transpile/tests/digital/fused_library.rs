@@ -12,7 +12,7 @@ use piperine_ir::IrBuilder;
 use piperine_ir_fixtures::devices::Devices;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_parity::digital_cases::BenchCases;
-use piperine_plan::Modules;
+use piperine_plan::{FusionMode, Modules};
 use piperine_transpile::Transpiler;
 use piperine_transpile::print::LibraryPrinter;
 
@@ -71,14 +71,18 @@ fn every_compiled_unit_has_the_shape_of_its_plan() {
             let domains = library.design.fusion.domains.len();
             assert!(domains > 0, "{name}: a domain");
             for k in 0..domains {
-                let module = library.compiled.fused(k).unwrap_or_else(|| panic!("{name}: `Modules::fused` supplies no unit {k}"));
-                assert_eq!(module.name().as_str(), format!("fused:{k}"), "{name}: unit {k}'s name");
-                let plan = library.unit_plan(k);
-                let expected = ShapeView::of(plan.shape.raw()).expect("the plan's shape reads");
-                let loaded = ShapeView::of(module.default_shape()).expect("the unit's shape reads");
-                assert_eq!(loaded.tables(), expected.tables(), "{name}: unit {k}'s shape is its plan's, table by table");
+                for (mode, named) in [(FusionMode::Full, format!("fused:{k}")), (FusionMode::Tracked, format!("fused:{k}:tracked"))] {
+                    let module = library.compiled.fused(k, mode).unwrap_or_else(|| panic!("{name}: `Modules::fused` supplies no unit {k} in mode {}", mode.text()));
+                    assert_eq!(module.name().as_str(), named, "{name}: unit {k}'s name in mode {}", mode.text());
+                    let plan = library.unit_plan(k);
+                    let expected = ShapeView::of(plan.shape.raw()).expect("the plan's shape reads");
+                    let loaded = ShapeView::of(module.default_shape()).expect("the unit's shape reads");
+                    assert_eq!(loaded.tables(), expected.tables(), "{name}: unit {k}'s shape is its plan's, table by table, in mode {}", mode.text());
+                }
             }
-            assert!(library.compiled.fused(domains).is_none(), "{name}: no unit past the last domain");
+            for mode in [FusionMode::Full, FusionMode::Tracked] {
+                assert!(library.compiled.fused(domains, mode).is_none(), "{name}: no unit past the last domain");
+            }
         });
     }
 }
@@ -123,6 +127,8 @@ fn the_interpreter_has_no_unit() {
     let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
     let interpreter = Interpreter::new(Arc::new(b.finish(top))).unwrap_or_else(|r| panic!("{:?}", r.entries));
     for k in 0..4 {
-        assert!(Modules::fused(&interpreter, k).is_none(), "the interpreter supplies no unit {k}");
+        for mode in [FusionMode::Full, FusionMode::Tracked] {
+            assert!(Modules::fused(&interpreter, k, mode).is_none(), "the interpreter supplies no unit {k}");
+        }
     }
 }

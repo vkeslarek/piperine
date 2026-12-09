@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_api::{Record, Streams};
-use piperine_plan::{FusionChoice, FusionReport, PlanNetlist};
+use piperine_plan::{FusionChoice, FusionModeRequest, FusionReport, PlanNetlist};
 use piperine_solver::prelude::{AnalysisContext, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{ObservationKind, SideObservation, Sink, SinkInterest};
 
@@ -196,7 +196,7 @@ impl<'b> FusedRun<'b> {
     /// The design run fused and unfused under the same watch.
     pub fn compare(&self, stop: f64, step: f64) -> Comparison {
         let watch = self.watch(stop, step);
-        let fused = self.run(FusionChoice::Units, watch.interest(), stop, step);
+        let fused = self.run(FusionChoice::Units(FusionModeRequest::Chosen), watch.interest(), stop, step);
         let unfused = self.run(FusionChoice::Members, watch.interest(), stop, step);
         let domains = self.report().domains.len();
         Comparison { fused, unfused, watch, domains }

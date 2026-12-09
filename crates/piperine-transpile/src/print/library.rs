@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 
 use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, StatementId};
-use piperine_plan::{BodyPlan, DerivePlan, PlanMode};
+use piperine_plan::{BodyPlan, DerivePlan, FusionMode, PlanMode};
 
 use crate::TranspileError;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
@@ -76,8 +76,10 @@ impl LibraryPrinter {
             let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses)?;
             modules.push((body.name().to_string(), module, strukt, text));
         }
-        for unit in units.map_or(&[][..], |units| &units.modules) {
-            modules.push((unit.name.clone(), unit.module.clone(), FusedUnitPrinter::STRUCT.to_string(), unit.text.clone()));
+        for (index, unit) in units.map_or(&[][..], |units| &units.modules).iter().enumerate() {
+            modules.push((unit.name.clone(), unit.module.clone(), FusedUnitPrinter::struct_type(FusionMode::Full), unit.text.clone()));
+            // the tracked form is a second device type of the same module: its text is printed once, above
+            modules.push((FusedUnitPrinter::device_name(index, FusionMode::Tracked), unit.module.clone(), FusedUnitPrinter::struct_type(FusionMode::Tracked), String::new()));
         }
         uses.extend(units.iter().flat_map(|units| units.uses.iter().copied()));
         uses.extend(shapes.uses().iter().copied());
@@ -108,7 +110,7 @@ impl LibraryPrinter {
             t.line("");
             t.line(text.trim_end());
         }
-        for (_, _, _, text) in &modules {
+        for (_, _, _, text) in modules.iter().filter(|(_, _, _, text)| !text.is_empty()) {
             t.line("");
             t.line(text);
         }

@@ -10,7 +10,7 @@ use crate::fused_source::FusedDesign;
 use crate::fused_units::{Scenario, UnitLibrary, UnitRun};
 
 /// The design of these tests: five domains on five clocks.
-struct PassSources;
+pub(crate) struct PassSources;
 
 impl PassSources {
     /// A clock whose delay is a literal: its edges land at an instant's first microstep, so its watchers are closed.
@@ -32,7 +32,7 @@ module Cap(in d: Bit, in v: Bit, out q: Bit = false) {}\ndigital for Cap {\n    
     /// A ripple counter of four stages (`a`), two flops on one clock (`b`), a flop whose rise is recorded and divides by
     /// zero (`e`), a flop whose rise ends the run (`g`), a ripple of two stages on a clock that is not closed (`h`), and
     /// a flop whose rise captures the inverse of its value, a definition, in a second flop (`p`).
-    fn design() -> FusedDesign {
+    pub(crate) fn design() -> FusedDesign {
         let top = "module Top() {\n    signal c1: Bit;\n    signal c2: Bit;\n    signal c3: Bit;\n    signal c4: Bit;\n    signal c5: Bit;\n\
             \x20   signal q0: Bit;\n    signal q1: Bit;\n    signal q2: Bit;\n    signal q3: Bit;\n    signal b0: Bit;\n    signal b1: Bit;\n\
             \x20   signal e: Bit;\n    signal z: Bit<u32> = 0;\n    signal y: Bit<u32>;\n    signal g: Bit;\n    signal h0: Bit;\n    signal h1: Bit;\n\

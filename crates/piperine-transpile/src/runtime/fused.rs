@@ -14,6 +14,12 @@
 //! the slot's previous slot when it has one, as the store does for a net (`PREVIOUS`, ABI §7.1); every commit sets the
 //! slot's bit of the commit mask. A commit through a statement of the unit (a boundary output, a record) is handed on
 //! as it is.
+//!
+//! **Tracked mode** (design.md §9). A unit in `FusionMode::Tracked` runs a definition only when a value it reads moved
+//! since the definitions last ran (`ChangeMemo`): the memo keeps every value the definitions read and write as they
+//! were when they last ran, a definition whose reads all hold the memo's bytes writes the memo's value again, and the
+//! others run. Definitions are functions of the bytes they read, so the result is the full order's, whatever the
+//! calls between (a rejected step, a host write): the memo is keyed by bytes, not by calls.
 
 use piperine_abi::device::Fault;
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
@@ -242,8 +248,9 @@ pub struct TriggerPlace {
     pub fired: &'static [u32],
 }
 
-/// What a unit keeps between two calls only to spare an allocation: its flat state, the commits of a pass and the
-/// groups of a call. No call reads what an earlier call left: each loads the state from its frame.
+/// What a unit keeps between two calls: its flat state, the commits of a pass and the groups of a call, kept only to
+/// spare an allocation (each call loads the state from its frame), and the memo of a tracked unit, whose bytes are a
+/// value's key, never a value taken for the frame's.
 #[derive(Debug)]
 pub struct FusedScratch {
     /// The flat state.
@@ -252,12 +259,97 @@ pub struct FusedScratch {
     pub commits: MemberCommits,
     /// The groups of the running call.
     pub groups: PassGroups,
+    /// What the definitions last read and wrote (a tracked unit only).
+    pub memo: ChangeMemo,
 }
 
 impl FusedScratch {
     /// A flat state of `size` bytes.
     pub fn new(size: usize) -> FusedScratch {
-        FusedScratch { work: vec![0u8; size], commits: MemberCommits::new(), groups: PassGroups::default() }
+        FusedScratch { work: vec![0u8; size], commits: MemberCommits::new(), groups: PassGroups::default(), memo: ChangeMemo::default() }
+    }
+}
+
+/// A range of the flat state a tracked unit compares: a value a definition reads or writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrackedRange {
+    /// Its first byte.
+    pub at: u32,
+    /// Its length.
+    pub length: u32,
+}
+
+impl TrackedRange {
+    /// Its bytes in `bytes`.
+    fn of(self, bytes: &[u8]) -> &[u8] {
+        &bytes[self.at as usize..(self.at + self.length) as usize]
+    }
+}
+
+/// The change flags of a tracked unit (design.md §9): one byte per `TrackedRange`, set when the range's bytes differ
+/// from the memo, the bytes the definitions last read and wrote. A definition runs when a range it reads is flagged;
+/// one that does not run writes the memo's value, which it computed from the same bytes.
+///
+/// A guard is a definition's row of ranges: its write first, then each range it reads.
+#[derive(Debug, Default)]
+pub struct ChangeMemo {
+    /// The flat state as the definitions last left it; empty before they first ran.
+    bytes: Vec<u8>,
+    /// One flag per range.
+    flags: Vec<u8>,
+    /// Whether the memo holds nothing yet: every definition runs, those that read nothing included.
+    fresh: bool,
+    /// How many definitions ran: a diagnostic counter.
+    evaluated: u64,
+}
+
+impl ChangeMemo {
+    /// Before the definitions: each range a definition writes (`written`) takes the memo's value, and each range is
+    /// flagged when it differs from the memo. Before the definitions first ran every range is flagged.
+    pub fn begin(&mut self, work: &mut [u8], ranges: &[TrackedRange], written: &[u32]) {
+        self.flags.clear();
+        self.fresh = self.bytes.len() != work.len();
+        if self.fresh {
+            self.flags.resize(ranges.len(), 1);
+            return;
+        }
+        for k in written {
+            let range = ranges[*k as usize];
+            let (from, to) = (range.at as usize, (range.at + range.length) as usize);
+            work[from..to].copy_from_slice(&self.bytes[from..to]);
+        }
+        self.flags.extend(ranges.iter().map(|range| u8::from(range.of(work) != range.of(&self.bytes))));
+    }
+
+    /// Runs `definition` when a range of `guard` it reads is flagged, or when the memo holds nothing yet (a definition
+    /// that reads nothing runs then, once), then flags its write when its bytes moved.
+    pub fn run(&mut self, work: &mut [u8], ranges: &[TrackedRange], guard: &[u32], definition: impl FnOnce(&mut [u8]) -> Result<(), Fault>) -> Result<(), Fault> {
+        let Some((write, reads)) = guard.split_first() else { return Ok(()) };
+        if !self.fresh && !reads.iter().any(|k| self.flags[*k as usize] != 0) {
+            return Ok(());
+        }
+        definition(work)?;
+        self.evaluated += 1;
+        let range = ranges[*write as usize];
+        let moved = self.fresh || range.of(work) != range.of(&self.bytes);
+        self.flags[*write as usize] |= u8::from(moved);
+        Ok(())
+    }
+
+    /// After the definitions: the memo takes every range as they leave it.
+    pub fn end(&mut self, work: &[u8], ranges: &[TrackedRange]) {
+        if self.bytes.len() != work.len() {
+            self.bytes = vec![0u8; work.len()];
+        }
+        for range in ranges {
+            let (from, to) = (range.at as usize, (range.at + range.length) as usize);
+            self.bytes[from..to].copy_from_slice(&work[from..to]);
+        }
+    }
+
+    /// How many definitions ran, over every call: a diagnostic counter.
+    pub fn evaluated(&self) -> u64 {
+        self.evaluated
     }
 }
 

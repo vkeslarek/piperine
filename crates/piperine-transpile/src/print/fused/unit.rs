@@ -16,12 +16,17 @@
 //!
 //! The flat state is scratch the unit keeps only to spare an allocation: every call loads what it reads from its own
 //! frame.
+//!
+//! The module holds one struct, `FusedUnit<TRACKED>`, and the library one device type per mode (design.md §9):
+//! `FusedUnit<false>`, named `fused:<k>`, runs every definition at every evaluation (`FusionMode::Full`);
+//! `FusedUnit<true>`, named `fused:<k>:tracked`, runs a definition only when a value it reads moved
+//! (`FusionMode::Tracked`, `runtime::ChangeMemo`). The kernels and the tables are the module's, shared by both.
 
 use std::collections::BTreeSet;
 
 use piperine_abi::raw::{RawFunction, RawShape};
 use piperine_ir::Ir;
-use piperine_plan::{BodyPlan, FusedDomainPlan, FusedSites, FusedUnitPlan, SlotWriter};
+use piperine_plan::{BodyPlan, FusedDomainPlan, FusedSites, FusedUnitPlan, FusionMode, SlotWriter};
 
 use crate::TranspileError;
 use crate::print::fused::layout::{BlockRegion, WorkLayout};
@@ -52,9 +57,17 @@ impl<'a> FusedUnitPrinter<'a> {
     /// The name of the struct of every unit, in its own module.
     pub const STRUCT: &'static str = "FusedUnit";
 
-    /// The name the library gives the device type of unit `index`: no MSL name holds a `:`.
-    pub fn device_name(index: usize) -> String {
-        format!("fused:{index}")
+    /// The name the library gives the device type of unit `index` in mode `mode`: no MSL name holds a `:`.
+    pub fn device_name(index: usize, mode: FusionMode) -> String {
+        match mode {
+            FusionMode::Full => format!("fused:{index}"),
+            FusionMode::Tracked => format!("fused:{index}:tracked"),
+        }
+    }
+
+    /// The Rust type of the unit's struct in mode `mode`, inside its module.
+    pub fn struct_type(mode: FusionMode) -> String {
+        format!("{}<{}>", Self::STRUCT, mode == FusionMode::Tracked)
     }
 
     /// The Rust name of the module of unit `index`.
@@ -177,17 +190,44 @@ impl<'a> FusedUnitPrinter<'a> {
     }
 
     /// The method `evaluate_`: the definitions in their static order.
-    fn evaluate_text(t: &mut Text, definitions: &[ScheduleTable]) {
+    fn evaluate_text(t: &mut Text) {
         t.line("/// The definitions, in their static order: each writes its slot of `derived` or its output.");
         t.line("fn evaluate_(&self, cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
         t.indented(|t| {
             t.line("let mut scratch_ = self.scratch.borrow_mut();");
-            t.line("let work_ = &mut scratch_.work[..];");
+            t.line("let runtime::FusedScratch { work, memo, .. } = &mut *scratch_;");
+            t.line("let work_ = &mut work[..];");
             t.line("runtime::FlatState::load_function(work_, cx_, &EVALUATE_READS)?;");
-            for table in definitions {
-                Self::run_text(t, table);
-            }
+            t.line("Self::definitions_(work_, memo)?;");
             t.line("runtime::FlatState::store_function(work_, cx_, &EVALUATE_WRITES)");
+        });
+        t.line("}");
+    }
+
+    /// The associated function `definitions_`: the definitions in their static order, every one (`Full`), or each whose
+    /// reads moved since the definitions last ran (`Tracked`).
+    fn definitions_text(t: &mut Text, definitions: &[ScheduleTable]) {
+        t.line("/// The definitions in their static order: all of them, or (tracked) each whose reads moved since they last ran.");
+        t.line("fn definitions_(work_: &mut [u8], memo_: &mut runtime::ChangeMemo) -> Result<(), Fault> {");
+        t.indented(|t| {
+            t.line("if TRACKED {");
+            t.indented(|t| {
+                t.line("memo_.begin(work_, &TRACKED_RANGES, &WRITTEN_RANGES);");
+                for (index, table) in definitions.iter().enumerate() {
+                    t.line(&format!("for (row_, guard_) in {}.iter().zip(&GUARDS{index}) {{", table.name));
+                    t.indented(|t| t.line(&format!("memo_.run(work_, &TRACKED_RANGES, guard_, |work_| {}(work_, row_))?;", table.kernel)));
+                    t.line("}");
+                }
+                t.line("memo_.end(work_, &TRACKED_RANGES);");
+            });
+            t.line("} else {");
+            t.indented(|t| {
+                for table in definitions {
+                    Self::run_text(t, table);
+                }
+            });
+            t.line("}");
+            t.line("Ok(())");
         });
         t.line("}");
     }
@@ -229,7 +269,7 @@ impl<'a> FusedUnitPrinter<'a> {
         t.line("fn react_(&self, cx_: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
         t.indented(|t| {
             t.line("let mut scratch_ = self.scratch.borrow_mut();");
-            t.line("let runtime::FusedScratch { work, commits, groups } = &mut *scratch_;");
+            t.line(if closed { "let runtime::FusedScratch { work, commits, groups, memo } = &mut *scratch_;" } else { "let runtime::FusedScratch { work, commits, groups, .. } = &mut *scratch_;" });
             t.line("let work_ = &mut work[..];");
             t.line("runtime::FlatState::load_reaction(work_, cx_, &REACT_READS)?;");
             t.line("groups.clear();");
@@ -253,7 +293,7 @@ impl<'a> FusedUnitPrinter<'a> {
         t.line("while passes_ < limit_ {");
         t.indented(|t| {
             t.line("let mark_ = groups.mark();");
-            t.line("match runtime::FusedGuard::later(|| Self::later_(work_, commits, groups)) {");
+            t.line("match runtime::FusedGuard::later(|| Self::later_(work_, commits, groups, memo)) {");
             t.indented(|t| {
                 t.line("runtime::LaterPass::Kept => passes_ += 1,");
                 t.line("runtime::LaterPass::Converged => break,");
@@ -270,14 +310,12 @@ impl<'a> FusedUnitPrinter<'a> {
     }
 
     /// The associated function `later_`: one later pass of a closed domain, over what the engine holds at its microstep.
-    fn later_text(t: &mut Text, definitions: &[ScheduleTable]) {
+    fn later_text(t: &mut Text) {
         t.line("/// A later pass: `next` landed, the definitions and the event heads run again, then the triggered members.");
-        t.line("fn later_(work_: &mut [u8], commits_: &mut runtime::MemberCommits, groups_: &mut runtime::PassGroups) -> Result<runtime::LaterPass, Fault> {");
+        t.line("fn later_(work_: &mut [u8], commits_: &mut runtime::MemberCommits, groups_: &mut runtime::PassGroups, memo_: &mut runtime::ChangeMemo) -> Result<runtime::LaterPass, Fault> {");
         t.indented(|t| {
             t.line("runtime::FlatState::advance(work_, &LATER, groups_);");
-            for table in definitions {
-                Self::run_text(t, table);
-            }
+            t.line("Self::definitions_(work_, memo_)?;");
             t.line("runtime::FlatState::settle(work_, &LATER);");
             t.line("if !Self::heads_(work_)? {");
             t.indented(|t| t.line("return Ok(runtime::LaterPass::Converged);"));
@@ -388,6 +426,59 @@ impl<'a> FusedUnitPrinter<'a> {
         )
     }
 
+    /// Whether the unit runs its definitions: it has `evaluate`, or a closed domain's later passes run them again.
+    fn defines(evaluates: bool, reacts: bool, closed: bool) -> bool {
+        evaluates || (reacts && closed)
+    }
+
+    /// The tables of the tracked form: every range a definition reads or writes (`TRACKED_RANGES`), the ranges a
+    /// definition writes (`WRITTEN_RANGES`), and per definition table a guard per row, its write's range then the range
+    /// of each read (`GUARDS<k>`).
+    fn tracked_text(&self, definitions: &[ScheduleTable]) -> Result<String, TranspileError> {
+        let ranges = self.tracked_ranges();
+        let range_of = |place: u32| ranges.iter().position(|(at, length)| *at <= place && place < at + length).map(|k| k as u32);
+        let mut written: Vec<u32> = Vec::new();
+        let mut guards = Vec::new();
+        for (index, table) in definitions.iter().enumerate() {
+            let mut rows = Vec::with_capacity(table.rows.len());
+            for row in &table.rows {
+                let mut guard = Vec::with_capacity(row.len());
+                for (column, place) in row.iter().enumerate().filter(|(column, _)| *column == table.writes).chain(row.iter().enumerate().filter(|(column, _)| *column != table.writes)) {
+                    let range = range_of(*place).ok_or_else(|| self.unsupported(&format!("a place ({place}, column {column} of {}) the tracked form does not compare", table.name)))?;
+                    guard.push(range);
+                }
+                written.push(guard[0]);
+                rows.push(format!("&[{}]", guard.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")));
+            }
+            guards.push(Self::array_text(&format!("GUARDS{index}"), "&[u32]", &rows));
+        }
+        written.sort_unstable();
+        written.dedup();
+        let tracked: Vec<String> = ranges.iter().map(|(at, length)| format!("runtime::TrackedRange {{ at: {at}, length: {length} }}")).collect();
+        let mut items = vec![Self::array_text("TRACKED_RANGES", "runtime::TrackedRange", &tracked), Self::places_text("WRITTEN_RANGES", &written)];
+        items.extend(guards);
+        Ok(items.join("\n\n"))
+    }
+
+    /// Every value of the flat state a definition may read or write, as `(first byte, length)`, each once: the register
+    /// slots and their previous slots, the definition slots, each boundary pin's value and `PREVIOUS`, the ambient values
+    /// and the global pins.
+    fn tracked_ranges(&self) -> Vec<(u32, u32)> {
+        let layout = self.schedule.layout;
+        let state = &self.schedule.domain.state;
+        let pin_length = |index: u32| self.shape().discrete_pins.get(index as usize).map_or(0, |pin| pin.layout.size).max(1);
+        let mut ranges: Vec<(u32, u32)> = Vec::new();
+        ranges.extend(state.registers.iter().chain(&state.register_previous).map(|slot| (layout.registers.value + slot.offset, slot.length)));
+        ranges.extend(state.derived.iter().map(|slot| (layout.derived.value + slot.offset, slot.length)));
+        ranges.extend(layout.inputs.iter().chain(&layout.outputs).flat_map(|edge| [(edge.value, edge.length), (edge.previous, edge.length)]));
+        ranges.extend(layout.ambient.iter().map(|(_, at)| (*at, 8)));
+        ranges.extend(layout.globals.iter().map(|(index, at)| (*at, pin_length(*index))));
+        ranges.retain(|(_, length)| *length > 0);
+        let mut seen = std::collections::BTreeSet::new();
+        ranges.retain(|range| seen.insert(*range));
+        ranges
+    }
+
     /// The unit's module; `shapes` prints its shape and `uses` gets what its text names.
     pub fn module(&self, shapes: &mut ShapePrinter, uses: &mut BTreeSet<&'static str>) -> Result<FusedModule, TranspileError> {
         if !self.schedule.domain.state.derived_previous.is_empty() {
@@ -409,6 +500,9 @@ impl<'a> FusedUnitPrinter<'a> {
             items.push(self.read_places("EVENTS_READS", function)?);
             items.extend([self.blocks_text(), self.changes_text()?, self.triggers_text()?]);
         }
+        if Self::defines(evaluate.is_some(), react.is_some(), self.schedule.domain.stability.is_closed()) {
+            items.push(self.tracked_text(&definitions)?);
+        }
         if let Some(reaction) = &react {
             let mut places = Vec::new();
             for read in reaction.reads.iter() {
@@ -427,12 +521,12 @@ impl<'a> FusedUnitPrinter<'a> {
         arms.extend(evaluate.map(|(k, _)| format!("{k} => self.evaluate_(cx),")));
         arms.extend(heads.map(|(k, _)| format!("{k} => self.events_(cx),")));
         let parts = ModuleParts { kernels, items, arms, definitions, events, reactions, reacts: react.is_some(), closed: self.schedule.domain.stability.is_closed(), shape: shapes.prototype(&self.schedule.unit.builder) };
-        Ok(FusedModule { module: Self::module_name(self.index), name: Self::device_name(self.index), text: self.module_text(&parts) })
+        Ok(FusedModule { module: Self::module_name(self.index), name: Self::device_name(self.index, FusionMode::Full), text: self.module_text(&parts) })
     }
 
     /// The module's text from its parts.
     fn module_text(&self, parts: &ModuleParts) -> String {
-        let name = Self::device_name(self.index);
+        let name = Self::device_name(self.index, FusionMode::Full);
         let members = &self.schedule.domain.domain.members;
         let at = self.schedule.ir.top().body().origin().clone();
         let mut t = Text::new();
@@ -445,16 +539,17 @@ impl<'a> FusedUnitPrinter<'a> {
                 t.line(text);
             }
             t.line("");
-            t.line("/// The unit: its flat state, kept only to spare an allocation per call.");
-            t.line(&format!("pub struct {} {{", Self::STRUCT));
+            t.line("/// The unit, every definition at every evaluation (`TRACKED` false) or only those whose reads moved: its flat");
+            t.line("/// state, kept only to spare an allocation per call, and the memo of the tracked form.");
+            t.line(&format!("pub struct {}<const TRACKED: bool> {{", Self::STRUCT));
             t.indented(|t| t.line("scratch: RefCell<runtime::FusedScratch>,"));
             t.line("}");
             t.line("");
-            t.line(&format!("impl {} {{", Self::STRUCT));
+            t.line(&format!("impl<const TRACKED: bool> {}<TRACKED> {{", Self::STRUCT));
             t.indented(|t| self.methods_text(t, parts));
             t.line("}");
             t.line("");
-            t.line(&format!("impl DeviceImplementation for {} {{", Self::STRUCT));
+            t.line(&format!("impl<const TRACKED: bool> DeviceImplementation for {}<TRACKED> {{", Self::STRUCT));
             t.indented(|t| self.implementation_text(t, parts));
             t.line("}");
         });
@@ -475,9 +570,13 @@ impl<'a> FusedUnitPrinter<'a> {
             t.line("})");
         });
         t.line("}");
+        if Self::defines(self.function(FusedUnitPlan::EVALUATE).is_some(), parts.reacts, parts.closed) {
+            t.line("");
+            Self::definitions_text(t, &parts.definitions);
+        }
         if self.function(FusedUnitPlan::EVALUATE).is_some() {
             t.line("");
-            Self::evaluate_text(t, &parts.definitions);
+            Self::evaluate_text(t);
         }
         if self.function(FusedUnitPlan::EVENTS).is_some() {
             t.line("");
@@ -492,21 +591,20 @@ impl<'a> FusedUnitPrinter<'a> {
             Self::pass_text(t, &parts.reactions);
             if parts.closed {
                 t.line("");
-                Self::later_text(t, &parts.definitions);
+                Self::later_text(t);
             }
         }
     }
 
     /// The unit's `DeviceImplementation`.
     fn implementation_text(&self, t: &mut Text, parts: &ModuleParts) {
-        let name = Self::device_name(self.index);
-        let strukt = Self::STRUCT;
+        let name = Self::device_name(self.index, FusionMode::Full);
         t.line("fn default_shape() -> &'static SharedShape {");
         t.indented(|t| t.line("Self::shape()"));
         t.line("}");
         t.line("");
         t.line("fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {");
-        t.indented(|t| t.line(&format!("Ok(({strukt} {{ scratch: RefCell::new(runtime::FusedScratch::new(WORK_SIZE)) }}, Self::shape().clone()))")));
+        t.indented(|t| t.line("Ok((Self { scratch: RefCell::new(runtime::FusedScratch::new(WORK_SIZE)) }, Self::shape().clone()))"));
         t.line("}");
         t.line("");
         let cx = if parts.arms.is_empty() { "_cx" } else { "cx" };

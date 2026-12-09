@@ -12,6 +12,7 @@ mod fused_passes;
 mod fused_reactions;
 mod fused_units;
 mod fused_source;
+mod fused_tracked;
 mod pid;
 mod pin_bytes;
 mod reaction;
