@@ -417,9 +417,9 @@ impl Session {
         };
         let session_parameters = crate::parameters::SessionParameters::of(&ir, &spec.options);
         let decision = FusionDecision::of(&spec.options, backend, &ir);
-        let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters, decision.choice());
+        let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters, decision.choice(&spec.options));
         let (mut circuit, compiled) = Session::bind(backend, &ir, &netlist, settings, &top, compiling)?;
-        let fusion = FusionRunReport { decision, plan: compiled.as_ref().map(|compiled| compiled.fusion().report(&ir)) };
+        let fusion = FusionRunReport::of(decision, &spec.options, compiled.as_ref().map(|compiled| compiled.fusion()), compiled.as_ref().map(|compiled| compiled.fusion().report(&ir)));
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;

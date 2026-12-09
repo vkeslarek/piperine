@@ -3,7 +3,7 @@
 //! instances it left out.
 
 use piperine_ir::{EventSource, Ir};
-use piperine_plan::{FusionChoice, FusionReport};
+use piperine_plan::{FusionChoice, FusionMode, FusionPlan, FusionReport};
 use piperine_digital_solver::landing::TimePointRule;
 
 use crate::backend::Backend;
@@ -65,9 +65,10 @@ impl FusionDecision {
         &self.reasons
     }
 
-    /// What the netlist is told: `Units` for a fused run, else `Members`.
-    pub fn choice(&self) -> FusionChoice {
-        if self.is_fused() { FusionChoice::Units(piperine_plan::FusionModeRequest::Chosen) } else { FusionChoice::Members }
+    /// What the netlist is told: `Units` in the mode `options` asks for (`Chosen` when it asks for none) for a fused
+    /// run, else `Members`.
+    pub fn choice(&self, options: &RequestOptions) -> FusionChoice {
+        if self.is_fused() { FusionChoice::Units(options.fusion_mode.unwrap_or_default()) } else { FusionChoice::Members }
     }
 
     /// The decision as lines: `fused`, or `not fused: <reason>` per reason.
@@ -79,22 +80,39 @@ impl FusionDecision {
     }
 }
 
-/// What a session says of its fusion: the decision, and the report of the design's fusion plan when its backend
-/// makes one (the interpreter makes none).
+/// What a session says of its fusion: the decision, the mode each fused domain runs in, and the report of the design's
+/// fusion plan when its backend makes one (the interpreter makes none).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FusionRunReport {
     /// Whether the run is fused, and why not.
     pub decision: FusionDecision,
+    /// The mode each domain of the plan runs in, in plan order (design.md §9): its rule's, or the one the host forced
+    /// (`RequestOptions::fusion_mode`); empty for a run that is not fused.
+    pub modes: Vec<FusionMode>,
     /// The domains of the design's fusion plan and the instances it left out.
     pub plan: Option<FusionReport>,
 }
 
 impl FusionRunReport {
-    /// The report as lines of text: the decision, then the plan's report.
+    /// The report of a run decided `decision` with `options`, over the design's fusion plan `plan` (`None` on the
+    /// interpreter), whose report is `report`.
+    pub fn of(decision: FusionDecision, options: &RequestOptions, plan: Option<&FusionPlan>, report: Option<FusionReport>) -> FusionRunReport {
+        let modes = match (decision.choice(options), plan) {
+            (FusionChoice::Units(request), Some(plan)) => plan.modes(request),
+            _ => Vec::new(),
+        };
+        FusionRunReport { decision, modes, plan: report }
+    }
+
+    /// The report as lines of text: the decision, the mode each domain runs in, then the plan's report.
     pub fn text(&self) -> String {
-        match &self.plan {
-            Some(plan) if !plan.text().is_empty() => format!("{}\n{}", self.decision.text(), plan.text()),
-            _ => self.decision.text(),
+        let mut lines = vec![self.decision.text()];
+        if !self.modes.is_empty() {
+            lines.push(format!("runs: {}", self.modes.iter().enumerate().map(|(k, mode)| format!("domain {} {}", k + 1, mode.text())).collect::<Vec<_>>().join(", ")));
         }
+        if let Some(plan) = self.plan.as_ref().map(FusionReport::text).filter(|text| !text.is_empty()) {
+            lines.push(plan);
+        }
+        lines.join("\n")
     }
 }

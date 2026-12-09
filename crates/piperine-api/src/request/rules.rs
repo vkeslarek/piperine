@@ -199,6 +199,7 @@ impl Rules<'_> {
             session_parameters: keys.simparam.clone(),
             time_point_rule: None,
             fusion: None,
+            fusion_mode: None,
             table_file: keys.table_file.clone(),
             record_file: keys.record_file.clone(),
         }

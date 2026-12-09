@@ -3157,8 +3157,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] `session` tests: `a_forced_mode_is_the_mode_every_domain_runs`, `the_chosen_mode_is_the_rules`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-api`)
+- [x] `session` tests: `a_forced_mode_is_the_mode_every_domain_runs`, `the_chosen_mode_is_the_rules` — `test result: ok. 77 passed` (session)
+- [x] Gate check passes: Quick (`cargo test -p piperine-api`) — every target ok (95, 32, 62, 2, 39, 32, 77)
 
 **Tests**: integration
 **Gate**: quick

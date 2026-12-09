@@ -1,6 +1,7 @@
 //! Whether a session's run is fused (design.md §8.5, §8.6): fused by default on the Rust backend, and each reason it
 //! is not (the host's choice, the `Declared` time-point rule asked, a `settle` event, the interpreter) a named line of
 //! `Session::fusion_report`, which also lists the design's domains and each instance left out with its reason.
+//! A host may force the mode of every fused domain (`RequestOptions::fusion_mode`); else each runs its rule's.
 #![cfg(unix)]
 
 use std::fs;
@@ -9,7 +10,7 @@ use std::path::PathBuf;
 use piperine_api::fusion::FusionOff;
 use piperine_api::{ApiProject, RequestOverrides, RunSpec, Session};
 use piperine_digital_solver::landing::TimePointRule;
-use piperine_plan::{FusionChoice, FusionExclusion};
+use piperine_plan::{FusionChoice, FusionExclusion, FusionMode, FusionModeRequest};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 
@@ -118,4 +119,39 @@ fn the_report_of_a_design_lists_its_domains_and_what_was_left_out() {
     let text = session.fusion_report().text();
     assert!(text.contains("domain 1: Top.src, Top.mix"), "{text}");
     assert!(text.contains("left out: Top.osc: "), "{text}");
+}
+
+#[test]
+fn a_forced_mode_is_the_mode_every_domain_runs() {
+    let design = FusionSession::counter("");
+    let mut values = Vec::new();
+    for (request, mode) in [(FusionModeRequest::Full, FusionMode::Full), (FusionModeRequest::Tracked, FusionMode::Tracked)] {
+        let mut session = design.open("rust", |spec| spec.options.fusion_mode = Some(request));
+        let report = session.fusion_report();
+        assert!(report.decision.is_fused(), "{}", report.text());
+        let domains = report.plan.as_ref().expect("the Rust backend's fusion plan").domains.len();
+        assert_eq!(report.modes, vec![mode; domains], "{}", report.text());
+        assert_eq!(report.text().lines().nth(1), Some(format!("runs: domain 1 {}", mode.text()).as_str()));
+        values.push(["Top.n", "Top.m"].map(|net| FusionSession::after_a_microsecond(&mut session, net)));
+    }
+    assert_eq!(values[0], values[1], "the two forced modes hold the same values");
+    // a run that is not fused runs no domain, whatever mode it asks for
+    let members = design.open("rust", |spec| {
+        spec.options.fusion = Some(FusionChoice::Members);
+        spec.options.fusion_mode = Some(FusionModeRequest::Tracked);
+    });
+    assert!(members.fusion_report().modes.is_empty());
+}
+
+#[test]
+fn the_chosen_mode_is_the_rules() {
+    let design = FusionSession::counter("");
+    for options in [None, Some(FusionModeRequest::Chosen)] {
+        let session = design.open("rust", |spec| spec.options.fusion_mode = options);
+        let report = session.fusion_report();
+        let plan = report.plan.as_ref().expect("the Rust backend's fusion plan");
+        let chosen: Vec<FusionMode> = plan.domains.iter().map(|domain| domain.mode.mode).collect();
+        assert_eq!(report.modes, chosen, "{}", report.text());
+        assert_eq!(chosen, [FusionMode::Full], "the counter commits its one register on every edge: {}", report.text());
+    }
 }

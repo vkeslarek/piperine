@@ -362,6 +362,7 @@ mod tests {
                 session_parameters: vec![],
                 time_point_rule: None,
                 fusion: None,
+                fusion_mode: None,
                 table_file: None,
                 record_file: None,
             }
