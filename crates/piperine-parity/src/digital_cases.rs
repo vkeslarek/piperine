@@ -61,10 +61,17 @@ impl BenchCase {
     }
 
     /// The value the probe must hold after `cycles` cycles, `None` when it is only printed.
-    pub fn expected_probe(&self, cycles: u64) -> Option<i128> {
+    fn expected_probe(&self, cycles: u64) -> Option<i128> {
         match self.rule {
             ProbeRule::Cycles => Some(i128::from(cycles)),
             ProbeRule::Printed => None,
+        }
+    }
+
+    /// Fails, naming the case, when `probe` after `cycles` cycles is not what the case's rule demands.
+    pub fn assert_probe(&self, cycles: u64, probe: i128) {
+        if let Some(expected) = self.expected_probe(cycles) {
+            assert_eq!(probe, expected, "{}: probe `{}` after {cycles} cycles", self.name, self.probe);
         }
     }
 

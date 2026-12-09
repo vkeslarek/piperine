@@ -83,8 +83,10 @@ impl BenchSession {
         Settings { rustc: None, cache }
     }
 
-    /// Runs the transient into `sink`, returning the table and how long the run and its phases took.
-    pub fn run(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> (Table, BenchRunTime) {
+    /// Runs the transient, every record dropped (the bench times the engine, not the host), returning the table and
+    /// how long the run and its phases took.
+    pub fn run(&mut self) -> (Table, BenchRunTime) {
+        let sink = Rc::new(RefCell::new(DroppedRecords));
         let started = Instant::now();
         let table = self.session.run(sink).unwrap_or_else(|failure| panic!("{}: {failure}", self.case_name));
         let whole = started.elapsed().as_secs_f64();
@@ -118,8 +120,8 @@ pub struct BenchRunTime {
     pub teardown: f64,
 }
 
-/// A sink that drops every record: the bench times the engine, not the host.
-pub struct DroppedRecords;
+/// A sink that drops every record.
+struct DroppedRecords;
 
 impl RecordSink for DroppedRecords {
     fn record(&mut self, _: &piperine_api::Record) {}

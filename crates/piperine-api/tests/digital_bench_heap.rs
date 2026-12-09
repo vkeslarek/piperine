@@ -13,12 +13,9 @@
 //! ```
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_parity::digital_cases::{BenchCase, BenchCases, BenchSelection};
 use piperine_heap_fixtures::HeapCounter;
-use piperine_parity::digital_session::{BenchSession, DroppedRecords};
+use piperine_parity::digital_session::BenchSession;
 
 /// The counting allocator of the target: one for the process.
 #[global_allocator]
@@ -84,26 +81,19 @@ impl HeapGates {
     fn peak_of(case: &BenchCase, cycles: u64) -> usize {
         let mut session = BenchSession::open(case, cycles);
         let base = HEAP.begin();
-        let (table, _) = session.run(Rc::new(RefCell::new(DroppedRecords)));
+        let (table, _) = session.run();
         let peak = HEAP.peak_since(base);
-        HeapGates::assert_probe(case, cycles, session.probe_value(&table));
+        case.assert_probe(cycles, session.probe_value(&table));
         peak
-    }
-
-    /// Fails the target, naming the case, when the probe is wrong.
-    fn assert_probe(case: &BenchCase, cycles: u64, probe: i128) {
-        if let Some(expected) = case.expected_probe(cycles) {
-            assert_eq!(probe, expected, "{}: probe `{}` after {cycles} cycles", case.name, case.probe);
-        }
     }
 
     /// The heap allocations the host makes while a case runs `cycles` cycles.
     fn allocations_of(case: &BenchCase, cycles: u64) -> usize {
         let mut session = BenchSession::open(case, cycles);
         let mark = HEAP.mark();
-        let (table, _) = session.run(Rc::new(RefCell::new(DroppedRecords)));
+        let (table, _) = session.run();
         let made = HEAP.allocations_since(mark);
-        HeapGates::assert_probe(case, cycles, session.probe_value(&table));
+        case.assert_probe(cycles, session.probe_value(&table));
         made
     }
 
@@ -111,13 +101,13 @@ impl HeapGates {
     fn peak_with_files(case: &BenchCase, cycles: u64) -> usize {
         let mut session = BenchSession::open_with_files(case, cycles);
         let base = HEAP.begin();
-        let (table, _) = session.run(Rc::new(RefCell::new(DroppedRecords)));
+        let (table, _) = session.run();
         let peak = HEAP.peak_since(base);
         assert!(table.rows.is_empty(), "{}: the rows went to the table file", case.name);
         let text = session.table_file_text().expect("a table file");
         let last = text.lines().last().expect("a row");
         let probe: i128 = last.split(',').nth(1).expect("the probe column").trim().parse().expect("an integer probe");
-        HeapGates::assert_probe(case, cycles, probe);
+        case.assert_probe(cycles, probe);
         peak
     }
 

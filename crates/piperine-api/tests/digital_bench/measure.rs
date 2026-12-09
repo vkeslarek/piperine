@@ -1,12 +1,9 @@
 //! What a timed run measures: the compile, the run (its cycle window, its setup and its teardown), the probe and the
 //! memory, and the derived costs.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::fusion::FusionRunReport;
 use piperine_parity::digital_cases::BenchCase;
-use piperine_parity::digital_session::{BenchRunTime, BenchSession, DroppedRecords};
+use piperine_parity::digital_session::{BenchRunTime, BenchSession};
 use piperine_plan::FusionModeRequest;
 
 /// The process's resident memory, whose peak the bench resets before a case and reads after it.
@@ -88,11 +85,11 @@ impl BenchRun {
     pub fn measure_in(case: &BenchCase, cycles: u64, compile_seconds: f64, mode: FusionModeRequest) -> BenchMeasurement {
         PeakMemory::reset();
         let mut session = BenchSession::open_in(case, cycles, mode);
-        let (table, first) = session.run(Rc::new(RefCell::new(DroppedRecords)));
+        let (table, first) = session.run();
         let probe = session.probe_value(&table);
         let peak_mebibytes = PeakMemory::mebibytes();
         let fusion = Some(session.fusion_report().clone());
-        BenchRun::assert_probe(case, cycles, probe);
+        case.assert_probe(cycles, probe);
         let best = if first.whole < BenchRun::REPEAT_LIMIT_SECONDS { BenchRun::best_of_three(case, cycles, mode, first) } else { first };
         BenchMeasurement {
             name: BenchRun::name_in(&case.name, mode),
@@ -115,7 +112,7 @@ impl BenchRun {
         let mut best = first;
         for _ in 0..2 {
             let mut session = BenchSession::open_in(case, cycles, mode);
-            let (_, time) = session.run(Rc::new(RefCell::new(DroppedRecords)));
+            let (_, time) = session.run();
             if time.steps < best.steps {
                 best = time;
             }
@@ -129,13 +126,6 @@ impl BenchRun {
             FusionModeRequest::Chosen => case.to_string(),
             FusionModeRequest::Full => format!("{case}@full"),
             FusionModeRequest::Tracked => format!("{case}@tracked"),
-        }
-    }
-
-    /// Fails the target, naming the case, when the probe is not what the case's rule demands.
-    fn assert_probe(case: &BenchCase, cycles: u64, probe: i128) {
-        if let Some(expected) = case.expected_probe(cycles) {
-            assert_eq!(probe, expected, "{}: probe `{}` after {cycles} cycles", case.name, case.probe);
         }
     }
 }
@@ -176,7 +166,7 @@ impl BenchBudget {
     fn probe_seconds(case: &BenchCase, cycles: u64) -> (f64, f64) {
         let mut session = BenchSession::open(case, cycles);
         let compile_seconds = session.compile_seconds;
-        (session.run(Rc::new(RefCell::new(DroppedRecords))).1.whole, compile_seconds)
+        (session.run().1.whole, compile_seconds)
     }
 
     /// `Some(reason)` when the estimate is over the budget: the `SKIPPED` text.
