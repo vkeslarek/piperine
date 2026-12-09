@@ -253,3 +253,22 @@ fn two_faults_of_one_microstep_report_the_first_instance_in_instance_order() {
     let comparison = Scenario::of("two_faults_in_one_microstep", 2e-7).identical();
     assert!(comparison.fused.error.as_deref().is_some_and(|error| error.contains("fault 0 in `Top.b`")), "{:?}", comparison.fused.error);
 }
+
+#[test]
+fn an_event_on_a_net_a_definition_of_its_own_domain_drives_sits_in_the_domain() {
+    // `count` reacts to each change of `d`, which its own definition drives from its register: the head is served by
+    // the `changed` byte of the unit's `derived`, at the microstep after the register's
+    let scenario = Scenario::of("event_on_a_defined_net", 2e-7);
+    let report = scenario.report();
+    assert!(report.domains.iter().any(|domain| domain.members == ["Top.count", "Top.follow"]), "{}", report.text());
+    let comparison = scenario.identical();
+    let halves: Vec<String> = comparison.fused.stream("half").iter().skip(1).take(3).map(|record| format!("{:?}", record.fields)).collect();
+    assert_eq!(halves, ["[(\"d\", Integer(1)), (\"q\", Integer(2))]", "[(\"d\", Integer(2)), (\"q\", Integer(4))]", "[(\"d\", Integer(3)), (\"q\", Integer(6))]"]);
+}
+
+#[test]
+fn the_records_of_a_microstep_keep_the_instance_order_around_an_instance_left_out() {
+    let comparison = Scenario::of("records_around_an_instance_left_out", 2e-8).identical();
+    let instances: Vec<&str> = comparison.fused.stream("seen").iter().map(|record| record.instance.as_str()).collect();
+    assert_eq!(instances[..3], ["Top.a", "Top.b", "Top.c"], "{instances:?}");
+}
