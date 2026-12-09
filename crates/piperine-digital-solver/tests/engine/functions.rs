@@ -13,67 +13,18 @@ use piperine_abi::shape::specification::{
     CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, Write,
 };
 use piperine_device_fixtures::examples::ShapeParts;
-use piperine_digital_solver::net::DigitalNetId;
-use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
+use piperine_digital_solver::observe::ObserveObservation;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{InstantEnvironment, DirtyOrder, FunctionRun};
-use piperine_digital_solver::store::Store;
+use piperine_digital_solver::run::DirtyOrder;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
+use crate::microstep_environment::MicrostepEnvironment;
 use piperine_digital_solver::error::DigitalError;
-
-/// A plan with the state `FunctionRun::run` needs, standing for a few microsteps of one instant.
-struct FunctionEnvironment {
-    plan: DigitalPlan,
-    store: Store,
-    dirty: DirtyOrder,
-    observation: ObservationBuffer,
-    step: u32,
-}
-
-impl FunctionEnvironment {
-    fn new(plan: DigitalPlan) -> FunctionEnvironment {
-        let store = Store::new(&plan.nets);
-        let dirty = DirtyOrder::none(&plan);
-        FunctionEnvironment { plan, store, dirty, observation: ObservationBuffer::new(), step: 0 }
-    }
-
-    fn all_dirty(mut self) -> FunctionEnvironment {
-        self.dirty = DirtyOrder::all(&self.plan);
-        self
-    }
-
-    fn net(&self, name: &str) -> DigitalNetId {
-        PlanBinding::net_named(&self.plan, name)
-    }
-
-    /// The host writes `bytes` to the net called `name` in the current microstep.
-    fn write(&mut self, name: &str, bytes: &[u8]) {
-        let id = self.net(name);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).write_net(id, 0, bytes, (DigitalTick(5), self.step));
-    }
-
-    fn run(&mut self) -> Result<(), DigitalError> {
-        let amb = InstantEnvironment::at(DigitalTick(5), 1e-15);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).run((DigitalTick(5), self.step), &amb)?;
-        self.observation.flush();
-        Ok(())
-    }
-
-    fn next_microstep(&mut self) {
-        self.store.begin_microstep();
-        self.step += 1;
-    }
-
-    fn value(&self, name: &str) -> Vec<u8> {
-        self.store.value(self.net(name)).to_vec()
-    }
-}
 
 #[test]
 fn a_function_runs_when_a_read_net_changed() {
     // C11
     CallCounts::reset();
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
     e.write("a", &HIGH);
     e.run().unwrap();
     assert_eq!(CallCounts::of("inverter").0, 1);
@@ -89,7 +40,7 @@ fn a_function_runs_when_a_read_net_changed() {
 fn functions_run_after_every_writer_of_their_reads() {
     // a chain a -> inv1 -> m -> inv2 -> z listed with the sink first runs in one pass
     CallCounts::reset();
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![
         ("sink", Inverter::handle(), vec![("a", "m"), ("y", "z")]),
         ("src", Inverter::handle(), vec![("a", "a"), ("y", "m")]),
     ]))
@@ -105,7 +56,7 @@ fn functions_run_after_every_writer_of_their_reads() {
 fn a_function_with_unchanged_inputs_is_not_called() {
     // C12
     CallCounts::reset();
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
     e.write("a", &HIGH);
     e.run().unwrap();
     e.next_microstep();
@@ -120,7 +71,7 @@ fn a_function_with_unchanged_inputs_is_not_called() {
 #[test]
 fn every_function_runs_once_at_the_first_instant() {
     CallCounts::reset();
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![
         ("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")]),
         ("and", And2::handle(), vec![("a", "a"), ("b", "b"), ("y", "z")]),
     ]))
@@ -137,7 +88,7 @@ fn every_function_runs_once_at_the_first_instant() {
 #[test]
 fn an_absent_optional_pin_reads_zero_bytes() {
     // d1 of the resolver is OPTIONAL and unbound: it reads as zero bytes
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("r", DriveDisjunction::handle(), vec![("d0", "d0"), ("v", "v")])]));
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![("r", DriveDisjunction::handle(), vec![("d0", "d0"), ("v", "v")])]));
     e.write("d0", &HIGH);
     e.run().unwrap();
     assert_eq!(e.value("v"), HIGH, "d0 alone decides");
@@ -170,7 +121,7 @@ fn a_relax_group_settles_within_its_bound() {
 fn a_moving_loop_is_e0511_not_a_value_made_up() {
     // C17, ABI §9.1: v = d | LOW, d = not v never settles; a loop that still moves after the
     // bounded passes is `E0511`, never a value made up
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![
         ("res", DriveDisjunction::handle(), vec![("d0", "d"), ("d1", "e"), ("v", "v")]),
         ("inv", Inverter::handle(), vec![("a", "v"), ("y", "d")]),
     ]))
@@ -183,7 +134,7 @@ fn a_moving_loop_is_e0511_not_a_value_made_up() {
 #[test]
 fn a_counter_that_always_moves_is_e0511() {
     // C17: a counter field that always moves has nothing to fall back to: the loop is `E0511`
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("s", Successor::handle(), vec![("a", "x"), ("y", "x")])])).all_dirty();
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![("s", Successor::handle(), vec![("a", "x"), ("y", "x")])])).all_dirty();
     match e.run() {
         Err(DigitalError::Unsettled { code: "E0511", drives, .. }) => assert_eq!(drives, ["x"], "the loop's drive is named"),
         other => panic!("expected E0511, got {other:?}"),
@@ -193,7 +144,7 @@ fn a_counter_that_always_moves_is_e0511() {
 #[test]
 fn a_function_fault_carries_code_tick_and_instance() {
     // C25: BitFaulty sits behind an inverter, outside the parameter cone
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![
         ("front", Inverter::handle(), vec![("a", "x"), ("y", "m")]),
         ("f", BitFaulty::handle(), vec![("a", "m"), ("y", "out")]),
     ]))
@@ -206,7 +157,7 @@ fn a_function_fault_carries_code_tick_and_instance() {
         other => panic!("expected a fault, got {other:?}"),
     }
     // RESHAPE outside the cone is the same error
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![
         ("front", Inverter::handle(), vec![("a", "x"), ("y", "m")]),
         ("f", BitFaulty::handle(), vec![("a", "m"), ("y", "out")]),
     ]))
@@ -224,7 +175,7 @@ fn a_function_fault_carries_code_tick_and_instance() {
 #[test]
 fn changed_is_zero_one_microstep_later() {
     // the flip-flop's edge function reads CHANGED and fires `rise`
-    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]));
+    let mut e = MicrostepEnvironment::new(FunctionDesigns::plan(vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]));
     let rise = e.net("ff.rise");
     e.write("clk", &LOW); // zero to low is no change, so no edge
     e.run().unwrap();
@@ -307,8 +258,8 @@ impl FunctionDesigns {
     }
 
     /// The feedback loop `v = d | e`, `d = v` through a resolver and an AND, with `d` a `RELAX` net.
-    fn keeper(e_value: &[u8]) -> FunctionEnvironment {
-        let mut env = FunctionEnvironment::new(FunctionDesigns::plan(vec![
+    fn keeper(e_value: &[u8]) -> MicrostepEnvironment {
+        let mut env = MicrostepEnvironment::new(FunctionDesigns::plan(vec![
             ("res", DriveDisjunction::handle(), vec![("d0", "d"), ("d1", "e"), ("v", "v")]),
             ("keep", And2::handle(), vec![("a", "v"), ("b", "v"), ("y", "d")]),
         ]));

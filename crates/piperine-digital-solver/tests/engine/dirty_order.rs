@@ -8,24 +8,13 @@ use piperine_device_fixtures::digital::{And2, CallCounts, DataFlipFlop, DriveDis
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
-use piperine_digital_solver::observe::ObservationBuffer;
-use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{DirtyOrder, FunctionRun, InstantEnvironment};
-use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
+use crate::microstep_environment::MicrostepEnvironment;
 
 use crate::engine_binding::EngineBinding;
 
-/// The instant every microstep of the chains runs at.
-const AT: (DigitalTick, u32) = (DigitalTick(5), 0);
-
 /// `CHAINS` chains of `LENGTH` inverters, chain `c` from net `in{c}` through `c{c}_{k}`.
-struct InverterChains {
-    plan: DigitalPlan,
-    store: Store,
-    dirty: DirtyOrder,
-    observation: ObservationBuffer,
-}
+struct InverterChains;
 
 /// How many chains `InverterChains` builds.
 const CHAINS: usize = 40;
@@ -34,29 +23,14 @@ const LENGTH: usize = 5;
 
 impl InverterChains {
     /// The chains, every function run once so that nothing is dirty.
-    fn settled() -> InverterChains {
+    fn settled() -> MicrostepEnvironment {
         let names: Vec<(String, String, String)> = (0..CHAINS)
             .flat_map(|c| (0..LENGTH).map(move |k| (format!("inv{c}_{k}"), if k == 0 { format!("in{c}") } else { format!("c{c}_{}", k - 1) }, format!("c{c}_{k}"))))
             .collect();
         let devices: Vec<Placed<'_>> = names.iter().map(|(name, a, y)| (name.as_str(), Inverter::handle(), vec![("a", a.as_str()), ("y", y.as_str())])).collect();
-        let plan = PlanBinding::bind_by_name(devices, TickResolution::default()).expect("the chains bind");
-        let store = Store::new(&plan.nets);
-        let dirty = DirtyOrder::all(&plan);
-        let mut chains = InverterChains { plan, store, dirty, observation: ObservationBuffer::new() };
-        chains.run();
+        let mut chains = MicrostepEnvironment::of_devices(devices).all_dirty();
+        chains.run().expect("inverters do not fail");
         chains
-    }
-
-    /// Runs the dirty functions of the microstep.
-    fn run(&mut self) {
-        let ambient = InstantEnvironment::at(AT.0, 1e-15);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).run(AT, &ambient).expect("inverters do not fail");
-    }
-
-    /// Writes `bytes` to the net called `name`.
-    fn write(&mut self, name: &str, bytes: &[u8]) {
-        let net = PlanBinding::net_named(&self.plan, name);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).write_net(net, 0, bytes, AT);
     }
 }
 
@@ -67,7 +41,7 @@ fn the_functions_of_a_microstep_come_from_the_dirty_order() {
     let (visited, calls) = (chains.dirty.visited(), CallCounts::of("inverter").0);
     chains.write("in7", &HIGH);
     assert_eq!(chains.dirty.len(), 1, "the write dirtied the first inverter of chain 7 alone");
-    chains.run();
+    chains.run().expect("inverters do not fail");
     assert_eq!(CallCounts::of("inverter").0 - calls, LENGTH as u32, "the five inverters of chain 7 ran, no other");
     assert_eq!(chains.dirty.visited() - visited, LENGTH as u64, "the walk visited the steps it ran, not the 200 of the order");
     assert!(chains.dirty.is_empty());
@@ -81,7 +55,7 @@ fn a_mark_and_a_due_test_cost_what_is_dirty() {
     chains.write("in30", &HIGH);
     let content = chains.dirty.content();
     assert_eq!(content.len(), 2, "the saved content is the two dirty steps, not the 200 of the order");
-    chains.run();
+    chains.run().expect("inverters do not fail");
     assert!(chains.dirty.is_empty());
     chains.dirty.restore(&content);
     assert_eq!(chains.dirty.len(), 2, "a restore brings back the two");

@@ -5,80 +5,24 @@
 use piperine_device_fixtures::digital::{CallCounts, ClockWatch, DataFlipFlop, Lagged, Odd, Rogue, Stub, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
-use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::queue::Queue;
 use piperine_digital_solver::settle::SettleCommits;
-use piperine_digital_solver::run::{InstantEnvironment, DirtyOrder, Fired, FunctionRun, Phase, ReactionRun};
+use piperine_digital_solver::run::{InstantEnvironment, DirtyOrder, FunctionRun, Phase, ReactionRun};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
+use crate::microstep_environment::MicrostepEnvironment;
 use piperine_digital_solver::error::DigitalError;
 
-/// One microstep, (tick 5, step 0), of a bound plan.
-struct ReactionEnvironment {
-    plan: DigitalPlan,
-    store: Store,
-    dirty: DirtyOrder,
-    queue: Queue,
-    observation: ObservationBuffer,
-    calls: u32,
-}
-
+/// The instant of the microstep the test that builds its own run is at.
 const AT: (DigitalTick, u32) = (DigitalTick(5), 0);
-
-impl ReactionEnvironment {
-    fn new(devices: Vec<Placed<'_>>) -> ReactionEnvironment {
-        let plan = PlanBinding::bind_by_name(devices, TickResolution::default()).expect("the fixture plan binds");
-        let store = Store::new(&plan.nets);
-        let dirty = DirtyOrder::none(&plan);
-        ReactionEnvironment { plan, store, dirty, queue: Queue::new(), observation: ObservationBuffer::new(), calls: 0 }
-    }
-
-    fn net(&self, name: &str) -> DigitalNetId {
-        PlanBinding::net_named(&self.plan, name)
-    }
-
-    fn set(&mut self, name: &str, bytes: &[u8]) {
-        let id = self.net(name);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).write_net(id, 0, bytes, AT);
-    }
-
-    fn fire(&mut self, name: &str) {
-        let id = self.net(name);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).fire_net(id, AT);
-    }
-
-    fn react(&mut self) -> Result<Fired, DigitalError> {
-        self.react_with_horizon(AT.0)
-    }
-
-    /// The reactions of the microstep, called with `HORIZON` `horizon` before the other reactions' commits cut it.
-    fn react_with_horizon(&mut self, horizon: DigitalTick) -> Result<Fired, DigitalError> {
-        let amb = InstantEnvironment { horizon, ..InstantEnvironment::at(AT.0, 1e-15) };
-        let r = ReactionRun { plan: &mut self.plan, store: &self.store, samples: &[], ambient: &amb, at: AT, queue: &mut self.queue, observer: &mut self.observation, call: &mut self.calls, settle_commits: &mut SettleCommits::default() }.run(Phase::Microstep);
-        self.observation.flush();
-        r
-    }
-
-    /// Every pending commit as (net name, bytes, due), in due order.
-    fn pending(&mut self) -> Vec<(String, Vec<u8>, (DigitalTick, u32))> {
-        let mut out = Vec::new();
-        while let Some(due) = self.queue.next_due() {
-            for p in self.queue.take_due(due) {
-                out.push((self.plan.nets[p.net.0 as usize].name.clone(), p.bytes.to_vec(), p.due));
-            }
-        }
-        out
-    }
-}
 
 #[test]
 fn a_reaction_runs_once_when_its_event_fired() {
     // C19
     CallCounts::reset();
-    let mut e = ReactionEnvironment::new(vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]);
-    e.set("d", &HIGH);
+    let mut e = MicrostepEnvironment::of_devices(vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]);
+    e.write("d", &HIGH);
     let fired = e.react().unwrap();
     assert_eq!((CallCounts::of("dff").1, fired.ran), (0, 0), "no event fired, no reaction");
     e.fire("ff.rise");
@@ -88,8 +32,8 @@ fn a_reaction_runs_once_when_its_event_fired() {
 
     // two of its events in one microstep still run the reaction once
     CallCounts::reset();
-    let mut e = ReactionEnvironment::new(vec![("t", Timer::handle(), vec![("out", "clk")])]);
-    e.set("t.half", &1e-8f64.to_le_bytes());
+    let mut e = MicrostepEnvironment::of_devices(vec![("t", Timer::handle(), vec![("out", "clk")])]);
+    e.write("t.half", &1e-8f64.to_le_bytes());
     e.fire("global:11");
     e.fire("t.tick");
     e.react().unwrap();
@@ -99,12 +43,12 @@ fn a_reaction_runs_once_when_its_event_fired() {
 #[test]
 fn reactions_of_one_microstep_read_one_snapshot() {
     // C20: a ring of two flip-flops swaps its values
-    let mut e = ReactionEnvironment::new(vec![
+    let mut e = MicrostepEnvironment::of_devices(vec![
         ("a", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "qb"), ("q", "qa")]),
         ("b", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "qa"), ("q", "qb")]),
     ]);
-    e.set("qa", &HIGH);
-    e.set("qb", &LOW);
+    e.write("qa", &HIGH);
+    e.write("qb", &LOW);
     e.fire("a.rise");
     e.fire("b.rise");
     e.react().unwrap();
@@ -121,16 +65,16 @@ fn reactions_of_one_microstep_read_one_snapshot() {
 fn a_zero_delay_commit_applies_at_the_next_microstep() {
     // C21: after <= 0, and a delay that rounds to no advance
     for half in [0.0f64, -1e-9, 0.4e-15] {
-        let mut e = ReactionEnvironment::new(vec![("t", Timer::handle(), vec![("out", "clk")])]);
-        e.set("t.half", &half.to_le_bytes());
+        let mut e = MicrostepEnvironment::of_devices(vec![("t", Timer::handle(), vec![("out", "clk")])]);
+        e.write("t.half", &half.to_le_bytes());
         e.fire("t.tick");
         e.react().unwrap();
         let due: Vec<_> = e.pending().into_iter().map(|p| p.2).collect();
         assert_eq!(due, [(DigitalTick(5), 1), (DigitalTick(5), 1)], "half = {half}");
     }
     // a positive delay is due at the nearest tick, at microstep 0
-    let mut e = ReactionEnvironment::new(vec![("t", Timer::handle(), vec![("out", "clk")])]);
-    e.set("t.half", &3e-9f64.to_le_bytes());
+    let mut e = MicrostepEnvironment::of_devices(vec![("t", Timer::handle(), vec![("out", "clk")])]);
+    e.write("t.half", &3e-9f64.to_le_bytes());
     e.fire("t.tick");
     e.react().unwrap();
     let due: Vec<_> = e.pending().into_iter().map(|p| p.2).collect();
@@ -139,16 +83,16 @@ fn a_zero_delay_commit_applies_at_the_next_microstep() {
 
 #[test]
 fn an_infinite_delay_is_never_stored_and_a_nan_delay_is_e0435() {
-    let mut e = ReactionEnvironment::new(vec![("t", Timer::handle(), vec![("out", "clk")])]);
-    e.set("t.half", &f64::INFINITY.to_le_bytes());
+    let mut e = MicrostepEnvironment::of_devices(vec![("t", Timer::handle(), vec![("out", "clk")])]);
+    e.write("t.half", &f64::INFINITY.to_le_bytes());
     e.fire("t.tick");
     e.react().unwrap();
     assert!(e.queue.is_empty(), "+inf never comes due");
     let commits = e.observation.list().iter().filter(|o| matches!(o, ObserveObservation::Commit { due: None, .. })).count();
     assert_eq!(commits, 2, "but the commits were made, and observed");
 
-    let mut e = ReactionEnvironment::new(vec![("t", Timer::handle(), vec![("out", "clk")])]);
-    e.set("t.half", &f64::NAN.to_le_bytes());
+    let mut e = MicrostepEnvironment::of_devices(vec![("t", Timer::handle(), vec![("out", "clk")])]);
+    e.write("t.half", &f64::NAN.to_le_bytes());
     e.fire("t.tick");
     match e.react() {
         Err(DigitalError::NanDelay { code, instance, statement }) => assert_eq!((code, instance.as_str(), statement), ("E0435", "t", 0)),
@@ -159,7 +103,7 @@ fn an_infinite_delay_is_never_stored_and_a_nan_delay_is_e0435() {
 #[test]
 fn a_commit_outside_its_statement_range_is_a_fault() {
     // C22: three bytes through a two-byte statement
-    let mut e = ReactionEnvironment::new(vec![("o", Rogue::handle(), vec![])]);
+    let mut e = MicrostepEnvironment::of_devices(vec![("o", Rogue::handle(), vec![])]);
     e.fire("o.go0");
     match e.react() {
         Err(DigitalError::Fault { message, instance, tick, .. }) => {
@@ -169,7 +113,7 @@ fn a_commit_outside_its_statement_range_is_a_fault() {
         other => panic!("expected a fault, got {other:?}"),
     }
     // a statement the reaction does not have
-    let mut e = ReactionEnvironment::new(vec![("o", Rogue::handle(), vec![])]);
+    let mut e = MicrostepEnvironment::of_devices(vec![("o", Rogue::handle(), vec![])]);
     e.fire("o.go1");
     match e.react() {
         Err(DigitalError::Fault { message, .. }) => assert!(message.contains("statement 9"), "{message}"),
@@ -180,7 +124,7 @@ fn a_commit_outside_its_statement_range_is_a_fault() {
 #[test]
 fn a_later_commit_below_its_bound_is_a_fault() {
     // C22: the statement promised 1 ns and committed after 0.5 ns
-    let mut e = ReactionEnvironment::new(vec![("o", Odd::handle(), vec![])]);
+    let mut e = MicrostepEnvironment::of_devices(vec![("o", Odd::handle(), vec![])]);
     e.fire("o.e0");
     match e.react() {
         Err(DigitalError::Fault { message, instance, .. }) => {
@@ -203,17 +147,17 @@ fn a_later_commit_below_its_bound_is_a_fault() {
 #[test]
 fn finish_marks_the_instant_final() {
     // C26
-    let mut e = ReactionEnvironment::new(vec![("o", Odd::handle(), vec![])]);
+    let mut e = MicrostepEnvironment::of_devices(vec![("o", Odd::handle(), vec![])]);
     e.fire("o.e1");
     let fired = e.react().unwrap();
     assert!(fired.finish);
-    let mut e = ReactionEnvironment::new(vec![("o", Odd::handle(), vec![])]);
+    let mut e = MicrostepEnvironment::of_devices(vec![("o", Odd::handle(), vec![])]);
     assert!(!e.react().unwrap().finish, "nothing fired");
 }
 
 #[test]
 fn a_reaction_fault_carries_code_tick_and_instance() {
-    let mut e = ReactionEnvironment::new(vec![("o", Odd::handle(), vec![])]);
+    let mut e = MicrostepEnvironment::of_devices(vec![("o", Odd::handle(), vec![])]);
     e.fire("o.e2");
     match e.react() {
         Err(DigitalError::Fault { code, message, tick, instance }) => {
@@ -225,7 +169,7 @@ fn a_reaction_fault_carries_code_tick_and_instance() {
 
 #[test]
 fn an_irreversible_reaction_is_reported() {
-    let mut e = ReactionEnvironment::new(vec![("s", Stub::handle(), vec![])]);
+    let mut e = MicrostepEnvironment::of_devices(vec![("s", Stub::handle(), vec![])]);
     e.fire("s.go");
     let fired = e.react().unwrap();
     assert!(fired.irreversible);
@@ -245,13 +189,13 @@ impl LaggedGroup {
     }
 
     /// A reaction environment of `count` lagged devices on `go`, `go` fired, and with a clockwatch on `go` when `reader` is set.
-    fn environment(names: &[(String, String)], reader: bool) -> ReactionEnvironment {
+    fn environment(names: &[(String, String)], reader: bool) -> MicrostepEnvironment {
         let mut devices: Vec<Placed<'_>> =
             names.iter().map(|(instance, out)| (instance.as_str(), Lagged::handle(), vec![("go", "go"), ("out", out.as_str())])).collect();
         if reader {
             devices.push(("cw", ClockWatch::handle(), vec![("go", "go")]));
         }
-        let mut e = ReactionEnvironment::new(devices);
+        let mut e = MicrostepEnvironment::of_devices(devices);
         e.fire("go");
         e
     }
@@ -263,13 +207,13 @@ fn only_the_reactions_that_read_horizon_are_called_again() {
     let names = LaggedGroup::names(6);
     CallCounts::reset();
     let mut e = LaggedGroup::environment(&names, false);
-    assert_eq!(e.react_with_horizon(FAR).unwrap().ran, 6);
+    assert_eq!(e.react_in(Phase::Microstep, FAR).unwrap().ran, 6);
     assert_eq!(CallCounts::of("lagged").1, 6, "no reader: one call each");
 
     // one reader: the J reactions once, the reader once more for each cut of its horizon (the first call, then the cap the scan gave)
     CallCounts::reset();
     let mut e = LaggedGroup::environment(&names, true);
-    assert_eq!(e.react_with_horizon(FAR).unwrap().ran, 7);
+    assert_eq!(e.react_in(Phase::Microstep, FAR).unwrap().ran, 7);
     assert_eq!((CallCounts::of("lagged").1, CallCounts::of("clockwatch").1), (6, 2), "J calls, and the reader's one re-call");
 }
 
@@ -277,7 +221,7 @@ fn only_the_reactions_that_read_horizon_are_called_again() {
 fn a_reader_reads_the_cap_the_scan_gave() {
     let names = LaggedGroup::names(3);
     let mut e = LaggedGroup::environment(&names, true);
-    e.react_with_horizon(FAR).unwrap();
+    e.react_in(Phase::Microstep, FAR).unwrap();
     let pending = e.pending();
     let due = pending.iter().find(|(net, ..)| net == "out0").expect("a lagged commit is pending").2;
     let seen = &pending.iter().find(|(net, ..)| net == "cw.seen").expect("the reader committed").1;

@@ -15,11 +15,10 @@ use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecificati
 use piperine_device_fixtures::binding::PlanBinding;
 use piperine_device_fixtures::digital::Inverter;
 use piperine_device_fixtures::examples::ShapeParts;
-use piperine_digital_solver::observe::ObservationBuffer;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{DirtyOrder, FunctionRun, InstantEnvironment};
-use piperine_digital_solver::store::Store;
+use piperine_digital_solver::run::{FunctionRun, InstantEnvironment};
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
+use crate::microstep_environment::MicrostepEnvironment;
 
 /// The value field of a drive.
 const VALUE: Str = Str::from_static("v");
@@ -84,46 +83,17 @@ impl DeviceImplementation for SelfReader {
     }
 }
 
-/// A plan with what `FunctionRun` needs, run one microstep after another.
-struct CallEnvironment {
-    plan: DigitalPlan,
-    store: Store,
-    dirty: DirtyOrder,
-    observation: ObservationBuffer,
-    step: u32,
-}
-
-impl CallEnvironment {
-    /// The environment of `plan`, every function dirty.
-    fn new(plan: DigitalPlan) -> CallEnvironment {
-        let store = Store::new(&plan.nets);
-        let dirty = DirtyOrder::all(&plan);
-        CallEnvironment { plan, store, dirty, observation: ObservationBuffer::new(), step: 0 }
-    }
-
-    /// One microstep: the host writes `bytes` to the net `name`, and the functions run.
-    fn microstep(&mut self, name: &str, bytes: &[u8]) {
-        let net = PlanBinding::net_named(&self.plan, name);
-        let at = (DigitalTick(5), self.step);
-        let ambient = InstantEnvironment::at(DigitalTick(5), 1e-15);
-        let mut run = FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation);
-        run.write_net(net, 0, bytes, at);
-        run.run(at, &ambient).expect("the functions run");
-        self.observation.flush();
-        self.store.begin_microstep();
-        self.step += 1;
-    }
-
-    /// The bytes of the net `name`.
-    fn value(&self, name: &str) -> Vec<u8> {
-        self.store.value(PlanBinding::net_named(&self.plan, name)).to_vec()
-    }
-}
-
 /// The plans these tests bind.
 struct CallDesigns;
 
 impl CallDesigns {
+    /// One microstep of `environment`: the host writes `bytes` to the net `name`, and the functions run.
+    fn microstep(environment: &mut MicrostepEnvironment, name: &str, bytes: &[u8]) {
+        environment.write(name, bytes);
+        environment.run().expect("the functions run");
+        environment.next_microstep();
+    }
+
     /// Two inverters in a chain, `a -> m -> z`.
     fn chain() -> DigitalPlan {
         PlanBinding::bind_by_name(
@@ -136,11 +106,11 @@ impl CallDesigns {
 
 #[test]
 fn the_call_plan_is_built_once_at_bind() {
-    let mut environment = CallEnvironment::new(CallDesigns::chain());
+    let mut environment = MicrostepEnvironment::new(CallDesigns::chain()).all_dirty();
     let at_bind = environment.plan.shape_readings();
     assert_eq!(at_bind, 2, "one reading per function, taken at bind");
     for step in 0..100 {
-        environment.microstep("a", if step % 2 == 0 { &HIGH } else { &LOW });
+        CallDesigns::microstep(&mut environment, "a", if step % 2 == 0 { &HIGH } else { &LOW });
     }
     assert_eq!(environment.value("z"), LOW, "the chain ran: a low in, z low out after two inversions");
     assert_eq!(environment.plan.shape_readings(), at_bind, "a run takes no reading of a shape");
@@ -151,7 +121,7 @@ fn a_function_that_reads_the_net_it_writes_reads_the_value_before_the_call() {
     // a cycle of one function through its own RELAX net: the first pass reads the absent drive the cycle starts from,
     // the second the drive the first wrote, never the bytes the call itself is writing
     let plan = PlanBinding::bind_by_name(vec![("keep", SelfReader::handle(), vec![("y", "y")])], TickResolution::default()).expect("the loop binds");
-    let mut environment = CallEnvironment::new(plan);
+    let mut environment = MicrostepEnvironment::new(plan).all_dirty();
     let ambient = InstantEnvironment::at(DigitalTick(5), 1e-15);
     FunctionRun::new(&environment.plan, &mut environment.store, &mut environment.dirty, &mut environment.observation)
         .run((DigitalTick(5), 0), &ambient)
@@ -162,12 +132,12 @@ fn a_function_that_reads_the_net_it_writes_reads_the_value_before_the_call() {
 
 #[test]
 fn a_function_call_allocates_nothing() {
-    let mut environment = CallEnvironment::new(CallDesigns::chain());
-    environment.microstep("a", &HIGH);
+    let mut environment = MicrostepEnvironment::new(CallDesigns::chain()).all_dirty();
+    CallDesigns::microstep(&mut environment, "a", &HIGH);
     let warm = environment.plan.call_scratch_capacity();
     assert!(warm > 0, "the scratch holds the buffers of a call");
     for step in 0..1_000 {
-        environment.microstep("a", if step % 2 == 0 { &LOW } else { &HIGH });
+        CallDesigns::microstep(&mut environment, "a", if step % 2 == 0 { &LOW } else { &HIGH });
     }
     assert_eq!(environment.value("m"), LOW, "the last write was high: m is its inverse");
     assert_eq!(environment.plan.call_scratch_capacity(), warm, "no call grew the scratch");

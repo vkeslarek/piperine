@@ -16,6 +16,7 @@ mod fired_nets;
 mod functions;
 mod host;
 mod instant;
+mod microstep_environment;
 mod queue;
 mod queue_slots;
 mod reaction_call;
