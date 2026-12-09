@@ -382,6 +382,20 @@ the full walk (kept behind a test-only constructor until the task's last commit,
   The engine's calling shares and the frames live in the engine's call scratch, behind the lock the engine already
   takes per call; the `handle` of `DigitalInstancePlan` becomes a shape share. The per-call guard of a buffer's
   length reads the frames' table, not the handle's `FrameLengths`.
+- **No allocation per call (T75)**, added 2026-12-08 during the AFK run, after T37. T37 left 2.43 (counter64) and
+  3.92 (dpwm) allocations per call against DP-P3.3's bound of 0.01, and "DP-P3 measured" names every site: the
+  engine's per-microstep sets and lists (`Reached`, `analog_values`, `list_firings`, `apply_due`'s `Vec<Settled>` and
+  its byte copies), the owner's `Mark` per accepted step (the clones of the dirty order, `passing` and the settle
+  commits), `SinkDelivery::flush`'s stream, and the host's decode of each record. Each becomes a buffer its type
+  owns and clears without freeing, or a dense set indexed by net or function id as in T71; the mark prefers an undo
+  log or a generation stamp to a copy where a rewind can be expressed that way. Nothing a run computes changes.
+- **Idle logic (T76)**, added 2026-12-08 during the AFK run, after T37. sparse10000 costs 14.2x counter64 although
+  the worklists of T34 to T36 follow the activity. T76 profiles the two cases and removes what still scales with
+  the design's size; if what is left is the per-instance bind state touched once per cycle, which only fusion
+  removes, it is written down with the evidence and nothing else is changed.
+- **The DP-P1.1 judge**, fixed 2026-12-08 during the AFK run, after T37: under `--nocapture` libtest prefixes the
+  child's first line with `test digital_throughput ... `, so `BenchCappedRun::judge` finds the `CASE` record anywhere
+  on its line; the probe, the bound and the exit-code rule are unchanged.
 
 ---
 

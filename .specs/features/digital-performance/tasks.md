@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/digital-performance/design.md`
 **Status**: Approved
-**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision); amended 2026-12-08 by the user after the T29 profile (T71 and T72 added; Phase 6 runs T35, T34, T36, T71, T72, then T30 to T33, then T37); T73 added 2026-12-08 during the AFK run, after T72's profile (Phase 6 runs T73 after T72); T74 added 2026-12-08 by the user during the AFK run (a review by Fable after T69)
+**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision); amended 2026-12-08 by the user after the T29 profile (T71 and T72 added; Phase 6 runs T35, T34, T36, T71, T72, then T30 to T33, then T37); T73 added 2026-12-08 during the AFK run, after T72's profile (Phase 6 runs T73 after T72); T74 added 2026-12-08 by the user during the AFK run (a review by Fable after T69); T75 and T76 added 2026-12-08 during the AFK run, after T37 (Phase 6 runs them after T37, before fusion)
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
@@ -37,7 +37,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Removed tasks.** T8 and T9 are removed and their numbers are not reused: the numbering of every other task stays, so the user's references hold. Their entries below say so; `validate_tasks.py` reads them as removed.
 
-Executors: Sonnet, except the tasks marked **Opus** (T20, T23, T24, T25, T28, T29, T71, T72, T73, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T53, T54, T55, T62, T63): the order of observations, the call objects and the lock, the lenses, the call plans, the indexed queue, the locality of the engine's state, the bound call, the fusion plan, every piece of generated fused code, the landing of the passes, the mode rule. T74 is a review by Fable, which the orchestrator follows with fixes it makes or dispatches. Opus verifies the feature; an author never verifies their own work. A second round of fixes is Opus's, by an agent that is not the Verifier.
+Executors: Sonnet, except the tasks marked **Opus** (T20, T23, T24, T25, T28, T29, T71, T72, T73, T75, T76, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T53, T54, T55, T62, T63): the order of observations, the call objects and the lock, the lenses, the call plans, the indexed queue, the locality of the engine's state, the bound call, no allocation per call, idle logic, the fusion plan, every piece of generated fused code, the landing of the passes, the mode rule. T74 is a review by Fable, which the orchestrator follows with fixes it makes or dispatches. Opus verifies the feature; an author never verifies their own work. A second round of fixes is Opus's, by an agent that is not the Verifier.
 
 **One lane.** The machine has 7.5 GB and no swap: one worker at a time, one worktree, phases in order.
 
@@ -142,10 +142,10 @@ T27 → T28 → T29
 
 Worklists in place of walks, the indexed queue and the locality of the engine's state; then the observations of DP-P3 and the two measurements. The event engine after this phase is the oracle of fusion.
 
-**Amended 2026-12-08 by the user after the T29 profile** (diagnosis.md, "Profile after T29" and "Slopes at T29": the slopes are above 1 and the cost per element jumps from 1 000 to 10 000, where the state passes the L3). T35 leads because `fired_into` grows fastest (35x for 10x the flops); T35 does not depend on T34 (the firing list reads the store's fired stamps, the dirty set holds functions: neither reads the other), so the order is free. T71 (the queue) and T72 (locality) are new; T73 (the bound call) was added during the AFK run, after T72's profile. T30 to T33 (the observations of DP-P3 and its measurement) follow, then T37.
+**Amended 2026-12-08 by the user after the T29 profile** (diagnosis.md, "Profile after T29" and "Slopes at T29": the slopes are above 1 and the cost per element jumps from 1 000 to 10 000, where the state passes the L3). T35 leads because `fired_into` grows fastest (35x for 10x the flops); T35 does not depend on T34 (the firing list reads the store's fired stamps, the dirty set holds functions: neither reads the other), so the order is free. T71 (the queue) and T72 (locality) are new; T73 (the bound call) was added during the AFK run, after T72's profile. T30 to T33 (the observations of DP-P3 and its measurement) follow, then T37. T75 (no allocation per call) and T76 (idle logic) were added 2026-12-08 during the AFK run, after T37, and run before fusion.
 
 ```
-T35 → T34 → T36 → T71 → T72 → T73 → T30 → T31 → T32 → T33 → T37
+T35 → T34 → T36 → T71 → T72 → T73 → T30 → T31 → T32 → T33 → T37 → T75 → T76
 ```
 
 ### Phase 7: DP-P5: the fusion plan
@@ -1128,13 +1128,63 @@ Added 2026-12-08 during the AFK run, after T72's profile (diagnosis.md, "Localit
 
 ---
 
+#### T75: No allocation per call (Opus)
+
+Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P3 measured": 2.43 and 3.92 allocations per call left, by site; "T37: where DP-P3 and DP-P4 leave us": every target missed).
+
+**What**: Every site of "DP-P3 measured" stops allocating per call once the run has grown: each reuses a buffer owned by its type, cleared and not freed, or a dense indexed set like T71's. The sites: `EngineDigital::microsteps` (the `BTreeSet`s of `Reached`, `analog_values`, `list_firings`), `apply_due` (the `Vec<Settled>` per microstep and the `to_vec` of each written net's bytes), the owner's `mark` per accepted step (`dirty.content`, `passing.clone`, `settle_commits.clone`: an undo log or generation counters where the checkpoint semantics allow, a reused buffer where they do not), `SinkDelivery::flush` (its `stream`), and the host's record decode (`Streams::record`, `Statements::of`, the `format!` of the stream path, `RecordDelivery::observe`). Same semantics everywhere. A site that cannot reach zero (a stream the user keeps, which grows) is named with the reason; the bound is not moved.
+**Where**: `crates/piperine-digital-solver/src/engine/instant.rs`, `engine.rs`, `run.rs`, `plan.rs`; `crates/piperine-solver/src/protocol/sink.rs`, `analyses/transient.rs`, `analyses/adapters.rs`; `crates/piperine-api/src/record.rs`
+**Depends on**: T37
+**Reuses**: T71 (dense indexed structures, `take_due_into`); T28 (`CallScratch`); design.md §7
+**Requirement**: DP-15
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `GATE DP-P3.3 counter64 allocations/call = <n> < 0.01 PASS` and the same for `dpwm` (the heap target, short mode), or the site that cannot reach zero named with its reason
+- [ ] every engine, checkpoint, solver and record test passes unedited, every assertion kept
+- [ ] the gain line, pinned, against T37 and Verilator
+- [ ] Gate check passes: Engine, then the heap target
+
+**Tests**: integration
+**Gate**: engine
+
+**Commit**: `perf(digital): a call allocates nothing once the run has grown`
+
+---
+
+#### T76: Idle logic costs nothing per cycle (Opus)
+
+Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": sparse10000 is 14.2x counter64, bound 1.2x).
+
+**What**: Profile `sparse10000` against `counter64`, pinned (`perf record -g`, call graph). Find what still scales with the design's size when almost nothing is active, and remove it, so the work per cycle follows the activity; measure again. If what remains is only the fixed per-instance bind state touched once per cycle and fusion is the only fix, write that down with the evidence and stop at the measurement. The figures go into `diagnosis.md` under "Idle logic (T76)".
+**Where**: `.specs/features/digital-performance/diagnosis.md`; with a fix, the engine files the profile names (`crates/piperine-digital-solver/src/`)
+**Depends on**: T75
+**Reuses**: T34 to T36 (the worklists); T71; design.md §7
+**Requirement**: DP-18, DP-34
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] the profile of both cases is in `diagnosis.md`, with what scales with the design's size
+- [ ] either `GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS`, or what remains written down with its evidence
+- [ ] with a fix: every engine test passes unedited
+- [ ] Gate check passes: Engine (with a fix), Build (measurement only)
+
+**Tests**: integration
+**Gate**: engine
+
+**Commit**: `perf(digital): idle logic costs nothing per cycle` (with a fix) or `docs(specs): idle logic measured after T75` (measurement only)
+
+---
+
 ### Phase 7: DP-P5: the fusion plan
 
 #### T38: `FusionExclusion`: which instances may be fused (Opus)
 
 **What**: Create `fusion/` in `piperine-plan` with `FusionExclusion` and `FusionCandidates::of(&Ir, plans)`: for each placed instance, fusable or the first exclusion of design.md §8.1 that holds for its body (`AnalogPart`, `DelayedCommit`, `ReadsHorizon`, `ResolvedNet`, `TimerOrSettle`, `ArrayCarrier`, `SessionParameter`), each with the text the report prints. An `emit` is no exclusion.
 **Where**: `crates/piperine-plan/src/fusion/exclusion.rs`
-**Depends on**: T37
+**Depends on**: T76
 **Reuses**: `BodyPlan`; `Body::events`, `drives`, `carriers`
 **Requirement**: DP-24, DP-25
 **Executor**: Opus
@@ -2086,6 +2136,8 @@ Execution is strictly sequential: one lane, one worker, one heavy job at a time.
 | T68: The project's documents | the project's documents, text only | ⚠️ kept whole, with the reason |
 | T10, T15, T22, T33, T37, T61, T67 | one measurement run and its record | ✅ Granular |
 | T72: locality | one measurement, then one layout only if the measurement calls for it, measured again | ⚠️ kept whole, with the reason: the layout is conditional on its own measurement |
+| T75: no allocation per call | the remaining allocation sites of "DP-P3 measured", engine, owner and host | ⚠️ kept whole, with the reason: the gate is one count over all of them, and no site alone moves it to 0.01 |
+| T76: idle logic | one profile, then one fix only if the profile names one, measured again | ⚠️ kept whole, with the reason: the fix is conditional on its own profile |
 | T73: the bound call | the bound frames, the share roles and the engine's use of them | ⚠️ kept whole, with the reason: a frame bound without the engine calling through it, or a role without the bind that gives it, is no gain and no test |
 | every other task | one type with its call site, one kernel family, one rule of the engine, one test target or one corpus | ✅ Granular |
 
@@ -2100,8 +2152,8 @@ Every task depends on the task before it in its phase, and the first task of a p
 | 3 | T15 | T16 to T22, each on the one before |
 | 4 | T22 | T23 to T26, each on the one before |
 | 5 | T26 | T27 to T29, each on the one before |
-| 6 | T29 | T35, T34, T36, T71, T72, T73, T30, T31, T32, T33, T37, each on the one before (amended 2026-12-08) |
-| 7 | T37 | T38 to T43, each on the one before |
+| 6 | T29 | T35, T34, T36, T71, T72, T73, T30, T31, T32, T33, T37, T75, T76, each on the one before (amended 2026-12-08) |
+| 7 | T76 | T38 to T43, each on the one before |
 | 8 | T43 | T44 to T49, each on the one before |
 | 9 | T49 | T50 to T56, each on the one before |
 | 10 | T56 | T57 to T61, each on the one before |
@@ -2113,7 +2165,7 @@ Every task depends on the task before it in its phase, and the first task of a p
 | Tasks | Code Layer | Matrix Requires | Task Says | Status |
 | ----- | ---------- | --------------- | --------- | ------ |
 | T3, T14, T27 | a value type of a crate | unit | unit | ✅ OK |
-| T2, T4, T5, T6, T7, T11, T70, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T71, T72, T73, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
+| T2, T4, T5, T6, T7, T11, T70, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T71, T72, T73, T75, T76, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
 | T1, T8, T9, T10, T15, T22, T33, T37, T61, T67, T69, T74 | tracking files and measurement runs | none | none | ✅ OK |
 
 No task defers its tests: a structure's order test lands with the structure, a refusal's test with the refusal, and a guard's registration with the target it registers. The measurement tasks write no code; their result is the printed line the check reads.

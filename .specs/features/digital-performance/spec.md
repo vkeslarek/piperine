@@ -281,6 +281,8 @@ DP-P2 AC 5 (DP-12) and DP-P3 AC 3 (DP-15, a push allocates nothing), and T72, th
 serves DP-P2 AC 1 to 3 (DP-10) and DP-P5 AC 11 (DP-28, the trend against Verilator). No criterion is added.
 T73, the bound call (added 2026-12-08 during the AFK run, after T72's profile), serves the same criteria and
 DP-P3 AC 5 (DP-16, no lock on a call of an instance only the digital side holds). No criterion is added.
+T75, no allocation per call, and T76, idle logic (both added 2026-12-08 during the AFK run, after T37), serve
+DP-P3 AC 3 (DP-15) and DP-P4 AC 1 and 5 (DP-18, DP-34). No criterion is added.
 
 ---
 
@@ -394,10 +396,10 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-12 | P1: DP-P2 transport per push independent of pending | T17, T71 | Tasks written, not approved |
 | DP-13 | P1: DP-P2 net layout and observation by id | T19, T20, T21 | Tasks written, not approved |
 | DP-14 | P1: DP-P3 ns-per-call printed beside the baseline (not gated, OQ3) | T10, T33, T67 | Tasks written, not approved |
-| DP-15 | P1: DP-P3 allocation-free call path | T3, T7, T23, T27, T28, T29, T33, T71 | Tasks written, not approved |
+| DP-15 | P1: DP-P3 allocation-free call path | T3, T7, T23, T27, T28, T29, T33, T71, T75 | Tasks written, not approved |
 | DP-16 | P1: DP-P3 shapes bound once, lock once per instant | T23, T24, T28, T29, T73 | Tasks written, not approved |
 | DP-17 | P1: DP-P3 observations only for watched nets | T30, T31, T32, T52 | Tasks written, not approved |
-| DP-18 | P2: DP-P4 `sparse10000` within 1.2x of `counter64` | T37 | Tasks written, not approved |
+| DP-18 | P2: DP-P4 `sparse10000` within 1.2x of `counter64` | T37, T76 | Tasks written, not approved |
 | DP-19 | P2: DP-P4 worklists for functions, reactions, changes | T34, T35, T36 | Tasks written, not approved |
 | DP-20 | P2: DP-P5 static topological order in the unit | T39, T41, T46 | Tasks written, not approved |
 | DP-21 | P2: DP-P5 two-phase flat-state evaluation | T40, T44, T45, T46, T47 | Tasks written, not approved |
@@ -413,7 +415,7 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-31 | P1: DP-P1 the host's recorder holds a bounded number of changes (AC 7) | T14 | Tasks written, not approved |
 | DP-32 | P1: DP-P2 the commits due at a microstep settle in O(K) (AC 8) | T18 | Tasks written, not approved |
 | DP-33 | P1: DP-P3 the device side of a call allocates nothing (AC 7) | T25, T26 | Tasks written, not approved |
-| DP-34 | P2: DP-P4 per-instant work independent of the design's size (AC 5) | T34 | Tasks written, not approved |
+| DP-34 | P2: DP-P4 per-instant work independent of the design's size (AC 5) | T34, T76 | Tasks written, not approved |
 | DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | T16 (the bench half, `flops10000_horizon` and `GATE DP-P2.9`, moved to `device-plugins`: R16) | Tasks written, not approved |
 | DP-36 | P2: DP-P5 a fused record keeps its stream, site, instant and order, once (AC 13; OQ4) | T41, T45, T47, T54, T58 | Tasks written, not approved |
 | DP-37 | P2: DP-P5 the DPWM, its `Never` and the monitor bench case are fused (AC 14; OQ4) | T59, T60, T61 | Tasks written, not approved |
