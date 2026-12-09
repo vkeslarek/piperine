@@ -330,10 +330,11 @@ impl<'r> CellReader<'r> {
 
     /// Fills the scratch `region` with every read of `plan` the store's own bytes do not serve: a whole array with the
     /// view of the next of `views` (which must outlive the call: the view points into it), any other read with what
-    /// its cell `reads` names.
-    fn fill_reads(&self, plan: &CallPlan, reads: &[CellReading], views: &[ViewHandle<'_>], region: &mut [u8]) {
+    /// its cell names.
+    fn fill_reads(&self, plan: &CallPlan<'_>, views: &[ViewHandle<'_>], region: &mut [u8]) {
         let mut whole = views.iter();
-        for (cell, c) in plan.reads.iter().zip(reads) {
+        for cell in plan.reads {
+            let c = &cell.reading;
             let out = &mut region[cell.range()];
             match cell.place {
                 ReadPlace::Whole => {
@@ -566,17 +567,22 @@ impl<'a> FunctionRun<'a> {
         let node = plan.dag().function(f);
         let (instance, function) = (node.instance as usize, node.function_index as usize);
         let inst = &plan.instances[instance];
-        let func = plan.readings[instance].functions.get(function).expect("bind took this function from the shape");
         let call_plan = plan.call_plans.plan(instance, function);
         let reader = CellReader { pins: &inst.pins, store: self.store, ambient, samples: &[] };
         // a function reads an array at a run-time element through its view (R2), as a reaction does
-        let windows = if call_plan.whole { WholeReads::windows_of(self.store, &plan.readings[instance], &func.reads, &inst.pins) } else { Vec::new() };
+        let windows = match call_plan.whole {
+            true => {
+                let func = plan.readings[instance].functions.get(function).expect("bind took this function from the shape");
+                WholeReads::windows_of(self.store, &plan.readings[instance], &func.reads, &inst.pins)
+            }
+            false => Vec::new(),
+        };
         let views: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
         let CallScratch { reads, writes, wanted, partials } = scratch;
-        reader.fill_reads(call_plan, &func.reads, &views, reads.region_mut(call_plan.read_bytes));
+        reader.fill_reads(&call_plan, &views, reads.region_mut(call_plan.read_bytes));
         let written = writes.region_mut(call_plan.write_bytes);
-        for (cell, c) in call_plan.writes.iter().zip(&func.writes) {
-            reader.fill(c, 0, &mut written[cell.range()]);
+        for cell in call_plan.writes {
+            reader.fill(&cell.reading, 0, &mut written[cell.range()]);
         }
         if wanted.len() < call_plan.partials {
             wanted.resize(call_plan.partials, 0);
@@ -620,7 +626,7 @@ impl<'a> FunctionRun<'a> {
         let inst = &plan.instances[node.instance as usize];
         let call_plan = plan.call_plans.plan(node.instance as usize, node.function_index as usize);
         let written = scratch.writes.region(call_plan.write_bytes);
-        for cell in &call_plan.writes {
+        for cell in call_plan.writes {
             let WritePlace::Pin(pin) = cell.place else { continue };
             let (net, element) = match inst.pins[pin] {
                 DigitalBinding::Net(net) => (net, None),
@@ -1281,7 +1287,7 @@ impl ReactionRun<'_> {
         let reader = CellReader { pins, store, ambient: &ambient, samples };
         let windows = if call_plan.whole { WholeReads::windows(store, reading, job.reaction, pins) } else { Vec::new() };
         let views: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
-        reader.fill_reads(call_plan, &reaction.reads, &views, scratch.reads.region_mut(call_plan.read_bytes));
+        reader.fill_reads(&call_plan, &views, scratch.reads.region_mut(call_plan.read_bytes));
         let read = scratch.reads.region(call_plan.read_bytes);
         let made = spare.pop().unwrap_or_default();
         let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, made, failure: None };

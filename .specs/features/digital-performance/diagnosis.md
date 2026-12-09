@@ -630,3 +630,74 @@ Slopes (log-log least squares over 100, 1 000 and 10 000, ours against Verilator
 T23 to T29 cut a fixed cost per call, which the small cases feel most (flops100 1.63x faster, flops10000 1.19x): what is
 left grows faster than linearly, the firing list (35x for 10x, T35) and the engine's side of a call with the cache of a
 larger state (24x).
+
+## Locality (T72, 2026-12-08)
+
+**Method.** The release bench binary, run under `perf stat -I 500 -x, -e cpu_core/{cache-misses,cache-references,LLC-load-misses,LLC-loads,instructions,cycles}/`,
+pinned to one P-core (`taskset -c 2`; the i5-13420H has P-cores 0 to 7 and E-cores 8 to 11, L2 7 MiB, L3 12 MiB) and
+run one case per process with `DIGITAL_BENCH_CYCLES` set so that the run lasts about 20 s. Only the 500 ms intervals
+wholly inside the case's run phase count (the front end and the compile are left out), divided by the cycles they
+simulated and by the elements (flops or chain stages). flops1000 is 20 000 cycles, flops10000 1 000, chain1000 60 000
+and chain10000 2 500. The misses were also sampled (`perf record -e cpu_core/mem_load_retired.l3_miss/pp`) on
+flops10000 and annotated by source line.
+
+**Pinning matters.** Unpinned, and with other cases run before it in the same process, flops1000 was 1.36 ms/cycle at
+T71 against 1.13 ms for the queue before T71, which looked like a regression of T71. Pinned to P-core 2 and run alone,
+it is 1.00 to 1.04 ms (T71) against 1.13 ms (the old queue). The case that runs before it in the same process
+(sparse10000 or flops10000) slows it by about 30 %. From here on every figure of this feature is taken pinned, one case
+group per process.
+
+**At T71 (`9b2f0f2eb`), per element and simulated cycle:**
+
+| Case | instructions | cycles | IPC | LLC loads | LLC load misses | LLC miss ratio | cache misses |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| flops1000 | 11 926 | 4 808 | 2.48 | 27.1 | 2.6 | 0.095 | 57.3 |
+| flops10000 | 11 994 | 8 857 | 1.35 | 38.3 | 26.2 | 0.683 | 247.2 |
+| chain1000 | 3 561 | 1 232 | 2.89 | 9.6 | 0.1 | 0.011 | 2.1 |
+| chain10000 | 3 493 | 2 765 | 1.26 | 13.1 | 8.0 | 0.613 | 71.4 |
+
+**The jump tracks the LLC misses.** The work per element does not grow: the instructions per element are the same at
+1 000 and at 10 000 (11 926 against 11 994; 3 561 against 3 493). The cycles per element nearly double (flops +4 049,
+chain +1 533), the IPC halves, and the LLC load misses per element grow tenfold or more (flops +23.6, chain +7.9). At a
+DRAM latency of about 170 to 190 core cycles per miss, the added misses account for the added cycles: 23.6 × 172 ≈ 4 049 and
+7.9 × 194 ≈ 1 533. At 1 000 elements the state the engine touches per cycle fits in the L3; at 10 000 it does not.
+
+**Where the misses were (flops10000, sampled L3 misses, run phase).** `call_function` 25 %, `call_reaction` 11 %,
+`CellReader::fill` 9 %, the generated device code 11 %, `microsteps` 6 %, `FrameBuffers::bytes` 4 %. Inside
+`CellReader::fill`, 90 % of the misses were the load of the `CellReading` (`c.source`) from the instance's reading, a
+`Vec` of its own. Inside `call_function` they were: the instance's `CallPlan` cells (two `Vec`s per function), the
+reading of each write, the store's bytes of each net (two heap buffers per net, `Aligned` value and previous), and, in
+the ABI's `DeviceHandle`, the `Arc<Inner>` of the instance, the per-instance `FrameLengths` (`check_buffer`'s `wanted`), the
+lock and the `CallBuffers`.
+
+**The layout (this task).** Two pieces of the engine's own per-call state now live in one allocation each, in instance
+and net order:
+
+- `Store`: every net's value and previous value in one 16-byte-aligned buffer, net after net in id order (the
+  `NetBytes` of a net hold its offset and lengths instead of two `Aligned` buffers). A checkpoint's copy of the store is
+  one allocation, not two per net.
+- `CallPlans`: the plans of every function and reaction, instance after instance (functions, then reactions), with their
+  cells in two tables (reads, writes) in the same order; each cell carries its `CellReading`, so a call reads one table
+  instead of the plan's cells and the reading's cells side by side. `CallPlan` is a view (slices into the tables).
+
+**After the layout, same method:**
+
+| Case | instructions | cycles | IPC | LLC loads | LLC load misses | ms/cycle before → after |
+| --- | --- | --- | --- | --- | --- | --- |
+| flops1000 | 12 128 | 4 746 | 2.56 | 21.0 | 2.3 | 1.04 → 1.04 |
+| flops10000 | 12 284 | 8 766 | 1.40 | 33.8 | 21.4 | 19.35 → 19.16 |
+| chain1000 | 3 668 | 1 234 | 2.97 | 6.7 | 0.0 | 0.27 → 0.27 |
+| chain10000 | 3 591 | 2 469 | 1.45 | 11.1 | 5.8 | 6.05 → 5.40 |
+
+The LLC misses per element fall by 18 % (flops10000) and 28 % (chain10000). The cycles fall by 1 % (flops10000) and 11 %
+(chain10000), and the peak memory of the bench process drops (flops1000 224 → 50 MiB, flops10000 296 → 200 MiB), because a
+checkpoint no longer allocates two buffers per net.
+
+**What is left.** The sampled misses after the layout are in `call_function` 26 %, `call_reaction` 10 %, `microsteps`
+7 %, the generated device code 10 %, `FrameBuffers::bytes` 5 % and `run_listed` 5 %; `CellReader::fill` fell from 9 % to
+2 %. Inside `call_function`, 75 % of the misses are now in the ABI's `DeviceHandle`, which `piperine-abi` owns, outside
+this task's files: the first touch of the instance's `Arc<Inner>` (22 %), `check_buffer`'s per-instance `FrameLengths` for
+reads and writes (27 %), the `CallBuffers` and the lock (10 %). Below that are the device's own instance memory, which
+the device library allocates. The next lever on locality is the caller: lengths shared by every instance of one
+shape, and the call buffers held by the caller rather than per instance. No task of the plan owns it yet; it is reported
+for the plan, not done here.

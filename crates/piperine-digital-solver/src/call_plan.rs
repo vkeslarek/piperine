@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use piperine_abi::raw::WHOLE_ARRAY;
 
 use crate::pin_tables::PinPlace;
-use crate::reading::{CellReading, CellSource, FunctionReading, InstanceReading, PinAspect, ReactionReading};
+use crate::reading::{CellReading, CellSource, InstanceReading, PinAspect};
 
 /// The alignment of every buffer of the scratch (the largest leaf is 8 bytes; the store aligns to 16 as well).
 const ALIGN: usize = 16;
@@ -40,7 +40,7 @@ pub(crate) enum WritePlace {
     Ignored,
 }
 
-/// One buffer of a call: its place, and where its bytes sit in the scratch.
+/// One buffer of a call: its place, where its bytes sit in the scratch, and what its cell names.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CallCell<P> {
     /// Where its bytes come from or go.
@@ -49,6 +49,8 @@ pub(crate) struct CallCell<P> {
     pub offset: usize,
     /// Its length in bytes, the length of its cell.
     pub length: usize,
+    /// What the cell names, as the instance's reading gives it: kept beside the place, so a call reads one table.
+    pub reading: CellReading,
 }
 
 impl<P> CallCell<P> {
@@ -58,13 +60,31 @@ impl<P> CallCell<P> {
     }
 }
 
-/// The plan of one function's call.
-#[derive(Clone, Debug)]
-pub(crate) struct CallPlan {
+/// The plan of one function's or reaction's call, as the plans of a design keep it: its cells are a run of the
+/// design's tables of read cells and write cells.
+#[derive(Clone, Copy, Debug)]
+struct PlanEntry {
+    /// The first of its reads in the table of read cells, and how many.
+    reads: (u32, u32),
+    /// The first of its writes in the table of write cells, and how many.
+    writes: (u32, u32),
+    /// The bytes the reads take in the scratch.
+    read_bytes: usize,
+    /// The bytes the writes take in the scratch.
+    write_bytes: usize,
+    /// Whether any read is the whole of an array pin.
+    whole: bool,
+    /// The partials the function declares.
+    partials: usize,
+}
+
+/// The plan of one function's call: its cells, lent from the design's tables.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CallPlan<'p> {
     /// The reads, in frame order.
-    pub reads: Vec<CallCell<ReadPlace>>,
+    pub reads: &'p [CallCell<ReadPlace>],
     /// The writes, in frame order.
-    pub writes: Vec<CallCell<WritePlace>>,
+    pub writes: &'p [CallCell<WritePlace>],
     /// The bytes the reads take in the scratch.
     pub read_bytes: usize,
     /// The bytes the writes take in the scratch.
@@ -75,30 +95,12 @@ pub(crate) struct CallPlan {
     pub partials: usize,
 }
 
-impl CallPlan {
-    /// The plan of `function`'s call.
-    fn of(function: &FunctionReading) -> CallPlan {
-        let mut read_bytes = 0;
-        let reads = function.reads.iter().zip(&function.read_lengths).map(|(cell, length)| CallPlan::cell(&mut read_bytes, Self::read_place(cell), *length)).collect();
-        let mut write_bytes = 0;
-        let writes = function
-            .writes
-            .iter()
-            .zip(&function.write_lengths)
-            .map(|(cell, length)| CallPlan::cell(&mut write_bytes, cell.pin().map_or(WritePlace::Ignored, WritePlace::Pin), *length))
-            .collect();
-        CallPlan { reads, writes, read_bytes, write_bytes, whole: function.reads.iter().any(CellReading::is_whole), partials: function.partials }
-    }
+/// The place of a read.
+struct ReadPlacing;
 
-    /// The plan of `reaction`'s call: its reads (a reaction writes through its commits, not through buffers).
-    fn of_reaction(reaction: &ReactionReading) -> CallPlan {
-        let mut read_bytes = 0;
-        let reads = reaction.reads.iter().zip(&reaction.read_lengths).map(|(cell, length)| CallPlan::cell(&mut read_bytes, Self::read_place(cell), *length)).collect();
-        CallPlan { reads, writes: Vec::new(), read_bytes, write_bytes: 0, whole: reaction.reads.iter().any(CellReading::is_whole), partials: 0 }
-    }
-
+impl ReadPlacing {
     /// The place of a read.
-    fn read_place(cell: &CellReading) -> ReadPlace {
+    fn of(cell: &CellReading) -> ReadPlace {
         match cell.source {
             _ if cell.element == WHOLE_ARRAY => ReadPlace::Whole,
             CellSource::Pin { pin, aspect: PinAspect::Value } => ReadPlace::Store { pin, previous: false },
@@ -106,22 +108,21 @@ impl CallPlan {
             _ => ReadPlace::Filled,
         }
     }
-
-    /// A cell of `length` bytes placed at `end` of the scratch, which it moves past it, to the next multiple of 16.
-    fn cell<P>(end: &mut usize, place: P, length: usize) -> CallCell<P> {
-        let offset = *end;
-        *end = (offset + length).next_multiple_of(ALIGN);
-        CallCell { place, offset, length }
-    }
 }
 
-/// The call plans of every function and reaction of a design, by instance, then in shape order.
+/// The call plans of every function and reaction of a design. Instance after instance, in instance order, the plans
+/// of its functions then of its reactions, in shape order; the cells of every plan live in two tables in the same
+/// order, so the plans an instance's calls read sit together.
 #[derive(Debug, Default)]
 pub(crate) struct CallPlans {
-    /// The plans of the functions, by instance, then by function.
-    plans: Vec<Vec<CallPlan>>,
-    /// The plans of the reactions, by instance, then by reaction.
-    reactions: Vec<Vec<CallPlan>>,
+    /// Every plan.
+    entries: Vec<PlanEntry>,
+    /// Of each instance, the index of its first function plan and of its first reaction plan in `entries`.
+    starts: Vec<(u32, u32)>,
+    /// The read cells of every plan.
+    reads: Vec<CallCell<ReadPlace>>,
+    /// The write cells of every plan.
+    writes: Vec<CallCell<WritePlace>>,
     /// How many function readings were taken into a plan (a diagnostic): one per function, at bind.
     readings_taken: usize,
 }
@@ -129,20 +130,69 @@ pub(crate) struct CallPlans {
 impl CallPlans {
     /// The plans of the functions of `readings`, one reading per instance.
     pub fn of(readings: &[InstanceReading]) -> CallPlans {
-        let plans: Vec<Vec<CallPlan>> = readings.iter().map(|reading| reading.functions.iter().map(CallPlan::of).collect()).collect();
-        let reactions = readings.iter().map(|reading| reading.reactions.iter().map(CallPlan::of_reaction).collect()).collect();
-        let readings_taken = plans.iter().map(Vec::len).sum();
-        CallPlans { plans, reactions, readings_taken }
+        let mut plans = CallPlans::default();
+        for reading in readings {
+            let functions = plans.entries.len() as u32;
+            for function in &reading.functions {
+                plans.push(&function.reads, &function.read_lengths, &function.writes, &function.write_lengths, function.partials);
+                plans.readings_taken += 1;
+            }
+            let reactions = plans.entries.len() as u32;
+            for reaction in &reading.reactions {
+                plans.push(&reaction.reads, &reaction.read_lengths, &[], &[], 0);
+            }
+            plans.starts.push((functions, reactions));
+        }
+        plans
+    }
+
+    /// Appends the plan of a call with `reads` and `writes` of the given lengths and `partials` partials.
+    fn push(&mut self, reads: &[CellReading], read_lengths: &[usize], writes: &[CellReading], write_lengths: &[usize], partials: usize) {
+        let (first_read, first_write) = (self.reads.len() as u32, self.writes.len() as u32);
+        let whole = reads.iter().any(CellReading::is_whole);
+        let mut read_bytes = 0;
+        for (cell, length) in reads.iter().zip(read_lengths) {
+            self.reads.push(Self::cell(&mut read_bytes, ReadPlacing::of(cell), *length, *cell));
+        }
+        let mut write_bytes = 0;
+        for (cell, length) in writes.iter().zip(write_lengths) {
+            self.writes.push(Self::cell(&mut write_bytes, cell.pin().map_or(WritePlace::Ignored, WritePlace::Pin), *length, *cell));
+        }
+        let reads = (first_read, self.reads.len() as u32 - first_read);
+        let writes = (first_write, self.writes.len() as u32 - first_write);
+        self.entries.push(PlanEntry { reads, writes, read_bytes, write_bytes, whole, partials });
+    }
+
+    /// A cell of `length` bytes placed at `end` of the scratch, which it moves past it, to the next multiple of 16.
+    fn cell<P>(end: &mut usize, place: P, length: usize, reading: CellReading) -> CallCell<P> {
+        let offset = *end;
+        *end = (offset + length).next_multiple_of(ALIGN);
+        CallCell { place, offset, length, reading }
+    }
+
+    /// The plan of entry `at`, its cells lent from the tables.
+    fn entry(&self, at: usize) -> CallPlan<'_> {
+        let entry = &self.entries[at];
+        let (read, reads) = (entry.reads.0 as usize, entry.reads.1 as usize);
+        let (write, writes) = (entry.writes.0 as usize, entry.writes.1 as usize);
+        CallPlan {
+            reads: &self.reads[read..read + reads],
+            writes: &self.writes[write..write + writes],
+            read_bytes: entry.read_bytes,
+            write_bytes: entry.write_bytes,
+            whole: entry.whole,
+            partials: entry.partials,
+        }
     }
 
     /// The plan of reaction `reaction` of instance `instance`.
-    pub fn reaction_plan(&self, instance: usize, reaction: usize) -> &CallPlan {
-        &self.reactions[instance][reaction]
+    pub fn reaction_plan(&self, instance: usize, reaction: usize) -> CallPlan<'_> {
+        self.entry(self.starts[instance].1 as usize + reaction)
     }
 
     /// The plan of function `function` of instance `instance`.
-    pub fn plan(&self, instance: usize, function: usize) -> &CallPlan {
-        &self.plans[instance][function]
+    pub fn plan(&self, instance: usize, function: usize) -> CallPlan<'_> {
+        self.entry(self.starts[instance].0 as usize + function)
     }
 
     /// How many function readings were taken into a plan: one per function, at bind, and none after.
@@ -152,11 +202,10 @@ impl CallPlans {
 
     /// A scratch every call of these plans fits in.
     pub fn scratch(&self) -> CallScratch {
-        let all = || self.plans.iter().chain(&self.reactions).flatten();
-        let partials = all().map(|plan| plan.partials).max().unwrap_or(0);
+        let partials = self.entries.iter().map(|plan| plan.partials).max().unwrap_or(0);
         CallScratch {
-            reads: ScratchBytes::of(all().map(|plan| plan.read_bytes).max().unwrap_or(0)),
-            writes: ScratchBytes::of(all().map(|plan| plan.write_bytes).max().unwrap_or(0)),
+            reads: ScratchBytes::of(self.entries.iter().map(|plan| plan.read_bytes).max().unwrap_or(0)),
+            writes: ScratchBytes::of(self.entries.iter().map(|plan| plan.write_bytes).max().unwrap_or(0)),
             wanted: vec![0; partials],
             partials: vec![0.0; partials],
         }

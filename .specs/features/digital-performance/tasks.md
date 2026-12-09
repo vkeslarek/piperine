@@ -980,10 +980,10 @@ T67 → T68 → T69
 
 **Done when**:
 
-- [ ] the `perf stat` counters of the four cases are in `diagnosis.md`, with misses per element and cycles per element at 1 000 and 10 000
-- [ ] either the layout is made and measured again, or the cause of the jump is written down with its evidence
-- [ ] with a layout: every existing engine test passes unedited
-- [ ] Gate check passes: Engine (with a layout), Build (measurement only)
+- [x] the `perf stat` counters of the four cases are in `diagnosis.md`, with misses per element and cycles per element at 1 000 and 10 000
+- [x] either the layout is made and measured again, or the cause of the jump is written down with its evidence
+- [x] with a layout: every existing engine test passes unedited
+- [x] Gate check passes: Engine (with a layout), Build (measurement only)
 
 **Tests**: integration
 **Gate**: engine
