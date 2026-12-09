@@ -3115,8 +3115,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests: `the_mode_of_a_domain_follows_the_rule_and_is_reported`, `a_commit_under_an_if_is_not_unconditional`, `a_domain_of_flops_is_full_and_a_sequencer_is_tracked`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-plan`)
+- [x] tests: `the_mode_of_a_domain_follows_the_rule_and_is_reported`, `a_commit_under_an_if_is_not_unconditional`, `a_domain_of_flops_is_full_and_a_sequencer_is_tracked`
+- [x] Gate check passes: Quick (`cargo test -p piperine-plan`)
 
 **Tests**: integration
 **Gate**: quick

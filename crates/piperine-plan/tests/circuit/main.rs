@@ -3,6 +3,7 @@
 mod shared;
 mod fusion_candidates;
 mod fusion_grouping;
+mod fusion_mode;
 mod fusion_netlist;
 mod fusion_order;
 mod fusion_plan;

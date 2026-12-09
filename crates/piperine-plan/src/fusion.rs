@@ -7,11 +7,13 @@
 //! - `nets`: what each instance reads, defines, commits and watches; `grouping`: the candidates grouped into domains;
 //! - `state`: the edge of a domain and the flat layout of its own nets; `order`: the static order of its definitions,
 //!   its schedule as runs of one kernel, and the sites of its records; `stability`: whether a domain is closed;
+//! - `mode`: whether a domain runs every definition at every evaluation or only those whose reads moved (DP-P6);
 //! - `unit`: a domain as one device shape and the net of each of its ports;
 //! - here: `FusionPlan`, the steps assembled per domain, and `FusionReport`, what a run prints of it.
 
 mod exclusion;
 mod grouping;
+mod mode;
 mod nets;
 mod order;
 mod stability;
@@ -20,6 +22,7 @@ mod unit;
 
 pub use exclusion::{FusionCandidates, FusionExclusion, InstanceStanding};
 pub use grouping::{DomainGrouping, FusedDomain};
+pub use mode::{DomainMode, FusionMode, FusionModeRequest, ModeRule};
 pub use order::{FusedOrder, FusedSchedule, FusedSite, FusedSites, ScheduleRun};
 pub use nets::{FunctionNets, FusedNet, FusionInputs, InstanceNets, NetUsage};
 pub use stability::InputStability;
@@ -47,6 +50,8 @@ pub struct FusedDomainPlan {
     pub sites: FusedSites,
     /// Whether it is closed, and the inputs that keep it from being.
     pub stability: InputStability,
+    /// The mode its rule chose, with the figures it chose it by.
+    pub mode: DomainMode,
 }
 
 impl FusedDomainPlan {
@@ -58,7 +63,8 @@ impl FusedDomainPlan {
         let schedule = FusedSchedule::of(inputs, &domain, &order);
         let sites = FusedSites::of(inputs, &domain, &boundary);
         let stability = InputStability::of(inputs, &domain, &boundary);
-        FusedDomainPlan { domain, boundary, state, order, schedule, sites, stability }
+        let mode = ModeRule::of(inputs.ir, &domain, &state);
+        FusedDomainPlan { domain, boundary, state, order, schedule, sites, stability, mode }
     }
 }
 
@@ -105,7 +111,7 @@ impl FusionPlan {
     /// What a run prints of the plan.
     pub fn report(&self, ir: &Ir) -> FusionReport {
         let path = |id: piperine_ir::InstanceId| ir.instance(id).path().to_string();
-        let domains = self.domains.iter().map(|d| DomainReport { members: d.domain.members.iter().map(|m| path(*m)).collect(), closed: d.stability.is_closed(), unstable: d.stability.unstable.clone() }).collect();
+        let domains = self.domains.iter().map(|d| DomainReport { members: d.domain.members.iter().map(|m| path(*m)).collect(), closed: d.stability.is_closed(), unstable: d.stability.unstable.clone(), mode: d.mode }).collect();
         let left = self.standings.left().into_iter().map(|(id, exclusion)| (path(id), exclusion.clone())).collect();
         FusionReport { domains, left }
     }
@@ -120,6 +126,8 @@ pub struct DomainReport {
     pub closed: bool,
     /// The inputs that keep it from being closed; empty when it is closed.
     pub unstable: Vec<String>,
+    /// The mode its rule chose, and why.
+    pub mode: DomainMode,
 }
 
 /// What a run prints of its fusion plan: each domain, closed or the inputs that keep it open, and each instance left
@@ -138,7 +146,7 @@ impl FusionReport {
         let mut lines: Vec<String> = Vec::new();
         for (index, domain) in self.domains.iter().enumerate() {
             let standing = if domain.closed { "closed".to_string() } else { format!("not closed: {}", domain.unstable.join(", ")) };
-            lines.push(format!("domain {}: {} ({standing})", index + 1, domain.members.join(", ")));
+            lines.push(format!("domain {}: {} ({standing}) {}", index + 1, domain.members.join(", "), domain.mode.text()));
         }
         lines.extend(self.left.iter().map(|(path, exclusion)| format!("left out: {path}: {}", exclusion.text())));
         lines.join("\n")
