@@ -1099,3 +1099,120 @@ flops, is the cache footprint of "What fusion must remove", unchanged. The group
 `chain100` exit non-zero under `DIGITAL_BENCH_GATE=1`: a gate their process judges fails (DP-P2.1 for flops; for
 pipeline and chain a gate the run script did not keep, it keeps only the DP-P2 and DP-P4 lines).
 
+
+## DP-P5 measured (T61, 2026-12-09)
+
+**The method.** Release bench built once at `badc102a0` (the code of T60 and its census), binary
+`digital_bench-e36e80da0249790f`, with the Verilator twins. Each `DIGITAL_BENCH` group ran in a process of its own,
+pinned to P-core 2 (`taskset -c 2`), on a quiet machine, in this order: counter64, fsm, dpwm, sparse10000, chain10
+(chain10 to chain10000), flops100 (flops100 to flops10000), pipeline10 (pipeline10 to pipeline10000 and
+`pipeline100_require`). The 100 000 cases and `DIGITAL_BENCH_HEAVY` were not run (instruction): their gates print
+`SKIPPED`. The figures of the table are the group runs.
+
+A first run with every case in one process was **discarded for the figures**: the cases timed after the large compiles
+of the process ran several times slower than in a process of their own (flops100 15 443 against 4 695 ns/cycle,
+flops1000 86 280 against 21 589, pipeline100 20 291 against 5 377, `pipeline100_require` 167 681 against 41 279), the
+heap and the caches the earlier cases leave behind, so its ratios to Verilator at the small end are 3x to 4x too high.
+That run is kept only for the gate lines below: every DP-P5 gate is judged on ratios of cases of one process or on
+facts of the fusion report, and it is the one run that judges all of them in one place.
+
+**The table** (ns/cycle; the ratio is ours over Verilator in the same process; ns per element for the series):
+
+| Case | ours ns/cycle | Verilator ns/cycle | ratio | ours ns/element | Verilator ns/element |
+| --- | --- | --- | --- | --- | --- |
+| flops100 | 4 695 | 44.8 | 104.8x | 47.0 | 0.448 |
+| flops1000 | 21 589 | 277.5 | 77.8x | 21.6 | 0.278 |
+| flops10000 | 205 360 | 2 016.7 | 101.8x | 20.5 | 0.202 |
+| pipeline10 | 3 002 | 34.1 | 88.0x | 300.2 | 3.410 |
+| pipeline100 | 5 377 | 49.2 | 109.3x | 53.8 | 0.492 |
+| pipeline1000 | 26 875 | 309.9 | 86.7x | 26.9 | 0.310 |
+| pipeline10000 | 262 130 | 2 054.9 | 127.6x | 26.2 | 0.205 |
+| pipeline100_require | 41 279 | 135.3 | 305.1x | | |
+| chain10 | 2 707 | 32.6 | 83.0x | 270.7 | 3.260 |
+| chain100 | 3 240 | 71.2 | 45.5x | 32.4 | 0.712 |
+| chain1000 | 8 870 | 659.6 | 13.4x | 8.9 | 0.660 |
+| chain10000 | 80 786 | 6 554.9 | 12.3x | 8.1 | 0.655 |
+| counter64 | 2 135 | 31.5 | 67.8x | | |
+| fsm | 2 576 | 32.4 | 79.5x | | |
+| dpwm | 3 436 | 33.8 | 101.7x | | |
+| sparse10000 | 2 170 | 33.0 | 65.8x | | |
+
+Every case runs fused: one domain (sparse10000 two), every instance but the oscillator `Top.osc` a member, which stays
+on the event engine as `DelayedCommit` (`LEFT <case> Top.osc: a definition with `after`, or a commit with a nonzero
+`after``).
+
+**The slopes** (log-log over the series' sizes, as the bench's `SERIES` lines print them):
+
+```
+SERIES flops slope_ours=0.820 slope_verilator=0.827
+SERIES pipeline slope_ours=0.652 slope_verilator=0.614
+SERIES chain slope_ours=0.486 slope_verilator=0.788
+```
+
+At T37 they were +0.438, +0.492 and +0.300 above Verilator's; now -0.007, +0.038 and -0.302. The cost per element falls
+from 100 to 10 000 for every series (flops 47.0 to 20.5 ns, pipeline 53.8 to 26.2, chain 32.4 to 8.1): what is left at
+the small end is the fixed cost of a cycle (the oscillator's calls on the engine and the unit's three calls), which the
+larger sizes share out.
+
+**Every DP-P5 gate line** (`t61-all.log`, the single-process run, judged on ratios and on the fusion report):
+
+```
+GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS
+GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS
+GATE DP-P5.11 flops1000 ratio(N)/ratio(100) = 0.90 <= 1.5 PASS
+GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.30 <= 1.5 PASS
+GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (flops100000 not selected)
+GATE DP-P5.11 pipeline1000 ratio(N)/ratio(100) = 0.80 <= 1.5 PASS
+GATE DP-P5.11 pipeline10000 ratio(N)/ratio(100) = 0.31 <= 1.5 PASS
+GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (pipeline100000 not selected)
+GATE DP-P5.11 chain1000 ratio(N)/ratio(100) = 0.30 <= 1.5 PASS
+GATE DP-P5.11 chain10000 ratio(N)/ratio(100) = 0.27 <= 1.5 PASS
+GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (chain100000 not selected)
+GATE DP-P5.14 dpwm fused Dpwm, Never PASS
+GATE DP-P5.14 pipeline100_require fused 100/100 PASS
+GATE DP-P6.4 fsm,pipeline100,flops1000 chosen mode <= 1.1 * the faster forced mode SKIPPED (modes are not built)
+```
+
+The same ratios from the group runs, which print no gate line: flops 0.74 and 0.97, pipeline 0.79 and 1.17, chain 0.30
+and 0.27, all under 1.5. `DP-P2.1`, FAIL at T76 (2.94x), now prints PASS
+(in the group run flops10000 20.5 ns per flop against flops100 47.0, 0.44x). `DP-P5.12` prints each case's ratio beside the aim of 2 to 3, not
+gated (`PRINT DP-P5.12 counter64 ratio_to_verilator=68.00 (aim 2..3)` in that run). `DP-P5.14` prints
+`pipeline100_require` beside `pipeline100` (`PRINT DP-P5.14 pipeline100_require ns/cycle=167681
+pipeline100_ns/cycle=20291 (aim: not gated)` in that run; in the group run 41 279 against 5 377, 7.7x: each stage's
+`require` is a record reaction the unit runs on every edge). `DP-P6.4` waits for Phase 11.
+
+**The evolution** (ns/cycle; each column pinned, one group per process; "post-ABI" was one unpinned run):
+
+| Case | post-ABI baseline | T37 | T76 (cycle window) | now (T61, fused) | post-ABI / now | T76 / now |
+| --- | --- | --- | --- | --- | --- | --- |
+| flops100 | 245 639 | 47 202 | 42 593 | 4 695 | 52x | 9.1x |
+| flops1000 | 7 756 329 | 565 467 | 488 839 | 21 589 | 359x | 22.6x |
+| flops10000 | 1 004 265 475 | 15 976 203 | 12 524 674 | 205 360 | 4 890x | 61.0x |
+| pipeline10 | 29 181 | not measured | not measured | 3 002 | 9.7x | |
+| pipeline100 | 302 548 | 58 421 | 54 697 | 5 377 | 56x | 10.2x |
+| pipeline1000 | 9 063 725 | 788 678 | 658 385 | 26 875 | 337x | 24.5x |
+| pipeline10000 | 1 172 802 036 | 23 457 615 | 18 339 549 | 262 130 | 4 474x | 70.0x |
+| pipeline100_require | 483 846 | not measured | not measured | 41 279 | 11.7x | |
+| chain10 | 9 105 | not measured | not measured | 2 707 | 3.4x | |
+| chain100 | 44 251 | 10 856 | 10 382 | 3 240 | 13.7x | 3.2x |
+| chain1000 | 423 614 | 104 437 | 99 071 | 8 870 | 48x | 11.2x |
+| chain10000 | 10 749 970 | 3 971 841 | 2 108 097 | 80 786 | 133x | 26.1x |
+| counter64 | 5 267 | 1 895 | 1 652 | 2 135 | 2.5x | 0.77x |
+| fsm | 5 967 | 1 974 | 1 692 | 2 576 | 2.3x | 0.66x |
+| dpwm | 15 188 | 5 017 | 3 931 | 3 436 | 4.4x | 1.14x |
+| sparse10000 | 1 670 292 | 26 703 | 1 812 | 2 170 | 770x | 0.84x |
+
+The wide cases gained 9x to 70x over the event engine of T76. **The small cases did not:** counter64 is 29 % slower
+than T76, fsm 52 %, sparse10000 20 % (its active part is counter64's); dpwm gained 14 %. A one-member domain still pays
+the oscillator's calls on the engine, and the unit adds its own (`evaluate`, `events`, `react`) and its per-pass
+bookkeeping (the `changed` bytes of every slot, the snapshot copy of `registers`, the group's commits), which for one
+member cost more than the member's own call did. DP-P6's tracked mode and the user's small-case target are where that
+is taken up.
+
+**The three user targets:**
+
+| Target | Now | Met |
+| --- | --- | --- |
+| Slope at most Verilator + 0.15 | flops 0.820 against 0.827, pipeline 0.652 against 0.614, chain 0.486 against 0.788 | **met**, all three series |
+| Small cases at most about 15x Verilator | counter64 68x, fsm 80x, dpwm 102x, sparse10000 66x | **not met** |
+| Wide designs at most about 100 ns per active flop | flops10000 about 20.5 ns per flop (flops1000 21.6; pipeline10000 26.2 per stage) | **met** |

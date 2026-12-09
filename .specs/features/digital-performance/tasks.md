@@ -3089,11 +3089,11 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] `SERIES flops ...`, `SERIES pipeline ...`, `SERIES chain ...`, and `GATE DP-P5.11 <series><N> ratio(N)/ratio(100) <= 1.5 PASS` for N = 1 000 and 10 000
-- [ ] heavy, alone: the same gate at 100 000 for each series, or the case's failure reported to the user
-- [ ] `PRINT DP-P5.12 <case> ratio_to_verilator=... (aim 2..3)` for every case; `GATE DP-P5.14 dpwm fused Dpwm, Never PASS`; `GATE DP-P5.14 pipeline100_require fused 100/100 PASS` with its ns/cycle and ratio beside `pipeline100`'s
-- [ ] a gate that fails while the two slopes agree is reported to the user with both; the bound is never changed
-- [ ] Gate check passes: Bench, then Bench-heavy
+- [x] `SERIES flops slope_ours=0.820 slope_verilator=0.827`, `SERIES pipeline slope_ours=0.652 slope_verilator=0.614`, `SERIES chain slope_ours=0.486 slope_verilator=0.788` (group runs); `GATE DP-P5.11 flops1000 ratio(N)/ratio(100) = 0.90 <= 1.5 PASS`, `GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.30 <= 1.5 PASS`, `GATE DP-P5.11 pipeline1000 ratio(N)/ratio(100) = 0.80 <= 1.5 PASS`, `GATE DP-P5.11 pipeline10000 ratio(N)/ratio(100) = 0.31 <= 1.5 PASS`, `GATE DP-P5.11 chain1000 ratio(N)/ratio(100) = 0.30 <= 1.5 PASS`, `GATE DP-P5.11 chain10000 ratio(N)/ratio(100) = 0.27 <= 1.5 PASS`
+- [x] heavy: not run by instruction (2026-12-09): `GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (flops100000 not selected)`, and the same for `pipeline100000` and `chain100000`; they run in T67
+- [x] `PRINT DP-P5.12 counter64 ratio_to_verilator=68.00 (aim 2..3)` and one for every case; `GATE DP-P5.14 dpwm fused Dpwm, Never PASS`; `GATE DP-P5.14 pipeline100_require fused 100/100 PASS` with `PRINT DP-P5.14 pipeline100_require ns/cycle=167681 pipeline100_ns/cycle=20291 (aim: not gated)` (single-process run; group runs 41 279 and 5 377)
+- [x] no gate fails; no bound changed
+- [x] Gate check passes: Bench (one group per process, pinned, `diagnosis.md` "DP-P5 measured"); Bench-heavy not run (instruction)
 
 **Tests**: none
 **Gate**: bench-heavy
@@ -3430,15 +3430,15 @@ Proof: run fusion | test a_rejected_step_rewinds_the_fused_state ... ok
 Proof: run engine | test an_unwatched_slice_builds_no_observation ... ok
 
 **C39** - For `flops`, `pipeline` and `chain`, the ratio to Verilator at 1 000, 10 000 and 100 000 elements is at most 1.5 times the ratio at 100. (DP-28, DP-P5 AC 11)
-Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) <= 1.5 PASS
-Proof: run bench | GATE DP-P5.11 pipeline10000 ratio(N)/ratio(100) <= 1.5 PASS
-Proof: run bench | GATE DP-P5.11 chain10000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.30 <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 pipeline10000 ratio(N)/ratio(100) = 0.31 <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 chain10000 ratio(N)/ratio(100) = 0.27 <= 1.5 PASS
 Proof: run benchheavy | GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 PASS
 Proof: run benchheavy | GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 PASS
 Proof: run benchheavy | GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 PASS
 
 **C40** - The bench prints every case's ratio to Verilator beside the aim of 2x to 3x, not gated. (DP-28, DP-P5 AC 12)
-Proof: run bench | PRINT DP-P5.12 counter64 ratio_to_verilator= (aim 2..3)
+Proof: run bench | PRINT DP-P5.12 counter64 ratio_to_verilator=68.00 (aim 2..3)
 
 **C41** - A record of a fused member keeps its stream, its site, its instant and its order, and is delivered once. (DP-36, DP-P5 AC 13)
 Proof: run fusion | test a_fused_record_keeps_its_stream_site_instant_and_order_once ... ok
