@@ -69,6 +69,7 @@ fn a_host_write_of_a_derived_slot_is_refused_as_before() {
     let refused = circuit.write_net("inv.nq", ParamValue::Bool(false)).expect_err("a derived slot takes no host write");
     let text = format!("{refused}");
     assert!(text.contains("`inv.nq`") && text.contains("a function of its fused unit writes it"), "{text}");
+    assert!(text.contains("run the design unfused") && text.contains("RequestOptions::fusion"), "the refusal names the way out: {text}");
     circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("op");
     assert_eq!(UnitCircuit::read(&circuit, "inv.nq"), [1], "the refused write changed nothing");
     let mut solver = circuit.transient(TransientAnalysisOptions::new(2.0e-6, 1.0e-7), AnalysisContext::default()).expect("tran");

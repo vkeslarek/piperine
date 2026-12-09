@@ -1661,7 +1661,7 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 #### T60: The report's claims and the gaps
 
-**What**: Tests of the report: the `Dpwm` instance and its `Never` monitor of the bench's `dpwm` and of the buck, and every stage of `pipeline100_require`, are listed as fused. Add one `GAPS.md` row per first-cut `FusionExclusion`, for the in-call loop of a domain that is not closed, and for the run conditions that turn fusion off, each with an owner; the bench prints `FUSION` and `LEFT` lines and `GATE DP-P5.14`.
+**What**: Tests of the report: the `Dpwm` instance and its `Never` monitor of the bench's `dpwm` and of the buck, and every stage of `pipeline100_require`, are listed as fused. Add one `GAPS.md` row per first-cut `FusionExclusion`, for the in-call loop of a domain that is not closed, for the run conditions that turn fusion off, and for the host write a fused run refuses (a member net of `derived`, or a register slot whose `PREVIOUS` the unit keeps: the per-instance run takes it; the workaround is the host's unfused choice, `RequestOptions::fusion`, T56; design.md §8.8 T51), each with an owner; the bench prints `FUSION` and `LEFT` lines and `GATE DP-P5.14`.
 **Where**: `GAPS.md`
 **Depends on**: T59
 **Reuses**: T56, T58; design.md §8.1, §10

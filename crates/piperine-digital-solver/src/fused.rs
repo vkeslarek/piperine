@@ -250,10 +250,10 @@ impl FusedTable {
             return Err(refused("the bytes lie outside the net"));
         }
         if slice.mask_bit.is_none() {
-            return Err(refused("a function of its fused unit writes it, so a host write would be overwritten unseen"));
+            return Err(refused("a function of its fused unit writes it, so a host write would be overwritten unseen; to write it, run the design unfused (the host's `RequestOptions::fusion` set to members)"));
         }
         if slice.previous.is_some() {
-            return Err(refused("its fused unit keeps its PREVIOUS, which a host write would leave behind"));
+            return Err(refused("its fused unit keeps its PREVIOUS, which a host write would leave behind; to write it, run the design unfused (the host's `RequestOptions::fusion` set to members)"));
         }
         Ok((slice.state, slice.offset + offset))
     }

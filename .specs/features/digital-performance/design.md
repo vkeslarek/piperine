@@ -837,7 +837,9 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   until the function runs again. Fused, the unit's `evaluate` writes the whole `derived` pin whenever any input of the
   unit changes, so the write would be overwritten at a time the unfused run would not; the cheapest option that is
   never silently different refuses it, with `DigitalError::HostWrite` naming the member net ("a function of its fused
-  unit writes it"), in `shadow` (so `write_net` and a scheduled write fail at once) and in `host_commit`.
+  unit writes it"), in `shadow` (so `write_net` and a scheduled write fail at once) and in `host_commit`. The per-instance
+  run takes the write, so this is a difference a user can meet: the refusal's text names the way out, the host's
+  unfused choice (`RequestOptions::fusion` set to members, T56), and T60 adds its `GAPS.md` row with an owner.
 - **T51, a host write of a register slot whose `PREVIOUS` the unit keeps (AFK decision 2026-12-09, for the user's
   review).** A host commit to `registers` at the slot's offset moves the slot's bytes and not its previous slot, so a
   member that reads the net's `PREVIOUS` would read a stale value. Such a write is refused by name ("its fused unit keeps
