@@ -93,3 +93,23 @@ fn a_released_mark_leaves_only_the_current_microstep_listed() {
     assert_eq!(store.listed_nets(), 2, "the net written and the event fired in the last microstep");
     assert_eq!(ManyNets::changed(&store), [DigitalNetId(49), EVENT]);
 }
+
+#[test]
+fn an_array_net_written_again_after_a_rewind_is_listed_again() {
+    // a look-ahead that lands rewinds its instant, and the owner runs the instant again: the same element is written
+    // in the microstep of the same number, and the array net is a changed net of it as it was the first time
+    let mut store = ManyNets::store();
+    let mark = store.mark();
+    store.begin_microstep();
+    store.write_element(ARRAY, 5, 0, &HIGH);
+    store.write(DigitalNetId(3), 0, &HIGH);
+    assert_eq!(ManyNets::changed(&store), [DigitalNetId(3), ARRAY]);
+    store.rewind(&mark);
+    assert!(!store.changed(ARRAY), "the rewind takes the array net's change back with its element");
+    store.begin_microstep();
+    assert!(!store.changed(ARRAY), "the microstep run again starts with no change of the array net");
+    store.write_element(ARRAY, 5, 0, &HIGH);
+    store.write(DigitalNetId(3), 0, &HIGH);
+    assert_eq!(ManyNets::changed(&store), [DigitalNetId(3), ARRAY], "the element written again lists its net again");
+    store.release(mark);
+}

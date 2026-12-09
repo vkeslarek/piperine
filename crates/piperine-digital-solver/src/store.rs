@@ -484,6 +484,8 @@ impl Store {
         let Some(array) = self.arrays.get_mut(&net.0) else { panic!("net {} is no array net", net.0) };
         let Some(undo) = array.write(net.0, element, offset, bytes, step) else { return false };
         self.elements.push(undo);
+        // the net's stamp is journaled, so a rewind takes it back with the element
+        self.journal_net(net.0 as usize);
         self.stamp_change(net, step);
         true
     }
