@@ -1,5 +1,8 @@
 //! The gates of spec.md: each a criterion, a case, a figure and a bound, with a verdict that is a pass, a fail or a skip with its reason.
 
+use piperine_plan::FusionModeRequest;
+
+use crate::measure::BenchRun;
 use crate::results::BenchResults;
 use crate::verilator::BenchTrend;
 
@@ -73,10 +76,10 @@ pub enum GateRule {
     Trend { series: &'static str, size: usize },
     /// `count` of the case's fused members have a path that starts with `prefix`.
     Fused { case: &'static str, prefix: &'static str, count: usize },
+    /// The case in its chosen mode costs at most `bound` times its faster forced mode, per cycle.
+    Modes { case: &'static str, bound: f64 },
     /// Judged by another target, which prints its own line.
     Elsewhere(&'static str),
-    /// Judged by a story that has not landed.
-    NotYet(&'static str),
 }
 
 /// A gate as declared: its criterion, its case, its statement and its rule.
@@ -99,8 +102,8 @@ impl GateDeclaration {
             GateRule::Ratio { numerator, denominator, per, bound } => GateDeclaration::ratio(results, numerator, denominator, per, bound),
             GateRule::Trend { series, size } => trend.verdict(results, series, size),
             GateRule::Fused { case, prefix, count } => GateDeclaration::fused(results, case, prefix, count),
+            GateRule::Modes { case, bound } => GateDeclaration::modes(results, case, bound),
             GateRule::Elsewhere(target) => BenchVerdict::Skipped(format!("judged by {target}")),
-            GateRule::NotYet(story) => BenchVerdict::Skipped(story.to_string()),
         };
         let (case, statement) = match self.rule {
             GateRule::Trend { series, size } => (format!("{series}{size}"), trend.statement(results, series, size)),
@@ -117,6 +120,18 @@ impl GateDeclaration {
         };
         let fused = plan.domains.iter().flat_map(|domain| domain.members.iter()).filter(|member| member.starts_with(prefix)).count();
         if fused == count { BenchVerdict::Pass } else { BenchVerdict::Fail }
+    }
+
+    /// The verdict of the chosen mode of `case` against `bound` times the faster of its two forced modes, skipped when
+    /// one of the three did not run.
+    fn modes(results: &BenchResults, case: &str, bound: f64) -> BenchVerdict {
+        let names = BenchGates::mode_names(case);
+        let measured: Option<Vec<f64>> = names.iter().map(|name| results.measurement(name).map(|m| m.ns_per_cycle())).collect();
+        let Some(measured) = measured else {
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            return BenchVerdict::Skipped(results.reason_missing(&names));
+        };
+        BenchVerdict::at_most(measured[0], bound * measured[1].min(measured[2]))
     }
 
     /// The verdict of `numerator <= bound * denominator`, skipped when a case did not run.
@@ -150,8 +165,18 @@ impl BenchGates {
         gates.extend(BenchGates::trends());
         gates.push(GateDeclaration { criterion: "DP-P5.14", case: "dpwm", statement: "fused Dpwm, Never", rule: GateRule::Fused { case: "dpwm", prefix: "Top.pwm", count: 2 } });
         gates.push(GateDeclaration { criterion: "DP-P5.14", case: "pipeline100_require", statement: "fused 100/100", rule: GateRule::Fused { case: "pipeline100_require", prefix: "Top.st", count: 100 } });
-        gates.push(GateDeclaration { criterion: "DP-P6.4", case: "fsm,pipeline100,flops1000", statement: "chosen mode <= 1.1 * the faster forced mode", rule: GateRule::NotYet("modes are not built") });
+        for case in BenchGates::MODE_CASES {
+            gates.push(GateDeclaration { criterion: "DP-P6.4", case, statement: "chosen ns/cycle <= 1.1 * min(full, tracked)", rule: GateRule::Modes { case, bound: 1.1 } });
+        }
         gates
+    }
+
+    /// The cases the bench also runs in both forced modes, for `DP-P6.4`.
+    pub const MODE_CASES: [&'static str; 3] = ["fsm", "pipeline100", "flops1000"];
+
+    /// The names of the three measurements of `case`: chosen, full, tracked.
+    pub fn mode_names(case: &str) -> [String; 3] {
+        [FusionModeRequest::Chosen, FusionModeRequest::Full, FusionModeRequest::Tracked].map(|mode| BenchRun::name_in(case, mode))
     }
 
     /// The trend gates of the three series at 1 000, 10 000 and 100 000.

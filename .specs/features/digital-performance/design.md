@@ -1065,3 +1065,11 @@ AFK decision 2026-12-09, for the user's review:
   rewound scenarios.
 - **T64, the modes a run uses are on its `FusionRunReport`** (`modes`, one per domain, and a `runs:` line). They come
   from `FusionPlan::modes(request)`, the same call the netlist makes.
+- **T66, the bench measures the forced modes as cases of their own (AFK decision 2026-12-10, for the user's review).**
+  The three cases of `DP-P6.4` also run as `<case>@full` and `<case>@tracked` in the same process.
+  `DIGITAL_BENCH_MODES=1` does the same for every selected case, and was used for the report on `counter64`, `dpwm`
+  and `sparse10000`. A `MODE` line prints how many domains ran in each mode and the rule's reading of the first one.
+  The gate `GateRule::NotYet` lost its last use and was removed.
+- **T66, the threshold stays 0.5 (AFK decision 2026-12-10, for the user's review).** `Full` was the faster mode on every
+  case measured, and every case's share is 0.67 or more, so any threshold up to 0.67 passes. The bench has no case
+  below 0.67, so the value is not moved without evidence.

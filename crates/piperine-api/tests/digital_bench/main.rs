@@ -14,7 +14,9 @@
 //! `DIGITAL_BENCH=<prefix,...>` selects cases by name prefix; `DIGITAL_BENCH_CYCLES=<n>` overrides the cycles;
 //! `DIGITAL_BENCH_HEAVY=1` adds the 100 000 cases; `DIGITAL_BENCH_BUDGET_S` (default 600) is the wall a case may
 //! take, above it the case prints `SKIPPED (budget: ...)`; `DIGITAL_BENCH_GATE=1` makes a `FAIL` gate fail the
-//! target; `DIGITAL_BENCH_LONG=1` adds the capped 20 000 000-cycle run of `counter64`.
+//! target; `DIGITAL_BENCH_LONG=1` adds the capped 20 000 000-cycle run of `counter64`. The cases of
+//! `DP-P6.4` (`fsm`, `pipeline100`, `flops1000`) also run with every domain forced `Full` and `Tracked`, as the cases
+//! `<case>@full` and `<case>@tracked`; `DIGITAL_BENCH_MODES=1` does so for every selected case.
 #![cfg(unix)]
 
 mod baseline;
@@ -26,6 +28,8 @@ mod results;
 mod verilator;
 
 use baseline::BenchBaseline;
+use gate::BenchGates;
+use piperine_plan::FusionModeRequest;
 use capped::BenchCappedRun;
 use piperine_parity::digital_cases::{BenchCase, BenchCases, BenchSelection, BenchSeries};
 use measure::{BenchBudget, BenchRun};
@@ -59,6 +63,13 @@ impl BenchProcess {
         let measurement = BenchRun::measure(case, cycles, estimate.compile_seconds);
         results.measured(measurement.clone());
         println!("{}", BenchReport::new(results, baseline, trend).case_line(&measurement));
+        if BenchGates::MODE_CASES.contains(&case.name.as_str()) || std::env::var("DIGITAL_BENCH_MODES").is_ok_and(|text| text == "1") {
+            for mode in [FusionModeRequest::Full, FusionModeRequest::Tracked] {
+                let forced = BenchRun::measure_in(case, cycles, estimate.compile_seconds, mode);
+                results.measured(forced.clone());
+                println!("{}", BenchReport::new(results, baseline, trend).case_line(&forced));
+            }
+        }
     }
 }
 

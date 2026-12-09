@@ -3199,9 +3199,9 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] `GATE DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS`, and the same for `pipeline100` and `flops1000`
-- [ ] if no threshold passes the three, the three lines are reported to the user; the bound is never changed
-- [ ] Gate check passes: Quick (`cargo test -p piperine-plan`), then Bench
+- [x] `GATE DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS`, and the same for `pipeline100` and `flops1000` — printed: `GATE DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS`, `GATE DP-P6.4 pipeline100 chosen ns/cycle <= 1.1 * min(full, tracked) PASS`, `GATE DP-P6.4 flops1000 chosen ns/cycle <= 1.1 * min(full, tracked) PASS` (threshold 0.5, diagnosis.md "DP-P6 measured")
+- [x] if no threshold passes the three, the three lines are reported to the user; the bound is never changed — a threshold passes (any up to 0.67); the bound 1.1 is unchanged
+- [x] Gate check passes: Quick (`cargo test -p piperine-plan`), then Bench
 
 **Tests**: integration
 **Gate**: bench
@@ -3459,9 +3459,9 @@ Proof: run api | test a_forced_mode_is_the_mode_every_domain_runs ... ok
 Proof: run fusion | test every_design_runs_the_same_in_the_three_modes ... ok
 
 **C46** - The chosen mode of `fsm`, `pipeline100` and `flops1000` costs at most 1.1 times the faster forced mode. (DP-30, DP-P6 AC 4)
-Proof: run bench | GATE DP-P6.4 fsm chosen <= 1.1 PASS
-Proof: run bench | GATE DP-P6.4 pipeline100 chosen <= 1.1 PASS
-Proof: run bench | GATE DP-P6.4 flops1000 chosen <= 1.1 PASS
+Proof: run bench | GATE DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+Proof: run bench | GATE DP-P6.4 pipeline100 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+Proof: run bench | GATE DP-P6.4 flops1000 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
 
 **C47** - Every record, observation and error code of every existing design is unchanged. (DP-01, DP-NN AC 1)
 Proof: `cargo test --workspace`

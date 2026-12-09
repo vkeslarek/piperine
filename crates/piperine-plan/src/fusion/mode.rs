@@ -93,7 +93,10 @@ impl DomainMode {
 pub struct ModeRule;
 
 impl ModeRule {
-    /// The share of unconditionally committed register slots at or above which a domain is `FusionMode::Full`.
+    /// The share of unconditionally committed register slots at or above which a domain is `FusionMode::Full`. Set
+    /// from the bench (diagnosis.md, "DP-P6 measured"): every case there commits two thirds of its registers or more
+    /// on every edge and runs fastest `Full` (`Tracked` costs from 0.5 % on `flops1000` to 81 % on `pipeline100`),
+    /// so the bound sits below the least of those shares; no case measured below it.
     pub const THRESHOLD: f64 = 0.5;
 
     /// The mode of `domain`, whose flat state is `state`, in the design `ir`.

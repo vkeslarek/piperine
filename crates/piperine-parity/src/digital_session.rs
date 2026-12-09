@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use piperine_api::{ApiProject, RecordSink, RequestOverrides, Session, Table, TableCell};
+use piperine_plan::FusionModeRequest;
 use piperine_transpile::Settings;
 
 use crate::digital_cases::BenchCase;
@@ -29,12 +30,17 @@ impl BenchSession {
 
     /// Compiles a case for `cycles` clock cycles on the compiled backend, a digital-only transient that prints its probe once, at the end.
     pub fn open(case: &BenchCase, cycles: u64) -> BenchSession {
-        BenchSession::open_naming(case, cycles, false)
+        BenchSession::open_naming(case, cycles, false, FusionModeRequest::Chosen)
+    }
+
+    /// As `open`, every fused domain in the mode `mode` asks for (`RequestOptions::fusion_mode`).
+    pub fn open_in(case: &BenchCase, cycles: u64, mode: FusionModeRequest) -> BenchSession {
+        BenchSession::open_naming(case, cycles, false, mode)
     }
 
     /// As `open`, with a table file and a record file named in the request options, both inside the session's own directory.
     pub fn open_with_files(case: &BenchCase, cycles: u64) -> BenchSession {
-        BenchSession::open_naming(case, cycles, true)
+        BenchSession::open_naming(case, cycles, true, FusionModeRequest::Chosen)
     }
 
     /// The text of the table file after a run, which holds the header and the probe's row; `None` when no file was named.
@@ -42,8 +48,8 @@ impl BenchSession {
         self.table_file.as_ref().map(|path| std::fs::read_to_string(path).expect("the table file"))
     }
 
-    /// Opens the case, naming the two files when `files` is set.
-    fn open_naming(case: &BenchCase, cycles: u64, files: bool) -> BenchSession {
+    /// Opens the case, naming the two files when `files` is set, its fused domains in the mode `mode` asks for.
+    fn open_naming(case: &BenchCase, cycles: u64, files: bool, mode: FusionModeRequest) -> BenchSession {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, &case.source).expect("the case's source is written");
@@ -62,7 +68,8 @@ impl BenchSession {
             ..RequestOverrides::default()
         };
         let table_file = overrides.table_file.clone();
-        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let mut spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        spec.options.fusion_mode = Some(mode);
         let started = Instant::now();
         let session = Session::open(&project, &spec, &BenchSession::settings()).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         let compile_seconds = started.elapsed().as_secs_f64();

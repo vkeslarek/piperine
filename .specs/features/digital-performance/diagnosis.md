@@ -1216,3 +1216,42 @@ is taken up.
 | Slope at most Verilator + 0.15 | flops 0.820 against 0.827, pipeline 0.652 against 0.614, chain 0.486 against 0.788 | **met**, all three series |
 | Small cases at most about 15x Verilator | counter64 68x, fsm 80x, dpwm 102x, sparse10000 66x | **not met** |
 | Wide designs at most about 100 ns per active flop | flops10000 about 20.5 ns per flop (flops1000 21.6; pipeline10000 26.2 per stage) | **met** |
+
+## DP-P6 measured (T66, 2026-12-10)
+
+**Method.** The release bench (`digital_bench`, rebuilt after T65), one `DIGITAL_BENCH` group per process, each
+pinned to CPU 2 (`taskset -c 2`), nothing else heavy running. The cases of `DP-P6.4` (`fsm`, `pipeline100`,
+`flops1000`) run three times each: in the mode their rule chose, and with every domain forced `Full` (`<case>@full`)
+and `Tracked` (`<case>@tracked`), each the best of three runs. `counter64`, `dpwm` and `sparse10000` ran the same way
+under `DIGITAL_BENCH_MODES=1`. Logs: `/var/tmp/piperine-tmp-digperf/t66-a.log`, `t66-b.log`.
+
+| Case | Rule's reading of domain 1 | Chosen | ns/cycle chosen | `Full` | `Tracked` | `Tracked` / `Full` |
+| --- | --- | --- | --- | --- | --- | --- |
+| fsm | 2 of 3 registers, share 0.67 | full | 2 651 | 2 651 | 2 913 | 1.10 |
+| pipeline100 | 101 of 101, share 1.00 | full | 5 338 | 5 333 | 9 647 | 1.81 |
+| flops1000 | 1 001 of 1 001, share 1.00 | full | 20 734 | 20 606 | 20 717 | 1.01 |
+| counter64 | 1 of 1, share 1.00 | full | 2 203 | 2 198 | 2 214 | 1.01 |
+| dpwm | 8 of 10, share 0.80 | full | 3 524 | 3 517 | 4 010 | 1.14 |
+| sparse10000 | 1 of 1, share 1.00 (2 domains) | full | 2 257 | 2 246 | 2 260 | 1.01 |
+
+The gate lines, as printed:
+
+```
+GATE DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+GATE DP-P6.4 pipeline100 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+GATE DP-P6.4 flops1000 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+```
+
+**The threshold** stays at **0.5**. Every case of the bench commits two thirds of its registers or more on every edge,
+and on every case `Full` is the faster mode, so any threshold up to 0.67 makes each chosen mode its faster one. 0.5 is
+the value under which that holds with the widest margin on both sides that the bench can see. No case measured has a
+share below 0.67, so the bench does not show where `Tracked` starts to pay.
+
+**What `Tracked` does.** It never wins on the bench:
+- On the four small cases it costs 1 % (`counter64`, `sparse10000`), 10 % (`fsm`) and 14 % (`dpwm`).
+- On `flops1000` it costs 1 %, and on `pipeline100` 81 %. Every stage moves on every edge there, so each definition
+  runs anyway, and the memo's compare and copy of every range are paid on top.
+
+The small cases' cost is not in their definitions: one member's evaluation is a few nanoseconds of the 2 200 ns of a
+cycle. The rest is the calls of the oscillator and of the unit on the engine, which neither mode changes. The
+small-case target of DP-P5 (about 15x Verilator, `counter64` at 68x) is not reached by the mode of a domain.

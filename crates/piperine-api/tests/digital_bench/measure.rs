@@ -7,6 +7,7 @@ use std::rc::Rc;
 use piperine_api::fusion::FusionRunReport;
 use piperine_parity::digital_cases::BenchCase;
 use piperine_parity::digital_session::{BenchRunTime, BenchSession, DroppedRecords};
+use piperine_plan::FusionModeRequest;
 
 /// The process's resident memory, whose peak the bench resets before a case and reads after it.
 pub struct PeakMemory;
@@ -79,16 +80,22 @@ impl BenchRun {
     /// Runs `cycles` clock cycles of `case`, checks the probe, and repeats the run twice more when it was quick; the best run is kept.
     /// `compile_seconds` is the first open of the case, which the budget's probe made before the cache held its library.
     pub fn measure(case: &BenchCase, cycles: u64, compile_seconds: f64) -> BenchMeasurement {
+        BenchRun::measure_in(case, cycles, compile_seconds, FusionModeRequest::Chosen)
+    }
+
+    /// As `measure`, every fused domain in the mode `mode` asks for; a forced mode's measurement is named
+    /// `<case>@full` or `<case>@tracked`.
+    pub fn measure_in(case: &BenchCase, cycles: u64, compile_seconds: f64, mode: FusionModeRequest) -> BenchMeasurement {
         PeakMemory::reset();
-        let mut session = BenchSession::open(case, cycles);
+        let mut session = BenchSession::open_in(case, cycles, mode);
         let (table, first) = session.run(Rc::new(RefCell::new(DroppedRecords)));
         let probe = session.probe_value(&table);
         let peak_mebibytes = PeakMemory::mebibytes();
         let fusion = Some(session.fusion_report().clone());
         BenchRun::assert_probe(case, cycles, probe);
-        let best = if first.whole < BenchRun::REPEAT_LIMIT_SECONDS { BenchRun::best_of_three(case, cycles, first) } else { first };
+        let best = if first.whole < BenchRun::REPEAT_LIMIT_SECONDS { BenchRun::best_of_three(case, cycles, mode, first) } else { first };
         BenchMeasurement {
-            name: case.name.clone(),
+            name: BenchRun::name_in(&case.name, mode),
             cycles,
             compile_seconds,
             run_seconds: best.steps,
@@ -104,16 +111,25 @@ impl BenchRun {
 
     /// The best of `first` and two more runs, each on a fresh session (its compile is a cache hit): the one whose
     /// cycle window is the shortest, with its setup and teardown.
-    fn best_of_three(case: &BenchCase, cycles: u64, first: BenchRunTime) -> BenchRunTime {
+    fn best_of_three(case: &BenchCase, cycles: u64, mode: FusionModeRequest, first: BenchRunTime) -> BenchRunTime {
         let mut best = first;
         for _ in 0..2 {
-            let mut session = BenchSession::open(case, cycles);
+            let mut session = BenchSession::open_in(case, cycles, mode);
             let (_, time) = session.run(Rc::new(RefCell::new(DroppedRecords)));
             if time.steps < best.steps {
                 best = time;
             }
         }
         best
+    }
+
+    /// The name of the measurement of `case` in `mode`: the case's own for the chosen mode, else `<case>@<mode>`.
+    pub fn name_in(case: &str, mode: FusionModeRequest) -> String {
+        match mode {
+            FusionModeRequest::Chosen => case.to_string(),
+            FusionModeRequest::Full => format!("{case}@full"),
+            FusionModeRequest::Tracked => format!("{case}@tracked"),
+        }
     }
 
     /// Fails the target, naming the case, when the probe is not what the case's rule demands.

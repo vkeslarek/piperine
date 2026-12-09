@@ -72,14 +72,18 @@ impl<'a> BenchReport<'a> {
         lines
     }
 
-    /// The `FUSION` line of a case (its decision and how many members its domains hold) and a `LEFT` line for each instance
-    /// left out; for `pipeline100_require`, a `PRINT DP-P5.14` line with its ns/cycle beside `pipeline100`'s.
+    /// The `FUSION` line of a case (its decision and how many members its domains hold), a `LEFT` line for each instance
+    /// left out, a `MODE` line (how many domains ran in each mode, and the rule's reading of the first domain); for `pipeline100_require`, a `PRINT DP-P5.14` line with its ns/cycle beside `pipeline100`'s.
     fn fusion_lines(&self, measurement: &BenchMeasurement) -> Vec<String> {
         let Some(report) = &measurement.fusion else { return Vec::new() };
         let name = &measurement.name;
         let (domains, members, left) = report.plan.as_ref().map_or((0, 0, &[][..]), |plan| (plan.domains.len(), plan.domains.iter().map(|domain| domain.members.len()).sum::<usize>(), plan.left.as_slice()));
         let mut lines = vec![format!("FUSION {name} {} domains={domains} fused_members={members}", report.decision.text().replace('\n', " "))];
         lines.extend(left.iter().map(|(path, exclusion)| format!("LEFT {name} {path}: {}", exclusion.text())));
+        if let Some(first) = report.plan.as_ref().and_then(|plan| plan.domains.first()) {
+            let tracked = report.modes.iter().filter(|mode| **mode == piperine_plan::FusionMode::Tracked).count();
+            lines.push(format!("MODE {name} runs full={} tracked={tracked}; domain 1 {}", report.modes.len() - tracked, first.mode.text()));
+        }
         if name == "pipeline100_require" {
             let beside = self.results.measurement("pipeline100").map_or("n/a".to_string(), |other| format!("{:.0}", other.ns_per_cycle()));
             lines.push(format!("PRINT DP-P5.14 {name} ns/cycle={:.0} pipeline100_ns/cycle={beside} (aim: not gated)", measurement.ns_per_cycle()));
@@ -156,7 +160,28 @@ mod tests {
         assert!(case.contains("baseline_ns/cycle=20000 factor=2.00 verilator_ns/cycle=5.0 ratio=2000.00 probe=1000"), "{case}");
         assert!(report.print_lines().iter().any(|line| line.starts_with("PRINT DP-P3.1 counter64 ")));
         assert_eq!(Fixture::gate(BenchVerdict::Fail).line(), "GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 FAIL");
-        assert_eq!(report.gates().len(), 20, "every gated criterion of the spec has one line (DP-P5.14 has two)");
+        assert_eq!(report.gates().len(), 22, "every gated criterion of the spec has one line (DP-P5.14 has two, DP-P6.4 three)");
+    }
+
+    #[test]
+    fn the_mode_gate_holds_the_chosen_mode_to_the_faster_forced_one() {
+        let mut results = BenchResults::default();
+        // fsm: chosen 10000 ns/cycle, the faster forced 9500: inside 1.1; pipeline100: chosen 10000, tracked 5000: outside
+        for (name, run_seconds) in [("fsm", 0.01), ("fsm@full", 0.0095), ("fsm@tracked", 0.02), ("pipeline100", 0.01), ("pipeline100@full", 0.01), ("pipeline100@tracked", 0.005)] {
+            results.measured(BenchMeasurement { run_seconds, ..Fixture::measurement(name) });
+        }
+        let baseline = BenchBaseline::parse("");
+        let trend = BenchTrend::over(VerilatorTwins::parse(""));
+        let report = BenchReport::new(&results, &baseline, &trend);
+        let lines: Vec<String> = report.gates().iter().filter(|gate| gate.criterion == "DP-P6.4").map(BenchGate::line).collect();
+        assert_eq!(
+            lines,
+            [
+                "GATE DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS",
+                "GATE DP-P6.4 pipeline100 chosen ns/cycle <= 1.1 * min(full, tracked) FAIL",
+                "GATE DP-P6.4 flops1000 chosen ns/cycle <= 1.1 * min(full, tracked) SKIPPED (flops1000 not selected)",
+            ]
+        );
     }
 
     #[test]
