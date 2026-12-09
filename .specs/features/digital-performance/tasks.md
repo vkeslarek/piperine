@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/digital-performance/design.md`
 **Status**: Approved
-**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision); amended 2026-12-08 by the user after the T29 profile (T71 and T72 added; Phase 6 runs T35, T34, T36, T71, T72, then T30 to T33, then T37); T73 added 2026-12-08 during the AFK run, after T72's profile (Phase 6 runs T73 after T72); T74 added 2026-12-08 by the user during the AFK run (a review by Fable after T69); T75 and T76 added 2026-12-08 during the AFK run, after T37 (Phase 6 runs them after T37, before fusion)
+**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision); amended 2026-12-08 by the user after the T29 profile (T71 and T72 added; Phase 6 runs T35, T34, T36, T71, T72, then T30 to T33, then T37); T73 added 2026-12-08 during the AFK run, after T72's profile (Phase 6 runs T73 after T72); T74 added 2026-12-08 by the user during the AFK run (a review by Fable after T69); T75 and T76 added 2026-12-08 during the AFK run, after T37 (Phase 6 runs them after T37, before fusion); T77 added 2026-12-10 by the user (a simplification of the feature by Fable, after T68 and before the review T74; Phase 12 runs T67, T68, T77, T74, T69)
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
@@ -40,7 +40,7 @@ Note on `Run benchnoverilator`: run with a `PATH` that holds `cargo` and no `ver
 
 **Removed tasks.** T8 and T9 are removed and their numbers are not reused: the numbering of every other task stays, so the user's references hold. Their entries below say so; `validate_tasks.py` reads them as removed.
 
-Executors: Sonnet, except the tasks marked **Opus** (T20, T23, T24, T25, T28, T29, T71, T72, T73, T75, T76, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T53, T54, T55, T62, T63): the order of observations, the call objects and the lock, the lenses, the call plans, the indexed queue, the locality of the engine's state, the bound call, no allocation per call, idle logic, the fusion plan, every piece of generated fused code, the landing of the passes, the mode rule. T74 is a review by Fable, which the orchestrator follows with fixes it makes or dispatches. Opus verifies the feature; an author never verifies their own work. A second round of fixes is Opus's, by an agent that is not the Verifier.
+Executors: Sonnet, except the tasks marked **Opus** (T20, T23, T24, T25, T28, T29, T71, T72, T73, T75, T76, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T53, T54, T55, T62, T63): the order of observations, the call objects and the lock, the lenses, the call plans, the indexed queue, the locality of the engine's state, the bound call, no allocation per call, idle logic, the fusion plan, every piece of generated fused code, the landing of the passes, the mode rule. T77 is a simplification by Fable, which applies what it finds. T74 is a review by Fable, which the orchestrator follows with fixes it makes or dispatches. Opus verifies the feature; an author never verifies their own work. A second round of fixes is Opus's, by an agent that is not the Verifier.
 
 **One lane.** The machine has 7.5 GB and no swap: one worker at a time, one worktree, phases in order.
 
@@ -193,10 +193,10 @@ T62 → T63 → T64 → T65 → T66
 
 ### Phase 12: Close
 
-The run of record, the project's documents, the final verification, then the review by a second model (T74, added 2026-12-08 by the user during the AFK run). T67 and T69 are heavy, alone.
+The run of record, the project's documents, the simplification (T77, added 2026-12-10 by the user), the review by a second model (T74, added 2026-12-08 by the user during the AFK run), then the final verification. T67 and T69 are heavy, alone.
 
 ```
-T67 → T68 → T69 → T74
+T67 → T68 → T77 → T74 → T69
 ```
 
 ---
@@ -1864,11 +1864,62 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 ---
 
+#### T77: Simplification of the feature (Fable)
+
+Added 2026-12-10 by the user: simplification before the bug review.
+
+**What**: A Fable agent reads the whole feature diff, from `digital-performance-base` to `HEAD`, for what can be simpler with no loss of function and no loss of speed: structures a later task made redundant, duplication between the event-engine path and the fused path or between the `Full` and the `Tracked` unit, types that hold two purposes or one purpose in two places, names that do not say what the thing does, over-long methods, test helpers duplicated across targets, and the bench's own code. It writes the findings, ranked by value, each with its location, what is complex, the simpler form, the risk and the lines it removes, and applies them in that order, one `refactor(...)` commit per item or tight group. An item that turns out risky or not simpler is dropped, with the reason in the list. Nothing a run computes changes: no record, observation, error, microstep stamp or report text; no assertion or expected value is edited; a test that held only a removed internal structure leaves with it, named in the commit and in the list. The ABI contract, the tolerances and the bench's gate bounds are not touched.
+**Where**: the findings in `.specs/features/digital-performance/simplification.md`; each item in the files it names
+**Depends on**: T68
+**Reuses**: the run of record of T67 (`diagnosis.md`), the oracle of T57 to T60 (`Run fusion`), the guards
+**Requirement**: DP-01
+**Executor**: Fable
+
+**Done when**:
+
+- [ ] `simplification.md` lists every finding with what was applied and what was dropped, and the lines removed per crate
+- [ ] each applied item is one commit that passes the `**Build**` line, its touched crates' tests and the guards; after a change of the engine, the fused path or the transpiler, `cargo test -p piperine --test integrated`
+- [ ] `Run fusion` passes after the fused-path changes and at the end, no expected value changed
+- [ ] the release bench, run as the run of record was (one group per process, pinned), shows no case more than 3 % slower than the run of record; `GATE DP-P3.3` prints 0.0000 for both cases
+- [ ] Gate check passes: the gates of the targets the items touched
+
+**Tests**: none
+**Gate**: the touched targets
+
+**Commit**: `docs(specs): the simplification list of digital-performance` (the findings), then one `refactor(...)` commit per item
+
+---
+
+#### T74: Review of the feature by a second model (Fable)
+
+Added 2026-12-08 by the user during the AFK run: the feature's review, before the final verification and the merge (reordered 2026-12-10 by the user: T77, then T74, then T69).
+
+**What**: A Fable agent (model `fable`), which is not an author of any task, reviews the whole feature diff, from `digital-performance-base` to `HEAD`. It looks for bugs the feature introduced and checks that the algorithms are correct: the indexed queue (C2 order, C3 transport, rewind), the dirty order (deferral at or behind the cursor, marks and restores), the fired and changed net lists (the microstep tails, rewind, release), the layout of T72, the bound call and its share roles (T73), and the fusion (plan, generated units, landing). Everything it points out is fixed, one commit per fix (by the orchestrator or a dispatched fixer, never by the reviewer), and only the targets each fix touched are run again.
+**Where**: the review's findings in `.specs/features/digital-performance/review.md`; each fix in the files it names
+**Depends on**: T77
+**Reuses**: the gates of T77
+**Requirement**: DP-01
+**Executor**: Fable review, the orchestrator fixes or dispatches fixes
+
+**Done when**:
+
+- [ ] the review covers the diff from `digital-performance-base` to `HEAD` and lists its findings, each with its file and line
+- [ ] every finding is fixed in a commit of its own, or answered with the evidence that it is not a defect
+- [ ] the targets each fix touched pass again; no assertion, tolerance or golden is weakened
+- [ ] Gate check passes: the gates of the targets the fixes touched
+
+**Tests**: none
+**Gate**: the touched targets
+
+**Commit**: `docs(specs): the review of digital-performance` (the findings), then one `fix(...)` commit per fix
+
+---
+
 #### T69: Final verification (heavy)
 
 **What**: The Final gate, once, one job at a time: `cargo test --workspace`; `cargo test -p piperine-parity -- --nocapture` with ngspice; the buck targets by name, the four lines of `examples/buck/README.md`; `check_proofs.py digital-performance`; `check_proofs.py` of every feature with a `## Checks`. Then the Verifier (Opus, not an author of any task).
 **Where**: `.specs/features/digital-performance/proofs.md`
-**Depends on**: T68
+**Depends on**: T74
 **Reuses**: the skill's `check_proofs.py`
 **Requirement**: DP-01, DP-02
 **Executor**: Sonnet
@@ -1884,31 +1935,6 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 **Gate**: final
 
 **Commit**: `docs(specs): digital-performance final verification`
-
----
-
-#### T74: Review of the feature by a second model (Fable)
-
-Added 2026-12-08 by the user during the AFK run: the feature's last task, after the final verification and before the merge.
-
-**What**: A Fable agent (model `fable`), which is not an author of any task, reviews the whole feature diff, from `digital-performance-base` to `HEAD`. It looks for bugs the feature introduced and checks that the algorithms are correct: the indexed queue (C2 order, C3 transport, rewind), the dirty order (deferral at or behind the cursor, marks and restores), the fired and changed net lists (the microstep tails, rewind, release), the layout of T72, the bound call and its share roles (T73), and the fusion (plan, generated units, landing). Everything it points out is fixed, one commit per fix (by the orchestrator or a dispatched fixer, never by the reviewer), and only the targets each fix touched are run again.
-**Where**: the review's findings in `.specs/features/digital-performance/review.md`; each fix in the files it names
-**Depends on**: T69
-**Reuses**: the Final gate's results of T69
-**Requirement**: DP-01
-**Executor**: Fable review, the orchestrator fixes or dispatches fixes
-
-**Done when**:
-
-- [ ] the review covers the diff from `digital-performance-base` to `HEAD` and lists its findings, each with its file and line
-- [ ] every finding is fixed in a commit of its own, or answered with the evidence that it is not a defect
-- [ ] the targets each fix touched pass again; no assertion, tolerance or golden is weakened
-- [ ] Gate check passes: the gates of the targets the fixes touched
-
-**Tests**: none
-**Gate**: the touched targets
-
-**Commit**: `docs(specs): the review of digital-performance` (the findings), then one `fix(...)` commit per fix
 
 ---
 
@@ -2169,7 +2195,7 @@ Every task depends on the task before it in its phase, and the first task of a p
 | 9 | T49 | T50 to T56, each on the one before |
 | 10 | T56 | T57 to T61, each on the one before |
 | 11 | T61 | T62 to T66, each on the one before |
-| 12 | T66 | T67 to T69, then T74, each on the one before |
+| 12 | T66 | T67, T68, T77, T74, T69, each on the one before (amended 2026-12-10) |
 
 ## Test Co-location Validation
 
@@ -2177,6 +2203,6 @@ Every task depends on the task before it in its phase, and the first task of a p
 | ----- | ---------- | --------------- | --------- | ------ |
 | T3, T14, T27 | a value type of a crate | unit | unit | ✅ OK |
 | T2, T4, T5, T6, T7, T11, T70, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T71, T72, T73, T75, T76, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
-| T1, T8, T9, T10, T15, T22, T33, T37, T61, T67, T69, T74 | tracking files and measurement runs | none | none | ✅ OK |
+| T1, T8, T9, T10, T15, T22, T33, T37, T61, T67, T69, T74, T77 | tracking files and measurement runs | none | none | ✅ OK |
 
 No task defers its tests: a structure's order test lands with the structure, a refusal's test with the refusal, and a guard's registration with the target it registers. The measurement tasks write no code; their result is the printed line the check reads.
