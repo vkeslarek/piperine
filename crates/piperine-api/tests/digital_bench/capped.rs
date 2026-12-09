@@ -41,11 +41,19 @@ impl BenchCappedRun {
         BenchGate { criterion: "DP-P1.1".into(), case: "counter64".into(), statement: format!("{} cycles under ulimit -v 2 GiB completes with probe = cycles", BenchCappedRun::CYCLES), verdict }
     }
 
-    /// Pass when the child exited cleanly and its `CASE` line ends with the probe equal to the cycles.
+    /// Pass when the child exited cleanly and its `CASE` record ends with the probe equal to the cycles.
     pub fn judge(succeeded: bool, stdout: &str) -> BenchVerdict {
         let wanted = format!("probe={}", BenchCappedRun::CYCLES);
-        let printed = stdout.lines().any(|line| line.starts_with("CASE counter64 ") && line.trim_end().ends_with(&wanted));
+        let printed = stdout.lines().filter_map(BenchCappedRun::case_record).any(|record| record.trim_end().ends_with(&wanted));
         if succeeded && printed { BenchVerdict::Pass } else { BenchVerdict::Fail }
+    }
+
+    /// The `CASE counter64` record of a line, wherever libtest puts it: at the start, or after the
+    /// `test digital_throughput ... ` prefix that `--nocapture` writes before the first line a test prints.
+    fn case_record(line: &str) -> Option<&str> {
+        const RECORD: &str = "CASE counter64 ";
+        let (prefix, _) = line.split_once(RECORD)?;
+        (prefix.is_empty() || prefix.ends_with(' ')).then(|| &line[prefix.len()..])
     }
 }
 
@@ -60,5 +68,16 @@ mod tests {
         assert_eq!(BenchCappedRun::judge(true, good), BenchVerdict::Pass);
         assert_eq!(BenchCappedRun::judge(false, good), BenchVerdict::Fail);
         assert_eq!(BenchCappedRun::judge(true, "CASE counter64 cycles=20000000 probe=7\n"), BenchVerdict::Fail);
+    }
+
+    #[test]
+    fn the_case_record_is_found_after_the_prefix_libtest_writes_under_nocapture() {
+        let prefixed = "test digital_throughput ... CASE counter64 cycles=20000000 ns/cycle=1 probe=20000000\n";
+        let plain = "running 1 test\nCASE counter64 cycles=20000000 ns/cycle=1 probe=20000000\n";
+        assert_eq!(BenchCappedRun::judge(true, prefixed), BenchVerdict::Pass);
+        assert_eq!(BenchCappedRun::judge(true, plain), BenchVerdict::Pass);
+        assert_eq!(BenchCappedRun::judge(false, prefixed), BenchVerdict::Fail);
+        assert_eq!(BenchCappedRun::judge(true, "test digital_throughput ... CASE counter64 cycles=20000000 probe=7\n"), BenchVerdict::Fail);
+        assert_eq!(BenchCappedRun::judge(true, "test digital_throughput ... NOTACASE counter64 probe=20000000\n"), BenchVerdict::Fail);
     }
 }
