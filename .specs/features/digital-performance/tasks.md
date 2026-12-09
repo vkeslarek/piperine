@@ -1118,7 +1118,7 @@ Added 2026-12-08 during the AFK run, after T72's profile (diagnosis.md, "Localit
 **Done when**:
 
 - [ ] `GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS`
-- [ ] `cargo test -p piperine --test integrated` passes
+- [x] `cargo test -p piperine --test integrated` passes
 - [ ] Gate check passes: Bench
 
 **Tests**: none

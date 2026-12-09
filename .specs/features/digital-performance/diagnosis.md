@@ -840,3 +840,106 @@ None of these is on the device side: the thunks, the lens and the commits of the
 What remains is the engine's per-microstep lists (about 60 % of counter64: `microsteps` and `apply_due`), the owner's
 per-step marks (18 %), and for a design that emits records the host's decoding of each record (41 % of dpwm). The decision on
 them is the coordinator's; none is fixed here.
+
+## DP-P4 measured (T37, 2026-12-08)
+
+Same binary, pinned method and machine as "DP-P3 measured". The event engine of this commit (`f91d87e4a`, the code of T32;
+`52aaa02a4` adds only the census) is the oracle DP-P5 is held to.
+
+```
+GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 FAIL
+PRINT DP-P3.1 counter64 ns/call=269 ns/cycle=1885 baseline_ns/cycle=5822 factor=3.09 (aim: not gated)
+PRINT DP-P3.1 sparse10000 ns/call=3815 ns/cycle=26703 baseline_ns/cycle=1330211 factor=49.81 (aim: not gated)
+```
+
+`DP-P4.1` FAIL: sparse10000 26 703 ns/cycle against counter64 1 885 in the same process (bound 2 262): 14.2x, bound 1.2x, not
+moved. 10 000 flops whose clock never moves still cost 2.7 ns per flop per cycle (about 3 815 ns per device call, 7 calls):
+the walks are now proportional to activity (T34 to T36), but the 7 calls of the counter run in a design whose state is
+10 000 instances larger, and each microstep's lists and marks (the sites of "DP-P3 measured") touch it. `cargo test -p piperine
+--test integrated` passes (42 tests, at `f91d87e4a`; nothing in `src/` changed after it).
+
+## T37: where DP-P3 and DP-P4 leave us (2026-12-08)
+
+Every figure is pinned (P-core 2, one case group per process, no 100 000 case, no heavy run), release bench at
+`f91d87e4a`. Verilator is the twin the bench times beside each case in the same process family.
+
+### The table
+
+| Case | ours ns/cycle | Verilator ns/cycle | ratio | ours ns/element | Verilator ns/element |
+| --- | --- | --- | --- | --- | --- |
+| flops100 | 47 202 | 44.8 | 1 054x | 472 | 0.448 |
+| flops1000 | 565 467 | 277.4 | 2 038x | 565 | 0.277 |
+| flops10000 | 15 976 203 | 2 018.8 | 7 914x | 1 598 | 0.202 |
+| pipeline100 | 58 421 | 49.1 | 1 190x | 584 | 0.491 |
+| pipeline1000 | 788 678 | 309.6 | 2 547x | 789 | 0.310 |
+| pipeline10000 | 23 457 615 | 2 045.7 | 11 467x | 2 346 | 0.205 |
+| chain100 | 10 856 | 71.4 | 152x | 109 | 0.714 |
+| chain1000 | 104 437 | 659.9 | 158x | 104 | 0.660 |
+| chain10000 | 3 971 841 | 6 557.4 | 606x | 397 | 0.656 |
+| counter64 | 1 895 | 31.6 | 60x | | |
+| fsm | 1 974 | 32.4 | 61x | | |
+| dpwm | 5 017 | 33.8 | 148x | | |
+| sparse10000 | 26 703 | 33.0 | 809x | | |
+
+### The slopes
+
+Log-log least squares over 100, 1 000 and 10 000, ours against Verilator: flops 1.265 against 0.827 (+0.438); pipeline 1.302
+against 0.810 (+0.492); chain 1.282 against 0.982 (+0.300). At T72: 1.222, 1.234 and 1.231; at T29: 1.261, 1.197 and 1.246.
+The constant factor fell (see the evolution) and the slope did not: the cost per element still rises from 1 000 to 10 000 by
+2.8x (flops), 3.0x (pipeline) and 3.8x (chain), the cache of a larger state (T72, T73).
+
+### The evolution (ns/cycle)
+
+| Case | post-ABI baseline | T20 | T22 | T29 | T72 | T73 | now (T32) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| counter64 | 5 267 | not measured | 4 094 | 2 827 (under perf) | 2 606 | 2 500 | 1 895 |
+| flops1000 | 7 756 329 | not measured | 1 610 077 | 1 207 177 | 992 454 | 981 036 | 565 467 |
+| flops10000 | 1 004 265 475 | not measured | 33 581 928 | 28 265 771 | 22 673 700 | 18 650 000 (long run) | 15 976 203 |
+| chain10000 | 10 749 970 | not measured | not measured | 9 203 486 | 7 421 648 | 4 900 000 (long run) | 3 971 841 |
+| sparse10000 | 1 670 292 | not measured | about 300x counter64 | not measured | 28 218 | not measured | 26 703 |
+
+T20 has no pinned or whole-table measurement in `diagnosis.md` (its own section describes the sort only), and the T22 table
+holds no chain10000 or sparse10000 figure; those cells are left empty rather than estimated. Before T72 the figures were taken
+unpinned (T29 and T22) and run before larger cases in one process, so they read up to 30 % slower than a pinned figure.
+Against the post-ABI baseline: counter64 2.8x faster, flops1000 13.7x, flops10000 62.9x, chain10000 2.7x, sparse10000 62.6x.
+
+### Every gate line of DP-P1 to DP-P4
+
+| Gate | Printed | Value |
+| --- | --- | --- |
+| DP-P1.1 counter64 20 000 000 cycles under `ulimit -v` 2 GiB | FAIL | the child exits 0 and prints `probe=20000000` at 1 880 ns/cycle (37.6 s), so the run completed; the gate's judge (`BenchCappedRun::judge`) wants a line starting `CASE counter64 ` and under `--nocapture` libtest prefixes the first line with `test digital_throughput ... `; it printed PASS at T15. Reported as printed; the judge is not edited here |
+| DP-P1.2 counter64 peak(20M) - peak(2M) <= 16 MiB | PASS | 0.0 MiB (heap target, long) |
+| DP-P1.3 flops1000 peak(10000) - peak(1000) <= 16 MiB | PASS | 0.0 MiB (heap target, long) |
+| DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 | FAIL | 1 598 ns/flop against 472 at 100 (3.39x; bound 1.5x, 708 ns) |
+| DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 | PASS | 789 ns/stage against 584 (1.35x) |
+| DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 | SKIPPED | heavy case, not run (instruction) |
+| DP-P3.3 counter64 allocations/call < 0.01 | FAIL | 2.4286 |
+| DP-P3.3 dpwm allocations/call < 0.01 | FAIL | 3.9235 |
+| DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 | FAIL | 26 703 against 1 885 (14.2x) |
+
+### The three user targets
+
+| Target | Now | Met |
+| --- | --- | --- |
+| Slope at most Verilator + 0.15 | +0.438 (flops), +0.492 (pipeline), +0.300 (chain) | not met |
+| Small cases at most about 15x Verilator | counter64 60x, fsm 61x, dpwm 148x | not met |
+| Wide designs at most about 100 ns per active flop | 565 ns (flops1000), 1 598 ns (flops10000), 789 and 2 346 ns per stage (pipeline1000, 10000) | not met |
+
+### What fusion must remove
+
+The engine is now a bounded, allocation-light event loop, and what it still pays per cycle is the machinery around each
+device call, not the call: the counter's 7 calls cost 1 895 ns, 271 ns each, against Verilator's 31.6 ns for the whole cycle.
+The profile after T29 put 22 % to 36 % of a cycle in the engine's side of a call (`call_function`, `call_reaction`, reading
+the inputs into the call scratch, landing the writes, the commit check; 622 ns of counter64's cycle then, 364 534 ns of
+flops1000's), 15 % to 20 % in the allocator, and only 6 % to 10 % in the device code itself; T30 to T32 removed the host's
+observation delivery (13 % to 15 % of the small cases), and what allocates now (2.43 and 3.92 per call, "DP-P3 measured") is
+the per-microstep lists of `microsteps` and `apply_due` (about 60 % of counter64's allocations), the owner's mark per step,
+and the host's decode of each record (41 % of dpwm). The slope is the other half: at T72 the instructions per flop per cycle
+were the same at 1 000 and 10 000 (about 12 000), while the cycles doubled (4 746 to 8 766) with the LLC load misses growing
+tenfold (2.3 to 21.4 per element), and T73 removed only 4 % of those misses: for a flop the miss is the data itself, the
+instance's state and the bytes of its nets, touched once per call, with 10 000 instances between two touches. Fusion has to
+remove all three: the call (a fused body reads its inputs and writes its outputs in place, with no frame, no scratch, no
+landing and no commit check between two devices of one domain), the per-microstep bookkeeping (the lists, the sets, the
+marks and the settle copies become a static order over a domain, with its nets as plain fields), and the cache footprint
+(a level's state held in one generated unit, in the order it is run, instead of one `Arc`-reached instance and two heap
+buffers per net).
