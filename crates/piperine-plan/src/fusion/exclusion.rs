@@ -182,4 +182,11 @@ impl FusionCandidates {
             })
             .collect()
     }
+
+    /// Leaves `instance` out for `exclusion` (a rule of the grouping, step 2, that the candidate breaks).
+    pub(crate) fn leave(&mut self, instance: InstanceId, exclusion: FusionExclusion) {
+        if let Some(standing) = self.standings.get_mut(instance.index()) {
+            *standing = InstanceStanding::Left(exclusion);
+        }
+    }
 }

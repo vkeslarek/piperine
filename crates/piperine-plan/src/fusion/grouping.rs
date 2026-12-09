@@ -1,0 +1,353 @@
+//! `DomainGrouping` (design.md §8.1 step 2): the candidates grouped into fused domains. Instances with reactions are
+//! keyed by the nets their event heads watch; a watched net a candidate writes joins its writer; a combinational
+//! instance joins the one domain it touches. Then the rules of the quotient graph: an instance that shares a commit
+//! with a writer outside its domain, or whose fusion would close a loop through a definition left unfused, leaves its
+//! domain, and the grouping is taken again until it holds. Each round leaves at least one instance out, so it ends.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use piperine_ir::{InstanceId, Ir};
+
+use crate::fusion::exclusion::{FusionCandidates, FusionExclusion};
+use crate::fusion::nets::{FusedNet, NetUsage};
+
+/// One fused domain: its members in instance order and the nets outside it whose changes trigger it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FusedDomain {
+    /// The members, in instance order.
+    pub members: Vec<InstanceId>,
+    /// The nets a member's event head watches that no member writes, sorted.
+    pub triggers: Vec<FusedNet>,
+}
+
+impl FusedDomain {
+    /// Whether `instance` is a member.
+    pub fn holds(&self, instance: InstanceId) -> bool {
+        self.members.binary_search(&instance).is_ok()
+    }
+}
+
+/// A partition of `0..n` by union, each class named by its root; a class is marked when one of its elements is.
+#[derive(Clone, Debug)]
+struct Partition {
+    parent: Vec<usize>,
+    marked: Vec<bool>,
+}
+
+impl Partition {
+    /// Every element alone.
+    fn new(n: usize) -> Partition {
+        Partition { parent: (0..n).collect(), marked: vec![false; n] }
+    }
+
+    /// Marks the class of `x`.
+    fn mark(&mut self, x: usize) {
+        let root = self.find(x);
+        self.marked[root] = true;
+    }
+
+    /// Whether the class of `x` is marked.
+    fn is_marked(&mut self, x: usize) -> bool {
+        let root = self.find(x);
+        self.marked[root]
+    }
+
+    /// The root of `x`'s class.
+    fn find(&mut self, x: usize) -> usize {
+        let mut root = x;
+        while self.parent[root] != root {
+            root = self.parent[root];
+        }
+        let mut at = x;
+        while self.parent[at] != root {
+            let next = self.parent[at];
+            self.parent[at] = root;
+            at = next;
+        }
+        root
+    }
+
+    /// Joins the classes of `a` and `b`; the smaller root names the class.
+    fn union(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.find(a), self.find(b));
+        if a != b {
+            let (low, high) = (a.min(b), a.max(b));
+            self.parent[high] = low;
+            self.marked[low] |= self.marked[high];
+        }
+    }
+}
+
+/// The readers and writers among some instances, by net.
+#[derive(Clone, Debug, Default)]
+struct NetIndex {
+    writers: BTreeMap<FusedNet, Vec<usize>>,
+    readers: BTreeMap<FusedNet, Vec<usize>>,
+}
+
+impl NetIndex {
+    /// The writers and readers among `instances`.
+    fn of(usage: &NetUsage, instances: impl Iterator<Item = usize>) -> NetIndex {
+        let mut index = NetIndex::default();
+        for i in instances {
+            let nets = usage.instance(InstanceId(i as u32));
+            for net in nets.defines.iter().chain(&nets.commits) {
+                index.writers.entry(*net).or_default().push(i);
+            }
+            for net in &nets.reads {
+                index.readers.entry(*net).or_default().push(i);
+            }
+        }
+        index
+    }
+
+    /// The writers of `net`.
+    fn writers(&self, net: &FusedNet) -> &[usize] {
+        self.writers.get(net).map_or(&[], Vec::as_slice)
+    }
+
+    /// The readers of `net`.
+    fn readers(&self, net: &FusedNet) -> &[usize] {
+        self.readers.get(net).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The grouping of one design's candidates into domains.
+pub struct DomainGrouping<'a> {
+    ir: &'a Ir,
+    usage: &'a NetUsage,
+}
+
+impl<'a> DomainGrouping<'a> {
+    /// The domains of `ir`, whose nets are used as `usage` says; a candidate that breaks a rule of step 2 is left out of
+    /// `candidates` with its reason.
+    pub fn of(ir: &'a Ir, usage: &'a NetUsage, candidates: &mut FusionCandidates) -> Vec<FusedDomain> {
+        let grouping = DomainGrouping { ir, usage };
+        loop {
+            let (domains, mut offenders) = grouping.group(candidates);
+            if offenders.is_empty() {
+                offenders = grouping.shared_writers(&domains);
+            }
+            if offenders.is_empty() {
+                offenders = grouping.false_loops(&domains);
+            }
+            if offenders.is_empty() {
+                return domains;
+            }
+            for (instance, exclusion) in offenders {
+                candidates.leave(instance, exclusion);
+            }
+        }
+    }
+
+    /// The domains of the candidates, and the combinational instances that touch two of them.
+    fn group(&self, candidates: &FusionCandidates) -> (Vec<FusedDomain>, Vec<(InstanceId, FusionExclusion)>) {
+        let members: Vec<usize> = candidates.candidates().into_iter().map(InstanceId::index).collect();
+        let index = NetIndex::of(self.usage, members.iter().copied());
+        let mut partition = Partition::new(self.usage.len());
+        self.key_reactions(&members, &index, &mut partition);
+        let offenders = self.join_combinational(&members, &index, &mut partition);
+        let mut classes: BTreeMap<usize, Vec<InstanceId>> = BTreeMap::new();
+        for m in members.iter().filter(|m| !offenders.iter().any(|(o, _)| o.index() == **m)) {
+            classes.entry(partition.find(*m)).or_default().push(InstanceId(*m as u32));
+        }
+        let domains = classes.into_values().map(|members| self.domain(members)).collect();
+        (domains, offenders)
+    }
+
+    /// Step 2.1: an instance with reactions joins the candidate that writes a net it watches; two that watch one net no
+    /// candidate writes join on it.
+    fn key_reactions(&self, members: &[usize], index: &NetIndex, partition: &mut Partition) {
+        let mut keys: BTreeMap<FusedNet, usize> = BTreeMap::new();
+        for r in members.iter().copied().filter(|r| self.usage.instance(InstanceId(*r as u32)).reacts) {
+            for watched in &self.usage.instance(InstanceId(r as u32)).watches {
+                match index.writers(watched) {
+                    [] => {
+                        let first = *keys.entry(*watched).or_insert(r);
+                        partition.union(first, r);
+                    }
+                    writers => writers.iter().for_each(|w| partition.union(r, *w)),
+                }
+            }
+        }
+    }
+
+    /// Step 2.2: each connected set of combinational instances joins the one domain it touches, forms a domain of its
+    /// own when it touches none, and leaves with `JoinsTwoDomains` when it touches two.
+    fn join_combinational(&self, members: &[usize], index: &NetIndex, partition: &mut Partition) -> Vec<(InstanceId, FusionExclusion)> {
+        let reacts = |i: usize| self.usage.instance(InstanceId(i as u32)).reacts;
+        let combinational: Vec<usize> = members.iter().copied().filter(|m| !reacts(*m)).collect();
+        let mut chains = Partition::new(self.usage.len());
+        for c in &combinational {
+            for net in &self.usage.instance(InstanceId(*c as u32)).defines {
+                index.readers(net).iter().filter(|r| !reacts(**r)).for_each(|r| chains.union(*c, *r));
+            }
+        }
+        let mut sets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        combinational.iter().for_each(|c| sets.entry(chains.find(*c)).or_default().push(*c));
+        members.iter().copied().filter(|m| reacts(*m)).for_each(|m| partition.mark(m));
+        let mut offenders = Vec::new();
+        for set in sets.into_values() {
+            let touched = self.touched(&set, index, partition);
+            match touched.len() {
+                0 | 1 => touched.iter().chain(set.iter()).for_each(|m| partition.union(set[0], *m)),
+                _ => offenders.extend(set.iter().map(|m| (InstanceId(*m as u32), FusionExclusion::JoinsTwoDomains))),
+            }
+        }
+        offenders
+    }
+
+    /// The roots of the domains with reactions that a set of combinational instances touches: one it is joined to
+    /// already, one whose member reads a net the set defines, one whose member writes a net the set reads.
+    fn touched(&self, set: &[usize], index: &NetIndex, partition: &mut Partition) -> BTreeSet<usize> {
+        let reacts = |i: usize| self.usage.instance(InstanceId(i as u32)).reacts;
+        let mut touched = BTreeSet::new();
+        for m in set {
+            let nets = self.usage.instance(InstanceId(*m as u32));
+            let neighbours: Vec<usize> = nets.defines.iter().flat_map(|net| index.readers(net)).chain(nets.reads.iter().flat_map(|net| index.writers(net))).copied().filter(|n| reacts(*n)).collect();
+            touched.extend(neighbours.into_iter().map(|n| partition.find(n)));
+            if partition.is_marked(*m) {
+                touched.insert(partition.find(*m));
+            }
+        }
+        touched
+    }
+
+    /// The domain of `members`: its triggers are the watched nets no member writes.
+    fn domain(&self, members: Vec<InstanceId>) -> FusedDomain {
+        let written: BTreeSet<FusedNet> = members.iter().flat_map(|m| self.written_by(*m)).collect();
+        let triggers: BTreeSet<FusedNet> = members.iter().flat_map(|m| self.usage.instance(*m).watches.iter().copied()).filter(|net| !written.contains(net)).collect();
+        FusedDomain { members, triggers: triggers.into_iter().collect() }
+    }
+
+    /// The nets `instance` writes, by a definition or a commit.
+    fn written_by(&self, instance: InstanceId) -> Vec<FusedNet> {
+        let nets = self.usage.instance(instance);
+        nets.defines.iter().chain(&nets.commits).copied().collect()
+    }
+
+    /// Step 2.3, `SharedWriter`: a member that commits a net an instance outside its domain writes.
+    fn shared_writers(&self, domains: &[FusedDomain]) -> Vec<(InstanceId, FusionExclusion)> {
+        let all = NetIndex::of(self.usage, 0..self.usage.len());
+        let mut offenders = Vec::new();
+        for domain in domains {
+            for m in &domain.members {
+                let shared = self.usage.instance(*m).commits.iter().find(|net| all.writers(net).iter().any(|w| !domain.holds(InstanceId(*w as u32))));
+                if let Some(net) = shared {
+                    offenders.push((*m, FusionExclusion::SharedWriter(net.path(self.ir))));
+                }
+            }
+        }
+        offenders
+    }
+
+    /// Step 2.3, `FalseLoop`: in the graph whose nodes are the domains (one function each) and the digital functions
+    /// left unfused, a cycle through a domain re-enters it by a net another node of the cycle writes; the members whose
+    /// functions read that net leave.
+    fn false_loops(&self, domains: &[FusedDomain]) -> Vec<(InstanceId, FusionExclusion)> {
+        let graph = QuotientGraph::of(self.usage, domains);
+        let mut offenders = Vec::new();
+        for component in graph.cycles() {
+            for node in component.iter().filter(|node| **node < domains.len()) {
+                let entering: BTreeSet<FusedNet> = graph.reads[*node].iter().filter(|net| component.iter().any(|other| other != node && graph.writes[*other].contains(net))).copied().collect();
+                for m in &domains[*node].members {
+                    let reads_entering = self.usage.instance(*m).functions.iter().flat_map(|f| f.reads.iter()).find(|net| entering.contains(net));
+                    if let Some(net) = reads_entering {
+                        offenders.push((*m, FusionExclusion::FalseLoop(net.path(self.ir))));
+                    }
+                }
+            }
+        }
+        offenders
+    }
+}
+
+/// The graph of evaluation once the domains are fused: node `d < domains` is domain `d`'s one function, every other
+/// node one digital function of an instance no domain holds; an edge goes from a writer of a net to its readers.
+struct QuotientGraph {
+    reads: Vec<BTreeSet<FusedNet>>,
+    writes: Vec<BTreeSet<FusedNet>>,
+    successors: Vec<Vec<usize>>,
+}
+
+impl QuotientGraph {
+    /// The graph of `domains` and the unfused functions of `usage`.
+    fn of(usage: &NetUsage, domains: &[FusedDomain]) -> QuotientGraph {
+        let mut reads: Vec<BTreeSet<FusedNet>> = Vec::new();
+        let mut writes: Vec<BTreeSet<FusedNet>> = Vec::new();
+        for domain in domains {
+            let functions: Vec<_> = domain.members.iter().flat_map(|m| usage.instance(*m).functions.iter()).collect();
+            reads.push(functions.iter().flat_map(|f| f.reads.iter().copied()).collect());
+            writes.push(functions.iter().flat_map(|f| f.writes.iter().copied()).collect());
+        }
+        for i in (0..usage.len()).map(|i| InstanceId(i as u32)).filter(|i| !domains.iter().any(|d| d.holds(*i))) {
+            for function in &usage.instance(i).functions {
+                reads.push(function.reads.iter().copied().collect());
+                writes.push(function.writes.iter().copied().collect());
+            }
+        }
+        let mut readers: BTreeMap<FusedNet, Vec<usize>> = BTreeMap::new();
+        for (node, nets) in reads.iter().enumerate() {
+            nets.iter().for_each(|net| readers.entry(*net).or_default().push(node));
+        }
+        let successors = writes
+            .iter()
+            .enumerate()
+            .map(|(node, nets)| {
+                let mut to: Vec<usize> = nets.iter().flat_map(|net| readers.get(net).into_iter().flatten().copied()).filter(|r| *r != node).collect();
+                to.sort_unstable();
+                to.dedup();
+                to
+            })
+            .collect();
+        QuotientGraph { reads, writes, successors }
+    }
+
+    /// The strongly connected components of more than one node (Tarjan's, iterative).
+    fn cycles(&self) -> Vec<Vec<usize>> {
+        let n = self.successors.len();
+        let (mut order, mut low, mut on_stack) = (vec![usize::MAX; n], vec![0usize; n], vec![false; n]);
+        let (mut stack, mut components, mut counter) = (Vec::new(), Vec::new(), 0usize);
+        for start in 0..n {
+            if order[start] != usize::MAX {
+                continue;
+            }
+            let mut work: Vec<(usize, usize)> = vec![(start, 0)];
+            while let Some((node, edge)) = work.pop() {
+                if edge == 0 {
+                    order[node] = counter;
+                    low[node] = counter;
+                    counter += 1;
+                    stack.push(node);
+                    on_stack[node] = true;
+                }
+                if let Some(next) = self.successors[node].get(edge).copied() {
+                    work.push((node, edge + 1));
+                    if order[next] == usize::MAX {
+                        work.push((next, 0));
+                    } else if on_stack[next] {
+                        low[node] = low[node].min(order[next]);
+                    }
+                    continue;
+                }
+                if low[node] == order[node] {
+                    let mut component = Vec::new();
+                    while let Some(top) = stack.pop() {
+                        on_stack[top] = false;
+                        component.push(top);
+                        if top == node {
+                            break;
+                        }
+                    }
+                    if component.len() > 1 {
+                        components.push(component);
+                    }
+                }
+                if let Some((parent, _)) = work.last() {
+                    low[*parent] = low[*parent].min(low[node]);
+                }
+            }
+        }
+        components
+    }
+}

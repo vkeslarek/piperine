@@ -3,7 +3,7 @@
 
 use piperine_ir::{Body, InstanceId, Ir};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_plan::{BodyPlan, FusionCandidates};
+use piperine_plan::{BodyPlan, DomainGrouping, FusedDomain, FusionCandidates, NetUsage};
 
 /// The clock of every design: a free-running oscillator, its delay an expression of its param.
 pub(crate) const CLOCK: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 100M where f > 0.0;\n}\n\
@@ -24,7 +24,11 @@ impl FusionSource {
     /// `top` of `source`, elaborated, and each body planned that has an `analog` block, a node with an initial
     /// potential or a digital form (the transpiler's and the interpreter's rule).
     pub(crate) fn of(source: &str, top: &str) -> FusionSource {
-        let ir = SourceElaboration::ir(source, top);
+        FusionSource::planned(SourceElaboration::ir(source, top))
+    }
+
+    /// A design built by hand, each body planned by the same rule.
+    pub(crate) fn planned(ir: Ir) -> FusionSource {
         let plans = ir.bodies().map(|body| FusionSource::runs(body).then(|| BodyPlan::build(body).unwrap_or_else(|e| panic!("body {}: {e}", body.name())))).collect();
         FusionSource { ir, plans }
     }
@@ -48,5 +52,18 @@ impl FusionSource {
     /// The standing of every instance.
     pub(crate) fn candidates(&self) -> FusionCandidates {
         FusionCandidates::of(&self.ir, &self.plans)
+    }
+
+    /// The domains of the design, and the standing of every instance once the grouping holds.
+    pub(crate) fn domains(&self) -> (Vec<FusedDomain>, FusionCandidates) {
+        let usage = NetUsage::of(&self.ir, &self.plans);
+        let mut candidates = self.candidates();
+        let domains = DomainGrouping::of(&self.ir, &usage, &mut candidates);
+        (domains, candidates)
+    }
+
+    /// The paths of each domain's members, domain by domain.
+    pub(crate) fn member_paths(&self, domains: &[FusedDomain]) -> Vec<Vec<String>> {
+        domains.iter().map(|domain| domain.members.iter().map(|m| self.path(*m)).collect()).collect()
     }
 }

@@ -1214,8 +1214,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests: `two_clocks_are_two_domains`, `a_register_that_triggers_a_member_joins_its_domain`, `a_chain_of_definitions_joins_the_domain_that_feeds_it`, `a_commit_shared_with_an_outside_writer_leaves_its_instance_out`, `fusing_never_closes_a_loop_through_an_unfused_definition`, `the_dpwm_and_its_monitor_are_one_domain`, `a_design_with_no_fusable_logic_has_no_domain`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-plan`)
+- [x] tests: `two_clocks_are_two_domains`, `a_register_that_triggers_a_member_joins_its_domain`, `a_chain_of_definitions_joins_the_domain_that_feeds_it`, `a_commit_shared_with_an_outside_writer_leaves_its_instance_out`, `fusing_never_closes_a_loop_through_an_unfused_definition`, `the_dpwm_and_its_monitor_are_one_domain`, `a_design_with_no_fusable_logic_has_no_domain`
+- [x] Gate check passes: Quick (`cargo test -p piperine-plan`)
 
 **Tests**: integration
 **Gate**: quick

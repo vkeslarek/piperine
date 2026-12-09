@@ -649,6 +649,16 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   `after`, `after 0` included, stays out: it is a pin, an event and a reaction of its own, which §8.3 does not print.
 - **T38, where the tests live.** In the `circuit` target of `piperine-plan` (`target_plan.tsv` holds the crate at two
   targets), on IRs elaborated from source through the dev-dependency `piperine-language-fixtures`.
+- **T39, `SharedWriter` has no MSL form.** The elaborator gives a scalar carrier one writer (E0220, part II §5.2.1 and
+  §5.2.6), and arrays and resolved nets leave at step 1, so no source reaches the rule; it guards a hand-built or
+  future IR, and its test builds one with `TopDesign` (two flip-flops on two clocks committing one net).
+- **T39, the rules of step 2 as built.** The nets fusion reads are `NetUsage` (`fusion/nets.rs`): per instance, what
+  its digital functions and reactions read, define, commit and watch, a net being a design net or a carrier private to
+  its instance. A connected set of combinational instances (joined through the nets one defines and another reads)
+  that touches two domains leaves whole, each with `JoinsTwoDomains`. Every offender a round finds leaves at once,
+  and the grouping is taken again from the remaining candidates. `FalseLoop` is judged on the quotient graph (a node
+  per domain, a node per unfused digital function, Tarjan's components): a member leaves when one of its functions
+  reads a net another node of the cycle writes.
 
 ---
 

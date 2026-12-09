@@ -457,6 +457,7 @@ clipper
 clips
 clock
 clocked
+clocks
 clone
 clones
 close
@@ -1216,7 +1217,9 @@ function
 functional
 functions
 fundamentals
+fusable
 fused
+fusing
 fusion
 gain
 gains
@@ -1273,6 +1276,7 @@ gridded
 gridless
 ground
 group
+grouping
 groups
 grow
 growing
@@ -2061,6 +2065,7 @@ parses
 part
 partial
 partials
+partition
 parts
 pass
 passed
@@ -3010,6 +3015,7 @@ tops
 total
 totals
 touch
+touched
 touches
 touching
 tour
@@ -3052,6 +3058,7 @@ trees
 trend
 trends
 trigger
+triggers
 trimmed
 trims
 trio
@@ -3114,6 +3121,7 @@ unfit
 unfoldable
 unfolded
 unformatted
+unfused
 ungenerated
 uniform
 unify

@@ -3,8 +3,13 @@
 //! writes neither: the POM and the IR keep what the author wrote, and every fused, flattened or ordered
 //! structure lives in the side table this module builds.
 //!
-//! - `exclusion`: which instances may be fused, and why each one left out is left out.
+//! - `exclusion`: which instances may be fused, and why each one left out is left out;
+//! - `nets`: what each instance reads, defines, commits and watches; `grouping`: the candidates grouped into domains.
 
 mod exclusion;
+mod grouping;
+mod nets;
 
 pub use exclusion::{FusionCandidates, FusionExclusion, InstanceStanding};
+pub use grouping::{DomainGrouping, FusedDomain};
+pub use nets::{FunctionNets, FusedNet, InstanceNets, NetUsage};
