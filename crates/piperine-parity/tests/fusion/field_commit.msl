@@ -1,0 +1,22 @@
+//! Commits to the fields of a struct register, both in one reaction, and a reader of the fields.
+/// The clock: a literal delay, so the domain it clocks is closed.
+module Osc(out clk: Bit = false) {}
+digital for Osc { on clk.changed() { clk <- !clk after 5n; } }
+
+#[derive(Repr, PartialEq)]
+struct Pair { a: u8, b: u8 }
+
+/// Steps both fields at each rising edge, each through its own commit.
+module Fields(in clk: Bit, out u: Bit<Pair> = Pair { a: 1, b: 2 }) {}
+digital for Fields { on clk.rise() { u.a <- u.a + 1; u.b <- u.b + 3; } }
+
+/// Emits the fields of `u` at each change.
+module Watch(in u: Bit<Pair>, out seen: Bit<u8> = 0) {}
+digital for Watch { on u.changed() { seen <- u.a; emit("pair", a: u.a, b: u.b); } }
+
+module Top() {
+    signal clk: Bit; signal u: Bit<Pair>; signal seen: Bit<u8>;
+    let osc = Osc(clk);
+    let fields = Fields(clk, u);
+    let watch = Watch(u, seen);
+}

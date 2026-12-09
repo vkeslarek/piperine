@@ -37,11 +37,29 @@ pub struct ScheduleTable {
     pub writes: usize,
     /// One row per member, in the run's order.
     pub rows: Vec<Vec<u32>>,
+    /// The first byte each statement of a reaction commits inside its target (`StatementPlan::range`): the same for
+    /// every member, the rows being of one body. Empty when every statement commits from the first byte.
+    pub offsets: Vec<u32>,
     /// The body's name and the kernel's index, for the comment.
     pub about: String,
 }
 
 impl ScheduleTable {
+    /// The name of the static that holds `offsets`.
+    pub fn offsets_name(&self) -> String {
+        format!("{}_OFFSETS", self.name)
+    }
+
+    /// The call that starts a member reaction of this table on the row `row_`: `begin`, or `begin_within` when a
+    /// statement commits a field.
+    pub fn begin_text(&self) -> String {
+        if self.offsets.is_empty() {
+            format!("commits_.begin(&row_[{}..]);", self.writes)
+        } else {
+            format!("commits_.begin_within(&row_[{}..], &{});", self.writes, self.offsets_name())
+        }
+    }
+
     /// The table as a Rust `static`.
     pub fn text(&self) -> String {
         let mut t = Text::new();
@@ -53,6 +71,9 @@ impl ScheduleTable {
             }
         });
         t.line("];");
+        if !self.offsets.is_empty() {
+            t.line(&format!("static {}: [u32; {}] = [{}];", self.offsets_name(), self.offsets.len(), self.offsets.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")));
+        }
         let mut text = t.finish();
         text.pop();
         text
@@ -126,6 +147,16 @@ impl<'a> SchedulePrinter<'a> {
         Ok(row)
     }
 
+    /// The first byte each statement of the reaction `run` runs commits inside its target; empty when each commits from
+    /// the first byte.
+    fn statement_offsets(&self, run: &ScheduleRun) -> Result<Vec<u32>, TranspileError> {
+        let Some(member) = run.rows.first() else { return Ok(Vec::new()) };
+        let places = self.places(*member)?;
+        let reaction = places.plan.reactions().get(run.kernel as usize).ok_or_else(|| self.unsupported(*member, &format!("reaction {}", run.kernel)))?;
+        let offsets: Vec<u32> = reaction.statements.iter().map(|statement| statement.range.map_or(0, |(offset, _)| offset)).collect();
+        Ok(if offsets.iter().all(|offset| *offset == 0) { Vec::new() } else { offsets })
+    }
+
     /// The table of `run`, the `index`-th run of its `kind`.
     pub fn table(&self, run: &ScheduleRun, kind: RunKind, index: usize) -> Result<ScheduleTable, TranspileError> {
         let kernels = self.kernels(run)?;
@@ -146,7 +177,11 @@ impl<'a> SchedulePrinter<'a> {
             return Err(self.unsupported(run.rows[0], &format!("a row of {} columns for a kernel of {}", row.len(), columns.width)));
         }
         let about = format!("{} {} of body {}", match kind { RunKind::Reaction => "reaction", RunKind::Definition | RunKind::Event => "function" }, run.kernel, self.ir.body(run.body).name());
-        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, rows, about })
+        let offsets = match kind {
+            RunKind::Reaction => self.statement_offsets(run)?,
+            RunKind::Definition | RunKind::Event => Vec::new(),
+        };
+        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, rows, offsets, about })
     }
 
     /// The runs of `kind`, in schedule order.

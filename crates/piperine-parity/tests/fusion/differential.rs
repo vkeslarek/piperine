@@ -205,3 +205,10 @@ fn the_records_of_two_reactions_of_one_instant_come_in_the_order_they_were_made(
     assert_eq!(messages.len(), 6, "{messages:?}");
     assert_eq!(&messages[..3], ["Text(\"a\")", "Text(\"b\")", "Text(\"c\")"], "a, b, c at the first edge");
 }
+
+#[test]
+fn a_commit_to_a_field_of_a_carrier_lands_at_the_field() {
+    // `u.b <- u.b + 3` commits the second field of the register: the unit lands it at the field's byte of the slot
+    let comparison = Scenario::of("field_commit", 2e-7).identical();
+    assert!(comparison.fused.changes("Top.u").len() > 2, "the pair moves at every edge");
+}

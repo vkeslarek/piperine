@@ -551,6 +551,9 @@ pub struct MemberCommits {
     bytes: Vec<u8>,
     /// Where each statement of the running member reaction goes: one entry per member statement.
     targets: &'static [u32],
+    /// The first byte each statement of the running member reaction commits inside its target (the range of a commit
+    /// to a field); none when every statement commits its target from the first byte.
+    offsets: &'static [u32],
     /// The ordinal of the running call.
     call: u32,
     /// Whether a `finish` was reached in this pass (§19 Resolution).
@@ -576,13 +579,21 @@ impl MemberCommits {
 
     /// Starts the next member reaction, whose statement `k` goes to `targets[k]`.
     pub fn begin(&mut self, targets: &'static [u32]) {
+        self.begin_within(targets, &[]);
+    }
+
+    /// Starts the next member reaction, whose statement `k` goes to `targets[k]` from the byte `offsets[k]` on: the
+    /// member's statement commits a field of its carrier, and the target holds the whole carrier.
+    pub fn begin_within(&mut self, targets: &'static [u32], offsets: &'static [u32]) {
         self.targets = targets;
+        self.offsets = offsets;
         self.call += 1;
     }
 
     /// Keeps a commit through member statement `statement` of `length` bytes at `offset`, written by `fill`.
     fn keep(&mut self, statement: u32, offset: u32, length: usize, after: f64, record: bool, fill: impl FnOnce(&mut [u8])) {
         let target = self.targets.get(statement as usize).copied().unwrap_or(u32::MAX);
+        let offset = offset + self.offsets.get(statement as usize).copied().unwrap_or(0);
         let start = self.bytes.len();
         self.bytes.resize(start + length, 0);
         fill(&mut self.bytes[start..]);
@@ -730,6 +741,23 @@ mod tests {
         assert_eq!(next[0], 5, "6 (statement 0), 7 and 8 (statement 1, in order), then 5 (statement 2)");
         assert_eq!(next[2], 8, "the previous slot holds the bytes before the last move");
         assert_eq!(next[3], 0b01);
+    }
+
+    #[test]
+    fn a_commit_to_a_field_lands_at_the_field_of_its_slot() {
+        // `u.b <- 9`: member statement 1 commits the second byte of a two-byte register, statement 0 the first
+        static PAIR: [RegisterSlot; 1] = [RegisterSlot { offset: 0, length: 2, previous: RegisterSlot::NO_PREVIOUS, mask_byte: 2, mask_bit: 0 }];
+        static FIELDS: [u32; 3] = [0, 0, MemberCommits::UNIT | 4];
+        static FIELD_OFFSETS: [u32; 3] = [0, 1, 1];
+        let mut commits = MemberCommits::new();
+        commits.begin_within(&FIELDS, &FIELD_OFFSETS);
+        commits.commit(1, UnsignedInteger::<8>::new(9), 0.0);
+        commits.commit(2, UnsignedInteger::<8>::new(7), 0.0);
+        let mut next = [1u8, 2, 0];
+        let mut unit = Vec::new();
+        commits.apply(&mut next, &PAIR, &mut |statement, offset, bytes| unit.push((statement, offset, bytes.to_vec()))).expect("applies");
+        assert_eq!(next, [1, 9, 0b1], "the first field keeps its byte");
+        assert_eq!(unit, [(4, 1, vec![7])], "a field of a boundary output goes to the unit's statement at the field's byte");
     }
 
     #[test]

@@ -386,7 +386,7 @@ impl<'a> FusedUnitPrinter<'a> {
                 t.indented(|t| {
                     t.line("if state_[row_[1] as usize] != 0 {");
                     t.indented(|t| {
-                        t.line(&format!("commits_.begin(&row_[{}..]);", table.writes));
+                        t.line(&table.begin_text());
                         t.line(&format!("runtime::FusedGuard::run(cx_, row_[0], || {}(state_, row_, commits_))?;", table.kernel));
                     });
                     t.line("}");
