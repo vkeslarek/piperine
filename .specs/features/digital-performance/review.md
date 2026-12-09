@@ -11,6 +11,9 @@ a test where one could be written. A finding is a **bug** when a test shows a wr
 code is wrong and no path of the product reaches it today, **spec** when the code and a document disagree, **nit**
 otherwise.
 
+**Fixes.** R1 to R10 are fixed, each in a commit of its own with a test that failed before it ("Outcomes" below); R10
+and R11 were found by the fixer while it worked on R5. R11 is open.
+
 **Evidence.** Each bug has a test that fails at `f3769ce1d`: a design of `crates/piperine-parity/tests/fusion/`, run
 fused and unfused by the oracle (`every_design_runs_the_same_fused_and_unfused` takes every `.msl` of the directory)
 and by a test of its own in `differential.rs`, or a test of the crate the defect is in.
@@ -28,6 +31,75 @@ and by a test of its own in `differential.rs`, or a test of the crate the defect
 | R7 | latent | `crates/piperine-abi/src/caller.rs` (`BoundFrame::owner`, `BoundFrames::frame`) | A bound frame names its instance by the address of the handle's `Arc<Inner>` and keeps a copy of the call site (the raw instance pointer). Nothing keeps the instance alive: bind on `a`, drop `a`, create `b` (the allocator hands the same address back), and `function_call(&mut b, id)` passes the owner check and calls a destroyed instance with the old lengths. The `SAFETY` comment claims what an address comparison does not give. The engine builds the frames and the handles together and drops them together, so no path of the product reaches it; the API is public and safe | `thunks::call_object::a_frame_bound_on_a_dropped_instance_is_refused_on_the_next_one` (new) |
 | R8 | nit (test) | `crates/piperine-digital-solver/tests/engine/advance.rs` (`cause_after_functions`) | Since S11 `Firing::fired` is `fired_into`'s own listing, so no test holds the listing of the firing reactions to a scan written apart from the engine (T77's point 2) | The helper lists the firings by a scan of its own over the plan's reactions and asserts the engine's list equals it |
 | R9 | nit (doc) | `fusion/stability.rs` (`writer_is_stable`), design.md §8.8 (T48), simplification.md ("serve no head today") | `defined_by_cross` reads as a test of `cross` functions; `NetUsage` holds digital functions only, so the rule is "no digital function writes it". And an event head on a net a definition of its own domain writes **can** sit in a domain (one instance with `d = q / 2; on d.changed()`), so the `changed` bytes of `derived` and `FlatState::settle` are live; no corpus design ran it | `event_on_a_defined_net.msl` (new): identical fused and unfused, in the three modes. The comment is corrected with R3's change to the same file |
+
+| R10 | bug | `crates/piperine-transpile/src/print/fused/unit.rs` (`evaluate_text`), `crates/piperine-digital-solver/src/run.rs` (`call_into`, `evaluate_fault`) | A fault or a panic in a definition of a fused member is reported in the unit's name. A member reaction names its member through the `fault` statement (`FusedGuard::run`); the unit's function `evaluate` had no such channel, and the engine names the instance it called (DP-P5 AC 7: every error byte-identical). Found by the fixer while checking R5 | `fault_in_a_definition.msl`: `Lookup { y = element([1, 2, 3], n); }` fused with its counter. Unfused: `fault 0 in Top.lookup`; fused: `fault 0 in fused:0` |
+| R11 | bug (open) | `crates/piperine-digital-solver/src/dag.rs` (`order_groups`), `run.rs` (`call_function`) | R5's rule for definitions. The functions of an evaluation run in the order of the `Dag` and the first fault ends the run; the unit's `evaluate` is one function of that order, so when a member's definition and a definition of an instance left out fault on the same change, the error can name the other one. Found by the fixer after R10 | A design held outside the tree (it fails today): `a = Outside(n, y1); b = Lookup(n, y2); c = Outside(n, y3)`, `Outside` left out (`ParamCondition`) with `y = element([1, 2, 3], n) + k`, `Lookup` fused with the counter. Unfused: `fault 0 in Top.a`; fused: `fault 0 in Top.b` |
+
+## Outcomes
+
+Every fix has a test that failed before it (R6, R1, R2 at `f3769ce1d`; the others at the commit before the fix, the fix
+switched off). No assertion, expected value or tolerance of an existing test was edited.
+
+| # | Outcome | Commit | Its test |
+| --- | --- | --- | --- |
+| R1 | Fixed: a reaction table whose statements have a range carries their offsets, and the pass begins each member reaction within them | `1a3e2ec10` | `a_commit_to_a_field_of_a_carrier_lands_at_the_field` (`field_commit.msl`); `a_commit_to_a_field_lands_at_the_field_of_its_slot` (`runtime/fused.rs`) |
+| R2 | Fixed: the pass settles each previous slot once, from the value before the pass, when the register settled to other bytes | `c5fddbb95` | `the_previous_value_of_a_register_committed_twice_is_the_value_before_the_microstep` (`previous_of_two_commits.msl`); `the_previous_slot_of_a_pass_is_the_value_before_the_pass` |
+| R3 | Fixed: the stability names the shortest literal delay it rests on; the bind gives the unit `pass_limit` 1 when that delay is no tick of the session | `9c6fa71bc` | `a_delay_that_rounds_to_no_tick_lands_inside_the_instant_fused_as_unfused` (`delay_below_a_tick.msl`) |
+| R4 | Fixed in the unit, not in the grouping: `evaluate` declares only the inputs a member definition reads, so the engine finds no cycle and the register is fused. The grouping's rule stays (the reads of the members' functions), which now covers what `evaluate` declares | `75dc9060f` | `a_net_only_a_member_reaction_reads_closes_no_loop_through_an_unfused_definition` (`loop_through_a_reaction_read.msl`) |
+| R5 | Fixed: the netlist hands the engine where each member stands unfused (`FusedMemberPlace`); when a member's code fails, the engine calls the reactions that stand before it and reports the fault of the one that stands first | `f49a11894` | `two_faults_of_one_microstep_report_the_first_instance_in_instance_order` (`two_faults_in_one_microstep.msl`); `a_unit_table_without_the_place_of_each_member_is_refused` |
+| R6 | Fixed: `write_element` journals the array net before it stamps it | `5aab70ab7` | `an_array_net_written_again_after_a_rewind_is_listed_again` |
+| R7 | Fixed: a bound frame holds a weak share of its instance, so the block is not reused while the frame lives and the address comparison names one instance; no cost per call | `ec8b9402d` | `a_frame_bound_on_a_dropped_instance_is_refused_on_the_next_one` |
+| R8 | Done: the advance tests scan every reaction through the ABI's view of the shape and hold `Firing::fired` to it, in the landing helper and in a test of two fired nets over four instances | `8e8f57aa1` | `the_reactions_listed_from_the_fired_nets_are_those_a_scan_of_every_reaction_finds` |
+| R9 | Done: the comment of `writer_is_stable` (with R3, `9c6fa71bc`), the design in the corpus, and the two documents corrected (design.md §8.8 T48, simplification.md) | `ed227e417`, and the commit of this file | `an_event_on_a_net_a_definition_of_its_own_domain_drives_sits_in_the_domain` (`event_on_a_defined_net.msl`) |
+| R10 | Fixed: a unit with definitions has a private pin `evaluate_fault`; `evaluate` writes one more than the ordinal of the member whose definition failed into it (`FusedGuard::defining`), and the engine reads it from the failed call's write to name the member | `35e8d2c7e` | `a_fault_in_a_definition_of_a_member_names_the_member` (`fault_in_a_definition.msl`) |
+| R11 | **Open**, `GAPS.md` V26 (owner `fusion-widening`). The order of an evaluation is the `Dag`'s (a topological order by smallest ready function), not instance order: to report the per-instance run's first fault the plan would have to order the members' definitions among the functions outside and hand that order to the engine. No cheaper rule is exact, so none was written. See "For the user" | - | the design above, not in the tree |
+
+## Gates and the bench after the fixes
+
+**Gates.** Per fix: `cargo build --workspace --all-targets` with no warning, the tests of the crates it touched,
+`piperine --test integrated` (42 passed) and the guards (`suite`, `worklists`, `naming`, `documentation`, `structure`,
+`proof_ledger`, and `boundaries` and `ownership` at the end), all passing once the census and the verdict rows were
+re-pinned (`1a2740035`). `cargo test -p piperine-parity --test fusion` ran once on the last code (`35e8d2c7e`): 26
+passed in 723 s.
+
+**Speed** (release bench of `35e8d2c7e`, one group per process, `taskset -c 2`, `DIGITAL_BENCH_GATE=1`, the machine now
+with 24 GB; ns per cycle against "After T77" of simplification.md; every process exit 0, no `FAIL`; log
+`/var/tmp/piperine-tmp-digperf/t74-groups.log`):
+
+| Case | After T77 | After T74 | Change |
+| --- | --- | --- | --- |
+| `counter64` | 2211 | 2205 | -0.3 % |
+| `fsm` | 2648 | 2367 | -10.6 % |
+| `dpwm` | 3533 | 3116 | -11.8 % |
+| `sparse10000` | 2290 | 2215 | -3.3 % |
+| `chain10` | 2808 | 2517 | -10.4 % |
+| `chain100` | 3319 | 2737 | -17.5 % |
+| `chain1000` | 8982 | 4885 | -45.6 % |
+| `chain10000` | 77774 | 37585 | -51.7 % |
+| `flops100` | 4186 | 4136 | -1.2 % |
+| `flops1000` | 20750 | 20502 | -1.2 % |
+| `flops10000` | 193896 | 200038 | +3.2 % |
+| `pipeline10` | 3040 | 2776 | -8.7 % |
+| `pipeline100` | 5403 | 4814 | -10.9 % |
+| `pipeline1000` | 26526 | 25277 | -4.7 % |
+| `pipeline10000` | 265669 | 246567 | -7.2 % |
+| `pipeline100_require` | 40569 | 40528 | -0.1 % |
+
+- **The gains are R4's.** `evaluate` no longer declares the inputs only the reactions and the event heads read (the
+  clock, in every case with definitions), so the engine no longer runs the definitions again at each clock edge that
+  moves no register: the chains halve, and every case with a definition gains. The fusion oracle holds the result.
+- **`flops10000` is about 3 % slower, and it is this task's.** The same group run again on the same machine: this
+  code 200038, 197147, 201082, 198084, 200684 (mean 199407); the T77 commit `f3769ce1d` built apart 191663, 194470
+  (mean 193067); the commit this task started from, `c5fddbb95` (R6, R1 and R2 in), 195157, 193225. So the move, +3.3 %
+  against T77 and +2.7 % against `c5fddbb95`, came with R3, R4, R5, R7 or R10, while `flops100` moved the other way
+  (4217, 4169 at T77; 4240, 4237 at `c5fddbb95`; 4098 to 4136 here, -2.5 %) and `flops1000` did not move. The cause
+  is not isolated: the `flops` unit has no definition, so R4 and R10 leave its generated code as it was, and R5 and
+  R7 add no work per member (a `match` per call of a reaction, a weak share per bound frame). A move of opposite
+  signs at 100 and at 10 000 members could be the layout of the rebuilt binary at the cache edge; that is a guess,
+  not a measurement. For the Verifier.
+
+**Heap** (`DIGITAL_BENCH_LONG=1 DIGITAL_BENCH_GATE=1`, pinned, the profile as it is): `GATE DP-P3.3` 0.0000 for
+`counter64` and for `dpwm`, `DP-P1.2` and `DP-P1.3` 0.0 MiB, all `PASS`; `DP-P4.1` `PASS` (2210 and 2214).
 
 ## The T77 author's three points
 
@@ -65,6 +137,14 @@ and by a test of its own in `differential.rs`, or a test of the crate the defect
   outputs the change and the `PREVIOUS` the store gives them; an input's `CHANGED` is cleared for a later pass.
 - **`unsafe`.** Share roles (`Caller`, `Alone`, `Shape`) and `calling_alone`; the lock of a `Caller`; `CallBuffers`
   nulled per call and every buffer required before a run; a panic in the commit closure; `FrameWindow`. Sound, but R7.
+- **The layout of T72.** `CallPlans` keeps the cells of every plan in two tables in instance order; a cell's place in
+  the scratch is a multiple of 16 and `ScratchBytes::region` gives back the bytes `region_mut` gave (one buffer, one
+  alignment offset). A read is the store's own slice only for the value or the previous value of a net of one carrier
+  at least as long as the cell (`CellReader::in_place`), and `fill_reads` skips exactly those; every write is a place
+  of the scratch filled with the net's bytes before the call, landed after it, so no call writes the store it reads.
+- **The records of a microstep around an instance left out.** A unit hands its records over where its first member
+  stands; `records_around_an_instance_left_out.msl` (new, `ed227e417`) puts an instance left out between two members
+  that all `emit` at one edge: the records and the observations are identical fused and unfused.
 - **The mixed path.** A step with no analog unknown takes no discrete mark and a retake of it is an error by name; a
   digital-only advance streams each finished instant; a sink of `Everything` interest on a fused circuit is refused.
 
@@ -75,10 +155,23 @@ and by a test of its own in `differential.rs`, or a test of the crate the defect
   No assertion was edited: the fix settles the previous slots in a step of its own after `apply` (`settle_previous`,
   from the snapshot), which the unit calls only when a slot has a previous slot, so the old test still holds what
   `apply` alone leaves. Whether to re-pin that test and drop `land`'s own write of the previous slot is the user's.
+- **R4, the fix chosen.** Two fixes were open: judge the false loop with every read of the members (the member then
+  leaves as `FalseLoop`), or have `evaluate` declare only what the definitions read. The first would have changed the
+  expected domain of an existing plan test (`fusing_never_closes_a_loop_through_an_unfused_definition`: `Top.sink`
+  reads `c3` in a reaction and would leave), and that test's design would have been refused at bind before this fix
+  for the same reason. The second fuses both designs and edits no test, so it was taken.
+- **R10, a new pin of the unit.** `evaluate_fault` is a private `QUIET` pin after `fault` and `trigger`, only in a
+  domain with definitions; `evaluate` leaves it as it is unless a definition fails, so no run that does not fault
+  sees it change. It adds one write cell of 4 bytes to each call of `evaluate`.
+- **R11 is open, and so is the second box of T74.** Two definitions that fault in one evaluation, one fused and one
+  left out, can be reported in the other's name (same tick, same message). An exact fix needs the unfused order of
+  the functions in the fusion plan; an inexact one would be a second wrong answer. It is `GAPS.md` V26. Whether it is
+  fixed in this feature or accepted as a gap is the user's.
 - **R3.** The plan cannot know the tick, so the domain stays `closed` in the plan and its report. The unit is given
   `pass_limit` 1 at bind when the shortest literal delay its closedness rests on rounds to no tick at the session's
   resolution: one pass per call, every later pass at its own microstep through the engine, which is what a domain
   that is not closed does.
 - **R5.** The unit keeps its place; the engine is told where each member stands unfused and, when a unit's call
   faults, calls the reactions that stand before the faulting member unfused, so the first fault in the per-instance
-  order is the one reported.
+  order is the one reported. A reaction has no memory (R3 of the engine) and the run ends at the fault, so the extra
+  calls leave nothing behind.

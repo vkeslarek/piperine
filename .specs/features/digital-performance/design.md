@@ -787,7 +787,11 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   joins a watched net's writer only when a reaction commits it; a definition between a register and a watcher is left
   out as `JoinsTwoDomains` (seen while writing the T48 tests). So `derived`'s `changed` bytes and `settle`'s change of
   `derived` serve no head today; a later pass's definitions matter through the values the reactions read, which
-  `a_later_pass_reads_the_definitions_of_its_own_microstep` proves.
+  `a_later_pass_reads_the_definitions_of_its_own_microstep` proves. **Corrected by the review (T74, R9):** that holds
+  for a definition of another instance only. One instance that defines a net and reacts to its change
+  (`d = q / 2; on d.changed()`) is a candidate with reactions, so its head on its own definition sits in its domain,
+  and `derived`'s `changed` bytes and `settle`'s change of `derived` serve it: the corpus design
+  `event_on_a_defined_net` runs it, identical fused and unfused in the three modes.
 - **T48, test names (AFK decision 2026-12-09, for the user's review).** The naming guard has no word "discarded",
   so the two tests of tasks.md named `..._is_discarded...` are `a_later_pass_that_faults_is_dropped_with_its_records`
   and `a_later_pass_that_finishes_is_dropped`, and the end of such a pass is `LaterPass::Dropped`; the cheapest
@@ -1034,7 +1038,8 @@ AFK decision 2026-12-09, for the user's review:
 - **A unit hands its records over in call order.** `MemberCommits::apply` sorts register commits by (member statement, call, made); records follow, ordered by (call, made), because the engine observes a record when its reaction makes it. The finding is the corpus design `digital/records/ThreeBench` (a, b, c fused as a, c, b).
 - **New exclusion `UnwrittenCarrier`.** The unit keeps a slot only for a net a member writes, so a carrier no member writes (an `out` with an initial value) lost its net, its name and its seed in a fused run. The instance that owns it stays on the engine. Corpus design `exclusion_unwritten_carrier`.
 - **A unit keeps the nets an analog function reads** as design nets (`InstanceNets::analog_reads`): the analog side read an empty `fused:0` net (NaN, E0507) in `rejected_step`.
-- **`FalseLoop`, `Foreign`, `ReadsHorizon` and `SharedWriter`** have no MSL source that states them (a delayed copy is an input of the reader, a carrier has one writer by E0220); the plan's own tests over hand-built IR hold them, and the report test says so.
+- **`FalseLoop`, `Foreign`, `ReadsHorizon` and `SharedWriter`** have no MSL source that states them (a delayed copy is an input of the reader, a carrier has one writer by E0220); the plan's own tests over hand-built IR hold them, and the report test says so. **Corrected by the review (T74, R4):** `FalseLoop` has an MSL source, the plan's own test `fusing_never_closes_a_loop_through_an_unfused_definition` (an instance left out as an array between two definitions of a domain). A net only a member reaction reads closes no loop: the unit's `evaluate` reads what the members' definitions read, so the corpus design `loop_through_a_reaction_read` is fused and runs.
+- **Added by the review's fixes (T74, 2026-12-09).** A unit with definitions has one more private `QUIET` pin, `evaluate_fault`, after `fault` and `trigger`: `evaluate` writes one more than the ordinal of the member whose definition faulted into it, and the engine reads the failed call's write to name the member (R10). `FusedDevice` and the engine's `FusedUnit` carry where each member stands among the devices unfused (`FusedMemberPlace`), read only when a member's reaction fails, to report the fault the per-instance run reports first (R5). `FusedDevice::least_delay` is the shortest literal delay a closed domain's stability rests on; the bind gives the unit `pass_limit` 1 when it is no tick of the session (R3).
 - **`DigitalNets::by_name`** prefers a design net over a record stream's net of the same name.
 - **A sink that reads everything on a fused circuit is refused by name** (GAPS V23), the alternative being a silently different stream.
 - **Owner of the new GAPS rows** is a feature `fusion-widening`, after v1, named here because the design names none.

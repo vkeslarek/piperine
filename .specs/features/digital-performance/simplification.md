@@ -53,7 +53,7 @@ that same state.
 | `FlatState::load_function` and `load_reaction` | The same body over two lens types | The lenses share no trait, and one would be new ABI surface |
 | `MovedNets` (the fired and the changed lists of the store) | Two lists of one type | Already one type; the two lists are read apart (`fired_nets`, `changed_nets_into`) |
 | `PlanEntry` beside `CallPlan` (`call_plan.rs`) | Five fields repeated | `CallPlan` is the copy a call reads from one cache line; holding a reference to the entry adds an indirection per call on the hot path |
-| `derived`'s `changed` bytes and `settle`'s change of `derived` (`runtime/fused.rs`) | T48 says they serve no head today | `MemberPlaces::changed` still lets a reaction kernel read them as a value: dropping them could change a run |
+| `derived`'s `changed` bytes and `settle`'s change of `derived` (`runtime/fused.rs`) | T48 says they serve no head today | `MemberPlaces::changed` still lets a reaction kernel read them as a value: dropping them could change a run. The review (T74, R9) found they do serve a head: an instance's event on a net its own definition drives (`event_on_a_defined_net`) |
 | `every_exclusion_design_runs_the_same_fused_and_unfused` (`tests/fusion/report.rs`) | It repeats ten comparisons of the corpus test | Under `FUSION_CASES` the corpus test may skip them; removing it weakens what a filtered run holds |
 
 ## Result of the pass

@@ -1903,10 +1903,10 @@ Added 2026-12-08 by the user during the AFK run: the feature's review, before th
 
 **Done when**:
 
-- [ ] the review covers the diff from `digital-performance-base` to `HEAD` and lists its findings, each with its file and line
-- [ ] every finding is fixed in a commit of its own, or answered with the evidence that it is not a defect
-- [ ] the targets each fix touched pass again; no assertion, tolerance or golden is weakened
-- [ ] Gate check passes: the gates of the targets the fixes touched
+- [x] the review covers the diff from `digital-performance-base` to `HEAD` and lists its findings, each with its file and line
+- [ ] every finding is fixed in a commit of its own, or answered with the evidence that it is not a defect (R1 to R10 are, each with a test that failed before its fix: review.md "Outcomes"; **R11 is open**, `GAPS.md` V26, the user's decision: review.md "For the user")
+- [x] the targets each fix touched pass again; no assertion, tolerance or golden is weakened
+- [x] Gate check passes: the gates of the targets the fixes touched
 
 **Tests**: none
 **Gate**: the touched targets
