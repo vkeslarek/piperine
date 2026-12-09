@@ -288,9 +288,9 @@ impl SideObservations {
         self.filled.push(o);
     }
 
-    /// Moves every observation of `observations` after the ones drained so far, in order.
-    pub fn append(&mut self, observations: &mut Vec<SideObservation>) {
-        self.filled.append(observations);
+    /// Moves every observation of `made` after the ones drained so far, in order.
+    pub fn append(&mut self, made: &mut Vec<SideObservation>) {
+        self.filled.append(made);
     }
 
     /// An observation to fill and `push`: one delivered before when there is one, its path empty (its kind and bytes

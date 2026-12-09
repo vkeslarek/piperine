@@ -306,6 +306,26 @@ fn a_session_returns_the_statistics_of_its_last_transient() {
     assert_eq!(statistics.steps().accepted() as usize, statistics.analog().steps_accepted);
 }
 
+#[test]
+fn a_session_times_the_setup_the_steps_and_the_teardown_of_its_transient() {
+    // the phases of a run: none before it; after it, the three parts lie within the wall the host timed
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
+    let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { analysis: Some("transient".into()), backend: Some("interp".into()), stop: Some(10e-6), print: vec!["out".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &SessionOpening::unused()).unwrap_or_else(|f| panic!("{f}"));
+    assert!(session.run_timing().is_none(), "no timing before a run");
+
+    let started = std::time::Instant::now();
+    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let wall = started.elapsed();
+
+    let timing = session.run_timing().expect("the phases of a transient");
+    assert!(timing.steps() > std::time::Duration::ZERO, "the steps after the start took time");
+    assert!(timing.setup() + timing.steps() + timing.teardown() <= wall, "the phases lie within the run");
+}
+
 /// A leaf with an integer, an enum and an `Option` param, on a source across a resistor, as
 /// The param writes of a session write them.
 const TYPED_PARAMS: &str = "#[derive(Repr, PartialEq)]\nenum Mode { Fast, Slow }\n#[derive(Repr, PartialEq)]\nenum Rating { Conductance(f64), Resistance(f64) }\n\

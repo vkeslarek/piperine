@@ -2924,6 +2924,7 @@ targeted
 targets
 task
 teaches
+teardown
 temp
 temperature
 template

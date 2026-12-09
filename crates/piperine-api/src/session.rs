@@ -64,6 +64,7 @@ use crate::project::ApiProject;
 use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::statistics::TransientStatistics;
+use crate::run_timing::{RunTiming, StepStamps};
 
 /// How the design of a session was built.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,6 +121,10 @@ pub struct Session {
     pub(crate) params: Params,
     /// The counts of the transient this session took, `None` before it and for any other analysis.
     statistics: Option<TransientStatistics>,
+    /// When the steps of the running transient were observed; taken into `run_timing` as the run returns.
+    pub(crate) step_stamps: Option<Rc<RefCell<StepStamps>>>,
+    /// How long the phases of the last transient run took.
+    run_timing: Option<RunTiming>,
     /// How many rows of the table the run's `table_file` holds, once the run has written it.
     table_rows: Option<u64>,
 }
@@ -414,7 +419,7 @@ impl Session {
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, compiled.as_ref(), &mut circuit)?;
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, table_rows: None })
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, table_rows: None })
     }
 
     /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
@@ -632,6 +637,12 @@ impl Session {
         self.statistics.as_ref()
     }
 
+    /// How long the setup, the steps and the teardown of the transient run took; `None` before the run and for
+    /// another analysis.
+    pub fn run_timing(&self) -> Option<RunTiming> {
+        self.run_timing
+    }
+
     /// The context every analysis of this session takes.
     pub fn context(&self) -> &AnalysisContext {
         &self.context
@@ -720,6 +731,14 @@ impl Session {
     /// run reach `sink` as the solver delivers them. A session runs once: the analysis takes its
     /// circuit.
     pub fn run(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> Result<Table, Failure> {
+        let entered = std::time::Instant::now();
+        let table = self.run_to_table(sink);
+        self.run_timing = self.step_stamps.take().and_then(|stamps| stamps.borrow().timing(entered, std::time::Instant::now()));
+        table
+    }
+
+    /// `run` without its timing: the checks, the analysis and the files.
+    fn run_to_table(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> Result<Table, Failure> {
         if self.spec.options.table_file.is_some() && self.spec.plot.is_some() {
             return Err(Failure::Backend("a table file and a plot cannot both be asked: the plot draws rows the file keeps out of memory".into()));
         }

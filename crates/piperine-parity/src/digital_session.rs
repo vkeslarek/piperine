@@ -71,11 +71,14 @@ impl BenchSession {
         Settings { rustc: None, cache }
     }
 
-    /// Runs the transient into `sink`, returning the table and the seconds the run took.
-    pub fn run(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> (Table, f64) {
+    /// Runs the transient into `sink`, returning the table and how long the run and its phases took.
+    pub fn run(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> (Table, BenchRunTime) {
         let started = Instant::now();
         let table = self.session.run(sink).unwrap_or_else(|failure| panic!("{}: {failure}", self.case_name));
-        (table, started.elapsed().as_secs_f64())
+        let whole = started.elapsed().as_secs_f64();
+        let timing = self.session.run_timing().unwrap_or_else(|| panic!("{}: a transient run observes its steps", self.case_name));
+        let time = BenchRunTime { whole, setup: timing.setup().as_secs_f64(), steps: timing.steps().as_secs_f64(), teardown: timing.teardown().as_secs_f64() };
+        (table, time)
     }
 
     /// The last value of the probe in a table; the case's name is in the message when it is not an integer.
@@ -86,6 +89,21 @@ impl BenchSession {
             other => panic!("{}: probe `{}` is not an integer: {other:?}", self.case_name, self.probe),
         }
     }
+}
+
+/// How long one run of a case took, in seconds: the whole `Session::run`, and its phases (`RunTiming`). The cycles of
+/// a case are the steps: the setup (the solver built, the operating point and the instant at the start) and the
+/// teardown (the table and the drop of the solver) are paid once per run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BenchRunTime {
+    /// The whole run.
+    pub whole: f64,
+    /// Up to the start's step.
+    pub setup: f64,
+    /// From the start's step to the last step: the cycle window.
+    pub steps: f64,
+    /// After the last step.
+    pub teardown: f64,
 }
 
 /// A sink that drops every record: the bench times the engine, not the host.

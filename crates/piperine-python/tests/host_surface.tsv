@@ -192,6 +192,10 @@ RunSpec	-	exception	the validated request is internal; Python supplies the same 
 RunSpec::from_flags	-	exception	flags are Python keywords on the session
 RunSpec::merged	-	exception	request merging is internal to ApiProject::request
 RunSpec::read	-	exception	the run table is read by ApiProject::request
+RunTiming	-	exception	the timing of a run's phases is the Rust bench's measurement; a Python host times its own run
+RunTiming::setup	-	exception	the timing of a run's phases is the Rust bench's measurement
+RunTiming::steps	-	exception	the timing of a run's phases is the Rust bench's measurement
+RunTiming::teardown	-	exception	the timing of a run's phases is the Rust bench's measurement
 RuntimeSelection	-	exception	environment and settings selection is applied by the session
 RuntimeSelection::backend_from_environment	-	exception	the session applies the backend selection
 RuntimeSelection::backend_resolve	-	exception	the session applies the backend precedence
@@ -225,6 +229,7 @@ Session::set_text	Session.set_text	bound	the text param set
 Session::source	Session.source	bound	the node source action
 Session::source_at	Session.source_at	bound	the timed node source jump
 Session::spec	-	exception	the validated request is internal to the session
+Session::run_timing	-	exception	the timing of a run's phases is the Rust bench's measurement; a Python host times its own run
 Session::statistics	Session.statistics	bound	a property: the transient's step counts, `None` before the run and for another analysis
 Session::table_file_rows	-	exception	the table of a run that wrote its rows to the `table_file` keyword's file holds none; the file is the Python host's to read
 Session::subscribe	Session.subscribe	bound	the stream subscription

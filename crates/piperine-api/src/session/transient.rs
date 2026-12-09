@@ -11,6 +11,7 @@ use crate::failure::Failure;
 use crate::host::HostAction;
 use crate::probe::Probe;
 use crate::recorder::{Recorder, Tap};
+use crate::run_timing::{StepClock, StepStamps};
 use crate::statistics::TransientStatistics;
 use crate::table::Table;
 
@@ -42,6 +43,8 @@ impl<'s> TransientRunner<'s> {
         let recorder = Rc::new(RefCell::new(recorder));
         let finished = delivery.finished.clone();
         delivery.recorder = Some(recorder.clone());
+        let stamps = Rc::new(RefCell::new(StepStamps::default()));
+        session.step_stamps = Some(Rc::clone(&stamps));
         let options = Session::transient_options(stop, max_step);
         let options = match session.spec.options.max_steps {
             Some(budget) => options.with_max_steps(budget as usize),
@@ -51,7 +54,7 @@ impl<'s> TransientRunner<'s> {
             .with_context(session.context.clone())
             .with_tran_opts(options)
             .with_sink(delivery)
-            .with_step_observer(Box::new(Tap(recorder.clone())))
+            .with_step_observer(Box::new(StepClock { observer: Box::new(Tap(recorder.clone())), stamps: Rc::clone(&stamps) }))
             .build();
         let result = solver
             .tran()

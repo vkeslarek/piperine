@@ -67,7 +67,18 @@ impl<'a> BenchReport<'a> {
         }
         let ratio = self.trend.ratio(self.results, name).map_or("n/a".to_string(), |value| format!("{value:.2}"));
         lines.push(format!("PRINT DP-P5.12 {name} ratio_to_verilator={ratio} (aim 2..3)"));
+        lines.push(BenchReport::phases_line(measurement));
         lines
+    }
+
+    /// The `PRINT` line of a case's setup and teardown, paid once per run and kept out of its cost per cycle.
+    fn phases_line(measurement: &BenchMeasurement) -> String {
+        format!(
+            "PRINT run {} setup_ms={:.2} teardown_ms={:.2} (once per run, outside ns/cycle; not gated)",
+            measurement.name,
+            measurement.setup_seconds * 1e3,
+            measurement.teardown_seconds * 1e3
+        )
     }
 
     /// The `SERIES` lines of the three series.
@@ -106,7 +117,7 @@ mod tests {
 
         /// A measurement of a case.
         fn measurement(name: &str) -> BenchMeasurement {
-            BenchMeasurement { name: name.into(), cycles: 1_000, compile_seconds: 0.5, run_seconds: 0.01, probe: 1_000, peak_mebibytes: 50.0, calls_per_cycle: 7, elements: 0 }
+            BenchMeasurement { name: name.into(), cycles: 1_000, compile_seconds: 0.5, run_seconds: 0.01, setup_seconds: 0.002, teardown_seconds: 0.003, probe: 1_000, peak_mebibytes: 50.0, calls_per_cycle: 7, elements: 0 }
         }
     }
 
@@ -123,6 +134,18 @@ mod tests {
         assert!(report.print_lines().iter().any(|line| line.starts_with("PRINT DP-P3.1 counter64 ")));
         assert_eq!(Fixture::gate(BenchVerdict::Fail).line(), "GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 FAIL");
         assert_eq!(report.gates().len(), 19, "every gated criterion of the spec has one line");
+    }
+
+    #[test]
+    fn a_report_prints_the_setup_and_the_teardown_of_a_case_beside_its_cost_per_cycle() {
+        let mut results = BenchResults::default();
+        results.measured(Fixture::measurement("counter64"));
+        let baseline = BenchBaseline::parse("counter64\t20000\t2857\n");
+        let trend = BenchTrend::over(VerilatorTwins::parse("counter64 1 1 1 5\n"));
+        let report = BenchReport::new(&results, &baseline, &trend);
+        let lines = report.print_lines();
+        assert!(lines.contains(&"PRINT run counter64 setup_ms=2.00 teardown_ms=3.00 (once per run, outside ns/cycle; not gated)".to_string()), "{lines:?}");
+        assert!(report.case_line(results.measurement("counter64").expect("measured")).contains(" run_s=0.010 ns/cycle=10000 "), "the cost per cycle is the cycle window's");
     }
 
     #[test]

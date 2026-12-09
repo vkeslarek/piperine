@@ -1,10 +1,11 @@
-//! What a timed run measures: the compile, the run, the probe and the memory, and the derived costs.
+//! What a timed run measures: the compile, the run (its cycle window, its setup and its teardown), the probe and the
+//! memory, and the derived costs.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_parity::digital_cases::BenchCase;
-use piperine_parity::digital_session::{BenchSession, DroppedRecords};
+use piperine_parity::digital_session::{BenchRunTime, BenchSession, DroppedRecords};
 
 /// The process's resident memory, whose peak the bench resets before a case and reads after it.
 pub struct PeakMemory;
@@ -32,8 +33,12 @@ pub struct BenchMeasurement {
     pub cycles: u64,
     /// Seconds of `Session::open` (the first one of the case: the compile, or the cache hit).
     pub compile_seconds: f64,
-    /// Seconds of the run, the best of the runs made.
+    /// Seconds of the run's cycle window (from the start's step to the last step), the best of the runs made.
     pub run_seconds: f64,
+    /// Seconds of the best run's setup, up to the start's step: paid once per run.
+    pub setup_seconds: f64,
+    /// Seconds of the best run's teardown, after the last step: paid once per run.
+    pub teardown_seconds: f64,
     /// The last value of the probe.
     pub probe: i128,
     /// Peak resident memory of the process over the first open and run, in MiB.
@@ -77,17 +82,31 @@ impl BenchRun {
         let probe = session.probe_value(&table);
         let peak_mebibytes = PeakMemory::mebibytes();
         BenchRun::assert_probe(case, cycles, probe);
-        let run_seconds = if first < BenchRun::REPEAT_LIMIT_SECONDS { BenchRun::best_of_three(case, cycles, first) } else { first };
-        BenchMeasurement { name: case.name.clone(), cycles, compile_seconds, run_seconds, probe, peak_mebibytes, calls_per_cycle: case.calls_per_cycle(), elements: case.elements }
+        let best = if first.whole < BenchRun::REPEAT_LIMIT_SECONDS { BenchRun::best_of_three(case, cycles, first) } else { first };
+        BenchMeasurement {
+            name: case.name.clone(),
+            cycles,
+            compile_seconds,
+            run_seconds: best.steps,
+            setup_seconds: best.setup,
+            teardown_seconds: best.teardown,
+            probe,
+            peak_mebibytes,
+            calls_per_cycle: case.calls_per_cycle(),
+            elements: case.elements,
+        }
     }
 
-    /// The best of `first` and two more runs, each on a fresh session (its compile is a cache hit).
-    fn best_of_three(case: &BenchCase, cycles: u64, first: f64) -> f64 {
+    /// The best of `first` and two more runs, each on a fresh session (its compile is a cache hit): the one whose
+    /// cycle window is the shortest, with its setup and teardown.
+    fn best_of_three(case: &BenchCase, cycles: u64, first: BenchRunTime) -> BenchRunTime {
         let mut best = first;
         for _ in 0..2 {
             let mut session = BenchSession::open(case, cycles);
-            let (_, seconds) = session.run(Rc::new(RefCell::new(DroppedRecords)));
-            best = best.min(seconds);
+            let (_, time) = session.run(Rc::new(RefCell::new(DroppedRecords)));
+            if time.steps < best.steps {
+                best = time;
+            }
         }
         best
     }
@@ -136,7 +155,7 @@ impl BenchBudget {
     fn probe_seconds(case: &BenchCase, cycles: u64) -> (f64, f64) {
         let mut session = BenchSession::open(case, cycles);
         let compile_seconds = session.compile_seconds;
-        (session.run(Rc::new(RefCell::new(DroppedRecords))).1, compile_seconds)
+        (session.run(Rc::new(RefCell::new(DroppedRecords))).1.whole, compile_seconds)
     }
 
     /// `Some(reason)` when the estimate is over the budget: the `SKIPPED` text.
@@ -155,7 +174,7 @@ mod tests {
     impl Fixture {
         /// A measurement of `run_seconds` over `cycles` cycles.
         fn measured(run_seconds: f64, cycles: u64) -> BenchMeasurement {
-            BenchMeasurement { name: "case".into(), cycles, compile_seconds: 0.0, run_seconds, probe: 0, peak_mebibytes: 0.0, calls_per_cycle: 10, elements: 4 }
+            BenchMeasurement { name: "case".into(), cycles, compile_seconds: 0.0, run_seconds, setup_seconds: 0.0, teardown_seconds: 0.0, probe: 0, peak_mebibytes: 0.0, calls_per_cycle: 10, elements: 4 }
         }
     }
 

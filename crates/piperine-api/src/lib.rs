@@ -11,6 +11,7 @@
 //! - [`plot`]: the geometry of a plot, as numbers.
 //! - [`session`]: a run request from source to a circuit bound on a backend, and its run.
 //! - [`statistics`]: how a transient's steps were spent.
+//! - [`run_timing`]: how long a transient's setup, steps and teardown took.
 //! - [`table`]: the result of an analysis as columns of typed cells.
 //! - [`record`]: an `emit` record, its decoding, and where a session hands it.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
@@ -53,6 +54,7 @@ mod recorder;
 mod record_file;
 mod render_number;
 pub mod request;
+pub mod run_timing;
 pub mod session;
 pub mod settings;
 use session::{host, source};
@@ -75,6 +77,7 @@ pub use probe::{Column, Probe};
 pub use project::{Checked, ApiProject};
 pub use record::{ApiRecordField, Record, RecordSink, Streams};
 pub use request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
+pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
 pub use settings::{RuntimeSelection, SelectionError, Settings};
 pub use source::NodeSource;

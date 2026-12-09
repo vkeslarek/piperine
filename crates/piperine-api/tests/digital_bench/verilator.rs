@@ -163,7 +163,7 @@ mod tests {
     impl Fixture {
         /// Adds a result with `name` at `ns_per_cycle`.
         fn add(results: &mut BenchResults, name: &str, ns_per_cycle: f64) {
-            results.measured(BenchMeasurement { name: name.into(), cycles: 1_000, compile_seconds: 0.0, run_seconds: ns_per_cycle * 1_000.0 / 1e9, probe: 0, peak_mebibytes: 0.0, calls_per_cycle: 1, elements: 1 });
+            results.measured(BenchMeasurement { name: name.into(), cycles: 1_000, compile_seconds: 0.0, run_seconds: ns_per_cycle * 1_000.0 / 1e9, setup_seconds: 0.0, teardown_seconds: 0.0, probe: 0, peak_mebibytes: 0.0, calls_per_cycle: 1, elements: 1 });
         }
     }
 
