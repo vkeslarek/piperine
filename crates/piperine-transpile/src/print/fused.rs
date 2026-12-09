@@ -5,14 +5,17 @@
 //!   and writing the flat state through a row of offsets (`SlotAccess`) instead of a frame;
 //! - `layout`: where each value is in the flat state, and the places of one member's reads and writes;
 //! - `schedule`: the domain's schedule as static tables of rows;
-//! - `unit`: the unit's module and its `DeviceImplementation`.
+//! - `unit`: the unit's module and its `DeviceImplementation`;
+//! - `units`: every unit of a design, printed once, a domain whose unit is refused left to the event engine.
 
 pub mod kernel;
 pub mod layout;
 pub mod schedule;
 pub mod unit;
+pub mod units;
 
 pub use kernel::{KernelColumns, KernelPrinter};
 pub use layout::{BlockRegion, EdgeRegion, MemberPlaces, WorkLayout};
 pub use schedule::{RunKind, ScheduleTable, SchedulePrinter};
 pub use unit::{FusedModule, FusedUnitPrinter};
+pub use units::FusedUnits;

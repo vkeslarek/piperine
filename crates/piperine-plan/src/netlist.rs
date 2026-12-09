@@ -14,6 +14,12 @@ use crate::pin::PinLayout;
 pub trait Modules {
     /// The module of `body`; `None` for a body with nothing to run, or an id out of range.
     fn module(&self, body: BodyId) -> Option<&'static RawDeviceType>;
+
+    /// The fused unit of domain `domain` of the design's `FusionPlan`; `None` (the default) when this supplier fuses
+    /// nothing, as the interpreter does, or past its last unit: the netlist then places the domain's members.
+    fn fused(&self, _domain: usize) -> Option<&'static RawDeviceType> {
+        None
+    }
 }
 
 /// The instance table of one design, ready to be bound to the modules of its bodies.

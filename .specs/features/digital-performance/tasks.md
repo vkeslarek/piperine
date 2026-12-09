@@ -1428,9 +1428,9 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests: `every_compiled_unit_has_the_shape_of_its_plan`, `a_design_with_no_domain_prints_the_library_of_before` (byte-identical text), `the_interpreter_has_no_unit`
-- [ ] a golden that gains a unit is re-pinned exactly, in this commit, and the diff holds additions only
-- [ ] Gate check passes: Golden
+- [x] tests: `every_compiled_unit_has_the_shape_of_its_plan`, `a_design_with_no_domain_prints_the_library_of_before` (byte-identical text), `the_interpreter_has_no_unit` (`fused_library.rs`)
+- [x] a golden that gains a unit is re-pinned exactly, in this commit, and the diff holds additions only (none gains one: the five goldens are analog, design.md §8.8)
+- [x] Gate check passes: Golden (build; `piperine-transpile` every target)
 
 **Tests**: integration
 **Gate**: golden

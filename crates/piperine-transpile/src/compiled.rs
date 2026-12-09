@@ -13,6 +13,7 @@ use piperine_solver::prelude::CircuitInstance;
 use crate::cache::CacheEntry;
 use crate::error::TranspileError;
 use crate::load::Loaded;
+use crate::print::fused::{FusedUnitPrinter, FusedUnits};
 use crate::shape_check::ShapeCheck;
 
 /// What one `Transpiler::compile` cost.
@@ -43,15 +44,18 @@ pub struct Compiled {
     pub(crate) report: CompiledReport,
     /// One module per body, by body index; `None` for a body with nothing to run.
     modules: Vec<Option<&'static RawDeviceType>>,
+    /// The module of each fused unit, by domain of the design's fusion plan.
+    units: Vec<&'static RawDeviceType>,
 }
 
 impl Compiled {
     /// Binds each running body of `ir` (one with a plan) to the module of the library that
-    /// carries its name, after checking that module's default shape against the plan's shape entry
-    /// by entry: a mismatch is a transpiler defect, named here instead of simulated wrongly.
+    /// carries its name, and each fused unit to the module named `fused:<domain>`, after checking that module's default
+    /// shape against the plan's shape entry by entry: a mismatch is a transpiler defect, named here instead of
+    /// simulated wrongly.
     pub(crate) fn bind(
         ir: Arc<Ir>,
-        plans: &[Option<BodyPlan>],
+        (plans, fused): (&[Option<BodyPlan>], &FusedUnits),
         entry: CacheEntry,
         loaded: Loaded,
         report: CompiledReport,
@@ -71,6 +75,7 @@ impl Compiled {
             }
             modules.push(Some(module));
         }
+        let units = Self::units(&loaded, fused)?;
         let recomputed = !DerivePlan::of(&ir).bindings().is_empty();
         if recomputed && !loaded.derives() {
             return Err(TranspileError::Load {
@@ -78,7 +83,22 @@ impl Compiled {
                 cause: format!("has no symbol `{}` and the design derives params from others", crate::print::derive::SYMBOL),
             });
         }
-        Ok(Compiled { ir, entry, loaded, report, modules })
+        Ok(Compiled { ir, entry, loaded, report, modules, units })
+    }
+
+    /// The module of each unit of `fused`, its default shape checked against the unit's plan.
+    fn units(loaded: &Loaded, fused: &FusedUnits) -> Result<Vec<&'static RawDeviceType>, TranspileError> {
+        let mut units = Vec::with_capacity(fused.shapes.len());
+        for (index, plan) in fused.shapes.iter().enumerate() {
+            let name = FusedUnitPrinter::device_name(index);
+            let mismatch = |entry: String| TranspileError::ShapeMismatch { body: name.clone(), entry };
+            let module = loaded.module(&name).ok_or_else(|| mismatch(format!("a module named `{name}` (the library has {:?})", loaded.names())))?;
+            if let Some(difference) = ShapeCheck::first_difference(plan.shape.raw(), module.default_shape()) {
+                return Err(mismatch(difference));
+            }
+            units.push(module);
+        }
+        Ok(units)
     }
 
     /// The design as a solver circuit, each instance bound to its body's compiled module
@@ -125,5 +145,9 @@ impl Compiled {
 impl Modules for Compiled {
     fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
         self.modules.get(body.index()).copied().flatten()
+    }
+
+    fn fused(&self, domain: usize) -> Option<&'static RawDeviceType> {
+        self.units.get(domain).copied()
     }
 }

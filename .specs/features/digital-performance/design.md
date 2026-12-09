@@ -583,7 +583,7 @@ sequenceDiagram
 | Type | Crate / file | Purpose |
 | ---- | ------------ | ------- |
 | `FusionChoice` | `piperine-plan`, `netlist.rs` | `Members` (the oracle), `Units(FusionMode)`; `PlanNetlist::with_fusion` |
-| `Modules::fused(domain, mode)` | `piperine-plan` | The unit's device type; default `None` (the interpreter does not fuse) and then the netlist places the members |
+| `Modules::fused(domain, mode)` | `piperine-plan` | The unit's device type; default `None` (the interpreter does not fuse) and then the netlist places the members (T49: `fused(domain)`, the mode joins with T62, §8.8) |
 | `FusedDevice` | `piperine-solver`, `circuit/builder.rs` | What `CircuitBuilder::fused_device` takes beside the module and ports: the slots (member net name, pin, offset, length, initial value, writer kind), the sites, the member paths |
 | `FusedUnit` | `piperine-digital-solver`, `fused.rs` (new) | The engine's table of one unit: its `registers`, `derived`, `fault` and `trigger`, `slots: Vec<NetSlice>`, `sites: Vec<FusedSite>`, `members: Vec<String>` |
 | `NetSlice` | same | A member net as a range of a state net: name rank, state net, offset, length, mask bit, has an initial value |
@@ -792,6 +792,25 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   so the two tests of tasks.md named `..._is_discarded...` are `a_later_pass_that_faults_is_dropped_with_its_records`
   and `a_later_pass_that_finishes_is_dropped`, and the end of such a pass is `LaterPass::Dropped`; the cheapest
   option, as adding a word to the dictionary is a guard change outside the task.
+- **T49, the units in every library.** `Transpiler::new` prints the units once (`print::fused::FusedUnits`: the
+  fusion plan, each unit's `FusedUnitPlan` and module, the paths they import); `LibraryPrinter::design` takes them as
+  an `Option` and adds each module after the bodies' own; `Compiled::bind` binds `fused:<k>` and checks its default
+  shape against its plan as it checks a body's; `Modules::fused(domain)` supplies it, and its default answers `None`.
+  The cache key is the hash of the source, which now holds the units, so it covers them unchanged. `fusing()` is gone:
+  fusing is the default. No golden moves: the five transpile goldens are analog designs and have no domain.
+- **T49, a refused unit (AFK decision 2026-12-09, for the user's review).** §8.3 asks that a form the kernels do not
+  print be `UnprintedForm` for every instance of its body. The printer's refusal names a unit, not a body, so the
+  cheapest consistent option leaves out every member of the domain whose unit is refused, with the refusal's text,
+  and groups the domains again (`FusionPlan::leaving`); each refusal leaves at least one candidate out, so it ends.
+  The members run on the engine as their own devices, as before; the report names each. No design of the corpus or
+  the bench meets a refusal today.
+- **T49, `Modules::fused(domain)` without its mode (AFK decision 2026-12-09, for the user's review).** §8.5 writes
+  `Modules::fused(domain, mode)`; the mode (`FusionMode`) arrives with DP-P6 (T62), so T49 gives the method the
+  domain alone, and T62 adds the mode. The `pass_limit` value and the seeding of a param port are the netlist's,
+  which places a unit with its bindings (T51); T49 prints and binds the units, and places none.
+- **T49, the interpreter.** The interpreter runs the analog subset and refuses every design with a carrier, so it
+  never meets a domain: `the_interpreter_has_no_unit` asserts that it refuses the bench cases that have domains and that
+  over a design it runs `Modules::fused` keeps its default.
 
 ---
 

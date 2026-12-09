@@ -26,7 +26,7 @@ pub use stability::InputStability;
 pub use unit::{FusedUnitPins, FusedUnitPlan, GlobalPin, UnitPinBinding, ValuePin};
 pub use state::{BoundaryInput, BoundaryOutput, BoundarySource, FusedBoundary, FusedSlot, FusedState, MemberReaction, ReadAspects, SlotWriter, StateByte};
 
-use piperine_ir::Ir;
+use piperine_ir::{InstanceId, Ir};
 
 use crate::plan::BodyPlan;
 
@@ -78,8 +78,17 @@ impl FusionPlan {
     /// The plan of `ir`, its bodies planned by `plans` (by body index; `None` for a body with nothing to run). The same
     /// design gives the same plan.
     pub fn of(ir: &Ir, plans: &[Option<BodyPlan>]) -> FusionPlan {
+        FusionPlan::leaving(ir, plans, &[])
+    }
+
+    /// The plan of `ir` with each instance of `left` left out for its reason before the domains are grouped: a member
+    /// whose unit the printer refused stays on the event engine, and the domains are grouped again without it.
+    pub fn leaving(ir: &Ir, plans: &[Option<BodyPlan>], left: &[(InstanceId, FusionExclusion)]) -> FusionPlan {
         let usage = NetUsage::of(ir, plans);
         let mut standings = FusionCandidates::of(ir, plans);
+        for (instance, exclusion) in left {
+            standings.leave(*instance, exclusion.clone());
+        }
         let grouped = DomainGrouping::of(ir, &usage, &mut standings);
         let inputs = FusionInputs { ir, plans, usage: &usage };
         let domains = grouped.into_iter().map(|domain| FusedDomainPlan::of(&inputs, domain)).collect();

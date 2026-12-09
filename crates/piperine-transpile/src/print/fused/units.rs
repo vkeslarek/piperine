@@ -1,0 +1,65 @@
+//! `FusedUnits`: the units of a design, printed once, and the fusion plan they were printed from. A domain whose
+//! unit the printer refuses (a form the kernels or the flat state do not hold) is not printed: each of its members is
+//! left out of fusion as `FusionExclusion::UnprintedForm` with the refusal's text, the domains are grouped again
+//! without them, and the members run on the event engine as their own devices, as before.
+
+use std::collections::BTreeSet;
+
+use piperine_ir::{InstanceId, Ir};
+use piperine_plan::{BodyPlan, FusedUnitPlan, FusionExclusion, FusionPlan};
+
+use crate::TranspileError;
+use crate::print::ShapePrinter;
+use crate::print::fused::{FusedModule, FusedUnitPrinter, WorkLayout};
+
+/// The units of a design: the fusion plan, the shape of each unit and its module, by domain.
+#[derive(Clone, Debug)]
+pub struct FusedUnits {
+    /// The fusion plan the units were printed from: each domain has its unit.
+    pub plan: FusionPlan,
+    /// The shape of each unit, by domain.
+    pub shapes: Vec<FusedUnitPlan>,
+    /// The module of each unit, by domain.
+    pub modules: Vec<FusedModule>,
+    /// The paths the modules' text names: what the file imports for them.
+    pub uses: BTreeSet<&'static str>,
+}
+
+impl FusedUnits {
+    /// The units of `ir`, its bodies planned by `plans`: the design's fusion plan, grouped again without the members of
+    /// each domain whose unit is refused until every domain prints. Each refusal leaves at least one candidate out, so
+    /// the grouping ends.
+    pub fn of(ir: &Ir, plans: &[Option<BodyPlan>]) -> FusedUnits {
+        let mut left: Vec<(InstanceId, FusionExclusion)> = Vec::new();
+        loop {
+            let plan = FusionPlan::leaving(ir, plans, &left);
+            match FusedUnits::printed(ir, plans, plan) {
+                Ok(units) => return units,
+                Err((members, form)) => left.extend(members.into_iter().map(|member| (member, FusionExclusion::UnprintedForm(form.clone())))),
+            }
+        }
+    }
+
+    /// The units of `plan`, or the members of the first domain whose unit is refused, with the refusal's text.
+    fn printed(ir: &Ir, plans: &[Option<BodyPlan>], plan: FusionPlan) -> Result<FusedUnits, (Vec<InstanceId>, String)> {
+        let mut shapes_printer = ShapePrinter::new();
+        let mut uses = BTreeSet::new();
+        let mut shapes = Vec::with_capacity(plan.domains.len());
+        let mut modules = Vec::with_capacity(plan.domains.len());
+        for (index, domain) in plan.domains.iter().enumerate() {
+            let refused = |text: String| (domain.domain.members.clone(), text);
+            let unit = plan.unit(ir, plans, index).map_err(|error| refused(error.to_string()))?;
+            let layout = WorkLayout::of(ir, plans, domain, &unit);
+            let module = FusedUnitPrinter::new(ir, plans, (index, domain), &unit, &layout).module(&mut shapes_printer, &mut uses).map_err(|error: TranspileError| refused(error.to_string()))?;
+            shapes.push(unit);
+            modules.push(module);
+        }
+        uses.extend(shapes_printer.uses().iter().copied());
+        Ok(FusedUnits { plan, shapes, modules, uses })
+    }
+
+    /// Whether the design has a unit: its runtime gains `runtime/fused.rs`.
+    pub fn any(&self) -> bool {
+        !self.modules.is_empty()
+    }
+}
