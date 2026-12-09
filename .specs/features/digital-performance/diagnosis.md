@@ -1038,3 +1038,64 @@ take 3.3 ms); the teardown and the start evaluation are one allocation set and o
 generated unit (one state per domain, one evaluation per domain) is what removes. T76 stops at the measurement: no
 code changes. `DP-P4.1` prints FAIL at the case's 2 000 cycles and is not moved; at a length where the run's fixed
 cost is amortized (200 000 cycles) it prints PASS.
+
+## The cycle window (2026-12-09, after T76)
+
+**The method.** DP-P4 bounds a cost per cycle, and T76 showed that what sparse10000 paid on top of counter64 was a
+cost per run. From this commit the bench times, for every case alike, the cycle window: from the start's step
+(after the solver is built, the operating point and the instant at the start) to the last accepted step. The session
+measures it (`Session::run_timing`: a clock on the step observer stamps the first and the last step; the setup is the
+run's entry to the first stamp, the teardown the last stamp to the run's return, the table and the drop of the solver
+included). The best of three is the run with the shortest window, with its own setup and teardown, printed apart:
+`PRINT run <case> setup_ms=.. teardown_ms=.. (once per run, outside ns/cycle; not gated)`. No bound moved.
+
+```
+CASE counter64 cycles=200000 run_s=0.330 ns/cycle=1652 ns/call=236 calls/cycle=7
+CASE sparse10000 cycles=2000 run_s=0.004 ns/cycle=1812 ns/call=259 calls/cycle=7
+PRINT run counter64 setup_ms=0.05 teardown_ms=0.04
+PRINT run sparse10000 setup_ms=18.03 teardown_ms=35.12
+GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS
+```
+
+`DP-P4.1` PASS: 1 812 against 1 652 (1.10x, bound 1.2x). The 53 ms of setup and teardown are the fixed cost T76 found
+(51 ms by the three lengths), two thirds of it the teardown (the drop of the bound solver, 61 % of the T76 profile).
+It is a `GAPS.md` row for T68, owned by a later feature.
+
+**The table, cycle window** (pinned to core 2, one case group per process, the figure of the process named for the
+case; release bench at `5b2f70344`; the twin of the T37 table):
+
+| Case | T37 ns/cycle | T75 ns/cycle (whole run) | cycle window ns/cycle | setup ms | teardown ms | Verilator | ratio | ns/element |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| flops100 | 47 202 | 42 909 | 42 593 | 0.11 | 0.17 | 44.8 | 951x | 426 |
+| flops1000 | 565 467 | 495 187 | 488 839 | 0.81 | 1.91 | 277.5 | 1 762x | 489 |
+| flops10000 | 15 976 203 | 14 807 612 | 12 524 674 | 16.97 | 34.92 | 2 013.6 | 6 220x | 1 252 |
+| pipeline100 | 58 421 | not measured | 54 697 | 0.14 | 0.26 | 49.0 | 1 116x | 547 |
+| pipeline1000 | 788 678 | not measured | 658 385 | 1.19 | 2.72 | 309.2 | 2 129x | 658 |
+| pipeline10000 | 23 457 615 | not measured | 18 339 549 | 19.96 | 46.22 | 2 042.6 | 8 979x | 1 834 |
+| chain100 | 10 856 | not measured | 10 382 | 0.08 | 0.09 | 71.3 | 146x | 104 |
+| chain1000 | 104 437 | not measured | 99 071 | 0.49 | 1.16 | 659.7 | 150x | 99 |
+| chain10000 | 3 971 841 | not measured | 2 108 097 | 11.15 | 21.77 | 6 555.2 | 322x | 211 |
+| counter64 | 1 895 | 1 675 | 1 652 | 0.05 | 0.04 | 31.5 | 52x | |
+| fsm | 1 974 | 1 703 | 1 692 | 0.05 | 0.03 | 32.4 | 52x | |
+| dpwm | 5 017 | 3 847 | 3 931 | 0.06 | 0.04 | 33.8 | 116x | |
+| sparse10000 | 26 703 | 26 208 | 1 812 | 18.03 | 35.12 | 33.0 | 55x | |
+
+**What moved.** Where a case runs many cycles the window changes nothing beyond noise (counter64, fsm, dpwm, flops100,
+flops1000, the 100 cases: -1.4 % to +2.2 % against T75). The 10 000 cases run 20 cycles (sparse10000 2 000), so their
+51 to 66 ms of setup and teardown were 2.6 ms (flops10000), 3.3 ms (pipeline10000) and 1.6 ms (chain10000) of each cycle:
+flops10000 -15 %, pipeline10000 -22 % against T37 (T75 did not run pipeline), chain10000 -47 % against T37, sparse10000 -93 %.
+The other gates:
+
+| Gate | Whole run (T37) | Cycle window | Verdict |
+| --- | --- | --- | --- |
+| DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 | 3.39x | 1 252 against 426: 2.94x (same process: 413 / 139 per call) | FAIL, not moved |
+| DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 | 1.35x | 686 against 547 in one process: 1.25x | PASS |
+| DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 | 14.2x | 1.10x | PASS |
+
+The slopes (log-log over 100, 1 000 and 10 000, ours against Verilator): flops 1.234 against 0.826 (+0.408), pipeline
+1.263 against 0.810 (+0.453), chain 1.154 against 0.982 (+0.172); at T37 +0.438, +0.492 and +0.300. Part of what the
+slope paid at 10 000 was the fixed cost of the run; the rest, the cost per element rising 2.9x from 100 to 10 000 for
+flops, is the cache footprint of "What fusion must remove", unchanged. The groups `flops100`, `pipeline100` and
+`chain100` exit non-zero under `DIGITAL_BENCH_GATE=1`: a gate their process judges fails (DP-P2.1 for flops; for
+pipeline and chain a gate the run script did not keep, it keeps only the DP-P2 and DP-P4 lines).
+

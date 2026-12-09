@@ -1171,6 +1171,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 - [x] with a fix: every engine test passes unedited (no fix: measurement only)
 - [x] Gate check passes: Engine (with a fix), Build (measurement only)
 
+**After T76** (2026-12-09, the coordinator's decision while the user was AFK): DP-P4 bounds the cost per cycle, so the bench times the cycle window only, for every case alike (from the start's step to the last step); the setup and the teardown print apart (`PRINT run <case> setup_ms= teardown_ms=`). Commit `test(bench): time the cycle window; ...`. Under it `GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS` (1 812 against 1 652, 1.10x; bound not moved). The fixed cost is the GAPS row of T68.
+
 **Tests**: integration
 **Gate**: engine
 
@@ -1835,8 +1837,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 #### T68: The project's documents
 
-**What**: `ROADMAP.md` (the row of this feature), `ARCHITECTURE.md` (the fused unit on the path, the rule of pass groups, per the answer to question D4), `CLAUDE.md` (the pipeline line, the two on-demand targets), `README.md` of `examples/buck` where it lists on-demand targets, and spec.md's traceability (each requirement with its tasks and status).
-**Where**: `ARCHITECTURE.md`
+**What**: `ROADMAP.md` (the row of this feature), `ARCHITECTURE.md` (the fused unit on the path, the rule of pass groups, per the answer to question D4), `CLAUDE.md` (the pipeline line, the two on-demand targets), `README.md` of `examples/buck` where it lists on-demand targets, and spec.md's traceability (each requirement with its tasks and status). And one `GAPS.md` row (added 2026-12-09 during the AFK run, after T76): a run's fixed setup and teardown cost, about 50 ms at 10 000 instances (about 5 us per instance), of which the drop of the bound solver is 61 %; the bench times the cycle window and prints the two apart (`PRINT run <case> setup_ms= teardown_ms=`, `diagnosis.md` "The cycle window"); the owner is a later feature.
+**Where**: `ARCHITECTURE.md`, `GAPS.md`
 **Depends on**: T67
 **Reuses**: `the_architecture_document_names_every_step_and_owner`, `instructions_list_the_kept_crates`
 **Requirement**: DP-01, DP-25
@@ -1846,6 +1848,7 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 - [ ] both guards pass
 - [ ] no sentence names a figure that `diagnosis.md` does not hold
+- [ ] `GAPS.md` holds the row of a run's fixed setup and teardown cost, its owner a later feature
 - [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards`)
 
 **Tests**: integration
