@@ -51,13 +51,13 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 457 | 0 | 1 | 16519 | 135 |
-| `piperine-abi` | 2 | 78 | 101 | 0 | 4085 | 0 |
+| `piperine-abi` | 2 | 79 | 101 | 0 | 4103 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 74 | 0 | 2724 | 0 |
 | `piperine-analog-solver` | 3 | 69 | 45 | 0 | 2338 | 0 |
 | `piperine-api` | 6 | 244 | 95 | 1 | 8220 | 172 |
 | `piperine-cli` | 3 | 142 | 10 | 0 | 3819 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 535 | 0 |
-| `piperine-digital-solver` | 3 | 209 | 6 | 0 | 6614 | 0 |
+| `piperine-digital-solver` | 3 | 212 | 6 | 0 | 6687 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 3 | 0 | 0 | 0 |
 | `piperine-interpreter` | 1 | 57 | 15 | 0 | 2755 | 0 |
 | `piperine-ir` | 2 | 162 | 1 | 0 | 8107 | 0 |
@@ -66,12 +66,12 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 2105 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 626 | 49 | 0 | 16780 | 472 |
+| `piperine-parity` | 12 | 634 | 49 | 0 | 16858 | 472 |
 | `piperine-plan` | 2 | 100 | 6 | 0 | 4500 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 109 | 92 | 1 | 3320 | 27 |
 | `piperine-solver` | 7 | 313 | 40 | 1 | 10256 | 1 |
-| `piperine-transpile` | 6 | 144 | 70 | 1 | 10360 | 60 |
+| `piperine-transpile` | 6 | 144 | 72 | 1 | 10360 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
 | **total** | **81** | **4148** | **580** | **5** | **130470** | **1377** |
 
@@ -82,13 +82,13 @@ After minus before, for the three columns the feature set out to move: targets, 
 | Crate | Integration targets | Tests in them | Run s |
 |---|---|---|---|
 | `piperine` | -22 | +35 | -136 |
-| `piperine-abi` | -9 | +26 | +0 |
+| `piperine-abi` | -9 | +27 | +0 |
 | `piperine-abi-macros` | +0 | +0 | +0 |
 | `piperine-analog-solver` | -10 | +3 | +0 |
 | `piperine-api` | -20 | +16 | -211 |
 | `piperine-cli` | -7 | -53 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
-| `piperine-digital-solver` | -13 | +45 | +0 |
+| `piperine-digital-solver` | -13 | +48 | +0 |
 | `piperine-heap-fixtures` | +0 | +0 | +0 |
 | `piperine-interpreter` | -6 | +0 | +0 |
 | `piperine-ir` | -13 | +0 | +0 |
@@ -97,7 +97,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +0 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +30 | -152 |
+| `piperine-parity` | -50 | +38 | -152 |
 | `piperine-plan` | -7 | +39 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +109 | +27 |
