@@ -432,7 +432,8 @@ impl EngineDigital {
 
     /// Registers a host waiter on event net `net` (ABI Annex D): the host is an `IRREVERSIBLE`
     /// reaction on it. A look-ahead stops before an instant that fires it; `run_instant` suspends
-    /// that instant after the microstep it fired in and reports it in `EngineOutcome::host_events`.
+    /// that instant after the microstep it fired in and reports it in `EngineOutcome::host_events`. On a plan that holds
+    /// a fused unit the next instant is refused, naming the waiter and the units.
     pub fn wait(&mut self, net: DigitalNetId) {
         if !self.waited.contains(&net) {
             self.waited.push(net);

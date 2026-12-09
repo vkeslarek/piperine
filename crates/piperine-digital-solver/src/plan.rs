@@ -20,6 +20,7 @@ use crate::observe::{ObservationNames, ObservedEvent};
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::tick::TickResolution;
 use crate::error::DigitalError;
+use crate::fused::{FusedTable, FusedUnit, NetSlice};
 use crate::pin_tables::{PinPlace, PinTables};
 use crate::reading::{CellReading, InstanceReading, PinKind};
 
@@ -573,6 +574,8 @@ pub struct DigitalPlan {
     pub(crate) call_scratch: SharedScratch,
     /// The lists of a microstep's reactions, reused from microstep to microstep.
     pub(crate) microstep: MicrostepScratch,
+    /// The fused units among the instances, and the member net each of their slices stands for.
+    pub(crate) fused: FusedTable,
 }
 
 /// The id of each net by its name: a host write finds its net without scanning the nets.
@@ -634,11 +637,18 @@ impl NetLayouts {
 
 impl DigitalPlan {
     /// Checks and binds `instances` over `nets`.
-    pub fn bind(nets: Vec<DigitalNetSpec>, mut instances: Vec<DigitalInstancePlan>, resolution: TickResolution) -> Result<DigitalPlan, DigitalError> {
+    pub fn bind(nets: Vec<DigitalNetSpec>, instances: Vec<DigitalInstancePlan>, resolution: TickResolution) -> Result<DigitalPlan, DigitalError> {
+        DigitalPlan::bind_fused(nets, instances, resolution, Vec::new())
+    }
+
+    /// `bind`, with the table of each fused unit among `instances` (`units`: the instance's position and its table),
+    /// each checked against the instance's shape (`FusedTable::bind`).
+    pub fn bind_fused(nets: Vec<DigitalNetSpec>, mut instances: Vec<DigitalInstancePlan>, resolution: TickResolution, units: Vec<(usize, FusedUnit)>) -> Result<DigitalPlan, DigitalError> {
         let inputs: Vec<ShapeInput<'_>> =
             instances.iter().map(|i| ShapeInput { path: &i.path, shape: i.handle.shape(), pins: &i.pins }).collect();
         let readings = Self::read_shapes(&inputs)?;
         let analysis = Self::analyze_readings(&nets, &inputs, &readings, resolution)?;
+        let fused = FusedTable::bind(&nets, &instances, &readings, units)?;
         let dag = Dag::build(analysis.functions(), &nets)?;
         let cone = Self::parameter_cone(&nets, &instances, &readings, &analysis, &dag);
         let names = Arc::new(ObservationNames::new(
@@ -666,7 +676,23 @@ impl DigitalPlan {
             call_plans,
             call_scratch,
             microstep: MicrostepScratch::default(),
+            fused,
         })
+    }
+
+    /// The table of the fused unit at instance position `instance`, if the instance is one.
+    pub fn fused_unit(&self, instance: usize) -> Option<&FusedUnit> {
+        self.fused.unit(instance)
+    }
+
+    /// The slice the member net `net` of a fused unit is read through, if `net` is one.
+    pub fn slice(&self, net: DigitalNetId) -> Option<&NetSlice> {
+        self.fused.slice(net)
+    }
+
+    /// Whether some instance of the plan is a fused unit.
+    pub fn holds_units(&self) -> bool {
+        self.fused.holds_units()
     }
 
     /// The names an observation of this plan is named and ordered by.

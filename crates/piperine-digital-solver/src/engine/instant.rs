@@ -293,6 +293,7 @@ impl EngineDigital {
         mode: EngineMode,
         lookahead: bool,
     ) -> Result<Stepped, DigitalError> {
+        self.refuse_waiters_beside_units()?;
         self.now = at;
         let mut out = EngineOutcome::default();
         self.reached.begin(self.plan.nets.len());
@@ -342,6 +343,20 @@ impl EngineDigital {
             out.finish |= settled.finish;
         }
         Ok(self.report(lookahead, out))
+    }
+
+    /// A host waiter on a plan that holds a fused unit, refused by name (design.md §8.5): a waiter is an `IRREVERSIBLE`
+    /// reaction of the host's, which a unit's passes cannot stop for, so a run with one binds the members instead.
+    fn refuse_waiters_beside_units(&self) -> Result<(), DigitalError> {
+        if self.waited.is_empty() || !self.plan.holds_units() {
+            return Ok(());
+        }
+        let waiters: Vec<&str> = self.waited.iter().map(|net| self.plan.nets[net.0 as usize].name.as_str()).collect();
+        let units: Vec<&str> = self.plan.fused.unit_paths(&self.plan.instances).collect();
+        Err(DigitalError::Bind {
+            rule: "wait",
+            what: vec![format!("a host waiter on `{}` cannot run beside the fused units {}: a run with a host waiter binds their members", waiters.join("`, `"), units.join(", "))],
+        })
     }
 
     /// Opens the microstep `here`: the commits due at it apply (a write to a host param is noted in `out`), the

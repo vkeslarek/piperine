@@ -1452,9 +1452,9 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] `tests/plan` tests: `a_unit_table_that_does_not_fit_its_shape_is_refused`, `a_slot_past_its_state_net_is_refused`, `a_host_waiter_on_a_fused_plan_is_refused_by_name`
-- [ ] a plan with no unit binds and runs as before; every existing test passes unedited
-- [ ] Gate check passes: Engine
+- [x] `tests/plan` tests: `a_unit_table_that_does_not_fit_its_shape_is_refused`, `a_slot_past_its_state_net_is_refused`, `a_host_waiter_on_a_fused_plan_is_refused_by_name`
+- [x] a plan with no unit binds and runs as before; every existing test passes unedited (the table is a bind argument, `DigitalPlan::bind_fused`, design.md §8.8)
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

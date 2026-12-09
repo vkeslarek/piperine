@@ -812,6 +812,27 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   never meets a domain: `the_interpreter_has_no_unit` asserts that it refuses the bench cases that have domains and that
   over a design it runs `Modules::fused` keeps its default.
 
+### 8.8 (continued) Decisions taken in execution (Phase 9, 2026-12-09, AFK run)
+
+- **T50, the table goes in beside the instances, not in them (AFK decision 2026-12-09, for the user's review).** T50
+  writes `DigitalInstancePlan::fused`; eleven sites, tests among them, build `DigitalInstancePlan` field by field, and a
+  new field would edit tests that name no renamed item. The cheapest consistent option is a bind argument:
+  `DigitalPlan::bind_fused(nets, instances, resolution, units)` with `units` the instance's position and its
+  `FusedUnit`; `bind` calls it with none. The plan keeps the tables in a `FusedTable` (by instance, and the slice of each
+  member net) and answers `fused_unit(instance)`, `slice(net)` and `holds_units()`.
+- **T50, a member net stays a net of the plan (AFK decision 2026-12-09, for the user's review).** Each slot stands for a
+  net the plan declares and binds to no pin, of the slot's length: its name, its rank and its id are the ones the
+  observations, the probes (by position in `plan().nets`) and a host read go by. Bind refuses a slot whose net a pin
+  is bound to, a slot past its state net, a state net that is not a private pin's of the right kind, a mask bit past
+  the commit mask, a site past the unit's statements, and a unit with no member, with `DigitalError::Bind { rule:
+  "fused" }` naming the unit.
+- **T50, the waiter refusal is deferred to the next instant (AFK decision 2026-12-09, for the user's review).**
+  `EngineDigital::wait` returns `()`, and four tests call it with no result; changing its signature edits them. On a
+  plan that holds a unit, the next `run_instant` returns `DigitalError::Bind { rule: "wait" }` naming the waited net
+  and the units, before any microstep runs.
+- **T50, `FusedRecordSite`.** The naming guard refuses a second `FusedSite` (the plan's is in `piperine-plan`); the
+  engine's is `FusedRecordSite`.
+
 ---
 
 ## 9. DP-P6: the mode of a domain

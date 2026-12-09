@@ -9,6 +9,7 @@ use piperine_abi::raw::ShapeLayout;
 use piperine_abi::shape::specification::{DiscretePinFlag, Linkage, LinkageKind};
 use piperine_abi::shape::view::ShapeView;
 use piperine_digital_solver::error::DigitalError;
+use piperine_digital_solver::fused::FusedUnit;
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use piperine_digital_solver::pin_tables::PinTables;
 use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan};
@@ -37,6 +38,27 @@ impl PlanBinding {
         resolution: TickResolution,
         adjust: impl FnOnce(&mut Vec<DigitalNetSpec>),
     ) -> Result<DigitalPlan, DigitalError> {
+        let (mut nets, instances) = PlanBinding::placed(devices);
+        adjust(&mut nets);
+        DigitalPlan::bind(nets, instances, resolution)
+    }
+
+    /// `bind_by_name`, with the member nets `members` added after the placed devices' nets, and the table of each fused
+    /// unit among `devices` that `units` makes from the nets (the instance's position and its table).
+    pub fn bind_units(
+        devices: Vec<Placed<'_>>,
+        members: Vec<DigitalNetSpec>,
+        units: impl FnOnce(&[DigitalNetSpec]) -> Vec<(usize, FusedUnit)>,
+        resolution: TickResolution,
+    ) -> Result<DigitalPlan, DigitalError> {
+        let (mut nets, instances) = PlanBinding::placed(devices);
+        nets.extend(members);
+        let tables = units(&nets);
+        DigitalPlan::bind_fused(nets, instances, resolution, tables)
+    }
+
+    /// The nets and the instance plans of `devices`, bound by net name as `bind_by_name` says.
+    fn placed(devices: Vec<Placed<'_>>) -> (Vec<DigitalNetSpec>, Vec<DigitalInstancePlan>) {
         let mut nets: Vec<DigitalNetSpec> = Vec::new();
         let mut by_name: HashMap<String, DigitalNetId> = HashMap::new();
         let mut samples: HashMap<String, u32> = HashMap::new();
@@ -61,13 +83,17 @@ impl PlanBinding {
             }
             instances.push(DigitalInstancePlan { path: path.to_string(), handle, pins });
         }
-        adjust(&mut nets);
-        DigitalPlan::bind(nets, instances, resolution)
+        (nets, instances)
     }
 
     /// The id of the net called `name` in a bound plan.
     pub fn net_named(plan: &DigitalPlan, name: &str) -> DigitalNetId {
-        let i = plan.nets.iter().position(|n| n.name == name).unwrap_or_else(|| panic!("no net called {name}"));
+        PlanBinding::net_in(&plan.nets, name)
+    }
+
+    /// The id of the net called `name` among `nets`.
+    pub fn net_in(nets: &[DigitalNetSpec], name: &str) -> DigitalNetId {
+        let i = nets.iter().position(|n| n.name == name).unwrap_or_else(|| panic!("no net called {name}"));
         DigitalNetId(i as u32)
     }
 }

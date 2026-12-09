@@ -15,6 +15,7 @@ use piperine_device_fixtures::analyses;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::examples;
+use piperine_device_fixtures::fused;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::partials::{Fixture, PartialsCheck};
 use piperine_device_fixtures::solver_devices;
@@ -175,6 +176,11 @@ impl EveryDevice {
             ListedDevice::of_implemented::<digital::Successor>(digital::Successor::module(), Check::Generic),
             ListedDevice::of_implemented::<digital::Timer>(digital::Timer::module(), Check::Generic),
         ]
+    }
+
+    /// The devices of `fused`.
+    fn fused() -> Vec<ListedDevice> {
+        vec![ListedDevice::of_implemented::<fused::TwoSlotUnit>(fused::TwoSlotUnit::module(), Check::Generic)]
     }
 
     /// The devices of `examples`.
@@ -442,6 +448,7 @@ impl EveryDevice {
         every.extend(EveryDevice::circuit());
         every.extend(EveryDevice::digital());
         every.extend(EveryDevice::examples(&modules));
+        every.extend(EveryDevice::fused());
         every.extend(EveryDevice::mixed());
         every.extend(EveryDevice::solver_devices_abi_ac());
         every.extend(EveryDevice::solver_devices_abi_dc());

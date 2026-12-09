@@ -1,0 +1,135 @@
+//! Hand-written fused units (design.md §8.2, §8.5): a device with the pins a fused domain's unit has (`registers` with
+//! its commit mask, `derived`, `fault`, `trigger`), and the engine's table of it. Each stands for a small domain of
+//! members whose nets are slices of its state, so the engine's handling of a unit is tested without a compiled design.
+
+use std::sync::OnceLock;
+
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::layout::{BIT, LOW};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::{List, RawDeviceType, ShapeField, ShapeLayout, Str, leaf};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_abi::shape::specification::{
+    CommitSiteSpecification, DiscretePinFlag, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, Write,
+};
+use piperine_digital_solver::fused::{FusedUnit, NetSlice};
+use piperine_digital_solver::net::DigitalNetSpec;
+
+use crate::binding::PlanBinding;
+use crate::examples::ShapeParts;
+
+static TWO_BYTES_FIELDS: [ShapeField; 1] = [ShapeField { name: Str::from_static("bytes"), leaf: leaf::U8, offset: 0, count: 2 }];
+/// Two bytes: a register slot and its commit mask.
+pub static TWO_BYTES: ShapeLayout = ShapeLayout { size: 2, align: 1, fields: List::from_slice(&TWO_BYTES_FIELDS) };
+
+static MEMBER_FIELDS: [ShapeField; 1] = [ShapeField { name: Str::from_static("member"), leaf: leaf::U32, offset: 0, count: 1 }];
+/// One `U32`: the ordinal of the member that faulted.
+pub static MEMBER: ShapeLayout = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&MEMBER_FIELDS) };
+
+// ─── TwoSlotUnit ───────────────────────────────────────────────────────────
+
+/// The unit of a domain of two members: a flip-flop `ff` (`q <- d` on a rising `clk`) and an inverter `inv`
+/// (`nq = !q`). Its slots: `ff.q`, a register (byte 0 of `registers`, mask bit 0), and `inv.nq`, a definition (byte 0
+/// of `derived`).
+///
+/// pins: registers=0 (PRIVATE, `[q, mask]`, init `[0, 0]`); derived=1 (PRIVATE BIT); clk=2 (PORT 0 BIT); d=3 (PORT 1
+///       BIT); fault=4 (PRIVATE U32, QUIET); trigger=0 (PRIVATE event)
+/// fn 0 "evaluate": reads [registers] writes [derived]; `nq = !q`
+/// fn 1 "events":   reads [clk.VALUE, clk.PREVIOUS, clk.CHANGED] writes [trigger]; fires on a rising `clk`
+/// reaction 0 "react": on [trigger] reads [d, registers] writes [S0 {registers}, S1 {fault}]; `registers <- [d, 1]`
+pub struct TwoSlotUnit;
+static TWO_SLOT_UNIT: OnceLock<RawDeviceType> = OnceLock::new();
+
+impl TwoSlotUnit {
+    /// The shape of `TwoSlotUnit`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let registers = builder.discrete_pin(DiscretePinSpecification::new("registers", &TWO_BYTES, Linkage::private()).initial_value(&[0, 0]));
+        let derived = builder.discrete_pin(DiscretePinSpecification::new("derived", &BIT, Linkage::private()));
+        let clk = builder.discrete_pin(DiscretePinSpecification::new("clk", &BIT, Linkage::port(0)));
+        let data = builder.discrete_pin(DiscretePinSpecification::new("d", &BIT, Linkage::port(1)));
+        let fault = builder.discrete_pin(DiscretePinSpecification::new("fault", &MEMBER, Linkage::private()).flag(DiscretePinFlag::Untracked));
+        let trigger = builder.event_pin(EventPinSpecification::new("trigger", Linkage::private()));
+        let mut evaluate = FunctionSpecification::new("evaluate");
+        evaluate.read::<u16>(Read::discrete_pin_value(registers));
+        evaluate.write::<u8>(Write::discrete_pin_value(derived));
+        builder.function(evaluate);
+        let mut events = FunctionSpecification::new("events");
+        events.read::<u8>(Read::discrete_pin_value(clk));
+        events.read::<u8>(Read::discrete_pin_previous(clk));
+        events.read::<u8>(Read::discrete_pin_changed(clk));
+        events.write::<u8>(Write::event_pin_fired(trigger));
+        builder.function(events);
+        let mut react = ReactionSpecification::new("react");
+        react.triggered_by(trigger);
+        react.read::<u8>(Read::discrete_pin_value(data));
+        react.read::<u16>(Read::discrete_pin_value(registers));
+        react.commit_site(CommitSiteSpecification::discrete_pin(registers, 0, 2));
+        react.commit_site(CommitSiteSpecification::discrete_pin(fault, 0, 4));
+        builder.reaction(react);
+        builder.freeze().expect("the two-slot unit's shape freezes")
+    }
+
+    /// The module of the device.
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<TwoSlotUnit>(&TWO_SLOT_UNIT, "two_slot_unit")
+    }
+
+    /// An instance of the device.
+    pub fn handle() -> DeviceHandle {
+        DeviceHandle::create(TwoSlotUnit::module(), &[]).expect("a fixture device creates")
+    }
+
+    /// The member nets of the unit placed at `path`, in slot order: `ff.q` and `inv.nq`, one byte each, bound to no pin.
+    pub fn members() -> Vec<DigitalNetSpec> {
+        vec![DigitalNetSpec::discrete("ff.q", 1, 1), DigitalNetSpec::discrete("inv.nq", 1, 1)]
+    }
+
+    /// The engine's table of the unit placed at `path` among `nets`, bound by `PlanBinding` (its private pins on
+    /// `<path>.<pin>`) with the member nets of `members`.
+    pub fn table(nets: &[DigitalNetSpec], path: &str) -> FusedUnit {
+        let net = |name: &str| PlanBinding::net_in(nets, name);
+        let (registers, derived) = (net(&format!("{path}.registers")), net(&format!("{path}.derived")));
+        FusedUnit {
+            registers: Some(registers),
+            derived: Some(derived),
+            fault: Some(net(&format!("{path}.fault"))),
+            trigger: Some(net(&format!("{path}.trigger"))),
+            mask: (1, 1),
+            slots: vec![
+                NetSlice { net: net("ff.q"), state: registers, offset: 0, length: 1, mask_bit: Some(0), initial: Some(LOW.to_vec()) },
+                NetSlice { net: net("inv.nq"), state: derived, offset: 0, length: 1, mask_bit: None, initial: None },
+            ],
+            sites: Vec::new(),
+            members: vec!["ff".to_string(), "inv".to_string()],
+        }
+    }
+}
+
+impl DeviceImplementation for TwoSlotUnit {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, TwoSlotUnit::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((TwoSlotUnit, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        if function.position() == 0 {
+            let registers = frame.read::<u16>(ReadPosition::at(0))?.to_le_bytes();
+            return frame.write(WritePosition::at(0), &u8::from(registers[0] == 0));
+        }
+        let (now, previous, changed) = (frame.read::<u8>(ReadPosition::at(0))?, frame.read::<u8>(ReadPosition::at(1))?, frame.read::<u8>(ReadPosition::at(2))?);
+        frame.write(WritePosition::at(0), &u8::from(changed == 1 && now == 1 && previous == 0))
+    }
+
+    fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        let data = frame.read::<u8>(ReadPosition::at(0))?;
+        frame.commit_site(CommitSiteIndex::at(0)).commit(&u16::from_le_bytes([data, 1]), 0.0)?;
+        Ok(ReactionOutcome::Continue)
+    }
+}

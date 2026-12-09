@@ -1,0 +1,244 @@
+//! The engine's table of a fused unit (`digital-performance` DP-P5, design.md §8.5): a fused domain runs as one device,
+//! and the engine keeps beside it what the unit stands for. Its state nets (`registers`, `derived`, `fault`,
+//! `trigger`), each member net as a `NetSlice` of a state net, the site of each record the unit commits, and its members'
+//! paths. A member net stays a net of the plan, bound to no pin: its name, its rank and its id are the ones an
+//! observation, a probe and a host read go by, and its bytes are the slice's.
+//!
+//! `DigitalPlan::bind_fused` checks each table against the instance's shape and refuses, by name, one that does not fit.
+
+use piperine_abi::shape::specification::LinkageKind;
+
+use crate::error::DigitalError;
+use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
+use crate::pin_tables::PinPlace;
+use crate::plan::{DigitalBinding, DigitalInstancePlan};
+use crate::reading::{InstanceReading, PinKind};
+
+/// A member net as a range of a state net of its unit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NetSlice {
+    /// The member net: a net of the plan no pin is bound to, read through this slice.
+    pub net: DigitalNetId,
+    /// The state net (`registers` or `derived`) that holds its bytes.
+    pub state: DigitalNetId,
+    /// Its first byte in the state net.
+    pub offset: u32,
+    /// Its length in bytes.
+    pub length: u32,
+    /// Its bit of the commit mask of `registers`, counted from the mask's first byte; `None` for a slot of `derived`.
+    pub mask_bit: Option<u32>,
+    /// The bytes of the member net's initial value, when it has one.
+    pub initial: Option<Vec<u8>>,
+}
+
+/// Where a record the unit commits came from: the statement of the unit's reaction, and the member reaction and
+/// statement that made it, which the record is observed under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FusedRecordSite {
+    /// The statement of the unit's reaction that commits the record.
+    pub statement: u32,
+    /// The member's reaction that holds the `emit`.
+    pub reaction: u32,
+    /// The statement of that reaction.
+    pub member_statement: u32,
+}
+
+/// The engine's table of one fused unit.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FusedUnit {
+    /// The net of the unit's `registers` pin, when the domain reacts.
+    pub registers: Option<DigitalNetId>,
+    /// The net of the unit's `derived` pin, when the domain has definition slots.
+    pub derived: Option<DigitalNetId>,
+    /// The net of the unit's `fault` pin: the ordinal of the member whose code faulted.
+    pub fault: Option<DigitalNetId>,
+    /// The net of the unit's `trigger` event pin.
+    pub trigger: Option<DigitalNetId>,
+    /// The commit mask of `registers`: its first byte and its length.
+    pub mask: (u32, u32),
+    /// Every member net, as a slice of a state net.
+    pub slots: Vec<NetSlice>,
+    /// The site of each record the unit commits.
+    pub sites: Vec<FusedRecordSite>,
+    /// The members' paths, by ordinal.
+    pub members: Vec<String>,
+}
+
+impl FusedUnit {
+    /// The statement of the unit's reaction that commits `registers` and opens each pass's group.
+    pub const REGISTERS: u32 = 0;
+    /// The statement that commits the ordinal of the member that faulted.
+    pub const FAULT: u32 = 1;
+
+    /// The site of the record the unit commits through `statement`.
+    pub fn site(&self, statement: u32) -> Option<&FusedRecordSite> {
+        self.sites.iter().find(|site| site.statement == statement)
+    }
+}
+
+/// Where a member net is: its unit (by instance position) and its slot there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SlicePlace {
+    /// The unit's instance position.
+    pub(crate) instance: u32,
+    /// The slot's position in the unit's `slots`.
+    pub(crate) slot: u32,
+}
+
+/// The fused units of a plan, by instance, and the member net each slice stands for.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FusedTable {
+    /// Per instance, its unit's table; `None` for an instance that is no unit.
+    units: Vec<Option<FusedUnit>>,
+    /// Per net id, the slice it is read through; `None` for a net that is no member net.
+    slice_places: Vec<Option<SlicePlace>>,
+}
+
+/// One unit's table being checked against its instance.
+struct UnitCheck<'a> {
+    /// The unit's instance.
+    instance: &'a DigitalInstancePlan,
+    /// What the view says of its shape.
+    reading: &'a InstanceReading,
+    /// The plan's nets.
+    nets: &'a [DigitalNetSpec],
+    /// Per net id, whether some pin of some instance is bound to it.
+    bound: &'a [bool],
+}
+
+impl UnitCheck<'_> {
+    /// The refusal of the unit at `path` for `why`.
+    fn refused(&self, why: String) -> DigitalError {
+        DigitalError::Bind { rule: "fused", what: vec![format!("{}: {why}", self.instance.path)] }
+    }
+
+    /// Whether `net` is the net a private pin of `kind` of the instance is bound to.
+    fn pin_net(&self, net: DigitalNetId, kind: PinKind) -> bool {
+        self.instance.pins.iter().any(|(place, binding)| {
+            let of_kind = matches!((place, kind), (PinPlace::Discrete(_), PinKind::Discrete) | (PinPlace::Event(_), PinKind::Event));
+            let private = self.reading.pins.get(place).is_some_and(|pin| pin.linkage.kind() == LinkageKind::Private);
+            of_kind && private && *binding == DigitalBinding::Net(net)
+        })
+    }
+
+    /// Checks that each state net of `unit` is the net of a pin of the instance of the right kind.
+    fn state_nets(&self, unit: &FusedUnit) -> Result<(), DigitalError> {
+        let discrete = [("registers", unit.registers), ("derived", unit.derived), ("fault", unit.fault)];
+        for (role, net) in discrete {
+            if let Some(net) = net
+                && !self.pin_net(net, PinKind::Discrete)
+            {
+                return Err(self.refused(format!("its `{role}` is net {}, which no private discrete pin of the unit is bound to", net.0)));
+            }
+        }
+        if let Some(net) = unit.trigger
+            && !self.pin_net(net, PinKind::Event)
+        {
+            return Err(self.refused(format!("its `trigger` is net {}, which no private event pin of the unit is bound to", net.0)));
+        }
+        let size = unit.registers.map_or(0, |net| self.nets[net.0 as usize].size);
+        if unit.mask.0 as u64 + unit.mask.1 as u64 > size as u64 {
+            return Err(self.refused(format!("its commit mask {}..+{} lies past the {size} bytes of `registers`", unit.mask.0, unit.mask.1)));
+        }
+        Ok(())
+    }
+
+    /// Checks one slot: on a state net of the unit, inside it, and standing for a member net of its length that no pin
+    /// is bound to.
+    fn slot(&self, unit: &FusedUnit, slot: &NetSlice) -> Result<(), DigitalError> {
+        let Some(member) = self.nets.get(slot.net.0 as usize) else {
+            return Err(self.refused(format!("a slot stands for net {}, which does not exist", slot.net.0)));
+        };
+        if Some(slot.state) != unit.registers && Some(slot.state) != unit.derived {
+            return Err(self.refused(format!("the slot of `{}` lies in net {}, which is neither `registers` nor `derived`", member.name, slot.state.0)));
+        }
+        let state = &self.nets[slot.state.0 as usize];
+        if slot.offset as u64 + slot.length as u64 > state.size as u64 {
+            return Err(self.refused(format!("the slot of `{}` ({}..+{}) lies past the {} bytes of `{}`", member.name, slot.offset, slot.length, state.size, state.name)));
+        }
+        if member.kind != DigitalNetKind::Discrete || member.count > 0 || member.size != slot.length || self.bound[slot.net.0 as usize] {
+            return Err(self.refused(format!("`{}` is no member net of {} bytes bound to no pin", member.name, slot.length)));
+        }
+        if let Some(bit) = slot.mask_bit
+            && (Some(slot.state) != unit.registers || bit >= unit.mask.1 * 8)
+        {
+            return Err(self.refused(format!("the mask bit {bit} of `{}` is no bit of the commit mask of `registers`", member.name)));
+        }
+        Ok(())
+    }
+
+    /// Checks each site's statement against the statements of the unit's reaction.
+    fn sites(&self, unit: &FusedUnit) -> Result<(), DigitalError> {
+        let statements = self.reading.reactions.first().map_or(0, |reaction| reaction.statements.len());
+        match unit.sites.iter().find(|site| site.statement as usize >= statements) {
+            Some(site) => Err(self.refused(format!("a record site names statement {} of a reaction of {statements}", site.statement))),
+            None => Ok(()),
+        }
+    }
+
+    /// Checks the whole table of `unit`.
+    fn check(&self, unit: &FusedUnit) -> Result<(), DigitalError> {
+        if unit.members.is_empty() {
+            return Err(self.refused("the unit has no member".to_string()));
+        }
+        self.state_nets(unit)?;
+        for slot in &unit.slots {
+            self.slot(unit, slot)?;
+        }
+        self.sites(unit)
+    }
+}
+
+impl FusedTable {
+    /// The table of `units`, each the unit of the instance at its position, checked against the instance's shape: a
+    /// state net that is no pin's of the right kind, a slot past its state net or standing for a net a pin is bound to,
+    /// a site past the unit's statements, or two tables for one instance are refused by name.
+    pub(crate) fn bind(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[InstanceReading], units: Vec<(usize, FusedUnit)>) -> Result<FusedTable, DigitalError> {
+        let mut bound = vec![false; nets.len()];
+        for instance in instances {
+            for net in instance.pins.iter().filter_map(|(_, binding)| binding.net()) {
+                bound[net.0 as usize] = true;
+            }
+        }
+        let mut table = FusedTable { units: vec![None; instances.len()], slice_places: vec![None; nets.len()] };
+        for (position, unit) in units {
+            let (Some(instance), Some(reading)) = (instances.get(position), readings.get(position)) else {
+                return Err(DigitalError::Bind { rule: "fused", what: vec![format!("a unit's table names instance {position} of {}", instances.len())] });
+            };
+            let check = UnitCheck { instance, reading, nets, bound: &bound };
+            if table.units[position].is_some() {
+                return Err(check.refused("the instance has two unit tables".to_string()));
+            }
+            check.check(&unit)?;
+            for (slot, slice) in unit.slots.iter().enumerate() {
+                if table.slice_places[slice.net.0 as usize].is_some() {
+                    return Err(check.refused(format!("`{}` is the member net of two slots", nets[slice.net.0 as usize].name)));
+                }
+                table.slice_places[slice.net.0 as usize] = Some(SlicePlace { instance: position as u32, slot: slot as u32 });
+            }
+            table.units[position] = Some(unit);
+        }
+        Ok(table)
+    }
+
+    /// The unit of the instance at `instance`, if it is one.
+    pub(crate) fn unit(&self, instance: usize) -> Option<&FusedUnit> {
+        self.units.get(instance).and_then(Option::as_ref)
+    }
+
+    /// The slice the member net `net` is read through, if it is one.
+    pub(crate) fn slice(&self, net: DigitalNetId) -> Option<&NetSlice> {
+        let place = self.slice_places.get(net.0 as usize).copied().flatten()?;
+        self.unit(place.instance as usize)?.slots.get(place.slot as usize)
+    }
+
+    /// Whether the plan holds a unit.
+    pub(crate) fn holds_units(&self) -> bool {
+        self.units.iter().any(Option::is_some)
+    }
+
+    /// The paths of the instances that are units, in instance order.
+    pub(crate) fn unit_paths<'a>(&'a self, instances: &'a [DigitalInstancePlan]) -> impl Iterator<Item = &'a str> + 'a {
+        self.units.iter().zip(instances).filter(|(unit, _)| unit.is_some()).map(|(_, instance)| instance.path.as_str())
+    }
+}

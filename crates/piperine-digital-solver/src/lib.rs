@@ -1,7 +1,7 @@
 //! The digital engine of the device ABI: byte nets (`net`, `store`, `array`), a commit queue (`queue`) whose commits hold their bytes inline when few (`commit_bytes`), a levelized function
 //! order (`dag`, `plan`), the instant (`instant`, `run`) and the time advance (`advance`, `tick`) of the engine (`engine`),
 //! the commits of the settle phase (`settle`), why a look-ahead stops (`landing`), what the engine observes (`observe`), its
-//! caps (`limits`) and its loud failures (`error`); a shape's pins are held by table (`pin_tables`). The `journal` of changes behind `mark`/`rewind` and the values an instant
+//! caps (`limits`) and its loud failures (`error`), and the table of a fused unit (`fused`); a shape's pins are held by table (`pin_tables`). The `journal` of changes behind `mark`/`rewind` and the values an instant
 //! passes through (`passing`), the reading of a device shape through the view (`reading`) and the plan of each function call taken from it at bind (`call_plan`) are private. It names no analog concept and depends on no crate of the workspace but
 //! `piperine-abi`.
 //!
@@ -17,6 +17,7 @@ pub mod dag;
 pub mod engine;
 pub use engine::{advance, instant};
 pub mod error;
+pub mod fused;
 pub(crate) mod journal;
 pub mod landing;
 pub mod limits;
