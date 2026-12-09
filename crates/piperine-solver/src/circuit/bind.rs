@@ -29,7 +29,7 @@ use piperine_digital_solver::engine::EngineDigital;
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan};
-use piperine_digital_solver::tick::TickResolution;
+use piperine_digital_solver::tick::{DigitalTick, Due, TickResolution};
 use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::circuit::result::Result;
@@ -155,12 +155,18 @@ impl DeviceSpec {
     pub(crate) const PASS_LIMIT: &'static str = "pass_limit";
 
     /// Gives a fused unit that has a `pass_limit` param and no value for it the bound on the microsteps of one instant,
-    /// so a call of the unit stops where the engine's microsteps would (design.md §8.4).
-    pub(crate) fn limit_passes(&mut self, microsteps: usize) {
+    /// so a call of the unit stops where the engine's microsteps would (design.md §8.4). A unit whose inputs are
+    /// committed with a delay that is no tick of `resolution` is given 1: such a commit lands at the next microstep
+    /// (part V §15 T3), inside the instant, so each later pass runs at its own microstep, on the inputs of that
+    /// microstep.
+    pub(crate) fn limit_passes(&mut self, microsteps: usize, resolution: TickResolution) {
         let given = self.values.iter().any(|(name, _)| name == Self::PASS_LIMIT);
         let declared = BindShapePins::of(self.device_type.default_shape()).is_ok_and(|pins| pins.parameter(Self::PASS_LIMIT).is_some());
-        if self.fused.is_some() && declared && !given {
-            self.values.push((Self::PASS_LIMIT.to_string(), ParamValue::Integer(microsteps as i64)));
+        let Some(fused) = &self.fused else { return };
+        if declared && !given {
+            let within_an_instant = fused.least_delay.is_some_and(|delay| matches!(resolution.due(DigitalTick(0), delay), Ok(Due::NextMicrostep)));
+            let passes = if within_an_instant { 1 } else { microsteps as i64 };
+            self.values.push((Self::PASS_LIMIT.to_string(), ParamValue::Integer(passes)));
         }
     }
 }

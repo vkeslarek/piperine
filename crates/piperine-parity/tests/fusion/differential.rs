@@ -221,3 +221,14 @@ fn the_previous_value_of_a_register_committed_twice_is_the_value_before_the_micr
     let before: Vec<u8> = comparison.fused.changes("Top.before").iter().map(|(_, bytes)| bytes[0]).collect();
     assert_eq!(before[..3], [0, 1, 5], "the previous values seen: the initial 0, then 1 and 5, never the 9 between two commits");
 }
+
+#[test]
+fn a_delay_that_rounds_to_no_tick_lands_inside_the_instant_fused_as_unfused() {
+    // `after 0.1f` at a tick of 1 fs is the next microstep: the domain's third pass reads the net as it is then, so
+    // the unit runs one pass a call and the engine brings each later pass at its own microstep
+    let scenario = Scenario::of("delay_below_a_tick", 2e-7);
+    assert!(scenario.report().text().contains("(closed)"), "the plan, which does not know the tick, holds the domain closed:\n{}", scenario.report().text());
+    let comparison = scenario.identical();
+    let seen: Vec<u8> = comparison.fused.changes("Top.seen").iter().map(|(_, bytes)| bytes[0]).collect();
+    assert_eq!(seen[..4], [0, 1, 2, 3], "the reader sees the value of the same edge: {seen:?}");
+}

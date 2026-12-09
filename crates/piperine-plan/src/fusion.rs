@@ -25,7 +25,7 @@ pub use grouping::{DomainGrouping, FusedDomain};
 pub use mode::{DomainMode, FusionMode, FusionModeRequest, ModeRule};
 pub use order::{FusedOrder, FusedSchedule, FusedSite, FusedSites, ScheduleRun};
 pub use nets::{FunctionNets, FusedNet, FusionInputs, InstanceNets, NetUsage};
-pub use stability::InputStability;
+pub use stability::{InputStability, LiteralDelay};
 pub use unit::{FusedUnitPins, FusedUnitPlan, GlobalPin, UnitPinBinding, ValuePin};
 pub use state::{BoundaryInput, BoundaryOutput, BoundarySource, FusedBoundary, FusedSlot, FusedState, MemberReaction, ReadAspects, SlotWriter, StateByte};
 

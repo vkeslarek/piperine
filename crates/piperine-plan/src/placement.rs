@@ -10,7 +10,7 @@ use piperine_ir::{InstanceId, Ir};
 use piperine_solver::device_authoring::{AnalogError, FusedDevice, FusedMemberNet, FusedParam, FusedRecordSite, FusedStatePin, SliceField, SliceLayout, SolverDomain};
 use piperine_solver::prelude::{BindPort, Result};
 
-use crate::fusion::{FusedDomainPlan, FusedNet, FusedSlot, FusedState, FusedUnitPlan, UnitPinBinding};
+use crate::fusion::{FusedDomainPlan, FusedNet, FusedSlot, FusedState, FusedUnitPlan, LiteralDelay, UnitPinBinding};
 use crate::pin::PinLayout;
 
 /// One fused domain of a design and its unit, ready to be placed.
@@ -57,6 +57,7 @@ impl<'a> FusedPlacement<'a> {
             members: self.members().iter().map(|member| self.ir.instance(*member).path().to_string()).collect(),
             mask: self.domain.state.mask,
             params: self.params()?,
+            least_delay: self.domain.stability.least_delay.filter(|_| self.domain.stability.is_closed()).map(LiteralDelay::seconds),
         })
     }
 

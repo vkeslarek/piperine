@@ -87,7 +87,7 @@ pub struct FusedParam {
 
 /// What a fused unit stands for: its slots, the site of each record it commits, its members' paths, its commit mask
 /// and its members' params.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct FusedDevice {
     /// The member nets the unit holds.
     pub slots: Vec<FusedMemberNet>,
@@ -99,6 +99,10 @@ pub struct FusedDevice {
     pub mask: (u32, u32),
     /// The members' params the unit has ports for.
     pub params: Vec<FusedParam>,
+    /// The shortest literal delay, in seconds, of a commit to an input of the unit from outside it, when the unit runs
+    /// its later passes inside one call because every such commit lands at an instant's first microstep. A delay that
+    /// is no tick of the session lands at the next microstep instead, and the unit is then held to one pass a call.
+    pub least_delay: Option<f64>,
 }
 
 /// The nets of a unit's state pins once bound.

@@ -1,0 +1,29 @@
+//! A literal delay that rounds to no tick: `after 0.1f` at the session's tick of one femtosecond is the next microstep (part V §15 T3), so the net it writes moves inside the instant, after its first microstep. A domain that reads it is not closed at that tick: its later passes read the net at their own microsteps.
+/// The clock: a literal delay of whole ticks.
+module Osc(out clk: Bit = false) {}
+digital for Osc { on clk.changed() { clk <- !clk after 5n; } }
+
+/// Counts the rising edges.
+module Source(in clk: Bit, out q: Bit<u8> = 0) {}
+digital for Source { on clk.rise() { q <- q + 1; } }
+
+/// Copies `a` to `b` at each change of `a`.
+module Follow(in a: Bit<u8>, out b: Bit<u8> = 0) {}
+digital for Follow { on a.changed() { b <- a; } }
+
+/// Copies `a` to `b` a tenth of a tick later: outside the domain (a delayed commit), and due at the next microstep.
+module Shadow(in a: Bit<u8>, out b: Bit<u8> = 0) {}
+digital for Shadow { on a.changed() { b <- a after 0.1f; } }
+
+/// Samples `side` at each change of `a`.
+module Reader(in a: Bit<u8>, in side: Bit<u8>, out seen: Bit<u8> = 0) {}
+digital for Reader { on a.changed() { seen <- side; emit("seen", side: side, a: a); } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit<u8>; signal y: Bit<u8>; signal side: Bit<u8>; signal seen: Bit<u8>;
+    let osc = Osc(clk);
+    let source = Source(clk, q);
+    let follow = Follow(q, y);
+    let shadow = Shadow(q, side);
+    let reader = Reader(y, side, seen);
+}

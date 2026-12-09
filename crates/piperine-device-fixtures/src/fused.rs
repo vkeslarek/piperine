@@ -130,6 +130,7 @@ impl TwoSlotUnit {
             members: vec!["ff".to_string(), "inv".to_string()],
             mask: (1, 1),
             params: Vec::new(),
+            least_delay: None,
         }
     }
 }
