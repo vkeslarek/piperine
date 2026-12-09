@@ -1,0 +1,23 @@
+//! `UnprintedForm`: a member that reads `prev()` of a net its domain's definition writes is left out (the unit keeps no previous value of a derived net).
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges: the logic beside the design of each exclusion, which is fused.
+module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Counter { on clk.rise() { n <- n + 1; } }
+
+/// A definition of the count.
+module Mix(in a: Bit<u8>, out y: Bit<u8>) { y = a + 1; }
+
+/// Emits `y` and its previous value at each rising edge.
+module Sample(in clk: Bit, in y: Bit<u8>) {}
+digital for Sample { on clk.rise() { emit("previous", prev: y.prev(), value: y); } }
+
+module Top() {
+    signal clk: Bit; signal n: Bit<u8>; signal y: Bit<u8>;
+    let osc = Osc(clk);
+    let counter = Counter(clk, n);
+    let mix = Mix(n, y);
+    let sample = Sample(clk, y);
+}

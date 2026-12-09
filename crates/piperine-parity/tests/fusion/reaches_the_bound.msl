@@ -1,0 +1,28 @@
+//! A domain that reaches `maxmicro`: a ring of three inverters, enabled at the first rising edge, changes at every microstep of its instant and never settles. The run ends with the engine error that names the bound.
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Goes true at the first rising edge and stays.
+module Enable(in clk: Bit, out s: Bit = false) {}
+digital for Enable { on clk.rise() { s <- true; } }
+
+/// A NAND of `c` and `s`, recomputed when either changes.
+module Gate(in c: Bit, in s: Bit, out a: Bit = true) {}
+digital for Gate {
+    on c.changed() { a <- !(c && s); }
+    on s.changed() { a <- !(c && s); }
+}
+
+/// An inverter.
+module Invert(in x: Bit, out y: Bit = false) {}
+digital for Invert { on x.changed() { y <- !x; } }
+
+module Top() {
+    signal clk: Bit; signal s: Bit; signal a: Bit; signal b: Bit; signal c: Bit;
+    let osc = Osc(clk);
+    let enable = Enable(clk, s);
+    let gate = Gate(c, s, a);
+    let first = Invert(a, b);
+    let second = Invert(b, c);
+}

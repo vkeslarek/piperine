@@ -1,0 +1,19 @@
+//! A `finish` in a later pass: a member that watches the count ends the run when it reaches three, one microstep after the rising edge that made it.
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges.
+module Source(in clk: Bit, out q: Bit<u8> = 0) {}
+digital for Source { on clk.rise() { q <- q + 1; } }
+
+/// Ends the run when the count is three.
+module Stopper(in q: Bit<u8>) {}
+digital for Stopper { on q.changed() { if q == 3 { finish(); } } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit<u8>;
+    let osc = Osc(clk);
+    let source = Source(clk, q);
+    let stopper = Stopper(q);
+}

@@ -1,0 +1,21 @@
+//! A closed domain: the clock commits with a literal delay (`after 5n`), which lands at the first microstep of its instant, so every input of the domain is stable and the later passes of the domain run in one call. A counter and two copies, each reacting to the change of the one before: three passes at each rising edge.
+
+/// The clock: its commit is delayed by a literal, so the net it writes is stable at every instant but the first microstep.
+module Osc(out clk: Bit = false) {}
+digital for Osc { on clk.changed() { clk <- !clk after 5n; } }
+
+/// Counts the rising edges.
+module Source(in clk: Bit, out q: Bit<u8> = 0) {}
+digital for Source { on clk.rise() { q <- q + 1; } }
+
+/// Copies `a` to `b` at each change of `a`.
+module Follow(in a: Bit<u8>, out b: Bit<u8> = 0) {}
+digital for Follow { on a.changed() { b <- a; } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit<u8>; signal y: Bit<u8>; signal z: Bit<u8>;
+    let osc = Osc(clk);
+    let source = Source(clk, q);
+    let first = Follow(q, y);
+    let second = Follow(y, z);
+}

@@ -1,0 +1,41 @@
+//! A fused domain beside an analog unknown, whose output the analog side reads: a counter and a switch that sets the resistance of an RC from the count are one domain, and the resistance changes between the time points of the analog steps. The run takes steps the analog side rejects and retakes.
+
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 1.35M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges.
+module Count(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Count { on clk.rise() { n <- n + 1; } }
+
+/// Sets the resistance from the parity of the count: 1 kOhm, then 100 kOhm.
+module Switch(in n: Bit<u8>, out r: Bit<f64> = 1k) {}
+digital for Switch { on n.changed() { r <- if (n & 1) == 0 { 1k } else { 100k }; } }
+
+/// An ideal DC source from `p` to ground.
+module Vsrc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vsrc { v(p) +> dc; }
+
+/// A resistance whose value is the carrier `r`.
+module Gate(p: Electrical, n: Electrical, in r: Bit<f64>) {}
+analog for Gate { i(p, n) +> v(p, n) / r; }
+
+/// A capacitor.
+module Cap(p: Electrical, n: Electrical) { c: f64 = 10p; }
+analog for Cap { i(p, n) +> ddt(c * v(p, n)); }
+
+/// A diode to the other terminal: a stiff exponential the solver rejects steps over when the current jumps.
+module Diode(p: Electrical, n: Electrical) { is: f64 = 1e-14; }
+analog for Diode { i(p, n) +> is * ((v(p, n) / 0.02585).exp() - 1.0); }
+
+module Top() {
+    signal clk: Bit; signal n: Bit<u8>; signal r: Bit<f64>;
+    signal vin: Electrical; signal a: Electrical;
+    let osc = Osc(clk);
+    let count = Count(clk, n);
+    let switch = Switch(n, r);
+    let source = Vsrc(vin) { dc: 1.0 };
+    let gate = Gate(vin, a, r);
+    let cap = Cap(a, gnd);
+    let diode = Diode(a, gnd);
+}
