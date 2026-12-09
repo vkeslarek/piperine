@@ -1,5 +1,7 @@
 # Device plugins — idea
 
+> **Superseded (2026-12-10) by `.specs/features/extensions/` (`spec.md`, `design.md`).** Kept for history; nothing here is planned from.
+
 > **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 8 in the order of `ROADMAP.md`.
 
 Status: **idea, much later** (user, 2026-11-24: "coloca uma feature para criar o esquema de plugins,
