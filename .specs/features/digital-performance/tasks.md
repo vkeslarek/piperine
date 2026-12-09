@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/digital-performance/design.md`
 **Status**: Approved
-**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision); amended 2026-12-08 by the user after the T29 profile (T71 and T72 added; Phase 6 runs T35, T34, T36, T71, T72, then T30 to T33, then T37)
+**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision); amended 2026-12-08 by the user after the T29 profile (T71 and T72 added; Phase 6 runs T35, T34, T36, T71, T72, then T30 to T33, then T37); T73 added 2026-12-08 during the AFK run, after T72's profile (Phase 6 runs T73 after T72); T74 added 2026-12-08 by the user during the AFK run (a review by Fable after T69)
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
@@ -37,7 +37,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Removed tasks.** T8 and T9 are removed and their numbers are not reused: the numbering of every other task stays, so the user's references hold. Their entries below say so; `validate_tasks.py` reads them as removed.
 
-Executors: Sonnet, except the tasks marked **Opus** (T20, T23, T24, T25, T28, T29, T71, T72, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T53, T54, T55, T62, T63): the order of observations, the call objects and the lock, the lenses, the call plans, the indexed queue, the locality of the engine's state, the fusion plan, every piece of generated fused code, the landing of the passes, the mode rule. Opus verifies the feature; an author never verifies their own work. A second round of fixes is Opus's, by an agent that is not the Verifier.
+Executors: Sonnet, except the tasks marked **Opus** (T20, T23, T24, T25, T28, T29, T71, T72, T73, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T53, T54, T55, T62, T63): the order of observations, the call objects and the lock, the lenses, the call plans, the indexed queue, the locality of the engine's state, the bound call, the fusion plan, every piece of generated fused code, the landing of the passes, the mode rule. T74 is a review by Fable, which the orchestrator follows with fixes it makes or dispatches. Opus verifies the feature; an author never verifies their own work. A second round of fixes is Opus's, by an agent that is not the Verifier.
 
 **One lane.** The machine has 7.5 GB and no swap: one worker at a time, one worktree, phases in order.
 
@@ -142,10 +142,10 @@ T27 → T28 → T29
 
 Worklists in place of walks, the indexed queue and the locality of the engine's state; then the observations of DP-P3 and the two measurements. The event engine after this phase is the oracle of fusion.
 
-**Amended 2026-12-08 by the user after the T29 profile** (diagnosis.md, "Profile after T29" and "Slopes at T29": the slopes are above 1 and the cost per element jumps from 1 000 to 10 000, where the state passes the L3). T35 leads because `fired_into` grows fastest (35x for 10x the flops); T35 does not depend on T34 (the firing list reads the store's fired stamps, the dirty set holds functions: neither reads the other), so the order is free. T71 (the queue) and T72 (locality) are new. T30 to T33 (the observations of DP-P3 and its measurement) follow, then T37.
+**Amended 2026-12-08 by the user after the T29 profile** (diagnosis.md, "Profile after T29" and "Slopes at T29": the slopes are above 1 and the cost per element jumps from 1 000 to 10 000, where the state passes the L3). T35 leads because `fired_into` grows fastest (35x for 10x the flops); T35 does not depend on T34 (the firing list reads the store's fired stamps, the dirty set holds functions: neither reads the other), so the order is free. T71 (the queue) and T72 (locality) are new; T73 (the bound call) was added during the AFK run, after T72's profile. T30 to T33 (the observations of DP-P3 and its measurement) follow, then T37.
 
 ```
-T35 → T34 → T36 → T71 → T72 → T30 → T31 → T32 → T33 → T37
+T35 → T34 → T36 → T71 → T72 → T73 → T30 → T31 → T32 → T33 → T37
 ```
 
 ### Phase 7: DP-P5: the fusion plan
@@ -190,10 +190,10 @@ T62 → T63 → T64 → T65 → T66
 
 ### Phase 12: Close
 
-The run of record, the project's documents, the final verification. T67 and T69 are heavy, alone.
+The run of record, the project's documents, the final verification, then the review by a second model (T74, added 2026-12-08 by the user during the AFK run). T67 and T69 are heavy, alone.
 
 ```
-T67 → T68 → T69
+T67 → T68 → T69 → T74
 ```
 
 ---
@@ -992,11 +992,36 @@ T67 → T68 → T69
 
 ---
 
+#### T73: The bound call (Opus)
+
+Added 2026-12-08 during the AFK run, after T72's profile (diagnosis.md, "Locality (T72)": 75 % of `call_function`'s L3 misses are in `DeviceHandle`).
+
+**What**: The per-call state of a `DeviceHandle` is resolved once, at bind, and kept with the call plans. `piperine-abi`'s caller gains `BoundFrames`: `bind_function` and `bind_reaction` take a frame's call site and buffer lengths from the shape once (a shape the view cannot read, a missing function or reaction, or a shape share is the refusal, at bind), and `function_call` and `reaction_call` build a call from the frame with no read of the handle's `FrameLengths` and no `Arc` deref, the lengths read from the frames' table and the pointer lists from one set of `CallBuffers` beside it. A share gets a role: `Caller`, `Sole` (`calling_alone`, when no other share calls; a share of it is a shape share) and `Shape` (`share_shape`; every call through it is refused). Bind gives the analog side a shape share of an instance with no analog function; the engine takes the calling share of each instance into its call scratch and leaves a shape share in `DigitalInstancePlan::handle`; a sensitivity evaluation goes through `DigitalPlan::evaluate`. A call of a `Sole` share takes no lock (DP-P3 AC 5, first half); a call of a `Caller` share takes the instance's lock per call: a hold across the instant is a guard on the instance that would live in the engine while the engine is borrowed for the instant, and the analog side may evaluate the instance between two microsteps of that instant, so the lock stays per call for an instance both sides call.
+**Where**: `crates/piperine-abi/src/caller.rs`; `crates/piperine-solver/src/circuit/bind.rs`, `analyses/sensitivity.rs`; `crates/piperine-digital-solver/src/call_plan.rs`, `plan.rs`, `run.rs`
+**Depends on**: T72
+**Reuses**: T28 (`CallPlan`, `CallScratch`); T72 (the call-plan tables); design.md §7
+**Requirement**: DP-10, DP-16, DP-28
+**Executor**: Opus
+
+**Done when**:
+
+- [x] no call through a bound frame reads `FrameLengths` or takes the lock of an instance the digital side calls alone: new `piperine-abi` tests `a_bound_frame_of_a_share_that_calls_alone_gives_the_results_of_a_call_and_takes_no_lock` and `a_bound_frame_of_an_instance_another_share_calls_takes_its_lock_for_each_call`
+- [x] `tests/thunks` of `piperine-abi`, every engine test and every solver test pass unedited
+- [x] the gain line, pinned, with the L3 misses per element of flops10000 and chain10000 against T72
+- [x] Gate check passes: Engine, Build
+
+**Tests**: integration
+**Gate**: engine
+
+**Commit**: `perf(digital): a call reaches its instance through a frame bound once`
+
+---
+
 #### T30: `WatchSet` and `ObservationBytes`
 
 **What**: `WatchSet` (a flag per net, per record net, and `commits`) is set through `EngineDigital::watch`; by default everything is watched. `write_net`, `write_element`, `fire_net` and `queue_commit` build an `ObservedEvent` only when the flag is set; the bytes of changes and records go into `ObservationBytes`, one arena per microstep.
 **Where**: `crates/piperine-digital-solver/src/observe.rs`
-**Depends on**: T72
+**Depends on**: T73
 **Reuses**: T19, T20
 **Requirement**: DP-17
 **Executor**: Sonnet
@@ -1803,6 +1828,31 @@ T67 → T68 → T69
 
 ---
 
+#### T74: Review of the feature by a second model (Fable)
+
+Added 2026-12-08 by the user during the AFK run: the feature's last task, after the final verification and before the merge.
+
+**What**: A Fable agent (model `fable`), which is not an author of any task, reviews the whole feature diff, from `digital-performance-base` to `HEAD`. It looks for bugs the feature introduced and checks that the algorithms are correct: the indexed queue (C2 order, C3 transport, rewind), the dirty order (deferral at or behind the cursor, marks and restores), the fired and changed net lists (the microstep tails, rewind, release), the layout of T72, the bound call and its share roles (T73), and the fusion (plan, generated units, landing). Everything it points out is fixed, one commit per fix (by the orchestrator or a dispatched fixer, never by the reviewer), and only the targets each fix touched are run again.
+**Where**: the review's findings in `.specs/features/digital-performance/review.md`; each fix in the files it names
+**Depends on**: T69
+**Reuses**: the Final gate's results of T69
+**Requirement**: DP-01
+**Executor**: Fable review, the orchestrator fixes or dispatches fixes
+
+**Done when**:
+
+- [ ] the review covers the diff from `digital-performance-base` to `HEAD` and lists its findings, each with its file and line
+- [ ] every finding is fixed in a commit of its own, or answered with the evidence that it is not a defect
+- [ ] the targets each fix touched pass again; no assertion, tolerance or golden is weakened
+- [ ] Gate check passes: the gates of the targets the fixes touched
+
+**Tests**: none
+**Gate**: the touched targets
+
+**Commit**: `docs(specs): the review of digital-performance` (the findings), then one `fix(...)` commit per fix
+
+---
+
 ## Checks
 
 One check per acceptance criterion of spec.md, in its order (DP-P1, DP-P2, DP-P3, DP-P4, DP-P5, DP-P6, DP-NN). An expected bench line is replaced by the line a real run prints, in the task that measures it.
@@ -2036,6 +2086,7 @@ Execution is strictly sequential: one lane, one worker, one heavy job at a time.
 | T68: The project's documents | the project's documents, text only | ⚠️ kept whole, with the reason |
 | T10, T15, T22, T33, T37, T61, T67 | one measurement run and its record | ✅ Granular |
 | T72: locality | one measurement, then one layout only if the measurement calls for it, measured again | ⚠️ kept whole, with the reason: the layout is conditional on its own measurement |
+| T73: the bound call | the bound frames, the share roles and the engine's use of them | ⚠️ kept whole, with the reason: a frame bound without the engine calling through it, or a role without the bind that gives it, is no gain and no test |
 | every other task | one type with its call site, one kernel family, one rule of the engine, one test target or one corpus | ✅ Granular |
 
 ## Diagram-Definition Cross-Check
@@ -2049,20 +2100,20 @@ Every task depends on the task before it in its phase, and the first task of a p
 | 3 | T15 | T16 to T22, each on the one before |
 | 4 | T22 | T23 to T26, each on the one before |
 | 5 | T26 | T27 to T29, each on the one before |
-| 6 | T29 | T35, T34, T36, T71, T72, T30, T31, T32, T33, T37, each on the one before (amended 2026-12-08) |
+| 6 | T29 | T35, T34, T36, T71, T72, T73, T30, T31, T32, T33, T37, each on the one before (amended 2026-12-08) |
 | 7 | T37 | T38 to T43, each on the one before |
 | 8 | T43 | T44 to T49, each on the one before |
 | 9 | T49 | T50 to T56, each on the one before |
 | 10 | T56 | T57 to T61, each on the one before |
 | 11 | T61 | T62 to T66, each on the one before |
-| 12 | T66 | T67 to T69, each on the one before |
+| 12 | T66 | T67 to T69, then T74, each on the one before |
 
 ## Test Co-location Validation
 
 | Tasks | Code Layer | Matrix Requires | Task Says | Status |
 | ----- | ---------- | --------------- | --------- | ------ |
 | T3, T14, T27 | a value type of a crate | unit | unit | ✅ OK |
-| T2, T4, T5, T6, T7, T11, T70, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T71, T72, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
-| T1, T8, T9, T10, T15, T22, T33, T37, T61, T67, T69 | tracking files and measurement runs | none | none | ✅ OK |
+| T2, T4, T5, T6, T7, T11, T70, T12, T13, T16, T17, T18, T19, T20, T21, T23, T24, T25, T26, T28, T29, T30, T31, T32, T34, T35, T36, T71, T72, T73, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T62, T63, T64, T65, T66, T68 | the engine, the protocol, the call path, the fusion plan, generated fused code, fused against unfused, the host library, the bench, guards | integration | integration | ✅ OK |
+| T1, T8, T9, T10, T15, T22, T33, T37, T61, T67, T69, T74 | tracking files and measurement runs | none | none | ✅ OK |
 
 No task defers its tests: a structure's order test lands with the structure, a refusal's test with the refusal, and a guard's registration with the target it registers. The measurement tasks write no code; their result is the printed line the check reads.

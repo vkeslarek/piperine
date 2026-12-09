@@ -177,6 +177,20 @@ pub struct DeviceHandle {
     inner: std::sync::Arc<Inner>,
     /// The buffers the calls of this share reuse when it calls through `&mut self`.
     buffers: CallBuffers,
+    /// What this share may do, and whether another share may call the instance.
+    role: ShareRole,
+}
+
+/// What one share of an instance may do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ShareRole {
+    /// It calls the instance, and no other share calls it or can: every other share is a [`ShareRole::Shape`] one,
+    /// and so is every share made of it ([`DeviceHandle::calling_alone`]).
+    Alone,
+    /// It calls the instance, and another share may call it too: its calls take the instance's lock.
+    Caller,
+    /// It reads the shape and makes no call ([`DeviceHandle::share_shape`]).
+    Shape,
 }
 
 /// The instance behind every share of one handle.
@@ -190,6 +204,8 @@ struct Inner {
     calls: std::sync::Mutex<CallBuffers>,
     /// How many times `calls` was taken.
     locks: std::sync::atomic::AtomicUsize,
+    /// How many shares that call the instance exist (every share but the shape shares).
+    callers: std::sync::atomic::AtomicUsize,
 }
 
 /// What every call of one instance reads: the device type, the instance, its shape, and what the handle took of the
@@ -204,6 +220,20 @@ struct CallTarget {
     lengths: Option<FrameLengths>,
     /// The kind of each function, computed once at `create`; empty when the view cannot read the shape.
     function_kinds: Vec<FunctionKind>,
+}
+
+/// What one call of one function or reaction needs of its instance, taken once: the device type, the instance, the
+/// entry's index, and, of a function, whether it is digital and how many partials it declares.
+#[derive(Clone, Copy, Debug)]
+struct CallSite {
+    device_type: &'static RawDeviceType,
+    instance: *mut RawInstance,
+    /// The function's or the reaction's index.
+    index: u32,
+    /// Whether the function is a digital one (what its statuses may be).
+    digital: bool,
+    /// The partials the function declares.
+    partials: usize,
 }
 
 /// The buffers every call of one instance reuses: the pointer list of the reads of a function or a reaction, the
@@ -241,7 +271,7 @@ impl CommitQueueContext<'_> {
     /// `CommitQueue.commit`: hands one commit to the solver's closure. A panic it raises is kept (resumed once the
     /// device returned) and the device is answered `FAULT` (ABI §8.1.1).
     unsafe extern "C" fn commit(context: *mut c_void, commit_site: u32, element: u64, offset: u32, length: u32, bytes: *const u8, after: f64) -> u32 {
-        // SAFETY: ABI §8.5: `commit_queue_context` is what `CallTarget::react` passed, a live
+        // SAFETY: ABI §8.5: `commit_queue_context` is what `CallSite::react` passed, a live
         // `CommitQueueContext` for this call.
         let context = unsafe { &mut *context.cast::<CommitQueueContext<'_>>() };
         if context.panic.is_some() {
@@ -321,10 +351,24 @@ impl CallTarget {
         lengths.ok_or_else(|| CallError::frame(format!("reaction {reaction} names a cell its shape does not have")))
     }
 
-    /// Calls function `function` with the pointers in `buffers`, whose buffers the caller checked against the
+    /// The site of a call of function `function`.
+    fn function_site(&self, function: u32) -> CallSite {
+        let partials = self.shape().functions.get(function as usize).map_or(0, |entry| entry.partials.len());
+        let digital = self.function_kinds.get(function as usize) == Some(&FunctionKind::Digital);
+        CallSite { device_type: self.device_type, instance: self.instance, index: function, digital, partials }
+    }
+
+    /// The site of a call of reaction `reaction`.
+    fn reaction_site(&self, reaction: u32) -> CallSite {
+        CallSite { device_type: self.device_type, instance: self.instance, index: reaction, digital: true, partials: 0 }
+    }
+}
+
+impl CallSite {
+    /// Calls the site's function with the pointers in `buffers`, whose buffers the caller checked against the
     /// function's lengths.
-    fn evaluate(&self, function: u32, buffers: &mut CallBuffers, wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
-        let declared = self.shape().functions.get(function as usize).map_or(0, |entry| entry.partials.len());
+    fn evaluate(&self, buffers: &mut CallBuffers, wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
+        let (function, declared) = (self.index, self.partials);
         if wanted.len() != declared || partials.len() != declared {
             return Err(CallError::frame(format!(
                 "function {function} declares {declared} partials; seed has {}, jac {}",
@@ -344,8 +388,7 @@ impl CallTarget {
         // SAFETY: ABI §8.4: the caller checked the buffers against the function's lengths, and the buffers are
         // held for the call.
         let returned = unsafe { (self.device_type.evaluate)(self.instance, function, &frame) };
-        let digital = self.function_kinds.get(function as usize) == Some(&FunctionKind::Digital);
-        if let Some(refusal) = StatusRule::evaluate(self.device_type.name().as_str(), function, digital).refusal(returned) {
+        if let Some(refusal) = StatusRule::evaluate(self.device_type.name().as_str(), function, self.digital).refusal(returned) {
             return Err(refusal);
         }
         match returned {
@@ -354,9 +397,10 @@ impl CallTarget {
         }
     }
 
-    /// Calls reaction `reaction` with the read pointers in `buffers`, whose buffers the caller checked; `commit`
+    /// Calls the site's reaction with the read pointers in `buffers`, whose buffers the caller checked; `commit`
     /// receives each commit the reaction asks for. A panic `commit` raised is resumed once the device returned.
-    fn react(&self, reaction: u32, buffers: &mut CallBuffers, commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> Result<ReactionOutcome, CallError> {
+    fn react(&self, buffers: &mut CallBuffers, commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> Result<ReactionOutcome, CallError> {
+        let reaction = self.index;
         let queue = CommitQueueContext::QUEUE;
         let mut context = CommitQueueContext { commit, panic: None };
         buffers.clear_message();
@@ -415,7 +459,7 @@ impl CallTarget {
 /// each write is lent for `'b`, checked against the length the shape gives its aspect, and [`run`](Self::run) calls
 /// the function. A buffer refused is the call's error, as [`DeviceHandle::evaluate`] reports it.
 pub struct FunctionCall<'h, 'b> {
-    target: &'h CallTarget,
+    site: CallSite,
     buffers: &'h mut CallBuffers,
     /// The instance's lock, held for the call when another share may call it.
     lock: Option<std::sync::MutexGuard<'h, CallBuffers>>,
@@ -431,14 +475,20 @@ impl<'h, 'b> FunctionCall<'h, 'b> {
     /// A call of function `function` of `target` over `buffers`, `lock` held for its length.
     fn over(target: &'h CallTarget, buffers: &'h mut CallBuffers, lock: Option<std::sync::MutexGuard<'h, CallBuffers>>, function: u32) -> Result<Self, CallError> {
         let (read_lengths, write_lengths) = target.lengths(function)?;
+        Ok(Self::at(target.function_site(function), buffers, lock, read_lengths, write_lengths))
+    }
+
+    /// A call at `site` over `buffers`, its reads and writes at least `read_lengths` and `write_lengths` long, `lock`
+    /// held for its length.
+    fn at(site: CallSite, buffers: &'h mut CallBuffers, lock: Option<std::sync::MutexGuard<'h, CallBuffers>>, read_lengths: &'h [usize], write_lengths: &'h [usize]) -> Self {
         buffers.prepare(read_lengths.len(), write_lengths.len());
-        Ok(FunctionCall { target, buffers, lock, function, read_lengths, write_lengths, refusal: None, lent: PhantomData })
+        FunctionCall { site, buffers, lock, function: site.index, read_lengths, write_lengths, refusal: None, lent: PhantomData }
     }
 
     /// Lends `buffer` as the read at `position`; it is at least as long as its cell.
     pub fn read(&mut self, position: usize, buffer: &'b [u8]) {
         match self.read_lengths.get(position) {
-            Some(wanted) => match CallTarget::check_buffer("read", position, buffer.len(), *wanted) {
+            Some(wanted) => match CallSite::check_buffer("read", position, buffer.len(), *wanted) {
                 Ok(()) => self.buffers.reads[position] = buffer.as_ptr(),
                 Err(refusal) => self.refuse(refusal),
             },
@@ -450,7 +500,7 @@ impl<'h, 'b> FunctionCall<'h, 'b> {
     /// as its cell.
     pub fn write(&mut self, position: usize, buffer: &'b mut [u8]) {
         match self.write_lengths.get(position) {
-            Some(wanted) => match CallTarget::check_buffer("write", position, buffer.len(), *wanted) {
+            Some(wanted) => match CallSite::check_buffer("write", position, buffer.len(), *wanted) {
                 Ok(()) => self.buffers.writes[position] = buffer.as_mut_ptr(),
                 Err(refusal) => self.refuse(refusal),
             },
@@ -470,9 +520,9 @@ impl<'h, 'b> FunctionCall<'h, 'b> {
             return Err(refusal);
         }
         let (reads, writes) = self.buffers.given();
-        CallTarget::check_given("read", reads, self.read_lengths.len())?;
-        CallTarget::check_given("write", writes, self.write_lengths.len())?;
-        let returned = self.target.evaluate(self.function, self.buffers, wanted, partials);
+        CallSite::check_given("read", reads, self.read_lengths.len())?;
+        CallSite::check_given("write", writes, self.write_lengths.len())?;
+        let returned = self.site.evaluate(self.buffers, wanted, partials);
         drop(self.lock.take());
         returned
     }
@@ -481,7 +531,7 @@ impl<'h, 'b> FunctionCall<'h, 'b> {
 /// One call of a reaction, built a read at a time over the buffers its handle reuses (ABI §8.5): each read is lent
 /// for `'b` and checked against the length the shape gives its aspect, and [`run`](Self::run) calls the reaction.
 pub struct ReactionCall<'h, 'b> {
-    target: &'h CallTarget,
+    site: CallSite,
     buffers: &'h mut CallBuffers,
     /// The instance's lock, held for the call when another share may call it.
     lock: Option<std::sync::MutexGuard<'h, CallBuffers>>,
@@ -496,14 +546,19 @@ impl<'h, 'b> ReactionCall<'h, 'b> {
     /// A call of reaction `reaction` of `target` over `buffers`, `lock` held for its length.
     fn over(target: &'h CallTarget, buffers: &'h mut CallBuffers, lock: Option<std::sync::MutexGuard<'h, CallBuffers>>, reaction: u32) -> Result<Self, CallError> {
         let read_lengths = target.reaction_lengths(reaction)?;
+        Ok(Self::at(target.reaction_site(reaction), buffers, lock, read_lengths))
+    }
+
+    /// A call at `site` over `buffers`, its reads at least `read_lengths` long, `lock` held for its length.
+    fn at(site: CallSite, buffers: &'h mut CallBuffers, lock: Option<std::sync::MutexGuard<'h, CallBuffers>>, read_lengths: &'h [usize]) -> Self {
         buffers.prepare(read_lengths.len(), 0);
-        Ok(ReactionCall { target, buffers, lock, reaction, read_lengths, refusal: None, lent: PhantomData })
+        ReactionCall { site, buffers, lock, reaction: site.index, read_lengths, refusal: None, lent: PhantomData }
     }
 
     /// Lends `buffer` as the read at `position`; it is at least as long as its cell.
     pub fn read(&mut self, position: usize, buffer: &'b [u8]) {
         match self.read_lengths.get(position) {
-            Some(wanted) => match CallTarget::check_buffer("read", position, buffer.len(), *wanted) {
+            Some(wanted) => match CallSite::check_buffer("read", position, buffer.len(), *wanted) {
                 Ok(()) => self.buffers.reads[position] = buffer.as_ptr(),
                 Err(refusal) => {
                     self.refusal.get_or_insert(refusal);
@@ -522,8 +577,8 @@ impl<'h, 'b> ReactionCall<'h, 'b> {
         if let Some(refusal) = self.refusal.take() {
             return Err(refusal);
         }
-        CallTarget::check_given("read", self.buffers.given().0, self.read_lengths.len())?;
-        let returned = self.target.react(self.reaction, self.buffers, commit);
+        CallSite::check_given("read", self.buffers.given().0, self.read_lengths.len())?;
+        let returned = self.site.react(self.buffers, commit);
         drop(self.lock.take());
         returned
     }
@@ -534,17 +589,36 @@ impl<'h, 'b> ReactionCall<'h, 'b> {
 pub struct HeldDevice<'h> {
     target: &'h CallTarget,
     buffers: std::sync::MutexGuard<'h, CallBuffers>,
+    /// The role of the share held: a shape share's calls are refused.
+    role: ShareRole,
 }
 
 impl HeldDevice<'_> {
     /// A call of function `function` under the hold, as [`DeviceHandle::function_call`] makes it.
     pub fn function_call<'b>(&mut self, function: u32) -> Result<FunctionCall<'_, 'b>, CallError> {
+        ShareRole::check_calls(self.role)?;
         FunctionCall::over(self.target, &mut self.buffers, None, function)
     }
 
     /// A call of reaction `reaction` under the hold, as [`DeviceHandle::reaction_call`] makes it.
     pub fn reaction_call<'b>(&mut self, reaction: u32) -> Result<ReactionCall<'_, 'b>, CallError> {
+        ShareRole::check_calls(self.role)?;
         ReactionCall::over(self.target, &mut self.buffers, None, reaction)
+    }
+}
+
+impl ShareRole {
+    /// Refuses a call through a share of `role` when it is a shape share.
+    fn check_calls(role: ShareRole) -> Result<(), CallError> {
+        match role {
+            ShareRole::Shape => Err(ShareRole::refusal()),
+            ShareRole::Alone | ShareRole::Caller => Ok(()),
+        }
+    }
+
+    /// The refusal of a call through a shape share.
+    fn refusal() -> CallError {
+        CallError::frame("a shape share of an instance makes no call".to_string())
     }
 }
 
@@ -576,8 +650,9 @@ impl DeviceHandle {
         let lengths = view.as_ref().map(FrameLengths::of);
         let function_kinds = view.as_ref().map(|view| view.functions().filter_map(|(index, _)| view.function_kind(index)).collect()).unwrap_or_default();
         let target = CallTarget { device_type, instance: made.instance, shape: made.shape, lengths, function_kinds };
-        let inner = Inner { target, calls: std::sync::Mutex::new(CallBuffers::new()), locks: std::sync::atomic::AtomicUsize::new(0) };
-        let handle = DeviceHandle { inner: std::sync::Arc::new(inner), buffers: CallBuffers::new() };
+        let calls = std::sync::Mutex::new(CallBuffers::new());
+        let inner = Inner { target, calls, locks: std::sync::atomic::AtomicUsize::new(0), callers: std::sync::atomic::AtomicUsize::new(1) };
+        let handle = DeviceHandle { inner: std::sync::Arc::new(inner), buffers: CallBuffers::new(), role: ShareRole::Caller };
         handle.check_created_shape()?;
         Ok(handle)
     }
@@ -592,9 +667,33 @@ impl DeviceHandle {
     }
 
     /// Another handle on the same instance (one `create`, several callers: the two sub-solvers of one placement). The
-    /// instance is destroyed when the last share is dropped; calls through any share are serialized.
+    /// instance is destroyed when the last share is dropped; calls through any share are serialized. A share of a
+    /// shape share, or of a share that calls alone ([`calling_alone`](Self::calling_alone)), is a shape share.
     pub fn share(&self) -> DeviceHandle {
-        DeviceHandle { inner: std::sync::Arc::clone(&self.inner), buffers: CallBuffers::new() }
+        let role = match self.role {
+            ShareRole::Caller => ShareRole::Caller,
+            ShareRole::Alone | ShareRole::Shape => ShareRole::Shape,
+        };
+        if role == ShareRole::Caller {
+            self.inner.callers.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        }
+        DeviceHandle { inner: std::sync::Arc::clone(&self.inner), buffers: CallBuffers::new(), role }
+    }
+
+    /// This share, calling the instance alone when no other share calls it: its calls through [`BoundFrames`] then take
+    /// no lock, and every share made of it from here on is a shape share. A share that another share may call stays as
+    /// it was.
+    pub fn calling_alone(mut self) -> DeviceHandle {
+        if self.role == ShareRole::Caller && self.inner.callers.load(std::sync::atomic::Ordering::Acquire) == 1 {
+            self.role = ShareRole::Alone;
+        }
+        self
+    }
+
+    /// Another handle on the same instance that reads its shape and makes no call: every call through it is refused.
+    /// The instance is destroyed when the last share is dropped; a share that called alone still calls alone.
+    pub fn share_shape(&self) -> DeviceHandle {
+        DeviceHandle { inner: std::sync::Arc::clone(&self.inner), buffers: CallBuffers::new(), role: ShareRole::Shape }
     }
 
     /// The device type this instance came from.
@@ -626,14 +725,14 @@ impl DeviceHandle {
     /// The instance held for an instant: its lock is taken once, here, and every call made through the hold runs under
     /// it. A shared handle calls through a hold to take its lock once per instant.
     pub fn hold(&self) -> HeldDevice<'_> {
-        HeldDevice { target: &self.inner.target, buffers: self.inner.lock() }
+        HeldDevice { target: &self.inner.target, buffers: self.inner.lock(), role: self.role }
     }
 
     /// The target, this share's buffers, and the instance's lock when another share may call it: a handle nobody
     /// shares takes no lock.
     fn exclusive_parts(&mut self) -> (&CallTarget, &mut CallBuffers, Option<std::sync::MutexGuard<'_, CallBuffers>>) {
         let unshared = std::sync::Arc::get_mut(&mut self.inner).is_some();
-        let DeviceHandle { inner, buffers } = self;
+        let DeviceHandle { inner, buffers, .. } = self;
         let lock = if unshared { None } else { Some(inner.lock()) };
         (&inner.target, buffers, lock)
     }
@@ -642,6 +741,7 @@ impl DeviceHandle {
     /// handle has made a call of a frame as large, and a handle nobody shares takes no lock. A function the shape does
     /// not have is the error.
     pub fn function_call<'b>(&mut self, function: u32) -> Result<FunctionCall<'_, 'b>, CallError> {
+        ShareRole::check_calls(self.role)?;
         let (target, buffers, lock) = self.exclusive_parts();
         FunctionCall::over(target, buffers, lock, function)
     }
@@ -650,6 +750,7 @@ impl DeviceHandle {
     /// handle has made a call of a frame as large, and a handle nobody shares takes no lock. A reaction the shape does
     /// not have is the error.
     pub fn reaction_call<'b>(&mut self, reaction: u32) -> Result<ReactionCall<'_, 'b>, CallError> {
+        ShareRole::check_calls(self.role)?;
         let (target, buffers, lock) = self.exclusive_parts();
         ReactionCall::over(target, buffers, lock, reaction)
     }
@@ -659,28 +760,30 @@ impl DeviceHandle {
     /// buffer is at least the length the shape gives its aspect ([`FrameLengths`]): a stimulus strength is one write
     /// of 16 bytes.
     pub fn evaluate(&self, function: u32, reads: &[&[u8]], writes: &mut [&mut [u8]], wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
+        ShareRole::check_calls(self.role)?;
         let target = &self.inner.target;
         let (read_lengths, write_lengths) = target.lengths(function)?;
-        CallTarget::check_buffers("read", reads.iter().map(|buffer| buffer.len()), read_lengths)?;
-        CallTarget::check_buffers("write", writes.iter().map(|buffer| buffer.len()), write_lengths)?;
+        CallSite::check_buffers("read", reads.iter().map(|buffer| buffer.len()), read_lengths)?;
+        CallSite::check_buffers("write", writes.iter().map(|buffer| buffer.len()), write_lengths)?;
         let mut buffers = self.buffers();
         buffers.prepare(0, 0);
         buffers.reads.extend(reads.iter().map(|buffer| buffer.as_ptr()));
         buffers.writes.extend(writes.iter_mut().map(|buffer| buffer.as_mut_ptr()));
-        target.evaluate(function, &mut buffers, wanted, partials)
+        target.function_site(function).evaluate(&mut buffers, wanted, partials)
     }
 
     /// [`evaluate`](Self::evaluate) over buffers kept the way a caller that calls the same function every iteration
     /// keeps them: `reads` is the bytes of every read one after the other, each as long as the shape gives it, and
     /// `writes` is one buffer per write. Nothing is allocated once the handle has made a call.
     pub fn evaluate_packed(&self, function: u32, reads: &[u8], writes: &mut [Vec<u8>], wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
+        ShareRole::check_calls(self.role)?;
         let target = &self.inner.target;
         let (read_lengths, write_lengths) = target.lengths(function)?;
         let needed: usize = read_lengths.iter().sum();
         if reads.len() < needed {
             return Err(CallError::frame(format!("{} input bytes for {needed} bytes of read cells", reads.len())));
         }
-        CallTarget::check_buffers("write", writes.iter().map(Vec::len), write_lengths)?;
+        CallSite::check_buffers("write", writes.iter().map(Vec::len), write_lengths)?;
         let mut buffers = self.buffers();
         buffers.prepare(0, 0);
         let mut at = 0;
@@ -689,20 +792,146 @@ impl DeviceHandle {
             at += length;
         }
         buffers.writes.extend(writes.iter_mut().map(|buffer| buffer.as_mut_ptr()));
-        target.evaluate(function, &mut buffers, wanted, partials)
+        target.function_site(function).evaluate(&mut buffers, wanted, partials)
     }
 
     /// Runs reaction `reaction`. `reads` holds one buffer per read; `commit` receives each commit the reaction asks
     /// for through the commit queue and returns its status.
     pub fn react(&mut self, reaction: u32, reads: &[&[u8]], commit: &mut dyn FnMut(RequestedCommit<'_>) -> u32) -> Result<ReactionOutcome, CallError> {
+        ShareRole::check_calls(self.role)?;
         let (target, buffers, lock) = self.exclusive_parts();
         let read_lengths = target.reaction_lengths(reaction)?;
-        CallTarget::check_buffers("read", reads.iter().map(|buffer| buffer.len()), read_lengths)?;
+        CallSite::check_buffers("read", reads.iter().map(|buffer| buffer.len()), read_lengths)?;
         buffers.prepare(0, 0);
         buffers.reads.extend(reads.iter().map(|buffer| buffer.as_ptr()));
-        let returned = target.react(reaction, buffers, commit);
+        let returned = target.reaction_site(reaction).react(buffers, commit);
         drop(lock);
         returned
+    }
+}
+
+/// One function's or reaction's frame, bound once by [`BoundFrames`]: its instance, its call site and where its
+/// buffer lengths sit in the frames' table.
+#[derive(Debug)]
+struct BoundFrame {
+    /// The instance the frame was bound on: a call names a handle on it.
+    owner: *const Inner,
+    site: CallSite,
+    /// Whether it is a function's frame (else a reaction's).
+    function: bool,
+    /// The first of its read lengths in the table, and how many.
+    reads: (u32, u32),
+    /// The first of its write lengths in the table, and how many.
+    writes: (u32, u32),
+}
+
+/// The frame of a call bound by [`BoundFrames::bind_function`] or [`BoundFrames::bind_reaction`]: an index into its
+/// frames.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BoundFrameId(u32);
+
+/// The frames of the calls one caller makes, bound once (at bind) instead of looked up at every call: each frame
+/// keeps its instance's call site, and the buffer lengths of every frame sit in one table, in the order they were
+/// bound; the pointer lists of a call are one set of buffers every call reuses. A call through a frame reads no
+/// part of its handle but the handle's role, and takes no lock when the handle calls its instance alone.
+#[derive(Debug)]
+pub struct BoundFrames {
+    frames: Vec<BoundFrame>,
+    /// The buffer lengths of every frame: of each, its reads, then its writes.
+    lengths: Vec<usize>,
+    /// The pointer lists and the failure message every call reuses.
+    buffers: CallBuffers,
+}
+
+// SAFETY: the pointers of a `BoundFrame` are dereferenced only by a call made through a `&mut DeviceHandle` on the
+// same instance (`owner`), which keeps the instance alive and is the only share that calls it, or holds its lock;
+// the `CallBuffers` are as `Send` as their own impl says.
+unsafe impl Send for BoundFrames {}
+// SAFETY: as for `Send`; a call needs `&mut BoundFrames`, so a shared one is never called through.
+unsafe impl Sync for BoundFrames {}
+
+impl Default for BoundFrames {
+    fn default() -> BoundFrames {
+        BoundFrames::new()
+    }
+}
+
+impl BoundFrames {
+    /// No frame bound.
+    pub fn new() -> BoundFrames {
+        BoundFrames { frames: Vec::new(), lengths: Vec::new(), buffers: CallBuffers::new() }
+    }
+
+    /// Binds the frame of function `function` of `handle`'s instance: its lengths are taken from the shape now, once.
+    /// A function the shape does not have, a shape the view cannot read, or a shape share is the refusal.
+    pub fn bind_function(&mut self, handle: &DeviceHandle, function: u32) -> Result<BoundFrameId, CallError> {
+        ShareRole::check_calls(handle.role)?;
+        let target = &handle.inner.target;
+        let (read_lengths, write_lengths) = target.lengths(function)?;
+        Ok(self.push(handle, target.function_site(function), true, read_lengths, write_lengths))
+    }
+
+    /// Binds the frame of reaction `reaction` of `handle`'s instance, as [`bind_function`](Self::bind_function) does.
+    pub fn bind_reaction(&mut self, handle: &DeviceHandle, reaction: u32) -> Result<BoundFrameId, CallError> {
+        ShareRole::check_calls(handle.role)?;
+        let target = &handle.inner.target;
+        let read_lengths = target.reaction_lengths(reaction)?;
+        Ok(self.push(handle, target.reaction_site(reaction), false, read_lengths, &[]))
+    }
+
+    /// Appends a frame and its lengths.
+    fn push(&mut self, handle: &DeviceHandle, site: CallSite, function: bool, read_lengths: &[usize], write_lengths: &[usize]) -> BoundFrameId {
+        let first_read = self.lengths.len() as u32;
+        self.lengths.extend_from_slice(read_lengths);
+        let first_write = self.lengths.len() as u32;
+        self.lengths.extend_from_slice(write_lengths);
+        let owner = std::sync::Arc::as_ptr(&handle.inner);
+        let reads = (first_read, read_lengths.len() as u32);
+        let writes = (first_write, write_lengths.len() as u32);
+        self.frames.push(BoundFrame { owner, site, function, reads, writes });
+        BoundFrameId(self.frames.len() as u32 - 1)
+    }
+
+    /// The frame `id` names, refused when it is not of the kind asked or `handle` is not on its instance; with the
+    /// lock of `handle`'s instance when another share may call it.
+    fn frame<'s>(frames: &'s [BoundFrame], handle: &'s mut DeviceHandle, id: BoundFrameId, function: bool) -> Result<(&'s BoundFrame, Option<std::sync::MutexGuard<'s, CallBuffers>>), CallError> {
+        let frame = frames.get(id.0 as usize).filter(|frame| frame.function == function);
+        let Some(frame) = frame else { return Err(CallError::frame(format!("frame {} is not a bound frame of that kind", id.0))) };
+        if !std::ptr::eq(frame.owner, std::sync::Arc::as_ptr(&handle.inner)) {
+            return Err(CallError::frame(format!("frame {} was bound on another instance", id.0)));
+        }
+        let lock = match handle.role {
+            ShareRole::Alone => None,
+            ShareRole::Caller => Some(handle.inner.lock()),
+            ShareRole::Shape => return Err(ShareRole::refusal()),
+        };
+        Ok((frame, lock))
+    }
+
+    /// A call of the function frame `id` binds, on `handle`'s instance: built and run as
+    /// [`DeviceHandle::function_call`]'s is, its lengths read from the frames' table.
+    pub fn function_call<'s, 'b>(&'s mut self, handle: &'s mut DeviceHandle, id: BoundFrameId) -> Result<FunctionCall<'s, 'b>, CallError> {
+        let BoundFrames { frames, lengths, buffers } = self;
+        let (frame, lock) = Self::frame(frames, handle, id, true)?;
+        let (read, reads, write, writes) = (frame.reads.0 as usize, frame.reads.1 as usize, frame.writes.0 as usize, frame.writes.1 as usize);
+        Ok(FunctionCall::at(frame.site, buffers, lock, &lengths[read..read + reads], &lengths[write..write + writes]))
+    }
+
+    /// A call of the reaction frame `id` binds, on `handle`'s instance, as [`function_call`](Self::function_call).
+    pub fn reaction_call<'s, 'b>(&'s mut self, handle: &'s mut DeviceHandle, id: BoundFrameId) -> Result<ReactionCall<'s, 'b>, CallError> {
+        let BoundFrames { frames, lengths, buffers } = self;
+        let (frame, lock) = Self::frame(frames, handle, id, false)?;
+        let (read, reads) = (frame.reads.0 as usize, frame.reads.1 as usize);
+        Ok(ReactionCall::at(frame.site, buffers, lock, &lengths[read..read + reads]))
+    }
+}
+
+impl Drop for DeviceHandle {
+    /// A share that calls the instance is one caller fewer.
+    fn drop(&mut self) {
+        if self.role != ShareRole::Shape {
+            self.inner.callers.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        }
     }
 }
 

@@ -368,6 +368,20 @@ the full walk (kept behind a test-only constructor until the task's last commit,
   track the jump, the per-instance state a call touches (its frames, its read places and its cells) is laid out in one
   arena in instance order, so the instances of one level are read in address order; if they do not, the cause is
   written down with its evidence and nothing is laid out.
+- **The bound call (T73)**, added 2026-12-08 during the AFK run, after T72's profile. After T72, 75 % of
+  `call_function`'s L3 misses are in the ABI's `DeviceHandle`: the instance's `Arc<Inner>`, the per-instance
+  `FrameLengths` that `check_buffer` reads per call, the lock and the `CallBuffers`. What a call needs of its
+  instance is taken once, at bind, into a `BoundFrames` of `piperine-abi`'s caller: per function and reaction, its
+  call site (device type, instance, index, digital or not, declared partials) and its buffer lengths in one table,
+  in instance order, beside one set of `CallBuffers` every call reuses. A call through a bound frame reads no part of
+  its handle but its role. A share has a role: `Caller` (another share may call: each call takes the lock), `Sole`
+  (it calls alone, its shares are shape shares: no lock) or `Shape` (it reads the shape and every call through it is
+  refused). Bind gives the analog side a shape share of an instance with no analog function, so the digital side
+  calls it alone (DP-P3 AC 5: no lock on a call of an instance only the digital side holds). An instance with an
+  analog function keeps two calling shares, and a call takes its lock (see the task for why not once per instant).
+  The engine's calling shares and the frames live in the engine's call scratch, behind the lock the engine already
+  takes per call; the `handle` of `DigitalInstancePlan` becomes a shape share. The per-call guard of a buffer's
+  length reads the frames' table, not the handle's `FrameLengths`.
 
 ---
 

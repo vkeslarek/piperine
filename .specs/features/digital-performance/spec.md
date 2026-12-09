@@ -279,6 +279,8 @@ sparse designs.
 **Amended 2026-12-08** (the user, after the T29 profile): the phase also carries T71, the indexed queue, which serves
 DP-P2 AC 5 (DP-12) and DP-P3 AC 3 (DP-15, a push allocates nothing), and T72, the locality of the engine's state, which
 serves DP-P2 AC 1 to 3 (DP-10) and DP-P5 AC 11 (DP-28, the trend against Verilator). No criterion is added.
+T73, the bound call (added 2026-12-08 during the AFK run, after T72's profile), serves the same criteria and
+DP-P3 AC 5 (DP-16, no lock on a call of an instance only the digital side holds). No criterion is added.
 
 ---
 
@@ -387,13 +389,13 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-07 | P1: DP-P1 constant memory (counter, flops) | T7, T15 | Tasks written, not approved |
 | DP-08 | P1: DP-P1 records streamed per instant | T12, T13 | Tasks written, not approved |
 | DP-09 | P1: DP-P1 journal released; mixed runs unchanged | T11, T13 | Tasks written, not approved |
-| DP-10 | P1: DP-P2 flat per-flop and per-stage cost | T22, T72 | Tasks written, not approved |
+| DP-10 | P1: DP-P2 flat per-flop and per-stage cost | T22, T72, T73 | Tasks written, not approved |
 | DP-11 | P1: DP-P2 `HORIZON` caps O(J log J), re-call only readers | T16 | Tasks written, not approved |
 | DP-12 | P1: DP-P2 transport per push independent of pending | T17, T71 | Tasks written, not approved |
 | DP-13 | P1: DP-P2 net layout and observation by id | T19, T20, T21 | Tasks written, not approved |
 | DP-14 | P1: DP-P3 ns-per-call printed beside the baseline (not gated, OQ3) | T10, T33, T67 | Tasks written, not approved |
 | DP-15 | P1: DP-P3 allocation-free call path | T3, T7, T23, T27, T28, T29, T33, T71 | Tasks written, not approved |
-| DP-16 | P1: DP-P3 shapes bound once, lock once per instant | T23, T24, T28, T29 | Tasks written, not approved |
+| DP-16 | P1: DP-P3 shapes bound once, lock once per instant | T23, T24, T28, T29, T73 | Tasks written, not approved |
 | DP-17 | P1: DP-P3 observations only for watched nets | T30, T31, T32, T52 | Tasks written, not approved |
 | DP-18 | P2: DP-P4 `sparse10000` within 1.2x of `counter64` | T37 | Tasks written, not approved |
 | DP-19 | P2: DP-P4 worklists for functions, reactions, changes | T34, T35, T36 | Tasks written, not approved |
@@ -405,7 +407,7 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 | DP-25 | P2: DP-P5 one device under the ABI, no foreign fusion | T2, T38, T43, T49, T50, T55, T68 | Tasks written, not approved |
 | DP-26 | P2: DP-P5 byte-identical to the event engine oracle | T51, T52, T55, T56, T57, T58 | Tasks written, not approved |
 | DP-27 | P2: DP-P5 checkpoint/rewind of the flat state | T51, T53, T59 | Tasks written, not approved |
-| DP-28 | P2: DP-P5 trend against Verilator per series; constant factor printed (AC 11, 12; OQ3) | T6, T61, T67, T72 | Tasks written, not approved |
+| DP-28 | P2: DP-P5 trend against Verilator per series; constant factor printed (AC 11, 12; OQ3) | T6, T61, T67, T72, T73 | Tasks written, not approved |
 | DP-29 | P3: DP-P6 per-domain mode, forced modes, identical output | T62, T63, T64, T65 | Tasks written, not approved |
 | DP-30 | P3: DP-P6 chosen mode within 1.1x of the faster | T66 | Tasks written, not approved |
 | DP-31 | P1: DP-P1 the host's recorder holds a bounded number of changes (AC 7) | T14 | Tasks written, not approved |

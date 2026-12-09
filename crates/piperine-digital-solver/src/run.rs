@@ -19,7 +19,7 @@ use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::observe::{ObservationBuffer, ObservedEvent};
 use crate::plan::{PlanAnalysis, DigitalBinding, DigitalPlan, DigitalInstancePlan};
 use crate::pin_tables::{PinPlace, PinTables};
-use crate::call_plan::{CallPlan, CallScratch, ReadPlace, WritePlace};
+use crate::call_plan::{CallPlan, CallScratch, DeviceCalls, ReadPlace, WritePlace};
 use crate::commit_bytes::CommitBytes;
 use crate::queue::{Instant, Pending, Queue, QueueWriter};
 use crate::settle::SettleCommits;
@@ -551,12 +551,11 @@ impl<'a> FunctionRun<'a> {
     /// the scratch the function's `CallPlan` gives it.
     fn call_function(&mut self, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool, landing: Landing<'_>) -> Result<(), RunStop> {
         let plan = self.plan;
-        let mut scratch = plan.call_scratch.take();
+        let mut scratch = plan.call_scratch.borrow();
         let called = self.call_into(&mut scratch, at, ambient, f, cone);
         if called.is_ok() {
             self.land(&scratch, at, f, landing);
         }
-        plan.call_scratch.give_back(scratch);
         called
     }
 
@@ -578,7 +577,7 @@ impl<'a> FunctionRun<'a> {
             false => Vec::new(),
         };
         let views: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
-        let CallScratch { reads, writes, wanted, partials } = scratch;
+        let CallScratch { reads, writes, wanted, partials, devices } = scratch;
         reader.fill_reads(&call_plan, &views, reads.region_mut(call_plan.read_bytes));
         let written = writes.region_mut(call_plan.write_bytes);
         for cell in call_plan.writes {
@@ -592,8 +591,8 @@ impl<'a> FunctionRun<'a> {
         wanted.fill(0);
         partials.fill(0.0);
         let read = reads.region(call_plan.read_bytes);
-        let mut held = inst.handle.hold();
-        let result = held.function_call(node.function_index).and_then(|mut call| {
+        let DeviceCalls { frames, handles } = devices;
+        let result = frames.function_call(&mut handles[instance], call_plan.frame).and_then(|mut call| {
             for (position, cell) in call_plan.reads.iter().enumerate() {
                 call.read(position, reader.in_place(cell.place, cell.length).unwrap_or(&read[cell.range()]));
             }
@@ -1278,20 +1277,21 @@ impl ReactionRun<'_> {
         let ambient = InstantEnvironment { horizon, ..*self.ambient };
         let (store, at, samples) = (self.store, self.at, self.samples);
         let DigitalPlan { nets, instances, resolution, analysis, readings, call_plans, call_scratch, .. } = &mut *self.plan;
-        let DigitalInstancePlan { path, handle, pins } = &mut instances[job.instance];
+        let DigitalInstancePlan { path, pins, .. } = &instances[job.instance];
         let (path, pins): (&str, &PinTables<DigitalBinding>) = (path, pins);
         let reading = &readings[job.instance];
         let reaction: &ReactionReading = reading.reactions.get(job.reaction).expect("listed from this shape");
         let call_plan = call_plans.reaction_plan(job.instance, job.reaction);
-        let scratch = call_scratch.get_mut();
+        let CallScratch { reads, devices, .. } = call_scratch.get_mut();
         let reader = CellReader { pins, store, ambient: &ambient, samples };
         let windows = if call_plan.whole { WholeReads::windows(store, reading, job.reaction, pins) } else { Vec::new() };
         let views: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
-        reader.fill_reads(&call_plan, &views, scratch.reads.region_mut(call_plan.read_bytes));
-        let read = scratch.reads.region(call_plan.read_bytes);
+        reader.fill_reads(&call_plan, &views, reads.region_mut(call_plan.read_bytes));
+        let read = reads.region(call_plan.read_bytes);
         let made = spare.pop().unwrap_or_default();
         let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, made, failure: None };
-        let result = handle.reaction_call(job.reaction as u32).and_then(|mut call| {
+        let DeviceCalls { frames, handles } = devices;
+        let result = frames.reaction_call(&mut handles[job.instance], call_plan.frame).and_then(|mut call| {
             for (position, cell) in call_plan.reads.iter().enumerate() {
                 call.read(position, reader.in_place(cell.place, cell.length).unwrap_or(&read[cell.range()]));
             }

@@ -830,6 +830,20 @@ impl Bind<'_> {
         Ok(values)
     }
 
+    /// The analog and the digital share of the instance `created`, one `create` per placement: both sides reach the
+    /// same instance (an external device holds state; two copies would diverge). When the shape has an analog function
+    /// both sides call it, and each call takes the instance's lock; otherwise the analog side holds a shape share, which
+    /// makes no call, and the digital side calls the instance alone, with no lock.
+    fn shares(created: DeviceHandle, path: &str) -> Result<(DeviceHandle, DeviceHandle)> {
+        let view = ShapeView::of(created.shape()).map_err(|e| Bind::error(path, format!("shape: {e}")))?;
+        let analog_calls = view.functions().any(|(_, function)| FunctionKind::of(function) == FunctionKind::Analog);
+        if analog_calls {
+            let digital = created.share();
+            return Ok((created, digital));
+        }
+        Ok((created.share_shape(), created))
+    }
+
     /// Creates the instance `spec` places and binds each of its pins.
     fn instance(&mut self, spec: &DeviceSpec) -> Result<InstanceBinding> {
         let path = spec.path.as_str();
@@ -837,12 +851,8 @@ impl Bind<'_> {
         let values = self.given_values(spec, &mut input)?;
         // `create` names a value by the parameter's row in the prototype's discrete pin table.
         let given: Vec<(u32, &[u8])> = values.iter().map(|(p, b)| (p.position(), b.as_slice())).collect();
-        let analog = DeviceHandle::create(spec.device_type, &given).map_err(|e| Bind::error(path, format!("create: {e}")))?;
-        // One `create` per placement: both sides call the same instance (an external
-        // device holds state; two copies would diverge). The assembly's evals and the
-        // engine's reactions never run concurrently in this owner, and the handle's
-        // lock serializes them anyway.
-        let digital = analog.share();
+        let created = DeviceHandle::create(spec.device_type, &given).map_err(|e| Bind::error(path, format!("create: {e}")))?;
+        let (analog, digital) = Self::shares(created, path)?;
         let facts = BindShapePins::of(analog.shape()).map_err(|e| Bind::error(path, format!("shape: {e}")))?;
         let mut sites = PinTables::default();
         let mut pin_nets = PinTables::default();

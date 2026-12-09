@@ -734,3 +734,29 @@ Slopes (log-log least squares over 100, 1 000 and 10 000, ours against Verilator
 is 10.8x counter64 (DP-P4.1 asks for at most 2x; about 300x at T22). Against T29: flops1000 −18 %, flops10000 −20 %,
 pipeline1000 −28 %, pipeline10000 −7 %, chain1000 −29 %, chain10000 −19 %, counter64 −7 %, fsm and dpwm not taken at T29
 in this table.
+
+## The bound call (T73, 2026-12-08)
+
+**Method.** As "Locality (T72)": release bench, pinned to P-core 2, one case group per process; `perf stat` over
+the run phase of flops10000 (1 000 cycles) and chain10000 (2 500 cycles); the L3 misses sampled on flops10000.
+
+**What changed.** A call reaches its instance through a frame bound once (`BoundFrames` of `piperine-abi`'s caller):
+the call site and the buffer lengths sit in one table, in instance order, beside one set of `CallBuffers`, so a call
+reads neither the instance's `Arc<Inner>`, nor its `FrameLengths`, nor its lock. An instance with no analog
+function is called by the digital side alone (the analog side holds a shape share) and takes no lock. The engine's
+calling shares and frames live in its call scratch, which a call now borrows in place (a first version moved the
+scratch out and back per call, 7 % more instructions per element; holding the guard removed that).
+
+| Case | LLC load misses per element, T72 → T73 | cycles per element, T72 → T73 | ms/cycle (long run), T72 → T73 |
+| --- | --- | --- | --- |
+| flops10000 | 21.4 → 20.6 (−4 %) | 8 766 → 8 534 (−3 %) | 19.16 → 18.65 (−3 %) |
+| chain10000 | 5.8 → 4.3 (−26 %) | 2 469 → 2 240 (−9 %) | 5.40 → 4.90 (−9 %) |
+
+**Where the misses went (flops10000).** `call_function` and `call_reaction`, 36 % of the run's sampled L3 misses
+after T72, are now below the top ten. The misses moved to the next thing a call touches: the generated device
+code (`design::t::T`, 24 %, the device's own instance memory, allocated by the device library), the lens reading the
+store's bytes of each read (`FrameBuffers::bytes` 9 %, `write_buffer` 5 %), `microsteps` (7 %) and the reaction
+lists (`run_listed` 5 %). For a flop the miss is the data itself: the instance's state and the bytes of its nets,
+touched once per call of an instance that last ran one cycle ago, with 10 000 instances between. No layout of the
+engine's tables removes that; what does is touching fewer distinct instances' memory per cycle (fusion, DP-P5, keeps a
+level's state in the generated unit).

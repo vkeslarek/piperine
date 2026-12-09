@@ -4,8 +4,9 @@
 //! whole array, a cell longer than the net) is filled into the scratch. Each write is a place in the scratch,
 //! holding the net's bytes before the call.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use piperine_abi::caller::{BoundFrameId, BoundFrames, CallError, DeviceHandle};
 use piperine_abi::raw::WHOLE_ARRAY;
 
 use crate::pin_tables::PinPlace;
@@ -64,6 +65,8 @@ impl<P> CallCell<P> {
 /// design's tables of read cells and write cells.
 #[derive(Clone, Copy, Debug)]
 struct PlanEntry {
+    /// Its frame, bound once on the instance's handle.
+    frame: BoundFrameId,
     /// The first of its reads in the table of read cells, and how many.
     reads: (u32, u32),
     /// The first of its writes in the table of write cells, and how many.
@@ -81,6 +84,8 @@ struct PlanEntry {
 /// The plan of one function's call: its cells, lent from the design's tables.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CallPlan<'p> {
+    /// Its frame, bound once on the instance's handle.
+    pub frame: BoundFrameId,
     /// The reads, in frame order.
     pub reads: &'p [CallCell<ReadPlace>],
     /// The writes, in frame order.
@@ -128,26 +133,31 @@ pub(crate) struct CallPlans {
 }
 
 impl CallPlans {
-    /// The plans of the functions of `readings`, one reading per instance.
-    pub fn of(readings: &[InstanceReading]) -> CallPlans {
+    /// The plans of the functions and reactions of `readings`, one reading per instance, and their frames, bound on
+    /// the `handles` of the instances in the same order; the refusal is the instance's position and the handle's.
+    pub fn of<'h>(readings: &[InstanceReading], handles: impl Iterator<Item = &'h DeviceHandle>) -> Result<(CallPlans, BoundFrames), (usize, CallError)> {
         let mut plans = CallPlans::default();
-        for reading in readings {
+        let mut frames = BoundFrames::new();
+        for (instance, (reading, handle)) in readings.iter().zip(handles).enumerate() {
             let functions = plans.entries.len() as u32;
-            for function in &reading.functions {
-                plans.push(&function.reads, &function.read_lengths, &function.writes, &function.write_lengths, function.partials);
+            for (index, function) in reading.functions.iter().enumerate() {
+                let frame = frames.bind_function(handle, index as u32).map_err(|refusal| (instance, refusal))?;
+                plans.push(frame, &function.reads, &function.read_lengths, &function.writes, &function.write_lengths, function.partials);
                 plans.readings_taken += 1;
             }
             let reactions = plans.entries.len() as u32;
-            for reaction in &reading.reactions {
-                plans.push(&reaction.reads, &reaction.read_lengths, &[], &[], 0);
+            for (index, reaction) in reading.reactions.iter().enumerate() {
+                let frame = frames.bind_reaction(handle, index as u32).map_err(|refusal| (instance, refusal))?;
+                plans.push(frame, &reaction.reads, &reaction.read_lengths, &[], &[], 0);
             }
             plans.starts.push((functions, reactions));
         }
-        plans
+        Ok((plans, frames))
     }
 
-    /// Appends the plan of a call with `reads` and `writes` of the given lengths and `partials` partials.
-    fn push(&mut self, reads: &[CellReading], read_lengths: &[usize], writes: &[CellReading], write_lengths: &[usize], partials: usize) {
+    /// Appends the plan of a call through `frame` with `reads` and `writes` of the given lengths and `partials`
+    /// partials.
+    fn push(&mut self, frame: BoundFrameId, reads: &[CellReading], read_lengths: &[usize], writes: &[CellReading], write_lengths: &[usize], partials: usize) {
         let (first_read, first_write) = (self.reads.len() as u32, self.writes.len() as u32);
         let whole = reads.iter().any(CellReading::is_whole);
         let mut read_bytes = 0;
@@ -160,7 +170,7 @@ impl CallPlans {
         }
         let reads = (first_read, self.reads.len() as u32 - first_read);
         let writes = (first_write, self.writes.len() as u32 - first_write);
-        self.entries.push(PlanEntry { reads, writes, read_bytes, write_bytes, whole, partials });
+        self.entries.push(PlanEntry { frame, reads, writes, read_bytes, write_bytes, whole, partials });
     }
 
     /// A cell of `length` bytes placed at `end` of the scratch, which it moves past it, to the next multiple of 16.
@@ -176,6 +186,7 @@ impl CallPlans {
         let (read, reads) = (entry.reads.0 as usize, entry.reads.1 as usize);
         let (write, writes) = (entry.writes.0 as usize, entry.writes.1 as usize);
         CallPlan {
+            frame: entry.frame,
             reads: &self.reads[read..read + reads],
             writes: &self.writes[write..write + writes],
             read_bytes: entry.read_bytes,
@@ -200,16 +211,27 @@ impl CallPlans {
         self.readings_taken
     }
 
-    /// A scratch every call of these plans fits in.
-    pub fn scratch(&self) -> CallScratch {
+    /// A scratch every call of these plans fits in, calling the instances through `devices`.
+    pub fn scratch(&self, devices: DeviceCalls) -> CallScratch {
         let partials = self.entries.iter().map(|plan| plan.partials).max().unwrap_or(0);
         CallScratch {
             reads: ScratchBytes::of(self.entries.iter().map(|plan| plan.read_bytes).max().unwrap_or(0)),
             writes: ScratchBytes::of(self.entries.iter().map(|plan| plan.write_bytes).max().unwrap_or(0)),
             wanted: vec![0; partials],
             partials: vec![0.0; partials],
+            devices,
         }
     }
+}
+
+/// The shares the engine calls its instances through, in instance order, and the frames of their calls, bound once:
+/// a call reaches its instance through these alone.
+#[derive(Debug, Default)]
+pub(crate) struct DeviceCalls {
+    /// The frame of every function's and reaction's call, in the order of the plans.
+    pub frames: BoundFrames,
+    /// The calling share of each instance.
+    pub handles: Vec<DeviceHandle>,
 }
 
 /// Bytes on a 16-byte boundary, reused from call to call.
@@ -263,6 +285,8 @@ pub(crate) struct CallScratch {
     pub wanted: Vec<u8>,
     /// The partials' values.
     pub partials: Vec<f64>,
+    /// The shares the calls go through.
+    pub devices: DeviceCalls,
 }
 
 impl CallScratch {
@@ -290,14 +314,10 @@ impl SharedScratch {
         self.scratch.get_mut().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Lends the scratch to a call, leaving an empty one behind.
-    pub fn take(&self) -> CallScratch {
-        std::mem::take(&mut *self.scratch.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-
-    /// Takes the scratch back from a call.
-    pub fn give_back(&self, scratch: CallScratch) {
-        *self.scratch.lock().unwrap_or_else(PoisonError::into_inner) = scratch;
+    /// Lends the scratch to one call, held for as long as the guard lives: the scratch stays in place, nothing is
+    /// moved.
+    pub fn borrow(&self) -> MutexGuard<'_, CallScratch> {
+        self.scratch.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The scratch's [`capacity`](CallScratch::capacity) between calls.

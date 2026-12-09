@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use piperine_abi::caller::{CallError, DeviceHandle, RequestedCommit};
+use piperine_abi::caller::{BoundFrameId, BoundFrames, CallError, DeviceHandle, RequestedCommit};
 use piperine_abi::device::ReactionOutcome;
 use piperine_abi::raw::{RawDeviceType, status};
 use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
@@ -94,6 +94,41 @@ impl CallPair {
         }
         let result = call.run(&wanted, &mut values);
         (result, writes, values)
+    }
+
+    /// Function `function` of `handle` through the frame `id` of `frames`, as [`CallPair::by_call`] lends its buffers.
+    fn by_bound_call(frames: &mut BoundFrames, handle: &mut DeviceHandle, id: BoundFrameId, function: u32) -> FunctionResult {
+        let (read_lengths, write_lengths) = Self::function_lengths(handle, function);
+        let reads = Self::reads(&read_lengths);
+        let mut writes: Vec<Vec<u8>> = write_lengths.iter().map(|length| vec![0u8; *length]).collect();
+        let partials = handle.shape().functions.get(function as usize).expect("a function").partials.len();
+        let mut values = vec![0.0; partials];
+        let wanted = vec![1; partials];
+        let mut call = frames.function_call(handle, id).expect("the frame is bound on this instance");
+        for (position, read) in reads.iter().enumerate().rev() {
+            call.read(position, read);
+        }
+        for (position, write) in writes.iter_mut().enumerate().rev() {
+            call.write(position, write);
+        }
+        let result = call.run(&wanted, &mut values);
+        (result, writes, values)
+    }
+
+    /// Reaction `reaction` of `handle` through the frame `id` of `frames`.
+    fn react_by_bound_call(frames: &mut BoundFrames, handle: &mut DeviceHandle, id: BoundFrameId, reaction: u32) -> ReactionResult {
+        let lengths = handle.frame_lengths().and_then(|lengths| lengths.reaction_read_lengths_of(ReactionIndex::at(reaction))).expect("a reaction").to_vec();
+        let reads = Self::reads(&lengths);
+        let mut made = Vec::new();
+        let mut call = frames.reaction_call(handle, id).expect("the frame is bound on this instance");
+        for (position, read) in reads.iter().enumerate() {
+            call.read(position, read);
+        }
+        let result = call.run(&mut |commit: RequestedCommit<'_>| {
+            made.push((commit.commit_site, commit.element, commit.offset, commit.bytes.to_vec(), commit.after));
+            status::OK
+        });
+        (result, made)
     }
 
     /// Reaction `reaction` of `handle` through `react`.
@@ -228,4 +263,43 @@ fn an_unshared_handle_takes_no_lock_and_a_shared_one_one_per_instant() {
     let (result, ..) = CallPair::by_call(&mut handle, 0);
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(handle.locks_taken(), 4, "a call of a shared handle outside a hold takes the lock for its length");
+}
+
+#[test]
+fn a_bound_frame_of_a_share_that_calls_alone_gives_the_results_of_a_call_and_takes_no_lock() {
+    let [.., flip_flop, _, _] = CallPair::devices();
+    let created = DeviceHandle::create(flip_flop, &[]).expect("create");
+    let shape = created.share_shape();
+    let mut alone = created.calling_alone();
+    let mut reference = DeviceHandle::create(flip_flop, &[]).expect("create");
+    let mut frames = BoundFrames::new();
+    let function = frames.bind_function(&alone, 0).expect("the function binds");
+    let reaction = frames.bind_reaction(&alone, 0).expect("the reaction binds");
+    for _ in 0..10 {
+        assert_eq!(CallPair::by_bound_call(&mut frames, &mut alone, function, 0), CallPair::by_call(&mut reference, 0));
+        assert_eq!(CallPair::react_by_bound_call(&mut frames, &mut alone, reaction, 0), CallPair::react_by_call(&mut reference, 0));
+    }
+    assert_eq!(alone.locks_taken(), 0, "a share that calls alone took a lock");
+    let refusal = Some("a shape share of an instance makes no call".to_string());
+    assert_eq!(frames.bind_function(&shape, 0).err().map(|error| error.message), refusal, "a shape share binds no frame");
+    assert_eq!(CallPair::by_slice_call(&shape, 0).0.err().map(|error| error.message), refusal, "a shape share makes no call");
+    assert_eq!(alone.share().function_call(0).err().map(|error| error.message), refusal, "a share of a share that calls alone is a shape share");
+    let elsewhere = frames.function_call(&mut reference, function).err().map(|error| error.message);
+    assert_eq!(elsewhere, Some("frame 0 was bound on another instance".to_string()));
+    assert_eq!(frames.function_call(&mut alone, reaction).err().map(|error| error.message), Some("frame 1 is not a bound frame of that kind".to_string()));
+}
+
+#[test]
+fn a_bound_frame_of_an_instance_another_share_calls_takes_its_lock_for_each_call() {
+    let [.., flip_flop, _, _] = CallPair::devices();
+    let created = DeviceHandle::create(flip_flop, &[]).expect("create");
+    let analog = created.share();
+    let mut digital = created.calling_alone();
+    let mut frames = BoundFrames::new();
+    let function = frames.bind_function(&digital, 0).expect("the function binds");
+    for _ in 0..4 {
+        let (result, ..) = CallPair::by_bound_call(&mut frames, &mut digital, function, 0);
+        assert!(result.is_ok(), "{result:?}");
+    }
+    assert_eq!(analog.locks_taken(), 4, "a call of an instance two shares call takes its lock");
 }
