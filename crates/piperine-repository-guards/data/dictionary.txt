@@ -1546,6 +1546,7 @@ keeper
 keeps
 kelvin
 kept
+kernel
 key
 keyed
 keys
@@ -3260,6 +3261,7 @@ walk
 walkable
 walked
 walking
+walks
 wall
 want
 wanted

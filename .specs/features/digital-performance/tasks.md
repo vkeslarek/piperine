@@ -1256,8 +1256,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests: `the_static_order_of_a_domain_is_stored_in_its_plan`, `the_static_order_is_the_order_the_engine_walks` (compared with the bound unfused `Dag` of the same design), `consecutive_members_of_one_body_are_one_run`, `each_emit_has_a_site_naming_its_member`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-plan`), then `cargo test -p piperine-digital-solver --test plan`
+- [x] tests: `the_static_order_of_a_domain_is_stored_in_its_plan`, `the_static_order_is_the_order_the_engine_walks` (compared with the bound unfused `Dag` of the same design), `consecutive_members_of_one_body_are_one_run`, `each_emit_has_a_site_naming_its_member`
+- [x] Gate check passes: Quick (`cargo test -p piperine-plan`), then `cargo test -p piperine-digital-solver --test plan`
 
 **Tests**: integration
 **Gate**: quick

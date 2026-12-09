@@ -10,6 +10,7 @@ use piperine_ir::{InstanceId, Ir};
 
 use crate::fusion::exclusion::{FusionCandidates, FusionExclusion};
 use crate::fusion::nets::{FusedNet, NetUsage};
+use crate::fusion::order::DefinitionGraph;
 
 /// One fused domain: its members in instance order and the nets outside it whose changes trigger it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -135,6 +136,9 @@ impl<'a> DomainGrouping<'a> {
             }
             if offenders.is_empty() {
                 offenders = grouping.false_loops(&domains);
+            }
+            if offenders.is_empty() {
+                offenders = grouping.definition_cycles(&domains);
             }
             if offenders.is_empty() {
                 return domains;
@@ -267,6 +271,29 @@ impl<'a> DomainGrouping<'a> {
     }
 }
 
+impl DomainGrouping<'_> {
+    /// A cycle among the definitions of one domain: the engine refuses it at bind (ABI §9.1; a `RELAX` net is a
+    /// resolved one, left out at step 1), and a unit would hide it, so each member of the cycle leaves for the engine to
+    /// refuse, named by a net of the cycle it reads.
+    fn definition_cycles(&self, domains: &[FusedDomain]) -> Vec<(InstanceId, FusionExclusion)> {
+        let mut offenders = Vec::new();
+        for domain in domains {
+            let graph = DefinitionGraph::of(self.usage, domain);
+            for component in StrongComponents::cycles(&graph.successors) {
+                for node in &component {
+                    let (member, _) = graph.nodes[*node];
+                    let written: BTreeSet<FusedNet> = component.iter().flat_map(|other| self.usage.instance(graph.nodes[*other].0).functions.iter().filter(|f| f.function == graph.nodes[*other].1).flat_map(|f| f.writes.iter().copied())).collect();
+                    let net = graph.reads[*node].iter().find(|net| written.contains(net)).map_or_else(String::new, |net| net.path(self.ir));
+                    if !offenders.iter().any(|(o, _)| *o == member) {
+                        offenders.push((member, FusionExclusion::FalseLoop(net)));
+                    }
+                }
+            }
+        }
+        offenders
+    }
+}
+
 /// The graph of evaluation once the domains are fused: node `d < domains` is domain `d`'s one function, every other
 /// node one digital function of an instance no domain holds; an edge goes from a writer of a net to its readers.
 struct QuotientGraph {
@@ -310,9 +337,20 @@ impl QuotientGraph {
         QuotientGraph { reads, writes, successors }
     }
 
-    /// The strongly connected components of more than one node (Tarjan's, iterative).
+    /// The strongly connected components of more than one node.
     fn cycles(&self) -> Vec<Vec<usize>> {
-        let n = self.successors.len();
+        StrongComponents::cycles(&self.successors)
+    }
+}
+
+/// The strongly connected components of a graph given by its successors.
+pub(crate) struct StrongComponents;
+
+impl StrongComponents {
+    /// The strongly connected components of the graph `successors` that hold a cycle: more than one node, or one node
+    /// with an edge to itself (Tarjan's, iterative).
+    pub(crate) fn cycles(successors: &[Vec<usize>]) -> Vec<Vec<usize>> {
+        let n = successors.len();
         let (mut order, mut low, mut on_stack) = (vec![usize::MAX; n], vec![0usize; n], vec![false; n]);
         let (mut stack, mut components, mut counter) = (Vec::new(), Vec::new(), 0usize);
         for start in 0..n {
@@ -328,7 +366,7 @@ impl QuotientGraph {
                     stack.push(node);
                     on_stack[node] = true;
                 }
-                if let Some(next) = self.successors[node].get(edge).copied() {
+                if let Some(next) = successors[node].get(edge).copied() {
                     work.push((node, edge + 1));
                     if order[next] == usize::MAX {
                         work.push((next, 0));
@@ -346,7 +384,7 @@ impl QuotientGraph {
                             break;
                         }
                     }
-                    if component.len() > 1 {
+                    if component.len() > 1 || successors[node].contains(&node) {
                         components.push(component);
                     }
                 }

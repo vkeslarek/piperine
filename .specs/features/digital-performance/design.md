@@ -668,6 +668,16 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   the static order).
 - **T40, the steps read one parameter object.** `FusionInputs` (the IR, the body plans, the `NetUsage`) is what every
   step of the plan takes, so no method passes five arguments.
+- **T41, the engine's order without a backend.** The interpreter refuses digital bodies and the compiled backend
+  needs `rustc`, so `the_static_order_is_the_order_the_engine_walks` binds the design with a test supplier whose
+  modules serve each body plan's shape and run nothing; the bound `Dag` is the engine's own, built at bind.
+- **T41, a definition cycle inside a domain.** `FusedOrder` places every definition only if the domain's definitions
+  are acyclic. The engine refuses such a cycle at bind (ABI §9.1), and a unit would hide it, so the grouping leaves
+  each member of one as `FalseLoop(net)` and the engine refuses it unfused. MSL refuses a combinational loop at
+  check, so no source design reaches it; it guards hand-built IR.
+- **T41, the record sites.** Statements 0 and 1 are `registers` and `fault`, then one per boundary output a member
+  commits (in output order), then one per member `emit` in `(instance, reaction, statement)` order; a site keeps the
+  member's own reaction and statement, so `Ir::record_at` finds the member's record from it.
 
 ---
 
