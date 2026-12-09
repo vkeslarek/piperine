@@ -850,6 +850,20 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   member param, the net of the unit's port: bind marks it a param net, seeds it and files it under `(member, param)`,
   so `set` of a member's param finds it. `CircuitBuilder::build` gives a unit's `pass_limit` param the builder's
   microstep bound when no value is given (T55 then needs no value of its own).
+- **T53, a later group's commits are observed at their pass's microstep too (AFK decision 2026-12-09, for the user's
+  review).** §8.4 holds a later group's records for microstep n + g - 1; the commit observations of the group are held
+  the same way (`HeldObservation::Commit`, made at n + g - 1 and due at n + g), so that a run whose sink watches commits
+  sees each at the microstep the member made it. With it the test chain's every observation, commits included, is the
+  per-instance run's.
+- **T53, where the per-instant state lives.** `ReactionRun` is built field by field in four tests, so the covered
+  microsteps and the held observations (`FusedPasses`) are the plan's, beside the microstep scratch, and `Mark` and
+  `EngineCheckpoint` save them; a new instant starts them empty.
+- **T53, refusals of a broken unit.** A unit's commit before its first statement-0 commit, a second pass in the settle
+  phase (whose passes have no microsteps of their own), and a group or held observation still waiting when the instant
+  goes quiet are refused by name as a `Fault` of the unit; none can come from a unit the printer makes (§8.4: a later
+  group exists only when the pass before it changed a register).
+- **T53, test words.** The task's test names need `g` (a glossary row: the group number of §8.4), `alive`, `forget`
+  and `forgets` (dictionary words).
 
 ---
 

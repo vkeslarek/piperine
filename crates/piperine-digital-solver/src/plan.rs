@@ -20,7 +20,7 @@ use crate::observe::{ObservationNames, ObservedEvent};
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::tick::TickResolution;
 use crate::error::DigitalError;
-use crate::fused::{FusedTable, FusedUnit, NetSlice};
+use crate::fused::{FusedPasses, FusedTable, FusedUnit, NetSlice};
 use crate::pin_tables::{PinPlace, PinTables};
 use crate::reading::{CellReading, InstanceReading, PinKind};
 
@@ -576,6 +576,8 @@ pub struct DigitalPlan {
     pub(crate) microstep: MicrostepScratch,
     /// The fused units among the instances, and the member net each of their slices stands for.
     pub(crate) fused: FusedTable,
+    /// What the calls of the fused units in the instant being run left for its later microsteps.
+    pub(crate) passes: FusedPasses,
 }
 
 /// The id of each net by its name: a host write finds its net without scanning the nets.
@@ -677,6 +679,7 @@ impl DigitalPlan {
             call_scratch,
             microstep: MicrostepScratch::default(),
             fused,
+            passes: FusedPasses::default(),
         })
     }
 

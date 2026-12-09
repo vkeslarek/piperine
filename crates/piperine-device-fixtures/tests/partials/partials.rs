@@ -180,7 +180,10 @@ impl EveryDevice {
 
     /// The devices of `fused`.
     fn fused() -> Vec<ListedDevice> {
-        vec![ListedDevice::of_implemented::<fused::TwoSlotUnit>(fused::TwoSlotUnit::module(), Check::Generic)]
+        vec![
+            ListedDevice::of_implemented::<fused::PassChain>(fused::PassChain::module(), Check::Generic),
+            ListedDevice::of_implemented::<fused::TwoSlotUnit>(fused::TwoSlotUnit::module(), Check::Generic),
+        ]
     }
 
     /// The devices of `examples`.

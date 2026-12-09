@@ -26,6 +26,7 @@ use crate::settle::SettleCommits;
 use crate::store::Store;
 use crate::tick::{Due, TickResolution, DigitalTick};
 use crate::error::DigitalError;
+use crate::fused::{FusedUnit, HeldObservation};
 
 /// The values a call reads that are not pins: time, `STATIC`, `TICK`, `HORIZON`, and the
 /// continuation values `GMIN` and `SOURCE_SCALE` (ABI §7.1).
@@ -820,6 +821,12 @@ struct Planned {
     /// A settle commit (§15 S1): made in the settle phase with no advancing delay, held by
     /// `SettleCommits` instead of queued.
     settle: bool,
+    /// The group of a fused unit's call the commit belongs to (design.md §8.4); 0 for a device that is no unit.
+    group: u32,
+    /// The instant it was made at: the microstep of its group's pass.
+    made: Instant,
+    /// A zero-length commit through a unit's statement 0: it opens a group of no register and is never queued.
+    marker: bool,
 }
 
 /// What one call of a reaction made.
@@ -1022,6 +1029,10 @@ struct CommitCheck<'c> {
     analysis: &'c PlanAnalysis,
     /// The session resolution: seconds per tick.
     resolution: &'c TickResolution,
+    /// Whether the instance is a fused unit, whose commits come in groups (design.md §8.4).
+    fused: bool,
+    /// The group of the unit's call the commits now belong to: one more at each commit through statement 0.
+    group: u32,
     /// The commits that passed, in call order.
     made: Vec<Planned>,
     /// The first commit refused, if any.
@@ -1033,6 +1044,9 @@ impl CommitCheck<'_> {
     fn accept(&mut self, commit: RequestedCommit<'_>) -> u32 {
         if self.failure.is_some() {
             return status::FAULT;
+        }
+        if self.fused && commit.commit_site == FusedUnit::REGISTERS {
+            self.group += 1;
         }
         match self.plan_commit(&commit) {
             Ok(planned) => {
@@ -1057,6 +1071,7 @@ impl CommitCheck<'_> {
         let due = self.due(c)?;
         let (net, element) = self.target(c, s)?;
         let record = net.filter(|n| self.nets[n.0 as usize].record).map(|_| s.pin);
+        let made = self.made_at()?;
         // a record is observed where it is made, `(t, n)` (§19 rules 7, 8): it is no settle commit,
         // which is a change of state due at the next time point (§15 S1); a commit with an advancing
         // delay is an ordinary one (S7)
@@ -1064,12 +1079,31 @@ impl CommitCheck<'_> {
         let due = match due {
             // a settle commit has no instant until the owner lands it
             Due::NextMicrostep if settle => None,
-            Due::NextMicrostep => Some((self.at.0, self.at.1 + 1)),
+            // group g of a unit's call is what its members commit at microstep n + g - 1: due one later
+            Due::NextMicrostep => Some((made.0, made.1 + 1)),
             Due::At(t) => Some((t, 0)),
             Due::Never => None,
         };
         let replace = s.replaces_pending;
-        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes: CommitBytes::copied(c.bytes), net, element, due, replace, record, settle })
+        let marker = self.fused && c.commit_site == FusedUnit::REGISTERS && c.bytes.is_empty();
+        let group = self.group;
+        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes: CommitBytes::copied(c.bytes), net, element, due, replace, record, settle, group, made, marker })
+    }
+
+    /// The instant a commit of the call is made at: the call's, or for a unit the microstep of the pass of its group.
+    /// A unit's commit before any group opened, or of a later group in the settle phase (whose passes have no
+    /// microsteps of their own), is refused by name.
+    fn made_at(&self) -> Result<Instant, DigitalError> {
+        if !self.fused {
+            return Ok(self.at);
+        }
+        if self.group == 0 {
+            return Err(self.reject(format!("reaction {} of the fused unit committed before the statement-0 commit that opens its first group", self.job.reaction)));
+        }
+        if self.job.on_settle && self.group > 1 {
+            return Err(self.reject(format!("reaction {} of the fused unit made a second pass in the settle phase, which has no microstep of its own", self.job.reaction)));
+        }
+        Ok((self.at.0, self.at.1 + self.group - 1))
     }
 
     /// The statement `c` commits through, which must exist, hold the committed bytes, and keep a `LATER` bound.
@@ -1194,6 +1228,11 @@ impl ReactionRun<'_> {
     fn run_over(&mut self, scratch: &mut MicrostepScratch) -> Result<Fired, DigitalError> {
         let MicrostepScratch { firings, jobs, lists, .. } = scratch;
         Job::list_into(self.plan, firings, jobs);
+        // a unit whose earlier call already ran this microstep's pass is not called again (design.md §8.4, the covered microsteps)
+        if self.plan.holds_units() {
+            let (passes, microstep) = (&self.plan.passes, self.at.1);
+            jobs.retain(|job| !passes.covers(job.instance, microstep));
+        }
         self.call_all(jobs, lists)?;
         Ok(self.queue_commits(jobs, lists))
     }
@@ -1282,7 +1321,8 @@ impl ReactionRun<'_> {
     fn call_reaction(&mut self, job: &Job, horizon: DigitalTick, spare: &mut Vec<Vec<Planned>>) -> Result<Ran, DigitalError> {
         let ambient = InstantEnvironment { horizon, ..*self.ambient };
         let (store, at, samples) = (self.store, self.at, self.samples);
-        let DigitalPlan { nets, instances, resolution, analysis, readings, call_plans, call_scratch, .. } = &mut *self.plan;
+        let DigitalPlan { nets, instances, resolution, analysis, readings, call_plans, call_scratch, fused, .. } = &mut *self.plan;
+        let fused = fused.unit(job.instance).is_some();
         let DigitalInstancePlan { path, pins, .. } = &instances[job.instance];
         let (path, pins): (&str, &PinTables<DigitalBinding>) = (path, pins);
         let reading = &readings[job.instance];
@@ -1295,7 +1335,7 @@ impl ReactionRun<'_> {
         reader.fill_reads(&call_plan, &views, reads.region_mut(call_plan.read_bytes));
         let read = reads.region(call_plan.read_bytes);
         let made = spare.pop().unwrap_or_default();
-        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, made, failure: None };
+        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None };
         let DeviceCalls { frames, handles } = devices;
         let result = frames.reaction_call(&mut handles[job.instance], call_plan.frame).and_then(|mut call| {
             for (position, cell) in call_plan.reads.iter().enumerate() {
@@ -1323,6 +1363,8 @@ impl ReactionRun<'_> {
             fired.ran += 1;
             fired.irreversible |= job.irreversible;
             fired.finish |= result.finish;
+            let groups = result.plan.iter().map(|p| p.group).max().unwrap_or(0);
+            self.plan.passes.called(job.instance, self.at.1, groups);
             for p in result.plan.drain(..) {
                 self.queue_commit(job, p);
             }
@@ -1333,13 +1375,27 @@ impl ReactionRun<'_> {
 
     /// Observes commit `p` of `job` and its record, then queues it, holds it as a settle commit, or cancels the
     /// pending commit it replaces.
+    /// A unit's commit of a later group is made at its pass's microstep, and it and its record are observed there
+    /// (`HeldObservations`); the zero-length commit that opens a group of no register is neither observed nor queued.
     fn queue_commit(&mut self, job: &Job, p: Planned) {
-        let at = self.at;
-        let (instance, reaction) = (job.instance as u32, job.reaction as u32);
-        self.observer.observe_commit(&self.plan.names, instance, reaction, p.statement, at, p.due);
+        if p.marker {
+            return;
+        }
+        let at = p.made;
+        let (instance, reaction, held) = (job.instance as u32, job.reaction as u32, p.group > 1);
+        if held {
+            self.plan.passes.hold(HeldObservation::Commit { instance, reaction, statement: p.statement, made: at, due: p.due });
+        } else {
+            self.observer.observe_commit(&self.plan.names, instance, reaction, p.statement, at, p.due);
+        }
         let Some(net) = p.net else { return };
         if let Some(pin) = p.record {
-            self.observer.observe_record(&self.plan.names, RecordOrigin { instance, pin, reaction, statement: p.statement }, at, &p.bytes);
+            let origin = RecordOrigin { instance, pin, reaction, statement: p.statement };
+            if held {
+                self.plan.passes.hold(HeldObservation::Record { origin, at, bytes: p.bytes.to_vec() });
+            } else {
+                self.observer.observe_record(&self.plan.names, origin, at, &p.bytes);
+            }
         }
         *self.call += 1;
         let mut pending = Pending {

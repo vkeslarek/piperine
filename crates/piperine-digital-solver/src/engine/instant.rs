@@ -311,6 +311,7 @@ impl EngineDigital {
             }
             let ran = self.reaction_run(samples, &ambient, here).run_listed()?;
             out.finish |= ran.finish;
+            self.plan.passes.release(n, &mut self.observation, &self.plan.names);
             self.observation.flush();
             out.microsteps = n + 1;
 
@@ -326,6 +327,7 @@ impl EngineDigital {
                 // what is left for this instant applies as it exits
                 self.apply_due(next);
                 self.observation.flush();
+                self.refuse_passes_left_behind(at, next.1)?;
                 break;
             }
             if (n + 1) as usize >= self.limits.max_delta_cycles {
@@ -357,6 +359,20 @@ impl EngineDigital {
             rule: "wait",
             what: vec![format!("a host waiter on `{}` cannot run beside the fused units {}: a run with a host waiter binds their members", waiters.join("`, `"), units.join(", "))],
         })
+    }
+
+    /// A group or a held record of a fused unit's call still waiting past `next`, the first microstep the quiet instant
+    /// `at` did not run, refused by name: the unit's groups did not keep the microsteps their passes ran at alive.
+    fn refuse_passes_left_behind(&self, at: DigitalTick, next: u32) -> Result<(), DigitalError> {
+        match self.plan.passes.left_behind(next) {
+            Some(latest) => Err(DigitalError::Fault {
+                code: 0,
+                message: format!("the instant went quiet at microstep {next}, before a pass of a fused unit due at microstep {latest}"),
+                tick: at.0,
+                instance: self.plan.fused.unit_paths(&self.plan.instances).collect::<Vec<_>>().join(", "),
+            }),
+            None => Ok(()),
+        }
     }
 
     /// Opens the microstep `here`: the commits due at it apply (a write to a host param is noted in `out`), the
@@ -427,6 +443,7 @@ impl EngineDigital {
         };
         if resumed.is_none() {
             self.passing = PassingValues::default();
+            self.plan.passes.begin_instant();
         }
         resumed.unwrap_or(0)
     }

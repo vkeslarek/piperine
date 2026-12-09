@@ -1516,9 +1516,9 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] engine tests with a scripted unit fixture that returns chosen groups: `group_g_of_a_call_at_n_lands_at_n_plus_g`, `a_record_of_group_g_is_observed_at_n_plus_g_minus_one` (the `(tick, microstep)` of each observation equals the unfused fixture's), `a_covered_microstep_does_not_call_the_unit_again`, `after_its_last_group_a_unit_whose_trigger_fires_is_called`, `a_rewound_instant_forgets_its_groups_and_held_records`, `a_pass_of_records_only_keeps_no_microstep_alive`, `a_unit_still_live_at_the_bound_is_e0501_at_the_engines_microstep`
-- [ ] every existing engine test passes unedited
-- [ ] Gate check passes: Engine
+- [x] engine tests with a scripted unit fixture that returns chosen groups: `group_g_of_a_call_at_n_lands_at_n_plus_g`, `a_record_of_group_g_is_observed_at_n_plus_g_minus_one` (the `(tick, microstep)` of each observation equals the unfused fixture's), `a_covered_microstep_does_not_call_the_unit_again`, `after_its_last_group_a_unit_whose_trigger_fires_is_called`, `a_rewound_instant_forgets_its_groups_and_held_records`, `a_pass_of_records_only_keeps_no_microstep_alive`, `a_unit_still_live_at_the_bound_is_e0501_at_the_engines_microstep`
+- [x] every existing engine test passes unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

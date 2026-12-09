@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
-use piperine_abi::layout::{BIT, LOW};
+use piperine_abi::layout::{BIT, BYTE, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{List, RawDeviceType, ShapeField, ShapeLayout, Str, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
@@ -14,11 +14,12 @@ use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, 
 use piperine_abi::shape::specification::{
     CommitSiteSpecification, DiscretePinFlag, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, Write,
 };
-use piperine_digital_solver::fused::{FusedUnit, NetSlice};
+use piperine_digital_solver::fused::{FusedRecordSite, FusedUnit, NetSlice};
 use piperine_digital_solver::net::DigitalNetSpec;
 use piperine_solver::device_authoring::{FusedDevice, FusedMemberNet, FusedStatePin, SliceField, SliceLayout};
 
 use crate::binding::PlanBinding;
+use crate::digital::CallCounts;
 use crate::examples::ShapeParts;
 
 static TWO_BYTES_FIELDS: [ShapeField; 1] = [ShapeField { name: Str::from_static("bytes"), leaf: leaf::U8, offset: 0, count: 2 }];
@@ -155,6 +156,153 @@ impl DeviceImplementation for TwoSlotUnit {
     fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
         let data = frame.read::<u8>(ReadPosition::at(0))?;
         frame.commit_site(CommitSiteIndex::at(0)).commit(&u16::from_le_bytes([data, 1]), 0.0)?;
+        Ok(ReactionOutcome::Continue)
+    }
+}
+
+// ─── PassChain ─────────────────────────────────────────────────────────────
+
+/// A chain of passes, as a domain whose register feeds its own trigger: on a rising `clk` each pass commits
+/// `q <- q + 1` and records the new `q`, and a change of `q` triggers the next pass, until `q` reaches `limit`; the pass
+/// that finds `q` at `limit` records `0xFF` and commits no register, so the chain ends. With `span` 1 a call runs one
+/// pass, as the event engine runs the device; with `span` above 1 it runs up to `span` passes and hands them back as
+/// groups, as a fused unit does (each opened by a statement-0 commit, a zero-length one for the record-only pass). A
+/// pass that would make `q` equal `fault_at` faults: the first pass of a call commits the member ordinal 0 through
+/// `fault` and fails; a later one ends the call before it.
+///
+/// pins: registers=0 (PRIVATE, `[q, mask]`, init `[0, 0]`); clk=1 (PORT 0 BIT); limit=2 (PORT 1 BYTE); span=3 (PORT 2
+///       BYTE); log=4 (PORT 3 BYTE, RECORD); fault=5 (PRIVATE U32, QUIET); fault_at=6 (PORT 4 BYTE); trigger=0 (PRIVATE
+///       event)
+/// fn 0 "events": reads [clk.VALUE, clk.PREVIOUS, clk.CHANGED, registers, registers.CHANGED] writes [trigger]
+/// reaction 0 "react": on [trigger] reads [registers, limit, span, fault_at] writes [S0 {registers}, S1 {fault}, S2 {log}]
+pub struct PassChain;
+static PASS_CHAIN: OnceLock<RawDeviceType> = OnceLock::new();
+
+/// What one call of `PassChain` reads.
+struct ChainCall {
+    /// `q` when the call starts.
+    q: u8,
+    /// Where the chain ends.
+    limit: u8,
+    /// The most passes one call runs.
+    span: u8,
+    /// The `q` whose pass faults; 0 for none.
+    fault_at: u8,
+}
+
+impl PassChain {
+    /// The shape of `PassChain`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let registers = builder.discrete_pin(DiscretePinSpecification::new("registers", &TWO_BYTES, Linkage::private()).initial_value(&[0, 0]));
+        let clk = builder.discrete_pin(DiscretePinSpecification::new("clk", &BIT, Linkage::port(0)));
+        let limit = builder.discrete_pin(DiscretePinSpecification::new("limit", &BYTE, Linkage::port(1)));
+        let span = builder.discrete_pin(DiscretePinSpecification::new("span", &BYTE, Linkage::port(2)));
+        let log = builder.discrete_pin(DiscretePinSpecification::new("log", &BYTE, Linkage::port(3)).flag(DiscretePinFlag::RecordStream));
+        let fault = builder.discrete_pin(DiscretePinSpecification::new("fault", &MEMBER, Linkage::private()).flag(DiscretePinFlag::Untracked));
+        let fault_at = builder.discrete_pin(DiscretePinSpecification::new("fault_at", &BYTE, Linkage::port(4)));
+        let trigger = builder.event_pin(EventPinSpecification::new("trigger", Linkage::private()));
+        let mut events = FunctionSpecification::new("events");
+        events.read::<u8>(Read::discrete_pin_value(clk));
+        events.read::<u8>(Read::discrete_pin_previous(clk));
+        events.read::<u8>(Read::discrete_pin_changed(clk));
+        events.read::<u16>(Read::discrete_pin_value(registers));
+        events.read::<u8>(Read::discrete_pin_changed(registers));
+        events.write::<u8>(Write::event_pin_fired(trigger));
+        builder.function(events);
+        let mut react = ReactionSpecification::new("react");
+        react.triggered_by(trigger);
+        react.read::<u16>(Read::discrete_pin_value(registers));
+        react.read::<u8>(Read::discrete_pin_value(limit));
+        react.read::<u8>(Read::discrete_pin_value(span));
+        react.read::<u8>(Read::discrete_pin_value(fault_at));
+        react.commit_site(CommitSiteSpecification::discrete_pin(registers, 0, 2));
+        react.commit_site(CommitSiteSpecification::discrete_pin(fault, 0, 4));
+        react.commit_site(CommitSiteSpecification::discrete_pin(log, 0, 1));
+        builder.reaction(react);
+        builder.freeze().expect("the pass chain's shape freezes")
+    }
+
+    /// The module of the device.
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<PassChain>(&PASS_CHAIN, "pass_chain")
+    }
+
+    /// An instance of the device.
+    pub fn handle() -> DeviceHandle {
+        DeviceHandle::create(PassChain::module(), &[]).expect("a fixture device creates")
+    }
+
+    /// The engine's table of the chain placed at `path` among `nets` as a fused unit of one member, itself: no slot,
+    /// the record of statement 2 made by the member's reaction 0 statement 2.
+    pub fn table(nets: &[DigitalNetSpec], path: &str) -> FusedUnit {
+        let net = |pin: &str| PlanBinding::net_in(nets, &format!("{path}.{pin}"));
+        FusedUnit {
+            registers: Some(net("registers")),
+            derived: None,
+            fault: Some(net("fault")),
+            trigger: Some(net("trigger")),
+            mask: (1, 1),
+            slots: Vec::new(),
+            sites: vec![FusedRecordSite { statement: 2, reaction: 0, member_statement: 2 }],
+            members: vec![path.to_string()],
+        }
+    }
+
+    /// Runs the passes of one call; the first pass's fault is the call's.
+    fn passes(call: ChainCall, frame: &mut ReactionFrameLens<'_>) -> Result<(), Fault> {
+        let mut q = call.q;
+        let span = call.span.max(1);
+        for pass in 0..span {
+            if q >= call.limit {
+                if span > 1 {
+                    frame.commit_site(CommitSiteIndex::at(0)).commit_bytes_at(0, &[], 0.0)?;
+                }
+                return frame.commit_site(CommitSiteIndex::at(2)).commit(&0xFFu8, 0.0);
+            }
+            let next = q + 1;
+            if next == call.fault_at {
+                if pass > 0 {
+                    return Ok(());
+                }
+                frame.commit_site(CommitSiteIndex::at(1)).commit(&0u32, 0.0)?;
+                return Err(Fault::new(9, "the chain faulted"));
+            }
+            frame.commit_site(CommitSiteIndex::at(0)).commit(&u16::from_le_bytes([next, 1]), 0.0)?;
+            frame.commit_site(CommitSiteIndex::at(2)).commit(&next, 0.0)?;
+            q = next;
+        }
+        Ok(())
+    }
+}
+
+impl DeviceImplementation for PassChain {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, PassChain::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((PassChain, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (now, previous, changed) = (frame.read::<u8>(ReadPosition::at(0))?, frame.read::<u8>(ReadPosition::at(1))?, frame.read::<u8>(ReadPosition::at(2))?);
+        let q = frame.read::<u16>(ReadPosition::at(3))?.to_le_bytes()[0];
+        let moved = frame.read::<u8>(ReadPosition::at(4))?;
+        let rose = changed == 1 && now == 1 && previous == 0;
+        frame.write(WritePosition::at(0), &u8::from(rose || (moved == 1 && q != 0)))
+    }
+
+    fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        CallCounts::bump("pass_chain", true);
+        let call = ChainCall {
+            q: frame.read::<u16>(ReadPosition::at(0))?.to_le_bytes()[0],
+            limit: frame.read::<u8>(ReadPosition::at(1))?,
+            span: frame.read::<u8>(ReadPosition::at(2))?,
+            fault_at: frame.read::<u8>(ReadPosition::at(3))?,
+        };
+        PassChain::passes(call, frame)?;
         Ok(ReactionOutcome::Continue)
     }
 }

@@ -6,10 +6,14 @@
 //!
 //! `DigitalPlan::bind_fused` checks each table against the instance's shape and refuses, by name, one that does not fit.
 
+use std::sync::Arc;
+
 use piperine_abi::shape::specification::LinkageKind;
 
 use crate::error::DigitalError;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
+use crate::observe::{ObservationBuffer, ObservationNames, RecordOrigin};
+use crate::queue::Instant;
 use crate::pin_tables::PinPlace;
 use crate::plan::{DigitalBinding, DigitalInstancePlan};
 use crate::reading::{InstanceReading, PinKind};
@@ -285,5 +289,120 @@ impl FusedTable {
     /// The paths of the instances that are units, in instance order.
     pub(crate) fn unit_paths<'a>(&'a self, instances: &'a [DigitalInstancePlan]) -> impl Iterator<Item = &'a str> + 'a {
         self.units.iter().zip(instances).filter(|(unit, _)| unit.is_some()).map(|(_, instance)| instance.path.as_str())
+    }
+}
+
+/// What a later pass of a unit's call made, held until the microstep its member would have made it in
+/// (`HeldObservations`, design.md §8.4): a commit and the record it carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum HeldObservation {
+    /// A commit of statement `statement` of `reaction` of the unit at `instance`, made at `made`, due at `due`.
+    Commit {
+        /// The unit's instance position.
+        instance: u32,
+        /// Its reaction.
+        reaction: u32,
+        /// The statement committed through.
+        statement: u32,
+        /// The pass's microstep: where it is observed.
+        made: Instant,
+        /// When it is due.
+        due: Option<Instant>,
+    },
+    /// A record, made at `at` through `origin`.
+    Record {
+        /// Where the record came from.
+        origin: RecordOrigin,
+        /// The pass's microstep: where it is observed.
+        at: Instant,
+        /// Its bytes.
+        bytes: Vec<u8>,
+    },
+}
+
+impl HeldObservation {
+    /// The microstep it is observed at.
+    fn microstep(&self) -> u32 {
+        match self {
+            HeldObservation::Commit { made, .. } => made.1,
+            HeldObservation::Record { at, .. } => at.1,
+        }
+    }
+
+    /// Observes it into `observer`, over the plan `names` belong to.
+    fn observe(&self, observer: &mut ObservationBuffer, names: &Arc<ObservationNames>) {
+        match self {
+            HeldObservation::Commit { instance, reaction, statement, made, due } => observer.observe_commit(names, *instance, *reaction, *statement, *made, *due),
+            HeldObservation::Record { origin, at, bytes } => observer.observe_record(names, *origin, *at, bytes),
+        }
+    }
+}
+
+/// What the calls of the fused units in the instant being run left for its later microsteps (what design.md calls pass stamps and
+/// `HeldObservations`, design.md §8.4): through which microstep each unit's latest call covers it, the records its
+/// later passes made, and the latest microstep a group is due at. Per instant: a new instant, a rewind and a restore
+/// put it back as it was.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FusedPasses {
+    /// Per unit that took more than one pass, its instance position and the last microstep its latest call covers.
+    covered: Vec<(usize, u32)>,
+    /// The commits and records of later passes, waiting for their microsteps.
+    held: Vec<HeldObservation>,
+    /// The latest microstep a group of the instant is due at.
+    latest_due: u32,
+}
+
+impl FusedPasses {
+    /// Forgets what an earlier instant left: a new instant starts.
+    pub(crate) fn begin_instant(&mut self) {
+        self.covered.clear();
+        self.held.clear();
+        self.latest_due = 0;
+    }
+
+    /// Whether the unit at `instance` already ran its pass of `microstep` in an earlier call: its reaction is not called.
+    pub(crate) fn covers(&self, instance: usize, microstep: u32) -> bool {
+        self.covered.iter().any(|&(unit, through)| unit == instance && microstep <= through)
+    }
+
+    /// The call of the unit at `instance` at `microstep` returned `groups` groups: it covers the microsteps up to the
+    /// one before its last group's, and its last group is due one later.
+    pub(crate) fn called(&mut self, instance: usize, microstep: u32, groups: u32) {
+        if groups <= 1 {
+            return;
+        }
+        let through = microstep + groups - 1;
+        match self.covered.iter_mut().find(|(unit, _)| *unit == instance) {
+            Some(entry) => entry.1 = through,
+            None => self.covered.push((instance, through)),
+        }
+        self.latest_due = self.latest_due.max(through + 1);
+    }
+
+    /// Holds `observation` until its microstep.
+    pub(crate) fn hold(&mut self, observation: HeldObservation) {
+        self.held.push(observation);
+    }
+
+    /// Observes what is held for `microstep` into `observer`, over the plan `names` belong to.
+    pub(crate) fn release(&mut self, microstep: u32, observer: &mut ObservationBuffer, names: &Arc<ObservationNames>) {
+        if self.held.is_empty() {
+            return;
+        }
+        self.held.retain(|held| {
+            if held.microstep() != microstep {
+                return true;
+            }
+            held.observe(observer, names);
+            false
+        });
+    }
+
+    /// When the instant went quiet with `next` the first microstep it did not run, the latest microstep a group or a
+    /// held record of a unit still waited for, if one lies past `next`: a group the engine would never land.
+    pub(crate) fn left_behind(&self, next: u32) -> Option<u32> {
+        let held = self.held.iter().map(HeldObservation::microstep).max();
+        let latest = held.map_or(self.latest_due, |held| held.max(self.latest_due));
+        (latest > next || held.is_some_and(|held| held >= next)).then_some(latest)
     }
 }

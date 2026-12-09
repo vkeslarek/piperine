@@ -7,6 +7,7 @@ pub mod instant;
 
 use crate::commit_bytes::CommitBytes;
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
+use crate::fused::FusedPasses;
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, WatchSet};
 use crate::passing::PassingValues;
@@ -113,6 +114,8 @@ pub struct EngineCheckpoint {
     /// The settle commits held when it was taken: a restore brings them back, so a rejected step
     /// keeps them for the retried time point and a landing it made is taken back (§15 S5).
     settle_commits: SettleCommits,
+    /// What the fused units' calls left for later microsteps of the instant it was taken in.
+    passes: FusedPasses,
 }
 
 /// A place of the engine to rewind to without a copy of its state: the journal
@@ -134,6 +137,8 @@ pub struct Mark {
     /// The settle commits held when it was taken: a restore brings them back, so a rejected step
     /// keeps them for the retried time point and a landing it made is taken back (§15 S5).
     settle_commits: SettleCommits,
+    /// What the fused units' calls left for later microsteps of the instant it was taken in.
+    passes: FusedPasses,
 }
 
 impl Mark {
@@ -507,6 +512,7 @@ impl EngineDigital {
             suspended: self.suspended,
             passing: self.passing.clone(),
             settle_commits: self.settle_commits.clone(),
+            passes: self.plan.passes.clone(),
         }
     }
 
@@ -524,6 +530,7 @@ impl EngineDigital {
             suspended: self.suspended,
             passing: self.passing.clone(),
             settle_commits: self.settle_commits.clone(),
+            passes: self.plan.passes.clone(),
         }
     }
 
@@ -540,6 +547,7 @@ impl EngineDigital {
         self.suspended = mark.suspended;
         self.passing = mark.passing.clone();
         self.settle_commits = mark.settle_commits.clone();
+        self.plan.passes = mark.passes.clone();
     }
 
     /// Ends the newest open mark; the journals empty with the outermost.
@@ -586,6 +594,7 @@ impl EngineDigital {
         self.suspended = cp.suspended;
         self.passing = cp.passing.clone();
         self.settle_commits = cp.settle_commits.clone();
+        self.plan.passes = cp.passes.clone();
     }
 
     /// Checks a host write to a `PARAM` or `GLOBAL` net before it is committed (ABI §9.3, §9.4): the
