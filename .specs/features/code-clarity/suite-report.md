@@ -54,7 +54,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-abi` | 2 | 78 | 101 | 0 | 4085 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 74 | 0 | 2724 | 0 |
 | `piperine-analog-solver` | 3 | 69 | 45 | 0 | 2338 | 0 |
-| `piperine-api` | 6 | 238 | 95 | 1 | 7868 | 172 |
+| `piperine-api` | 6 | 238 | 95 | 1 | 7887 | 172 |
 | `piperine-cli` | 3 | 142 | 10 | 0 | 3819 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 525 | 0 |
 | `piperine-digital-solver` | 3 | 192 | 5 | 0 | 6183 | 0 |
@@ -73,7 +73,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-solver` | 7 | 310 | 38 | 1 | 10176 | 1 |
 | `piperine-transpile` | 6 | 120 | 66 | 1 | 8835 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **81** | **4060** | **576** | **6** | **126918** | **1377** |
+| **total** | **81** | **4060** | **576** | **6** | **126937** | **1377** |
 
 ## Difference
 
