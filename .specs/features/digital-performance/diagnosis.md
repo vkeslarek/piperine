@@ -701,3 +701,36 @@ reads and writes (27 %), the `CallBuffers` and the lock (10 %). Below that are t
 the device library allocates. The next lever on locality is the caller: lengths shared by every instance of one
 shape, and the call buffers held by the caller rather than per instance. No task of the plan owns it yet; it is reported
 for the plan, not done here.
+
+## After T72 (2026-12-08)
+
+**Method.** At `b10760192`, release bench binary, every process pinned to P-core 2 (`taskset -c 2`; P-cores 0 to 7, E-cores
+8 to 11), one case group per process: `DIGITAL_BENCH=<group>` with the groups `counter64`, `sparse10000`, `fsm`, `dpwm`,
+`flops100`, `pipeline100` and `chain100` (a prefix admits 100, 1 000 and 10 000, smallest first, never a larger case before
+a smaller one; no heavy case). A larger case run earlier in the same process slows a later one by about 30 %
+(Locality, above). The 10 000 cases run 20 cycles in the bench, so they are the noisiest figures. The Verilator twins
+were timed the same way: each `obj_dir/sim` that `run.sh` built (under `$TMPDIR/piperine-digital-bench-verilator/`)
+was run pinned to P-core 2, one case per process, the best of three; they agree with the unpinned figures of
+`baseline.tsv` within 0.5 %.
+
+| Case | ours ns/cycle | Verilator ns/cycle | ratio | ours ns/element | Verilator ns/element |
+| --- | --- | --- | --- | --- | --- |
+| flops100 | 81 575 | 44.9 | 1 817x | 816 | 0.449 |
+| flops1000 | 992 454 | 277.6 | 3 575x | 992 | 0.278 |
+| flops10000 | 22 673 700 | 2 023.8 | 11 204x | 2 267 | 0.202 |
+| pipeline100 | 111 556 | 49.3 | 2 263x | 1 116 | 0.493 |
+| pipeline1000 | 1 534 879 | 309.2 | 4 964x | 1 535 | 0.309 |
+| pipeline10000 | 32 702 480 | 2 043.6 | 16 002x | 3 270 | 0.204 |
+| chain100 | 25 604 | 71.5 | 358x | 256 | 0.715 |
+| chain1000 | 263 271 | 660.1 | 399x | 263 | 0.660 |
+| chain10000 | 7 421 648 | 6 561.5 | 1 131x | 742 | 0.656 |
+| counter64 | 2 606 | 31.5 | 83x | | |
+| fsm | 2 789 | 32.4 | 86x | | |
+| dpwm | 6 443 | 33.9 | 190x | | |
+| sparse10000 | 28 218 | 33.0 | 855x | | |
+
+Slopes (log-log least squares over 100, 1 000 and 10 000, ours against Verilator): flops 1.222 against 0.827; pipeline
+1.234 against 0.809; chain 1.231 against 0.981. At T29 they were flops 1.261, pipeline 1.197 and chain 1.246. sparse10000
+is 10.8x counter64 (DP-P4.1 asks for at most 2x; about 300x at T22). Against T29: flops1000 −18 %, flops10000 −20 %,
+pipeline1000 −28 %, pipeline10000 −7 %, chain1000 −29 %, chain10000 −19 %, counter64 −7 %, fsm and dpwm not taken at T29
+in this table.
