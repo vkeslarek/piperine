@@ -13,7 +13,7 @@ use piperine_ir::{CarrierRole, InstanceId, Ir, TypeConstant, ValueType};
 use crate::fusion::grouping::FusedDomain;
 use crate::fusion::nets::{FusedNet, FusionInputs};
 use crate::pin::PinLayout;
-use crate::plan::{BodyPlan, PlanSource};
+use crate::plan::PlanSource;
 
 /// Who writes a net of a domain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,13 +105,11 @@ struct MemberReads {
 impl MemberReads {
     /// Every read of a digital function or a reaction of the members of `domain`.
     fn of(inputs: &FusionInputs<'_>, domain: &FusedDomain) -> MemberReads {
-        let (ir, plans) = (inputs.ir, inputs.plans);
         let mut reads = MemberReads::default();
         for member in &domain.members {
-            let instance = ir.instance(*member);
-            let Some(plan) = plans.get(instance.body().id().index()).and_then(Option::as_ref) else { continue };
-            let functions = plan.functions().iter().filter(|f| crate::fusion::exclusion::FusionExclusion::is_digital(f.mode)).flat_map(|f| f.reads.iter());
-            for read in functions.chain(plan.reactions().iter().flat_map(|r| r.reads.iter())) {
+            let instance = inputs.ir.instance(*member);
+            let Some(plan) = inputs.plan_of(*member) else { continue };
+            for read in plan.digital_reads().chain(plan.reactions().iter().flat_map(|r| r.reads.iter())) {
                 reads.add(instance, *read);
             }
         }
@@ -283,7 +281,7 @@ impl FusedState {
     /// The state of `domain`: `boundary` says which nets are internal, `definitions` (each `(member, function)` of a
     /// definition) the order of the derived slots.
     pub fn of(inputs: &FusionInputs<'_>, domain: &FusedDomain, boundary: &FusedBoundary, definitions: &[(InstanceId, u32)]) -> FusedState {
-        let (ir, plans, usage) = (inputs.ir, inputs.plans, inputs.usage);
+        let (ir, usage) = (inputs.ir, inputs.usage);
         let reads = MemberReads::of(inputs, domain);
         let seeds = Self::seeds(inputs);
         let previous_read = |net: &FusedNet| reads.nets.get(net).is_some_and(|aspects| aspects.previous);
@@ -302,7 +300,7 @@ impl FusedState {
         let derived_previous = Self::slots(ir, &seeds, &derived_order.iter().filter(|n| previous_read(n)).copied().collect::<Vec<_>>(), SlotWriter::Definition, &mut cursor);
         let derived_pin_size = cursor.size();
         let changed = reads.nets.iter().filter(|(net, aspects)| aspects.changed && boundary.is_internal(net)).map(|(net, _)| StateByte { about: *net, offset: cursor.place(1, 1) }).collect();
-        let triggers = Self::member_reactions(ir, plans, domain).into_iter().map(|about| StateByte { about, offset: cursor.place(1, 1) }).collect();
+        let triggers = Self::member_reactions(inputs, domain).into_iter().map(|about| StateByte { about, offset: cursor.place(1, 1) }).collect();
         FusedState { registers, register_previous, mask, registers_size, derived, derived_previous, derived_pin_size, changed, triggers, derived_size: cursor.size() }
     }
 
@@ -344,7 +342,7 @@ impl FusedState {
     /// order, that holds one (the bind's rule: the first pin with `HAS_INIT` seeds the net).
     pub(crate) fn seeds(inputs: &FusionInputs<'_>) -> BTreeMap<FusedNet, TypeConstant> {
         let mut seeds = BTreeMap::new();
-        for instance in inputs.ir.instances().filter(|i| inputs.plans.get(i.body().id().index()).is_some_and(Option::is_some)) {
+        for instance in inputs.ir.instances().filter(|i| inputs.plan_of(i.id()).is_some()) {
             for (c, carrier) in instance.body().carriers().iter().enumerate() {
                 if let (FusedNet::Design(_), Some(value)) = (FusedNet::of(instance, c as u32), carrier.initial_value) {
                     seeds.entry(FusedNet::of(instance, c as u32)).or_insert(value);
@@ -355,12 +353,12 @@ impl FusedState {
     }
 
     /// Every reaction of every member, in member and reaction order.
-    fn member_reactions(ir: &Ir, plans: &[Option<BodyPlan>], domain: &FusedDomain) -> Vec<MemberReaction> {
+    fn member_reactions(inputs: &FusionInputs<'_>, domain: &FusedDomain) -> Vec<MemberReaction> {
         domain
             .members
             .iter()
             .flat_map(|member| {
-                let count = plans.get(ir.instance(*member).body().id().index()).and_then(Option::as_ref).map_or(0, |plan| plan.reactions().len());
+                let count = inputs.plan_of(*member).map_or(0, |plan| plan.reactions().len());
                 (0..count as u32).map(move |reaction| MemberReaction { instance: *member, reaction })
             })
             .collect()

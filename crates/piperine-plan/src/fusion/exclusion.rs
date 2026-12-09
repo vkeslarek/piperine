@@ -82,16 +82,9 @@ impl FusionExclusion {
     /// continuous pin.
     fn has_analog_part(body: Body<'_>, plan: &BodyPlan) -> bool {
         let crosses = body.events().iter().any(|event| matches!(event.source, EventSource::Cross { .. }));
-        let discrete_reads = plan.functions().iter().filter(|function| Self::is_digital(function.mode)).flat_map(|function| function.reads.iter());
         let reaction_reads = plan.reactions().iter().flat_map(|reaction| reaction.reads.iter());
-        let reads_pin = discrete_reads.chain(reaction_reads).any(|read: &PlanSource| read.is_pin());
+        let reads_pin = plan.digital_reads().chain(reaction_reads).any(|read: &PlanSource| read.is_pin());
         !body.nodes().is_empty() || !body.branches().is_empty() || body.analog().is_some() || crosses || reads_pin
-    }
-
-    /// Whether a function of mode `mode` is a function of the digital half (a definition, an event head, the
-    /// event of a delayed drive or the re-arming of a timer), which the engine orders and calls.
-    pub(crate) fn is_digital(mode: PlanMode) -> bool {
-        matches!(mode, PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. })
     }
 
     /// A definition with `after` (any delay: a delayed definition is a pin, an event and a reaction of its own), or a
@@ -183,7 +176,7 @@ impl FusionCandidates {
 
     /// The standing of an instance of body `body`, planned as `plan`.
     fn standing_of(body: Body<'_>, plan: &BodyPlan) -> InstanceStanding {
-        let discrete = plan.functions().iter().any(|function| FusionExclusion::is_digital(function.mode));
+        let discrete = plan.functions().iter().any(|function| function.mode.is_digital());
         match FusionExclusion::of_body(body, plan) {
             Some(exclusion) => InstanceStanding::Left(exclusion),
             None if discrete || !plan.reactions().is_empty() => InstanceStanding::Candidate,

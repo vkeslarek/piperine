@@ -122,29 +122,25 @@ impl NetIndex {
 pub struct DomainGrouping<'a> {
     ir: &'a Ir,
     usage: &'a NetUsage,
+    /// The writers and the readers of every net, over every instance of the design.
+    all: NetIndex,
 }
+
+/// One rule of step 2 over the domains of a grouping: the members that break it, each with its reason.
+type GroupingRule<'a> = fn(&DomainGrouping<'a>, &[FusedDomain]) -> Vec<(InstanceId, FusionExclusion)>;
 
 impl<'a> DomainGrouping<'a> {
     /// The domains of `ir`, whose nets are used as `usage` says; a candidate that breaks a rule of step 2 is left out of
     /// `candidates` with its reason.
     pub fn of(ir: &'a Ir, usage: &'a NetUsage, candidates: &mut FusionCandidates) -> Vec<FusedDomain> {
-        let grouping = DomainGrouping { ir, usage };
+        let grouping = DomainGrouping { ir, usage, all: NetIndex::of(usage, 0..usage.len()) };
+        let rules: [GroupingRule<'a>; 5] = [Self::unwritten_carriers, Self::shared_writers, Self::false_loops, Self::definition_cycles, Self::previous_of_definitions];
         loop {
             let (domains, mut offenders) = grouping.group(candidates);
-            if offenders.is_empty() {
-                offenders = grouping.unwritten_carriers(&domains);
-            }
-            if offenders.is_empty() {
-                offenders = grouping.shared_writers(&domains);
-            }
-            if offenders.is_empty() {
-                offenders = grouping.false_loops(&domains);
-            }
-            if offenders.is_empty() {
-                offenders = grouping.definition_cycles(&domains);
-            }
-            if offenders.is_empty() {
-                offenders = grouping.previous_of_definitions(&domains);
+            for rule in rules {
+                if offenders.is_empty() {
+                    offenders = rule(&grouping, &domains);
+                }
             }
             if offenders.is_empty() {
                 return domains;
@@ -244,10 +240,9 @@ impl<'a> DomainGrouping<'a> {
     /// A member that owns a carrier no instance of the design writes: the unit has a slot for the nets its members
     /// write, so that net would be missing from the circuit, its initial value with it. The member leaves.
     fn unwritten_carriers(&self, domains: &[FusedDomain]) -> Vec<(InstanceId, FusionExclusion)> {
-        let all = NetIndex::of(self.usage, 0..self.usage.len());
         let mut offenders = Vec::new();
         for member in domains.iter().flat_map(|domain| domain.members.iter()) {
-            if let Some(net) = self.usage.instance(*member).owned.iter().find(|net| all.writers(net).is_empty()) {
+            if let Some(net) = self.usage.instance(*member).owned.iter().find(|net| self.all.writers(net).is_empty()) {
                 offenders.push((*member, FusionExclusion::UnwrittenCarrier(net.path(self.ir))));
             }
         }
@@ -256,11 +251,10 @@ impl<'a> DomainGrouping<'a> {
 
     /// Step 2.3, `SharedWriter`: a member that commits a net an instance outside its domain writes.
     fn shared_writers(&self, domains: &[FusedDomain]) -> Vec<(InstanceId, FusionExclusion)> {
-        let all = NetIndex::of(self.usage, 0..self.usage.len());
         let mut offenders = Vec::new();
         for domain in domains {
             for m in &domain.members {
-                let shared = self.usage.instance(*m).commits.iter().find(|net| all.writers(net).iter().any(|w| !domain.holds(InstanceId(*w as u32))));
+                let shared = self.usage.instance(*m).commits.iter().find(|net| self.all.writers(net).iter().any(|w| !domain.holds(InstanceId(*w as u32))));
                 if let Some(net) = shared {
                     offenders.push((*m, FusionExclusion::SharedWriter(net.path(self.ir))));
                 }

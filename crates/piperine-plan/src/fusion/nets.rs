@@ -4,7 +4,6 @@
 
 use piperine_ir::{CarrierRole, EventSource, InstanceHandle, InstanceId, Ir, IrNetId};
 
-use crate::fusion::exclusion::FusionExclusion;
 use crate::plan::{BodyPlan, PlanSource, PlanTarget};
 
 /// A net of the design as fusion names it.
@@ -86,7 +85,7 @@ impl InstanceNets {
         let body = instance.body();
         let net = |carrier: u32| FusedNet::of(instance, carrier);
         let mut nets = InstanceNets { reacts: !plan.reactions().is_empty(), ..InstanceNets::default() };
-        for (index, function) in plan.functions().iter().enumerate().filter(|(_, function)| FusionExclusion::is_digital(function.mode)) {
+        for (index, function) in plan.functions().iter().enumerate().filter(|(_, function)| function.mode.is_digital()) {
             let definition = matches!(function.mode, crate::plan::PlanMode::Drive(k) if body.drives().get(k as usize).is_some_and(|drive| drive.after.is_none()));
             let reads = Self::sorted(function.reads.iter().filter_map(|read| Self::read_carrier(*read)).map(net));
             let writes = Self::sorted(function.writes.iter().filter_map(|write| Self::written_carrier(body, *write)).map(net));
@@ -97,7 +96,7 @@ impl InstanceNets {
             nets.previous.extend(Self::previous_reads(&function.reads).map(net));
             nets.functions.push(FunctionNets { function: index as u32, definition, reads, writes });
         }
-        for function in plan.functions().iter().filter(|function| !FusionExclusion::is_digital(function.mode)) {
+        for function in plan.functions().iter().filter(|function| !function.mode.is_digital()) {
             nets.analog_reads.extend(function.reads.iter().filter_map(|read| Self::read_carrier(*read)).map(net));
         }
         nets.analog_reads = Self::sorted(nets.analog_reads);
@@ -147,11 +146,6 @@ impl InstanceNets {
         nets.dedup();
         nets
     }
-
-    /// Whether it writes `net`, by a definition or a commit.
-    pub fn writes(&self, net: &FusedNet) -> bool {
-        self.defines.binary_search(net).is_ok() || self.commits.binary_search(net).is_ok()
-    }
 }
 
 /// What every placed instance of a design does with its nets, by instance index; an instance with no plan does nothing.
@@ -196,4 +190,11 @@ pub struct FusionInputs<'a> {
     pub plans: &'a [Option<BodyPlan>],
     /// What each instance does with the nets.
     pub usage: &'a NetUsage,
+}
+
+impl<'a> FusionInputs<'a> {
+    /// The plan of the body of `instance`; `None` for a body with nothing to run.
+    pub fn plan_of(&self, instance: InstanceId) -> Option<&'a BodyPlan> {
+        self.plans.get(self.ir.instance(instance).body().id().index()).and_then(Option::as_ref)
+    }
 }

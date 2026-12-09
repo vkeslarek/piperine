@@ -47,7 +47,7 @@ impl InputStability {
     fn writer_is_stable(inputs: &FusionInputs<'_>, instance: InstanceId, net: &FusedNet) -> bool {
         let usage = inputs.usage.instance(instance);
         let held = inputs.ir.instance(instance);
-        let Some(plan) = inputs.plans.get(held.body().id().index()).and_then(Option::as_ref) else { return true };
+        let Some(plan) = inputs.plan_of(instance) else { return true };
         let defined_by_cross = usage.functions.iter().filter(|f| f.writes.contains(net)).all(|f| matches!(plan.functions()[f.function as usize].mode, PlanMode::Cross(_)));
         let committed_later = !usage.commits.contains(net) || Self::commits_later(plan, |carrier| FusedNet::of(held, carrier) == *net);
         defined_by_cross && committed_later

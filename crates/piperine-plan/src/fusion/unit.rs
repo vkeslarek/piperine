@@ -23,7 +23,6 @@ use piperine_ir::{InstanceId, TypeConstant, ValueAnalysisKind};
 use crate::digital::RecordLayout;
 use crate::error::PlanError;
 use crate::fusion::FusedDomainPlan;
-use crate::fusion::exclusion::FusionExclusion;
 use crate::fusion::nets::{FusedNet, FusionInputs};
 use crate::fusion::state::{BoundarySource, FusedState, ReadAspects, SlotWriter};
 use crate::pin::PinLayout;
@@ -110,9 +109,8 @@ impl MemberAmbientReads {
     fn of(inputs: &FusionInputs<'_>, plan: &FusedDomainPlan) -> MemberAmbientReads {
         let mut reads = MemberAmbientReads::default();
         for member in &plan.domain.members {
-            let Some(body) = FusedUnitPlan::plan_of(inputs, *member) else { continue };
-            let functions = body.functions().iter().filter(|f| FusionExclusion::is_digital(f.mode)).flat_map(|f| f.reads.iter());
-            reads.function.extend(functions.filter_map(|r| MemberAmbientRead::of(*r)));
+            let Some(body) = inputs.plan_of(*member) else { continue };
+            reads.function.extend(body.digital_reads().filter_map(|r| MemberAmbientRead::of(*r)));
             reads.reaction.extend(body.reactions().iter().flat_map(|r| r.reads.iter()).filter_map(|r| MemberAmbientRead::of(*r)));
         }
         reads
@@ -202,11 +200,6 @@ impl FusedUnitPlan {
     /// The name of the unit in an error: its first member's path.
     fn name(inputs: &FusionInputs<'_>, plan: &FusedDomainPlan) -> String {
         plan.domain.members.first().map_or_else(|| "fused unit".to_string(), |m| format!("fused unit of {}", inputs.ir.instance(*m).path()))
-    }
-
-    /// The plan of `member`'s body.
-    fn plan_of<'a>(inputs: &FusionInputs<'a>, member: InstanceId) -> Option<&'a BodyPlan> {
-        inputs.plans.get(inputs.ir.instance(member).body().id().index()).and_then(Option::as_ref)
     }
 
     /// A private byte block of `size` bytes at `align`, initially `initial`.

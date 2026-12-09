@@ -102,7 +102,7 @@ impl FusedSchedule {
     /// The schedule of `domain`, its definitions in `order`.
     pub fn of(inputs: &FusionInputs<'_>, domain: &FusedDomain, order: &FusedOrder) -> FusedSchedule {
         let body_of = |m: InstanceId| inputs.ir.instance(m).body().id();
-        let plan_of = |m: InstanceId| inputs.plans.get(body_of(m).index()).and_then(Option::as_ref);
+        let plan_of = |m: InstanceId| inputs.plan_of(m);
         let events = domain.members.iter().flat_map(|m| plan_of(*m).map(Self::event_heads).unwrap_or_default().into_iter().map(move |f| (*m, f)));
         let reactions = domain.members.iter().flat_map(|m| (0..plan_of(*m).map_or(0, |p| p.reactions().len() as u32)).map(move |k| (*m, k)));
         FusedSchedule {
@@ -169,7 +169,7 @@ impl FusedSites {
         let mut sites = Vec::new();
         for member in &domain.members {
             let instance = inputs.ir.instance(*member);
-            let Some(plan) = inputs.plans.get(instance.body().id().index()).and_then(Option::as_ref) else { continue };
+            let Some(plan) = inputs.plan_of(*member) else { continue };
             for (reaction, held) in plan.reactions().iter().enumerate() {
                 for (member_statement, statement) in held.statements.iter().enumerate() {
                     let PlanTarget::Record(stream) = statement.target else { continue };
