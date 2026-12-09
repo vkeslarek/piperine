@@ -1639,6 +1639,7 @@ dependencies = [
  "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
+ "piperine-language-fixtures",
  "piperine-parity",
  "piperine-plan",
  "piperine-solver",

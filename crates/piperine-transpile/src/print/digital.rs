@@ -15,7 +15,7 @@ use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::expression::ExpressionReads;
-use crate::print::frame::FrameAccess;
+use crate::print::frame::{FrameAccess, ReadAccess};
 use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
 
 /// Prints the discrete functions of one body from its plan.
@@ -94,14 +94,15 @@ impl<'a> DigitalPrinter<'a> {
         ));
     }
 
-    /// The `let` that binds read `i` of a function (or reaction) from its lens `cx`: a carrier's
+    /// The `let` that binds read `i` of a function (or reaction) through `access`: a carrier's
     /// pin decoded into its value, a `CHANGED` byte as a `bool`, a real as an `f64`.
-    /// `None` for a read no discrete code has.
-    pub(crate) fn bind(&self, values: &ExpressionPrinter<'_>, cx: &str, i: usize, s: PlanSource) -> Result<Option<String>, TranspileError> {
+    /// `None` for a read no discrete code has; a read `access` does not hold is refused by name.
+    pub(crate) fn bind(&self, values: &ExpressionPrinter<'_>, access: &ReadAccess<'_>, i: usize, s: PlanSource) -> Result<Option<String>, TranspileError> {
         let name = self.names.read_name(s);
+        let held = |read: Option<String>| read.ok_or_else(|| self.unsupported(&format!("the read `{name}` in a fused unit")));
         let carrier_of_drive = |k: u32| self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
         let pin = |ty: &ValueType| -> Result<String, TranspileError> {
-            Ok(format!("let {name} = {};", FrameAccess::pin(&values.pin_type(ty)?, cx, i)))
+            Ok(format!("let {name} = {};", access.pin(&values.pin_type(ty)?, i)))
         };
         Ok(Some(match s {
             // a previous value is in the carrier's own layout (ABI §7.1)
@@ -110,7 +111,7 @@ impl<'a> DigitalPrinter<'a> {
                 Some(carrier) => {
                     let driving = ExpressionPrinter::driving_name(self.body, c);
                     let rust = values.pin_type(&carrier.value_type)?;
-                    format!("{} let {driving} = {};", pin(&carrier.value_type)?, FrameAccess::driving(&rust, cx, i))
+                    format!("{} let {driving} = {};", pin(&carrier.value_type)?, held(access.driving(&rust, i))?)
                 }
                 None => return Ok(None),
             },
@@ -128,37 +129,37 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Timer(_)
             | PlanSource::Fired(_)
             | PlanSource::Settle
-            | PlanSource::ParamChanged(_) => format!("let {name} = {};", FrameAccess::flag(cx, i)),
+            | PlanSource::ParamChanged(_) => format!("let {name} = {};", access.flag(i)),
             PlanSource::Node(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Temperature | PlanSource::Gmin | PlanSource::SourceScale | PlanSource::Time | PlanSource::Frequency => {
-                format!("let {name} = {};", FrameAccess::real(cx, i))
+                format!("let {name} = {};", access.real(i))
             }
             // ABI §7.1: `STATIC` is one `BOOL` byte
-            PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", FrameAccess::flag(cx, i)),
+            PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", access.flag(i)),
             // a param's previous bytes are in the param's own layout (ABI §7.1)
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
-                Some(ValueType::Bool) => format!("let {name} = {};", FrameAccess::flag(cx, i)),
+                Some(ValueType::Bool) => format!("let {name} = {};", access.flag(i)),
                 Some(ty @ (ValueType::UnsignedInteger(_) | ValueType::Integer(_))) => {
                     let rust = values.type_of(ty)?;
-                    format!("let {name} = {};", FrameAccess::pin(&rust, cx, i))
+                    format!("let {name} = {};", access.pin(&rust, i))
                 }
                 // an `f32`, `f16`, `f128` or an integer wider than 64 bits is its own bytes
-                Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", FrameAccess::pin(&values.pin_type(ty)?, cx, i)),
+                Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", access.pin(&values.pin_type(ty)?, i)),
                 // a composite param is the bytes of a composite pin
-                Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => format!("let {name} = {};", FrameAccess::pin(&values.pin_type(ty)?, cx, i)),
-                _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
+                Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => format!("let {name} = {};", access.pin(&values.pin_type(ty)?, i)),
+                _ => format!("let {name} = {};", access.real(i)),
             },
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
-            PlanSource::SessionParameter(_) => format!("let {name} = {};", FrameAccess::decoded(cx, i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))")),
+            PlanSource::SessionParameter(_) => format!("let {name} = {};", held(access.decoded(i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))"))?),
             PlanSource::BranchFlow(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_) | PlanSource::LimitLast(_) | PlanSource::LimitAge(_) => {
                 return Ok(None);
             }
             // the one `CarrierArray` over an array pin, a reaction's read (`print/carrier_array.rs`)
             PlanSource::Whole(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => format!("let {name} = runtime::CarrierArray::<{}>::new({}, {:?});", values.pin_type(&carrier.value_type)?, FrameAccess::array(cx, i), format!("{}.{}", self.body.name(), carrier.name)),
+                Some(carrier) => format!("let {name} = runtime::CarrierArray::<{}>::new({}, {:?});", values.pin_type(&carrier.value_type)?, held(access.array(i))?, format!("{}.{}", self.body.name(), carrier.name)),
                 None => return Ok(None),
             },
             // a constant element is read like a scalar pin: its bytes, or its `CHANGED` byte
-            PlanSource::Element(c, _, aspect::DISCRETE_PIN_CHANGED) if self.body.carriers().get(c as usize).is_some() => format!("let {name} = {};", FrameAccess::flag(cx, i)),
+            PlanSource::Element(c, _, aspect::DISCRETE_PIN_CHANGED) if self.body.carriers().get(c as usize).is_some() => format!("let {name} = {};", access.flag(i)),
             PlanSource::Element(c, ..) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => pin(&carrier.value_type)?,
                 None => return Ok(None),
@@ -168,13 +169,13 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The `let` lines binding the reads of `f` its code uses (`values` printed them) or in
     /// `forced`, in the plan's read order.
-    pub(crate) fn binds(&self, values: &ExpressionPrinter<'_>, cx: &str, reads: &[PlanSource], forced: &[PlanSource]) -> Result<Vec<String>, TranspileError> {
+    pub(crate) fn binds(&self, values: &ExpressionPrinter<'_>, access: &ReadAccess<'_>, reads: &[PlanSource], forced: &[PlanSource]) -> Result<Vec<String>, TranspileError> {
         let mut lines = Vec::new();
         for (i, s) in reads.iter().enumerate() {
             if !values.uses(&self.names.read_name(*s)) && !forced.contains(s) {
                 continue;
             }
-            if let Some(line) = self.bind(values, cx, i, *s)? {
+            if let Some(line) = self.bind(values, access, i, *s)? {
                 lines.push(line);
             }
         }
@@ -187,7 +188,7 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// Names an unsupported form with the current body's path and origin.
-    fn unsupported(&self, form: &str) -> TranspileError {
+    pub(crate) fn unsupported(&self, form: &str) -> TranspileError {
         TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
 
@@ -197,27 +198,14 @@ impl<'a> DigitalPrinter<'a> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(self.unsupported(&format!("function {k} as a drive")));
         };
-        let PlanMode::Drive(d) = f.mode else {
-            return Err(self.unsupported(&format!("function {k} as a drive")));
-        };
-        let Some(drive) = self.body.drives().get(d as usize) else {
-            return Err(self.unsupported(&format!("drive {d}")));
-        };
-        let Some(carrier) = self.body.carriers().get(drive.carrier as usize) else {
-            return Err(self.unsupported(&format!("a drive of carrier {}", drive.carrier)));
-        };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
-        let value = values.expression(drive.value)?;
+        let body = self.drive_body(k, &ReadAccess::Frame("cx_"))?;
         let mut t = Text::new();
         self.header(&mut t, k, f);
         t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.function_name(f)));
-        let binds = self.binds(&values, "cx_", &f.reads, &[])?;
         t.indented(|t| {
-            for line in &binds {
+            for line in &body.lines {
                 t.line(line);
             }
-            t.comment(&format!("drive of {}.{}: the value its pin takes", self.body.name(), carrier.name), &drive.origin);
-            t.line(&format!("let value_ = {value};"));
             // a drive of a resolved carrier writes a drive net: the value, then `driving` set to 1 (ABI §9.1)
             if matches!(f.writes.first(), Some(PlanTarget::ResolvedDrive(_))) {
                 t.line(&FrameAccess::write_bytes(0, "runtime::Carried::write_drive(value_, out_)"));
@@ -232,15 +220,58 @@ impl<'a> DigitalPrinter<'a> {
         Ok(text)
     }
 
+    /// The lines of the drive of function `k`, its reads bound through `access`, up to the `let value_` its write
+    /// takes.
+    pub(crate) fn drive_body(&self, k: usize, access: &ReadAccess<'_>) -> Result<FunctionBody, TranspileError> {
+        let Some(f) = self.plan.functions().get(k) else {
+            return Err(self.unsupported(&format!("function {k} as a drive")));
+        };
+        let PlanMode::Drive(d) = f.mode else {
+            return Err(self.unsupported(&format!("function {k} as a drive")));
+        };
+        let Some(drive) = self.body.drives().get(d as usize) else {
+            return Err(self.unsupported(&format!("drive {d}")));
+        };
+        let Some(carrier) = self.body.carriers().get(drive.carrier as usize) else {
+            return Err(self.unsupported(&format!("a drive of carrier {}", drive.carrier)));
+        };
+        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let value = values.expression(drive.value)?;
+        let mut lines = self.binds(&values, access, &f.reads, &[])?;
+        let mut t = Text::new();
+        t.comment(&format!("drive of {}.{}: the value its pin takes", self.body.name(), carrier.name), &drive.origin);
+        lines.push(t.finish().trim_end().to_string());
+        lines.push(format!("let value_ = {value};"));
+        Ok(FunctionBody { lines })
+    }
+
     /// The function `k` of the plan, which runs `PlanMode::Event` or `PlanMode::DelayedEvent`: the
     /// event pin's `CHANGED` byte, nonzero when the event's source fired and its guard holds.
     pub fn event(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(self.unsupported(&format!("function {k} as an event")));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
-        // what fired it, and its guard
-        let (fired, guard, origin, what) = match f.mode {
+        let body = self.event_body(k, &ReadAccess::Frame("cx_"))?;
+        let mut t = Text::new();
+        self.header(&mut t, k, f);
+        t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.function_name(f)));
+        t.indented(|t| {
+            for line in &body.lines {
+                t.line(line);
+            }
+            t.line(&FrameAccess::write(0, "u8::from(fired_)"));
+            t.line("Ok(())");
+        });
+        t.line("}");
+        let mut text = t.finish();
+        text.pop();
+        Ok(text)
+    }
+
+    /// What fired event function `f` (the name of the `CHANGED` read it gates), its guard, where it was written and
+    /// what it says, by the function's mode.
+    fn event_source(&self, k: usize, f: &FunctionPlan) -> Result<(String, Option<piperine_ir::ExpressionId>, piperine_ir::IrOrigin, String), TranspileError> {
+        Ok(match f.mode {
             PlanMode::Event(e) => {
                 let Some(event) = self.body.events().get(e as usize) else {
                     return Err(self.unsupported(&format!("event {e}")));
@@ -281,38 +312,43 @@ impl<'a> DigitalPrinter<'a> {
                 (self.names.read_name(PlanSource::CarrierChanged(carrier)), None, at.origin.clone(), what)
             }
             _ => return Err(self.unsupported(&format!("function {k} as an event"))),
+        })
+    }
+
+    /// The lines of event function `k`, its reads bound through `access`, up to the `let fired_` its write takes.
+    pub(crate) fn event_body(&self, k: usize, access: &ReadAccess<'_>) -> Result<FunctionBody, TranspileError> {
+        let Some(f) = self.plan.functions().get(k) else {
+            return Err(self.unsupported(&format!("function {k} as an event")));
         };
+        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let (fired, guard, origin, what) = self.event_source(k, f)?;
         let condition = match guard {
             Some(g) => Some(values.condition(g)?),
             None => None,
         };
         let forced: Vec<PlanSource> = f.reads.iter().copied().filter(|s| self.names.read_name(*s) == fired).collect();
-        let binds = self.binds(&values, "cx_", &f.reads, &forced)?;
+        let mut lines = self.binds(&values, access, &f.reads, &forced)?;
         let mut t = Text::new();
-        self.header(&mut t, k, f);
-        t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.function_name(f)));
-        t.indented(|t| {
-            for line in &binds {
-                t.line(line);
+        match &condition {
+            Some(guard) => {
+                t.comment(&format!("event of {}: it fires when {what} and its guard holds", self.body.name()), &origin);
+                t.line(&format!("let fired_ = {fired} && {guard};"));
             }
-            match &condition {
-                Some(guard) => {
-                    t.comment(&format!("event of {}: it fires when {what} and its guard holds", self.body.name()), &origin);
-                    t.line(&format!("let fired_ = {fired} && {guard};"));
-                }
-                None => {
-                    t.comment(&format!("event of {}: it fires when {what}", self.body.name()), &origin);
-                    t.line(&format!("let fired_ = {fired};"));
-                }
+            None => {
+                t.comment(&format!("event of {}: it fires when {what}", self.body.name()), &origin);
+                t.line(&format!("let fired_ = {fired};"));
             }
-            t.line(&FrameAccess::write(0, "u8::from(fired_)"));
-            t.line("Ok(())");
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        }
+        lines.extend(t.finish().lines().map(str::to_string));
+        Ok(FunctionBody { lines })
     }
+}
+
+/// The lines of a digital function before its write: the reads it binds, then its computation.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FunctionBody {
+    /// The lines, in order.
+    pub(crate) lines: Vec<String>,
 }
 
 #[cfg(test)]

@@ -57,6 +57,11 @@ impl Transpiler {
         &self.ir
     }
 
+    /// The plan of every body, by body index; `None` for a body with nothing to run.
+    pub fn plans(&self) -> &[Option<BodyPlan>] {
+        &self.plans
+    }
+
     /// The plan of `body`; `None` for a body with nothing to run, or an id out of range.
     pub fn plan(&self, body: BodyId) -> Option<&BodyPlan> {
         self.plans.get(body.index()).and_then(Option::as_ref)

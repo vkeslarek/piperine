@@ -24,13 +24,13 @@ use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
 
 /// What printing the body of one reaction gives: the printer that numbered its reads and commits,
 /// the statement lines, and where the reaction was written.
-struct ReactionLines<'a> {
+pub(crate) struct ReactionLines<'a> {
     /// The printer of the body's values, which holds the reads and commits the lines made.
-    values: ExpressionPrinter<'a>,
+    pub(crate) values: ExpressionPrinter<'a>,
     /// The statement lines, in order.
-    lines: Vec<String>,
+    pub(crate) lines: Vec<String>,
     /// The source position of the reaction, the drive or the event.
-    origin: piperine_ir::IrOrigin,
+    pub(crate) origin: piperine_ir::IrOrigin,
 }
 
 impl<'a> DigitalPrinter<'a> {
@@ -57,7 +57,7 @@ impl<'a> DigitalPrinter<'a> {
         let committed = self.committed(plan, &values);
         self.check_statements(k, plan, &committed)?;
         let forced = Self::forced_sources(plan);
-        let mut binds = self.binds(&values, "cx_", &plan.reads, &forced)?;
+        let mut binds = self.binds(&values, &crate::print::frame::ReadAccess::Frame("cx_"), &plan.reads, &forced)?;
         // `freq()` read through a function: no `FREQ` cell in a reaction, the value is 0 (§14.4.4)
         let freq = ExpressionPrinter::environment_name(ValueEnvironment::Frequency);
         if values.uses(freq) {
@@ -92,7 +92,7 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The printer, the statement lines and the origin of the body of reaction `plan`, by its
     /// mode: a reaction's statements, a delayed drive's one commit or an arming's one `arm`.
-    fn reaction_lines(&self, plan: &ReactionPlan) -> Result<ReactionLines<'a>, TranspileError> {
+    pub(crate) fn reaction_lines(&self, plan: &ReactionPlan) -> Result<ReactionLines<'a>, TranspileError> {
         match plan.mode {
             ReactionMode::Reaction(r) => self.body_lines(r),
             ReactionMode::Delayed(d) => self.delayed_lines(d),
@@ -145,7 +145,7 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// The statements `plan`'s reaction commits through, as the printer numbered them.
-    fn committed(&self, plan: &ReactionPlan, values: &ExpressionPrinter<'_>) -> Vec<StatementPlan> {
+    pub(crate) fn committed(&self, plan: &ReactionPlan, values: &ExpressionPrinter<'_>) -> Vec<StatementPlan> {
         match plan.mode {
             ReactionMode::Reaction(_) => values.records().committed(),
             ReactionMode::Delayed(d) => {
@@ -159,7 +159,7 @@ impl<'a> DigitalPrinter<'a> {
     /// The statement number each commit prints with is its place in the plan, so the plan and the
     /// printer must agree on the carrier and the `LATER` bound of every statement: a difference is
     /// a transpiler defect.
-    fn check_statements(&self, k: usize, plan: &ReactionPlan, committed: &[StatementPlan]) -> Result<(), TranspileError> {
+    pub(crate) fn check_statements(&self, k: usize, plan: &ReactionPlan, committed: &[StatementPlan]) -> Result<(), TranspileError> {
         if committed == plan.statements {
             return Ok(());
         }
@@ -171,7 +171,7 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The sources the reaction binds whatever its statements read: a drive's `.now` pin, an
     /// arming's `TIME`.
-    fn forced_sources(plan: &ReactionPlan) -> Vec<PlanSource> {
+    pub(crate) fn forced_sources(plan: &ReactionPlan) -> Vec<PlanSource> {
         match plan.mode {
             ReactionMode::Delayed(d) => vec![PlanSource::Delayed(d)],
             ReactionMode::Arm(_) => vec![PlanSource::Time],
@@ -180,7 +180,7 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// The comment line above the `fn`: the reaction's head, reads and commits.
-    fn reaction_header(&self, k: usize, plan: &ReactionPlan, committed: &[StatementPlan]) -> String {
+    pub(crate) fn reaction_header(&self, k: usize, plan: &ReactionPlan, committed: &[StatementPlan]) -> String {
         let shape = self.plan.shape();
         let reaction = shape.reactions.get(k);
         let name = reaction.map_or("", |r| r.name.as_str());

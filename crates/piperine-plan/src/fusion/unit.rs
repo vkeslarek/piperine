@@ -52,7 +52,7 @@ pub enum UnitPinBinding {
 
 /// A global value the members read, with a pin of its own linkage on the unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum GlobalPin {
+pub enum GlobalPin {
     /// The run's temperature.
     Temperature,
     /// Whether the run set its temperature.
@@ -125,31 +125,46 @@ impl MemberAmbientReads {
 }
 
 /// A discrete pin of the unit that carries a value the members read or write, with the aspects read of it.
-#[derive(Clone, Copy, Debug)]
-struct ValuePin {
-    index: DiscretePinIndex,
-    aspects: ReadAspects,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ValuePin {
+    /// The pin.
+    pub index: DiscretePinIndex,
+    /// The aspects the members read of its net.
+    pub aspects: ReadAspects,
 }
 
-/// The pins of a unit as they are added.
-#[derive(Debug, Default)]
-struct UnitPins {
-    registers: Option<DiscretePinIndex>,
-    derived: Option<DiscretePinIndex>,
-    inputs: Vec<ValuePin>,
-    outputs: Vec<(ValuePin, SlotWriter)>,
-    records: Vec<DiscretePinIndex>,
-    fault: Option<DiscretePinIndex>,
-    trigger: Option<EventPinIndex>,
-    globals: Vec<(GlobalPin, DiscretePinIndex)>,
-    pass_limit: Option<DiscretePinIndex>,
+/// The pins of a unit, in the order they are added: what the generated unit reads and writes by index.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FusedUnitPins {
+    /// `registers`, when the domain reacts.
+    pub registers: Option<DiscretePinIndex>,
+    /// `derived`, when the domain has definition slots.
+    pub derived: Option<DiscretePinIndex>,
+    /// One port per boundary input, in `FusedBoundary::inputs` order.
+    pub inputs: Vec<ValuePin>,
+    /// One port per boundary output, in `FusedBoundary::outputs` order, with its writer.
+    pub outputs: Vec<(ValuePin, SlotWriter)>,
+    /// One `RECORD` port per site of `FusedSites`, in site order.
+    pub records: Vec<DiscretePinIndex>,
+    /// `fault`, when the domain reacts.
+    pub fault: Option<DiscretePinIndex>,
+    /// `trigger`, when the domain reacts.
+    pub trigger: Option<EventPinIndex>,
+    /// The global pins the members read.
+    pub globals: Vec<(GlobalPin, DiscretePinIndex)>,
+    /// `pass_limit`, when the domain reacts.
+    pub pass_limit: Option<DiscretePinIndex>,
 }
 
-/// A domain as one device: its shape and the net each port is bound to.
+/// A domain as one device: its shape, the builder that froze it, its pins and the net each port is bound to.
 #[derive(Clone, Debug)]
 pub struct FusedUnitPlan {
     /// The unit's shape, valid under the ABI (it froze).
     pub shape: SharedShape,
+    /// The builder the shape froze from: what a printer prints again.
+    pub builder: std::sync::Arc<ShapeBuilder>,
+    /// The unit's pins by role.
+    pub pins: FusedUnitPins,
     /// The net each port is bound to, by port position.
     pub ports: Vec<UnitPinBinding>,
 }
@@ -181,7 +196,7 @@ impl FusedUnitPlan {
         }
         let name = Self::name(inputs, plan);
         let shape = builder.freeze().map_err(|refused| PlanError::new(&name, format!("the unit's shape is refused: {refused}")))?;
-        Ok(FusedUnitPlan { shape, ports })
+        Ok(FusedUnitPlan { shape, builder: std::sync::Arc::new(builder), pins, ports })
     }
 
     /// The name of the unit in an error: its first member's path.
@@ -206,10 +221,10 @@ impl FusedUnitPlan {
     }
 
     /// Adds every pin in the fixed order; `ports` gets the binding of each port as it is added.
-    fn pins(inputs: &FusionInputs<'_>, plan: &FusedDomainPlan, reacts: bool, ambient: &MemberAmbientReads, builder: &mut ShapeBuilder, ports: &mut Vec<UnitPinBinding>) -> Result<UnitPins, PlanError> {
+    fn pins(inputs: &FusionInputs<'_>, plan: &FusedDomainPlan, reacts: bool, ambient: &MemberAmbientReads, builder: &mut ShapeBuilder, ports: &mut Vec<UnitPinBinding>) -> Result<FusedUnitPins, PlanError> {
         let state = &plan.state;
         let seeds = FusedState::seeds(inputs);
-        let mut pins = UnitPins::default();
+        let mut pins = FusedUnitPins::default();
         if reacts {
             let initial = state.initial_registers();
             let align = state.registers.iter().chain(&state.register_previous).map(|s| s.align).max().unwrap_or(1);
@@ -333,7 +348,7 @@ impl FusedUnitPlan {
 
     /// What the event heads read: `registers` and `derived` with their three aspects, each boundary input and each
     /// output a member reads with its aspects.
-    fn event_reads(pins: &UnitPins) -> Vec<Read> {
+    fn event_reads(pins: &FusedUnitPins) -> Vec<Read> {
         let mut reads: Vec<Read> = pins.registers.iter().chain(&pins.derived).flat_map(|pin| Self::every_aspect(*pin)).collect();
         reads.extend(pins.inputs.iter().flat_map(|pin| Self::value_reads(pin, true)));
         reads.extend(pins.outputs.iter().filter(|(pin, _)| pin.aspects != ReadAspects::default()).flat_map(|(pin, _)| Self::value_reads(pin, true)));
@@ -341,7 +356,7 @@ impl FusedUnitPlan {
     }
 
     /// The reads of the ambient values and global pins in `reads`.
-    fn ambient_reads<'a>(reads: &'a BTreeSet<MemberAmbientRead>, pins: &'a UnitPins) -> impl Iterator<Item = Read> + 'a {
+    fn ambient_reads<'a>(reads: &'a BTreeSet<MemberAmbientRead>, pins: &'a FusedUnitPins) -> impl Iterator<Item = Read> + 'a {
         reads.iter().filter_map(|read| match read {
             MemberAmbientRead::Ambient(at) => Some(MemberAmbientRead::ambient(*at)),
             MemberAmbientRead::Global(global) => pins.globals.iter().find(|(g, _)| g == global).map(|(_, pin)| Read::discrete_pin_value(*pin)),
@@ -351,7 +366,7 @@ impl FusedUnitPlan {
     /// The function `evaluate`: reads `registers`, each boundary input and each output the reaction commits that a
     /// member reads (`VALUE` and `PREVIOUS`; a definition reads no change), and the ambient values the member functions
     /// read; writes `derived` and the outputs the definitions drive.
-    fn evaluate<'a>(builder: &ShapeBuilder, pins: &UnitPins, ambient: &MemberAmbientReads) -> FunctionSpecification<'a> {
+    fn evaluate<'a>(builder: &ShapeBuilder, pins: &FusedUnitPins, ambient: &MemberAmbientReads) -> FunctionSpecification<'a> {
         let mut function = FunctionSpecification::new(Self::EVALUATE);
         let mut reads: Vec<Read> = pins.registers.map(Read::discrete_pin_value).into_iter().collect();
         reads.extend(pins.inputs.iter().flat_map(|pin| Self::value_reads(pin, false)));
@@ -370,7 +385,7 @@ impl FusedUnitPlan {
 
     /// The function `events`: reads what the event heads read and the ambient values the member functions read; fires
     /// `trigger` when a member reaction is triggered.
-    fn events<'a>(builder: &ShapeBuilder, pins: &UnitPins, ambient: &MemberAmbientReads) -> FunctionSpecification<'a> {
+    fn events<'a>(builder: &ShapeBuilder, pins: &FusedUnitPins, ambient: &MemberAmbientReads) -> FunctionSpecification<'a> {
         let mut function = FunctionSpecification::new(Self::EVENTS);
         let reads = Self::event_reads(pins).into_iter().chain(Self::ambient_reads(&ambient.function, pins));
         for read in reads.collect::<Vec<_>>() {
@@ -385,7 +400,7 @@ impl FusedUnitPlan {
     /// The reaction `react`, on `trigger`: reads what the event heads read (it finds which member reactions run, and
     /// runs the later passes of a closed domain), `pass_limit` and the ambient values the member reactions read; commits through 0 `registers`, 1 `fault`,
     /// then each output a member commits, then each record of `FusedSites`.
-    fn react<'a>(builder: &ShapeBuilder, pins: &UnitPins, ambient: &MemberAmbientReads) -> ReactionSpecification<'a> {
+    fn react<'a>(builder: &ShapeBuilder, pins: &FusedUnitPins, ambient: &MemberAmbientReads) -> ReactionSpecification<'a> {
         let mut reaction = ReactionSpecification::new(Self::REACT);
         reaction.triggering_events.extend(pins.trigger);
         let mut reads = Self::event_reads(pins);

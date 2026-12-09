@@ -712,6 +712,24 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   value). `FusedUnitPlan::ports` names each port's net by position; `FusionPlan` keeps the `NetUsage` so
   `FusionPlan::unit` builds a unit on demand.
 
+### 8.8 (continued) Decisions taken in execution (Phase 8, 2026-12-09, AFK run)
+
+- **T44, the kernel tests run through the unit (AFK decision 2026-12-09, for the user's review).** A kernel is a Rust
+  `fn` inside a unit's module; it has no ABI entry of its own (question Q2 (a): no new kernel contract), so a test can
+  call it only through the compiled unit. `a_definition_kernel_computes_what_its_function_computes` and
+  `an_event_kernel_fires_when_its_function_fires` land with T46 (the unit's `evaluate` and `events` against the members'
+  own functions on the same bytes), and `a_reaction_kernel_commits_what_its_reaction_commits` with T47. T44 and T45
+  commit the printer and the tests that need no unit.
+- **T44, one bind for both backends.** `DigitalPrinter::bind` takes a `ReadAccess`: the frame (`FrameAccess`, the
+  body's own functions, text unchanged) or the flat state (`SlotAccess`: `work_` at the offset of column `base + i` of
+  the member's row `row_`). A read the flat state does not hold (a resolved drive's presence, a session parameter, a whole
+  array) is refused by name; each is a form step 1 already leaves out.
+- **T44, the kernel's row.** A definition's and an event head's row holds one column per read of the member's function,
+  in the plan's read order, then the place of its one write (`KernelColumns`). Kernels are named after the body's module
+  name and body index, so two bodies never print one name.
+- **T44, the unit plan keeps its builder and its pins.** `FusedUnitPlan` holds the `ShapeBuilder` its shape froze from
+  (the printer prints it again, as a body's) and `FusedUnitPins`, the index of each pin by role.
+
 ---
 
 ## 9. DP-P6: the mode of a domain

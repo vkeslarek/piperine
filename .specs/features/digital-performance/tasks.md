@@ -1321,8 +1321,9 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests of `piperine-transpile`: `a_definition_kernel_computes_what_its_function_computes` and `an_event_kernel_fires_when_its_function_fires` (the kernel and the body's own function run on the same bytes, for every definition and event head of the bench cases and of `Dpwm`), `the_generated_digital_code_has_no_hidden_known_flag`
-- [ ] Gate check passes: Golden
+- [ ] tests of `piperine-transpile`: `a_definition_kernel_computes_what_its_function_computes` and `an_event_kernel_fires_when_its_function_fires` (the kernel and the body's own function run on the same bytes, for every definition and event head of the bench cases and of `Dpwm`): a kernel has no ABI entry of its own, so both run through the compiled unit and land with T46 (design.md §8.8, AFK decision 2026-12-09)
+- [x] `the_generated_digital_code_has_no_hidden_known_flag`
+- [x] Gate check passes: Golden (build; `piperine-plan`; `piperine-transpile` target by target, `golden` among them: the printers' text is unchanged)
 
 **Tests**: integration
 **Gate**: golden

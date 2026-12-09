@@ -445,7 +445,7 @@ impl LibraryPrinter {
     }
 
     /// `DiodeIv` as `diode_iv`: a module name.
-    fn snake(name: &str) -> String {
+    pub(crate) fn snake(name: &str) -> String {
         let mut out = String::new();
         let mut previous_lower = false;
         for c in name.chars() {
@@ -464,7 +464,7 @@ impl LibraryPrinter {
     }
 
     /// `white_noise` as `WhiteNoise`: a type name; a name already in camel case is unchanged.
-    fn camel(name: &str) -> String {
+    pub(crate) fn camel(name: &str) -> String {
         let mut out = String::new();
         let mut upper = true;
         for c in name.chars() {
