@@ -22,13 +22,6 @@ pub(crate) enum Stepped {
     Landing { cause: DigitalLandingCause },
 }
 
-/// What the settle phase of an instant reported (`Digital::settle_phase`); the nets it fired and the analog-read nets
-/// it changed join the instant's `ReachedNets`.
-struct SettlePhase {
-    /// A reaction of the phase returned `FINISH`.
-    finish: bool,
-}
-
 /// One discrete net as the commits due at a microstep left it.
 #[derive(Debug)]
 pub(crate) struct Settled {
@@ -344,8 +337,7 @@ impl EngineDigital {
         // by the owner after the instant, and the settle phase follows that reading
         out.passing = self.passing.read_state(&self.store, &self.plan.nets);
         if mode.settle && self.passing.is_empty() {
-            let settled = self.settle_phase(at, n, samples, limit, mode)?;
-            out.finish |= settled.finish;
+            out.finish |= self.settle_phase(at, n, samples, limit, mode)?;
         }
         Ok(self.report(lookahead, out))
     }
@@ -388,6 +380,12 @@ impl EngineDigital {
         for s in self.settled.as_slice() {
             out.host_param_write |= s.changed && s.host && self.plan.analysis().is_param_net(s.net);
         }
+        self.microstep_ambient(at, limit, mode)
+    }
+
+    /// The ambient values a microstep of the instant `at` reads: static or not as `mode` says, the horizons bounded by
+    /// `limit` and by the earliest pending commit.
+    fn microstep_ambient(&self, at: DigitalTick, limit: EngineHorizon, mode: EngineMode) -> InstantEnvironment {
         let mut ambient = self.ambient(at);
         ambient.is_static = mode.is_static;
         ambient.horizon = self.horizon(at, limit.stop);
@@ -495,37 +493,23 @@ impl EngineDigital {
     /// cone (§13 rule 1: a guard reads in the microstep, so a guarded `settle` fires here), then
     /// the reactions whose event pins fired. Every reaction that runs is `on_settle` whatever its
     /// head names (§13 rule 14), and the phase's records are stamped `(at, last)`, the last
-    /// microstep the instant ran (§19 Resolution).
-    fn settle_phase(&mut self, at: DigitalTick, last: u32, samples: &[f64], limit: EngineHorizon, mode: EngineMode) -> Result<SettlePhase, DigitalError> {
+    /// microstep the instant ran (§19 Resolution). Whether a reaction of the phase returned `FINISH`.
+    fn settle_phase(&mut self, at: DigitalTick, last: u32, samples: &[f64], limit: EngineHorizon, mode: EngineMode) -> Result<bool, DigitalError> {
         let here = (at, last);
         self.store.begin_microstep();
         self.call = 0;
-        let mut phase = SettlePhase { finish: false };
         for net in self.plan.analysis().settle_nets().to_vec() {
             self.function_run().fire_net(net, here);
         }
-        let mut ambient = self.ambient(at);
-        ambient.is_static = mode.is_static;
-        ambient.horizon = self.horizon(at, limit.stop);
-        ambient.crossing_horizon = self.horizon(at, limit.crossing);
+        let ambient = self.microstep_ambient(at, limit, mode);
         self.function_run().run(here, &ambient)?;
-        let mut nets = std::mem::take(&mut self.changed_nets);
-        self.store.changed_nets_into(&mut nets);
-        for &id in &nets {
-            if self.store.fired(id) {
-                self.reached.fired.insert(id);
-            }
-            if self.plan.nets[id.0 as usize].analog_reads && self.store.changed(id) {
-                self.reached.boundary.insert(id);
-            }
-        }
-        self.changed_nets = nets;
+        // the nets the phase fired and the analog-read nets it changed join the instant's; no value passes through here
+        self.scan_nets(false);
         let ran = self.reaction_run(samples, &ambient, here).run(Phase::Settle)?;
-        phase.finish = ran.finish;
         // what the phase left for the instant, its records, applies as the instant exits, as at the
         // end of the loop: a record left queued would be a commit due at this tick forever
         self.apply_due((at, last + 1));
         self.observation.flush();
-        Ok(phase)
+        Ok(ran.finish)
     }
 }
