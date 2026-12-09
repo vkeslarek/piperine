@@ -1311,6 +1311,23 @@ its `Never` monitor, 2 members), and T75 measured it on the event engine, so the
 delivery of its records (`MemberCommits`, `PassGroups`, the record's decode). That is a hypothesis: no profile was
 taken (T67 measures; the bound is not moved). The cause has no owner yet; the Verifier or the user names it.
 
+**Fixed (2026-12-09, `beb26acef`).** Found with T75's counting `LD_PRELOAD` shim (call stacks, the 1 000-cycle run
+subtracted from the 11 000-cycle run, `DIGITAL_BENCH=dpwm`, pinned to CPU 2): 2.0 allocations a cycle (13 calls a
+cycle, so 0.1538 a call), both of one commit a cycle of the fused unit whose bytes are longer than the 16 `CommitBytes`
+holds inline: `CommitBytes::copied` in `CommitCheck::plan_commit` (the commit made in the unit's call), and the `clone`
+that `Queue::take_due_into` logs as `Undo::Taken` under the look-ahead's mark. T75 had named such a commit as one these
+cases did not meet; fused, dpwm meets it. Neither the record delivery nor `MemberCommits`, `PassGroups` or the group
+handoff allocated. The fix is T75's: `SpareBytes`, owned by the `Queue`, holds emptied buffers; a commit too long to be
+held inline is copied into one (`plan_commit`, the log's copy, the host's and the start's commits), and the buffer goes
+back, cleared, where the commit is applied (`apply_due`), dropped (transport, an undone insert, a marker, a commit that
+never comes due) or leaves the log (`release`). The bytes and their order are the same; no test changed. The heap target
+(`DIGITAL_BENCH_LONG=1 DIGITAL_BENCH_GATE=1`, pinned) exits 0:
+
+```
+GATE DP-P3.3 counter64 allocations/call = 0.0000 < 0.01 PASS
+GATE DP-P3.3 dpwm allocations/call = 0.0000 < 0.01 PASS
+```
+
 **The table** (ns/cycle; ours over Verilator is the ratio the same process prints; the factor is the post-ABI baseline
 of `baseline.tsv` over ours):
 
