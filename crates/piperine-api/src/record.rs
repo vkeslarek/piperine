@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Statement, Stream};
 use piperine_plan::RecordLayout;
-use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink, SinkInterest};
 
 use crate::composite::{CellShape, CompositeCell};
 use crate::failure::Failure;
@@ -139,6 +139,24 @@ impl Streams {
         }
         self.kept = Some(kept);
         Ok(())
+    }
+
+    /// The pin paths whose records the run reads: every stream when none is kept, else the kept ones and the `sim`
+    /// streams, whose `finish` ends the run whatever streams the host asked for (`finish_of`). Sorted.
+    pub fn read_paths(&self) -> Vec<String> {
+        let mut paths: Vec<String> = self
+            .pins
+            .iter()
+            .filter(|(pin, (_, stream, _))| ReservedStream::Simulation.is(&stream.name) || self.kept.as_ref().is_none_or(|kept| kept.contains(*pin)))
+            .map(|(pin, _)| pin.clone())
+            .collect();
+        paths.sort_unstable();
+        paths
+    }
+
+    /// Whether the run reads the trace records of the analog side: a trace is delivered only for a stream the run keeps.
+    pub fn reads_traces(&self) -> bool {
+        self.kept.as_ref().is_some_and(|kept| self.traces.values().any(|(instance, _, stream)| kept.contains(&format!("{instance}.{stream}"))))
     }
 
     /// The record `o` holds; `None` when `o` is no record. A record of a pin no stream has, of a
@@ -283,6 +301,13 @@ pub(crate) struct RecordDelivery {
 }
 
 impl Sink for RecordDelivery {
+    /// The printed nets of the run's recorder, the record streams it keeps and, when the run keeps a stream a trace writes,
+    /// the traces: nothing else reaches `observe`'s decoding or the recorder.
+    fn interest(&self) -> SinkInterest {
+        let nets = self.recorder.as_ref().map(|recorder| recorder.borrow().printed_paths()).unwrap_or_default();
+        SinkInterest::Selected { nets, streams: self.streams.read_paths(), traces: self.streams.reads_traces() }
+    }
+
     fn observe(&mut self, o: &SideObservation) {
         // a change with bytes is a net taking a value; one with none is an event firing
         if let (Some(recorder), ObservationKind::Change { bytes }) = (&self.recorder, &o.kind) {

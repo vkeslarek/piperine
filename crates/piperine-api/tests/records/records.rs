@@ -379,3 +379,40 @@ fn a_false_finish_field_does_not_end_the_run() {
     assert!(!simulation(vec![("finish".into(), ApiRecordField::Bool(false))]).holds("finish"), "false does not end the run");
     assert!(!simulation(vec![("msg".into(), ApiRecordField::Text("note".into()))]).holds("finish"), "an unknown field does not end the run");
 }
+
+#[test]
+fn a_run_reads_its_printed_nets_and_its_streams() {
+    // DP-P3 AC 6 (OQ2(a)): the run reads the streams it keeps and the `sim` streams (a `finish` ends the run whatever
+    // streams the host asked for), and every stream when it keeps none
+    let text = RecordSource::two_streams();
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, &text).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let mut streams = Streams::of(Arc::new(session.ir().clone()));
+    assert_eq!(streams.read_paths(), streams.paths(), "a run that keeps none reads every stream");
+    assert!(!streams.reads_traces(), "and no trace, which a run asks for by name");
+    streams.keep(&["t".to_string()]).unwrap_or_else(|f| panic!("{f}"));
+    let read = streams.read_paths();
+    assert!(read.contains(&"Top.o.t".to_string()), "the kept stream: {read:?}");
+    assert!(!read.iter().any(|path| path.ends_with(".s")), "a stream it does not keep is not read: {read:?}");
+}
+
+#[test]
+fn the_table_and_the_records_of_a_run_are_those_of_a_sink_that_reads_everything() {
+    // the digital corpus (the Book's `Blinky`): a run that reads only its printed nets and its streams gives the table and the
+    // records the model defines, the rows and the records a sink that reads everything gave before: three edges, and on the
+    // 0.25 us grid the clock high in [0.5, 1) and [1.5, 2) us and the count of the rises at or before each row
+    let (table, records) = super::digital_only::StreamRun::run_streams(super::digital_only::BLINKY, 2e-6, Some(0.25e-6), Vec::new()).unwrap_or_else(|f| panic!("{f}"));
+    let times: Vec<TableCell> = table.rows.iter().map(|row| row[0].clone()).collect();
+    assert_eq!(times, (0..=8).map(|k| TableCell::Real(k as f64 * 0.25e-6)).collect::<Vec<_>>());
+    let clock: Vec<TableCell> = table.rows.iter().map(|row| row[1].clone()).collect();
+    assert_eq!(clock, [false, false, true, true, false, false, true, true, false].map(TableCell::Bool));
+    let counts: Vec<TableCell> = table.rows.iter().map(|row| row[2].clone()).collect();
+    assert_eq!(counts, [0, 0, 1, 1, 1, 1, 2, 2, 2].map(TableCell::Integer));
+    let edges: Vec<&Record> = records.iter().filter(|record| record.stream == "edge").collect();
+    assert_eq!(edges.len(), 2, "the rises at 0.5 and 1.5 us: {records:?}");
+}

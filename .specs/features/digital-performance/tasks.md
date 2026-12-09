@@ -1072,9 +1072,9 @@ Added 2026-12-08 during the AFK run, after T72's profile (diagnosis.md, "Localit
 
 **Done when**:
 
-- [ ] new `records` tests: `a_run_reads_its_printed_nets_and_its_streams`, `the_table_and_the_records_of_a_run_are_those_of_a_sink_that_reads_everything` (over the digital corpus of `records`)
-- [ ] `cargo test -p piperine-api` passes unedited
-- [ ] Gate check passes: Quick (`cargo test -p piperine-api`), then `cargo test -p piperine --test integrated`
+- [x] new `records` tests: `a_run_reads_its_printed_nets_and_its_streams`, `the_table_and_the_records_of_a_run_are_those_of_a_sink_that_reads_everything` (over the digital corpus of `records`)
+- [x] `cargo test -p piperine-api` passes unedited
+- [x] Gate check passes: Quick (`cargo test -p piperine-api`), then `cargo test -p piperine --test integrated`
 
 **Tests**: integration
 **Gate**: quick

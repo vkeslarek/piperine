@@ -13,11 +13,11 @@ use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
 /// The `Blinky` design run through a session that keeps its records.
-struct StreamRun;
+pub(super) struct StreamRun;
 
 impl StreamRun {
     /// The run of `source` that keeps only the record streams `streams` name (all of them when empty).
-    fn run_streams(source: &str, stop: f64, print_step: Option<f64>, streams: Vec<String>) -> Result<(Table, Vec<Record>), Failure> {
+    pub(super) fn run_streams(source: &str, stop: f64, print_step: Option<f64>, streams: Vec<String>) -> Result<(Table, Vec<Record>), Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("blinky.msl");
         std::fs::write(&file, source).expect("write");
@@ -32,7 +32,7 @@ impl StreamRun {
     }
 }
 
-const BLINKY: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 1M where f > 0.0;\n}\ndigital for Osc {\n    on clk.changed() { clk <- !clk after 0.5 / f; }\n}\n\nmodule Counter(in clk: Bit, out count: Bit<u8> = 0) {}\ndigital for Counter {\n    on clk.rise() {\n        count <- count + 1;\n        emit(\"edge\", t: now(), count: count);\n    }\n}\n\nmodule Blinky() {\n    signal clk: Bit;\n    pub signal count: Bit<u8>;\n    let osc = Osc(clk) { f: 1M };\n    let ctr = Counter(clk, count);\n}\n";
+pub(super) const BLINKY: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 1M where f > 0.0;\n}\ndigital for Osc {\n    on clk.changed() { clk <- !clk after 0.5 / f; }\n}\n\nmodule Counter(in clk: Bit, out count: Bit<u8> = 0) {}\ndigital for Counter {\n    on clk.rise() {\n        count <- count + 1;\n        emit(\"edge\", t: now(), count: count);\n    }\n}\n\nmodule Blinky() {\n    signal clk: Bit;\n    pub signal count: Bit<u8>;\n    let osc = Osc(clk) { f: 1M };\n    let ctr = Counter(clk, count);\n}\n";
 
 /// `BLINKY` and a module that calls `finish` at 2 us, a run the model ends itself.
 const FINISHING: &str = "module Stopper() {}\ndigital for Stopper { on at(2u) { finish(); } }\n";

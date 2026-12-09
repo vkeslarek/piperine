@@ -162,6 +162,13 @@ impl Recorder {
         Recorder { columns, labels, from, grid: None, rows: Vec::new(), file: None, flushed: 0, by_path, held, changes: PendingChanges::new(columns_count), started: false, pending: Vec::new(), failure: None, reached: None }
     }
 
+    /// The paths of the printed nets: the only changes `change` takes.
+    pub(crate) fn printed_paths(&self) -> Vec<String> {
+        let mut paths: Vec<String> = self.by_path.keys().cloned().collect();
+        paths.sort_unstable();
+        paths
+    }
+
     /// A change of the net at `path` to `bytes` at `time`, as the solver commits it. A path no
     /// column prints is not the recorder's.
     pub(crate) fn change(&mut self, path: &str, time: f64, bytes: &[u8]) {
