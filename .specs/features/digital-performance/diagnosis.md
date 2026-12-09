@@ -760,3 +760,83 @@ lists (`run_listed` 5 %). For a flop the miss is the data itself: the instance's
 touched once per call of an instance that last ran one cycle ago, with 10 000 instances between. No layout of the
 engine's tables removes that; what does is touching fewer distinct instances' memory per cycle (fusion, DP-P5, keeps a
 level's state in the generated unit).
+
+## DP-P3 measured (T33, 2026-12-08)
+
+**Method.** Release bench at `f91d87e4a` (the code of T32), every process pinned to P-core 2 (`taskset -c 2`) inside a
+`systemd-run` scope, one case group per process (`DIGITAL_BENCH=counter64`, `fsm`, `dpwm`, `flops100`, `pipeline100`,
+`chain100`, `sparse10000`; a prefix admits 100, 1 000 and 10 000), no 100 000 case, `DIGITAL_BENCH_HEAVY` off, alone on the
+machine. The heap target ran in short mode and then with `DIGITAL_BENCH_LONG=1`. The Verilator twins are timed by the bench
+beside each case.
+
+```
+PRINT DP-P3.1 counter64 ns/call=271 ns/cycle=1895 baseline_ns/cycle=5822 factor=3.07 (aim: not gated)
+PRINT DP-P3.1 fsm ns/call=282 ns/cycle=1974 baseline_ns/cycle=6731 factor=3.41 (aim: not gated)
+PRINT DP-P3.1 dpwm ns/call=386 ns/cycle=5017 baseline_ns/cycle=18993 factor=3.79 (aim: not gated)
+PRINT DP-P3.2 dpwm ns/call=386 (aim: not gated)
+PRINT DP-P3.1 sparse10000 ns/call=3815 ns/cycle=26703 baseline_ns/cycle=1330211 factor=49.81 (aim: not gated)
+PRINT DP-P3.1 pipeline100_require ns/call=363 ns/cycle=147862 baseline_ns/cycle=516160 factor=3.49 (aim: not gated)
+PRINT DP-P3.1 flops100 ns/call=154 ns/cycle=47202 baseline_ns/cycle=256605 factor=5.44 (aim: not gated)
+PRINT DP-P3.1 flops1000 ns/call=188 ns/cycle=565467 baseline_ns/cycle=7703311 factor=13.62 (aim: not gated)
+PRINT DP-P3.1 flops10000 ns/call=532 ns/cycle=15976203 baseline_ns/cycle=910255567 factor=56.98 (aim: not gated)
+PRINT DP-P3.1 pipeline100 ns/call=144 ns/cycle=58421 baseline_ns/cycle=333267 factor=5.70 (aim: not gated)
+PRINT DP-P3.1 pipeline1000 ns/call=197 ns/cycle=788678 baseline_ns/cycle=9025449 factor=11.44 (aim: not gated)
+PRINT DP-P3.1 pipeline10000 ns/call=586 ns/cycle=23457615 baseline_ns/cycle=1168374908 factor=49.81 (aim: not gated)
+PRINT DP-P3.1 chain100 ns/call=101 ns/cycle=10856 baseline_ns/cycle=52556 factor=4.84 (aim: not gated)
+PRINT DP-P3.1 chain1000 ns/call=104 ns/cycle=104437 baseline_ns/cycle=462041 factor=4.42 (aim: not gated)
+PRINT DP-P3.1 chain10000 ns/call=397 ns/cycle=3971841 baseline_ns/cycle=9071342 factor=2.28 (aim: not gated)
+GATE DP-P3.3 counter64 allocations/call = 2.4286 < 0.01 FAIL
+GATE DP-P3.3 dpwm allocations/call = 3.9235 < 0.01 FAIL
+```
+
+No factor is under 1 against the baseline on any case. `DP-P3.2` prints `ns/call` only: the bench does not print
+`commits/edge=` nor a baseline on that line (C18's expected line asks for both; the line is replaced by what the run prints).
+`DP-P3.3` FAILS: the allocations per device call are 2.43 (counter64) and 3.92 (dpwm), against 25.71 and 32.32 post-ABI, 4.29
+and 5.85 at T71, and 4.14 and 5.77 before T32; the bound is 0.01 and is not moved.
+
+**What each task of DP-P3 gave** (pinned, ns/cycle; T73 and T72 from "The bound call" and "After T72"):
+
+| Case | T73 | T30 | T31 | T32 | Verilator |
+| --- | --- | --- | --- | --- | --- |
+| counter64 | 2 500 | 2 499 | 2 488 | 1 895 | 31.6 |
+| fsm | ~2 789 | 2 721 | 2 684 | 1 974 | 32.4 |
+| dpwm | ~6 443 | 6 507 | 6 435 | 5 017 | 33.8 |
+| flops1000 | 981 036 | 983 692 | 946 565 | 565 467 | 277.4 |
+
+T30 and T31 gave nothing on the bench because the default interest is `Everything`; T32, where `RecordDelivery` selects the
+printed nets and the kept streams, gave 24 % (counter64), 29 % (fsm), 22 % (dpwm) and 42 % (flops1000). Allocations per
+call: T30 4.14 and 5.77, T31 the same, T32 2.43 and 3.92.
+
+**What is left to allocate (counter64 and dpwm), by site.** Method: a counting `LD_PRELOAD` shim over `malloc`, `calloc` and
+`realloc` (a stack of 14 frames per call, hashed), the release bench binary pinned, `DIGITAL_BENCH_CYCLES` 20 000 and 60 000;
+the per-cycle count of a site is the difference of the two runs over 40 000 cycles, so compile, bind and the first
+cycles cancel; only the single timed run (`BenchRun::measure`) is counted, not the best-of-three repeats. The total
+reproduces the heap target's figure exactly (counter64 17.0 per cycle = 2.43 x 7 calls; dpwm 51.0 per cycle = 3.92 x 13).
+The binary has symbols but no line tables, and release inlining merges most callees into their caller, so a site is the
+function that holds the allocating call, and the lines below it are read from the code (stated as such).
+
+counter64, 17.0 allocations per cycle:
+
+| Site | Per cycle | Share | Code path |
+| --- | --- | --- | --- |
+| `EngineDigital::microsteps` (the allocating calls are inlined in it) | 7.0 | 41.2 % | `engine/instant.rs` `microsteps`: per microstep the `Reached` sets (`BTreeSet` nodes for `boundary` and `fired`), the `host_events` collect, `list_firings`, `scan_nets`, `report`/`analog_values` (a `Vec<u8>` per boundary net), `passing.read_state`; three microsteps per cycle (3, 2 and 2 by stack) |
+| `EngineDigital::apply_due`, a `Vec` growing (printed as `RawVec<SettleHeld>`, an identical-code alias) | 3.0 | 17.6 % | `apply_due`: `let mut settled: Vec<Settled> = Vec::new()` then `push` per written net, once per microstep with a commit |
+| `EngineDigital::apply_due`, a second `Vec` growing (printed as `RawVec<CallCell>`, an alias) | 3.0 | 17.6 % | `apply_due`: `Settled { bytes: store.value(net).to_vec() }`, the copy of each written net's bytes per microstep |
+| `TransientSolver::run_protocol` (inlined `mark`, `release`, `observe_step`) | 3.0 | 17.6 % | `EngineDigital::mark`: `dirty.content()` (a `Vec`), `passing.clone()`, `settle_commits.clone()`; one `Mark` per accepted step, plus the protocol's own per-step vectors |
+| `SinkDelivery::flush` | 1.0 | 5.9 % | `protocol/sink.rs` `flush`: `stream: Vec<(u8, SideObservation)>` built per flush |
+
+dpwm, 51.0 allocations per cycle:
+
+| Site | Per cycle | Share | Code path |
+| --- | --- | --- | --- |
+| `Streams::record` and its callees, called from `RecordDelivery::observe` | 17.0 | 33.3 % | `piperine-api/src/record.rs`: `Statements::of` builds `Vec<Option<NodeId>>` (4.0), reserves (2.0) and a `Vec<FunctionId>` (2.0) per record; `format!` of the stream path (2.0); the decode `collect` (1.0); the `Record` itself (6.0) |
+| `EngineDigital::microsteps` (inlined callees) | 15.0 | 29.4 % | as for counter64, 5 microsteps per cycle |
+| `EngineDigital::apply_due` (the two `Vec`s) | 10.0 | 19.6 % | as for counter64 |
+| `RecordDelivery::observe` itself (the `Record`'s field vector and strings) | 4.0 | 7.8 % | `record.rs` `decode`, `record` |
+| `TransientSolver::run_protocol` | 4.0 | 7.8 % | as for counter64 |
+| `SinkDelivery::flush` | 1.0 | 2.0 % | as for counter64 |
+
+None of these is on the device side: the thunks, the lens and the commits of the call path allocate nothing (T26 to T29).
+What remains is the engine's per-microstep lists (about 60 % of counter64: `microsteps` and `apply_due`), the owner's
+per-step marks (18 %), and for a design that emits records the host's decoding of each record (41 % of dpwm). The decision on
+them is the coordinator's; none is fixed here.

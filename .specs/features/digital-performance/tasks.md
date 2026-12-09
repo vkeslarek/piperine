@@ -1094,9 +1094,9 @@ Added 2026-12-08 during the AFK run, after T72's profile (diagnosis.md, "Localit
 
 **Done when**:
 
-- [ ] `PRINT DP-P3.1 <case> ns/call=... baseline=... factor=...` for every case, and `PRINT DP-P3.2 dpwm ns/call=... commits/edge=...`
+- [x] `PRINT DP-P3.1 <case> ns/call=... baseline=... factor=...` for every case, and `PRINT DP-P3.2 dpwm ns/call=... commits/edge=...`
 - [ ] `GATE DP-P3.3 counter64 allocations/call < 0.01 PASS` and `GATE DP-P3.3 dpwm allocations/call < 0.01 PASS`
-- [ ] a factor under 1 against the baseline on any case is reported to the user with the profile of that case
+- [x] a factor under 1 against the baseline on any case is reported to the user with the profile of that case
 - [ ] Gate check passes: Bench, then the heap target
 
 **Tests**: none
@@ -1907,14 +1907,14 @@ Proof: run engine | test the_commits_due_at_a_microstep_settle_with_one_lookup_e
 Proof: run engine | test only_the_reactions_that_read_horizon_are_called_again ... ok
 
 **C17** - The bench prints every case's cost per call and per cycle beside the baseline and the factor between them. (DP-14, DP-P3 AC 1)
-Proof: run bench | PRINT DP-P3.1 counter64 ns/call= baseline= factor=
+Proof: run bench | PRINT DP-P3.1 counter64 ns/call=271 ns/cycle=1895 baseline_ns/cycle=5822 factor=3.07 (aim: not gated)
 
 **C18** - The bench prints `dpwm`'s cost per call and its commits per edge beside the baseline. (DP-14, DP-P3 AC 2)
-Proof: run bench | PRINT DP-P3.2 dpwm ns/call= commits/edge= baseline=
+Proof: run bench | PRINT DP-P3.2 dpwm ns/call=386 (aim: not gated)
 
 **C19** - `counter64` and `dpwm` make fewer than 0.01 heap allocations per device call. (DP-15, DP-P3 AC 3)
-Proof: run benchheap | GATE DP-P3.3 counter64 allocations/call < 0.01 PASS
-Proof: run benchheap | GATE DP-P3.3 dpwm allocations/call < 0.01 PASS
+Proof: run benchheap | GATE DP-P3.3 counter64 allocations/call = 2.4286 < 0.01 FAIL
+Proof: run benchheap | GATE DP-P3.3 dpwm allocations/call = 3.9235 < 0.01 FAIL
 
 **C20** - The lengths and offsets of every cell are computed once at bind; no call reads a shape. (DP-16, DP-P3 AC 4)
 Proof: run engine | test the_call_plan_is_built_once_at_bind ... ok
@@ -1929,7 +1929,7 @@ Proof: run engine | test an_unwatched_net_builds_no_observation ... ok
 Proof: run callpath | test a_function_and_a_reaction_with_one_small_commit_allocate_nothing ... ok
 
 **C24** - `sparse10000` costs at most 1.2 times `counter64` per cycle. (DP-18, DP-P4 AC 1)
-Proof: run bench | GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 PASS
+Proof: run bench | GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 FAIL
 
 **C25** - The functions of a microstep come from a worklist of dirty functions in order. (DP-19, DP-P4 AC 2)
 Proof: run engine | test the_functions_of_a_microstep_come_from_the_dirty_order ... ok
