@@ -2716,6 +2716,7 @@ slack
 slash
 slew
 slice
+slices
 slope
 slot
 slots
