@@ -814,8 +814,9 @@ impl DeviceHandle {
 /// buffer lengths sit in the frames' table.
 #[derive(Debug)]
 struct BoundFrame {
-    /// The instance the frame was bound on: a call names a handle on it.
-    owner: *const Inner,
+    /// The instance the frame was bound on: a call names a handle on it. A weak share keeps the instance's block
+    /// from being handed to another instance while the frame lives, so the block's address names this instance alone.
+    owner: std::sync::Weak<Inner>,
     site: CallSite,
     /// Whether it is a function's frame (else a reaction's).
     function: bool,
@@ -844,8 +845,9 @@ pub struct BoundFrames {
 }
 
 // SAFETY: the pointers of a `BoundFrame` are dereferenced only by a call made through a `&mut DeviceHandle` on the
-// same instance (`owner`), which keeps the instance alive and is the only share that calls it, or holds its lock;
-// the `CallBuffers` are as `Send` as their own impl says.
+// same instance: `owner` is a weak share of the instance's block, so no other instance takes its address while the
+// frame lives, and a handle whose block is at that address is a share of that instance, which keeps it alive and is
+// the only share that calls it, or holds its lock; the `CallBuffers` are as `Send` as their own impl says.
 unsafe impl Send for BoundFrames {}
 // SAFETY: as for `Send`; a call needs `&mut BoundFrames`, so a shared one is never called through.
 unsafe impl Sync for BoundFrames {}
@@ -885,7 +887,7 @@ impl BoundFrames {
         self.lengths.extend_from_slice(read_lengths);
         let first_write = self.lengths.len() as u32;
         self.lengths.extend_from_slice(write_lengths);
-        let owner = std::sync::Arc::as_ptr(&handle.inner);
+        let owner = std::sync::Arc::downgrade(&handle.inner);
         let reads = (first_read, read_lengths.len() as u32);
         let writes = (first_write, write_lengths.len() as u32);
         self.frames.push(BoundFrame { owner, site, function, reads, writes });
@@ -897,7 +899,7 @@ impl BoundFrames {
     fn frame<'s>(frames: &'s [BoundFrame], handle: &'s mut DeviceHandle, id: BoundFrameId, function: bool) -> Result<(&'s BoundFrame, Option<std::sync::MutexGuard<'s, CallBuffers>>), CallError> {
         let frame = frames.get(id.0 as usize).filter(|frame| frame.function == function);
         let Some(frame) = frame else { return Err(CallError::frame(format!("frame {} is not a bound frame of that kind", id.0))) };
-        if !std::ptr::eq(frame.owner, std::sync::Arc::as_ptr(&handle.inner)) {
+        if !std::ptr::eq(frame.owner.as_ptr(), std::sync::Arc::as_ptr(&handle.inner)) {
             return Err(CallError::frame(format!("frame {} was bound on another instance", id.0)));
         }
         let lock = match handle.role {

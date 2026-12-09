@@ -290,6 +290,24 @@ fn a_bound_frame_of_a_share_that_calls_alone_gives_the_results_of_a_call_and_tak
 }
 
 #[test]
+fn a_frame_bound_on_a_dropped_instance_is_refused_on_the_next_one() {
+    // a frame names its instance, not an address: once the instance is dropped, an instance created where it stood
+    // (the allocator hands the freed block back to the next handle of the same size) is another instance
+    let [.., flip_flop, _, _] = CallPair::devices();
+    let mut frames = BoundFrames::new();
+    let dropped = DeviceHandle::create(flip_flop, &[]).expect("create");
+    let function = frames.bind_function(&dropped, 0).expect("the function binds");
+    let reaction = frames.bind_reaction(&dropped, 0).expect("the reaction binds");
+    drop(dropped);
+    let refusal = |frame: u32| Some(format!("frame {frame} was bound on another instance"));
+    let mut later: Vec<DeviceHandle> = (0..8).map(|_| DeviceHandle::create(flip_flop, &[]).expect("create")).collect();
+    for handle in &mut later {
+        assert_eq!(frames.function_call(handle, function).err().map(|error| error.message), refusal(0));
+        assert_eq!(frames.reaction_call(handle, reaction).err().map(|error| error.message), refusal(1));
+    }
+}
+
+#[test]
 fn a_bound_frame_of_an_instance_another_share_calls_takes_its_lock_for_each_call() {
     let [.., flip_flop, _, _] = CallPair::devices();
     let created = DeviceHandle::create(flip_flop, &[]).expect("create");
