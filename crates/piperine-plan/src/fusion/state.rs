@@ -177,7 +177,7 @@ impl FusedBoundary {
         let mut used: BTreeSet<FusedNet> = BTreeSet::new();
         for instance in ir.instances().filter(|i| !domain.holds(i.id())) {
             let nets = usage.instance(instance.id());
-            used.extend(nets.reads.iter().chain(&nets.defines).chain(&nets.commits).copied());
+            used.extend(nets.reads.iter().chain(&nets.analog_reads).chain(&nets.defines).chain(&nets.commits).copied());
         }
         let top = ir.top();
         let ports = top.body().carriers().iter().enumerate().filter(|(_, c)| matches!(c.role, CarrierRole::In | CarrierRole::Out));

@@ -2,7 +2,7 @@
 //! placed instance reads, defines, commits and watches some of them, through the digital functions and the reactions
 //! of its plan.
 
-use piperine_ir::{EventSource, InstanceHandle, InstanceId, Ir, IrNetId};
+use piperine_ir::{CarrierRole, EventSource, InstanceHandle, InstanceId, Ir, IrNetId};
 
 use crate::fusion::exclusion::FusionExclusion;
 use crate::plan::{BodyPlan, PlanSource, PlanTarget};
@@ -71,6 +71,11 @@ pub struct InstanceNets {
     pub reads: Vec<FusedNet>,
     /// The nets a digital function or a reaction of it reads the `PREVIOUS` of (`prev()`, `rise()`, `fall()`).
     pub previous: Vec<FusedNet>,
+    /// The nets an analog function of it reads: the analog side reads a carrier through the solver's copy of the net, which a
+    /// unit must keep as a net of the design.
+    pub analog_reads: Vec<FusedNet>,
+    /// The nets of the carriers it owns: its `out` ports and its own `signal`s.
+    pub owned: Vec<FusedNet>,
     /// Whether it has a reaction.
     pub reacts: bool,
 }
@@ -92,6 +97,10 @@ impl InstanceNets {
             nets.previous.extend(Self::previous_reads(&function.reads).map(net));
             nets.functions.push(FunctionNets { function: index as u32, definition, reads, writes });
         }
+        for function in plan.functions().iter().filter(|function| !FusionExclusion::is_digital(function.mode)) {
+            nets.analog_reads.extend(function.reads.iter().filter_map(|read| Self::read_carrier(*read)).map(net));
+        }
+        nets.analog_reads = Self::sorted(nets.analog_reads);
         for reaction in plan.reactions() {
             nets.reads.extend(reaction.reads.iter().filter_map(|read| Self::read_carrier(*read)).map(net));
             nets.previous.extend(Self::previous_reads(&reaction.reads).map(net));
@@ -101,6 +110,7 @@ impl InstanceNets {
             EventSource::Changed(carrier) => Some(net(carrier)),
             _ => None,
         }));
+        nets.owned = Self::sorted(body.carriers().iter().enumerate().filter(|(_, carrier)| matches!(carrier.role, CarrierRole::Out | CarrierRole::Signal)).map(|(carrier, _)| net(carrier as u32)));
         nets.defines = Self::sorted(nets.defines);
         nets.commits = Self::sorted(nets.commits);
         nets.reads = Self::sorted(nets.reads);

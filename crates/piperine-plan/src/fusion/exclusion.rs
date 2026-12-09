@@ -29,6 +29,9 @@ pub enum FusionExclusion {
     /// A param with a `where`: its check is a function of the member's shape, which a host write of the param runs and a
     /// unit does not hold.
     ParamCondition,
+    /// A carrier it owns (an `out` port or a `signal`) that nothing in the design writes: the unit keeps a slot for a net a
+    /// member writes only, so the net would have no name and no initial value for a host to read (the net's path).
+    UnwrittenCarrier(String),
     /// A carrier it commits is also written from outside its domain (the net's path).
     SharedWriter(String),
     /// Fusing it would close a loop through a definition that is not fused (the net the loop re-enters by).
@@ -52,6 +55,7 @@ impl FusionExclusion {
             FusionExclusion::ArrayCarrier => "an array of carriers".to_string(),
             FusionExclusion::SessionParameter => "reads a `simparam`".to_string(),
             FusionExclusion::ParamCondition => "a param with a `where`".to_string(),
+            FusionExclusion::UnwrittenCarrier(net) => format!("`{net}` is a carrier nothing writes"),
             FusionExclusion::SharedWriter(net) => format!("`{net}` is also written outside its domain"),
             FusionExclusion::FalseLoop(net) => format!("fusing it closes a loop through `{net}`"),
             FusionExclusion::JoinsTwoDomains => "a combinational instance between two domains".to_string(),

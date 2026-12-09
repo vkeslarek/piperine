@@ -132,6 +132,9 @@ impl<'a> DomainGrouping<'a> {
         loop {
             let (domains, mut offenders) = grouping.group(candidates);
             if offenders.is_empty() {
+                offenders = grouping.unwritten_carriers(&domains);
+            }
+            if offenders.is_empty() {
                 offenders = grouping.shared_writers(&domains);
             }
             if offenders.is_empty() {
@@ -236,6 +239,19 @@ impl<'a> DomainGrouping<'a> {
     fn written_by(&self, instance: InstanceId) -> Vec<FusedNet> {
         let nets = self.usage.instance(instance);
         nets.defines.iter().chain(&nets.commits).copied().collect()
+    }
+
+    /// A member that owns a carrier no instance of the design writes: the unit has a slot for the nets its members
+    /// write, so that net would be missing from the circuit, its initial value with it. The member leaves.
+    fn unwritten_carriers(&self, domains: &[FusedDomain]) -> Vec<(InstanceId, FusionExclusion)> {
+        let all = NetIndex::of(self.usage, 0..self.usage.len());
+        let mut offenders = Vec::new();
+        for member in domains.iter().flat_map(|domain| domain.members.iter()) {
+            if let Some(net) = self.usage.instance(*member).owned.iter().find(|net| all.writers(net).is_empty()) {
+                offenders.push((*member, FusionExclusion::UnwrittenCarrier(net.path(self.ir))));
+            }
+        }
+        offenders
     }
 
     /// Step 2.3, `SharedWriter`: a member that commits a net an instance outside its domain writes.
