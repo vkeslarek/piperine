@@ -1877,11 +1877,11 @@ Added 2026-12-10 by the user: simplification before the bug review.
 
 **Done when**:
 
-- [ ] `simplification.md` lists every finding with what was applied and what was dropped, and the lines removed per crate
-- [ ] each applied item is one commit that passes the `**Build**` line, its touched crates' tests and the guards; after a change of the engine, the fused path or the transpiler, `cargo test -p piperine --test integrated`
-- [ ] `Run fusion` passes after the fused-path changes and at the end, no expected value changed
-- [ ] the release bench, run as the run of record was (one group per process, pinned), shows no case more than 3 % slower than the run of record; `GATE DP-P3.3` prints 0.0000 for both cases
-- [ ] Gate check passes: the gates of the targets the items touched
+- [x] `simplification.md` lists every finding with what was applied and what was dropped, and the lines removed per crate
+- [x] each applied item is one commit that passes the `**Build**` line, its touched crates' tests and the guards; after a change of the engine, the fused path or the transpiler, `cargo test -p piperine --test integrated`
+- [x] `Run fusion` passes after the fused-path changes and at the end, no expected value changed
+- [x] the release bench, run as the run of record was (one group per process, pinned), shows no case more than 3 % slower than the run of record; `GATE DP-P3.3` prints 0.0000 for both cases
+- [x] Gate check passes: the gates of the targets the items touched
 
 **Tests**: none
 **Gate**: the touched targets
