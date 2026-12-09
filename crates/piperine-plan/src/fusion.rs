@@ -6,16 +6,120 @@
 //! - `exclusion`: which instances may be fused, and why each one left out is left out;
 //! - `nets`: what each instance reads, defines, commits and watches; `grouping`: the candidates grouped into domains;
 //! - `state`: the edge of a domain and the flat layout of its own nets; `order`: the static order of its definitions,
-//!   its schedule as runs of one kernel, and the sites of its records.
+//!   its schedule as runs of one kernel, and the sites of its records; `stability`: whether a domain is closed;
+//! - here: `FusionPlan`, the steps assembled per domain, and `FusionReport`, what a run prints of it.
 
 mod exclusion;
 mod grouping;
 mod nets;
 mod order;
+mod stability;
 mod state;
 
 pub use exclusion::{FusionCandidates, FusionExclusion, InstanceStanding};
 pub use grouping::{DomainGrouping, FusedDomain};
 pub use order::{FusedOrder, FusedSchedule, FusedSite, FusedSites, ScheduleRun};
 pub use nets::{FunctionNets, FusedNet, FusionInputs, InstanceNets, NetUsage};
+pub use stability::InputStability;
 pub use state::{BoundaryInput, BoundaryOutput, BoundarySource, FusedBoundary, FusedSlot, FusedState, MemberReaction, ReadAspects, SlotWriter, StateByte};
+
+use piperine_ir::Ir;
+
+use crate::plan::BodyPlan;
+
+/// One fused domain and every table built for it (design.md §8.1 step 3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FusedDomainPlan {
+    /// Its members and outside triggers.
+    pub domain: FusedDomain,
+    /// Its internal nets and what crosses its edge.
+    pub boundary: FusedBoundary,
+    /// The layout of its own nets.
+    pub state: FusedState,
+    /// Its definitions in static order.
+    pub order: FusedOrder,
+    /// Its kernels as runs over consecutive members.
+    pub schedule: FusedSchedule,
+    /// The sites of its records.
+    pub sites: FusedSites,
+    /// Whether it is closed, and the inputs that keep it from being.
+    pub stability: InputStability,
+}
+
+impl FusedDomainPlan {
+    /// The tables of `domain`.
+    fn of(inputs: &FusionInputs<'_>, domain: FusedDomain) -> FusedDomainPlan {
+        let boundary = FusedBoundary::of(inputs, &domain);
+        let order = FusedOrder::of(inputs.usage, &domain);
+        let state = FusedState::of(inputs, &domain, &boundary, &order.definitions);
+        let schedule = FusedSchedule::of(inputs, &domain, &order);
+        let sites = FusedSites::of(inputs, &domain, &boundary);
+        let stability = InputStability::of(inputs, &domain, &boundary);
+        FusedDomainPlan { domain, boundary, state, order, schedule, sites, stability }
+    }
+}
+
+/// The fusion plan of a design: its domains, and the standing of every instance. A side table: it reads the IR and the
+/// body plans and writes neither.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FusionPlan {
+    /// The domains, in the order of their smallest member.
+    pub domains: Vec<FusedDomainPlan>,
+    /// Where each instance stands: fused, left out and why, or inert.
+    pub standings: FusionCandidates,
+}
+
+impl FusionPlan {
+    /// The plan of `ir`, its bodies planned by `plans` (by body index; `None` for a body with nothing to run). The same
+    /// design gives the same plan.
+    pub fn of(ir: &Ir, plans: &[Option<BodyPlan>]) -> FusionPlan {
+        let usage = NetUsage::of(ir, plans);
+        let mut standings = FusionCandidates::of(ir, plans);
+        let grouped = DomainGrouping::of(ir, &usage, &mut standings);
+        let inputs = FusionInputs { ir, plans, usage: &usage };
+        let domains = grouped.into_iter().map(|domain| FusedDomainPlan::of(&inputs, domain)).collect();
+        FusionPlan { domains, standings }
+    }
+
+    /// What a run prints of the plan.
+    pub fn report(&self, ir: &Ir) -> FusionReport {
+        let path = |id: piperine_ir::InstanceId| ir.instance(id).path().to_string();
+        let domains = self.domains.iter().map(|d| DomainReport { members: d.domain.members.iter().map(|m| path(*m)).collect(), closed: d.stability.is_closed(), unstable: d.stability.unstable.clone() }).collect();
+        let left = self.standings.left().into_iter().map(|(id, exclusion)| (path(id), exclusion.clone())).collect();
+        FusionReport { domains, left }
+    }
+}
+
+/// One domain as the report prints it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DomainReport {
+    /// The members' paths.
+    pub members: Vec<String>,
+    /// Whether it is closed: its later passes run inside one call.
+    pub closed: bool,
+    /// The inputs that keep it from being closed; empty when it is closed.
+    pub unstable: Vec<String>,
+}
+
+/// What a run prints of its fusion plan: each domain, closed or the inputs that keep it open, and each instance left
+/// out with its reason.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FusionReport {
+    /// The domains, in plan order.
+    pub domains: Vec<DomainReport>,
+    /// Each instance left out, by path, with its reason, in instance order.
+    pub left: Vec<(String, FusionExclusion)>,
+}
+
+impl FusionReport {
+    /// The report as lines of text.
+    pub fn text(&self) -> String {
+        let mut lines: Vec<String> = Vec::new();
+        for (index, domain) in self.domains.iter().enumerate() {
+            let standing = if domain.closed { "closed".to_string() } else { format!("not closed: {}", domain.unstable.join(", ")) };
+            lines.push(format!("domain {}: {} ({standing})", index + 1, domain.members.join(", ")));
+        }
+        lines.extend(self.left.iter().map(|(path, exclusion)| format!("left out: {path}: {}", exclusion.text())));
+        lines.join("\n")
+    }
+}

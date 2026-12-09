@@ -678,6 +678,15 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
 - **T41, the record sites.** Statements 0 and 1 are `registers` and `fault`, then one per boundary output a member
   commits (in output order), then one per member `emit` in `(instance, reaction, statement)` order; a site keeps the
   member's own reaction and statement, so `Ir::record_at` finds the member's record from it.
+- **T42, which writer is stable.** A param input is stable (only a host write changes it). A net input is stable when
+  every writer outside the domain is a `cross` function (the analog boundary) or commits it only through statements
+  with `min_after` (a literal `after` greater than 0), or nothing writes it (a host write). A definition, an
+  expression delay, an `after 0` commit and an event-pin writer are unstable: doubt is unstable, which costs passes,
+  never exactness.
+- **T42, the plan's shape.** `FusionPlan { domains: Vec<FusedDomainPlan>, standings }`; a `FusedDomainPlan` holds every
+  table of step 3, the state laid out in `FusedOrder`. `FusionPlan::report(&Ir)` gives `FusionReport` (per domain its
+  member paths, `closed`, the unstable inputs; per instance left out its path and exclusion); `text()` prints
+  `domain k: <members> (closed | not closed: <inputs>)` and `left out: <path>: <reason>` lines.
 
 ---
 

@@ -4,5 +4,6 @@ mod shared;
 mod fusion_candidates;
 mod fusion_grouping;
 mod fusion_order;
+mod fusion_plan;
 mod fusion_source;
 mod fusion_state;

@@ -1277,8 +1277,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests: `a_domain_behind_a_literal_delay_is_closed`, `a_domain_behind_an_expression_delay_is_not_and_names_the_input`, `the_report_lists_each_instance_left_out_with_its_reason`, `two_plans_of_one_design_are_equal`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-plan`)
+- [x] tests: `a_domain_behind_a_literal_delay_is_closed`, `a_domain_behind_an_expression_delay_is_not_and_names_the_input`, `the_report_lists_each_instance_left_out_with_its_reason`, `two_plans_of_one_design_are_equal`
+- [x] Gate check passes: Quick (`cargo test -p piperine-plan`)
 
 **Tests**: integration
 **Gate**: quick
