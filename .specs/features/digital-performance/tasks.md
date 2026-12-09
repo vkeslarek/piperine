@@ -549,7 +549,7 @@ T67 → T68 → T69 → T74
 
 **Done when**:
 
-- [ ] `GATE DP-P1.1 counter64 ... PASS` (20 000 000 cycles under 2 GiB, the probe equal to the cycles)
+- [x] `GATE DP-P1.1 counter64 ... PASS` (20 000 000 cycles under 2 GiB, the probe equal to the cycles; PASS again after the judge's fix of 2026-12-08)
 - [ ] `GATE DP-P1.2 counter64 ... <= 16 MiB PASS` and `GATE DP-P1.3 flops1000 ... <= 16 MiB PASS`
 - [ ] `counter64` at 20 000 000 cycles with both files named: the peak stays flat against 2 000 000 cycles, and a gain line against the post-ABI baseline is printed
 - [ ] a `FAIL` is fixed in the task that owns the cause, or reported; the bound is never changed
@@ -1141,10 +1141,10 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P3 measured": 
 
 **Done when**:
 
-- [ ] `GATE DP-P3.3 counter64 allocations/call = <n> < 0.01 PASS` and the same for `dpwm` (the heap target, short mode), or the site that cannot reach zero named with its reason
-- [ ] every engine, checkpoint, solver and record test passes unedited, every assertion kept
-- [ ] the gain line, pinned, against T37 and Verilator
-- [ ] Gate check passes: Engine, then the heap target
+- [x] `GATE DP-P3.3 counter64 allocations/call = <n> < 0.01 PASS` and the same for `dpwm` (the heap target, short mode), or the site that cannot reach zero named with its reason
+- [x] every engine, checkpoint, solver and record test passes unedited, every assertion kept
+- [x] the gain line, pinned, against T37 and Verilator
+- [x] Gate check passes: Engine, then the heap target
 
 **Tests**: integration
 **Gate**: engine
@@ -1166,10 +1166,10 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] the profile of both cases is in `diagnosis.md`, with what scales with the design's size
-- [ ] either `GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS`, or what remains written down with its evidence
-- [ ] with a fix: every engine test passes unedited
-- [ ] Gate check passes: Engine (with a fix), Build (measurement only)
+- [x] the profile of both cases is in `diagnosis.md`, with what scales with the design's size
+- [x] either `GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS`, or what remains written down with its evidence (diagnosis.md, "Idle logic (T76)": the per-cycle cost follows the activity; a per-run fixed cost of about 50 ms is left)
+- [x] with a fix: every engine test passes unedited (no fix: measurement only)
+- [x] Gate check passes: Engine (with a fix), Build (measurement only)
 
 **Tests**: integration
 **Gate**: engine
@@ -1963,8 +1963,8 @@ Proof: run bench | PRINT DP-P3.1 counter64 ns/call=271 ns/cycle=1895 baseline_ns
 Proof: run bench | PRINT DP-P3.2 dpwm ns/call=386 (aim: not gated)
 
 **C19** - `counter64` and `dpwm` make fewer than 0.01 heap allocations per device call. (DP-15, DP-P3 AC 3)
-Proof: run benchheap | GATE DP-P3.3 counter64 allocations/call = 2.4286 < 0.01 FAIL
-Proof: run benchheap | GATE DP-P3.3 dpwm allocations/call = 3.9235 < 0.01 FAIL
+Proof: run benchheap | GATE DP-P3.3 counter64 allocations/call = 0.0000 < 0.01 PASS
+Proof: run benchheap | GATE DP-P3.3 dpwm allocations/call = 0.0000 < 0.01 PASS
 
 **C20** - The lengths and offsets of every cell are computed once at bind; no call reads a shape. (DP-16, DP-P3 AC 4)
 Proof: run engine | test the_call_plan_is_built_once_at_bind ... ok

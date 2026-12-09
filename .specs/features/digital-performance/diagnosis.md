@@ -943,3 +943,98 @@ landing and no commit check between two devices of one domain), the per-microste
 marks and the settle copies become a static order over a domain, with its nets as plain fields), and the cache footprint
 (a level's state held in one generated unit, in the order it is run, instead of one `Arc`-reached instance and two heap
 buffers per net).
+
+## DP-P1.1 judged again (2026-12-08, after T37)
+
+`BenchCappedRun::judge` now finds the `CASE counter64` record wherever libtest puts it on its line (under `--nocapture`
+the first line a test prints follows `test digital_throughput ... `); the probe, the bound and the exit-code rule are
+unchanged, and a test feeds it the prefixed and the plain line. Pinned, `DIGITAL_BENCH_LONG=1 DIGITAL_BENCH=counter64`:
+
+```
+GATE DP-P1.1 counter64 20000000 cycles under ulimit -v 2 GiB completes with probe = cycles PASS
+```
+
+## No allocation per call (T75, 2026-12-08)
+
+Every site of "DP-P3 measured" was found again with a counting `LD_PRELOAD` shim over `malloc`, `calloc` and `realloc`
+(40 frames a stack, the release heap target at T37's code, the allocations of the 1 000-cycle run subtracted from the
+11 000-cycle run of `allocations_per_call`, so only the 10 000 measured cycles count; the binary carries line tables now).
+counter64, 17.0 a cycle: `apply_due`'s `Vec<Settled>` (3) and the `to_vec` of each settled net (3); `Queue::take_due_into`'s
+log of a take under the look-ahead's mark (3); `scan_nets`' `BTreeSet` node (2) and `report`'s `fired` and `boundary`
+vectors (2); the owner's drain (`drain_events`' vector 1, the observation's owned bytes 1, its owned name 1) and
+`SinkDelivery::flush`'s stream (1). dpwm, 50.9 a cycle: the same engine sites (24), the drain (6) and the host's decode
+of each record (about 20: `Statements::of` through `record_at` and `reaction_statements`, each field's name, the instance
+and stream names, the fields' vector).
+
+What each site does now, with the semantics it had:
+
+| Site | Now |
+| --- | --- |
+| `apply_due` | `SettledNets`, owned by the engine: entries and their byte vectors kept, emptied per microstep |
+| `Reached` (`scan_nets`, `settle_phase`, `report`) | `ReachedNets`: two `ReachedSet`s, a stamp per net id and a member list, sorted when listed; a look-ahead's outcome lists no net (`advance_instant` reads `finish` alone) |
+| the queue's log of a take | one `Undo::Taken` per commit, logged newest order first through a reused scratch, so a rewind restores push order as before |
+| the drain | `EngineDigital::drain_each` hands each event with its bytes borrowed; `ObservationNames::write_name` writes the name into a kept `String` |
+| the owner's observations | `SideObservations`: the side fills an observation delivered before (`reused`), the protocol gives each delivered one back (`reuse`); `flush` partitions and sorts a kept stream (unstable sort by time, source, then place: the stable order) |
+| the host's decode | `Streams::decode_into` fills a `Record` the delivery keeps (`RecordFill` reuses each field's name and text); the `emit` of each site is found once, at `Streams::of` |
+| the owner's `mark` | unchanged: in these runs it allocates nothing (its copies are of empty vectors); it allocates only for a dirty order, a passing record or settle commits open at a mark, which a mixed run has |
+
+```
+GATE DP-P3.3 counter64 allocations/call = 0.0000 < 0.01 PASS
+GATE DP-P3.3 dpwm allocations/call = 0.0000 < 0.01 PASS
+```
+
+What still allocates on the delivery path, not met by these cases: a record field that decodes to a composite or an
+enum variant (the `Box` of a `CompositeCell`, the `String` of a variant), a trace record, the outcome vectors of a
+`run_instant` the owner runs at a landing (the outcome is owned by the adapter), and a commit whose bytes do not fit
+inline. None is per call of these cases; none is a stream the user keeps that grows.
+
+The gain, pinned, one case group per process (ns/cycle, T37 to T75; Verilator in the same process):
+
+| Case | T37 | T75 | change | Verilator | ratio |
+| --- | --- | --- | --- | --- | --- |
+| counter64 | 1 895 | 1 675 | -11.6 % | 31.5 | 53x |
+| fsm | 1 974 | 1 703 | -13.7 % | 32.4 | 53x |
+| dpwm | 5 017 | 3 847 | -23.3 % | 33.9 | 113x |
+| flops100 | 47 202 | 42 909 | -9.1 % | 44.9 | 956x |
+| flops1000 | 565 467 | 495 187 | -12.4 % | 277.8 | 1 783x |
+| flops10000 | 15 976 203 | 14 807 612 | -7.3 % | 2 017.8 | 7 338x |
+| sparse10000 | 26 703 | 26 208 | -1.9 % | 33.0 | 794x |
+
+## Idle logic (T76, 2026-12-08)
+
+```
+CASE counter64 cycles=200000 ... ns/cycle=1675 ns/call=239 calls/cycle=7
+CASE sparse10000 cycles=2000 ... run_s=0.052 ns/cycle=26208 ns/call=3744 calls/cycle=7
+GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 FAIL
+```
+
+**The cost per cycle already follows the activity.** sparse10000 run for three lengths, pinned, release, T75's code:
+
+| cycles | run_s | ns/cycle | counter64 ns/cycle (same method) |
+| --- | --- | --- | --- |
+| 2 000 (the case's own) | 0.052 | 26 208 | 1 675 |
+| 40 000 | 0.116 | 2 901 | 1 677 |
+| 200 000 | 0.376 | 1 881 | 1 671 (same process: `GATE DP-P4.1` prints PASS at this length, 1.13x) |
+
+A line through the three: 1 625 ns per cycle and 51 ms per run. The slope is counter64's (1 671 to 1 677): the 10 000
+idle flops cost nothing per cycle. What scales with the design is a fixed cost per run of about 50 ms (5 us per
+instance), which the case's 2 000 cycles turn into 24 500 ns per cycle.
+
+**Where the 50 ms go.** `perf record --call-graph lbr` of the bench process (`DIGITAL_BENCH=sparse10000`, pinned), the
+samples whose stack holds `Session::run` (818 over the five runs of the process, the budget probe's included):
+
+| Part of `Session::run` | Share |
+| --- | --- |
+| the drop of the `Solver` in `TransientRunner::table`: the bound circuit (`BindBound`, `EngineDigital`, the call scratch, the plans, `NameMap`, `DeviceSpec`s, the 10 000 thunk instances and their `FrameLengths`), almost all of it `free` | 61 % |
+| `RunStart::enter` and the first instant: the start commits and the first evaluation of every function, 10 000 flops | 14 % (start) + about 10 % (the first `run_whole_instant`) |
+| the cycles themselves (`run_protocol`'s look-ahead, the microsteps) | about 12 % |
+| `WatchSet::selecting` (a `format!` of every instance's pin path, every run) | 5 % |
+| `Params::clone` | 4 % |
+
+So nothing touched once per cycle scales with the design: what is left is the per-instance state built, evaluated once and
+torn down once per run. The watch selection and the params copy (9 %) could be made cheaper, but they cannot bring 50 ms
+under the 0.67 ms the gate allows at 2 000 cycles (1.2 x 1 675 ns x 2 000 = 4.0 ms for the whole run, of which the cycles
+take 3.3 ms); the teardown and the start evaluation are one allocation set and one call per instance, which fusion's
+generated unit (one state per domain, one evaluation per domain) is what removes. T76 stops at the measurement: no
+code changes. `DP-P4.1` prints FAIL at the case's 2 000 cycles and is not moved; at a length where the run's fixed
+cost is amortized (200 000 cycles) it prints PASS.
