@@ -1495,8 +1495,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] engine tests with the unit fixture: `a_watched_slice_is_observed_under_its_own_name`, `an_unwatched_slice_builds_no_observation`, `the_initial_write_reports_each_watched_slice_with_an_initial_value`
-- [ ] Gate check passes: Engine
+- [x] engine tests with the unit fixture: `a_watched_slice_is_observed_under_its_own_name`, `an_unwatched_slice_builds_no_observation`, `the_initial_write_reports_each_watched_slice_with_an_initial_value`
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

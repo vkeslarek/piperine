@@ -463,8 +463,14 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// Writes `bytes` at `offset` of `net`: observes and dirties the readers on a change.
+    /// A write of a state net of a fused unit observes each watched slice in it as its member net (design.md §8.5).
     pub fn write_net(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8], at: Instant) -> bool {
+        let slices = self.observer.watches_slices_in(&self.plan.fused, net, self.store.value(net));
+        let first = slices && self.store.is_first(net);
         let changed = self.store.write(net, offset, bytes);
+        if changed && slices {
+            self.observer.observe_slices(&self.plan.names, net, first, self.store.value(net), at);
+        }
         if changed {
             // the pin of a record stream delivers the record (`ObserveObservation::Record`), not a value of a net: it may share its path
             // with a signal of the same size, and a host could not tell the two apart

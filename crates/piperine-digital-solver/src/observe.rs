@@ -14,6 +14,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
+use crate::fused::FusedTable;
 use crate::net::DigitalNetId;
 use crate::pin_tables::{PinPlace, PinTables};
 use crate::plan::NameRanks;
@@ -425,6 +426,8 @@ pub struct ObservationBuffer {
     drained: usize,
     /// `done`, named, once `list` asked for it; emptied by every change of `done`.
     listed: OnceCell<Vec<ObserveObservation>>,
+    /// The watched slices of the fused units, by state net.
+    slices: SliceWatch,
 }
 
 impl ObservationBuffer {
@@ -441,6 +444,7 @@ impl ObservationBuffer {
     /// Narrows (or widens) what the buffer builds from now on; what it holds stays.
     pub fn watch(&mut self, watch: WatchSet) {
         self.watch = watch;
+        self.slices = SliceWatch::default();
     }
 
     /// What the buffer builds.
@@ -477,6 +481,36 @@ impl ObservationBuffer {
             let bytes = self.bytes.store(bytes);
             self.hold(names, ObservedEvent::Change { net, element, at, bytes });
         }
+    }
+
+    /// Before a write of `net`, whose bytes are `before`: whether a watched slice of a fused unit lies in it, keeping
+    /// `before` to compare with. A net that holds no watched slice costs one lookup.
+    pub(crate) fn watches_slices_in(&mut self, fused: &FusedTable, net: DigitalNetId, before: &[u8]) -> bool {
+        self.slices.prepare(fused, &self.watch, net, before)
+    }
+
+    /// After a write of `net` that changed it (`first`: its initial write), now `after`: observes each watched slice in
+    /// it as its member net would be, under the member net's own id.
+    pub(crate) fn observe_slices(&mut self, names: &Arc<ObservationNames>, net: DigitalNetId, first: bool, after: &[u8], at: Instant) {
+        let watched = std::mem::take(&mut self.slices.by_state);
+        for slice in watched.get(net.0 as usize).into_iter().flatten() {
+            let range = slice.offset as usize..(slice.offset + slice.length) as usize;
+            let now = &after[range.clone()];
+            let initial = slice.initial.as_deref().filter(|_| first);
+            if let Some(initial) = initial {
+                let bytes = self.bytes.store(initial);
+                self.hold(names, ObservedEvent::Change { net: slice.net, element: None, at, bytes });
+            }
+            let moved = match initial {
+                Some(initial) => now != initial,
+                None => (first && slice.defined) || now != &self.slices.before[range],
+            };
+            if moved {
+                let bytes = self.bytes.store(now);
+                self.hold(names, ObservedEvent::Change { net: slice.net, element: None, at, bytes });
+            }
+        }
+        self.slices.by_state = watched;
     }
 
     /// Observes the firing of event net `net`, when it is watched.
@@ -581,6 +615,68 @@ impl ObservationBuffer {
     /// The names the buffered events are named by, once something was pushed.
     pub fn names(&self) -> Option<&Arc<ObservationNames>> {
         self.names.as_ref()
+    }
+}
+
+/// A watched slice: its member net, its range in its state net, its initial value and whether a function writes it.
+#[derive(Clone, Debug)]
+struct WatchedSlice {
+    /// The member net the slice is observed as.
+    net: DigitalNetId,
+    /// Its first byte in the state net.
+    offset: u32,
+    /// Its length.
+    length: u32,
+    /// Its initial value, observed at the state net's initial write.
+    initial: Option<Vec<u8>>,
+    /// Whether a function of the unit writes it (a slot of `derived`): with no initial value, its first write is its
+    /// initial value, a change whatever the bytes (part III 8.2.21), as its member net's is.
+    defined: bool,
+}
+
+/// Per state net of the fused units, the slices the buffer's `WatchSet` watches, built at the first write after the
+/// watch is set; and the bytes of the state net before the write in progress.
+#[derive(Clone, Debug, Default)]
+struct SliceWatch {
+    /// Whether `by_state` holds the slices of the current watch.
+    built: bool,
+    /// Per net id, the watched slices it holds.
+    by_state: Vec<Vec<WatchedSlice>>,
+    /// The bytes of the state net before the write in progress.
+    before: Vec<u8>,
+}
+
+impl SliceWatch {
+    /// The watched slices of every state net of `fused`.
+    fn build(&mut self, fused: &FusedTable, watch: &WatchSet, nets: usize) {
+        self.by_state = vec![Vec::new(); nets];
+        for (state, watched) in self.by_state.iter_mut().enumerate() {
+            let held = fused.slices_in(DigitalNetId(state as u32)).filter(|slice| watch.watches_net(slice.net));
+            watched.extend(held.map(|slice| WatchedSlice {
+                net: slice.net,
+                offset: slice.offset,
+                length: slice.length,
+                initial: slice.initial.clone(),
+                defined: slice.mask_bit.is_none(),
+            }));
+        }
+        self.built = true;
+    }
+
+    /// Whether `net` holds a watched slice; if so, keeps `before`.
+    fn prepare(&mut self, fused: &FusedTable, watch: &WatchSet, net: DigitalNetId, before: &[u8]) -> bool {
+        if !fused.holds_units() {
+            return false;
+        }
+        if !self.built {
+            self.build(fused, watch, fused.net_count());
+        }
+        let watching = self.by_state.get(net.0 as usize).is_some_and(|watched| !watched.is_empty());
+        if watching {
+            self.before.clear();
+            self.before.extend_from_slice(before);
+        }
+        watching
     }
 }
 

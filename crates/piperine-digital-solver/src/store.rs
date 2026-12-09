@@ -427,6 +427,11 @@ impl Store {
         self.nets[net.0 as usize].first = true;
     }
 
+    /// Whether `net` holds no value yet: its next write is its initial value (`expect_initial`).
+    pub fn is_first(&self, net: DigitalNetId) -> bool {
+        self.nets[net.0 as usize].first
+    }
+
     /// The saved state of `net`.
     pub fn save_net(&self, net: DigitalNetId) -> NetState {
         let n = self.net(net);

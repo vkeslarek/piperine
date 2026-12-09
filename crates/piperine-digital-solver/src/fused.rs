@@ -94,6 +94,10 @@ pub(crate) struct FusedTable {
     units: Vec<Option<FusedUnit>>,
     /// Per net id, the slice it is read through; `None` for a net that is no member net.
     slice_places: Vec<Option<SlicePlace>>,
+    /// Per net id, the instance position of the unit whose `registers` or `derived` it is; `None` for any other net.
+    state_units: Vec<Option<u32>>,
+    /// Whether some instance is a unit: what every write of a net asks first.
+    holds: bool,
 }
 
 /// One unit's table being checked against its instance.
@@ -207,7 +211,7 @@ impl FusedTable {
                 bound[net.0 as usize] = true;
             }
         }
-        let mut table = FusedTable { units: vec![None; instances.len()], slice_places: vec![None; nets.len()] };
+        let mut table = FusedTable { units: vec![None; instances.len()], slice_places: vec![None; nets.len()], state_units: vec![None; nets.len()], holds: false };
         for (position, unit) in units {
             let (Some(instance), Some(reading)) = (instances.get(position), readings.get(position)) else {
                 return Err(DigitalError::Bind { rule: "fused", what: vec![format!("a unit's table names instance {position} of {}", instances.len())] });
@@ -223,7 +227,11 @@ impl FusedTable {
                 }
                 table.slice_places[slice.net.0 as usize] = Some(SlicePlace { instance: position as u32, slot: slot as u32 });
             }
+            for state in [unit.registers, unit.derived].into_iter().flatten() {
+                table.state_units[state.0 as usize] = Some(position as u32);
+            }
             table.units[position] = Some(unit);
+            table.holds = true;
         }
         Ok(table)
     }
@@ -258,9 +266,20 @@ impl FusedTable {
         Ok((slice.state, slice.offset + offset))
     }
 
+    /// The slices held in the state net `state`; none for a net that is no `registers` or `derived` of a unit.
+    pub(crate) fn slices_in(&self, state: DigitalNetId) -> impl Iterator<Item = &NetSlice> {
+        let unit = self.state_units.get(state.0 as usize).copied().flatten().and_then(|instance| self.unit(instance as usize));
+        unit.into_iter().flat_map(move |unit| unit.slots.iter().filter(move |slice| slice.state == state))
+    }
+
+    /// How many nets the table was bound over.
+    pub(crate) fn net_count(&self) -> usize {
+        self.state_units.len()
+    }
+
     /// Whether the plan holds a unit.
     pub(crate) fn holds_units(&self) -> bool {
-        self.units.iter().any(Option::is_some)
+        self.holds
     }
 
     /// The paths of the instances that are units, in instance order.

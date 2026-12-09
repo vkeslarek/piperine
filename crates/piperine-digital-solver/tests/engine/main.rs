@@ -1,7 +1,7 @@
 //! The running engine of the digital crate (feature `solver-abi-digital`): the fixture devices, look-ahead
 //! and `advance`, the commit queue, the discrete functions, reactions, the microstep loop and the settle
-//! phase, host writes, relaxation and checkpoint/restore, with the regressions of the first verification
-//! round. Each former target is a module of this one.
+//! phase, host writes, relaxation, checkpoint/restore and the observed slices of a fused unit, with the
+//! regressions of the first verification round. Each former target is a module of this one.
 
 mod advance;
 mod call_plan;
@@ -9,6 +9,7 @@ mod checkpoint;
 mod devices;
 mod dirty_order;
 mod engine_binding;
+mod fused_slices;
 mod fired_nets;
 mod functions;
 mod host;
