@@ -276,6 +276,36 @@ impl FusedTable {
         unit.into_iter().flat_map(move |unit| unit.slots.iter().filter(move |slice| slice.state == state))
     }
 
+    /// Each unit with its instance position.
+    pub(crate) fn units(&self) -> impl Iterator<Item = (usize, &FusedUnit)> {
+        self.units.iter().enumerate().filter_map(|(position, unit)| unit.as_ref().map(|unit| (position, unit)))
+    }
+
+    /// The member nets a commit of `bytes` at `offset` of `net` is due to change, when `net` is the `registers` of a
+    /// unit: those of the slots whose bits of the commit mask it sets, in slot order. `None` for any other net, or a
+    /// commit that sets no bit of a slot.
+    pub(crate) fn members_due<'a>(&'a self, nets: &'a [DigitalNetSpec], net: DigitalNetId, offset: u32, bytes: &'a [u8]) -> Option<Vec<&'a str>> {
+        let unit = self.state_units.get(net.0 as usize).copied().flatten().and_then(|instance| self.unit(instance as usize))?;
+        if unit.registers != Some(net) {
+            return None;
+        }
+        let bit_set = |bit: u32| {
+            let at = (unit.mask.0 + bit / 8).checked_sub(offset)? as usize;
+            bytes.get(at).map(|byte| byte & (1 << (bit % 8)) != 0)
+        };
+        let named: Vec<&str> =
+            unit.slots.iter().filter(|slot| slot.mask_bit.is_some_and(|bit| bit_set(bit) == Some(true))).map(|slot| nets[slot.net.0 as usize].name.as_str()).collect();
+        (!named.is_empty()).then_some(named)
+    }
+
+    /// The path of the member whose code faulted, when the last commit of a failed call of the unit at `instance` went
+    /// through its `fault` statement with the member's ordinal.
+    pub(crate) fn faulting_member(&self, instance: usize, statement: u32, bytes: &[u8]) -> Option<&str> {
+        let unit = self.unit(instance)?;
+        let ordinal = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?);
+        (statement == FusedUnit::FAULT).then(|| unit.members.get(ordinal as usize).map(String::as_str)).flatten()
+    }
+
     /// How many nets the table was bound over.
     pub(crate) fn net_count(&self) -> usize {
         self.state_units.len()

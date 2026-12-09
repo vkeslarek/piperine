@@ -1538,8 +1538,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] engine tests with the unit fixture: `a_fused_record_names_its_members_stream_and_site`, `a_fault_of_a_member_is_reported_under_its_path`, `e0501_names_the_member_nets_due_at_the_bound`
-- [ ] Gate check passes: Engine
+- [x] engine tests with the unit fixture: `a_fused_record_names_its_members_stream_and_site`, `a_fault_of_a_member_is_reported_under_its_path`, `e0501_names_the_member_nets_due_at_the_bound`
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

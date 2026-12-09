@@ -474,12 +474,14 @@ impl EngineDigital {
 
     /// The `E0501` of an instant at `at` that is still not quiet at the microstep `next`: the nets due there.
     fn not_quiet(&self, at: DigitalTick, next: (DigitalTick, u32)) -> DigitalError {
-        let mut nets: Vec<String> = self
-            .queue
-            .due_at(next)
-            .filter(|p| !self.plan.nets[p.net.0 as usize].is_quiet())
-            .map(|p| self.plan.nets[p.net.0 as usize].name.clone())
-            .collect();
+        let mut nets: Vec<String> = Vec::new();
+        for due in self.queue.due_at(next).filter(|p| !self.plan.nets[p.net.0 as usize].is_quiet()) {
+            // a unit's `registers` commit is due to change the member nets of the mask bits it sets
+            match self.plan.fused.members_due(&self.plan.nets, due.net, due.offset, &due.bytes) {
+                Some(members) => nets.extend(members.into_iter().map(str::to_string)),
+                None => nets.push(self.plan.nets[due.net.0 as usize].name.clone()),
+            }
+        }
         nets.sort();
         nets.dedup();
         DigitalError::NotQuiet { code: "E0501", tick: at.0, nets }

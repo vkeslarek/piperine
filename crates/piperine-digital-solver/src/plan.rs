@@ -518,10 +518,16 @@ pub struct NameRanks {
 }
 
 impl NameRanks {
-    /// The ranks of the names of `nets`, of `instances` and of the streams of their `pins`.
-    pub fn of(nets: &[String], instances: &[String], pins: &[PinTables<String>]) -> NameRanks {
-        let streams: Vec<PinTables<String>> =
+    /// The ranks of the names of `nets`, of `instances` and of the streams of their `pins`, a stream of `renamed`
+    /// (instance position, pin, name) by the name given.
+    pub fn of(nets: &[String], instances: &[String], pins: &[PinTables<String>], renamed: &[(u32, PinPlace, String)]) -> NameRanks {
+        let mut streams: Vec<PinTables<String>> =
             instances.iter().zip(pins).map(|(path, table)| table.map(|pin| format!("{path}.{pin}"))).collect();
+        for (instance, pin, name) in renamed {
+            if let Some(text) = streams.get_mut(*instance as usize).and_then(|table| table.get_mut(*pin)) {
+                text.clone_from(name);
+            }
+        }
         let mut texts: Vec<&str> = nets.iter().chain(instances).map(String::as_str).collect();
         for table in &streams {
             texts.extend(table.continuous.iter().chain(&table.discrete).chain(&table.event).map(String::as_str));
@@ -653,10 +659,11 @@ impl DigitalPlan {
         let fused = FusedTable::bind(&nets, &instances, &readings, units)?;
         let dag = Dag::build(analysis.functions(), &nets)?;
         let cone = Self::parameter_cone(&nets, &instances, &readings, &analysis, &dag);
-        let names = Arc::new(ObservationNames::new(
+        let names = Arc::new(ObservationNames::with_streams(
             nets.iter().map(|net| net.name.clone()).collect(),
             instances.iter().map(|instance| instance.path.clone()).collect(),
             readings.iter().map(|reading| reading.pins.map(|pin| pin.name.clone())).collect(),
+            Self::unit_streams(&nets, &instances, &fused),
         ));
         let net_names = NetNames::new(&nets);
         let net_layouts = NetLayouts::new(nets.len(), &instances);
@@ -681,6 +688,22 @@ impl DigitalPlan {
             fused,
             passes: FusedPasses::default(),
         })
+    }
+
+    /// The record streams of the fused units, each named by the record net its port is bound to: the member's stream,
+    /// as the member's own pin would name it (design.md §8.5).
+    fn unit_streams(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], fused: &FusedTable) -> Vec<(u32, PinPlace, String)> {
+        let mut streams = Vec::new();
+        for (position, _) in fused.units() {
+            for (place, binding) in instances[position].pins.iter() {
+                if let DigitalBinding::Net(net) = binding
+                    && nets[net.0 as usize].record
+                {
+                    streams.push((position as u32, place, nets[net.0 as usize].name.clone()));
+                }
+            }
+        }
+        streams
     }
 
     /// The table of the fused unit at instance position `instance`, if the instance is one.

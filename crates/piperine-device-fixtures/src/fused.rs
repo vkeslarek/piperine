@@ -249,6 +249,24 @@ impl PassChain {
         }
     }
 
+    /// The member net of the chain `member` that a unit standing for it holds: `{member}.registers`, the member's own
+    /// register net, two bytes bound to no pin.
+    pub fn members(member: &str) -> Vec<DigitalNetSpec> {
+        vec![DigitalNetSpec::discrete(&format!("{member}.registers"), 2, 1)]
+    }
+
+    /// The engine's table of the chain placed at `path` as the unit of the one member `member`: the member's register
+    /// net `{member}.registers` is the slot of the unit's whole `registers` (mask bit 0, initial `[0, 0]`), and the
+    /// record of statement 2 is the member's reaction 0 statement 2.
+    pub fn member_table(nets: &[DigitalNetSpec], path: &str, member: &str) -> FusedUnit {
+        let mut table = PassChain::table(nets, path);
+        let registers = table.registers.expect("the chain reacts");
+        let net = PlanBinding::net_in(nets, &format!("{member}.registers"));
+        table.slots = vec![NetSlice { net, state: registers, offset: 0, length: 2, mask_bit: Some(0), previous: None, initial: Some(vec![0, 0]) }];
+        table.members = vec![member.to_string()];
+        table
+    }
+
     /// Runs the passes of one call; the first pass's fault is the call's.
     fn passes(call: ChainCall, frame: &mut ReactionFrameLens<'_>) -> Result<(), Fault> {
         let mut q = call.q;

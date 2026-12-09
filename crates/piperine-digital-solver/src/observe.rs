@@ -152,6 +152,9 @@ pub struct ObservationNames {
     instances: Vec<String>,
     /// The name of each pin of each instance, by position and place.
     pins: Vec<PinTables<String>>,
+    /// The record streams named by the net their pin is bound to (a fused unit's, whose `RECORD` ports stand for its
+    /// members' streams): instance position, pin, name.
+    streams: Vec<(u32, PinPlace, String)>,
     /// The rank of each name in text order, which the order inside a microstep compares instead of the text.
     ranks: NameRanks,
     /// How many observations were named (a diagnostic).
@@ -188,8 +191,23 @@ impl ObservationOrder {
 impl ObservationNames {
     /// The names of `nets`, of the instances at `instances` and of their `pins`.
     pub fn new(nets: Vec<String>, instances: Vec<String>, pins: Vec<PinTables<String>>) -> ObservationNames {
-        let ranks = NameRanks::of(&nets, &instances, &pins);
-        ObservationNames { nets, instances, pins, ranks, named: AtomicU64::new(0) }
+        ObservationNames::with_streams(nets, instances, pins, Vec::new())
+    }
+
+    /// `new`, with the record streams of `streams` (instance position, pin, name) named by the name given instead of
+    /// `instance.pin`.
+    pub fn with_streams(nets: Vec<String>, instances: Vec<String>, pins: Vec<PinTables<String>>, streams: Vec<(u32, PinPlace, String)>) -> ObservationNames {
+        let ranks = NameRanks::of(&nets, &instances, &pins, &streams);
+        ObservationNames { nets, instances, pins, streams, ranks, named: AtomicU64::new(0) }
+    }
+
+    /// The name of the record stream made through `pin` of the instance at `instance`: `instance.pin`, or the name a
+    /// fused unit's port is given.
+    fn stream(&self, instance: u32, pin: PinPlace) -> Cow<'_, str> {
+        match self.streams.iter().find(|(at, place, _)| *at == instance && *place == pin) {
+            Some((_, _, name)) => Cow::Borrowed(name),
+            None => Cow::Owned(format!("{}.{}", self.instances[instance as usize], self.pins[instance as usize][pin])),
+        }
     }
 
     /// The text an event is named and ordered by: the net's name (`name[element]` for an element), the instance's
@@ -199,9 +217,7 @@ impl ObservationNames {
             ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => Cow::Borrowed(&self.nets[net.0 as usize]),
             ObservedEvent::Change { net, element: Some(element), .. } => Cow::Owned(format!("{}[{element}]", self.nets[net.0 as usize])),
             ObservedEvent::Commit { instance, .. } => Cow::Borrowed(&self.instances[*instance as usize]),
-            ObservedEvent::Record { instance, pin, .. } => {
-                Cow::Owned(format!("{}.{}", self.instances[*instance as usize], self.pins[*instance as usize][*pin]))
-            }
+            ObservedEvent::Record { instance, pin, .. } => self.stream(*instance, *pin),
         }
     }
 
@@ -238,10 +254,7 @@ impl ObservationNames {
                 let _ = write!(out, "{}[{element}]", self.nets[net.0 as usize]);
             }
             ObservedEvent::Commit { instance, .. } => out.push_str(&self.instances[*instance as usize]),
-            ObservedEvent::Record { instance, pin, .. } => {
-                // writing into a `String` cannot fail
-                let _ = write!(out, "{}.{}", self.instances[*instance as usize], self.pins[*instance as usize][*pin]);
-            }
+            ObservedEvent::Record { instance, pin, .. } => out.push_str(&self.stream(*instance, *pin)),
         }
     }
 
@@ -348,12 +361,17 @@ impl WatchSet {
         let net_names: HashSet<&str> = nets.iter().map(String::as_str).collect();
         let stream_paths: HashSet<&str> = streams.iter().map(String::as_str).collect();
         let nets = names.nets.iter().map(|name| net_names.contains(name.as_str())).collect();
-        let records = names
+        let mut records: Vec<PinTables<bool>> = names
             .instances
             .iter()
             .zip(&names.pins)
             .map(|(path, pins)| pins.map(|pin| stream_paths.contains(format!("{path}.{pin}").as_str())))
             .collect();
+        for (instance, pin, name) in &names.streams {
+            if let Some(watched) = records.get_mut(*instance as usize).and_then(|table| table.get_mut(*pin)) {
+                *watched = stream_paths.contains(name.as_str());
+            }
+        }
         WatchSet { everything: false, nets, records, commits }
     }
 

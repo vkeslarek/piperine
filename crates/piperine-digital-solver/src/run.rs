@@ -1071,7 +1071,7 @@ impl CommitCheck<'_> {
         let due = self.due(c)?;
         let (net, element) = self.target(c, s)?;
         let record = net.filter(|n| self.nets[n.0 as usize].record).map(|_| s.pin);
-        let made = self.made_at()?;
+        let made = self.made_at(c.commit_site)?;
         // a record is observed where it is made, `(t, n)` (§19 rules 7, 8): it is no settle commit,
         // which is a change of state due at the next time point (§15 S1); a commit with an advancing
         // delay is an ordinary one (S7)
@@ -1091,10 +1091,14 @@ impl CommitCheck<'_> {
     }
 
     /// The instant a commit of the call is made at: the call's, or for a unit the microstep of the pass of its group.
-    /// A unit's commit before any group opened, or of a later group in the settle phase (whose passes have no
-    /// microsteps of their own), is refused by name.
-    fn made_at(&self) -> Result<Instant, DigitalError> {
+    /// A unit's commit before any group opened (but its `fault` commit, which a fault in the first pass makes first), or
+    /// of a later group in the settle phase (whose passes have no microsteps of their own), is refused by name.
+    fn made_at(&self, statement: u32) -> Result<Instant, DigitalError> {
         if !self.fused {
+            return Ok(self.at);
+        }
+        // a fault in the first pass commits the member's ordinal through `fault` before any group opens (§8.6)
+        if self.group == 0 && statement == FusedUnit::FAULT {
             return Ok(self.at);
         }
         if self.group == 0 {
@@ -1321,8 +1325,8 @@ impl ReactionRun<'_> {
     fn call_reaction(&mut self, job: &Job, horizon: DigitalTick, spare: &mut Vec<Vec<Planned>>) -> Result<Ran, DigitalError> {
         let ambient = InstantEnvironment { horizon, ..*self.ambient };
         let (store, at, samples) = (self.store, self.at, self.samples);
-        let DigitalPlan { nets, instances, resolution, analysis, readings, call_plans, call_scratch, fused, .. } = &mut *self.plan;
-        let fused = fused.unit(job.instance).is_some();
+        let DigitalPlan { nets, instances, resolution, analysis, readings, call_plans, call_scratch, fused: table, .. } = &mut *self.plan;
+        let fused = table.unit(job.instance).is_some();
         let DigitalInstancePlan { path, pins, .. } = &instances[job.instance];
         let (path, pins): (&str, &PinTables<DigitalBinding>) = (path, pins);
         let reading = &readings[job.instance];
@@ -1346,7 +1350,11 @@ impl ReactionRun<'_> {
         let finish = match result {
             Ok(ReactionOutcome::Finish) => true,
             Ok(ReactionOutcome::Continue) => false,
-            Err(e) => return Err(check.failure.take().unwrap_or_else(|| DigitalError::device_fault(e, at.0, path))),
+            Err(e) => {
+                // a unit's code that faulted committed its member's ordinal through `fault` last: the fault is the member's
+                let member = check.made.last().and_then(|last| table.faulting_member(job.instance, last.statement, &last.bytes));
+                return Err(check.failure.take().unwrap_or_else(|| DigitalError::device_fault(e, at.0, member.unwrap_or(path))));
+            }
         };
         if let Some(e) = check.failure.take() {
             return Err(e);
@@ -1390,7 +1398,10 @@ impl ReactionRun<'_> {
         }
         let Some(net) = p.net else { return };
         if let Some(pin) = p.record {
-            let origin = RecordOrigin { instance, pin, reaction, statement: p.statement };
+            // a unit's record is the member's: its reaction and statement are the member's site's
+            let site = self.plan.fused.unit(job.instance).and_then(|unit| unit.site(p.statement));
+            let (reaction, statement) = site.map_or((reaction, p.statement), |site| (site.reaction, site.member_statement));
+            let origin = RecordOrigin { instance, pin, reaction, statement };
             if held {
                 self.plan.passes.hold(HeldObservation::Record { origin, at, bytes: p.bytes.to_vec() });
             } else {

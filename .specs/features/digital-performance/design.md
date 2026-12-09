@@ -862,6 +862,13 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   phase (whose passes have no microsteps of their own), and a group or held observation still waiting when the instant
   goes quiet are refused by name as a `Fault` of the unit; none can come from a unit the printer makes (§8.4: a later
   group exists only when the pass before it changed a register).
+- **T54, the name of a unit's record stream.** A unit's `RECORD` port is bound to the record net of its member's
+  stream, named `{member}.{stream}` as the member's own record pin names it; the engine names the stream by that net
+  (`ObservationNames::with_streams`), so a sink, a watch set and the order inside a microstep see the member's stream.
+  The record's reaction and statement are the member's (`FusedRecordSite`).
+- **T54, the fault commit opens no group (AFK decision 2026-12-09, for the user's review).** A fault in pass 1 commits
+  the member's ordinal through `fault` before any `registers` commit; T53's refusal of a commit before the first group
+  exempts statement 1, which is made at the call's own microstep.
 - **T53, test words.** The task's test names need `g` (a glossary row: the group number of §8.4), `alive`, `forget`
   and `forgets` (dictionary words).
 
