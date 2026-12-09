@@ -95,12 +95,10 @@ pub struct EngineOutcome {
     pub passing: Vec<(DigitalNetId, Vec<u8>)>,
 }
 
-/// The engine's state at one point: the store, the queue, how many observations existed, and the
-/// bookkeeping that follows them. Taking and restoring one calls no device (ABI §8.5, Annex D, §8.2, §8.3).
+/// What a checkpoint and a mark both keep beside the store and the queue: the dirty steps, the count of observations,
+/// the clock and the bookkeeping of the instant being run. Small, so it is copied whichever way the nets are saved.
 #[derive(Clone, Debug, PartialEq)]
-pub struct EngineCheckpoint {
-    store: Store,
-    queue: Queue,
+struct EnginePosition {
     /// The dirty steps of the order.
     dirty: DirtyContent,
     observed: usize,
@@ -117,6 +115,46 @@ pub struct EngineCheckpoint {
     passes: FusedPasses,
 }
 
+impl EnginePosition {
+    /// The bookkeeping of `engine` now.
+    fn of(engine: &EngineDigital) -> EnginePosition {
+        EnginePosition {
+            dirty: engine.dirty.content(),
+            observed: engine.observation.mark(),
+            now: engine.now,
+            call: engine.call,
+            running: engine.running,
+            suspended: engine.suspended,
+            passing: engine.passing.clone(),
+            settle_commits: engine.settle_commits.clone(),
+            passes: engine.plan.passes.clone(),
+        }
+    }
+
+    /// Puts the bookkeeping of `engine` back as it was taken; the observations made since are forgotten.
+    fn restore(&self, engine: &mut EngineDigital) {
+        engine.dirty.restore(&self.dirty);
+        engine.observation.truncate(self.observed);
+        engine.now = self.now;
+        engine.call = self.call;
+        engine.running = self.running;
+        engine.suspended = self.suspended;
+        engine.passing = self.passing.clone();
+        engine.settle_commits = self.settle_commits.clone();
+        engine.plan.passes = self.passes.clone();
+    }
+}
+
+/// The engine's state at one point: the store, the queue, how many observations existed, and the
+/// bookkeeping that follows them. Taking and restoring one calls no device (ABI §8.5, Annex D, §8.2, §8.3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EngineCheckpoint {
+    store: Store,
+    queue: Queue,
+    /// The dirty steps, the clock and the bookkeeping of the instant.
+    position: EnginePosition,
+}
+
 /// A place of the engine to rewind to without a copy of its state: the journal
 /// positions of the store and the queue, and the small bookkeeping. Taking one opens a journal
 /// that `Digital::release` closes; marks nest and are released newest first.
@@ -124,33 +162,21 @@ pub struct EngineCheckpoint {
 pub struct Mark {
     store: StoreMark,
     queue: QueueMark,
-    /// The dirty steps of the order, in the size of what is dirty.
-    dirty: DirtyContent,
-    observed: usize,
-    now: DigitalTick,
-    call: u32,
-    running: bool,
-    suspended: Option<(DigitalTick, u32)>,
-    /// What the analog-read nets passed through in the instant it was taken in.
-    passing: PassingValues,
-    /// The settle commits held when it was taken: a restore brings them back, so a rejected step
-    /// keeps them for the retried time point and a landing it made is taken back (§15 S5).
-    settle_commits: SettleCommits,
-    /// What the fused units' calls left for later microsteps of the instant it was taken in.
-    passes: FusedPasses,
+    /// The dirty steps (in the size of what is dirty), the clock and the bookkeeping of the instant.
+    position: EnginePosition,
 }
 
 impl Mark {
     /// How many dirty steps of the order the mark saved (a diagnostic): a mark costs what is dirty.
     pub fn dirty_steps(&self) -> usize {
-        self.dirty.len()
+        self.position.dirty.len()
     }
 }
 
 impl EngineCheckpoint {
     /// The tick of the last instant entered when it was taken.
     pub fn now(&self) -> DigitalTick {
-        self.now
+        self.position.now
     }
 }
 
@@ -335,7 +361,7 @@ impl EngineDigital {
     /// instant and [`pass_instant`](Self::pass_instant) instead.
     pub fn is_idle_at(&self, at: DigitalTick) -> bool {
         self.suspended.is_none()
-            && !!self.dirty.is_empty()
+            && self.dirty.is_empty()
             && self.plan.analysis().settle_nets().is_empty()
             && self.queue.next_due().is_none_or(|(due, _)| due > at)
     }
@@ -500,37 +526,13 @@ impl EngineDigital {
     /// The state to come back to with `restore`.
     pub fn checkpoint(&self) -> EngineCheckpoint {
         self.checkpoints_taken.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        EngineCheckpoint {
-            store: self.store.clone(),
-            queue: self.queue.clone(),
-            dirty: self.dirty.content(),
-            observed: self.observation.mark(),
-            now: self.now,
-            call: self.call,
-            running: self.running,
-            suspended: self.suspended,
-            passing: self.passing.clone(),
-            settle_commits: self.settle_commits.clone(),
-            passes: self.plan.passes.clone(),
-        }
+        EngineCheckpoint { store: self.store.clone(), queue: self.queue.clone(), position: EnginePosition::of(self) }
     }
 
     /// A mark to `rewind` to: the store and the queue journal what changes from here, so no net
     /// is copied. Release it with `release` once it is no longer needed.
     pub fn mark(&mut self) -> Mark {
-        Mark {
-            store: self.store.mark(),
-            queue: self.queue.mark(),
-            dirty: self.dirty.content(),
-            observed: self.observation.mark(),
-            now: self.now,
-            call: self.call,
-            running: self.running,
-            suspended: self.suspended,
-            passing: self.passing.clone(),
-            settle_commits: self.settle_commits.clone(),
-            passes: self.plan.passes.clone(),
-        }
+        Mark { store: self.store.mark(), queue: self.queue.mark(), position: EnginePosition::of(self) }
     }
 
     /// Puts the engine back as `mark` found it, as `restore` does a checkpoint: store, queue and
@@ -538,15 +540,7 @@ impl EngineDigital {
     pub fn rewind(&mut self, mark: &Mark) {
         self.store.rewind(&mark.store);
         self.queue.rewind(&mark.queue);
-        self.dirty.restore(&mark.dirty);
-        self.observation.truncate(mark.observed);
-        self.now = mark.now;
-        self.call = mark.call;
-        self.running = mark.running;
-        self.suspended = mark.suspended;
-        self.passing = mark.passing.clone();
-        self.settle_commits = mark.settle_commits.clone();
-        self.plan.passes = mark.passes.clone();
+        mark.position.restore(self);
     }
 
     /// Ends the newest open mark; the journals empty with the outermost.
@@ -585,15 +579,7 @@ impl EngineDigital {
     pub fn restore(&mut self, cp: &EngineCheckpoint) {
         self.store = cp.store.clone();
         self.queue = cp.queue.clone();
-        self.dirty.restore(&cp.dirty);
-        self.observation.truncate(cp.observed);
-        self.now = cp.now;
-        self.call = cp.call;
-        self.running = cp.running;
-        self.suspended = cp.suspended;
-        self.passing = cp.passing.clone();
-        self.settle_commits = cp.settle_commits.clone();
-        self.plan.passes = cp.passes.clone();
+        cp.position.restore(self);
     }
 
     /// Checks a host write to a `PARAM` or `GLOBAL` net before it is committed (ABI §9.3, §9.4): the
