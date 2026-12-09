@@ -56,7 +56,7 @@ use crate::pins::{PinPins, Unbound};
 use crate::params::{Changed, Derive, Evaluated, Params};
 use crate::plot::Plot;
 use crate::probe::Probe;
-use crate::record::{RecordDelivery, RecordSink, Streams};
+use crate::record::{Record, RecordDelivery, RecordSink, Streams};
 use crate::record_file::RecordFile;
 use crate::table::Table;
 use crate::table_file::TableFile;
@@ -734,7 +734,7 @@ impl Session {
             Some(file) => file.clone(),
             None => sink,
         };
-        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)) });
+        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty() });
         let table = self.analysis(circuit, delivery);
         let table = self.write_files(table, records);
         if let (Ok(table), Some(_)) = (&table, &self.spec.plot) {

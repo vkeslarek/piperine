@@ -9,6 +9,7 @@
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::cmp::Ordering;
+use std::fmt::Write;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
@@ -224,6 +225,25 @@ impl ObservationNames {
         }
     }
 
+    /// Writes the name of `event` into `out`, which it empties first, as `name` names it: once `out` has grown to the
+    /// longest name, naming allocates nothing.
+    pub fn write_name<Bytes>(&self, event: &ObservedEvent<Bytes>, out: &mut String) {
+        self.named.fetch_add(1, AtomicOrdering::Relaxed);
+        out.clear();
+        match event {
+            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => out.push_str(&self.nets[net.0 as usize]),
+            ObservedEvent::Change { net, element: Some(element), .. } => {
+                // writing into a `String` cannot fail
+                let _ = write!(out, "{}[{element}]", self.nets[net.0 as usize]);
+            }
+            ObservedEvent::Commit { instance, .. } => out.push_str(&self.instances[*instance as usize]),
+            ObservedEvent::Record { instance, pin, .. } => {
+                // writing into a `String` cannot fail
+                let _ = write!(out, "{}.{}", self.instances[*instance as usize], self.pins[*instance as usize][*pin]);
+            }
+        }
+    }
+
     /// How many observations these names have named since bind (a diagnostic: the engine names none while it runs).
     pub fn named_count(&self) -> u64 {
         self.named.load(AtomicOrdering::Relaxed)
@@ -356,6 +376,18 @@ impl WatchSet {
 type StoredEvent = ObservedEvent<ByteSpan>;
 
 impl StoredEvent {
+    /// The event with its bytes borrowed from `arena`.
+    fn lent<'a>(&self, arena: &'a ObservationBytes) -> ObservedEvent<&'a [u8]> {
+        match *self {
+            ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: arena.get(bytes) },
+            ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
+            ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
+            ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => {
+                ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: arena.get(bytes) }
+            }
+        }
+    }
+
     /// The event with its bytes copied out of `arena`.
     fn resolved(&self, arena: &ObservationBytes) -> ObservedEvent {
         match *self {
@@ -530,6 +562,20 @@ impl ObservationBuffer {
             self.bytes.clear();
         }
         events
+    }
+
+    /// Hands every finished observation to `visit` by id, in order, its bytes borrowed from the buffer, and forgets
+    /// them, as `drain_events` does: a drain that builds no vector, so it allocates nothing.
+    pub fn drain_each(&mut self, mut visit: impl FnMut(ObservedEvent<&[u8]>)) {
+        self.drained += self.done.len();
+        self.listed.take();
+        for event in &self.done {
+            visit(event.lent(&self.bytes));
+        }
+        self.done.clear();
+        if self.pending.is_empty() {
+            self.bytes.clear();
+        }
     }
 
     /// The names the buffered events are named by, once something was pushed.

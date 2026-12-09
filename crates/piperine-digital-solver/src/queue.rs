@@ -88,8 +88,9 @@ enum Undo {
     Inserted(Instant, u64),
     /// Commits left the queue: each with its due instant and order number.
     Removed(Vec<(Instant, u64, Pending)>),
-    /// The whole list due at this instant was taken: each commit with its order number, in push order.
-    Taken(Instant, Vec<(u64, Pending)>),
+    /// One commit of the list due at this instant was taken, with its order number. A take logs its commits newest
+    /// order first, so a rewind, which undoes newest entry first, puts them back in push order.
+    Taken(Instant, u64, Pending),
 }
 
 /// Where a queue stood when it was marked: the length of its log.
@@ -176,6 +177,8 @@ pub struct Queue {
     /// How many pending commits the last push examined (a diagnostic).
     visited: usize,
     journal: Journal<Undo>,
+    /// The order numbers of the commits a take logs, each with its place in the take's output: reused from take to take.
+    taken: Vec<(u64, usize)>,
 }
 
 /// Two queues are equal when they hold the same commits due at the same instants, in the same
@@ -330,11 +333,7 @@ impl Queue {
                         self.insert(due, order, pending);
                     }
                 }
-                Undo::Taken(due, list) => {
-                    for (order, pending) in list {
-                        self.insert(due, order, pending);
-                    }
-                }
+                Undo::Taken(due, order, pending) => self.insert(due, order, pending),
             }
         }
     }
@@ -398,19 +397,22 @@ impl Queue {
         let key = |(order, slot): &(u64, u32)| slots[*slot as usize].as_ref().map(|p| (p.made, p.statement, p.call, *order));
         list.entries.sort_unstable_by_key(key);
         let journaling = self.journal.is_open();
-        let mut taken = Vec::new();
+        let mut taken = std::mem::take(&mut self.taken);
+        taken.clear();
         for &(order, slot) in &list.entries {
             let Some(pending) = self.release_slot(slot) else { continue };
             self.by_target.remove((pending.net, pending.element), order);
             if journaling {
-                taken.push((order, pending.clone()));
+                taken.push((order, out.len()));
             }
             out.push(pending);
         }
-        if journaling {
-            taken.sort_unstable_by_key(|(order, _)| *order);
-            self.journal.push(Undo::Taken(at, taken));
+        // a rewind undoes the newest entry first: logged newest order first, the commits go back in push order
+        taken.sort_unstable_by_key(|(order, _)| std::cmp::Reverse(*order));
+        for &(order, index) in &taken {
+            self.journal.push(Undo::Taken(at, order, out[index].clone()));
         }
+        self.taken = taken;
         list.entries.clear();
         self.spare.push(list.entries);
     }

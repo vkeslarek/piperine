@@ -4,7 +4,7 @@
 //! (R) and goes on while a commit to a non-`QUIET` net is due at the next
 //! microstep, up to the session's bound.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use crate::engine::{EngineDigital, EngineHorizon, EngineMode, EngineOutcome};
 use crate::landing::{DigitalLandingCause, LandingTest};
@@ -22,18 +22,16 @@ pub(crate) enum Stepped {
     Landing { cause: DigitalLandingCause },
 }
 
-/// What the settle phase of an instant reported (`Digital::settle_phase`).
+/// What the settle phase of an instant reported (`Digital::settle_phase`); the nets it fired and the analog-read nets
+/// it changed join the instant's `ReachedNets`.
 struct SettlePhase {
     /// A reaction of the phase returned `FINISH`.
     finish: bool,
-    /// The nets that fired in the phase.
-    fired: BTreeSet<DigitalNetId>,
-    /// The analog-read nets the phase's functions changed.
-    boundary: BTreeSet<DigitalNetId>,
 }
 
 /// One discrete net as the commits due at a microstep left it.
-struct Settled {
+#[derive(Debug)]
+pub(crate) struct Settled {
     net: DigitalNetId,
     /// The element of an array net the commits are to.
     element: Option<u64>,
@@ -43,6 +41,88 @@ struct Settled {
     host: bool,
     /// The settled bytes differ from the value before the microstep.
     changed: bool,
+}
+
+/// The nets the commits due at one microstep wrote, in the order of their first commit: the list `apply_due` fills.
+/// The entries and their byte vectors stay from microstep to microstep, so once they have grown a microstep's settle
+/// allocates nothing.
+#[derive(Debug, Default)]
+pub(crate) struct SettledNets {
+    /// The entries, the first `len` of them this microstep's.
+    entries: Vec<Settled>,
+    /// How many entries this microstep wrote.
+    len: usize,
+}
+
+impl SettledNets {
+    /// Forgets the nets of the last microstep, keeping the room.
+    fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    /// Adds `net` (its `element`, for an array net) with its value before the microstep, `value`; its position.
+    fn open(&mut self, net: DigitalNetId, element: Option<u64>, value: &[u8]) -> usize {
+        if self.len == self.entries.len() {
+            self.entries.push(Settled { net, element, bytes: Vec::new(), host: false, changed: false });
+        }
+        let settled = &mut self.entries[self.len];
+        settled.net = net;
+        settled.element = element;
+        settled.bytes.clear();
+        settled.bytes.extend_from_slice(value);
+        settled.host = false;
+        settled.changed = false;
+        self.len += 1;
+        self.len - 1
+    }
+
+    /// The nets of this microstep.
+    fn as_slice(&self) -> &[Settled] {
+        &self.entries[..self.len]
+    }
+
+    /// The nets of this microstep, to settle in place.
+    fn as_mut_slice(&mut self) -> &mut [Settled] {
+        &mut self.entries[..self.len]
+    }
+}
+
+/// A set of net ids that keeps the order nets join it and answers membership with a stamp per net id: emptied in O(1),
+/// it allocates nothing once its vectors have grown to the design's nets.
+#[derive(Debug, Default)]
+pub(crate) struct ReachedSet {
+    /// Per net id, the stamp of the set's contents that holds it.
+    stamps: Vec<u64>,
+    /// The stamp of the current contents; 0 is no contents'.
+    stamp: u64,
+    /// The members, in the order they joined.
+    nets: Vec<DigitalNetId>,
+}
+
+impl ReachedSet {
+    /// Empties the set, over `count` net ids.
+    fn begin(&mut self, count: usize) {
+        self.stamp += 1;
+        self.nets.clear();
+        if self.stamps.len() < count {
+            self.stamps.resize(count, 0);
+        }
+    }
+
+    /// Adds `net` unless it is a member.
+    fn insert(&mut self, net: DigitalNetId) {
+        let stamp = &mut self.stamps[net.0 as usize];
+        if *stamp != self.stamp {
+            *stamp = self.stamp;
+            self.nets.push(net);
+        }
+    }
+
+    /// The members in id order, as a `BTreeSet` would list them.
+    fn sorted(&mut self) -> &[DigitalNetId] {
+        self.nets.sort_unstable();
+        &self.nets
+    }
 }
 
 /// Where each net's settled value sits in the list `apply_due` builds for one microstep: a slot per net id,
@@ -97,13 +177,21 @@ impl SettleSlots {
     }
 }
 
-/// What the microsteps of an instant reached so far.
-#[derive(Default)]
-struct Reached {
+/// What the microsteps of an instant reached so far: the engine keeps one, emptied as each instant starts.
+#[derive(Debug, Default)]
+pub(crate) struct ReachedNets {
     /// The nets the analog side reads that changed.
-    boundary: BTreeSet<DigitalNetId>,
+    boundary: ReachedSet,
     /// The nets whose event fired.
-    fired: BTreeSet<DigitalNetId>,
+    fired: ReachedSet,
+}
+
+impl ReachedNets {
+    /// Empties both sets, over `count` net ids.
+    fn begin(&mut self, count: usize) {
+        self.boundary.begin(count);
+        self.fired.begin(count);
+    }
 }
 
 impl EngineDigital {
@@ -131,9 +219,10 @@ impl EngineDigital {
     /// commits to one discrete net settle over its value, the later one winning each byte, and
     /// the net is written once (§12.1.1, §12.1.2): `CHANGED`, `PREVIOUS` and the one `Change`
     /// observed compare the settled value with the value before the microstep (§8.2.3, §12.1.18).
-    /// Returns each written net, in the order of its first commit.
-    fn apply_due(&mut self, here: Instant) -> Vec<Settled> {
-        let mut settled: Vec<Settled> = Vec::new();
+    /// Leaves each written net in `self.settled`, in the order of its first commit.
+    fn apply_due(&mut self, here: Instant) {
+        let mut settled = std::mem::take(&mut self.settled);
+        settled.clear();
         self.settle_slots.begin(self.plan.nets.len());
         let mut due = std::mem::take(&mut self.due_commits);
         self.queue.take_due_into(here, &mut due);
@@ -145,28 +234,28 @@ impl EngineDigital {
             let at = match self.settle_slots.find(p.net, p.element) {
                 Some(i) => i,
                 None => {
-                    let bytes = match p.element {
-                        Some(element) => self.store.element_value(p.net, element).to_vec(),
-                        None => self.store.value(p.net).to_vec(),
+                    let value = match p.element {
+                        Some(element) => self.store.element_value(p.net, element),
+                        None => self.store.value(p.net),
                     };
-                    settled.push(Settled { net: p.net, element: p.element, bytes, host: false, changed: false });
-                    self.settle_slots.give(p.net, p.element, settled.len() - 1);
-                    settled.len() - 1
+                    let slot = settled.open(p.net, p.element, value);
+                    self.settle_slots.give(p.net, p.element, slot);
+                    slot
                 }
             };
-        let offset = p.offset as usize;
-            let s = &mut settled[at];
+            let offset = p.offset as usize;
+            let s = &mut settled.as_mut_slice()[at];
             s.bytes[offset..offset + p.bytes.len()].copy_from_slice(&p.bytes);
             s.host |= p.writer == QueueWriter::Host;
         }
         self.due_commits = due;
-        for s in &mut settled {
+        for s in settled.as_mut_slice() {
             s.changed = match s.element {
                 Some(element) => self.function_run().write_element(s.net, element, 0, &s.bytes, here),
                 None => self.function_run().write_net(s.net, 0, &s.bytes, here),
             };
         }
-        settled
+        self.settled = settled;
     }
 
     /// `HORIZON`: the last tick before the earliest pending commit and before `limit`, never
@@ -206,7 +295,7 @@ impl EngineDigital {
     ) -> Result<Stepped, DigitalError> {
         self.now = at;
         let mut out = EngineOutcome::default();
-        let mut reached = Reached::default();
+        self.reached.begin(self.plan.nets.len());
         // a transient instant run for the owner records the values its analog-read nets pass through
         let tracks_passing = !lookahead && !mode.is_static;
         let mut n = self.resume_microstep(at, lookahead);
@@ -214,7 +303,7 @@ impl EngineDigital {
             let here = (at, n);
             let ambient = self.begin_microstep(here, limit, mode, &mut out);
             self.function_run().run(here, &ambient)?;
-            let analog_now = self.scan_nets(tracks_passing, &mut reached);
+            let analog_now = self.scan_nets(tracks_passing);
             self.plan.list_firings(Phase::Microstep, &self.store);
             if let Some(cause) = self.landing_after_functions(lookahead, analog_now) {
                 return Ok(Stepped::Landing { cause });
@@ -227,7 +316,7 @@ impl EngineDigital {
             // A host waiter's event fired: suspend until the host has answered (ABI Annex D).
             let host_events: Vec<DigitalNetId> = self.waited.iter().copied().filter(|w| self.store.fired(*w)).collect();
             if !lookahead && !host_events.is_empty() {
-                return Ok(Stepped::Done(self.suspended_for_host((at, n + 1), host_events, reached, out)));
+                return Ok(Stepped::Done(self.suspended_for_host((at, n + 1), host_events, out)));
             }
 
             // the next microstep runs when a commit to a net that is not QUIET is due at it
@@ -251,10 +340,8 @@ impl EngineDigital {
         if mode.settle && self.passing.is_empty() {
             let settled = self.settle_phase(at, n, samples, limit, mode)?;
             out.finish |= settled.finish;
-            reached.fired.extend(settled.fired);
-            reached.boundary.extend(settled.boundary);
         }
-        Ok(self.report(reached, out))
+        Ok(self.report(lookahead, out))
     }
 
     /// Opens the microstep `here`: the commits due at it apply (a write to a host param is noted in `out`), the
@@ -263,7 +350,8 @@ impl EngineDigital {
         let at = here.0;
         self.store.begin_microstep();
         self.call = 0;
-        for s in self.apply_due(here) {
+        self.apply_due(here);
+        for s in self.settled.as_slice() {
             out.host_param_write |= s.changed && s.host && self.plan.analysis().is_param_net(s.net);
         }
         let mut ambient = self.ambient(at);
@@ -280,25 +368,29 @@ impl EngineDigital {
 
     /// The instant suspended for the host's waiters (ABI Annex D): it resumes at the microstep `resume`, and what it
     /// reached so far is reported with the `host_events` that fired.
-    fn suspended_for_host(&mut self, resume: (DigitalTick, u32), host_events: Vec<DigitalNetId>, reached: Reached, mut out: EngineOutcome) -> EngineOutcome {
+    fn suspended_for_host(&mut self, resume: (DigitalTick, u32), host_events: Vec<DigitalNetId>, mut out: EngineOutcome) -> EngineOutcome {
         self.suspended = Some(resume);
-        out.boundary = self.analog_values(reached.boundary);
-        out.fired = reached.fired.into_iter().collect();
+        out.boundary = self.analog_values();
+        out.fired = self.reached.fired.sorted().to_vec();
         out.host_events = host_events;
         out.passing = self.passing.read_state(&self.store, &self.plan.nets);
         out
     }
 
-    /// Each net of `boundary` with the value the analog side reads.
-    fn analog_values(&self, boundary: BTreeSet<DigitalNetId>) -> Vec<(DigitalNetId, Vec<u8>)> {
-        boundary.into_iter().map(|n| (n, self.store.analog_value(n, &self.plan.nets[n.0 as usize]))).collect()
+    /// Each analog-read net the instant changed, in id order, with the value the analog side reads.
+    fn analog_values(&mut self) -> Vec<(DigitalNetId, Vec<u8>)> {
+        let boundary = self.reached.boundary.sorted();
+        boundary.iter().map(|&n| (n, self.store.analog_value(n, &self.plan.nets[n.0 as usize]))).collect()
     }
 
     /// The outcome of an instant that is done: the nets it reached, as the analog side reads them, and the settle commits.
-    fn report(&self, reached: Reached, mut out: EngineOutcome) -> Stepped {
-        out.boundary = self.analog_values(reached.boundary);
-        out.fired = reached.fired.into_iter().collect();
-        out.settle_boundary = self.settle_commits.boundary(&self.plan.nets, &self.store);
+    /// A look-ahead's outcome is read for `finish` alone (`advance_instant`), so it lists no net.
+    fn report(&mut self, lookahead: bool, mut out: EngineOutcome) -> Stepped {
+        if !lookahead {
+            out.boundary = self.analog_values();
+            out.fired = self.reached.fired.sorted().to_vec();
+            out.settle_boundary = self.settle_commits.boundary(&self.plan.nets, &self.store);
+        }
         Stepped::Done(out)
     }
 
@@ -326,17 +418,17 @@ impl EngineDigital {
 
     /// Reads the nets after a microstep's functions, from the store's list of the nets that moved, in id order: the ones that fired join `fired`, the analog-read ones that changed
     /// join `boundary` (and, when `tracks_passing`, the values they pass through). Whether an analog-read net changed.
-    fn scan_nets(&mut self, tracks_passing: bool, reached: &mut Reached) -> bool {
+    fn scan_nets(&mut self, tracks_passing: bool) -> bool {
         let mut analog_now = false;
         let mut nets = std::mem::take(&mut self.changed_nets);
         self.store.changed_nets_into(&mut nets);
         for &id in &nets {
             let spec = &self.plan.nets[id.0 as usize];
             if self.store.fired(id) {
-                reached.fired.insert(id);
+                self.reached.fired.insert(id);
             }
             if spec.analog_reads && self.store.changed(id) {
-                reached.boundary.insert(id);
+                self.reached.boundary.insert(id);
                 analog_now = true;
                 // an array net is recorded as the analog side reads it, its windows (`Store::value` holds no array)
                 if tracks_passing && self.store.analog_changed(id, spec) {
@@ -371,7 +463,7 @@ impl EngineDigital {
         let here = (at, last);
         self.store.begin_microstep();
         self.call = 0;
-        let mut phase = SettlePhase { finish: false, fired: BTreeSet::new(), boundary: BTreeSet::new() };
+        let mut phase = SettlePhase { finish: false };
         for net in self.plan.analysis().settle_nets().to_vec() {
             self.function_run().fire_net(net, here);
         }
@@ -384,10 +476,10 @@ impl EngineDigital {
         self.store.changed_nets_into(&mut nets);
         for &id in &nets {
             if self.store.fired(id) {
-                phase.fired.insert(id);
+                self.reached.fired.insert(id);
             }
             if self.plan.nets[id.0 as usize].analog_reads && self.store.changed(id) {
-                phase.boundary.insert(id);
+                self.reached.boundary.insert(id);
             }
         }
         self.changed_nets = nets;

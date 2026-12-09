@@ -6,7 +6,7 @@ pub mod advance;
 pub mod instant;
 
 use crate::commit_bytes::CommitBytes;
-use crate::engine::instant::SettleSlots;
+use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, WatchSet};
 use crate::passing::PassingValues;
@@ -188,6 +188,10 @@ pub struct EngineDigital {
     pub(crate) changed_nets: Vec<DigitalNetId>,
     /// The commits due at a microstep, as the queue gives them: reused from microstep to microstep.
     pub(crate) due_commits: Vec<Pending>,
+    /// The nets the commits due at a microstep wrote: reused from microstep to microstep.
+    pub(crate) settled: SettledNets,
+    /// The nets an instant fired and the analog-read nets it changed: reused from instant to instant.
+    pub(crate) reached: ReachedNets,
 }
 
 impl EngineDigital {
@@ -223,6 +227,8 @@ impl EngineDigital {
             settle_slots: SettleSlots::default(),
             changed_nets: Vec::new(),
             due_commits: Vec::new(),
+            settled: SettledNets::default(),
+            reached: ReachedNets::default(),
         }
     }
 
@@ -648,5 +654,12 @@ impl EngineDigital {
     /// `plan().observation_names()` where it delivers it.
     pub fn drain_events(&mut self) -> Vec<ObservedEvent> {
         self.observation.drain_events()
+    }
+
+    /// As `drain_events`, each observation handed to `visit` with the plan and its bytes borrowed: a drain that
+    /// allocates nothing.
+    pub fn drain_each(&mut self, mut visit: impl FnMut(&DigitalPlan, ObservedEvent<&[u8]>)) {
+        let plan = &self.plan;
+        self.observation.drain_each(|event| visit(plan, event));
     }
 }

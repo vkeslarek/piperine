@@ -71,7 +71,7 @@ mod tests {
     }
 
     #[test]
-    fn the_case_record_is_found_after_the_prefix_libtest_writes_under_nocapture() {
+    fn the_case_record_is_found_after_the_prefix_the_test_harness_writes() {
         let prefixed = "test digital_throughput ... CASE counter64 cycles=20000000 ns/cycle=1 probe=20000000\n";
         let plain = "running 1 test\nCASE counter64 cycles=20000000 ns/cycle=1 probe=20000000\n";
         assert_eq!(BenchCappedRun::judge(true, prefixed), BenchVerdict::Pass);

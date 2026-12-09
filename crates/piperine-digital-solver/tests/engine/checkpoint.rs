@@ -102,6 +102,52 @@ fn an_observation_is_named_only_when_it_is_drained() {
     assert_eq!(run().drain_observations(), named, "the names and the order of the named drain");
 }
 
+/// DP-P3 AC 3: `drain_each` hands out, in the same order, the events `drain_events` gives, their bytes borrowed, and
+/// `write_name` writes the name `name` gives; the buffer is empty after either drain.
+#[test]
+fn a_drain_by_visit_hands_out_the_events_and_names_of_the_drain_by_vector() {
+    let run = || {
+        let mut d = EngineBinding::engine(vec![
+            ("r", MultiRecorder::handle(), vec![("go", "go"), ("log", "log")]),
+            ("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")]),
+        ]);
+        d.start().unwrap();
+        EngineBinding::instant(&mut d, DigitalTick(0));
+        d.fire(EngineBinding::net(&d, "go"), DigitalTick(3)).unwrap();
+        d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(3)).unwrap();
+        EngineBinding::instant(&mut d, DigitalTick(3));
+        d
+    };
+    let mut by_vector = run();
+    let mut by_visit = run();
+    let names = Arc::clone(by_vector.plan().observation_names());
+    let expected = by_vector.drain_events();
+    let mut visited: Vec<(ObservedEvent, String)> = Vec::new();
+    let mut name = String::new();
+    by_visit.drain_each(|_, event| {
+        names.write_name(&event, &mut name);
+        let owned = match event {
+            ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: bytes.to_vec() },
+            ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
+            ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
+            ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: bytes.to_vec() },
+        };
+        visited.push((owned, name.clone()));
+    });
+    assert!(expected.len() > 8, "a real run: {} events", expected.len());
+    let events: Vec<ObservedEvent> = visited.iter().map(|(event, _)| event.clone()).collect();
+    assert_eq!(events, expected, "the same events in the same order");
+    for (event, written) in visited {
+        let named = match names.name(event) {
+            ObserveObservation::Change { net, .. } | ObserveObservation::Fire { net, .. } => net,
+            ObserveObservation::Commit { instance, .. } => instance,
+            ObserveObservation::Record { stream, .. } => stream,
+        };
+        assert_eq!(written, named, "the name written is the name given");
+    }
+    assert!(by_visit.drain_events().is_empty(), "the visit emptied the buffer");
+}
+
 /// DP-P2 AC 7: a microstep's observations sort by the rank of their names, which is the order of the names: over names
 /// that interleave under text order (`a0`, `aB`, `a[10]`, `a[2]`, `a_b`: digit, capital, bracket, underscore), elements of
 /// an array net (compared by their text), and instance paths equal to net names.

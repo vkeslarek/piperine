@@ -7,7 +7,7 @@
 //! at one time the solve's traces come before its instant. With no sink
 //! nothing is kept.
 
-use super::sides::{InstantDelivery, SideAnalysisKind, SideObservation, Tick};
+use super::sides::{InstantDelivery, SideAnalysisKind, SideObservation, SideObservations, Tick};
 
 /// What a sink reads of the observations. A sink that says nothing reads everything, and then nothing is filtered;
 /// one that selects is given the observations it names, in the order of the whole, and nothing else.
@@ -57,7 +57,15 @@ pub(super) struct SinkDelivery {
     pending: Vec<SideObservation>,
     /// Trace records not yet reached by an acceptance; a restore keeps them.
     traces: Vec<SideObservation>,
+    /// The trace records the analog side drains, before they join `traces`.
     scratch: Vec<SideObservation>,
+    /// What the discrete side drains into, and the room of the observations delivered before.
+    drained: SideObservations,
+    /// The observations one `flush` delivers, each with its source (0 a trace, 1 the discrete side) and its place in
+    /// the stream before the sort: reused from flush to flush.
+    stream: Vec<(u8, usize, SideObservation)>,
+    /// The traces a `flush` leaves for a later acceptance: reused from flush to flush.
+    later: Vec<SideObservation>,
     /// The seconds of one tick while a step with no unknown runs its look-ahead: each finished instant is flushed as it
     /// ends. `None` in a step with unknowns, where an instant may still be undone and observations wait for the acceptance.
     per_instant_seconds: Option<f64>,
@@ -81,19 +89,21 @@ impl SinkDelivery {
         self.pending.len()
     }
 
-    /// Drops what was buffered after `mark` (an undone instant).
+    /// Drops what was buffered after `mark` (an undone instant), keeping its room.
     pub(super) fn restore(&mut self, mark: usize) {
-        self.pending.truncate(mark);
+        for o in self.pending.drain(mark.min(self.pending.len())..) {
+            self.drained.reuse(o);
+        }
     }
 
     /// Takes what `drain` yields; buffers it only when a sink exists.
-    pub(super) fn collect(&mut self, analysis: SideAnalysisKind, drain: impl FnOnce(&mut Vec<SideObservation>)) {
-        drain(&mut self.scratch);
+    pub(super) fn collect(&mut self, analysis: SideAnalysisKind, drain: impl FnOnce(&mut SideObservations)) {
+        drain(&mut self.drained);
         if self.sink.is_none() {
-            self.scratch.clear();
+            self.drained.clear();
             return;
         }
-        for mut o in self.scratch.drain(..) {
+        for mut o in self.drained.drain() {
             o.analysis = analysis;
             self.pending.push(o);
         }
@@ -115,18 +125,33 @@ impl SinkDelivery {
 
     /// Delivers everything buffered, final at the accepted time `upto`, with
     /// the traces up to that time, in time order (traces first at one time).
+    /// The observations go out of the buffers and back into the drain's room, so a flush allocates nothing once the
+    /// buffers have grown.
     pub(super) fn flush(&mut self, upto: f64) {
-        let (due, later): (Vec<SideObservation>, Vec<SideObservation>) =
-            std::mem::take(&mut self.traces).into_iter().partition(|o| o.time <= upto);
-        self.traces = later;
-        let mut stream: Vec<(u8, SideObservation)> = due.into_iter().map(|o| (0, o)).collect();
-        stream.extend(self.pending.drain(..).map(|o| (1, o)));
-        stream.sort_by(|a, b| a.1.time.total_cmp(&b.1.time).then(a.0.cmp(&b.0)));
+        let mut stream = std::mem::take(&mut self.stream);
+        let mut later = std::mem::take(&mut self.later);
+        for o in self.traces.drain(..) {
+            if o.time <= upto {
+                stream.push((0, stream.len(), o));
+            } else {
+                later.push(o);
+            }
+        }
+        self.later = std::mem::replace(&mut self.traces, later);
+        for o in self.pending.drain(..) {
+            stream.push((1, stream.len(), o));
+        }
+        // by time, traces first at one time, then in the order they were buffered: the order of a stable sort
+        stream.sort_unstable_by(|a, b| a.2.time.total_cmp(&b.2.time).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
         if let Some(sink) = self.sink.as_mut() {
-            for (_, o) in &stream {
+            for (_, _, o) in &stream {
                 sink.observe(o);
             }
         }
+        for (_, _, o) in stream.drain(..) {
+            self.drained.reuse(o);
+        }
+        self.stream = stream;
     }
 
     /// Delivers everything left at the end of an analysis.
@@ -142,7 +167,7 @@ impl SinkDelivery {
 
 impl InstantDelivery for SinkDelivery {
     /// Collects what the side drains; with no unknown in the step the instant is final, so it is flushed up to its time.
-    fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut Vec<SideObservation>)) {
+    fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut SideObservations)) {
         self.collect(SideAnalysisKind::Transient, |out| drain(out));
         if let Some(seconds_per_tick) = self.per_instant_seconds {
             self.flush(tick as f64 * seconds_per_tick);

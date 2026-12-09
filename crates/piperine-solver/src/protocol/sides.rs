@@ -252,6 +252,81 @@ pub struct SideObservation {
     pub kind: ObservationKind,
 }
 
+impl SideObservation {
+    /// An observation with an empty path at time 0, a `Crossing`: what `SideObservations::reused` gives when it
+    /// has no room kept.
+    fn empty() -> SideObservation {
+        SideObservation { path: String::new(), analysis: SideAnalysisKind::default(), time: 0.0, kind: ObservationKind::Crossing }
+    }
+
+    /// Takes the vector of the observation's bytes out, emptied with its room kept (an empty one when its kind holds
+    /// none); the kind is left a `Crossing`.
+    pub fn take_bytes(&mut self) -> Vec<u8> {
+        let mut bytes = match std::mem::replace(&mut self.kind, ObservationKind::Crossing) {
+            ObservationKind::Change { bytes } | ObservationKind::Commit { bytes, .. } | ObservationKind::Record { bytes, .. } | ObservationKind::Trace { bytes, .. } => bytes,
+            ObservationKind::Crossing => Vec::new(),
+        };
+        bytes.clear();
+        bytes
+    }
+}
+
+/// The observations a side drains, and the room of the ones delivered before: an observation the owner has handed to
+/// its sink comes back here (`reuse`), and a side fills one of those (`reused`) instead of building a new one, so
+/// once the room has grown a drain allocates nothing.
+#[derive(Debug, Default)]
+pub struct SideObservations {
+    /// The observations drained and not yet taken, in order.
+    filled: Vec<SideObservation>,
+    /// Observations delivered before, kept for their room.
+    spare: Vec<SideObservation>,
+}
+
+impl SideObservations {
+    /// Adds `o` after the observations drained so far.
+    pub fn push(&mut self, o: SideObservation) {
+        self.filled.push(o);
+    }
+
+    /// Moves every observation of `observations` after the ones drained so far, in order.
+    pub fn append(&mut self, observations: &mut Vec<SideObservation>) {
+        self.filled.append(observations);
+    }
+
+    /// An observation to fill and `push`: one delivered before when there is one, its path empty (its kind and bytes
+    /// as they were: `SideObservation::take_bytes` takes the bytes' room).
+    pub fn reused(&mut self) -> SideObservation {
+        let mut o = self.spare.pop().unwrap_or_else(SideObservation::empty);
+        o.path.clear();
+        o
+    }
+
+    /// Keeps the room of `o`, which was delivered.
+    pub fn reuse(&mut self, o: SideObservation) {
+        self.spare.push(o);
+    }
+
+    /// Takes the observations drained so far, in order.
+    pub fn drain(&mut self) -> std::vec::Drain<'_, SideObservation> {
+        self.filled.drain(..)
+    }
+
+    /// Drops the observations drained so far, keeping their room.
+    pub fn clear(&mut self) {
+        self.spare.append(&mut self.filled);
+    }
+
+    /// How many observations were drained and not yet taken.
+    pub fn len(&self) -> usize {
+        self.filled.len()
+    }
+
+    /// Whether no observation was drained since the last take.
+    pub fn is_empty(&self) -> bool {
+        self.filled.is_empty()
+    }
+}
+
 /// What was observed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ObservationKind {
@@ -298,8 +373,8 @@ pub enum ObservationKind {
 /// before the next one runs, so a digital-only run holds one instant of them and not the run's.
 pub trait InstantDelivery {
     /// The instant at `tick` ran and stays run. `drain` moves the observations made since the last drain into the
-    /// vector it is given, in instant order.
-    fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut Vec<SideObservation>));
+    /// observations it is given, in instant order.
+    fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut SideObservations));
 }
 
 /// The discrete sub-solver as the owner drives it.
@@ -359,7 +434,7 @@ pub trait DigitalSide {
     /// Registers a host waiter on event net `net`: an `IRREVERSIBLE` reaction (R7).
     fn wait(&mut self, net: EventNetId);
     /// Moves the observations made since the last drain into `out`, in instant order.
-    fn drain(&mut self, out: &mut Vec<SideObservation>);
+    fn drain(&mut self, out: &mut SideObservations);
     /// Narrows what the side observes to what the sink reads, from now on; given once, before the run. A side that
     /// cannot narrow keeps observing everything, which no sink can tell apart from what it reads.
     fn watch(&mut self, _interest: &SinkInterest) {}

@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideOrigin, InstantOutcome,
+    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
     ProposalBound, Restart, ShadowOutcome, Tick,
 };
 
@@ -172,9 +172,11 @@ pub struct ScriptedDelivery {
 }
 
 impl InstantDelivery for ScriptedDelivery {
-    fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut Vec<SideObservation>)) {
+    fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut SideObservations)) {
         self.ticks.push(tick);
-        drain(&mut self.drained);
+        let mut out = SideObservations::default();
+        drain(&mut out);
+        self.drained.extend(out.drain());
     }
 }
 
@@ -237,7 +239,7 @@ impl DigitalSide for ScriptedDiscrete {
     fn wait(&mut self, net: EventNetId) {
         self.record(Call::Wait(net.0));
     }
-    fn drain(&mut self, out: &mut Vec<SideObservation>) {
+    fn drain(&mut self, out: &mut SideObservations) {
         self.record(Call::Drain);
         out.append(&mut self.buffer);
     }

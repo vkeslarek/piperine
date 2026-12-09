@@ -19,7 +19,7 @@ use piperine_digital_solver::engine::{
     EngineCheckpoint, EngineDigital, EngineHorizon as DigitalHorizon, Mark as DigitalMark, EngineMode, EngineShadow as DigitalShadow,
 };
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_digital_solver::observe::{ObservedEvent, ObserveObservation as DigitalObservation, WatchSet};
+use piperine_digital_solver::observe::{ObservedEvent, WatchSet};
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick as DigitalTick};
 use piperine_digital_solver::error::DigitalError;
@@ -27,7 +27,7 @@ use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::protocol::{
     AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, HostContext, InstantMode, SideLandingCause,
-    SideObservation, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Protocol, Restart, ShadowOutcome, Sink, SinkInterest, StepObserver, StepView, Tick, Waiter,
+    SideObservation, SideObservations, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Protocol, Restart, ShadowOutcome, Sink, SinkInterest, StepObserver, StepView, Tick, Waiter,
     AnalogCopySlot, EventNetId, NetId,
 };
 use crate::analyses::dc::DcSolver;
@@ -238,11 +238,6 @@ impl DigitalSolverAdapter {
             }
         }
     }
-
-    /// Converts a digital tick to seconds at the plan's resolution.
-    fn time(&self, tick: DigitalTick) -> f64 {
-        tick.0 as f64 * self.digital.plan().resolution.seconds_per_tick
-    }
 }
 
 impl DigitalSide for DigitalSolverAdapter {
@@ -386,29 +381,35 @@ impl DigitalSide for DigitalSolverAdapter {
         self.digital.watch(watch);
     }
 
-    fn drain(&mut self, out: &mut Vec<SideObservation>) {
-        let events = self.digital.drain_events();
+    fn drain(&mut self, out: &mut SideObservations) {
+        let seconds_per_tick = self.digital.plan().resolution.seconds_per_tick;
         let names = std::sync::Arc::clone(self.digital.plan().observation_names());
-        for event in events {
-            // a firing is a crossing when its net is a crossing's: read by the net's id, before the event is named
-            let crossing = matches!(event, ObservedEvent::Fire { net, .. } if self.digital.plan().nets[net.0 as usize].crossing);
-            let (path, at, kind) = match names.name(event) {
-                DigitalObservation::Change { net, at, bytes } => (net, at.0, ObservationKind::Change { bytes }),
-                DigitalObservation::Fire { net, at } => {
-                    let kind = if crossing { ObservationKind::Crossing } else { ObservationKind::Change { bytes: Vec::new() } };
-                    (net, at.0, kind)
+        self.digital.drain_each(|plan, event| {
+            let mut o = out.reused();
+            let mut bytes = o.take_bytes();
+            names.write_name(&event, &mut o.path);
+            let (at, kind) = match event {
+                ObservedEvent::Change { at, bytes: changed, .. } => {
+                    bytes.extend_from_slice(changed);
+                    (at.0, ObservationKind::Change { bytes })
                 }
-                DigitalObservation::Commit { instance, reaction, statement, made, due } => {
+                // a firing is a crossing when its net is a crossing's
+                ObservedEvent::Fire { net, at } if plan.nets[net.0 as usize].crossing => (at.0, ObservationKind::Crossing),
+                ObservedEvent::Fire { at, .. } => (at.0, ObservationKind::Change { bytes }),
+                ObservedEvent::Commit { reaction, statement, made, due, .. } => {
                     let due = due.map_or(Tick::MAX, |d| d.0.0);
-                    (instance, made.0, ObservationKind::Commit { reaction, statement, made: made.0.0, due, bytes: Vec::new() })
+                    (made.0, ObservationKind::Commit { reaction, statement, made: made.0.0, due, bytes })
                 }
-                DigitalObservation::Record { stream, reaction, statement, at, bytes } => {
-                    (stream, at.0, ObservationKind::Record { site: Some((reaction, statement)), bytes })
+                ObservedEvent::Record { reaction, statement, at, bytes: recorded, .. } => {
+                    bytes.extend_from_slice(recorded);
+                    (at.0, ObservationKind::Record { site: Some((reaction, statement)), bytes })
                 }
             };
-            let time = self.time(at);
-            out.push(SideObservation { path, analysis: Default::default(), time, kind });
-        }
+            o.analysis = Default::default();
+            o.time = at.0 as f64 * seconds_per_tick;
+            o.kind = kind;
+            out.push(o);
+        });
     }
 }
 
