@@ -138,11 +138,28 @@ fn a_reaction_that_emits_is_fused() {
 }
 
 #[test]
+fn a_commit_after_zero_is_fused_and_a_definition_after_zero_is_not() {
+    // `after 0` is the next microstep, the plain commit's (part III §12.1.4); a delayed definition is a pin, an event
+    // and a reaction of its own, which the fused printer does not print (spec DP-P5 AC 5, amended 2026-12-09)
+    let source = format!(
+        "{CLOCK}module Next(in clk: Bit, out q: Bit = false) {{}}\ndigital for Next {{\n    on clk.rise() {{\n        q <- !q after 0.0;\n    }}\n}}\n\
+         module Late(in clk: Bit, out q: Bit = false) {{}}\ndigital for Late {{\n    on clk.rise() {{\n        q <- !q after 1n;\n    }}\n}}\n\
+         module Echo(in a: Bit, out y: Bit = false) {{\n    y = a after 0.0;\n}}\n\
+         module Top() {{\n    signal clk: Bit;\n    signal p: Bit;\n    signal q: Bit;\n    signal y: Bit;\n    let osc = Osc(clk);\n    let next = Next(clk, p);\n    let late = Late(clk, q);\n    let echo = Echo(p, y);\n}}\n"
+    );
+    let design = FusionSource::of(&source, "Top");
+    let candidates = design.candidates();
+    assert_eq!(candidates.standing(design.instance("Top.next")), &InstanceStanding::Candidate);
+    assert_eq!(candidates.standing(design.instance("Top.late")), &InstanceStanding::Left(FusionExclusion::DelayedCommit));
+    assert_eq!(candidates.standing(design.instance("Top.echo")), &InstanceStanding::Left(FusionExclusion::DelayedCommit));
+}
+
+#[test]
 fn the_oscillator_is_left_out_for_its_delay() {
     let design = FusionSource::of(&ExclusionDesigns::delayed_commit(), "Top");
     let candidates = design.candidates();
     assert_eq!(candidates.standing(design.instance("Top.osc")), &InstanceStanding::Left(FusionExclusion::DelayedCommit));
-    assert_eq!(candidates.left().into_iter().map(|(id, why)| (design.path(id), why.text())).collect::<Vec<_>>(), [("Top.osc".to_string(), "a commit or a definition with `after`".to_string())]);
+    assert_eq!(candidates.left().into_iter().map(|(id, why)| (design.path(id), why.text())).collect::<Vec<_>>(), [("Top.osc".to_string(), "a definition with `after`, or a commit with a nonzero `after`".to_string())]);
     assert_eq!(candidates.standing(design.instance("Top.t")), &InstanceStanding::Candidate);
     // the top declares the carriers its children meet on and runs nothing of its own
     assert_eq!(candidates.standing(design.instance("Top")), &InstanceStanding::Inert);

@@ -2,7 +2,7 @@
 //! exclusion of the table that holds for its body. A reaction that emits a record is no exclusion (OQ4).
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, CarrierRole, EventSource, InstanceId, Ir, Statement};
+use piperine_ir::{Body, CarrierRole, EventSource, Expression, ExpressionId, InstanceId, Ir, Statement};
 
 use crate::plan::{BodyPlan, PlanMode, PlanSource};
 
@@ -41,7 +41,7 @@ impl FusionExclusion {
     pub fn text(&self) -> String {
         match self {
             FusionExclusion::AnalogPart => "an analog part".to_string(),
-            FusionExclusion::DelayedCommit => "a commit or a definition with `after`".to_string(),
+            FusionExclusion::DelayedCommit => "a definition with `after`, or a commit with a nonzero `after`".to_string(),
             FusionExclusion::ReadsHorizon => "reads `HORIZON`".to_string(),
             FusionExclusion::ResolvedNet => "a resolved net".to_string(),
             FusionExclusion::Foreign => "a foreign device".to_string(),
@@ -85,11 +85,15 @@ impl FusionExclusion {
         matches!(mode, PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. })
     }
 
-    /// A definition with `after`, or a commit with `after` in any reaction.
+    /// A definition with `after` (any delay: a delayed definition is a pin, an event and a reaction of its own), or a
+    /// commit whose `after` is not the literal 0. `after 0` is the next microstep (part III §12.1.4), the plain
+    /// commit's; a delay that is an expression is not known to be 0 before the run, so it counts as nonzero.
     fn has_delayed_commit(body: Body<'_>, _: &BodyPlan) -> bool {
+        let ir = body.ir();
+        let nonzero = |after: ExpressionId| !matches!(ir.expression(after), Expression::Real(r) if r.get() == 0.0);
         let delayed_commit = (0..body.reactions().len() as u32)
             .flat_map(|k| body.reaction_statements(k))
-            .any(|id| matches!(body.ir().statement(id), Statement::Commit { after: Some(_), .. }));
+            .any(|id| matches!(ir.statement(id), Statement::Commit { after: Some(after), .. } if nonzero(*after)));
         body.drives().iter().any(|drive| drive.after.is_some()) || delayed_commit
     }
 

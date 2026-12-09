@@ -412,7 +412,7 @@ and the `Ir` are not written (the unbreakable rule), and the result is a side ta
 | `FusionExclusion` | Meaning | Source |
 | ----------------- | ------- | ------ |
 | `AnalogPart` | Its body has a node, a branch, an `analog` block, a `cross` event, or digital code that reads a continuous pin | spec AC 5 |
-| `DelayedCommit` | A commit or a drive with `after` | spec AC 5 |
+| `DelayedCommit` | A definition with `after`, or a commit whose `after` is not the literal 0 | spec AC 5 (amended 2026-12-09) |
 | `ReadsHorizon` | Reads `HORIZON` (no MSL code does today) | spec AC 5 |
 | `ResolvedNet` | A resolved carrier, its drive or `others()` | spec AC 5 |
 | `Foreign` | No MSL body (it is not in the IR; named for the report of a mixed netlist) | spec AC 6 |
@@ -643,8 +643,10 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
 - **T38, `ReadsHorizon` and `Foreign`.** `ReadsHorizon` is read off the body's shape (a reaction that reads the
   aspect `HORIZON`); no MSL form writes one (spec R7), so its test asserts its text, as for `Foreign`, which names a
   device the IR does not hold. Every other exclusion of step 1 has its own design in the test.
-- **T38, `DelayedCommit`.** Any `after` leaves the instance out (the table of §8.1), also a literal 0, which AC 5's
-  "nonzero `after`" would admit: the stricter reading is exact.
+- **T38, `DelayedCommit` (spec AC 5 amended, for the user's review).** A commit whose `after` is the literal 0 is
+  the plain commit (the next microstep, part III §12.1.4) and is fused; the kernel printer (T45) prints it as a plain
+  commit. A delay that is no literal counts as nonzero (it cannot be known 0 before the run). A definition with any
+  `after`, `after 0` included, stays out: it is a pin, an event and a reaction of its own, which §8.3 does not print.
 - **T38, where the tests live.** In the `circuit` target of `piperine-plan` (`target_plan.tsv` holds the crate at two
   targets), on IRs elaborated from source through the dev-dependency `piperine-language-fixtures`.
 
