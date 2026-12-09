@@ -185,6 +185,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
 
     /// Sends every observation to `sink` from now on.
     pub fn with_sink(mut self, sink: Box<dyn Sink>) -> Protocol<D, A> {
+        self.discrete.watch(&sink.interest());
         self.delivery.set_sink(sink);
         self
     }

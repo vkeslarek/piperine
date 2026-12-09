@@ -9,16 +9,51 @@
 
 use super::sides::{InstantDelivery, SideAnalysisKind, SideObservation, Tick};
 
+/// What a sink reads of the observations. A sink that says nothing reads everything, and then nothing is filtered;
+/// one that selects is given the observations it names, in the order of the whole, and nothing else.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum SinkInterest {
+    /// Every change, firing, commit, record and trace.
+    #[default]
+    Everything,
+    /// Only the changes and firings of `nets`, the records of `streams` and, when `traces`, the traces.
+    Selected {
+        /// The names of the discrete nets whose changes are read, as an observation names them.
+        nets: Vec<String>,
+        /// The paths of the record streams (`<instance path>.<pin>`) whose records are read.
+        streams: Vec<String>,
+        /// Whether the trace records of the analog side are read.
+        traces: bool,
+    },
+}
+
+impl SinkInterest {
+    /// Whether the trace records of the analog side are read.
+    pub fn reads_traces(&self) -> bool {
+        match self {
+            SinkInterest::Everything => true,
+            SinkInterest::Selected { traces, .. } => *traces,
+        }
+    }
+}
+
 /// Where the host receives observations.
 pub trait Sink {
     /// Receives an observation once the protocol delivers it.
     fn observe(&mut self, o: &SideObservation);
+
+    /// What the sink reads; by default everything. Asked once, when the sink is set, before the run.
+    fn interest(&self) -> SinkInterest {
+        SinkInterest::Everything
+    }
 }
 
 /// The pending observations and the host's sink.
 #[derive(Default)]
 pub(super) struct SinkDelivery {
     sink: Option<Box<dyn Sink>>,
+    /// Whether the sink reads the trace records of the analog side.
+    reads_traces: bool,
     pending: Vec<SideObservation>,
     /// Trace records not yet reached by an acceptance; a restore keeps them.
     traces: Vec<SideObservation>,
@@ -31,6 +66,7 @@ pub(super) struct SinkDelivery {
 impl SinkDelivery {
     /// Installs the host's destination for subsequent observations.
     pub(super) fn set_sink(&mut self, sink: Box<dyn Sink>) {
+        self.reads_traces = sink.interest().reads_traces();
         self.sink = Some(sink);
     }
 
@@ -67,7 +103,7 @@ impl SinkDelivery {
     /// (ABI §6.6: traces of a rejected attempt are delivered too).
     pub(super) fn keep_traces(&mut self, analysis: SideAnalysisKind, drain: impl FnOnce(&mut Vec<SideObservation>)) {
         drain(&mut self.scratch);
-        if self.sink.is_none() {
+        if self.sink.is_none() || !self.reads_traces {
             self.scratch.clear();
             return;
         }

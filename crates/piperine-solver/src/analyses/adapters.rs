@@ -19,7 +19,7 @@ use piperine_digital_solver::engine::{
     EngineCheckpoint, EngineDigital, EngineHorizon as DigitalHorizon, Mark as DigitalMark, EngineMode, EngineShadow as DigitalShadow,
 };
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_digital_solver::observe::{ObservedEvent, ObserveObservation as DigitalObservation};
+use piperine_digital_solver::observe::{ObservedEvent, ObserveObservation as DigitalObservation, WatchSet};
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick as DigitalTick};
 use piperine_digital_solver::error::DigitalError;
@@ -27,7 +27,7 @@ use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::protocol::{
     AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, HostContext, InstantMode, SideLandingCause,
-    SideObservation, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Protocol, Restart, ShadowOutcome, Sink, StepObserver, StepView, Tick, Waiter,
+    SideObservation, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Protocol, Restart, ShadowOutcome, Sink, SinkInterest, StepObserver, StepView, Tick, Waiter,
     AnalogCopySlot, EventNetId, NetId,
 };
 use crate::analyses::dc::DcSolver;
@@ -378,6 +378,14 @@ impl DigitalSide for DigitalSolverAdapter {
         self.digital.wait(DigitalNetId(net.0));
     }
 
+    fn watch(&mut self, interest: &SinkInterest) {
+        let watch = match interest {
+            SinkInterest::Everything => WatchSet::everything(),
+            SinkInterest::Selected { nets, streams, .. } => WatchSet::selecting(self.digital.plan().observation_names(), nets, streams, false),
+        };
+        self.digital.watch(watch);
+    }
+
     fn drain(&mut self, out: &mut Vec<SideObservation>) {
         let events = self.digital.drain_events();
         let names = std::sync::Arc::clone(self.digital.plan().observation_names());
@@ -589,6 +597,10 @@ struct SharedSink(Rc<RefCell<Box<dyn Sink>>>);
 impl Sink for SharedSink {
     fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().observe(o);
+    }
+
+    fn interest(&self) -> SinkInterest {
+        self.0.borrow().interest()
     }
 }
 

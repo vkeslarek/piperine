@@ -6,6 +6,8 @@
 
 use piperine_analog_solver::error::Result;
 
+use super::sink::SinkInterest;
+
 /// A discrete instant's time in session ticks.
 pub type Tick = i64;
 
@@ -358,6 +360,9 @@ pub trait DigitalSide {
     fn wait(&mut self, net: EventNetId);
     /// Moves the observations made since the last drain into `out`, in instant order.
     fn drain(&mut self, out: &mut Vec<SideObservation>);
+    /// Narrows what the side observes to what the sink reads, from now on; given once, before the run. A side that
+    /// cannot narrow keeps observing everything, which no sink can tell apart from what it reads.
+    fn watch(&mut self, _interest: &SinkInterest) {}
     /// A discrete net's bytes as it stands (`None`: the side does not expose its nets). The
     /// host's step observer reads nets through it.
     fn net(&self, _id: NetId) -> Option<&[u8]> {

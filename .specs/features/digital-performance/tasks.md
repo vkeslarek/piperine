@@ -1050,9 +1050,9 @@ Added 2026-12-08 during the AFK run, after T72's profile (diagnosis.md, "Localit
 
 **Done when**:
 
-- [ ] new tests: `a_sink_that_states_nothing_reads_everything`, `a_sink_that_selects_reads_its_nets_and_streams_in_the_order_of_the_whole`
-- [ ] every existing sink of the tree keeps the default and its tests pass unedited
-- [ ] Gate check passes: Engine
+- [x] new tests: `a_sink_that_states_nothing_reads_everything`, `a_sink_that_selects_reads_its_nets_and_streams_in_the_order_of_the_whole`
+- [x] every existing sink of the tree keeps the default and its tests pass unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine
