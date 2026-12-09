@@ -219,7 +219,8 @@ impl EngineDigital {
     /// commits to one discrete net settle over its value, the later one winning each byte, and
     /// the net is written once (§12.1.1, §12.1.2): `CHANGED`, `PREVIOUS` and the one `Change`
     /// observed compare the settled value with the value before the microstep (§8.2.3, §12.1.18).
-    /// Leaves each written net in `self.settled`, in the order of its first commit.
+    /// Leaves each written net in `self.settled`, in the order of its first commit; the bytes of each applied commit go
+    /// back to the queue's spares.
     fn apply_due(&mut self, here: Instant) {
         let mut settled = std::mem::take(&mut self.settled);
         settled.clear();
@@ -229,6 +230,7 @@ impl EngineDigital {
         for p in due.drain(..) {
             if self.plan.nets[p.net.0 as usize].kind == DigitalNetKind::Event {
                 self.function_run().fire_net(p.net, here);
+                self.queue.spare_bytes().give_back(p.bytes);
                 continue;
             }
             let at = match self.settle_slots.find(p.net, p.element) {
@@ -247,6 +249,7 @@ impl EngineDigital {
             let s = &mut settled.as_mut_slice()[at];
             s.bytes[offset..offset + p.bytes.len()].copy_from_slice(&p.bytes);
             s.host |= p.writer == QueueWriter::Host;
+            self.queue.spare_bytes().give_back(p.bytes);
         }
         self.due_commits = due;
         for s in settled.as_mut_slice() {

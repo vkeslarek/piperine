@@ -3,11 +3,12 @@
 //!
 //! The commits live in a slab of slots with a free list; the commits due at one instant are a list of slots in push
 //! order, the instants pending a vector sorted latest first (the earliest is its last entry), and the pending commits
-//! of each target a list indexed by net id. Once the queue has grown, a push, a transport and a take allocate nothing.
+//! of each target a list indexed by net id. Once the queue has grown, a push, a transport and a take allocate nothing;
+//! the bytes of a commit too long to be held inline come from the queue's `SpareBytes` and go back to it.
 
 use std::collections::BTreeMap;
 
-use crate::commit_bytes::CommitBytes;
+use crate::commit_bytes::{CommitBytes, SpareBytes};
 use crate::journal::Journal;
 use crate::net::DigitalNetId;
 use crate::tick::DigitalTick;
@@ -53,6 +54,11 @@ pub struct Pending {
 }
 
 impl Pending {
+    /// A copy of this commit whose bytes, when they are held on the heap, are in a buffer of `spares`.
+    fn copied(&self, spares: &mut SpareBytes) -> Pending {
+        Pending { bytes: spares.copy(&self.bytes), ..*self }
+    }
+
     /// Whether both commits come from the same writer and statement for the same net element.
     fn same_statement(&self, other: &Pending) -> bool {
         self.writer == other.writer && self.statement == other.statement && self.net == other.net && self.element == other.element
@@ -179,6 +185,8 @@ pub struct Queue {
     journal: Journal<Undo>,
     /// The order numbers of the commits a take logs, each with its place in the take's output: reused from take to take.
     taken: Vec<(u64, usize)>,
+    /// The buffers of the commits held on the heap that left the queue, for the next ones.
+    spare_bytes: SpareBytes,
 }
 
 /// Two queues are equal when they hold the same commits due at the same instants, in the same
@@ -298,10 +306,10 @@ impl Queue {
                 return true;
             }
             self.remove_entry(due, order);
-            if let Some(old) = self.release_slot(slot)
-                && journaling
-            {
-                gone.push((due, order, old));
+            match self.release_slot(slot) {
+                Some(old) if journaling => gone.push((due, order, old)),
+                Some(old) => self.spare_bytes.give_back(old.bytes),
+                None => {}
             }
             false
         });
@@ -343,12 +351,25 @@ impl Queue {
         let Some(slot) = self.remove_entry(due, order) else { return };
         if let Some(pending) = self.release_slot(slot) {
             self.by_target.remove((pending.net, pending.element), order);
+            self.spare_bytes.give_back(pending.bytes);
         }
     }
 
-    /// Ends the newest open mark; the log empties with the outermost.
+    /// Ends the newest open mark; the log empties with the outermost, and the bytes of the commits it kept go back to
+    /// the spares.
     pub fn release(&mut self, _mark: QueueMark) {
-        self.journal.close();
+        let spare_bytes = &mut self.spare_bytes;
+        self.journal.close_each(|undo| match undo {
+            Undo::Inserted(..) => {}
+            Undo::Removed(items) => items.into_iter().for_each(|(_, _, pending)| spare_bytes.give_back(pending.bytes)),
+            Undo::Taken(_, _, pending) => spare_bytes.give_back(pending.bytes),
+        });
+    }
+
+    /// The buffers the bytes of a commit too long to be held inline are copied into: `copy` for a commit made for this
+    /// queue, `give_back` for one applied or dropped.
+    pub fn spare_bytes(&mut self) -> &mut SpareBytes {
+        &mut self.spare_bytes
     }
 
     /// The number of operations in the log (a diagnostic).
@@ -388,9 +409,12 @@ impl Queue {
     }
 
     /// `take_due` into `out`, which it empties first: once `out` and the queue have grown, a take allocates nothing
-    /// (unless a mark is open: the log keeps a copy).
+    /// (while a mark is open the log keeps a copy, whose bytes, when long, are in a spare buffer). The caller gives the
+    /// bytes of each commit back (`spare_bytes`) once it has applied it.
     pub fn take_due_into(&mut self, at: Instant, out: &mut Vec<Pending>) {
-        out.clear();
+        for left in out.drain(..) {
+            self.spare_bytes.give_back(left.bytes);
+        }
         let Ok(position) = self.find(at) else { return };
         let mut list = self.by_due.remove(position);
         let slots = &self.slots;
@@ -410,7 +434,7 @@ impl Queue {
         // a rewind undoes the newest entry first: logged newest order first, the commits go back in push order
         taken.sort_unstable_by_key(|(order, _)| std::cmp::Reverse(*order));
         for &(order, index) in &taken {
-            self.journal.push(Undo::Taken(at, order, out[index].clone()));
+            self.journal.push(Undo::Taken(at, order, out[index].copied(&mut self.spare_bytes)));
         }
         self.taken = taken;
         list.entries.clear();

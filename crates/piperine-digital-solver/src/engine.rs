@@ -5,7 +5,6 @@
 pub mod advance;
 pub mod instant;
 
-use crate::commit_bytes::CommitBytes;
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::fused::FusedPasses;
 use crate::net::{DigitalNetId, DigitalNetKind};
@@ -295,7 +294,7 @@ impl EngineDigital {
                 net: DigitalNetId(i as u32),
                 element: None,
                 offset: 0,
-                bytes: CommitBytes::copied(&net.initial_value),
+                bytes: self.queue.spare_bytes().copy(&net.initial_value),
                 writer: QueueWriter::Host,
                 statement: 0,
                 made: (tick, 0),
@@ -379,7 +378,7 @@ impl EngineDigital {
             net,
             element: Some(element),
             offset,
-            bytes: CommitBytes::copied(bytes),
+            bytes: self.queue.spare_bytes().copy(bytes),
             writer: QueueWriter::Host,
             statement: 0,
             made: (self.now, 0),
@@ -430,7 +429,7 @@ impl EngineDigital {
             net,
             element: None,
             offset,
-            bytes: CommitBytes::copied(bytes),
+            bytes: self.queue.spare_bytes().copy(bytes),
             writer: QueueWriter::Host,
             statement: 0,
             made: (self.now, 0),

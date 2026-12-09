@@ -20,7 +20,7 @@ use crate::observe::{ObservationBuffer, RecordOrigin};
 use crate::plan::{PlanAnalysis, DigitalBinding, DigitalPlan, DigitalInstancePlan};
 use crate::pin_tables::{PinPlace, PinTables};
 use crate::call_plan::{CallPlan, CallScratch, DeviceCalls, ReadPlace, WritePlace};
-use crate::commit_bytes::CommitBytes;
+use crate::commit_bytes::{CommitBytes, SpareBytes};
 use crate::queue::{Instant, Pending, Queue, QueueWriter};
 use crate::settle::SettleCommits;
 use crate::store::Store;
@@ -1037,6 +1037,8 @@ struct CommitCheck<'c> {
     made: Vec<Planned>,
     /// The first commit refused, if any.
     failure: Option<DigitalError>,
+    /// The queue's buffers, which the bytes of a commit too long to be held inline are copied into.
+    spare_bytes: &'c mut SpareBytes,
 }
 
 impl CommitCheck<'_> {
@@ -1066,7 +1068,7 @@ impl CommitCheck<'_> {
     }
 
     /// `commit` checked and planned: its due instant, its net and element, its record stream, whether it settles.
-    fn plan_commit(&self, c: &RequestedCommit<'_>) -> Result<Planned, DigitalError> {
+    fn plan_commit(&mut self, c: &RequestedCommit<'_>) -> Result<Planned, DigitalError> {
         let s = self.statement(c)?;
         let due = self.due(c)?;
         let (net, element) = self.target(c, s)?;
@@ -1087,7 +1089,8 @@ impl CommitCheck<'_> {
         let replace = s.replaces_pending;
         let marker = self.fused && c.commit_site == FusedUnit::REGISTERS && c.bytes.is_empty();
         let group = self.group;
-        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes: CommitBytes::copied(c.bytes), net, element, due, replace, record, settle, group, made, marker })
+        let bytes = self.spare_bytes.copy(c.bytes);
+        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes, net, element, due, replace, record, settle, group, made, marker })
     }
 
     /// The instant a commit of the call is made at: the call's, or for a unit the microstep of the pass of its group.
@@ -1339,7 +1342,8 @@ impl ReactionRun<'_> {
         reader.fill_reads(&call_plan, &views, reads.region_mut(call_plan.read_bytes));
         let read = reads.region(call_plan.read_bytes);
         let made = spare.pop().unwrap_or_default();
-        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None };
+        let spare_bytes = self.queue.spare_bytes();
+        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None, spare_bytes };
         let DeviceCalls { frames, handles } = devices;
         let result = frames.reaction_call(&mut handles[job.instance], call_plan.frame).and_then(|mut call| {
             for (position, cell) in call_plan.reads.iter().enumerate() {
@@ -1387,6 +1391,7 @@ impl ReactionRun<'_> {
     /// (`HeldObservations`); the zero-length commit that opens a group of no register is neither observed nor queued.
     fn queue_commit(&mut self, job: &Job, p: Planned) {
         if p.marker {
+            self.queue.spare_bytes().give_back(p.bytes);
             return;
         }
         let at = p.made;
@@ -1396,7 +1401,10 @@ impl ReactionRun<'_> {
         } else {
             self.observer.observe_commit(&self.plan.names, instance, reaction, p.statement, at, p.due);
         }
-        let Some(net) = p.net else { return };
+        let Some(net) = p.net else {
+            self.queue.spare_bytes().give_back(p.bytes);
+            return;
+        };
         if let Some(pin) = p.record {
             // a unit's record is the member's: its reaction and statement are the member's site's
             let site = self.plan.fused.unit(job.instance).and_then(|unit| unit.site(p.statement));
@@ -1429,8 +1437,12 @@ impl ReactionRun<'_> {
                 pending.due = due;
                 self.queue.push(pending, p.replace);
             }
-            None if p.replace => self.queue.cancel(&pending),
-            None => {}
+            None => {
+                if p.replace {
+                    self.queue.cancel(&pending);
+                }
+                self.queue.spare_bytes().give_back(pending.bytes);
+            }
         }
     }
 }

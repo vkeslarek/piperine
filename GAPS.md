@@ -206,7 +206,7 @@ G1 to G5 are the buck's (`examples/buck/GAPS.md`; G6, unknown integers per value
 
 From the solver internals review (artifact `TEV6Hqo6d3QRi1ssZtJTW5`), the `solver-abi-integration`
 verification, and this audit. The hygiene points V1 to V11, V14 and V15 closed in `solver-hygiene`;
-what remains is speed (V13) and the periodic linearization (V16); V12, the buck stepping at every digital edge, closed in `transient-performance`.
+what remains is speed (V13) and the periodic linearization (V16); V12, the buck stepping at every digital edge, closed in `transient-performance`. V26, `GATE DP-P3.3 dpwm` failing in the run of record of `digital-performance` (a fused commit longer than 16 bytes allocated twice a cycle), closed in `digital-performance` (`SpareBytes`; `digital-performance/diagnosis.md` "The run of record (T67)").
 
 The solver's default transient result keeps every accepted step, with its re-entry state (N2):
 about 58 KB a step, which is 25 GB over the buck's whole start. That is the default by design;
@@ -227,7 +227,6 @@ step only (60 001 rows peak at about 11 MiB).
 | V23 | A sink that reads everything (`SinkInterest::Everything`) on a fused `Session::circuit()` run is refused by name, since the commits of a fused member are not observed as the unfused run observes them; a selected interest is served. Workaround: run with fusion set to Members | T60 | L (owner: `fusion-widening`, after v1) |
 | V24 | Small fused domains are slower than the event engine: `counter64` runs 2 135 ns per cycle fused against 1 652 unfused (T76), `fsm` 2 576 against 1 692, `sparse10000` 2 170 against 1 812; a one-member domain pays the oscillator's calls on the engine and the unit's own (`evaluate`, `events`, `react`) and its per-pass bookkeeping, which cost more than the member's own call did. Neither mode of a domain changes this (`Tracked` is 1 % to 14 % slower on the small cases). The fix is a `TooSmall` threshold that leaves a tiny domain unfused | `digital-performance/diagnosis.md` "DP-P5 measured", "DP-P6 measured" | M (owner: `fusion-widening`, after v1) |
 | V25 | A run has a fixed setup and teardown cost: about 50 ms at 10 000 instances on the event engine (about 5 us per instance), of which the drop of the bound solver is 61 %; about 10 ms to 15 ms at 10 000 instances on the fused path (T67). The bench times the cycle window and prints the two apart (`PRINT run <case> setup_ms= teardown_ms=`) | `digital-performance/diagnosis.md` "The cycle window" | M (owner: `fusion-widening`, after v1) |
-| V26 | `GATE DP-P3.3 dpwm` fails in the run of record: 0.1538 allocations per device call against the bound 0.01 (0.0000 at T75, on the event engine; counter64 is 0.0000). The cause is not profiled; the first suspect is the fused path or its record delivery | `digital-performance/diagnosis.md` "The run of record (T67)" | S (owner: open; named by the verification of `digital-performance`) |
 
 ---
 
