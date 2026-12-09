@@ -71,9 +71,9 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 109 | 92 | 1 | 3320 | 27 |
 | `piperine-solver` | 7 | 310 | 38 | 1 | 10176 | 1 |
-| `piperine-transpile` | 6 | 121 | 66 | 1 | 8928 | 60 |
+| `piperine-transpile` | 6 | 121 | 69 | 1 | 8934 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **81** | **4091** | **576** | **5** | **128042** | **1377** |
+| **total** | **81** | **4091** | **579** | **5** | **128048** | **1377** |
 
 ## Difference
 

@@ -119,4 +119,4 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-transpile/src/print/fused/kernel.rs::KernelPrinter::function_kernel	kept: the kernel of a fused member's definition or event head, which the unit printer prints into each unit from T46 (digital-performance T44)
-crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: the generated runtime
+crates/piperine-transpile/src/print/fused/kernel.rs::KernelPrinter::reaction_kernel	kept: the kernel of a fused member's reaction, which the unit printer prints into each unit from T47 (digital-performance T45)
