@@ -3,7 +3,8 @@
 //! wrote it: `registers` (its `VALUE`, its `PREVIOUS`, two flag bytes), the layout of `derived` (the pin, then the
 //! `changed` and trigger bytes of the unit's scratch; its `PREVIOUS` and flags), an edge slot per boundary input and
 //! output (its value, `PREVIOUS` and `CHANGED`), a slot per ambient value and global pin, a fired byte per member
-//! event head, `next` (the copy of `registers` a pass commits) and `pass_limit`.
+//! event head, `next` (the copy of `registers` a pass commits), the copies of `derived` and of each output a later pass
+//! keeps, and `pass_limit`.
 //!
 //! `MemberPlaces` resolves one member's reads and writes to offsets of the layout: the columns of its rows.
 
@@ -72,6 +73,10 @@ pub struct WorkLayout {
     pub fired: BTreeMap<(InstanceId, u32), u32>,
     /// The first byte of `next`, the copy of `registers` a pass commits.
     pub next: u32,
+    /// The first byte of the copy of `derived` a later pass keeps before its definitions run.
+    pub derived_before: u32,
+    /// The first byte of the copy of each boundary output a later pass keeps, in output order.
+    pub output_before: Vec<u32>,
     /// The slot of `pass_limit`.
     pub pass_limit: u32,
     /// The size of the whole flat state.
@@ -115,7 +120,7 @@ impl WorkLayout {
         let registers = cursor.block(state.registers_size, state.registers_size);
         let derived = cursor.block(state.derived_size, state.derived_pin_size);
         let inputs = unit.pins.inputs.iter().map(|pin| cursor.edge(pin_length(pin.index.position()))).collect();
-        let outputs = unit.pins.outputs.iter().map(|(pin, _)| cursor.edge(pin_length(pin.index.position()))).collect();
+        let outputs: Vec<EdgeRegion> = unit.pins.outputs.iter().map(|(pin, _)| cursor.edge(pin_length(pin.index.position()))).collect();
         let ambient = Self::AMBIENT.iter().map(|at| (*at, cursor.take(8))).collect();
         let globals = unit.pins.globals.iter().map(|(_, pin)| (pin.position(), cursor.take(pin_length(pin.position()).max(1)))).collect();
         let mut fired = BTreeMap::new();
@@ -128,8 +133,10 @@ impl WorkLayout {
             }
         }
         let next = cursor.take(state.registers_size);
+        let derived_before = cursor.take(state.derived_pin_size);
+        let output_before = outputs.iter().map(|edge: &EdgeRegion| cursor.take(edge.length)).collect();
         let pass_limit = cursor.take(4);
-        WorkLayout { registers, derived, inputs, outputs, ambient, globals, fired, next, pass_limit, size: cursor.end.max(1) }
+        WorkLayout { registers, derived, inputs, outputs, ambient, globals, fired, next, derived_before, output_before, pass_limit, size: cursor.end.max(1) }
     }
 
     /// The place of a cell of a unit's frame, read `read` of its function or reaction: `None` for a read of a pin this

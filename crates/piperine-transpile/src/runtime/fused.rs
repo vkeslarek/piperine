@@ -79,6 +79,64 @@ impl FlatState {
         }
     }
 
+    /// The `u32` held in the four bytes at `at`, little-endian.
+    pub fn count(work: &[u8], at: usize) -> u32 {
+        u32::from_le_bytes([work[at], work[at + 1], work[at + 2], work[at + 3]])
+    }
+
+    /// Moves the flat state to the next microstep of a closed domain, before its definitions run again: `registers`
+    /// takes `next` when the last group committed it (a change when its bytes move), each boundary input is unchanged
+    /// (a stable input changes only at an instant's first microstep), each output keeps its value before the pass and
+    /// takes the last group's commit to it, and `derived` keeps its value before the pass.
+    pub fn advance(work: &mut [u8], places: &LaterPlaces, groups: &PassGroups) {
+        let registers = &places.registers;
+        let (value, length, next) = (registers.value as usize, registers.length as usize, places.next as usize);
+        let mask = places.next as usize + places.mask.0 as usize;
+        let committed = work[mask..mask + places.mask.1 as usize].iter().any(|byte| *byte != 0);
+        let changed = committed && work[next..next + length] != work[value..value + length];
+        if changed {
+            work.copy_within(value..value + length, registers.previous as usize);
+            work.copy_within(next..next + length, value);
+        }
+        work[registers.flags as usize] = u8::from(changed);
+        for at in places.inputs {
+            work[*at as usize] = 0;
+        }
+        for output in places.outputs {
+            work.copy_within(output.value as usize..(output.value + output.length) as usize, output.before as usize);
+        }
+        for (statement, offset, bytes) in groups.last_group() {
+            if let Some(output) = places.outputs.iter().find(|output| output.statement == statement) {
+                let at = (output.value + offset) as usize;
+                work[at..at + bytes.len()].copy_from_slice(bytes);
+            }
+        }
+        let derived = &places.derived;
+        work.copy_within(derived.value as usize..(derived.value + derived.length) as usize, places.derived_before as usize);
+    }
+
+    /// After the definitions ran again: `derived` and each output changed when its bytes moved, its `PREVIOUS` then
+    /// the value before the pass.
+    pub fn settle(work: &mut [u8], places: &LaterPlaces) {
+        let derived = &places.derived;
+        let changed = Self::moved(work, derived.value, places.derived_before, derived.length, derived.previous);
+        work[derived.flags as usize] = u8::from(changed);
+        for output in places.outputs {
+            let changed = Self::moved(work, output.value, output.before, output.length, output.previous);
+            work[output.changed as usize] = u8::from(changed);
+        }
+    }
+
+    /// Whether the `length` bytes at `value` moved from those at `before`; when they did, `previous` takes `before`.
+    fn moved(work: &mut [u8], value: u32, before: u32, length: u32, previous: u32) -> bool {
+        let (value, before, length) = (value as usize, before as usize, length as usize);
+        let moved = work[value..value + length] != work[before..before + length];
+        if moved {
+            work.copy_within(before..before + length, previous as usize);
+        }
+        moved
+    }
+
     /// The trigger byte of each member reaction of `triggers`: whether one of its events fired. Whether any did.
     pub fn triggers(work: &mut [u8], triggers: &[TriggerPlace]) -> bool {
         let mut any = false;
@@ -89,6 +147,59 @@ impl FlatState {
         }
         any
     }
+}
+
+/// How a later pass of a closed domain ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaterPass {
+    /// It ran and its group is kept.
+    Kept,
+    /// No member reaction was triggered: the domain converged, and the pass made no group.
+    Converged,
+    /// It faulted, panicked or finished: its group is dropped, and it runs again at its own microstep.
+    Dropped,
+}
+
+/// A boundary output of a closed domain, as a later pass moves it: its edge, the copy of its value before the pass,
+/// and the statement of the unit's reaction that commits it (`OutputPlace::DEFINED` when a definition drives it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutputPlace {
+    /// The first byte of its value.
+    pub value: u32,
+    /// The first byte of its `PREVIOUS`.
+    pub previous: u32,
+    /// Its `CHANGED` byte.
+    pub changed: u32,
+    /// The first byte of its value before the pass.
+    pub before: u32,
+    /// Its length.
+    pub length: u32,
+    /// The statement that commits it.
+    pub statement: u32,
+}
+
+impl OutputPlace {
+    /// The statement of an output a definition drives: none commits it.
+    pub const DEFINED: u32 = u32::MAX;
+}
+
+/// What a later pass of a closed domain moves before it runs: what the engine holds at the next microstep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LaterPlaces {
+    /// `registers`.
+    pub registers: BlockPlace,
+    /// The first byte of `next`.
+    pub next: u32,
+    /// The commit mask in `registers` (and in `next`): its first byte and length.
+    pub mask: (u32, u32),
+    /// `derived`.
+    pub derived: BlockPlace,
+    /// The first byte of the copy of `derived` before the pass.
+    pub derived_before: u32,
+    /// The `CHANGED` byte of each boundary input.
+    pub inputs: &'static [u32],
+    /// Each boundary output.
+    pub outputs: &'static [OutputPlace],
 }
 
 /// A state pin as loaded into the flat state: its `VALUE`, its `PREVIOUS`, and two flag bytes, its `CHANGED` byte and
@@ -198,7 +309,7 @@ impl PassGroups {
 
     /// Opens a group: its `registers` commit, whose bytes `close` gives. Returns where the group starts.
     pub fn open(&mut self) -> GroupMark {
-        let mark = GroupMark { entry: self.entries.len(), byte: self.bytes.len() };
+        let mark = self.mark();
         self.entries.push(GroupCommit { statement: Self::REGISTERS, offset: 0, start: mark.byte as u32, length: 0 });
         mark
     }
@@ -219,6 +330,17 @@ impl PassGroups {
     pub fn discard(&mut self, mark: GroupMark) {
         self.entries.truncate(mark.entry);
         self.bytes.truncate(mark.byte);
+    }
+
+    /// The commits of the last group but its `registers` commit, as `(statement, offset, bytes)`.
+    pub fn last_group(&self) -> impl Iterator<Item = (u32, u32, &[u8])> {
+        let start = self.entries.iter().rposition(|entry| entry.statement == Self::REGISTERS).map_or(self.entries.len(), |k| k + 1);
+        self.entries[start..].iter().map(|entry| (entry.statement, entry.offset, &self.bytes[entry.start as usize..(entry.start + entry.length) as usize]))
+    }
+
+    /// Where the next group would start.
+    pub fn mark(&self) -> GroupMark {
+        GroupMark { entry: self.entries.len(), byte: self.bytes.len() }
     }
 
     /// The number of groups.
@@ -246,18 +368,31 @@ impl FusedGuard {
     /// The statement of the unit's reaction that commits the ordinal of the member that faulted.
     pub const FAULT: u32 = 1;
 
-    /// Runs `kernel`, the code of member `ordinal`.
-    pub fn run(cx: &ReactionFrameLens<'_>, ordinal: u32, kernel: impl FnOnce() -> Result<(), Fault>) -> Result<(), Fault> {
+    /// Runs `kernel`, the code of member `ordinal`. With no frame (a later pass of a closed domain, which is discarded
+    /// whole when it faults) nothing is committed.
+    pub fn run(cx: Option<&ReactionFrameLens<'_>>, ordinal: u32, kernel: impl FnOnce() -> Result<(), Fault>) -> Result<(), Fault> {
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(kernel)) {
             Ok(Ok(())) => Ok(()),
             Ok(Err(fault)) => {
-                Self::name(cx, ordinal)?;
+                if let Some(cx) = cx {
+                    Self::name(cx, ordinal)?;
+                }
                 Err(fault)
             }
             Err(panic) => {
-                let _named = Self::name(cx, ordinal);
+                if let Some(cx) = cx {
+                    let _named = Self::name(cx, ordinal);
+                }
                 std::panic::resume_unwind(panic)
             }
+        }
+    }
+
+    /// Runs `pass`, a later pass of a closed domain: a fault, a panic or a finish in it is `LaterPass::Dropped`.
+    pub fn later(pass: impl FnOnce() -> Result<LaterPass, Fault>) -> LaterPass {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(pass)) {
+            Ok(Ok(end)) => end,
+            Ok(Err(_)) | Err(_) => LaterPass::Dropped,
         }
     }
 

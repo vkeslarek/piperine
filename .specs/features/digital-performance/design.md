@@ -775,6 +775,23 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   unchanged (resumes the panic, which the thunk turns into the same fault the member's own call gives). The test
   `a_reaction_kernel_commits_what_its_reaction_commits` takes the members' own reactions, called on the same bytes, as
   the oracle of the whole group for the seven bench cases.
+- **T48, a later pass.** In a closed domain `react` goes on after pass 1 (unless it finished): `FlatState::advance`
+  moves the flat state to what the engine holds at the next microstep (`registers` takes `next` when the last group
+  committed it, a change exactly when its bytes move, mask included, as the store's write is; each input's `CHANGED`
+  clear; each committed output takes the last group's commit), the definitions run again, `FlatState::settle` gives
+  `derived` and the outputs their change (bytes moved) and `PREVIOUS`, then the heads and one pass as in pass 1 with no
+  frame: `FusedGuard::run(None, ..)` commits no ordinal, and `FusedGuard::later` turns a fault, a panic or a finish
+  into `LaterPass::Dropped`, whose group (records included) `PassGroups::discard` drops. The passes stop when none is
+  triggered (`Converged`), at a discarded pass, or at `pass_limit` passes, pass 1 counted.
+- **T48, an event on a derived net never sits in a domain.** The grouping keys a domain by the nets its heads watch and
+  joins a watched net's writer only when a reaction commits it; a definition between a register and a watcher is left
+  out as `JoinsTwoDomains` (seen while writing the T48 tests). So `derived`'s `changed` bytes and `settle`'s change of
+  `derived` serve no head today; a later pass's definitions matter through the values the reactions read, which
+  `a_later_pass_reads_the_definitions_of_its_own_microstep` proves.
+- **T48, test names (AFK decision 2026-12-09, for the user's review).** The naming guard has no word "discarded",
+  so the two tests of tasks.md named `..._is_discarded...` are `a_later_pass_that_faults_is_dropped_with_its_records`
+  and `a_later_pass_that_finishes_is_dropped`, and the end of such a pass is `LaterPass::Dropped`; the cheapest
+  option, as adding a word to the dictionary is a guard change outside the task.
 
 ---
 

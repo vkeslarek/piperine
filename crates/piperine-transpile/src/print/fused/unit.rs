@@ -9,7 +9,10 @@
 //! - `react` loads its frame, finds the triggered members as `events` does, and runs one pass (two-phase, design.md
 //!   §8.3): each triggered member reaction on the snapshot, its commits kept, then applied to `next` in the engine's
 //!   order; the pass's group (`registers` or the zero-length marker, then the boundary commits and the records) goes to
-//!   the frame. A member that faults names itself through the `fault` statement (`runtime::FusedGuard`).
+//!   the frame. A member that faults names itself through the `fault` statement (`runtime::FusedGuard`). In a closed
+//!   domain (design.md §8.4) the passes go on in the same call, each over what the engine would hold at its microstep,
+//!   one group each, until no member is triggered, a pass faults or finishes (dropped whole, to run again at its own
+//!   microstep), or the passes reach `pass_limit`.
 //!
 //! The flat state is scratch the unit keeps only to spare an allocation: every call loads what it reads from its own
 //! frame.
@@ -18,7 +21,7 @@ use std::collections::BTreeSet;
 
 use piperine_abi::raw::{RawFunction, RawShape};
 use piperine_ir::Ir;
-use piperine_plan::{BodyPlan, FusedDomainPlan, FusedUnitPlan, SlotWriter};
+use piperine_plan::{BodyPlan, FusedDomainPlan, FusedSites, FusedUnitPlan, SlotWriter};
 
 use crate::TranspileError;
 use crate::print::fused::layout::{BlockRegion, WorkLayout};
@@ -219,9 +222,10 @@ impl<'a> FusedUnitPrinter<'a> {
         t.line("}");
     }
 
-    /// The method `react_`: one pass, its group handed to the frame.
-    fn react_text(t: &mut Text) {
-        t.line("/// One pass over the triggered members; its group goes to the frame.");
+    /// The method `react_`: pass 1, then, in a closed domain, the later passes until one converges, is discarded, or
+    /// the passes reach `pass_limit`; every group kept is handed to the frame.
+    fn react_text(t: &mut Text, closed: bool) {
+        t.line("/// Pass 1 over the triggered members, then (a closed domain) the later passes; the groups go to the frame.");
         t.line("fn react_(&self, cx_: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
         t.indented(|t| {
             t.line("let mut scratch_ = self.scratch.borrow_mut();");
@@ -230,18 +234,109 @@ impl<'a> FusedUnitPrinter<'a> {
             t.line("runtime::FlatState::load_reaction(work_, cx_, &REACT_READS)?;");
             t.line("groups.clear();");
             t.line("Self::heads_(work_)?;");
-            t.line("let finished_ = Self::pass_(cx_, work_, commits, groups)?;");
+            t.line("let finished_ = Self::pass_(Some(cx_), work_, commits, groups)?;");
+            if closed {
+                t.line("if !finished_ {");
+                t.indented(Self::loop_text);
+                t.line("}");
+            }
             t.line("groups.flush(cx_)?;");
             t.line("Ok(if finished_ { ReactionOutcome::Finish } else { ReactionOutcome::Continue })");
         });
         t.line("}");
     }
 
+    /// The loop of the later passes of a closed domain.
+    fn loop_text(t: &mut Text) {
+        t.line("let limit_ = runtime::FlatState::count(work_, PASS_LIMIT);");
+        t.line("let mut passes_ = 1;");
+        t.line("while passes_ < limit_ {");
+        t.indented(|t| {
+            t.line("let mark_ = groups.mark();");
+            t.line("match runtime::FusedGuard::later(|| Self::later_(work_, commits, groups)) {");
+            t.indented(|t| {
+                t.line("runtime::LaterPass::Kept => passes_ += 1,");
+                t.line("runtime::LaterPass::Converged => break,");
+                t.line("runtime::LaterPass::Dropped => {");
+                t.indented(|t| {
+                    t.line("groups.discard(mark_);");
+                    t.line("break;");
+                });
+                t.line("}");
+            });
+            t.line("}");
+        });
+        t.line("}");
+    }
+
+    /// The associated function `later_`: one later pass of a closed domain, over what the engine holds at its microstep.
+    fn later_text(t: &mut Text, definitions: &[ScheduleTable]) {
+        t.line("/// A later pass: `next` landed, the definitions and the event heads run again, then the triggered members.");
+        t.line("fn later_(work_: &mut [u8], commits_: &mut runtime::MemberCommits, groups_: &mut runtime::PassGroups) -> Result<runtime::LaterPass, Fault> {");
+        t.indented(|t| {
+            t.line("runtime::FlatState::advance(work_, &LATER, groups_);");
+            for table in definitions {
+                Self::run_text(t, table);
+            }
+            t.line("runtime::FlatState::settle(work_, &LATER);");
+            t.line("if !Self::heads_(work_)? {");
+            t.indented(|t| t.line("return Ok(runtime::LaterPass::Converged);"));
+            t.line("}");
+            t.line("if Self::pass_(None, work_, commits_, groups_)? {");
+            t.indented(|t| t.line("return Ok(runtime::LaterPass::Dropped);"));
+            t.line("}");
+            t.line("Ok(runtime::LaterPass::Kept)");
+        });
+        t.line("}");
+    }
+
+    /// What a later pass moves: the `LaterPlaces` of the unit, and the place of `pass_limit`.
+    fn later_places_text(&self) -> String {
+        let layout = self.schedule.layout;
+        let domain = self.schedule.domain;
+        let block = |region: &BlockRegion| format!("runtime::BlockPlace {{ value: {}, previous: {}, length: {}, flags: {} }}", region.value, region.previous, region.length, region.flags);
+        let inputs = layout.inputs.iter().map(|edge| edge.changed.to_string()).collect::<Vec<_>>().join(", ");
+        let mut committed = 0;
+        let mut outputs = Vec::new();
+        for ((output, edge), before) in domain.boundary.outputs.iter().zip(&layout.outputs).zip(&layout.output_before) {
+            let statement = if output.writer == SlotWriter::Register {
+                committed += 1;
+                (FusedSites::FAULT + committed).to_string()
+            } else {
+                "runtime::OutputPlace::DEFINED".to_string()
+            };
+            outputs.push(format!("runtime::OutputPlace {{ value: {}, previous: {}, changed: {}, before: {before}, length: {}, statement: {statement} }}", edge.value, edge.previous, edge.changed, edge.length));
+        }
+        let mut t = Text::new();
+        t.line(&format!("const PASS_LIMIT: usize = {};", layout.pass_limit));
+        t.line("");
+        t.line("static LATER: runtime::LaterPlaces = runtime::LaterPlaces {");
+        t.indented(|t| {
+            t.line(&format!("registers: {},", block(&layout.registers)));
+            t.line(&format!("next: {},", layout.next));
+            t.line(&format!("mask: ({}, {}),", domain.state.mask.0, domain.state.mask.1));
+            t.line(&format!("derived: {},", block(&layout.derived)));
+            t.line(&format!("derived_before: {},", layout.derived_before));
+            t.line(&format!("inputs: &[{inputs}],"));
+            t.line("outputs: &[");
+            t.indented(|t| {
+                for output in &outputs {
+                    t.line(&format!("{output},"));
+                }
+            });
+            t.line("],");
+        });
+        t.line("};");
+        let mut text = t.finish();
+        text.pop();
+        text
+    }
+
     /// The associated function `pass_`: the triggered member reactions on the snapshot, then their commits applied to
     /// `next` and kept as one group; whether a member asked to finish.
     fn pass_text(t: &mut Text, reactions: &[ScheduleTable]) {
         t.line("/// One pass: every triggered member reaction on the snapshot, then their commits, as one group.");
-        t.line("fn pass_(cx_: &ReactionFrameLens<'_>, work_: &mut [u8], commits_: &mut runtime::MemberCommits, groups_: &mut runtime::PassGroups) -> Result<bool, Fault> {");
+        t.line("fn pass_(cx_: Option<&ReactionFrameLens<'_>>, work_: &mut [u8], commits_: &mut runtime::MemberCommits, groups_: &mut runtime::PassGroups) -> Result<bool, Fault> {");
         t.indented(|t| {
             t.line("let (state_, next_) = work_.split_at_mut(NEXT);");
             t.line("let next_ = &mut next_[..REGISTERS_SIZE];");
@@ -320,6 +415,9 @@ impl<'a> FusedUnitPrinter<'a> {
                 places.push(self.schedule.layout.frame_read(self.schedule.unit, read).ok_or_else(|| self.unsupported(&format!("a read of aspect {} of entry {} in `react`", read.aspect, read.index)))?);
             }
             items.extend([Self::places_text("REACT_READS", &places), self.registers_text(), self.slots_text()]);
+            if self.schedule.domain.stability.is_closed() {
+                items.push(self.later_places_text());
+            }
         }
         items.extend(definitions.iter().chain(&events).chain(&reactions).map(ScheduleTable::text));
         for path in ["std::cell::RefCell", "piperine_abi::shape::index::WritePosition"] {
@@ -328,7 +426,7 @@ impl<'a> FusedUnitPrinter<'a> {
         let mut arms: Vec<String> = Vec::new();
         arms.extend(evaluate.map(|(k, _)| format!("{k} => self.evaluate_(cx),")));
         arms.extend(heads.map(|(k, _)| format!("{k} => self.events_(cx),")));
-        let parts = ModuleParts { kernels, items, arms, definitions, events, reactions, reacts: react.is_some(), shape: shapes.prototype(&self.schedule.unit.builder) };
+        let parts = ModuleParts { kernels, items, arms, definitions, events, reactions, reacts: react.is_some(), closed: self.schedule.domain.stability.is_closed(), shape: shapes.prototype(&self.schedule.unit.builder) };
         Ok(FusedModule { module: Self::module_name(self.index), name: Self::device_name(self.index), text: self.module_text(&parts) })
     }
 
@@ -389,9 +487,13 @@ impl<'a> FusedUnitPrinter<'a> {
         }
         if parts.reacts {
             t.line("");
-            Self::react_text(t);
+            Self::react_text(t, parts.closed);
             t.line("");
             Self::pass_text(t, &parts.reactions);
+            if parts.closed {
+                t.line("");
+                Self::later_text(t, &parts.definitions);
+            }
         }
     }
 
@@ -454,6 +556,8 @@ struct ModuleParts {
     reactions: Vec<ScheduleTable>,
     /// Whether the unit has `react`.
     reacts: bool,
+    /// Whether its domain is closed: `react` runs the later passes.
+    closed: bool,
     /// The shape's prototype.
     shape: String,
 }

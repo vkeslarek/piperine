@@ -242,8 +242,13 @@ impl UnitCells {
     /// Runs the unit's reaction on these cells, `pass_limit` 64; returns what it returned and each commit as
     /// `(statement, bytes)`, in the order made.
     pub fn react(&self, handle: &mut DeviceHandle) -> (Result<ReactionOutcome, CallError>, Vec<(u32, Vec<u8>)>) {
+        self.react_bounded(handle, 64)
+    }
+
+    /// Runs the unit's reaction on these cells with `pass_limit` `limit`.
+    pub fn react_bounded(&self, handle: &mut DeviceHandle, limit: u32) -> (Result<ReactionOutcome, CallError>, Vec<(u32, Vec<u8>)>) {
         let mut cells = self.clone();
-        cells.give(FusedUnitPlan::PASS_LIMIT, aspect::DISCRETE_PIN_VALUE, 64u32.to_le_bytes().to_vec());
+        cells.give(FusedUnitPlan::PASS_LIMIT, aspect::DISCRETE_PIN_VALUE, limit.to_le_bytes().to_vec());
         let reads = FrameCall::items(&FrameCall::items(&handle.shape().reactions)[0].reads);
         let lengths = handle.frame_lengths().and_then(|l| l.reaction_read_lengths_of(ReactionIndex::at(0))).expect("the read lengths of `react`").to_vec();
         let input: Vec<Vec<u8>> = reads

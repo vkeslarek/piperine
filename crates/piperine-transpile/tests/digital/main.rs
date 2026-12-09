@@ -7,6 +7,7 @@ mod digital_circuit;
 mod dpwm;
 mod environment;
 mod fused_kernels;
+mod fused_passes;
 mod fused_reactions;
 mod fused_units;
 mod fused_source;

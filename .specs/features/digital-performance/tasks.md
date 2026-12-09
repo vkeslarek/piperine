@@ -1407,8 +1407,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests on units compiled in process: `a_ripple_counter_returns_one_group_per_stage`, `a_single_clock_domain_returns_one_group`, `a_later_pass_that_faults_is_discarded_with_its_records`, `a_later_pass_that_finishes_is_discarded`, `the_loop_stops_at_the_pass_limit`, `a_domain_that_is_not_closed_returns_one_group`
-- [ ] Gate check passes: Golden
+- [x] tests on units compiled in process: `a_ripple_counter_returns_one_group_per_stage`, `a_single_clock_domain_returns_one_group`, `a_later_pass_that_faults_is_dropped_with_its_records`, `a_later_pass_that_finishes_is_dropped`, `the_loop_stops_at_the_pass_limit`, `a_domain_that_is_not_closed_returns_one_group`, and `a_later_pass_reads_the_definitions_of_its_own_microstep` (`fused_passes.rs`)
+- [x] Gate check passes: Golden (build; `piperine-transpile` `--lib`, `digital`, `golden`)
 
 **Tests**: integration
 **Gate**: golden
