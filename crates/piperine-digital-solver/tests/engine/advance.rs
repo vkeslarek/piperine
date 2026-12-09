@@ -6,6 +6,10 @@ use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{And2, ClockWatch, DataFlipFlop, LaterDelayed, Inverter, Lagged, Odd, Sampler, Setter, Settler, Stub, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::layout::{HIGH, LOW};
+use piperine_abi::shape::index::EventPinIndex;
+use piperine_abi::shape::view::ShapeView;
+use piperine_digital_solver::pin_tables::PinPlace;
+use piperine_digital_solver::plan::DigitalBinding;
 use piperine_digital_solver::advance::{AdvanceStep, DigitalAdvance};
 use piperine_digital_solver::landing::{DigitalLandingCause, LandingTest, TimePointRule};
 use piperine_digital_solver::run::{Firing, Phase};
@@ -364,6 +368,26 @@ fn the_landing_test_names_the_first_cause_that_holds() {
 }
 
 #[test]
+fn the_reactions_listed_from_the_fired_nets_are_those_a_scan_of_every_reaction_finds() {
+    // two nets fire, the later instance's first: the listing is in (instance, reaction) order, each reaction once,
+    // and holds no reaction whose event net did not fire
+    let design = vec![
+        ("first", Setter::handle(), vec![("up", "cross"), ("out", "a")]),
+        ("stub", Stub::handle(), vec![("go", "go"), ("out", "b")]),
+        ("quiet", Setter::handle(), vec![("up", "other"), ("out", "c")]),
+        ("last", Setter::handle(), vec![("up", "cross"), ("out", "e")]),
+    ];
+    let d = Landings::engine_with(design, &[]);
+    let mut store = Store::new(&d.plan().nets);
+    store.begin_microstep();
+    store.fire(EngineBinding::net(&d, "go"));
+    store.fire(EngineBinding::net(&d, "cross"));
+    let listed = Firing::fired(d.plan(), Phase::Microstep, &store);
+    assert_eq!(listed, Landings::reactions_on_fired_nets(&d, &store));
+    assert_eq!(listed.iter().map(|firing| firing.instance).collect::<Vec<_>>(), [0, 1, 3], "the setter on the quiet net is not listed");
+}
+
+#[test]
 fn the_landing_test_gives_no_cause_when_nothing_observable_fires() {
     let design = || vec![("cmp", Setter::handle(), vec![("up", "cross"), ("out", "above")])];
     assert_eq!(Landings::cause_after_functions(design(), &[], "cross", &[], false), None);
@@ -597,7 +621,25 @@ impl Landings {
         store.begin_microstep();
         store.fire(EngineBinding::net(&d, fire));
         let firing = Firing::fired(d.plan(), Phase::Microstep, &store);
+        assert_eq!(firing, Landings::reactions_on_fired_nets(&d, &store), "the engine's listing is the scan of every reaction");
         LandingTest::new(TimePointRule::Declared, d.plan(), &waited).after_functions(&store, &firing, analog_read_changed)
+    }
+
+    /// R1 as a scan written apart from the engine: every reaction of every instance of `d`, in (instance, reaction)
+    /// order, that has a triggering event pin on a net that fired in this microstep of `store`. The engine lists the
+    /// reactions from the fired nets instead (`Firing::fired`); this is the listing it is held to.
+    fn reactions_on_fired_nets(d: &EngineDigital, store: &Store) -> Vec<Firing> {
+        let mut fired = Vec::new();
+        for (instance, placed) in d.plan().instances.iter().enumerate() {
+            let view = ShapeView::of(placed.handle.shape()).expect("the shape reads");
+            for (reaction, specification) in view.reactions() {
+                let on_fired_net = |event: &EventPinIndex| matches!(placed.pins[PinPlace::Event(*event)], DigitalBinding::Net(net) if store.fired(net));
+                if specification.triggering_events.iter().any(on_fired_net) {
+                    fired.push(Firing { instance, reaction: reaction.position() as usize, on_settle: false });
+                }
+            }
+        }
+        fired
     }
 
     /// The ticks `advance` lands on before `to`, each instant then run whole as the owner does at the
