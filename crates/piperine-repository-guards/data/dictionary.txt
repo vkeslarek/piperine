@@ -78,6 +78,7 @@ align
 aligned
 alignment
 alike
+alive
 all
 allocate
 allocates
@@ -1182,6 +1183,8 @@ forbids
 force
 forced
 foreign
+forget
+forgets
 forks
 form
 format
