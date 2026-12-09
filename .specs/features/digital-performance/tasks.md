@@ -3178,8 +3178,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] test: `every_design_runs_the_same_in_the_three_modes`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-parity --test fusion`)
+- [x] test: `every_design_runs_the_same_in_the_three_modes` — `test modes::every_design_runs_the_same_in_the_three_modes ... ok`
+- [x] Gate check passes: Quick (`cargo test -p piperine-parity --test fusion`) — `test result: ok. 18 passed; 0 failed; ... finished in 902.99s`
 
 **Tests**: integration
 **Gate**: quick
@@ -3236,8 +3236,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 #### T68: The project's documents
 
-**What**: `ROADMAP.md` (the row of this feature), `ARCHITECTURE.md` (the fused unit on the path, the rule of pass groups, per the answer to question D4), `CLAUDE.md` (the pipeline line, the two on-demand targets), `README.md` of `examples/buck` where it lists on-demand targets, and spec.md's traceability (each requirement with its tasks and status). And one `GAPS.md` row (added 2026-12-09 during the AFK run, after T76): a run's fixed setup and teardown cost, about 50 ms at 10 000 instances (about 5 us per instance), of which the drop of the bound solver is 61 %; the bench times the cycle window and prints the two apart (`PRINT run <case> setup_ms= teardown_ms=`, `diagnosis.md` "The cycle window"); the owner is a later feature. `ROADMAP.md`'s v1 order: item 5 is `spice-models` phase 0 (`alias`) and phase 9 (`convolve`), then item 6 is `front-end-scaling`: the quadratic compile time of the front end (`Design::impls_of`; 35 s at 10 000 instances, over 72 min at 100 000), so designs up to about 1 million digital elements compile (user, 2026-12-10); the items after it shift by one. `GAPS.md` holds the matching row (V19), its owner `front-end-scaling`.
-**Where**: `ARCHITECTURE.md`, `GAPS.md`
+**What**: `ROADMAP.md` (the row of this feature), `ARCHITECTURE.md` (the fused unit on the path, the rule of pass groups, per the answer to question D4), `CLAUDE.md` (the pipeline line, the two on-demand targets), `README.md` of `examples/buck` where it lists on-demand targets, and spec.md's traceability (each requirement with its tasks and status). And one `GAPS.md` row (added 2026-12-09 during the AFK run, after T76): a run's fixed setup and teardown cost, about 50 ms at 10 000 instances (about 5 us per instance), of which the drop of the bound solver is 61 %; the bench times the cycle window and prints the two apart (`PRINT run <case> setup_ms= teardown_ms=`, `diagnosis.md` "The cycle window"); the owner is a later feature. `ROADMAP.md`'s v1 order: item 5 is `spice-models` phase 0 (`alias`) and phase 9 (`convolve`), then item 6 is `front-end-scaling`: the quadratic compile time of the front end (`Design::impls_of`; 35 s at 10 000 instances, over 72 min at 100 000), so designs up to about 1 million digital elements compile (user, 2026-12-10); the items after it shift by one. `GAPS.md` holds the matching row (V19), its owner `front-end-scaling`. And (user, 2026-12-10) a Fable agent (model `fable`) refines the next feature, `front-end-scaling`, with the tlc-spec-driven workflow (Specify, Design, Tasks) against the current code, into `.specs/features/front-end-scaling/` (spec.md, design.md, tasks.md): its goal is the front end's quadratic compile time (`Design::impls_of` and whatever else the profile finds; 35 s at 10 000 instances, over 72 min at 100 000), so designs up to about 1 million digital elements compile; `spice-models` phases 0 (the `alias` amendment) and 9 (`convolve`) land before it and touch the language front end, so the refinement reads `~/Git/piperine-spice` (branch `feature/spice-models`, its feature folder) and accounts for them.
+**Where**: `ARCHITECTURE.md`, `GAPS.md`, `.specs/features/front-end-scaling/`
 **Depends on**: T67
 **Reuses**: `the_architecture_document_names_every_step_and_owner`, `instructions_list_the_kept_crates`
 **Requirement**: DP-01, DP-25
@@ -3248,6 +3248,7 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 - [ ] both guards pass
 - [ ] no sentence names a figure that `diagnosis.md` does not hold
 - [ ] `GAPS.md` holds the row of a run's fixed setup and teardown cost, its owner a later feature
+- [ ] `.specs/features/front-end-scaling/` holds spec.md, design.md and tasks.md, written by a Fable agent, and `validate_tasks.py` passes on its tasks.md; the user approves the three before the feature runs
 - [ ] Gate check passes: Quick (`cargo test -p piperine-repository-guards`)
 
 **Tests**: integration

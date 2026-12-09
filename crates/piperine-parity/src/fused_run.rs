@@ -3,6 +3,9 @@
 //! every instance its own device (`FusionChoice::Members`), under a sink that states the host's interest. What the
 //! two runs observed (every change and firing of a net, every record, in order), the records decoded, the accepted
 //! steps and the error compared byte for byte: a difference is a defect of fusion.
+//!
+//! The same runs hold the modes of a domain to each other (design.md §9, spec DP-P6 AC 3): every domain in its rule's
+//! mode, every domain `Full`, every domain `Tracked` (`ModeRuns`).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -46,6 +49,31 @@ pub struct Observed {
 }
 
 impl Observed {
+    /// The first part this run and `other` differ in, as text naming this run `mine` and the other `theirs`; `None`
+    /// when they observed the same.
+    pub fn difference_from(&self, other: &Observed, (mine, theirs): (&str, &str)) -> Option<String> {
+        if self.error != other.error {
+            return Some(format!("the error: {mine} {:?}, {theirs} {:?}", self.error, other.error));
+        }
+        if self.steps != other.steps {
+            return Some(format!("the accepted steps: {mine} {:?}, {theirs} {:?}", self.steps, other.steps));
+        }
+        if self.rejected != other.rejected {
+            return Some(format!("the rejected steps: {mine} {}, {theirs} {}", self.rejected, other.rejected));
+        }
+        if self.records != other.records {
+            return Some(format!("the records: {mine} {:?}, {theirs} {:?}", self.records, other.records));
+        }
+        let at = self.observations.iter().zip(&other.observations).position(|(one, two)| one != two);
+        match at {
+            Some(at) => Some(format!("observation {at}: {mine} {:?}, {theirs} {:?}", self.observations[at], other.observations[at])),
+            None if self.observations.len() != other.observations.len() => {
+                Some(format!("{} observations {mine}, {} {theirs}", self.observations.len(), other.observations.len()))
+            }
+            None => None,
+        }
+    }
+
     /// The changes of the net at `path`: instant in ticks and bytes, in order, the operating point's included.
     pub fn changes(&self, path: &str) -> Vec<(i64, Vec<u8>)> {
         self.observations
@@ -102,26 +130,27 @@ impl Comparison {
 
     /// The first part the two runs differ in, as text; `None` when they are identical.
     pub fn difference(&self) -> Option<String> {
-        if self.fused.error != self.unfused.error {
-            return Some(format!("the error: fused {:?}, unfused {:?}", self.fused.error, self.unfused.error));
-        }
-        if self.fused.steps != self.unfused.steps {
-            return Some(format!("the accepted steps: fused {:?}, unfused {:?}", self.fused.steps, self.unfused.steps));
-        }
-        if self.fused.rejected != self.unfused.rejected {
-            return Some(format!("the rejected steps: fused {}, unfused {}", self.fused.rejected, self.unfused.rejected));
-        }
-        if self.fused.records != self.unfused.records {
-            return Some(format!("the records: fused {:?}, unfused {:?}", self.fused.records, self.unfused.records));
-        }
-        let at = self.fused.observations.iter().zip(&self.unfused.observations).position(|(fused, unfused)| fused != unfused);
-        match at {
-            Some(at) => Some(format!("observation {at}: fused {:?}, unfused {:?}", self.fused.observations[at], self.unfused.observations[at])),
-            None if self.fused.observations.len() != self.unfused.observations.len() => {
-                Some(format!("{} observations fused, {} unfused", self.fused.observations.len(), self.unfused.observations.len()))
-            }
-            None => None,
-        }
+        self.fused.difference_from(&self.unfused, ("fused", "unfused"))
+    }
+}
+
+/// The three runs of one design under the modes of its domains (spec DP-P6 AC 3), each under the same watch.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModeRuns {
+    /// Every domain in the mode its rule chose.
+    pub chosen: Observed,
+    /// Every domain `Full`.
+    pub full: Observed,
+    /// Every domain `Tracked`.
+    pub tracked: Observed,
+    /// How many domains the fusion plan of the design holds.
+    pub domains: usize,
+}
+
+impl ModeRuns {
+    /// The first part a forced mode's run differs from the chosen one in, as text; `None` when the three are identical.
+    pub fn difference(&self) -> Option<String> {
+        self.full.difference_from(&self.chosen, ("full", "chosen")).or_else(|| self.tracked.difference_from(&self.chosen, ("tracked", "chosen")))
     }
 }
 
@@ -191,6 +220,13 @@ impl<'b> FusedRun<'b> {
             Ok(result) => Observed { observations, records, steps: result.iter().map(|s| (s.time() * 1e15).round() as i64).collect(), rejected: result.stats.steps_rejected, error: None },
             Err(error) => Observed { observations, records, steps: Vec::new(), rejected: 0, error: Some(error.to_string()) },
         }
+    }
+
+    /// The design run in the three modes of its domains under the same watch, the one the unfused run sees.
+    pub fn modes(&self, stop: f64, step: f64) -> ModeRuns {
+        let interest = self.watch(stop, step).interest();
+        let run = |request: FusionModeRequest| self.run(FusionChoice::Units(request), interest.clone(), stop, step);
+        ModeRuns { chosen: run(FusionModeRequest::Chosen), full: run(FusionModeRequest::Full), tracked: run(FusionModeRequest::Tracked), domains: self.report().domains.len() }
     }
 
     /// The design run fused and unfused under the same watch.
