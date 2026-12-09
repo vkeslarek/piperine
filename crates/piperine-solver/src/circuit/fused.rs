@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use piperine_abi::raw::{List, ShapeField, ShapeLayout, Str};
-use piperine_digital_solver::fused::{FusedMemberPlace, FusedRecordSite, FusedUnit, NetSlice};
+use piperine_digital_solver::fused::{FusedDefinition, FusedMemberPlace, FusedRecordSite, FusedUnit, NetSlice};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 
 /// Which state pin of the unit holds a slot.
@@ -85,6 +85,30 @@ pub struct FusedParam {
     pub seed: Vec<u8>,
 }
 
+/// A definition of a member, in the unit's static order, by the names of the nets it reads and writes: what the
+/// engine orders it by among the functions outside the unit when nothing is fused.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FusedDefinitionNets {
+    /// The member's ordinal.
+    pub member: u32,
+    /// The definition's function index in the member's shape.
+    pub function: u32,
+    /// The names of the nets it reads that a function outside the unit may write: a slot or a port's net.
+    pub reads: Vec<String>,
+    /// The names of the nets it writes: a slot or a port's net.
+    pub writes: Vec<String>,
+}
+
+impl FusedDefinitionNets {
+    /// The definition with its nets as the engine's, each found by `net`; a name `net` does not know is refused.
+    fn resolved(&self, net: &impl Fn(&str) -> Option<DigitalNetId>) -> Result<FusedDefinition, String> {
+        let find = |names: &[String]| -> Result<Vec<DigitalNetId>, String> {
+            names.iter().map(|name| net(name).ok_or_else(|| format!("a definition of member {} names net `{name}`, which the unit has no slot or port on", self.member))).collect()
+        };
+        Ok(FusedDefinition { member: self.member, function: self.function, reads: find(&self.reads)?, writes: find(&self.writes)? })
+    }
+}
+
 /// What a fused unit stands for: its slots, the site of each record it commits, its members' paths, its commit mask
 /// and its members' params.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -97,6 +121,9 @@ pub struct FusedDevice {
     pub members: Vec<String>,
     /// Where each member stands among the devices when nothing is fused, by ordinal.
     pub places: Vec<FusedMemberPlace>,
+    /// The members' definitions, in the order `evaluate` runs them: `evaluate_fault` names the one that faulted by
+    /// one more than its position here.
+    pub definitions: Vec<FusedDefinitionNets>,
     /// The commit mask of `registers`: its first byte and length.
     pub mask: (u32, u32),
     /// The members' params the unit has ports for.
@@ -168,6 +195,13 @@ impl FusedDevice {
             sites: self.sites.clone(),
             members: self.members.clone(),
             places: self.places.clone(),
+            definitions: Vec::new(),
         })
+    }
+
+    /// The unit's definitions with their nets as the engine's, each found by `net` once the unit's slots are declared;
+    /// a name `net` does not know is refused.
+    pub(crate) fn definitions(&self, net: impl Fn(&str) -> Option<DigitalNetId>) -> Result<Vec<FusedDefinition>, String> {
+        self.definitions.iter().map(|definition| definition.resolved(&net)).collect()
     }
 }

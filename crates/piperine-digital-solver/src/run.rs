@@ -26,7 +26,7 @@ use crate::settle::SettleCommits;
 use crate::store::Store;
 use crate::tick::{Due, TickResolution, DigitalTick};
 use crate::error::DigitalError;
-use crate::fused::{FusedMemberPlace, FusedUnit, HeldObservation};
+use crate::fused::{FusedMemberPlace, FusedUnit, HeldObservation, UnfusedOrder};
 
 /// The values a call reads that are not pins: time, `STATIC`, `TICK`, `HORIZON`, and the
 /// continuation values `GMIN` and `SOURCE_SCALE` (ABI §7.1).
@@ -179,6 +179,15 @@ impl DirtyOrder {
         None
     }
 
+    /// The dirty positions still ahead of the running walk, in increasing order.
+    fn pending(&self) -> Vec<u32> {
+        let ahead = |position: &u32| self.member[*position as usize] && self.cursor.is_none_or(|cursor| *position > cursor);
+        let mut positions: Vec<u32> = self.ahead.iter().map(|Reverse(position)| *position).filter(ahead).collect();
+        positions.sort_unstable();
+        positions.dedup();
+        positions
+    }
+
     /// Leaves the dirty step at `position`, which the walk passes, to the next walk.
     fn defer(&mut self, position: u32) {
         self.behind.push(position);
@@ -215,6 +224,15 @@ impl DirtyOrder {
             self.mark(*position);
         }
     }
+}
+
+/// A call of a function that failed.
+struct FailedFunction {
+    /// What the run stops with if this failure is its first.
+    stop: RunStop,
+    /// When the function is a unit's and a definition of a member faulted, the definition's position in the unit's
+    /// table; `None` for an instance's own failure.
+    definition: Option<usize>,
 }
 
 /// Why a walk over the functions stopped.
@@ -566,9 +584,70 @@ impl<'a> FunctionRun<'a> {
         called
     }
 
+    /// Calls function `f` over `scratch`, and names its failure: a definition of a unit's member that faulted is
+    /// reported as the per-instance run reports it (`first_function_failure`).
+    fn call_into(&self, scratch: &mut CallScratch, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool) -> Result<(), RunStop> {
+        let Err(error) = self.invoke(scratch, ambient, f) else { return Ok(()) };
+        let failed = self.failed_function(scratch, at, f, cone, error);
+        Err(self.first_function_failure(scratch, at, ambient, f, cone, failed))
+    }
+
+    /// Why the call of function `f` stopped the run, `error` its answer and its writes in `scratch`: a `RESHAPE` in a
+    /// cone, or a fault named by the instance, or, when the function is a unit's and a definition of it faulted, by
+    /// the definition's member, the definition's position in the unit's table beside it.
+    fn failed_function(&self, scratch: &CallScratch, at: Instant, f: usize, cone: bool, error: CallError) -> FailedFunction {
+        let plan = self.plan;
+        let node = plan.dag().function(f);
+        let inst = &plan.instances[node.instance as usize];
+        if error.status == status::RESHAPE && cone {
+            return FailedFunction { stop: RunStop::Reshape(inst.path.clone()), definition: None };
+        }
+        let call_plan = plan.call_plans.plan(node.instance as usize, node.function_index as usize);
+        // a unit's function whose definition faulted wrote the definition into `evaluate_fault`: the fault is its member's
+        let defining = plan.fused.defining(node.instance as usize, call_plan.writes, &inst.pins, scratch.writes.region(call_plan.write_bytes));
+        let stop = RunStop::Error(Self::evaluate_fault(error, at, defining.map_or(inst.path.as_str(), |(_, member)| member), &node.name));
+        FailedFunction { stop, definition: defining.map(|(definition, _)| definition) }
+    }
+
+    /// The failure the per-instance run reports when function `f` failed as `failed` says. An instance's own failure is
+    /// its own. When a definition of a unit's member faulted, the functions of an evaluation run in the order of the `Dag` and the first failure ends the
+    /// run, and the unit runs its members' definitions as one function. The order unfused (`UnfusedOrder`) is built,
+    /// and each dirty function still ahead of the walk that runs before the definition unfused and reads nothing the
+    /// unit writes is called too; the failure that stands first unfused is the run's. A function has no memory (ABI
+    /// §7) and the run ends here, so the calls leave nothing behind. A function that reads what the unit writes is not
+    /// called: what it would read unfused is lost with the failed call.
+    fn first_function_failure(&self, scratch: &mut CallScratch, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool, failed: FailedFunction) -> RunStop {
+        let FailedFunction { stop, definition } = failed;
+        let Some(definition) = definition else { return stop };
+        let plan = self.plan;
+        let dag = plan.dag();
+        let standing = UnfusedOrder::of(dag, &plan.nets, &plan.fused).ok().and_then(|order| order.definition(dag.function(f).instance as usize, definition).map(|first| (order, first)));
+        // the order is built from the plan's own dag and the plan's definitions, which close no loop (the fusion plan
+        // left out every member of one): with no order the unit's own failure is the one known
+        let Some((order, mut first)) = standing else { return stop };
+        let (mut stop, reached) = (stop, dag.reached_from(f));
+        for position in self.dirty.pending() {
+            let DagStep::Run(g) = dag.order()[position as usize] else { continue };
+            let later = order.function(g).is_some_and(|unfused| unfused >= first);
+            if later || reached[g] || (cone && !plan.cone()[g]) {
+                continue;
+            }
+            let Err(error) = self.invoke(scratch, ambient, g) else { continue };
+            let other = self.failed_function(scratch, at, g, cone, error);
+            let unfused = match other.definition {
+                Some(definition) => order.definition(dag.function(g).instance as usize, definition),
+                None => order.function(g),
+            };
+            if let Some(unfused) = unfused.filter(|unfused| *unfused < first) {
+                (first, stop) = (unfused, other.stop);
+            }
+        }
+        stop
+    }
+
     /// Calls function `f` over `scratch`: fills the reads the store does not serve and the writes with their nets'
     /// bytes, lends every buffer and runs the function.
-    fn call_into(&self, scratch: &mut CallScratch, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool) -> Result<(), RunStop> {
+    fn invoke(&self, scratch: &mut CallScratch, ambient: &InstantEnvironment, f: usize) -> Result<(), CallError> {
         let plan = self.plan;
         let node = plan.dag().function(f);
         let (instance, function) = (node.instance as usize, node.function_index as usize);
@@ -599,7 +678,7 @@ impl<'a> FunctionRun<'a> {
         partials.fill(0.0);
         let read = reads.region(call_plan.read_bytes);
         let DeviceCalls { frames, handles } = devices;
-        let result = frames.function_call(&mut handles[instance], call_plan.frame).and_then(|mut call| {
+        frames.function_call(&mut handles[instance], call_plan.frame).and_then(|mut call| {
             for (position, cell) in call_plan.reads.iter().enumerate() {
                 call.read(position, reader.in_place(cell.place, cell.length).unwrap_or(&read[cell.range()]));
             }
@@ -613,16 +692,7 @@ impl<'a> FunctionRun<'a> {
                 consumed = cell.offset + cell.length;
             }
             call.run(wanted, partials)
-        });
-        if let Err(e) = result {
-            if e.status == status::RESHAPE && cone {
-                return Err(RunStop::Reshape(inst.path.clone()));
-            }
-            // a unit's function whose definition faulted wrote the member into `evaluate_fault`: the fault is the member's
-            let member = plan.fused.defining_member(instance, call_plan.writes, &inst.pins, writes.region(call_plan.write_bytes));
-            return Err(RunStop::Error(Self::evaluate_fault(e, at, member.unwrap_or(&inst.path), &node.name)));
-        }
-        Ok(())
+        })
     }
 
     /// Lands what function `f` wrote into `scratch`, in the order of its writes: a write to an event net fires it when

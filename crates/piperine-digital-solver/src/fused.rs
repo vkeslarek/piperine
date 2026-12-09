@@ -6,6 +6,7 @@
 //!
 //! `DigitalPlan::bind_fused` checks each table against the instance's shape and refuses, by name, one that does not fit.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use piperine_abi::shape::specification::LinkageKind;
@@ -15,8 +16,9 @@ use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::observe::{ObservationBuffer, ObservationNames, RecordOrigin};
 use crate::queue::Instant;
 use crate::call_plan::{CallCell, WritePlace};
+use crate::dag::Dag;
 use crate::pin_tables::{PinPlace, PinTables};
-use crate::plan::{DigitalBinding, DigitalInstancePlan};
+use crate::plan::{DigitalBinding, DigitalInstancePlan, FnNode};
 use crate::reading::{InstanceReading, PinKind};
 
 /// A member net as a range of a state net of its unit.
@@ -61,6 +63,21 @@ pub struct FusedMemberPlace {
     pub order: u32,
 }
 
+/// A definition of a member of a unit, in the order the unit's `evaluate` runs them: the function it is in the member's
+/// shape and the nets it reads and writes, which order it among the functions outside the unit when nothing is fused.
+/// The engine reads it only when a call of the unit fails.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FusedDefinition {
+    /// The member's ordinal.
+    pub member: u32,
+    /// The definition's function index in the member's shape.
+    pub function: u32,
+    /// The nets it reads that a function outside the unit may write.
+    pub reads: Vec<DigitalNetId>,
+    /// The nets it writes.
+    pub writes: Vec<DigitalNetId>,
+}
+
 /// The engine's table of one fused unit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FusedUnit {
@@ -72,8 +89,8 @@ pub struct FusedUnit {
     pub fault: Option<DigitalNetId>,
     /// The net of the unit's `trigger` event pin.
     pub trigger: Option<DigitalNetId>,
-    /// The net of the unit's `evaluate_fault` pin, which a function of the unit writes one more than the ordinal of
-    /// the member whose definition faulted into, when the domain has definitions.
+    /// The net of the unit's `evaluate_fault` pin, which a function of the unit writes one more than the position in
+    /// `definitions` of the definition that faulted into, when the domain has definitions.
     pub evaluate_fault: Option<DigitalNetId>,
     /// The commit mask of `registers`: its first byte and its length.
     pub mask: (u32, u32),
@@ -85,6 +102,9 @@ pub struct FusedUnit {
     pub members: Vec<String>,
     /// Where each member stands when nothing is fused, by ordinal.
     pub places: Vec<FusedMemberPlace>,
+    /// The members' definitions, in the order `evaluate` runs them: `evaluate_fault` names the one that faulted by
+    /// one more than its position here.
+    pub definitions: Vec<FusedDefinition>,
 }
 
 impl FusedUnit {
@@ -220,7 +240,21 @@ impl UnitCheck<'_> {
         for slot in &unit.slots {
             self.slot(unit, slot)?;
         }
+        self.definitions(unit)?;
         self.sites(unit)
+    }
+
+    /// Checks each definition: of a member of the unit, over nets of the plan.
+    fn definitions(&self, unit: &FusedUnit) -> Result<(), DigitalError> {
+        for definition in &unit.definitions {
+            if definition.member as usize >= unit.members.len() {
+                return Err(self.refused(format!("a definition names member {} of {}", definition.member, unit.members.len())));
+            }
+            if let Some(net) = definition.reads.iter().chain(&definition.writes).find(|net| net.0 as usize >= self.nets.len()) {
+                return Err(self.refused(format!("a definition of `{}` names net {}, which does not exist", unit.members[definition.member as usize], net.0)));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -329,16 +363,18 @@ impl FusedTable {
         Some((unit.members.get(ordinal)?.as_str(), *unit.places.get(ordinal)?))
     }
 
-    /// The path of the member whose definition faulted in a failed call of a function of the unit at `instance`: the
-    /// function wrote one more than the member's ordinal into the cell of `cells` that is bound, by `pins`, to the
-    /// unit's `evaluate_fault`, whose bytes are in `written`. `None` for an instance that is no unit, and for a call
-    /// that failed before any definition ran.
-    pub(crate) fn defining_member(&self, instance: usize, cells: &[CallCell<WritePlace>], pins: &PinTables<DigitalBinding>, written: &[u8]) -> Option<&str> {
+    /// The definition that faulted in a failed call of a function of the unit at `instance`, by its position in the
+    /// unit's `definitions`, and its member's path: the function wrote one more than that position into the cell of
+    /// `cells` that is bound, by `pins`, to the unit's `evaluate_fault`, whose bytes are in `written`. `None` for an
+    /// instance that is no unit, and for a call that failed before any definition ran.
+    pub(crate) fn defining(&self, instance: usize, cells: &[CallCell<WritePlace>], pins: &PinTables<DigitalBinding>, written: &[u8]) -> Option<(usize, &str)> {
         let unit = self.unit(instance)?;
         let net = unit.evaluate_fault?;
         let cell = cells.iter().find(|cell| matches!(cell.place, WritePlace::Pin(pin) if pins[pin] == DigitalBinding::Net(net)))?;
         let named = u32::from_le_bytes(written.get(cell.range())?.get(..4)?.try_into().ok()?);
-        unit.members.get(named.checked_sub(1)? as usize).map(String::as_str)
+        let definition = named.checked_sub(1)? as usize;
+        let member = unit.definitions.get(definition)?.member;
+        Some((definition, unit.members.get(member as usize)?.as_str()))
     }
 
     /// How many nets the table was bound over.
@@ -354,6 +390,73 @@ impl FusedTable {
     /// The paths of the instances that are units, in instance order.
     pub(crate) fn unit_paths<'a>(&'a self, instances: &'a [DigitalInstancePlan]) -> impl Iterator<Item = &'a str> + 'a {
         self.units.iter().zip(instances).filter(|(unit, _)| unit.is_some()).map(|(_, instance)| instance.path.as_str())
+    }
+}
+
+/// The order the functions of a plan with units run in when nothing is fused: the `Dag` of the functions of every
+/// instance that is no unit and of every definition of a member, each instance where it stands unfused (a member by
+/// its `FusedMemberPlace`), by the rule `Dag::build` orders every plan by (ABI §9.1). The engine builds it only when a
+/// call of a unit's function fails, to report the fault the per-instance run reports first.
+pub(crate) struct UnfusedOrder {
+    /// The functions in the order they run unfused.
+    dag: Dag,
+    /// Per function of the plan's dag: its index in `dag`; `None` for a function of a unit.
+    functions: Vec<Option<usize>>,
+    /// Per unit, by instance position: the index in `dag` of each of its definitions.
+    definitions: BTreeMap<usize, Vec<usize>>,
+}
+
+impl UnfusedOrder {
+    /// The unfused order of the functions of `plan`, whose units `table` holds, over the plan's `nets`; the error of
+    /// `Dag::build` when the functions have an order no plan has (a cycle the fused dag did not have).
+    pub(crate) fn of(plan: &Dag, nets: &[DigitalNetSpec], table: &FusedTable) -> Result<UnfusedOrder, DigitalError> {
+        let outside = |node: &FnNode| table.unit(node.instance as usize).is_none();
+        let fused: Vec<&FnNode> = (0..plan.len()).map(|f| plan.function(f)).collect();
+        let mut standings: BTreeMap<(u64, u32), u32> = fused.iter().filter(|node| outside(node)).map(|node| (Self::outside(node.instance), 0)).collect();
+        for (position, unit) in table.units() {
+            standings.extend(unit.places.iter().map(|place| (Self::member(position, place), 0)));
+        }
+        standings.values_mut().enumerate().for_each(|(rank, standing)| *standing = rank as u32);
+        let mut nodes: Vec<FnNode> = fused.iter().filter(|node| outside(node)).map(|node| FnNode { instance: standings[&Self::outside(node.instance)], ..(*node).clone() }).collect();
+        for (position, unit) in table.units() {
+            for definition in &unit.definitions {
+                let instance = standings[&Self::member(position, &unit.places[definition.member as usize])];
+                let name = format!("{}.definition {}", unit.members[definition.member as usize], definition.function);
+                nodes.push(FnNode::over_whole_nets(&name, instance, definition.function, definition.reads.clone(), definition.writes.clone()));
+            }
+        }
+        let dag = Dag::build(&nodes, nets)?;
+        let index: BTreeMap<(u32, u32), usize> = (0..dag.len()).map(|i| ((dag.function(i).instance, dag.function(i).function_index), i)).collect();
+        let functions = fused.iter().map(|node| outside(node).then(|| index[&(standings[&Self::outside(node.instance)], node.function_index)])).collect();
+        let definitions = table
+            .units()
+            .map(|(position, unit)| {
+                let of = |definition: &FusedDefinition| index[&(standings[&Self::member(position, &unit.places[definition.member as usize])], definition.function)];
+                (position, unit.definitions.iter().map(of).collect())
+            })
+            .collect();
+        Ok(UnfusedOrder { dag, functions, definitions })
+    }
+
+    /// Where the instance at position `instance`, no unit, stands unfused: at its own position.
+    fn outside(instance: u32) -> (u64, u32) {
+        (2 * instance as u64 + 1, 0)
+    }
+
+    /// Where a member of the unit at position `unit` stands unfused: before the instance its `place` says it precedes,
+    /// after every member of an earlier ordinal.
+    fn member(unit: usize, place: &FusedMemberPlace) -> (u64, u32) {
+        (2 * (unit as u64 + 1 + place.passed as u64), place.order)
+    }
+
+    /// The position unfused of function `f` of the plan's dag; `None` for a function of a unit.
+    pub(crate) fn function(&self, f: usize) -> Option<usize> {
+        self.functions.get(f).copied().flatten().map(|i| self.dag.position(i))
+    }
+
+    /// The position unfused of definition `definition` of the unit at instance position `unit`.
+    pub(crate) fn definition(&self, unit: usize, definition: usize) -> Option<usize> {
+        self.definitions.get(&unit)?.get(definition).map(|i| self.dag.position(*i))
     }
 }
 

@@ -1,8 +1,8 @@
 //! `FusedUnitPlan` (design.md §8.2): a fused domain as one device shape under the ABI. The pins come in a fixed
 //! order: `registers` and `derived` (the flat state, private), one port per boundary input, one per boundary output and
 //! one per member stream with an `emit` (each bound to the real net), the private `fault` and `trigger`, the private
-//! `evaluate_fault` of a domain with definitions (the member whose definition faulted, which `evaluate` writes and
-//! nothing reads but the engine, when the call fails), the global pins the members read, and the parameter
+//! `evaluate_fault` of a domain with definitions (the definition that faulted, which `evaluate` writes and nothing
+//! reads but the engine, when the call fails), the global pins the members read, and the parameter
 //! `pass_limit`. Two digital functions, because a function that reads a
 //! change writes only firings (ABI §7.3 condition 1): `evaluate` runs the definitions and writes `derived` and the
 //! outputs they drive; `events` runs the event heads and fires `trigger`. One reaction `react`, whose commit sites are
@@ -180,7 +180,7 @@ impl FusedUnitPlan {
     pub const REACT: &'static str = "react";
     /// The name of the parameter that bounds the passes of one call.
     pub const PASS_LIMIT: &'static str = "pass_limit";
-    /// The name of the pin that names the member whose definition faulted.
+    /// The name of the pin that names the definition that faulted.
     pub const EVALUATE_FAULT: &'static str = "evaluate_fault";
 
     /// The unit of `plan`, a domain of the design `inputs` reads; refused when the shape does not freeze.
@@ -266,8 +266,8 @@ impl FusedUnitPlan {
     }
 
     /// A private `QUIET` pin `name` that holds one member: `fault`, which `react` commits the ordinal of the member
-    /// whose reaction faulted through, and `evaluate_fault`, which `evaluate` writes one more than the ordinal of the
-    /// member whose definition faulted into (0, the pin's first value, names none).
+    /// whose reaction faulted through, and `evaluate_fault`, which `evaluate` writes one more than the position in the
+    /// static order of the definition that faulted into (0, the pin's first value, names none).
     fn member_pin(builder: &mut ShapeBuilder, name: &str) -> DiscretePinIndex {
         let fields = [ShapeField { name: Str::from_str("member"), leaf: leaf::U32, offset: 0, count: 1 }];
         let layout = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&fields) };

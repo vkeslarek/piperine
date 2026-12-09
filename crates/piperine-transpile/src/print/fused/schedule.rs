@@ -37,8 +37,9 @@ pub struct ScheduleTable {
     pub writes: usize,
     /// One row per member, in the run's order.
     pub rows: Vec<Vec<u32>>,
-    /// The ordinal of each row's member among the domain's members.
-    pub members: Vec<u32>,
+    /// Per row, its ordinal among the rows of every table of its kind, in schedule order: for a definition, its
+    /// position in the domain's static order, which `evaluate_fault` names a definition that faulted by.
+    pub ordinals: Vec<u32>,
     /// The first byte each statement of a reaction commits inside its target (`StatementPlan::range`): the same for
     /// every member, the rows being of one body. Empty when every statement commits from the first byte.
     pub offsets: Vec<u32>,
@@ -47,9 +48,9 @@ pub struct ScheduleTable {
 }
 
 impl ScheduleTable {
-    /// The name of the static that holds `members`.
-    pub fn members_name(&self) -> String {
-        format!("{}_MEMBERS", self.name)
+    /// The name of the static that holds `ordinals`.
+    pub fn ordinals_name(&self) -> String {
+        format!("{}_ORDINALS", self.name)
     }
 
     /// The name of the static that holds `offsets`.
@@ -164,8 +165,8 @@ impl<'a> SchedulePrinter<'a> {
         Ok(if offsets.iter().all(|offset| *offset == 0) { Vec::new() } else { offsets })
     }
 
-    /// The table of `run`, the `index`-th run of its `kind`.
-    pub fn table(&self, run: &ScheduleRun, kind: RunKind, index: usize) -> Result<ScheduleTable, TranspileError> {
+    /// The table of `run`, the `index`-th run of its `kind`, whose first row is the `first`-th row of its kind.
+    pub fn table(&self, run: &ScheduleRun, kind: RunKind, index: usize, first: u32) -> Result<ScheduleTable, TranspileError> {
         let kernels = self.kernels(run)?;
         let k = run.kernel as usize;
         let (prefix, kernel, columns) = match kind {
@@ -174,9 +175,7 @@ impl<'a> SchedulePrinter<'a> {
             RunKind::Reaction => ("REACTIONS", kernels.reaction_name(k)?, kernels.reaction_columns(k)?),
         };
         let mut rows = Vec::with_capacity(run.rows.len());
-        let mut members = Vec::with_capacity(run.rows.len());
         for member in &run.rows {
-            members.push(self.places(*member)?.ordinal());
             rows.push(match kind {
                 RunKind::Reaction => self.reaction_row(*member, run.kernel)?,
                 RunKind::Definition | RunKind::Event => self.function_row(*member, run.kernel)?,
@@ -190,7 +189,8 @@ impl<'a> SchedulePrinter<'a> {
             RunKind::Reaction => self.statement_offsets(run)?,
             RunKind::Definition | RunKind::Event => Vec::new(),
         };
-        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, rows, members, offsets, about })
+        let ordinals = (first..).take(run.rows.len()).collect();
+        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, rows, ordinals, offsets, about })
     }
 
     /// The runs of `kind`, in schedule order.
@@ -205,7 +205,13 @@ impl<'a> SchedulePrinter<'a> {
 
     /// The tables of the runs of `kind`, in schedule order.
     pub fn tables(&self, kind: RunKind) -> Result<Vec<ScheduleTable>, TranspileError> {
-        self.runs(kind).iter().enumerate().map(|(index, run)| self.table(run, kind, index)).collect()
+        let mut first = 0u32;
+        let mut tables = Vec::new();
+        for (index, run) in self.runs(kind).iter().enumerate() {
+            tables.push(self.table(run, kind, index, first)?);
+            first += run.rows.len() as u32;
+        }
+        Ok(tables)
     }
 
     /// The text of every kernel the runs of `kinds` name, each once, in the order first named.

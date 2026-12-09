@@ -216,7 +216,7 @@ impl<'a> PlanNetlist<'a> {
         let mut units = Vec::new();
         for ((index, domain), mode) in plan.domains.iter().enumerate().zip(plan.modes(request)) {
             let (Some(module), Some(unit)) = (modules.fused(index, mode), modules.fused_unit(index)) else { continue };
-            units.push(PlacedUnit { module, index, placement: FusedPlacement::new(self.ir, domain, unit) });
+            units.push(PlacedUnit { module, index, placement: FusedPlacement::new(self.ir, domain, unit, &plan.usage) });
         }
         units
     }

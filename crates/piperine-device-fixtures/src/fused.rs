@@ -108,6 +108,7 @@ impl TwoSlotUnit {
             sites: Vec::new(),
             members: vec!["ff".to_string(), "inv".to_string()],
             places: vec![FusedMemberPlace::default(); 2],
+            definitions: Vec::new(),
         }
     }
 }
@@ -131,6 +132,7 @@ impl TwoSlotUnit {
             sites: Vec::new(),
             members: vec!["ff".to_string(), "inv".to_string()],
             places: vec![FusedMemberPlace::default(); 2],
+            definitions: Vec::new(),
             mask: (1, 1),
             params: Vec::new(),
             least_delay: None,
@@ -252,6 +254,7 @@ impl PassChain {
             sites: vec![FusedRecordSite { statement: 2, reaction: 0, member_statement: 2 }],
             members: vec![path.to_string()],
             places: vec![FusedMemberPlace::default()],
+            definitions: Vec::new(),
         }
     }
 

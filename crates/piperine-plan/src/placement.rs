@@ -4,13 +4,13 @@
 //! slot of the unit's state, named by its own path; each param a member reads is a port whose net the bind seeds
 //! with the param's value and files under the member's path.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{InstanceId, Ir};
-use piperine_solver::device_authoring::{AnalogError, FusedDevice, FusedMemberNet, FusedMemberPlace, FusedParam, FusedRecordSite, FusedStatePin, SliceField, SliceLayout, SolverDomain};
+use piperine_solver::device_authoring::{AnalogError, FusedDefinitionNets, FusedDevice, FusedMemberNet, FusedMemberPlace, FusedParam, FusedRecordSite, FusedStatePin, SliceField, SliceLayout, SolverDomain};
 use piperine_solver::prelude::{BindPort, Result};
 
-use crate::fusion::{FusedDomainPlan, FusedNet, FusedSlot, FusedState, FusedUnitPlan, LiteralDelay, UnitPinBinding};
+use crate::fusion::{FusedDomainPlan, FusedNet, FusedSlot, FusedState, FusedUnitPlan, LiteralDelay, NetUsage, UnitPinBinding};
 use crate::pin::PinLayout;
 
 /// One fused domain of a design and its unit, ready to be placed.
@@ -21,12 +21,14 @@ pub(crate) struct FusedPlacement<'a> {
     domain: &'a FusedDomainPlan,
     /// The domain's unit.
     unit: &'a FusedUnitPlan,
+    /// What each instance of the design does with the nets.
+    usage: &'a NetUsage,
 }
 
 impl<'a> FusedPlacement<'a> {
-    /// The placement of `domain`, whose unit is `unit`, of the design `ir`.
-    pub(crate) fn new(ir: &'a Ir, domain: &'a FusedDomainPlan, unit: &'a FusedUnitPlan) -> FusedPlacement<'a> {
-        FusedPlacement { ir, domain, unit }
+    /// The placement of `domain`, whose unit is `unit`, of the design `ir`, whose instances use the nets as `usage` says.
+    pub(crate) fn new(ir: &'a Ir, domain: &'a FusedDomainPlan, unit: &'a FusedUnitPlan, usage: &'a NetUsage) -> FusedPlacement<'a> {
+        FusedPlacement { ir, domain, unit, usage }
     }
 
     /// The path the unit is placed at: `fused:<domain>`, the name of its module, which no instance path takes.
@@ -49,18 +51,40 @@ impl<'a> FusedPlacement<'a> {
         self.unit.ports.iter().map(|binding| self.port_net(*binding).map(BindPort::Net)).collect()
     }
 
-    /// What the unit stands for: its slots, record sites, members, commit mask and members' params; `places` says
-    /// where each member stands among the devices when nothing is fused.
+    /// What the unit stands for: its slots, record sites, members, definitions, commit mask and members' params;
+    /// `places` says where each member stands among the devices when nothing is fused.
     pub(crate) fn device(&self, places: &BTreeMap<InstanceId, FusedMemberPlace>) -> Result<FusedDevice> {
         Ok(FusedDevice {
             slots: self.slots()?,
             sites: self.domain.sites.sites.iter().map(|site| FusedRecordSite { statement: site.statement, reaction: site.reaction, member_statement: site.member_statement }).collect(),
             members: self.members().iter().map(|member| self.ir.instance(*member).path().to_string()).collect(),
             places: self.members().iter().map(|member| places.get(member).copied().unwrap_or_default()).collect(),
+            definitions: self.definitions()?,
             mask: self.domain.state.mask,
             params: self.params()?,
             least_delay: self.domain.stability.least_delay.filter(|_| self.domain.stability.is_closed()).map(LiteralDelay::seconds),
         })
+    }
+
+    /// Each definition of the domain in its static order (the order `evaluate` runs them), with the nets it reads and
+    /// writes that the unit has a slot or a port's net on, by name: what the engine orders it by when nothing is fused.
+    fn definitions(&self) -> Result<Vec<FusedDefinitionNets>> {
+        let mut held: BTreeSet<String> = self.domain.state.registers.iter().chain(&self.domain.state.derived).map(|slot| slot.name.clone()).collect();
+        held.extend(self.unit.ports.iter().filter_map(|binding| match binding {
+            UnitPinBinding::Net(net) => Some(net.path(self.ir)),
+            UnitPinBinding::Param { .. } | UnitPinBinding::Record { .. } => None,
+        }));
+        let names = |nets: &[FusedNet]| nets.iter().map(|net| net.path(self.ir)).filter(|name| held.contains(name)).collect();
+        let mut definitions = Vec::with_capacity(self.domain.order.definitions.len());
+        for (member, function) in &self.domain.order.definitions {
+            let ordinal = self.members().iter().position(|held| held == member);
+            let nets = self.usage.instance(*member).functions.iter().find(|nets| nets.function == *function);
+            let (Some(ordinal), Some(nets)) = (ordinal, nets) else {
+                return Err(self.error(format!("the definition {function} of `{}` is no function of a member", self.ir.instance(*member).path())));
+            };
+            definitions.push(FusedDefinitionNets { member: ordinal as u32, function: *function, reads: names(&nets.reads), writes: names(&nets.writes) });
+        }
+        Ok(definitions)
     }
 
     /// The name of the net `binding` is: a net's path, `{member}.{param}` for a param, `{member}.{stream}` for a

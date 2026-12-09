@@ -951,13 +951,15 @@ impl Bind<'_> {
             let Some(fused) = &binding.fused else { continue };
             let state = binding.state_nets()?;
             let first = self.nets.specs.len();
-            let unit = fused.declare(&binding.path, state, &mut self.nets.specs, layouts).map_err(|e| Bind::error(&binding.path, e))?;
+            let mut unit = fused.declare(&binding.path, state, &mut self.nets.specs, layouts).map_err(|e| Bind::error(&binding.path, e))?;
             for at in first..self.nets.specs.len() {
                 let name = self.nets.specs[at].name.clone();
                 if self.nets.named.insert(format!("net:{name}"), at).is_some() {
                     return Err(Bind::error(&binding.path, format!("the member net `{name}` is a net of the design already")));
                 }
             }
+            let named = &self.nets.named;
+            unit.definitions = fused.definitions(|name| named.get(&format!("net:{name}")).map(|at| DigitalNetId(*at as u32))).map_err(|e| Bind::error(&binding.path, e))?;
             units.push((position, unit));
         }
         Ok(units)

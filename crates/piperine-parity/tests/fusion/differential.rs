@@ -283,3 +283,14 @@ fn a_fault_in_a_definition_of_a_member_names_the_member() {
     let comparison = scenario.identical();
     assert!(comparison.fused.error.as_deref().is_some_and(|error| error.contains("fault 0 in `Top.lookup`")), "{:?}", comparison.fused.error);
 }
+
+#[test]
+fn two_faults_of_one_evaluation_report_the_function_the_per_instance_order_runs_first() {
+    // `a` and `c` (left out) and `b` (fused with the counter) read past their tables on the same change of `n`; the unit
+    // stands at the counter's place, before `a`, and runs `b`'s definition first: the fault reported is still `a`'s
+    let scenario = Scenario::of("two_faults_in_one_evaluation", 2e-7);
+    let report = scenario.report();
+    assert!(report.domains.iter().any(|domain| domain.members == ["Top.counter", "Top.b"]), "{}", report.text());
+    let comparison = scenario.identical();
+    assert!(comparison.fused.error.as_deref().is_some_and(|error| error.contains("fault 0 in `Top.a`")), "{:?}", comparison.fused.error);
+}
