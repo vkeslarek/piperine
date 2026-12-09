@@ -61,7 +61,6 @@ crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::reads	-
 crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::terms_function	-
 crates/piperine-transpile/src/print/digital/cross.rs::DigitalPrinter::cross	-
 crates/piperine-transpile/src/print/digital.rs::DigitalPrinter::bind	-
-crates/piperine-transpile/src/print/digital.rs::DigitalPrinter::event	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::body	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::closure	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::design	-
