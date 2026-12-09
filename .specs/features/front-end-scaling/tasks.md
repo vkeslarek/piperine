@@ -1,0 +1,1359 @@
+# Front End Scaling Tasks
+
+## Execution Protocol (MANDATORY -- do not skip)
+
+Implement these tasks with the `tlc-spec-driven` skill: **activate it by name and follow its Execute flow and Critical Rules.** Do not search for skill files by filesystem path. The skill is the source of truth for the full flow (per-task cycle, sub-agent delegation, check_proofs, the Verifier).
+
+**If the skill cannot be activated, STOP and tell the user - do not proceed without it.**
+
+---
+
+**Design**: `.specs/features/front-end-scaling/design.md`
+**Status**: Draft. Refined 2026-12-10 by an agent while the user was away; the decisions A1 to A5 of spec.md are AFK decisions for the user's review. Not approved: no task starts before the user approves the spec and this file.
+**Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
+**Run suite**: `cargo test -p piperine-repository-guards --test suite`
+**Run language**: `cargo test -p piperine-language`
+**Run cases**: `cargo test -p piperine-parity --lib`
+**Run plan**: `cargo test -p piperine-plan`
+**Run transpile**: `cargo test -p piperine-transpile`
+**Run api**: `cargo test -p piperine-api`
+**Run fusion**: `cargo test -p piperine-parity --test fusion`
+**Run compileunit**: `cargo test --release -p piperine-api --test compile_bench -- --skip the_compile_bench`
+**Run compile**: `COMPILE_BENCH_GATE=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
+Note on `Run compile`: 1 000 and 10 000 of the six series; alone on the machine, one core pinned (`taskset -c 2`).
+**Run compileheavy**: `COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
+Note on `Run compileheavy`: heavy: alone, nothing else running, after `free -m` shows 5 GB available; 1 000, 10 000 and 100 000 of the six series.
+**Run compilemillion**: `systemd-run --user --scope --quiet -p MemoryMax=5G -p MemorySwapMax=0 env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_MILLION=1 COMPILE_BENCH=flops,grid,genflops cargo test --release -p piperine-api --test compile_bench -- --nocapture`
+Note on `Run compilemillion`: heavy: alone; the bench binary is built before it by `cargo test --release -p piperine-api --test compile_bench --no-run` in its own build scope, so the 5 GiB scope holds the run alone; 1 000 to 1 000 000 of the three series.
+**Run bench**: `DIGITAL_BENCH_GATE=1 cargo test --release -p piperine-api --test digital_bench -- --nocapture`
+Note on `Run bench`: alone on the machine, with `verilator` on `PATH`; the gates that print `FAIL` in the run of record of `digital-performance` print `FAIL` here too and are not this feature's: T28 compares line by line.
+**Run benchheavy**: `DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100000,pipeline100000,chain100000 cargo test --release -p piperine-api --test digital_bench -- --nocapture 2>&1 | tee /dev/stderr | (! grep -q 'SKIPPED (budget') && echo NO BUDGET SKIP`
+Note on `Run benchheavy`: heavy: alone, nothing else running.
+**Run profileclosed**: `(! grep -q '| open |' .specs/features/front-end-scaling/profile-100k.md) && echo PROFILE CLOSED`
+**Run gaps**: `(! grep -q '^| V19 |' GAPS.md) && echo V19 CLOSED`
+**Run workspace**: `cargo test --workspace 2>&1 | tee /dev/stderr | (! grep -qE '^(test result: FAILED|error)') && echo WORKSPACE PASS`
+
+**This feature executes after `digital-performance` and after `spice-models` phases 0 and 9 are on `main`.** Every path, type and test target below names the tree read at `6a8d37489` (`feature/digital-performance-refine`), before `spice-models`. T1 re-takes them on the merged `main` and corrects this file before any code is written.
+
+**What was measured to write this file.** The stage table and the thirteen super-linear passes of spec.md were measured on 2026-12-09 with a probe and two experiments that were removed; nothing of them is in the tree. No figure of a result of this feature is stated: an expected `GATE` line states its rule and its verdict, and the figures print on the `FIGURE` line before it.
+
+**Decisions A1 to A5** (spec.md, "Assumptions & Open Questions"): the marginal-cost rule, the budgets, the three shapes at 1 000 000, the tables through `include_bytes!`, one form for the pins. Each is an AFK decision of 2026-12-10, approved by the orchestrator, for the user's review. If the user changes one: A2 changes the bounds of T6; A3 removes a case from T36 and T38; A4 (b) replaces T24 by a loader task and leaves T23, T25 to T27 as written; A5 (b) adds a bound to T25 and removes its re-pin.
+
+Executors: Sonnet, except the tasks marked **Opus** (T8, T11, T12, T19, T23, T24, T25, T26, T27, T29, T33, T36): the index over the POM and its freeze rule, the loop search, the three profiles and the memory measurement (they decide what the next tasks are), the layout index, the table format, the cache, and the three moves of generated data into the table. The verifier is Opus; after three verifier failures of a Sonnet task, Opus takes it.
+
+**One lane.** The machine has 7.5 GB and no swap: one worker at a time, one worktree, phases in order.
+
+Rules every task follows (repeated so a worker needs no other file):
+
+- **Environment.** Every cargo command runs as `CARGO_TARGET_DIR=/var/tmp/piperine-target-<lane> TMPDIR=/var/tmp/piperine-tmp-<lane> CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 flock /var/tmp/piperine-cargo.lock /var/tmp/piperine-lowmem.sh 3500M cargo ...`. A release build runs inside the same lock in a bare scope: `systemd-run --user --scope -p MemoryMax=4500M -p MemorySwapMax=4G env CARGO_BUILD_JOBS=1 cargo ...`. Commands run in the foreground, one at a time; never `git stash`; never `git checkout -- .`; never `cargo clean`; never `pkill` by pattern. If `df /var/tmp` shows under 10 GB free, stop and report.
+- **Gate policy.** Per task: the `**Build**` line, `cargo test -p <crate>` for each crate the task touched, and what its `Gate` names. The full suite runs once, in T42.
+- **Heavy runs.** A bench or profile run is never made beside another job. It is pinned to one core (`taskset -c 2`) inside a `MemoryMax=4500M` scope, except `Run compilemillion`, whose scope is its own. A 100 000 case runs only under `COMPILE_BENCH_HEAVY=1` and a 1 000 000 case only under `COMPILE_BENCH_MILLION=1`, each bounded by `COMPILE_BENCH_BUDGET_S`. No 100 000 or 1 000 000 run is ever started without a bound. A case killed for memory is reported with its size and the stage it reached; it is never dropped from a series and never counted as passed.
+- **A gate is never moved.** No bound of spec.md, no tolerance and no threshold of a gate is edited to make a line print `PASS`. `crates/piperine-parity/src/contract.rs` is not edited. A `FAIL` is fixed in the task that owns its cause, or reported to the user with the figures.
+- **Nothing a run computes changes.** Every record, observation, diagnostic (code, text, position, order), twin golden, parity target, buck target and Book value stays as it is. The only goldens that move are the five transpile goldens, re-pinned exactly in T24 (one item) and T25 (the pins). A task that would move anything else stops and reports.
+- **An optimization task edits no assertion.** Its proof is the touched crates' existing tests, unedited, plus the tests it adds. A test is edited only where it names a renamed item or, in T25, the text of the pin statement.
+- **The POM mirrors the source.** An index over the POM is a side table of `Design` or of `pom/index.rs`, holding ids; nothing in the module and instance tree is written, and the elaborator reads the POM and never writes it.
+- **Same answers, same order.** A keyed table returns what the scan it replaces returns, in the same order. Where the order reaches generated output or a diagnostic, the structure is a `BTreeMap` or a `Vec` indexed by a typed id; a `HashMap` is used only where its iteration order is never read.
+- **A complexity claim has a counter.** A counter a test reads (declarations visited, lookups, entries scanned, net visits) is a documented method of the type it measures, never behind `#[cfg(test)]`.
+- **Each perf task reports its gain.** A task that changes Rust for speed or memory runs the `compile_bench` cases its `Done when` names, before and after, and appends the row to `gains.md`: the case, the stage, the two figures, the commit.
+- **Fail loud.** A table that cannot be read is a `Fault` with its section and offset; no default row, no silent fallback.
+- **Dependency arrows.** `piperine-abi`, `piperine-ir` and `piperine-numbers` stay leaf crates; generated code links `piperine-abi` and the embedded runtime alone; `unsafe` appears only in `raw.rs`, `thunk.rs`, `caller.rs`. `docs/abi/`, `MAJOR`, `MINOR` and `piperine_abi_1` do not move.
+- **Code rules.** No free function, tests included (the language's exceptions: `#[test]`, `extern "C"`); one purpose per type; full words; a `///` on every new item; no `#[allow]` and no file-scope lint attribute; no macro defined; no `unwrap()`/`expect()` on a path user input reaches; about 40 lines and 5 parameters is what a method holds before it is split or takes a parameter object.
+- **Guards.** A task that adds a test target registers it (`data/target_plan.tsv`; for a `test = false` target also `ON_DEMAND_TARGETS` and a `--no-run` line of `examples/buck/README.md`). A task that adds a guard test or lines to the guards crate re-pins the census of `.specs/features/code-clarity/suite-report.md` exactly, in its own commit. New words and owners go into `data/glossary.tsv`, `dictionary.txt` and `owners.tsv`.
+- **A profile task decides the next tasks.** T12, T29, T33 and T36 rewrite the entries of the tasks that close what they name. Sites beyond three unrelated lookups in one closing task become new tasks, numbered after the last task of this file and placed in the same phase; `validate_tasks.py` is run after each rewrite.
+- One atomic commit per task, message as given, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push and no publication without the user's go-ahead.
+
+---
+
+## Test Coverage Matrix
+
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` ("Build and test", "Tests", "Code rules"), the guards crate (`suite_hygiene`), `examples/buck/README.md` (the on-demand targets), the tasks of `digital-performance` (the bench of record, the diagnostic counters).
+
+| Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
+| ---------- | ------------------ | -------------------- | ---------------- | ----------- |
+| A side table of the front end (`ImplementationIndex`, `LineTable`, `HandedCarriers`, the components of `DriveLoops`) | integration | the table against the scan it replaces over the specification corpus and the standard library; a counter for each "once" claim; every existing target unedited | `crates/piperine-language/tests/**`, readers in `crates/piperine-language-fixtures/src/**` | `cargo test -p piperine-language` |
+| A value type with one rule (`LineTable`, `MarginalCost`, `TableWriter` with its readers) | unit | every branch of its rule, the edges named in spec.md "Edge Cases" | inline in the type's file, or the crate's test target | `cargo test -p <crate>` |
+| The plan and the fusion plan (`piperine-plan`, `piperine-ir` reading) | integration | each keyed lookup against its scan on the bodies of `piperine-ir-fixtures`; the pinned fusion report; no recursion at 100 000 | `crates/piperine-plan/tests/**`, `crates/piperine-parity/tests/fusion/**` | `cargo test -p piperine-plan`; `cargo test -p piperine-parity --test fusion` |
+| The transpiler (`print/**`, the cache, the embedded runtime) | integration | the goldens; determinism of the bytes; the loaded shape against the plan; the table's faults; the cache key | `crates/piperine-transpile/tests/**` | `cargo test -p piperine-transpile` |
+| The host (`piperine-api`) | integration | the stage timing of an open, cold and cached | `crates/piperine-api/tests/session/**` | `cargo test -p piperine-api` |
+| The bench cases (`digital_cases.rs`) | unit | each new series parses and holds its count; the old cases unchanged | inline in `crates/piperine-parity/src/digital_cases.rs` | `cargo test -p piperine-parity --lib` |
+| The compile bench (`compile_bench`) | unit and measured run | the gate arithmetic on fixed figures; the lines; the measured gates | `crates/piperine-api/tests/compile_bench/**` | `Run compileunit`; `Run compile`, `Run compileheavy`, `Run compilemillion` |
+| A document (`ground.md`, the profiles, `memory.md`, `gains.md`, the project's documents) | none | the build line and the documentation guards | `.specs/features/front-end-scaling/**`, the repository root | the `**Build**` line |
+
+---
+
+## Gate Check Commands
+
+> Generated from codebase - confirm before Execute. Every command runs under the environment rule above, one at a time.
+
+| Gate Level | When to Use | Command |
+| ---------- | ----------- | ------- |
+| quick | every task that changes Rust | the `**Build**` line; `cargo test -p <crate>` for each crate whose `src/` or `tests/` the task changed; the commands its `Done when` names |
+| golden | a task on the path from the IR to the generated bytes (plan, transpile, runtime, cache) | quick; `cargo test -p piperine-transpile --test golden`; `cargo test -p piperine-cli --test twins`; `cargo test -p piperine --test integrated` |
+| bench | a task that adds to the compile bench or reports a gain | quick; `Run compileunit`; `compile_bench` with the `COMPILE_BENCH` selection the task names, alone on the machine |
+| bench-heavy | T15, T22, T29, T32, T33, T36, T38, T39 | bench; then the heavy run the task names, alone, after `free -m` shows 5 GB available, every case bounded by `COMPILE_BENCH_BUDGET_S` |
+| build | a task that changes no Rust | the `**Build**` line |
+| final | T42 only | `cargo test --workspace`; `cargo test -p piperine-parity -- --nocapture` with ngspice; the buck targets of `examples/buck/README.md`, one at a time; the Python host's `pytest`; every `Run` line of this file; `check_proofs.py front-end-scaling` |
+
+---
+
+## Execution Plan
+
+Phases are ordered and run in sequence; tasks within a phase execute in order. One worker at a time: the machine holds one heavy job.
+
+### Phase 1: Ground: the merged tree, the stage timing, the bench of record, the baseline
+
+Everything later tasks stand on. Phase 1 starts when `main` holds `digital-performance` and `spice-models` phases 0 and 9. T7 is a measured run, alone.
+
+```
+T1 → T2 → T3 → T4 → T5 → T6 → T7
+```
+
+### Phase 2: FS-P2: the front end
+
+The four passes the refinement measured, then one profile at 100 000 and what it names. T15 is a heavy run, alone.
+
+```
+T8 → T9 → T10 → T11 → T12 → T13 → T14 → T15
+```
+
+### Phase 3: FS-P3: the plan, the fused layout and the bind
+
+Keyed lookups in `piperine-plan`, `piperine-ir` reading and `print/fused`. T22 is a heavy run, alone.
+
+```
+T16 → T17 → T18 → T19 → T20 → T21 → T22
+```
+
+### Phase 4: FS-P4: the tables leave the Rust source
+
+The format and its readers, the cache, then the pins and the fused unit's rows. T28 is a measured run, alone.
+
+```
+T23 → T24 → T25 → T26 → T27 → T28
+```
+
+### Phase 5: FS-P5: 100 000
+
+One profile of the whole open at 100 000, what it names, and the gate run. T29 and T32 are heavy runs, alone.
+
+```
+T29 → T30 → T31 → T32
+```
+
+### Phase 6: FS-P6: 1 000 000
+
+Memory first, then one profile at 1 000 000, what it names, and the gate run. T33, T36 and T38 are heavy runs, alone, in the 5 GiB scope.
+
+```
+T33 → T34 → T35 → T36 → T37 → T38
+```
+
+### Phase 7: Close
+
+The heavy cases of `digital_bench`, the costs left, the documents, the full suite once.
+
+```
+T39 → T40 → T41 → T42
+```
+
+---
+
+## Task Breakdown
+
+### Phase 1: Ground: the merged tree, the stage timing, the bench of record, the baseline
+
+#### T1: The ground on the merged `main`
+
+**What**: Read the tree as `main` leaves it with `digital-performance` and `spice-models` phases 0 and 9 merged. For every path, type, method and test target this file and `design.md` name, confirm it or write the new name; read `print/shape.rs` and `DiscretePinSpecification::new` as phase 9 leaves them and write the pin row's fields into T25; read how the standard library loads on demand (`spice-models` T11) and write into T8 which rule of `design.md` §2 applies (index built after the last load, or extended by the loader); confirm that `alias` exists and write the source of the `aliasflops` series into T4. Write `ground.md` (the inventory) and correct `tasks.md` and `design.md`. No Rust changes.
+**Where**: `.specs/features/front-end-scaling/{ground.md,tasks.md,design.md}`
+**Depends on**: None
+**Requirement**: FS-22
+**Executor**: Sonnet
+**Note**: If `spice-models` phase 0 or 9 is not on `main`, stop and report: the order is the user's.
+
+**Done when**:
+
+- [ ] `ground.md` lists every name of this file with its state on the merged tree (kept, renamed to, gone)
+- [ ] T4, T8 and T25 hold what this task read
+- [ ] `validate_tasks.py front-end-scaling` exits 0 on the corrected file
+- [ ] Gate check passes: build
+
+**Tests**: none
+**Gate**: build
+
+**Commit**: `docs(specs): front-end-scaling re-taken on the merged main`
+
+---
+
+#### T2: `CompileTiming`: the stages of an open
+
+**What**: Add `CompileTiming` (one `Duration` per stage: load, check, elaborate, plan, print, build, library, bind; the build stage also says whether a compiler ran) and `Session::compile_timing()`. `Session::open` stamps each stage it already calls; `Transpiler` reports the plan, print, build and library parts through `CompiledReport`. Add the exception rows of `CompileTiming` to `crates/piperine-python/tests/host_surface.tsv`, as `RunTiming` has.
+**Where**: `crates/piperine-api/src/{compile_timing.rs,session.rs,lib.rs}`, `crates/piperine-transpile/src/{transpiler.rs,compiled.rs}`, `crates/piperine-python/tests/host_surface.tsv`, `crates/piperine-api/tests/session/**`
+**Depends on**: T1
+**Reuses**: `RunTiming` (`run_timing.rs`), `CompiledReport`
+**Requirement**: FS-01
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `the_stages_of_an_open_sum_to_the_open` (the eight stages are present and their sum is within 5 % of the open)
+- [ ] new test: `a_cached_open_reports_no_compiler_run`
+- [ ] `ARCHITECTURE.md`'s owner table is untouched (no new owner type)
+- [ ] Gate check passes: quick (`cargo test -p piperine-api`, `cargo test -p piperine-transpile`)
+
+**Tests**: integration
+**Gate**: quick
+
+**Commit**: `feat(api): the time of each stage of an open`
+
+---
+
+#### T3: The series `grid` and `genflops`
+
+**What**: `SeriesKind` gains `Grid` (R rows of a module `Row` of 1 000 T flops on the shared clock; the size is R x 1 000) and `Generated` (one `for k in 0..N` placing a T flop on `q[k]` of an array signal). `CompileSeries` lists the series and sizes `compile_bench` runs: 1 000, 10 000, 100 000 (heavy), 1 000 000 (million; `flops`, `grid`, `genflops` only). `digital_bench` keeps its three series and its sizes.
+**Where**: `crates/piperine-parity/src/digital_cases.rs`
+**Depends on**: T2
+**Reuses**: `BenchSeries`, `BenchCase`, `ProbeRule`
+**Requirement**: FS-02
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `a_grid_case_holds_rows_of_a_thousand_flops_and_parses`
+- [ ] new test: `a_generated_case_places_its_flops_by_one_loop_and_parses`
+- [ ] new test: `the_cases_of_digital_bench_are_what_they_were` (the names and sizes `BenchCases::all` returned before)
+- [ ] Gate check passes: quick (`cargo test -p piperine-parity --lib`)
+
+**Tests**: unit
+**Gate**: quick
+
+**Commit**: `test(parity): the hierarchical and the generated series of the compile bench`
+
+---
+
+#### T4: The series `aliasflops`
+
+**What**: `SeriesKind` gains `Aliased`: the flops of `flops`, each placed through an `alias` of the leaf module, in the form T1 wrote here. `CompileSeries` lists it at 1 000, 10 000 and 100 000.
+**Where**: `crates/piperine-parity/src/digital_cases.rs`
+**Depends on**: T3
+**Requirement**: FS-02, FS-22
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `an_aliased_case_places_every_flop_through_an_alias_and_parses`
+- [ ] new test: `the_compile_series_are_six_and_their_sizes_reach_a_million`
+- [ ] Gate check passes: quick (`cargo test -p piperine-parity --lib`)
+
+**Tests**: unit
+**Gate**: quick
+
+**Commit**: `test(parity): the series placed through an alias`
+
+---
+
+#### T5: `compile_bench`: the target and its `COMPILE` line
+
+**What**: Add the on-demand target `compile_bench` (`test = false`): the test `the_compile_bench` runs each selected case as a cold open (an empty cache directory that already holds the ABI crate's build) then a warm open, and prints `COMPILE <case> n=<size> cold_s= warm_s= load_s= check_s= elaborate_s= plan_s= print_s= build_s= library_s= bind_s= source_bytes= table_bytes= peak_kb=`. Selection by `COMPILE_BENCH`; `COMPILE_BENCH_HEAVY=1` admits 100 000 and `COMPILE_BENCH_MILLION=1` admits 1 000 000; `COMPILE_BENCH_UNTIL=<stage>` stops each open after that stage (stage gates only); `COMPILE_BENCH_BUDGET_S` (default 600) bounds a case, which then prints `SKIPPED (budget: ...)`. Register the target: `ON_DEMAND_TARGETS`, `data/target_plan.tsv`, a `--no-run` line and a paragraph of `examples/buck/README.md`; re-pin the census of `.specs/features/code-clarity/suite-report.md` exactly.
+**Where**: `crates/piperine-api/Cargo.toml`, `crates/piperine-api/tests/compile_bench/{main.rs,measure.rs,report.rs}`, `crates/piperine-repository-guards/tests/suite/suite_hygiene.rs`, `crates/piperine-repository-guards/data/target_plan.tsv`, `examples/buck/README.md`, `.specs/features/code-clarity/suite-report.md`
+**Depends on**: T4
+**Reuses**: `digital_bench/{main,measure,report}.rs`, `BenchSession`, `BenchBudget`
+**Requirement**: FS-03, FS-21
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `a_compile_line_names_every_stage_and_size`
+- [ ] new test: `a_case_over_budget_is_skipped_and_not_passed`
+- [ ] `on_demand_targets_are_registered` passes with the new entry
+- [ ] `COMPILE_BENCH=flops1000 cargo test --release -p piperine-api --test compile_bench -- --nocapture` prints one `COMPILE flops1000` line
+- [ ] Gate check passes: bench (`Run compileunit`, `Run suite`)
+
+**Tests**: integration
+**Gate**: bench
+
+**Commit**: `test(api): the compile bench and its line per case`
+
+---
+
+#### T6: The gates of `compile_bench`
+
+**What**: Add `MarginalCost` (`m(a, b) = (T(b) - T(a)) / (b - a)`; the ratio of two decades; the 0.1 s floor under which a stage passes), `CompileGate` and `CompileReport`. A `GATE` line holds the criterion, the case or series and the rule, then the verdict: `GATE FS-P5.1 flops cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS`; the figures are on a `FIGURE` line before it. After the lines of a criterion, one roll-up line with the case `all` and the verdict of the worst. The criteria: FS-P2.1 and FS-P3.1 (stages, 2.0), FS-P4.6 (build at 100 000 at most 8 s), FS-P5.1 (cold and warm, 1.5), FS-P5.2 (cold 10 000 at most 5 s), FS-P5.3 (cold 100 000 at most 30 s, warm at most 20 s), FS-P6.1 (cold 1 000 000 at most 300 s, warm at most 200 s), FS-P6.2 (the open completes; `memory.max` of the process's control group is at most 5 GiB; prints `memory.peak`; `SKIPPED (no memory limit)` outside one), FS-P6.3 (1.5 between the two upper decades), FS-P6.4 (a transient of 10 cycles, probe = 10), FS-P6.5 (resident bytes of the process at the end of the open, per element, at most 3 072), FS-NN.3 (`aliasflops` front-end marginal cost at most 1.5 times that of `flops`). `COMPILE_BENCH_GATE=1` makes a `FAIL` fail the target. A case killed for memory is a `FAIL` with its size.
+**Where**: `crates/piperine-api/tests/compile_bench/{gate.rs,marginal.rs,memory.rs,report.rs,main.rs}`
+**Depends on**: T5
+**Reuses**: `digital_bench/gate.rs` (`BenchGate`, `BenchVerdict`)
+**Requirement**: FS-03
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `a_linear_series_passes_and_a_quadratic_one_fails` (fixed figures: `T = a + b n` passes for any `a`; `T = c n^2` fails)
+- [ ] new test: `a_stage_under_the_floor_passes`
+- [ ] new test: `a_pair_of_sizes_prints_one_gate_line_per_criterion`
+- [ ] new test: `a_failed_gate_fails_the_target_under_the_gate_flag`
+- [ ] new test: `outside_a_limited_group_the_memory_gate_is_skipped`
+- [ ] Gate check passes: bench (`Run compileunit`)
+
+**Tests**: unit
+**Gate**: bench
+
+**Commit**: `test(api): the marginal-cost gates of the compile bench`
+
+---
+
+#### T7: The baseline of record
+
+**What**: Run `compile_bench` at 1 000 and 10 000 of the six series, alone, one core pinned; run the 100 000 cases with `COMPILE_BENCH_BUDGET_S=600` (they are expected to print `SKIPPED (budget`). Write `baseline.md`: every `COMPILE`, `FIGURE` and `GATE` line, the commit, the machine. Pin the fusion report of `flops100`, `pipeline100`, `chain100` and `grid` at 2 x 1 000 as text (domains, members, exclusions and reasons) in a new test of the fusion target, so FS-P3 AC 4 has a before. Start `gains.md` with the baseline's row per case.
+**Where**: `.specs/features/front-end-scaling/{baseline.md,gains.md}`, `crates/piperine-parity/tests/fusion/**`
+**Depends on**: T6
+**Requirement**: FS-03, FS-11
+**Executor**: Sonnet
+**Note**: `Run compile` is run here without `COMPILE_BENCH_GATE`: a `FAIL` is the baseline, not a broken build.
+
+**Done when**:
+
+- [ ] `baseline.md` holds the lines of the run and the stage table of spec.md measured again
+- [ ] new test: `the_fusion_report_of_the_bench_cases_is_pinned`
+- [ ] Gate check passes: bench (`Run compile`; the gates may print `FAIL`: this is the before)
+
+**Tests**: integration
+**Gate**: bench
+
+**Commit**: `test(parity): the baseline of the compile bench and the pinned fusion reports`
+
+---
+
+### Phase 2: FS-P2: the front end
+
+#### T8: `ImplementationIndex`: the impls of a type by key
+
+**What**: Add `ImplementationIndex`: the impls of each resolved type, in declaration order, built by one pass over the declarations after resolution and held by `Design` beside `Design::tables()`. `Design::impls_of` reads it. `pom/resolve/shape.rs`, which asks during resolution, keeps a scan of its own named `impls_while_resolving`. An `alias` resolves to its target once, when the index is built. The index follows the freeze rule T1 wrote here. It counts the declarations it visited.
+**Where**: `crates/piperine-language/src/pom/{design.rs,index.rs}`, `crates/piperine-language/src/pom/resolve/{classify.rs,shape.rs}`, `crates/piperine-language/tests/**`, `crates/piperine-language-fixtures/src/**`
+**Depends on**: T7
+**Reuses**: `Design::tables()` (`OnceLock`), `pom/index.rs`
+**Requirement**: FS-04
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] new test: `the_impl_index_answers_what_the_scan_answers` (every type of `SpecCorpus` and of the standard library; the scan is a reader of the fixtures crate)
+- [ ] new test: `the_declarations_are_visited_once_for_any_count_of_questions`
+- [ ] new test: `the_printed_pom_is_the_same_before_and_after_the_indexes`
+- [ ] new test: `a_module_loaded_on_demand_is_in_the_index`
+- [ ] new test: `a_type_without_impls_has_an_empty_answer`
+- [ ] every existing target of `piperine-language` passes unedited
+- [ ] `gains.md` gains this task's row (`COMPILE_BENCH=flops10000,chain10000,pipeline10000`)
+- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+
+**Tests**: integration
+**Gate**: bench
+
+**Commit**: `perf(language): the impls of a type are found by key`
+
+---
+
+#### T9: `LineTable`: the line of an origin by search
+
+**What**: Add `LineTable` (the offsets of the line starts of one file, built once) and make `Locator::origin` read it: the line by binary search, the column as today. `Locator` holds one table per file.
+**Where**: `crates/piperine-language/src/elaboration/elaborator/{origin.rs,line_table.rs}`
+**Depends on**: T8
+**Requirement**: FS-05
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `the_line_table_answers_what_the_count_answers_at_every_offset` (a file with empty lines, multi-byte characters, no final newline; an empty file)
+- [ ] every existing target of `piperine-language` passes unedited
+- [ ] `gains.md` gains this task's row
+- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+
+**Tests**: unit
+**Gate**: bench
+
+**Commit**: `perf(language): the line of an origin is found by search`
+
+---
+
+#### T10: `HandedCarriers`: the coverage of a carrier by key
+
+**What**: The carrier book gains `HandedCarriers`, the elements handed to children per carrier, filled where `handed` is; `CarrierTyping::driven_coverage` reads it. `initial_values_under_element_definitions` reads the same kind of table for `undelayed_elements` in place of a set built per call. The list `handed` and its order stay for its other readers. The table counts the entries it visited.
+**Where**: `crates/piperine-language/src/types/carrier/{coverage.rs,book.rs}`
+**Depends on**: T9
+**Requirement**: FS-06
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `the_handed_carriers_are_visited_once_for_a_module`
+- [ ] the coverage tests (`E0338` and the driver diagnostics) pass unedited
+- [ ] `gains.md` gains this task's row (`COMPILE_BENCH_UNTIL=elaborate`, 10 000 and 30 000)
+- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+
+**Tests**: integration
+**Gate**: bench
+
+**Commit**: `perf(language): the coverage of a carrier reads the carriers handed by key`
+
+---
+
+#### T11: `DriveLoops`: loops by strongly connected components
+
+**What**: Replace the reachability closure per net by the strongly connected components of the read graph, computed once by an iterative Tarjan (no recursion). A net is on a loop when its component holds more than one net or it reads itself. The faults are produced as today: in net order, one per loop, naming the same drives in the same order. `DriveLoops` counts its net visits.
+**Where**: `crates/piperine-language/src/elaboration/digital/{loops.rs,components.rs}`, `crates/piperine-language/tests/elab_digital/**`
+**Depends on**: T10
+**Requirement**: FS-07
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] new test: `the_components_name_the_loops_the_closure_names` (chains, rings, a ring with a tail, two rings sharing a net, a self-loop; the closure is a reader of the test)
+- [ ] new test: `a_chain_is_searched_in_linear_net_visits` (at most 4 N visits for N = 1 000 and 10 000)
+- [ ] `a_loop_through_a_one_driver_carrier_across_instances_is_e0339`, `a_loop_of_resolved_drives_across_instances_is_accepted` and `a_loop_of_definitions_through_elements_is_e0339_naming_the_elements` pass unedited
+- [ ] `gains.md` gains this task's row (`chain10000`, `chain30000` until elaborate)
+- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+
+**Tests**: integration
+**Gate**: bench
+
+**Commit**: `perf(language): a loop of drives is found by components, once per design`
+
+---
+
+#### T12: The profile of the front end at 100 000
+
+**What**: With T8 to T11 in, profile `flops100000`, `chain100000`, `pipeline100000`, `genflops100000` and `aliasflops100000` up to the elaborate stage (`perf record`, one core, in the memory scope). Write `profile-front-end.md`: per case the stage times, and every function over 3 % of the samples whose share grew from the 10 000 profile, with its caller and the scan it holds. For each, name the closing task: T13 for `types/**`, T14 for `elaboration/**` and `pom/**`. State whether the checker running twice is over 3 % (spec A9). Rewrite T13 and T14 as the list of sites; if the sites of one exceed three unrelated lookups, add tasks numbered after the last task of this file, in this phase, before T15.
+**Where**: `.specs/features/front-end-scaling/{profile-front-end.md,tasks.md}`
+**Depends on**: T11
+**Requirement**: FS-08
+**Executor**: Opus
+**Note**: Known before this profile, from the refinement's experiment at 30 000: `Checker::declaration` (9 % self), `ModuleTyping::check_handle_uses`, `Design::leaf_owner`, a clone of `DeclarationData`, and the elaboration of a generation `for`.
+
+**Done when**:
+
+- [ ] `profile-front-end.md` holds the table and the sites, each with a closing task
+- [ ] T13 and T14 list their sites or say that nothing is named
+- [ ] Gate check passes: build
+
+**Tests**: none
+**Gate**: build
+
+**Commit**: `docs(specs): the front end's profile at 100 000 and what it names`
+
+---
+
+#### T13: The checker's sites the profile names
+
+**What**: Close each site T12 lists in `types/**`, by the rules of `design.md` §2: a side table built once, the same answers in the same order, a counter where a criterion counts. If T12 lists the double check, `Session::elaborate` checks once and the diagnostics keep today's order. If T12 names nothing here, this task is closed by a commit that marks it and says so.
+**Where**: `crates/piperine-language/src/types/**`, `crates/piperine-api/src/session.rs`
+**Depends on**: T12
+**Requirement**: FS-08
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] one new test per site: the table answers what the scan answers
+- [ ] every existing target of `piperine-language` and `piperine-api` passes unedited
+- [ ] `gains.md` gains this task's row
+- [ ] Gate check passes: quick (`cargo test -p piperine-language`, `cargo test -p piperine-api`), bench
+
+**Tests**: integration
+**Gate**: bench
+
+**Commit**: `perf(language): the checker's lookups the 100 000 profile names`
+
+---
+
+#### T14: The elaborator's sites the profile names
+
+**What**: Close each site T12 lists in `elaboration/**` and `pom/**`, the generation `for` included, by the rules of `design.md` §2. If T12 names nothing here, this task is closed by a commit that marks it and says so.
+**Where**: `crates/piperine-language/src/{elaboration,pom}/**`
+**Depends on**: T13
+**Requirement**: FS-08
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] one new test per site: the table answers what the scan answers
+- [ ] the generation fixtures of `piperine-parity` (`tests/generation/**`) pass unedited
+- [ ] `gains.md` gains this task's row (`genflops10000`, `genflops100000` until elaborate)
+- [ ] Gate check passes: quick (`cargo test -p piperine-language`, `cargo test -p piperine-parity --test generation`), bench
+
+**Tests**: integration
+**Gate**: bench
+
+**Commit**: `perf(language): the elaborator's lookups the 100 000 profile names`
+
+---
+
+#### T15: The front end's gate at 100 000
+
+**What**: Run `compile_bench` with `COMPILE_BENCH_UNTIL=elaborate` at 1 000, 10 000 and 100 000 of the six series, alone. Write the lines into `gains.md`. `GATE FS-P2.1` prints `PASS` for load, check and elaborate of every series; a `FAIL` goes back to T12's list as a new site and a new task, never to the bound.
+**Where**: `.specs/features/front-end-scaling/gains.md`
+**Depends on**: T14
+**Requirement**: FS-08
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `GATE FS-P2.1 all` prints `PASS` in the run
+- [ ] `gains.md` holds the run's lines and the commit
+- [ ] Gate check passes: bench-heavy
+
+**Tests**: none
+**Gate**: bench-heavy
+
+**Commit**: `docs(specs): the front end is linear to 100 000, measured`
+
+---
+
+### Phase 3: FS-P3: the plan, the fused layout and the bind
+
+#### T16: `ChildIndex` and one `DerivePlan` per open
+
+**What**: `DerivePlan::of` finds a child through `ChildIndex` (name to position, per body, built once). `Transpiler` computes one `DerivePlan` and hands it to the derive printer, to `Compiled::bind` and to `PlanNetlist`; `DerivePlan` counts how many times it was computed.
+**Where**: `crates/piperine-plan/src/{derive.rs,netlist.rs}`, `crates/piperine-transpile/src/{transpiler.rs,compiled.rs}`, `crates/piperine-transpile/src/print/derive.rs`
+**Depends on**: T15
+**Requirement**: FS-09
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `one_derive_plan_serves_the_print_the_load_and_the_bind`
+- [ ] new test: `a_child_is_found_by_name_as_the_scan_finds_it`
+- [ ] the derive tests pass unedited
+- [ ] `gains.md` gains this task's row (`COMPILE_BENCH_UNTIL=print`, flops and pipeline at 10 000 and 30 000)
+- [ ] Gate check passes: golden, bench
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(plan): one derive plan per open, its children found by name`
+
+---
+
+#### T17: Ports, pins and carriers of a body by key
+
+**What**: The body plan builder computes the port set and the pins per carrier once; `PlanDigital::is_port` and `carrier_pins` read them. `Body::child_carriers` and `Body::is_reached` (`piperine-ir` reading) answer from tables built on first use.
+**Where**: `crates/piperine-plan/src/{digital.rs,plan/builder.rs}`, `crates/piperine-ir/src/model/reading.rs`
+**Depends on**: T16
+**Requirement**: FS-10
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `the_ports_and_pins_of_a_body_are_what_the_scan_answers` (the bodies of `piperine-ir-fixtures`)
+- [ ] new test: `a_reached_body_is_answered_from_one_pass_over_the_bodies`
+- [ ] every existing target of `piperine-plan` and `piperine-ir` passes unedited
+- [ ] `gains.md` gains this task's row
+- [ ] Gate check passes: golden, bench
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(plan): the ports, pins and carriers of a body are found by key`
+
+---
+
+#### T18: The fusion candidates: array nets and offenders by set
+
+**What**: `FusionCandidates` builds the set of array nets per declarer once per candidate pass; `binds_an_array_net` reads it. `DomainGrouping::group` holds its offenders as a set.
+**Where**: `crates/piperine-plan/src/fusion/{exclusion.rs,grouping.rs}`
+**Depends on**: T17
+**Requirement**: FS-10
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `an_array_net_is_excluded_as_the_scan_excludes_it`
+- [ ] every exclusion and grouping test of `piperine-plan` passes unedited
+- [ ] `the_fusion_report_of_the_bench_cases_is_pinned` passes
+- [ ] `gains.md` gains this task's row (`pipeline10000`, `pipeline30000` until print)
+- [ ] Gate check passes: golden, bench
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(plan): the fusion candidates read array nets and offenders by set`
+
+---
+
+#### T19: `PlaceIndex`: the layout of a fused unit by key
+
+**What**: Add `PlaceIndex`, built once per unit from its layout: net to place (register, derived, boundary input, boundary output, in the priority `net_place` resolves today), member to ordinal, (member, function) to statement site, (member, event) to trigger. `MemberPlaces::net_place`, `previous`, `changed`, `param`, `ordinal`, `statement` and `trigger` read it. `FusedUnits::of` builds it again when it re-plans. The index counts its lookups and the entries it scanned.
+**Where**: `crates/piperine-transpile/src/print/fused/{layout.rs,place_index.rs,units.rs}`
+**Depends on**: T18
+**Reuses**: `MemberPlaces`, the unit layout of `piperine-plan/src/fusion`
+**Requirement**: FS-11
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] new test: `a_place_is_found_by_one_lookup_whatever_the_unit_size` (units of 100 and 10 000 members: scanned entries per lookup are equal)
+- [ ] new test: `a_design_printed_twice_is_the_same_bytes`
+- [ ] new test: `a_replanned_unit_has_an_index_of_its_own`
+- [ ] the transpile goldens and `the_fusion_report_of_the_bench_cases_is_pinned` pass unedited
+- [ ] `gains.md` gains this task's row (`grid` at 10 000 and 100 000 until print: 53 s before)
+- [ ] Gate check passes: golden, bench; `Run fusion`
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(transpile): the places of a fused unit are found by key`
+
+---
+
+#### T20: The unit printer and the text helpers
+
+**What**: The lookups of `print/fused/unit.rs` (the member, statement and trigger searches of the kernels' headers and of `tracked_text`) read `PlaceIndex`. `Text::spelled_cased` keeps the spelling of a name it has cased. `ScheduleTable.rows` becomes one flat `Vec<u32>` with a row width.
+**Where**: `crates/piperine-transpile/src/print/fused/{unit.rs,schedule.rs}`, `crates/piperine-transpile/src/print/text.rs`
+**Depends on**: T19
+**Requirement**: FS-11
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `a_cased_name_is_spelled_once`
+- [ ] the transpile goldens pass unedited
+- [ ] `gains.md` gains this task's row
+- [ ] Gate check passes: golden, bench
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(transpile): the unit printer reads the place index`
+
+---
+
+#### T21: The bind of the circuit
+
+**What**: `PlanNetlist::circuit` reads the tables of T16 and T17 in `refuse_unbound_forms` and `instance_ports`; no scan per instance remains in the bind.
+**Where**: `crates/piperine-plan/src/netlist.rs`
+**Depends on**: T20
+**Requirement**: FS-10
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `the_circuit_of_a_design_is_what_it_was` (the instances, nets and ports of the bench cases at 100, compared with the pinned text)
+- [ ] new test: `a_chain_of_a_hundred_thousand_definitions_is_ordered_without_recursion` (an IR built by `piperine-ir-fixtures`; plan, group and order)
+- [ ] every existing target of `piperine-plan` passes unedited; `cargo test -p piperine --test integrated` passes
+- [ ] `gains.md` gains this task's row (the bind stage at 10 000)
+- [ ] Gate check passes: golden, bench
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(plan): the circuit is bound without a scan per instance`
+
+---
+
+#### T22: The plan's gate at 100 000
+
+**What**: Run `compile_bench` with `COMPILE_BENCH_UNTIL=print` at 1 000, 10 000 and 100 000 of the six series, alone. Write the lines into `gains.md`. `GATE FS-P3.1` prints `PASS` for plan and print of every series (the bind is judged in T32, when the library builds). A `FAIL` is a new site and a new task in this phase, never a moved bound.
+**Where**: `.specs/features/front-end-scaling/gains.md`
+**Depends on**: T21
+**Requirement**: FS-10, FS-11
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `GATE FS-P3.1 <series> plan` and `print` print `PASS` for the six series
+- [ ] `gains.md` holds the run's lines and the commit
+- [ ] Gate check passes: bench-heavy
+
+**Tests**: none
+**Gate**: bench-heavy
+
+**Commit**: `docs(specs): the plan and the print are linear to 100 000, measured`
+
+---
+
+### Phase 4: FS-P4: the tables leave the Rust source
+
+#### T23: The table format: writer and readers
+
+**What**: Add the format of `design.md` §6.2: `TableWriter` in the transpiler (sections addressed by owner and kind, a name area, rows of u32, little-endian) and, in the embedded runtime, `Tables` (header check, a section decoded once into a `Vec<u32>`) with the typed readers `PinRows` and `RowTable`. Safe code only. A short file, a foreign version, an unknown section or a row out of bounds is a `Fault` naming the section and the offset. Add `TableListing` to the test fixtures: the decoded tables as text.
+**Where**: `crates/piperine-transpile/src/print/tables.rs`, `crates/piperine-transpile/runtime/tables.rs`, `crates/piperine-transpile/tests/**`
+**Depends on**: T22
+**Requirement**: FS-12
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] new test: `what_the_writer_writes_the_readers_read` (pins with every layout the plan has, rows of widths 1 to 8, an empty section)
+- [ ] new test: `a_short_or_foreign_table_is_a_fault_that_names_the_section` (truncated at every section boundary, a wrong magic, a wrong version)
+- [ ] new test: `the_same_sections_written_twice_are_the_same_bytes`
+- [ ] the runtime source holds no `unsafe` (the existing guard passes)
+- [ ] Gate check passes: golden
+
+**Tests**: unit
+**Gate**: golden
+
+**Commit**: `feat(transpile): the table file of a device library, its writer and its readers`
+
+---
+
+#### T24: The table file in the cache entry
+
+**What**: The cache key takes the table bytes; the entry holds `tables.bin` beside the source, and the manifest records its hash. The generated library brings the file in by `include_bytes!` and holds `runtime::Tables` over it; with no row yet moved, every design writes a table with a header and no section. The flags of `rustc` do not change.
+**Where**: `crates/piperine-transpile/src/{cache.rs,transpiler.rs}`, `crates/piperine-transpile/src/print/library.rs`
+**Depends on**: T23
+**Requirement**: FS-13
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] new test: `a_changed_table_is_another_cache_entry`
+- [ ] new test: `the_manifest_records_the_hash_of_the_table_file`
+- [ ] new test: `a_design_without_rows_loads_with_an_empty_table`
+- [ ] the transpile goldens move by the one `Tables` item of the library, re-pinned exactly, and by nothing else
+- [ ] Gate check passes: golden; `cargo test -p piperine-cli --test twins`
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `feat(transpile): a cache entry holds the table file its library embeds`
+
+---
+
+#### T25: The discrete pins are declared from the table
+
+**What**: `ShapePrinter::pins` writes one pin row per discrete pin (the fields T1 wrote here) and prints one statement, the `PinRows` reader of the body's section declaring them into the shape. Analog terms and every other part of a shape stay printed as code. Re-pin the five transpile goldens exactly, once; add the golden of their decoded tables (`tests/golden/<name>.tables.txt`, by `TableListing`).
+**Where**: `crates/piperine-transpile/src/print/shape.rs`, `crates/piperine-transpile/tests/{golden.rs,call_path.rs,golden/**}`
+**Depends on**: T24
+**Requirement**: FS-15
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] new test: `the_loaded_shape_of_every_golden_body_equals_its_plan`
+- [ ] new test: `the_source_of_two_sizes_differs_by_at_most_sixteen_lines` (`chain` at 100 and 1 000; the fused rows still count until T27: the bound is asserted on a design with fusion off here, and with fusion on in T27)
+- [ ] the five goldens are re-pinned in this commit and in no other; a test that matches the pin statement's text is edited to the new text and to nothing weaker
+- [ ] `cargo test -p piperine --test integrated`, the twins and `Run fusion` pass unedited
+- [ ] `gains.md` gains this task's row (the build stage of `chain10000`: 35.7 s before)
+- [ ] Gate check passes: golden, bench
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(transpile): a body declares its discrete pins from the table`
+
+---
+
+#### T26: The schedule rows of a fused unit come from the table
+
+**What**: `SchedulePrinter` writes the rows of `EVENTSk`, `REACTIONSk`, `DEFINITIONSk` and `GUARDSk` into sections of the table; the unit reads each through `RowTable` and hands the kernels the `row_: &[u32]` they take today. Measure what `rustc` holds per table byte on `grid` at 100 000 and write it in `gains.md`.
+**Where**: `crates/piperine-transpile/src/print/fused/{schedule.rs,unit.rs}`
+**Depends on**: T25
+**Requirement**: FS-14
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] new test: `a_fused_unit_reads_its_rows_from_the_table`
+- [ ] `every_design_runs_the_same_fused_and_unfused` and `every_design_runs_the_same_in_the_three_modes` pass unedited
+- [ ] no `static` array of the source has a length that depends on the member count (asserted on `flops` at 100 and 1 000)
+- [ ] `gains.md` gains this task's row (the build stage of `grid` at 100 000: 226 s to 239 s before; the bytes `rustc` holds per table byte)
+- [ ] Gate check passes: golden, bench; `Run fusion`
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(transpile): a fused unit reads its schedule rows from the table`
+
+---
+
+#### T27: The place rows of a fused unit come from the table
+
+**What**: `TRIGGERS`, `SLOTS`, `BLOCKS`, `CHANGES`, `TRACKED_RANGES`, `WRITTEN_RANGES` and the read lists become sections of the table, read through typed readers of the runtime into the values the unit's `heads_`, `events_`, `react_` and `pass_` take today.
+**Where**: `crates/piperine-transpile/src/print/fused/{unit.rs,layout.rs}`, `crates/piperine-transpile/runtime/**`
+**Depends on**: T26
+**Requirement**: FS-14
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `the_source_of_two_sizes_differs_by_at_most_sixteen_lines` holds with fusion on, for `flops`, `pipeline`, `chain` and `grid` at two sizes
+- [ ] `every_design_runs_the_same_fused_and_unfused`, `every_design_runs_the_same_in_the_three_modes` and `the_buck_fuses_its_dpwm_and_its_monitor` pass unedited
+- [ ] `gains.md` gains this task's row
+- [ ] Gate check passes: golden, bench; `Run fusion`; `cargo test -p piperine-parity --test buck_dpwm`
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(transpile): a fused unit reads its places from the table`
+
+---
+
+#### T28: The run is not slower
+
+**What**: Run `digital_bench` as its run of record ran it (`Run bench`, 1 000 and 10 000 of the three series and the small cases), alone. Compare each `GATE` line with the run of record of `digital-performance` (`proofs.md` of that feature): every `PASS` is a `PASS`. Write both sets of lines in `gains.md`. A `PASS` turned `FAIL` is fixed in the task that caused it (T25 to T27) before this one closes.
+**Where**: `.specs/features/front-end-scaling/gains.md`, `.specs/features/front-end-scaling/tasks.md` (the expected line of C31)
+**Depends on**: T27
+**Requirement**: FS-16
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `gains.md` holds the two sets of lines, side by side
+- [ ] the expected line of C31 is the line this run printed
+- [ ] Gate check passes: bench
+
+**Tests**: none
+**Gate**: bench
+
+**Commit**: `docs(specs): the fused run keeps its figures with the tables as bytes`
+
+---
+
+### Phase 5: FS-P5: 100 000
+
+#### T29: The profile of the whole open at 100 000
+
+**What**: Run `compile_bench` at 1 000, 10 000 and 100 000 of the six series (cold and warm), then profile the 100 000 open of each series. Write `profile-100k.md`: the stage table, the `GATE` lines, and a table of every function over 3 % of the samples whose share grew from the 10 000 profile, with a `Status` column (`open`, or `closed by Tn`). Name the closing task of each: T30 for `piperine-language`, T31 for `piperine-plan`, `piperine-ir`, `piperine-transpile` and `piperine-api`. Rewrite T30 and T31 as the list of sites; more than three unrelated sites in one become new tasks in this phase, before T32.
+**Where**: `.specs/features/front-end-scaling/{profile-100k.md,tasks.md}`
+**Depends on**: T28
+**Requirement**: FS-17
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `profile-100k.md` holds the tables; every site has a closing task
+- [ ] T30 and T31 list their sites or say that nothing is named
+- [ ] Gate check passes: bench-heavy
+
+**Tests**: none
+**Gate**: bench-heavy
+
+**Commit**: `docs(specs): the profile of a 100 000 open and what it names`
+
+---
+
+#### T30: The front end's sites the 100 000 profile names
+
+**What**: Close each site T29 lists in `piperine-language`, by the rules of `design.md` §2, and mark it `closed by T30` in `profile-100k.md`. If T29 names nothing here, this task is closed by a commit that marks it and says so.
+**Where**: `crates/piperine-language/src/**`, `.specs/features/front-end-scaling/profile-100k.md`
+**Depends on**: T29
+**Requirement**: FS-17
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] one new test per site: the table answers what the scan answers
+- [ ] every existing target of `piperine-language` passes unedited
+- [ ] `gains.md` gains this task's row
+- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+
+**Tests**: integration
+**Gate**: bench
+
+**Commit**: `perf(language): the lookups the whole-open profile names`
+
+---
+
+#### T31: The back end's sites the 100 000 profile names
+
+**What**: Close each site T29 lists in `piperine-plan`, `piperine-ir`, `piperine-transpile` and `piperine-api` (the re-plan loop of `FusedUnits::of`, the hash of the cache key, the shape check of the load, if named), and mark it `closed by T31` in `profile-100k.md`. If T29 names nothing here, this task is closed by a commit that marks it and says so.
+**Where**: `crates/piperine-{plan,ir,transpile,api}/src/**`, `.specs/features/front-end-scaling/profile-100k.md`
+**Depends on**: T30
+**Requirement**: FS-17
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] one new test per site: the table answers what the scan answers
+- [ ] the transpile goldens and `the_fusion_report_of_the_bench_cases_is_pinned` pass unedited
+- [ ] `gains.md` gains this task's row
+- [ ] Gate check passes: golden, bench
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(transpile): the lookups the whole-open profile names`
+
+---
+
+#### T32: The gates at 100 000
+
+**What**: Run `Run compileheavy`, alone. Every gate of FS-P2.1, FS-P3.1, FS-P4.6, FS-P5.1, FS-P5.2, FS-P5.3 and FS-NN.3 prints `PASS`. Write the lines into `gains.md`. A `FAIL` within 10 % of its bound is run twice more and judged on the median (spec A8), the three figures written; any other `FAIL` is a new site in `profile-100k.md` and a new task, or goes to the user with the figures. No bound is edited.
+**Where**: `.specs/features/front-end-scaling/{gains.md,profile-100k.md}`
+**Depends on**: T31
+**Requirement**: FS-17
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] every `GATE ... all` line of the run prints `PASS`
+- [ ] `profile-100k.md` holds no `open` site
+- [ ] `gains.md` holds the run's lines and the commit
+- [ ] Gate check passes: bench-heavy (`Run compileheavy`, `Run profileclosed`)
+
+**Tests**: none
+**Gate**: bench-heavy
+
+**Commit**: `docs(specs): 100 000 elements compile inside the budget, measured`
+
+---
+
+### Phase 6: FS-P6: 1 000 000
+
+#### T33: The memory of an open, per stage
+
+**What**: Measure, at 100 000 of `flops`, `grid` and `genflops`, the bytes the host holds after each stage (`HeapCounter` of `piperine-heap-fixtures` in a target of its own, or the resident size read per stage by `compile_bench`), and the peak of `rustc`. Write `memory.md`: bytes per element per stage, the three largest holders by type, what each stage can drop when it ends, and the projection at 1 000 000 against 3 KiB per element and 5 GiB. Name the closing task of each holder: T34 for `piperine-language`, T35 for the IR, the plan and the transpiler. Rewrite T34 and T35 as the list of holders.
+**Where**: `.specs/features/front-end-scaling/{memory.md,tasks.md}`, `crates/piperine-api/tests/compile_bench/memory.rs`
+**Depends on**: T32
+**Requirement**: FS-19
+**Executor**: Opus
+**Note**: Candidates the refinement saw, none measured: the token list of a file kept after the parse, `IrOrigin.file` as a `String` per origin, the generated source held as one `String` during the build, the decoded copy of the tables.
+
+**Done when**:
+
+- [ ] `memory.md` holds the table, the holders and the projection
+- [ ] T34 and T35 list their holders or say that nothing is named
+- [ ] Gate check passes: bench-heavy
+
+**Tests**: integration
+**Gate**: bench-heavy
+
+**Commit**: `docs(specs): the memory of a 100 000 open, stage by stage`
+
+---
+
+#### T34: The front end's holders
+
+**What**: Reduce each holder T33 lists in `piperine-language` to its budget in `memory.md`. The POM is not thinned: what `docs/pom/` documents stays; what a stage needs only while it runs is dropped when it ends. If T33 names nothing here, this task is closed by a commit that marks it and says so.
+**Where**: `crates/piperine-language/src/**`
+**Depends on**: T33
+**Requirement**: FS-19
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] one new test per holder: the bytes per element of the stage, read through `HeapCounter`, are at most the budget of `memory.md`
+- [ ] `the_printed_pom_is_the_same_before_and_after_the_indexes` and every existing target of `piperine-language` pass unedited
+- [ ] `gains.md` gains this task's row (bytes per element, `flops100000`)
+- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+
+**Tests**: integration
+**Gate**: bench
+
+**Commit**: `perf(language): a compile holds what memory.md budgets per element`
+
+---
+
+#### T35: The back end's holders
+
+**What**: Reduce each holder T33 lists in `piperine-ir`, `piperine-plan`, `piperine-transpile` and `piperine-api` to its budget (shared file names in origins, the source text released once written, rows written as they are produced). If T33 names nothing here, this task is closed by a commit that marks it and says so.
+**Where**: `crates/piperine-{ir,plan,transpile,api}/src/**`
+**Depends on**: T34
+**Requirement**: FS-19
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] one new test per holder: the bytes per element are at most the budget of `memory.md`
+- [ ] the IR printer and parser round-trip tests and the transpile goldens pass unedited
+- [ ] `gains.md` gains this task's row
+- [ ] Gate check passes: golden, bench
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(transpile): the plan and the print hold what memory.md budgets per element`
+
+---
+
+#### T36: The profile of an open at 1 000 000
+
+**What**: In the 5 GiB scope, run `compile_bench` at 1 000 000 of `grid`, `genflops` and `flops`, one case per process, each under `COMPILE_BENCH_BUDGET_S=900`; profile each open. Write `profile-1m.md`: the stage table, the peak of the group, and every function over 3 % whose share grew from the 100 000 profile, with a `Status` column and T37 as its closing task. A case that is killed for memory is written with the stage it reached and its figures. Rewrite T37 as the list of sites.
+**Where**: `.specs/features/front-end-scaling/{profile-1m.md,tasks.md}`
+**Depends on**: T35
+**Requirement**: FS-20
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `profile-1m.md` holds the tables; every site has a closing task
+- [ ] Gate check passes: bench-heavy
+
+**Tests**: none
+**Gate**: bench-heavy
+
+**Commit**: `docs(specs): the profile of a 1 000 000 open and what it names`
+
+---
+
+#### T37: The sites the 1 000 000 profile names
+
+**What**: Close each site T36 lists, by the rules of `design.md` §2, and mark it `closed by T37` in `profile-1m.md`. More than three unrelated sites become new tasks in this phase, before T38. If T36 names nothing, this task is closed by a commit that marks it and says so.
+**Where**: `crates/piperine-{language,ir,plan,transpile,api}/src/**`, `.specs/features/front-end-scaling/profile-1m.md`
+**Depends on**: T36
+**Requirement**: FS-20
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] one new test per site: the table answers what the scan answers
+- [ ] every existing target of the touched crates passes unedited
+- [ ] `gains.md` gains this task's row
+- [ ] Gate check passes: golden, bench
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf: the lookups the 1 000 000 profile names`
+
+---
+
+#### T38: The gates at 1 000 000
+
+**What**: Run `Run compilemillion`, alone, after `free -m` shows 6 GB available. Every gate of FS-P6.1 to FS-P6.5 prints `PASS` for `grid1000x1000`, `genflops1000000` and `flops1000000`. Write the lines into `gains.md`. A `FAIL` is not worked around: if it is `rustc`'s memory, the side file of `design.md` §6.5 is a decision for the user; if it is the flat case's memory, the figures go to the user; the bounds stay.
+**Where**: `.specs/features/front-end-scaling/gains.md`
+**Depends on**: T37
+**Requirement**: FS-20, FS-19
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] every `GATE FS-P6.* all` line of the run prints `PASS`, or the task stops and reports the `FAIL` with its figures
+- [ ] `gains.md` holds the run's lines and the commit
+- [ ] Gate check passes: bench-heavy (`Run compilemillion`)
+
+**Tests**: none
+**Gate**: bench-heavy
+
+**Commit**: `docs(specs): 1 000 000 elements compile on the 7.5 GB machine, measured`
+
+---
+
+### Phase 7: Close
+
+#### T39: The heavy cases of `digital_bench`
+
+**What**: Run `Run benchheavy`, alone. No line prints `SKIPPED (budget` for the compile. Write every line into `gains.md` and into a note for the user: the verdicts of `flops100000`, `pipeline100000` and `chain100000` are gates of `digital-performance`, reported, not judged here.
+**Where**: `.specs/features/front-end-scaling/gains.md`
+**Depends on**: T38
+**Requirement**: FS-18
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] the run prints `NO BUDGET SKIP`
+- [ ] `gains.md` holds the lines
+- [ ] Gate check passes: bench-heavy (`Run benchheavy`)
+
+**Tests**: none
+**Gate**: bench-heavy
+
+**Commit**: `docs(specs): the 100 000 cases of the digital bench run`
+
+---
+
+#### T40: The costs the feature leaves
+
+**What**: Measure and write in `gains.md`: the build time per distinct module definition (a generated case of 1 000 and 10 000 different leaf modules, one instance each) and the compile of an analog ladder at 1 000 and 10 000 resistors, stage by stage. Add the two cases to `CompileSeries` as measured-only (`PRINT` lines, no gate).
+**Where**: `crates/piperine-parity/src/digital_cases.rs`, `crates/piperine-api/tests/compile_bench/**`, `.specs/features/front-end-scaling/gains.md`
+**Depends on**: T39
+**Requirement**: FS-23
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] new test: `the_measured_only_cases_print_and_gate_nothing`
+- [ ] `gains.md` holds the cost per module definition and the analog stage table
+- [ ] Gate check passes: bench
+
+**Tests**: unit
+**Gate**: bench
+
+**Commit**: `test(api): the cost per module definition and the analog compile, measured`
+
+---
+
+#### T41: The project's documents
+
+**What**: `GAPS.md`: V19 closed with the figures of T32 and T38; a row for the cost per module definition and one for the analog compile if T40 found it super-linear, each with an owner. `ROADMAP.md`: item 6 done. `ARCHITECTURE.md`: the compile path's side tables and `tables.bin` in the cache entry. `.specs/STATE.md`: one MD entry (the table file; the rule of an index over the POM). `examples/buck/README.md`: `compile_bench` and its three run lines. `spec.md`: the status and the traceability table. Text only.
+**Where**: `GAPS.md`, `ROADMAP.md`, `ARCHITECTURE.md`, `.specs/STATE.md`, `examples/buck/README.md`, `.specs/features/front-end-scaling/spec.md`
+**Depends on**: T40
+**Requirement**: FS-23
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `Run gaps` prints `V19 CLOSED`
+- [ ] the documentation guards of `piperine-repository-guards` pass
+- [ ] Gate check passes: build
+
+**Tests**: none
+**Gate**: build
+
+**Commit**: `docs: the compile path is linear; V19 closed`
+
+---
+
+#### T42: The final verification
+
+**What**: The full gate, once: `cargo test --workspace`; `cargo test -p piperine-parity -- --nocapture` with ngspice; the buck targets of `examples/buck/README.md`, one at a time; the Python host's `pytest` (the host surface); `Run compile`, `Run compileheavy`, `Run compilemillion`, `Run bench`, `Run benchheavy`; `check_proofs.py front-end-scaling`. Then the Verifier (author is not verifier).
+**Where**: `.specs/features/front-end-scaling/{proofs.md,verification.md}`
+**Depends on**: T41
+**Requirement**: FS-21
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `Run workspace` prints `WORKSPACE PASS`
+- [ ] `check_proofs.py front-end-scaling` writes `proofs.md` with every proof green at `HEAD`
+- [ ] Gate check passes: final
+
+**Tests**: none
+**Gate**: final
+
+**Commit**: `docs(specs): front-end-scaling final verification`
+
+---
+
+## Checks
+
+One check per acceptance criterion of spec.md, in its order (FS-P1 to FS-P6, FS-NN). An expected `GATE` line states the rule and the verdict; the figures print on the `FIGURE` line before it. The expected line of C31 is a line of the run of record of `digital-performance` and is replaced by T28 with the line its run prints.
+
+**C1** - Each stage of an open is timed and the stages sum to the open. (FS-01, FS-P1 AC 1)
+Proof: run api | test the_stages_of_an_open_sum_to_the_open ... ok
+
+**C2** - A cached open reports that no compiler ran. (FS-01, FS-P1 AC 2)
+Proof: run api | test a_cached_open_reports_no_compiler_run ... ok
+
+**C3** - A `COMPILE` line names the case, its size, the cold and warm opens, every stage, the bytes and the peak. (FS-03, FS-P1 AC 3)
+Proof: run compileunit | test a_compile_line_names_every_stage_and_size ... ok
+
+**C4** - Two sizes a decade apart print one `GATE` line per criterion they decide. (FS-03, FS-P1 AC 4)
+Proof: run compileunit | test a_pair_of_sizes_prints_one_gate_line_per_criterion ... ok
+
+**C5** - A case over its budget is skipped and never passed. (FS-03, FS-P1 AC 5)
+Proof: run compileunit | test a_case_over_budget_is_skipped_and_not_passed ... ok
+
+**C6** - A failed gate fails the target under `COMPILE_BENCH_GATE=1`. (FS-03, FS-P1 AC 6)
+Proof: run compileunit | test a_failed_gate_fails_the_target_under_the_gate_flag ... ok
+
+**C7** - The series are six and reach 1 000 000. (FS-02, FS-P1 AC 7)
+Proof: run cases | test the_compile_series_are_six_and_their_sizes_reach_a_million ... ok
+
+**C8** - Load, check and elaborate add at most 2.0 times more per element in the upper decade, for every series. (FS-08, FS-P2 AC 1)
+Proof: run compileheavy | GATE FS-P2.1 all stage marginal(10000,100000) <= 2.0 * marginal(1000,10000) PASS
+
+**C9** - The impl index answers what the scan answers, in declaration order. (FS-04, FS-P2 AC 2)
+Proof: run language | test the_impl_index_answers_what_the_scan_answers ... ok
+
+**C10** - The declarations are visited once, whatever the count of questions. (FS-04, FS-P2 AC 3)
+Proof: run language | test the_declarations_are_visited_once_for_any_count_of_questions ... ok
+
+**C11** - The line table answers what the count answers at every offset. (FS-05, FS-P2 AC 4)
+Proof: run language | test the_line_table_answers_what_the_count_answers_at_every_offset ... ok
+
+**C12** - A loop of undelayed drives across instances is `E0339`, naming what it names today. (FS-07, FS-P2 AC 5)
+Proof: run language | test a_loop_through_a_one_driver_carrier_across_instances_is_e0339 ... ok
+
+**C13** - A chain without a loop is searched in at most 4 N net visits. (FS-07, FS-P2 AC 6)
+Proof: run language | test a_chain_is_searched_in_linear_net_visits ... ok
+
+**C14** - The carriers handed to children are visited once for a module. (FS-06, FS-P2 AC 7)
+Proof: run language | test the_handed_carriers_are_visited_once_for_a_module ... ok
+
+**C15** - A generation `for` elaborates in linear time. (FS-08, FS-P2 AC 8)
+Proof: run compileheavy | GATE FS-P2.1 genflops elaborate marginal(10000,100000) <= 2.0 * marginal(1000,10000) PASS
+
+**C16** - Building the indexes leaves the printed POM unchanged. (FS-04, FS-P2 AC 9)
+Proof: run language | test the_printed_pom_is_the_same_before_and_after_the_indexes ... ok
+
+**C17** - A module the standard library loads on demand is in the index. (FS-04, FS-P2 AC 10)
+Proof: run language | test a_module_loaded_on_demand_is_in_the_index ... ok
+
+**C18** - Plan, print and bind add at most 2.0 times more per element in the upper decade, for every series. (FS-10, FS-P3 AC 1)
+Proof: run compileheavy | GATE FS-P3.1 all stage marginal(10000,100000) <= 2.0 * marginal(1000,10000) PASS
+
+**C19** - A place of a fused unit is found by one lookup whatever the unit's size. (FS-11, FS-P3 AC 2)
+Proof: run transpile | test a_place_is_found_by_one_lookup_whatever_the_unit_size ... ok
+
+**C20** - A design printed twice is the same bytes. (FS-11, FS-P3 AC 3)
+Proof: run transpile | test a_design_printed_twice_is_the_same_bytes ... ok
+
+**C21** - The fusion report of the bench cases is what it was before the feature. (FS-11, FS-P3 AC 4)
+Proof: run fusion | test the_fusion_report_of_the_bench_cases_is_pinned ... ok
+
+**C22** - One `DerivePlan` serves the print, the load and the bind. (FS-09, FS-P3 AC 5)
+Proof: run transpile | test one_derive_plan_serves_the_print_the_load_and_the_bind ... ok
+
+**C23** - A chain of 100 000 definitions is planned and ordered without recursion. (FS-11, FS-P3 AC 6)
+Proof: run plan | test a_chain_of_a_hundred_thousand_definitions_is_ordered_without_recursion ... ok
+
+**C24** - The source of two sizes of a series differs by at most 16 lines. (FS-14, FS-P4 AC 1)
+Proof: run transpile | test the_source_of_two_sizes_differs_by_at_most_sixteen_lines ... ok
+
+**C25** - The shape a library returns for a body equals the body's plan, its pins read from the table. (FS-15, FS-P4 AC 2)
+Proof: run transpile | test the_loaded_shape_of_every_golden_body_equals_its_plan ... ok
+
+**C26** - A fused unit reads its rows from the table through the runtime's readers. (FS-14, FS-P4 AC 3)
+Proof: run transpile | test a_fused_unit_reads_its_rows_from_the_table ... ok
+
+**C27** - A short or foreign table is a fault that names the section. (FS-12, FS-P4 AC 4)
+Proof: run transpile | test a_short_or_foreign_table_is_a_fault_that_names_the_section ... ok
+
+**C28** - A changed table is another cache entry. (FS-13, FS-P4 AC 5)
+Proof: run transpile | test a_changed_table_is_another_cache_entry ... ok
+
+**C29** - The build stage of a cold open is at most 8 s at 100 000, for every series. (FS-14, FS-P4 AC 6)
+Proof: run compileheavy | GATE FS-P4.6 all build(100000) <= 8 s PASS
+
+**C30** - Every design runs the same fused and unfused with the tables as bytes. (FS-14, FS-P4 AC 7)
+Proof: run fusion | test every_design_runs_the_same_fused_and_unfused ... ok
+
+**C31** - The gates of `digital_bench` that passed in its run of record pass (the line is replaced by T28 with the line its run prints). (FS-16, FS-P4 AC 8)
+Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.30 <= 1.5 PASS
+
+**C32** - A cold and a warm open add at most 1.5 times more per element in the upper decade, for every series. (FS-17, FS-P5 AC 1)
+Proof: run compileheavy | GATE FS-P5.1 all cold and warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+
+**C33** - A cold open of 10 000 takes at most 5 s, for every series. (FS-17, FS-P5 AC 2)
+Proof: run compile | GATE FS-P5.2 all cold(10000) <= 5 s PASS
+
+**C34** - A cold open of 100 000 takes at most 30 s and a warm one at most 20 s, for every series. (FS-17, FS-P5 AC 3)
+Proof: run compileheavy | GATE FS-P5.3 all cold(100000) <= 30 s and warm(100000) <= 20 s PASS
+
+**C35** - No site the 100 000 profile names is left open. (FS-17, FS-P5 AC 4)
+Proof: run profileclosed | PROFILE CLOSED
+
+**C36** - The 100 000 cases of `digital_bench` are not skipped for the compile. (FS-18, FS-P5 AC 5)
+Proof: run benchheavy | NO BUDGET SKIP
+
+**C37** - A cold open of 1 000 000 takes at most 300 s and a warm one at most 200 s, for the three cases. (FS-20, FS-P6 AC 1)
+Proof: run compilemillion | GATE FS-P6.1 all cold(1000000) <= 300 s and warm(1000000) <= 200 s PASS
+
+**C38** - The three 1 000 000 cases open under a 5 GiB memory limit. (FS-19, FS-P6 AC 2)
+Proof: run compilemillion | GATE FS-P6.2 all open completes under memory.max <= 5 GiB PASS
+
+**C39** - A cold and a warm open add at most 1.5 times more per element from 100 000 to 1 000 000. (FS-20, FS-P6 AC 3)
+Proof: run compilemillion | GATE FS-P6.3 all cold and warm marginal(100000,1000000) <= 1.5 * marginal(10000,100000) PASS
+
+**C40** - A 1 000 000 case runs 10 cycles and its probe equals the count. (FS-20, FS-P6 AC 4)
+Proof: run compilemillion | GATE FS-P6.4 all probe(10 cycles) = 10 PASS
+
+**C41** - The host holds at most 3 KiB per element at the end of a 1 000 000 open. (FS-19, FS-P6 AC 5)
+Proof: run compilemillion | GATE FS-P6.5 all resident bytes per element <= 3072 PASS
+
+**C42** - The full suite passes. (FS-21, FS-NN AC 1)
+Proof: run workspace | WORKSPACE PASS
+
+**C43** - `compile_bench` is a registered on-demand target. (FS-21, FS-NN AC 2)
+Proof: run suite | test on_demand_targets_are_registered ... ok
+
+**C44** - A placement through an `alias` costs the front end at most 1.5 times a direct one. (FS-22, FS-NN AC 3)
+Proof: run compileheavy | GATE FS-NN.3 aliasflops front end marginal(10000,100000) <= 1.5 * flops PASS
+
+**C45** - `GAPS.md` V19 is closed. (FS-23, FS-NN AC 4)
+Proof: run gaps | V19 CLOSED
+
+## Handoff
+
+The feature's live state, written as it happens - a compaction gives no warning.
+
+**Settled before Execute:**
+- Nothing is approved. A1 to A5 of spec.md are AFK decisions of 2026-12-10 for the user's review.
+- The feature waits for `digital-performance` and for `spice-models` phases 0 and 9 on `main`; T1 is its first act.
+- The refinement's probe and its two experiments (a memo of `is_resolved_nature`, a line index in `Locator`) were removed; the figures they gave are in spec.md.
+- The census pin of `.specs/features/code-clarity/suite-report.md` taxes every task that adds a guard entry (T5): re-pinned exactly in that task's commit.
+- The flat 1 000 000 case holds 12 kB per element today; its 5 GiB gate is the feature's largest risk (design.md §10).
+
+**Dispatched:** nothing.
+
+**Done:** nothing.
+
+**Next:** the user's review of A1 to A5 and the two approvals; then T1.
+
+## Phase Execution Map
+
+```
+Wave 0:  Phase 1  (T1 to T7)
+Wave 1:  Phase 2  (T8 to T15)   heavy: T15
+Wave 2:  Phase 3  (T16 to T22)   heavy: T22
+Wave 3:  Phase 4  (T23 to T28)
+Wave 4:  Phase 5  (T29 to T32)   heavy: T29, T32
+Wave 5:  Phase 6  (T33 to T38)   heavy: T33, T36, T38
+Wave 6:  Phase 7  (T39 to T42)   heavy: T39
+```
+
+No phase runs beside another: every phase edits what the next one measures.
+
+## Task Granularity Check
+
+| Task | Scope | Status |
+| ---- | ----- | ------ |
+| T1: the ground | one inventory document and the corrections it implies | ⚠️ kept whole, with the reason |
+| T5: `compile_bench` | the target, its line and its registration in one commit: an unregistered `test = false` target fails the suite guard | ⚠️ kept whole, with the reason |
+| T16: one `DerivePlan` | the index and the three call sites in one commit: a plan computed once and still computed by a caller is no gain and no test | ⚠️ kept whole, with the reason |
+| T23: the table format | the writer and the readers in one commit: one format, held by a round trip; a writer nobody reads is dead code under the suite guard | ⚠️ kept whole, with the reason |
+| T25: the pins | the printer, the five goldens and their table goldens in one commit: the re-pin is the change's own proof | ⚠️ kept whole, with the reason |
+| T13, T14, T30, T31, T34, T35, T37 | the sites one profile names in one area; more than three unrelated sites become new tasks (the profile task's rule) | ⚠️ kept whole, with the reason: the list is the profile's, not known before it |
+| T12, T29, T33, T36 | one measurement and its record | ✅ Granular |
+| T7, T15, T22, T28, T32, T38, T39 | one measured run and its record | ✅ Granular |
+| T41: the project's documents | text only | ⚠️ kept whole, with the reason |
+| every other task | one type with its call site, one series, one family of rows, or one gate set | ✅ Granular |
+
+## Diagram-Definition Cross-Check
+
+Every task depends on the task before it in its phase, and the first task of a phase on the last task of the phase before. `validate_tasks.py` checks the arrows against the `Depends on` fields.
+
+| Phase | First task depends on | Chain |
+| ----- | --------------------- | ----- |
+| 1 | None | T1 to T7, each on the one before |
+| 2 | T7 | T8 to T15, each on the one before |
+| 3 | T15 | T16 to T22, each on the one before |
+| 4 | T22 | T23 to T28, each on the one before |
+| 5 | T28 | T29 to T32, each on the one before |
+| 6 | T32 | T33 to T38, each on the one before |
+| 7 | T38 | T39 to T42, each on the one before |
+
+## Test Co-location Validation
+
+| Task | Code it changes | Matrix row | Tests in the same task |
+| ---- | --------------- | ---------- | ---------------------- |
+| T1 | documents or a measured run | A document | none required: build gate |
+| T2 | `crates/piperine-api/src/{compile_timing.rs | integration | yes: the tests of its `Done when` |
+| T3 | `crates/piperine-parity/src/digital_cases.rs` | unit | yes: the tests of its `Done when` |
+| T4 | `crates/piperine-parity/src/digital_cases.rs` | unit | yes: the tests of its `Done when` |
+| T5 | `crates/piperine-api/Cargo.toml` | integration | yes: the tests of its `Done when` |
+| T6 | `crates/piperine-api/tests/compile_bench/{gate.rs | unit | yes: the tests of its `Done when` |
+| T7 | `.specs/features/front-end-scaling/{baseline.md | integration | yes: the tests of its `Done when` |
+| T8 | `crates/piperine-language/src/pom/{design.rs | integration | yes: the tests of its `Done when` |
+| T9 | `crates/piperine-language/src/elaboration/elaborator/{origin.rs | unit | yes: the tests of its `Done when` |
+| T10 | `crates/piperine-language/src/types/carrier/{coverage.rs | integration | yes: the tests of its `Done when` |
+| T11 | `crates/piperine-language/src/elaboration/digital/{loops.rs | integration | yes: the tests of its `Done when` |
+| T12 | documents or a measured run | A document | none required: build gate |
+| T13 | `crates/piperine-language/src/types/**` | integration | yes: the tests of its `Done when` |
+| T14 | `crates/piperine-language/src/{elaboration | integration | yes: the tests of its `Done when` |
+| T15 | documents or a measured run | A document | none required: bench-heavy gate |
+| T16 | `crates/piperine-plan/src/{derive.rs | integration | yes: the tests of its `Done when` |
+| T17 | `crates/piperine-plan/src/{digital.rs | integration | yes: the tests of its `Done when` |
+| T18 | `crates/piperine-plan/src/fusion/{exclusion.rs | integration | yes: the tests of its `Done when` |
+| T19 | `crates/piperine-transpile/src/print/fused/{layout.rs | integration | yes: the tests of its `Done when` |
+| T20 | `crates/piperine-transpile/src/print/fused/{unit.rs | integration | yes: the tests of its `Done when` |
+| T21 | `crates/piperine-plan/src/netlist.rs` | integration | yes: the tests of its `Done when` |
+| T22 | documents or a measured run | A document | none required: bench-heavy gate |
+| T23 | `crates/piperine-transpile/src/print/tables.rs` | unit | yes: the tests of its `Done when` |
+| T24 | `crates/piperine-transpile/src/{cache.rs | integration | yes: the tests of its `Done when` |
+| T25 | `crates/piperine-transpile/src/print/shape.rs` | integration | yes: the tests of its `Done when` |
+| T26 | `crates/piperine-transpile/src/print/fused/{schedule.rs | integration | yes: the tests of its `Done when` |
+| T27 | `crates/piperine-transpile/src/print/fused/{unit.rs | integration | yes: the tests of its `Done when` |
+| T28 | documents or a measured run | A document | none required: bench gate |
+| T29 | documents or a measured run | A document | none required: bench-heavy gate |
+| T30 | `crates/piperine-language/src/**` | integration | yes: the tests of its `Done when` |
+| T31 | `crates/piperine-{plan | integration | yes: the tests of its `Done when` |
+| T32 | documents or a measured run | A document | none required: bench-heavy gate |
+| T33 | `.specs/features/front-end-scaling/{memory.md | integration | yes: the tests of its `Done when` |
+| T34 | `crates/piperine-language/src/**` | integration | yes: the tests of its `Done when` |
+| T35 | `crates/piperine-{ir | integration | yes: the tests of its `Done when` |
+| T36 | documents or a measured run | A document | none required: bench-heavy gate |
+| T37 | `crates/piperine-{language | integration | yes: the tests of its `Done when` |
+| T38 | documents or a measured run | A document | none required: bench-heavy gate |
+| T39 | documents or a measured run | A document | none required: bench-heavy gate |
+| T40 | `crates/piperine-parity/src/digital_cases.rs` | unit | yes: the tests of its `Done when` |
+| T41 | documents or a measured run | A document | none required: build gate |
+| T42 | documents or a measured run | A document | none required: final gate |
