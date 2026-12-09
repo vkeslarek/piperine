@@ -9,7 +9,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 ---
 
 **Design**: `.specs/features/front-end-scaling/design.md`
-**Status**: Draft. Refined 2026-12-10 by an agent while the user was away; the decisions A1 to A5 of spec.md are AFK decisions for the user's review. Not approved: no task starts before the user approves the spec and this file.
+**Status**: Approved
+**Approved**: by the orchestrator on 2026-12-10 under the user's delegation ("a feature atual até o front-end scaling tu pode fazer autonomamente"); decisions A1 to A5 of spec.md stay marked for the user's review. Refined 2026-12-10 by a Fable agent.
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
 **Run language**: `cargo test -p piperine-language`

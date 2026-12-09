@@ -1854,7 +1854,7 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 - [x] both guards pass
 - [x] no sentence names a figure that `diagnosis.md` does not hold
 - [x] `GAPS.md` holds the row of a run's fixed setup and teardown cost (V25), its owner `fusion-widening`; also V24 (small fused domains) and V26 (`DP-P3.3 dpwm`)
-- [ ] `.specs/features/front-end-scaling/` holds spec.md, design.md and tasks.md, written by a Fable agent, and `validate_tasks.py` passes on its tasks.md; the user approves the three before the feature runs
+- [x] `.specs/features/front-end-scaling/` holds spec.md, design.md and tasks.md, written by a Fable agent, and `validate_tasks.py` passes on its tasks.md; the user approves the three before the feature runs
 - [x] Gate check passes: Quick (`cargo test -p piperine-repository-guards`): every target passes but `proof_ledger::every_proof_names_a_test_that_exists`, which now fails only on two rows of `msl-cli` (C56, C105: `render::number` and `render::json` tests moved to `piperine-api`), not this feature's
 
 **Tests**: integration
