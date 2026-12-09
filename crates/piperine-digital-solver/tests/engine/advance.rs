@@ -596,7 +596,7 @@ impl Landings {
         let mut store = Store::new(&d.plan().nets);
         store.begin_microstep();
         store.fire(EngineBinding::net(&d, fire));
-        let firing = Firing::fired(&d.plan().instances, Phase::Microstep, &store);
+        let firing = Firing::fired(d.plan(), Phase::Microstep, &store);
         LandingTest::new(TimePointRule::Declared, d.plan(), &waited).after_functions(&store, &firing, analog_read_changed)
     }
 

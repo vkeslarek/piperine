@@ -711,11 +711,6 @@ impl DigitalPlan {
         streams
     }
 
-    /// Whether any instance of the plan is a fused unit.
-    pub fn has_fused_units(&self) -> bool {
-        self.fused.units().next().is_some()
-    }
-
     /// The table of the fused unit at instance position `instance`, if the instance is one.
     pub fn fused_unit(&self, instance: usize) -> Option<&FusedUnit> {
         self.fused.unit(instance)

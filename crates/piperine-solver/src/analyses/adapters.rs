@@ -380,7 +380,7 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn watch(&mut self, interest: &SinkInterest) {
         let watch = match interest {
-            SinkInterest::Everything if self.digital.plan().has_fused_units() => {
+            SinkInterest::Everything if self.digital.plan().holds_units() => {
                 self.refusal = Some(
                     "a sink that reads everything is refused on a fused circuit: the commits of a fused member are not observed as the unfused run observes them; \
                      run with fusion set to Members (`RequestOptions::fusion`), or give the sink a selected interest"

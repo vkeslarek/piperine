@@ -756,19 +756,11 @@ pub struct Firing {
 }
 
 impl Firing {
-    /// R1: the reactions with an event pin in `on` that fired in this microstep, in (instance, reaction) order,
-    /// found by a scan of every instance's reactions. The engine lists them from the fired nets instead
-    /// (`fired_into`); this scan states the rule they are held to.
-    pub fn fired(instances: &[DigitalInstancePlan], phase: Phase, store: &Store) -> Vec<Firing> {
+    /// R1: the reactions of `plan` with an event pin in `on` on a net that fired in this microstep of `store`, in
+    /// (instance, reaction) order and each once, as the engine lists them: for a caller that keeps no list.
+    pub fn fired(plan: &DigitalPlan, phase: Phase, store: &Store) -> Vec<Firing> {
         let mut out = Vec::new();
-        for (i, inst) in instances.iter().enumerate() {
-            let Ok(reading) = InstanceReading::of(inst.handle.shape()) else { continue };
-            for (r, reaction) in reading.reactions.iter().enumerate() {
-                if reaction.on.iter().any(|p| matches!(inst.pins[*p], DigitalBinding::Net(id) if store.fired(id))) {
-                    out.push(Firing { instance: i, reaction: r, on_settle: phase == Phase::Settle });
-                }
-            }
-        }
+        Firing::fired_into(plan, phase, store, &mut out);
         out
     }
 
