@@ -536,7 +536,7 @@ impl NameRanks {
     }
 
     /// The rank of the name `event` is ordered by; none for a change of an element of an array net (`name[element]`).
-    pub(crate) fn of_event(&self, event: &ObservedEvent) -> Option<u32> {
+    pub(crate) fn of_event<Bytes>(&self, event: &ObservedEvent<Bytes>) -> Option<u32> {
         match event {
             ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => self.nets.get(net.0 as usize).copied(),
             ObservedEvent::Change { element: Some(_), .. } => None,

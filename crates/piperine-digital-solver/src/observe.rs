@@ -9,6 +9,7 @@
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
@@ -66,9 +67,11 @@ pub enum ObserveObservation {
     },
 }
 
-/// One thing the engine observed, as it holds it while it runs: ids and positions, no name.
+/// One thing the engine observed, as it holds it while it runs: ids and positions, no name. `Bytes` is where the bytes
+/// of a change or a record are: owned (`Vec<u8>`, what leaves the buffer) or a `ByteSpan` of the buffer's
+/// `ObservationBytes` (what the buffer holds while the run goes).
 #[derive(Clone, Debug, PartialEq)]
-pub enum ObservedEvent {
+pub enum ObservedEvent<Bytes = Vec<u8>> {
     /// A net's bytes changed (an applied commit or a function's write).
     Change {
         /// The changed net.
@@ -78,7 +81,7 @@ pub enum ObservedEvent {
         /// The instant at which the change was applied.
         at: Instant,
         /// The net's (or the element's) bytes after the change.
-        bytes: Vec<u8>,
+        bytes: Bytes,
     },
     /// An event net fired.
     Fire {
@@ -113,11 +116,11 @@ pub enum ObservedEvent {
         /// The instant at which the commit was made.
         at: Instant,
         /// The bytes delivered by the commit.
-        bytes: Vec<u8>,
+        bytes: Bytes,
     },
 }
 
-impl ObservedEvent {
+impl<Bytes> ObservedEvent<Bytes> {
     /// The kind, in the order a microstep sorts kinds: changes, firings, commits, records.
     fn kind(&self) -> u8 {
         match self {
@@ -163,13 +166,13 @@ struct ObservationOrder {
 
 impl ObservationOrder {
     /// The order of `event` under `names`.
-    fn of(names: &ObservationNames, event: &ObservedEvent) -> ObservationOrder {
+    fn of<Bytes>(names: &ObservationNames, event: &ObservedEvent<Bytes>) -> ObservationOrder {
         ObservationOrder { kind: event.kind(), rank: names.ranks.of_event(event), statement: event.statement() }
     }
 
     /// `self` (of `a`) against `other` (of `b`): by kind, then by rank, or by text when either has no rank, then by
     /// statement. A rank order is the text order, so the result is the order of the names.
-    fn compare(&self, other: &ObservationOrder, names: &ObservationNames, a: &ObservedEvent, b: &ObservedEvent) -> Ordering {
+    fn compare<Bytes>(&self, other: &ObservationOrder, names: &ObservationNames, a: &ObservedEvent<Bytes>, b: &ObservedEvent<Bytes>) -> Ordering {
         self.kind
             .cmp(&other.kind)
             .then_with(|| match (self.rank, other.rank) {
@@ -189,7 +192,7 @@ impl ObservationNames {
 
     /// The text an event is named and ordered by: the net's name (`name[element]` for an element), the instance's
     /// path, or the record stream's path (`instance.pin`).
-    fn text(&self, event: &ObservedEvent) -> Cow<'_, str> {
+    fn text<Bytes>(&self, event: &ObservedEvent<Bytes>) -> Cow<'_, str> {
         match event {
             ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => Cow::Borrowed(&self.nets[net.0 as usize]),
             ObservedEvent::Change { net, element: Some(element), .. } => Cow::Owned(format!("{}[{element}]", self.nets[net.0 as usize])),
@@ -201,7 +204,7 @@ impl ObservationNames {
     }
 
     /// The order inside one microstep: by kind, then by name (its rank where it has one), then by statement.
-    fn order(&self, a: &ObservedEvent, b: &ObservedEvent) -> Ordering {
+    fn order<Bytes>(&self, a: &ObservedEvent<Bytes>, b: &ObservedEvent<Bytes>) -> Ordering {
         ObservationOrder::of(self, a).compare(&ObservationOrder::of(self, b), self, a, b)
     }
 
@@ -227,14 +230,165 @@ impl ObservationNames {
     }
 }
 
+/// Where the bytes of one observation lie in an `ObservationBytes`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ByteSpan {
+    /// The first byte.
+    start: usize,
+    /// How many bytes.
+    length: usize,
+}
+
+impl ByteSpan {
+    /// One past the last byte.
+    fn end(&self) -> usize {
+        self.start + self.length
+    }
+}
+
+/// The bytes of the changes and records a buffer holds, one arena: an observation holds a `ByteSpan` of it instead of a
+/// vector of its own, so observing a change allocates nothing once the arena has grown to its steady size.
+#[derive(Clone, Debug, Default)]
+pub struct ObservationBytes {
+    /// The bytes of every held observation, one after the other in the order they were made.
+    bytes: Vec<u8>,
+}
+
+impl ObservationBytes {
+    /// Copies `bytes` into the arena and says where.
+    pub fn store(&mut self, bytes: &[u8]) -> ByteSpan {
+        let span = ByteSpan { start: self.bytes.len(), length: bytes.len() };
+        self.bytes.extend_from_slice(bytes);
+        span
+    }
+
+    /// The bytes at `span`.
+    pub fn get(&self, span: ByteSpan) -> &[u8] {
+        &self.bytes[span.start..span.end()]
+    }
+
+    /// How many bytes the arena holds.
+    pub fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    /// Whether the arena holds no byte.
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    /// Keeps the first `length` bytes.
+    fn truncate(&mut self, length: usize) {
+        self.bytes.truncate(length);
+    }
+
+    /// Empties the arena, keeping its room.
+    fn clear(&mut self) {
+        self.bytes.clear();
+    }
+}
+
+/// What the engine builds an observation of: a flag per net, a flag per record stream, and whether commits are
+/// observed. Everything by default; a sink that reads less narrows it (the interest a sink states to the owner), and the
+/// engine builds no observation of what is not watched. What the engine itself needs (the analog boundary, a host
+/// waiter, the dirty marks, a landing) never reads an observation, so a watch cannot take it away.
+#[derive(Clone, Debug)]
+pub struct WatchSet {
+    /// Every net, every stream and the commits are watched, whatever the vectors hold.
+    everything: bool,
+    /// Per net, by id: whether its changes and firings are observed.
+    nets: Vec<bool>,
+    /// Per instance, per pin: whether the records made through the pin are observed.
+    records: Vec<PinTables<bool>>,
+    /// Whether the commits of reactions are observed.
+    commits: bool,
+}
+
+impl Default for WatchSet {
+    fn default() -> WatchSet {
+        WatchSet::everything()
+    }
+}
+
+impl WatchSet {
+    /// Watches everything: the default, and what a sink that states nothing reads.
+    pub fn everything() -> WatchSet {
+        WatchSet { everything: true, nets: Vec::new(), records: Vec::new(), commits: true }
+    }
+
+    /// Watches nothing.
+    pub fn nothing() -> WatchSet {
+        WatchSet { everything: false, nets: Vec::new(), records: Vec::new(), commits: false }
+    }
+
+    /// Watches the nets named `nets` (every net of the name), the record streams at the paths `streams`
+    /// (`<instance path>.<pin>`), and the commits when `commits`, over the plan `names` belong to.
+    pub fn selecting(names: &ObservationNames, nets: &[String], streams: &[String], commits: bool) -> WatchSet {
+        let net_names: HashSet<&str> = nets.iter().map(String::as_str).collect();
+        let stream_paths: HashSet<&str> = streams.iter().map(String::as_str).collect();
+        let nets = names.nets.iter().map(|name| net_names.contains(name.as_str())).collect();
+        let records = names
+            .instances
+            .iter()
+            .zip(&names.pins)
+            .map(|(path, pins)| pins.map(|pin| stream_paths.contains(format!("{path}.{pin}").as_str())))
+            .collect();
+        WatchSet { everything: false, nets, records, commits }
+    }
+
+    /// Whether the changes and firings of `net` are observed.
+    pub fn watches_net(&self, net: DigitalNetId) -> bool {
+        self.everything || self.nets.get(net.0 as usize).copied().unwrap_or(false)
+    }
+
+    /// Whether the records made through `pin` of the instance at `instance` are observed.
+    pub fn watches_record(&self, instance: u32, pin: PinPlace) -> bool {
+        self.everything || self.records.get(instance as usize).and_then(|pins| pins.get(pin)).copied().unwrap_or(false)
+    }
+
+    /// Whether the commits of reactions are observed.
+    pub fn watches_commits(&self) -> bool {
+        self.everything || self.commits
+    }
+}
+
+/// An observation as the buffer holds it: its bytes are a span of the buffer's arena.
+type StoredEvent = ObservedEvent<ByteSpan>;
+
+impl StoredEvent {
+    /// The event with its bytes copied out of `arena`.
+    fn resolved(&self, arena: &ObservationBytes) -> ObservedEvent {
+        match *self {
+            ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: arena.get(bytes).to_vec() },
+            ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
+            ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
+            ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => {
+                ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: arena.get(bytes).to_vec() }
+            }
+        }
+    }
+
+    /// One past the last arena byte the event holds; 0 for an event with no bytes.
+    fn bytes_end(&self) -> usize {
+        match self {
+            ObservedEvent::Change { bytes, .. } | ObservedEvent::Record { bytes, .. } => bytes.end(),
+            ObservedEvent::Fire { .. } | ObservedEvent::Commit { .. } => 0,
+        }
+    }
+}
+
 /// The buffer: what the microstep in progress has seen, and what earlier ones sent on, by id; named only when it is
-/// listed or drained.
+/// listed or drained. Only what its `WatchSet` watches is built.
 #[derive(Clone, Debug, Default)]
 pub struct ObservationBuffer {
     /// The names of the plan the events come from, set by the first push.
     names: Option<Arc<ObservationNames>>,
-    pending: Vec<ObservedEvent>,
-    done: Vec<ObservedEvent>,
+    /// What is observed.
+    watch: WatchSet,
+    /// The bytes of the held events.
+    bytes: ObservationBytes,
+    pending: Vec<StoredEvent>,
+    done: Vec<StoredEvent>,
     /// How many observations `drain` has handed out.
     drained: usize,
     /// `done`, named, once `list` asked for it; emptied by every change of `done`.
@@ -242,13 +396,82 @@ pub struct ObservationBuffer {
 }
 
 impl ObservationBuffer {
-    /// An empty buffer for observations of subsequent microsteps.
+    /// An empty buffer for observations of subsequent microsteps, watching everything.
     pub fn new() -> ObservationBuffer {
         ObservationBuffer::default()
     }
 
+    /// An empty buffer that builds only what `watch` watches.
+    pub fn with_watch(watch: WatchSet) -> ObservationBuffer {
+        ObservationBuffer { watch, ..ObservationBuffer::default() }
+    }
+
+    /// Narrows (or widens) what the buffer builds from now on; what it holds stays.
+    pub fn watch(&mut self, watch: WatchSet) {
+        self.watch = watch;
+    }
+
+    /// What the buffer builds.
+    pub fn watched(&self) -> &WatchSet {
+        &self.watch
+    }
+
+    /// Empties the buffer as `new` makes it, keeping what it watches and the room it grew.
+    pub fn clear(&mut self) {
+        self.names = None;
+        self.bytes.clear();
+        self.pending.clear();
+        self.done.clear();
+        self.drained = 0;
+        self.listed.take();
+    }
+
     /// Records one observation of the current microstep, made over the plan `names` belong to.
     pub fn push(&mut self, names: &Arc<ObservationNames>, event: ObservedEvent) {
+        let stored = match event {
+            ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: self.bytes.store(&bytes) },
+            ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
+            ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
+            ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => {
+                ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: self.bytes.store(&bytes) }
+            }
+        };
+        self.hold(names, stored);
+    }
+
+    /// Observes a change of `net` (of `element` of an array net) to `bytes`, when `net` is watched.
+    pub fn observe_change(&mut self, names: &Arc<ObservationNames>, net: DigitalNetId, element: Option<u64>, at: Instant, bytes: &[u8]) {
+        if self.watch.watches_net(net) {
+            let bytes = self.bytes.store(bytes);
+            self.hold(names, ObservedEvent::Change { net, element, at, bytes });
+        }
+    }
+
+    /// Observes the firing of event net `net`, when it is watched.
+    pub fn observe_fire(&mut self, names: &Arc<ObservationNames>, net: DigitalNetId, at: Instant) {
+        if self.watch.watches_net(net) {
+            self.hold(names, ObservedEvent::Fire { net, at });
+        }
+    }
+
+    /// Observes a commit of statement `statement` of `reaction` of `instance`, when commits are watched.
+    pub fn observe_commit(&mut self, names: &Arc<ObservationNames>, instance: u32, reaction: u32, statement: u32, made: Instant, due: Option<Instant>) {
+        if self.watch.watches_commits() {
+            self.hold(names, ObservedEvent::Commit { instance, reaction, statement, made, due });
+        }
+    }
+
+    /// Observes the record `bytes` made through `pin` of `instance`, when that stream is watched.
+    pub fn observe_record(&mut self, names: &Arc<ObservationNames>, site: RecordOrigin, at: Instant, bytes: &[u8]) {
+        if self.watch.watches_record(site.instance, site.pin) {
+            let bytes = self.bytes.store(bytes);
+            let RecordOrigin { instance, pin, reaction, statement } = site;
+            self.hold(names, ObservedEvent::Record { instance, pin, reaction, statement, at, bytes });
+        }
+    }
+
+    /// Holds `event` in the microstep in progress.
+    fn hold(&mut self, names: &Arc<ObservationNames>, event: StoredEvent) {
         if !self.names.as_ref().is_some_and(|held| Arc::ptr_eq(held, names)) {
             self.names = Some(Arc::clone(names));
         }
@@ -270,7 +493,7 @@ impl ObservationBuffer {
     /// The observations of finished microsteps not yet drained, named.
     pub fn list(&self) -> &[ObserveObservation] {
         self.listed.get_or_init(|| match &self.names {
-            Some(names) => self.done.iter().map(|event| names.name(event.clone())).collect(),
+            Some(names) => self.done.iter().map(|event| names.name(event.resolved(&self.bytes))).collect(),
             None => Vec::new(),
         })
     }
@@ -285,6 +508,7 @@ impl ObservationBuffer {
     pub fn truncate(&mut self, mark: usize) {
         self.pending.clear();
         self.done.truncate(mark.saturating_sub(self.drained));
+        self.bytes.truncate(self.done.iter().map(StoredEvent::bytes_end).max().unwrap_or(0));
         self.listed.take();
     }
 
@@ -301,7 +525,11 @@ impl ObservationBuffer {
     pub fn drain_events(&mut self) -> Vec<ObservedEvent> {
         self.drained += self.done.len();
         self.listed.take();
-        std::mem::take(&mut self.done)
+        let events = self.done.drain(..).map(|event| event.resolved(&self.bytes)).collect();
+        if self.pending.is_empty() {
+            self.bytes.clear();
+        }
+        events
     }
 
     /// The names the buffered events are named by, once something was pushed.
@@ -310,10 +538,26 @@ impl ObservationBuffer {
     }
 }
 
+/// Where a record was made: the instance's position, the pin of the stream, and the reaction and statement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecordOrigin {
+    /// The position of the instance in the plan.
+    pub instance: u32,
+    /// The pin of the instance the record stream is.
+    pub pin: PinPlace,
+    /// The reaction index that made the record.
+    pub reaction: u32,
+    /// The statement index in the reaction's writes.
+    pub statement: u32,
+}
+
 /// Two buffers are equal when they hold the same events at the same place; the names and the named copy are how a
 /// buffer shows them.
 impl PartialEq for ObservationBuffer {
     fn eq(&self, other: &ObservationBuffer) -> bool {
-        self.pending == other.pending && self.done == other.done && self.drained == other.drained
+        let resolved = |buffer: &ObservationBuffer, events: &[StoredEvent]| events.iter().map(|event| event.resolved(&buffer.bytes)).collect::<Vec<_>>();
+        resolved(self, &self.pending) == resolved(other, &other.pending)
+            && resolved(self, &self.done) == resolved(other, &other.done)
+            && self.drained == other.drained
     }
 }

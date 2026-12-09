@@ -1028,9 +1028,9 @@ Added 2026-12-08 during the AFK run, after T72's profile (diagnosis.md, "Localit
 
 **Done when**:
 
-- [ ] new engine tests: `an_unwatched_net_builds_no_observation`, `the_watched_sequence_is_the_subsequence_of_the_whole`, `the_analog_boundary_and_a_host_waiter_are_always_seen`
-- [ ] with the default set every existing test passes unedited
-- [ ] Gate check passes: Engine
+- [x] new engine tests: `an_unwatched_net_builds_no_observation`, `the_watched_sequence_is_the_subsequence_of_the_whole`, `the_analog_boundary_and_a_host_waiter_are_always_seen`
+- [x] with the default set every existing test passes unedited
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

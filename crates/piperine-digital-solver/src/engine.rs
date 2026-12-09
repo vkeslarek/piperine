@@ -8,7 +8,7 @@ pub mod instant;
 use crate::commit_bytes::CommitBytes;
 use crate::engine::instant::SettleSlots;
 use crate::net::{DigitalNetId, DigitalNetKind};
-use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation};
+use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, WatchSet};
 use crate::passing::PassingValues;
 
 use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
@@ -257,7 +257,7 @@ impl EngineDigital {
     pub fn start_at(&mut self, tick: DigitalTick) -> Result<(), DigitalError> {
         self.store = Store::new(&self.plan.nets);
         self.queue = Queue::new();
-        self.observation = ObservationBuffer::new();
+        self.observation.clear();
         self.dirty = DirtyOrder::all(&self.plan);
         self.now = tick;
         self.call = 0;
@@ -586,7 +586,7 @@ impl EngineDigital {
         // net runs whether or not the value changed: a check reads the other params as they are
         // now, so a write of the value a param already holds is still checked against them.
         let mut dirty = self.dirty.clone();
-        let mut obs = ObservationBuffer::new();
+        let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
         let here = (self.now, 0);
         FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).write_net(net, offset, bytes, here);
         dirty.mark_net(&self.plan, net);
@@ -624,6 +624,13 @@ impl EngineDigital {
     /// The plan this engine runs.
     pub fn plan(&self) -> &DigitalPlan {
         &self.plan
+    }
+
+    /// Narrows what the engine observes to `watch`, from now on (a sink's interest). A run starts with everything
+    /// watched; the analog boundary, the host's waiters and the dirty marks never read an observation, so a narrower
+    /// set takes none of them away.
+    pub fn watch(&mut self, watch: WatchSet) {
+        self.observation.watch(watch);
     }
 
     /// The observations of finished microsteps not yet drained.
