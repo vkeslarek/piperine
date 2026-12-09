@@ -68,6 +68,22 @@ impl<'a> BenchReport<'a> {
         let ratio = self.trend.ratio(self.results, name).map_or("n/a".to_string(), |value| format!("{value:.2}"));
         lines.push(format!("PRINT DP-P5.12 {name} ratio_to_verilator={ratio} (aim 2..3)"));
         lines.push(BenchReport::phases_line(measurement));
+        lines.extend(self.fusion_lines(measurement));
+        lines
+    }
+
+    /// The `FUSION` line of a case (its decision and how many members its domains hold) and a `LEFT` line for each instance
+    /// left out; for `pipeline100_require`, a `PRINT DP-P5.14` line with its ns/cycle beside `pipeline100`'s.
+    fn fusion_lines(&self, measurement: &BenchMeasurement) -> Vec<String> {
+        let Some(report) = &measurement.fusion else { return Vec::new() };
+        let name = &measurement.name;
+        let (domains, members, left) = report.plan.as_ref().map_or((0, 0, &[][..]), |plan| (plan.domains.len(), plan.domains.iter().map(|domain| domain.members.len()).sum::<usize>(), plan.left.as_slice()));
+        let mut lines = vec![format!("FUSION {name} {} domains={domains} fused_members={members}", report.decision.text().replace('\n', " "))];
+        lines.extend(left.iter().map(|(path, exclusion)| format!("LEFT {name} {path}: {}", exclusion.text())));
+        if name == "pipeline100_require" {
+            let beside = self.results.measurement("pipeline100").map_or("n/a".to_string(), |other| format!("{:.0}", other.ns_per_cycle()));
+            lines.push(format!("PRINT DP-P5.14 {name} ns/cycle={:.0} pipeline100_ns/cycle={beside} (aim: not gated)", measurement.ns_per_cycle()));
+        }
         lines
     }
 
@@ -117,7 +133,14 @@ mod tests {
 
         /// A measurement of a case.
         fn measurement(name: &str) -> BenchMeasurement {
-            BenchMeasurement { name: name.into(), cycles: 1_000, compile_seconds: 0.5, run_seconds: 0.01, setup_seconds: 0.002, teardown_seconds: 0.003, probe: 1_000, peak_mebibytes: 50.0, calls_per_cycle: 7, elements: 0 }
+            BenchMeasurement { name: name.into(), cycles: 1_000, compile_seconds: 0.5, run_seconds: 0.01, setup_seconds: 0.002, teardown_seconds: 0.003, probe: 1_000, peak_mebibytes: 50.0, calls_per_cycle: 7, elements: 0, fusion: None }
+        }
+
+        /// A measurement of `name` whose session fused `members` in one domain and left out nothing.
+        fn fused_measurement(name: &str, members: &[&str]) -> BenchMeasurement {
+            let domain = piperine_plan::DomainReport { members: members.iter().map(|member| member.to_string()).collect(), closed: false, unstable: vec!["Top.clk".to_string()] };
+            let plan = piperine_plan::FusionReport { domains: vec![domain], left: Vec::new() };
+            BenchMeasurement { fusion: Some(piperine_api::fusion::FusionRunReport { decision: Default::default(), plan: Some(plan) }), ..Fixture::measurement(name) }
         }
     }
 
@@ -133,7 +156,21 @@ mod tests {
         assert!(case.contains("baseline_ns/cycle=20000 factor=2.00 verilator_ns/cycle=5.0 ratio=2000.00 probe=1000"), "{case}");
         assert!(report.print_lines().iter().any(|line| line.starts_with("PRINT DP-P3.1 counter64 ")));
         assert_eq!(Fixture::gate(BenchVerdict::Fail).line(), "GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 FAIL");
-        assert_eq!(report.gates().len(), 19, "every gated criterion of the spec has one line");
+        assert_eq!(report.gates().len(), 20, "every gated criterion of the spec has one line (DP-P5.14 has two)");
+    }
+
+    #[test]
+    fn the_fused_gate_counts_the_fused_members_of_the_case_and_a_report_lists_them() {
+        let mut results = BenchResults::default();
+        results.measured(Fixture::fused_measurement("dpwm", &["Top.pwm", "Top.pwm.no_shoot_through", "Top.src"]));
+        results.measured(Fixture::fused_measurement("pipeline100_require", &["Top.st1", "Top.st2"]));
+        let baseline = BenchBaseline::parse("");
+        let trend = BenchTrend::over(VerilatorTwins::parse(""));
+        let report = BenchReport::new(&results, &baseline, &trend);
+        let lines: Vec<String> = report.gates().iter().filter(|gate| gate.criterion == "DP-P5.14").map(BenchGate::line).collect();
+        assert_eq!(lines, ["GATE DP-P5.14 dpwm fused Dpwm, Never PASS", "GATE DP-P5.14 pipeline100_require fused 100/100 FAIL"]);
+        let printed = report.print_lines();
+        assert!(printed.iter().any(|line| line.starts_with("FUSION dpwm ") && line.ends_with("domains=1 fused_members=3")), "{printed:?}");
     }
 
     #[test]

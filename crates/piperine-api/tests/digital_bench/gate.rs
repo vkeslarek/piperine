@@ -71,6 +71,8 @@ pub enum GateRule {
     Ratio { numerator: &'static str, denominator: &'static str, per: Per, bound: f64 },
     /// The ratio to Verilator at `size` over the ratio at 100, for a series.
     Trend { series: &'static str, size: usize },
+    /// `count` of the case's fused members have a path that starts with `prefix`.
+    Fused { case: &'static str, prefix: &'static str, count: usize },
     /// Judged by another target, which prints its own line.
     Elsewhere(&'static str),
     /// Judged by a story that has not landed.
@@ -96,6 +98,7 @@ impl GateDeclaration {
         let verdict = match self.rule {
             GateRule::Ratio { numerator, denominator, per, bound } => GateDeclaration::ratio(results, numerator, denominator, per, bound),
             GateRule::Trend { series, size } => trend.verdict(results, series, size),
+            GateRule::Fused { case, prefix, count } => GateDeclaration::fused(results, case, prefix, count),
             GateRule::Elsewhere(target) => BenchVerdict::Skipped(format!("judged by {target}")),
             GateRule::NotYet(story) => BenchVerdict::Skipped(story.to_string()),
         };
@@ -104,6 +107,16 @@ impl GateDeclaration {
             _ => (self.case.to_string(), self.statement.to_string()),
         };
         BenchGate { criterion: self.criterion.into(), case, statement, verdict }
+    }
+
+    /// The verdict of a case whose fusion report must list `count` members under `prefix` in its domains, skipped when the case did not run.
+    fn fused(results: &BenchResults, case: &str, prefix: &str, count: usize) -> BenchVerdict {
+        let Some(measurement) = results.measurement(case) else { return BenchVerdict::Skipped(results.reason_missing(&[case])) };
+        let Some(plan) = measurement.fusion.as_ref().and_then(|report| report.plan.as_ref()) else {
+            return BenchVerdict::Skipped("the run fused nothing and reports no plan".to_string());
+        };
+        let fused = plan.domains.iter().flat_map(|domain| domain.members.iter()).filter(|member| member.starts_with(prefix)).count();
+        if fused == count { BenchVerdict::Pass } else { BenchVerdict::Fail }
     }
 
     /// The verdict of `numerator <= bound * denominator`, skipped when a case did not run.
@@ -135,7 +148,8 @@ impl BenchGates {
             GateDeclaration { criterion: "DP-P4.1", case: "sparse10000", statement: "ns/cycle <= 1.2 * counter64", rule: GateRule::Ratio { numerator: "sparse10000", denominator: "counter64", per: Per::Cycle, bound: 1.2 } },
         ];
         gates.extend(BenchGates::trends());
-        gates.push(GateDeclaration { criterion: "DP-P5.14", case: "dpwm,pipeline100_require", statement: "fused, with ns/cycle beside pipeline100", rule: GateRule::NotYet("fusion is not built") });
+        gates.push(GateDeclaration { criterion: "DP-P5.14", case: "dpwm", statement: "fused Dpwm, Never", rule: GateRule::Fused { case: "dpwm", prefix: "Top.pwm", count: 2 } });
+        gates.push(GateDeclaration { criterion: "DP-P5.14", case: "pipeline100_require", statement: "fused 100/100", rule: GateRule::Fused { case: "pipeline100_require", prefix: "Top.st", count: 100 } });
         gates.push(GateDeclaration { criterion: "DP-P6.4", case: "fsm,pipeline100,flops1000", statement: "chosen mode <= 1.1 * the faster forced mode", rule: GateRule::NotYet("modes are not built") });
         gates
     }

@@ -22,6 +22,11 @@ pub struct BenchSession {
 }
 
 impl BenchSession {
+    /// What the session says of its fusion: the decision, and the plan's domains and left-out instances.
+    pub fn fusion_report(&self) -> &piperine_api::fusion::FusionRunReport {
+        self.session.fusion_report()
+    }
+
     /// Compiles a case for `cycles` clock cycles on the compiled backend, a digital-only transient that prints its probe once, at the end.
     pub fn open(case: &BenchCase, cycles: u64) -> BenchSession {
         BenchSession::open_naming(case, cycles, false)

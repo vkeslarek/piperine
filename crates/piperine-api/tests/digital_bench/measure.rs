@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use piperine_api::fusion::FusionRunReport;
 use piperine_parity::digital_cases::BenchCase;
 use piperine_parity::digital_session::{BenchRunTime, BenchSession, DroppedRecords};
 
@@ -47,6 +48,8 @@ pub struct BenchMeasurement {
     pub calls_per_cycle: u64,
     /// The elements the cost scales with; 0 when the case is not a series.
     pub elements: u64,
+    /// What the case's session said of its fusion; `None` for a case that was not run (a twin of the baseline).
+    pub fusion: Option<FusionRunReport>,
 }
 
 impl BenchMeasurement {
@@ -81,6 +84,7 @@ impl BenchRun {
         let (table, first) = session.run(Rc::new(RefCell::new(DroppedRecords)));
         let probe = session.probe_value(&table);
         let peak_mebibytes = PeakMemory::mebibytes();
+        let fusion = Some(session.fusion_report().clone());
         BenchRun::assert_probe(case, cycles, probe);
         let best = if first.whole < BenchRun::REPEAT_LIMIT_SECONDS { BenchRun::best_of_three(case, cycles, first) } else { first };
         BenchMeasurement {
@@ -94,6 +98,7 @@ impl BenchRun {
             peak_mebibytes,
             calls_per_cycle: case.calls_per_cycle(),
             elements: case.elements,
+            fusion,
         }
     }
 
@@ -174,7 +179,7 @@ mod tests {
     impl Fixture {
         /// A measurement of `run_seconds` over `cycles` cycles.
         fn measured(run_seconds: f64, cycles: u64) -> BenchMeasurement {
-            BenchMeasurement { name: "case".into(), cycles, compile_seconds: 0.0, run_seconds, setup_seconds: 0.0, teardown_seconds: 0.0, probe: 0, peak_mebibytes: 0.0, calls_per_cycle: 10, elements: 4 }
+            BenchMeasurement { name: "case".into(), cycles, compile_seconds: 0.0, run_seconds, setup_seconds: 0.0, teardown_seconds: 0.0, probe: 0, peak_mebibytes: 0.0, calls_per_cycle: 10, elements: 4, fusion: None }
         }
     }
 
