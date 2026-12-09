@@ -2,8 +2,8 @@
 //! the flat layout of its own nets in two pins. A net has one writer kind, so the state is `registers` (every internal
 //! net a member reaction commits, a previous slot for each one a member reads the `PREVIOUS` of, then the commit mask)
 //! and `derived` (every internal net a member definition writes, in the order given, a previous slot for each one a
-//! member reads the `PREVIOUS` of, one `changed` byte per internal net a member reads the `CHANGED` of, one trigger
-//! byte per member reaction).
+//! member reads the `PREVIOUS` of: the pin; then one `changed` byte per internal net a member reads the `CHANGED` of
+//! and one trigger byte per member reaction: the unit's scratch, past the pin's end).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -243,11 +243,15 @@ pub struct FusedState {
     pub derived: Vec<FusedSlot>,
     /// The previous slot of each derived net a member reads the `PREVIOUS` of, in derived order.
     pub derived_previous: Vec<FusedSlot>,
+    /// The size of the `derived` pin: the definition slots and their previous slots. The `changed` and trigger bytes
+    /// after them are the unit's own scratch, not the pin's: a function that writes a value reads no change (ABI §7.3
+    /// condition 1), so the event heads are computed where they are read, by the event function and the reaction.
+    pub derived_pin_size: u32,
     /// One `changed` byte per internal net a member reads the `CHANGED` of, in net order.
     pub changed: Vec<StateByte<FusedNet>>,
     /// One trigger byte per member reaction, in member and reaction order.
     pub triggers: Vec<StateByte<MemberReaction>>,
-    /// The size of `derived`.
+    /// The size of the whole `derived` layout, scratch bytes included.
     pub derived_size: u32,
 }
 
@@ -296,9 +300,10 @@ impl FusedState {
         let mut cursor = SlotCursor::default();
         let derived = Self::slots(ir, &seeds, &derived_order, SlotWriter::Definition, &mut cursor);
         let derived_previous = Self::slots(ir, &seeds, &derived_order.iter().filter(|n| previous_read(n)).copied().collect::<Vec<_>>(), SlotWriter::Definition, &mut cursor);
+        let derived_pin_size = cursor.size();
         let changed = reads.nets.iter().filter(|(net, aspects)| aspects.changed && boundary.is_internal(net)).map(|(net, _)| StateByte { about: *net, offset: cursor.place(1, 1) }).collect();
         let triggers = Self::member_reactions(ir, plans, domain).into_iter().map(|about| StateByte { about, offset: cursor.place(1, 1) }).collect();
-        FusedState { registers, register_previous, mask, registers_size, derived, derived_previous, changed, triggers, derived_size: cursor.size() }
+        FusedState { registers, register_previous, mask, registers_size, derived, derived_previous, derived_pin_size, changed, triggers, derived_size: cursor.size() }
     }
 
     /// The nets of `nets` in the order each is first given, each once.
@@ -322,7 +327,7 @@ impl FusedState {
 
     /// The value type of `net` and its initial value: the first seed `seeds` holds for a design net, the private
     /// carrier's own.
-    fn type_and_initial(ir: &Ir, seeds: &BTreeMap<FusedNet, TypeConstant>, net: &FusedNet) -> (ValueType, Option<TypeConstant>) {
+    pub(crate) fn type_and_initial(ir: &Ir, seeds: &BTreeMap<FusedNet, TypeConstant>, net: &FusedNet) -> (ValueType, Option<TypeConstant>) {
         match net {
             FusedNet::Design(id) => {
                 let held = ir.net(*id);
@@ -337,7 +342,7 @@ impl FusedState {
 
     /// The initial value each design net starts with: that of the first carrier bound to it, in instance and carrier
     /// order, that holds one (the bind's rule: the first pin with `HAS_INIT` seeds the net).
-    fn seeds(inputs: &FusionInputs<'_>) -> BTreeMap<FusedNet, TypeConstant> {
+    pub(crate) fn seeds(inputs: &FusionInputs<'_>) -> BTreeMap<FusedNet, TypeConstant> {
         let mut seeds = BTreeMap::new();
         for instance in inputs.ir.instances().filter(|i| inputs.plans.get(i.body().id().index()).is_some_and(Option::is_some)) {
             for (c, carrier) in instance.body().carriers().iter().enumerate() {

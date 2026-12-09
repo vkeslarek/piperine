@@ -7,3 +7,4 @@ mod fusion_order;
 mod fusion_plan;
 mod fusion_source;
 mod fusion_state;
+mod fusion_unit;

@@ -7,6 +7,7 @@
 //! - `nets`: what each instance reads, defines, commits and watches; `grouping`: the candidates grouped into domains;
 //! - `state`: the edge of a domain and the flat layout of its own nets; `order`: the static order of its definitions,
 //!   its schedule as runs of one kernel, and the sites of its records; `stability`: whether a domain is closed;
+//! - `unit`: a domain as one device shape and the net of each of its ports;
 //! - here: `FusionPlan`, the steps assembled per domain, and `FusionReport`, what a run prints of it.
 
 mod exclusion;
@@ -15,12 +16,14 @@ mod nets;
 mod order;
 mod stability;
 mod state;
+mod unit;
 
 pub use exclusion::{FusionCandidates, FusionExclusion, InstanceStanding};
 pub use grouping::{DomainGrouping, FusedDomain};
 pub use order::{FusedOrder, FusedSchedule, FusedSite, FusedSites, ScheduleRun};
 pub use nets::{FunctionNets, FusedNet, FusionInputs, InstanceNets, NetUsage};
 pub use stability::InputStability;
+pub use unit::{FusedUnitPlan, UnitPinBinding};
 pub use state::{BoundaryInput, BoundaryOutput, BoundarySource, FusedBoundary, FusedSlot, FusedState, MemberReaction, ReadAspects, SlotWriter, StateByte};
 
 use piperine_ir::Ir;
@@ -67,6 +70,8 @@ pub struct FusionPlan {
     pub domains: Vec<FusedDomainPlan>,
     /// Where each instance stands: fused, left out and why, or inert.
     pub standings: FusionCandidates,
+    /// What each instance does with the nets.
+    pub usage: NetUsage,
 }
 
 impl FusionPlan {
@@ -78,7 +83,14 @@ impl FusionPlan {
         let grouped = DomainGrouping::of(ir, &usage, &mut standings);
         let inputs = FusionInputs { ir, plans, usage: &usage };
         let domains = grouped.into_iter().map(|domain| FusedDomainPlan::of(&inputs, domain)).collect();
-        FusionPlan { domains, standings }
+        FusionPlan { domains, standings, usage }
+    }
+
+    /// The unit of domain `domain` of this plan, made from the design `ir` and the body plans `plans` it was made of;
+    /// refused when its shape does not freeze, or past the last domain.
+    pub fn unit(&self, ir: &Ir, plans: &[Option<BodyPlan>], domain: usize) -> Result<FusedUnitPlan, crate::error::PlanError> {
+        let held = self.domains.get(domain).ok_or_else(|| crate::error::PlanError::new("fusion plan", format!("domain {domain} of {}", self.domains.len())))?;
+        FusedUnitPlan::of(&FusionInputs { ir, plans, usage: &self.usage }, held)
     }
 
     /// What a run prints of the plan.

@@ -452,20 +452,24 @@ A net has one writer kind (P1), so the state is one layout in **two pins**.
 | Pin | Kind | Holds |
 | --- | ---- | ----- |
 | `registers` | private discrete, initial value | `FusedState::registers`: every internal net a member reaction commits (a slot each, at its alignment), a previous slot for each one a member reads the `PREVIOUS` of, then the **commit mask** (one bit per register slot: the slots the last pass committed) |
-| `derived` | private discrete | Every internal net a member definition writes, in `FusedOrder`; one byte per internal net a member reads the `CHANGED` of; one trigger byte per member reaction |
+| `derived` | private discrete | Every internal net a member definition writes, in `FusedOrder`, and a previous slot for each one a member reads the `PREVIOUS` of (`FusedState::derived_pin_size`). The `changed` bytes and the trigger bytes after them in `FusedState` are the unit's scratch, not the pin's (amended 2026-12-09, §8.8) |
 | one per `FusedBoundary` input | bound to the real net | Read with the aspects the members read (`VALUE`, `PREVIOUS`, `CHANGED`); a member's param is one of them |
 | one per `FusedBoundary` output | bound to the real net | Written by the function (a definition's net) or committed by the reaction (a register read outside) |
 | one per member stream with an `emit` | bound to the member's own record net | Flagged `RECORD`; committed by the reaction |
 | `fault` | private discrete, `QUIET`, 4 bytes | The ordinal of the member whose code faulted (§8.6) |
-| `trigger` | private event | Fired by the function |
+| `trigger` | private event | Fired by the function `events` |
 
 An **internal** net is one whose every reader and writer is a member; any other is a boundary net. The
 analog boundary, a port of the design and an unfused instance are outside.
 
-- **One function** `evaluate`: reads `registers` (`VALUE`, `PREVIOUS`, `CHANGED`), the boundary inputs
-  and the ambient values the members read; writes `derived`, the boundary outputs driven by
-  definitions, and fires `trigger` when a trigger byte is set.
-- **One reaction** `react`, on `trigger`: reads `registers`, `derived` and the boundary inputs; its
+- **Two functions** (amended 2026-12-09, §8.8: a digital function that reads a `CHANGED` writes only
+  firings, ABI §7.3 condition 1): `evaluate` reads `registers`, the boundary inputs (`VALUE`, `PREVIOUS`)
+  and the ambient values the members read, and writes `derived` and the boundary outputs driven by
+  definitions; `events` reads `registers` and `derived` with their three aspects and the boundary inputs
+  with theirs, and fires `trigger` when a member reaction is triggered. A domain with no definition has
+  no `evaluate`; a combinational one has no `events`.
+- **One reaction** `react`, on `trigger`: reads what `events` reads (it finds the triggered member
+  reactions itself) and `pass_limit`; its
   statements are: 0 the whole `registers` pin, 1 `fault`, then one per boundary output a member
   commits, then one per member `emit`, each with its `FusedSite`.
 
@@ -486,16 +490,18 @@ The order is static and the state is one contiguous block; there is no queue, no
 call across the ABI inside a unit. The library holds the unit beside the bodies' own types, so the
 choice between them is made at bind.
 
-**`evaluate`, in order:**
+**`evaluate` and `events`, in order** (amended 2026-12-09, §8.8: steps 1 and 3 move to `events`, which
+alone may read a change; `react` repeats them on its snapshot):
 
-1. Each register slot's `changed` byte: `registers.CHANGED` and the slot's bytes differ from
-   `registers.PREVIOUS`. The pin's initial write (`CHANGED` with `PREVIOUS` equal to `VALUE`) marks
-   every slot that has an initial value, as each member net is "a change whatever it holds" at (0, 0).
-2. The definitions in `FusedOrder`, each writing its slot of `derived`; a slot's `changed` byte is
-   "the new bytes differ from the bytes the last call left" (the write buffer holds them, ABI §15).
-3. The event heads: a trigger byte per member reaction, from the `changed` bytes and values above and
+1. Each state slot's `changed` byte (scratch): the pin's `CHANGED` and the slot's bytes differ from
+   the pin's `PREVIOUS`, for `registers` and `derived` alike. The pin's initial write (`CHANGED` with
+   `PREVIOUS` equal to `VALUE`) marks every slot that has an initial value, as each member net is "a
+   change whatever it holds" at (0, 0).
+2. `evaluate`: the definitions in `FusedOrder`, each writing its slot of `derived`.
+3. `events`: a trigger byte per member reaction (scratch), from the `changed` bytes and values above and
    the boundary inputs' own aspects, guards evaluated only where the source fired (as today).
-4. The boundary outputs driven by definitions; `trigger` fires when any trigger byte is set.
+4. `evaluate` writes the boundary outputs driven by definitions; `events` fires `trigger` when any
+   trigger byte is set.
 
 **`react`, pass 1 (two-phase, AC 2):** `next` starts as a copy of `registers`. Each member reaction
 whose trigger byte is set runs its kernel on the snapshot (`registers`, `derived`, boundary inputs) and
@@ -687,6 +693,24 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   table of step 3, the state laid out in `FusedOrder`. `FusionPlan::report(&Ir)` gives `FusionReport` (per domain its
   member paths, `closed`, the unstable inputs; per instance left out its path and exclusion); `text()` prints
   `domain k: <members> (closed | not closed: <inputs>)` and `left out: <path>: <reason>` lines.
+- **T43, two functions, not one (design and tasks amended, AFK decision 2026-12-09, for the user's review).**
+  ABI §7.3 condition 1: a digital function that reads `DISCRETE_PIN_CHANGED` writes nothing but firings, and the
+  validator refuses §8.2's single `evaluate` (V8). The spec asks one device under the ABI (DP-25), not one
+  function, so the unit has `evaluate` (the definitions: no change read; writes `derived` and the definition
+  outputs) and `events` (the event heads: reads the change of `registers`, `derived` and the inputs; fires
+  `trigger`). A slot's change is computed where it is read, from the pin's `CHANGED` and its `PREVIOUS` against
+  its value, so no change byte outlives its microstep: the `changed` and trigger bytes of `FusedState` are scratch
+  past `derived_pin_size`. `react` reads what `events` reads and finds the triggered members itself. The T43 test
+  `a_unit_has_one_function_and_one_reaction` is `a_unit_has_its_definitions_its_event_heads_and_one_reaction`.
+  T46 prints `evaluate` and `events` as two functions.
+- **T43, the pins.** In order: `registers` (when the domain reacts; initial value `initial_registers`), `derived`
+  (when it has definition slots), one port per boundary input, per boundary output and per `FusedSite` record
+  (flagged `RECORD`), `fault` (`QUIET`, a `u32`), the event pin `trigger`, the global pins the members read
+  (`temperature`, `temperature_given`, `analysis:*`, named and linked as a body's own), and the parameter
+  `pass_limit` (`u32`, no default: the netlist sets it from the microstep bound, T49). A port carries the initial
+  value its net is seeded with (the bind's rule, T40); a param port carries none (T49 seeds it from the member's
+  value). `FusedUnitPlan::ports` names each port's net by position; `FusionPlan` keeps the `NetUsage` so
+  `FusionPlan::unit` builds a unit on demand.
 
 ---
 

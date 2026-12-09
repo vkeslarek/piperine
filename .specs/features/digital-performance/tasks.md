@@ -1289,7 +1289,7 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 #### T43: `FusedUnitPlan`: the unit's shape (Opus)
 
-**What**: The ABI shape of a domain's unit (design.md §8.2): the pins in a fixed order, the function `evaluate` and the reaction `react` with their reads, writes and statements, the parameter `pass_limit`; and the binding of each pin (a real net, or private). The shape passes the ABI's validator.
+**What**: The ABI shape of a domain's unit (design.md §8.2): the pins in a fixed order, the functions `evaluate` and `events` and the reaction `react` (two functions: ABI §7.3 condition 1, design.md §8.8) with their reads, writes and statements, the parameter `pass_limit`; and the binding of each pin (a real net, or private). The shape passes the ABI's validator.
 **Where**: `crates/piperine-plan/src/fusion/unit.rs`
 **Depends on**: T42
 **Reuses**: T42; `PlanShape`; `ShapeBuilder`
@@ -1298,8 +1298,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests: `the_shape_of_a_unit_is_valid`, `a_unit_has_one_function_and_one_reaction`, `statement_zero_is_the_registers_and_each_emit_a_record_pin`, `a_combinational_domain_has_no_reaction`
-- [ ] Gate check passes: Quick (`cargo test -p piperine-plan`)
+- [x] tests: `the_shape_of_a_unit_is_valid`, `a_unit_has_its_definitions_its_event_heads_and_one_reaction`, `statement_zero_is_the_registers_and_each_emit_a_record_pin`, `a_combinational_domain_has_no_reaction`
+- [x] Gate check passes: Quick (`cargo test -p piperine-plan`)
 
 **Tests**: integration
 **Gate**: quick

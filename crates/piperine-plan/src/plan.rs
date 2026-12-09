@@ -947,7 +947,7 @@ impl BodyPlan {
     }
 
     /// The `GLOBAL` and the name of the pin of analysis kind `kind`.
-    fn analysis_pin(kind: ValueAnalysisKind) -> (Linkage, &'static str) {
+    pub(crate) fn analysis_pin(kind: ValueAnalysisKind) -> (Linkage, &'static str) {
         match kind {
             ValueAnalysisKind::Dc => (Linkage::analysis_dc(), "analysis:dc"),
             ValueAnalysisKind::Transient => (Linkage::analysis_transient(), "analysis:tran"),
