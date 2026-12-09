@@ -118,4 +118,3 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 
-crates/piperine-api/src/session.rs::Session::fusion_report	-
