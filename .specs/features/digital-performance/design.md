@@ -1026,3 +1026,16 @@ recommendation changes the tasks named.
 | D5 | Verilator packs the `flops` twin into words, so the constant factor on `flops` will be far from 2x to 3x while the trend holds. Keep the twin? | (a) keep it, print the factor, not gated (the spec as written); (b) add a second `flops` twin Verilator cannot pack, printed beside it | **(a)** |
 | D6 | The baseline of the 10 000 and 100 000 cases on today's engine would take hours (quadratic paths). | (a) a 600 s budget per case; over it the baseline prints `SKIPPED (budget)` and the after-run prints the factor as `n/a`; (b) run them however long they take | **(a)** (T5, T10) |
 | D7 | `flops10000_horizon` adds a hand-written device to an MSL design, which no host can do today. | (a) a small seam in `piperine-plan` (`CircuitExtension`), which `device-plugins` will own later; (b) build both cases of AC 9 from hand-written fixtures only, which is not the MSL `flops10000` the criterion names | **(a)** (T8, T9) |
+
+### 8.9 Decisions taken in execution (Phase 10, 2026-12-09, AFK run)
+
+AFK decision 2026-12-09, for the user's review:
+
+- **A unit hands its records over in call order.** `MemberCommits::apply` sorts register commits by (member statement, call, made); records follow, ordered by (call, made), because the engine observes a record when its reaction makes it. The finding is the corpus design `digital/records/ThreeBench` (a, b, c fused as a, c, b).
+- **New exclusion `UnwrittenCarrier`.** The unit keeps a slot only for a net a member writes, so a carrier no member writes (an `out` with an initial value) lost its net, its name and its seed in a fused run. The instance that owns it stays on the engine. Corpus design `exclusion_unwritten_carrier`.
+- **A unit keeps the nets an analog function reads** as design nets (`InstanceNets::analog_reads`): the analog side read an empty `fused:0` net (NaN, E0507) in `rejected_step`.
+- **`FalseLoop`, `Foreign`, `ReadsHorizon` and `SharedWriter`** have no MSL source that states them (a delayed copy is an input of the reader, a carrier has one writer by E0220); the plan's own tests over hand-built IR hold them, and the report test says so.
+- **`DigitalNets::by_name`** prefers a design net over a record stream's net of the same name.
+- **A sink that reads everything on a fused circuit is refused by name** (GAPS V23), the alternative being a silently different stream.
+- **Owner of the new GAPS rows** is a feature `fusion-widening`, after v1, named here because the design names none.
+- **`GATE DP-P5.14`** is two lines: `dpwm` (the `Top.pwm` instance and its `Never` monitor fused, 2 members) and `pipeline100_require` (100 `Top.st*` stages fused, 100/100), read from `Session::fusion_report()` of the measured session.

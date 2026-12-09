@@ -74,17 +74,18 @@ code (user, 2026-11-18 and 2026-11-21).
 2. `resolved-nets-bundles` (required for v1)
 3. `device-abi-simplification` (merged 2026-12-08)
 4. `digital-performance` ("super importante")
-5. `spice-models` phase 0 (the `alias` amendment) and phase 9 (`convolve`) — the parts that touch the language, ABI and solver
-6. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
-7. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-8. `spice-models`, the rest (library MSL and parity only, no core change)
-9. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
-10. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
-11. `foreign-models`
-12. `python-host` (delivered 2026-12-06)
-13. `lang-server`
-14. `book-excellence` — the whole Book reviewed until it earns "excellent": didactic and precise, an internal arc (each chapter knows where it comes from and where it goes), organised around what one does with the language and not only the language itself; idea in `.specs/features/book-excellence/idea.md` (user, 2026-12-07)
-15. `arduino-simulator`, then `esp32-simulator`
+5. `spice-models` phase 0 (`alias`) and phase 9 (`convolve`)
+6. `front-end-scaling`: the quadratic compile time of the front end (`Design::impls_of`; 35 s at 10 000 instances, over 72 min at 100 000), so designs up to about 1 million digital elements compile (user, 2026-12-10)
+7. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
+8. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
+9. `spice-models`, the rest (library MSL and parity only, no core change)
+10. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
+11. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
+12. `foreign-models`
+13. `python-host` (delivered 2026-12-06)
+14. `lang-server`
+15. `book-excellence` — the whole Book reviewed until it earns "excellent": didactic and precise, an internal arc (each chapter knows where it comes from and where it goes), organised around what one does with the language and not only the language itself; idea in `.specs/features/book-excellence/idea.md` (user, 2026-12-07)
+16. `arduino-simulator`, then `esp32-simulator`
 
 Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
 
