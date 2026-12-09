@@ -29,3 +29,13 @@ front-end-scaling	Run compileheavy	no test target piperine-api/compile_bench
 front-end-scaling	Run compilemillion	no test target piperine-api/compile_bench
 front-end-scaling	Run compileunit	no test target piperine-api/compile_bench
 front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can judge
+# interpreter-removal (refined 2026-12-10, not started): its proofs name tests its tasks write or rename; each row is deleted as its test lands (the stale check enforces it).
+interpreter-removal	C11	run cli names no test run::the_backend_variable_changes_nothing
+interpreter-removal	C14	run compile names no test rustc::a_missing_compiler_is_named_with_how_to_provide_one
+interpreter-removal	C16	run apisession names no test session::describing_a_request_shows_the_values_a_run_derives_of_every_param_type
+interpreter-removal	C17	run apisession names no test session::describing_a_request_that_sets_no_param_builds_nothing
+interpreter-removal	C19	run apilib names no test params::tests::a_derive_of_a_design_that_was_not_compiled_is_e0802
+interpreter-removal	C22	run plan names no test body_shape::pins_come_in_the_declared_order
+interpreter-removal	C23	run transpile names no test limit_site::old_is_seed_or_last_by_age_and_static
+interpreter-removal	C8	run cli names no test run::the_backend_flag_is_an_unknown_argument
+interpreter-removal	C9	run apilib names no test request::tests::a_run_key_named_backend_is_an_unknown_key
