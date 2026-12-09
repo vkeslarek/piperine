@@ -1904,7 +1904,7 @@ Added 2026-12-08 by the user during the AFK run: the feature's review, before th
 **Done when**:
 
 - [x] the review covers the diff from `digital-performance-base` to `HEAD` and lists its findings, each with its file and line
-- [x] every finding is fixed in a commit of its own, or answered with the evidence that it is not a defect (R1 to R11 are, each with a test that failed before its fix: review.md "Outcomes"; R11's two narrower cases left are `GAPS.md` V27; R2's wrong pin re-pinned to the engine's value by AFK decision 2026-12-10: review.md "For the user")
+- [x] every finding is fixed in a commit of its own, or answered with the evidence that it is not a defect (R1 to R11 are, each with a test that failed before its fix: review.md "Outcomes"; R11's two narrower cases, `GAPS.md` V27, closed by the replay of the failed evaluation in the order unfused; R2's wrong pin re-pinned to the engine's value by AFK decision 2026-12-10: review.md "For the user")
 - [x] the targets each fix touched pass again; no assertion, tolerance or golden is weakened (one value re-pinned exact: R2's `next[2]`, 8 to the engine's 1)
 - [x] Gate check passes: the gates of the targets the fixes touched
 

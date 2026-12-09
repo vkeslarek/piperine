@@ -294,3 +294,26 @@ fn two_faults_of_one_evaluation_report_the_function_the_per_instance_order_runs_
     let comparison = scenario.identical();
     assert!(comparison.fused.error.as_deref().is_some_and(|error| error.contains("fault 0 in `Top.a`")), "{:?}", comparison.fused.error);
 }
+
+#[test]
+fn a_function_left_out_that_faults_on_an_earlier_definition_of_a_unit_is_reported_first() {
+    // `a` (fused) copies the count into `m`; `f` (left out) reads `m` past its table, and `b` (fused) reads the count past
+    // its table, on the same change. Unfused `a`, then `f`, then `b` run: the fault reported is `f`'s, though the unit's
+    // call fails at `b` and lands nothing
+    let scenario = Scenario::of("fault_fed_by_an_earlier_definition", 2e-7);
+    let report = scenario.report();
+    assert!(report.domains.iter().any(|domain| domain.members == ["Top.counter", "Top.a", "Top.b"]), "{}", report.text());
+    let comparison = scenario.identical();
+    assert!(comparison.fused.error.as_deref().is_some_and(|error| error.contains("fault 0 in `Top.f`")), "{:?}", comparison.fused.error);
+}
+
+#[test]
+fn two_definitions_of_a_unit_that_fault_are_reported_in_the_per_instance_order() {
+    // `p` and `q` (fused) both read the count past their tables; `p` also reads `w`, which `f` (left out) drives. The
+    // unit runs `p` first; unfused `q` runs before `f`, and `p` after it: the fault reported is `q`'s
+    let scenario = Scenario::of("two_definitions_ordered_by_an_outside_function", 2e-7);
+    let report = scenario.report();
+    assert!(report.domains.iter().any(|domain| domain.members == ["Top.counter", "Top.p", "Top.q"]), "{}", report.text());
+    let comparison = scenario.identical();
+    assert!(comparison.fused.error.as_deref().is_some_and(|error| error.contains("fault 0 in `Top.q`")), "{:?}", comparison.fused.error);
+}

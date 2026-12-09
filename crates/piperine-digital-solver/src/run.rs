@@ -26,7 +26,8 @@ use crate::settle::SettleCommits;
 use crate::store::Store;
 use crate::tick::{Due, TickResolution, DigitalTick};
 use crate::error::DigitalError;
-use crate::fused::{FusedMemberPlace, FusedUnit, HeldObservation, UnfusedOrder};
+use crate::fused::{FusedMemberPlace, FusedUnit, HeldObservation};
+use crate::replay::{ReplayCall, UnfusedReplay};
 
 /// The values a call reads that are not pins: time, `STATIC`, `TICK`, `HORIZON`, and the
 /// continuation values `GMIN` and `SOURCE_SCALE` (ABI §7.1).
@@ -227,16 +228,15 @@ impl DirtyOrder {
 }
 
 /// A call of a function that failed.
-struct FailedFunction {
+pub(crate) struct FailedFunction {
     /// What the run stops with if this failure is its first.
-    stop: RunStop,
-    /// When the function is a unit's and a definition of a member faulted, the definition's position in the unit's
-    /// table; `None` for an instance's own failure.
-    definition: Option<usize>,
+    pub(crate) stop: RunStop,
+    /// Whether the function is a unit's and a definition of a member faulted.
+    pub(crate) by_definition: bool,
 }
 
 /// Why a walk over the functions stopped.
-enum RunStop {
+pub(crate) enum RunStop {
     Error(DigitalError),
     /// A function of the cone returned `RESHAPE`: the instance's path.
     Reshape(String),
@@ -414,19 +414,19 @@ enum Landing<'f> {
 }
 
 /// One relaxing cycle (ABI §9.1) as its passes run it.
-struct RelaxGroup<'g> {
+pub(crate) struct RelaxGroup<'g> {
     /// The functions of the cycle: first those that write no `RELAX` net, then the drives.
-    functions: Vec<usize>,
+    pub(crate) functions: Vec<usize>,
     /// The cycle's `RELAX` nets.
-    nets: &'g [DigitalNetId],
+    pub(crate) nets: &'g [DigitalNetId],
     /// Every net a function of the cycle writes, once each, in the order the functions write them.
-    written: Vec<DigitalNetId>,
+    pub(crate) written: Vec<DigitalNetId>,
 }
 
 impl<'g> RelaxGroup<'g> {
     /// The cycle of `functions` through `nets`, its functions ordered so that the first pass reads what `resolve` of
     /// the absent drives gives and not what an earlier relaxation left on those nets (§8.2.3 steps 1 and 2).
-    fn new(plan: &DigitalPlan, functions: &[usize], nets: &'g [DigitalNetId]) -> RelaxGroup<'g> {
+    pub(crate) fn new(plan: &DigitalPlan, functions: &[usize], nets: &'g [DigitalNetId]) -> RelaxGroup<'g> {
         let writes_relax = |f: &usize| plan.dag().function(*f).writes.iter().any(|w| nets.contains(w));
         let functions: Vec<usize> =
             functions.iter().copied().filter(|f| !writes_relax(f)).chain(functions.iter().copied().filter(|f| writes_relax(f))).collect();
@@ -442,12 +442,12 @@ impl<'g> RelaxGroup<'g> {
     }
 
     /// The bytes of every written net, in `written` order.
-    fn snapshot(&self, store: &Store) -> Vec<Vec<u8>> {
+    pub(crate) fn snapshot(&self, store: &Store) -> Vec<Vec<u8>> {
         self.written.iter().map(|n| store.value(*n).to_vec()).collect()
     }
 
     /// `E0511`: the cycle still moved after its bounded passes; the loop's drives in name order (spec §8.2.3 step 4).
-    fn unsettled(&self, plan: &DigitalPlan, at: Instant) -> DigitalError {
+    pub(crate) fn unsettled(&self, plan: &DigitalPlan, at: Instant) -> DigitalError {
         let mut drives: Vec<String> = self.nets.iter().map(|n| plan.nets[n.0 as usize].name.clone()).collect();
         drives.sort();
         DigitalError::Unsettled { code: "E0511", tick: at.0.0, drives }
@@ -587,78 +587,56 @@ impl<'a> FunctionRun<'a> {
     /// Calls function `f` over `scratch`, and names its failure: a definition of a unit's member that faulted is
     /// reported as the per-instance run reports it (`first_function_failure`).
     fn call_into(&self, scratch: &mut CallScratch, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool) -> Result<(), RunStop> {
-        let Err(error) = self.invoke(scratch, ambient, f) else { return Ok(()) };
-        let failed = self.failed_function(scratch, at, f, cone, error);
+        let Err(error) = Self::invoke(self.plan, self.store, scratch, ambient, f) else { return Ok(()) };
+        let failed = Self::failed_function(self.plan, scratch, at, f, cone, error);
         Err(self.first_function_failure(scratch, at, ambient, f, cone, failed))
     }
 
-    /// Why the call of function `f` stopped the run, `error` its answer and its writes in `scratch`: a `RESHAPE` in a
-    /// cone, or a fault named by the instance, or, when the function is a unit's and a definition of it faulted, by
-    /// the definition's member, the definition's position in the unit's table beside it.
-    fn failed_function(&self, scratch: &CallScratch, at: Instant, f: usize, cone: bool, error: CallError) -> FailedFunction {
-        let plan = self.plan;
+    /// Why the call of function `f` of `plan` stopped the run, `error` its answer and its writes in `scratch`: a
+    /// `RESHAPE` in a cone, or a fault named by the instance, or, when the function is a unit's and a definition of it
+    /// faulted, by the definition's member.
+    pub(crate) fn failed_function(plan: &DigitalPlan, scratch: &CallScratch, at: Instant, f: usize, cone: bool, error: CallError) -> FailedFunction {
         let node = plan.dag().function(f);
         let inst = &plan.instances[node.instance as usize];
         if error.status == status::RESHAPE && cone {
-            return FailedFunction { stop: RunStop::Reshape(inst.path.clone()), definition: None };
+            return FailedFunction { stop: RunStop::Reshape(inst.path.clone()), by_definition: false };
         }
         let call_plan = plan.call_plans.plan(node.instance as usize, node.function_index as usize);
         // a unit's function whose definition faulted wrote the definition into `evaluate_fault`: the fault is its member's
         let defining = plan.fused.defining(node.instance as usize, call_plan.writes, &inst.pins, scratch.writes.region(call_plan.write_bytes));
         let stop = RunStop::Error(Self::evaluate_fault(error, at, defining.map_or(inst.path.as_str(), |(_, member)| member), &node.name));
-        FailedFunction { stop, definition: defining.map(|(definition, _)| definition) }
+        FailedFunction { stop, by_definition: defining.is_some() }
     }
 
     /// The failure the per-instance run reports when function `f` failed as `failed` says. An instance's own failure is
-    /// its own. When a definition of a unit's member faulted, the functions of an evaluation run in the order of the `Dag` and the first failure ends the
-    /// run, and the unit runs its members' definitions as one function. The order unfused (`UnfusedOrder`) is built,
-    /// and each dirty function still ahead of the walk that runs before the definition unfused and reads nothing the
-    /// unit writes is called too; the failure that stands first unfused is the run's. A function has no memory (ABI
-    /// §7) and the run ends here, so the calls leave nothing behind. A function that reads what the unit writes is not
-    /// called: what it would read unfused is lost with the failed call.
+    /// its own. When a definition of a unit's member faulted, the unit ran its members' definitions as one function in
+    /// its static order, where the per-instance run interleaves them with the functions outside the unit: the
+    /// evaluation is replayed from the state before the call in the order unfused (`UnfusedReplay`), and its first
+    /// failure is the run's. The replay runs on a copy of the store, so it leaves nothing behind; nothing of it is
+    /// built on a call that does not fail.
     fn first_function_failure(&self, scratch: &mut CallScratch, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool, failed: FailedFunction) -> RunStop {
-        let FailedFunction { stop, definition } = failed;
-        let Some(definition) = definition else { return stop };
-        let plan = self.plan;
-        let dag = plan.dag();
-        let standing = UnfusedOrder::of(dag, &plan.nets, &plan.fused).ok().and_then(|order| order.definition(dag.function(f).instance as usize, definition).map(|first| (order, first)));
-        // the order is built from the plan's own dag and the plan's definitions, which close no loop (the fusion plan
-        // left out every member of one): with no order the unit's own failure is the one known
-        let Some((order, mut first)) = standing else { return stop };
-        let (mut stop, reached) = (stop, dag.reached_from(f));
-        for position in self.dirty.pending() {
-            let DagStep::Run(g) = dag.order()[position as usize] else { continue };
-            let later = order.function(g).is_some_and(|unfused| unfused >= first);
-            if later || reached[g] || (cone && !plan.cone()[g]) {
-                continue;
-            }
-            let Err(error) = self.invoke(scratch, ambient, g) else { continue };
-            let other = self.failed_function(scratch, at, g, cone, error);
-            let unfused = match other.definition {
-                Some(definition) => order.definition(dag.function(g).instance as usize, definition),
-                None => order.function(g),
-            };
-            if let Some(unfused) = unfused.filter(|unfused| *unfused < first) {
-                (first, stop) = (unfused, other.stop);
-            }
+        if !failed.by_definition {
+            return failed.stop;
         }
-        stop
+        let call = ReplayCall { at, ambient, cone };
+        // the order is built from the plan's own dag and the plan's definitions, which close no loop (the fusion plan
+        // left out every member of one): with no order, or a replay that meets no failure, the unit's own is the one known
+        UnfusedReplay::of(self.plan, self.store, &self.dirty.pending(), f).and_then(|replay| replay.first_failure(scratch, &call)).unwrap_or(failed.stop)
     }
 
-    /// Calls function `f` over `scratch`: fills the reads the store does not serve and the writes with their nets'
-    /// bytes, lends every buffer and runs the function.
-    fn invoke(&self, scratch: &mut CallScratch, ambient: &InstantEnvironment, f: usize) -> Result<(), CallError> {
-        let plan = self.plan;
+    /// Calls function `f` of `plan` over `scratch` and `store`: fills the reads the store does not serve and the writes
+    /// with their nets' bytes, lends every buffer and runs the function.
+    pub(crate) fn invoke(plan: &DigitalPlan, store: &Store, scratch: &mut CallScratch, ambient: &InstantEnvironment, f: usize) -> Result<(), CallError> {
         let node = plan.dag().function(f);
         let (instance, function) = (node.instance as usize, node.function_index as usize);
         let inst = &plan.instances[instance];
         let call_plan = plan.call_plans.plan(instance, function);
-        let reader = CellReader { pins: &inst.pins, store: self.store, ambient, samples: &[] };
+        let reader = CellReader { pins: &inst.pins, store: store, ambient, samples: &[] };
         // a function reads an array at a run-time element through its view (R2), as a reaction does
         let windows = match call_plan.whole {
             true => {
                 let func = plan.readings[instance].functions.get(function).expect("bind took this function from the shape");
-                WholeReads::windows_of(self.store, &plan.readings[instance], &func.reads, &inst.pins)
+                WholeReads::windows_of(store, &plan.readings[instance], &func.reads, &inst.pins)
             }
             false => Vec::new(),
         };

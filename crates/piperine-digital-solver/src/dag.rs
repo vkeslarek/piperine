@@ -216,22 +216,6 @@ impl Dag {
         self.readers.get(net.0 as usize).map(Vec::as_slice).unwrap_or(&[])
     }
 
-    /// Per function, whether it reads, through any chain of functions, a net function `f` writes.
-    pub fn reached_from(&self, f: usize) -> Vec<bool> {
-        let mut reached = vec![false; self.functions.len()];
-        let mut stack = vec![f];
-        while let Some(g) = stack.pop() {
-            for net in &self.functions[g].writes {
-                for reader in self.readers(*net) {
-                    if !std::mem::replace(&mut reached[*reader], true) {
-                        stack.push(*reader);
-                    }
-                }
-            }
-        }
-        reached
-    }
-
     /// Tarjan's strongly connected components, iterative. Each component lists its
     /// members in increasing order.
     fn components(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {

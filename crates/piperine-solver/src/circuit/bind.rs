@@ -648,7 +648,8 @@ struct InstanceBinding {
 }
 
 impl InstanceBinding {
-    /// The nets of the unit's state pins, found by name: `registers`, `derived`, `fault` and `trigger`.
+    /// The nets of the unit's state pins, found by name: `registers`, `derived`, `fault`, `trigger`, `evaluate_fault` and
+    /// `replay`.
     fn state_nets(&self) -> Result<FusedStateNets> {
         let view = self.view()?;
         let net = |place: PinPlace| self.nets.get(place).copied().flatten().map(|n| DigitalNetId(n as u32));
@@ -660,6 +661,7 @@ impl InstanceBinding {
             fault: discrete(FusedDevice::FAULT),
             trigger,
             evaluate_fault: discrete(FusedDevice::EVALUATE_FAULT),
+            replay: discrete(FusedDevice::REPLAY),
         })
     }
 

@@ -95,7 +95,7 @@ pub use widths::{Convert, FloatRepr, IntegerRepr};
 const FUSED_FORMS: &str = "\
 pub mod fused;
 
-pub use fused::{BlockPlace, ChangeMemo, ChangePlace, FlatState, FusedGuard, FusedScratch, LaterPass, LaterPlaces, MemberCommits, OutputPlace, PassGroups, RegisterSlot, TrackedRange, TriggerPlace};
+pub use fused::{BlockPlace, ChangeMemo, ChangePlace, DefinitionReplay, FlatState, FusedGuard, FusedScratch, LaterPass, LaterPlaces, MemberCommits, OutputPlace, PassGroups, RegisterSlot, TrackedRange, TriggerPlace};
 ";
 
 /// The generated `runtime/numbers.rs`: the library's files as its modules.

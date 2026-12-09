@@ -24,7 +24,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_abi::raw::{RawFunction, RawShape};
+use piperine_abi::raw::{RawFunction, RawShape, aspect};
 use piperine_ir::Ir;
 use piperine_plan::{BodyPlan, FusedDomainPlan, FusedSites, FusedUnitPlan, FusionMode, SlotWriter};
 
@@ -104,6 +104,22 @@ impl<'a> FusedUnitPrinter<'a> {
             places.push(layout.frame_read(self.schedule.unit, read).ok_or_else(|| self.unsupported(&format!("a read of aspect {} of entry {}", read.aspect, read.index)))?);
         }
         Ok(Self::places_text(name, &places))
+    }
+
+    /// The places of the cells `evaluate` reads (`EVALUATE_READS`), but its last, the pin `replay`, which loads into no
+    /// place and is read at its position (`EVALUATE_REPLAY`); a function whose last read is not `replay` is refused.
+    fn evaluate_reads(&self, function: &RawFunction<'_>) -> Result<String, TranspileError> {
+        let reads: Vec<_> = function.reads.iter().collect();
+        let replay = self.schedule.unit.pins.replay.map(|pin| pin.position());
+        let Some((_, loaded)) = reads.split_last().filter(|(last, _)| last.aspect == aspect::DISCRETE_PIN_VALUE && Some(last.index) == replay) else {
+            return Err(self.unsupported("an `evaluate` whose last read is not the pin `replay`"));
+        };
+        let layout = self.schedule.layout;
+        let mut places = Vec::with_capacity(loaded.len());
+        for read in loaded {
+            places.push(layout.frame_read(self.schedule.unit, read).ok_or_else(|| self.unsupported(&format!("a read of aspect {} of entry {}", read.aspect, read.index)))?);
+        }
+        Ok(format!("{}\nconst EVALUATE_REPLAY: u32 = {};", Self::places_text("EVALUATE_READS", &places), loaded.len()))
     }
 
     /// The places of the cells `evaluate` writes: `derived`, then each output a definition drives.
@@ -189,7 +205,8 @@ impl<'a> FusedUnitPrinter<'a> {
         t.line("}");
     }
 
-    /// The method `evaluate_`: the definitions in their static order.
+    /// The method `evaluate_`: the definitions in their static order; in a replay (`runtime::DefinitionReplay`), those
+    /// `replay` marks.
     fn evaluate_text(t: &mut Text) {
         t.line("/// The definitions, in their static order: each writes its slot of `derived` or its output.");
         t.line("fn evaluate_(&self, cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
@@ -197,9 +214,49 @@ impl<'a> FusedUnitPrinter<'a> {
             t.line("let mut scratch_ = self.scratch.borrow_mut();");
             t.line("let runtime::FusedScratch { work, memo, .. } = &mut *scratch_;");
             t.line("let work_ = &mut work[..];");
+            t.line("if runtime::DefinitionReplay::asked(cx_, EVALUATE_REPLAY)? {");
+            t.indented(|t| t.line("return Self::replay_(work_, cx_);"));
+            t.line("}");
             t.line("runtime::FlatState::load_function(work_, cx_, &EVALUATE_READS)?;");
             t.line("runtime::FusedGuard::defining(cx_, EVALUATE_FAULT, |member_| Self::definitions_(work_, memo, member_))?;");
             t.line("runtime::FlatState::store_function(work_, cx_, &EVALUATE_WRITES)");
+        });
+        t.line("}");
+    }
+
+    /// The associated function `replay_`: a call of a replay, which runs the definitions `replay` marks over a flat state
+    /// cleared first, so that every slot is written from what the call reads.
+    fn replay_text(t: &mut Text) {
+        t.line("/// A call of a replay: the definitions `replay` marks, in their static order, over a cleared flat state.");
+        t.line("fn replay_(work_: &mut [u8], cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
+        t.indented(|t| {
+            t.line("let marks_ = runtime::DefinitionReplay::marks(cx_, EVALUATE_REPLAY)?;");
+            t.line("work_.fill(0);");
+            t.line("runtime::FlatState::load_function(work_, cx_, &EVALUATE_READS)?;");
+            t.line("runtime::FusedGuard::defining(cx_, EVALUATE_FAULT, |member_| Self::marked_(work_, &marks_, member_))?;");
+            t.line("runtime::FlatState::store_function(work_, cx_, &EVALUATE_WRITES)");
+        });
+        t.line("}");
+    }
+
+    /// The associated function `marked_`: the definitions `marks_` marks, in their static order.
+    fn marked_text(t: &mut Text, definitions: &[ScheduleTable]) {
+        t.line("/// The definitions `marks_` marks, in their static order; `member_` holds the position of the one that runs.");
+        t.line("fn marked_(work_: &mut [u8], marks_: &[u8], member_: &mut u32) -> Result<(), Fault> {");
+        t.indented(|t| {
+            for table in definitions {
+                t.line(&format!("for (row_, of_) in {}.iter().zip(&{}) {{", table.name, table.ordinals_name()));
+                t.indented(|t| {
+                    t.line("if runtime::DefinitionReplay::marked(marks_, *of_) {");
+                    t.indented(|t| {
+                        t.line("*member_ = *of_;");
+                        t.line(&format!("{}(work_, row_)?;", table.kernel));
+                    });
+                    t.line("}");
+                });
+                t.line("}");
+            }
+            t.line("Ok(())");
         });
         t.line("}");
     }
@@ -518,7 +575,7 @@ impl<'a> FusedUnitPrinter<'a> {
         let react = self.shape().reactions.iter().find(|r| r.name.as_str() == FusedUnitPlan::REACT).copied();
         let mut items = vec![format!("const WORK_SIZE: usize = {};", self.schedule.layout.size)];
         if let Some((_, function)) = &evaluate {
-            items.push(self.read_places("EVALUATE_READS", function)?);
+            items.push(self.evaluate_reads(function)?);
             items.push(Self::places_text("EVALUATE_WRITES", &self.write_places()));
             items.push(format!("const EVALUATE_FAULT: u32 = {};", self.write_places().len()));
         }
@@ -604,6 +661,10 @@ impl<'a> FusedUnitPrinter<'a> {
         if self.function(FusedUnitPlan::EVALUATE).is_some() {
             t.line("");
             Self::evaluate_text(t);
+            t.line("");
+            Self::replay_text(t);
+            t.line("");
+            Self::marked_text(t, &parts.definitions);
         }
         if self.function(FusedUnitPlan::EVENTS).is_some() {
             t.line("");

@@ -445,6 +445,31 @@ impl PassGroups {
     }
 }
 
+/// The unit's private pin `replay`, the last read of `evaluate`: the definitions a replay runs alone. Its first four
+/// bytes (`asked`) are 0 in every call of a run. When a call of `evaluate` fails, the engine replays the evaluation on a
+/// copy of its store in the order the functions run unfused, and runs each definition through a call whose `asked` is
+/// nonzero: bit `p % 8` of byte `4 + p / 8` then marks each definition, by its position `p` in the static order, that
+/// the call runs. Every other definition's slot is written as zero, so the call is pure in what it reads (ABI §8.4).
+#[derive(Debug)]
+pub struct DefinitionReplay;
+
+impl DefinitionReplay {
+    /// Whether read `read` of the frame (the pin `replay`) asks for a replay: its first four bytes are not zero.
+    pub fn asked(cx: &FunctionFrameLens<'_>, read: u32) -> Result<bool, Fault> {
+        cx.with_bytes(ReadPosition::at(read), |bytes| bytes.get(..4).is_some_and(|asked| asked != [0u8; 4]))
+    }
+
+    /// The marks of read `read` of the frame (the pin `replay`): its bytes after `asked`.
+    pub fn marks(cx: &FunctionFrameLens<'_>, read: u32) -> Result<Vec<u8>, Fault> {
+        cx.with_bytes(ReadPosition::at(read), |bytes| bytes.get(4..).unwrap_or(&[]).to_vec())
+    }
+
+    /// Whether `marks` marks the definition at position `position` of the static order.
+    pub fn marked(marks: &[u8], position: u32) -> bool {
+        marks.get(position as usize / 8).is_some_and(|byte| byte & (1 << (position % 8)) != 0)
+    }
+}
+
 /// Runs a member's kernel so that a fault or a panic in it names the member: its ordinal is committed through the
 /// unit's `fault` statement (1), and the fault is returned (the panic resumed) unchanged, as the member's own call
 /// would have ended (design.md §8.5).

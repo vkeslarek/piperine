@@ -2,7 +2,9 @@
 //! order: `registers` and `derived` (the flat state, private), one port per boundary input, one per boundary output and
 //! one per member stream with an `emit` (each bound to the real net), the private `fault` and `trigger`, the private
 //! `evaluate_fault` of a domain with definitions (the definition that faulted, which `evaluate` writes and nothing
-//! reads but the engine, when the call fails), the global pins the members read, and the parameter
+//! reads but the engine, when the call fails) and its private `replay` (the definitions `evaluate` runs alone when the
+//! engine replays a failed call on a copy of its store; zero in every call of a run), the global pins the members
+//! read, and the parameter
 //! `pass_limit`. Two digital functions, because a function that reads a
 //! change writes only firings (ABI §7.3 condition 1): `evaluate` runs the definitions and writes `derived` and the
 //! outputs they drive; `events` runs the event heads and fires `trigger`. One reaction `react`, whose commit sites are
@@ -152,6 +154,8 @@ pub struct FusedUnitPins {
     pub trigger: Option<EventPinIndex>,
     /// `evaluate_fault`, when the domain has definitions.
     pub evaluate_fault: Option<DiscretePinIndex>,
+    /// `replay`, when the domain has definitions: `evaluate`'s last read.
+    pub replay: Option<DiscretePinIndex>,
     /// The global pins the members read.
     pub globals: Vec<(GlobalPin, DiscretePinIndex)>,
     /// `pass_limit`, when the domain reacts.
@@ -182,6 +186,8 @@ impl FusedUnitPlan {
     pub const PASS_LIMIT: &'static str = "pass_limit";
     /// The name of the pin that names the definition that faulted.
     pub const EVALUATE_FAULT: &'static str = "evaluate_fault";
+    /// The name of the pin that marks the definitions `evaluate` runs alone in a replay.
+    pub const REPLAY: &'static str = "replay";
 
     /// The unit of `plan`, a domain of the design `inputs` reads; refused when the shape does not freeze.
     pub fn of(inputs: &FusionInputs<'_>, plan: &FusedDomainPlan) -> Result<FusedUnitPlan, PlanError> {
@@ -250,6 +256,7 @@ impl FusedUnitPlan {
         }
         if state.derived_pin_size > 0 || plan.boundary.outputs.iter().any(|output| output.writer == SlotWriter::Definition) {
             pins.evaluate_fault = Some(Self::member_pin(builder, Self::EVALUATE_FAULT));
+            pins.replay = Some(Self::replay_pin(builder, plan.order.definitions.len()));
         }
         pins.globals = ambient.globals().into_iter().map(|global| (global, Self::global_pin(builder, global))).collect();
         if reacts {
@@ -272,6 +279,21 @@ impl FusedUnitPlan {
         let fields = [ShapeField { name: Str::from_str("member"), leaf: leaf::U32, offset: 0, count: 1 }];
         let layout = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&fields) };
         builder.discrete_pin(DiscretePinSpecification::new(name, &layout, Linkage::private()).flag(DiscretePinFlag::Untracked))
+    }
+
+    /// The private pin `replay` of a domain of `definitions` definitions, which `evaluate` reads last and nothing writes:
+    /// zero in every call of a run. When a call of the unit fails, the engine replays the evaluation on a copy of its
+    /// store, and runs each definition alone by setting it there: a nonzero `asked`, and in `marks` bit `p % 8` of
+    /// byte `p / 8` set for each definition at position `p` of the static order the call runs (the definition and those
+    /// that run before it when nothing is fused). The pin is tracked (`evaluate` reads it, ABI §7.3 condition 2).
+    fn replay_pin(builder: &mut ShapeBuilder, definitions: usize) -> DiscretePinIndex {
+        let marks = 4 * definitions.div_ceil(32) as u32;
+        let fields = [
+            ShapeField { name: Str::from_str("asked"), leaf: leaf::U32, offset: 0, count: 1 },
+            ShapeField { name: Str::from_str("marks"), leaf: leaf::U8, offset: 4, count: marks },
+        ];
+        let layout = ShapeLayout { size: 4 + marks, align: 4, fields: List::from_slice(if marks == 0 { &fields[..1] } else { &fields }) };
+        builder.discrete_pin(DiscretePinSpecification::new(Self::REPLAY, &layout, Linkage::private()))
     }
 
     /// The binding, layout and initial value of the net or param `source`; `seeds` holds each design net's initial value.
@@ -388,14 +410,15 @@ impl FusedUnitPlan {
 
     /// The function `evaluate`: reads `registers`, each boundary input a definition reads (`of_definitions`, by input)
     /// and each output the reaction commits that a member reads (`VALUE` and `PREVIOUS`; a definition reads no
-    /// change), and the ambient values the member functions read; writes `derived` and the outputs the definitions
-    /// drive, then `evaluate_fault`, which it leaves as it is unless a definition faults.
+    /// change), the ambient values the member functions read, and last `replay`; writes `derived` and the outputs the
+    /// definitions drive, then `evaluate_fault`, which it leaves as it is unless a definition faults.
     fn evaluate<'a>(builder: &ShapeBuilder, pins: &FusedUnitPins, ambient: &MemberAmbientReads, of_definitions: &[bool]) -> FunctionSpecification<'a> {
         let mut function = FunctionSpecification::new(Self::EVALUATE);
         let mut reads: Vec<Read> = pins.registers.map(Read::discrete_pin_value).into_iter().collect();
         reads.extend(pins.inputs.iter().zip(of_definitions).filter(|(_, read)| **read).flat_map(|(pin, _)| Self::value_reads(pin, false)));
         reads.extend(pins.outputs.iter().filter(|(pin, writer)| *writer == SlotWriter::Register && pin.aspects != ReadAspects::default()).flat_map(|(pin, _)| Self::value_reads(pin, false)));
         reads.extend(Self::ambient_reads(&ambient.function, pins));
+        reads.extend(pins.replay.map(Read::discrete_pin_value));
         for read in reads {
             function.read_bytes(read, builder.read_length(read).unwrap_or(0));
         }
