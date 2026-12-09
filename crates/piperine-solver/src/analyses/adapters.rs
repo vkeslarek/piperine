@@ -81,6 +81,8 @@ pub(crate) struct DigitalSolverAdapter {
     rewound: bool,
     /// The microstep bound of the engine, named when an instant does not go quiet.
     microsteps: usize,
+    /// Why the run is refused, when the sink asked to read what a fused circuit does not observe: `start` reports it.
+    refusal: Option<String>,
 }
 
 impl DigitalSolverAdapter {
@@ -151,7 +153,7 @@ impl DigitalSolverAdapter {
                 base += bytes;
             }
         }
-        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps })
+        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, refusal: None })
     }
 
     /// Each mark also leaves the settled state in `settled`.
@@ -244,6 +246,9 @@ impl DigitalSide for DigitalSolverAdapter {
     type Mark = DigitalMark;
 
     fn start(&mut self, at: Tick) -> Result<()> {
+        if let Some(refusal) = &self.refusal {
+            return Err(AnalogError::simple(SolverDomain::Digital, refusal.clone()));
+        }
         self.digital.start_at(DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
         for (net, bytes) in &self.on_start {
             // A param bound before the run holds that value from the start: it is no change (§5.3.1).
@@ -375,6 +380,14 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn watch(&mut self, interest: &SinkInterest) {
         let watch = match interest {
+            SinkInterest::Everything if self.digital.plan().has_fused_units() => {
+                self.refusal = Some(
+                    "a sink that reads everything is refused on a fused circuit: the commits of a fused member are not observed as the unfused run observes them; \
+                     run with fusion set to Members (`RequestOptions::fusion`), or give the sink a selected interest"
+                        .to_string(),
+                );
+                WatchSet::everything()
+            }
             SinkInterest::Everything => WatchSet::everything(),
             SinkInterest::Selected { nets, streams, .. } => WatchSet::selecting(self.digital.plan().observation_names(), nets, streams, false),
         };
