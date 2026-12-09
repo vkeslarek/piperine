@@ -1343,8 +1343,9 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests: `a_reaction_kernel_commits_what_its_reaction_commits` (kernel against the body's reaction, same bytes, for the bench cases, `Dpwm` and `Never`), `a_fused_pass_reads_the_snapshot_then_applies_every_commit`, `two_statements_on_one_slot_apply_in_the_engines_order`
-- [ ] Gate check passes: Golden
+- [ ] tests: `a_reaction_kernel_commits_what_its_reaction_commits` (kernel against the body's reaction, same bytes, for the bench cases, `Dpwm` and `Never`): run through the compiled unit, it lands with T47 (design.md §8.8, AFK decision 2026-12-09)
+- [x] tests: `a_fused_pass_reads_the_snapshot_then_applies_every_commit`, `two_statements_on_one_slot_apply_in_the_engines_order` (unit tests of `runtime::MemberCommits`), and every member reaction of the bench cases prints as a kernel (`the_generated_digital_code_has_no_hidden_known_flag`)
+- [x] Gate check passes: Golden (build; `piperine-transpile` `--lib`, `digital`, `golden`)
 
 **Tests**: integration
 **Gate**: golden

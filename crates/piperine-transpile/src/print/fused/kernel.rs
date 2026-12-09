@@ -11,12 +11,12 @@
 //! A form the kernels do not print (a read the flat state does not hold) is `TranspileError::Unsupported`, the fusion
 //! plan's `FusionExclusion::UnprintedForm` for every instance of the body.
 
-use piperine_ir::Body;
-use piperine_plan::{BodyPlan, FunctionPlan, PlanMode};
+use piperine_ir::{Body, ValueEnvironment};
+use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanTarget, ReactionMode, ReactionPlan};
 
 use crate::TranspileError;
 use crate::print::frame::{ReadAccess, SlotAccess};
-use crate::print::{DigitalPrinter, LibraryPrinter, Text};
+use crate::print::{DigitalPrinter, ExpressionPrinter, LibraryPrinter, Text};
 
 /// Where each part of a kernel's row is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,4 +113,70 @@ impl<'a> KernelPrinter<'a> {
         Ok(text)
     }
 
+    /// Reaction `k` of the plan, refused when it is out of range.
+    fn reaction(&self, k: usize) -> Result<&'a ReactionPlan, TranspileError> {
+        self.digital.plan.reactions().get(k).ok_or_else(|| self.digital.unsupported(&format!("reaction {k} as a kernel")))
+    }
+
+    /// The name of the kernel of reaction `k` of the body.
+    pub fn reaction_name(&self, k: usize) -> Result<String, TranspileError> {
+        Ok(self.kernel_name(&self.digital.reaction_name(self.reaction(k)?)))
+    }
+
+    /// The columns of the row of reaction `k`.
+    pub fn reaction_columns(&self, k: usize) -> Result<KernelColumns, TranspileError> {
+        let plan = self.reaction(k)?;
+        Ok(KernelColumns::reaction(plan.reads.len(), plan.statements.len()))
+    }
+
+    /// The kernel of reaction `k` (a reaction of the body, `ReactionMode::Reaction`): it reads the snapshot in `work_`
+    /// through its row and hands each commit to `commits_` with its member statement, to be applied after every
+    /// triggered reaction of the pass ran (two-phase, design.md §8.3). A commit `after 0` is the plain commit of the
+    /// next microstep; a statement that is not a commit to a carrier or a record is refused.
+    pub fn reaction_kernel(&self, k: usize) -> Result<String, TranspileError> {
+        let plan = self.reaction(k)?;
+        if !matches!(plan.mode, ReactionMode::Reaction(_)) {
+            return Err(self.digital.unsupported(&format!("reaction {k} `{}` as a kernel", self.digital.reaction_name(plan))));
+        }
+        if let Some(statement) = plan.statements.iter().find(|s| !matches!(s.target, PlanTarget::Carrier(_) | PlanTarget::Record(_)) || s.min_after.is_some_and(|after| after != 0.0) || s.replace) {
+            return Err(self.digital.unsupported(&format!("reaction {k} with the statement {statement:?} as a kernel")));
+        }
+        let lines = self.digital.reaction_lines(plan)?;
+        let committed = self.digital.committed(plan, &lines.values);
+        self.digital.check_statements(k, plan, &committed)?;
+        let columns = KernelColumns::reaction(plan.reads.len(), plan.statements.len());
+        let access = ReadAccess::Slots(SlotAccess { base: columns.reads });
+        let mut binds = self.digital.binds(&lines.values, &access, &plan.reads, &DigitalPrinter::forced_sources(plan))?;
+        // `freq()` read through a function: no `FREQ` cell in a reaction, the value is 0 (§14.4.4)
+        let freq = ExpressionPrinter::environment_name(ValueEnvironment::Frequency);
+        if lines.values.uses(freq) {
+            binds.push(format!("let {freq} = 0.0;"));
+        }
+        let statements = lines.lines.join("\n");
+        if ["commits_.commit_element", "commits_.commit_drive", "commits_.arm"].iter().any(|form| statements.contains(form)) {
+            return Err(self.digital.unsupported(&format!("reaction {k} with an element, drive or timer commit as a kernel")));
+        }
+        let reads = binds.iter().any(|line| line.contains("work_"));
+        let (work, row) = if reads { ("work_", "row_") } else { ("_work", "_row") };
+        let commits = if statements.contains("commits_") { "commits_" } else { "_commits" };
+        let mut t = Text::new();
+        t.line(&self.digital.reaction_header(k, plan, &committed));
+        t.line("#[inline]");
+        t.line(&format!("fn {}({work}: &[u8], {row}: &[u32], {commits}: &mut runtime::MemberCommits) -> Result<(), Fault> {{", self.reaction_name(k)?));
+        t.indented(|t| {
+            for line in &binds {
+                t.line(line);
+            }
+            let name = self.digital.plan.shape().reactions.get(k).map_or("", |r| r.name.as_str());
+            t.comment(&format!("{name} of body {}: a kernel, its commits applied after every triggered member ran", self.digital.body.name()), &lines.origin);
+            for line in &lines.lines {
+                t.line(line);
+            }
+            t.line("Ok(())");
+        });
+        t.line("}");
+        let mut text = t.finish();
+        text.pop();
+        Ok(text)
+    }
 }

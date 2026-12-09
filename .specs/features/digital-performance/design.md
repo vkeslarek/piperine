@@ -729,6 +729,12 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   name and body index, so two bodies never print one name.
 - **T44, the unit plan keeps its builder and its pins.** `FusedUnitPlan` holds the `ShapeBuilder` its shape froze from
   (the printer prints it again, as a body's) and `FusedUnitPins`, the index of each pin by role.
+- **T45, the reaction kernel.** A reaction's row holds the member's ordinal, its trigger byte, one column per read, then
+  one column per member statement: the index of a register slot, or `MemberCommits::UNIT | statement` for a statement of
+  the unit (a committed boundary output, a record). The kernel hands each commit to `runtime::MemberCommits` (the same
+  method names as `runtime::Commits`, so the body's statements print unchanged), which applies them after the pass in
+  C2 order, `(member statement, call, order made)`, the queue's own key. A commit `after 0` is the next microstep's
+  plain commit; a commit with any other delay reaching `MemberCommits` is a fault by name (step 1 never fuses one).
 
 ---
 

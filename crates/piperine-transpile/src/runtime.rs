@@ -6,6 +6,7 @@
 pub mod array;
 pub mod commits;
 pub mod control;
+pub mod fused;
 pub mod pin;
 pub mod integer;
 pub mod real;
@@ -23,6 +24,8 @@ pub const INT: &str = include_str!("runtime/integer.rs");
 pub const ARRAY: &str = include_str!("runtime/array.rs");
 /// The text of `runtime/commits.rs`, as generated code compiles it.
 pub const COMMITS: &str = include_str!("runtime/commits.rs");
+/// The text of `runtime/fused.rs`, as the generated code of a fused unit compiles it.
+pub const FUSED: &str = include_str!("runtime/fused.rs");
 /// The text of `runtime/control.rs`, as generated code compiles it.
 pub const CONTROL: &str = include_str!("runtime/control.rs");
 /// The text of `runtime/pin.rs`, as generated code compiles it.
