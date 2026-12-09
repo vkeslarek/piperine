@@ -22,13 +22,11 @@ crates/piperine-digital-solver/src/engine.rs::EngineDigital::holds_settle_commit
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::host_commit_element	kept: a host writing array nets
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_commits	kept: a host that restores checkpoints reads the queue's journal as it reads the store's
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_nets	kept: a host that restores checkpoints
-crates/piperine-digital-solver/src/engine.rs::EngineDigital::observations	kept: a host that drains the digital observations
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::settle_lookups	kept: the diagnostic count of the settle lookups the digital-performance tests read (before T23)
 crates/piperine-digital-solver/src/engine.rs::Mark::dirty_steps	kept: the diagnostic of the dirty steps a mark saves, which proves a mark costs what is dirty (digital-performance T34)
 crates/piperine-digital-solver/src/observe.rs::ObservationNames::named_count	kept: the diagnostic count of the names taken at bind the digital-performance tests read (before T23)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::analyze	kept: the host that runs the bind rules over shapes alone (the bind tests)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::call_scratch_capacity	kept: the diagnostic of the bytes the function-call scratch holds, which proves a call grows none (digital-performance T28)
-crates/piperine-digital-solver/src/plan.rs::DigitalPlan::fused_unit	kept: the engine's table of a fused unit, which a host reads to name its members (digital-performance T50)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::microstep_scratch_capacity	kept: the diagnostic of the room the lists of a microstep's reactions hold, which proves a reaction call grows none (digital-performance T29)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::shape_readings	kept: the diagnostic count of the function readings bind took into call plans, which proves a run takes none (digital-performance T28)
 crates/piperine-digital-solver/src/plan.rs::FnNode::over_whole_nets	kept: the plan shape readers
@@ -109,7 +107,6 @@ crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptio
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_probe_selection	kept: a host selecting probes
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_record_from	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_reentry	kept: a host re-entering a transient
-crates/piperine-solver/src/circuit/builder.rs::CircuitBuilder::fused_device	kept: the netlist places each fused unit through it (digital-performance T55)
 crates/piperine-solver/src/circuit/builder.rs::CircuitBuilder::param_net	kept: a host naming param nets
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
 crates/piperine-solver/src/circuit/introspect.rs::IntrospectValue::as_real	kept: the parity host
@@ -120,3 +117,5 @@ crates/piperine-solver/src/circuit/result.rs::TransientStep::with_digital	kept: 
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
+
+crates/piperine-api/src/session.rs::Session::fusion_report	-
