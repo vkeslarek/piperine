@@ -9,7 +9,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 ---
 
 **Design**: `.specs/features/interpreter-removal/design.md`
-**Status**: Draft (refined 2026-12-10 by a Fable agent; not approved)
+**Status**: Approved
+**Approved**: by the orchestrator on 2026-12-10 under the user's delegation ("Pode passar um Fable e deixar pronto para tu engatilhar antes da spice models"); decisions A1 to A13 stay marked for the user's review; T42 holds the merge for the user's Book review. Refined 2026-12-10 by a Fable agent.
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run gone**: `(! git grep -nIi -e piperine-interpreter -e piperine_interpreter -- . ':!.specs') && test ! -e crates/piperine-interpreter && echo INTERPRETER CRATE GONE`
 **Run surface**: `(! git grep -nE 'RuntimeSelection|SelectionError|SessionBuilt::Interpreted|FusionOff::Interpreter|enum Backend|BACKEND_VARIABLE|PIPERINE_BACKEND|struct Evaluated|Option<&dyn Derive>' -- crates src tests README.md .github) && echo NO BACKEND SURFACE`
