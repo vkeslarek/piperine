@@ -649,10 +649,10 @@ impl MemberCommits {
     }
 
     /// Applies every commit of the pass in C2 order (member statement, call, the order made), then hands over the records in
-    /// the order they were made (`MemberCommit::order`): a commit to a register
-    /// slot moves the slot's bytes in `next` (keeping the old ones in its previous slot when they move) and sets its
-    /// mask bit; a commit through a statement of the unit goes to `unit` as `(statement, offset, bytes)`. A commit with
-    /// a delay, or through a statement with no target, is a fault: neither is ever fused.
+    /// the order they were made (`MemberCommit::order`): a commit to a register slot moves the slot's bytes in `next`
+    /// and sets its mask bit (its previous slot is `settle_previous`'s); a commit through a statement of the unit goes
+    /// to `unit` as `(statement, offset, bytes)`. A commit with a delay, or through a statement with no target, is a
+    /// fault: neither is ever fused.
     pub fn apply(&mut self, next: &mut [u8], slots: &[RegisterSlot], unit: &mut dyn FnMut(u32, u32, &[u8])) -> Result<(), Fault> {
         if !self.entries.is_sorted_by_key(MemberCommit::order) {
             self.entries.sort_unstable_by_key(MemberCommit::order);
@@ -685,17 +685,11 @@ impl MemberCommits {
         }
     }
 
-    /// Lands `bytes` at `offset` of `slot` in `next`: the previous slot keeps the old bytes when they move, and the
-    /// mask bit is set whatever they are.
+    /// Lands `bytes` at `offset` of `slot` in `next` and sets the slot's mask bit, whatever the bytes are. The previous
+    /// slot is left as it is: the pass settles it once, after every commit (`settle_previous`).
     fn land(next: &mut [u8], slot: &RegisterSlot, offset: u32, bytes: &[u8]) {
         let at = (slot.offset + offset) as usize;
-        if next[at..at + bytes.len()] != *bytes {
-            if slot.previous != RegisterSlot::NO_PREVIOUS {
-                let (from, length) = (slot.offset as usize, slot.length as usize);
-                next.copy_within(from..from + length, slot.previous as usize);
-            }
-            next[at..at + bytes.len()].copy_from_slice(bytes);
-        }
+        next[at..at + bytes.len()].copy_from_slice(bytes);
         next[slot.mask_byte as usize] |= 1 << slot.mask_bit;
     }
 }
@@ -769,10 +763,12 @@ mod tests {
         // and within one call, the order made: statement 1 twice, 7 then 8
         commits.commit(1, UnsignedInteger::<8>::new(7), 0.0);
         commits.commit(1, UnsignedInteger::<8>::new(8), 0.0);
-        let mut next = [1u8, 0, 0, 0];
+        let before = [1u8, 0, 0, 0];
+        let mut next = before;
         commits.apply(&mut next, &SLOTS, &mut |_, _, _| {}).expect("applies");
+        MemberCommits::settle_previous(&before, &mut next, &SLOTS);
         assert_eq!(next[0], 5, "6 (statement 0), 7 and 8 (statement 1, in order), then 5 (statement 2)");
-        assert_eq!(next[2], 8, "the previous slot holds the bytes before the last move");
+        assert_eq!(next[2], 1, "the previous slot holds the bytes before the pass (part III §12.1.1)");
         assert_eq!(next[3], 0b01);
     }
 
