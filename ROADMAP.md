@@ -74,19 +74,19 @@ code (user, 2026-11-18 and 2026-11-21).
 2. `resolved-nets-bundles` (required for v1)
 3. `device-abi-simplification` (merged 2026-12-08)
 4. `digital-performance` ("super importante")
-5. `spice-models` phase 0 (the `alias` amendment) and phase 9 (`convolve`) — the parts that touch the language, ABI and solver
-6. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
-7. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-8. `spice-models`, the rest (library MSL and parity only, no core change)
-9. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
-10. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
-11. `foreign-models`
+5. `interpreter-removal` — the interpreter and the backend concept leave; a design is always compiled
+6. `spice-models` phase 0 (the `alias` amendment) and phase 9 (`convolve`) — the parts that touch the language, ABI and solver
+7. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
+8. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
+9. `spice-models`, the rest (library MSL and parity only, no core change)
+10. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
+11. `extensions` — one feature for what `device-plugins`, `cli-packages` and `foreign-models` planned: a package provides MSL libraries, binary devices or co-simulation (OSDI through an adapter), and CLI tools; three merges M1–M3 (user, 2026-12-10)
 12. `python-host` (delivered 2026-12-06)
 13. `lang-server`
 14. `book-excellence` — the whole Book reviewed until it earns "excellent": didactic and precise, an internal arc (each chapter knows where it comes from and where it goes), organised around what one does with the language and not only the language itself; idea in `.specs/features/book-excellence/idea.md` (user, 2026-12-07)
 15. `arduino-simulator`, then `esp32-simulator`
 
-Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
+Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and extensions). Later, unplaced: `run-outputs`, `native-functions`.
 
 | Feature | What it delivers | State |
 | --- | --- | --- |
@@ -98,16 +98,17 @@ Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI 
 | `live-param-defaults` | A param default recomputed on a host `set` of the param it reads (via `Params`/`Derive`, MD-69), so that param stays live — relaxes `E0803`; option 2 of the 2026-11-24 structural-param decision | spec (user, 2026-11-24) |
 | `sweeps-montecarlo-optimization` | Multi-axis sweeps, Monte Carlo, optimization (H2, H7) | spec |
 | `gradients` | Adjoint gradients (H8, `E0807`–`E0809`) | spec |
-| `cli-packages` | Packages from the command line (H10) | spec |
+| `extensions` | Packages that extend Piperine, with exactly three capabilities: MSL libraries with package management from the command line (`add`, `remove`, `tree`, `update`, `--locked`, `--offline`; H10, H18); binary devices and co-simulation (`extern "device"`, its `"cosim"` profile, OSDI through the in-tree adapter `piperine-osdi`; prebuilt artifacts per machine target, trust on first use through the lockfile, the ABI fingerprint then the ABI release 1.0; L33, V17); CLI scripts and tools (`piperine <tool>`, `install`). Merges `device-plugins`, `cli-packages` and `foreign-models` (user, 2026-12-10); writes its own Book chapter | specified + designed 2026-12-10 (`.specs/features/extensions/{spec,design}.md`, 62 requirements, about 95 tasks, merges M1–M3); tasks written right before it runs; awaits the user's review of seven AFK decisions |
 | `conformance` | The galleries and conformance on the compiled backend (U1, U2, U4, U6, U8, U9) | spec |
-| `foreign-models` | Foreign and OSDI models, linking (L12, L33); writes its own Book chapter and listings | spec |
 | `multi-rate` | Digital edges that do not cut analog steps (V12) | delivered by `transient-performance` (landings only where something observable happens: `59be2e5c`; no instant at an idle step: `c8569a22`) |
 | `surrogate-models` | Averaged or surrogate models for long runs (V13) | spec; later (user) |
 | `periodic-small-signal` | Small-signal analyses over the periodic steady state (V16) | spec |
 | `ngspice-models` | The ngspice device models in the MSL standard library — same names, params and equations, each with a parity twin — so a SPICE user moves over easily | **idea only**; well after the rest (user, 2026-11-21) |
-| `device-plugins` | A plugin scheme for devices not written in MSL: a separately built library implementing the device ABI, in its own repository and package (licence boundary: a GPL plugin is fine beside MIT Piperine), placed from MSL through `extern "cosim"` / `#[link]` and loaded via Session/CLI | idea in `.specs/features/device-plugins/idea.md`; **much later** (user, 2026-11-24) |
-| `arduino-simulator` | An Arduino / AVR firmware co-simulated with the circuit: our own Rust AVR core (based on avr8js, MIT; per-core facts distilled from datasheets and simavr), pins through the device ABI, ADC/UART/interrupts | discussion + proof of concept in `.specs/features/arduino-simulator/discussion.md`; **depends on `device-plugins`**; **much later** (user, 2026-11-24: "coloca lá para depois, bem depois") |
-| `esp32-simulator` | An ESP32 firmware co-simulated with the circuit through Renode (MIT, to confirm; QEMU fork as the alternative) behind a device plugin: GPIO, LEDC, ADC, DAC, UART; pull-on-read sync with validity windows | idea in `.specs/features/esp32-simulator/idea.md`; **depends on `device-plugins`**; **much later** (user, 2026-11-24) |
+| `interpreter-removal` | The reference interpreter and the backend concept are removed: a design is always compiled | planned; right after `digital-performance` (user, 2026-12-10) |
+| `run-outputs` | Outputs of a run that `cli-packages` used to carry: ngspice raw files, PNG plots, terminal plots (H10's output items) | idea; later, after `extensions` (user, 2026-12-10) |
+| `native-functions` | `extern "C" fn`, `#[derivative]` and how a native symbol is linked (L12, `E0123`, `E0124`); refused with `P0001` until then | idea; later (user, 2026-12-10) |
+| `arduino-simulator` | An Arduino / AVR firmware co-simulated with the circuit: our own Rust AVR core (based on avr8js, MIT; per-core facts distilled from datasheets and simavr), pins through the device ABI, ADC/UART/interrupts | discussion + proof of concept in `.specs/features/arduino-simulator/discussion.md`; **depends on `extensions`** (merge M2); **much later** (user, 2026-11-24: "coloca lá para depois, bem depois") |
+| `esp32-simulator` | An ESP32 firmware co-simulated with the circuit through Renode (MIT, to confirm; QEMU fork as the alternative) behind a device plugin: GPIO, LEDC, ADC, DAC, UART; pull-on-read sync with validity windows | idea in `.specs/features/esp32-simulator/idea.md`; **depends on `extensions`** (merge M2); **much later** (user, 2026-11-24) |
 | `python-host` | The Python host over the current host library: `piperine` package, `piperine py init`, typed tables and failures, a mapping gate to the Rust host. `host-iii` capabilities (force/release, waits, `run_until`, continuations) stay deferred | delivered on `feature/python-host` for the current host (B4 current-host part); the `host-iii` Python counterpart follows `host-iii` (PYH-16) |
 | `book-excellence` | The whole Book reviewed by Fable against a rubric for "excellent": didactic and precise, a coherent arc, task-first (what one does with Piperine) with the language taught along the way; every listing still held by a test | idea in `.specs/features/book-excellence/idea.md`; after `lang-server` (user, 2026-12-07) |
 | `lang-server` | The language server, rebuilt on the POM's reflection (the old crate and the VS Code extension were removed by `code-clarity`) | last (user) |

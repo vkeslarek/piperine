@@ -97,7 +97,7 @@ quotes the text after `P0001:` unless another code is shown.
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
-| L12 | `extern "C" fn`, `#[derivative]` | §3 rules 2, 10, 11 | `extern function` | M |
+| L12 | `extern "C" fn`, `#[derivative]`. Owner: `native-functions` (out of `extensions` by the user's decision of 2026-12-10; stays `P0001`) | §3 rules 2, 10, 11 | `extern function` | M |
 | L83 | a call whose callee names a declaration that is no function, module, struct, variant or local: an `enum`'s name called, `E(1.0)`. Owner `spec-closure` (Part III's `callee` admits the path and §1.5 gives calling such a name no code; `E0180` is the likely reading) (found by the `generics` phase D fix round 14) | §1.5.10, §3.2 | `P0001`: "call of this declaration" | S |
 | L84 | a deferred `let` of a function type, `let f; f = h; f(1.0)`, and a call of one no path assigned, `let f; f(1.0)` (which §1.7.5 makes `E0183`). `let f = h;` and a `let` of a closure run. Owner `generics` (found by the phase D fix round 14) | §1.7.5, §1.2.10 | `P0001`: "a deferred `let` of a type with no zero in the IR"; "a call of a value whose type is unknown" | S |
 | L85 | a closure that captures where a function pointer `fn(..) -> R` is expected: `apply(\|y\| y * k, 1.0)` for `fn apply(f: fn(f64) -> f64, x: f64)` with `k` a local. A closure that captures nothing coerces to one, and a capturing closure held by a `let` and called runs. A language rule stated as a refusal: owner `closures`, with `spec-closure` to give it a code (found by the `generics` phase D fix round 14) | §1.2.10, §1.5.14 | `P0001`: "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one)" | S |
@@ -120,7 +120,7 @@ before and after the first change, `E0150`, `E0210`, `E0220`, `E0221`, `E0222`, 
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
-| L33 | `extern` modules: `"osdi"`, `"cosim"`, `#[link]` | §8.5.7–§8.5.16 | `extern module` | L |
+| L33 | `extern` modules: `"osdi"`, `"cosim"`, `#[link]`. Owner: `extensions` (merge M2 for `"cosim"` and the new `"device"`, M3 for `"osdi"`) | §8.5.7–§8.5.16 | `extern module` | L |
 | L76 | an item (a node, a carrier, a `let`) declared in a generation `if` that only some iterations of the `for` around it elaborate: the array it makes would have elements that do not exist, which neither the IR's arrays of nodes and carriers nor a value array holds. An item of an `if` every iteration takes, or of an `if` outside every `for`, runs; so do definitions and placements in such an arm (not named arrays). Owner `spec-closure` (found by the `generics` phase C round 4 fix; a decision on what a gap reads is the spec's first) | §8.2.23, §8.2.24 | `P0001`: "an item declared in a generation `if` that not every iteration of the `for` around it elaborates (a generated array with gaps)" | S |
 | L87 | a value input of module type, `module Top(cell: Cell)`, and the placement through it, `cell(a)`: a param of module type runs (§8.4.1). Owner `params-and-io` (its design named the placement through one; found again by the `generics` phase D fix round 14, which removed the cascade that followed it) | §8.1.4, §8.1.13, §8.4.1 | `P0001`: "value input port of type `module ..`" | S |
 | L94 | a node or a carrier declared in generation of a module a parent reads through: `module GenNode(a: Electrical) { for j in 0..2 { pub signal s: Electrical; } pub let c0 = Cell(a); }` with `v(p.c0.sn)` in the parent, at one level or at any depth. The number of nodes the module's body has of its own is known to the module's own lowering only, so no reach can name the slot of a reached node after them; the read is one `P0001`. Owner `spec-closure` (found by the `nested-reach` verification; named in its Out of Scope; pinned in `elab_nested_reach.rs`) | §8.2.8 | `P0001`: "a node declared in generation of a module a parent reads through" | M |
@@ -237,13 +237,13 @@ adjoint and PSS (`circuit/circuit.rs:111` to `:172`); the host exposes four anal
 | H7 | Monte Carlo, optimization, objectives and constraints from `target`s, bounds from `where` | §23.1 rule 5, §23.2 | L |
 | H8 | Gradients: gradient params, `∂(record)/∂p`, saltation, `E0807` to `E0809`. The solver's `adjoint` and `sens` are not reached from MSL | §21 rule 7, §23.3 | L |
 | H9 | Host error codes: `E0804` (drive of a carrier that is no top `in` port), `E0805` (late subscription) and `E0806` (past time) are delivered. `E0803` (timed `set` of a structural param) is checked and is reachable by a param an array length reads (structural since composite-values phase C, QC2: marked by the IR's `structural`); generation in a module body is still `P0001` | §23.1 | with L-generation |
-| H10 | Command line: `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot | — | S each |
+| H10 | Command line: `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot. Owners: `extensions` for the six package items (merge M1) and plugin scripts (external subcommands and package tools, M3); `host-iii` for the REPL (its Python form with `python-host`); `run-outputs` for the raw output and the plots | — | S each |
 | H13 | Stale repository documents: the first 270 lines of `ROADMAP.md` (PHDL, a Python bench, Cranelift), the `STATE.md` handoff below `solver-restructure`, `SPEC_DEVIATIONS.md`, `CLEANUP_PLAN.md`, `docs/audit/`, `docs/reference/` and `VAMS-LRM-2-4.md` are deleted (2026-11-20) | — | S |
 | H14 | A flow term `i(<instance>)` of an instance with no potential branch prints in `op` and `dc` only; `transient`, `ac`, `pss` and `sens` refuse it (`E0801`/`P0010`) because `StepView` carries no device term, so a transient table cannot show it. Needs a `StepView` read of `Assembly::term_value`. Owner: `host-analyses` | §21 | S |
 | H15 | `pss` of a design whose `transition` holds an absolute time (`ramp.t0`, a `D2A` driven by a discrete clock) never closes its digital periodicity (`digital state is not periodic at T`), so a D2A-driven design cannot shoot; the `pss_rc` twin drives the source from `now()` instead. Any digital state that grows with time breaks it too (the stdlib `every` counter rises +2 per period). Needs time-like state marked through lang, IR, plan, transpile and solver; a `now()`-computed edge also lacks a breakpoint, so it needs a step cap. Owner: `periodic-small-signal` (user, 2026-11-18) | §16.3 | M |
 | H16 | No run key or flag for the transient's minimum step (`dt_min`, ngspice's `delmin`): `piperine run` always runs the default floor, so a design that needs ngspice's `delmin=1n` (the `tran_corner` twin) is run through the library (`Session::circuit` into `transient`). Owner: `host-analyses` | §23 table | S |
 | H17 | A `--stream <name>` that is also the name of a signal fails after the run prints: `error: cannot decode a value of type bool: 24 bytes where its layout holds 2` (the record layout of the stream is read with the signal's). Owner: `host-analyses` | §19 | S |
-| H18 | A root file whose stem is a keyword (`module.msl`, `analog.msl`, `extern.msl`) is `E0171`: the crate takes the stem as its name, so the file must be renamed; the message says the crate would be named `module_`. Owner: `cli-packages` | §3.5 | S |
+| H18 | A root file whose stem is a keyword (`module.msl`, `analog.msl`, `extern.msl`) is `E0171`: the crate takes the stem as its name, so the file must be renamed; the message says the crate would be named `module_`. Owner: `extensions` (merge M1) | §3.5 | S |
 | H19 | The owner's `force` and `release` overlay on a net: specified (`docs/spec/` Part VIII; the device ABI's P8), implemented nowhere (no `force` in `piperine-solver`, `piperine-digital-solver` or `piperine-api`; the only `release` is the checkpoint's). By its specification no device takes part, so the device ABI is not involved. Under the project's rule that code follows the specification this is a defect, accepted knowingly until the feature is scheduled (`device-abi-simplification` decision 7). Owner: the host surface (`host-iii`) | Part VIII | M |
 
 ---
@@ -341,7 +341,8 @@ E0807 E0808 E0809`
 | Unknown semantics (delivered) | nothing open (L18 and L19 closed by `unknown-semantics`; L51, L52 and L53 by `unknown-semantics-events`; S6, S8 and G6 closed by `explicit-unknowns`; its phase B delivered `Logic<N>`, `logic` and `matches_bits`, L68) | L |
 | Host II (delivered in part by `host-ii`) | H1, H3, H6, H9; B4 (Python) is closed for the current host by `python-host`, the rest with `host-iii` | L |
 | Speed | V13, V16, PSS on the device ABI | L |
-| Foreign models | L12, L33 | L |
+| Extensions (`extensions`: packages, binary devices, tools) | L33, H10 (package items and plugin scripts), H18 | L |
+| Native functions (`native-functions`) | L12 | M |
 | Language server | B3 | M, deferred |
 | Documents | X2, H13 (X1 closed by `fix/idtmod-wrap`) | S |
 
@@ -362,5 +363,5 @@ for a `diverges` row until its Phase 9 fix, `user` for a `disputed` one.
 Three observations the root tests made are no Book row, so they are not above: they are entries of §7,
 each with its owner. A run has no key or flag for `dt_min` (H16, `host-analyses`); a `--stream` named like
 a signal fails decoding (H17, `host-analyses`); a root file stem that is a keyword is `E0171` (H18,
-`cli-packages`).
+`extensions`).
 
