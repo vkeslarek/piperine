@@ -24,7 +24,7 @@ use crate::digital::RecordLayout;
 use crate::error::PlanError;
 use crate::fusion::FusedDomainPlan;
 use crate::fusion::nets::{FusedNet, FusionInputs};
-use crate::fusion::state::{BoundarySource, FusedState, ReadAspects, SlotWriter};
+use crate::fusion::state::{BoundaryInput, BoundarySource, FusedState, ReadAspects, SlotWriter};
 use crate::pin::PinLayout;
 use crate::plan::{BodyPlan, PlanSource};
 
@@ -184,7 +184,7 @@ impl FusedUnitPlan {
         let mut builder = ShapeBuilder::new();
         let mut ports = Vec::new();
         let pins = Self::pins(inputs, plan, reacts, &ambient, &mut builder, &mut ports)?;
-        let evaluate = Self::evaluate(&builder, &pins, &ambient);
+        let evaluate = Self::evaluate(&builder, &pins, &ambient, &Self::inputs_of_definitions(inputs, plan));
         if !evaluate.writes.is_empty() {
             builder.function(evaluate);
         }
@@ -356,13 +356,28 @@ impl FusedUnitPlan {
         })
     }
 
-    /// The function `evaluate`: reads `registers`, each boundary input and each output the reaction commits that a
-    /// member reads (`VALUE` and `PREVIOUS`; a definition reads no change), and the ambient values the member functions
-    /// read; writes `derived` and the outputs the definitions drive.
-    fn evaluate<'a>(builder: &ShapeBuilder, pins: &FusedUnitPins, ambient: &MemberAmbientReads) -> FunctionSpecification<'a> {
+    /// Per boundary input of `plan`, whether a definition of a member reads it: a param (a host writes it, no function
+    /// does), or a net some member definition reads. An input only a member reaction or event head reads is no read of
+    /// `evaluate`: the engine orders the functions by the reads they declare (ABI §9.1), and a read the definitions do
+    /// not make would close a loop through an unfused definition that the members, run one by one, do not have.
+    fn inputs_of_definitions(inputs: &FusionInputs<'_>, plan: &FusedDomainPlan) -> Vec<bool> {
+        let members = plan.domain.members.iter().map(|member| inputs.usage.instance(*member));
+        let read: BTreeSet<FusedNet> = members.flat_map(|nets| nets.functions.iter().filter(|function| function.definition)).flat_map(|function| function.reads.iter().copied()).collect();
+        let reads = |input: &BoundaryInput| match input.source {
+            BoundarySource::Param { .. } => true,
+            BoundarySource::Net(net) => read.contains(&net),
+        };
+        plan.boundary.inputs.iter().map(reads).collect()
+    }
+
+    /// The function `evaluate`: reads `registers`, each boundary input a definition reads (`of_definitions`, by input)
+    /// and each output the reaction commits that a member reads (`VALUE` and `PREVIOUS`; a definition reads no
+    /// change), and the ambient values the member functions read; writes `derived` and the outputs the definitions
+    /// drive.
+    fn evaluate<'a>(builder: &ShapeBuilder, pins: &FusedUnitPins, ambient: &MemberAmbientReads, of_definitions: &[bool]) -> FunctionSpecification<'a> {
         let mut function = FunctionSpecification::new(Self::EVALUATE);
         let mut reads: Vec<Read> = pins.registers.map(Read::discrete_pin_value).into_iter().collect();
-        reads.extend(pins.inputs.iter().flat_map(|pin| Self::value_reads(pin, false)));
+        reads.extend(pins.inputs.iter().zip(of_definitions).filter(|(_, read)| **read).flat_map(|(pin, _)| Self::value_reads(pin, false)));
         reads.extend(pins.outputs.iter().filter(|(pin, writer)| *writer == SlotWriter::Register && pin.aspects != ReadAspects::default()).flat_map(|(pin, _)| Self::value_reads(pin, false)));
         reads.extend(Self::ambient_reads(&ambient.function, pins));
         for read in reads {

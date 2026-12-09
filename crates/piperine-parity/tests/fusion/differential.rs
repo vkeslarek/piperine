@@ -232,3 +232,16 @@ fn a_delay_that_rounds_to_no_tick_lands_inside_the_instant_fused_as_unfused() {
     let seen: Vec<u8> = comparison.fused.changes("Top.seen").iter().map(|(_, bytes)| bytes[0]).collect();
     assert_eq!(seen[..4], [0, 1, 2, 3], "the reader sees the value of the same edge: {seen:?}");
 }
+
+#[test]
+fn a_net_only_a_member_reaction_reads_closes_no_loop_through_an_unfused_definition() {
+    // `acc` defines `y` from its register and its reaction reads `d`, which `inc` (left out) defines from `y`: the
+    // unit's function reads what its definitions read, so the engine finds no cycle and the register is fused
+    let scenario = Scenario::of("loop_through_a_reaction_read", 2e-7);
+    let report = scenario.report();
+    assert!(report.domains.iter().any(|domain| domain.members == ["Top.acc"]), "the register is fused:\n{}", report.text());
+    let comparison = scenario.identical();
+    assert_eq!(comparison.fused.error, None);
+    let q: Vec<u8> = comparison.fused.changes("Top.q").iter().map(|(_, bytes)| bytes[0]).collect();
+    assert_eq!(q[..4], [0, 2, 4, 6], "q takes y + k = q + 2 at each rising edge: {q:?}");
+}
