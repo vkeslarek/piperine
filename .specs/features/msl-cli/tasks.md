@@ -1505,7 +1505,7 @@ Proof: run analyses | test the_rc_step_follows_one_minus_exp_on_both_backends ..
 Proof: run run | test a_solver_failure_prints_no_table_and_exits_1 ... ok
 
 **C56** - 7.5 is `7.500000e0`, 1.25e-6 is `1.250000e-6`, `true` is `true`, 42 is `42`, unknown is `x`. (CLI-05, AC 10; T15)
-Proof: run clilib | test render::number::tests::numbers_have_one_text_each ... ok
+Proof: run apilib | test render_number::tests::numbers_have_one_text_each ... ok
 
 **C57** - `print = ["mid", "mid"]` gives two columns in that order. (CLI-05, AC edge 3; T11)
 Proof: run probes | test a_signal_printed_twice_is_two_columns ... ok
@@ -1652,7 +1652,7 @@ Proof: run options | test records_go_to_the_file_as_json_lines_and_not_to_stdout
 Proof: run options | test an_existing_records_file_is_replaced ... ok
 
 **C105** - 1.5 is `1.5`, `true` is `true`, 42 is `42`, the text `a"b` is `"a\"b"`, unknown is `null`. (CLI-12, AC 5; T28)
-Proof: run clilib | test render::json::tests::each_value_kind_has_its_json ... ok
+Proof: run apilib | test json_record::tests::each_value_kind_has_its_json ... ok
 
 **C106** - With both flags, standard output is the header line and the `wrote` line. (CLI-12, AC edge 9; T28)
 Proof: run options | test csv_and_records_leave_the_header_and_the_wrote_line ... ok

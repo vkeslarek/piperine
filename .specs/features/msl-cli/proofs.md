@@ -62,7 +62,7 @@
 | C53 | `run analyses / test the_divider_mid_is_7_5_on_both_backends ... ok` | pass |
 | C54 | `run analyses / test the_rc_step_follows_one_minus_exp_on_both_backends ... ok` | pass |
 | C55 | `run run / test a_solver_failure_prints_no_table_and_exits_1 ... ok` | pass |
-| C56 | `run clilib / test render::number::tests::numbers_have_one_text_each ... ok` | pass |
+| C56 | `run apilib / test render_number::tests::numbers_have_one_text_each ... ok` | pass |
 | C57 | `run probes / test a_signal_printed_twice_is_two_columns ... ok` | pass |
 | C58 | `run records / test an_emit_gives_one_record_with_time_instance_stream_and_fields ... ok` | pass |
 | C59 | `run clilib / test render::record::tests::a_record_is_one_line ... ok` | pass |
@@ -111,7 +111,7 @@
 | C102 | `run records / test a_filter_entry_that_matches_nothing_is_e0801 ... ok` | pass |
 | C103 | `run options / test records_go_to_the_file_as_json_lines_and_not_to_stdout ... ok` | pass |
 | C104 | `run options / test an_existing_records_file_is_replaced ... ok` | pass |
-| C105 | `run clilib / test render::json::tests::each_value_kind_has_its_json ... ok` | pass |
+| C105 | `run apilib / test json_record::tests::each_value_kind_has_its_json ... ok` | pass |
 | C106 | `run options / test csv_and_records_leave_the_header_and_the_wrote_line ... ok` | pass |
 | C107 | `run options / test the_stream_flag_keeps_only_that_stream ... ok` | pass |
 | C108 | `run twins / test the_three_op_twins_run_on_both_backends ... ok` | pass |
