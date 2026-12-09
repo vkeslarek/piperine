@@ -441,6 +441,17 @@ struct MemberCommit {
     length: u32,
     /// The delay it was made with, in seconds; a fused commit is due at the next microstep.
     after: f64,
+    /// Whether it is a record, which the engine observes when the reaction makes it (in call order), not when commits
+    /// are applied (in C2 order).
+    record: bool,
+}
+
+impl MemberCommit {
+    /// The order the pass applies it in: the commits in C2 order (member statement, call, the order made), then the
+    /// records in the order the member reactions made them, which is the order the event engine observes them in.
+    fn order(&self) -> (bool, u32, u32, u32) {
+        if self.record { (true, 0, self.call, self.made) } else { (false, self.statement, self.call, self.made) }
+    }
 }
 
 /// The commits of the member reactions of one pass, made on one snapshot and applied after the last one ran. Its two
@@ -483,28 +494,28 @@ impl MemberCommits {
     }
 
     /// Keeps a commit through member statement `statement` of `length` bytes at `offset`, written by `fill`.
-    fn keep(&mut self, statement: u32, offset: u32, length: usize, after: f64, fill: impl FnOnce(&mut [u8])) {
+    fn keep(&mut self, statement: u32, offset: u32, length: usize, after: f64, record: bool, fill: impl FnOnce(&mut [u8])) {
         let target = self.targets.get(statement as usize).copied().unwrap_or(u32::MAX);
         let start = self.bytes.len();
         self.bytes.resize(start + length, 0);
         fill(&mut self.bytes[start..]);
         let made = self.entries.len() as u32;
-        self.entries.push(MemberCommit { target, statement, call: self.call, made, offset, start: start as u32, length: length as u32, after });
+        self.entries.push(MemberCommit { target, statement, call: self.call, made, offset, start: start as u32, length: length as u32, after, record });
     }
 
     /// `carrier <- value after delay` through member statement `statement`.
     pub fn commit<T: Carried>(&mut self, statement: u32, value: T, after: f64) {
-        self.keep(statement, 0, T::WIDTH, after, |out| value.encode(out));
+        self.keep(statement, 0, T::WIDTH, after, false, |out| value.encode(out));
     }
 
     /// `st.n <- value`: the value's bytes at `offset` inside the range member statement `statement` declares.
     pub fn commit_range<T: Carried>(&mut self, statement: u32, offset: u32, value: T, after: f64) {
-        self.keep(statement, offset, T::WIDTH, after, |out| value.encode(out));
+        self.keep(statement, offset, T::WIDTH, after, false, |out| value.encode(out));
     }
 
     /// A record through member statement `statement`: the whole layout of its stream's `RECORD` pin.
     pub fn record(&mut self, statement: u32, bytes: &[u8]) {
-        self.keep(statement, 0, bytes.len(), 0.0, |out| out.copy_from_slice(bytes));
+        self.keep(statement, 0, bytes.len(), 0.0, true, |out| out.copy_from_slice(bytes));
     }
 
     /// `finish(value)` (§19 Resolution): the analysis ends when `value` is true.
@@ -519,13 +530,14 @@ impl MemberCommits {
         self.finished
     }
 
-    /// Applies every commit of the pass in C2 order (member statement, call, the order made): a commit to a register
+    /// Applies every commit of the pass in C2 order (member statement, call, the order made), then hands over the records in
+    /// the order they were made (`MemberCommit::order`): a commit to a register
     /// slot moves the slot's bytes in `next` (keeping the old ones in its previous slot when they move) and sets its
     /// mask bit; a commit through a statement of the unit goes to `unit` as `(statement, offset, bytes)`. A commit with
     /// a delay, or through a statement with no target, is a fault: neither is ever fused.
     pub fn apply(&mut self, next: &mut [u8], slots: &[RegisterSlot], unit: &mut dyn FnMut(u32, u32, &[u8])) -> Result<(), Fault> {
-        if !self.entries.is_sorted_by_key(|e| (e.statement, e.call, e.made)) {
-            self.entries.sort_unstable_by_key(|e| (e.statement, e.call, e.made));
+        if !self.entries.is_sorted_by_key(MemberCommit::order) {
+            self.entries.sort_unstable_by_key(MemberCommit::order);
         }
         for entry in &self.entries {
             let bytes = &self.bytes[entry.start as usize..(entry.start + entry.length) as usize];
@@ -570,6 +582,21 @@ mod tests {
 
     /// Member statement 0 commits `a`, statement 1 commits `b`, statement 2 is a record of the unit's statement 5.
     static TARGETS: [u32; 3] = [0, 1, MemberCommits::UNIT | 5];
+
+    #[test]
+    fn records_come_in_the_order_they_were_made_not_the_order_of_their_statements() {
+        // the second call's record is made at member statement 0, the first call's at statement 1: the engine observes them
+        // in call order, so the unit hands them over in call order
+        static RECORDS: [u32; 2] = [MemberCommits::UNIT | 5, MemberCommits::UNIT | 6];
+        let mut commits = MemberCommits::new();
+        commits.begin(&RECORDS);
+        commits.record(1, &[1]);
+        commits.begin(&RECORDS);
+        commits.record(0, &[2]);
+        let mut unit = Vec::new();
+        commits.apply(&mut [0u8; 4], &SLOTS, &mut |statement, _, bytes| unit.push((statement, bytes.to_vec()))).expect("applies");
+        assert_eq!(unit, [(6, vec![1]), (5, vec![2])]);
+    }
 
     #[test]
     fn a_fused_pass_reads_the_snapshot_then_applies_every_commit() {
