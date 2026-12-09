@@ -5,7 +5,11 @@
 //! - `evaluate` loads its frame, runs the definitions in their static order (each writes its slot of `derived`, or its
 //!   boundary output), and stores `derived` and the outputs the definitions drive;
 //! - `events` loads its frame, marks each block's initial write and each slot's `changed` byte, runs the event heads
-//!   (each sets its fired byte), sets one trigger byte per member reaction and fires `trigger` when one is set.
+//!   (each sets its fired byte), sets one trigger byte per member reaction and fires `trigger` when one is set;
+//! - `react` loads its frame, finds the triggered members as `events` does, and runs one pass (two-phase, design.md
+//!   §8.3): each triggered member reaction on the snapshot, its commits kept, then applied to `next` in the engine's
+//!   order; the pass's group (`registers` or the zero-length marker, then the boundary commits and the records) goes to
+//!   the frame. A member that faults names itself through the `fault` statement (`runtime::FusedGuard`).
 //!
 //! The flat state is scratch the unit keeps only to spare an allocation: every call loads what it reads from its own
 //! frame.
@@ -185,23 +189,108 @@ impl<'a> FusedUnitPrinter<'a> {
         t.line("}");
     }
 
-    /// The method `events_`: the event heads, the trigger bytes and `trigger`.
-    fn events_text(t: &mut Text, events: &[ScheduleTable]) {
-        t.line("/// The event heads: each block's initial write, each slot's `changed` byte, each fired byte, each trigger byte.");
-        t.line("fn events_(&self, cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
+    /// The associated function `heads_`: each block's initial write, each slot's `changed` byte, the event heads and the
+    /// trigger bytes; whether a member reaction is triggered.
+    fn heads_text(t: &mut Text, events: &[ScheduleTable]) {
+        t.line("/// Each block's initial write, each slot's `changed` byte, each fired byte, each trigger byte: whether one is set.");
+        t.line("fn heads_(work_: &mut [u8]) -> Result<bool, Fault> {");
         t.indented(|t| {
-            t.line("let mut scratch_ = self.scratch.borrow_mut();");
-            t.line("let work_ = &mut scratch_.work[..];");
-            t.line("runtime::FlatState::load_function(work_, cx_, &EVENTS_READS)?;");
             t.line("runtime::FlatState::blocks(work_, &BLOCKS);");
             t.line("runtime::FlatState::changes(work_, &CHANGES);");
             for table in events {
                 Self::run_text(t, table);
             }
-            t.line("let fired_ = runtime::FlatState::triggers(work_, &TRIGGERS);");
+            t.line("Ok(runtime::FlatState::triggers(work_, &TRIGGERS))");
+        });
+        t.line("}");
+    }
+
+    /// The method `events_`: the event heads, the trigger bytes and `trigger`.
+    fn events_text(t: &mut Text) {
+        t.line("/// The event heads: `trigger` fires when a member reaction is triggered.");
+        t.line("fn events_(&self, cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
+        t.indented(|t| {
+            t.line("let mut scratch_ = self.scratch.borrow_mut();");
+            t.line("let work_ = &mut scratch_.work[..];");
+            t.line("runtime::FlatState::load_function(work_, cx_, &EVENTS_READS)?;");
+            t.line("let fired_ = Self::heads_(work_)?;");
             t.line("cx_.write(WritePosition::at(0), &u8::from(fired_))");
         });
         t.line("}");
+    }
+
+    /// The method `react_`: one pass, its group handed to the frame.
+    fn react_text(t: &mut Text) {
+        t.line("/// One pass over the triggered members; its group goes to the frame.");
+        t.line("fn react_(&self, cx_: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
+        t.indented(|t| {
+            t.line("let mut scratch_ = self.scratch.borrow_mut();");
+            t.line("let runtime::FusedScratch { work, commits, groups } = &mut *scratch_;");
+            t.line("let work_ = &mut work[..];");
+            t.line("runtime::FlatState::load_reaction(work_, cx_, &REACT_READS)?;");
+            t.line("groups.clear();");
+            t.line("Self::heads_(work_)?;");
+            t.line("let finished_ = Self::pass_(cx_, work_, commits, groups)?;");
+            t.line("groups.flush(cx_)?;");
+            t.line("Ok(if finished_ { ReactionOutcome::Finish } else { ReactionOutcome::Continue })");
+        });
+        t.line("}");
+    }
+
+    /// The associated function `pass_`: the triggered member reactions on the snapshot, then their commits applied to
+    /// `next` and kept as one group; whether a member asked to finish.
+    fn pass_text(t: &mut Text, reactions: &[ScheduleTable]) {
+        t.line("/// One pass: every triggered member reaction on the snapshot, then their commits, as one group.");
+        t.line("fn pass_(cx_: &ReactionFrameLens<'_>, work_: &mut [u8], commits_: &mut runtime::MemberCommits, groups_: &mut runtime::PassGroups) -> Result<bool, Fault> {");
+        t.indented(|t| {
+            t.line("let (state_, next_) = work_.split_at_mut(NEXT);");
+            t.line("let next_ = &mut next_[..REGISTERS_SIZE];");
+            t.line("next_.copy_from_slice(&state_[REGISTERS..REGISTERS + REGISTERS_SIZE]);");
+            t.line("next_[MASK.0 as usize..(MASK.0 + MASK.1) as usize].fill(0);");
+            t.line("commits_.clear();");
+            for table in reactions {
+                t.line(&format!("for row_ in &{} {{", table.name));
+                t.indented(|t| {
+                    t.line("if state_[row_[1] as usize] != 0 {");
+                    t.indented(|t| {
+                        t.line(&format!("commits_.begin(&row_[{}..]);", table.writes));
+                        t.line(&format!("runtime::FusedGuard::run(cx_, row_[0], || {}(state_, row_, commits_))?;", table.kernel));
+                    });
+                    t.line("}");
+                });
+                t.line("}");
+            }
+            t.line("let mark_ = groups_.open();");
+            t.line("commits_.apply(next_, &SLOTS, &mut |statement_, offset_, bytes_| groups_.push(statement_, offset_, bytes_))?;");
+            t.line("groups_.close(mark_, next_, MASK);");
+            t.line("Ok(commits_.finished())");
+        });
+        t.line("}");
+    }
+
+    /// The register slots as `runtime::MemberCommits::apply` lands commits on them, in register order.
+    fn slots_text(&self) -> String {
+        let state = &self.schedule.domain.state;
+        let slots: Vec<String> = state
+            .registers
+            .iter()
+            .enumerate()
+            .map(|(k, slot)| {
+                let previous = state.register_previous.iter().find(|p| p.net == slot.net).map_or_else(|| "runtime::RegisterSlot::NO_PREVIOUS".to_string(), |p| p.offset.to_string());
+                format!("runtime::RegisterSlot {{ offset: {}, length: {}, previous: {previous}, mask_byte: {}, mask_bit: {} }}", slot.offset, slot.length, state.mask.0 + k as u32 / 8, k % 8)
+            })
+            .collect();
+        Self::array_text("SLOTS", "runtime::RegisterSlot", &slots)
+    }
+
+    /// The places of `registers` and `next`, and the commit mask.
+    fn registers_text(&self) -> String {
+        let layout = self.schedule.layout;
+        let state = &self.schedule.domain.state;
+        format!(
+            "const REGISTERS: usize = {};\nconst REGISTERS_SIZE: usize = {};\nconst NEXT: usize = {};\nconst MASK: (u32, u32) = ({}, {});",
+            layout.registers.value, state.registers_size, layout.next, state.mask.0, state.mask.1
+        )
     }
 
     /// The unit's module; `shapes` prints its shape and `uses` gets what its text names.
@@ -211,9 +300,11 @@ impl<'a> FusedUnitPrinter<'a> {
         }
         let definitions = self.schedule.tables(RunKind::Definition)?;
         let events = self.schedule.tables(RunKind::Event)?;
-        let kernels = self.schedule.kernel_texts(&[RunKind::Definition, RunKind::Event])?;
+        let reactions = self.schedule.tables(RunKind::Reaction)?;
+        let kernels = self.schedule.kernel_texts(&[RunKind::Definition, RunKind::Event, RunKind::Reaction])?;
         let evaluate = self.function(FusedUnitPlan::EVALUATE);
         let heads = self.function(FusedUnitPlan::EVENTS);
+        let react = self.shape().reactions.iter().find(|r| r.name.as_str() == FusedUnitPlan::REACT).copied();
         let mut items = vec![format!("const WORK_SIZE: usize = {};", self.schedule.layout.size)];
         if let Some((_, function)) = &evaluate {
             items.push(self.read_places("EVALUATE_READS", function)?);
@@ -223,14 +314,21 @@ impl<'a> FusedUnitPrinter<'a> {
             items.push(self.read_places("EVENTS_READS", function)?);
             items.extend([self.blocks_text(), self.changes_text()?, self.triggers_text()?]);
         }
-        items.extend(definitions.iter().chain(&events).map(ScheduleTable::text));
+        if let Some(reaction) = &react {
+            let mut places = Vec::new();
+            for read in reaction.reads.iter() {
+                places.push(self.schedule.layout.frame_read(self.schedule.unit, read).ok_or_else(|| self.unsupported(&format!("a read of aspect {} of entry {} in `react`", read.aspect, read.index)))?);
+            }
+            items.extend([Self::places_text("REACT_READS", &places), self.registers_text(), self.slots_text()]);
+        }
+        items.extend(definitions.iter().chain(&events).chain(&reactions).map(ScheduleTable::text));
         for path in ["std::cell::RefCell", "piperine_abi::shape::index::WritePosition"] {
             uses.insert(path);
         }
         let mut arms: Vec<String> = Vec::new();
         arms.extend(evaluate.map(|(k, _)| format!("{k} => self.evaluate_(cx),")));
         arms.extend(heads.map(|(k, _)| format!("{k} => self.events_(cx),")));
-        let parts = ModuleParts { kernels, items, arms, definitions, events, shape: shapes.prototype(&self.schedule.unit.builder) };
+        let parts = ModuleParts { kernels, items, arms, definitions, events, reactions, reacts: react.is_some(), shape: shapes.prototype(&self.schedule.unit.builder) };
         Ok(FusedModule { module: Self::module_name(self.index), name: Self::device_name(self.index), text: self.module_text(&parts) })
     }
 
@@ -285,7 +383,15 @@ impl<'a> FusedUnitPrinter<'a> {
         }
         if self.function(FusedUnitPlan::EVENTS).is_some() {
             t.line("");
-            Self::events_text(t, &parts.events);
+            Self::heads_text(t, &parts.events);
+            t.line("");
+            Self::events_text(t);
+        }
+        if parts.reacts {
+            t.line("");
+            Self::react_text(t);
+            t.line("");
+            Self::pass_text(t, &parts.reactions);
         }
     }
 
@@ -315,8 +421,18 @@ impl<'a> FusedUnitPrinter<'a> {
         });
         t.line("}");
         t.line("");
-        t.line("fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
-        t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{name}: reaction {{}} is not printed yet\", reaction.position())))")));
+        let cx = if parts.reacts { "cx" } else { "_cx" };
+        t.line(&format!("fn react(&self, reaction: ReactionIndex, {cx}: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {{"));
+        t.indented(|t| {
+            t.line("match reaction.position() {");
+            t.indented(|t| {
+                if parts.reacts {
+                    t.line("0 => self.react_(cx),");
+                }
+                t.line(&format!("k => Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\"))),"));
+            });
+            t.line("}");
+        });
         t.line("}");
     }
 }
@@ -334,6 +450,10 @@ struct ModuleParts {
     definitions: Vec<ScheduleTable>,
     /// The event-head tables, in order.
     events: Vec<ScheduleTable>,
+    /// The reaction tables, in order.
+    reactions: Vec<ScheduleTable>,
+    /// Whether the unit has `react`.
+    reacts: bool,
     /// The shape's prototype.
     shape: String,
 }

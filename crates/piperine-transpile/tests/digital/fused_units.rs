@@ -7,9 +7,10 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
 
-use piperine_abi::caller::DeviceHandle;
-use piperine_abi::raw::{RawDeviceType, RawRead, aspect};
-use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::caller::{CallError, DeviceHandle, RequestedCommit};
+use piperine_abi::device::ReactionOutcome;
+use piperine_abi::raw::{RawDeviceType, RawRead, aspect, status};
+use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
 use piperine_ir::{InstanceId, Ir, TypeConstant, ValueType};
 use piperine_plan::{BoundarySource, FusedDomainPlan, FusedNet, FusedUnitPlan, Modules, PinLayout, PlanMode, PlanSource, SlotWriter};
 use piperine_transpile::{Compiled, Settings};
@@ -87,7 +88,7 @@ pub struct FrameCall;
 
 impl FrameCall {
     /// The items of a raw list.
-    fn items<T: Copy>(list: &piperine_abi::raw::List<'_, T>) -> Vec<T> {
+    pub fn items<T: Copy>(list: &piperine_abi::raw::List<'_, T>) -> Vec<T> {
         list.iter().copied().collect()
     }
 
@@ -171,7 +172,7 @@ pub struct NetSnapshot {
 
 impl NetSnapshot {
     /// The cell of `source`, a read of `member`; ambient reads are zeros.
-    fn cell(&self, ir: &Ir, member: InstanceId, source: PlanSource) -> Option<Vec<u8>> {
+    pub fn cell(&self, ir: &Ir, member: InstanceId, source: PlanSource) -> Option<Vec<u8>> {
         let net = |c: u32| FusedNet::of(ir.instance(member), c);
         let missing = |c: u32, what: &str| -> ! { panic!("{}: the {what} of {} is not in the snapshot", ir.instance(member).path(), net(c).path(ir)) };
         match source {
@@ -236,6 +237,32 @@ impl UnitCells {
     pub fn call(&self, handle: &DeviceHandle, name: &str) -> Vec<Vec<u8>> {
         let k = FrameCall::function(handle, name);
         FrameCall::call(handle, k, &mut |_, read| self.cells.get(&(FrameCall::pin_name(handle, read), read.aspect)).cloned())
+    }
+
+    /// Runs the unit's reaction on these cells, `pass_limit` 64; returns what it returned and each commit as
+    /// `(statement, bytes)`, in the order made.
+    pub fn react(&self, handle: &mut DeviceHandle) -> (Result<ReactionOutcome, CallError>, Vec<(u32, Vec<u8>)>) {
+        let mut cells = self.clone();
+        cells.give(FusedUnitPlan::PASS_LIMIT, aspect::DISCRETE_PIN_VALUE, 64u32.to_le_bytes().to_vec());
+        let reads = FrameCall::items(&FrameCall::items(&handle.shape().reactions)[0].reads);
+        let lengths = handle.frame_lengths().and_then(|l| l.reaction_read_lengths_of(ReactionIndex::at(0))).expect("the read lengths of `react`").to_vec();
+        let input: Vec<Vec<u8>> = reads
+            .iter()
+            .zip(&lengths)
+            .map(|(read, length)| {
+                let mut bytes = cells.cells.get(&(FrameCall::pin_name(handle, read), read.aspect)).cloned().unwrap_or_default();
+                bytes.resize(*length, 0);
+                bytes
+            })
+            .collect();
+        let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
+        let mut made = Vec::new();
+        let returned = handle.react(0, &reads, &mut |commit: RequestedCommit<'_>| {
+            assert_eq!((commit.offset, commit.after), (0, 0.0), "a unit commits whole, undelayed");
+            made.push((commit.commit_site, commit.bytes.to_vec()));
+            status::OK
+        });
+        (returned, made)
     }
 }
 
@@ -386,13 +413,18 @@ impl UnitRun {
         run.cells(domain, None).call(handle, FusedUnitPlan::EVALUATE)[0].clone()
     }
 
-    /// Whether `events` fires `trigger` in `scenario`.
-    pub fn fires(handle: &DeviceHandle, domain: &FusedDomainPlan, scenario: &Scenario) -> bool {
+    /// The cells `events` and `react` read in `scenario`: `derived` as `evaluate` wrote it before and after.
+    pub fn cells(handle: &DeviceHandle, domain: &FusedDomainPlan, scenario: &Scenario) -> UnitCells {
         let before = UnitRun::derived(handle, domain, scenario, &scenario.before);
         let after = UnitRun::derived(handle, domain, scenario, &scenario.after);
         let derived = (domain.state.derived_pin_size > 0).then_some((before.as_slice(), after.as_slice()));
         let derived = if scenario.initial() { derived.map(|(_, after)| (after, after)) } else { derived };
-        scenario.cells(domain, derived).call(handle, FusedUnitPlan::EVENTS)[0][0] != 0
+        scenario.cells(domain, derived)
+    }
+
+    /// Whether `events` fires `trigger` in `scenario`.
+    pub fn fires(handle: &DeviceHandle, domain: &FusedDomainPlan, scenario: &Scenario) -> bool {
+        UnitRun::cells(handle, domain, scenario).call(handle, FusedUnitPlan::EVENTS)[0][0] != 0
     }
 
     /// The scenarios of a domain: the inputs quiet with `registers` unchanged, then each input rising and falling, then

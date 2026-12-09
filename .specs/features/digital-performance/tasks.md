@@ -1343,7 +1343,7 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests: `a_reaction_kernel_commits_what_its_reaction_commits` (kernel against the body's reaction, same bytes, for the bench cases, `Dpwm` and `Never`): run through the compiled unit, it lands with T47 (design.md §8.8, AFK decision 2026-12-09)
+- [x] tests: `a_reaction_kernel_commits_what_its_reaction_commits` (kernel against the body's reaction, same bytes, for the bench cases, `Dpwm` and `Never`): run through the compiled unit, it landed with T47 (design.md §8.8, AFK decision 2026-12-09)
 - [x] tests: `a_fused_pass_reads_the_snapshot_then_applies_every_commit`, `two_statements_on_one_slot_apply_in_the_engines_order` (unit tests of `runtime::MemberCommits`), and every member reaction of the bench cases prints as a kernel (`the_generated_digital_code_has_no_hidden_known_flag`)
 - [x] Gate check passes: Golden (build; `piperine-transpile` `--lib`, `digital`, `golden`)
 
@@ -1386,8 +1386,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests on a unit compiled in process: `a_pass_that_commits_no_register_opens_its_group_with_the_marker`, `a_fault_in_a_member_names_its_ordinal_and_keeps_its_text`, `a_record_is_committed_once_through_its_site`, `one_edge_of_a_thousand_flops_is_one_registers_commit`
-- [ ] Gate check passes: Golden
+- [x] tests on a unit compiled in process: `a_pass_that_commits_no_register_opens_its_group_with_the_marker`, `a_fault_in_a_member_names_its_ordinal_and_keeps_its_text`, `a_record_is_committed_once_through_its_site`, `one_edge_of_a_thousand_flops_is_one_registers_commit` (and T45's `a_reaction_kernel_commits_what_its_reaction_commits`, `fused_reactions.rs`)
+- [x] Gate check passes: Golden (build; `piperine-transpile` `--lib`, `digital`, `golden`)
 
 **Tests**: integration
 **Gate**: golden

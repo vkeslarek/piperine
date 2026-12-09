@@ -33,6 +33,8 @@ pub struct ScheduleTable {
     pub kernel: String,
     /// The number of columns of a row.
     pub width: usize,
+    /// The column of a row that holds its write, or a reaction's statement 0.
+    pub writes: usize,
     /// One row per member, in the run's order.
     pub rows: Vec<Vec<u32>>,
     /// The body's name and the kernel's index, for the comment.
@@ -144,7 +146,7 @@ impl<'a> SchedulePrinter<'a> {
             return Err(self.unsupported(run.rows[0], &format!("a row of {} columns for a kernel of {}", row.len(), columns.width)));
         }
         let about = format!("{} {} of body {}", match kind { RunKind::Reaction => "reaction", RunKind::Definition | RunKind::Event => "function" }, run.kernel, self.ir.body(run.body).name());
-        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, rows, about })
+        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, rows, about })
     }
 
     /// The tables of the runs of `kind`, in schedule order.

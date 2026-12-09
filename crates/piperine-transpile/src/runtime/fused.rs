@@ -18,7 +18,7 @@
 use piperine_abi::device::Fault;
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::status;
-use piperine_abi::shape::index::{ReadPosition, WritePosition};
+use piperine_abi::shape::index::{CommitSiteIndex, ReadPosition, WritePosition};
 
 use super::pin::Carried;
 
@@ -131,20 +131,139 @@ pub struct TriggerPlace {
     pub fired: &'static [u32],
 }
 
-/// What a unit keeps between two calls only to spare an allocation: its flat state and the commits of a pass. No call
-/// reads what an earlier call left: each loads the state from its frame.
+/// What a unit keeps between two calls only to spare an allocation: its flat state, the commits of a pass and the
+/// groups of a call. No call reads what an earlier call left: each loads the state from its frame.
 #[derive(Debug)]
 pub struct FusedScratch {
     /// The flat state.
     pub work: Vec<u8>,
     /// The commits of the running pass.
     pub commits: MemberCommits,
+    /// The groups of the running call.
+    pub groups: PassGroups,
 }
 
 impl FusedScratch {
     /// A flat state of `size` bytes.
     pub fn new(size: usize) -> FusedScratch {
-        FusedScratch { work: vec![0u8; size], commits: MemberCommits::new() }
+        FusedScratch { work: vec![0u8; size], commits: MemberCommits::new(), groups: PassGroups::default() }
+    }
+}
+
+/// Where a group starts among the groups of a call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GroupMark {
+    /// Its first commit.
+    entry: usize,
+    /// Its first byte.
+    byte: usize,
+}
+
+/// One commit of a group: through statement `statement` of the unit's reaction, `length` bytes at `offset` of its
+/// target, held at `start` of the groups' bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct GroupCommit {
+    statement: u32,
+    offset: u32,
+    start: u32,
+    length: u32,
+}
+
+/// The groups of one call of a unit's reaction, one per pass, each opened by a commit through statement 0
+/// (`registers`): the whole block when the pass committed a register, zero bytes when it committed none (design.md
+/// §8.4, the group marker). The pass's commits through the unit's other statements follow, in the order the pass
+/// applied them. The groups are handed to the frame only at the end of the call, so a pass can be discarded whole.
+#[derive(Debug, Default)]
+pub struct PassGroups {
+    entries: Vec<GroupCommit>,
+    bytes: Vec<u8>,
+}
+
+impl PassGroups {
+    /// The statement of the unit's reaction that commits `registers`.
+    pub const REGISTERS: u32 = 0;
+
+    /// Forgets every group.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.bytes.clear();
+    }
+
+    /// Keeps a commit of `bytes` at `offset` through `statement`.
+    pub fn push(&mut self, statement: u32, offset: u32, bytes: &[u8]) {
+        let start = self.bytes.len() as u32;
+        self.bytes.extend_from_slice(bytes);
+        self.entries.push(GroupCommit { statement, offset, start, length: bytes.len() as u32 });
+    }
+
+    /// Opens a group: its `registers` commit, whose bytes `close` gives. Returns where the group starts.
+    pub fn open(&mut self) -> GroupMark {
+        let mark = GroupMark { entry: self.entries.len(), byte: self.bytes.len() };
+        self.entries.push(GroupCommit { statement: Self::REGISTERS, offset: 0, start: mark.byte as u32, length: 0 });
+        mark
+    }
+
+    /// Gives the group opened at `mark` its `registers` commit: `registers` when a bit of its commit mask is set,
+    /// none (the zero-length marker) when none is.
+    pub fn close(&mut self, mark: GroupMark, registers: &[u8], mask: (u32, u32)) {
+        let (from, length) = (mask.0 as usize, mask.1 as usize);
+        if registers[from..from + length].iter().any(|byte| *byte != 0) {
+            let start = self.bytes.len() as u32;
+            self.bytes.extend_from_slice(registers);
+            self.entries[mark.entry].start = start;
+            self.entries[mark.entry].length = registers.len() as u32;
+        }
+    }
+
+    /// Drops the group opened at `mark` and every commit after it: a pass discarded whole.
+    pub fn discard(&mut self, mark: GroupMark) {
+        self.entries.truncate(mark.entry);
+        self.bytes.truncate(mark.byte);
+    }
+
+    /// The number of groups.
+    pub fn groups(&self) -> usize {
+        self.entries.iter().filter(|entry| entry.statement == Self::REGISTERS).count()
+    }
+
+    /// Hands every commit to the frame, group by group, in the order kept.
+    pub fn flush(&self, cx: &ReactionFrameLens<'_>) -> Result<(), Fault> {
+        for entry in &self.entries {
+            let bytes = &self.bytes[entry.start as usize..(entry.start + entry.length) as usize];
+            cx.commit_site(CommitSiteIndex::at(entry.statement)).commit_bytes_at(entry.offset, bytes, 0.0)?;
+        }
+        Ok(())
+    }
+}
+
+/// Runs a member's kernel so that a fault or a panic in it names the member: its ordinal is committed through the
+/// unit's `fault` statement (1), and the fault is returned (the panic resumed) unchanged, as the member's own call
+/// would have ended (design.md §8.5).
+#[derive(Debug)]
+pub struct FusedGuard;
+
+impl FusedGuard {
+    /// The statement of the unit's reaction that commits the ordinal of the member that faulted.
+    pub const FAULT: u32 = 1;
+
+    /// Runs `kernel`, the code of member `ordinal`.
+    pub fn run(cx: &ReactionFrameLens<'_>, ordinal: u32, kernel: impl FnOnce() -> Result<(), Fault>) -> Result<(), Fault> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(kernel)) {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(fault)) => {
+                Self::name(cx, ordinal)?;
+                Err(fault)
+            }
+            Err(panic) => {
+                let _named = Self::name(cx, ordinal);
+                std::panic::resume_unwind(panic)
+            }
+        }
+    }
+
+    /// Commits `ordinal` through the `fault` statement.
+    fn name(cx: &ReactionFrameLens<'_>, ordinal: u32) -> Result<(), Fault> {
+        cx.commit_site(CommitSiteIndex::at(Self::FAULT)).commit_bytes_at(0, &ordinal.to_le_bytes(), 0.0)
     }
 }
 

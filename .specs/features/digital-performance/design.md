@@ -765,6 +765,16 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
 - **T46, the event test.** A unit fires one `trigger` for all its heads, so `an_event_kernel_fires_when_its_function_fires`
   compares it with the or of the members' own event heads over scenarios that each move one input or one register slot
   (each head that fires alone is seen), for the seven bench cases; it asserts each design both fires and keeps quiet.
+- **T47, the pass.** `react` loads its frame, runs the event heads again on its own snapshot (`heads_`, shared with
+  `events`), copies `registers` to `next` with its mask cleared, runs each triggered member reaction on the snapshot
+  (`runtime::MemberCommits`), applies the commits to `next` in C2 order, and keeps the group in `runtime::PassGroups`:
+  statement 0 with the whole of `next` when a mask bit is set, zero bytes when none is, then the unit's other
+  commits in the order applied. The groups go to the frame only when the call ends, so T48 can drop a pass whole
+  (`PassGroups::discard`). `runtime::FusedGuard` runs each member's kernel under `catch_unwind`: a fault or a panic
+  commits the member's ordinal (its position among the domain's members) through statement 1 and returns the fault
+  unchanged (resumes the panic, which the thunk turns into the same fault the member's own call gives). The test
+  `a_reaction_kernel_commits_what_its_reaction_commits` takes the members' own reactions, called on the same bytes, as
+  the oracle of the whole group for the seven bench cases.
 
 ---
 
