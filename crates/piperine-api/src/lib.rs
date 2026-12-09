@@ -10,6 +10,7 @@
 //! - [`project`]: the package a command works on, its runs and the crate graph of a run.
 //! - [`plot`]: the geometry of a plot, as numbers.
 //! - [`session`]: a run request from source to a circuit bound on a backend, and its run.
+//! - [`fusion`]: whether a run is fused, why not, and what a session says of its fusion plan.
 //! - [`statistics`]: how a transient's steps were spent.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
 //! - [`table`]: the result of an analysis as columns of typed cells.
