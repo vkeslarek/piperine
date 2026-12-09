@@ -73,7 +73,7 @@ code (user, 2026-11-18 and 2026-11-21).
 1. `code-clarity` (delivered: every task T1–T155 done, the `///` tasks included), then the user's review
 2. `resolved-nets-bundles` (required for v1)
 3. `device-abi-simplification` (merged 2026-12-08)
-4. `digital-performance` ("super importante")
+4. `digital-performance` ("super importante"; verification, then delivered once merged)
 5. `spice-models` phase 0 (`alias`) and phase 9 (`convolve`)
 6. `front-end-scaling`: the quadratic compile time of the front end (`Design::impls_of`; 35 s at 10 000 instances, over 72 min at 100 000), so designs up to about 1 million digital elements compile (user, 2026-12-10)
 7. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed

@@ -1,9 +1,9 @@
 # Digital Performance Specification
 
-**Status**: REFINED 2026-12-07, waiting to start. V1 item 4 of `ROADMAP.md` (user, 2026-11-29: "super
-importante"): after `device-abi-simplification`, before `spice-models` and `spec-closure`. It starts when
-`device-abi-simplification` is on `main`. Design direction: `design.md`. No tasks yet. No question is
-open: OQ1 to OQ4 and the rewording of DP-P3 AC 5 are answered ("User answers (2026-12-07)" below).
+**Status**: IMPLEMENTED 2026-12-10, in verification (T67 the run of record, T68 the documents; T69 the final
+verification and T74 the review follow). V1 item 4 of `ROADMAP.md` (user, 2026-11-29: "super importante"). Design:
+`design.md`; tasks: `tasks.md`; the figures: `diagnosis.md`. No question is open: OQ1 to OQ4 and the rewording of
+DP-P3 AC 5 are answered ("User answers (2026-12-07)" below).
 
 **Approved**: 2026-11-22 - user: "Q1 Sim Q2 Isso, o ABI suporta já Q3 Sim Q4 Ok Q5 Perfeito" (every open question takes its recommended option; the feature stays POSTPONED until after spec-closure and code-clarity).
 
@@ -382,46 +382,46 @@ tracking is cheaper for it, so that datapaths and sparse control logic are both 
 
 | Requirement ID | Story | Phase | Status |
 | -------------- | ----- | ----- | ------ |
-| DP-01 | DP-NN: records/observations/errors unchanged | T2, T31, T32, T58, T65, T68, T69 | Tasks written, not approved |
-| DP-02 | DP-NN: parity, goldens, twins, buck unchanged | T59, T69 | Tasks written, not approved |
-| DP-03 | DP-NN: explicit-unknowns model kept | T44 | Tasks written, not approved |
-| DP-04 | DP-NN: bench prints gates, exit on fail | T1, T4, T5, T10, T67 | Tasks written, not approved |
-| DP-05 | DP-NN: Verilator missing is skipped, not passed | T6 | Tasks written, not approved |
-| DP-06 | P1: DP-P1 long run completes under cap | T5, T15 | Tasks written, not approved |
-| DP-07 | P1: DP-P1 constant memory (counter, flops) | T7, T15 | Tasks written, not approved |
-| DP-08 | P1: DP-P1 records streamed per instant | T12, T13 | Tasks written, not approved |
-| DP-09 | P1: DP-P1 journal released; mixed runs unchanged | T11, T13 | Tasks written, not approved |
-| DP-10 | P1: DP-P2 flat per-flop and per-stage cost | T22, T72, T73 | Tasks written, not approved |
-| DP-11 | P1: DP-P2 `HORIZON` caps O(J log J), re-call only readers | T16 | Tasks written, not approved |
-| DP-12 | P1: DP-P2 transport per push independent of pending | T17, T71 | Tasks written, not approved |
-| DP-13 | P1: DP-P2 net layout and observation by id | T19, T20, T21 | Tasks written, not approved |
-| DP-14 | P1: DP-P3 ns-per-call printed beside the baseline (not gated, OQ3) | T10, T33, T67 | Tasks written, not approved |
-| DP-15 | P1: DP-P3 allocation-free call path | T3, T7, T23, T27, T28, T29, T33, T71, T75 | Tasks written, not approved |
-| DP-16 | P1: DP-P3 shapes bound once, lock once per instant | T23, T24, T28, T29, T73 | Tasks written, not approved |
-| DP-17 | P1: DP-P3 observations only for watched nets | T30, T31, T32, T52 | Tasks written, not approved |
-| DP-18 | P2: DP-P4 `sparse10000` within 1.2x of `counter64` | T37, T76 | Tasks written, not approved |
-| DP-19 | P2: DP-P4 worklists for functions, reactions, changes | T34, T35, T36 | Tasks written, not approved |
-| DP-20 | P2: DP-P5 static topological order in the unit | T39, T41, T46 | Tasks written, not approved |
-| DP-21 | P2: DP-P5 two-phase flat-state evaluation | T40, T44, T45, T46, T47 | Tasks written, not approved |
-| DP-22 | P2: DP-P5 re-run the order in one call to convergence or `maxmicro`, each pass at its microstep (OQ1) | T42, T48, T53, T58 | Tasks written, not approved |
-| DP-23 | P2: DP-P5 non-convergence fails as the oracle, same microstep | T47, T48, T53, T54, T58 | Tasks written, not approved |
-| DP-24 | P2: DP-P5 unfusable constructs stay on the event engine; records do not (OQ4) | T38, T39, T42, T56, T60 | Tasks written, not approved |
-| DP-25 | P2: DP-P5 one device under the ABI, no foreign fusion | T2, T38, T43, T49, T50, T55, T68 | Tasks written, not approved |
-| DP-26 | P2: DP-P5 byte-identical to the event engine oracle | T51, T52, T55, T56, T57, T58 | Tasks written, not approved |
-| DP-27 | P2: DP-P5 checkpoint/rewind of the flat state | T51, T53, T59 | Tasks written, not approved |
-| DP-28 | P2: DP-P5 trend against Verilator per series; constant factor printed (AC 11, 12; OQ3) | T6, T61, T67, T72, T73 | Tasks written, not approved |
-| DP-29 | P3: DP-P6 per-domain mode, forced modes, identical output | T62, T63, T64, T65 | Tasks written, not approved |
-| DP-30 | P3: DP-P6 chosen mode within 1.1x of the faster | T66 | Tasks written, not approved |
-| DP-31 | P1: DP-P1 the host's recorder holds a bounded number of changes (AC 7) | T14 | Tasks written, not approved |
-| DP-32 | P1: DP-P2 the commits due at a microstep settle in O(K) (AC 8) | T18 | Tasks written, not approved |
-| DP-33 | P1: DP-P3 the device side of a call allocates nothing (AC 7) | T25, T26 | Tasks written, not approved |
-| DP-34 | P2: DP-P4 per-instant work independent of the design's size (AC 5) | T34, T76 | Tasks written, not approved |
-| DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | T16 (the bench half, `flops10000_horizon` and `GATE DP-P2.9`, moved to `device-plugins`: R16) | Tasks written, not approved |
-| DP-36 | P2: DP-P5 a fused record keeps its stream, site, instant and order, once (AC 13; OQ4) | T41, T45, T47, T54, T58 | Tasks written, not approved |
-| DP-37 | P2: DP-P5 the DPWM, its `Never` and the monitor bench case are fused (AC 14; OQ4) | T59, T60, T61 | Tasks written, not approved |
-| DP-38 | P1: DP-P1 a table file and a record file written as the run goes (AC 8) | T70 | Tasks written, not approved |
+| DP-01 | DP-NN: records/observations/errors unchanged | T2, T31, T32, T58, T65, T68, T69 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-02 | DP-NN: parity, goldens, twins, buck unchanged | T59, T69 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-03 | DP-NN: explicit-unknowns model kept | T44 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-04 | DP-NN: bench prints gates, exit on fail | T1, T4, T5, T10, T67 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-05 | DP-NN: Verilator missing is skipped, not passed | T6 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-06 | P1: DP-P1 long run completes under cap | T5, T15 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-07 | P1: DP-P1 constant memory (counter, flops) | T7, T15 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-08 | P1: DP-P1 records streamed per instant | T12, T13 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-09 | P1: DP-P1 journal released; mixed runs unchanged | T11, T13 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-10 | P1: DP-P2 flat per-flop and per-stage cost | T22, T72, T73 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-11 | P1: DP-P2 `HORIZON` caps O(J log J), re-call only readers | T16 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-12 | P1: DP-P2 transport per push independent of pending | T17, T71 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-13 | P1: DP-P2 net layout and observation by id | T19, T20, T21 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-14 | P1: DP-P3 ns-per-call printed beside the baseline (not gated, OQ3) | T10, T33, T67 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-15 | P1: DP-P3 allocation-free call path | T3, T7, T23, T27, T28, T29, T33, T71, T75 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-16 | P1: DP-P3 shapes bound once, lock once per instant | T23, T24, T28, T29, T73 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-17 | P1: DP-P3 observations only for watched nets | T30, T31, T32, T52 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-18 | P2: DP-P4 `sparse10000` within 1.2x of `counter64` | T37, T76 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-19 | P2: DP-P4 worklists for functions, reactions, changes | T34, T35, T36 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-20 | P2: DP-P5 static topological order in the unit | T39, T41, T46 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-21 | P2: DP-P5 two-phase flat-state evaluation | T40, T44, T45, T46, T47 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-22 | P2: DP-P5 re-run the order in one call to convergence or `maxmicro`, each pass at its microstep (OQ1) | T42, T48, T53, T58 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-23 | P2: DP-P5 non-convergence fails as the oracle, same microstep | T47, T48, T53, T54, T58 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-24 | P2: DP-P5 unfusable constructs stay on the event engine; records do not (OQ4) | T38, T39, T42, T56, T60 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-25 | P2: DP-P5 one device under the ABI, no foreign fusion | T2, T38, T43, T49, T50, T55, T68 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-26 | P2: DP-P5 byte-identical to the event engine oracle | T51, T52, T55, T56, T57, T58 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-27 | P2: DP-P5 checkpoint/rewind of the flat state | T51, T53, T59 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-28 | P2: DP-P5 trend against Verilator per series; constant factor printed (AC 11, 12; OQ3) | T6, T61, T67, T72, T73 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-29 | P3: DP-P6 per-domain mode, forced modes, identical output | T62, T63, T64, T65 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-30 | P3: DP-P6 chosen mode within 1.1x of the faster | T66 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-31 | P1: DP-P1 the host's recorder holds a bounded number of changes (AC 7) | T14 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-32 | P1: DP-P2 the commits due at a microstep settle in O(K) (AC 8) | T18 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-33 | P1: DP-P3 the device side of a call allocates nothing (AC 7) | T25, T26 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-34 | P2: DP-P4 per-instant work independent of the design's size (AC 5) | T34, T76 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-35 | P1: DP-P2 one `HORIZON` reader costs only its own re-calls (AC 9) | T16 (the bench half, `flops10000_horizon` and `GATE DP-P2.9`, moved to `device-plugins`: R16) | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-36 | P2: DP-P5 a fused record keeps its stream, site, instant and order, once (AC 13; OQ4) | T41, T45, T47, T54, T58 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-37 | P2: DP-P5 the DPWM, its `Never` and the monitor bench case are fused (AC 14; OQ4) | T59, T60, T61 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
+| DP-38 | P1: DP-P1 a table file and a record file written as the run goes (AC 8) | T70 | Implemented; measured in `diagnosis.md` "The run of record (T67)" |
 
-**Coverage:** 37 total, 0 mapped to tasks (no task planned yet).
+**Coverage:** 38 total, 38 mapped to tasks. Status is the state at T68, before the final verification (T69) and the review (T74); the measured gates are in `diagnosis.md` "The run of record (T67)".
 
 ## Refinement record (2026-12-07)
 

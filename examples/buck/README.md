@@ -164,4 +164,9 @@ digital-only designs beside its Verilator twins) is compiled by the second `--no
 alone on the machine, by name, as `cargo test --release -p piperine-api --test digital_bench -- --nocapture`
 `digital_bench_heap` (memory and allocation gates under the counting allocator) by the same line and
 `cargo test --release -p piperine-api --test digital_bench_heap -- --nocapture`
-(`.specs/features/digital-performance/`).
+(`.specs/features/digital-performance/`). Run `digital_bench` one `DIGITAL_BENCH` group per process
+(`counter64`, `fsm`, `dpwm`, `sparse10000`, `chain10`, `flops100`, `pipeline10`), each pinned with `taskset -c 2`
+and with `DIGITAL_BENCH_GATE=1`: one process for every case inflates the later cases by 30 % to 4x. `DIGITAL_BENCH_LONG=1`
+adds the capped 20 000 000-cycle run, `DIGITAL_BENCH_HEAVY=1` the 100 000-element cases (heavy, alone), and
+`DIGITAL_BENCH_MODES=1` the forced `Full` and `Tracked` modes beside each case. The figures of record are in
+`.specs/features/digital-performance/diagnosis.md`.

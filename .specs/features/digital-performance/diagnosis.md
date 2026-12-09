@@ -1255,3 +1255,131 @@ share below 0.67, so the bench does not show where `Tracked` starts to pay.
 The small cases' cost is not in their definitions: one member's evaluation is a few nanoseconds of the 2 200 ns of a
 cycle. The rest is the calls of the oscillator and of the unit on the engine, which neither mode changes. The
 small-case target of DP-P5 (about 15x Verilator, `counter64` at 68x) is not reached by the mode of a domain.
+
+## The run of record (T67, 2026-12-09)
+
+**Machine and load.** The machine of the baseline: 13th Gen Intel(R) Core(TM) i5-13420H, 12 logical cores, 7.5 GB RAM,
+no swap beyond the 4 GiB of the memory scope; Verilator 5.032 (`-O3`, `--unroll-count 1000000` for the 10 000 twins).
+Load average 0.9 before the run; no other heavy process (`ps` checked before each run, nothing building). Release
+build at `68b97f28c` (the code of T66; the documents since changed no Rust), binary `digital_bench-e36e80da0249790f`.
+
+**Method.** One `DIGITAL_BENCH` group per process, each pinned to CPU 2 (`taskset -c 2`), under `DIGITAL_BENCH_GATE=1`
+and `systemd-run --scope -p MemoryMax=4500M`: counter64, fsm, dpwm, sparse10000, chain10 (chain10 to chain10000),
+flops100 (flops100 to flops10000, with `flops1000@full` and `@tracked`), pipeline10 (pipeline10 to pipeline10000,
+`pipeline100_require`, `pipeline100@full` and `@tracked`). A gate that compares two cases is printed only by a process
+that holds both; `DP-P4.1` (sparse10000 against counter64) therefore ran in one more process,
+`DIGITAL_BENCH=counter64,sparse10000`. The heap target `digital_bench_heap` ran with `DIGITAL_BENCH_LONG=1` for
+`DP-P1.2`, `DP-P1.3` and `DP-P3.3`; the capped run (`DIGITAL_BENCH_LONG=1 DIGITAL_BENCH=counter64`) for `DP-P1.1`.
+The 100 000 cases and `DIGITAL_BENCH_HEAVY` were not run (instruction), so their gates are `SKIPPED`. Logs:
+`/var/tmp/piperine-tmp-digperf/t67-groups.log`, `t67-heap.log`. Every process exited 0 except the heap target (below).
+
+**Every gate line of DP-P1 to DP-P6**, as printed by the run that judges it:
+
+```
+GATE DP-P1.1 counter64 20000000 cycles under ulimit -v 2 GiB completes with probe = cycles PASS
+GATE DP-P1.2 counter64 peak(20000000)-peak(2000000) = 0.0 MiB <= 16 MiB PASS
+GATE DP-P1.3 flops1000 peak(10000)-peak(1000) = 0.0 MiB <= 16 MiB PASS
+GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS
+GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS
+GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 SKIPPED (flops100000 not selected)
+GATE DP-P3.3 counter64 allocations/call = 0.0000 < 0.01 PASS
+GATE DP-P3.3 dpwm allocations/call = 0.1538 < 0.01 FAIL
+GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS
+GATE DP-P5.11 flops1000 ratio(N)/ratio(100) = 0.79 <= 1.5 PASS
+GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 1.00 <= 1.5 PASS
+GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (flops100000 not selected)
+GATE DP-P5.11 pipeline1000 ratio(N)/ratio(100) = 0.78 <= 1.5 PASS
+GATE DP-P5.11 pipeline10000 ratio(N)/ratio(100) = 1.18 <= 1.5 PASS
+GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (pipeline100000 not selected)
+GATE DP-P5.11 chain1000 ratio(N)/ratio(100) = 0.29 <= 1.5 PASS
+GATE DP-P5.11 chain10000 ratio(N)/ratio(100) = 0.26 <= 1.5 PASS
+GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (chain100000 not selected)
+GATE DP-P5.14 dpwm fused Dpwm, Never PASS
+GATE DP-P5.14 pipeline100_require fused 100/100 PASS
+GATE DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+GATE DP-P6.4 pipeline100 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+GATE DP-P6.4 flops1000 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+```
+
+23 lines: 18 PASS, 1 FAIL, and 4 `SKIPPED` for the three 100 000 series and `DP-P2.3`
+(instruction: the 100 000 cases are not run; none is skipped for want of Verilator). `DP-P2.9` is not a gate of this
+feature (V17, `device-plugins`). `DP-P5.12` and `DP-P3.1` print the constant factor, not gated.
+
+**The one FAIL: `DP-P3.3 dpwm`, 0.1538 allocations per device call (bound 0.01).** At T75 this line printed 0.0000
+(`No allocation per call`); counter64 is 0.0000 now as then. dpwm runs fused now (the `Top.pwm` instance and
+its `Never` monitor, 2 members), and T75 measured it on the event engine, so the first suspect is the fused path or the
+delivery of its records (`MemberCommits`, `PassGroups`, the record's decode). That is a hypothesis: no profile was
+taken (T67 measures; the bound is not moved). The cause has no owner yet; the Verifier or the user names it.
+
+**The table** (ns/cycle; ours over Verilator is the ratio the same process prints; the factor is the post-ABI baseline
+of `baseline.tsv` over ours):
+
+| Case | ours ns/cycle | ns/call | Verilator ns/cycle | ratio to Verilator | post-ABI baseline ns/cycle | factor over post-ABI |
+| --- | --- | --- | --- | --- | --- | --- |
+| counter64 | 2 191 | 313 | 31.5 | 69.5x | 5 267 | 2.4x |
+| fsm | 2 658 | 380 | 32.3 | 82.3x | 5 967 | 2.2x |
+| dpwm | 3 501 | 269 | 33.9 | 103.3x | 15 188 | 4.3x |
+| sparse10000 | 2 248 | 321 | 33.0 | 68.1x | 1 670 292 | 743x |
+| chain10 | 2 800 | 165 | 32.6 | 85.9x | 9 105 | 3.3x |
+| chain100 | 3 315 | 31 | 71.3 | 46.5x | 44 251 | 13.3x |
+| chain1000 | 8 911 | 9 | 659.8 | 13.5x | 423 614 | 47.5x |
+| chain10000 | 77 772 | 8 | 6 556.7 | 11.9x | 10 749 970 | 138x |
+| flops100 | 4 191 | 14 | 44.8 | 93.5x | 245 639 | 58.6x |
+| flops1000 | 20 607 | 7 | 277.7 | 74.2x | 7 756 329 | 376x |
+| flops10000 | 189 346 | 6 | 2 014.8 | 94.0x | 1 004 265 475 | 5 304x |
+| pipeline10 | 3 043 | 65 | 34.1 | 89.2x | 29 181 | 9.6x |
+| pipeline100 | 5 344 | 13 | 49.2 | 108.6x | 302 548 | 56.6x |
+| pipeline1000 | 26 080 | 7 | 308.6 | 84.5x | 9 063 725 | 348x |
+| pipeline10000 | 262 455 | 7 | 2 050.5 | 128.0x | 1 172 802 036 | 4 469x |
+| pipeline100_require | 40 845 | 100 | 135.4 | 301.7x | 483 846 | 11.8x |
+
+The constant factor of the aim (2x to 3x Verilator, printed by `DP-P5.12`, not gated) is not reached anywhere: 12x
+(chain10000) to 128x (pipeline10000) on the series, 68x to 103x on the small cases.
+
+**The slopes** (the bench's `SERIES` lines, each from the process of its group):
+
+```
+SERIES flops slope_ours=0.827 slope_verilator=0.826
+SERIES pipeline slope_ours=0.650 slope_verilator=0.613
+SERIES chain slope_ours=0.476 slope_verilator=0.788
+```
+
+Ours minus Verilator: +0.001 (flops), +0.037 (pipeline), -0.312 (chain); the target is at most +0.15, met by all three.
+
+**The setup and the teardown of a run** (`PRINT run`, outside ns/cycle): 0.05 ms and 0.05 ms at the small cases;
+4.2 ms and 5.5 ms at flops10000, 4.9 and 6.1 at sparse10000, 5.9 and 6.1 at chain10000, 5.6 and 9.2 at pipeline10000.
+About 10 ms to 15 ms at 10 000 instances on the fused path, against about 50 ms on the event engine at T76; the compile of
+the same cases (`compile_s`) is 33 s (sparse10000), 35 s (flops10000), 44 s (pipeline10000), 71 s (chain10000):
+the front end's, V19.
+
+**The mode of a domain** (the three cases of `DP-P6.4`, `<case>@full` and `@tracked` in the same process): fsm 2 658
+chosen, 2 655 `Full`, 2 921 `Tracked`; pipeline100 5 344, 5 364 and 9 555; flops1000 20 607, 20 915 and 20 460. Every
+case runs `Full` (share 0.67 to 1.00, threshold 0.50); `Tracked` pays only on flops1000, and there within 2 %.
+
+**The evolution** (ns/cycle):
+
+| Case | post-ABI baseline | T37 | T76 (cycle window) | T61 (fused) | now (T67) | post-ABI / now |
+| --- | --- | --- | --- | --- | --- | --- |
+| counter64 | 5 267 | 1 895 | 1 652 | 2 135 | 2 191 | 2.4x |
+| fsm | 5 967 | 1 974 | 1 692 | 2 576 | 2 658 | 2.2x |
+| dpwm | 15 188 | 5 017 | 3 931 | 3 436 | 3 501 | 4.3x |
+| sparse10000 | 1 670 292 | 26 703 | 1 812 | 2 170 | 2 248 | 743x |
+| flops100 | 245 639 | 47 202 | 42 593 | 4 695 | 4 191 | 58.6x |
+| flops1000 | 7 756 329 | 565 467 | 488 839 | 21 589 | 20 607 | 376x |
+| flops10000 | 1 004 265 475 | 15 976 203 | 12 524 674 | 205 360 | 189 346 | 5 304x |
+| pipeline100 | 302 548 | 58 421 | 54 697 | 5 377 | 5 344 | 56.6x |
+| pipeline10000 | 1 172 802 036 | 23 457 615 | 18 339 549 | 262 130 | 262 455 | 4 469x |
+| chain10000 | 10 749 970 | 3 971 841 | 2 108 097 | 80 786 | 77 772 | 138x |
+
+**The three user targets:**
+
+| Target | Now | Met |
+| --- | --- | --- |
+| Slope at most Verilator + 0.15 | flops 0.827 against 0.826, pipeline 0.650 against 0.613, chain 0.476 against 0.788 | **met**, all three series |
+| Small cases at most about 15x Verilator | counter64 69.5x, fsm 82.3x, dpwm 103.3x, sparse10000 68.1x | **not met** (GAPS V24, `fusion-widening`) |
+| Wide designs at most about 100 ns per active flop | flops10000 about 18.9 ns per flop (flops1000 20.6; pipeline10000 26.2 per stage) | **met** |
+
+**What stays open, for the user.** (1) `GATE DP-P3.3 dpwm` FAIL, 0.1538 allocations per call. (2) The small-case target
+(about 15x Verilator) is not met: the small fused domains are slower than the event engine they replaced (counter64
+2 191 against 1 652 at T76; GAPS V24). (3) The four `SKIPPED` gates (the three 100 000 series and `DP-P2.3`) were not
+run, by instruction; they are the heavy run, and the front end's compile time at 100 000 instances (V19) is why.
