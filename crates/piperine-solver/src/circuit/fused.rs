@@ -118,6 +118,8 @@ pub(crate) struct FusedStateNets {
     pub(crate) fault: Option<DigitalNetId>,
     /// `trigger`.
     pub(crate) trigger: Option<DigitalNetId>,
+    /// `evaluate_fault`.
+    pub(crate) evaluate_fault: Option<DigitalNetId>,
 }
 
 impl FusedDevice {
@@ -129,6 +131,8 @@ impl FusedDevice {
     pub const FAULT: &'static str = "fault";
     /// The name of the unit's event pin.
     pub const TRIGGER: &'static str = "trigger";
+    /// The name of the pin of the member whose definition faulted.
+    pub const EVALUATE_FAULT: &'static str = "evaluate_fault";
 
     /// The member nets of the unit, appended to `nets`, and the engine's table of the unit whose state pins are on
     /// `state`; each new net's layout goes into `layouts`. A slot whose state pin the unit lacks is refused by name.
@@ -158,6 +162,7 @@ impl FusedDevice {
             derived: state.derived,
             fault: state.fault,
             trigger: state.trigger,
+            evaluate_fault: state.evaluate_fault,
             mask: self.mask,
             slots,
             sites: self.sites.clone(),

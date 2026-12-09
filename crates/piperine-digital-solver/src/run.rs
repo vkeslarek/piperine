@@ -618,7 +618,9 @@ impl<'a> FunctionRun<'a> {
             if e.status == status::RESHAPE && cone {
                 return Err(RunStop::Reshape(inst.path.clone()));
             }
-            return Err(RunStop::Error(Self::evaluate_fault(e, at, &inst.path, &node.name)));
+            // a unit's function whose definition faulted wrote the member into `evaluate_fault`: the fault is the member's
+            let member = plan.fused.defining_member(instance, call_plan.writes, &inst.pins, writes.region(call_plan.write_bytes));
+            return Err(RunStop::Error(Self::evaluate_fault(e, at, member.unwrap_or(&inst.path), &node.name)));
         }
         Ok(())
     }

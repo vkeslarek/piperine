@@ -37,6 +37,8 @@ pub struct ScheduleTable {
     pub writes: usize,
     /// One row per member, in the run's order.
     pub rows: Vec<Vec<u32>>,
+    /// The ordinal of each row's member among the domain's members.
+    pub members: Vec<u32>,
     /// The first byte each statement of a reaction commits inside its target (`StatementPlan::range`): the same for
     /// every member, the rows being of one body. Empty when every statement commits from the first byte.
     pub offsets: Vec<u32>,
@@ -45,6 +47,11 @@ pub struct ScheduleTable {
 }
 
 impl ScheduleTable {
+    /// The name of the static that holds `members`.
+    pub fn members_name(&self) -> String {
+        format!("{}_MEMBERS", self.name)
+    }
+
     /// The name of the static that holds `offsets`.
     pub fn offsets_name(&self) -> String {
         format!("{}_OFFSETS", self.name)
@@ -167,7 +174,9 @@ impl<'a> SchedulePrinter<'a> {
             RunKind::Reaction => ("REACTIONS", kernels.reaction_name(k)?, kernels.reaction_columns(k)?),
         };
         let mut rows = Vec::with_capacity(run.rows.len());
+        let mut members = Vec::with_capacity(run.rows.len());
         for member in &run.rows {
+            members.push(self.places(*member)?.ordinal());
             rows.push(match kind {
                 RunKind::Reaction => self.reaction_row(*member, run.kernel)?,
                 RunKind::Definition | RunKind::Event => self.function_row(*member, run.kernel)?,
@@ -181,7 +190,7 @@ impl<'a> SchedulePrinter<'a> {
             RunKind::Reaction => self.statement_offsets(run)?,
             RunKind::Definition | RunKind::Event => Vec::new(),
         };
-        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, rows, offsets, about })
+        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, rows, members, offsets, about })
     }
 
     /// The runs of `kind`, in schedule order.

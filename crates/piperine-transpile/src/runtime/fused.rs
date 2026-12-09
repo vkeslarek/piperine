@@ -475,6 +475,26 @@ impl FusedGuard {
         }
     }
 
+    /// Runs `definitions`, the definitions of the unit's function `evaluate`, which keep in the cell they are given the
+    /// ordinal of the member whose definition runs. A fault or a panic in one names that member: one more than its
+    /// ordinal is written into write `write` of the frame (the unit's `evaluate_fault`; 0, which the pin starts at,
+    /// names none), and the fault is returned (the panic resumed) unchanged, as the member's own call would have
+    /// ended.
+    pub fn defining(cx: &mut FunctionFrameLens<'_>, write: u32, definitions: impl FnOnce(&mut u32) -> Result<(), Fault>) -> Result<(), Fault> {
+        let mut member = 0u32;
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| definitions(&mut member))) {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(fault)) => {
+                cx.write(WritePosition::at(write), &(member + 1))?;
+                Err(fault)
+            }
+            Err(panic) => {
+                let _named = cx.write(WritePosition::at(write), &(member + 1));
+                std::panic::resume_unwind(panic)
+            }
+        }
+    }
+
     /// Runs `pass`, a later pass of a closed domain: a fault, a panic or a finish in it is `LaterPass::Dropped`.
     pub fn later(pass: impl FnOnce() -> Result<LaterPass, Fault>) -> LaterPass {
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(pass)) {

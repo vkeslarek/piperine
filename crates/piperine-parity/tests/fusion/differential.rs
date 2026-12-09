@@ -272,3 +272,14 @@ fn the_records_of_a_microstep_keep_the_instance_order_around_an_instance_left_ou
     let instances: Vec<&str> = comparison.fused.stream("seen").iter().map(|record| record.instance.as_str()).collect();
     assert_eq!(instances[..3], ["Top.a", "Top.b", "Top.c"], "{instances:?}");
 }
+
+#[test]
+fn a_fault_in_a_definition_of_a_member_names_the_member() {
+    // `lookup` is fused with the counter and its definition indexes past its table at the fourth edge: the unit's
+    // function names the member, and the fault is the one the member's own function gives
+    let scenario = Scenario::of("fault_in_a_definition", 2e-7);
+    let report = scenario.report();
+    assert!(report.domains.iter().any(|domain| domain.members == ["Top.counter", "Top.lookup"]), "{}", report.text());
+    let comparison = scenario.identical();
+    assert!(comparison.fused.error.as_deref().is_some_and(|error| error.contains("fault 0 in `Top.lookup`")), "{:?}", comparison.fused.error);
+}

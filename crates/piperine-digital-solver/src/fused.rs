@@ -14,7 +14,8 @@ use crate::error::DigitalError;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 use crate::observe::{ObservationBuffer, ObservationNames, RecordOrigin};
 use crate::queue::Instant;
-use crate::pin_tables::PinPlace;
+use crate::call_plan::{CallCell, WritePlace};
+use crate::pin_tables::{PinPlace, PinTables};
 use crate::plan::{DigitalBinding, DigitalInstancePlan};
 use crate::reading::{InstanceReading, PinKind};
 
@@ -71,6 +72,9 @@ pub struct FusedUnit {
     pub fault: Option<DigitalNetId>,
     /// The net of the unit's `trigger` event pin.
     pub trigger: Option<DigitalNetId>,
+    /// The net of the unit's `evaluate_fault` pin, which a function of the unit writes one more than the ordinal of
+    /// the member whose definition faulted into, when the domain has definitions.
+    pub evaluate_fault: Option<DigitalNetId>,
     /// The commit mask of `registers`: its first byte and its length.
     pub mask: (u32, u32),
     /// Every member net, as a slice of a state net.
@@ -146,7 +150,7 @@ impl UnitCheck<'_> {
 
     /// Checks that each state net of `unit` is the net of a pin of the instance of the right kind.
     fn state_nets(&self, unit: &FusedUnit) -> Result<(), DigitalError> {
-        let discrete = [("registers", unit.registers), ("derived", unit.derived), ("fault", unit.fault)];
+        let discrete = [("registers", unit.registers), ("derived", unit.derived), ("fault", unit.fault), ("evaluate_fault", unit.evaluate_fault)];
         for (role, net) in discrete {
             if let Some(net) = net
                 && !self.pin_net(net, PinKind::Discrete)
@@ -323,6 +327,18 @@ impl FusedTable {
             return None;
         }
         Some((unit.members.get(ordinal)?.as_str(), *unit.places.get(ordinal)?))
+    }
+
+    /// The path of the member whose definition faulted in a failed call of a function of the unit at `instance`: the
+    /// function wrote one more than the member's ordinal into the cell of `cells` that is bound, by `pins`, to the
+    /// unit's `evaluate_fault`, whose bytes are in `written`. `None` for an instance that is no unit, and for a call
+    /// that failed before any definition ran.
+    pub(crate) fn defining_member(&self, instance: usize, cells: &[CallCell<WritePlace>], pins: &PinTables<DigitalBinding>, written: &[u8]) -> Option<&str> {
+        let unit = self.unit(instance)?;
+        let net = unit.evaluate_fault?;
+        let cell = cells.iter().find(|cell| matches!(cell.place, WritePlace::Pin(pin) if pins[pin] == DigitalBinding::Net(net)))?;
+        let named = u32::from_le_bytes(written.get(cell.range())?.get(..4)?.try_into().ok()?);
+        unit.members.get(named.checked_sub(1)? as usize).map(String::as_str)
     }
 
     /// How many nets the table was bound over.

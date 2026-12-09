@@ -99,6 +99,7 @@ impl TwoSlotUnit {
             derived: Some(derived),
             fault: Some(net(&format!("{path}.fault"))),
             trigger: Some(net(&format!("{path}.trigger"))),
+            evaluate_fault: None,
             mask: (1, 1),
             slots: vec![
                 NetSlice { net: net("ff.q"), state: registers, offset: 0, length: 1, mask_bit: Some(0), previous: None, initial: Some(LOW.to_vec()) },
@@ -245,6 +246,7 @@ impl PassChain {
             derived: None,
             fault: Some(net("fault")),
             trigger: Some(net("trigger")),
+            evaluate_fault: None,
             mask: (1, 1),
             slots: Vec::new(),
             sites: vec![FusedRecordSite { statement: 2, reaction: 0, member_statement: 2 }],

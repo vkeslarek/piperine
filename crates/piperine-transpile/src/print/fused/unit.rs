@@ -198,7 +198,7 @@ impl<'a> FusedUnitPrinter<'a> {
             t.line("let runtime::FusedScratch { work, memo, .. } = &mut *scratch_;");
             t.line("let work_ = &mut work[..];");
             t.line("runtime::FlatState::load_function(work_, cx_, &EVALUATE_READS)?;");
-            t.line("Self::definitions_(work_, memo)?;");
+            t.line("runtime::FusedGuard::defining(cx_, EVALUATE_FAULT, |member_| Self::definitions_(work_, memo, member_))?;");
             t.line("runtime::FlatState::store_function(work_, cx_, &EVALUATE_WRITES)");
         });
         t.line("}");
@@ -208,14 +208,20 @@ impl<'a> FusedUnitPrinter<'a> {
     /// reads moved since the definitions last ran (`Tracked`).
     fn definitions_text(t: &mut Text, definitions: &[ScheduleTable]) {
         t.line("/// The definitions in their static order: all of them, or (tracked) each whose reads moved since they last ran.");
-        t.line("fn definitions_(work_: &mut [u8], memo_: &mut runtime::ChangeMemo) -> Result<(), Fault> {");
+        t.line("/// `member_` holds the ordinal of the member whose definition runs: the one a fault is named by.");
+        // a closed domain with no definition still has the method, for its later passes: nothing then names a member
+        let member = if definitions.is_empty() { "_member_" } else { "member_" };
+        t.line(&format!("fn definitions_(work_: &mut [u8], memo_: &mut runtime::ChangeMemo, {member}: &mut u32) -> Result<(), Fault> {{"));
         t.indented(|t| {
             t.line("if TRACKED {");
             t.indented(|t| {
                 t.line("memo_.begin(work_, &TRACKED_RANGES, &WRITTEN_RANGES);");
                 for (index, table) in definitions.iter().enumerate() {
-                    t.line(&format!("for (row_, guard_) in {}.iter().zip(&GUARDS{index}) {{", table.name));
-                    t.indented(|t| t.line(&format!("memo_.run(work_, &TRACKED_RANGES, guard_, |work_| {}(work_, row_))?;", table.kernel)));
+                    t.line(&format!("for ((row_, guard_), of_) in {}.iter().zip(&GUARDS{index}).zip(&{}) {{", table.name, table.members_name()));
+                    t.indented(|t| {
+                        t.line("*member_ = *of_;");
+                        t.line(&format!("memo_.run(work_, &TRACKED_RANGES, guard_, |work_| {}(work_, row_))?;", table.kernel));
+                    });
                     t.line("}");
                 }
                 t.line("memo_.end(work_, &TRACKED_RANGES);");
@@ -223,7 +229,12 @@ impl<'a> FusedUnitPrinter<'a> {
             t.line("} else {");
             t.indented(|t| {
                 for table in definitions {
-                    Self::run_text(t, table);
+                    t.line(&format!("for (row_, of_) in {}.iter().zip(&{}) {{", table.name, table.members_name()));
+                    t.indented(|t| {
+                        t.line("*member_ = *of_;");
+                        t.line(&format!("{}(work_, row_)?;", table.kernel));
+                    });
+                    t.line("}");
                 }
             });
             t.line("}");
@@ -315,7 +326,7 @@ impl<'a> FusedUnitPrinter<'a> {
         t.line("fn later_(work_: &mut [u8], commits_: &mut runtime::MemberCommits, groups_: &mut runtime::PassGroups, memo_: &mut runtime::ChangeMemo) -> Result<runtime::LaterPass, Fault> {");
         t.indented(|t| {
             t.line("runtime::FlatState::advance(work_, &LATER, groups_);");
-            t.line("Self::definitions_(work_, memo_)?;");
+            t.line("Self::definitions_(work_, memo_, &mut 0)?;");
             t.line("runtime::FlatState::settle(work_, &LATER);");
             t.line("if !Self::heads_(work_)? {");
             t.indented(|t| t.line("return Ok(runtime::LaterPass::Converged);"));
@@ -509,6 +520,7 @@ impl<'a> FusedUnitPrinter<'a> {
         if let Some((_, function)) = &evaluate {
             items.push(self.read_places("EVALUATE_READS", function)?);
             items.push(Self::places_text("EVALUATE_WRITES", &self.write_places()));
+            items.push(format!("const EVALUATE_FAULT: u32 = {};", self.write_places().len()));
         }
         if let Some((_, function)) = &heads {
             items.push(self.read_places("EVENTS_READS", function)?);
@@ -516,6 +528,7 @@ impl<'a> FusedUnitPrinter<'a> {
         }
         if Self::defines(evaluate.is_some(), react.is_some(), self.schedule.domain.stability.is_closed()) {
             items.push(self.tracked_text(&definitions)?);
+            items.extend(definitions.iter().map(|table| Self::places_text(&table.members_name(), &table.members)));
         }
         if let Some(reaction) = &react {
             let mut places = Vec::new();

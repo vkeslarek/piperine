@@ -1,7 +1,9 @@
 //! `FusedUnitPlan` (design.md §8.2): a fused domain as one device shape under the ABI. The pins come in a fixed
 //! order: `registers` and `derived` (the flat state, private), one port per boundary input, one per boundary output and
-//! one per member stream with an `emit` (each bound to the real net), the private `fault` and `trigger`, the global
-//! pins the members read, and the parameter `pass_limit`. Two digital functions, because a function that reads a
+//! one per member stream with an `emit` (each bound to the real net), the private `fault` and `trigger`, the private
+//! `evaluate_fault` of a domain with definitions (the member whose definition faulted, which `evaluate` writes and
+//! nothing reads but the engine, when the call fails), the global pins the members read, and the parameter
+//! `pass_limit`. Two digital functions, because a function that reads a
 //! change writes only firings (ABI §7.3 condition 1): `evaluate` runs the definitions and writes `derived` and the
 //! outputs they drive; `events` runs the event heads and fires `trigger`. One reaction `react`, whose commit sites are
 //! 0 `registers`, 1 `fault`, then one per boundary output a member commits, then one per member `emit` in the order of
@@ -148,6 +150,8 @@ pub struct FusedUnitPins {
     pub fault: Option<DiscretePinIndex>,
     /// `trigger`, when the domain reacts.
     pub trigger: Option<EventPinIndex>,
+    /// `evaluate_fault`, when the domain has definitions.
+    pub evaluate_fault: Option<DiscretePinIndex>,
     /// The global pins the members read.
     pub globals: Vec<(GlobalPin, DiscretePinIndex)>,
     /// `pass_limit`, when the domain reacts.
@@ -176,6 +180,8 @@ impl FusedUnitPlan {
     pub const REACT: &'static str = "react";
     /// The name of the parameter that bounds the passes of one call.
     pub const PASS_LIMIT: &'static str = "pass_limit";
+    /// The name of the pin that names the member whose definition faulted.
+    pub const EVALUATE_FAULT: &'static str = "evaluate_fault";
 
     /// The unit of `plan`, a domain of the design `inputs` reads; refused when the shape does not freeze.
     pub fn of(inputs: &FusionInputs<'_>, plan: &FusedDomainPlan) -> Result<FusedUnitPlan, PlanError> {
@@ -242,6 +248,9 @@ impl FusedUnitPlan {
             pins.fault = Some(Self::fault_pin(builder));
             pins.trigger = Some(builder.event_pin(EventPinSpecification::new("trigger", Linkage::private())));
         }
+        if state.derived_pin_size > 0 || plan.boundary.outputs.iter().any(|output| output.writer == SlotWriter::Definition) {
+            pins.evaluate_fault = Some(Self::member_pin(builder, Self::EVALUATE_FAULT));
+        }
         pins.globals = ambient.globals().into_iter().map(|global| (global, Self::global_pin(builder, global))).collect();
         if reacts {
             let fields = [ShapeField { name: Str::from_str(Self::PASS_LIMIT), leaf: leaf::U32, offset: 0, count: 1 }];
@@ -253,9 +262,16 @@ impl FusedUnitPlan {
 
     /// The private `QUIET` pin `fault`: the ordinal of the member whose code faulted (design.md §8.5).
     fn fault_pin(builder: &mut ShapeBuilder) -> DiscretePinIndex {
+        Self::member_pin(builder, "fault")
+    }
+
+    /// A private `QUIET` pin `name` that holds one member: `fault`, which `react` commits the ordinal of the member
+    /// whose reaction faulted through, and `evaluate_fault`, which `evaluate` writes one more than the ordinal of the
+    /// member whose definition faulted into (0, the pin's first value, names none).
+    fn member_pin(builder: &mut ShapeBuilder, name: &str) -> DiscretePinIndex {
         let fields = [ShapeField { name: Str::from_str("member"), leaf: leaf::U32, offset: 0, count: 1 }];
         let layout = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&fields) };
-        builder.discrete_pin(DiscretePinSpecification::new("fault", &layout, Linkage::private()).flag(DiscretePinFlag::Untracked))
+        builder.discrete_pin(DiscretePinSpecification::new(name, &layout, Linkage::private()).flag(DiscretePinFlag::Untracked))
     }
 
     /// The binding, layout and initial value of the net or param `source`; `seeds` holds each design net's initial value.
@@ -373,7 +389,7 @@ impl FusedUnitPlan {
     /// The function `evaluate`: reads `registers`, each boundary input a definition reads (`of_definitions`, by input)
     /// and each output the reaction commits that a member reads (`VALUE` and `PREVIOUS`; a definition reads no
     /// change), and the ambient values the member functions read; writes `derived` and the outputs the definitions
-    /// drive.
+    /// drive, then `evaluate_fault`, which it leaves as it is unless a definition faults.
     fn evaluate<'a>(builder: &ShapeBuilder, pins: &FusedUnitPins, ambient: &MemberAmbientReads, of_definitions: &[bool]) -> FunctionSpecification<'a> {
         let mut function = FunctionSpecification::new(Self::EVALUATE);
         let mut reads: Vec<Read> = pins.registers.map(Read::discrete_pin_value).into_iter().collect();
@@ -385,6 +401,7 @@ impl FusedUnitPlan {
         }
         let mut writes: Vec<Write> = pins.derived.map(Write::discrete_pin_value).into_iter().collect();
         writes.extend(pins.outputs.iter().filter(|(_, writer)| *writer == SlotWriter::Definition).map(|(pin, _)| Write::discrete_pin_value(pin.index)));
+        writes.extend(pins.evaluate_fault.map(Write::discrete_pin_value));
         for write in writes {
             function.write_bytes(write, builder.write_length(write).unwrap_or(0));
         }

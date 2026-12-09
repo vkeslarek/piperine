@@ -659,6 +659,7 @@ impl InstanceBinding {
             derived: discrete(FusedDevice::DERIVED),
             fault: discrete(FusedDevice::FAULT),
             trigger,
+            evaluate_fault: discrete(FusedDevice::EVALUATE_FAULT),
         })
     }
 
