@@ -372,7 +372,7 @@ impl<'a> FusedUnitPrinter<'a> {
 
     /// The associated function `pass_`: the triggered member reactions on the snapshot, then their commits applied to
     /// `next` and kept as one group; whether a member asked to finish.
-    fn pass_text(t: &mut Text, reactions: &[ScheduleTable]) {
+    fn pass_text(t: &mut Text, reactions: &[ScheduleTable], keeps_previous: bool) {
         t.line("/// One pass: every triggered member reaction on the snapshot, then their commits, as one group.");
         t.line("fn pass_(cx_: Option<&ReactionFrameLens<'_>>, work_: &mut [u8], commits_: &mut runtime::MemberCommits, groups_: &mut runtime::PassGroups) -> Result<bool, Fault> {");
         t.indented(|t| {
@@ -395,6 +395,9 @@ impl<'a> FusedUnitPrinter<'a> {
             }
             t.line("let mark_ = groups_.open();");
             t.line("commits_.apply(next_, &SLOTS, &mut |statement_, offset_, bytes_| groups_.push(statement_, offset_, bytes_))?;");
+            if keeps_previous {
+                t.line("runtime::MemberCommits::settle_previous(&state_[REGISTERS..REGISTERS + REGISTERS_SIZE], next_, &PREVIOUS_SLOTS);");
+            }
             t.line("groups_.close(mark_, next_, MASK);");
             t.line("Ok(commits_.finished())");
         });
@@ -413,7 +416,18 @@ impl<'a> FusedUnitPrinter<'a> {
                 format!("runtime::RegisterSlot {{ offset: {}, length: {}, previous: {previous}, mask_byte: {}, mask_bit: {} }}", slot.offset, slot.length, state.mask.0 + k as u32 / 8, k % 8)
             })
             .collect();
-        Self::array_text("SLOTS", "runtime::RegisterSlot", &slots)
+        let kept: Vec<String> = state.registers.iter().zip(&slots).filter(|(slot, _)| state.register_previous.iter().any(|p| p.net == slot.net)).map(|(_, text)| text.clone()).collect();
+        let mut text = Self::array_text("SLOTS", "runtime::RegisterSlot", &slots);
+        if !kept.is_empty() {
+            text.push('\n');
+            text.push_str(&Self::array_text("PREVIOUS_SLOTS", "runtime::RegisterSlot", &kept));
+        }
+        text
+    }
+
+    /// Whether a member reads the `PREVIOUS` of a register: the pass then settles the previous slots (`PREVIOUS_SLOTS`).
+    fn keeps_previous(&self) -> bool {
+        !self.schedule.domain.state.register_previous.is_empty()
     }
 
     /// The places of `registers` and `next`, and the commit mask.
@@ -588,7 +602,7 @@ impl<'a> FusedUnitPrinter<'a> {
             t.line("");
             Self::react_text(t, parts.closed);
             t.line("");
-            Self::pass_text(t, &parts.reactions);
+            Self::pass_text(t, &parts.reactions, self.keeps_previous());
             if parts.closed {
                 t.line("");
                 Self::later_text(t);

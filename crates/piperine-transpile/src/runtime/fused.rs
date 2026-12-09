@@ -652,6 +652,19 @@ impl MemberCommits {
         Ok(())
     }
 
+    /// Gives the previous slot of each of `slots` what `PREVIOUS` is after the pass, `before` being `registers` as the
+    /// pass read them and `next` what its commits left: the commits a microstep lands on one net settle to one write
+    /// (part III §12.1.1), so a slot that settled to other bytes keeps the bytes it had before the pass, whatever
+    /// its commits wrote in between, and a slot that settled to the bytes it had keeps its previous bytes.
+    pub fn settle_previous(before: &[u8], next: &mut [u8], slots: &[RegisterSlot]) {
+        for slot in slots.iter().filter(|slot| slot.previous != RegisterSlot::NO_PREVIOUS) {
+            let (value, previous) = (slot.offset as usize, slot.previous as usize);
+            let length = slot.length as usize;
+            let kept = if next[value..value + length] != before[value..value + length] { value } else { previous };
+            next[previous..previous + length].copy_from_slice(&before[kept..kept + length]);
+        }
+    }
+
     /// Lands `bytes` at `offset` of `slot` in `next`: the previous slot keeps the old bytes when they move, and the
     /// mask bit is set whatever they are.
     fn land(next: &mut [u8], slot: &RegisterSlot, offset: u32, bytes: &[u8]) {
@@ -758,6 +771,30 @@ mod tests {
         commits.apply(&mut next, &PAIR, &mut |statement, offset, bytes| unit.push((statement, offset, bytes.to_vec()))).expect("applies");
         assert_eq!(next, [1, 9, 0b1], "the first field keeps its byte");
         assert_eq!(unit, [(4, 1, vec![7])], "a field of a boundary output goes to the unit's statement at the field's byte");
+    }
+
+    #[test]
+    fn the_previous_slot_of_a_pass_is_the_value_before_the_pass() {
+        // `a` holds 1 with 0 before it; one pass commits it 6 then 5: its `PREVIOUS` is 1, not the 6 in between
+        let before = [1u8, 0, 0, 0];
+        let mut commits = MemberCommits::new();
+        commits.begin(&TARGETS);
+        commits.commit(0, UnsignedInteger::<8>::new(6), 0.0);
+        commits.commit(0, UnsignedInteger::<8>::new(5), 0.0);
+        let mut next = before;
+        commits.apply(&mut next, &SLOTS, &mut |_, _, _| {}).expect("applies");
+        MemberCommits::settle_previous(&before, &mut next, &SLOTS);
+        assert_eq!(next, [5, 0, 1, 0b01]);
+        // the next pass commits it 9 then 5 again: it settles to the bytes it had, so its `PREVIOUS` stays 1
+        let before = [5u8, 0, 1, 0];
+        commits.clear();
+        commits.begin(&TARGETS);
+        commits.commit(0, UnsignedInteger::<8>::new(9), 0.0);
+        commits.commit(0, UnsignedInteger::<8>::new(5), 0.0);
+        let mut next = before;
+        commits.apply(&mut next, &SLOTS, &mut |_, _, _| {}).expect("applies");
+        MemberCommits::settle_previous(&before, &mut next, &SLOTS);
+        assert_eq!(next, [5, 0, 1, 0b01], "the mask bit is set, the previous slot is not the 9 in between");
     }
 
     #[test]

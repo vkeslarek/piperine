@@ -212,3 +212,12 @@ fn a_commit_to_a_field_of_a_carrier_lands_at_the_field() {
     let comparison = Scenario::of("field_commit", 2e-7).identical();
     assert!(comparison.fused.changes("Top.u").len() > 2, "the pair moves at every edge");
 }
+
+#[test]
+fn the_previous_value_of_a_register_committed_twice_is_the_value_before_the_microstep() {
+    // two commits of one reaction settle to one write: `prev()` never reads the value between them, and a pass that
+    // puts the value back leaves the previous value alone
+    let comparison = Scenario::of("previous_of_two_commits", 2e-7).identical();
+    let before: Vec<u8> = comparison.fused.changes("Top.before").iter().map(|(_, bytes)| bytes[0]).collect();
+    assert_eq!(before[..3], [0, 1, 5], "the previous values seen: the initial 0, then 1 and 5, never the 9 between two commits");
+}
