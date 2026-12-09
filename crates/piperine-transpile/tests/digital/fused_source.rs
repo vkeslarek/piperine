@@ -20,11 +20,11 @@ pub struct FusedDesign {
 }
 
 impl FusedDesign {
-    /// `top` of `source`, elaborated, planned and fused.
+    /// `top` of `source`, elaborated, planned and fused: its library holds the units of its domains.
     pub fn of(name: &str, source: &str, top: &str) -> FusedDesign {
         let ir = SourceElaboration::ir(source, top);
-        let transpiler = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let fusion = FusionPlan::of(transpiler.ir(), transpiler.plans());
+        let transpiler = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{name}: {e}")).fusing();
+        let fusion = transpiler.fusion().cloned().unwrap_or_else(|| FusionPlan::of(transpiler.ir(), transpiler.plans()));
         FusedDesign { name: name.to_string(), transpiler, fusion }
     }
 

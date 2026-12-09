@@ -1321,7 +1321,7 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests of `piperine-transpile`: `a_definition_kernel_computes_what_its_function_computes` and `an_event_kernel_fires_when_its_function_fires` (the kernel and the body's own function run on the same bytes, for every definition and event head of the bench cases and of `Dpwm`): a kernel has no ABI entry of its own, so both run through the compiled unit and land with T46 (design.md §8.8, AFK decision 2026-12-09)
+- [x] tests of `piperine-transpile`: `a_definition_kernel_computes_what_its_function_computes` and `an_event_kernel_fires_when_its_function_fires` (the kernel and the body's own function run on the same bytes, for every definition and event head of the bench cases and of `Dpwm`): a kernel has no ABI entry of its own, so both run through the compiled unit and landed with T46 (design.md §8.8, AFK decision 2026-12-09)
 - [x] `the_generated_digital_code_has_no_hidden_known_flag`
 - [x] Gate check passes: Golden (build; `piperine-plan`; `piperine-transpile` target by target, `golden` among them: the printers' text is unchanged)
 
@@ -1365,8 +1365,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] tests on a unit compiled in process: `evaluate_gives_each_internal_net_the_value_the_members_give`, `the_initial_write_marks_every_slot_that_has_an_initial_value`, `a_slot_changed_is_a_slot_whose_bytes_moved_in_this_microstep`, `the_tables_of_a_thousand_members_are_one_run`
-- [ ] Gate check passes: Golden
+- [x] tests on a unit compiled in process: `evaluate_gives_each_internal_net_the_value_the_members_give`, `the_initial_write_marks_every_slot_that_has_an_initial_value`, `a_slot_changed_is_a_slot_whose_bytes_moved_in_this_microstep`, `the_tables_of_a_thousand_members_are_one_run` (and T44's two kernel tests, `fused_units.rs`); `a_member_reading_the_previous_of_a_definition_of_its_domain_stays_on_the_engine` (`piperine-plan`, the exclusion of design.md §8.8 T46)
+- [x] Gate check passes: Golden (build; `piperine-plan`; `piperine-transpile` target by target)
 
 **Tests**: integration
 **Gate**: golden

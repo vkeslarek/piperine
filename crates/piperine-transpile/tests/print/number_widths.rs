@@ -42,12 +42,12 @@ fn a_design_without_number_widths_gets_todays_runtime_files() {
         "a digital design gets the files of `runtime`"
     );
     for digital in [false, true] {
-        assert_eq!(Runtime::files_for(RuntimeForms { digital, numbers: false }), Runtime::files(digital), "digital: {digital}");
+        assert_eq!(Runtime::files_for(RuntimeForms { digital, numbers: false, fused: false }), Runtime::files(digital), "digital: {digital}");
     }
 
     // a design that uses a number width gets those files, then `runtime/numbers.rs`, every library file and `runtime/widths.rs`,
     // and a root that re-exports the types the printer spells
-    let with = Runtime::files_for(RuntimeForms { digital: false, numbers: true });
+    let with = Runtime::files_for(RuntimeForms { digital: false, numbers: true, fused: false });
     let with_paths = EmbeddedPaths::paths(with.clone());
     assert_eq!(with_paths[1..8], EmbeddedPaths::paths(Runtime::files(true))[1..], "the digital files follow the root unchanged");
     assert!(with_paths.contains(&"runtime/numbers.rs") && with_paths.contains(&"runtime/widths.rs"));
@@ -105,7 +105,7 @@ impl NumberProbe {
         let root = dir.path();
         std::fs::create_dir_all(root.join("runtime/numbers")).expect("rt dirs");
         std::fs::write(root.join("runtime.rs"), PROBE_ROOT).expect("runtime.rs");
-        for (path, text) in Runtime::files_for(RuntimeForms { digital: false, numbers: true }) {
+        for (path, text) in Runtime::files_for(RuntimeForms { digital: false, numbers: true, fused: false }) {
             if !matches!(path, "runtime.rs" | "runtime/commits.rs" | "runtime/array.rs" | "runtime/table.rs") {
                 std::fs::write(root.join(path), text).expect("a runtime file");
             }

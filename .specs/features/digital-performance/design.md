@@ -735,6 +735,36 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   method names as `runtime::Commits`, so the body's statements print unchanged), which applies them after the pass in
   C2 order, `(member statement, call, order made)`, the queue's own key. A commit `after 0` is the next microstep's
   plain commit; a commit with any other delay reaching `MemberCommits` is a fault by name (step 1 never fuses one).
+- **T46, `prev()` of a net a definition of the domain writes (AFK decision 2026-12-09, for the user's review).** T40
+  gave such a net a previous slot in `derived`, but `evaluate` writes `derived` and may not read it (a function that
+  reads what it writes is a loop, ABI §9.1), so nothing can keep the value the net held before its latest change; the
+  engine keeps it per net. The cheapest consistent option: the reader leaves, `UnprintedForm("the previous value of
+  `<net>`, which a definition of its domain writes")` (`DomainGrouping::previous_of_definitions`, a rule after the
+  definition cycles), so `derived_previous` stays empty and the unit printer refuses a plan that has one. No bench case
+  and no design of the corpus reads one (the bench reports are unchanged). `rise()`/`fall()` of such a net are the same
+  read and leave the same way.
+- **T46, the flat state (`print/fused/layout.rs`).** `WorkLayout`: `registers` (its `VALUE`, `PREVIOUS`, its `CHANGED`
+  byte and an initial-write byte), the layout of `derived` (pin and scratch; its `PREVIOUS` and flags), one edge slot per
+  boundary input and output (value, `PREVIOUS`, `CHANGED`), eight bytes per ambient aspect, a slot per global pin, one
+  fired byte per member event head, `next`, `pass_limit`. Every call loads its frame's cells into it at fixed places,
+  so no byte outlives its call; the unit keeps it in a `RefCell` (`DeviceImplementation` is `Send`, not `Sync`) only to
+  spare an allocation. `MemberPlaces` resolves each member read, write and statement to a place; a read it cannot place
+  is `Unsupported` by name.
+- **T46, the start (the initial write).** The engine writes each net that has an initial value at (0, 0), a change
+  whatever it holds, and a net a definition drives at its first write. So at `registers`' initial write (its `CHANGED`
+  with `PREVIOUS` equal to `VALUE`) each register slot with an initial value is changed, and at `derived`'s each derived
+  slot is. Every carrier of a source has an initial value (E0187, §3.3.4: an integer and an `Option` alike), so a
+  register slot with none comes only from a hand-built IR; the test asserts what a source gives (both counters of two
+  domains marked at the start, neither after a write that moves only another slot) and that the printed rule reads
+  `initial: true` for each.
+- **T46, the units are printed on request until T49.** `Transpiler::fusing()` keeps the design's `FusionPlan`;
+  `LibraryPrinter::design` takes it as an `Option` and prints one module per domain after the bodies' own (`fused<k>_`,
+  its struct `FusedUnit`, its device type named `fused:<k>`, which no MSL name can be). `runtime/fused.rs` joins the
+  runtime only when the library holds a unit (`RuntimeForms::fused`), so every other design's runtime and cache key are
+  what they were. T49 makes fusing the default. Until T47 the unit's `react` is a fault that names itself.
+- **T46, the event test.** A unit fires one `trigger` for all its heads, so `an_event_kernel_fires_when_its_function_fires`
+  compares it with the or of the members' own event heads over scenarios that each move one input or one register slot
+  (each head that fires alone is seen), for the seven bench cases; it asserts each design both fires and keeps quiet.
 
 ---
 

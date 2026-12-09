@@ -1,0 +1,186 @@
+//! `SchedulePrinter` (design.md §8.3): a domain's `FusedSchedule` as static tables. A run of the schedule (one kernel
+//! over consecutive members of one body) is one table, one row per member: the places in the flat state of the
+//! member's reads and writes (`KernelColumns`). The unit walks a table with a loop the compiler inlines the kernel
+//! into, so code size follows the bodies and data the instances.
+
+use std::collections::BTreeSet;
+
+use piperine_ir::{InstanceId, Ir};
+use piperine_plan::{BodyPlan, FusedDomainPlan, FusedUnitPlan, ScheduleRun};
+
+use crate::TranspileError;
+use crate::print::Text;
+use crate::print::fused::kernel::KernelPrinter;
+use crate::print::fused::layout::{MemberPlaces, WorkLayout};
+
+/// The kind of a schedule run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunKind {
+    /// A definition: a function that writes a slot.
+    Definition,
+    /// An event head: a function that sets a fired byte.
+    Event,
+    /// A member reaction.
+    Reaction,
+}
+
+/// One run as a table: the kernel it runs and one row per member.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScheduleTable {
+    /// The table's name in the unit's module.
+    pub name: String,
+    /// The name of the kernel it runs.
+    pub kernel: String,
+    /// The number of columns of a row.
+    pub width: usize,
+    /// One row per member, in the run's order.
+    pub rows: Vec<Vec<u32>>,
+    /// The body's name and the kernel's index, for the comment.
+    pub about: String,
+}
+
+impl ScheduleTable {
+    /// The table as a Rust `static`.
+    pub fn text(&self) -> String {
+        let mut t = Text::new();
+        t.line(&format!("// {}: {} member{}", self.about, self.rows.len(), if self.rows.len() == 1 { "" } else { "s" }));
+        t.line(&format!("static {}: [[u32; {}]; {}] = [", self.name, self.width, self.rows.len()));
+        t.indented(|t| {
+            for row in &self.rows {
+                t.line(&format!("[{}],", row.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")));
+            }
+        });
+        t.line("];");
+        let mut text = t.finish();
+        text.pop();
+        text
+    }
+}
+
+/// Prints the tables and the kernels of one unit.
+#[derive(Debug)]
+pub struct SchedulePrinter<'a> {
+    /// The design.
+    pub ir: &'a Ir,
+    /// The plan of each body, by body index.
+    pub plans: &'a [Option<BodyPlan>],
+    /// The domain.
+    pub domain: &'a FusedDomainPlan,
+    /// Its unit.
+    pub unit: &'a FusedUnitPlan,
+    /// Its flat state.
+    pub layout: &'a WorkLayout,
+}
+
+impl<'a> SchedulePrinter<'a> {
+    /// The plan of `member`'s body.
+    fn plan(&self, member: InstanceId) -> Result<&'a BodyPlan, TranspileError> {
+        let instance = self.ir.instance(member);
+        self.plans.get(instance.body().id().index()).and_then(Option::as_ref).ok_or_else(|| self.unsupported(member, "a member with no plan"))
+    }
+
+    /// The places of `member`.
+    fn places(&self, member: InstanceId) -> Result<MemberPlaces<'a>, TranspileError> {
+        Ok(MemberPlaces { domain: self.domain, layout: self.layout, unit: self.unit, instance: self.ir.instance(member), plan: self.plan(member)? })
+    }
+
+    /// A form of `member` the unit does not hold, refused by name.
+    fn unsupported(&self, member: InstanceId, form: &str) -> TranspileError {
+        let instance = self.ir.instance(member);
+        TranspileError::Unsupported { form: form.to_string(), path: format!("fused member {}", instance.path()), origin: instance.body().origin().clone() }
+    }
+
+    /// The kernel printer of the body of `run`.
+    fn kernels(&self, run: &ScheduleRun) -> Result<KernelPrinter<'a>, TranspileError> {
+        let member = run.rows.first().copied().ok_or_else(|| TranspileError::Unsupported { form: "a run with no member".to_string(), path: "fused unit".to_string(), origin: self.ir.top().body().origin().clone() })?;
+        Ok(KernelPrinter::new(self.ir.body(run.body), self.plan(member)?))
+    }
+
+    /// The row of `member` in a run of function `k`: its reads, then its write.
+    fn function_row(&self, member: InstanceId, k: u32) -> Result<Vec<u32>, TranspileError> {
+        let places = self.places(member)?;
+        let function = places.plan.functions().get(k as usize).ok_or_else(|| self.unsupported(member, &format!("function {k}")))?;
+        let mut row = Vec::with_capacity(function.reads.len() + 1);
+        for read in &function.reads {
+            row.push(places.read(*read).ok_or_else(|| self.unsupported(member, &format!("the read {read:?} of function {k} in a fused unit")))?);
+        }
+        row.push(places.write(k).ok_or_else(|| self.unsupported(member, &format!("the write of function {k} in a fused unit")))?);
+        Ok(row)
+    }
+
+    /// The row of `member` in a run of reaction `r`: its ordinal, its trigger byte, its reads, then where each statement
+    /// goes.
+    fn reaction_row(&self, member: InstanceId, r: u32) -> Result<Vec<u32>, TranspileError> {
+        let places = self.places(member)?;
+        let reaction = places.plan.reactions().get(r as usize).ok_or_else(|| self.unsupported(member, &format!("reaction {r}")))?;
+        let trigger = places.trigger(r).ok_or_else(|| self.unsupported(member, &format!("the trigger of reaction {r}")))?;
+        let mut row = vec![places.ordinal(), trigger];
+        for read in &reaction.reads {
+            row.push(places.read(*read).ok_or_else(|| self.unsupported(member, &format!("the read {read:?} of reaction {r} in a fused unit")))?);
+        }
+        for s in 0..reaction.statements.len() as u32 {
+            row.push(places.statement(r, s).ok_or_else(|| self.unsupported(member, &format!("statement {s} of reaction {r} in a fused unit")))?);
+        }
+        Ok(row)
+    }
+
+    /// The table of `run`, the `index`-th run of its `kind`.
+    pub fn table(&self, run: &ScheduleRun, kind: RunKind, index: usize) -> Result<ScheduleTable, TranspileError> {
+        let kernels = self.kernels(run)?;
+        let k = run.kernel as usize;
+        let (prefix, kernel, columns) = match kind {
+            RunKind::Definition => ("DEFINITIONS", kernels.function_name(k)?, kernels.function_columns(k)?),
+            RunKind::Event => ("EVENTS", kernels.function_name(k)?, kernels.function_columns(k)?),
+            RunKind::Reaction => ("REACTIONS", kernels.reaction_name(k)?, kernels.reaction_columns(k)?),
+        };
+        let mut rows = Vec::with_capacity(run.rows.len());
+        for member in &run.rows {
+            rows.push(match kind {
+                RunKind::Reaction => self.reaction_row(*member, run.kernel)?,
+                RunKind::Definition | RunKind::Event => self.function_row(*member, run.kernel)?,
+            });
+        }
+        if let Some(row) = rows.iter().find(|row| row.len() != columns.width) {
+            return Err(self.unsupported(run.rows[0], &format!("a row of {} columns for a kernel of {}", row.len(), columns.width)));
+        }
+        let about = format!("{} {} of body {}", match kind { RunKind::Reaction => "reaction", RunKind::Definition | RunKind::Event => "function" }, run.kernel, self.ir.body(run.body).name());
+        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, rows, about })
+    }
+
+    /// The tables of the runs of `kind`, in schedule order.
+    pub fn tables(&self, kind: RunKind) -> Result<Vec<ScheduleTable>, TranspileError> {
+        let schedule = &self.domain.schedule;
+        let runs = match kind {
+            RunKind::Definition => &schedule.definitions,
+            RunKind::Event => &schedule.events,
+            RunKind::Reaction => &schedule.reactions,
+        };
+        runs.iter().enumerate().map(|(index, run)| self.table(run, kind, index)).collect()
+    }
+
+    /// The text of every kernel the runs of `kinds` name, each once, in the order first named.
+    pub fn kernel_texts(&self, kinds: &[RunKind]) -> Result<Vec<String>, TranspileError> {
+        let schedule = &self.domain.schedule;
+        let mut seen = BTreeSet::new();
+        let mut texts = Vec::new();
+        for kind in kinds {
+            let runs = match kind {
+                RunKind::Definition => &schedule.definitions,
+                RunKind::Event => &schedule.events,
+                RunKind::Reaction => &schedule.reactions,
+            };
+            for run in runs {
+                let kernels = self.kernels(run)?;
+                let k = run.kernel as usize;
+                let (name, text) = match kind {
+                    RunKind::Reaction => (kernels.reaction_name(k)?, kernels.reaction_kernel(k)?),
+                    RunKind::Definition | RunKind::Event => (kernels.function_name(k)?, kernels.function_kernel(k)?),
+                };
+                if seen.insert(name) {
+                    texts.push(text);
+                }
+            }
+        }
+        Ok(texts)
+    }
+}

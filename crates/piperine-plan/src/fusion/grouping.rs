@@ -141,6 +141,9 @@ impl<'a> DomainGrouping<'a> {
                 offenders = grouping.definition_cycles(&domains);
             }
             if offenders.is_empty() {
+                offenders = grouping.previous_of_definitions(&domains);
+            }
+            if offenders.is_empty() {
                 return domains;
             }
             for (instance, exclusion) in offenders {
@@ -272,6 +275,23 @@ impl<'a> DomainGrouping<'a> {
 }
 
 impl DomainGrouping<'_> {
+    /// A member that reads the `PREVIOUS` of a net a definition of its own domain writes: the unit's function
+    /// `evaluate` writes that net and may not read it (a function that reads what it writes is a loop, ABI §9.1), so it
+    /// cannot keep the net's value before its latest change; the engine keeps it for each net. The member leaves,
+    /// named by the form (design.md §8.8).
+    fn previous_of_definitions(&self, domains: &[FusedDomain]) -> Vec<(InstanceId, FusionExclusion)> {
+        let mut offenders = Vec::new();
+        for domain in domains {
+            let defined: BTreeSet<FusedNet> = domain.members.iter().flat_map(|m| self.usage.instance(*m).defines.iter().copied()).collect();
+            for member in &domain.members {
+                if let Some(net) = self.usage.instance(*member).previous.iter().find(|net| defined.contains(net)) {
+                    offenders.push((*member, FusionExclusion::UnprintedForm(format!("the previous value of `{}`, which a definition of its domain writes", net.path(self.ir)))));
+                }
+            }
+        }
+        offenders
+    }
+
     /// A cycle among the definitions of one domain: the engine refuses it at bind (ABI §9.1; a `RELAX` net is a
     /// resolved one, left out at step 1), and a unit would hide it, so each member of the cycle leaves for the engine to
     /// refuse, named by a net of the cycle it reads.

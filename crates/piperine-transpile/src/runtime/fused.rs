@@ -1,5 +1,11 @@
 //! The run-time of a fused unit (design.md §8.3, §8.4): the flat state its kernels read
-//! (`FlatState`) and the commits of its member reactions (`MemberCommits`).
+//! (`FlatState`: loaded from the frame, its `changed` and trigger bytes, stored back) and the commits of its member
+//! reactions (`MemberCommits`).
+//!
+//! **A slot's change.** A slot of `registers` or `derived` changed in this microstep when its pin did and the slot's
+//! bytes differ from the same bytes of the pin's `PREVIOUS`. The pin's initial write (`CHANGED` with `PREVIOUS` equal to
+//! `VALUE`, which no later write gives: a later write is a change only when the bytes move) marks every slot that has an
+//! initial value, as the engine marks every member net at the start (`BlockPlace`, `ChangePlace`).
 //!
 //! **Two phases.** A pass runs every triggered member reaction on one snapshot, and only then applies what they
 //! committed: each reaction's commits are kept, with the member statement they go through and the ordinal of the
@@ -10,7 +16,9 @@
 //! as it is.
 
 use piperine_abi::device::Fault;
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::status;
+use piperine_abi::shape::index::{ReadPosition, WritePosition};
 
 use super::pin::Carried;
 
@@ -24,6 +32,119 @@ impl FlatState {
         let mut bytes = [0u8; 8];
         bytes.copy_from_slice(&work[at..at + 8]);
         f64::from_le_bytes(bytes)
+    }
+
+    /// Copies read `i` of a function's frame to `work` at `places[i]`, for every read.
+    pub fn load_function(work: &mut [u8], cx: &FunctionFrameLens<'_>, places: &[u32]) -> Result<(), Fault> {
+        for (i, at) in places.iter().enumerate() {
+            cx.with_bytes(ReadPosition::at(i as u32), |bytes| work[*at as usize..*at as usize + bytes.len()].copy_from_slice(bytes))?;
+        }
+        Ok(())
+    }
+
+    /// Copies read `i` of a reaction's frame to `work` at `places[i]`, for every read.
+    pub fn load_reaction(work: &mut [u8], cx: &ReactionFrameLens<'_>, places: &[u32]) -> Result<(), Fault> {
+        for (i, at) in places.iter().enumerate() {
+            cx.with_bytes(ReadPosition::at(i as u32), |bytes| work[*at as usize..*at as usize + bytes.len()].copy_from_slice(bytes))?;
+        }
+        Ok(())
+    }
+
+    /// Fills write `j` of a function's frame with the bytes of `work` at `places[j]`, for every write.
+    pub fn store_function(work: &[u8], cx: &mut FunctionFrameLens<'_>, places: &[u32]) -> Result<(), Fault> {
+        for (j, at) in places.iter().enumerate() {
+            cx.with_write_bytes(WritePosition::at(j as u32), |out| out.copy_from_slice(&work[*at as usize..*at as usize + out.len()]))?;
+        }
+        Ok(())
+    }
+
+    /// Marks each block whose pin made its initial write in this microstep: `CHANGED` set and `PREVIOUS` equal to
+    /// `VALUE`.
+    pub fn blocks(work: &mut [u8], blocks: &[BlockPlace]) {
+        for block in blocks {
+            let (value, previous, length) = (block.value as usize, block.previous as usize, block.length as usize);
+            let initial = work[block.flags as usize] != 0 && work[value..value + length] == work[previous..previous + length];
+            work[block.flags as usize + 1] = u8::from(initial);
+        }
+    }
+
+    /// The `changed` byte of each slot of `changes`: every slot with an initial value at its block's initial write, else
+    /// whether its block changed and its bytes moved from the block's `PREVIOUS`.
+    pub fn changes(work: &mut [u8], changes: &[ChangePlace]) {
+        for change in changes {
+            let flags = change.flags as usize;
+            let (value, previous, length) = (change.value as usize, change.previous as usize, change.length as usize);
+            let changed = if work[flags + 1] != 0 { change.initial } else { work[flags] != 0 && work[value..value + length] != work[previous..previous + length] };
+            work[change.changed as usize] = u8::from(changed);
+        }
+    }
+
+    /// The trigger byte of each member reaction of `triggers`: whether one of its events fired. Whether any did.
+    pub fn triggers(work: &mut [u8], triggers: &[TriggerPlace]) -> bool {
+        let mut any = false;
+        for trigger in triggers {
+            let fired = trigger.fired.iter().any(|at| work[*at as usize] != 0);
+            work[trigger.trigger as usize] = u8::from(fired);
+            any |= fired;
+        }
+        any
+    }
+}
+
+/// A state pin as loaded into the flat state: its `VALUE`, its `PREVIOUS`, and two flag bytes, its `CHANGED` byte and
+/// whether this is its initial write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlockPlace {
+    /// The first byte of its value.
+    pub value: u32,
+    /// The first byte of its `PREVIOUS`.
+    pub previous: u32,
+    /// Its length.
+    pub length: u32,
+    /// Its `CHANGED` byte; the byte after it holds whether this is its initial write.
+    pub flags: u32,
+}
+
+/// The `changed` byte of a slot of a state pin, and what it is computed from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChangePlace {
+    /// The byte it sets.
+    pub changed: u32,
+    /// The slot's first byte.
+    pub value: u32,
+    /// The same byte of the block's `PREVIOUS`.
+    pub previous: u32,
+    /// The slot's length.
+    pub length: u32,
+    /// The flags of its block (`BlockPlace::flags`).
+    pub flags: u32,
+    /// Whether the slot has an initial value: a change at the block's initial write.
+    pub initial: bool,
+}
+
+/// The trigger byte of a member reaction and the fired bytes of the events it listens to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TriggerPlace {
+    /// The byte it sets.
+    pub trigger: u32,
+    /// The fired byte of each event of its `on`.
+    pub fired: &'static [u32],
+}
+
+/// What a unit keeps between two calls only to spare an allocation: its flat state and the commits of a pass. No call
+/// reads what an earlier call left: each loads the state from its frame.
+#[derive(Debug)]
+pub struct FusedScratch {
+    /// The flat state.
+    pub work: Vec<u8>,
+    /// The commits of the running pass.
+    pub commits: MemberCommits,
+}
+
+impl FusedScratch {
+    /// A flat state of `size` bytes.
+    pub fn new(size: usize) -> FusedScratch {
+        FusedScratch { work: vec![0u8; size], commits: MemberCommits::new() }
     }
 }
 

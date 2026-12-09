@@ -69,6 +69,8 @@ pub struct InstanceNets {
     pub watches: Vec<FusedNet>,
     /// Every net a digital function or a reaction of it reads.
     pub reads: Vec<FusedNet>,
+    /// The nets a digital function or a reaction of it reads the `PREVIOUS` of (`prev()`, `rise()`, `fall()`).
+    pub previous: Vec<FusedNet>,
     /// Whether it has a reaction.
     pub reacts: bool,
 }
@@ -87,10 +89,12 @@ impl InstanceNets {
                 nets.defines.extend(writes.iter().copied());
             }
             nets.reads.extend(reads.iter().copied());
+            nets.previous.extend(Self::previous_reads(&function.reads).map(net));
             nets.functions.push(FunctionNets { function: index as u32, definition, reads, writes });
         }
         for reaction in plan.reactions() {
             nets.reads.extend(reaction.reads.iter().filter_map(|read| Self::read_carrier(*read)).map(net));
+            nets.previous.extend(Self::previous_reads(&reaction.reads).map(net));
             nets.commits.extend(reaction.statements.iter().filter_map(|statement| Self::written_carrier(body, statement.target)).map(net));
         }
         nets.watches = Self::sorted(body.events().iter().filter_map(|event| match event.source {
@@ -100,7 +104,13 @@ impl InstanceNets {
         nets.defines = Self::sorted(nets.defines);
         nets.commits = Self::sorted(nets.commits);
         nets.reads = Self::sorted(nets.reads);
+        nets.previous = Self::sorted(nets.previous);
         nets
+    }
+
+    /// The carriers of `reads` read through their `PREVIOUS`.
+    fn previous_reads(reads: &[PlanSource]) -> impl Iterator<Item = u32> + '_ {
+        reads.iter().filter_map(|read| if let PlanSource::CarrierPrevious(c) = read { Some(*c) } else { None })
     }
 
     /// The carrier a read names, if it names one.

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
-use piperine_plan::BodyPlan;
+use piperine_plan::{BodyPlan, FusionPlan};
 
 use crate::abi_source::AbiSource;
 use crate::cache::{Cache, CacheEntry, Key};
@@ -26,6 +26,8 @@ pub struct Transpiler {
     pub(crate) ir: Arc<Ir>,
     /// One plan per body, by body index; `None` for a body with nothing to run.
     pub(crate) plans: Vec<Option<BodyPlan>>,
+    /// The design's fusion plan, when its domains are printed as units.
+    pub(crate) fusion: Option<FusionPlan>,
 }
 
 impl Transpiler {
@@ -49,7 +51,23 @@ impl Transpiler {
             })?;
             plans.push(Some(plan));
         }
-        Ok(Transpiler { ir, plans })
+        Ok(Transpiler { ir, plans, fusion: None })
+    }
+
+    /// This transpiler with the design's fusion plan: its library gains one unit per domain, after the bodies' own.
+    pub fn fusing(mut self) -> Transpiler {
+        self.fusion = Some(FusionPlan::of(&self.ir, &self.plans));
+        self
+    }
+
+    /// The design's fusion plan, when its units are printed.
+    pub fn fusion(&self) -> Option<&FusionPlan> {
+        self.fusion.as_ref()
+    }
+
+    /// Whether the library holds a fused unit: its runtime gains `runtime/fused.rs`.
+    fn holds_units(&self) -> bool {
+        self.fusion.as_ref().is_some_and(|fusion| !fusion.domains.is_empty())
     }
 
     /// The design this transpiler prints.
@@ -132,7 +150,7 @@ impl Transpiler {
     /// The design as one Rust source text (`design.rs`); a form with no lowering is
     /// `Error::Unsupported` and gives no text. The same `Ir` always gives the same bytes.
     pub fn source(&self) -> Result<String, TranspileError> {
-        LibraryPrinter::design(&self.ir, &self.plans)
+        LibraryPrinter::design(&self.ir, &self.plans, self.fusion.as_ref())
     }
 
     /// Compiles the design with the compiler `settings` names, through the cache at
@@ -158,7 +176,7 @@ impl Transpiler {
         let rustc = Rustc::locate(settings)?;
         let cache = Cache::at(&settings.cache)?;
         let numbers = self.number_widths();
-        let runtime = Runtime::files_for(RuntimeForms { digital: numbers || self.digital() || self.loops() || self.integers() || self.carried_params() || self.carried_sites() || self.tables() || self.derives(), numbers });
+        let runtime = Runtime::files_for(RuntimeForms { digital: numbers || self.digital() || self.loops() || self.integers() || self.carried_params() || self.carried_sites() || self.tables() || self.derives(), numbers, fused: self.holds_units() });
         let (key, abi_key) = Self::cache_keys(&source, &runtime, rustc.version_text(), AbiSource::FILES);
 
         // RS-04 AC 5: an entry that is incomplete or fails to open is not what it recorded; it

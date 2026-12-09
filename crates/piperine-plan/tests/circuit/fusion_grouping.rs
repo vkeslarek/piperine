@@ -104,3 +104,19 @@ fn a_design_with_no_fusable_logic_has_no_domain() {
     assert!(candidates.candidates().is_empty());
     assert_eq!(candidates.left().len(), 1);
 }
+
+#[test]
+fn a_member_reading_the_previous_of_a_definition_of_its_domain_stays_on_the_engine() {
+    // `Late` latches whether `c1`, a definition of the domain, moved since its last change (`c1.prev()`): the unit's
+    // `evaluate` writes `c1` and may not read it, so it cannot keep that value; `Late` leaves, named by the form
+    let source = format!(
+        "{CLOCK}{SOURCE}{MIX}module Late(in clk: Bit, in d: Bit<u32>, out q: Bit = false) {{}}\ndigital for Late {{\n    on clk.rise() {{\n        q <- d.prev() != d;\n    }}\n}}\n\
+         module Top() {{\n    signal clk: Bit;\n    signal c0: Bit<u32>;\n    signal c1: Bit<u32>;\n    signal moved: Bit;\n\
+         \x20   let osc = Osc(clk);\n    let src = Src(clk, c0);\n    let m1 = Mix(c0, c1);\n    let late = Late(clk, c1, moved);\n}}\n"
+    );
+    let design = FusionSource::of(&source, "Top");
+    let (domains, standings) = design.domains();
+    assert_eq!(design.member_paths(&domains), [vec!["Top.src", "Top.m1"]]);
+    let late = design.instance("Top.late");
+    assert_eq!(standings.standing(late), &InstanceStanding::Left(FusionExclusion::UnprintedForm("the previous value of `Top.c1`, which a definition of its domain writes".to_string())));
+}

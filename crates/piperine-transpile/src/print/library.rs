@@ -17,9 +17,10 @@
 use std::collections::BTreeSet;
 
 use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, StatementId};
-use piperine_plan::{BodyPlan, DerivePlan, PlanMode};
+use piperine_plan::{BodyPlan, DerivePlan, FusionPlan, PlanMode};
 
 use crate::TranspileError;
+use crate::print::fused::{FusedUnitPrinter, WorkLayout};
 use crate::print::{AnalogPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, Text, TypeItems, ExpressionPrinter};
 
 /// Prints a design.
@@ -28,8 +29,8 @@ pub struct LibraryPrinter;
 
 impl LibraryPrinter {
     /// `ir` as one Rust source text; `plans` holds one entry per body, `None` for a body with
-    /// nothing to run.
-    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>]) -> Result<String, TranspileError> {
+    /// nothing to run; `fusion`, when given, adds one module per domain after the bodies' own.
+    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>], fusion: Option<&FusionPlan>) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -73,7 +74,10 @@ impl LibraryPrinter {
             }
             let strukt = Text::identifier(&Self::camel(&Text::spelled_cased(body.name())));
             let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses)?;
-            modules.push((body.name(), module, strukt, text));
+            modules.push((body.name().to_string(), module, strukt, text));
+        }
+        for unit in Self::units(ir, plans, fusion, &mut shapes, &mut uses)? {
+            modules.push((unit.name, unit.module, FusedUnitPrinter::STRUCT.to_string(), unit.text));
         }
         uses.extend(shapes.uses().iter().copied());
         for path in ["piperine_abi::raw::RawLibrary", "piperine_abi::raw::RawDeviceType", "std::sync::OnceLock"] {
@@ -137,6 +141,18 @@ impl LibraryPrinter {
             t.line(&derive);
         }
         Ok(t.finish())
+    }
+
+    /// The module of each domain of `fusion`, in plan order; none without a plan.
+    fn units(ir: &Ir, plans: &[Option<BodyPlan>], fusion: Option<&FusionPlan>, shapes: &mut ShapePrinter, uses: &mut BTreeSet<&'static str>) -> Result<Vec<crate::print::fused::FusedModule>, TranspileError> {
+        let Some(fusion) = fusion else { return Ok(Vec::new()) };
+        let mut units = Vec::new();
+        for (index, domain) in fusion.domains.iter().enumerate() {
+            let unit = fusion.unit(ir, plans, index).map_err(|refused| TranspileError::Unsupported { form: refused.to_string(), path: format!("fused unit {index}"), origin: ir.top().body().origin().clone() })?;
+            let layout = WorkLayout::of(ir, plans, domain, &unit);
+            units.push(FusedUnitPrinter::new(ir, plans, (index, domain), &unit, &layout).module(shapes, uses)?);
+        }
+        Ok(units)
     }
 
     /// The `pub mod` of one body.
