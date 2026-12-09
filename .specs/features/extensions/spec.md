@@ -32,7 +32,7 @@ Three planned features covered this ground with three specs that shared five dec
 | U1 | A package has exactly three capabilities: it provides MSL libraries; it provides binary devices or co-simulation (OSDI enters as a binary device through an adapter); it provides CLI scripts and tools. |
 | U2 | `cli-packages` carries no add-ons. ngspice raw output, PNG and terminal plots go to a later feature `run-outputs`. The REPL goes to the host features. |
 | U3 | Native functions (`extern "C" fn`, `#[derivative]`, `[native]`) are out. They stay refused with `P0001`. GAPS L12 gets the owner `native-functions`, a new ROADMAP row. |
-| U4 | Trust is TOFU through the lockfile. The first use records the pin silently; a later mismatch is an error; `--locked` is for CI. A cargo-built artifact pins its input (commit, `Cargo.lock` hash, rustc version), in the style of `Cargo.lock`. A prebuilt binary and an `.osdi` file pin their output sha256. |
+| U4 | Trust is TOFU through the lockfile. The first use records the pin silently; a later mismatch is an error; `--locked` is for CI. A cargo-built artifact pins its input (commit, `Cargo.lock` hash, rustc version), in the style of `Cargo.lock`. A prebuilt binary and an `.osdi` file pin their output sha256. Amended by AFK-8: the rustc version leaves the pin and joins the local cache key. |
 | U5 | The licence is the project author's choice. SPDX is shown and never blocks. Plugins run in-process in v1; out-of-process comes later and only for crash isolation. |
 | U6 | A prebuilt artifact is tagged per machine target, the Rust target triple, plus optional CPU features. The host picks the artifact of its own target; with none, it builds from source when the package gives a source and cargo is there; otherwise a named error lists the targets offered and the host's. The lockfile pins per (artifact, target). Before `dlopen` the loader checks the file's format and architecture. The ABI fingerprint sits beside the target, not instead of it. `.osdi` files are native code and follow the same rules. |
 | U7 | Many targets in one package is a first-class case: the manifest holds, per device library or tool, a table of target to artifact; a helper command builds every listed target and fills the table. |
@@ -81,7 +81,7 @@ Three planned features covered this ground with three specs that shared five dec
 | Q17 MCU additions | here: the text param, the `HORIZON` fix (R5), the bench V17; the rest in `arduino-simulator` | modelling document Q17 | y - orchestrator, delegated |
 | Q18 licence | `license` (SPDX) shown by `add` and `tree --licenses`; never blocks | U5 | y - user |
 | Q19 name | `extensions` | modelling document Q19 | y - orchestrator, delegated |
-| Q20 what TOFU pins for a cargo-built artifact | the input: commit, sha256 of `Cargo.lock`, rustc version; the output hash stays in the local cache | U4 | y - user |
+| Q20 what TOFU pins for a cargo-built artifact | the input: commit and sha256 of `Cargo.lock`; the rustc version and the host target are part of the local cache key, where the output hash also stays | U4, amended by AFK-8 | y - user for the input pin; n - AFK-8 for the rustc version |
 | AFK-1 the text type | `str`, not `&str` | see AFK decisions | n - for the user's review |
 | AFK-2 the interpreter's refusal (FM-15) | no requirement: `interpreter-removal` runs first | see AFK decisions | n - for the user's review |
 | AFK-3 a package without `src/lib.msl` | still `E0175`: every package holds its crate | see AFK decisions | n - for the user's review |
@@ -89,6 +89,7 @@ Three planned features covered this ground with three specs that shared five dec
 | AFK-5 a fat container | none: one file per target, in a directory or behind a URL | see AFK decisions | n - for the user's review |
 | AFK-6 §8.5.15 (`A2D`/`D2A` in front of analog pins) | applies to `"cosim"` only | see AFK decisions | n - for the user's review |
 | AFK-7 a built artifact of a `path` package | not pinned, as a `path` package is not locked | see AFK decisions | n - for the user's review |
+| AFK-8 the rustc version of a cargo-built artifact | out of the pin; in the local cache key with the host target | see AFK decisions | n - for the user's review |
 | The host's target | the triple the running `piperine` was built for; matching is by exact triple | U6; today's `Toolchain::host_target` knows five triples and names Windows `x86_64-pc-windows-gnu` | n - planner |
 | Telling a name from a path in `#[link]` | the string is a library name when it is an identifier (A.1); anything else is a path. A file with an identifier's spelling is written `./name` | Q5 leaves the test unsaid; an identifier holds no `/` and no `.` | n - planner |
 | A relative path inside a text param | passed unchanged; the device resolves it against the process's working directory | the ABI passes bytes; a resolution rule belongs to the feature that reads files (`arduino-simulator`) | n - planner |
@@ -98,7 +99,7 @@ Three planned features covered this ground with three specs that shared five dec
 | New error codes | `E0177`, `E0178`, `E0179` (the three free codes of the package block) | `design.md` "Error-code plan"; F0 confirms each is still free | n - planner |
 | GAPS V17 and MD-91 | both arrive with `digital-performance`; this spec cites them by name | the modelling document was written against that branch | y - code |
 
-**Open questions:** none - all resolved or logged above. The seven AFK rows are decided and wait for the user's review.
+**Open questions:** none - all resolved or logged above. The eight AFK rows are decided and wait for the user's review.
 
 ### AFK decisions
 
@@ -112,7 +113,8 @@ Each was found where the modelling document disagrees with the code or the speci
 | AFK-4 | The modelling document says the fingerprint "disappears at release 1.0". Then a 1.0 host cannot tell a pre-release library (same symbol, `minor` 0) from a released one. | (a) the field stays in `Library`; a released contract writes 0; a loader of a released contract refuses any other value. (b) remove the field at 1.0. (c) a second exported symbol that 1.0 drops. | **(a)**. The comparison ends at 1.0, the refusal of pre-release libraries does not. |
 | AFK-5 | The user asked whether one file should hold several targets (a universal binary, an archive with one member per target). | (a) no container: one file per target, at a `path` inside the package or behind a `url`; `piperine prebuild` lays them out as `prebuilt/<target>/<file>`. (b) an archive with one member per target. (c) fat binaries. | **(a)**. A `cdylib` universal binary exists on macOS only; an archive adds an unpack step and a second hash; a git package already is the archive. |
 | AFK-6 | §8.5.15 says "a foreign model with analog pins sits behind `A2D` and `D2A`". An `extern "device"` module has analog pins of its own (the AVR's ADC pin). | (a) §8.5.15 applies to `"cosim"` only. (b) strike §8.5.15. | **(a)**. The rule was written for a discrete-only co-simulator, and stays true for it. |
-| AFK-7 | U4 pins a cargo-built artifact by commit, `Cargo.lock` hash and rustc version. A `path` package has no commit and no `[[package]]` entry. | (a) a built artifact of a `path` package is not pinned: it is the user's working tree, rebuilt when its sources change. (b) pin `Cargo.lock` and rustc without a commit. | **(a)**. It is the rule `path` packages already follow. A prebuilt file and an `.osdi` file are pinned by sha256 wherever they live (U4). |
+| AFK-7 | U4 pins a cargo-built artifact by its inputs, the commit first. A `path` package has no commit and no `[[package]]` entry. | (a) a built artifact of a `path` package is not pinned: it is the user's working tree, rebuilt when its sources change. (b) pin `Cargo.lock` without a commit. | **(a)**. It is the rule `path` packages already follow. A prebuilt file and an `.osdi` file are pinned by sha256 wherever they live (U4). |
+| AFK-8 | U4 puts the rustc version in the pin of a cargo-built artifact. Then two developers, or a developer and CI, with different compilers get `E0177` on the same sources, and a real `Cargo.lock` records no compiler. This departs from U4 as the user stated it. | (a) the pin is the commit and the `Cargo.lock` hash; the rustc version and the host target are part of the local cache key, so another compiler rebuilds. (b) keep the rustc version in the pin, as U4 says. | **(a)**, decided by the orchestrator. The pin says which source is trusted; the compiler is the machine's own, like the target. |
 
 ### Implicit-requirement dimensions
 
@@ -285,7 +287,8 @@ Requirement ids are `<group>-<nn>`. The groups: `PKG` capability 1 (merge M1); `
 1. WHEN a device library has no prebuilt artifact for the host's target and gives a `crate` THEN the system SHALL run the user's `cargo build --release` in that crate with a target directory inside the Piperine cache, and take the `cdylib` it produces.
 2. IF no `cargo` is found THEN the system SHALL exit 1 with `E0179` naming the library, the host's target and both ways out: install Rust, or ask the author for a prebuilt artifact.
 3. IF `cargo build` fails THEN the system SHALL exit 1 with `E0179` naming the library and show cargo's own output.
-4. WHEN the inputs of a built library (the package's commit or, for a path package, the crate's files; `Cargo.lock`; the rustc version) are unchanged since the last build THEN the system SHALL load the cached output without running cargo.
+4. WHEN the inputs of a built library (the package's commit or, for a path package, the crate's files; `Cargo.lock`; the rustc version; the host's target) are unchanged since the last build THEN the system SHALL load the cached output without running cargo.
+5. WHEN the rustc version differs from the one that built the cached output and the pinned commit and `Cargo.lock` are unchanged THEN the system SHALL build again, keep the lockfile byte-identical and SHALL NOT report `E0177`.
 
 **DEV-06. Loading a device library** (ABI §2.1, §11.1, §11.3, U6)
 
@@ -465,7 +468,7 @@ Requirement ids are `<group>-<nn>`. The groups: `PKG` capability 1 (merge M1); `
 
 **Acceptance Criteria**:
 
-1. WHEN an artifact is used for the first time for a (package, library or tool, target) THEN the system SHALL append one `[[artifact]]` entry to the lockfile without asking: for `origin = "prebuilt"` and `origin = "file"` the output `sha256`; for `origin = "built"` the package's `commit`, the sha256 of the crate's `Cargo.lock` and the rustc version; and for every origin the `target` and, for a device library, `abi`.
+1. WHEN an artifact is used for the first time for a (package, library or tool, target) THEN the system SHALL append one `[[artifact]]` entry to the lockfile without asking: for `origin = "prebuilt"` and `origin = "file"` the output `sha256`; for `origin = "built"` the package's `commit` and the sha256 of the crate's `Cargo.lock`; and for every origin the `target` and, for a device library, `abi`.
 2. WHEN a lockfile written on `x86_64-unknown-linux-gnu` is used on `aarch64-unknown-linux-gnu` THEN the system SHALL add the entry of the second target and SHALL leave the first target's entry byte-identical and unchecked.
 3. WHEN an artifact's pin is already in the lockfile and matches THEN the system SHALL write nothing.
 4. The system SHALL sort `[[artifact]]` entries by `package`, then `library` or `tool` or `file`, then `target`.
@@ -475,8 +478,8 @@ Requirement ids are `<group>-<nn>`. The groups: `PKG` capability 1 (merge M1); `
 **Acceptance Criteria**:
 
 1. IF a `prebuilt` or `file` artifact's sha256 differs from the lockfile's entry for the host's target THEN the system SHALL exit 1 with `E0177` naming the package, the artifact, the target and both hashes, and the remedy `piperine update <package>`.
-2. IF a `built` artifact's commit, `Cargo.lock` hash or rustc version differs from its entry THEN the system SHALL exit 1 with `E0177` naming which of the three differs and both values.
-3. WHEN a `built` artifact is rebuilt on another machine with the same three inputs and other output bytes THEN the system SHALL NOT report a mismatch.
+2. IF a `built` artifact's commit or `Cargo.lock` hash differs from its entry THEN the system SHALL exit 1 with `E0177` naming which of the two differs and both values.
+3. WHEN a `built` artifact is rebuilt on another machine with the same commit and `Cargo.lock` and other output bytes THEN the system SHALL NOT report a mismatch.
 4. WHEN `piperine update <package>` runs THEN the system SHALL record again the pins of that package's artifacts for the host's target and print one line per pin that changed.
 
 **ART-06. `--locked` with artifacts** (U4, U6)
@@ -756,7 +759,7 @@ To do, by the phase named. Nothing under `docs/` is edited by this spec. Each am
 | A1 | Part I §3.6.3 and the manifest key table | Add `[package] license` (string) and `[package] piperine` (requirement); add the table `[device-libraries.<name>]` with `crate`, `format`, and `prebuilt.<target>` entries of `path` or `url`, `sha256`, `features`. `[native]` is not added | F0 (text), F1 and F2 (code) |
 | A2 | Part I §3.6.3, "Tables the language allows and does not define" | Add `[tools]`: defined by the host, and read in a dependency | F0, F5 |
 | A3 | Part I §3.6.9, §3.6.10 | `piperine` is a requirement on the host's version. One `[package] name` is located at one source and commit in a graph (`E0173`) | F0, F1 |
-| A4 | Part I §3.6.13, §3.6.14 | The lockfile is `version = 2`; version 1 is read. `[[package]]` gains `license`. New `[[artifact]]` entries: `package`, one of `library`, `tool`, `file`, `target`, `origin` (`prebuilt`, `file`, `built`), then `sha256` or (`commit`, `cargo-lock`, `rustc`), and `abi` for a device library. The trust rule: first use records, a mismatch is an error, an explicit update records again; entries of other targets are kept and not checked | F0, F1 (packages), F2 and F4 (artifacts) |
+| A4 | Part I §3.6.13, §3.6.14 | The lockfile is `version = 2`; version 1 is read. `[[package]]` gains `license`. New `[[artifact]]` entries: `package`, one of `library`, `tool`, `file`, `target`, `origin` (`prebuilt`, `file`, `built`), then `sha256` or (`commit`, `cargo-lock`), and `abi` for a device library. The trust rule: first use records, a mismatch is an error, an explicit update records again; entries of other targets are kept and not checked | F0, F1 (packages), F2 and F4 (artifacts) |
 | A5 | Part I §3.6 errors | `E0171` gains the new keys' forms; `E0173` gains the host requirement and the one-version rule; `E0176` reads "`version` other than 1 or 2" and the artifact entry's forms; new `E0177` (a pin that does not match), `E0178` (a resolution refused under `--locked` or `--offline`), `E0179` (an artifact that cannot be obtained) | F0 |
 | A6 | Part I §3.6.4 | No change of rule; the H18 defect is the code's (the message and the refusal of a single file). The amendment is one clarifying sentence: a single root file is never refused for its stem | F0, F1 |
 | A7 | Part III §8.5.8 | The ABI string is `"device"`, `"cosim"`, `"osdi"` or, in `std` only, `"intrinsic"`. `"device"` is the device ABI itself: the library's shape decides the pins. `"cosim"` is a profile of `"device"`: discrete ports only, every reaction irreversible. `"osdi"` names the adapter, which is part of the implementation | F0, F2 |
@@ -929,6 +932,7 @@ No capture binds. The table lists where this spec departs from the modelling doc
 | A package may lack capability 1 | `src/lib.msl` stays required | AFK-3 |
 | The fingerprint disappears at 1.0 | The field stays and is 0 | AFK-4 |
 | The lockfile example pins a built artifact with a `commit` | The same for a git package; nothing pinned for a path package | AFK-7 |
+| A built artifact's pin holds `rustc` (Q20, U4) | The pin is `commit` and `cargo-lock`; rustc and the target key the local cache | AFK-8 |
 | `E0374` for a `"cosim"` reaction that is not irreversible, without saying who raises it | Raised by the host with the binary at hand (COS-02) | follows Q6 |
 
 ## Sources

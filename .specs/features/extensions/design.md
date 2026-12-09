@@ -297,8 +297,7 @@ library = "avr"
 target = "riscv64gc-unknown-linux-gnu"
 origin = "built"
 commit = "4e1d2a9c0b7f3e8a11d6c2b94f0a5e7d3c1b2a90"
-cargo-lock = "c07a…"
-rustc = "1.92.0"
+cargo-lock = "c07a…"                # no rustc: the compiler keys the local cache (AFK-8)
 abi = "1.0+3b7e91a2c4d5e6f7"
 
 [[artifact]]                        # an .osdi file linked by path: native code, pinned by its output
@@ -439,9 +438,11 @@ stateDiagram-v2
 
 | What is compared | `prebuilt`, `file` | `built` |
 | ---------------- | ------------------ | ------- |
-| The pin | the output `sha256` | `commit`, sha256 of `Cargo.lock`, `rustc` version |
-| "Matches" | the file's bytes hash to the pin | the three inputs equal the pin; the output's bytes are not compared across machines |
-| Where the output hash lives | the lockfile | the local cache only, keyed by the three inputs and the target |
+| The pin | the output `sha256` | `commit`, sha256 of `Cargo.lock` |
+| "Matches" | the file's bytes hash to the pin | the commit and the `Cargo.lock` hash equal the pin; the compiler and the output's bytes are not compared |
+| Where the output hash lives | the lockfile | the local cache only |
+| The local cache key | the output `sha256` | commit (or, for a `path` package, a hash of the crate's files), `Cargo.lock` hash, rustc version, host target |
+| Another rustc on the same pin | n/a | a cache miss: build again; the lockfile is untouched and there is no `E0177` (AFK-8) |
 | A build with other bytes on another machine | n/a | not a mismatch (ART-05 AC 3) |
 
 Order with the author's hash: fetch, compare with the manifest's `sha256` (`E0179` on a difference), then judge the pin. A package republished under the same tag with a new binary and a new manifest `sha256` passes the author's check and stops at the pin with `E0177`: that is the case TOFU exists for.
@@ -651,7 +652,7 @@ The design is drawn against `main` at `87f131f42`. These features run first and 
 | ------- | -------- | ------ | ---------- |
 | The host's triple is a five-row table and names Windows `x86_64-pc-windows-gnu`; a package may ship `x86_64-pc-windows-msvc` | `crates/piperine-transpile/src/toolchain.rs:82` | A Windows host built for `gnu` finds no match in a package that ships `msvc` only, and falls back to a build | Exact-triple matching is the rule (U6). `HostTarget::current` reads `target_env`, so an `msvc`-built host matches `msvc`. A compatibility table between environments is a later, explicit amendment; the `E0179` text lists the targets, so the cause is visible |
 | The fingerprint changes on any edit of `piperine-abi`, comments included | `crates/piperine-transpile/src/abi_source.rs` | Every prebuilt plugin is refused after an unrelated ABI-crate commit | Accepted while unreleased (Q3). The refusal names the remedy. F7's release ends it. The ratchet test makes each change deliberate |
-| `rustc` version is part of a built artifact's pin | U4 | Two developers with different toolchains get `E0177` on a `built` artifact | The message names `rustc` as what differs; the plugin's crate can pin its toolchain with `rust-toolchain.toml`; a prebuilt entry avoids the build. Flagged for the user's review as a consequence of U4 |
+| A built artifact's pin does not name the compiler (AFK-8) | `TrustLedger`, the `built` origin | Two machines with different compilers load different bytes from the same pinned source, and the lockfile does not show it | Intended: the pin says which source is trusted, as `Cargo.lock` does. The rustc version and the target key the local cache, so a new compiler rebuilds and never reuses another compiler's output. A package that needs one compiler pins it with `rust-toolchain.toml` in its crate, or ships a prebuilt entry |
 | An `.osdi` file the user recompiles is pinned by its bytes | U4 | Each recompile of a model under development is `E0177` until `piperine update` | The message names the command. If it proves too sharp in use, a `path`-package exemption like AFK-7 is one amendment away; not taken now because U4 names `.osdi` files explicitly |
 | `Loaded::open` is tied to `CacheEntry` and is the transpiler's only `unsafe` file | `crates/piperine-transpile/src/load.rs:53` | Widening it touches the cache path that every run uses | The cache path keeps its behaviour through `Contract::CacheBuilt`; the existing load tests run unchanged before any foreign test is added |
 | `Lockfile::parse` is strict: exactly four keys, `version` 1 | `crates/piperine-project/src/lockfile.rs:50` | An older `piperine` reading a v2 lockfile fails with `E0176` | Correct behaviour (fail loud). `[package] piperine` gives authors the way to say which host they need |
@@ -680,4 +681,4 @@ The design is drawn against `main` at `87f131f42`. These features run first and 
 | Checks against the binary | One `DeclarationRule` table read by the check and by the stub | The two cannot drift |
 | Cross-target tests | Header-only fixture files and constructed `HostTarget`s | Proves the rule on one machine, with no cross toolchain |
 
-**Project-level decision to record at F0** (one `MD` entry, the next free number): the three capabilities of a package; the `"device"` ABI string with `"cosim"` as its profile and `"osdi"` through the in-tree adapter; the declaration checked by the host and never at elaboration; TOFU through the lockfile with input pins for cargo builds; artifacts tagged per target and checked before `dlopen`; the ABI fingerprint until release 1.0; native functions out, owned by `native-functions`. It supersedes MD-60's "plugins go away for now" and conforms to MD-11, MD-24, MD-58, MD-59, MD-62, MD-63, MD-86 and MD-90.
+**Project-level decision to record at F0** (one `MD` entry, the next free number): the three capabilities of a package; the `"device"` ABI string with `"cosim"` as its profile and `"osdi"` through the in-tree adapter; the declaration checked by the host and never at elaboration; TOFU through the lockfile with input pins (commit and `Cargo.lock` hash) for cargo builds; artifacts tagged per target and checked before `dlopen`; the ABI fingerprint until release 1.0; native functions out, owned by `native-functions`. It supersedes MD-60's "plugins go away for now" and conforms to MD-11, MD-24, MD-58, MD-59, MD-62, MD-63, MD-86 and MD-90.
