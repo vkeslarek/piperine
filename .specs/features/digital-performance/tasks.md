@@ -1559,8 +1559,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] `piperine-plan` circuit tests: `with_fusion_off_every_device_is_a_member`, `a_unit_is_one_device_and_a_foreign_device_is_never_fused`, `a_domain_with_no_module_is_placed_as_its_members`, `the_pass_limit_is_the_microstep_bound`
-- [ ] Gate check passes: Golden, then Engine
+- [x] `piperine-plan` circuit tests: `with_fusion_off_every_device_is_a_member`, `a_unit_is_one_device_and_a_foreign_device_is_never_fused`, `a_domain_with_no_module_is_placed_as_its_members`, `the_pass_limit_is_the_microstep_bound`
+- [x] Gate check passes: Golden, then Engine
 
 **Tests**: integration
 **Gate**: golden

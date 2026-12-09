@@ -869,6 +869,20 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
 - **T54, the fault commit opens no group (AFK decision 2026-12-09, for the user's review).** A fault in pass 1 commits
   the member's ordinal through `fault` before any `registers` commit; T53's refusal of a commit before the first group
   exempts statement 1, which is made at the call's own microstep.
+- **T55, `FusionChoice` without its mode (AFK decision 2026-12-09, for the user's review).** §8.5 writes
+  `Units(FusionMode)`; `FusionMode` arrives with DP-P6 (T62), as T49's `Modules::fused(domain)` did, so T55 gives
+  `FusionChoice::Units` no payload and T62 adds it. The supplier hands the netlist the fusion plan its units were made
+  from and each unit's plan (`Modules::fusion_plan`, `Modules::fused_unit`, both `None` by default).
+- **T55, where a unit stands.** A unit is placed at `fused:<domain>`, the name of its module, which no instance path
+  takes, in the place of its first member in instance order; its port nets are the nets its members are bound to
+  unfused, by name (`{member}.{param}` for a param, `{member}.{stream}` for a record stream).
+- **T55, a port of an instance outside the domain on one of its internal nets (AFK decision 2026-12-09, for the
+  user's review).** An inert instance (a body that only declares the carriers its children meet on, such as the top)
+  binds every carrier it declares, internal nets included; §8.1 counts it as no reader, so the net stays internal and
+  its name belongs to the unit's slot. The netlist binds such a port to a net of its own, `fused:<domain>.<net>`,
+  which nothing reads or writes; the slot already starts at the value that instance's carrier seeds (the first seed of
+  §8.2). The alternatives (refusing the domain, or dropping inert instances, which would lose the seeds of nets outside
+  every domain) were dearer or changed a run.
 - **T53, test words.** The task's test names need `g` (a glossary row: the group number of §8.4), `alive`, `forget`
   and `forgets` (dictionary words).
 

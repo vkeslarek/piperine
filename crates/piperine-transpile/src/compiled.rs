@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{BodyId, Ir};
-use piperine_plan::{BodyPlan, DerivePlan, Modules, PlanNetlist};
+use piperine_plan::{BodyPlan, DerivePlan, FusedUnitPlan, FusionPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
 use crate::cache::CacheEntry;
@@ -46,6 +46,10 @@ pub struct Compiled {
     modules: Vec<Option<&'static RawDeviceType>>,
     /// The module of each fused unit, by domain of the design's fusion plan.
     units: Vec<&'static RawDeviceType>,
+    /// The fusion plan the units were printed from.
+    fusion: FusionPlan,
+    /// The plan of each fused unit, by domain.
+    unit_plans: Vec<FusedUnitPlan>,
 }
 
 impl Compiled {
@@ -83,7 +87,7 @@ impl Compiled {
                 cause: format!("has no symbol `{}` and the design derives params from others", crate::print::derive::SYMBOL),
             });
         }
-        Ok(Compiled { ir, entry, loaded, report, modules, units })
+        Ok(Compiled { ir, entry, loaded, report, modules, units, fusion: fused.plan.clone(), unit_plans: fused.shapes.clone() })
     }
 
     /// The module of each unit of `fused`, its default shape checked against the unit's plan.
@@ -149,5 +153,13 @@ impl Modules for Compiled {
 
     fn fused(&self, domain: usize) -> Option<&'static RawDeviceType> {
         self.units.get(domain).copied()
+    }
+
+    fn fusion_plan(&self) -> Option<&FusionPlan> {
+        Some(&self.fusion)
+    }
+
+    fn fused_unit(&self, domain: usize) -> Option<&FusedUnitPlan> {
+        self.unit_plans.get(domain)
     }
 }

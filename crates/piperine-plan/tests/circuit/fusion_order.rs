@@ -14,8 +14,8 @@ use crate::fusion_source::{CLOCK, FusionSource, MIX, SOURCE, TOGGLE};
 
 /// A device that serves a body plan's shape and runs nothing: what binding a design needs to build the engine's order,
 /// with no backend.
-struct ShapeOnly {
-    shape: SharedShape,
+pub(crate) struct ShapeOnly {
+    pub(crate) shape: SharedShape,
 }
 
 impl ShapeOnly {

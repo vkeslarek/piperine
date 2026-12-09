@@ -7,7 +7,7 @@
 //! - `plan`, `pin`, `resolved`, `array`: the plan of one body and the layouts of its pins, of a resolved net and of an array
 //!   of carriers; `digital`, `composite`, `widths`: the digital half of a plan and the layouts of aggregates and number widths;
 //! - `derive`: the params a design derives from other params; `netlist`: the circuit of a design; `fusion`: which
-//!   instances run as one fused unit (`digital-performance` DP-P5), a side table beside the `Ir`.
+//!   instances run as one fused unit, a side table beside the `Ir`; `placement`: a fused domain as the netlist places it.
 //!
 //! Data path: `Ir` → `BodyPlan` (the shape and what each function computes) → `PlanNetlist` → `CircuitInstance`.
 
@@ -21,6 +21,7 @@ mod error;
 mod fusion;
 mod netlist;
 mod pin;
+mod placement;
 mod plan;
 mod resolved;
 mod widths;
@@ -34,7 +35,7 @@ pub use fusion::{
     FusionInputs, FusionPlan, FusionReport, InputStability, InstanceNets, InstanceStanding, MemberReaction, NetUsage, ReadAspects, ScheduleRun, SlotWriter, StateByte, UnitPinBinding, ValuePin,
 };
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan};
-pub use netlist::{Modules, PlanNetlist};
+pub use netlist::{FusionChoice, Modules, PlanNetlist};
 pub use pin::PinLayout;
 pub use plan::{BodyPlan, DelayedPins, FunctionPlan, PlanMode, PlanPins, ResolvedPins, PlanSource, PlanTarget, PlanTerm};
 pub use resolved::DriveLayout;

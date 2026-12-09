@@ -1,14 +1,28 @@
 //! `PlanNetlist::circuit`: the IR's instance table as `CircuitBuilder` calls, over whatever supplies
-//! the module of each body.
+//! the module of each body, and with `FusionChoice::Units` the module of each fused unit.
+
+use std::collections::BTreeMap;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_ir::{BodyId, CarrierRole, TypeConstant, Holder, Ir, NodeRef};
+use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NodeRef};
 use piperine_solver::device_authoring::{AnalogError, SolverDomain};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
+use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;
 use crate::array::ArrayPin;
+use crate::fusion::{FusedUnitPlan, FusionPlan};
 use crate::pin::PinLayout;
+use crate::placement::FusedPlacement;
+
+/// Whether the netlist places a fused domain as one device (design.md §8.5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FusionChoice {
+    /// Every instance is its own device: the circuit of a design with no fusion, the oracle of a fused run.
+    #[default]
+    Members,
+    /// Each domain whose unit the supplier has is one device; its members are not placed.
+    Units,
+}
 
 /// Who supplies the module of a body: the interpreter, or a compiled library.
 pub trait Modules {
@@ -20,6 +34,27 @@ pub trait Modules {
     fn fused(&self, _domain: usize) -> Option<&'static RawDeviceType> {
         None
     }
+
+    /// The fusion plan the units of `fused` were made from; `None` (the default) when this supplier fuses nothing.
+    fn fusion_plan(&self) -> Option<&FusionPlan> {
+        None
+    }
+
+    /// The plan of the unit of domain `domain` (its shape and the net of each port); `None` (the default) when this
+    /// supplier fuses nothing.
+    fn fused_unit(&self, _domain: usize) -> Option<&FusedUnitPlan> {
+        None
+    }
+}
+
+/// A unit the netlist places: its module and where it stands.
+struct PlacedUnit<'a> {
+    /// The unit's module.
+    module: &'static RawDeviceType,
+    /// The domain's index in the fusion plan.
+    index: usize,
+    /// The domain and its unit.
+    placement: FusedPlacement<'a>,
 }
 
 /// The instance table of one design, ready to be bound to the modules of its bodies.
@@ -30,12 +65,18 @@ pub struct PlanNetlist<'a> {
     microsteps: Option<usize>,
     time_point_rule: Option<TimePointRule>,
     session_parameters: Vec<(String, f64)>,
+    fusion: FusionChoice,
 }
 
 impl<'a> PlanNetlist<'a> {
     /// A netlist over the design, with solver defaults and no session parameters.
     pub fn new(ir: &'a Ir) -> PlanNetlist<'a> {
-        PlanNetlist { ir, resolution: None, microsteps: None, time_point_rule: None, session_parameters: Vec::new() }
+        PlanNetlist { ir, resolution: None, microsteps: None, time_point_rule: None, session_parameters: Vec::new(), fusion: FusionChoice::Members }
+    }
+
+    /// This netlist with the fusion choice `fusion`; `FusionChoice::Members` when never given.
+    pub fn with_fusion(self, fusion: FusionChoice) -> PlanNetlist<'a> {
+        PlanNetlist { fusion, ..self }
     }
 
     /// This netlist with the session's tick length (the `RESOLUTION` global), in seconds; the
@@ -109,59 +150,105 @@ impl<'a> PlanNetlist<'a> {
         for (name, value) in &self.session_parameters {
             builder.session_param(name, ParamValue::Real(*value));
         }
+        let units = self.placed_units(modules);
+        let unit_of: BTreeMap<InstanceId, usize> = units.iter().enumerate().flat_map(|(k, unit)| unit.placement.members().iter().map(move |member| (*member, k))).collect();
+        let detached: BTreeMap<String, String> = units.iter().flat_map(|unit| unit.placement.internal_nets().map(|net| (net.clone(), format!("{}.{net}", FusedPlacement::path(unit.index))))).collect();
+        let mut placed = vec![false; units.len()];
         for instance in ir.instances() {
-            let body = instance.body();
-            let Some(module) = modules.module(body.id()) else { continue };
-            let mut ports: Vec<BindPort> = instance
-                .bindings()
-                .iter()
-                .map(|r| match r {
-                    NodeRef::Node(id) => BindPort::Node(nodes[id.index()].clone()),
-                    NodeRef::Ground => BindPort::Node(ground.clone()),
-                })
-                .collect();
-            for c in 0..body.carriers().len() {
-                if !BodyPlan::carrier_is_port(body, c as u32) {
-                    continue;
+            // a member of a placed unit is not placed; the unit stands where its first member would
+            if let Some(&k) = unit_of.get(&instance.id()) {
+                if !std::mem::replace(&mut placed[k], true) {
+                    let unit = &units[k];
+                    builder.fused_device(unit.module, &FusedPlacement::path(unit.index), &[], &unit.placement.ports()?, unit.placement.device()?);
                 }
-                ports.push(match (instance.net(c), Self::window_of(instance, c)) {
-                    (Some(net), Some(window)) => BindPort::Window { net: net.path().to_string(), first: window.first, length: window.length.unwrap_or(1) },
-                    (Some(net), None) => BindPort::Net(net.path().to_string()),
-                    (None, _) => BindPort::Open,
-                });
+                continue;
             }
-            // a drive of one element writes a scalar pin bound to that element of the array net (`PlanPins::element_drives`)
-            for drive in body.drives().iter().filter(|d| d.element.is_some() && d.after.is_none()) {
-                let window = match (instance.net(drive.carrier as usize), drive.element) {
-                    (Some(net), Some(first)) => BindPort::Window { net: net.path().to_string(), first, length: 1 },
-                    _ => BindPort::Open,
-                };
-                ports.push(window);
-            }
-            // a resolved carrier's drive pin, then its others pin when the body calls `others()`, in carrier order
-            for (c, carrier) in body.carriers().iter().enumerate() {
-                if matches!(carrier.role, CarrierRole::Resolved { .. }) {
-                    ports.extend(Self::resolved_ports(self.ir, instance, c));
-                }
-            }
-            let mut values: Vec<(&str, ParamValue)> = Vec::new();
-            for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| param.default.as_ref() != Some(*given)) {
-                let value = match given {
-                    TypeConstant::Real(r) => ParamValue::Real(r.get()),
-                    TypeConstant::Bool(b) => ParamValue::Bool(*b),
-                    // The solver's integer leaf; an `N`-bit value fits its 64 bits.
-                    TypeConstant::Integer(v) => ParamValue::Integer(*v as i64),
-                    // A composite, a float of a width other than `f64` and an integer wider than 64
-                    // bits are exactly the pin's bytes (`PinLayout::bytes_in`).
-                    TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => ParamValue::Bytes(PinLayout::bytes_in(ir, &param.value_type, *given).ok_or_else(|| {
-                        AnalogError::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a composite constant that is no value of {}", instance.path(), param.name, param.value_type))
-                    })?),
-                };
-                values.push((param.name.as_str(), value));
-            }
+            let Some(module) = modules.module(instance.body().id()) else { continue };
+            // a port on a unit's internal net is no reader of it (the fusion plan saw none): it is given a net of its own
+            let ports = self.instance_ports(instance, &nodes, &ground).into_iter().map(|port| match port {
+                BindPort::Net(net) if detached.contains_key(&net) => BindPort::Net(detached[&net].clone()),
+                port => port,
+            });
+            let ports: Vec<BindPort> = ports.collect();
+            let values = self.instance_values(instance)?;
             builder.device(module, instance.path(), &values, &ports);
         }
         builder.build()
+    }
+
+    /// The units this netlist places: none for `FusionChoice::Members`; for `FusionChoice::Units`, each domain of the
+    /// supplier's fusion plan whose module and unit plan it supplies (a domain with no module is placed as its members).
+    fn placed_units<'m>(&self, modules: &'m impl Modules) -> Vec<PlacedUnit<'m>>
+    where
+        'a: 'm,
+    {
+        let Some(plan) = modules.fusion_plan().filter(|_| self.fusion == FusionChoice::Units) else { return Vec::new() };
+        let mut units = Vec::new();
+        for (index, domain) in plan.domains.iter().enumerate() {
+            let (Some(module), Some(unit)) = (modules.fused(index), modules.fused_unit(index)) else { continue };
+            units.push(PlacedUnit { module, index, placement: FusedPlacement::new(self.ir, domain, unit) });
+        }
+        units
+    }
+
+    /// The ports of `instance`: its nodes by position (`ground` for the reference), then each carrier that is a port,
+    /// each element drive's window and each resolved carrier's drive and others pins.
+    fn instance_ports(&self, instance: InstanceHandle<'_>, nodes: &[AnalogReference], ground: &AnalogReference) -> Vec<BindPort> {
+        let body = instance.body();
+        let mut ports: Vec<BindPort> = instance
+            .bindings()
+            .iter()
+            .map(|r| match r {
+                NodeRef::Node(id) => BindPort::Node(nodes[id.index()].clone()),
+                NodeRef::Ground => BindPort::Node(ground.clone()),
+            })
+            .collect();
+        for c in 0..body.carriers().len() {
+            if !BodyPlan::carrier_is_port(body, c as u32) {
+                continue;
+            }
+            ports.push(match (instance.net(c), Self::window_of(instance, c)) {
+                (Some(net), Some(window)) => BindPort::Window { net: net.path().to_string(), first: window.first, length: window.length.unwrap_or(1) },
+                (Some(net), None) => BindPort::Net(net.path().to_string()),
+                (None, _) => BindPort::Open,
+            });
+        }
+        // a drive of one element writes a scalar pin bound to that element of the array net (`PlanPins::element_drives`)
+        for drive in body.drives().iter().filter(|d| d.element.is_some() && d.after.is_none()) {
+            let window = match (instance.net(drive.carrier as usize), drive.element) {
+                (Some(net), Some(first)) => BindPort::Window { net: net.path().to_string(), first, length: 1 },
+                _ => BindPort::Open,
+            };
+            ports.push(window);
+        }
+        // a resolved carrier's drive pin, then its others pin when the body calls `others()`, in carrier order
+        for (c, carrier) in body.carriers().iter().enumerate() {
+            if matches!(carrier.role, CarrierRole::Resolved { .. }) {
+                ports.extend(Self::resolved_ports(self.ir, instance, c));
+            }
+        }
+        ports
+    }
+
+    /// The value of each param of `instance` that does not hold its body's default, by name.
+    fn instance_values(&self, instance: InstanceHandle<'a>) -> Result<Vec<(&'a str, ParamValue)>> {
+        let body = instance.body();
+        let mut values: Vec<(&'a str, ParamValue)> = Vec::new();
+        for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| param.default.as_ref() != Some(*given)) {
+            let value = match given {
+                TypeConstant::Real(r) => ParamValue::Real(r.get()),
+                TypeConstant::Bool(b) => ParamValue::Bool(*b),
+                // The solver's integer leaf; an `N`-bit value fits its 64 bits.
+                TypeConstant::Integer(v) => ParamValue::Integer(*v as i64),
+                // A composite, a float of a width other than `f64` and an integer wider than 64
+                // bits are exactly the pin's bytes (`PinLayout::bytes_in`).
+                TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => ParamValue::Bytes(PinLayout::bytes_in(self.ir, &param.value_type, *given).ok_or_else(|| {
+                    AnalogError::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a composite constant that is no value of {}", instance.path(), param.name, param.value_type))
+                })?),
+            };
+            values.push((param.name.as_str(), value));
+        }
+        Ok(values)
     }
 
     /// Declares, for every array carrier a design net is declared for, the array net of that name with its element
