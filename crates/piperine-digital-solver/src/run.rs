@@ -26,7 +26,7 @@ use crate::settle::SettleCommits;
 use crate::store::Store;
 use crate::tick::{Due, TickResolution, DigitalTick};
 use crate::error::DigitalError;
-use crate::fused::{FusedUnit, HeldObservation};
+use crate::fused::{FusedMemberPlace, FusedUnit, HeldObservation};
 
 /// The values a call reads that are not pins: time, `STATIC`, `TICK`, `HORIZON`, and the
 /// continuation values `GMIN` and `SOURCE_SCALE` (ABI §7.1).
@@ -971,6 +971,46 @@ impl EarliestDues {
     }
 }
 
+/// Where the member of a unit whose code failed stands among the instances when nothing is fused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MemberStanding {
+    /// The instances at a position below this one stand before the member.
+    before: usize,
+    /// The member's ordinal among the members of every unit, in instance order.
+    order: u32,
+}
+
+impl MemberStanding {
+    /// The standing of the member at `place` of the unit at instance position `unit`.
+    fn of(unit: usize, place: FusedMemberPlace) -> MemberStanding {
+        MemberStanding { before: unit + 1 + place.passed as usize, order: place.order }
+    }
+}
+
+/// A call of a reaction that failed.
+#[derive(Debug)]
+struct FailedCall {
+    /// What the run reports if this failure is its first.
+    error: DigitalError,
+    /// Where the code that failed stands, when it is a member's of a unit; `None` for an instance's own failure,
+    /// which stands where the instance does.
+    member: Option<MemberStanding>,
+}
+
+impl From<DigitalError> for FailedCall {
+    /// The failure of an instance that stands where it is called.
+    fn from(error: DigitalError) -> FailedCall {
+        FailedCall { error, member: None }
+    }
+}
+
+impl From<FailedCall> for DigitalError {
+    /// The error of a failure nothing stands before.
+    fn from(failed: FailedCall) -> DigitalError {
+        failed.error
+    }
+}
+
 /// A reaction of the microstep.
 struct Job {
     instance: usize,
@@ -1255,9 +1295,11 @@ impl ReactionRun<'_> {
         horizons.clear();
         horizons.extend(jobs.iter().map(|j| if pinned { at.0 } else { self.base_horizon(j) }));
         latest.reset(jobs.len(), spare);
-        for j in reversible.iter() {
-            let ran = self.call_reaction(&jobs[*j], horizons[*j], spare)?;
-            latest.set(*j, ran, spare);
+        for (called, j) in reversible.iter().enumerate() {
+            match self.call_reaction(&jobs[*j], horizons[*j], spare) {
+                Ok(ran) => latest.set(*j, ran, spare),
+                Err(failed) => return Err(self.first_failure(failed, jobs, &reversible[called + 1..], horizons, spare)),
+            }
         }
         self.cut_horizon(jobs, lists)?;
         let CallLists { irreversible, latest, spare, .. } = lists;
@@ -1272,6 +1314,25 @@ impl ReactionRun<'_> {
             latest.set(*j, ran, spare);
         }
         Ok(())
+    }
+
+    /// The failure the per-instance run reports when the call `failed`: the reactions of a microstep are called in
+    /// instance order and the first failure ends the run, and a unit runs every member where its first member stands.
+    /// When the code that failed is a member's, the jobs of `later` that stand before that member when nothing is
+    /// fused are called too, and the failure of the one that stands first is the run's. A reaction has no memory
+    /// (R3), and the run ends here, so the calls leave nothing behind.
+    fn first_failure(&mut self, mut failed: FailedCall, jobs: &[Job], later: &[usize], horizons: &[DigitalTick], spare: &mut Vec<Vec<Planned>>) -> DigitalError {
+        for j in later {
+            let Some(member) = failed.member else { break };
+            if jobs[*j].instance >= member.before {
+                break;
+            }
+            match self.call_reaction(&jobs[*j], horizons[*j], spare) {
+                Err(other) if other.member.is_none_or(|place| place.order < member.order) => failed = other,
+                Ok(_) | Err(_) => {}
+            }
+        }
+        failed.error
     }
 
     /// Another reaction's commit due before a horizon cuts it down; a cut can move a commit, so it repeats, at most
@@ -1317,7 +1378,7 @@ impl ReactionRun<'_> {
     /// Calls reaction `job` once with `HORIZON` `horizon`, checking each commit it makes (`CommitCheck`) into a list
     /// taken from `spare`. The call borrows its instance's path, bindings and reading, and reads the store in place
     /// where its `CallPlan` allows. Nothing of the engine changes.
-    fn call_reaction(&mut self, job: &Job, horizon: DigitalTick, spare: &mut Vec<Vec<Planned>>) -> Result<Ran, DigitalError> {
+    fn call_reaction(&mut self, job: &Job, horizon: DigitalTick, spare: &mut Vec<Vec<Planned>>) -> Result<Ran, FailedCall> {
         let ambient = InstantEnvironment { horizon, ..*self.ambient };
         let (store, at, samples) = (self.store, self.at, self.samples);
         let DigitalPlan { nets, instances, resolution, analysis, readings, call_plans, call_scratch, fused: table, .. } = &mut *self.plan;
@@ -1349,11 +1410,15 @@ impl ReactionRun<'_> {
             Err(e) => {
                 // a unit's code that faulted committed its member's ordinal through `fault` last: the fault is the member's
                 let member = check.made.last().and_then(|last| table.faulting_member(job.instance, last.statement, &last.bytes));
-                return Err(check.failure.take().unwrap_or_else(|| DigitalError::device_fault(e, at.0, member.unwrap_or(path))));
+                let Some(refused) = check.failure.take() else {
+                    let error = DigitalError::device_fault(e, at.0, member.map_or(path, |(member, _)| member));
+                    return Err(FailedCall { error, member: member.map(|(_, place)| MemberStanding::of(job.instance, place)) });
+                };
+                return Err(FailedCall::from(refused));
             }
         };
         if let Some(e) = check.failure.take() {
-            return Err(e);
+            return Err(FailedCall::from(e));
         }
         Ok(Ran { plan: check.made, finish })
     }

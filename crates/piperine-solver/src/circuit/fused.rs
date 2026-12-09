@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use piperine_abi::raw::{List, ShapeField, ShapeLayout, Str};
-use piperine_digital_solver::fused::{FusedRecordSite, FusedUnit, NetSlice};
+use piperine_digital_solver::fused::{FusedMemberPlace, FusedRecordSite, FusedUnit, NetSlice};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 
 /// Which state pin of the unit holds a slot.
@@ -95,6 +95,8 @@ pub struct FusedDevice {
     pub sites: Vec<FusedRecordSite>,
     /// The members' paths, by ordinal.
     pub members: Vec<String>,
+    /// Where each member stands among the devices when nothing is fused, by ordinal.
+    pub places: Vec<FusedMemberPlace>,
     /// The commit mask of `registers`: its first byte and length.
     pub mask: (u32, u32),
     /// The members' params the unit has ports for.
@@ -160,6 +162,7 @@ impl FusedDevice {
             slots,
             sites: self.sites.clone(),
             members: self.members.clone(),
+            places: self.places.clone(),
         })
     }
 }

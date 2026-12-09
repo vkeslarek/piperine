@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use piperine_ir::{InstanceId, Ir};
-use piperine_solver::device_authoring::{AnalogError, FusedDevice, FusedMemberNet, FusedParam, FusedRecordSite, FusedStatePin, SliceField, SliceLayout, SolverDomain};
+use piperine_solver::device_authoring::{AnalogError, FusedDevice, FusedMemberNet, FusedMemberPlace, FusedParam, FusedRecordSite, FusedStatePin, SliceField, SliceLayout, SolverDomain};
 use piperine_solver::prelude::{BindPort, Result};
 
 use crate::fusion::{FusedDomainPlan, FusedNet, FusedSlot, FusedState, FusedUnitPlan, LiteralDelay, UnitPinBinding};
@@ -49,12 +49,14 @@ impl<'a> FusedPlacement<'a> {
         self.unit.ports.iter().map(|binding| self.port_net(*binding).map(BindPort::Net)).collect()
     }
 
-    /// What the unit stands for: its slots, record sites, members, commit mask and members' params.
-    pub(crate) fn device(&self) -> Result<FusedDevice> {
+    /// What the unit stands for: its slots, record sites, members, commit mask and members' params; `places` says
+    /// where each member stands among the devices when nothing is fused.
+    pub(crate) fn device(&self, places: &BTreeMap<InstanceId, FusedMemberPlace>) -> Result<FusedDevice> {
         Ok(FusedDevice {
             slots: self.slots()?,
             sites: self.domain.sites.sites.iter().map(|site| FusedRecordSite { statement: site.statement, reaction: site.reaction, member_statement: site.member_statement }).collect(),
             members: self.members().iter().map(|member| self.ir.instance(*member).path().to_string()).collect(),
+            places: self.members().iter().map(|member| places.get(member).copied().unwrap_or_default()).collect(),
             mask: self.domain.state.mask,
             params: self.params()?,
             least_delay: self.domain.stability.least_delay.filter(|_| self.domain.stability.is_closed()).map(LiteralDelay::seconds),

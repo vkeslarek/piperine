@@ -14,7 +14,7 @@ use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex, 
 use piperine_abi::shape::specification::{
     CommitSiteSpecification, DiscretePinFlag, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, Write,
 };
-use piperine_digital_solver::fused::{FusedRecordSite, FusedUnit, NetSlice};
+use piperine_digital_solver::fused::{FusedMemberPlace, FusedRecordSite, FusedUnit, NetSlice};
 use piperine_digital_solver::net::DigitalNetSpec;
 use piperine_solver::device_authoring::{FusedDevice, FusedMemberNet, FusedStatePin, SliceField, SliceLayout};
 
@@ -106,6 +106,7 @@ impl TwoSlotUnit {
             ],
             sites: Vec::new(),
             members: vec!["ff".to_string(), "inv".to_string()],
+            places: vec![FusedMemberPlace::default(); 2],
         }
     }
 }
@@ -128,6 +129,7 @@ impl TwoSlotUnit {
             slots: vec![slot("ff.q", FusedStatePin::Registers, Some(0), Some(LOW.to_vec())), slot("inv.nq", FusedStatePin::Derived, None, None)],
             sites: Vec::new(),
             members: vec!["ff".to_string(), "inv".to_string()],
+            places: vec![FusedMemberPlace::default(); 2],
             mask: (1, 1),
             params: Vec::new(),
             least_delay: None,
@@ -247,6 +249,7 @@ impl PassChain {
             slots: Vec::new(),
             sites: vec![FusedRecordSite { statement: 2, reaction: 0, member_statement: 2 }],
             members: vec![path.to_string()],
+            places: vec![FusedMemberPlace::default()],
         }
     }
 

@@ -49,6 +49,17 @@ pub struct FusedRecordSite {
     pub member_statement: u32,
 }
 
+/// Where a member of a unit stands among the instances when nothing is fused: the order the reactions of a microstep
+/// are called in, which a unit standing at its first member's place does not keep for its later members. The engine
+/// reads it only when a call of the unit fails, to report the failure the per-instance run reports first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FusedMemberPlace {
+    /// How many instances placed after the unit stand before the member when nothing is fused.
+    pub passed: u32,
+    /// The member's ordinal among the members of every unit of the plan, in instance order.
+    pub order: u32,
+}
+
 /// The engine's table of one fused unit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FusedUnit {
@@ -68,6 +79,8 @@ pub struct FusedUnit {
     pub sites: Vec<FusedRecordSite>,
     /// The members' paths, by ordinal.
     pub members: Vec<String>,
+    /// Where each member stands when nothing is fused, by ordinal.
+    pub places: Vec<FusedMemberPlace>,
 }
 
 impl FusedUnit {
@@ -196,6 +209,9 @@ impl UnitCheck<'_> {
         if unit.members.is_empty() {
             return Err(self.refused("the unit has no member".to_string()));
         }
+        if unit.places.len() != unit.members.len() {
+            return Err(self.refused(format!("the unit has {} members and the places of {}", unit.members.len(), unit.places.len())));
+        }
         self.state_nets(unit)?;
         for slot in &unit.slots {
             self.slot(unit, slot)?;
@@ -298,12 +314,15 @@ impl FusedTable {
         (!named.is_empty()).then_some(named)
     }
 
-    /// The path of the member whose code faulted, when the last commit of a failed call of the unit at `instance` went
-    /// through its `fault` statement with the member's ordinal.
-    pub(crate) fn faulting_member(&self, instance: usize, statement: u32, bytes: &[u8]) -> Option<&str> {
+    /// The path and the place of the member whose code faulted, when the last commit of a failed call of the unit at
+    /// `instance` went through its `fault` statement with the member's ordinal.
+    pub(crate) fn faulting_member(&self, instance: usize, statement: u32, bytes: &[u8]) -> Option<(&str, FusedMemberPlace)> {
         let unit = self.unit(instance)?;
-        let ordinal = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?);
-        (statement == FusedUnit::FAULT).then(|| unit.members.get(ordinal as usize).map(String::as_str)).flatten()
+        let ordinal = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?) as usize;
+        if statement != FusedUnit::FAULT {
+            return None;
+        }
+        Some((unit.members.get(ordinal)?.as_str(), *unit.places.get(ordinal)?))
     }
 
     /// How many nets the table was bound over.

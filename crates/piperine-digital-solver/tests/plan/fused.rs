@@ -65,6 +65,17 @@ fn a_unit_table_that_does_not_fit_its_shape_is_refused() {
 }
 
 #[test]
+fn a_unit_table_without_the_place_of_each_member_is_refused() {
+    // a failed call of a unit is reported by where its member stands unfused: a table that places fewer members than
+    // it names is refused before any call reads a place
+    let short = UnitPlacement::refusal(UnitPlacement::bind(|table, _| {
+        table.places.pop();
+    }));
+    assert_eq!(short.0, "fused");
+    assert!(short.1.starts_with("u:") && short.1.contains("2 members and the places of 1"), "{}", short.1);
+}
+
+#[test]
 fn a_slot_past_its_state_net_is_refused() {
     // DP-25: a slot's bytes lie inside its state net; one byte past `registers` (2 bytes) or `derived` (1 byte) is refused
     let past = UnitPlacement::refusal(UnitPlacement::bind(|table, _| table.slots[0].offset = 2));

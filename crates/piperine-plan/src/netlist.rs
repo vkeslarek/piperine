@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NodeRef};
-use piperine_solver::device_authoring::{AnalogError, SolverDomain};
+use piperine_solver::device_authoring::{AnalogError, FusedMemberPlace, SolverDomain};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;
@@ -155,13 +155,14 @@ impl<'a> PlanNetlist<'a> {
         let units = self.placed_units(modules);
         let unit_of: BTreeMap<InstanceId, usize> = units.iter().enumerate().flat_map(|(k, unit)| unit.placement.members().iter().map(move |member| (*member, k))).collect();
         let detached: BTreeMap<String, String> = units.iter().flat_map(|unit| unit.placement.internal_nets().map(|net| (net.clone(), format!("{}.{net}", FusedPlacement::path(unit.index))))).collect();
+        let places = self.member_places(modules, &unit_of, units.len());
         let mut placed = vec![false; units.len()];
         for instance in ir.instances() {
             // a member of a placed unit is not placed; the unit stands where its first member would
             if let Some(&k) = unit_of.get(&instance.id()) {
                 if !std::mem::replace(&mut placed[k], true) {
                     let unit = &units[k];
-                    builder.fused_device(unit.module, &FusedPlacement::path(unit.index), &[], &unit.placement.ports()?, unit.placement.device()?);
+                    builder.fused_device(unit.module, &FusedPlacement::path(unit.index), &[], &unit.placement.ports()?, unit.placement.device(&places)?);
                 }
                 continue;
             }
@@ -176,6 +177,31 @@ impl<'a> PlanNetlist<'a> {
             builder.device(module, instance.path(), &values, &ports);
         }
         builder.build()
+    }
+
+    /// Where each member of the `units` placed units stands among the devices when nothing is fused: the netlist
+    /// places a unit where its first member would stand, so a device between two members comes after members it
+    /// precedes one by one. The walk is the one `circuit` places the devices by.
+    fn member_places(&self, modules: &impl Modules, unit_of: &BTreeMap<InstanceId, usize>, units: usize) -> BTreeMap<InstanceId, FusedMemberPlace> {
+        let mut places = BTreeMap::new();
+        let mut positions: Vec<Option<u32>> = vec![None; units];
+        let (mut devices, mut order) = (0u32, 0u32);
+        for instance in self.ir.instances() {
+            let Some(&k) = unit_of.get(&instance.id()) else {
+                devices += u32::from(modules.module(instance.body().id()).is_some());
+                continue;
+            };
+            let position = match positions[k] {
+                Some(position) => position,
+                None => {
+                    devices += 1;
+                    *positions[k].insert(devices - 1)
+                }
+            };
+            places.insert(instance.id(), FusedMemberPlace { passed: devices - position - 1, order });
+            order += 1;
+        }
+        places
     }
 
     /// The units this netlist places: none for `FusionChoice::Members`; for `FusionChoice::Units`, each domain of the

@@ -245,3 +245,11 @@ fn a_net_only_a_member_reaction_reads_closes_no_loop_through_an_unfused_definiti
     let q: Vec<u8> = comparison.fused.changes("Top.q").iter().map(|(_, bytes)| bytes[0]).collect();
     assert_eq!(q[..4], [0, 2, 4, 6], "q takes y + k = q + 2 at each rising edge: {q:?}");
 }
+
+#[test]
+fn two_faults_of_one_microstep_report_the_first_instance_in_instance_order() {
+    // `b` (left out) stands between the members `a` and `c`; `b` and `c` fault at the third edge, and the unit runs
+    // `c` where `a` stands: the fault reported is still `b`'s
+    let comparison = Scenario::of("two_faults_in_one_microstep", 2e-7).identical();
+    assert!(comparison.fused.error.as_deref().is_some_and(|error| error.contains("fault 0 in `Top.b`")), "{:?}", comparison.fused.error);
+}
