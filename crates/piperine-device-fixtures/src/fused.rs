@@ -16,6 +16,7 @@ use piperine_abi::shape::specification::{
 };
 use piperine_digital_solver::fused::{FusedUnit, NetSlice};
 use piperine_digital_solver::net::DigitalNetSpec;
+use piperine_solver::device_authoring::{FusedDevice, FusedMemberNet, FusedStatePin, SliceField, SliceLayout};
 
 use crate::binding::PlanBinding;
 use crate::examples::ShapeParts;
@@ -99,11 +100,35 @@ impl TwoSlotUnit {
             trigger: Some(net(&format!("{path}.trigger"))),
             mask: (1, 1),
             slots: vec![
-                NetSlice { net: net("ff.q"), state: registers, offset: 0, length: 1, mask_bit: Some(0), initial: Some(LOW.to_vec()) },
-                NetSlice { net: net("inv.nq"), state: derived, offset: 0, length: 1, mask_bit: None, initial: None },
+                NetSlice { net: net("ff.q"), state: registers, offset: 0, length: 1, mask_bit: Some(0), previous: None, initial: Some(LOW.to_vec()) },
+                NetSlice { net: net("inv.nq"), state: derived, offset: 0, length: 1, mask_bit: None, previous: None, initial: None },
             ],
             sites: Vec::new(),
             members: vec!["ff".to_string(), "inv".to_string()],
+        }
+    }
+}
+
+impl TwoSlotUnit {
+    /// What the unit stands for, as `CircuitBuilder::fused_device` takes it: `ff.q` at byte 0 of `registers` (mask bit
+    /// 0, initial low) and `inv.nq` at byte 0 of `derived`, both one `BOOL`.
+    pub fn device() -> FusedDevice {
+        let bit = SliceLayout { size: 1, align: 1, fields: vec![SliceField { name: "v".to_string(), leaf: leaf::BOOL, offset: 0, count: 1 }] };
+        let slot = |name: &str, pin: FusedStatePin, mask_bit: Option<u32>, initial: Option<Vec<u8>>| FusedMemberNet {
+            name: name.to_string(),
+            pin,
+            offset: 0,
+            layout: bit.clone(),
+            initial,
+            mask_bit,
+            previous: None,
+        };
+        FusedDevice {
+            slots: vec![slot("ff.q", FusedStatePin::Registers, Some(0), Some(LOW.to_vec())), slot("inv.nq", FusedStatePin::Derived, None, None)],
+            sites: Vec::new(),
+            members: vec!["ff".to_string(), "inv".to_string()],
+            mask: (1, 1),
+            params: Vec::new(),
         }
     }
 }

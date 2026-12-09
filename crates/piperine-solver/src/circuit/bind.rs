@@ -19,6 +19,7 @@ use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, T
 use piperine_abi::shape::view::ShapeView;
 
 use crate::circuit::bind_pins::{BindPin, BindPinTable, BindShapePins};
+use crate::circuit::fused::{FusedDevice, FusedStateNets, SliceLayout};
 use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInstance, AnalogPlan, Assembly};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
@@ -145,6 +146,23 @@ pub(crate) struct DeviceSpec {
     pub path: String,
     pub values: Vec<(String, ParamValue)>,
     pub ports: Vec<BindPort>,
+    /// What the instance stands for when it is a fused unit.
+    pub fused: Option<FusedDevice>,
+}
+
+impl DeviceSpec {
+    /// The name of the param that bounds the passes of one call of a fused unit.
+    pub(crate) const PASS_LIMIT: &'static str = "pass_limit";
+
+    /// Gives a fused unit that has a `pass_limit` param and no value for it the bound on the microsteps of one instant,
+    /// so a call of the unit stops where the engine's microsteps would (design.md §8.4).
+    pub(crate) fn limit_passes(&mut self, microsteps: usize) {
+        let given = self.values.iter().any(|(name, _)| name == Self::PASS_LIMIT);
+        let declared = BindShapePins::of(self.device_type.default_shape()).is_ok_and(|pins| pins.parameter(Self::PASS_LIMIT).is_some());
+        if self.fused.is_some() && declared && !given {
+            self.values.push((Self::PASS_LIMIT.to_string(), ParamValue::Integer(microsteps as i64)));
+        }
+    }
 }
 
 /// What the owner bound one pin to.
@@ -346,6 +364,8 @@ pub struct BindBound {
     pub temperature: Vec<(DigitalNetId, Vec<u8>)>,
     /// The bound on the microsteps of one instant the digital engine was built with.
     pub microsteps: usize,
+    /// The layout of each member net of a fused unit: no pin is bound to one, so the plan has none for it.
+    pub slice_layouts: HashMap<DigitalNetId, SliceLayout>,
 }
 
 /// What bind ran on, kept so that an instance can be created and bound again
@@ -403,16 +423,25 @@ impl BindBound {
     pub(crate) fn net_bytes(&self, name: &str, value: &ParamValue) -> Result<(DigitalNetId, Vec<u8>)> {
         let fail = |why: String| AnalogError::simple(SolverDomain::Device, format!("net `{name}`: {why}"));
         let net = self.digital.plan().net_by_name(name).ok_or_else(|| fail("no discrete net of the design has that name".into()))?;
-        let layout = self.digital.plan().net_layout(net).ok_or_else(|| fail("no device pin reads it, so it has no layout".into()))?;
-        let mut bytes = value.encode(layout).map_err(fail)?;
-        // a write to a drive net of a resolved net is a drive that is present (ABI §9.1): its `driving` byte is 1
+        let bytes = match (self.digital.plan().net_layout(net), self.slice_layouts.get(&net)) {
+            (Some(layout), _) => BindBound::encoded(layout, value),
+            (None, Some(slice)) => slice.with_shape_layout(|layout| BindBound::encoded(layout, value)),
+            (None, None) => Err("no device pin reads it, so it has no layout".into()),
+        };
+        Ok((net, bytes.map_err(fail)?))
+    }
+
+    /// `value` in `layout`; a write to a drive net of a resolved net is a drive that is present (ABI §9.1): its
+    /// `driving` byte is 1.
+    fn encoded(layout: &ShapeLayout<'_>, value: &ParamValue) -> std::result::Result<Vec<u8>, String> {
+        let mut bytes = value.encode(layout)?;
         if let Some(driving) = layout.fields.iter().find(|field| field.name.as_bytes() == b"driving")
             && let Some(byte) = bytes.get_mut(driving.offset as usize)
             && !matches!(value, ParamValue::Bytes(_))
         {
             *byte = 1;
         }
-        Ok((net, bytes))
+        Ok(bytes)
     }
 }
 
@@ -608,9 +637,25 @@ struct InstanceBinding {
     sites: PinTables<BoundNet>,
     /// The net index of each discrete or event pin, by table (`None` for a continuous pin).
     nets: PinTables<Option<usize>>,
+    /// What the instance stands for when it is a fused unit.
+    fused: Option<FusedDevice>,
 }
 
 impl InstanceBinding {
+    /// The nets of the unit's state pins, found by name: `registers`, `derived`, `fault` and `trigger`.
+    fn state_nets(&self) -> Result<FusedStateNets> {
+        let view = self.view()?;
+        let net = |place: PinPlace| self.nets.get(place).copied().flatten().map(|n| DigitalNetId(n as u32));
+        let discrete = |name: &str| view.discrete_pins().find(|(_, pin)| pin.name == name).and_then(|(index, _)| net(PinPlace::Discrete(index)));
+        let trigger = view.event_pins().find(|(_, pin)| pin.name == FusedDevice::TRIGGER).and_then(|(index, _)| net(PinPlace::Event(index)));
+        Ok(FusedStateNets {
+            registers: discrete(FusedDevice::REGISTERS),
+            derived: discrete(FusedDevice::DERIVED),
+            fault: discrete(FusedDevice::FAULT),
+            trigger,
+        })
+    }
+
     /// The instance's shape read through the view.
     fn view(&self) -> Result<ShapeView<'_>> {
         ShapeView::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))
@@ -868,7 +913,47 @@ impl Bind<'_> {
         if input.taken < spec.ports.len() {
             return Err(Bind::error(path, format!("{} ports given for {} PORT pins", spec.ports.len(), input.taken)));
         }
-        Ok(InstanceBinding { path: spec.path.clone(), analog, digital, sites, nets: pin_nets })
+        if let Some(fused) = &spec.fused {
+            self.fused_params(path, fused)?;
+        }
+        Ok(InstanceBinding { path: spec.path.clone(), analog, digital, sites, nets: pin_nets, fused: spec.fused.clone() })
+    }
+
+    /// The params of the members of the unit at `path`: each port's net becomes a param net seeded with the param's
+    /// value, filed under the member's path and the param's name.
+    fn fused_params(&mut self, path: &str, fused: &FusedDevice) -> Result<()> {
+        for param in &fused.params {
+            let Some(&n) = self.nets.named.get(&format!("net:{}", param.net)) else {
+                return Err(Bind::error(path, format!("the param `{}.{}` names net `{}`, which no port of the unit is bound to", param.member, param.param, param.net)));
+            };
+            let spec = &mut self.nets.specs[n];
+            if spec.initial_value.is_empty() {
+                spec.initial_value = param.seed.clone();
+            }
+            spec.param = true;
+            self.params.insert((param.member.clone(), param.param.clone()), DigitalNetId(n as u32));
+        }
+        Ok(())
+    }
+
+    /// The member nets of each fused unit among `instances`, declared after the nets of the pins, and the engine's
+    /// table of each unit by instance position; each member net's layout goes into `layouts`.
+    fn fused_units(&mut self, instances: &[InstanceBinding], layouts: &mut HashMap<DigitalNetId, SliceLayout>) -> Result<Vec<(usize, piperine_digital_solver::fused::FusedUnit)>> {
+        let mut units = Vec::new();
+        for (position, binding) in instances.iter().enumerate() {
+            let Some(fused) = &binding.fused else { continue };
+            let state = binding.state_nets()?;
+            let first = self.nets.specs.len();
+            let unit = fused.declare(&binding.path, state, &mut self.nets.specs, layouts).map_err(|e| Bind::error(&binding.path, e))?;
+            for at in first..self.nets.specs.len() {
+                let name = self.nets.specs[at].name.clone();
+                if self.nets.named.insert(format!("net:{name}"), at).is_some() {
+                    return Err(Bind::error(&binding.path, format!("the member net `{name}` is a net of the design already")));
+                }
+            }
+            units.push((position, unit));
+        }
+        Ok(units)
     }
 
     /// A continuous pin: a `PORT` on the node it is given (its own branch when open), a `PRIVATE` on a branch of its
@@ -1078,6 +1163,8 @@ impl Bind<'_> {
     /// Builds the two plans of the bound `instances`, the analog copy's slots and seeds, and the engines over them.
     fn finish(mut self, instances: Vec<InstanceBinding>, microsteps: usize, time_point_rule: TimePointRule) -> Result<BindBound> {
         let mut names = NameMap::default();
+        let mut slice_layouts = HashMap::new();
+        let units = self.fused_units(&instances, &mut slice_layouts)?;
         let analog_read = self.mark_analog_reads(&instances)?;
         let sample_of = Self::sample_numbers(&instances)?;
         let mut analog_instances = Vec::with_capacity(instances.len());
@@ -1104,7 +1191,7 @@ impl Bind<'_> {
             })
             .collect::<Result<_>>()?;
         let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?;
-        let digital_plan = DigitalPlan::bind(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution })
+        let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution }, units)
             .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
         let mut analog = Assembly::new(analog_plan);
         for (slot, init) in seeds {
@@ -1114,6 +1201,6 @@ impl Bind<'_> {
         }
         let digital = EngineDigital::new(digital_plan, DigitalLimits { max_delta_cycles: microsteps, ..DigitalLimits::default() }, time_point_rule);
         let (holds, vntol, branch_abstol, analyses) = (self.holds, self.vntol, self.branch_abstol, self.analyses);
-        Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), temperature: Vec::new(), microsteps })
+        Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), temperature: Vec::new(), microsteps, slice_layouts })
     }
 }

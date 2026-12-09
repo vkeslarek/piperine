@@ -832,6 +832,22 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   and the units, before any microstep runs.
 - **T50, `FusedRecordSite`.** The naming guard refuses a second `FusedSite` (the plan's is in `piperine-plan`); the
   engine's is `FusedRecordSite`.
+- **T51, a host write of a derived slot (AFK decision 2026-12-09, for the user's review).** §8.5 says the write is
+  refused "with today's error"; the engine has none: unfused, a host write of a net a function writes lands and holds
+  until the function runs again. Fused, the unit's `evaluate` writes the whole `derived` pin whenever any input of the
+  unit changes, so the write would be overwritten at a time the unfused run would not; the cheapest option that is
+  never silently different refuses it, with `DigitalError::HostWrite` naming the member net ("a function of its fused
+  unit writes it"), in `shadow` (so `write_net` and a scheduled write fail at once) and in `host_commit`.
+- **T51, a host write of a register slot whose `PREVIOUS` the unit keeps (AFK decision 2026-12-09, for the user's
+  review).** A host commit to `registers` at the slot's offset moves the slot's bytes and not its previous slot, so a
+  member that reads the net's `PREVIOUS` would read a stale value. Such a write is refused by name ("its fused unit keeps
+  its PREVIOUS"); a register slot with no previous slot takes the write, and its mask bit is left as it was.
+- **T51, `FusedMemberNet`, the params and `pass_limit`.** The naming guard refuses a second `FusedSlot` (the plan's);
+  the builder's slot is `FusedMemberNet`, with its layout owned (`SliceLayout`), which `BindBound::net_bytes` encodes a
+  host value in (no pin is bound to a member net, so the plan has no layout for it). `FusedDevice::params` names, per
+  member param, the net of the unit's port: bind marks it a param net, seeds it and files it under `(member, param)`,
+  so `set` of a member's param finds it. `CircuitBuilder::build` gives a unit's `pass_limit` param the builder's
+  microstep bound when no value is given (T55 then needs no value of its own).
 
 ---
 

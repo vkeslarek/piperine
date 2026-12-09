@@ -27,6 +27,8 @@ pub struct NetSlice {
     pub length: u32,
     /// Its bit of the commit mask of `registers`, counted from the mask's first byte; `None` for a slot of `derived`.
     pub mask_bit: Option<u32>,
+    /// The first byte of its previous slot in the state net, when a member reads its `PREVIOUS`.
+    pub previous: Option<u32>,
     /// The bytes of the member net's initial value, when it has one.
     pub initial: Option<Vec<u8>>,
 }
@@ -159,6 +161,11 @@ impl UnitCheck<'_> {
         if member.kind != DigitalNetKind::Discrete || member.count > 0 || member.size != slot.length || self.bound[slot.net.0 as usize] {
             return Err(self.refused(format!("`{}` is no member net of {} bytes bound to no pin", member.name, slot.length)));
         }
+        if let Some(previous) = slot.previous
+            && (Some(slot.state) != unit.registers || previous as u64 + slot.length as u64 > state.size as u64)
+        {
+            return Err(self.refused(format!("the previous slot of `{}` at {previous} lies outside `registers`", member.name)));
+        }
         if let Some(bit) = slot.mask_bit
             && (Some(slot.state) != unit.registers || bit >= unit.mask.1 * 8)
         {
@@ -230,6 +237,25 @@ impl FusedTable {
     pub(crate) fn slice(&self, net: DigitalNetId) -> Option<&NetSlice> {
         let place = self.slice_places.get(net.0 as usize).copied().flatten()?;
         self.unit(place.instance as usize)?.slots.get(place.slot as usize)
+    }
+
+    /// Where a host write of `length` bytes at `offset` of `net` lands: the net itself, or, for a member net, its
+    /// state net at the slot's offset. Refused by name: a write past the slot, a write of a slot of `derived` (a
+    /// function of the unit writes it, and its next evaluation would overwrite the write unseen), and a write of a
+    /// register slot whose previous slot the unit keeps (the write would leave its `PREVIOUS` behind).
+    pub(crate) fn host_target(&self, nets: &[DigitalNetSpec], net: DigitalNetId, offset: u32, length: usize) -> Result<(DigitalNetId, u32), DigitalError> {
+        let Some(slice) = self.slice(net) else { return Ok((net, offset)) };
+        let refused = |reason: &'static str| DigitalError::HostWrite { net: nets[net.0 as usize].name.clone(), reason };
+        if offset as u64 + length as u64 > slice.length as u64 {
+            return Err(refused("the bytes lie outside the net"));
+        }
+        if slice.mask_bit.is_none() {
+            return Err(refused("a function of its fused unit writes it, so a host write would be overwritten unseen"));
+        }
+        if slice.previous.is_some() {
+            return Err(refused("its fused unit keeps its PREVIOUS, which a host write would leave behind"));
+        }
+        Ok((slice.state, slice.offset + offset))
     }
 
     /// Whether the plan holds a unit.

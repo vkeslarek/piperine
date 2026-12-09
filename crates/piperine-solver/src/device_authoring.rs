@@ -5,6 +5,7 @@
 // The device contract (the device ABI specification, `docs/abi/`): what a device author writes against.
 pub use piperine_abi::{device, layout, raw, shape, thunk};
 pub use crate::circuit::builder::CircuitBuilder;
+pub use crate::circuit::fused::{FusedDevice, FusedParam, FusedMemberNet, FusedStatePin, SliceField, SliceLayout};
 pub use crate::circuit::instance::CircuitInstance;
 // Bind: what a netlist of device instances is made of.
 pub use crate::circuit::bind::{BindBound, Hold, NameMap, NetName, ParamValue, BindPort, BoundNet};

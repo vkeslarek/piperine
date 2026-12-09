@@ -1,0 +1,161 @@
+//! What a fused unit stands for, as the builder takes it beside the unit's module and ports (design.md §8.5):
+//! `FusedDevice`. Each slot is a member net of the domain held in the unit's state; bind declares it as a net of the
+//! digital plan that no pin is bound to, so a host read, a host write and a probe find it by its own name, and hands
+//! the engine the unit's `FusedUnit`. A param of a member is a port of the unit: bind marks the port's net a param net
+//! and files it under the member's path and the param's name, so a host sets it as it sets the member's.
+
+use std::collections::HashMap;
+
+use piperine_abi::raw::{List, ShapeField, ShapeLayout, Str};
+use piperine_digital_solver::fused::{FusedRecordSite, FusedUnit, NetSlice};
+use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
+
+/// Which state pin of the unit holds a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FusedStatePin {
+    /// `registers`: a net a member reaction commits.
+    Registers,
+    /// `derived`: a net a member definition writes.
+    Derived,
+}
+
+/// One leaf of a slot's layout, owned.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SliceField {
+    /// The leaf's name.
+    pub name: String,
+    /// A `leaf::*` constant.
+    pub leaf: u32,
+    /// Its byte offset in the value.
+    pub offset: u32,
+    /// Its array length.
+    pub count: u32,
+}
+
+/// The layout of a member net, owned: what a host value is encoded in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SliceLayout {
+    /// The value's size in bytes.
+    pub size: u32,
+    /// Its alignment.
+    pub align: u32,
+    /// Its leaves.
+    pub fields: Vec<SliceField>,
+}
+
+impl SliceLayout {
+    /// Runs `with` over this layout as the ABI describes bytes.
+    pub fn with_shape_layout<T>(&self, with: impl FnOnce(&ShapeLayout<'_>) -> T) -> T {
+        let fields: Vec<ShapeField<'_>> =
+            self.fields.iter().map(|field| ShapeField { name: Str::from_str(&field.name), leaf: field.leaf, offset: field.offset, count: field.count }).collect();
+        with(&ShapeLayout { size: self.size, align: self.align, fields: List::from_slice(&fields) })
+    }
+}
+
+/// A member net held in the unit's state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FusedMemberNet {
+    /// The member net's path: the name a host and a probe read it by.
+    pub name: String,
+    /// The state pin that holds it.
+    pub pin: FusedStatePin,
+    /// Its first byte in the pin.
+    pub offset: u32,
+    /// Its layout.
+    pub layout: SliceLayout,
+    /// The bytes of its initial value, if it has one.
+    pub initial: Option<Vec<u8>>,
+    /// Its bit of the commit mask (a register slot).
+    pub mask_bit: Option<u32>,
+    /// The first byte of its previous slot, when a member reads its `PREVIOUS`.
+    pub previous: Option<u32>,
+}
+
+/// A param of a member, a port of the unit: the member's path, the param's name and the name of the net the port is
+/// bound to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FusedParam {
+    /// The member's path.
+    pub member: String,
+    /// The param's name in the member's body.
+    pub param: String,
+    /// The net the unit's port is bound to.
+    pub net: String,
+    /// The bytes the param holds from the start: the value given, or the param's default.
+    pub seed: Vec<u8>,
+}
+
+/// What a fused unit stands for: its slots, the site of each record it commits, its members' paths, its commit mask
+/// and its members' params.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FusedDevice {
+    /// The member nets the unit holds.
+    pub slots: Vec<FusedMemberNet>,
+    /// The site of each record the unit commits.
+    pub sites: Vec<FusedRecordSite>,
+    /// The members' paths, by ordinal.
+    pub members: Vec<String>,
+    /// The commit mask of `registers`: its first byte and length.
+    pub mask: (u32, u32),
+    /// The members' params the unit has ports for.
+    pub params: Vec<FusedParam>,
+}
+
+/// The nets of a unit's state pins once bound.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct FusedStateNets {
+    /// `registers`.
+    pub(crate) registers: Option<DigitalNetId>,
+    /// `derived`.
+    pub(crate) derived: Option<DigitalNetId>,
+    /// `fault`.
+    pub(crate) fault: Option<DigitalNetId>,
+    /// `trigger`.
+    pub(crate) trigger: Option<DigitalNetId>,
+}
+
+impl FusedDevice {
+    /// The name of the state pin of the registers.
+    pub const REGISTERS: &'static str = "registers";
+    /// The name of the state pin of the definitions.
+    pub const DERIVED: &'static str = "derived";
+    /// The name of the pin of the faulting member's ordinal.
+    pub const FAULT: &'static str = "fault";
+    /// The name of the unit's event pin.
+    pub const TRIGGER: &'static str = "trigger";
+
+    /// The member nets of the unit, appended to `nets`, and the engine's table of the unit whose state pins are on
+    /// `state`; each new net's layout goes into `layouts`. A slot whose state pin the unit lacks is refused by name.
+    pub(crate) fn declare(&self, path: &str, state: FusedStateNets, nets: &mut Vec<DigitalNetSpec>, layouts: &mut HashMap<DigitalNetId, SliceLayout>) -> Result<FusedUnit, String> {
+        let mut slots = Vec::with_capacity(self.slots.len());
+        for slot in &self.slots {
+            let held = match slot.pin {
+                FusedStatePin::Registers => state.registers,
+                FusedStatePin::Derived => state.derived,
+            };
+            let Some(held) = held else { return Err(format!("unit `{path}`: the slot of `{}` lies in a state pin the unit has not", slot.name)) };
+            let net = DigitalNetId(nets.len() as u32);
+            nets.push(DigitalNetSpec::discrete(&slot.name, slot.layout.size, slot.layout.align));
+            layouts.insert(net, slot.layout.clone());
+            slots.push(NetSlice {
+                net,
+                state: held,
+                offset: slot.offset,
+                length: slot.layout.size,
+                mask_bit: slot.mask_bit,
+                previous: slot.previous,
+                initial: slot.initial.clone(),
+            });
+        }
+        Ok(FusedUnit {
+            registers: state.registers,
+            derived: state.derived,
+            fault: state.fault,
+            trigger: state.trigger,
+            mask: self.mask,
+            slots,
+            sites: self.sites.clone(),
+            members: self.members.clone(),
+        })
+    }
+}

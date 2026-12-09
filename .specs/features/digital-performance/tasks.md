@@ -1474,8 +1474,8 @@ Added 2026-12-08 during the AFK run, after T37 (diagnosis.md, "DP-P4 measured": 
 
 **Done when**:
 
-- [ ] new solver tests with a hand-written two-slot unit fixture: `a_slice_is_read_by_its_members_name`, `a_host_write_of_a_register_slot_lands_on_its_bytes`, `a_host_write_of_a_derived_slot_is_refused_as_before`
-- [ ] Gate check passes: Engine
+- [x] new solver tests with a hand-written two-slot unit fixture: `a_slice_is_read_by_its_members_name`, `a_host_write_of_a_register_slot_lands_on_its_bytes`, `a_host_write_of_a_derived_slot_is_refused_as_before`
+- [x] Gate check passes: Engine
 
 **Tests**: integration
 **Gate**: engine

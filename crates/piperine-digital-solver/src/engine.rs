@@ -397,7 +397,16 @@ impl EngineDigital {
     /// suspended for the host's waiters, due at the microstep it continues at (R7).
     ///
     /// A write to a `STRUCTURAL` net while a run is in progress is refused, and nothing changes (P5).
+    ///
+    /// A member net of a fused unit is written in its unit's state: a register slot at its offset in `registers`; a
+    /// slot of `derived`, or one whose `PREVIOUS` the unit keeps, is refused by name.
     pub fn host_commit(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8], at: DigitalTick) -> Result<(), DigitalError> {
+        if (net.0 as usize) < self.plan.nets.len() {
+            let (target, offset_in_target) = self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
+            if target != net {
+                return self.host_commit(target, offset_in_target, bytes, at);
+            }
+        }
         let Some(spec) = self.plan.nets.get(net.0 as usize) else {
             return Err(DigitalError::HostWrite { net: format!("#{}", net.0), reason: "no such net" });
         };
@@ -583,7 +592,11 @@ impl EngineDigital {
     /// parameter cone downstream of the net runs on a copy of the store. A false `check` pin anywhere
     /// in the design (every dependent `where` is re-checked, §8.1.23) refuses
     /// the write and names the pin; a `RESHAPE` names the instance. Nothing of the engine changes.
+    /// A write of a member net of a fused unit that `host_commit` would refuse is refused here, the same way.
     pub fn shadow(&self, net: DigitalNetId, offset: u32, bytes: &[u8]) -> Result<EngineShadow, DigitalError> {
+        if (net.0 as usize) < self.plan.nets.len() {
+            self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
+        }
         let analysis = self.plan.analysis();
         if !analysis.is_param_net(net) || analysis.writer(net) != NetWriter::Host {
             return Ok(EngineShadow::Accept);
@@ -618,9 +631,12 @@ impl EngineDigital {
         self.plan.nets[net.0 as usize].name.clone()
     }
 
-    /// The bytes of `net` now.
+    /// The bytes of `net` now; of a member net of a fused unit, its slot's bytes in the unit's state.
     pub fn read(&self, net: DigitalNetId) -> &[u8] {
-        self.store.value(net)
+        match self.plan.fused.slice(net) {
+            Some(slice) => &self.store.value(slice.state)[slice.offset as usize..(slice.offset + slice.length) as usize],
+            None => self.store.value(net),
+        }
     }
 
     /// The bytes of `net` as the analog side reads them: an array net's windows the analog copy holds, one after the other.
