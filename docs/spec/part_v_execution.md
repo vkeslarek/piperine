@@ -504,6 +504,7 @@ not executed.
 | probes, `p.inflow()` | the iterate | the iterate | the iterate | the complex response |
 | `ddt(x)` | 0 | the derivative | the derivative of the step that reads the jump | `jω·x` |
 | `delay(x, td)` | `x` | `x(t − td)`; the operating point's `x` while `t < td` | as in the step | `exp(−jω·td)·x` |
+| `convolve(x, K, steady, response)` | `steady · x` | `steady · x₀ + Σⱼ wⱼ·(xⱼ − x₀)` over the accepted history and the iterate (§14.14.6) | as in the step; the history is kept | `response(freq()) · x` |
 | `limit(x, f)` | bounds the Newton path; equals `x` at convergence | the same | the same | `x` |
 | `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | its value at the operating point |
 | `noise(psd)` | 0; `psd` is not read | 0; not read | 0; not read | 0 in `Ac`; in `Noise` a source of density `psd`, carried through every operator by its response |

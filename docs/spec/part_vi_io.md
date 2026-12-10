@@ -235,7 +235,8 @@ A **path** is the hierarchical name of an item of the elaborated design:
 
 | Item | From | Host operations |
 | --- | --- | --- |
-| params | the body: type, default, `where`, structural or not, `///` | `list`, `get`, `set` (checked) |
+| params | the body: type, default, `where`, structural or not, `///`; per instance, the origin of the value (rule 11) | `list`, `get`, `set` (checked) |
+| aliases | every alias of the design (§8.6): its path, its target, its bindings as written, `///`, the paths of the instances placed through it (rule 12) | `list` |
 | ports | the port list | `list` |
 | public items | `pub` | `list`, probe |
 | every node, branch, carrier, drive and instance | the elaborated netlist | probe and record by path, read-only |
@@ -253,6 +254,16 @@ A **path** is the hierarchical name of an item of the elaborated design:
    nodes appear under the descriptor's names (§8.5).
 10. A param that only selects, or only feeds discrete values that are not real, is listed as
     having no gradient (§23.3.6).
+11. Each param of an instance has an **origin**, the last of these that bound it: `default`,
+    the module's default; `alias <path>`, the alias whose block gave the value, which of the
+    aliases of the chain that bind the param is the one nearest the placement (§8.6.5); `placement`, the instance's param block; `host`, a `set`
+    accepted since elaboration (§23). An `Option` param no one bound has the origin
+    `default`. A param bound by an alias is a param of the instance like any other: `set`,
+    sweeps and gradients address it by the instance's path, and there is no `set` of an alias.
+12. Each alias is listed with its target as written, its bindings as written, and the paths of
+    the instances placed through it, directly or through an alias whose target it is, in the
+    order of rule 3, a generation `for` included (rule 2). An alias with no instance is listed
+    with none.
 
 > **Resolution.** Rule 3 fixes the spelling, because the order of drives (§4 rule 2) and of
 > records (§19 rule 8) is the order of instance paths. `#` cannot occur in an identifier, so

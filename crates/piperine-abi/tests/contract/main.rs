@@ -6,6 +6,7 @@
 
 mod array_pins;
 mod contract;
+mod convolution;
 mod layout;
 mod layouts;
 mod shape;

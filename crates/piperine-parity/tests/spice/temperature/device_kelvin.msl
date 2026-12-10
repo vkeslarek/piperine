@@ -1,0 +1,37 @@
+//! `std::spice::temperature::device_kelvin` run on the compiled backend: each bench holds its node at the device's
+//! temperature in kelvin, so the operating point reads the temperature the rule gives (§22.13 rule 10).
+
+use std::spice::temperature::device_kelvin;
+
+/// A node held at the device temperature of the params it is placed with.
+module DeviceTemperature(o: Electrical) {
+    /// The instance temperature, degrees Celsius.
+    temp: Option<f64>;
+    /// The offset from the run's temperature, kelvin.
+    dtemp: f64 = 0.0;
+}
+analog for DeviceTemperature { v(o, gnd) +> device_kelvin(temp, dtemp); }
+
+/// `temp` given: it is the temperature and `dtemp` is not used.
+module Given() {
+    signal o: Electrical;
+    let device = DeviceTemperature { temp: 40.0, dtemp: 5.0 }(o);
+}
+
+/// Neither given: the run's temperature, which a run without one sets to 27 degrees Celsius.
+module Neither() {
+    signal o: Electrical;
+    let device = DeviceTemperature(o);
+}
+
+/// `dtemp` alone: added to the run's default temperature.
+module Offset() {
+    signal o: Electrical;
+    let device = DeviceTemperature { dtemp: 5.0 }(o);
+}
+
+/// `dtemp` over a run that sets its temperature.
+module OffsetOverRun() {
+    signal o: Electrical;
+    let device = DeviceTemperature { dtemp: 5.0 }(o);
+}

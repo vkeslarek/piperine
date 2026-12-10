@@ -136,6 +136,7 @@ impl SyntaxPrinter<'_> {
             ItemKind::Nature(n) => self.nature(n, brace),
             ItemKind::Module(m) => self.module(m, brace),
             ItemKind::Behavior(b) => self.behavior(b, brace),
+            ItemKind::Alias(a) => self.alias(a),
             ItemKind::Error => "/* error */".to_string(),
         }
     }

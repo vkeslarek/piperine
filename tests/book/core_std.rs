@@ -1,8 +1,8 @@
 //! Scope: chapter 13 of the Book, "Core and standard library": the
-//! tour modules that run (`Tour`, `VT_300K`, `Rc`, `Latch`, `DacRamp`, `Pad`, `Probe`, a crate's own
+//! tour modules that run (`Tour`, `VT_300K`, `Rc`, `Latch`, `DacRamp`, `Pad`, `Probe`, the `convolve` low-pass, a crate's own
 //! `vt`), the ones refused today (`Reg` with its `Setup`, the watchdog's integer
 //! param, asserted refused with their diagnostics), the statements the chapter makes about the core, the
-//! monitors and the intrinsic items, and the six mistakes of its table, run through `piperine::`. Each
+//! monitors and the intrinsic items, and the seven mistakes of its table, run through `piperine::`. Each
 //! test opens with the inventory ids it holds, from `tests/book/inventory.tsv`.
 
 use crate::support;
@@ -219,13 +219,51 @@ fn the_watchdog_ends_the_run_at_the_fourth_edge_with_the_button_held() {
 }
 
 #[test]
+fn the_convolve_low_pass_follows_its_ramp_and_its_rc_response() {
+    // core-std#11 (run): `Lowpass`, the first-order low-pass written as a `convolve`; core-std~be29c0f5: "With tau = 1m
+    // and a ramp of 1000 V/s at a, b follows ... 1000·(t − tau·(1 − exp(−t/tau))), 0.368 V at 1 ms"; core-std~bf666c08:
+    // "In an AC sweep at 1/(2π·tau), about 159 Hz, its gain is 1/√2 and its phase −45°"
+    let chapter = Chapter::read();
+    let after = "module Top() { signal a: Electrical; signal b: Electrical; let f = Lowpass { tau: 1m }(a, b); }\nanalog for Top { v(a) +> 1000.0 * now() + ac_stim(1.0); }\n";
+    let model = chapter.wrapped("lowpass.msl", "", "core-std#11", after);
+    let ran = model.run(Commands::transient(1e-3, Some(0.25e-3))).unwrap_or_else(|failure| panic!("{failure}"));
+    let last = ran.table.rows.len() - 1;
+    Printed::holds("1.000000e-3", ran.real(last, "time"), "the run ends at 1 ms");
+    let exact = 1000.0 * (1e-3 - 1e-3 * (1.0 - (-1.0f64).exp()));
+    assert!((ran.real(last, "Top.b") - exact).abs() < 1e-6, "one time constant late: {} against {exact}", ran.real(last, "Top.b"));
+    assert!((ran.real(last, "Top.b") - 0.368).abs() < 5e-4, "0.368 V at 1 ms");
+    let corner = 1.0 / (2.0 * std::f64::consts::PI * 1e-3);
+    let sweep = model.run(RequestOverrides { analysis: Some("ac".to_string()), top: Some("Top".to_string()), from: Some(corner), to: Some(10.0 * corner), per_decade: Some(1), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    assert!((sweep.real(0, "freq") - 159.15).abs() < 0.01, "the corner, about 159 Hz: {}", sweep.real(0, "freq"));
+    assert!((sweep.real(0, "mag(Top.b)") - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-9, "the gain at the corner: {}", sweep.real(0, "mag(Top.b)"));
+    assert!((sweep.real(0, "phase(Top.b)") + 45.0).abs() < 1e-7, "the phase at the corner: {}", sweep.real(0, "phase(Top.b)"));
+}
+
+#[test]
+fn a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag() {
+    // core-std~54d7bc1d: "E0458 convolve(x, |lag| lag + now(), 1.0, r)", and core-std~8a52b690: "A closure that reads
+    // now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is
+    // zero until a lag T looks back exactly T": each refused at its argument; `K(lag) = max(lag - T, 0)` with `T` 0.25 ms
+    // on the ramp `1000 * now()` reads 0.75 V at 1 ms, the ramp as it was 0.25 ms before
+    let design = |kernel: &str, steady: &str| format!("module Top() {{ signal a: Electrical; signal b: Electrical; let y = convolve(v(a), {kernel}, {steady}, |f| (1.0, 0.0)); }}\nanalog for Top {{ v(a) +> 1000.0 * now(); v(b) +> y; }}\n");
+    let timed = Faulty::elaborating("core-std~54d7bc1d", &design("|lag| lag + now()", "1.0"), "Top");
+    assert_eq!(timed.first("E0458").message, "the `second_integral` of `convolve` in module `Top` reads what is not constant during an analysis (§14.14.1): write it over its own argument, params and constants");
+    let probed = Faulty::elaborating("core-std~8a52b690", &design("|lag| lag", "v(a)"), "Top");
+    assert_eq!(probed.first("E0458").message, "the `steady` of `convolve` in module `Top` reads what is not constant during an analysis (§14.14.1): write it over params and constants");
+    let late = Model::written("late.msl", &design("|lag| (lag - 0.25m).max(0.0)", "1.0")).run(Commands::transient(1e-3, Some(0.25e-3))).unwrap_or_else(|failure| panic!("{failure}"));
+    let last = late.table.rows.len() - 1;
+    Printed::holds("1.000000e-3", late.real(last, "time"), "the run ends at 1 ms");
+    assert!((late.real(last, "Top.b") - 0.75).abs() < 1e-9, "the ramp 0.25 ms back: {}", late.real(last, "Top.b"));
+}
+
+#[test]
 fn a_crates_own_vt_replaces_the_library_one() {
-    // core-std#11 (run): `pub fn vt(t: f64) -> f64 { 0.0259 }`: "Declare an item with the same name in your own
+    // core-std#12 (run): `pub fn vt(t: f64) -> f64 { 0.0259 }`: "Declare an item with the same name in your own
     // namespace and yours is the one the names in that scope find; the library's stays untouched": a node
     // driven to `vt(300.15)` reads 25.9 mV where the library's reads 25.86 mV at the default temperature
     let chapter = Chapter::read();
     let after = "module Top() { signal a: Electrical; }\nanalog for Top { v(a) +> vt(300.15); }\n";
-    let own = chapter.wrapped("vt.msl", "", "core-std#11", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
+    let own = chapter.wrapped("vt.msl", "", "core-std#12", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(own.signal("Top.a"), 0.0259, "this crate's vt");
     let library = Model::written("vt.msl", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     Printed::holds("2.586493e-2", library.signal("Top.a"), "the library's vt, kT/q at 300.15 K");

@@ -1545,7 +1545,9 @@ dependencies = [
  "piperine-plan",
  "piperine-solver",
  "piperine-transpile",
+ "serde_json",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

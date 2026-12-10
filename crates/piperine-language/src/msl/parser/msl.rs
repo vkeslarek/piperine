@@ -283,7 +283,16 @@ impl ModuleGrammar {
                 ModuleItemKind::Error
             })
             .boxed();
-        let declared = TokenInput::first_of(vec![ModuleGrammar::signal_declaration(h), param, let_item, nested]);
+        // E0383: an alias is an item of a namespace, not a module item (§8.6.1).
+        let nested_alias = ModuleGrammar::alias_head()
+            .rewind()
+            .ignore_then(h.item.clone())
+            .validate(|item, _, emitter| {
+                emitter.emit(Rich::custom(item.span.0, ModuleGrammar::alias_out_of_namespace("a module body")));
+                ModuleItemKind::Error
+            })
+            .boxed();
+        let declared = TokenInput::first_of(vec![ModuleGrammar::signal_declaration(h), param, let_item, nested, nested_alias]);
         let leaf = ItemGrammar::meta(h)
             .then(TokenInput::visibility().or_not())
             .then(declared)
@@ -428,6 +437,37 @@ impl ModuleGrammar {
                 }
                 kind
             })
+            .boxed()
+    }
+
+    // ---- aliases ----------------------------------------------------------------------------------
+
+    /// `alias Name`: the contextual keyword `alias` before an identifier (A.1), which opens an alias item. Consumes the two
+    /// tokens; callers that only look ahead rewind it.
+    pub(crate) fn alias_head<'a, I: In<'a>>() -> impl Parser<'a, I, (), Extra<'a>> + Clone {
+        ModuleGrammar::word("alias").then(select! { Token::Identifier(_) => () }).ignored()
+    }
+
+    /// `E0383`: an alias written in `place` (a module body, a block, a function body) instead of at namespace scope (§8.6.1).
+    pub(crate) fn alias_out_of_namespace(place: &str) -> Custom {
+        Custom {
+            code: "E0383",
+            message: format!("an alias declared in {place}"),
+            help: Some("an alias is an item of a namespace: declare it in the file or in a `mod`, beside the modules".into()),
+        }
+    }
+
+    /// `alias Name<G> = Target { name: value, .. };` (§8.6). The block is the one of a template; without it the alias binds
+    /// nothing.
+    pub(crate) fn alias_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        ModuleGrammar::word("alias")
+            .ignore_then(TokenInput::identifier())
+            .then(GenericsGrammar::parameters(h).or_not())
+            .then_ignore(TokenInput::punctuation(Punctuation::Eq))
+            .then(TypeGrammar::path(h, false))
+            .then(ExpressionGrammar::field_values(h).or_not())
+            .then_ignore(TokenInput::punctuation(Punctuation::Semi))
+            .map(|(((name, generics), target), bindings)| ItemKind::Alias(AliasDeclaration { name, generics, target, bindings }))
             .boxed()
     }
 

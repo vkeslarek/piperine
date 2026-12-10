@@ -225,10 +225,29 @@ impl GenericsSolver<'_, '_> {
     pub(super) fn explicit_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, callee: BodyExpressionId, function: DeclarationId, file: FileId, span: Span) -> Option<()> {
         // a template written in place (`G::<2> { k: 3.0 }(x)`, §8.4.3) names its arguments on the path of its head
         let (BodyExpressionKind::Path(path) | BodyExpressionKind::Struct { path, .. }) = &self.state.design.expression_node(callee).kind else { return Some(()) };
-        let nodes = match self.state.design.path_node(*path).segments.last().and_then(|segment| segment.arguments.clone()) {
-            Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args,
-            _ => return Some(()),
-        };
+        let segment = self.state.design.path_node(*path).segments.last();
+        // a head that names an alias gives the module the arguments the alias's target writes (§8.6.12)
+        if let Some(PomResolution::Declaration(alias)) = segment.map(|s| s.resolution)
+            && matches!(self.state.design.declaration_data(alias).kind, DeclarationKind::Alias(_))
+        {
+            return self.alias_arguments(inference, signature, (*path, alias), file, span);
+        }
+        let nodes = Self::angle_arguments(segment.and_then(|segment| segment.arguments.clone()));
+        self.give_written_arguments(inference, signature, &nodes, function, (&Substitution::new(), file, span))
+    }
+
+    /// The arguments written in `<..>` on a path's segment; none for a segment without them.
+    fn angle_arguments(arguments: Option<GenericArgumentsNode>) -> Vec<GenericArgumentNode> {
+        match arguments {
+            Some(GenericArgumentsNode::Angle { arguments, .. }) => arguments,
+            _ => Vec::new(),
+        }
+    }
+
+    /// Gives `inference` each argument of `nodes` for the parameter at its position, with `given` applied to it: the
+    /// arguments of the alias around it replaced in a target's arguments. More arguments than parameters is `E0187`; `_` is as
+    /// if left out (§1.2.12).
+    fn give_written_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, nodes: &[GenericArgumentNode], function: DeclarationId, (given, file, span): (&Substitution, FileId, Span)) -> Option<()> {
         if nodes.len() > signature.parameters().len() {
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             let message = format!("`{name}` takes at most {} generic arguments, found {} (§3.8.7)", signature.parameters().len(), nodes.len());
@@ -241,7 +260,33 @@ impl GenericsSolver<'_, '_> {
                 continue;
             }
             let value = self.generic_argument(&signature.parameters()[index], node, file)?;
-            inference.give(index, value);
+            inference.give(index, given.apply_value(&value));
+        }
+        Some(())
+    }
+
+    /// The arguments a placement or template whose head is `alias` gives its module (§8.6.12): the head's own arguments
+    /// are the alias's, completed by their defaults and held to their bounds; each target of the chain writes its arguments
+    /// over the parameters of the alias before it, and the module's are the last target's. A parameter of an alias nothing
+    /// gives is `E0181`: the connections give the module's parameters, not the alias's.
+    fn alias_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, (head, alias): (crate::pom::PathId, DeclarationId), file: FileId, span: Span) -> Option<()> {
+        let alias_signature = self.generic_signature(alias);
+        let mut alias_inference = Inference::new(&alias_signature);
+        let nodes = Self::angle_arguments(self.state.design.path_node(head).segments.last().and_then(|segment| segment.arguments.clone()));
+        self.give_written_arguments(&mut alias_inference, &alias_signature, &nodes, alias, (&Substitution::new(), file, span))?;
+        let mut given = self.complete_arguments(&mut alias_inference, &alias_signature, alias, alias, file, span)?;
+        let arguments: Vec<GenericValue> = alias_signature.parameters().iter().filter_map(|parameter| given.get(parameter.declaration).cloned()).collect();
+        self.arguments_satisfy_bounds(&alias_signature, &arguments, alias, file, span)?;
+        for link in self.state.design.alias_chain(alias) {
+            let (DeclarationKind::Alias(data), Some(target)) = (&self.state.design.declaration_data(link).kind, self.state.design.alias_target(link)) else { return Some(()) };
+            let nodes = Self::angle_arguments(self.state.design.path_node(data.target).segments.last().and_then(|segment| segment.arguments.clone()));
+            if !matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Alias(_)) {
+                return self.give_written_arguments(inference, signature, &nodes, target, (&given, file, span));
+            }
+            let target_signature = self.generic_signature(target);
+            let mut target_inference = Inference::new(&target_signature);
+            self.give_written_arguments(&mut target_inference, &target_signature, &nodes, target, (&given, file, span))?;
+            given = self.complete_arguments(&mut target_inference, &target_signature, target, target, file, span)?;
         }
         Some(())
     }

@@ -147,6 +147,12 @@ impl<'a> Body<'a> {
         self.sources_of(target).noises.iter().copied().collect()
     }
 
+    /// The convolution sites whose output (`Expression::Convolution`) `target` reads, by index
+    /// (`Body::convolutions`).
+    pub fn convolution_reads(&self, target: DependencyTarget) -> Vec<u32> {
+        self.sources_of(target).convolutions.iter().copied().collect()
+    }
+
     /// The delay sites whose output (`Expression::Delay`) `target` reads, by index (`Body::delays`),
     /// sorted, through locals and function calls.
     pub fn delay_reads(&self, target: DependencyTarget) -> Vec<u32> {
@@ -162,7 +168,17 @@ impl<'a> Body<'a> {
     /// The sources of `target`, by the memo of the body walk.
     fn sources_of(&self, target: DependencyTarget) -> &'a Sources {
         let dependencies = self.body_dependencies();
+        let convolution = |i: u32, part: usize| match dependencies.convolutions.get(i as usize) {
+            Some(parts) => &parts[part],
+            None => panic!("body {}: convolution site {i} out of range ({} in the body)", self.name(), dependencies.convolutions.len()),
+        };
         let (list, i, what) = match target {
+            DependencyTarget::ConvolutionInput(i) => return convolution(i, 0),
+            DependencyTarget::ConvolutionSecondIntegral(i) => return convolution(i, 1),
+            DependencyTarget::ConvolutionSteady(i) => return convolution(i, 2),
+            DependencyTarget::ConvolutionResponse(i) => return convolution(i, 3),
+            DependencyTarget::ConvolutionRelativeTolerance(i) => return convolution(i, 4),
+            DependencyTarget::ConvolutionAbsoluteTolerance(i) => return convolution(i, 5),
             DependencyTarget::Flow(i) => (&dependencies.flow, i, "branch"),
             DependencyTarget::Charge(i) => (&dependencies.charge, i, "branch"),
             DependencyTarget::Limit(i) => (&dependencies.limits, i, "limit site"),

@@ -866,8 +866,23 @@ pub enum ItemKind {
     Module(SyntaxModuleDeclaration),
     /// A behavior block.
     Behavior(BehaviorBlock),
+    /// `alias Name<G> = Target { bindings };`: a module with some params bound (§8.6).
+    Alias(AliasDeclaration),
     /// A malformed item already reported by a diagnostic (a macro definition).
     Error,
+}
+
+/// `alias Name<G> = Target { name: value, .. };` as written (§8.6).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AliasDeclaration {
+    /// The alias's name.
+    pub name: Identifier,
+    /// Generic parameters, if written.
+    pub generics: Option<Generics>,
+    /// The target as written: a module or another alias, with its generic arguments.
+    pub target: SyntaxPath,
+    /// The binding block as written; `None` when the alias has no block (`alias N = M;`).
+    pub bindings: Option<Vec<SyntaxFieldInitializer>>,
 }
 
 /// A function signature and its optional authored body.

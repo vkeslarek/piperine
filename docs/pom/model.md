@@ -386,6 +386,7 @@ What a declaration is, with its payload.
 | `Generation` | `(GenerationData)` | A generation `for` or `if` over module or digital items. |
 | `Behavior` | `(BehaviorData)` | An `analog` or `digital` block. |
 | `Reaction` | `(ReactionData)` | An `on event { }` reaction. |
+| `Alias` | `(AliasData)` | An `alias` item: a module with some of its params bound, under a name, as written (§8.6). |
 | `Error` | — | The span of a malformed item. |
 
 ### `NamespaceOrigin`
@@ -398,7 +399,7 @@ Where a namespace comes from.
 | --- | --- | --- |
 | `Root` | — | The top of a file. |
 | `Inline` | — | `mod a { ... }` |
-| `External` | `{ file: Option<FileId> }` | `mod a;`: `file` is the loaded file, none when no file was loaded. |
+| `External` | `{ file: Option<FileId> }` | `mod a;`: `file` is the loaded file, none when no file was loaded, which is also a `mod` item of `std` no file read names (§3.6.2: such a file is not read, and its items are not in the design). |
 
 ### `NamespaceData`
 
@@ -639,6 +640,19 @@ Read through the handle `Quantity` (see [Reflection](reflection.md#quantity)).
 | --- | --- | --- |
 | `role` | `QuantityRole` | `Potential` or `Flow`. |
 | `attributes` | `Vec<BodyFieldInitializer>` | The `{ access: v, units: "V", abstol: 1u }` entries as written. |
+
+### `AliasData`
+
+*struct* in `src/pom/declaration.rs`.
+
+`alias Name<..> = Target { name: value, .. };` as written (§8.6); its generics are children. Nothing here is the expansion: the chain alias, alias, module is walked through the targets' resolutions (`Design::alias_chain`, `ReflectedAlias::chain`), and a placement through an alias keeps the alias as its head.
+
+Read through the handle `ReflectedAlias` (see [Reflection](reflection.md#reflectedalias)).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `target` | `PathId` | The target as written: a module or another alias, with its generic arguments. |
+| `bindings` | `Option<Vec<BodyFieldInitializer>>` | The binding block as written, in order; `None` when the alias has no block. Classification links each name to the param of the alias's module it binds (`E0320` for a name that is none, or repeats). |
 
 ### `ModuleData`
 
@@ -1399,7 +1413,7 @@ Where a core function of `std/core.msl` may be called (§14 table, "Allowed in")
 
 *struct* in `src/pom/standard_library.rs`.
 
-The embedded standard library as a host or a test reads it. `StandardLibrary::file("std/traits.msl")` is the text of one embedded file, for a design that builds its own `std` from some of them.
+The embedded standard library as a host or a test reads it. `StandardLibrary::file("std/traits.msl")` is the text of one embedded file, for a design that builds its own `std` from some of them; `StandardLibrary::paths()` is the path of every embedded file, the root first. A design reads a file of `std` only when a file it has read names its namespace (§3.6.2), so a namespace no path reaches is not in its POM.
 
 ## The built-in table
 

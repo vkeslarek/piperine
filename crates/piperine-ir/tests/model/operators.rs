@@ -1,4 +1,4 @@
-//! Scope: the IR forms of `analog-operators` (delay sites, noise sources, session parameters,
+//! Scope: the IR forms of `analog-operators` (delay sites, convolution sites, noise sources, session parameters,
 //! trace sites and symbolic differentiation), built by hand through `IrBuilder`, checked,
 //! printed and round-tripped through serde.
 
@@ -20,7 +20,7 @@ impl RoundTrip {
 
 use devices::Devices;
 use piperine_ir::{
-    BodySpec, Branch, BranchKind, TypeConstant, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, BodyParam, IrReal, Statement, DependencyTarget, Terminal, ValueType,
+    BodySpec, Branch, BranchKind, ConvolutionSite, TypeConstant, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, BodyParam, IrReal, Statement, DependencyTarget, Terminal, ValueType,
     BodyNode, BodyId, PartialDerivative, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Place, FunctionId, Local,
 };
 
@@ -68,6 +68,48 @@ fn a_delay_read_out_of_range_or_in_a_function_is_broken() {
     assert!(Operators::names(&in_function.check(), "a delay read outside a body"), "{:?}", in_function.check());
 }
 
+
+#[test]
+fn a_convolution_site_is_built_checked_printed_and_round_tripped() {
+    // `i(a, gnd) +> convolve(v(a), |lag| lag * td, 1.0, |f| (1.0, f * td), 1e-4)`: one site read once, whose
+    // closures read the site's own locals
+    let ir = Operators::ir(|b| {
+        let site = Operators::convolution_site(b, Some(1e-4));
+        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], convolutions: vec![site], ..OperatorWrites::default() }
+    });
+    assert_eq!(ir.check(), vec![], "{}", ir);
+    let text = ir.to_string();
+    assert!(text.contains("convolution0(probe(a, gnd), |lag| (lag * td), 1.0, |f| (1.0, (f * td)), 0.0001, _) \"c\""), "{text}");
+    assert!(text.contains("convolution0.value"), "{text}");
+    let body = ir.bodies().next().expect("a body");
+    assert_eq!(body.convolutions().len(), 1);
+    assert_eq!(RoundTrip::of(&ir), ir);
+    // each part is a dependency of its own; the closures read the param through their own locals
+    assert_eq!(body.dependencies(DependencyTarget::ConvolutionInput(0)).nodes, vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::ConvolutionSecondIntegral(0)).params, vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::ConvolutionResponse(0)).params, vec![0]);
+    assert!(body.dependencies(DependencyTarget::ConvolutionSteady(0)).params.is_empty());
+    assert!(body.dependencies(DependencyTarget::ConvolutionAbsoluteTolerance(0)).params.is_empty());
+    assert_eq!(body.convolution_reads(DependencyTarget::Flow(0)), vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::Flow(0)).convolutions, vec![0]);
+    // the output is an unknown of the system: it reaches a sum affinely
+    assert!(body.is_affine(0));
+}
+
+#[test]
+fn a_convolution_read_out_of_range_or_a_closure_local_out_of_its_table_is_broken() {
+    // `convolution1` with one site; a site whose closures read locals its table does not hold
+    let one_site = Operators::ir(|b| {
+        let site = Operators::convolution_site(b, None);
+        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 1)], convolutions: vec![site], ..OperatorWrites::default() }
+    });
+    assert!(Operators::names(&one_site.check(), "convolution read of site 1, out of range (1 sites)"), "{:?}", one_site.check());
+    let no_locals = Operators::ir(|b| {
+        let site = ConvolutionSite { locals: vec![], ..Operators::convolution_site(b, None) };
+        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], convolutions: vec![site], ..OperatorWrites::default() }
+    });
+    assert!(no_locals.check().iter().any(|b| b.item == "body Op convolution 0" && b.what == "closure parameter local 0 out of range"), "{:?}", no_locals.check());
+}
 
 #[test]
 fn a_noise_source_is_built_checked_printed_and_round_tripped() {

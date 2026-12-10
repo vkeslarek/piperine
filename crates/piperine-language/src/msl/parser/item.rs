@@ -519,6 +519,7 @@ impl ItemGrammar {
             ModuleGrammar::nature_declaration(h),
             ModuleGrammar::module_declaration(h),
             ModuleGrammar::behavior_block(h),
+            ModuleGrammar::alias_declaration(h),
             macro_rules.boxed(),
             type_alias,
             static_item,

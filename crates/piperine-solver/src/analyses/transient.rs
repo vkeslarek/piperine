@@ -24,7 +24,7 @@ pub use options::{Keep, Reentry, TransientAnalysisOptions};
 pub use scheduled_sets::ScheduledSet;
 pub use system::{TransientSystem, UicClamp};
 
-use piperine_analog_solver::device::JumpPosition;
+use piperine_analog_solver::device::{CompactionTolerances, JumpPosition};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
 use crate::circuit::instance::CircuitInstance;
@@ -160,6 +160,8 @@ impl<'a> TransientSolver<'a> {
         let bound = &system.circuit.abi;
         let mut tolerances = system.context.tolerances.clone();
         bound.tighten(&mut tolerances);
+        let compaction = CompactionTolerances { relative: tolerances.reltol, absolute: tolerances.abstol };
+        system.circuit.abi.analog.set_compaction_tolerances(compaction);
         system.context.tolerances = tolerances;
 
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 4) {

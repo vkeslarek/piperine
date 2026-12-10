@@ -259,8 +259,9 @@ impl ModuleTyping<'_, '_> {
         let callee_node = self.state.design.expression_node(*callee).clone();
         let mut through_value = false;
         let fields: Vec<BodyFieldInitializer> = match &callee_node.kind {
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module && params.is_none() => fields.clone(),
-            BodyExpressionKind::Path(_) if matches!(self.state.design.declaration_data(module).kind, DeclarationKind::Module(_)) && self.callee_is(*callee, module) => params.clone().unwrap_or_default(),
+            // through an alias, its chain's bindings come first and the block's replace them (§8.6.6)
+            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module && params.is_none() => self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), fields),
+            BodyExpressionKind::Path(_) if matches!(self.state.design.declaration_data(module).kind, DeclarationKind::Module(_)) && self.callee_is(*callee, module) => self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), params.as_deref().unwrap_or(&[])),
             // `cell(c)`, `C1(c)` or `nch(l, w)(c)`: a call through a template value, a param, a `const` or a function's
             // result of module type (§8.4.4); the module's ports are connected, the param block belongs to the template, so
             // one on the placement is `E0361`
@@ -362,10 +363,13 @@ impl ModuleTyping<'_, '_> {
         true
     }
 
-    /// Whether the placement head is a path resolving directly to the module declaration.
+    /// Whether the placement head is a path resolving to the module declaration, or to an alias whose module it is (§8.6.6).
     fn callee_is(&self, callee: BodyExpressionId, module: DeclarationId) -> bool {
-        match &self.state.design.expression_node(callee).kind {
-            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.resolution) == Some(PomResolution::Declaration(module)),
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return false };
+        match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+            Some(PomResolution::Declaration(named)) if named == module => true,
+            // a head that names an alias places the alias's module (§8.6.6)
+            Some(PomResolution::Declaration(named)) => self.state.design.alias_module(named) == Some(module),
             _ => false,
         }
     }

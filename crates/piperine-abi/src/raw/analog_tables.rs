@@ -21,6 +21,12 @@ pub struct RawTerm<'a> {
     pub state_tolerance: u32,
     /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
     pub maximum_delay: u32,
+    /// The relative tolerance of the compaction of a `CONVOLUTION` term's history: a discrete pin holding a real at
+    /// byte 0, or `SESSION_DEFAULT` (ABI §6.1.1).
+    pub compaction_relative_tolerance: u32,
+    /// The absolute tolerance of the compaction of a `CONVOLUTION` term's history: a discrete pin holding a real at
+    /// byte 0, or `SESSION_DEFAULT` (ABI §6.1.1).
+    pub compaction_absolute_tolerance: u32,
 }
 
 /// A limit: a value held between Newton iterations (ABI §6.2).

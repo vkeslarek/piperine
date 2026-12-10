@@ -42,13 +42,15 @@ pub(super) enum UnrollHeld {
     NodeElement,
     /// A `delay` (§22.2.1): each call is a site of its own, and its delay folds at elaboration.
     Delay,
+    /// A `convolve` (§14.14): each call is a site of its own.
+    Convolve,
 }
 
 impl UnrollHeld {
     /// The code of a trip count that does not fold.
     fn code(self) -> &'static str {
         match self {
-            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay => "E0416",
+            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay | UnrollHeld::Convolve => "E0416",
             UnrollHeld::Placement => "E0351",
         }
     }
@@ -60,6 +62,7 @@ impl UnrollHeld {
             UnrollHeld::Placement => "a placement",
             UnrollHeld::NodeElement => "an element of an array of nodes",
             UnrollHeld::Delay => "a `delay`",
+            UnrollHeld::Convolve => "a `convolve`",
         }
     }
 }
@@ -156,7 +159,11 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(UnrollHeld::NodeElement);
         }
         let delay = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Delay)));
-        self.body_expressions(body).iter().any(delay).then_some(UnrollHeld::Delay)
+        if self.body_expressions(body).iter().any(delay) {
+            return Some(UnrollHeld::Delay);
+        }
+        let convolve = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Convolve)));
+        self.body_expressions(body).iter().any(convolve).then_some(UnrollHeld::Convolve)
     }
 
     /// The placements of hoisted modules inside `body`.

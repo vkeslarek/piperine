@@ -321,6 +321,7 @@ impl AspectLengths<'_> {
             Aspect::SmallSignalSourceStrength => rows.small_signal_source_kind(row).map(SmallSignalSourceKind::strength_bytes),
             Aspect::OperatingPointVariableValue => rows.operating_point_variable_size(row),
             Aspect::TraceRecord => rows.trace_size(row),
+            Aspect::TermResponse => Some(2 * Self::REAL),
             Aspect::DiscretePinChanged | Aspect::EventPinFired | Aspect::LimitAge | Aspect::Equilibrium => Some(Self::FLAG),
             _ => Some(Self::REAL),
         }

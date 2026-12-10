@@ -1,0 +1,135 @@
+//! Scope: the elaboration of `convolve` (Part IV §14.14): one convolution site per call, read as
+//! `convolution<k>.value`; `ddx` holds its result constant (§14.14.4); `steady` and the closures read only what is
+//! constant during an analysis besides their own parameters, else `E0458` at the argument (§14.14.1); the
+//! tolerances are discrete pins on the parameter cone (§14.14.2); a loop whose trip count does not fold is `E0416`.
+
+use piperine_language_fixtures::elaboration::SourceElaboration;
+
+/// The sources of the tests.
+struct ConvolveDesign;
+
+impl ConvolveDesign {
+    /// The design `M` placed once, whose `analog` block is `body`.
+    fn design(body: &str) -> String {
+        format!("module M(a: Electrical, o: Electrical) {{ tau: f64 = 1m; }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}")
+    }
+
+    /// `v(o) +> convolve(v(a), <kernel>, <steady>, <response><rest>)`.
+    fn contribution(kernel: &str, steady: &str, response: &str, rest: &str) -> String {
+        Self::design(&format!("v(o, gnd) +> convolve(v(a, gnd), {kernel}, {steady}, {response}{rest});"))
+    }
+
+    /// The codes and messages of the elaboration of `src`, which must fail.
+    fn refused(src: &str) -> (Vec<String>, Vec<String>) {
+        let err = SourceElaboration::run(src, "Top").map(|_| ()).expect_err(src);
+        (SourceElaboration::codes(&err).into_iter().map(String::from).collect(), err.iter().map(|d| d.diagnostic.message.clone()).collect())
+    }
+}
+
+/// A kernel and a response over `tau`.
+const KERNEL: &str = "|lag| lag - tau * (1.0 - (-lag / tau).exp())";
+const RESPONSE: &str = "|f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }";
+
+#[test]
+fn a_convolve_is_one_site_read_as_its_output_pin() {
+    // one call read twice through a `let` is one site; its input, kernel, gain and response are printed with it
+    let src = ConvolveDesign::design(&format!("let y = convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}); v(o, gnd) +> y + 0.5 * y;"));
+    let ir = SourceElaboration::ir(&src, "Top");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.convolutions().len(), 1);
+    let site = &body.convolutions()[0];
+    assert!(site.relative_tolerance.is_none() && site.absolute_tolerance.is_none());
+    let text = ir.to_string();
+    assert!(text.contains("convolution0(probe(a, gnd), "), "{text}");
+    assert!(text.contains("convolution0.value"), "{text}");
+    // two calls are two sites, each with the tolerances it gives
+    let two = ConvolveDesign::design(&format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}, 1e-4) + convolve(v(a, gnd), {KERNEL}, 2.0, {RESPONSE}, None, 1e-9);"));
+    let ir = SourceElaboration::ir(&two, "Top");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.convolutions().len(), 2);
+    assert!(body.convolutions()[0].relative_tolerance.is_some() && body.convolutions()[0].absolute_tolerance.is_none());
+    assert!(body.convolutions()[1].relative_tolerance.is_none() && body.convolutions()[1].absolute_tolerance.is_some());
+}
+
+#[test]
+fn ddx_through_a_convolve_holds_its_result_constant() {
+    // §14.14.4, §14.2.3: the result of `convolve` is held constant for `ddx`, as an instance's is, so the
+    // derivative of the result against its own input is the literal zero
+    let src = ConvolveDesign::design(&format!("v(o, gnd) +> ddx(convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}), v(a, gnd));"));
+    let ir = SourceElaboration::ir(&src, "Top");
+    assert!(ir.to_string().contains("potential +> direct 0.0"), "{ir}");
+}
+
+#[test]
+fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
+    // §14.14.1: what `steady` and the closures read besides their own parameters and `let`s is constant during an
+    // analysis; `now()`, a probe in `steady` or a capture of a block `let` that reads a probe is `E0458` naming the
+    // placement's module
+    let varying = [
+        ConvolveDesign::contribution("|lag| lag + now()", "1.0", RESPONSE, ""),
+        ConvolveDesign::contribution(KERNEL, "1.0", "|f| (now(), f)", ""),
+        ConvolveDesign::contribution(KERNEL, "v(a, gnd)", RESPONSE, ""),
+        ConvolveDesign::design(&format!("let g = v(a, gnd); v(o, gnd) +> convolve(v(a, gnd), |lag| lag * g, 1.0, {RESPONSE});")),
+    ];
+    for src in varying {
+        let (codes, messages) = ConvolveDesign::refused(&src);
+        assert_eq!(codes, ["E0458"], "{src} {messages:?}");
+        assert!(messages[0].contains("module `M`") && messages[0].contains("§14.14.1"), "{}", messages[0]);
+    }
+    // a probe written in a closure is the checker's `E0450` first: a closure is no place for a probe (§14.1)
+    let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::contribution("|lag| lag * v(a, gnd)", "1.0", RESPONSE, ""));
+    assert_eq!(codes, ["E0450"], "{messages:?}");
+    // params, constants and the temperature are constant during an analysis
+    let w = ConvolveDesign::design(&format!("let w = 2.0 * tau; v(o, gnd) +> convolve(v(a, gnd), |lag| lag * w, 1.0, {RESPONSE});"));
+    // a block `let` a closure reads is its source expression, so a constant one is no capture that varies
+    assert_eq!(SourceElaboration::ir(&w, "Top").bodies().find(|b| b.name() == "M").expect("M").convolutions().len(), 1);
+    for kernel in ["|lag| lag * tau", "|lag| lag * PI", "|lag| lag * temperature().unwrap_or(300.0)"] {
+        let ir = SourceElaboration::ir(&ConvolveDesign::contribution(kernel, "tau * 2.0", RESPONSE, ""), "Top");
+        assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("M").convolutions().len(), 1, "{kernel}");
+    }
+}
+
+#[test]
+fn a_tolerance_that_is_not_a_constant_or_a_param_is_p0001() {
+    // §14.14.2: `reltol` and `abstol` are pins on the parameter cone, as a `delay`'s `max` is
+    let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::contribution(KERNEL, "1.0", RESPONSE, ", v(a, gnd)"));
+    assert_eq!(codes, ["P0001"], "{messages:?}");
+    assert!(messages[0].contains("a `convolve` reltol that is not a constant or a param"), "{}", messages[0]);
+}
+
+#[test]
+fn a_closure_inside_the_input_of_a_convolve_is_p0001() {
+    // the input is lowered on its own, as a `delay`'s is, where a local has no place (GAPS.md L103)
+    let src = ConvolveDesign::design(&format!("v(o, gnd) +> convolve((|q: f64| q * 2.0)(v(a, gnd)), {KERNEL}, 1.0, {RESPONSE});"));
+    let (codes, messages) = ConvolveDesign::refused(&src);
+    assert_eq!(codes, ["P0001"], "{messages:?}");
+    assert!(messages[0].contains("a closure or an `Option` binding inside a `convolve` input"), "{}", messages[0]);
+}
+
+#[test]
+fn an_option_binding_or_a_closure_inside_the_input_or_the_steady_gain_of_a_convolve_is_p0001() {
+    // the same refusal family by name (GAPS.md L103): the input and the `steady` are lowered on their own, where a local has no
+    // place; a closure meets the `convolve` refusal, an `Option` binding the refusal of a binding inside `Some` in a definition
+    const CLOSURE: &str = "a closure or an `Option` binding inside a `convolve` input";
+    const BINDING: &str = "a binding inside `Some` in a definition";
+    let option = "match simparam(\"gain\") { Some(g) => g, None => 1.0 }";
+    let refused = [
+        (format!("v(o, gnd) +> convolve(v(a, gnd) * {option}, {KERNEL}, 1.0, {RESPONSE});"), BINDING),
+        (format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, {option}, {RESPONSE});"), BINDING),
+        (format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, (|q: f64| q * 2.0)(1.0), {RESPONSE});"), CLOSURE),
+    ];
+    for (body, name) in refused {
+        let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::design(&body));
+        assert_eq!(codes, ["P0001"], "{body} {messages:?}");
+        assert!(messages[0].contains(name), "{body}: {}", messages[0]);
+    }
+}
+
+#[test]
+fn a_convolve_in_a_loop_whose_count_does_not_fold_is_e0416() {
+    // each call is a site of its own, so a loop that holds one must unroll
+    let src = ConvolveDesign::design(&format!("let s = 0.0; for k in 0..(v(a, gnd) as u8) {{ s += convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}); }} v(o, gnd) +> s;"));
+    let (codes, messages) = ConvolveDesign::refused(&src);
+    assert_eq!(codes, ["E0416"], "{messages:?}");
+    assert!(messages[0].contains("a `convolve`"), "{}", messages[0]);
+}

@@ -21,7 +21,7 @@ mod function;
 mod types;
 mod value;
 
-pub use analog::{DelaySite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite};
+pub use analog::{ConvolutionSite, DelaySite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite};
 pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, Inflow, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
 pub use function::{FunctionData, GenericInstance};
@@ -113,6 +113,49 @@ pub struct InstanceData {
     /// body has no carrier.
     #[serde(default)]
     pub(crate) nets: Vec<IrNetId>,
+    /// Where each param's value came from, one per param in the body's order (§8.6.14, §21 rule 11). The elaborator records
+    /// it for every instance; the printed and the serialized forms carry it only when an alias bound a param
+    /// ([`ParamOrigin::is_shown`]), so the IR of a design with no alias is what it was. A derived record: the plan and the
+    /// backends do not read it.
+    #[serde(default, skip_serializing_if = "ParamOrigin::is_hidden")]
+    pub(crate) param_origins: Vec<ParamOrigin>,
+    /// The path of the alias the instance was written through (§8.6.6), the head as written; `None` for an instance placed by
+    /// its module's name. A derived record, read by the host's list of aliases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) alias: Option<String>,
+}
+
+/// Where the value of one param of an instance came from (§21 rule 11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParamOrigin {
+    /// The param's default.
+    Default,
+    /// The block of the alias at this path, the alias of the chain nearest the placement that binds the param.
+    Alias(String),
+    /// The placement's own block.
+    Placement,
+}
+
+impl ParamOrigin {
+    /// Whether `origins` is shown in the printed and the serialized IR: when an alias bound a param of the instance.
+    pub fn is_shown(origins: &[ParamOrigin]) -> bool {
+        origins.iter().any(|origin| matches!(origin, ParamOrigin::Alias(_)))
+    }
+
+    /// The negation of [`ParamOrigin::is_shown`], the form serde's `skip_serializing_if` takes.
+    fn is_hidden(origins: &Vec<ParamOrigin>) -> bool {
+        !ParamOrigin::is_shown(origins)
+    }
+}
+
+impl std::fmt::Display for ParamOrigin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ParamOrigin::Default => write!(f, "default"),
+            ParamOrigin::Alias(path) => write!(f, "alias {path}"),
+            ParamOrigin::Placement => write!(f, "placement"),
+        }
+    }
 }
 
 /// What an instance binds to one node of its body.

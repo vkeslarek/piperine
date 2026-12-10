@@ -39,6 +39,7 @@ punctuation token (A.5, A.10).
 | value keywords with a second use | `in` (port direction, beside `for … in`), `extern` (`extern` modules, beside `extern "C" fn`) | everywhere |
 | contextual keywords | `analog`, `digital` | only before `for` or `<` at item position |
 | contextual keywords | `potential`, `flow`, `value` | only as a field name inside a `nature` declaration |
+| contextual keywords | `alias` | only before an identifier, at the start of an item, a module body item or a statement ([§8.6](part_iii_structure.md#86-aliases)) |
 | value keywords | `as` `break` `const` `continue` `crate` `else` `enum` `extern` `false` `fn` `for` `if` `impl` `in` `let` `loop` `match` `mod` `pub` `return` `self` `Self` `struct` `super` `trait` `true` `use` `where` `while` | everywhere |
 | reserved words | `abstract` `async` `await` `become` `box` `do` `dyn` `final` `gen` `macro` `move` `mut` `override` `priv` `ref` `static` `try` `type` `typeof` `unsafe` `unsized` `virtual` `yield` | everywhere; no production accepts one |
 
@@ -53,6 +54,10 @@ constructs. The value keywords are the keywords of the value language ([Part I](
    raw form back.
 6. A contextual keyword is an ordinary identifier outside its context. `potential` and `flow`
    are also the names of the generic probes ([§6](part_ii_carriers.md#6-continuous-carriers)).
+   `alias` is an identifier wherever no identifier follows it: `alias: f64;`, `let alias = 1;`,
+   `use a::b as alias;` and `fn alias()` keep the name. Where an identifier follows it, it
+   opens an alias item; in a module body, a block or a function that item is `E0383`
+   ([§8.6.1](part_iii_structure.md#86-aliases)).
 8. `gnd`, `Nature` and `str` are core names, as are `inf`, and `settle`, the
    environment functions and the core primitives of [§14](part_iv_behavior.md#14-core-primitives),
    which `std::core` declares.

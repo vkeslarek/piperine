@@ -155,6 +155,8 @@ impl Fixture {
             Fixture::fixture("E0302", "module M(a: Bit) { ", "a", " }"),
             Fixture::fixture("E0303", "fn f() { ", "module M() {}", " }"),
             Fixture::fixture("E0303", "module M() { ", "module N() {}", " }"),
+            Fixture::fixture("E0383", "fn f() { ", "alias A = M { r: 1.0 };", " }"),
+            Fixture::fixture("E0383", "module M() { ", "alias A = N;", " }"),
             Fixture::fixture("E0903", "module M() { let ", "mut", " x = 1; }"),
             // Part IV
             Fixture::fixture("E0404", "analog for M { ", "q <- 1;", " }"),

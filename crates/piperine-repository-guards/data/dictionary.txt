@@ -2,6 +2,7 @@
 # A diagnostic code (one letter and four digits: `p0001`) is accepted by the guard itself and needs no entry.
 a
 abandon
+abbreviates
 abbreviation
 about
 above
@@ -351,6 +352,7 @@ candidates
 cannot
 canonical
 cap
+capabilities
 capability
 capable
 capacitance
@@ -365,6 +367,7 @@ captured
 captures
 capturing
 card
+cards
 caret
 cargo
 carried
@@ -374,6 +377,7 @@ carriers
 carries
 carry
 carrying
+cascade
 case
 cased
 cases
@@ -491,6 +495,7 @@ collections
 collector
 collides
 colliding
+collinear
 collision
 collisions
 colon
@@ -513,6 +518,8 @@ commits
 committed
 committer
 committing
+compact
+compaction
 companion
 comparator
 compare
@@ -530,6 +537,7 @@ compiles
 complement
 complete
 completed
+completeness
 completes
 complex
 component
@@ -620,6 +628,10 @@ convert
 converter
 converters
 converts
+convolution
+convolutions
+convolve
+convolved
 cook
 cooked
 coordinate
@@ -637,6 +649,7 @@ corrected
 correction
 correctly
 correlated
+corridor
 corrupted
 cos
 cost
@@ -1059,6 +1072,7 @@ extent
 external
 extra
 extract
+extractor
 extrapolation
 extreme
 extremes
@@ -1108,6 +1122,7 @@ fetcher
 few
 fewer
 fibonacci
+fidelity
 field
 fields
 fifteen
@@ -1210,6 +1225,7 @@ frames
 free
 freely
 freeze
+freezes
 frequencies
 frequency
 fresh
@@ -1408,12 +1424,14 @@ import
 imported
 imports
 improper
+impulse
 impure
 in
 include
 included
 includes
 inclusive
+incomplete
 incorrectly
 increase
 increasing
@@ -1701,6 +1719,7 @@ longer
 longest
 looked
 looking
+looks
 lookup
 lookups
 loop
@@ -1770,6 +1789,8 @@ means
 measure
 measured
 measurement
+median
+medians
 measurements
 mebibytes
 meet
@@ -2046,7 +2067,9 @@ packs
 pad
 padded
 page
+pages
 pair
+paired
 pairs
 panel
 panels
@@ -2204,6 +2227,7 @@ proc
 procedure
 process
 processes
+processor
 produce
 producer
 producers
@@ -2232,6 +2256,7 @@ protocol
 protocols
 prototype
 proves
+provided
 provide
 provider
 provision
@@ -2417,6 +2442,7 @@ renamed
 renames
 render
 rendered
+rendering
 renders
 reopen
 reopened
@@ -2469,6 +2495,7 @@ resolves
 resonant
 respect
 response
+responses
 rest
 restamp
 restart
@@ -2637,6 +2664,7 @@ session
 sessions
 set
 sets
+settable
 setter
 setting
 settings
@@ -2714,6 +2742,7 @@ sixteen
 sixty
 size
 sized
+skeleton
 sizes
 skewed
 skip
@@ -2759,6 +2788,7 @@ spaces
 span
 spanning
 spans
+spared
 spare
 sparse
 spawns
@@ -2793,6 +2823,7 @@ stamp
 stamped
 stamping
 stamps
+stand
 standalone
 standard
 standing
@@ -2865,6 +2896,7 @@ subscribe
 subscriber
 subscript
 subscripts
+subsection
 subset
 substitute
 substituted
@@ -2951,6 +2983,7 @@ teaches
 teardown
 temp
 temperature
+temperatures
 template
 templates
 temporary
@@ -3116,6 +3149,7 @@ unclassified
 unclosed
 unconditional
 unconnected
+uncovered
 undeclared
 undefined
 undelayed
@@ -3160,6 +3194,7 @@ unmatched
 unnamed
 unobserved
 unordered
+unowned
 unpack
 unpacker
 unpaired
@@ -3271,10 +3306,12 @@ wait
 waited
 waiter
 waiters
+waiting
 waits
 walk
 walkable
 walked
+walker
 walking
 walks
 wall
@@ -3398,7 +3435,6 @@ kilohm
 manual
 outline
 vocabulary
-spy
 spies
 spied
 convention
@@ -3407,8 +3443,6 @@ conventions
 measures
 breaking
 summarizes
-summarize
-refuses
 nine
 unwatched
 subsequence

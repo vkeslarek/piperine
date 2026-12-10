@@ -6,6 +6,7 @@ use super::classify::Classifier;
 use super::leaves::LeafResolution;
 use super::members::MemberResolution;
 use super::names::Names;
+use super::alias_cycles::AliasCycles;
 use super::shape::DeclarationShapeCheck;
 use super::{ResolveContext, Output};
 
@@ -47,6 +48,7 @@ impl<'design> NameResolution<'design> {
         for (file, diagnostic) in out.diagnostics {
             design.push_diagnostic(file, diagnostic);
         }
+        AliasCycles::new(design).report();
         let classified = Classifier::new(design).run();
         for (port, kind) in classified.port_kinds {
             design.set_port_kind(port, kind);
@@ -68,6 +70,9 @@ impl<'design> NameResolution<'design> {
         }
         for (module, expr) in classified.instances {
             design.push_instance(module, expr);
+        }
+        for (alias, names) in classified.alias_bindings {
+            design.set_alias_bindings(alias, &names);
         }
         for (file, diagnostic) in classified.diagnostics {
             design.push_diagnostic(file, diagnostic);

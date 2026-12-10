@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use super::Design;
 use super::ids::{DeclarationId, FileId};
 use super::source::SourceProvider;
+use super::standard_library::StandardLibraryReach;
 
 /// The state of one lowering walk: the design under construction, the file
 /// being read and the nearest enclosing declaration.
@@ -33,4 +34,6 @@ pub(crate) struct Lowerer<'a> {
     pub(crate) inline: Vec<String>,
     /// The canonical paths of the files being loaded, outermost first.
     pub(crate) chain: Vec<PathBuf>,
+    /// For the crate `std`, which of its files the design reads, already parsed (§3.6.2); none for any other crate.
+    pub(crate) standard_library: Option<&'a mut StandardLibraryReach>,
 }

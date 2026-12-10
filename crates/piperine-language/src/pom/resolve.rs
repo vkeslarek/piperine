@@ -2,6 +2,7 @@
 //! resolution slots and the diagnostics list. Each stage computes its answers
 //! from the immutable design into an [`Output`], then the answers are applied.
 
+mod alias_cycles;
 mod behaviors;
 mod classify;
 mod context;

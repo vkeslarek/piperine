@@ -10,6 +10,7 @@ crates/piperine-abi/src/verify.rs::VerifyVerdict::of_partials	kept: the parity h
 crates/piperine-analog-solver/src/convergence.rs::ConvergencePlan::with_newton	kept: the host that swaps the Newton strategy
 crates/piperine-analog-solver/src/convergence.rs::ConvergencePlan::with_stepper	kept: the host that swaps the stepper
 crates/piperine-analog-solver/src/device/assembly.rs::Assembly::assemble_tran	kept: a transient driver outside the solver
+crates/piperine-analog-solver/src/device/assembly.rs::Assembly::convolution_history	kept: a host or a debugger that reads what a convolution's compaction kept (the `CONVOLUTION` history of ABI Annex C)
 crates/piperine-analog-solver/src/device/plan.rs::AnalogPlan::analog_functions	kept: a host that lists the analog functions
 crates/piperine-analog-solver/src/error.rs::AnalogError::with_code	kept: a host that tags errors with a code
 crates/piperine-analog-solver/src/netlist.rs::BranchIdentifier::from_component	kept: a host naming a branch from a component

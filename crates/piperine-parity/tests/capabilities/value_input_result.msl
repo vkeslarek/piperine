@@ -1,0 +1,23 @@
+//! A result module with a param block placed inside a value input (design §8, `VoltageSource(p, n, pulse() { … })`), and an
+//! `at` whose argument is a param of a result module. `Pulse` is 0 until `delay` and `high` from then on, by an event at
+//! `at(delay)`; `Source` drives its node with the value it is given.
+
+/// A potential held at the value `x`.
+module Source(p: Electrical, x: f64) {}
+analog for Source { v(p, gnd) +> x; }
+
+/// A value that is 0.0 until `delay` and `high` from `delay` on, the switch scheduled by `at(delay)`.
+module Pulse() -> f64 {
+    delay: f64 = 1u;
+    high: f64 = 3.0;
+    signal stepped: Bit = false;
+    signal y: State;
+    potential(y)
+}
+analog for Pulse { potential(y) +> if stepped { high } else { 0.0 }; }
+digital for Pulse { on at(delay) { stepped <- true; } }
+
+module Rig() {
+    signal o: Electrical;
+    let source = Source(o, Pulse { delay: 2u, high: 5.0 }());
+}

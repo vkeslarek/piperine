@@ -196,7 +196,7 @@ decides. Nothing with a rule of its own is left out of the table.
 | 3 | carrier | a signal or port of a nature: it exists over time, and is connected by being passed to a port | discrete carriers, nodes, bundles (a `struct` of carriers) | [5](part_ii_carriers.md#5-discrete-carriers), [6](part_ii_carriers.md#6-continuous-carriers), [7](part_ii_carriers.md#7-bundles) |
 | 4 | drive | what one module writes to one carrier; the carrier's value is its nature's combination of the drives | definitions (`=`), commits, initial values, `others()`; on a node, the module's branches | [5.2](part_ii_carriers.md#52-drives), [8.2](part_iii_structure.md#82-the-body) |
 | 5 | param | a value fixed during a solve; the model reads it, the host sets it | defaults, `where`, structural params | [8.1](part_iii_structure.md#81-ports-and-params), [9](part_iii_structure.md#9-quantities) |
-| 6 | module | ports, params and a netlist of signals and instances, fixed at elaboration; with its params bound it is a value, and calling that value places an instance | templates, generation, `extern` modules, `m`, `dtemp`, every operator with state (`ddt`, `cross`, `idt`, …) | [8](part_iii_structure.md#8-modules) |
+| 6 | module | ports, params and a netlist of signals and instances, fixed at elaboration; with its params bound it is a value, and calling that value places an instance; with some params bound it may be given a name, an alias | templates, aliases, generation, `extern` modules, `m`, `dtemp`, every operator with state (`ddt`, `cross`, `idt`, …) | [8](part_iii_structure.md#8-modules), [8.6](part_iii_structure.md#86-aliases) |
 | 7 | `let` | names an expression, evaluated wherever the name is read | value inputs and results (a `let` across the instance boundary), instances inside expressions | [8.2](part_iii_structure.md#82-the-body), [8.3](part_iii_structure.md#83-instances-inside-expressions) |
 | 8 | `analog for M` | `probe +> x` adds `x` to the flow or to the potential of a branch, a pair of nodes, at every Newton iteration | switch branches, small-signal, noise | [11](part_iv_behavior.md#11-analog) |
 | 9 | `digital for M` | a reaction `on ev { q <- x; }` runs once when `ev` fires; its commits apply at the next microstep | `after` | [12](part_iv_behavior.md#12-digital) |
@@ -264,7 +264,7 @@ traced in [§15.1](part_v_execution.md#151-an-instant-traced).
 | [`index.md`](index.md) | scope, notation, conformance terms, the concept table, who writes what, reading guide, file map, glossary index, the rules formerly inherited | §0 | — |
 | [`part_i_values.md`](part_i_values.md) | the value language: types, expressions, patterns, statements, control flow, `Repr`, functions, `impl`, calls, uncertainty and absence, files, crates, packages, traits and generics | §1–3 | `E01xx` |
 | [`part_ii_carriers.md`](part_ii_carriers.md) | natures, discrete carriers, drives, history, continuous carriers, bundles | §4–7 | `E02xx` |
-| [`part_iii_structure.md`](part_iii_structure.md) | modules, ports, params, the body, instances in expressions, templates, `extern` modules, quantities | §8–9 | `E03xx` |
+| [`part_iii_structure.md`](part_iii_structure.md) | modules, ports, params, the body, instances in expressions, templates, `extern` modules, aliases, quantities | §8–9 | `E03xx` |
 | [`part_iv_behavior.md`](part_iv_behavior.md) | behavior blocks, `analog`, `digital`, events, core primitives | §10–14 | `E04xx` |
 | [`part_v_execution.md`](part_v_execution.md) | the instant, the jump, the operating point, analyses, transient, limiting | §15–18 | `E05xx` |
 | [`part_vi_io.md`](part_vi_io.md) | streams and checks, input data, metadata | §19–21 | `E06xx` |
@@ -278,6 +278,7 @@ traced in [§15.1](part_v_execution.md#151-an-instant-traced).
 | [`appendix_f_gallery_mixed.md`](appendix_f_gallery_mixed.md) | gallery: mixed-signal systems | App. F | — |
 | [`appendix_g_scope.md`](appendix_g_scope.md) | out of scope, and every open item `G.n` | App. G | — |
 | [`appendix_h_library.md`](appendix_h_library.md) | the closed catalogue of the value library, each entry with its semantics | App. H | — |
+| [`appendix_i_spice.md`](appendix_i_spice.md) | the catalogue of the SPICE model library `std::spice`, generated from its sources: every namespace, constant, function and module with its ports and params | App. I | — |
 
 The binary contract between the solver and the code of a device is not part of this specification: it is the device ABI, specified in [`docs/abi/`](../abi/index.md) (published as one page: [The Piperine device ABI](https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT)) and cited as `ABI §n.m`.
 
@@ -289,6 +290,7 @@ Each term has one defining occurrence. The table points at it.
 | --- | --- |
 | accepted step, rejected step | [§17.2](part_v_execution.md#172-steps) |
 | added keywords | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) |
+| alias, target (of an alias) | [§8.6](part_iii_structure.md#86-aliases) |
 | active (of a `limit` instance) | [§18](part_v_execution.md#18-limiting) rule 5 |
 | `analog` block | [§11](part_iv_behavior.md#11-analog) |
 | analysis, `Analysis` | [§11.1](part_iv_behavior.md#111-one-block-every-analysis) |
@@ -311,6 +313,7 @@ Each term has one defining occurrence. The table points at it.
 | copy | [§1.4.6](part_i_values.md#14-typing-inference-and-conversion) |
 | converged | [§17.1](part_v_execution.md#171-convergence) |
 | converter | [§22.4](part_vii_stdlib.md#224-converters) |
+| convolution, kernel, second integral (of a kernel) | [§14.14](part_iv_behavior.md#1414-convolve) |
 | core primitive | [§14](part_iv_behavior.md#14-core-primitives) |
 | crate, crate root | [§3.5](part_i_values.md#35-crates) |
 | definition, delayed definition, anonymous definition | [§8.2](part_iii_structure.md#82-the-body) |

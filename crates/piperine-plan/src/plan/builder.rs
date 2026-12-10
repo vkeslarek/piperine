@@ -66,6 +66,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let branches = self.branch_pins();
         let derivatives = self.derivative_pins();
         let delays = BodyPlan::delay_pins(&mut self.shape, body);
+        let convolutions = BodyPlan::convolution_pins(&mut self.shape, body);
         let globals = self.global_pins();
         let checks = self.check_pins();
         let s = &mut self.shape;
@@ -80,6 +81,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let tolerances = PlanDigital::tolerance_pins(s, body);
         let derivative_abstols = PlanDigital::derivative_abstol_pins(s, body);
         let delay_maxima = PlanDigital::delay_maximum_pins(s, body);
+        let convolution_tolerances = BodyPlan::convolution_tolerance_pins(s, body);
         let settle = PlanDigital::settle_pin(s, body);
         let element_drives = PlanDigital::element_drive_pins(s, body);
         let resolved = PlanDigital::resolved_pins(s, body)?;
@@ -92,6 +94,7 @@ impl<'a> BodyPlanBuilder<'a> {
             branches,
             derivatives,
             delays,
+            convolutions,
             temperature: globals.temperature,
             temperature_given: globals.temperature_given,
             analysis: globals.analysis,
@@ -109,6 +112,7 @@ impl<'a> BodyPlanBuilder<'a> {
             caps,
             derivative_abstols,
             delay_maxima,
+            convolution_tolerances,
             settle,
             element_drives,
             resolved,
@@ -264,12 +268,13 @@ impl<'a> BodyPlanBuilder<'a> {
     // ---- terms and inputs ---------------------------------------------------------------------
 
     /// Every term, in the order the shape lists them: the branch terms, the derivative sites'
-    /// rate and state terms, then the delay sites'.
+    /// rate and state terms, then the delay sites', then the convolution sites'.
     fn terms(&mut self, pins: &PlanPins) -> Result<Vec<PlanTerm>, PlanError> {
         let mut terms = Vec::new();
         self.branch_terms(pins, &mut terms)?;
         self.derivative_terms(pins, &mut terms);
         BodyPlan::delay_terms(&mut self.shape, self.body, pins, &mut terms);
+        BodyPlan::convolution_terms(&mut self.shape, self.body, pins, &mut terms);
         Ok(terms)
     }
 
@@ -355,6 +360,7 @@ impl<'a> BodyPlanBuilder<'a> {
         functions.extend(PlanDigital::functions(&mut self.shape, pins, body));
         self.derivative_abstol_functions(pins, terms, &mut functions);
         BodyPlan::delay_functions(&mut self.shape, pins, terms, body, &mut functions);
+        BodyPlan::convolution_functions(&mut self.shape, pins, terms, body, &mut functions);
         functions
     }
 

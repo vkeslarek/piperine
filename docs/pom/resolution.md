@@ -18,7 +18,7 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | 2. Scopes | per-namespace type and value tables, per-module member tables | `E0457`, `E0330`, `E0162` |
 | 3. Imports | `use` items, `self`/`super`/`crate`, visibility, `std::prelude` | import resolution |
 | 4. Behaviors | binds each `analog`/`digital` block to its module | `BehaviorData::module`, `ModuleData::behaviors`, `E0401`, `E0402`, `E0403` |
-| 5. Names | every path with its lexical scope stack | `PathSegment::resolution`, `E0161` |
+| 5. Names | every path with its lexical scope stack; then the chains of the aliases | `PathSegment::resolution`, `E0161`, `E0380`, `E0381`, `E0382` |
 | 6. Classification | calls, struct expressions, ports, bundles, access calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
 | 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::resolution`, `BodyExpressionKind::MethodCall::resolution`, `E0343` |
 | 8. Shape | the structural checks that read declarations only: `extern` modules, function bodies, nature fields, bundle fields | `E0370`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264` |
@@ -334,6 +334,9 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 | `E0330` | 2 | `§8.2` | a name defined more than once in a module (the second is reported, with a label on the first) | the repeated name |
 | `E0343` | 7 | `§8.2` | a member of an instance that is missing or not `pub`, named from outside its module (§8.4.8) | the member name |
 | `E0370` | 8 | `§8.5` | an `extern` module with a body item that is not a param, with a result type, or with a value input | the item, the result type or the port |
+| `E0380` | 5 | `§8.6` | the target of an `alias` resolves to something that is no module and no alias: a function, a type, a nature, a built-in name (a target that resolves to nothing is `E0161`) | the target path |
+| `E0381` | 5 | `§8.6` | an `alias` whose chain of targets comes back to an alias it passed, itself included; the message names the chain, and `Design::alias_module` is `None` for each alias of it. Reported after the names, once per alias of the cycle | the alias's target path |
+| `E0382` | 5 | `§8.6` | an `alias` named in a type position (a port, a param, a field or a result type); the module's name goes there, and the value `Alias` is a template | the type's path |
 | `E0401` | 4 | `§10` | a behavior block with no usable module | the target path |
 | `E0402` | 4 | `§10` | a behavior block for an `extern` module | the target path |
 | `E0403` | 4 | `§10` | the generic names of a behavior block differ from its module's | the head of the block |

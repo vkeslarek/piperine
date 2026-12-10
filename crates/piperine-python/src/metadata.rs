@@ -3,7 +3,7 @@
 //! record stream keep their declaration order. The facade `piperine.metadata` is the Python
 //! spelling; this module only moves the host's values across the boundary.
 
-use piperine_api::{Metadata, ParamInfo, PortInfo, StreamInfo};
+use piperine_api::{AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo};
 use pyo3::prelude::*;
 
 use crate::value::PythonValue;
@@ -42,9 +42,15 @@ impl NativeMetadata {
         self.metadata.streams.iter().map(|info| Py::new(py, NativeStreamInfo { info: info.clone() })).collect()
     }
 
+    /// Every alias of the design with the instances placed through it.
+    #[getter]
+    fn aliases(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeAliasInfo>>> {
+        self.metadata.aliases.iter().map(|info| Py::new(py, NativeAliasInfo { info: info.clone() })).collect()
+    }
+
     /// A readable summary of the declared surface.
     fn __repr__(&self) -> String {
-        format!("Metadata(params={}, ports={}, streams={})", self.metadata.params.len(), self.metadata.ports.len(), self.metadata.streams.len())
+        format!("Metadata(params={}, ports={}, streams={}, aliases={})", self.metadata.params.len(), self.metadata.ports.len(), self.metadata.streams.len(), self.metadata.aliases.len())
     }
 }
 
@@ -98,6 +104,12 @@ impl NativeParamInfo {
     #[getter]
     fn structural(&self) -> bool {
         self.info.structural
+    }
+
+    /// Where the value came from: `default`, `alias <path>`, `placement` or `host`.
+    #[getter]
+    fn origin(&self) -> String {
+        self.info.origin.to_string()
     }
 
     /// A readable summary of the param.
@@ -177,5 +189,51 @@ impl NativeStreamInfo {
     /// A readable summary of the stream.
     fn __repr__(&self) -> String {
         format!("StreamInfo(path={:?}, fields={})", self.info.path, self.info.fields.len())
+    }
+}
+
+/// The native mirror of one alias with its instances.
+#[pyclass(module = "piperine._piperine", name = "_AliasInfo")]
+pub(crate) struct NativeAliasInfo {
+    /// The Rust alias information this object owns.
+    info: AliasInfo,
+}
+
+impl NativeAliasInfo {
+    /// Registers the alias class on the extension module.
+    pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add_class::<NativeAliasInfo>()
+    }
+}
+
+#[pymethods]
+impl NativeAliasInfo {
+    /// The alias's path.
+    #[getter]
+    fn path(&self) -> &str {
+        &self.info.path
+    }
+
+    /// The target as written.
+    #[getter]
+    fn target(&self) -> &str {
+        &self.info.target
+    }
+
+    /// The bindings of the alias's own block, as written: the param's name and the text of its value.
+    #[getter]
+    fn bindings(&self) -> Vec<(String, String)> {
+        self.info.bindings.clone()
+    }
+
+    /// The paths of the instances placed through the alias, in the design's order.
+    #[getter]
+    fn instances(&self) -> Vec<String> {
+        self.info.instances.clone()
+    }
+
+    /// A readable summary of the alias.
+    fn __repr__(&self) -> String {
+        format!("AliasInfo(path={:?}, target={:?}, instances={})", self.info.path, self.info.target, self.info.instances.len())
     }
 }

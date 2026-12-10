@@ -114,6 +114,15 @@ impl<'a> IrPrinter<'a> {
             text.push_str(&self.at(&site.origin));
             self.line(1, &text);
         }
+        for (i, site) in body.convolutions.iter().enumerate() {
+            // the closures read the site's own locals
+            let closures = PrintScope { locals: &site.locals, ..scope };
+            let roots = [(Some(site.input), scope), (Some(site.second_integral), closures), (Some(site.steady), scope), (Some(site.response), closures), (site.relative_tolerance, scope), (site.absolute_tolerance, scope)];
+            let parts: Vec<String> = roots.iter().map(|(root, at)| root.map_or_else(|| "_".to_string(), |id| self.render(*at, PrintPiece::Expression(id)))).collect();
+            let mut text = format!("convolution{i}({}) {:?}", parts.join(", "), site.name);
+            text.push_str(&self.at(&site.origin));
+            self.line(1, &text);
+        }
         for (i, partial) in body.partial_derivatives.iter().enumerate() {
             let at = self.at(&partial.origin);
             self.line(1, &format!("ddx{i} {:?}{at}", partial.name));
@@ -378,10 +387,22 @@ impl<'a> IrPrinter<'a> {
                 .collect();
             format!("  nets ({})", nets.join(", "))
         };
+        // printed only for an instance placed through an alias: every other instance prints as before
+        let origins = if !crate::model::ParamOrigin::is_shown(&instance.param_origins) {
+            String::new()
+        } else {
+            let origins: Vec<String> = instance
+                .param_origins
+                .iter()
+                .enumerate()
+                .map(|(i, origin)| format!("{} = {origin}", body.and_then(|b| b.params.get(i)).map_or("<bad param>".to_string(), |p| IrPrinter::name(&p.name))))
+                .collect();
+            format!("  origins ({})", origins.join(", "))
+        };
         self.line(
             0,
             &format!(
-                "instance {}: {body_name}  nodes ({})  params ({}){nets}{top}{at}",
+                "instance {}: {body_name}  nodes ({})  params ({}){origins}{nets}{top}{at}",
                 IrPrinter::name(&instance.path),
                 nodes.join(", "),
                 params.join(", ")

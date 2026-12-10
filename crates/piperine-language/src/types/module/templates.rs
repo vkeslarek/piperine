@@ -34,12 +34,14 @@ impl ModuleTyping<'_, '_> {
         Some(ty)
     }
 
-    /// The module a bare name `expr` names (`Cell`, read as the template `Cell {}`, §8.4.1 amendment), `None` for any other
-    /// expression.
+    /// The module a bare name `expr` names (`Cell`, read as the template `Cell {}`, §8.4.1 amendment; an alias `Big`, the template of its
+    /// module bound by its chain, §8.6.9), `None` for any other expression.
     pub(in crate::types) fn bare_module(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
             Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Module(_)) => Some(decl),
+            // an alias's bare name is a template of its module (§8.6.9)
+            Some(PomResolution::Declaration(decl)) => self.state.design.alias_module(decl),
             _ => None,
         }
     }
@@ -64,7 +66,10 @@ impl ModuleTyping<'_, '_> {
         }
         let Some(name) = missing else { return };
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-        let message = format!("the template of `{module_name}` leaves the required param `{name}` unbound (§8.4.2)");
+        let message = match self.state.design.alias_named_by(expr).and_then(|alias| self.state.design.declaration_data(alias).name.clone()) {
+            Some(alias) => format!("the template of `{module_name}` through the alias `{}` leaves the required param `{name}` unbound (§8.6.7)", alias.text),
+            None => format!("the template of `{module_name}` leaves the required param `{name}` unbound (§8.4.2)"),
+        };
         self.report(file, Diagnostic::new("E0319", message, span, "required param not bound"));
     }
 

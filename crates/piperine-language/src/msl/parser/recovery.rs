@@ -95,7 +95,8 @@ impl Recovery {
                 })
                 .ignored(),
         ))
-        .and_is(behavior_start.not());
+        .and_is(behavior_start.not())
+        .and_is(ModuleGrammar::alias_head().rewind().not());
         let done = choice((
             any().filter(TokenInput::is_left_brace).rewind().ignore_then(Recovery::skip_group()),
             just(Token::Punctuation(Punctuation::Semi)).ignored(),

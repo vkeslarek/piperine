@@ -1,0 +1,36 @@
+//! N14 (design §8, part III §8.4): a function that returns a template through an alias, handed to a module generic over
+//! `C: Fn(Electrical, Electrical)`. `pick(heavy)` returns the alias `Strong` or `Weak` with the multiplier `m` it adds.
+
+/// A conductance between two nodes.
+module Load(p: Electrical, n: Electrical) { g: f64 = 1.0; m: f64 = 1.0; }
+analog for Load { i(p, n) +> v(p, n) * g * m; }
+
+/// The weak and the strong conductance.
+alias Weak = Load { g: 1.0 };
+alias Strong = Load { g: 4.0 };
+
+/// The template of a conductance chosen by `heavy`, with the multiplier `m`.
+fn pick(heavy: bool, m: f64) -> Load {
+    if heavy { Strong { m: m } } else { Weak { m: m } }
+}
+
+/// A divider from `top` to `mid`; its lower leg is the callable `C`.
+module Divider<C: Fn(Electrical, Electrical)>(top: Electrical, mid: Electrical) {
+    leg: C;
+    let upper = Load { g: 1.0 }(top, mid);
+    let lower = leg(mid, gnd);
+}
+
+module Rig() {
+    signal top: Electrical;
+    signal mid: Electrical;
+    let divider = Divider::<_>(top, mid) { leg: pick(true, 2.0) };
+}
+analog for Rig { potential(top) +> 1.0; }
+
+module RigWeak() {
+    signal top: Electrical;
+    signal mid: Electrical;
+    let divider = Divider::<_>(top, mid) { leg: pick(false, 3.0) };
+}
+analog for RigWeak { potential(top) +> 1.0; }

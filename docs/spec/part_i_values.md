@@ -1362,7 +1362,8 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
 - **§3.4.3** A hardware module and all its behavior blocks **MUST** be in one file. Each is an
   item at namespace scope, a file or an inline `mod`; a block may sit in any namespace of its
   module's file and names the module by a path (`a::M`, `super::a::M`).
-- **§3.4.4** Natures, bundles, hardware modules, functions, constants and value types are
+- **§3.4.4** Natures, bundles, hardware modules, aliases of modules
+  ([§8.6](part_iii_structure.md#86-aliases)), functions, constants and value types are
   items. Paths, `use` and `pub` apply to all of them alike (rules 11 to 16).
 - **§3.4.5** A hardware module's name is in the type namespace, as the type of its templates,
   and in the value namespace, as a callable
@@ -1507,7 +1508,13 @@ A **package** is a directory with a manifest. It holds one crate.
   `mod name;` loads `name.msl` or `name/mod.msl` below the declaring file; neither or both is `E0161`.
   "Below" means: beside the declaring file when that file is the crate root or is itself named
   `mod.msl`, and otherwise in the directory named after the declaring file, without its
-  extension.
+  extension. In the crate `std` a file is read on demand: the file of `mod name;` is read only
+  when a file already read writes `name` as an identifier, other than as the name a `mod` item
+  declares, or when `name` is a segment of the path of an item of `std` the language itself gives
+  a meaning to (the prelude, the core primitives of [§14](part_iv_behavior.md#14-core-primitives), the traits of §2 and
+  the `extern "intrinsic"` items of [§22](part_vii_stdlib.md#22-standard-library)). A file not read is no part of the design:
+  its items are not declared and its errors are not reported. Reading it would change no meaning,
+  since every path that reaches an item of a namespace writes the namespace's name.
 - **§3.6.3** The manifest holds the tables and keys of the table below and no other (`E0171`).
   The `[run]` table is allowed: its content belongs to the host and is not defined by the
   language, and the `[run]` table of a dependency's manifest is not read.

@@ -34,6 +34,7 @@ word, different thing".
 | initial value | "A carrier, a drive and a param start with a value. The value is the initial value", committed at instant (0, 0) ([language specification](../spec/part_i_values.md)) | same: the bytes a discrete net starts with, which for a parameter is its default | `Pin.init` |
 | term | a *contribution* is a source statement | different word, different thing: a potential contribution lowers to two terms | — |
 | limit, crossing | `limit`, `cross` | same | — |
+| convolution term; kernel, second integral, steady gain, response | `convolve(x, second_integral, steady, response)` ([language specification](../spec/part_iv_behavior.md)) | same words: a term with operator `CONVOLUTION`, its kernel's `K`, `∫k` and frequency response | — |
 | noise source | "A noise source is an instance of `noise`" ([language specification](../spec/part_iv_behavior.md)) | same | `NoiseSource`, same thing |
 | stimulus source | `ac_stim`, "small-signal stimulus" ([language specification](../spec/part_iv_behavior.md)) | same | `stims` in the IR |
 | small-signal source | "small-signal" as in *small-signal rule* and *small-signal stimulus* | the collective of the two rows above | `SmallSignal` |

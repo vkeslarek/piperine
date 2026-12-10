@@ -16,19 +16,21 @@ before it is known. Each rule is one sort of defect, and the right column lists 
 | V4 | `NotApplicable` | something is set where the listing says it MUST be zero: (a) an optional field whose presence bit is clear; (b) `Read.element` on an aspect that is not of a discrete pin; (c) an index on an aspect that names no table; (d) `port_position` on a linkage that is not `PORT` |
 | V5 | `LinkageNotAllowed` | a linkage kind is used in a table that the table of section 5 does not give it |
 | V6 | `LinkageRepeated` | (a) the port positions are not the integers from 0, each once; (b) two parameters have one name |
-| V7 | `ValueNotAsRequired` | bytes do not have the form their use requires: (a) a partial's write or read byte is not the start of a real; (b) a tolerance or bound of a term or a crossing names a discrete pin without a real at byte 0; (c) a `WHERE_CONDITION` pin has no boolean at byte 0; (d) an array's initial value is neither one element nor every element long; (e) an element count is 0 |
-| V8 | `AccessNotAllowed` | a read, a write or a commit target is outside the table and the three conditions of 7.3; or a function writes both a pin and an analog table (7.2) |
+| V7 | `ValueNotAsRequired` | bytes do not have the form their use requires: (a) a partial's write or read byte is not the start of a real; (b) a tolerance or bound of a term (its state tolerance, maximum delay or two compaction tolerances) or of a crossing names a discrete pin without a real at byte 0; (c) a `WHERE_CONDITION` pin has no boolean at byte 0; (d) an array's initial value is neither one element nor every element long; (e) an element count is 0 |
+| V8 | `AccessNotAllowed` | a read, a write or a commit target is outside the table and the five conditions of 7.3, which include the one writer of each kernel aspect of a `CONVOLUTION` term (condition 5); or a function writes both a pin and an analog table (7.2) |
 | V9 | `LimitCorrection` | a function writes a limit and a term (a) without `OWNS_LIMIT_CORRECTION`, or (b) with it and a partial against that limit |
 
 That is nine rules. Eight of them have twenty-three cases between them, counting the three of V1 and the
-three of V2; the ninth, V8, is the table of 7.3, of thirteen rows and three conditions, and one
+three of V2; the ninth, V8, is the table of 7.3, of fifteen rows and five conditions, and one
 sentence of 7.2.
 
 **Checks that need more than one shape** are made elsewhere:
 
 - by the caller when `create` returns: the parameters of the created shape against those of the default
   shape (3.3, 8.2);
-- at bind: one writer per net; one writer per term value and per strength of a small-signal source; equal layouts on a net; an array
+- at bind: one writer per net; one writer per term value and per strength of a small-signal source; the
+  discrete pins read by the kernel, steady-gain and response functions of a `CONVOLUTION` term in the
+  parameter cone (7.3, condition 4); equal layouts on a net; an array
   pin on an array net of the same element count, and on a window of its own length (5.1); loops only
   through nets flagged `RELAXED_LOOP_ALLOWED`; the encodability of session nets (5.3).
 

@@ -17,14 +17,18 @@ only and is fixed here. Each analog function is classified, by the aspects it wr
 that need it. From the digital functions and the reactions the digital solver derives the one writer
 of every net, orders the digital functions, computes the **parameter cone** (the digital functions
 whose inputs derive only from parameters and session nets), and ignores every minimum delay under one
-tick.
+tick. Then the analog solver checks that every discrete pin read by a function that writes
+`TERM_KERNEL_VALUE`, `TERM_STEADY_GAIN` or `TERM_RESPONSE` is a parameter, a session net, or written
+by a function of the parameter cone (ABI §7.3, condition 4), and refuses the bind naming the function
+when one is not: a kernel is constant during an analysis.
 
 **A DC solve.** Each Newton iteration calls `evaluate` on the analog functions in two passes per instance: first the
 functions that write a limit, then those that write terms. A function is called only when the bytes it
 reads differ from those of its last call. Reads come from the solution vector, the analog copy, the
 limit memory and the call environment (`EQUILIBRIUM` is 1). A term with operator `DIRECT` is stamped in
 Norton form with the limit correction; one with `TIME_DERIVATIVE` contributes nothing; one with `DELAY`
-contributes its value. The solve has not converged while a limit's value and its proposed value differ
+contributes its value; one with `CONVOLUTION` contributes its value times the steady gain, which the
+function that writes `TERM_STEADY_GAIN` gives. The solve has not converged while a limit's value and its proposed value differ
 beyond the limiting tolerance. Under homotopy the device sees only `MINIMUM_CONDUCTANCE` and
 `SOURCE_SCALE` move. At the accepted solution the solver evaluates the functions that write
 operating-point variables, crossings or step bounds. A trace is recorded whenever a function that
@@ -47,6 +51,18 @@ the values from before the instant. A rejection restores the checkpoint. On acce
 runs, its changes are delivered with a restart mode, and the observations are flushed. The device is
 called by the two sub-solvers only, and is never told of a checkpoint, a rejection or a restore.
 
+**A convolution in a transient step.** At the operating point the history of a `CONVOLUTION` term
+holds one sample, the operating point's value. Before the Newton iterations of a step of size *h*,
+the analog solver calls the term's kernel function at the lag to every sample of the history and at
+*h*, writing each lag to `TERM_KERNEL_LAG`, and sums the history once (ABI §6.1.1); each iteration
+then adds that sum and *K(h)/h* times the present value, with the partials of the value times
+*K(h)/h* on the pattern built at bind. At acceptance the value is appended to the history and the
+samples that lie on the line through their neighbours within the term's tolerances are dropped; a
+rejection restores the history with the checkpoint. A jump keeps the history: a step that reads a jump takes
+the value as constant since the last sample, weighted by `K'(h)`, the response to a unit step *h* ago, and at
+acceptance the history keeps the jump as two samples at the last sample's time; the slope of `K` over such a
+piece of no width is `K'` at its lag, which the solver takes by a central difference of `K` around the lag.
+
 **Crossings.** After an attempt converges, the analog solver evaluates the functions that write
 crossing values at the attempted point and compares each with its crossing reference. A crossing that
 went from non-positive to positive is located by secant with the Illinois rule, within the crossing's
@@ -65,7 +81,8 @@ read a jump and a crossing it produced changed what analog functions read, the o
 An instant that ran to its end can be reopened at its next or its last microstep for this.
 
 **AC and noise.** No instant runs. With every limit at its proposed value, each term contributes its
-partials times the response of its operator (1, jω, e^(−jω·delay)). In AC, a partial of a term against
+partials times the response of its operator (1, jω, e^(−jω·delay), and for `CONVOLUTION` the response
+its function wrote at the frequency). In AC, a partial of a term against
 a stimulus source's value injects the phasor that a function wrote. In noise, each noise source is an
 injection column with the density a function wrote; the report is keyed by the source's name. Only
 functions that read `FREQUENCY` are called again per frequency.

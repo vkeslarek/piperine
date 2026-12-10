@@ -1,5 +1,6 @@
 //! Stage 0 during lowering: `mod b;` finds, reads and lowers its file as the
-//! children of the namespace `b`, or reports `E0161` and leaves it empty.
+//! children of the namespace `b`, or reports `E0161` and leaves it empty. In
+//! `std`, a `mod` item no file read names is not read and stays empty (§3.6.2).
 
 use std::path::PathBuf;
 
@@ -14,6 +15,9 @@ impl Lowerer<'_> {
     /// Resolve `mod name;` (the namespace `id`, whose item spans `span`).
     pub(crate) fn load_mod(&mut self, id: DeclarationId, span: Span, name: &str) {
         let candidates = ModLayout::new(&self.path, self.is_root, &self.inline).candidates(name);
+        if self.standard_library.as_ref().is_some_and(|reach| !reach.is_reached(&candidates, self.provider)) {
+            return;
+        }
         let found: Vec<(PathBuf, Vec<u8>)> =
             candidates.iter().filter_map(|c| self.provider.read(c).map(|bytes| (c.clone(), bytes))).collect();
         let [first, second] = &candidates;
@@ -34,9 +38,11 @@ impl Lowerer<'_> {
         self.design.push_diagnostic(self.file, diagnostic);
     }
 
-    /// Parse `bytes` as the file of namespace `id` and lower its items.
+    /// Parse `bytes` as the file of namespace `id` (or take it as `std` parsed it when it read it) and lower its items.
     fn load_file(&mut self, id: DeclarationId, path: PathBuf, bytes: &[u8]) {
-        let parsed = parser::SourceParser::parse_bytes(bytes);
+        let provider = self.provider;
+        let read = self.standard_library.as_mut().and_then(|reach| reach.take_parsed(&path, provider));
+        let parsed = read.unwrap_or_else(|| parser::SourceParser::parse_bytes(bytes));
         let data = SourceFileData {
             name: path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned()),
             path: Some(path.clone()),
