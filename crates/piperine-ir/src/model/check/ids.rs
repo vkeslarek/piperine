@@ -431,6 +431,9 @@ impl IdCheck<'_> {
             if instance.nodes.len() != body.nodes.len() {
                 self.findings.report(item.clone(), instance.origin.clone(), format!("binds {} nodes, body {} has {}", instance.nodes.len(), body.name, body.nodes.len()));
             }
+            if !instance.param_origins.is_empty() && instance.param_origins.len() != instance.params.len() {
+                self.findings.report(item.clone(), instance.origin.clone(), format!("records {} param origins for {} params", instance.param_origins.len(), instance.params.len()));
+            }
             if instance.params.len() != body.params.len() {
                 self.findings.report(item.clone(), instance.origin.clone(), format!("binds {} params, body {} has {}", instance.params.len(), body.name, body.params.len()));
             }

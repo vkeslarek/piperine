@@ -71,6 +71,9 @@ impl<'design> NameResolution<'design> {
         for (module, expr) in classified.instances {
             design.push_instance(module, expr);
         }
+        for (alias, names) in classified.alias_bindings {
+            design.set_alias_bindings(alias, &names);
+        }
         for (file, diagnostic) in classified.diagnostics {
             design.push_diagnostic(file, diagnostic);
         }

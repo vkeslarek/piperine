@@ -190,7 +190,7 @@ impl StructureLowering<'_, '_, '_> {
         {
             return self.fold_template_element(expr, array, index, bindings);
         }
-        let BodyExpressionKind::Struct { fields, class: StructClass::Template(module), .. } = self.state.design.expression_node(expr).kind.clone() else {
+        let BodyExpressionKind::Struct { fields: written, class: StructClass::Template(module), .. } = self.state.design.expression_node(expr).kind.clone() else {
             // an array of templates: the numbers of its elements (a param declared `[Cell; 2]`)
             if let Some(crate::types::CheckedType::Array(element, _)) = self.typed(expr)
                 && matches!(*element, crate::types::CheckedType::Module(_))
@@ -207,6 +207,8 @@ impl StructureLowering<'_, '_, '_> {
             }
             return self.state.constants.value(expr, bindings);
         };
+        // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
+        let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), &written);
         let mut folded = Vec::new();
         for field in &fields {
             let PomResolution::Declaration(param) = field.resolution else { continue };

@@ -282,7 +282,8 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Tuple(items) => self.tuple_value(items, bindings),
             BodyExpressionKind::Array(items) => self.array_value(items, bindings),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.repeat_value(expr, *elem, *len, bindings),
-            BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => self.template_literal(expr, *module, fields, bindings),
+            // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
+            BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => self.template_literal(expr, *module, &self.design.fields_through_alias(self.design.alias_named_by(expr), fields), bindings),
             BodyExpressionKind::Struct { path, fields, .. } => self.struct_value(expr, *path, fields, bindings),
             BodyExpressionKind::Field { expression: recv, name, .. } => self.field_value(expr, *recv, &name.text, bindings),
             BodyExpressionKind::Index { expression: base, index } => self.index_value(expr, *base, *index, bindings),

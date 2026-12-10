@@ -652,7 +652,7 @@ Read through the handle `ReflectedAlias` (see [Reflection](reflection.md#reflect
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `target` | `PathId` | The target as written: a module or another alias, with its generic arguments. |
-| `bindings` | `Option<Vec<BodyFieldInitializer>>` | The binding block as written, in order; `None` when the alias has no block. |
+| `bindings` | `Option<Vec<BodyFieldInitializer>>` | The binding block as written, in order; `None` when the alias has no block. Classification links each name to the param of the alias's module it binds (`E0320` for a name that is none, or repeats). |
 
 ### `ModuleData`
 

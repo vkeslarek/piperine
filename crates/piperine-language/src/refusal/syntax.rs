@@ -130,7 +130,9 @@ impl RefusedForm {
             DeclarationKind::Nature(_) => ItemForm::NatureItem.into(),
             DeclarationKind::Quantity(_) => ItemForm::NatureQuantity.into(),
             DeclarationKind::Module(_) => ItemForm::ModuleItem.into(),
-            DeclarationKind::Alias(_) => ItemForm::AliasItem.into(),
+            // the checker takes an alias at its placements and never reaches it as a declaration; were it reached, it is the
+            // item of a module under another name
+            DeclarationKind::Alias(_) => ItemForm::ModuleItem.into(),
             DeclarationKind::Port(_) => ItemForm::ModulePort.into(),
             DeclarationKind::Param(_) => ItemForm::ModuleParam.into(),
             DeclarationKind::Signal(_) => ItemForm::SignalItem.into(),

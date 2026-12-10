@@ -113,6 +113,32 @@ pub struct InstanceData {
     /// body has no carrier.
     #[serde(default)]
     pub(crate) nets: Vec<IrNetId>,
+    /// Where each param's value came from, one per param in the body's order, for an instance placed through an alias
+    /// (§8.6.14, §21 rule 11); empty for any other instance, whose values are the defaults and its placement's block.
+    /// A derived record: the plan and the backends do not read it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) param_origins: Vec<ParamOrigin>,
+}
+
+/// Where the value of one param of an instance came from (§21 rule 11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParamOrigin {
+    /// The param's default.
+    Default,
+    /// The block of the alias at this path, the alias of the chain nearest the placement that binds the param.
+    Alias(String),
+    /// The placement's own block.
+    Placement,
+}
+
+impl std::fmt::Display for ParamOrigin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ParamOrigin::Default => write!(f, "default"),
+            ParamOrigin::Alias(path) => write!(f, "alias {path}"),
+            ParamOrigin::Placement => write!(f, "placement"),
+        }
+    }
 }
 
 /// What an instance binds to one node of its body.

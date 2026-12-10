@@ -10,7 +10,7 @@ pub use error::BuildError;
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
+use crate::model::{ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
@@ -589,8 +589,17 @@ impl IrBuilder {
             params: spec.params,
             origin: spec.origin,
             nets: Vec::new(),
+            param_origins: Vec::new(),
         });
         id
+    }
+
+    /// Records where each param of `instance` placed through an alias came from, one per param in its body's order
+    /// (`InstanceData::param_origins`). An id this builder never handed out is a [`BuildError`].
+    pub fn set_param_origins(&mut self, instance: InstanceId, origins: Vec<ParamOrigin>) -> Result<(), BuildError> {
+        let data = self.instance_data(instance)?;
+        data.param_origins = origins;
+        Ok(())
     }
 
     /// Adds a discrete net from its specification and returns its id.

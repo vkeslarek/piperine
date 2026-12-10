@@ -123,15 +123,18 @@ impl StructureLowering<'_, '_, '_> {
         out
     }
 
-    /// The `{ name: value }` fields the placement `call` of `module` writes, in source order: the
-    /// fields of the struct template it calls, else the block after the call.
+    /// The `{ name: value }` fields the placement `call` of `module` binds, in source order: the
+    /// fields of the struct template it calls, else the block after the call; through an alias, the bindings of its chain
+    /// first, each replaced by a later binding of its name (§8.6.6).
     pub(super) fn placement_fields(&self, call: BodyExpressionId, module: DeclarationId) -> Vec<BodyFieldInitializer> {
         let BodyExpressionKind::Call { callee, params, .. } = &self.state.design.expression_node(call).kind else { return Vec::new() };
         // `(Cell { cs: 2.0 })(x)`: the template written in place, through parentheses
-        match &self.state.design.expression_node(self.peel_parentheses(*callee)).kind {
+        let head = self.peel_parentheses(*callee);
+        let written = match &self.state.design.expression_node(head).kind {
             BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => fields.clone(),
             _ => params.clone().unwrap_or_default(),
-        }
+        };
+        self.state.design.fields_through_alias(self.state.design.alias_named_by(head), &written)
     }
 
     /// The values the key params of `module` take at the placement written with `fields`: the value

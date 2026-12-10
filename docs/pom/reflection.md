@@ -65,7 +65,8 @@ The entry point. Lookups, whole-design listings, files, diagnostics and the raw 
 | `alias_depends_on_itself(&self, alias: DeclarationId)` | `bool` | Whether the chain of `alias` comes back to an alias it already passed (§8.6.5, `E0381`). |
 | `alias_module(&self, alias: DeclarationId)` | `Option<DeclarationId>` | The module `alias` places: the end of its chain, when every target resolved to an alias or a module and the chain does not depend on itself. |
 | `alias_bindings(&self, alias: DeclarationId)` | `Vec<&BodyFieldInitializer>` | The bindings of the chain in the order they apply: the innermost alias's block first, then each alias outwards (a later binding of a param replaces an earlier one). |
-| `alias_binding_owner(&self, alias: DeclarationId, field: &BodyFieldInitializer)` | `Option<DeclarationId>` | The alias of the chain whose block wrote `field`. |
+| `alias_named_by(&self, expr: BodyExpressionId)` | `Option<DeclarationId>` | The alias the head of `expr` names as written: a path, a template written on one, or a call whose callee is one of these. |
+| `fields_through_alias(&self, alias: Option<DeclarationId>, own: &[BodyFieldInitializer])` | `Vec<BodyFieldInitializer>` | The fields a placement or template through `alias` binds: the chain's bindings, innermost first, then `own`, a later binding of a name replacing an earlier one (§8.6.5, §8.6.6). |
 | `crates(&self)` | `Vec<Crate<'_>>` | Every crate in graph order: the root crate first, `std` last. |
 | `crate_named(&self, name: &str)` | `Option<Crate<'_>>` | The first crate of this name, in crate order; a dependency name is not a crate name. |
 | `root_crate(&self)` | `Crate<'_>` | The crate the design was built from. |

@@ -46,6 +46,8 @@ pub(super) struct Classified {
     pub diagnostics: Vec<(FileId, Diagnostic)>,
     /// `(path, segment, what it names)`: the callee of an access call.
     pub segments: Vec<(PathId, usize, PomResolution)>,
+    /// `(alias, the param each name of its block names)`: the block of an alias is a param block of its module (§8.6.3).
+    pub alias_bindings: Vec<(DeclarationId, Vec<(usize, PomResolution)>)>,
 }
 
 impl Design {
@@ -196,6 +198,13 @@ impl<'design> Classifier<'design> {
             match &self.design.declaration_data(id).kind {
                 DeclarationKind::Port(_) => out.port_kinds.push((id, self.port_kind(id, &bundles))),
                 DeclarationKind::Struct(_) => out.bundles.push((id, bundles.contains(&id))),
+                DeclarationKind::Alias(data) => {
+                    // a target that is no module, or a chain that depends on itself, was reported by name resolution
+                    if let Some(module) = self.design.alias_module(id) {
+                        let links = self.param_block(module, data.bindings.as_deref().unwrap_or(&[]), id, &mut out);
+                        out.alias_bindings.push((id, links));
+                    }
+                }
                 _ => {}
             }
         }

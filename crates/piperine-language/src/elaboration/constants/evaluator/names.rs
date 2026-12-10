@@ -48,6 +48,8 @@ impl ConstEval<'_, '_> {
             },
             // a module's bare name is the template `Name {}`, every param at its default (§8.4.1 amendment)
             DeclarationKind::Module(_) => self.template_literal(expr, decl, &[], bindings),
+            // an alias's bare name is the template `Alias {}` of its module, bound by its chain (§8.6.9)
+            DeclarationKind::Alias(_) if let Some(module) = self.design.alias_module(decl) => self.template_literal(expr, module, &self.design.fields_through_alias(Some(decl), &[]), bindings),
             // A unit struct, and a unit variant of an enum with fields, are held with their parts (`composite.rs`).
             DeclarationKind::Struct(_) | DeclarationKind::Variant(_) if let Some(value) = self.unit_value(decl) => Ok(value),
             // A unit variant is its tag (§2 rule 5).

@@ -478,13 +478,15 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Opus
 
 **Done when**:
-- [ ] `CMim(a, b) { l, w }` and `CMim(a, b) { l, w, cj: 3m }` elaborate to `SemiconductorCapacitor` instances with the alias's and the placement's `cj`
-- [ ] an alias of an alias replaces and adds
-- [ ] `Option` params: left out is `None`; `name: None` un-binds what an alias bound
-- [ ] a function returning `NCH { w, l }` places through `C: Fn(P)`
-- [ ] each refusal has its code, its span and the names the rule lists
-- [ ] the instance is identical, in the elaborated IR, to the one written out in full, but for the origins
-- [ ] the IR's text form round-trips a design with origins
+- [x] `CMim(a, b) { l, w }` and `CMim(a, b) { l, w, cj: 3m }` elaborate to `SemiconductorCapacitor` instances with the alias's and the placement's `cj`
+- [x] an alias of an alias replaces and adds
+- [x] `Option` params: left out is `None`; `name: None` un-binds what an alias bound
+- [x] a function returning `NCH { w, l }` places through `C: Fn(P)`
+- [x] each refusal has its code, its span and the names the rule lists
+- [x] the instance is identical, in the elaborated IR, to the one written out in full, but for the origins
+- [x] the IR's text form round-trips a design with origins
+
+**Done (T6)**: classification reads an alias's block as a param block of its module (`E0320`, the names linked); `Design::fields_through_alias` gives every reader the fields of a placement or template through an alias (the chain's bindings innermost first, then the block, a later name replacing an earlier one), and the checker (placement, `Alias { .. }`, the bare name, `E0319` naming the alias) and the elaborator (placement, hoisted placement, template fold, bare name) read it; nothing is written into the POM's tree. The origins: `piperine-ir` gains `ParamOrigin` (`default`, `alias <path>`, `placement`) in `InstanceData::param_origins`, set by `IrBuilder::set_param_origins`, checked against the param count, printed as `origins (..)` after the params and serialized only when recorded. They are recorded for an instance placed through an alias and for no other, so the frozen elaboration goldens print as before (an instance placed by the module's name has its origins in its placement's block, which the POM shows). The IR has no text parser (`no_parser_of_the_text_exists` holds it), so the round trip is the serialized IR: decided as the cheapest reading consistent with the IR's one-way printer. The interpreter is not touched: compiled only, per MD-92 of interpreter-removal; the plan and both backends do not read the origins. L99 and its refusal row are gone; the checker passes over an alias declaration (it is checked where it is placed). The tests are a_placement_through_an_alias_binds_the_alias_then_its_own_block, an_alias_of_an_alias_replaces_and_adds, an_option_left_out_is_none_and_none_removes_what_an_alias_bound, a_function_returning_an_alias_template_places_through_a_callable_param, each_refusal_has_its_code_its_span_and_the_names_the_rule_lists, the_instance_is_the_one_written_out_in_full_but_for_its_origins, the_origins_round_trip_through_the_serialized_ir, and param_origins_print_beside_the_params_and_read_back_from_the_serialized_ir in the IR's `text` target.
 
 **Tests**: `crates/piperine-language/tests/elab_structure/alias.rs`; the IR's `text` target
 **Gate**: Build; Run language; Run alias; `cargo test -p piperine-ir`

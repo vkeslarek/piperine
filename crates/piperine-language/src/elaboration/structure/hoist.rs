@@ -255,10 +255,12 @@ impl StructureLowering<'_, '_, '_> {
         if !self.hoistable(module, file, node.span) {
             return None;
         }
-        let fields: Vec<BodyFieldInitializer> = match &self.state.design.expression_node(*callee).kind {
+        let written: Vec<BodyFieldInitializer> = match &self.state.design.expression_node(*callee).kind {
             BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => fields.clone(),
             _ => params.clone().unwrap_or_default(),
         };
+        // through an alias, the bindings of its chain come first (§8.6.6)
+        let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), &written);
         // a generic module places an instance: its arguments folded under the caller's, its `where` discharged
         let instance = if self.is_generic_module(module) { Some(self.module_instance(call, module)?) } else { None };
         let substitution = instance.as_ref().map_or_else(|| self.state.constants.substitution().clone(), |instance| self.instance_substitution(instance.item, &instance.arguments));

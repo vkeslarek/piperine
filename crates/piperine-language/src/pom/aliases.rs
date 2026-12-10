@@ -1,9 +1,10 @@
 //! The walk through an alias's chain (§8.6.5): from an alias through its targets to its module, and the bindings of the
-//! chain in the order they apply. A derived reading of the authored items; nothing is stored.
+//! chain in the order they apply. A derived reading of the authored items: the one slot it fills is what each name of an
+//! alias's block names, as classification found it.
 
-use super::body::BodyFieldInitializer;
+use super::body::{BodyExpressionKind, BodyFieldInitializer};
 use super::declaration::DeclarationKind;
-use super::ids::DeclarationId;
+use super::ids::{BodyExpressionId, DeclarationId};
 use super::resolution::PomResolution;
 use super::Design;
 
@@ -58,11 +59,36 @@ impl Design {
         out
     }
 
-    /// The alias whose block gave the binding `field` of `alias`'s chain, when it is one of the chain's.
-    pub fn alias_binding_owner(&self, alias: DeclarationId, field: &BodyFieldInitializer) -> Option<DeclarationId> {
-        self.alias_chain(alias).into_iter().find(|link| match &self.declaration_data(*link).kind {
-            DeclarationKind::Alias(data) => data.bindings.iter().flatten().any(|own| std::ptr::eq(own, field)),
-            _ => false,
-        })
+    /// Store what each name of the alias's block names: a param of its module, as classification found it.
+    pub(super) fn set_alias_bindings(&mut self, alias: DeclarationId, names: &[(usize, PomResolution)]) {
+        if let DeclarationKind::Alias(data) = &mut self.declaration_mut(alias).kind {
+            for (index, resolution) in names {
+                if let Some(field) = data.bindings.as_mut().and_then(|fields| fields.get_mut(*index)) {
+                    field.resolution = *resolution;
+                }
+            }
+        }
+    }
+    /// The alias the expression's head names as written: a path (`Big`, `lib::Big`), a template written on one (`Big { r: 2k }`), or
+    /// a call whose callee is one of these (`Big(a) { .. }`); `None` for a head that names no alias.
+    pub fn alias_named_by(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let path = match &self.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) | BodyExpressionKind::Struct { path, .. } => *path,
+            BodyExpressionKind::Call { callee, .. } => return self.alias_named_by(*callee),
+            _ => return None,
+        };
+        match self.path_node(path).segments.last()?.resolution {
+            PomResolution::Declaration(d) if matches!(self.declaration_data(d).kind, DeclarationKind::Alias(_)) => Some(d),
+            _ => None,
+        }
+    }
+
+    /// The fields a placement or a template binds when its head is `alias` (§8.6.5, §8.6.6): the bindings of the alias's chain,
+    /// innermost first, then `own`, a later binding of a name replacing an earlier one; `own` alone without an alias. The
+    /// nodes are the ones written, in the aliases and in the block: nothing is rewritten.
+    pub fn fields_through_alias(&self, alias: Option<DeclarationId>, own: &[BodyFieldInitializer]) -> Vec<BodyFieldInitializer> {
+        let Some(alias) = alias else { return own.to_vec() };
+        let all: Vec<&BodyFieldInitializer> = self.alias_bindings(alias).into_iter().chain(own).collect();
+        all.iter().enumerate().filter(|(k, field)| !all[k + 1..].iter().any(|later| later.name.text == field.name.text)).map(|(_, field)| (*field).clone()).collect()
     }
 }

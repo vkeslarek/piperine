@@ -499,3 +499,32 @@ fn display_stays_the_full_form() {
         assert_ne!(full, case.ir.print_structural(), "{}", case.name);
     }
 }
+
+/// The resistor alone, its one param's origin recorded as `origins`.
+struct OriginCases;
+
+impl OriginCases {
+    fn resistor(origins: Vec<piperine_ir::ParamOrigin>) -> Ir {
+        let mut b = IrBuilder::new();
+        let body = Devices::resistor(&mut b);
+        let top = Devices::alone(&mut b, body, "resistor", 5, vec![1000.0]);
+        b.set_param_origins(top, origins).expect("the instance exists");
+        b.finish(top)
+    }
+}
+
+#[test]
+fn param_origins_print_beside_the_params_and_read_back_from_the_serialized_ir() {
+    let ir = OriginCases::resistor(vec![piperine_ir::ParamOrigin::Alias("lib::Big".to_string())]);
+    let text = ir.to_string();
+    let line = text.lines().find(|l| l.starts_with("instance resistor:")).expect("the instance line");
+    assert!(line.contains("params (r = 1000.0)  origins (r = alias lib::Big)"), "{line}");
+    assert!(ir.check().is_empty(), "{:?}", ir.check());
+    let back: Ir = serde_json::from_str(&serde_json::to_string(&ir).expect("serialize")).expect("still an Ir");
+    assert_eq!(back, ir);
+    assert_eq!(back.to_string(), text);
+    assert!(!Cases::resistor().to_string().contains("origins ("), "an instance with no recorded origin prints none");
+    assert!(!serde_json::to_string(&Cases::resistor()).expect("serialize").contains("param_origins"), "nor serializes any");
+    let miscounted = OriginCases::resistor(vec![piperine_ir::ParamOrigin::Default, piperine_ir::ParamOrigin::Placement]);
+    assert!(miscounted.check().iter().any(|broken| format!("{broken:?}").contains("records 2 param origins for 1 params")), "{:?}", miscounted.check());
+}

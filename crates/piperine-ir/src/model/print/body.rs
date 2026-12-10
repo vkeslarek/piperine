@@ -378,10 +378,22 @@ impl<'a> IrPrinter<'a> {
                 .collect();
             format!("  nets ({})", nets.join(", "))
         };
+        // printed only for an instance placed through an alias: every other instance prints as before
+        let origins = if instance.param_origins.is_empty() {
+            String::new()
+        } else {
+            let origins: Vec<String> = instance
+                .param_origins
+                .iter()
+                .enumerate()
+                .map(|(i, origin)| format!("{} = {origin}", body.and_then(|b| b.params.get(i)).map_or("<bad param>".to_string(), |p| IrPrinter::name(&p.name))))
+                .collect();
+            format!("  origins ({})", origins.join(", "))
+        };
         self.line(
             0,
             &format!(
-                "instance {}: {body_name}  nodes ({})  params ({}){nets}{top}{at}",
+                "instance {}: {body_name}  nodes ({})  params ({}){origins}{nets}{top}{at}",
                 IrPrinter::name(&instance.path),
                 nodes.join(", "),
                 params.join(", ")

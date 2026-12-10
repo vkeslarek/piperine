@@ -4,7 +4,7 @@ pub(crate) mod dependencies;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
-use crate::model::{
+use crate::model::{ParamOrigin, 
     CarrierWindow, EmptyArray, NodeArray,
     BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach, ReachedItem,
     IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
@@ -624,6 +624,12 @@ impl<'a> InstanceHandle<'a> {
     /// The source origin of the instance.
     pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
+    }
+
+    /// Where each param's value came from, in the body's param order, for an instance placed through an alias; empty for
+    /// any other instance.
+    pub fn param_origins(&self) -> &'a [ParamOrigin] {
+        &self.data().param_origins
     }
 
     /// The module variant placed by this instance.
