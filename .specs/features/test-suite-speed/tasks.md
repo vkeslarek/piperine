@@ -22,7 +22,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run heap**: `cargo test -p piperine-heap-fixtures --lib`
 **Run benchlib**: `cargo test -p piperine-parity --test parity bench_library::`
 **Run gatetext**: `grep -q 'has three stages, none run twice' CLAUDE.md && grep -q 'there is no separate parity stage' CLAUDE.md && (! grep -q 'piperine-parity --nocapture' CLAUDE.md) && echo GATE HAS THREE STAGES`
-**Run profile**: `grep -c 'opt-level = 2' Cargo.toml | grep -qx 11 && echo FRONT END IS OPTIMIZED`
+**Run profile**: `(for crate in language ir plan transpile project api language-fixtures ir-fixtures; do grep -A1 "^\[profile.dev.package.piperine-$crate\]" Cargo.toml | grep -qx 'opt-level = 2' || exit 1; done) && echo FRONT END IS OPTIMIZED`
 **Run nouser**: `(! git grep -nE 'Settings::resolve\(&\|name\| std::env::var\(name\)\.ok\(\)\)' -- crates/piperine-parity/src) && echo NO TEST SETTINGS FROM THE BARE ENVIRONMENT`
 **Run ngspice**: `(env -u PIPERINE_NGSPICE PATH=/nonexistent "$(ls -t "${CARGO_TARGET_DIR:-target}"/debug/build/piperine-parity/*/out/parity-* | grep -v '\.d$' | head -1)" op::diode_rs 2>&1 | grep -q 'ngspice not found') && echo MISSING NGSPICE FAILS`
 **Run readme**: `grep -q 'for case in fsm pipeline100 flops1000' examples/buck/README.md && echo DP-P6.4 HAS ITS COMMAND`
