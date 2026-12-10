@@ -464,8 +464,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Only rows whose test `coverage.tsv` marks `removed` leave; the commit message lists them
-- [ ] `cargo test -p piperine-repository-guards` passes
+- [x] Only rows whose test `coverage.tsv` marks `removed` leave; the commit message lists them
+- [x] `cargo test -p piperine-repository-guards` passes
 
 **Tests**: none
 **Gate**: Guards

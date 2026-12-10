@@ -37,3 +37,5 @@ interpreter-removal	C17	run apisession names no test session::describing_a_reque
 interpreter-removal	C19	run apilib names no test params::tests::a_derive_of_a_design_that_was_not_compiled_is_e0802
 interpreter-removal	C8	run cli names no test run::the_backend_flag_is_an_unknown_argument
 interpreter-removal	C9	run apilib names no test request::tests::a_run_key_named_backend_is_an_unknown_key
+# interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
+ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules

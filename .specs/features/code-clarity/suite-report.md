@@ -50,7 +50,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
-| `piperine` | 4 | 457 | 0 | 1 | 16519 | 135 |
+| `piperine` | 4 | 457 | 0 | 1 | 16501 | 135 |
 | `piperine-abi` | 2 | 79 | 101 | 0 | 4103 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 74 | 0 | 2724 | 0 |
 | `piperine-analog-solver` | 3 | 69 | 45 | 0 | 2338 | 0 |
@@ -66,14 +66,14 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 2105 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 637 | 49 | 0 | 16892 | 472 |
+| `piperine-parity` | 12 | 633 | 49 | 0 | 16612 | 472 |
 | `piperine-plan` | 2 | 110 | 6 | 0 | 4777 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 109 | 92 | 1 | 3320 | 27 |
 | `piperine-solver` | 7 | 313 | 40 | 1 | 10256 | 1 |
 | `piperine-transpile` | 6 | 169 | 78 | 1 | 11245 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **81** | **4154** | **586** | **5** | **130413** | **1377** |
+| **total** | **81** | **4150** | **586** | **5** | **130115** | **1377** |
 
 ## Difference
 
@@ -97,14 +97,14 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +0 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +41 | -152 |
+| `piperine-parity` | -50 | +37 | -152 |
 | `piperine-plan` | -7 | +49 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +109 | +27 |
 | `piperine-solver` | -49 | -31 | -2 |
 | `piperine-transpile` | -23 | +52 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-301** | **+26** | **-825** |
+| **total** | **-301** | **+22** | **-825** |
 
 The suite is 80 targets, not 382, with 3 958 integration tests, not 4 128, the unit tests rising from 339 to 400 (tests that
 moved into `src/`), and 6 targets of three tests or fewer, not 92. The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

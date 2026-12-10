@@ -1369,8 +1369,8 @@ Proof: run lib | test print::analog::tests::an_affine_term_is_printed_as_constan
 **C38** - An affine constant `c ≠ 0` leaves a right side within 1 ulp of `max(|c|, |Σ|)` of `−c` over 2000 points. (RS-06, AC 4; T19)
 Proof: run residue | test a_compiled_affine_constant_leaves_at_most_one_ulp ... ok
 
-**C39** - Divider, diode series, AC RC and transient RC agree on the two backends under the contract of each domain, and are equal bit for bit (verification F9). (RS-06, AC 5; T23)
-Proof: run backends | test backends::both_backends_agree_on_the_core_circuits ... ok
+**C39** - Divider, diode series, AC RC and transient RC agree on the two backends under the contract of each domain, and are equal bit for bit (verification F9). (RS-06, AC 5; T23) (retired by code-clarity interpreter-removal-T13: two backends no longer exist; the twins are held by ngspice)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C40** - A panic in compiled code is a `FAULT` with the message; the next call on the instance succeeds. (RS-06, AC 6; T39)
 Proof: run reaction | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok
@@ -1399,20 +1399,20 @@ Proof: run parity | test ac_rc ... ok
 **C48** - `tran_rc` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
 Proof: run parity | test tran_rc ... ok
 
-**C49** - A rejection names the backend. (RS-07, AC 2; T21)
-Proof: run backend | test a_rejection_names_the_backend ... ok
+**C49** - A rejection names the backend. (RS-07, AC 2; T21) (retired by code-clarity interpreter-removal-T13: the choice of a backend is gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C50** - The `Rust` bench runs modules of a loaded library, not the interpreter's. (RS-07, AC 1; T21)
-Proof: run backend | test the_rust_bench_runs_loaded_modules ... ok
+Proof: run backend | test bench_library::the_rust_bench_runs_loaded_modules ... ok
 
 **C51** - The five contracts hold their M1 bounds. (RS-07, AC 3; T22)
 Proof: run contract | test contract::tests::the_five_contracts_carry_bounds_and_rationale ... ok
 
-**C52** - `PIPERINE_BACKEND` = `interp` or `rust` selects that backend only. (RS-07, AC 4; T21)
-Proof: run backend | test the_variable_selects_one_backend ... ok
+**C52** - `PIPERINE_BACKEND` = `interp` or `rust` selects that backend only. (RS-07, AC 4; T21) (retired by code-clarity interpreter-removal-T13: the choice of a backend is gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C53** - Any other value is refused naming `interp` and `rust`. (RS-07, AC 5; T21)
-Proof: run backend | test an_unknown_backend_is_refused_naming_both ... ok
+**C53** - Any other value is refused naming `interp` and `rust`. (RS-07, AC 5; T21) (retired by code-clarity interpreter-removal-T13: the choice of a backend is gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C54** - A build reports transpile, compile and load durations, the compiler invocations and the cache hit. (RS-08, AC 1; T16)
 Proof: run compile | test a_build_reports_its_cost ... ok

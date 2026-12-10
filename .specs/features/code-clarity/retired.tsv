@@ -403,3 +403,7 @@ retire-vams-frontend	C4	command-proof	exact count that grew: the 49 tests of the
 ir-rust	C28	piperine-plan/circuit::shared::the_interpreter_and_the_plan_crate_share_one_body_plan	differential: the interpreter is removed; the plan's shape against the served shape is held by piperine-transpile/compile::compiled::loaded_shapes_equal_the_plans_entry_by_entry
 ir-rust	C33	piperine-transpile/analog::differential::every_core_function_gives_the_interpreters_bytes	differential: the interpreter is removed; the compiled functions are held by every_compiled_function_passes_verify_partials, the five goldens, residue.rs and the ngspice twins
 ir-rust	C34	piperine-transpile/lib::runtime::real::tests::dual_gives_the_interpreters_values_and_tangents	differential: the interpreter is removed; the dual rules are asserted on closed forms by the nine rule tests of real.rs and the rows by each_row_has_the_value_of_rusts_method
+ir-rust	C49	piperine-parity/parity::backend::a_rejection_names_the_backend	the choice of a backend is gone
+ir-rust	C53	piperine-parity/parity::backend::an_unknown_backend_is_refused_naming_both	the choice of a backend is gone
+ir-rust	C52	piperine-parity/parity::backend::the_variable_selects_one_backend	the choice of a backend is gone
+ir-rust	C39	piperine-parity/parity::backends::both_backends_agree_on_the_core_circuits	two backends no longer exist; the twins are held by ngspice

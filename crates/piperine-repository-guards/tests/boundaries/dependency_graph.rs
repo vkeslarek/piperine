@@ -24,7 +24,7 @@ const DOCUMENTED_ARROWS: [(&str, &[&str]); 23] = [
     ("piperine-language", &["piperine-ir", "piperine-numbers"]),
     ("piperine-numbers", &[]),
     ("piperine-numbers-fixtures", &["piperine-numbers"]),
-    ("piperine-parity", &["piperine-abi", "piperine-api", "piperine-interpreter", "piperine-ir", "piperine-language", "piperine-plan", "piperine-solver", "piperine-transpile"]),
+    ("piperine-parity", &["piperine-abi", "piperine-api", "piperine-ir", "piperine-language", "piperine-plan", "piperine-solver", "piperine-transpile"]),
     ("piperine-plan", &["piperine-abi", "piperine-ir", "piperine-solver"]),
     ("piperine-project", &["piperine-language"]),
     ("piperine-python", &["piperine-api"]),
