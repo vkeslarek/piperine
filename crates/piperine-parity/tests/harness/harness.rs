@@ -217,8 +217,15 @@ fn a_generation_a_process_holds_stays_when_another_opens_a_new_one() {
     assert_eq!(next.path(), planted.generation(1));
     assert!(planted.generation(0).join("library").is_file(), "generation 0 is held and stays");
     drop(held);
-    let later = planted.open(1024);
-    assert_eq!(later.path(), planted.generation(1));
+    // a child another test of this process is starting holds a copy of the lock's descriptor between its fork and
+    // its exec, so the open that removes generation 0 is the first one made once no such child is left
+    for _ in 0..500 {
+        assert_eq!(planted.open(1024).path(), planted.generation(1));
+        if !planted.generation(0).exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert!(!planted.generation(0).exists(), "nothing holds generation 0 any more");
 }
 
