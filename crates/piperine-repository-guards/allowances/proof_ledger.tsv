@@ -28,6 +28,16 @@ front-end-scaling	Run compile	no test target piperine-api/compile_bench
 front-end-scaling	Run compileheavy	no test target piperine-api/compile_bench
 front-end-scaling	Run compilemillion	no test target piperine-api/compile_bench
 front-end-scaling	Run compileunit	no test target piperine-api/compile_bench
+front-end-scaling	C53	run source names no test a_split_block_runs_bit_for_bit_as_the_unsplit_one
+front-end-scaling	C54	run transpile names no test the_golden_bodies_print_the_same_split_and_unsplit
+front-end-scaling	C55	run language names no test a_chain_of_body_lets_read_twice_elaborates_in_linear_expressions
+front-end-scaling	C56	run source names no test a_body_let_read_twice_runs_bit_for_bit_as_its_inlined_twin
+front-end-scaling	C57	run source names no test a_faulting_body_let_under_a_condition_faults_as_its_inlined_twin
+front-end-scaling	C58	run source names no test a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin
+front-end-scaling	C58	run transpile names no test a_param_only_chain_adds_no_line_to_the_generic_function
+front-end-scaling	C59	run transpile names no test the_names_of_the_locals_are_what_the_pairwise_rule_gives
+front-end-scaling	C60	run transpile names no test a_cold_open_prints_the_design_once
+front-end-scaling	C62	run source names no test without_the_variable_the_sized_run_is_skipped
 front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can judge
 # interpreter-removal (refined 2026-12-10, not started): its proofs name tests its tasks write or rename; each row is deleted as its test lands (the stale check enforces it).
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.

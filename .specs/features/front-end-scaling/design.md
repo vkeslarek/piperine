@@ -32,7 +32,8 @@ The pass numbers are those of the spec's table. Three kinds of change close them
 The order is: measure (Phase 1), the front end (Phase 2), the plan and the bind (Phase 3), the generated code
 (Phase 4), then two rounds of profile-and-close at 100 000 and 1 000 000 (Phases 5 and 6). The rounds exist
 because each wall hides the next: the measurement of this refinement found pass 3 only after an experiment
-removed pass 1, and pass 10 only at 100 000.
+removed pass 1, and pass 10 only at 100 000. Phase 7 is the compact model (§12, amended 2026-12-10): one large
+analog device on the same path, with one kind of change more: **a bound on what one generated function holds**.
 
 ## 2. Rules every index follows
 
@@ -79,6 +80,9 @@ when it is built (an alias chain is walked once per alias, never per placement),
 `Locator::origin` counts `'\n'` in `text[..offset]` per origin. `LineTable` holds the offsets of the line
 starts of one file, built once per file; a line is a binary search, a column the distance to the line start in
 characters, as today. `Locator` holds one `LineTable` per file it meets.
+
+The same table closes row S19 of the scale spike (about 80 % of the elaboration of the 3 000-`let` model): no
+second fix. `GATE FS-P7.1 elaborate` holds it on that model.
 
 `IrOrigin.file` is a `String` cloned per origin. It becomes shared text only if `memory.md` (T33) names it;
 the change crosses `piperine-ir`'s printer and parser and is not made for time.
@@ -298,11 +302,140 @@ either order.
 | `rustc` holds more than 19 bytes per table byte on real tables | T26 measures it at 100 000; §6.5's side file is the next step, a user decision |
 | A later wall appears at 1 000 000 that no smaller size shows | Phase 6 is a profile round of its own |
 | The bench is noisy on a laptop | One core pinned, the rule of spec A8, the 0.1 s floor |
+| `rustc` is super-linear in the count of functions too, or in the frame's size | T43 measures three bounds on the printed source by hand before T51 is written; §12.6 holds the fallbacks, each a user decision |
+| A bound `let` is evaluated where no read was, and faults | The binding rule of §12.2: a faulting expression is bound only where a read is certain; T43 lists the operations that fault; FS-P7 AC 10 |
+| A bound `let` changes a value in the last bit | It cannot: the same operations in the same order, once; FS-P7 AC 9 compares bit for bit with the inlined twin |
+| A split function slows a run | A block under the bound prints the bytes it prints today; the spike's analyses are bounded by `GATE FS-P7.4` |
+| The budgets of spec A12 are not met by a linear compile (20 s of `rustc` per 100 `let`s is 600 s at 3 000) | The figures go to the user; the gate stays. T43 reads why a `let` prints 36 lines |
 
 ## 11. Documents the close updates
 
 `GAPS.md` (V19 closed; rows for the cost per module definition and for the analog path if super-linear),
 `ROADMAP.md`, `ARCHITECTURE.md` (the compile path's side tables, `tables.bin` in the cache entry),
-`.specs/STATE.md` (one MD entry: the table file and the index rule), `examples/buck/README.md`
+`.specs/STATE.md` (one MD entry: the table file and the index rule; one for a body `let` bound once and the
+split `analog` function), `docs/spec/appendix_c_implementation.md` (the two informative rows of spec A14, in
+T47), `examples/buck/README.md`
 (`compile_bench`), `docs/pom/` only if a POM index becomes readable by a tool (none is planned). No change to
-`docs/spec/`, `docs/abi/` or the Book.
+the normative parts of `docs/spec/`, to `docs/abi/` or to the Book.
+
+## 12. The compact model (FS-P7, amended 2026-12-10)
+
+The rows are those of the scale spike (`spice-models` T17), called S17 to S20 as in the spec. Read on `main`
+at `8d1e3b9ae` and on `feature/spice-models`; T43 re-takes every path, figure and bound on the merged tree.
+
+| Row | Choice |
+| --- | ------ |
+| S17 | The `analog` function is printed as bounded functions over a frame (§12.1) |
+| S18 | A body `let` is bound once per function that reads it (§12.2); a `let` that reads params alone is computed in `f64` once per load, outside the generic function (§12.3) |
+| S19 | `LineTable` (§3.2, T9): already in this feature |
+| S20 | The names of the locals from one count of the printed names; the source printed once per open (§12.4) |
+| the plan | One profile, then keyed lookups by the rules of §2 (§12.5) |
+
+### 12.1 `BlockChunks`: the `analog` function in bounded functions (S17, FS-24)
+
+`AnalogPrinter::terms_block` prints the backward slice of the block as one `fn terms_block<R: RuntimeReal>`:
+108 074 lines at 3 000 `let`s, instantiated for each real `terms` runs it at. `rustc` grows faster than the
+function (6 times the time and 3.5 times the memory for 3 times the block).
+
+`BlockChunks` (`print/analog/chunks.rs`) partitions the lines the block prints today (the states of the `ddt`
+and delay sites, the slice's top-level statements, the outputs) into runs of at most `BOUND` statements, in
+order. For each run it computes what it reads from an earlier run and what a later run reads from it. Those
+locals, and the sums of the structured form, become the fields of one generated struct per function,
+`TermsFrame<R>`; a local read inside its own run alone stays a `let`. Each run prints as
+`#[inline(never)] fn terms_block_<k><R: RuntimeReal>(frame_: &mut TermsFrame<R>, <the reads it uses>)`, and
+`terms_block` creates the frame, calls the runs in order and builds the terms array. A run that can raise
+`E0418` returns `Result<(), Fault>` and `terms_block` passes it on. A top-level `if` is one statement; an arm
+over the bound is partitioned the same way and its runs are called inside the arm (T53).
+
+- **Under the bound, nothing changes** (spec A13): a block of at most `BOUND` statements is one run and prints
+  the text it prints today. No golden moves, no existing device's code moves.
+- **`BOUND` is one constant of `BlockChunks`**, set by T43 from a measurement of three values on the spike's
+  printed source, and read by a test through `Settings` so the split and unsplit forms of one body can be
+  compared (FS-P7 AC 6). It is not a user setting.
+- **Same arithmetic.** A run holds the statements of today in their order; a field is read and written where
+  a `let` was. No expression is reordered, so the records are equal bit for bit.
+- `#[inline(never)]` is an attribute of the language, as `#[repr(C)]` is; no macro is defined.
+
+### 12.2 `NamedValues`: a body `let` bound once per function (S18, FS-25)
+
+Today the elaborator lowers the expression of a body `let` again at every read. A chain whose links read the
+one before twice doubles per link; the same chain written as `let`s of the block is linear, because a block
+`let` is a local.
+
+`NamedValues` (`elaboration/named_values.rs`) is the elaborator's table for the function being lowered: body
+`let` (and the instance path it is read under) to the local that holds it. On the first read in a function
+the expression is lowered once into a new local of that function, bound by a `let` statement placed by the
+rule below; every later read in that function reads the local. A `let` its function reads once is lowered in
+place, as today, so the IR of every design without a repeated read is unchanged. Binding is per function: the
+`analog` block, each drive, each event guard and each `where` bind for themselves.
+
+**Where the binding goes.** Immediately before the statement that holds the first read, in the innermost block
+that holds every read of the function. This evaluates the expression where no read runs in one case alone:
+reads in sibling conditional blocks. For that case an expression that holds an operation able to fault (T43
+lists them from the runtime: `E0418` and what the number types raise) is bound in each reading block instead.
+An expression that cannot fault writes nothing and has no events (§8.2), so evaluating it unread is not
+observable.
+
+**The semantics do not move.** §8.2: "Wherever the name is read, the expression is evaluated there." Within one
+evaluation of a function every read sees the same params, probes and carriers, so one evaluation gives every
+read its value. §8.2.15 (a placement in a `let` is made once) and §8.2.16 (no self-read) are untouched; the
+POM is not written. What moves: the IR text and the generated Rust of a design that reads a body `let` twice in
+a function, and the wording of Appendix C.1.1 and C.1.2 ("inlined at each read"), informative. Both are spec
+A14, a decision for the user. A diagnostic raised while lowering the expression keeps its code, text and
+position; T43 reads whether any is raised once per read today and, if so, T47 raises it per read still.
+
+### 12.3 Param-only `let`s in `f64` (S18, FS-26)
+
+A body `let` whose backward slice reads params and constants alone has the same value for every evaluation of
+a load, and a zero derivative. Today it is printed inside `terms_block<R>` and computed as a dual number at
+every evaluation. `AnalogPrinter` prints these bindings in `terms` itself, which is not generic: in `f64`,
+once per load, before the first evaluation, handed to `terms_block` as `f64` reads and lifted where a real is
+asked (`RealLift`). The value is the value part the dual computed: the same operations in the same order. The
+generic function no longer grows with the size- and temperature-dependent part of a model, the larger part of
+a BSIM.
+
+Not taken now: a private discrete pin written by a digital function when a param changes (`docs/abi` Annex A,
+"setup code"), which computes the value once per param change, not once per load. It changes a device's shape
+and gains run time alone, which the spike shows is not the problem. It stays open in `gains.md` if T54's
+figures name the load.
+
+### 12.4 The names of the locals, and one print (S20, FS-27)
+
+`ExpressionPrinter::names` spells every local again for each local, to learn whether two print the same.
+The replacement spells each local once, counts the printed names in a `BTreeMap`, and gives a local the
+generated `<name>_<index>_` when its count is over one or `reserved` (a `BTreeSet`) holds it: the pairwise
+rule's answers, held by a differential test against the pairwise rule kept in the test.
+
+`Transpiler` prints the design to key the cache and prints it again before `rustc`. It keeps the first text
+and hands it to the build; a counter of prints is the test's reading (§2).
+
+### 12.5 The plan of a large block (FS-28)
+
+32 s and 1.1 GB at 3 000 `let`s, 300 times for 30 times the block, not profiled: the block could not be
+compiled. T49 profiles the plan of the 3 000-`let` model (time and bytes by holder) and writes
+`profile-compact.md`; T50 closes what it names by the rules of §2. Passes 7 and 8 (T16, T17) may already have
+closed part of it: T49 is taken after them.
+
+### 12.6 Alternatives
+
+- **A non-generic `f64` function and a dual one**: twice the text, each still one function of the block's
+  size. Not taken.
+- **`opt-level=1` or `0` for a body over a bound**: `rustc` holds a large function at a lower level; every
+  run of that device slows. The first fallback if `GATE FS-P7.2` fails after T53; a user decision.
+- **The block as data, run by a small evaluator in the library**: bounded `rustc` whatever the block, and an
+  interpreter's run speed for the largest models. Not taken.
+- **One codegen unit per run, by flags**: `rustc` already splits a crate by functions once the block is
+  several; T43 measures whether `-C codegen-units` matters and T51 follows it. The flags are part of the cache
+  key already.
+- **Keep inlining body `let`s and refuse past a bound** (spec A14 option b): the compact models cannot be
+  written in their natural form. Not taken.
+
+### 12.7 What holds the change
+
+- The split and unsplit forms of one body, compared record by record, bit for bit (`Run source`).
+- A design with repeated reads against its inlined twin, bit for bit (`Run source`).
+- The transpile goldens, the twins and the integrated tests, unedited except the texts spec A14 names.
+- `Run compactmodel`: the spike at 300, 1 000 and 3 000 `let`s with its gates. Opt-in, heavy, never in
+  `cargo test --workspace`: without `PIPERINE_SCALE_SPIKE_CHAINS` the test prints `SKIP`.
+- The gate arithmetic is `MarginalCost` of §8, moved by T44 from the bench's files to `piperine-parity`'s
+  library so `compile_bench` and the scale test read one type.

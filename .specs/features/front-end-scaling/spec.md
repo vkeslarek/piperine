@@ -2,7 +2,9 @@
 
 **Status**: REFINED 2026-12-10 (Specify, Design, Tasks), not approved. V1 order item 6 of `ROADMAP.md`; owner of
 `GAPS.md` V19. Design: `design.md`; tasks: `tasks.md`. Executes after `digital-performance` and after
-`spice-models` phases 0 and 9 are on `main` ("Dependencies").
+`spice-models` phases 0 and 9 are on `main` ("Dependencies"). **Amended 2026-12-10**: the work named
+`compact-model-scale` (the four rows the `spice-models` scale spike found) is a phase of this feature, story
+FS-P7; user: "junta o compact-model-scale junto com o front-end-scaling, como uma fase dele".
 
 **Refined by an agent while the user was away.** The user's goal is quoted below. Every product decision the
 refinement had to take is in "Assumptions & Open Questions" as a question, its options and the option taken, each
@@ -17,6 +19,10 @@ digital elements. After `digital-performance` the run is fast, and the compile i
 whole compile path near-linear, from MSL source to a loaded device library: parse, POM, check, elaboration, IR,
 plan, fusion plan, the printed Rust, `rustc`, and the load. The fusion plan is in scope (grouping, order, unit
 printing). The target is one the user can judge.
+
+**Amendment (user, 2026-12-10)**: "junta o compact-model-scale junto com o front-end-scaling, como uma fase
+dele". The same compile path must hold one large analog device: a compact model of 900 params and an `analog`
+block of 3 000 `let`s (the size of BSIM4) compiles in bounded time and memory. Story FS-P7.
 
 ## Problem Statement
 
@@ -96,6 +102,32 @@ Memory of the host process before `rustc` starts: 12 kB per element for a flat m
 1.06 GB at 100 000 before the plan), 3 kB per element for `grid` (339 MB at 100 000). `rustc` on a file brought
 in by `include_bytes!` holds 19 bytes per byte of the file (3.0 GB for 160 MiB, 10.3 s for 480 MiB).
 
+### The compact model (measured 2026-12-10 by `spice-models` T17, `spike.md` on `feature/spice-models`)
+
+One module of 900 params, 240 body `let`s and an `analog` block of N `let`s (`tests/scale/compact.msl`, written
+by `ScaleFixture` of `crates/piperine-parity/tests/source_execution/scale.rs`). Processor seconds (peak MiB):
+
+| Stage | 100 `let`s | 300 | 1 000 | 3 000 (debug) | 3 000 (release) |
+| ----- | ---------- | --- | ----- | ------------- | --------------- |
+| elaborate | 2.0 (45) | 7.4 (63) | 34 to 41 (127) | 125 (299) | 36 (283) |
+| plan | 0.1 (45) | 1.1 (88) | 7 to 9 (318) | 32 (1 156) | 5.5 (1 138) |
+| print | 0.2 to 0.3 (46) | 2.3 (67) | 18 to 21 (160) | 192 (464) | 43 (446) |
+| `rustc` | 17 to 24, peak 390 to 405 | 147, peak 1 354 | killed above 8 GB | above 17 GB after 5 min | killed above 2.5 GB |
+
+Thirty times the block costs 60 times the elaboration, 300 times the plan and 800 times the print, and `rustc`
+does not finish. Every analysis of the sizes that compile takes under 0.1 s. The causes are four rows of
+`GAPS.md` on `feature/spice-models`, numbered V17 to V20 there with owner `compact-model-scale`; `main` already
+holds other rows under V19 and V20, so this file calls them S17 to S20 and T43 reads the numbers they get when
+`spice-models` phase 0 lands:
+
+| Row | Pass | Where | Evidence | Closed by |
+| --- | ---- | ----- | -------- | --------- |
+| S17 | `rustc` on one generic function of the whole `analog` block | `terms_block<R: RuntimeReal>` (`piperine-transpile/src/print/analog.rs`): 108 074 of the 112 699 generated lines | the `rustc` row | FS-24 |
+| S18 | A body `let` is lowered again at every read; the param-only expressions it inlines are evaluated at every load as dual numbers | elaboration of a named expression (§8.2, Appendix C.1.1) | a chain whose links read the one before twice: 16 links 6.3 s and 199 MB, 18 links 16 s and 667 MB, 20 links 49 s and 2.5 GB; the same chain as `let`s of the block: 200 links in 0.4 s | FS-25, FS-26 |
+| S19 | The line of an origin is counted from the start of the file | `Locator::origin` | about 80 % of the elaboration of the full model | **FS-05, pass 2 of the table above: one fix serves both** |
+| S20 | Every local is spelled again for each local, and the design is printed twice per compile | `ExpressionPrinter::names` (`print/expression.rs`) | every sample of the print of the full model | FS-27 |
+| - | The plan of the block | not profiled | 32 s and 1.1 GB at 3 000 `let`s (debug); 300 times for 30 times | FS-28 |
+
 ## Goals
 
 - [ ] The time of a compile grows in proportion to the size of the design, from 1 000 to 1 000 000 elements,
@@ -104,6 +136,8 @@ in by `include_bytes!` holds 19 bytes per byte of the file (3.0 GB for 160 MiB, 
       200 s, under a 5 GiB memory limit.
 - [ ] A design of 100 000 elements compiles cold in 30 s (today: not within 72 minutes) and 10 000 in 5 s
       (today: 53 s to 92 s).
+- [ ] A compact model of 900 params and 3 000 `let`s compiles on the 24 GB machine: `rustc` under 6 GiB and
+      600 s of processor time, the front end, plan and print in 15 s, each stage in proportion to the block.
 - [ ] The time of each stage is printed, and a bench holds the figures above as gates.
 - [ ] Nothing a run computes changes: no record, diagnostic, golden value, parity target or Book value moves.
 
@@ -118,7 +152,10 @@ in by `include_bytes!` holds 19 bytes per byte of the file (3.0 GB for 160 MiB, 
   after run: an order that reaches the output comes from a sorted structure or from the design's own order,
   never from a hash map's iteration.
 - **No gate is moved, no assertion is edited** to make a line pass. `ToleranceContract` is not touched. The
-  transpile goldens move once, by the form of the pin tables (FS-P4), re-pinned exactly.
+  transpile goldens move once, by the form of the pin tables (FS-P4), re-pinned exactly. A pinned IR or Rust
+  text of a design with a body `let` moves once, by FS-P7 (A14), re-pinned exactly.
+- **The language does not move.** A body `let` keeps the value §8.2 gives it: that of its expression evaluated
+  where the name is read. FS-P7 changes how often the reference implementation computes it, never what it is.
 - **The ABI does not move.** `docs/abi/`, `MAJOR`, `MINOR`, the raw layout and `piperine_abi_1` stay; a device
   library stays one self-contained file.
 - **The run does not slow down.** Every gate of `digital-performance` that passes before this feature passes
@@ -130,6 +167,7 @@ in by `include_bytes!` holds 19 bytes per byte of the file (3.0 GB for 160 MiB, 
 | ------- | ----- | ------------------------------- |
 | `digital-performance` | merged before this feature starts | the fused unit and its printer (`piperine-plan/src/fusion*`, `piperine-transpile/src/print/fused/**`), `digital_bench`, the series `flops`, `pipeline`, `chain` |
 | `spice-models` phase 0 (`alias`, T2 to T9; std on demand, T11) | lands before this feature | the front end as phase 0 leaves it: a new item kind, the instance head as written, the param origin in the IR, the standard library loaded on demand |
+| `spice-models` T17 (the scale spike, in phase 0) | lands with phase 0 | `tests/source_execution/scale.rs`, `tests/scale/compact.msl`, `PIPERINE_SCALE_SPIKE_CHAINS`, and the four rows in `GAPS.md` |
 | `spice-models` phase 9 (`convolve`, T84 to T88) | lands before this feature | `piperine-plan/src/plan/**`, `piperine-transpile/src/print/**`, `piperine-ir/src/**` as phase 9 leaves them |
 
 "Overlap with `spice-models`" in `design.md` lists the files both features edit and how this one adapts. T1
@@ -145,7 +183,10 @@ re-takes every path and figure on the `main` that holds both phases, before any 
 | A cache of the front end's result between runs, incremental compile | A second open still parses, checks and elaborates; it must be linear, not skipped. A cache is a later feature if the user wants one |
 | Threads in the front end or in the plan | One core is the measure. Parallel work is a later choice and changes no criterion here |
 | Fusion of what `GAPS.md` V20 leaves on the event engine (arrays of carriers) | `fusion-widening`. The generated series of this feature runs on the event engine for that reason |
-| A change to the MSL language or to `docs/spec/` | Nothing in the language changes |
+| A change to the MSL language or to the normative parts of `docs/spec/` | Nothing in the language changes. Two rows of the informative Appendix C change their wording (A14) |
+| The compact models themselves (BSIM1 to BSIM4, VBIC, HICUM, the SOI models, HiSIM) | `spice-models` phases 11 to 16, which wait for FS-P7 |
+| The time of a run of a compact model | Every analysis of the spike takes under 0.1 s; FS-P7 holds that it stays bounded and judges no speed |
+| A second `opt-level` or another back end for large blocks | It changes what a run costs; the fallback of `design.md` §12.6, a user decision |
 | The Book | It shows no generated table and no compile time; nothing in it changes |
 | The interpreter | It reads the same plan and builds no library; it gains the plan's indexes and nothing else |
 
@@ -169,9 +210,15 @@ recommendation, **AFK decision 2026-12-10, approved by the orchestrator, for the
 | A9 | The checker running twice (pass 5) is closed only if the profile at 100 000 names it over the 3 % rule of FS-P5 | As stated | Each pass is linear once 1 and 3 close; merging the two is a risk for the order of diagnostics, taken only for a measured gain |
 | A10 | After `spice-models` phase 0, a series whose instances are placed through an `alias` joins the bench | `aliasflops` at 1 000, 10 000, 100 000 | An alias chain walked per placement is the one new per-instance cost phase 0 adds to the front end |
 | A11 | The digital-performance heavy cases (`flops100000`, `pipeline100000`, `chain100000`) are run by this feature's close and their lines reported to the user | As stated | They print `SKIPPED (budget)` today because the compile exceeds 600 s |
+| A12 | **AFK. The budgets of the compact model**, the spike at its full size (3 000 `let`s). `rustc`: largest peak of one compiler at most 6 GiB, processor time of the compilers at most 600 s. Elaborate, plan and print together: at most 15 s of processor time and 512 MiB of peak in the process, release build. Each analysis of the spike: at most 5 s. Options were these figures, twice these figures, or the marginal rule alone | These figures, beside the marginal rule of A1 over 300, 1 000 and 3 000 `let`s. AFK decision 2026-12-10, approved by the orchestrator, for the user's review | 600 s is the 100-`let` point (20 s) taken linearly; 6 GiB is a quarter of the machine and fifteen times the 100-`let` peak; 15 s is the release figures of today (84.5 s) without their quadratic part. No figure is measured for the fixed tree: a `FAIL` goes to the user with the figures, the gate stays |
+| A13 | **AFK. The form of a large `analog` function.** (a) A block over a bound of statements is printed as several functions over a frame; a block under it is printed as today, the same bytes. (b) One form: every block through the frame; every transpile golden and every device's code moves | (a). AFK decision 2026-12-10, approved by the orchestrator, for the user's review | No existing device changes its generated code, so no run changes its speed and no golden moves. The cost is one constant in the printer, measured by T43. A5 chose one form for the pins because the pin text carried no run cost; here the frame does |
+| A14 | **AFK. A body `let` is computed once per function that reads it.** §8.2 (normative) says the expression is evaluated wherever the name is read; the expression writes nothing, so one evaluation per function gives the same value. Appendix C (informative) says "inlining at each read" in C.1.1 and "inlined at each read" in C.1.2. (a) Bind once per function, amend the two informative rows, re-pin exactly the IR and Rust texts that move. (b) Keep the inlining and refuse a body whose inlined size passes a bound | (a). AFK decision 2026-12-10, approved by the orchestrator, for the user's review | (b) leaves the compact models unwritable in their natural form. No normative sentence changes; the appendix describes the implementation and follows it |
+| A15 | The machine of record of FS-P7 is the user's laptop as it is since 2026-12-10 (12 cores, 24 GB), alone; the figures are processor time and peak resident memory, as the spike measures them. FS-P6 keeps its 5 GiB limit | As stated | `rustc` uses the cores it has; processor time is what the spike's ledger reads |
+| A16 | The full-size run is opt-in (`Run compactmodel`), never part of `cargo test --workspace`. The kept test stays at one chain; the note of `spice-models` phase 11 ("raises `ScaleFixture::KEPT` to the spike's size") is not followed | As stated | `test-suite-speed` is moving heavy tests out of the gate; a compile of minutes does not enter it |
+| A17 | FS-P7 runs after FS-P6 and before the close | As stated | It stands on FS-05 (phase 2) and on the printer as phase 4 leaves it; `spice-models` phases 11 to 16 are item 10 of the v1 order and lose nothing by the wait |
 
-**Open questions:** none. A1 to A5 are decisions for the user's review; the feature is not approved until the
-user accepts or changes them.
+**Open questions:** none. A1 to A5 and A12 to A14 are decisions for the user's review; the feature is not
+approved until the user accepts or changes them.
 
 ---
 
@@ -363,6 +410,56 @@ series.
 
 ---
 
+### P1: A compact model compiles (FS-P7)
+
+**User Story**: As the author of a compact device model (900 params, an `analog` block of thousands of `let`s),
+I want it to compile in minutes and a few GiB, so that BSIM, VBIC, HICUM and HiSIM can be written in MSL.
+
+**Why P1**: The model does not compile at all today, and `spice-models` phases 11 to 16 wait for it.
+
+**Acceptance Criteria**:
+
+1. WHEN the scale spike has run 300, 1 000 and 3 000 `let`s THEN, for each of the stages elaborate, plan, print
+   and compile, the processor time added per `let` between 1 000 and 3 000 SHALL be at most 1.5 times the time
+   added per `let` between 300 and 1 000 (`GATE FS-P7.1 <stage>`); a stage under 1 s at 3 000 passes. The
+   elaborate stage is held by FS-05.
+2. WHEN the scale spike runs 3 000 `let`s THEN the compile stage SHALL complete, the largest peak resident
+   memory of one compiler SHALL be at most 6 GiB and the processor time of the compilers at most 600 s
+   (`GATE FS-P7.2`).
+3. WHEN the scale spike runs 3 000 `let`s in a release build THEN elaborate, plan and print together SHALL take
+   at most 15 s of processor time and the process SHALL peak at most at 512 MiB (`GATE FS-P7.3`).
+4. WHEN the 3 000-`let` model has compiled THEN its operating point, its DC sweep of 13 points, its AC sweep of
+   31 points and its transient of 5 ns SHALL each complete in at most 5 s (`GATE FS-P7.4`).
+5. WHEN the 3 000-`let` model is printed THEN no function of its Rust source SHALL be longer than 2 000 lines
+   (`GATE FS-P7.5`).
+6. WHEN a body is printed with its `analog` function split and unsplit THEN every record of its operating
+   point, DC sweep, AC sweep and transient SHALL be equal bit for bit.
+7. WHEN the `analog` block of a body is under the split bound THEN its Rust source SHALL be the bytes it is
+   before this story: the transpile goldens are not edited by it.
+8. WHEN a chain of N body `let`s, each reading the one before twice, is elaborated THEN the body SHALL hold at
+   most 16 N expressions, for N of 20, 200 and 2 000.
+9. WHEN a design reads a body `let` more than once in one function THEN every record of its run SHALL equal,
+   bit for bit, the record of the same design with the expression written at each read.
+10. IF the expression of a body `let` can raise a fault at run time and a read of it sits under a condition
+    THEN the expression SHALL be evaluated only where a read is evaluated, and the fault SHALL be raised as
+    today.
+11. WHEN two bodies differ only in the length of a chain of body `let`s that read params alone THEN their
+    generic `analog` functions SHALL have the same count of lines, and each such `let` SHALL be computed in
+    `f64` once per load.
+12. WHEN the names of a body's locals are computed THEN they SHALL be the names the pairwise rule gives, for
+    every body of the transpile goldens and for a body of 10 000 locals with shared and reserved names.
+13. WHEN a design is opened cold THEN its Rust source SHALL be printed once.
+14. WHEN the profile of the plan of the 3 000-`let` model is taken THEN every function that holds over 3 % of
+    the samples and whose share grew from the 300-`let` profile SHALL be listed in `profile-compact.md` with the
+    task that closes it, and none SHALL remain when the story closes.
+15. WHEN the suite runs without `PIPERINE_SCALE_SPIKE_CHAINS` THEN the scale test SHALL run the one-chain model
+    alone and print `SKIP` for the sized run.
+
+**Independent Test**: `Run compactmodel` prints `GATE FS-P7.1` to `FS-P7.5` `PASS`; `Run language`,
+`Run transpile` and `Run source` pass.
+
+---
+
 ### Cross-cutting: nothing else moves (FS-NN)
 
 **Acceptance Criteria**:
@@ -377,6 +474,9 @@ series.
    costs within 1.5 times (`GATE FS-NN.3 aliasflops`).
 4. WHEN the feature closes THEN `GAPS.md` V19 SHALL be closed with the measured figures, and each cost the
    feature measured and left (per module definition, the analog path) SHALL have a row with an owner.
+5. WHEN the feature closes THEN the four rows of `GAPS.md` found by `spice-models` T17 SHALL be closed with the
+   figures of `Run compactmodel`, and `ROADMAP.md` SHALL say that `spice-models` phases 11 to 16 no longer
+   wait.
 
 ---
 
@@ -391,6 +491,13 @@ series.
 - WHEN a fusion plan is re-planned after a refused unit THEN the layout indexes SHALL be rebuilt for the new
   plan, never reused.
 - WHEN a 1 000 000 case is killed for memory THEN its gates SHALL print `FAIL` with the size, never `SKIPPED`.
+- WHEN a body `let` is read in two functions (the `analog` block and a drive) THEN each function SHALL bind
+  it for itself.
+- WHEN a body `let` holds a placement THEN the placement SHALL be made once, at the `let` (§8.2.15), as today.
+- WHEN a body `let` is read once in a function THEN it SHALL be lowered in place, as today.
+- WHEN one arm of an `if` of an `analog` block is over the split bound THEN the arm SHALL be split inside the
+  `if`.
+- WHEN a compiler of the sized run is killed for memory THEN its gates SHALL print `FAIL` with the size.
 - WHEN `rustc` is absent from `PATH` and the library is not cached THEN the open SHALL fail as it does today.
 
 ## Implicit-requirement sweep
@@ -402,7 +509,7 @@ series.
 | Concurrency | no: one core, one process | Out of Scope |
 | State transitions | yes: an index is valid only for a frozen design | FS-P2 AC 10 |
 | Auth, payments | no | - |
-| Error surfaces | yes: a short or foreign table | FS-P4 AC 4 |
+| Error surfaces | yes: a short or foreign table; a fault inside a body `let` | FS-P4 AC 4; FS-P7 AC 10 |
 
 ---
 
@@ -432,7 +539,15 @@ series.
 | FS-20 | FS-P6 AC 1, 3, 4: 1 000 000 | Tasks | Pending |
 | FS-21 | FS-NN AC 1, 2: the suite and the guards | Tasks | Pending |
 | FS-22 | FS-NN AC 3: `spice-models` | Tasks | Pending |
-| FS-23 | FS-NN AC 4: the documents | Tasks | Pending |
+| FS-23 | FS-NN AC 4, 5: the documents | Tasks | Pending |
+| FS-24 | FS-P7 AC 5, 6, 7: the `analog` function in bounded functions (S17) | Tasks | Pending |
+| FS-25 | FS-P7 AC 8, 9, 10: a body `let` bound once per function (S18) | Tasks | Pending |
+| FS-26 | FS-P7 AC 11: param-only `let`s in `f64`, outside the generic function (S18) | Tasks | Pending |
+| FS-27 | FS-P7 AC 12, 13: the names of the locals, one print per open (S20) | Tasks | Pending |
+| FS-28 | FS-P7 AC 14: the plan of a large block | Tasks | Pending |
+| FS-29 | FS-P7 AC 1 to 4, 15: the scale spike judged at its full size | Tasks | Pending |
+
+S19 has no requirement of its own: FS-05 is its fix, and FS-P7 AC 1 holds it on the compact model.
 
 ## Sources
 
@@ -441,6 +556,11 @@ series.
 - `.specs/features/digital-performance/diagnosis.md`, "Profile after T18".
 - `.specs/features/spice-models/tasks.md`, phases 0 and 9 (branch `feature/spice-models` of the `piperine-spice`
   worktree).
+- The user's amendment, 2026-12-10: "junta o compact-model-scale junto com o front-end-scaling, como uma fase
+  dele".
+- `.specs/features/spice-models/spike.md`, the Done note of T17 and the note "Blocked by the scale spike" of
+  phase 11 in its `tasks.md`, N18 and R1 of its `design.md`, and rows V17 to V20 of its `GAPS.md` (branch
+  `feature/spice-models`); `docs/spec/part_iii_structure.md` §8.2, `docs/spec/appendix_c_implementation.md` C.1.
 - The measurements of this refinement, 2026-12-09: a stage probe over `Session::open` and `perf`, run on
   `6a8d37489`; the probe and its two experiments were removed, nothing of them is in the tree.
 
@@ -448,5 +568,6 @@ series.
 
 - [ ] `Run compileheavy` prints `PASS` for every gate of FS-P2 to FS-P5.
 - [ ] `Run compilemillion` prints `PASS` for every gate of FS-P6.
+- [ ] `Run compactmodel` prints `PASS` for every gate of FS-P7.
 - [ ] `Run bench` prints the verdicts of the run of record of `digital-performance`.
 - [ ] The full suite passes once, at the end, with no assertion edited beyond FS-NN AC 1.
