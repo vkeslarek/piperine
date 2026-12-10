@@ -33,6 +33,9 @@ pub const CONTROL: &str = include_str!("runtime/control.rs");
 pub const PIN: &str = include_str!("runtime/pin.rs");
 /// The text of `runtime/table.rs`, as generated code compiles it.
 pub const TABLE: &str = include_str!("runtime/table.rs");
+/// The text of `runtime/tables.rs`, the readers of the library's table file, as every design compiles it: inline, as
+/// the module `tables` of its root `runtime.rs`, so the files of an entry are what they were.
+pub const TABLES: &str = include_str!("runtime/tables.rs");
 
 /// The files of `piperine-numbers`, as `runtime/numbers/<file>.rs`: embedded verbatim, so a design's runtime holds the
 /// one implementation of every operation that elaboration, the host and the generated code share.
@@ -61,8 +64,8 @@ pub const WIDTHS: &str = include_str!("runtime/widths.rs");
 const ROOT: &str = "\
 //! The runtime of a design with digital forms: reals and their derivatives (real.rs), integers
 //! that wrap at their width (integer.rs), the types a pin carries (pin.rs), raising a panic and the
-//! bounds of a model's own values (control.rs), the commits of a reaction (commits.rs) and the
-//! interpolant of a `table_model` (table.rs).
+//! bounds of a model's own values (control.rs), the commits of a reaction (commits.rs), the
+//! interpolant of a `table_model` (table.rs) and, inline below, the readers of the library's table file.
 
 pub mod array;
 pub mod commits;
@@ -136,32 +139,46 @@ pub struct Runtime;
 
 impl Runtime {
     /// The runtime files of a design, `(path under the entry, text)`, the root `runtime.rs` first. A
-    /// design with no digital form gets `real.rs` alone as `runtime.rs`, so its entry and its cache
-    /// key are what an analog-only build has always had.
+    /// design with no digital form gets `real.rs` and the readers of the table file as `runtime.rs`, one file.
     pub fn files(digital: bool) -> Vec<(&'static str, &'static str)> {
         Self::files_for(RuntimeForms { digital, numbers: false, fused: false })
     }
 
     /// The root `runtime.rs` of a design with digital forms: `ROOT`, then the lines of `NUMBERS_FORMS` with a number
-    /// width and those of `FUSED_FORMS` with a fused unit.
+    /// width and those of `FUSED_FORMS` with a fused unit, then the module of the table file's readers.
     fn root(numbers: bool, fused: bool) -> &'static str {
-        static TEXTS: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
-        let texts = TEXTS.get_or_init(|| [format!("{ROOT}\n{NUMBERS_FORMS}"), format!("{ROOT}\n{FUSED_FORMS}"), format!("{ROOT}\n{NUMBERS_FORMS}\n{FUSED_FORMS}")]);
+        static TEXTS: std::sync::OnceLock<[String; 4]> = std::sync::OnceLock::new();
+        let tables = Self::tables_module();
+        let texts = TEXTS.get_or_init(|| {
+            [format!("{ROOT}{tables}"), format!("{ROOT}\n{NUMBERS_FORMS}{tables}"), format!("{ROOT}\n{FUSED_FORMS}{tables}"), format!("{ROOT}\n{NUMBERS_FORMS}\n{FUSED_FORMS}{tables}")]
+        });
         match (numbers, fused) {
-            (false, false) => ROOT,
-            (true, false) => &texts[0],
-            (false, true) => &texts[1],
-            (true, true) => &texts[2],
+            (false, false) => &texts[0],
+            (true, false) => &texts[1],
+            (false, true) => &texts[2],
+            (true, true) => &texts[3],
         }
+    }
+
+    /// The `runtime.rs` of an analog-only design: `real.rs`, then the module of the table file's readers.
+    fn analog_root() -> &'static str {
+        static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        TEXT.get_or_init(|| format!("{REAL}{}", Self::tables_module()))
+    }
+
+    /// The module `tables` (`runtime/tables.rs`) inline, and the name the library opens its table file with.
+    fn tables_module() -> &'static str {
+        static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        TEXT.get_or_init(|| format!("\n/// The readers of the library's table file (`tables.bin`).\npub mod tables {{\n{TABLES}}}\n\npub use tables::LibraryTables;\n"))
     }
 
     /// The runtime files of a design with the forms `forms`. A design with a number width gets the
     /// files of a digital design plus `runtime/numbers.rs`, `runtime/numbers/*.rs` and `runtime/widths.rs`, a library with
-    /// a fused unit `runtime/fused.rs`, each with a root that re-exports them; every other design gets exactly the files it
-    /// had before.
+    /// a fused unit `runtime/fused.rs`, each with a root that re-exports them; every root holds the readers of the table
+    /// file inline.
     pub fn files_for(forms: RuntimeForms) -> Vec<(&'static str, &'static str)> {
         if !(forms.digital || forms.numbers || forms.fused) {
-            return vec![("runtime.rs", REAL)];
+            return vec![("runtime.rs", Self::analog_root())];
         }
         let mut files = vec![("runtime.rs", Self::root(forms.numbers, forms.fused))];
         files.extend([("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE)]);

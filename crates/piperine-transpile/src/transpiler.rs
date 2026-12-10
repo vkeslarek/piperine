@@ -16,7 +16,7 @@ use crate::compiled::{Compiled, CompiledReport};
 use crate::error::TranspileError;
 use crate::load::Loaded;
 use crate::print::fused::FusedUnits;
-use crate::print::{self, LibraryPrinter};
+use crate::print::{self, LibraryPrinter, PrintedDesign};
 use crate::runtime::{Runtime, RuntimeForms};
 use crate::rustc::Rustc;
 use crate::settings::Settings;
@@ -153,7 +153,13 @@ impl Transpiler {
     /// The design as one Rust source text (`design.rs`); a form with no lowering is
     /// `Error::Unsupported` and gives no text. The same `Ir` always gives the same bytes.
     pub fn source(&self) -> Result<String, TranspileError> {
-        LibraryPrinter::design_with_derive_plan(&self.ir, &self.plans, Some(&self.units), &self.derived)
+        self.printed().map(|printed| printed.source)
+    }
+
+    /// The design as its Rust source and the table file the source brings in (`tables.bin`); the same `Ir` always
+    /// gives the same bytes of both.
+    pub fn printed(&self) -> Result<PrintedDesign, TranspileError> {
+        LibraryPrinter::printed(&self.ir, &self.plans, Some(&self.units), &self.derived)
     }
 
     /// Compiles the design with the compiler `settings` names, through the cache at
@@ -173,14 +179,14 @@ impl Transpiler {
     /// when the cache does not hold the design: a host announces a compile while it runs.
     pub fn compile_announced(&self, settings: &Settings, building: &mut dyn FnMut()) -> Result<Compiled, TranspileError> {
         let started = Instant::now();
-        let source = self.source()?;
+        let printed = self.printed()?;
         let mut report = CompiledReport { plan: self.planned, transpile: started.elapsed(), ..CompiledReport::default() };
 
         let rustc = Rustc::locate(settings)?;
         let cache = Cache::at(&settings.cache)?;
         let numbers = self.number_widths();
         let runtime = Runtime::files_for(RuntimeForms { digital: numbers || self.digital() || self.loops() || self.integers() || self.carried_params() || self.carried_sites() || self.tables() || self.derives(), numbers, fused: self.units.any() });
-        let (key, abi_key) = Self::cache_keys(&source, &runtime, rustc.version_text(), AbiSource::FILES);
+        let (key, abi_key) = Self::cache_keys(&printed.source, &printed.tables, &runtime, rustc.version_text(), AbiSource::FILES);
 
         // RS-04 AC 5: an entry that is incomplete or fails to open is not what it recorded; it
         // is removed and rebuilt. Only what was there at this look is removed: an entry is placed
@@ -204,7 +210,7 @@ impl Transpiler {
                     cache.remove(&key)?;
                 }
                 building();
-                self.build_and_open(&cache, &key, &abi_key, &rustc, &source, &runtime, &mut report)?
+                self.build_and_open(&cache, (&key, &abi_key), &rustc, &printed, &runtime, &mut report)?
             }
         };
         report.rustc_invocations = rustc.invocations();
@@ -213,18 +219,19 @@ impl Transpiler {
     }
 
     /// The cache keys of a design: its own, then the ABI library's. A design's key is the SHA-256 of
-    /// the generated `source`, the `runtime` files, the compiler's `version_text`, the flags and the `abi_files`
-    /// (the name and text of each file of the ABI crate); the library's own key leaves out the first two. The ABI
+    /// the generated `source`, its table file `tables`, the `runtime` files, the compiler's `version_text`, the flags and
+    /// the `abi_files` (the name and text of each file of the ABI crate); the library's own key leaves out the first
+    /// three. The ABI
     /// contract is edited in place and stays major 1, so its text is in the key: an entry built against an earlier
     /// contract is never found by the current key.
-    pub fn cache_keys(source: &str, runtime: &[(&str, &str)], version_text: &str, abi_files: &[(&str, &str)]) -> (Key, Key) {
+    pub fn cache_keys(source: &str, tables: &[u8], runtime: &[(&str, &str)], version_text: &str, abi_files: &[(&str, &str)]) -> (Key, Key) {
         let flags = Rustc::FLAGS.join(" ");
         let mut abi_parts: Vec<&[u8]> = vec![version_text.as_bytes(), flags.as_bytes()];
         for (name, text) in abi_files {
             abi_parts.push(name.as_bytes());
             abi_parts.push(text.as_bytes());
         }
-        let mut parts: Vec<&[u8]> = vec![source.as_bytes()];
+        let mut parts: Vec<&[u8]> = vec![source.as_bytes(), tables];
         parts.extend(runtime.iter().map(|(_, text)| text.as_bytes()));
         parts.extend(abi_parts.iter().copied());
         (Key::of(&parts), Key::of(&abi_parts))
@@ -234,10 +241,9 @@ impl Transpiler {
     fn build_and_open(
         &self,
         cache: &Cache,
-        key: &Key,
-        abi_key: &Key,
+        (key, abi_key): (&Key, &Key),
         rustc: &Rustc,
-        source: &str,
+        printed: &PrintedDesign,
         runtime: &[(&str, &str)],
         report: &mut CompiledReport,
     ) -> Result<(CacheEntry, Loaded), TranspileError> {
@@ -250,7 +256,9 @@ impl Transpiler {
         let mut warnings = String::new();
         let entry = cache.build(key, rustc.version_text(), Rustc::FLAGS, |staging| {
             let entry = CacheEntry::at(staging);
-            Self::write(&entry.source(), source)?;
+            Self::write(&entry.source(), &printed.source)?;
+            std::fs::write(entry.tables(), &printed.tables)
+                .map_err(|e| TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() })?;
             for (path, text) in runtime {
                 let file = staging.join(path);
                 if let Some(dir) = file.parent() {

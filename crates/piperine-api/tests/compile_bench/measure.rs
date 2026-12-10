@@ -96,9 +96,12 @@ impl CompileRun {
         for stage in CompileStage::ALL {
             measurement.stage_seconds[stage as usize] = timing.stage(stage).as_secs_f64();
         }
-        measurement.source_bytes = match cold.built() {
-            SessionBuilt::Compiled { source } | SessionBuilt::Cached { source } => std::fs::metadata(source).map(|meta| meta.len()).unwrap_or(0),
+        let source = match cold.built() {
+            SessionBuilt::Compiled { source } | SessionBuilt::Cached { source } => source,
         };
+        measurement.source_bytes = std::fs::metadata(&source).map(|meta| meta.len()).unwrap_or(0);
+        // the table file the library embeds sits beside its source in the cache entry
+        measurement.table_bytes = source.parent().and_then(|entry| std::fs::metadata(entry.join("tables.bin")).ok()).map_or(0, |meta| meta.len());
         measurement.resident_kibibytes = PeakMemory::resident_kibibytes();
         measurement.peak_kibibytes = PeakMemory::kibibytes();
         drop(cold);

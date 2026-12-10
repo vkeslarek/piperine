@@ -306,6 +306,12 @@ pub mod diode {
     }
 }
 
+// design Diode: the table file of the library (tables.bin), opened once @ devices.msl:31:1
+pub fn library_tables_() -> &'static runtime::LibraryTables<'static> {
+    static TABLES: OnceLock<runtime::LibraryTables<'static>> = OnceLock::new();
+    TABLES.get_or_init(|| runtime::LibraryTables::open(include_bytes!("tables.bin")).unwrap_or_else(|fault| panic!("the table file of the library is refused: {}", fault.message)))
+}
+
 // design Diode: the library, one module per body that runs, in body order @ devices.msl:31:1
 #[unsafe(no_mangle)]
 pub extern "C" fn piperine_abi_1() -> *const RawLibrary {

@@ -767,16 +767,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_changed_table_is_another_cache_entry`
-- [ ] new test: `the_manifest_records_the_hash_of_the_table_file`
-- [ ] new test: `a_design_without_rows_loads_with_an_empty_table`
-- [ ] the transpile goldens move by the one `Tables` item of the library, re-pinned exactly, and by nothing else
-- [ ] Gate check passes: golden; `cargo test -p piperine-cli --test twins`
+- [x] new test: `a_changed_table_is_another_cache_entry`
+- [x] new test: `the_manifest_records_the_hash_of_the_table_file`
+- [x] new test: `a_design_without_rows_loads_with_an_empty_table`
+- [x] the transpile goldens move by the one `Tables` item of the library, re-pinned exactly, and by nothing else
+- [x] Gate check passes: golden; `cargo test -p piperine-cli --test twins`
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `feat(transpile): a cache entry holds the table file its library embeds`
+
+**Done (T24)**: `LibraryPrinter::printed` prints a design as a `PrintedDesign` (its source and its table bytes, from a `TableWriter` that holds no section yet), and `Transpiler::printed` hands both to the compile; `Transpiler::source` is the source of it. The library gains one item, `library_tables_()`: `include_bytes!("tables.bin")` opened once by `runtime::LibraryTables::open` in a `OnceLock`, a refused table a panic naming its fault (the form of a shape the plan froze). The readers reach every design inline: the root `runtime.rs` (`real.rs` for an analog-only design, the digital root otherwise) ends with `pub mod tables { <runtime/tables.rs> }` and `pub use tables::LibraryTables`, so no entry gains a file and the runtime paths every test pins hold. The cache: `Transpiler::cache_keys(source, tables, runtime, version, abi)` keys a design by its table bytes after its source (the ABI library's key does not change); the entry writes `tables.bin` beside `design.rs` before `rustc` runs (`CacheEntry::tables`, part of a complete entry); the manifest records `tables-sha256` after `library-sha256` (`CacheManifest::tables_sha256`). The flags of `rustc` do not change. The five goldens move by the item `library_tables_` (its comment and four lines) and by nothing else, re-pinned with `PIPERINE_UPDATE_GOLDEN=1`. Tests edited for the new entry, no assertion weakened: the two key tests of `compile/cache.rs` pass the design's tables to `cache_keys`; the stand-in entries of `compile/cache.rs` and `compile/load.rs` write a `tables.bin`, and the racing-builds test counts the five files of an entry where it counted four. `compile_bench` now fills `table_bytes` from the entry's `tables.bin`. Decisions: the readers go inline into the root `runtime.rs` rather than into a file `runtime/tables.rs`, so an analog-only entry keeps its single runtime file; the generated item is a function, `library_tables_` (a generated name no MSL name prints as). Tests (`piperine-transpile` `compile`, `cache`): `a_changed_table_is_another_cache_entry` (one byte changed or one byte less: another key, the ABI key the same, the entry `compile` placed found under its own tables' key only), `the_manifest_records_the_hash_of_the_table_file`, `a_design_without_rows_loads_with_an_empty_table` (a header and no section, opened once by the source, the library loads and binds). The ledger row C28 is closed. Gate: build of the workspace with every target clean, `cargo test -p piperine-transpile` (every target), `twins`, `integrated`, the guards; the census is re-pinned in the next commit.
 
 ---
 

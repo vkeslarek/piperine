@@ -33,7 +33,7 @@ pub use derivative::DerivativePrinter;
 pub use derive::DerivePrinter;
 pub use digital::DigitalPrinter;
 pub use expression::ExpressionPrinter;
-pub use library::LibraryPrinter;
+pub use library::{LibraryPrinter, PrintedDesign};
 pub use noise::NoisePrinter;
 pub use record::RecordPrinter;
 pub use lift::RealLift;

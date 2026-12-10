@@ -21,13 +21,25 @@ use piperine_plan::{BodyPlan, DerivePlan, FusionMode, PlanMode};
 
 use crate::TranspileError;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
-use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, Text, TypeItems, ExpressionPrinter};
+use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter};
 
 /// Prints a design.
 #[derive(Debug)]
 pub struct LibraryPrinter;
 
+/// A printed design: its Rust source (`design.rs`) and its table file (`tables.bin`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrintedDesign {
+    /// The Rust source.
+    pub source: String,
+    /// The bytes of the table file the source brings in by `include_bytes!`.
+    pub tables: Vec<u8>,
+}
+
 impl LibraryPrinter {
+    /// The word of the function the library opens its table file with (`library_tables_`).
+    pub const TABLES: &'static str = "library_tables";
+
     /// `ir` as one Rust source text; `plans` holds one entry per body, `None` for a body with
     /// nothing to run; `units`, when given, adds the module of each domain's unit after the bodies' own. The design's
     /// derive plan is computed here: a caller that holds one prints with `design_with_derive_plan`.
@@ -37,6 +49,19 @@ impl LibraryPrinter {
 
     /// `LibraryPrinter::design`, the derive functions printed from `derived`, the design's derive plan.
     pub fn design_with_derive_plan(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<String, TranspileError> {
+        LibraryPrinter::printed(ir, plans, units, derived).map(|printed| printed.source)
+    }
+
+    /// The design as its Rust source and the table file the source brings in (`tables.bin`): what a cache entry
+    /// holds beside the library.
+    pub fn printed(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<PrintedDesign, TranspileError> {
+        let tables = TableWriter::new();
+        let source = LibraryPrinter::source(ir, plans, units, derived)?;
+        Ok(PrintedDesign { source, tables: tables.finish() })
+    }
+
+    /// The Rust source of the design.
+    fn source(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -120,6 +145,8 @@ impl LibraryPrinter {
             t.line(text);
         }
         t.line("");
+        Self::tables_item(&mut t, design, &at);
+        t.line("");
         t.comment(&format!("design {design}: the library, one module per body that runs, in body order"), &at);
         t.line("#[unsafe(no_mangle)]");
         t.line("pub extern \"C\" fn piperine_abi_1() -> *const RawLibrary {");
@@ -149,6 +176,19 @@ impl LibraryPrinter {
             t.line(&derive);
         }
         Ok(t.finish())
+    }
+
+    /// The table file of the library: `tables.bin`, brought in by `include_bytes!` and opened once, its header checked
+    /// (design.md §6.3). A table the runtime refuses is a panic naming its fault, as a shape the plan froze is.
+    fn tables_item(t: &mut Text, design: &str, at: &piperine_ir::IrOrigin) {
+        let name = Text::generated(LibraryPrinter::TABLES);
+        t.comment(&format!("design {design}: the table file of the library (tables.bin), opened once"), at);
+        t.line(&format!("pub fn {name}() -> &'static runtime::LibraryTables<'static> {{"));
+        t.indented(|t| {
+            t.line("static TABLES: OnceLock<runtime::LibraryTables<'static>> = OnceLock::new();");
+            t.line("TABLES.get_or_init(|| runtime::LibraryTables::open(include_bytes!(\"tables.bin\")).unwrap_or_else(|fault| panic!(\"the table file of the library is refused: {}\", fault.message)))");
+        });
+        t.line("}");
     }
 
     /// The `pub mod` of one body.
