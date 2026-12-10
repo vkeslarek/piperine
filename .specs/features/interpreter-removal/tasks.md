@@ -374,10 +374,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Each moved test asserts its closed form with its tolerance unchanged
-- [ ] `git grep piperine_interpreter -- crates/piperine-transpile` is empty; the transpile row of `dependency_graph.rs` does not name it
-- [ ] `coverage.tsv` holds the 12 tests of `circuit.rs` and the three of `compiled.rs`/`fused_library.rs`
-- [ ] Gate passes: `cargo test -p piperine-transpile`
+- [x] Each moved test asserts its closed form with its tolerance unchanged
+- [x] `git grep piperine_interpreter -- crates/piperine-transpile` is empty; the transpile row of `dependency_graph.rs` does not name it
+- [x] `coverage.tsv` holds the 12 tests of `circuit.rs` and the three of `compiled.rs`/`fused_library.rs`
+- [x] Gate passes: `cargo test -p piperine-transpile`
 
 **Tests**: integration
 **Gate**: Quick
