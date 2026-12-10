@@ -30,8 +30,9 @@ use piperine_plan::{BodyPlan, FusedDomainPlan, FusedSites, FusedUnitPlan, Fusion
 
 use crate::TranspileError;
 use crate::print::fused::layout::{BlockRegion, WorkLayout};
-use crate::print::fused::place_index::PlaceIndex;
+use crate::print::fused::place_index::{NetPlace, PlaceIndex};
 use crate::print::fused::schedule::{RunKind, ScheduleTable, SchedulePrinter};
+use crate::print::fused::tracked_ranges::TrackedRanges;
 use crate::print::{ShapePrinter, Text};
 
 /// The text of one unit's module.
@@ -152,10 +153,10 @@ impl<'a> FusedUnitPrinter<'a> {
         let state = &self.schedule.domain.state;
         let mut changes = Vec::new();
         for byte in &state.changed {
-            let (region, slot, initial) = match (state.registers.iter().find(|s| s.net == byte.about), state.derived.iter().find(|s| s.net == byte.about)) {
-                (Some(slot), _) => (&layout.registers, slot, slot.initial.is_some()),
-                (None, Some(slot)) => (&layout.derived, slot, true),
-                (None, None) => return Err(self.unsupported("a `changed` byte of a net with no slot")),
+            let (region, slot, initial) = match self.schedule.places.net_place(&byte.about) {
+                Some(NetPlace::Register(k)) => (&layout.registers, &state.registers[k], state.registers[k].initial.is_some()),
+                Some(NetPlace::Derived(k)) => (&layout.derived, &state.derived[k], true),
+                Some(NetPlace::Input(_) | NetPlace::Output(_)) | None => return Err(self.unsupported("a `changed` byte of a net with no slot")),
             };
             changes.push(format!(
                 "runtime::ChangePlace {{ changed: {}, value: {}, previous: {}, length: {}, flags: {}, initial: {initial} }}",
@@ -481,11 +482,11 @@ impl<'a> FusedUnitPrinter<'a> {
             .iter()
             .enumerate()
             .map(|(k, slot)| {
-                let previous = state.register_previous.iter().find(|p| p.net == slot.net).map_or_else(|| "runtime::RegisterSlot::NO_PREVIOUS".to_string(), |p| p.offset.to_string());
+                let previous = self.schedule.places.previous(&slot.net).map_or_else(|| "runtime::RegisterSlot::NO_PREVIOUS".to_string(), |offset| offset.to_string());
                 format!("runtime::RegisterSlot {{ offset: {}, length: {}, previous: {previous}, mask_byte: {}, mask_bit: {} }}", slot.offset, slot.length, state.mask.0 + k as u32 / 8, k % 8)
             })
             .collect();
-        let kept: Vec<String> = state.registers.iter().zip(&slots).filter(|(slot, _)| state.register_previous.iter().any(|p| p.net == slot.net)).map(|(_, text)| text.clone()).collect();
+        let kept: Vec<String> = state.registers.iter().zip(&slots).filter(|(slot, _)| self.schedule.places.previous(&slot.net).is_some()).map(|(_, text)| text.clone()).collect();
         let mut text = Self::array_text("SLOTS", "runtime::RegisterSlot", &slots);
         if !kept.is_empty() {
             text.push('\n');
@@ -518,13 +519,13 @@ impl<'a> FusedUnitPrinter<'a> {
     /// definition writes (`WRITTEN_RANGES`), and per definition table a guard per row, its write's range then the range
     /// of each read (`GUARDS<k>`).
     fn tracked_text(&self, definitions: &[ScheduleTable]) -> Result<String, TranspileError> {
-        let ranges = self.tracked_ranges();
-        let range_of = |place: u32| ranges.iter().position(|(at, length)| *at <= place && place < at + length).map(|k| k as u32);
+        let ranges = TrackedRanges::of(self.tracked_ranges());
+        let range_of = |place: u32| ranges.range_of(place);
         let mut written: Vec<u32> = Vec::new();
         let mut guards = Vec::new();
         for (index, table) in definitions.iter().enumerate() {
-            let mut rows = Vec::with_capacity(table.rows.len());
-            for row in &table.rows {
+            let mut rows = Vec::with_capacity(table.count);
+            for row in table.rows() {
                 let mut guard = Vec::with_capacity(row.len());
                 for (column, place) in row.iter().enumerate().filter(|(column, _)| *column == table.writes).chain(row.iter().enumerate().filter(|(column, _)| *column != table.writes)) {
                     let range = range_of(*place).ok_or_else(|| self.unsupported(&format!("a place ({place}, column {column} of {}) the tracked form does not compare", table.name)))?;
@@ -537,7 +538,7 @@ impl<'a> FusedUnitPrinter<'a> {
         }
         written.sort_unstable();
         written.dedup();
-        let tracked: Vec<String> = ranges.iter().map(|(at, length)| format!("runtime::TrackedRange {{ at: {at}, length: {length} }}")).collect();
+        let tracked: Vec<String> = ranges.ranges().iter().map(|(at, length)| format!("runtime::TrackedRange {{ at: {at}, length: {length} }}")).collect();
         let mut items = vec![Self::array_text("TRACKED_RANGES", "runtime::TrackedRange", &tracked), Self::places_text("WRITTEN_RANGES", &written)];
         items.extend(guards);
         Ok(items.join("\n\n"))

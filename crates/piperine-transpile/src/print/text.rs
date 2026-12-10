@@ -11,7 +11,38 @@
 //! generated one: an escaped name either ends in `__` or is a reserved word plus `_`, and the
 //! printer makes neither.
 
+use std::cell::Cell;
+
 use piperine_ir::IrOrigin;
+
+/// The marks of a front-end name and their Rust spellings (see [`Text::spelled`]), the longer marks first so that
+/// `::<`, `, ` and `; ` win over `<`, `,` and nothing; a mark is spelled once, in one walk of the name. The first
+/// mark, the only one that starts with a letter, is asked at each `m`.
+const SPELLINGS: &[(&str, &str)] = &[
+    ("module `", "_n"),
+    ("::<", "_g"),
+    (", ", "_c"),
+    ("; ", "_l"),
+    ("`", ""),
+    ("<", "_g"),
+    (">", "_e"),
+    ("~", "_v"),
+    (".", "_d"),
+    ("$", "_s"),
+    ("=", "_q"),
+    (",", "_c"),
+    ("-", "_m"),
+    ("+", "_p"),
+    ("(", "_t"),
+    (")", "_z"),
+    ("[", "_i"),
+    ("]", "_j"),
+];
+
+thread_local! {
+    /// The characters `Text::spelled_cased` has walked on this thread: what `Text::characters_walked` reads.
+    static WALKED: Cell<u64> = const { Cell::new(0) };
+}
 
 /// Rust's keywords, strict and reserved, in edition 2024: an MSL name among them prints raw.
 const KEYWORDS: &[&str] = &[
@@ -183,7 +214,37 @@ impl Text {
     /// variant's struct, `StartedBench_vv0_q0_d6`, which `LibraryPrinter::camel` turns into
     /// `StartedBenchVv0Q0D6`; a lowercase type name is a rustc warning).
     pub fn spelled_cased(name: &str) -> String {
-        name.replace("module `", "_n").replace('`', "").replace("::<", "_g").replace('<', "_g").replace(", ", "_c").replace('>', "_e").replace('~', "_v").replace('.', "_d").replace('$', "_s").replace('=', "_q").replace(',', "_c").replace('-', "_m").replace('+', "_p").replace("; ", "_l").replace('(', "_t").replace(')', "_z").replace('[', "_i").replace(']', "_j")
+        let mut spelled = String::with_capacity(name.len() + 8);
+        let mut rest = name;
+        let mut walked = 0u64;
+        while let Some(c) = rest.chars().next() {
+            if (c.is_ascii_alphanumeric() || c == '_') && !(c == 'm' && rest.starts_with(SPELLINGS[0].0)) {
+                spelled.push(c);
+                rest = &rest[1..];
+                walked += 1;
+                continue;
+            }
+            match SPELLINGS.iter().find(|(mark, _)| rest.starts_with(mark)) {
+                Some((mark, spelling)) => {
+                    spelled.push_str(spelling);
+                    rest = &rest[mark.len()..];
+                    walked += mark.chars().count() as u64;
+                }
+                None => {
+                    spelled.push(c);
+                    rest = &rest[c.len_utf8()..];
+                    walked += 1;
+                }
+            }
+        }
+        WALKED.with(|count| count.set(count.get() + walked));
+        spelled
+    }
+
+    /// How many characters [`Self::spelled_cased`] has walked on this thread: each name it spells is walked once, one
+    /// character at a time, whatever marks it holds.
+    pub fn characters_walked() -> u64 {
+        WALKED.with(Cell::get)
     }
 }
 

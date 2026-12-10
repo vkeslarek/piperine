@@ -398,6 +398,7 @@ cells
 celsius
 census
 chain
+chained
 chains
 change
 changed
@@ -408,6 +409,7 @@ chapter
 chapters
 char
 character
+characters
 charge
 charged
 charges

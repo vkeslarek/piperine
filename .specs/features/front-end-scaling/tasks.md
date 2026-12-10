@@ -668,15 +668,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_cased_name_is_spelled_once`
-- [ ] the transpile goldens pass unedited
-- [ ] `gains.md` gains this task's row
-- [ ] Gate check passes: golden, bench
+- [x] new test: `a_cased_name_is_spelled_once`
+- [x] the transpile goldens pass unedited
+- [x] `gains.md` gains this task's row
+- [x] Gate check passes: golden, bench
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): the unit printer reads the place index`
+
+**Done (T20)**: `FusedUnitPrinter::changes_text` finds the slot of a `changed` byte and `slots_text` a register's previous slot through `PlaceIndex` (the same priority as the two `find`s it replaces). `tracked_text` reads `TrackedRanges` (`print/fused/tracked_ranges.rs`): the ranges sorted by first byte, a place found by binary search when no two ranges overlap, and by the scan in print order when two do, so the range named is always the first in print order. `Text::spelled_cased` walks a name once, the marks in one table (`SPELLINGS`, the longer marks first), in place of eighteen replacements of the whole name; `Text::characters_walked` counts the characters walked on the thread. `ScheduleTable` keeps its rows as one flat `cells` vector with `count` rows of `width` places (`ScheduleTable::rows` gives each row as a slice). Decision: "keeps the spelling of a name it has cased" is read as one walk per name, not a cache: a cache would grow with every design a long-lived host compiles, and the walk already costs one pass. Test (`piperine-transpile` `print`): `a_cased_name_is_spelled_once` (nineteen names of every kind the front end makes: each walked once, character by character, and spelled as the chain of replacements spelled it). Gain: the print stage at 10 000, flops 0.23 s to 0.12 s, pipeline 0.33 s to 0.13 s, aliasflops 0.32 s to 0.12 s; the plan stage at 100 000, pipeline 22.2 s to 3.2 s, chain 10.1 s to 1.8 s. Gate: build of the workspace with every target clean, `cargo test -p piperine-transpile` (goldens unedited), `cargo test -p piperine-parity --test fusion`, `twins`, `integrated`, the guards; the census is re-pinned in the next commit.
 
 ---
 

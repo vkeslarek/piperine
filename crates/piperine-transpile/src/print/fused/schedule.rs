@@ -36,8 +36,10 @@ pub struct ScheduleTable {
     pub width: usize,
     /// The column of a row that holds its write, or a reaction's statement 0.
     pub writes: usize,
-    /// One row per member, in the run's order.
-    pub rows: Vec<Vec<u32>>,
+    /// The rows, one per member in the run's order, one after the other: row `k` is `cells[k * width..(k + 1) * width]`.
+    pub cells: Vec<u32>,
+    /// The number of rows.
+    pub count: usize,
     /// Per row, its ordinal among the rows of every table of its kind, in schedule order: for a definition, its
     /// position in the domain's static order, which `evaluate_fault` names a definition that faulted by.
     pub ordinals: Vec<u32>,
@@ -69,13 +71,18 @@ impl ScheduleTable {
         }
     }
 
+    /// The rows, in the run's order, each `width` places.
+    pub fn rows(&self) -> impl Iterator<Item = &[u32]> {
+        (0..self.count).map(|k| &self.cells[k * self.width..(k + 1) * self.width])
+    }
+
     /// The table as a Rust `static`.
     pub fn text(&self) -> String {
         let mut t = Text::new();
-        t.line(&format!("// {}: {} member{}", self.about, self.rows.len(), if self.rows.len() == 1 { "" } else { "s" }));
-        t.line(&format!("static {}: [[u32; {}]; {}] = [", self.name, self.width, self.rows.len()));
+        t.line(&format!("// {}: {} member{}", self.about, self.count, if self.count == 1 { "" } else { "s" }));
+        t.line(&format!("static {}: [[u32; {}]; {}] = [", self.name, self.width, self.count));
         t.indented(|t| {
-            for row in &self.rows {
+            for row in self.rows() {
                 t.line(&format!("[{}],", row.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")));
             }
         });
@@ -177,15 +184,16 @@ impl<'a> SchedulePrinter<'a> {
             RunKind::Event => ("EVENTS", kernels.function_name(k)?, kernels.function_columns(k)?),
             RunKind::Reaction => ("REACTIONS", kernels.reaction_name(k)?, kernels.reaction_columns(k)?),
         };
-        let mut rows = Vec::with_capacity(run.rows.len());
+        let mut cells = Vec::with_capacity(run.rows.len() * columns.width);
         for member in &run.rows {
-            rows.push(match kind {
+            let row = match kind {
                 RunKind::Reaction => self.reaction_row(*member, run.kernel)?,
                 RunKind::Definition | RunKind::Event => self.function_row(*member, run.kernel)?,
-            });
-        }
-        if let Some(row) = rows.iter().find(|row| row.len() != columns.width) {
-            return Err(self.unsupported(run.rows[0], &format!("a row of {} columns for a kernel of {}", row.len(), columns.width)));
+            };
+            if row.len() != columns.width {
+                return Err(self.unsupported(run.rows[0], &format!("a row of {} columns for a kernel of {}", row.len(), columns.width)));
+            }
+            cells.extend(row);
         }
         let about = format!("{} {} of body {}", match kind { RunKind::Reaction => "reaction", RunKind::Definition | RunKind::Event => "function" }, run.kernel, self.ir.body(run.body).name());
         let offsets = match kind {
@@ -193,7 +201,7 @@ impl<'a> SchedulePrinter<'a> {
             RunKind::Definition | RunKind::Event => Vec::new(),
         };
         let ordinals = (first..).take(run.rows.len()).collect();
-        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, rows, ordinals, offsets, about })
+        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, cells, count: run.rows.len(), ordinals, offsets, about })
     }
 
     /// The runs of `kind`, in schedule order.
