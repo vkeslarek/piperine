@@ -323,3 +323,23 @@ What is left: `flops10000` about 20 % and `pipeline10000` about 8 % over T23, `f
 are within the spread of two runs. The gates hold with room (`DP-P5.11` flops10000 1.06, pipeline10000 1.16, against
 1.00 and 1.18 in the run of record). The places still live in vectors behind a `OnceLock`, one indirection more per
 read than a `static`; closing the rest is left to the profile of Phase 5 (T29), which names the sites.
+
+## The phase gate of Phase 4 (`Run compile`)
+
+`Run compile` (`COMPILE_BENCH_GATE=1`, the default cases, 1 000 and 10 000 of the six series), the release bench binary of `37c1b02de`, pinned with `taskset -c 2`, alone on that core, 18:16:45 to 18:17:23 on 2026-12-10, load 1.8 at the start and 2.0 at the end. 12 tests pass. Every `GATE FS-P5.2` prints `PASS`; the gates that need the 100 000 or 1 000 000 cases print `SKIPPED (no ... in this run)` (they are the heavy runs of Phases 5 and 6, and `FS-P4.6`, the build at 100 000, was measured per task above: `grid100000` builds in 2.361 s at T27). The 10 000 rows and the gate lines that judge:
+
+```text
+COMPILE flops10000 n=10000 cold_s=2.585 warm_s=0.765 build_s=1.921 library_s=0.026 source_bytes=31077
+COMPILE pipeline10000 n=10000 cold_s=3.268 warm_s=0.976 build_s=2.288 library_s=0.029 source_bytes=37652
+COMPILE chain10000 n=10000 cold_s=3.048 warm_s=0.835 build_s=2.224 library_s=0.027 source_bytes=32767
+COMPILE grid10000 n=10000 cold_s=2.350 warm_s=0.202 build_s=2.149 library_s=0.010 source_bytes=32966
+COMPILE genflops10000 n=10000 cold_s=2.574 warm_s=0.524 build_s=2.045 library_s=0.007 source_bytes=29232
+COMPILE aliasflops10000 n=10000 cold_s=2.886 warm_s=0.768 build_s=2.132 library_s=0.027 source_bytes=31077
+GATE FS-P5.2 flops10000 cold <= 5 s PASS
+GATE FS-P5.2 pipeline10000 cold <= 5 s PASS
+GATE FS-P5.2 chain10000 cold <= 5 s PASS
+GATE FS-P5.2 grid10000 cold <= 5 s PASS
+GATE FS-P5.2 genflops10000 cold <= 5 s PASS
+GATE FS-P5.2 aliasflops10000 cold <= 5 s PASS
+GATE FS-P5.2 all worst of 6 PASS
+```
