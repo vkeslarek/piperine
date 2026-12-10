@@ -24,7 +24,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run gatetext**: `grep -q 'has three stages, none run twice' CLAUDE.md && grep -q 'there is no separate parity stage' CLAUDE.md && (! grep -q 'piperine-parity --nocapture' CLAUDE.md) && echo GATE HAS THREE STAGES`
 **Run profile**: `grep -c 'opt-level = 2' Cargo.toml | grep -qx 11 && echo FRONT END IS OPTIMIZED`
 **Run nouser**: `(! git grep -nE 'Settings::resolve\(&\|name\| std::env::var\(name\)\.ok\(\)\)' -- crates/piperine-parity/src) && echo NO TEST SETTINGS FROM THE BARE ENVIRONMENT`
-**Run ngspice**: `(PATH=/nonexistent PIPERINE_NGSPICE= "$(ls -t "${CARGO_TARGET_DIR:-target}"/debug/build/piperine-parity/*/out/parity-* | grep -v '\.d$' | head -1)" op::diode_rs 2>&1 | grep -q ngspice) && echo MISSING NGSPICE FAILS`
+**Run ngspice**: `(env -u PIPERINE_NGSPICE PATH=/nonexistent "$(ls -t "${CARGO_TARGET_DIR:-target}"/debug/build/piperine-parity/*/out/parity-* | grep -v '\.d$' | head -1)" op::diode_rs 2>&1 | grep -q 'ngspice not found') && echo MISSING NGSPICE FAILS`
 **Run readme**: `grep -q 'for case in fsm pipeline100 flops1000' examples/buck/README.md && echo DP-P6.4 HAS ITS COMMAND`
 **Run coverage**: `python3 .specs/features/test-suite-speed/coverage_check.py && echo COVERAGE LEDGER COMPLETE`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
@@ -240,30 +240,11 @@ T8 → T9 → T10 → T11
 
 ---
 
-### T9: The gate has three stages
-
-**What**: The gate policy of `CLAUDE.md`: three stages, none run twice, no separate parity stage, the compile cache, the on-demand targets.
-**Where**: `CLAUDE.md`
-**Depends on**: T8
-**Reuses**: the README's "On demand" block
-**Requirement**: TSS-01
-
-**Done when**:
-
-- [x] `Run gatetext` prints its marker; the `boundaries` guard that reads `CLAUDE.md` passes
-
-**Tests**: none
-**Gate**: Guards
-
-**Commit**: `docs: the full gate has three stages and a compile cache`
-
----
-
-### T10: Re-pin the guards, repoint the proofs
+### T9: Re-pin the guards, repoint the proofs
 
 **What**: Apply the three repoint maps; re-pin exactly the census of `suite-report.md`, `uncited_tests.tsv` and the worklist of test-only items.
 **Where**: `.specs/features/code-clarity/`, `crates/piperine-repository-guards/`, other features' `tasks*.md`
-**Depends on**: T9
+**Depends on**: T8
 **Reuses**: `cargo run -p piperine-repository-guards --bin repoint`
 **Requirement**: TSS-06
 
@@ -275,6 +256,25 @@ T8 → T9 → T10 → T11
 **Gate**: Guards
 
 **Commit**: `test(guards): re-pin the census and repoint the moved proofs`
+
+---
+
+### T10: The gate has three stages
+
+**What**: The gate policy of `CLAUDE.md`: three stages, none run twice, no separate parity stage, the compile cache, the on-demand targets; the README's line on what the buck stage takes.
+**Where**: `CLAUDE.md`
+**Depends on**: T9
+**Reuses**: the README's "On demand" block
+**Requirement**: TSS-01
+
+**Done when**:
+
+- [x] `Run gatetext` prints its marker; the `boundaries` guard that reads `CLAUDE.md` passes
+
+**Tests**: none
+**Gate**: Guards
+
+**Commit**: `docs: the full gate has three stages and a compile cache`
 
 ---
 
@@ -381,6 +381,50 @@ Proof: run frozen | NO TOLERANCE AND NO GOLDEN MOVED
 ## Handoff
 
 The feature's live state, written as it happens.
+
+### The gate, measured (T11, 2026-12-10, `1ee54caf9`)
+
+Run once, the three stages in order, pinned to cores 0, 1, 3 to 11 at nice 10 (11 threads; core 2 belongs to another lane's bench). The machine was not idle: two other lanes were building and testing, load average 4 to 16 during the run.
+
+| Stage | Wall | Result | Before (suite reports of the last three features) |
+| ----- | ---: | ------ | ------ |
+| Build line with the five `--no-run` lines | 3 s (tree already built; 6.5 min from nothing) | 0 warnings, 0 errors | the same |
+| `cargo test --workspace` | 508 s | 4 885 passed, 0 failed | 74 to 93 min |
+| `cargo test -p piperine-parity -- --nocapture` | not a stage any more | - | 48 to 53 min |
+| The four buck lines | 324 s | 110 passed, 0 failed | 19 to 31 min |
+
+**Gate total (warm)**: 835 s (<= 1200)
+
+Other measurements of the same tree, each made once:
+
+- `cargo test --workspace` on an empty compile cache: 1 040 s, load 15 to 28 (cold total with the buck stage: about 23 min). The cache then held 8.5 GB, 8.7 GB after the buck stage.
+- `cargo test --workspace` warm, load 3 to 14: 435 s. Slowest target 46 s (`piperine-transpile` `compile`).
+- The buck stage with the buck designs not yet in the cache, load 5 to 10: 38 s + 76 s + 49 s + 196 s = 360 s.
+- Serial sum of every test executable, same load for both: 4 349 s at the base commit, 1 542 s cold after the cache, the profile and the threads (design.md).
+
+### What left the default run
+
+| What | Count | Ledger fate |
+| ---- | ----: | ----------- |
+| Deleted as an exact duplicate (`report::every_exclusion_design_runs_the_same_fused_and_unfused`) | 1 | `merged` |
+| Merged into one test (the three heap-counter tests) | 3 into 1 | `merged` |
+| Replaced by tests of the new behaviour (the per-process cache folders, by seven tests over generations) | 4 by 7 | `replaced` |
+| Moved to an on-demand target (`floats_exhaustive` 1, `buck_accuracy` 5) | 6 | `on-demand` |
+| Added | 2 | `a_hit_reports_the_warnings_of_the_build_that_made_the_entry`, `every_f16_transcendental_is_correctly_rounded_over_one_input_in_61` |
+| Shrunk (a circuit, a sweep or a transient made smaller) | 0 | - |
+
+No tolerance, golden, twin or frozen corpus changed.
+
+### Settled mid-build
+
+- The tasks were implemented on one tree and measured there before the commits were split; each commit holds its task's files, and the gates named in the tasks ran on the whole tree (the cold and the warm workspace runs above), not once per commit.
+- T2 and T3 swapped places (the cache before the warnings) so that `compile.rs` lands whole in one commit.
+- The limit of a generation went from 5 GiB to 16 GiB when the first full run showed the suite builds 8.5 GB of libraries: at 5 GiB every run rolled the generation over and ran cold.
+- The wall-clock bounds were not moved to an on-demand target (A4 as first written): only two enclosed a `rustc` build, the persistent cache removes it from one (`a_ram_read_port_of_65536_elements...`, whose claim includes the build), and the other starts its clock after the build.
+- `Bench::load_into` is new and used by one test (`test_only_items.tsv` has its row).
+- The branch was fast-forwarded to `main` `8d1e3b9ae` before the first commit; no merge commit exists because the branch had no commit of its own.
+- Found and not touched: the user's `~/.cache/piperine` holds 19 GB (2 621 entries) the tests of `ParityProject` and `Bench` wrote there before this feature; `rm -rf ~/.cache/piperine` frees it.
+- Not addressed: the timed proofs DP-P6.4 of `digital-performance` need a machine that runs nothing else; the command is in `examples/buck/README.md` ("On demand", the `for case in fsm pipeline100 flops1000` line). After it prints its three `PASS` lines, `check_proofs.py digital-performance` refreshes that feature's stale `proofs.md`.
 
 **Dispatched:** none
 **Walked:** none

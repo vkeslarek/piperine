@@ -4,8 +4,8 @@
 
 ## Verdict
 
-The suite was slow for five reasons, none of them the number of tests. Fixing the five keeps all but ten of the 4 900 tests in the default run, with every assertion as it was, and takes the workspace stage from
-72 minutes to the figures of "Measured" below.
+The suite was slow for five reasons, none of them the number of tests. Fixing the five keeps all but ten of the 4 900 tests in the default run, with every assertion as it was, and takes the full gate from over two hours to 14 minutes with a warm
+compile cache and 23 minutes with an empty one ("Measured").
 
 | Cause | Share of the 4 349 s baseline | Fix | Requirement |
 | ----- | ----------------------------- | --- | ----------- |
@@ -73,7 +73,14 @@ is this feature's tree on an empty compile cache. Wall seconds per target; targe
 | (targets under 10 s) | | 92 | 47 |
 | **sum** | | **4349** | **1542** |
 
-The final gate, run once at the end, is in "The gate, measured" of `tasks.md` `## Handoff`.
+The gate itself, each stage run once on the final tree (`tasks.md` `## Handoff` has the conditions):
+
+| Stage | Before | After, warm cache | After, empty cache |
+| ----- | -----: | ----------------: | -----------------: |
+| `cargo test --workspace` | 74 to 93 min | 508 s (435 s on a quieter machine) | 1 040 s |
+| `cargo test -p piperine-parity -- --nocapture` | 48 to 53 min | removed | removed |
+| The buck lines | 19 to 31 min | 324 s | 360 s |
+| **Total** | **141 to 177 min** | **13.9 min** | **23 min** |
 
 ## The gate and its budget
 
@@ -82,8 +89,8 @@ Three stages, none run twice. Budget on the reference machine (12 threads, 24 GB
 | Stage | Command | Budget | Why this much |
 | ----- | ------- | ------ | ------------- |
 | Build | the `**Build**` line and the `--no-run` lines of `examples/buck/README.md` | 3 min after a feature's own work (a cold build of every target is 6.5 min and is paid once per target directory) | build time is not what the user measures (`suite-report.md`), and a gate starts from a built tree |
-| Workspace | `cargo test --workspace` | 10 min | the serial sum of the targets is what `cargo test` pays; the cold figure is the bound after a printer or runtime change |
-| Buck | the four lines of `examples/buck/README.md` | 7 min | the transients of SPEC section 10 are the oracle and are not shortened; `buck_scenarios` runs its five families at once |
+| Workspace | `cargo test --workspace` | 10 min (measured 7.3 to 8.5 under load) | the serial sum of the targets is what `cargo test` pays; the cold figure is the bound after a printer or runtime change |
+| Buck | the four lines of `examples/buck/README.md` | 7 min (measured 5.4 to 6) | the transients of SPEC section 10 are the oracle and are not shortened; `buck_scenarios` runs its five families at once |
 | **Total** | | **20 min** | |
 
 A cold compile cache (first run in a target directory, or after a change to the printer, the runtime, the ABI

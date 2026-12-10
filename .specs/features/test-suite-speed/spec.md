@@ -27,12 +27,12 @@ The measured profile (design.md) says where the time goes, and most of it proves
 
 ## Goals
 
-- [ ] The full gate (build, the whole suite with ngspice, the buck stage) runs in 20 minutes or less of wall
+- [x] The full gate (build, the whole suite with ngspice, the buck stage) runs in 20 minutes or less of wall
       clock on the reference machine (12 threads, 24 GB) with a warm compile cache, measured once at the end.
-- [ ] Every behaviour the suite proves at the base commit is still proven, by a test that asserts the exact
+- [x] Every behaviour the suite proves at the base commit is still proven, by a test that asserts the exact
       value it did; each test that left the default run has a ledger row.
-- [ ] A per-task slice (`cargo test -p <crate> --test <target>`) is no slower than before.
-- [ ] Every repository guard is green.
+- [x] A per-task slice (`cargo test -p <crate> --test <target>`) is no slower than before.
+- [x] Every repository guard is green.
 
 ## Out of Scope
 
@@ -187,12 +187,12 @@ the uncited-test list not to go stale when a feature writes its `proofs.md`.
 
 | Requirement ID | Story | Phase | Status |
 | -------------- | ----- | ----- | ------ |
-| TSS-01 | P1: One gate, no command twice | Tasks | Pending |
-| TSS-02 | P1: A design is compiled once | Tasks | Pending |
-| TSS-03 | P1: The front end runs optimized in a test build | Tasks | Pending |
-| TSS-04 | P1: Heavy and timed tests run by name | Tasks | Pending |
-| TSS-05 | P1: No claim is lost | Tasks | Pending |
-| TSS-06 | P2: The guards stay green and less fragile | Tasks | Pending |
+| TSS-01 | P1: One gate, no command twice | Execute | Done |
+| TSS-02 | P1: A design is compiled once | Execute | Done |
+| TSS-03 | P1: The front end runs optimized in a test build | Execute | Done |
+| TSS-04 | P1: Heavy and timed tests run by name | Execute | Done |
+| TSS-05 | P1: No claim is lost | Execute | Done |
+| TSS-06 | P2: The guards stay green and less fragile | Execute | Done |
 
 **Coverage:** 6 total, 6 mapped to tasks, 0 unmapped.
 
@@ -210,6 +210,6 @@ the uncited-test list not to go stale when a feature writes its `proofs.md`.
 
 ## Success Criteria
 
-- [ ] The final gate, run once, is 20 minutes or less with a warm cache; the cold figure is reported.
-- [ ] `coverage_check.py` exits 0 and every guard is green.
-- [ ] No tolerance, golden or frozen corpus changed (`git diff 8d1e3b9ae -- crates/piperine-parity/src/contract.rs tests/fixtures* tests/e2e/twins` is empty).
+- [x] The final gate, run once, is 20 minutes or less with a warm cache; the cold figure is reported.
+- [x] `coverage_check.py` exits 0 and every guard is green.
+- [x] No tolerance, golden or frozen corpus changed (`git diff 8d1e3b9ae -- crates/piperine-parity/src/contract.rs tests/fixtures* tests/e2e/twins` is empty).
