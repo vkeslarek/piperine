@@ -2154,6 +2154,7 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 
 **Done when**:
 - [ ] an `Option` binding and a closure inside `x` and inside `steady` run on both backends and give the value written by hand
+- [ ] the same through a `let` of the `analog` block that `x` or `steady` reads (a body `let` is lowered again at its read, so `let y = (|q: f64| q * 2.0)(v(a, gnd));` then `convolve(y, ...)` gets the convolve refusal today, and a `match` `let` read by `steady` the `Some` one; verification.md, round 2, observation): the run tests cover the `let` case too
 - [ ] the refusal and the L103 row are gone
 
 **Tests**: `crates/piperine-language/tests/elab_analog/convolve.rs`; `crates/piperine-parity/tests/source_behavior/convolve.rs`
