@@ -1457,7 +1457,7 @@ Proof: run clilib | test render::diagnostic::tests::a_diagnostic_has_code_file_l
 Proof: run run | test a_type_error_is_rendered_with_its_stage_and_exits_1 ... ok
 
 **C40** - With `Settings::rustc` naming a file that does not exist, `Session::open` on the Rust backend fails with a message holding `rustc` and `interp`. (CLI-04, AC 5; T10)
-Proof: run session | test a_missing_rustc_names_rustc_and_the_interpreter ... ok
+Proof: run session | test session::a_missing_rustc_names_rustc ... ok
 
 **C41** - A design with a carrier on the interpreter fails with a message holding the body's name and `--backend rust`. (CLI-04, AC 6; T10) (retired by code-clarity interpreter-removal-T16: the interpreter is removed)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

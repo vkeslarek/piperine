@@ -1,0 +1,3 @@
+# T31 removed the interpreter clause from the compiler's failures: the two tests that asserted it are renamed and keep every other assertion.
+replace piperine-transpile/compile::rustc::a_missing_compiler_is_named_and_the_interpreter_is_offered piperine-transpile/compile::rustc::a_missing_compiler_is_named_with_how_to_provide_one
+replace piperine-api/session::session::a_missing_rustc_names_rustc_and_the_interpreter piperine-api/session::session::a_missing_rustc_names_rustc

@@ -30,6 +30,5 @@ front-end-scaling	Run compilemillion	no test target piperine-api/compile_bench
 front-end-scaling	Run compileunit	no test target piperine-api/compile_bench
 front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can judge
 # interpreter-removal (refined 2026-12-10, not started): its proofs name tests its tasks write or rename; each row is deleted as its test lands (the stale check enforces it).
-interpreter-removal	C14	run compile names no test rustc::a_missing_compiler_is_named_with_how_to_provide_one
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules

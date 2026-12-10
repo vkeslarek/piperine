@@ -151,13 +151,13 @@ fn no_top_or_several_is_p0011_with_candidates() {
 }
 
 #[test]
-fn a_missing_rustc_names_rustc_and_the_interpreter() {
-    // CLI-04 AC 5
+fn a_missing_rustc_names_rustc() {
+    // CLI-04 AC 5, IR-P2 AC 9: the failure names `rustc` and no interpreter
     let cache = tempfile::tempdir().expect("tmp");
     let settings = Settings { rustc: Some(PathBuf::from("/nonexistent/bin/rustc")), cache: cache.path().to_path_buf() };
     let text = format!("{DEVICES}\n{}", LoneSource::portless("Top"));
     match SessionOpening::open(&text, &SessionOpening::flags("op", None), &settings) {
-        Err(Failure::Backend(message)) => assert!(message.contains("rustc") && message.contains("interp"), "{message}"),
+        Err(Failure::Backend(message)) => assert!(message.contains("rustc") && message.contains("PIPERINE_RUSTC") && !message.contains("interp"), "{message}"),
         Err(other) => panic!("a backend failure, found {other}"),
         Ok(_) => panic!("no rustc, no session"),
     }

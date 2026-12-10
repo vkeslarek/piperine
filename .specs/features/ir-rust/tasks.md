@@ -1291,7 +1291,7 @@ Proof: run lib | test settings::tests::the_compiler_is_the_variable_then_the_pat
 Proof: run rustc | test the_compiler_is_run_directly_and_cargo_never ... ok
 
 **C13** - No compiler: an error naming `rustc` and saying the interpreter needs none, before any analysis. (RS-03, AC 2; T12)
-Proof: run rustc | test a_missing_compiler_is_named_and_the_interpreter_is_offered ... ok
+Proof: run rustc | test rustc::a_missing_compiler_is_named_with_how_to_provide_one ... ok
 
 **C14** - A failing compiler: an error with its standard error and the path of the source, which is still on disk. (RS-03, AC 3; T16)
 Proof: run compile | test a_compile_error_keeps_the_source_and_shows_stderr ... ok
