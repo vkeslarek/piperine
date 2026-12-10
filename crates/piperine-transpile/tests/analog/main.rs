@@ -3,6 +3,7 @@
 mod analog_if;
 mod compiled_bodies;
 mod compiled_functions;
+mod limit_site;
 mod operators;
 mod residue;
 mod structure;

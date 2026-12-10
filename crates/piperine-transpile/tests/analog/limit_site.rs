@@ -1,12 +1,14 @@
-//! The function of a `limit` site: `PROPOSED` is the
+//! The function of a `limit` site on the compiled bodies: `PROPOSED` is the
 //! site's input `x` with its partials against the pins, `LIMITED` is `f(x, old)`; `old` is the
 //! seed (or `x` with no seed) when `AGE` is 0 or `STATIC` and `AGE` is 1, else `LAST` (ABI
 //! §6.2); starting from the seed, a limited value below it is raised to it (§18 rule 2).
 
-use crate::models;
+use piperine_abi::raw::RawShape;
+use piperine_ir_fixtures::circuits::HandCircuits;
 
-use models::{In, Models};
-use piperine_device_fixtures::shapes::View;
+use crate::compiled_bodies;
+
+use compiled_bodies::{CompiledBodies, Written};
 
 /// The physical constants `vt()` folds (`std/analog.msl`).
 const K_B: f64 = 1.380649e-23;
@@ -48,17 +50,17 @@ impl Junction {
     }
 
     /// `limit:vd` reads `[a, k, is, n, temperature, temperature given, LAST, AGE, STATIC]`; the run set its temperature.
-    fn reads(&self, va: f64, vk: f64, last: f64, age: u8, is_static: bool) -> Vec<In> {
+    fn reads(&self, va: f64, vk: f64, last: f64, age: u8, is_static: bool) -> Vec<Vec<u8>> {
         vec![
-            In::F64(va),
-            In::F64(vk),
-            In::F64(self.is),
-            In::F64(self.emission_coefficient),
-            In::F64(self.temperature),
-            In::Byte(1),
-            In::F64(last),
-            In::Byte(age),
-            In::Byte(u8::from(is_static)),
+            Reads::real(va),
+            Reads::real(vk),
+            Reads::real(self.is),
+            Reads::real(self.emission_coefficient),
+            Reads::real(self.temperature),
+            vec![1],
+            Reads::real(last),
+            vec![age],
+            vec![u8::from(is_static)],
         ]
     }
 
@@ -67,62 +69,72 @@ impl Junction {
     }
 }
 
-/// The index of function `name` of `body`.
+/// The bytes of a read cell.
+struct Reads;
+
+impl Reads {
+    /// A known `f64`.
+    fn real(value: f64) -> Vec<u8> {
+        value.to_le_bytes().to_vec()
+    }
+}
+
+/// The index of a function of a compiled shape.
 struct LimitFunctions;
 
 impl LimitFunctions {
-    fn index(m: &Models, body: &str, name: &str) -> u32 {
-        let names = View { shape: m.module(body).default_shape() }.function_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        names.iter().position(|n| n == name).unwrap_or_else(|| panic!("{body} has no {name}")) as u32
+    /// The index of function `name` of `shape`.
+    fn index(shape: &RawShape<'_>, name: &str) -> u32 {
+        shape.functions.iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no function {name}")) as u32
     }
 }
 
 #[test]
 fn a_limit_writes_proposed_and_limited() {
-    let m = Models::all();
-    let d = m.instance("Diode");
-    let k = LimitFunctions::index(&m, "Diode", "limit:vd");
+    let bodies = CompiledBodies::five();
+    let d = bodies.instance("Diode");
+    let k = LimitFunctions::index(d.shape(), "limit:vd");
     let j = Junction { is: 1e-14, emission_coefficient: 1.0, temperature: 300.0 };
     // A step past the knee from LAST = 0.7: pnjlim bounds it. A small step is left as it is.
     for (va, vk, last) in [(0.95, 0.05, 0.7), (0.4, 0.1, 0.29), (1.5, 0.2, 0.75), (0.1, 0.6, 0.2)] {
-        let out = Models::eval(&d, k, &j.reads(va, vk, last, 2, false), None).expect("limit");
-        assert_eq!(out.values[0], va - vk, "PROPOSED is v(a, k)");
+        let out = Written::eval(&d, k, &j.reads(va, vk, last, 2, false), None).expect("limit");
+        assert_eq!(out.real(0), va - vk, "PROPOSED is v(a, k)");
         let expected = j.pnjlim(va - vk, last);
-        assert!(Junction::close(out.values[1], expected), "LIMITED at {}: {} vs {expected}", va - vk, out.values[1]);
+        assert!(Junction::close(out.real(1), expected), "LIMITED at {}: {} vs {expected}", va - vk, out.real(1));
         assert_eq!(out.jacobian, [1.0, -1.0], "PROPOSED against a and k");
     }
     // the first case is limited: LIMITED differs from PROPOSED
-    let out = Models::eval(&d, k, &j.reads(0.95, 0.05, 0.7, 2, false), None).expect("limit");
-    assert!(out.values[1] < 0.9 - 0.05, "{}", out.values[1]);
+    let out = Written::eval(&d, k, &j.reads(0.95, 0.05, 0.7, 2, false), None).expect("limit");
+    assert!(out.real(1) < 0.9 - 0.05, "{}", out.real(1));
 }
 
 #[test]
 fn old_is_seed_or_last_by_age_and_static() {
     // Hold's closure returns `old`, so LIMITED is the `old` the site took.
     let (x, last, seed) = (0.9 - 0.3, -0.4, 0.25);
-    let reads = |age: u8, is_static: bool| vec![In::F64(0.9), In::F64(0.3), In::F64(last), In::Byte(age), In::Byte(u8::from(is_static))];
-    let seeded = Models::hold(Some(seed), false);
+    let reads = |age: u8, is_static: bool| vec![Reads::real(0.9), Reads::real(0.3), Reads::real(last), vec![age], vec![u8::from(is_static)]];
+    let seeded = CompiledBodies::of(HandCircuits::hold(Some(seed), false));
     let h = seeded.instance("Hold");
-    let no_seed = Models::hold(None, false);
+    let no_seed = CompiledBodies::of(HandCircuits::hold(None, false));
     let g = no_seed.instance("Hold");
     for (age, is_static, from_seed) in
         [(0, false, true), (0, true, true), (1, true, true), (1, false, false), (2, false, false), (2, true, false)]
     {
-        let out = Models::eval(&h, 0, &reads(age, is_static), None).expect("limit");
-        assert_eq!(out.values[0], 0.9 - 0.3);
+        let out = Written::eval(&h, 0, &reads(age, is_static), None).expect("limit");
+        assert_eq!(out.real(0), 0.9 - 0.3);
         let want = if from_seed { seed } else { last };
-        assert_eq!(out.values[1], want, "AGE {age}, STATIC {is_static}, seeded");
-        let out = Models::eval(&g, 0, &reads(age, is_static), None).expect("limit");
+        assert_eq!(out.real(1), want, "AGE {age}, STATIC {is_static}, seeded");
+        let out = Written::eval(&g, 0, &reads(age, is_static), None).expect("limit");
         let want = if from_seed { x } else { last };
-        assert_eq!(out.values[1], want, "AGE {age}, STATIC {is_static}, no seed: x");
+        assert_eq!(out.real(1), want, "AGE {age}, STATIC {is_static}, no seed: x");
     }
 }
 
 #[test]
 fn the_seed_is_kept_when_the_limited_value_falls_below() {
-    let m = Models::all();
-    let d = m.instance("Diode");
-    let k = LimitFunctions::index(&m, "Diode", "limit:vd");
+    let bodies = CompiledBodies::five();
+    let d = bodies.instance("Diode");
+    let k = LimitFunctions::index(d.shape(), "limit:vd");
     let j = Junction { is: 1e-14, emission_coefficient: 1.0, temperature: 300.15 };
     let vcrit = j.vcrit();
     assert!(vcrit > 0.6 && vcrit < 0.8, "vcrit {vcrit}");
@@ -130,16 +142,16 @@ fn the_seed_is_kept_when_the_limited_value_falls_below() {
     for x in [0.3, 0.0, -0.5] {
         assert!(j.pnjlim(x, vcrit) < vcrit);
         for (age, is_static) in [(0, false), (1, true)] {
-            let out = Models::eval(&d, k, &j.reads(x, 0.0, 0.0, age, is_static), None).expect("limit");
-            assert!(Junction::close(out.values[1], vcrit), "x {x}, AGE {age}: {} vs vcrit {vcrit}", out.values[1]);
+            let out = Written::eval(&d, k, &j.reads(x, 0.0, 0.0, age, is_static), None).expect("limit");
+            assert!(Junction::close(out.real(1), vcrit), "x {x}, AGE {age}: {} vs vcrit {vcrit}", out.real(1));
         }
         // from LAST the seed is not read, nothing is raised
-        let out = Models::eval(&d, k, &j.reads(x, 0.0, 0.31, 2, false), None).expect("limit");
-        assert_eq!(out.values[1], j.pnjlim(x, 0.31), "x {x} from LAST");
+        let out = Written::eval(&d, k, &j.reads(x, 0.0, 0.31, 2, false), None).expect("limit");
+        assert_eq!(out.real(1), j.pnjlim(x, 0.31), "x {x} from LAST");
     }
     // a limited value at or above the seed is kept as it is
-    let out = Models::eval(&d, k, &j.reads(1.2, 0.0, 0.0, 0, false), None).expect("limit");
+    let out = Written::eval(&d, k, &j.reads(1.2, 0.0, 0.0, 0, false), None).expect("limit");
     let expected = j.pnjlim(1.2, vcrit);
     assert!(expected > vcrit);
-    assert!(Junction::close(out.values[1], expected));
+    assert!(Junction::close(out.real(1), expected));
 }

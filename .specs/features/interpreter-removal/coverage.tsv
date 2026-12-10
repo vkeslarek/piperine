@@ -68,9 +68,9 @@ crates/piperine-interpreter/tests/interpreter/frozen.rs::the_interpreter_refuses
 crates/piperine-interpreter/tests/interpreter/frozen.rs::the_interpreter_refuses_each_analog_structure_form_by_name			
 crates/piperine-interpreter/tests/interpreter/frozen.rs::the_interpreter_refuses_each_new_form_by_name			
 crates/piperine-interpreter/tests/interpreter/frozen.rs::the_level_nodes_are_refused_by_name			
-crates/piperine-interpreter/tests/interpreter/limit.rs::a_limit_writes_proposed_and_limited			
-crates/piperine-interpreter/tests/interpreter/limit.rs::old_is_seed_or_last_by_age_and_static			
-crates/piperine-interpreter/tests/interpreter/limit.rs::the_seed_is_kept_when_the_limited_value_falls_below			
+crates/piperine-interpreter/tests/interpreter/limit.rs::a_limit_writes_proposed_and_limited	moved	crates/piperine-transpile/tests/analog/limit_site.rs::a_limit_writes_proposed_and_limited	compiled diode / Hold, hand-written pnjlim, same points and tolerances
+crates/piperine-interpreter/tests/interpreter/limit.rs::old_is_seed_or_last_by_age_and_static	moved	crates/piperine-transpile/tests/analog/limit_site.rs::old_is_seed_or_last_by_age_and_static	compiled diode / Hold, hand-written pnjlim, same points and tolerances
+crates/piperine-interpreter/tests/interpreter/limit.rs::the_seed_is_kept_when_the_limited_value_falls_below	moved	crates/piperine-transpile/tests/analog/limit_site.rs::the_seed_is_kept_when_the_limited_value_falls_below	compiled diode / Hold, hand-written pnjlim, same points and tolerances
 crates/piperine-interpreter/tests/interpreter/partials.rs::every_core_function_passes_verify_partials			
 crates/piperine-interpreter/tests/interpreter/shape.rs::a_block_without_contributions_gives_no_term	moved	crates/piperine-plan/tests/shape/body_shape.rs::a_block_without_contributions_gives_no_term	the binding assertion (DeviceHandle::create) is split out to interpreter shape.rs::a_block_without_contributions_binds; T8 moves it onto the compiled module
 crates/piperine-interpreter/tests/interpreter/shape.rs::a_flow_branch_declares_flow_and_ddt_terms	moved	crates/piperine-plan/tests/shape/body_shape.rs::a_flow_branch_declares_flow_and_ddt_terms	

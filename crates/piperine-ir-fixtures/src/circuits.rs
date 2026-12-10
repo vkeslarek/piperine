@@ -3,8 +3,8 @@
 //! at 0. Each is a top body with signal nodes and child placements, as the `.msl` twins read.
 
 use piperine_ir::{
-    BodyId, BodyNode, BodySpec, Branch, Child, TypeConstant, InstanceSpec, Ir, IrBuilder, NodeRef,
-    NodeRole, NodeSpec, IrOrigin, IrReal, Statement, Terminal,
+    Addend, AnalogSite, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Child, TypeConstant, InstanceSpec, Ir, IrBuilder, Local, NodeRef,
+    NodeRole, NodeSpec, IrOrigin, IrReal, Operator, QuantityRole, Statement, Terminal, ValueType,
 };
 
 use crate::devices::{Devices, ExpressionBuilder};
@@ -160,6 +160,53 @@ impl HandCircuits {
             params: vec![],
             origin: at(1),
         });
+        b.finish(top)
+    }
+
+    /// `Hold(p, n)`: `i(p, n) +> limit(x, |new, old| old, seed)`, the closure returning `old` so the limited value shows
+    /// which `old` was taken. `x` is `v(p, n)`; with `guarded` it is `if c == c { v(p, n) } else { v(p, n) }` over a
+    /// closure `c`, which passes `check()` and faults when evaluated (two closures do not compare). Locals: new 0, old 1.
+    pub fn hold(seed: Option<f64>, guarded: bool) -> Ir {
+        let mut b = IrBuilder::new();
+        let el = Devices::electrical(&mut b);
+        let mut e = ExpressionBuilder::new(&mut b, "hold.msl", 3, 9);
+        let v = e.probe(Terminal::Node(0), Terminal::Node(1));
+        let x = if guarded {
+            e.at(3, 14);
+            let old = e.local(1);
+            let c = e.closure(vec![0, 1], old);
+            let same = e.binary(BinaryOp::Eq, c, c);
+            let w = e.probe(Terminal::Node(0), Terminal::Node(1));
+            e.if_f64(same, v, w)
+        } else {
+            v
+        };
+        e.at(3, 30);
+        let old = e.local(1);
+        let f = e.closure(vec![0, 1], old);
+        let seed = seed.map(|s| e.real(s));
+        let limited = e.limit(0, x, f, seed);
+        let contribute = b.statement(Statement::Contribute {
+            branch: 0,
+            quantity: QuantityRole::Flow,
+            addends: vec![Addend { operator: Operator::Direct, negated: false, value: limited }],
+        });
+        let at = |line: u32| IrOrigin { file: "hold.msl".into(), line, column: 1 };
+        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1) };
+        let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: false };
+        let body = b.body(BodySpec {
+            name: "Hold".into(),
+            origin: at(1),
+            params: vec![],
+            nodes: vec![port("p"), port("n")],
+            branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
+            limits: vec![AnalogSite { name: "y".into(), origin: at(3), enabled: None }],
+            stimuli: vec![],
+            locals: vec![local("new"), local("old")],
+            analog: Some(vec![contribute]),
+            children: vec![],
+        });
+        let top = Devices::alone(&mut b, body, "H", 1, vec![]);
         b.finish(top)
     }
 

@@ -284,10 +284,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `a_limit_writes_proposed_and_limited`, `old_is_seed_or_last_by_age_and_static`, `the_seed_is_kept_when_the_limited_value_falls_below` pass on the compiled module with unchanged expectations
-- [ ] A value that differs from the hand-written one stops the task and is reported
-- [ ] `coverage.tsv` rows `moved`; repoint map applied
-- [ ] Gate passes: `cargo test -p piperine-transpile --test analog`, `cargo test -p piperine-interpreter`
+- [x] `a_limit_writes_proposed_and_limited`, `old_is_seed_or_last_by_age_and_static`, `the_seed_is_kept_when_the_limited_value_falls_below` pass on the compiled module with unchanged expectations
+- [x] A value that differs from the hand-written one stops the task and is reported
+- [x] `coverage.tsv` rows `moved`; repoint map applied
+- [x] Gate passes: `cargo test -p piperine-transpile --test analog`, `cargo test -p piperine-interpreter`
 
 **Tests**: integration
 **Gate**: Quick

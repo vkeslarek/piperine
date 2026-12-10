@@ -22,6 +22,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run circuit**: `cargo test -p piperine-interpreter --test interpreter circuit::`
 **Run partials**: `cargo test -p piperine-interpreter --test interpreter partials::`
 **Run shapex**: `cargo test -p piperine-plan --test shape`
+**Run analog**: `cargo test -p piperine-transpile --test analog`
 
 Executors: Opus implements T1 and T5 to T9 (the one task with `unsafe`, and the tasks that decide numbers: the shape plan, the `Terms` walk, the affine rule, `limit`); Sonnet implements T2 to T4 and T10 to T12; a different Opus verifies the feature. The worktree and branch are told at dispatch. This feature runs in wave 2: it needs `msl-ir` merged into the worktree first (the crate `piperine-ir` and `crates/piperine-ir/tests/support/devices.rs`). It does not need `piperine-language`: every test runs on IR built by hand.
 
@@ -523,13 +524,13 @@ Proof: run terms | test an_affine_term_is_constant_plus_folded_products ... ok
 Proof: run terms | test the_resistor_matches_the_hand_written_products_bit_for_bit ... ok
 
 **C30** - WHEN the function of a `limit` site is evaluated THEN the system SHALL write `PROPOSED` as the site's input `x` with its partials against the continuous pins, and `LIMITED` as `f(x, old)`. (INT-10, AC 1; T9)
-Proof: run limit | test a_limit_writes_proposed_and_limited ... ok
+Proof: run analog | test limit_site::a_limit_writes_proposed_and_limited ... ok
 
 **C31** - WHEN `AGE` is 0, or the ambient `STATIC` is true and `AGE` is 1, THEN the system SHALL take `old` as the seed, or as `x` when the site has no seed; otherwise it SHALL take `old` as `LAST` (abi.md A2). (INT-10, AC 2; T9)
-Proof: run limit | test old_is_seed_or_last_by_age_and_static ... ok
+Proof: run analog | test limit_site::old_is_seed_or_last_by_age_and_static ... ok
 
 **C32** - WHEN `old` is the seed and `f(x, seed)` is below the seed THEN the system SHALL write the seed as `LIMITED` (§18 rule 2). (INT-10, AC 3; T9)
-Proof: run limit | test the_seed_is_kept_when_the_limited_value_falls_below ... ok
+Proof: run analog | test limit_site::the_seed_is_kept_when_the_limited_value_falls_below ... ok
 
 **C33** - WHEN the terms function reaches a `limit` site THEN the system SHALL use the input's `VALUE` as the site's result with derivative 1 against that read, and SHALL not evaluate `x`, `f` or the seed (§18 rule 3, abi.md A2). (INT-10, AC 4; T9)
 Proof: run terms | test the_terms_function_reads_the_limit_value_untouched ... ok

@@ -1389,9 +1389,9 @@ Walk	InterpreterWalk	type	piperine-interpreter	crates/piperine-interpreter/src/w
 Lab	WalkLaboratory	type	piperine-interpreter	crates/piperine-interpreter/src/walk.rs	tests	T136
 stim_site	stimulus_site	method	piperine-interpreter	crates/piperine-interpreter/src/walk/sites.rs	Walk	T136
 env	environment	method	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/frozen.rs	Added	T136
-n	emission_coefficient	field	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/limit.rs	Junction	T136
-t	temperature	field	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/limit.rs	Junction	T136
-Fns	LimitFunctions	type	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/limit.rs		T136
+n	emission_coefficient	field	piperine-transpile	crates/piperine-transpile/tests/analog/limit_site.rs	Junction	T136
+t	temperature	field	piperine-transpile	crates/piperine-transpile/tests/analog/limit_site.rs	Junction	T136
+Fns	LimitFunctions	type	piperine-transpile	crates/piperine-transpile/tests/analog/limit_site.rs		T136
 interp	interpreter	field	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/models.rs	Models	T136
 jac	jacobian	field	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/models.rs	Out	T136
 every_m1_function_passes_verify_partials	every_core_function_passes_verify_partials	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/partials.rs		T136
