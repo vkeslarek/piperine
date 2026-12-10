@@ -928,8 +928,20 @@ fn no_pom_test_was_removed() {
 fn std_holds_no_removed_form() {
     // VS-08 AC 1 (§1.2.6, §1.4.6, §1.5.12): the files of `std` write no `&` borrow, no `*x` dereference, no `mut`,
     // no `Clone` or `Copy` and no lifetime; the drives of a resolved net are an array under a const parameter.
-    for entry in std::fs::read_dir(StdDesign::std_directory()).expect("the std directory") {
-        let path = entry.expect("an entry").path();
+    // the `.msl` files of the directory and of the directories under it (`spice/` holds its notice beside its models)
+    let mut directories = vec![StdDesign::std_directory()];
+    let mut files = Vec::new();
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a std directory") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                directories.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "msl") {
+                files.push(path);
+            }
+        }
+    }
+    for path in files {
         let text = std::fs::read_to_string(&path).expect("a std file");
         for (number, line) in text.lines().enumerate() {
             let code = line.split("//").next().unwrap_or("");

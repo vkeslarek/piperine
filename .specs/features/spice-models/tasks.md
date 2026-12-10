@@ -557,9 +557,11 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] `NOTICE` holds ngspice's notice verbatim
-- [ ] the guard fails on a model file without the header and on a module whose `///` does not name its source and the notice, each on an input of its own
-- [ ] design §2.1 shows the header text
+- [x] `NOTICE` holds ngspice's notice verbatim
+- [x] the guard fails on a model file without the header and on a module whose `///` does not name its source and the notice, each on an input of its own
+- [x] design §2.1 shows the header text
+
+**Done (T10)**: `std/spice/NOTICE` holds the 'Modified BSD' section of ngspice-47's `COPYING` verbatim (the guard's test carries the same text) and the heading `Files this library derives from:`, under which each model task adds `- <ngspice path>` lines. The header is two lines (`// Derived from ngspice-47: <files>.` and the fixed licence line); the sentence ends the description of every `module` (`/// From ngspice-47 `<files>`; see `std/spice/NOTICE`.`); design §2.1 shows both. A `mod.msl` needs no header (it restates no source). The guard goes one step past the task text: each file a header or a sentence names must be on the notice's list. The rules are `SpiceNoticeRules` and `SpiceSource` (`src/spice_notice.rs`), the module `spice::notice` of the `documentation` target, which is a directory now. The tests are the_notice_of_ngspice_and_the_library_files_pass_the_rules, a_notice_without_the_terms_or_the_list_is_refused, a_model_file_without_the_header_is_refused, a_module_whose_description_does_not_name_its_source_and_the_notice_is_refused, a_file_the_notice_does_not_list_is_refused_in_the_header_and_in_the_sentence, a_namespace_file_needs_no_header_but_a_module_in_it_needs_the_sentence and the_standard_librarys_spice_namespace_carries_the_notice.
 
 **Tests**: `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::notice`)
 **Gate**: Build; Run gates

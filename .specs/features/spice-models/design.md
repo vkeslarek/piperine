@@ -59,6 +59,15 @@ crates/piperine-language/std/
         hisim/{mod,hisim2,hisim_hv1,hisim_hv2}.msl
 ```
 
+**The header and the sentence.** Every file of `std/spice/` but a `mod.msl` starts with these two lines, over the ngspice files it derives from (comma-separated, each a line `- <path>` of `NOTICE`'s list, which each model task extends):
+
+```
+// Derived from ngspice-47: src/spicelib/devices/res/resload.c, src/spicelib/devices/res/resset.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+```
+
+and the description of every `module` ends with the line ``/// From ngspice-47 `<files>`; see `std/spice/NOTICE`.`` over the same kind of list. The guard is `spice::notice` of the `documentation` target of `piperine-repository-guards`; it reads text only.
+
 A module and its behavior blocks are in one file (§8 rule 5), so one device is one file, and a large one (BSIM4) is a large file. What devices share is in functions of `junction.msl`, `temperature.msl` and `mosfet/meyer.msl`; a `fn` keeps no state (§3), so sharing costs nothing at run time. Every file is added to the embedded table of the standard library (`EMBEDDED` in `crates/piperine-language/src/pom/standard_library.rs`) in the commit that adds it.
 
 ### 2.2 Namespaces

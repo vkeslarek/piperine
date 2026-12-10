@@ -19,6 +19,7 @@
 //! - `renamed_names`: a source file cut into code, comments and literals, and the retired names a comment still spells;
 //! - `seam_rules`: the retired names of the owner-to-sub-solver seam and the integers its traits no longer take;
 //! - `member_paths`: the members each workspace type declares, and the `Type::member` paths of comments that name none;
+//! - `spice_notice`: the notice of the SPICE model library, its header and its sentence;
 //! - `suite_census`, `worklist`, `worklist_rules`, `unnamed_tests`: the census of the suite and the
 //!   inventories that tasks give verdicts to;
 //! - `repoint`: the rewrite that keeps those proofs true while tests move, merge and are removed.
@@ -43,6 +44,7 @@ mod repoint;
 mod scan_visitor;
 mod seam_rules;
 mod source_tree;
+mod spice_notice;
 mod suite_census;
 mod structure_rules;
 mod test_targets;
@@ -55,6 +57,7 @@ pub use member_paths::DeclaredMembers;
 pub use item_scan::{FreeFunctionPermit, ScannedKind, ItemScan, CodeOrigin, ScannedItem};
 pub use module_declaration::ModuleDeclaration;
 pub use source_tree::{RustSource, SourceTree};
+pub use spice_notice::{SpiceNoticeRules, SpiceSource};
 pub use cargo_command::{CargoCommandLine, CargoTestCommand};
 pub use feature_file::{CheckLine, FeatureFile, LoneProofLine, ProofLine, RunLine};
 pub use proof_ledger::{DanglingReference, ProofLedger};
