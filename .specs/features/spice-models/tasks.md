@@ -458,10 +458,12 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Opus
 
 **Done when**:
-- [ ] an alias is imported, re-exported and reached by path as a module is
-- [ ] a private alias is invisible from another crate
-- [ ] each of the three codes is raised with the span of the offending path
-- [ ] a generic alias `Fifo8<T>` places `AsyncFifo<T, 3>` and a wrong argument is the existing bound error
+- [x] an alias is imported, re-exported and reached by path as a module is
+- [x] a private alias is invisible from another crate
+- [x] each of the three codes is raised with the span of the offending path
+- [x] a generic alias `Fifo8<T>` places `AsyncFifo<T, 3>` and a wrong argument is the existing bound error
+
+**Done (T5)**: `E0380` and `E0382` are raised by name resolution (stage 5) at the target path and at the type's path, `E0381` right after it (`resolve/alias_cycles.rs`) at the target path of each alias of the cycle, the chain named; `docs/pom/resolution.md` lists the three, `code_owners.tsv` loses their rows and `GAPS.md` §10 counts 9 of 192. Imports, re-exports, paths and privacy needed no new code: an alias sits in the tables as a module does. The checker takes a head that names an alias as a placement of its module (`callee_is`), and `explicit_arguments` passes a generic alias's arguments through each target of the chain to the module (`alias_arguments`), the alias's own bounds checked first; an alias's parameter is given by `::<..>` or its default, never inferred from the connections (`E0181` otherwise: the connections give the module's parameters). The refusal L99 moves to the elaborator, after the type check, until T6. The tests are an_alias_is_imported_published_again_and_reached_by_path_as_a_module_is, a_private_alias_is_invisible_from_another_crate, a_target_that_is_no_module_or_alias_is_e0380_at_the_target, an_alias_that_depends_on_itself_is_e0381_at_its_target, an_alias_in_a_type_position_is_e0382_at_the_path and a_generic_alias_gives_its_module_the_arguments_its_target_writes.
 
 **Tests**: `crates/piperine-language/tests/types_modules/alias.rs`
 **Gate**: Build; Run language; Run alias; Run spec

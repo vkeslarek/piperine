@@ -127,7 +127,7 @@ before and after the first change, `E0150`, `E0210`, `E0220`, `E0221`, `E0222`, 
 | L95 | a read through a hoisted placement (a module with a result or a value input) whose body holds a placement of a module that is not hoisted: `module HW(x: f64) -> f64 { signal n: Electrical; pub let w = Level2(n); x }` with `v(h.w.c0.sn)`. A hoisted module has no body of its own to reach into, so its placements are inlined into the body that places it, and one that is not hoisted needs a body inside a frame. Owner `spec-closure` (found by the `nested-reach` verification; refused before it, `hoist.rs`; pinned in `elab_nested_reach.rs`) | §8.2.8 | `P0001`: "a hoisted module that holds a placement of a module that is not hoisted" | M |
 | L96 | a node of a hoisted placement (a module with a result or a value input) read through a child: `module HN(x: f64) -> f64 { pub signal n: Electrical; x }` placed in `module MidH(a: Electrical) { pub let h = HN(1.0); }`, with `v(r.h.n)` in the parent of `MidH` (depth 2, and the same at depth 3). The hoisted module's node is a node the child's body gained (`hoist.rs`), not one of the child's own, so no reached slot of the child names it; the read is one `P0001`. Owner `spec-closure` (found by the `nested-reach` fix round 2; pinned in `elab_nested_reach.rs`) | §8.2.8 | `P0001`: "a name of a child that is not one of its nodes, as a node" | M |
 | L97 | a carrier's initial value in generation that reads both the loop variable and a param: `for j in 0..2 { signal s: Bit<u8> = (j as u8) + n; }` with `n` a param of the module. The initial value folds over the frame's params and the loop variables (`carriers.rs`), but the mix is refused before the fold; it was refused the same way before `nested-reach` and involves no reach. Owner `spec-closure` (found by the `nested-reach` round 6 verification; not pinned yet) | §8.2 | `P0001`: "a carrier's initial value that reads a param" | M |
-| L99 | the `alias` item (§8.6), parsed, printed and carried by the object model (its target linked, a placement through it classified as an instance of its module) but not yet checked or elaborated: `alias CMim = SemiconductorCapacitor { cj: 2m };` is refused at the alias's name when the names are resolved. Owner `spice-models` (T5 and T6 close it: the names and their codes, then the binding and the placement) | §8.6 | `P0001`: "an `alias` item" | M |
+| L99 | the `alias` item (§8.6), parsed, printed, carried by the object model and named (`E0380`, `E0381`, `E0382`, generic arguments passed to the target) but not yet bound or elaborated: a design that declares `alias CMim = SemiconductorCapacitor { cj: 2m };` is refused at the alias's name by the elaborator, after the type check. Owner `spice-models` (T6 closes it: the bindings and the placement) | §8.6 | `P0001`: "an `alias` item" | M |
 
 Works, by probe: `where` at elaboration and on a set (`E0317`, `E0802`), `E0312`, `E0314`,
 `E0316`, `E0320`, `E0330`, `E0335` to `E0339`, `E0343`, `E0457`, definitions with and without
@@ -310,13 +310,12 @@ does not count.
 
 ## 10. Reference lists
 
-**Error codes of the spec that no source file mentions (12 of 192).** A code counts as mentioned when it is spelled
+**Error codes of the spec that no source file mentions (9 of 192).** A code counts as mentioned when it is spelled
 outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
 raised: they are the variants of `RunCode` (`piperine-analog-solver/src/error.rs`). `E0803` to `E0806` are raised
 by `session.rs` and `host.rs`; `E0701` is retired (T55): the width mismatch of `cast` is the `E0127` of its `where`, raised by the elaborator.
 `E0123 E0124
 E0371 E0372 E0373 E0374
-E0380 E0381 E0382
 E0807 E0808 E0809`
 
 **Entries of the previous file that changed.**

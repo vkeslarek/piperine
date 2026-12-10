@@ -68,6 +68,9 @@ impl<'d> Elaborator<'d> {
             Ok(types) => types,
             Err(diagnostics) => return (Err(diagnostics), statistics),
         };
+        if let Some(refused) = self.aliases_refused() {
+            return (Err(refused), statistics);
+        }
         let top_decl = types.reached()[0];
         // the reads the text names through children of children are the demands of the first run (`reach/seed.rs`); a run that meets
         // one its tables lack (a hop through a type-parameter template) says so, and is made again with it
@@ -81,6 +84,19 @@ impl<'d> Elaborator<'d> {
             }
             demands.extend(wanted);
         }
+    }
+}
+
+impl Elaborator<'_> {
+    /// An alias is named and checked, and not elaborated yet (`GAPS.md` L99): `P0001` at each alias of the design, so no
+    /// placement through one is lowered without its bindings.
+    fn aliases_refused(&self) -> Option<Vec<DesignDiagnostic>> {
+        let refused: Vec<DesignDiagnostic> = self.design.declarations().into_iter().filter(|d| matches!(d.kind(), DeclarationKind::Alias(_))).map(|d| {
+            let data = d.data();
+            let span = data.name.as_ref().map_or(data.span, |n| n.span);
+            DesignDiagnostic { file: data.file, diagnostic: crate::refusal::Refusal::of(crate::refusal::ItemForm::AliasItem).diagnostic(span) }
+        }).collect();
+        (!refused.is_empty()).then_some(refused)
     }
 }
 

@@ -227,7 +227,8 @@ impl Names<'_, '_> {
             // the target names a module or an alias in the type table; the values are expressions of the namespace (§8.6.1)
             DeclarationKind::Alias(a) => {
                 self.children(id);
-                self.path(a.target, Prefer::Types);
+                let target = self.path(a.target, Prefer::Types);
+                self.alias_target(a.target, target);
                 for binding in a.bindings.iter().flatten() {
                     self.expression(binding.value);
                 }
@@ -239,6 +240,36 @@ impl Names<'_, '_> {
             | DeclarationKind::Error => {}
         }
         self.frames.pop();
+    }
+
+    /// The target of an alias names a module or another alias (§8.6.2): anything else it resolved to is `E0380` at the path.
+    /// A target that did not resolve was reported where it was walked.
+    fn alias_target(&mut self, path: PathId, target: PomResolution) {
+        let design = self.context.design;
+        let kind = match target {
+            PomResolution::Unresolved => return,
+            PomResolution::Declaration(d) => match &design.declaration_data(d).kind {
+                DeclarationKind::Module(_) | DeclarationKind::Alias(_) => return,
+                other => crate::refusal::RefusedForm::declaration_name(other).to_string(),
+            },
+            _ => "built-in name".to_string(),
+        };
+        let node = design.path_node(path);
+        let message = format!("the target of an alias is a module or an alias, and `{}` is a {kind} (§8.6.2)", node.segments.iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::"));
+        self.out.diagnostics.push((design.declaration_data(node.owner).file, crate::msl::Diagnostic::new("E0380", message, node.span, "not a module or an alias")));
+    }
+
+    /// An alias is no type (§8.6.11): a type position that names one is `E0382` at the path.
+    fn no_alias_as_type(&mut self, path: PathId, named: PomResolution) {
+        let design = self.context.design;
+        let PomResolution::Declaration(d) = named else { return };
+        if self.quiet > 0 || !matches!(design.declaration_data(d).kind, DeclarationKind::Alias(_)) {
+            return;
+        }
+        let node = design.path_node(path);
+        let name = design.declaration_data(d).name.as_ref().map_or("", |n| n.text.as_str());
+        let message = format!("`{name}` is an alias, not a type: a type position names the module (§8.6.11)");
+        self.out.diagnostics.push((design.declaration_data(node.owner).file, crate::msl::Diagnostic::new("E0382", message, node.span, "an alias in a type position")));
     }
 
     /// The names of `#[derive(..)]` resolve like a bound (App. H): to a
@@ -283,7 +314,8 @@ impl Names<'_, '_> {
     fn value_type(&mut self, id: BodyTypeId) {
         match &self.context.design.type_node(id).kind {
             BodyTypeKind::Path(p) => {
-                self.path(*p, Prefer::Types);
+                let named = self.path(*p, Prefer::Types);
+                self.no_alias_as_type(*p, named);
             }
             BodyTypeKind::Array { element: elem, len } => {
                 self.value_type(*elem);

@@ -362,10 +362,13 @@ impl ModuleTyping<'_, '_> {
         true
     }
 
-    /// Whether the placement head is a path resolving directly to the module declaration.
+    /// Whether the placement head is a path resolving to the module declaration, or to an alias whose module it is (§8.6.6).
     fn callee_is(&self, callee: BodyExpressionId, module: DeclarationId) -> bool {
-        match &self.state.design.expression_node(callee).kind {
-            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.resolution) == Some(PomResolution::Declaration(module)),
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return false };
+        match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+            Some(PomResolution::Declaration(named)) if named == module => true,
+            // a head that names an alias places the alias's module (§8.6.6)
+            Some(PomResolution::Declaration(named)) => self.state.design.alias_module(named) == Some(module),
             _ => false,
         }
     }
