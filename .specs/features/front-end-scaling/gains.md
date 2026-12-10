@@ -65,3 +65,68 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 | T14 | genflops100000 | elaborate | 11.597 | 0.315 | T14 |
 | T14 | flops100000 | elaborate | 3.050 | 1.584 | T14 |
 | T14 | pipeline100000 | elaborate | 3.619 | 1.839 | T14 |
+
+## The front end at 100 000 (T15)
+
+Run 2026-12-10 13:36 to 13:37, load average 4.8 to 3.3, the bench binary of the tree at `0d2531f49` (T14), release,
+on core 2 alone: `COMPILE_BENCH_UNTIL=elaborate COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_GATE=1 COMPILE_BENCH=flops,pipeline,chain,grid,genflops,aliasflops`.
+The target passed under `COMPILE_BENCH_GATE=1`: every `GATE FS-P2.1` line (six series, three stages) prints `PASS`.
+The bench prints no `GATE FS-P2.1 all` line; the eighteen lines are its whole verdict. The stage seconds of each
+case (the rest of each `COMPILE` line is zero or memory, an open stopped after elaborate):
+
+```text
+COMPILE flops1000 n=1000 cold_s=0.095 load_s=0.069 check_s=0.013 elaborate_s=0.013
+COMPILE flops10000 n=10000 cold_s=0.662 load_s=0.362 check_s=0.140 elaborate_s=0.160
+COMPILE flops100000 n=100000 cold_s=6.392 load_s=3.640 check_s=1.333 elaborate_s=1.419
+COMPILE pipeline1000 n=1000 cold_s=0.088 load_s=0.062 check_s=0.012 elaborate_s=0.014
+COMPILE pipeline10000 n=10000 cold_s=0.664 load_s=0.384 check_s=0.127 elaborate_s=0.154
+COMPILE pipeline100000 n=100000 cold_s=7.236 load_s=3.842 check_s=1.541 elaborate_s=1.853
+COMPILE chain1000 n=1000 cold_s=0.080 load_s=0.057 check_s=0.010 elaborate_s=0.012
+COMPILE chain10000 n=10000 cold_s=0.564 load_s=0.328 check_s=0.106 elaborate_s=0.130
+COMPILE chain100000 n=100000 cold_s=6.320 load_s=3.400 check_s=1.331 elaborate_s=1.589
+COMPILE grid1000 n=1000 cold_s=0.074 load_s=0.054 check_s=0.010 elaborate_s=0.011
+COMPILE grid10000 n=10000 cold_s=0.090 load_s=0.054 check_s=0.010 elaborate_s=0.025
+COMPILE grid100000 n=100000 cold_s=0.233 load_s=0.055 check_s=0.011 elaborate_s=0.166
+COMPILE genflops1000 n=1000 cold_s=0.037 load_s=0.031 check_s=0.002 elaborate_s=0.004
+COMPILE genflops10000 n=10000 cold_s=0.069 load_s=0.031 check_s=0.002 elaborate_s=0.037
+COMPILE genflops100000 n=100000 cold_s=0.394 load_s=0.031 check_s=0.002 elaborate_s=0.361
+COMPILE aliasflops1000 n=1000 cold_s=0.075 load_s=0.054 check_s=0.010 elaborate_s=0.011
+COMPILE aliasflops10000 n=10000 cold_s=0.528 load_s=0.298 check_s=0.107 elaborate_s=0.123
+COMPILE aliasflops100000 n=100000 cold_s=6.432 load_s=3.199 check_s=1.585 elaborate_s=1.648
+FIGURE FS-P2.1 flops load T(1000)=0.069 T(10000)=0.362 T(100000)=3.640 marginal_lower=3.256e-5 marginal_upper=3.642e-5 ratio=1.12
+GATE FS-P2.1 flops load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 flops check T(1000)=0.013 T(10000)=0.140 T(100000)=1.333 marginal_lower=1.411e-5 marginal_upper=1.326e-5 ratio=0.94
+GATE FS-P2.1 flops check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 flops elaborate T(1000)=0.013 T(10000)=0.160 T(100000)=1.419 marginal_lower=1.633e-5 marginal_upper=1.399e-5 ratio=0.86
+GATE FS-P2.1 flops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 pipeline load T(1000)=0.062 T(10000)=0.384 T(100000)=3.842 marginal_lower=3.578e-5 marginal_upper=3.842e-5 ratio=1.07
+GATE FS-P2.1 pipeline load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 pipeline check T(1000)=0.012 T(10000)=0.127 T(100000)=1.541 marginal_lower=1.278e-5 marginal_upper=1.571e-5 ratio=1.23
+GATE FS-P2.1 pipeline check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 pipeline elaborate T(1000)=0.014 T(10000)=0.154 T(100000)=1.853 marginal_lower=1.556e-5 marginal_upper=1.888e-5 ratio=1.21
+GATE FS-P2.1 pipeline elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 chain load T(1000)=0.057 T(10000)=0.328 T(100000)=3.400 marginal_lower=3.011e-5 marginal_upper=3.413e-5 ratio=1.13
+GATE FS-P2.1 chain load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 chain check T(1000)=0.010 T(10000)=0.106 T(100000)=1.331 marginal_lower=1.067e-5 marginal_upper=1.361e-5 ratio=1.28
+GATE FS-P2.1 chain check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 chain elaborate T(1000)=0.012 T(10000)=0.130 T(100000)=1.589 marginal_lower=1.311e-5 marginal_upper=1.621e-5 ratio=1.24
+GATE FS-P2.1 chain elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 grid load T(1000)=0.054 T(10000)=0.054 T(100000)=0.055 marginal_lower=0.000e0 marginal_upper=1.111e-8 ratio=inf
+GATE FS-P2.1 grid load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 grid check T(1000)=0.010 T(10000)=0.010 T(100000)=0.011 marginal_lower=0.000e0 marginal_upper=1.111e-8 ratio=inf
+GATE FS-P2.1 grid check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 grid elaborate T(1000)=0.011 T(10000)=0.025 T(100000)=0.166 marginal_lower=1.556e-6 marginal_upper=1.567e-6 ratio=1.01
+GATE FS-P2.1 grid elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 genflops load T(1000)=0.031 T(10000)=0.031 T(100000)=0.031 marginal_lower=0.000e0 marginal_upper=0.000e0 ratio=0.00
+GATE FS-P2.1 genflops load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 genflops check T(1000)=0.002 T(10000)=0.002 T(100000)=0.002 marginal_lower=0.000e0 marginal_upper=0.000e0 ratio=0.00
+GATE FS-P2.1 genflops check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 genflops elaborate T(1000)=0.004 T(10000)=0.037 T(100000)=0.361 marginal_lower=3.667e-6 marginal_upper=3.600e-6 ratio=0.98
+GATE FS-P2.1 genflops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 aliasflops load T(1000)=0.054 T(10000)=0.298 T(100000)=3.199 marginal_lower=2.711e-5 marginal_upper=3.223e-5 ratio=1.19
+GATE FS-P2.1 aliasflops load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 aliasflops check T(1000)=0.010 T(10000)=0.107 T(100000)=1.585 marginal_lower=1.078e-5 marginal_upper=1.642e-5 ratio=1.52
+GATE FS-P2.1 aliasflops check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 aliasflops elaborate T(1000)=0.011 T(10000)=0.123 T(100000)=1.648 marginal_lower=1.244e-5 marginal_upper=1.694e-5 ratio=1.36
+GATE FS-P2.1 aliasflops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+```

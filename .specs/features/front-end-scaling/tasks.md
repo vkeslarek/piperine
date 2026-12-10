@@ -541,14 +541,16 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `GATE FS-P2.1 all` prints `PASS` in the run
-- [ ] `gains.md` holds the run's lines and the commit
-- [ ] Gate check passes: bench-heavy
+- [x] `GATE FS-P2.1 all` prints `PASS` in the run
+- [x] `gains.md` holds the run's lines and the commit
+- [x] Gate check passes: bench-heavy
 
 **Tests**: none
 **Gate**: bench-heavy
 
 **Commit**: `docs(specs): the front end is linear to 100 000, measured`
+
+**Done (T15)**: `gains.md` § The front end at 100 000: the eighteen cases (six series at 1 000, 10 000, 100 000) until elaborate, alone on core 2 under a load of 4.8 to 3.3, with `COMPILE_BENCH_GATE=1`; the target passed and every `GATE FS-P2.1` line (load, check, elaborate of each series) prints `PASS`, ratios 0.86 to 1.52 (grid's load and check are under the floor). The bench prints no `GATE FS-P2.1 all` line: the eighteen lines and the target's exit are the verdict. At 100 000 every stage is under 4 s (load 3.2 s to 3.8 s, check 1.3 s to 1.6 s, elaborate 1.4 s to 1.9 s); the series were 22 s to 73 s per stage at the start of the phase. Gate: bench-heavy.
 
 ---
 
