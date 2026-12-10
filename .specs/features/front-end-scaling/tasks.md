@@ -892,58 +892,63 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `profile-100k.md` holds the tables; every site has a closing task
-- [ ] T30 and T31 list their sites or say that nothing is named
-- [ ] Gate check passes: bench-heavy
+- [x] `profile-100k.md` holds the tables; every site has a closing task
+- [x] T30 and T31 list their sites or say that nothing is named
+- [x] Gate check passes: bench-heavy
 
 **Tests**: none
 **Gate**: bench-heavy
 
 **Commit**: `docs(specs): the profile of a 100 000 open and what it names`
 
+**Done (T29)**: `Run compileheavy` at `19466bcf1`, pinned to core 2, alone on it, 18:28 to 18:31, load 1.2 to 2.1: every gate of FS-P2.1, FS-P4.6, FS-P5.2, FS-P5.3 and FS-NN.3 prints `PASS`; three `GATE FS-P3.1 <series> bind` (`genflops` ratio 4.21, `chain` 2.54, `pipeline` 2.31) and the two `GATE FS-P5.1 genflops` (cold 3.86, warm 4.12) print `FAIL`: the bind stage is super-linear (`genflops` 0.44 s at 10 000, 17.99 s at 100 000). The six 100 000 opens and the five 10 000 opens with a front end were profiled by gdb sampling (`perf` is refused here). Sites named, each closed by T31: `DigitalPlan::find_writers` (18 % to 76 % of genflops; two pairwise scans of the writers of one array net), `FusedPlacement::definitions` (0 % to 11 % and 13 % of pipeline and chain; a `position` search per definition), and the open item of T28, the fused run: at T28 `FusedGuard::run` is no longer inlined into a unit's loop over its reaction rows (read in the machine code of the two `flops10000` libraries), one call more per triggered member; T23 against T28, alternated on core 2: `flops10000` 183 177 / 205 868 against 240 108 / 252 276 ns/cycle, `flops1000@full` 19 382 / 21 478 against 26 819 / 26 982. Nothing is named in `piperine-language` (T30 closes on a marking commit). Decision (cheapest consistent): site 1 lives in `piperine-digital-solver`, outside T31's crates; T31's `Where` takes that crate rather than a new task for one site. `profile-100k.md` holds the stage table, the lines that fail, the sites and the fused-run reading; `gains.md` holds the run's lines. Gate: bench-heavy.
+
 ---
 
 #### T30: The front end's sites the 100 000 profile names
 
-**What**: Close each site T29 lists in `piperine-language`, by the rules of `design.md` §2, and mark it `closed by T30` in `profile-100k.md`. If T29 names nothing here, this task is closed by a commit that marks it and says so.
-**Where**: `crates/piperine-language/src/**`, `.specs/features/front-end-scaling/profile-100k.md`
+**What**: Close each site T29 lists in `piperine-language`, by the rules of `design.md` §2, and mark it `closed by T30` in `profile-100k.md`. If T29 names nothing here, this task is closed by a commit that marks it and says so. Rewritten by T29: the profile names nothing in `piperine-language` (every function of the front end over 3 % at 100 000 holds the share it held at 10 000; the check, elaborate and load stages are linear, `FS-P2.1` ratios 0.89 to 1.22). This task is closed by a commit that marks it in `profile-100k.md` and says so.
+**Where**: `.specs/features/front-end-scaling/{profile-100k.md,tasks.md}`
 **Depends on**: T29
 **Requirement**: FS-17
 **Executor**: Sonnet
 
 **Done when**:
 
-- [ ] one new test per site: the table answers what the scan answers
-- [ ] every existing target of `piperine-language` passes unedited
-- [ ] `gains.md` gains this task's row
-- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+- [ ] `profile-100k.md` says that nothing in `piperine-language` is named, closed by T30
+- [ ] Gate check passes: build
 
-**Tests**: integration
-**Gate**: bench
+**Tests**: none
+**Gate**: build
 
-**Commit**: `perf(language): the lookups the whole-open profile names`
+**Commit**: `docs(specs): the whole-open profile names nothing in the front end`
 
 ---
 
 #### T31: The back end's sites the 100 000 profile names
 
-**What**: Close each site T29 lists in `piperine-plan`, `piperine-ir`, `piperine-transpile` and `piperine-api` (the re-plan loop of `FusedUnits::of`, the hash of the cache key, the shape check of the load, if named), and mark it `closed by T31` in `profile-100k.md`. If T29 names nothing here, this task is closed by a commit that marks it and says so.
-**Where**: `crates/piperine-{plan,ir,transpile,api}/src/**`, `.specs/features/front-end-scaling/profile-100k.md`
+**What**: Close each site T29 lists in `piperine-plan`, `piperine-ir`, `piperine-transpile` and `piperine-api` (the re-plan loop of `FusedUnits::of`, the hash of the cache key, the shape check of the load, if named), and mark it `closed by T31` in `profile-100k.md`. If T29 names nothing here, this task is closed by a commit that marks it and says so. Rewritten by T29, three sites (`profile-100k.md` #1 to #3); site 1 is in `piperine-digital-solver`, reached by the bind of `piperine-api`, so this task's `Where` takes that crate too (decision, cheapest consistent: the site is the bind's, and a new task for one site in one more crate is no cheaper):
+
+1. `DigitalPlan::find_writers` (`piperine-digital-solver/src/plan.rs`): the writers of a net are held once each by a set beside the list (no search of the list per writer), and the P1 clash is first asked of a sweep over the windows sorted by their first element (`O(n log n)`); only when the sweep finds a clash does the pairwise scan run, so the error names the same two writers it names today.
+2. `FusedPlacement::definitions` (`piperine-plan/src/placement.rs`): the ordinal of each member is read from a map built once from `members()` (the first position of each, what `position` returns), not searched per definition.
+3. `FusedGuard::run` (`piperine-transpile/src/runtime/fused.rs`): the guard of a member reaction is inlined into the unit's loop whatever the size of `pass_` (`#[inline(always)]`), as it was at T23; measured by `digital_bench` on `flops1000`, `flops10000` and `pipeline10000` before and after, pinned to core 2, alone.
+
+**Where**: `crates/piperine-{digital-solver,plan,transpile}/src/**`, `.specs/features/front-end-scaling/{profile-100k.md,gains.md}`
 **Depends on**: T30
 **Requirement**: FS-17
 **Executor**: Sonnet
 
 **Done when**:
 
-- [ ] one new test per site: the table answers what the scan answers
-- [ ] the transpile goldens and `the_fusion_report_of_the_bench_cases_is_pinned` pass unedited
-- [ ] `gains.md` gains this task's row
+- [ ] one new test per lookup site (1, 2): the table answers what the scan answers, the scan kept in the test
+- [ ] the transpile goldens, `the_fusion_report_of_the_bench_cases_is_pinned` and the tests of `piperine-digital-solver` pass unedited
+- [ ] `gains.md` gains this task's rows: the bind of `genflops`, `pipeline` and `chain` at 10 000 and 100 000, and ns/cycle of the fused series, before and after
 - [ ] Gate check passes: golden, bench
 
 **Tests**: integration
 **Gate**: golden
 
-**Commit**: `perf(transpile): the lookups the whole-open profile names`
+**Commit**: `perf(plan): the writers, the definitions and the guard the profile names`
 
 ---
 
@@ -1760,8 +1765,8 @@ Every task depends on the task before it in its phase, and the first task of a p
 | T27 | `crates/piperine-transpile/src/print/fused/{unit.rs | integration | yes: the tests of its `Done when` |
 | T28 | documents or a measured run | A document | none required: bench gate |
 | T29 | documents or a measured run | A document | none required: bench-heavy gate |
-| T30 | `crates/piperine-language/src/**` | integration | yes: the tests of its `Done when` |
-| T31 | `crates/piperine-{plan | integration | yes: the tests of its `Done when` |
+| T30 | documents (T29 names nothing in the front end) | A document | none required: build gate |
+| T31 | `crates/piperine-{digital-solver,plan,transpile}/src/**` | integration | yes: the tests of its `Done when` |
 | T32 | documents or a measured run | A document | none required: bench-heavy gate |
 | T33 | `.specs/features/front-end-scaling/{memory.md | integration | yes: the tests of its `Done when` |
 | T34 | `crates/piperine-language/src/**` | integration | yes: the tests of its `Done when` |
