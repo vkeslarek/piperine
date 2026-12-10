@@ -9,7 +9,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_api::{CellShape, TableCell, Failure, ApiRecordField, RequestOverrides, ParamValue, ApiProject, Record, Session};
-use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -26,14 +25,13 @@ struct Host {
 impl Host {
     /// The session of `DESIGN`, its `clk` driven low and then high at 100 ns.
     fn open() -> Host {
-        let cache = CompileCache::shared();
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
         session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
         Host { session }
@@ -124,7 +122,6 @@ struct Carried {
 impl Carried {
     /// The session of `CARRIED`, its `clk` driven low and then high at 100 ns, printing `print`.
     fn open(print: &[&str]) -> Carried {
-        let cache = CompileCache::shared();
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, CARRIED).expect("write");
@@ -138,7 +135,7 @@ impl Carried {
             ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
         session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
         Carried { session }

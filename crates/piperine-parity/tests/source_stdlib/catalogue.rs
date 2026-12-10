@@ -33,7 +33,7 @@ impl CatalogueModels {
         std::fs::create_dir_all(&dir).expect("a directory for the sources");
         let path = dir.join(format!("{name}.msl"));
         std::fs::write(&path, source).expect("the source is written");
-        ParityProject::new(&path).cache(&dir.join("cache"))
+        ParityProject::new(&path)
     }
 
     /// The module `Rows` of one reaction that commits every row at the first rising edge (`lets`

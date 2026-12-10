@@ -18,8 +18,7 @@ impl BoundaryProject {
     }
 
     fn project(root: &str) -> ParityProject {
-        let cache = Path::new(env!("CARGO_TARGET_TMPDIR")).join("project-cache");
-        ParityProject::new(&BoundaryProject::fixture(root)).dependency("devices", &BoundaryProject::fixture("devices/lib.msl")).cache(&cache)
+        ParityProject::new(&BoundaryProject::fixture(root)).dependency("devices", &BoundaryProject::fixture("devices/lib.msl"))
     }
 }
 

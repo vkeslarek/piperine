@@ -20,6 +20,7 @@ use piperine_ir_fixtures::circuits;
 
 use circuits::HandCircuits;
 use devices::Devices;
+use piperine_parity::compile_cache::CompileCache;
 
 /// Writing an executable and exec'ing it races with another thread's `fork` holding the write
 /// descriptor (ETXTBSY); the tests here take turns.
@@ -34,10 +35,9 @@ impl CompileTarget {
         t.compile(settings).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    pub(crate) fn fresh() -> (tempfile::TempDir, Settings) {
-        let cache = tempfile::tempdir().unwrap();
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
-        (cache, settings)
+    /// The settings of a build into the cache every test shares: none of the tests that ask is about the cache.
+    pub(crate) fn shared() -> Settings {
+        CompileCache::shared().settings()
     }
 }
 
@@ -74,7 +74,7 @@ impl LoadedItems {
 #[test]
 fn modules_come_through_the_symbol_and_bind_by_body() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let (_cache, settings) = CompileTarget::fresh();
+    let settings = CompileTarget::shared();
     let ir = HandCircuits::divider();
     let compiled = CompileTarget::compile(&ir, &settings);
 
@@ -148,7 +148,7 @@ impl Entries {
 #[test]
 fn loaded_shapes_equal_the_plans_entry_by_entry() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let (_cache, settings) = CompileTarget::fresh();
+    let settings = CompileTarget::shared();
     let ir = AllFiveDesign::all_five();
     let compiled = CompileTarget::compile(&ir, &settings);
     let mut checked = 0;
@@ -248,7 +248,7 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
 #[test]
 fn the_compiled_divider_solves() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let (_cache, settings) = CompileTarget::fresh();
+    let settings = CompileTarget::shared();
     let ir = HandCircuits::divider();
     let compiled = CompileTarget::compile(&ir, &settings);
     let mid = NodeIdentifier::Anonymous(ir.node_at("Divider.mid").expect("node mid").id().index());
@@ -293,7 +293,7 @@ impl CircuitInstances {
 #[test]
 fn the_netlist_binds_whatever_supplies_the_modules() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let (_cache, settings) = CompileTarget::fresh();
+    let settings = CompileTarget::shared();
     let ir = HandCircuits::divider();
     let supplier = |withheld| Supplier { from: CompileTarget::compile(&ir, &settings), withheld };
 

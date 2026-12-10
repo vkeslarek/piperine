@@ -11,13 +11,13 @@ use std::rc::Rc;
 
 use piperine::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_cli::{Cli, Invocation};
+use piperine_parity::compile_cache::FreshCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::corpus::{Corpus, Twin};
 use piperine_parity::golden::{Complex, Golden};
 use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_parity::waveform::Waveform;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, TransientAnalysisOptions};
-use piperine_transpile::Settings;
 
 /// A sink that keeps nothing: a scenario reads the table.
 struct Ignore;
@@ -36,7 +36,7 @@ struct Scenario {
 /// this value is dropped.
 struct Ran {
     table: Table,
-    build: tempfile::TempDir,
+    build: FreshCache,
 }
 
 impl Scenario {
@@ -75,11 +75,11 @@ impl Scenario {
 
     /// A session of the command, building into a new directory (returned: it must
     /// outlive the session).
-    fn open(&self) -> Result<(Session, tempfile::TempDir), Failure> {
-        let build = tempfile::Builder::new().prefix(&format!("piperine-scenario-{}-", self.name())).tempdir().unwrap_or_else(|error| panic!("{}: no build directory: {error}", self.name()));
+    fn open(&self) -> Result<(Session, FreshCache), Failure> {
+        let build = FreshCache::seeded();
         let project = ApiProject::file(&self.twin.model())?;
         let spec = project.request(None, &self.overrides)?;
-        let session = Session::open(&project, &spec, &Settings { rustc: None, cache: build.path().to_path_buf() })?;
+        let session = Session::open(&project, &spec, &build.settings())?;
         Ok((session, build))
     }
 }

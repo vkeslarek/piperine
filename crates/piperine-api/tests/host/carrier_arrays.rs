@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_api::{TableCell, CompositeCell, Failure, RequestOverrides, ApiProject, Session, Table};
-use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -41,7 +40,6 @@ impl Run {
 
     /// [`session`](Self::session) with `top` as the top module.
     fn session_of(top: &str, print: &[&str]) -> Result<Session, Failure> {
-        let cache = CompileCache::shared();
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("arrays.msl");
         std::fs::write(&file, DESIGN).expect("write the model");
@@ -56,7 +54,7 @@ impl Run {
             ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides)?;
-        Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() })
+        Session::open(&project, &spec, &CompileCache::shared().settings())
     }
 
     /// The last row of `table`.
@@ -172,7 +170,7 @@ impl Mirrored {
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        Session::open(&project, &spec, &Settings { rustc: None, cache: directory.path().join("cache") }).unwrap_or_else(|f| panic!("{f}"))
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
 }
 
@@ -202,7 +200,7 @@ fn an_internal_net_is_no_name_a_probe_can_print() {
     for entry in ["x$analog[0]", "Top.x$analog[0]"] {
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec![entry.to_string()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        match Session::open(&project, &spec, &Settings { rustc: None, cache: directory.path().join("cache") }) {
+        match Session::open(&project, &spec, &CompileCache::shared().settings()) {
             Err(Failure::Host { code: "E0801", message }) => assert_eq!(message, format!("`{entry}` names nothing in the design: no node, net, param or `i(<instance>)` of that path")),
             other => panic!("{entry}: E0801 expected, found {:?}", other.map(|_| "a session")),
         }

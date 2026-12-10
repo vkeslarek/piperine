@@ -16,13 +16,14 @@ use piperine_ir::{
     ValueType,
 };
 use piperine_plan::Modules;
-use piperine_transpile::{Settings, Transpiler};
+use piperine_transpile::Transpiler;
 
 use piperine_ir_fixtures::digital;
 use piperine_ir_fixtures::single_body;
 
 use single_body::Alone;
 use digital::{Buck, DigitalExpressionBuilder};
+use piperine_parity::compile_cache::CompileCache;
 
 const F: &str = "gate.msl";
 
@@ -57,8 +58,7 @@ impl GateBody {
         let mut ir = IrBuilder::new();
         let body = GateBody::gate(&mut ir);
         let ir = Alone::finish(ir);
-        let cache = tempfile::tempdir().expect("a temp dir");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = CompileCache::shared().settings();
         let compiled = Transpiler::new(std::sync::Arc::new(ir)).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(compiled.report().warnings, "", "the generated source compiles with no warning");
         let module = Modules::module(&compiled, body).expect("the gate's module");

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use piperine::{RequestOverrides, ApiProject, Session};
+use piperine_parity::compile_cache::FreshCache;
 use piperine_transpile::Settings;
 use support::faulty::Faulty;
 use support::manifests::Manifests;
@@ -68,7 +69,8 @@ fn the_compiled_design_compiles_once_and_keeps_the_result_in_its_cache() {
     // structure~f9cbf76a "It prints the design as Rust, compiles it once with rustc, keeps the result in a
     // cache and loads it.": a second session of the same design over the same cache builds nothing new
     let model = Model::written("m.msl", "module Top() { signal a: Electrical; }\nanalog for Top { v(a) +> 1.0; }\n");
-    let cache = tempfile::tempdir().expect("a cache directory");
+    // a cache that holds no design yet (the ABI library the tests share is in it, so only the design is built)
+    let cache = FreshCache::seeded();
     Compilation::open(&model, cache.path());
     let first = Compilation::written_files(cache.path());
     assert!(first.iter().any(|(path, _)| path.ends_with("design.rs")) && first.iter().any(|(path, _)| path.ends_with("libdesign.so")), "the first session printed the source and built the library: {first:?}");

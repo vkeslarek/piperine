@@ -14,7 +14,7 @@ use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, ValueType};
 use piperine_plan::{PlanMode, Modules, PlanSource};
-use piperine_transpile::{Compiled, Settings, Transpiler};
+use piperine_transpile::{Compiled, Transpiler};
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
@@ -22,6 +22,7 @@ use piperine_ir_fixtures::single_body;
 
 use single_body::Alone;
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
+use piperine_parity::compile_cache::CompileCache;
 
 const F: &str = "react.msl";
 
@@ -223,14 +224,13 @@ impl ReactionRun {
                 make(&mut b);
             }
             let ir = Arc::new(Alone::finish(b));
-            let cache = tempfile::tempdir().expect("a temp dir");
-            let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+            let settings = CompileCache::shared().settings();
             let compiled = Transpiler::new(ir.clone())
                 .unwrap_or_else(|e| panic!("{e}"))
                 .compile(&settings)
                 .unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(compiled.report().warnings, "", "the generated source compiles with no warning");
-            Mutex::new(Design { compiled, ir, _cache: cache })
+            Mutex::new(Design { compiled, ir })
         })
     }
 
@@ -314,7 +314,6 @@ impl ReactionRun {
 struct Design {
     compiled: Compiled,
     ir: Arc<Ir>,
-    _cache: tempfile::TempDir,
 }
 
 #[test]
@@ -482,9 +481,8 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
     assert!(ReactionRun::items(&ReactionRun::items(&shape.functions)[k].reads).contains(&gmin_read));
 
     // the body compiles with no warning, and its library's shape is the plan's (`compile` checks it)
-    let cache = tempfile::tempdir().expect("a temp dir");
     let compiled = transpiler
-        .compile(&Settings { rustc: None, cache: cache.path().to_path_buf() })
+        .compile(&CompileCache::shared().settings())
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(compiled.report().warnings, "", "the generated source compiles with no warning");
     assert!(Modules::module(&compiled, body).is_some(), "the body has a module");

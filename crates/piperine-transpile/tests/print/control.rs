@@ -17,8 +17,9 @@ use piperine_abi::raw::{RawDeviceType, aspect, status};
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Expression, ExpressionId, FunctionId, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, Place, Statement, StatementId, ValueType};
 use piperine_plan::Modules;
 use piperine_transpile::print::ExpressionPrinter;
-use piperine_transpile::{Compiled, Settings, Transpiler};
+use piperine_transpile::{Compiled, Transpiler};
 use probe::Probe;
+use piperine_parity::compile_cache::CompileCache;
 
 const FILE: &str = "control.msl";
 
@@ -447,7 +448,6 @@ fn a_decided_left_side_never_runs_the_right_side() {
 struct Design {
     compiled: Compiled,
     ir: std::sync::Arc<Ir>,
-    _cache: tempfile::TempDir,
 }
 
 impl Design {
@@ -499,11 +499,10 @@ impl Design {
             let mut b = IrBuilder::new();
             Design::looper(&mut b);
             let ir = std::sync::Arc::new(Alone::finish(b));
-            let cache = tempfile::tempdir().expect("a temp dir");
-            let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+            let settings = CompileCache::shared().settings();
             let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(compiled.report().warnings, "", "the generated source compiles with no warning");
-            Mutex::new(Design { compiled, ir, _cache: cache })
+            Mutex::new(Design { compiled, ir })
         })
     }
 

@@ -23,8 +23,7 @@ struct Bench;
 impl Bench {
     /// The compile cache the runs share.
     fn settings() -> Settings {
-        let dir = CompileCache::shared();
-        Settings { rustc: None, cache: dir.path().to_path_buf() }
+        CompileCache::shared().settings()
     }
 
     /// The value of `Top.o` at the end of the run of the bench whose `analog` block is `body`.

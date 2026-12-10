@@ -32,8 +32,7 @@ impl Hiss {
 
     /// The compile cache the runs share.
     fn settings() -> Settings {
-        let dir = CompileCache::shared();
-        Settings { rustc: None, cache: dir.path().to_path_buf() }
+        CompileCache::shared().settings()
     }
 
     fn path() -> PathBuf {

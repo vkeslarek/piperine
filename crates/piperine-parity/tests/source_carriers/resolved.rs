@@ -10,12 +10,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_api::{TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
-use piperine_transpile::Settings;
 use piperine_parity::project::ParityProject;
 
 use piperine_parity::mixed_design;
 
 use mixed_design::{BuiltDesign, Seen};
+use piperine_parity::compile_cache::CompileCache;
 
 /// A sink that keeps nothing: a run is judged by what it returns.
 struct Ignore;
@@ -43,8 +43,7 @@ impl Model {
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some(top.into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let cache = tempfile::tempdir().expect("a temp dir");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = CompileCache::shared().settings();
         Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"))
     }
 

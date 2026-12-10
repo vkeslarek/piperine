@@ -9,26 +9,25 @@ use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::view::ShapeView;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::Modules;
-use piperine_transpile::{Settings, Transpiler};
+use piperine_transpile::Transpiler;
 
-/// One body of a design compiled and instantiated at its defaults. The cache directory lives as
-/// long as this does.
+use crate::compile_cache::CompileCache;
+
+/// One body of a design compiled into the cache the tests share and instantiated at its defaults.
 pub struct CompiledDevice {
     handle: DeviceHandle,
-    _cache: tempfile::TempDir,
 }
 
 impl CompiledDevice {
     /// The body `name` of `ir`, compiled.
     pub fn of_body(ir: Ir, name: &str) -> CompiledDevice {
-        let cache = tempfile::tempdir().expect("a temp dir");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = CompileCache::shared().settings();
         let ir = Arc::new(ir);
         let body: BodyId = ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body {name}")).id();
         let compiled = Transpiler::new(ir).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
         let module = Modules::module(&compiled, body).unwrap_or_else(|| panic!("{name} has a module"));
         let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create: {e}"));
-        CompiledDevice { handle, _cache: cache }
+        CompiledDevice { handle }
     }
 
     /// Runs function `name` on `reads`, one byte string per read, and returns each write as
