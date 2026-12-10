@@ -117,6 +117,14 @@ pub enum PlanMode {
     },
 }
 
+impl PlanMode {
+    /// Whether a function of this mode is a function of the digital half (a definition, an event head, the event of a
+    /// delayed drive or the re-arming of a timer), which the engine orders and calls.
+    pub fn is_digital(self) -> bool {
+        matches!(self, PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. })
+    }
+}
+
 /// Where a read of a function comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PlanSource {
@@ -947,7 +955,7 @@ impl BodyPlan {
     }
 
     /// The `GLOBAL` and the name of the pin of analysis kind `kind`.
-    fn analysis_pin(kind: ValueAnalysisKind) -> (Linkage, &'static str) {
+    pub(crate) fn analysis_pin(kind: ValueAnalysisKind) -> (Linkage, &'static str) {
         match kind {
             ValueAnalysisKind::Dc => (Linkage::analysis_dc(), "analysis:dc"),
             ValueAnalysisKind::Transient => (Linkage::analysis_transient(), "analysis:tran"),
@@ -1005,5 +1013,10 @@ impl BodyPlan {
     /// What each reaction of the shape does, in the shape's order.
     pub fn reactions(&self) -> &[ReactionPlan] {
         &self.reactions
+    }
+
+    /// Every read of a function of the digital half, in function order.
+    pub fn digital_reads(&self) -> impl Iterator<Item = &PlanSource> {
+        self.functions.iter().filter(|function| function.mode.is_digital()).flat_map(|function| function.reads.iter())
     }
 }

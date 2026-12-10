@@ -1,0 +1,33 @@
+//! `ResolvedNet`: two drives of a resolved net and a reader of it stay on the event engine, beside a counter that is fused.
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges: the logic beside the design of each exclusion, which is fused.
+module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Counter { on clk.rise() { n <- n + 1; } }
+
+/// A net of numbers that add up.
+nature Total { value: f64 }
+impl Resolve<f64> for Total {
+    fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() }
+}
+
+/// A constant drive of `amount`.
+module Source(w: Total) {
+    amount: f64 = 1.0;
+    w = amount;
+}
+
+/// Emits the value of the net at each rising edge.
+module Reader(in clk: Bit, w: Total) {}
+digital for Reader { on clk.rise() { emit("total", w: w); } }
+
+module Top() {
+    signal clk: Bit; signal w: Total; signal n: Bit<u8>;
+    let osc = Osc(clk);
+    let one = Source(w) { amount: 1.0 };
+    let two = Source(w) { amount: 2.0 };
+    let reader = Reader(clk, w);
+    let counter = Counter(clk, n);
+}

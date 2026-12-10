@@ -1,0 +1,27 @@
+//! `JoinsTwoDomains`: a definition between a register and a watcher. The register is clocked by `clk`, the definition derives a clock from its value, and the watcher counts the derived clock: the definition touches two domains and is left out.
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges: the logic beside the design of each exclusion, which is fused.
+module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Counter { on clk.rise() { n <- n + 1; } }
+
+/// Toggles `q` at each rising edge.
+module Toggle(in clk: Bit, out q: Bit = false) {}
+digital for Toggle { on clk.rise() { q <- !q; } }
+
+/// A derived clock: `q` and an enable that is always true.
+module Derive(in q: Bit, out d: Bit) { d = q && true; }
+
+/// Counts the rising edges of the derived clock.
+module Watch(in d: Bit, out m: Bit<u8> = 0) {}
+digital for Watch { on d.rise() { m <- m + 1; } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit; signal d: Bit; signal m: Bit<u8>;
+    let osc = Osc(clk);
+    let toggle = Toggle(clk, q);
+    let derive = Derive(q, d);
+    let watch = Watch(d, m);
+}

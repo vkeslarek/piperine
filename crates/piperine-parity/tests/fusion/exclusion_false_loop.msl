@@ -1,0 +1,28 @@
+//! A counter, a delayed copy of the count (left out, a commit with `after`) and a reader of the copy: the reader is fused with its input the copy writes.
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges: the logic beside the design of each exclusion, which is fused.
+module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Counter { on clk.rise() { n <- n + 1; } }
+
+/// Counts the rising edges.
+module Source(in clk: Bit, out a: Bit<u8> = 0) {}
+digital for Source { on clk.rise() { a <- a + 1; } }
+
+/// Delays `a` by one nanosecond.
+module Delay(in a: Bit<u8>, out b: Bit<u8> = 0) {}
+digital for Delay { on a.changed() { b <- a after 1n; } }
+
+/// Samples `b` at each rising edge.
+module Sample(in clk: Bit, in b: Bit<u8>, out c: Bit<u8> = 0) {}
+digital for Sample { on clk.rise() { c <- b; } }
+
+module Top() {
+    signal clk: Bit; signal a: Bit<u8>; signal b: Bit<u8>; signal c: Bit<u8>;
+    let osc = Osc(clk);
+    let source = Source(clk, a);
+    let delay = Delay(a, b);
+    let sample = Sample(clk, b, c);
+}

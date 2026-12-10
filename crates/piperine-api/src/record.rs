@@ -15,9 +15,9 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Statement, Stream};
+use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Statement, StatementId, Stream};
 use piperine_plan::RecordLayout;
-use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink, SinkInterest};
 
 use crate::composite::{CellShape, CompositeCell};
 use crate::failure::Failure;
@@ -44,6 +44,11 @@ pub struct Record {
 }
 
 impl Record {
+    /// A record with no field, at time 0: what `Streams::decode_into` fills.
+    pub(crate) fn empty() -> Record {
+        Record { time: 0.0, instance: String::new(), stream: String::new(), fields: Vec::new(), iteration: None, analysis: None }
+    }
+
     /// Whether the field `name` is the `bool` true on this record: a `sim` record's `finish` or
     /// `failed`.
     pub fn holds(&self, name: &str) -> bool {
@@ -72,6 +77,55 @@ pub enum ApiRecordField {
     Composite(Box<CompositeCell>),
 }
 
+/// The fields of a record filled in place, in order: each entry keeps the room of its name and of its text, so decoding
+/// the records of one site again and again allocates nothing once the record has grown.
+struct RecordFill<'r> {
+    /// The fields being filled.
+    fields: &'r mut Vec<(String, ApiRecordField)>,
+    /// How many fields were filled.
+    filled: usize,
+}
+
+impl<'r> RecordFill<'r> {
+    /// Starts filling `fields` from the first.
+    fn new(fields: &'r mut Vec<(String, ApiRecordField)>) -> RecordFill<'r> {
+        RecordFill { fields, filled: 0 }
+    }
+
+    /// The next entry, its name set to `name`.
+    fn next(&mut self, name: &str) -> &mut ApiRecordField {
+        if self.filled == self.fields.len() {
+            self.fields.push((String::new(), ApiRecordField::Bool(false)));
+        }
+        let (field, value) = &mut self.fields[self.filled];
+        field.clear();
+        field.push_str(name);
+        self.filled += 1;
+        value
+    }
+
+    /// The next field: `name`, holding `value`.
+    fn value(&mut self, name: &str, value: ApiRecordField) {
+        *self.next(name) = value;
+    }
+
+    /// The next field: `name`, holding the text literal `text` (in the room of the text the entry held, if any).
+    fn text(&mut self, name: &str, text: &str) {
+        match self.next(name) {
+            ApiRecordField::Text(held) => {
+                held.clear();
+                held.push_str(text);
+            }
+            other => *other = ApiRecordField::Text(text.to_string()),
+        }
+    }
+
+    /// Drops the entries past the ones filled.
+    fn finish(self) {
+        self.fields.truncate(self.filled);
+    }
+}
+
 /// Where a session hands the records of a run, as the solver delivers them.
 pub trait RecordSink {
     /// Receives one decoded record as the solver delivers it.
@@ -89,6 +143,9 @@ pub struct Streams {
     /// `<instance path>.trace:<k>` to the instance path, the site and the site's stream, for every
     /// trace site (`emit` in `analog`).
     traces: HashMap<String, (String, u32, String)>,
+    /// Per pin path, the `emit` statement of each site `(reaction, statement)` that writes the pin's stream: what
+    /// `Ir::record_at` finds, found once.
+    sites: HashMap<String, HashMap<(u32, u32), StatementId>>,
 }
 
 impl Streams {
@@ -110,7 +167,27 @@ impl Streams {
                 }
             }
         }
-        Streams { ir, pins, kept: None, traces }
+        let sites = Streams::sites_of(&ir);
+        Streams { ir, pins, kept: None, traces, sites }
+    }
+
+    /// Per pin path, the `emit` of each site that writes the pin's stream, for every instance with a stream.
+    fn sites_of(ir: &Ir) -> HashMap<String, HashMap<(u32, u32), StatementId>> {
+        let mut sites: HashMap<String, HashMap<(u32, u32), StatementId>> = HashMap::new();
+        for instance in ir.instances() {
+            let body = instance.body();
+            if body.streams().is_empty() {
+                continue;
+            }
+            for reaction in 0..body.reactions().len() as u32 {
+                for (statement, id) in body.reaction_statements(reaction).into_iter().enumerate() {
+                    let Statement::Emit { stream, .. } = ir.statement(id) else { continue };
+                    let Some(stream) = body.streams().get(*stream as usize) else { continue };
+                    sites.entry(format!("{}.{}", instance.path(), stream.name)).or_default().insert((reaction, statement as u32), id);
+                }
+            }
+        }
+        sites
     }
 
     /// The pin path `<instance path>.<stream>` of every stream of the design, sorted.
@@ -141,18 +218,45 @@ impl Streams {
         Ok(())
     }
 
+    /// The pin paths whose records the run reads: every stream when none is kept, else the kept ones and the `sim`
+    /// streams, whose `finish` ends the run whatever streams the host asked for (`finish_of`). Sorted.
+    pub fn read_paths(&self) -> Vec<String> {
+        let mut paths: Vec<String> = self
+            .pins
+            .iter()
+            .filter(|(pin, (_, stream, _))| ReservedStream::Simulation.is(&stream.name) || self.kept.as_ref().is_none_or(|kept| kept.contains(*pin)))
+            .map(|(pin, _)| pin.clone())
+            .collect();
+        paths.sort_unstable();
+        paths
+    }
+
+    /// Whether the run reads the trace records of the analog side: a trace is delivered only for a stream the run keeps.
+    pub fn reads_traces(&self) -> bool {
+        self.kept.as_ref().is_some_and(|kept| self.traces.values().any(|(instance, _, stream)| kept.contains(&format!("{instance}.{stream}"))))
+    }
+
     /// The record `o` holds; `None` when `o` is no record. A record of a pin no stream has, of a
     /// site that is no `emit` of that stream, or of bytes that are not its layout's size is a
     /// `Failure`, never a guessed or truncated record.
     pub fn decode(&self, o: &SideObservation) -> Option<Result<Record, Failure>> {
+        let mut record = Record::empty();
+        self.decode_into(o, &mut record).map(|decoded| decoded.map(|()| record))
+    }
+
+    /// As `decode`, into `record`, whose room it reuses: decoding a record with no composite or variant field
+    /// allocates nothing once `record` has grown. `record` is left as it was when `o` is no record.
+    pub(crate) fn decode_into(&self, o: &SideObservation, record: &mut Record) -> Option<Result<(), Failure>> {
         if let ObservationKind::Trace { iteration, bytes } = &o.kind {
-            return self.trace(o, *iteration, bytes);
+            return self.trace(o, *iteration, bytes).map(|decoded| decoded.map(|trace| *record = trace));
         }
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
         if self.kept.as_ref().is_some_and(|kept| !kept.contains(&o.path)) {
             return None;
         }
-        Some(self.record(o, *site, bytes).map(|record| Record { analysis: Some(o.analysis), ..record }))
+        let decoded = self.record_into(o, *site, bytes, record);
+        record.analysis = Some(o.analysis);
+        Some(decoded)
     }
 
     /// The record of a `TRACE` write `o` (Newton iteration `iteration`): the site's stream and
@@ -202,18 +306,19 @@ impl Streams {
         if !ReservedStream::Simulation.is(&stream.name) {
             return None;
         }
-        let record = self.record(o, *site, bytes).ok()?;
+        let mut record = Record::empty();
+        self.record_into(o, *site, bytes, &mut record).ok()?;
         record.holds(ReservedField::Finish.name()).then_some(record.time)
     }
 
-    /// Validates and decodes record bytes, including the site's literal fields when available.
-    fn record(&self, o: &SideObservation, site: Option<(u32, u32)>, bytes: &[u8]) -> Result<Record, Failure> {
+    /// Validates and decodes record bytes into `record`, including the site's literal fields when available.
+    fn record_into(&self, o: &SideObservation, site: Option<(u32, u32)>, bytes: &[u8], record: &mut Record) -> Result<(), Failure> {
         let refused = |why: String| Failure::Backend(format!("a record on `{}` at {}: {why}", o.path, o.time));
         let (instance, stream, layout) = self.pins.get(&o.path).ok_or_else(|| refused("no stream of the design has that path".into()))?;
         if bytes.len() != layout.size as usize {
             return Err(refused(format!("{} bytes where the stream's layout holds {}", bytes.len(), layout.size)));
         }
-        let value = |field: u32| -> Result<(String, ApiRecordField), Failure> {
+        let value = |field: u32| -> Result<(&str, ApiRecordField), Failure> {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &bytes[*offset as usize..(offset + carrier.size()) as usize];
@@ -221,26 +326,41 @@ impl Streams {
                 Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
                 _ => TableCell::decode(&self.ir.carried(&f.value_type), slice)?,
             };
-            Ok((f.name.clone(), ApiRecordField::of(cell)?))
+            Ok((f.name.as_str(), ApiRecordField::of(cell)?))
         };
-        let fields = match site {
+        let mut fill = RecordFill::new(&mut record.fields);
+        match site {
             Some((reaction, statement)) => {
-                let (inst, _) = self.ir.record_at(&o.path, reaction, statement).ok_or_else(|| {
+                let id = self.sites.get(&o.path).and_then(|sites| sites.get(&(reaction, statement))).ok_or_else(|| {
                     refused(format!("statement {statement} of reaction {reaction} is no `emit` of `{}`", stream.name))
                 })?;
-                let id = inst.body().reaction_statements(reaction)[statement as usize];
-                let Statement::Emit { fields, .. } = self.ir.statement(id) else { return Err(refused("the site is no `emit`".into())) };
-                fields
-                    .iter()
-                    .map(|f| match f {
-                        EmitField::Value { field, .. } => value(*field),
-                        EmitField::Text { name, text } => Ok((name.clone(), ApiRecordField::Text(text.clone()))),
-                    })
-                    .collect::<Result<Vec<_>, Failure>>()?
+                let Statement::Emit { fields, .. } = self.ir.statement(*id) else { return Err(refused("the site is no `emit`".into())) };
+                for f in fields {
+                    match f {
+                        EmitField::Value { field, .. } => {
+                            let (name, decoded) = value(*field)?;
+                            fill.value(name, decoded);
+                        }
+                        EmitField::Text { name, text } => fill.text(name, text),
+                    }
+                }
             }
-            None => (0..stream.fields.len() as u32).map(value).collect::<Result<Vec<_>, Failure>>()?,
-        };
-        Ok(Record { time: o.time, instance: instance.clone(), stream: stream.name.clone(), fields, iteration: None, analysis: None })
+            None => {
+                for field in 0..stream.fields.len() as u32 {
+                    let (name, decoded) = value(field)?;
+                    fill.value(name, decoded);
+                }
+            }
+        }
+        fill.finish();
+        record.time = o.time;
+        record.instance.clear();
+        record.instance.push_str(instance);
+        record.stream.clear();
+        record.stream.push_str(&stream.name);
+        record.iteration = None;
+        record.analysis = None;
+        Ok(())
     }
 }
 
@@ -280,9 +400,18 @@ pub(crate) struct RecordDelivery {
     /// The instant of the last `sim` record whose `finish` is known true: where the run ended
     /// by its own model's decision.
     pub(crate) finished: Rc<RefCell<Option<f64>>>,
+    /// The record each delivered one is decoded into, reused from record to record.
+    pub(crate) decoded: Record,
 }
 
 impl Sink for RecordDelivery {
+    /// The printed nets of the run's recorder, the record streams it keeps and, when the run keeps a stream a trace writes,
+    /// the traces: nothing else reaches `observe`'s decoding or the recorder.
+    fn interest(&self) -> SinkInterest {
+        let nets = self.recorder.as_ref().map(|recorder| recorder.borrow().printed_paths()).unwrap_or_default();
+        SinkInterest::Selected { nets, streams: self.streams.read_paths(), traces: self.streams.reads_traces() }
+    }
+
     fn observe(&mut self, o: &SideObservation) {
         // a change with bytes is a net taking a value; one with none is an event firing
         if let (Some(recorder), ObservationKind::Change { bytes }) = (&self.recorder, &o.kind) {
@@ -293,8 +422,8 @@ impl Sink for RecordDelivery {
         if let Some(at) = self.streams.finish_of(o) {
             *self.finished.borrow_mut() = Some(at);
         }
-        match self.streams.decode(o) {
-            Some(Ok(record)) => self.sink.borrow_mut().record(&record),
+        match self.streams.decode_into(o, &mut self.decoded) {
+            Some(Ok(())) => self.sink.borrow_mut().record(&self.decoded),
             Some(Err(failure)) => {
                 self.failure.borrow_mut().get_or_insert(failure);
             }

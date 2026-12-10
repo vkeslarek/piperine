@@ -1,0 +1,20 @@
+//! An `on q.changed()` chain inside one instant: a counter, a copy that reacts to its changes and a second copy that reacts to the first copy.
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges.
+module Source(in clk: Bit, out q: Bit<u8> = 0) {}
+digital for Source { on clk.rise() { q <- q + 1; } }
+
+/// Copies `a` to `b` at each change of `a`.
+module Follow(in a: Bit<u8>, out b: Bit<u8> = 0) {}
+digital for Follow { on a.changed() { b <- a; } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit<u8>; signal r: Bit<u8>; signal s: Bit<u8>;
+    let osc = Osc(clk);
+    let source = Source(clk, q);
+    let first = Follow(q, r);
+    let second = Follow(r, s);
+}

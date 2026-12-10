@@ -73,25 +73,28 @@ code (user, 2026-11-18 and 2026-11-21).
 1. `code-clarity` (delivered: every task T1–T155 done, the `///` tasks included), then the user's review
 2. `resolved-nets-bundles` (required for v1)
 3. `device-abi-simplification` (merged 2026-12-08)
-4. `digital-performance` ("super importante")
-5. `spice-models` phase 0 (the `alias` amendment) and phase 9 (`convolve`) — the parts that touch the language, ABI and solver
-6. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
-7. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-8. `spice-models`, the rest (library MSL and parity only, no core change)
-9. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
-10. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
-11. `foreign-models`
-12. `python-host` (delivered 2026-12-06)
-13. `lang-server`
-14. `book-excellence` — the whole Book reviewed until it earns "excellent": didactic and precise, an internal arc (each chapter knows where it comes from and where it goes), organised around what one does with the language and not only the language itself; idea in `.specs/features/book-excellence/idea.md` (user, 2026-12-07)
-15. `arduino-simulator`, then `esp32-simulator`
+4. `digital-performance` ("super importante"; verification, then delivered once merged)
+5. `spice-models` phase 0 (`alias`) and phase 9 (`convolve`)
+6. `front-end-scaling`: the quadratic compile time of the front end (`Design::impls_of`; 35 s at 10 000 instances, over 72 min at 100 000), so designs up to about 1 million digital elements compile (user, 2026-12-10)
+7. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
+8. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
+9. `spice-models`, the rest (library MSL and parity only, no core change)
+10. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
+11. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
+12. `foreign-models`
+13. `python-host` (delivered 2026-12-06)
+14. `lang-server`
+15. `book-excellence` — the whole Book reviewed until it earns "excellent": didactic and precise, an internal arc (each chapter knows where it comes from and where it goes), organised around what one does with the language and not only the language itself; idea in `.specs/features/book-excellence/idea.md` (user, 2026-12-07)
+16. `arduino-simulator`, then `esp32-simulator`
 
 Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
 
 | Feature | What it delivers | State |
 | --- | --- | --- |
 | `transient-performance` | Faster transients: only observable landings, the tested landing and jump steps, stamps reused, no instant at an idle step, T25's tick epoch. The buck's start went from 804 136 steps / 151.9 s to 210 188 / ~27 s | **delivered** — verified (round 4) and merged (user, 2026-11-22) |
-| `digital-performance` | A digital-only run in bounded memory, no quadratic paths, an allocation-free call, work proportional to activity; last, the whole digital circuit of a compiled unit evaluated in topological order over a flat state until it converges (Verilator-style). Measured today: 175x (counter) to 560 000x (10 000 flops) behind Verilator; memory grows with run length | refined 2026-12-07 by static analysis (spec, `static-analysis.md`, `design.md` on `feature/digital-performance-refine`); design and tasks approved (D1–D7, 2026-12-07); phase 1 done on the branch (the bench of record, Verilator twins, the pre-ABI baseline in `baseline.tsv`); next: rebase on `main`, the post-ABI baseline, then DP-P1 |
+| `digital-performance` | A digital-only run in bounded memory, no quadratic paths, an allocation-free call, work proportional to activity; last, the whole digital circuit of a compiled unit evaluated in topological order over a flat state until it converges (Verilator-style). Measured today: 175x (counter) to 560 000x (10 000 flops) behind Verilator; memory grows with run length | implemented on `feature/digital-performance-refine` (T1 to T66: the bench of record, bounded memory, no quadratic path, an allocation-free call, work proportional to activity, fused domains, the mode of a domain); the run of record (T67) and the documents (T68) are written, in verification before the merge (T69 the final gate, T74 the review). Against the post-ABI baseline: 2.2x to 4.3x on the small cases, 57x to 5 300x on the wide ones; the slope is within 0.04 of Verilator's on flops and pipeline; the small cases stay about 70x to 100x behind Verilator (GAPS V24); `DP-P3.3 dpwm`, which failed in the run of record (GAPS V26), passes since its fix (a fused commit's long bytes in a kept buffer) |
+| `fusion-widening` | Fusion beyond its first cut: the exclusions of GAPS V20, V21, V22, V23, a `TooSmall` threshold that leaves tiny domains unfused (V24) and the fixed cost of a run (V25) | after v1 (named by `digital-performance`) |
+| `front-end-scaling` | The front end's quadratic compile time (`Design::impls_of`, GAPS V19), so designs up to about 1 million digital elements compile | v1 order item 6; refined by a Fable agent (user, 2026-12-10) |
 | `host-iii` | `force`, `release`, waits for an event, continued transients (H1, H6) | spec |
 | `device-abi-simplification` | The device ABI rewritten in place as a specification of record (`docs/abi/`): nine kinds of thing and four catalogues, a typed authoring surface, the device-authoring attributes (`piperine-abi-macros`), the seam's names, two Book chapters; the version stays `piperine_abi_1` 1.0 | merged to `main` 2026-12-08 (tag `device-abi-simplification-base` marks its base); the specification is published as an artifact beside the Book and the language specification |
 | `host-analyses` | S-parameters, Fourier, distortion, operating-point variables (H2) | spec |

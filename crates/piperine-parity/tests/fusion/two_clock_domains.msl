@@ -1,0 +1,21 @@
+//! Two clock domains: two oscillators of different frequencies, a counter on each, and a sampler of both counts clocked by the first. Two outside triggers are two domains (the sampler joins the first).
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges.
+module Count(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Count { on clk.rise() { n <- n + 1; } }
+
+/// Samples the count of the other clock at each rising edge of its own.
+module Sample(in clk: Bit, in other: Bit<u8>, out seen: Bit<u8> = 0) {}
+digital for Sample { on clk.rise() { seen <- other; } }
+
+module Top() {
+    signal fast: Bit; signal slow: Bit; signal a: Bit<u8>; signal b: Bit<u8>; signal seen: Bit<u8>;
+    let fast_clock = Osc(fast) { f: 100M };
+    let slow_clock = Osc(slow) { f: 70M };
+    let count_a = Count(fast, a);
+    let count_b = Count(slow, b);
+    let sample = Sample(fast, b, seen);
+}

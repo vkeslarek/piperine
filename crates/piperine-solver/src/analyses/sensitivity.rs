@@ -321,8 +321,10 @@ impl<'a> ParamStampCollector<'a> {
         let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
         let mut jac = vec![0.0; f.partials.len()];
         let seed = vec![1u8; f.partials.len()];
-        inst.handle
-            .evaluate(function_index, &input, &mut output, &seed, &mut jac)
+        bound
+            .digital
+            .plan()
+            .evaluate(instance, function_index, &input, &mut output, &seed, &mut jac)
             .map_err(|e| sens(format!("instance `{}`: function `{}`: {e}", inst.path, f.name)))?;
         let mut edges = Vec::new();
         for (position, p) in f.partials.iter().enumerate() {

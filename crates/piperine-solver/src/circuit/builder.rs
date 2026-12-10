@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
 use crate::circuit::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort};
+use crate::circuit::fused::FusedDevice;
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::ground::GroundName;
 use crate::circuit::result::Result;
@@ -121,7 +122,21 @@ impl CircuitBuilder {
             path: path.to_string(),
             values: values.iter().map(|(n, v)| (n.to_string(), v.clone())).collect(),
             ports: ports.to_vec(),
+            fused: None,
         });
+        self
+    }
+
+    /// Adds the fused unit `unit_type` at `path` (design.md §8.5), its ports bound as `device` binds them: a device that
+    /// stands for the members of a domain. `fused` says what it holds: each member net becomes a net of the digital
+    /// plan read through its slot of the unit's state, by its own name; each member's param is its port's net, set by
+    /// the member's path and the param's name. A `pass_limit` param no value is given for is the microstep bound
+    /// [`build`](Self::build) binds with.
+    pub fn fused_device(&mut self, unit_type: &'static piperine_abi::raw::RawDeviceType, path: &str, values: &[(&str, ParamValue)], ports: &[BindPort], fused: FusedDevice) -> &mut Self {
+        self.device(unit_type, path, values, ports);
+        if let Some(spec) = self.devices.last_mut() {
+            spec.fused = Some(fused);
+        }
         self
     }
 
@@ -171,6 +186,9 @@ impl CircuitBuilder {
     pub fn build(mut self) -> Result<CircuitInstance> {
         if let Some(refusal) = self.refused_names.first() {
             return Err(AnalogError::simple(SolverDomain::Device, refusal.clone()));
+        }
+        for spec in &mut self.devices {
+            spec.limit_passes(self.microsteps, piperine_digital_solver::tick::TickResolution { seconds_per_tick: self.resolution });
         }
         let temperature = piperine_analog_solver::tolerances::Tolerances::default().temperature;
         let recipe = crate::circuit::bind::Recipe {

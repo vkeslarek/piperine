@@ -45,6 +45,14 @@ impl<T> Journal<T> {
         }
     }
 
+    /// `close`, handing each entry of a log that empties to `each`, oldest first.
+    pub(crate) fn close_each(&mut self, each: impl FnMut(T)) {
+        self.depth = self.depth.saturating_sub(1);
+        if self.depth == 0 {
+            self.entries.drain(..).for_each(each);
+        }
+    }
+
     /// Whether a mark is open, so a change is recorded.
     pub(crate) fn is_open(&self) -> bool {
         self.depth > 0

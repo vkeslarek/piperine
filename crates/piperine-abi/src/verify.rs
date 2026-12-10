@@ -51,9 +51,9 @@ impl VerifyVerdict {
     /// A function that faults at the point returns its `CallError`.
     /// Kept for the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`).
     pub fn of_partials(handle: &DeviceHandle, k: u32, input: &[Vec<u8>], rel_tol: f64) -> Result<VerifyVerdict, CallError> {
-        let view = ShapeView::of(handle.shape()).map_err(|refused| FunctionCall::fault(format!("the shape is unreadable: {refused}")))?;
-        let specification = view.tables().functions.get(k as usize).ok_or_else(|| FunctionCall::fault(format!("function {k} does not exist")))?;
-        let call = FunctionCall { handle, function: FunctionIndex::at(k), lengths: FrameLengths::of(&view), partials: specification.partials.len() };
+        let view = ShapeView::of(handle.shape()).map_err(|refused| PartialsProbe::fault(format!("the shape is unreadable: {refused}")))?;
+        let specification = view.tables().functions.get(k as usize).ok_or_else(|| PartialsProbe::fault(format!("function {k} does not exist")))?;
+        let call = PartialsProbe { handle, function: FunctionIndex::at(k), lengths: FrameLengths::of(&view), partials: specification.partials.len() };
         let (out, jacobian) = call.run(input, &vec![1u8; call.partials])?;
         if let Some(limit) = call.active_limit(specification, &out) {
             return Ok(VerifyVerdict::Skipped { limit });
@@ -87,7 +87,7 @@ struct FiniteDifference {
 }
 
 /// One function of an instance called at points around the verified one.
-struct FunctionCall<'a> {
+struct PartialsProbe<'a> {
     /// The instance.
     handle: &'a DeviceHandle,
     /// The function verified.
@@ -98,7 +98,7 @@ struct FunctionCall<'a> {
     partials: usize,
 }
 
-impl FunctionCall<'_> {
+impl PartialsProbe<'_> {
     /// A fault the verifier reports itself, with `message`.
     fn fault(message: String) -> CallError {
         CallError { status: crate::raw::status::FAULT, code: 0, message }

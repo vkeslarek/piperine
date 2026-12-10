@@ -56,13 +56,17 @@ impl PartialEq for Aligned {
     }
 }
 
-/// A net's value, previous value, and microstep stamps.
+/// A net's place in the store's bytes, and its microstep stamps.
 #[derive(Clone, Debug, PartialEq)]
 struct NetBytes {
     kind: DigitalNetKind,
     quiet: bool,
-    value: Aligned,
-    previous: Aligned,
+    /// The first byte of the value in the store's bytes, a multiple of 16; the previous value follows at the next.
+    at: usize,
+    /// The length of the value.
+    len: usize,
+    /// The length of the previous value: the value's, or 0 for a `QUIET` net.
+    previous_len: usize,
     /// The microstep of the last change (0: never).
     changed_at: u64,
     /// The microstep of the last firing (0: never).
@@ -72,10 +76,33 @@ struct NetBytes {
     first: bool,
 }
 
+impl NetBytes {
+    /// Where the value sits in the store's bytes.
+    fn value(&self) -> std::ops::Range<usize> {
+        self.at..self.at + self.len
+    }
+
+    /// Where the previous value sits in the store's bytes: right after the value, on the next 16-byte boundary.
+    fn previous(&self) -> std::ops::Range<usize> {
+        let start = self.at + self.len.next_multiple_of(ALIGN);
+        start..start + self.previous_len
+    }
+
+    /// The bytes the value and the previous value take, padding included.
+    fn span(len: usize, previous_len: usize) -> usize {
+        len.next_multiple_of(ALIGN) + previous_len.next_multiple_of(ALIGN)
+    }
+}
+
 /// One net's bytes and stamps, saved to put it back (the relaxation of a cycle writes
 /// intermediate values the run must not see).
 #[derive(Clone, Debug, PartialEq)]
-pub struct NetState(NetBytes);
+pub struct NetState {
+    /// The stamps and the place of the bytes.
+    net: NetBytes,
+    /// The value, then the previous value.
+    bytes: Vec<u8>,
+}
 
 /// One net's state before its first change under a mark: the stamps and where its bytes sit in
 /// the journal's arena (value, then previous). The buffers keep their size, so a rewind copies
@@ -114,10 +141,42 @@ impl PartialEq for NetJournal {
     }
 }
 
+/// Nets stamped in a microstep, each with that microstep, in the order they were stamped: those of the current
+/// microstep are the tail of the list. Without an open mark the list holds the current microstep's alone; under a
+/// mark it keeps every stamp since the outermost one, so a rewind truncates it to the mark's length and the stamps of
+/// the mark's own microstep are its tail again. A net is listed when its stamp moves to the microstep, so it is listed
+/// once per microstep (a `restore_net` that moves a stamp back may list it again; a reader deduplicates).
+#[derive(Clone, Debug, Default)]
+struct MovedNets(Vec<(u64, DigitalNetId)>);
+
+impl PartialEq for MovedNets {
+    /// The list is an index of the nets' own stamps, which the stores compare: it adds nothing to compare.
+    fn eq(&self, _: &MovedNets) -> bool {
+        true
+    }
+}
+
+impl MovedNets {
+    /// The nets listed in microstep `step`, newest first.
+    fn at(&self, step: u64) -> impl Iterator<Item = DigitalNetId> + '_ {
+        self.0.iter().rev().take_while(move |(stamped, _)| *stamped == step).map(|(_, net)| *net)
+    }
+
+    /// Forgets every entry of a microstep before `step`: once no mark is open, no rewind can return to them.
+    fn keep_only(&mut self, step: u64) {
+        let kept = self.at(step).count();
+        self.0.drain(..self.0.len() - kept);
+    }
+}
+
 /// Where a store stood when it was marked: the length of its log and its microstep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoreMark {
     len: usize,
+    /// The length of the list of fired nets.
+    fired: usize,
+    /// The length of the list of changed nets.
+    changed: usize,
     /// The length of the log of element writes.
     elements: usize,
     arena: usize,
@@ -128,6 +187,9 @@ pub struct StoreMark {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Store {
     nets: Vec<NetBytes>,
+    /// Every net's value and previous value, net after net in id order, each on a 16-byte boundary: one allocation,
+    /// so the nets the instances of a design read and write sit together.
+    bytes: Aligned,
     /// The array nets, by net index: an array net's `NetBytes` holds no bytes, its elements live here.
     arrays: BTreeMap<u32, SparseArray>,
     /// What each element write replaced, for `rewind`.
@@ -135,6 +197,10 @@ pub struct Store {
     /// The current microstep; starts at 1 so a stamp of 0 means "never".
     step: u64,
     journal: NetJournal,
+    /// The event nets fired, the current microstep's last.
+    fired: MovedNets,
+    /// The nets whose `changed_at` stamp moved, the current microstep's last.
+    changed: MovedNets,
 }
 
 impl Store {
@@ -146,24 +212,20 @@ impl Store {
             .filter(|(_, s)| s.count > 0)
             .map(|(i, s)| (i as u32, SparseArray::new(s.count, s.size, ArrayInitialValue::of(&s.initial_value, s.size))))
             .collect();
+        let mut end = 0;
         let nets: Vec<NetBytes> = specs
             .iter()
             .map(|s| {
                 let quiet = s.is_quiet();
-                let size = if s.count > 0 { 0 } else { s.size as usize };
-                NetBytes {
-                    kind: s.kind,
-                    quiet,
-                    value: Aligned::zeroed(size),
-                    previous: Aligned::zeroed(if quiet { 0 } else { size }),
-                    changed_at: 0,
-                    fired_at: 0,
-                    first: false,
-                }
+                let len = if s.count > 0 { 0 } else { s.size as usize };
+                let previous_len = if quiet { 0 } else { len };
+                let at = end;
+                end += NetBytes::span(len, previous_len);
+                NetBytes { kind: s.kind, quiet, at, len, previous_len, changed_at: 0, fired_at: 0, first: false }
             })
             .collect();
         let journal = NetJournal { log: Journal::default(), arena: Vec::new(), epoch: 1, stamped: vec![0; nets.len()] };
-        Store { nets, arrays, elements: Journal::default(), step: 1, journal }
+        Store { nets, bytes: Aligned::zeroed(end), arrays, elements: Journal::default(), step: 1, journal, fired: MovedNets::default(), changed: MovedNets::default() }
     }
 
     /// Starts journaling: from here to the matching `release`, the first previous state of each
@@ -171,17 +233,18 @@ impl Store {
     /// Marks nest.
     pub fn mark(&mut self) -> StoreMark {
         self.journal.epoch += 1;
-        StoreMark { len: self.journal.log.open(), elements: self.elements.open(), arena: self.journal.arena.len(), step: self.step }
+        StoreMark { len: self.journal.log.open(), fired: self.fired.0.len(), changed: self.changed.0.len(), elements: self.elements.open(), arena: self.journal.arena.len(), step: self.step }
     }
 
     /// Puts every net written since `mark` back, and the microstep. The mark stays open.
     pub fn rewind(&mut self, mark: &StoreMark) {
         while let Some(saved) = self.journal.log.pop_above(mark.len) {
             let net = &mut self.nets[saved.net];
-            let (value, previous) = (net.value.len, net.previous.len);
-            let bytes = &self.journal.arena[saved.at..saved.at + value + previous];
-            net.value.bytes_mut().copy_from_slice(&bytes[..value]);
-            net.previous.bytes_mut().copy_from_slice(&bytes[value..]);
+            let (value, previous) = (net.value(), net.previous());
+            let bytes = &self.journal.arena[saved.at..saved.at + value.len() + previous.len()];
+            let into = self.bytes.bytes_mut();
+            into[value.clone()].copy_from_slice(&bytes[..value.len()]);
+            into[previous].copy_from_slice(&bytes[value.len()..]);
             net.changed_at = saved.changed_at;
             net.fired_at = saved.fired_at;
             net.first = saved.first;
@@ -192,6 +255,8 @@ impl Store {
             }
         }
         self.journal.arena.truncate(mark.arena);
+        self.fired.0.truncate(mark.fired);
+        self.changed.0.truncate(mark.changed);
         self.step = mark.step;
         self.journal.epoch += 1;
     }
@@ -202,7 +267,15 @@ impl Store {
         self.journal.log.close();
         if !self.journal.log.is_open() {
             self.journal.arena.clear();
+            self.fired.keep_only(self.step);
+            self.changed.keep_only(self.step);
         }
+    }
+
+    /// How many entries the lists of fired and changed nets hold (a diagnostic): with no mark open, those of the
+    /// current microstep alone.
+    pub fn listed_nets(&self) -> usize {
+        self.fired.0.len() + self.changed.0.len()
     }
 
     /// The number of nets the log holds a previous state of (a diagnostic).
@@ -216,8 +289,8 @@ impl Store {
             self.journal.stamped[net] = self.journal.epoch;
             let n = &self.nets[net];
             let saved = Saved { net, changed_at: n.changed_at, fired_at: n.fired_at, first: n.first, at: self.journal.arena.len() };
-            self.journal.arena.extend_from_slice(n.value.bytes());
-            self.journal.arena.extend_from_slice(n.previous.bytes());
+            self.journal.arena.extend_from_slice(&self.bytes.bytes()[n.value()]);
+            self.journal.arena.extend_from_slice(&self.bytes.bytes()[n.previous()]);
             self.journal.log.push(saved);
         }
     }
@@ -229,7 +302,7 @@ impl Store {
 
     /// The bytes of `net` (`VALUE`).
     pub fn value(&self, net: DigitalNetId) -> &[u8] {
-        self.net(net).value.bytes()
+        &self.bytes.bytes()[self.net(net).value()]
     }
 
     /// The bytes of `net` as the analog side reads them: a net's value, or, of an array net, the elements of each window the analog
@@ -273,7 +346,7 @@ impl Store {
 
     /// The bytes before the most recent change (`PREVIOUS`); empty for a `QUIET` net.
     pub fn previous(&self, net: DigitalNetId) -> &[u8] {
-        self.net(net).previous.bytes()
+        &self.bytes.bytes()[self.net(net).previous()]
     }
 
     /// `CHANGED`: the net changed in this microstep, or an event net fired in it.
@@ -302,35 +375,48 @@ impl Store {
             self.journal_net(net.0 as usize);
             let n = &mut self.nets[net.0 as usize];
             n.first = false;
-            n.value.bytes_mut()[at..at + bytes.len()].copy_from_slice(bytes);
-            if !n.quiet {
-                let value = n.value.bytes().to_vec();
-                n.previous.bytes_mut().copy_from_slice(&value);
-                n.changed_at = step;
+            let (value, previous, quiet) = (n.value(), n.previous(), n.quiet);
+            self.bytes.bytes_mut()[value.start + at..value.start + at + bytes.len()].copy_from_slice(bytes);
+            if !quiet {
+                self.bytes.bytes_mut().copy_within(value, previous.start);
+                self.stamp_change(net, step);
             }
             return true;
         }
-        if self.nets[net.0 as usize].value.bytes()[at..at + bytes.len()] == *bytes {
+        let (value, previous, quiet) = { let n = &self.nets[net.0 as usize]; (n.value(), n.previous(), n.quiet) };
+        let target = value.start + at..value.start + at + bytes.len();
+        if self.bytes.bytes()[target.clone()] == *bytes {
             return false;
         }
         self.journal_net(net.0 as usize);
-        let n = &mut self.nets[net.0 as usize];
-        if !n.quiet {
-            n.previous.bytes_mut().copy_from_slice(n.value.bytes());
-            n.changed_at = step;
+        if !quiet {
+            self.bytes.bytes_mut().copy_within(value, previous.start);
         }
-        n.value.bytes_mut()[at..at + bytes.len()].copy_from_slice(bytes);
+        self.bytes.bytes_mut()[target].copy_from_slice(bytes);
+        if !quiet {
+            self.stamp_change(net, step);
+        }
         true
+    }
+
+    /// Marks `net` changed in microstep `step`, listing it the first time in that microstep.
+    fn stamp_change(&mut self, net: DigitalNetId, step: u64) {
+        let n = &mut self.nets[net.0 as usize];
+        if n.changed_at != step {
+            self.changed.0.push((step, net));
+        }
+        n.changed_at = step;
     }
 
     /// Gives `net` the value `bytes` as the value it had from the start: `PREVIOUS` is the same
     /// bytes and nothing is stamped as a change. For the initial value of a param, which is no change.
     pub fn seed(&mut self, net: DigitalNetId, bytes: &[u8]) {
         self.journal_net(net.0 as usize);
-        let n = &mut self.nets[net.0 as usize];
-        n.value.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
-        if !n.quiet {
-            n.previous.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
+        let n = &self.nets[net.0 as usize];
+        let (value, previous, quiet) = (n.value().start, n.previous().start, n.quiet);
+        self.bytes.bytes_mut()[value..value + bytes.len()].copy_from_slice(bytes);
+        if !quiet {
+            self.bytes.bytes_mut()[previous..previous + bytes.len()].copy_from_slice(bytes);
         }
     }
 
@@ -341,15 +427,28 @@ impl Store {
         self.nets[net.0 as usize].first = true;
     }
 
+    /// Whether `net` holds no value yet: its next write is its initial value (`expect_initial`).
+    pub fn is_first(&self, net: DigitalNetId) -> bool {
+        self.nets[net.0 as usize].first
+    }
+
     /// The saved state of `net`.
     pub fn save_net(&self, net: DigitalNetId) -> NetState {
-        NetState(self.net(net).clone())
+        let n = self.net(net);
+        let mut bytes = self.bytes.bytes()[n.value()].to_vec();
+        bytes.extend_from_slice(&self.bytes.bytes()[n.previous()]);
+        NetState { net: n.clone(), bytes }
     }
 
     /// Puts `net` back as `state` saved it.
     pub fn restore_net(&mut self, net: DigitalNetId, state: &NetState) {
         self.journal_net(net.0 as usize);
-        self.nets[net.0 as usize] = state.0.clone();
+        let n = &state.net;
+        let (value, previous) = (n.value(), n.previous());
+        let into = self.bytes.bytes_mut();
+        into[value.clone()].copy_from_slice(&state.bytes[..value.len()]);
+        into[previous].copy_from_slice(&state.bytes[value.len()..]);
+        self.nets[net.0 as usize] = n.clone();
     }
 
     /// The array net `net`, or `None` when it is no array.
@@ -385,7 +484,9 @@ impl Store {
         let Some(array) = self.arrays.get_mut(&net.0) else { panic!("net {} is no array net", net.0) };
         let Some(undo) = array.write(net.0, element, offset, bytes, step) else { return false };
         self.elements.push(undo);
-        self.nets[net.0 as usize].changed_at = step;
+        // the net's stamp is journaled, so a rewind takes it back with the element
+        self.journal_net(net.0 as usize);
+        self.stamp_change(net, step);
         true
     }
 
@@ -402,11 +503,36 @@ impl Store {
     pub fn fire(&mut self, net: DigitalNetId) {
         self.journal_net(net.0 as usize);
         let step = self.step;
+        if self.nets[net.0 as usize].fired_at != step {
+            self.fired.0.push((step, net));
+        }
         self.nets[net.0 as usize].fired_at = step;
     }
 
-    /// Starts the next microstep: every `CHANGED` and every firing of the last one reads 0.
+    /// The event nets fired in this microstep, each a net [`Store::fired`] holds to; newest first. Found in the
+    /// list of firings, so the cost is the number fired, not the number of nets.
+    pub fn fired_nets(&self) -> impl Iterator<Item = DigitalNetId> + '_ {
+        self.fired.at(self.step).filter(|net| self.fired(*net))
+    }
+
+    /// The nets that changed or fired in this microstep (each a net [`Store::changed`] holds to, or an array net an
+    /// element of which changed), in increasing id order and each once, into `out`, which it empties first. Found in
+    /// the lists of stamps, so the cost is the number that moved, not the number of nets.
+    pub fn changed_nets_into(&self, out: &mut Vec<DigitalNetId>) {
+        out.clear();
+        out.extend(self.fired_nets());
+        out.extend(self.changed.at(self.step).filter(|net| self.nets[net.0 as usize].changed_at == self.step));
+        out.sort_unstable();
+        out.dedup();
+    }
+
+    /// Starts the next microstep: every `CHANGED` and every firing of the last one reads 0. Without an open mark
+    /// the firings of the last microstep are forgotten.
     pub fn begin_microstep(&mut self) {
         self.step += 1;
+        if !self.journal.log.is_open() {
+            self.fired.0.clear();
+            self.changed.0.clear();
+        }
     }
 }

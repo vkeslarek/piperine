@@ -1,0 +1,29 @@
+//! Two definitions of one unit that fault on the same change, which a function left out that one of them reads orders otherwise unfused than the unit's static order: the fault reported is the one of the definition the per-instance order runs first.
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Reads past the end of an array when `i` is not below 3.
+fn element(a: [u8; 3], i: u8) -> u8 { a[i] }
+
+/// Counts the rising edges.
+module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Counter { on clk.rise() { n <- n + 1; } }
+
+/// Looks the count up in a table of three, plus an offset: fused with the counter, it waits for the offset unfused.
+module Pick(in n: Bit<u8>, in w: Bit<u8>, out y: Bit<u8>) { y = element([1, 2, 3], n) + w; }
+
+/// Looks the count up in a table of three: fused with the counter.
+module Lookup(in n: Bit<u8>, out y: Bit<u8>) { y = element([1, 2, 3], n); }
+
+/// An offset: left out of every domain (a param with a `where`).
+module Offset(in n: Bit<u8>, out w: Bit<u8>) { k: u8 = 0 where k < 8; w = n - n + k; }
+
+module Top() {
+    signal clk: Bit; signal n: Bit<u8>; signal w: Bit<u8>; signal y1: Bit<u8>; signal y2: Bit<u8>;
+    let osc = Osc(clk);
+    let counter = Counter(clk, n);
+    let p = Pick(n, w, y1);
+    let q = Lookup(n, y2);
+    let f = Offset(n, w);
+}

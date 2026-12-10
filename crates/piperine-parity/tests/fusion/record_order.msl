@@ -1,0 +1,24 @@
+//! The order of the records of one stream in one instant: two reactions on the same edge, the first logging at its statements 0 and 1, the second at its statement 0. The records come in the order the reactions made them (a, b, c), not in the order the commits apply in (a, c, b).
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges: the logic beside the design, which is fused.
+module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Counter { on clk.rise() { n <- n + 1; } }
+
+/// Three `log`s over two reactions.
+module Talk(in clk: Bit) {}
+digital for Talk {
+    on clk.rise() {
+        log(Severity::Info, "a");
+        log(Severity::Warning, "b");
+    }
+    on clk.rise() { log(Severity::Error, "c"); }
+}
+
+module Top() {
+    signal clk: Bit;
+    let osc = Osc(clk);
+    let talk = Talk(clk);
+}

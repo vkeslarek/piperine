@@ -1,0 +1,17 @@
+//! A ripple counter: four toggle flops, each clocked by the falling edge of the one before. One domain, four microsteps deep at the instant the last bit of the count carries.
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Toggles `q` at each falling edge of its clock.
+module Stage(in clk: Bit, out q: Bit = false) {}
+digital for Stage { on clk.fall() { q <- !q; } }
+
+module Top() {
+    signal clk: Bit; signal q0: Bit; signal q1: Bit; signal q2: Bit; signal q3: Bit;
+    let osc = Osc(clk);
+    let s0 = Stage(clk, q0);
+    let s1 = Stage(q0, q1);
+    let s2 = Stage(q1, q2);
+    let s3 = Stage(q2, q3);
+}

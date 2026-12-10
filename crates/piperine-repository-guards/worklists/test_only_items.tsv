@@ -1,4 +1,10 @@
+crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a consumer matches on (T43); the digital solver's reshape and the owner's fault read it when they move to the view (T45, T46)
+crates/piperine-abi/src/caller.rs::DeviceHandle::locks_taken	kept: the diagnostic count of an instance's locks that proves an unshared handle takes none and a hold one per instant (digital-performance T24)
+crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
+crates/piperine-abi/src/raw/library.rs::RawDeviceType::implemented_by	kept: the safe constructor of a device type the specification names; the worked examples and the hand-written test devices are made with it
+crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification
+crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
 crates/piperine-abi/src/verify.rs::VerifyVerdict::of_partials	kept: the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`)
 crates/piperine-analog-solver/src/convergence.rs::ConvergencePlan::with_newton	kept: the host that swaps the Newton strategy
 crates/piperine-analog-solver/src/convergence.rs::ConvergencePlan::with_stepper	kept: the host that swaps the stepper
@@ -10,18 +16,29 @@ crates/piperine-api/src/session.rs::Session::noise_probe	kept: the Rust host of 
 crates/piperine-api/src/session/source.rs::NodeSource::with_ac	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session/source.rs::NodeSource::with_corners	kept: the Rust host of `piperine-api`
 crates/piperine-digital-solver/src/array.rs::SparseArray::written_len	kept: a host reading array nets
+crates/piperine-digital-solver/src/commit_bytes.rs::CommitBytes::is_inline	kept: the diagnostic that tells a commit's inline bytes from its heap bytes (digital-performance T27)
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::drain_observations	kept: the engine boundary that hands a host every observation since the last drain, which the boundary tests hold; the owner stopped calling it before T23
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::holds_settle_commits	kept: a solver reading the settle state
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::host_commit_element	kept: a host writing array nets
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_commits	kept: a host that restores checkpoints reads the queue's journal as it reads the store's
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_nets	kept: a host that restores checkpoints
-crates/piperine-digital-solver/src/engine.rs::EngineDigital::observations	kept: a host that drains the digital observations
-crates/piperine-digital-solver/src/plan.rs::FnNode::over_whole_nets	kept: the plan shape readers
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::settle_lookups	kept: the diagnostic count of the settle lookups the digital-performance tests read (before T23)
+crates/piperine-digital-solver/src/engine.rs::Mark::dirty_steps	kept: the diagnostic of the dirty steps a mark saves, which proves a mark costs what is dirty (digital-performance T34)
+crates/piperine-digital-solver/src/observe.rs::ObservationNames::named_count	kept: the diagnostic count of the names taken at bind the digital-performance tests read (before T23)
+crates/piperine-digital-solver/src/plan.rs::DigitalPlan::analyze	kept: the host that runs the bind rules over shapes alone (the bind tests)
+crates/piperine-digital-solver/src/plan.rs::DigitalPlan::call_scratch_capacity	kept: the diagnostic of the bytes the function-call scratch holds, which proves a call grows none (digital-performance T28)
+crates/piperine-digital-solver/src/plan.rs::DigitalPlan::microstep_scratch_capacity	kept: the diagnostic of the room the lists of a microstep's reactions hold, which proves a reaction call grows none (digital-performance T29)
+crates/piperine-digital-solver/src/plan.rs::DigitalPlan::shape_readings	kept: the diagnostic count of the function readings bind took into call plans, which proves a run takes none (digital-performance T28)
+crates/piperine-digital-solver/src/queue.rs::Queue::take_due	kept: the take of a caller that keeps no list of its own; the engine takes into its list (take_due_into, digital-performance T71)
+crates/piperine-digital-solver/src/queue.rs::Queue::visited_by_last_push	kept: the diagnostic count of the entries a push visits the digital-performance tests read (before T23)
+crates/piperine-digital-solver/src/store.rs::Store::listed_nets	kept: the diagnostic of the entries the lists of moved nets hold, which proves a released mark leaves one microstep's (digital-performance T35, T36)
 crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
-crates/piperine-ir/src/model/reading/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
 crates/piperine-ir/src/model/print.rs::Ir::print_structural	kept: an IR printing host
+crates/piperine-ir/src/model/reading/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
+crates/piperine-ir/src/model/reading.rs::Ir::record_at	kept: the IR's decoder of a record's site for a host that reads one record alone; the host library finds every site once, at `Streams::of` (digital-performance T75)
 crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::files_read	-
 crates/piperine-language/src/msl/parser/expression.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
-crates/piperine-language/src/pom/design.rs::Design::dump	-
 crates/piperine-language/src/pom/design.rs::Design::from_json	-
 crates/piperine-language/src/pom/design.rs::Design::type_count	-
 crates/piperine-language/src/pom/design.rs::DesignBuilder::std_source	kept: the host seam that replaces the embedded standard library; only the tests of the front end replace it, no product caller does
@@ -53,6 +70,13 @@ crates/piperine-parity/src/compiled.rs::CompiledDevice::run_with_partials	kept: 
 crates/piperine-parity/src/contract.rs::ToleranceContract::phase_applies	-
 crates/piperine-parity/src/corpus.rs::Twin::command_arguments	-
 crates/piperine-parity/src/corpus.rs::Twin::expected_stdout	-
+crates/piperine-parity/src/digital_cases.rs::BenchCase::calls_per_cycle	kept: the bench targets of `piperine-api` read the device calls of a cycle; the library holds the case table
+crates/piperine-parity/src/digital_cases.rs::BenchCase::assert_probe	kept: the bench targets of `piperine-api` check the probe of a case against its rule
+crates/piperine-parity/src/digital_cases.rs::BenchSelection::cycles_of	kept: the bench targets of `piperine-api` take the cycles a case runs from the selection
+crates/piperine-parity/src/digital_session.rs::BenchSession::open_in	kept: the bench target (`digital_bench`, test = false) opens a case with every fused domain forced into one mode
+crates/piperine-parity/src/digital_session.rs::BenchSession::open_with_files	kept: the bench targets (`digital_bench_heap`, test = false) open a case with both files named
+crates/piperine-parity/src/digital_session.rs::BenchSession::probe_value	kept: the bench targets of `piperine-api` read the last value of a case's probe
+crates/piperine-parity/src/digital_session.rs::BenchSession::table_file_text	kept: the bench target reads the probe back from the table file
 crates/piperine-parity/src/golden.rs::Golden::complex	-
 crates/piperine-parity/src/golden.rs::Golden::expect_rows	-
 crates/piperine-parity/src/golden.rs::Golden::printed_complex	-
@@ -93,10 +117,4 @@ crates/piperine-solver/src/circuit/result.rs::TransientStep::with_digital	kept: 
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
-crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: the generated runtime
-crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
-crates/piperine-abi/src/raw/library.rs::RawDeviceType::implemented_by	kept: the safe constructor of a device type the specification names; the worked examples and the hand-written test devices are made with it
-crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a consumer matches on (T43); the digital solver's reshape and the owner's fault read it when they move to the view (T45, T46)
-crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
-crates/piperine-digital-solver/src/plan.rs::DigitalPlan::analyze	kept: the host that runs the bind rules over shapes alone (the bind tests)
-crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification
+

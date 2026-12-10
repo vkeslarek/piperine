@@ -2,7 +2,8 @@
 
 use std::io::{self, Write};
 
-use piperine_api::{TableCell, ApiRecordField, Record};
+use crate::record::{ApiRecordField, Record};
+use crate::table::TableCell;
 
 /// A record laid out for a file a script reads.
 pub struct JsonRecord;
@@ -47,7 +48,7 @@ impl JsonRecord {
 
     /// An `f16`, `f32` or `f128` as a JSON number in its shortest form that reads back as the same value (a NaN or an infinity
     /// is the string `"NaN"`, `"inf"` or `"-inf"`, as a real is).
-    fn float(value: &piperine_api::FloatCell) -> String {
+    fn float(value: &crate::number_cell::FloatCell) -> String {
         if value.is_finite() {
             return value.text();
         }
@@ -89,7 +90,7 @@ impl JsonRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use piperine_api::CompositeCell;
+    use crate::composite::CompositeCell;
 
     /// A record as the JSON line a script reads.
     struct RecordedLine;

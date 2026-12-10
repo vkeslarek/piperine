@@ -68,10 +68,10 @@ fn disjoint_byte_ranges_of_one_statement_do_not_remove_each_other() {
     q.push(QueueEntries::commit(0, 2, 3, 1, 5), false); // byte 2, earlier due
     assert_eq!(q.len(), 3);
     // a two-byte commit over bytes 1..3 overlaps byte 1 only (byte 2 is due earlier)
-    q.push(Pending { bytes: vec![7, 8], ..QueueEntries::commit(0, 1, 0, 2, 10) }, false);
+    q.push(Pending { bytes: vec![7, 8].into(), ..QueueEntries::commit(0, 1, 0, 2, 10) }, false);
     let mut got = Vec::new();
     while let Some(at) = q.next_due() {
-        got.extend(q.take_due(at).iter().map(|c| (c.offset, c.bytes.clone())));
+        got.extend(q.take_due(at).iter().map(|c| (c.offset, c.bytes.to_vec())));
     }
     assert_eq!(got, [(2, vec![3]), (1, vec![7, 8]), (0, vec![1])]);
 }
@@ -174,6 +174,56 @@ fn a_rewind_restores_a_removal() {
     assert_eq!(QueueEntries::due_at(&mut q, 20), [1, 2]);
 }
 
+/// DP-P2 AC 5: transport of a new commit examines the pending commits of its own net and element only,
+/// however many commits of other targets are pending, at the same due instant or any other.
+#[test]
+fn a_push_visits_only_the_pending_commits_of_its_target() {
+    for others in [10u32, 1000] {
+        let mut q = Queue::new();
+        for k in 0..others {
+            // other nets, due with the target's commits and around them
+            q.push(Pending { net: DigitalNetId(2 + k), ..QueueEntries::commit(0, 0, 7, 0, 18 + i64::from(k % 5)) }, false);
+        }
+        q.push(QueueEntries::commit(0, 0, 1, 0, 20), false); // the target's: transported by the new commit
+        q.push(Pending { statement: 1, ..QueueEntries::commit(1, 0, 2, 0, 20) }, false); // the target's: another statement, stays
+        q.push(Pending { element: Some(3), ..QueueEntries::commit(0, 0, 3, 0, 20) }, false); // element 3 of the net: another target
+        assert_eq!(q.visited_by_last_push(), 0, "the first commit to element 3 finds none pending");
+        q.push(QueueEntries::commit(0, 0, 9, 1, 10), false);
+        assert_eq!(q.visited_by_last_push(), 2, "the two pending commits of net N, element none ({others} others pending)");
+        assert_eq!(q.len(), others as usize + 3, "one transported, the new one inserted");
+        assert_eq!(QueueEntries::due_at(&mut q, 10), [9]);
+        let at_20: Vec<u8> = QueueEntries::values(&q.take_due((DigitalTick(20), 0))).into_iter().filter(|v| *v != 7).collect();
+        assert_eq!(at_20, [3, 2], "the transported commit left; the other element (statement 0) and the other statement stayed");
+        q.push(Pending { writer: QueueWriter::Host, ..QueueEntries::commit(1, 0, 4, 2, 30) }, false);
+        assert_eq!(q.visited_by_last_push(), 0, "a host commit is never transported, so it examines nothing");
+    }
+}
+
+/// A rewind puts back the index of each target with its lists: a commit taken or transported after the mark is
+/// found again by the next push to its target, and one pushed after the mark is not.
+#[test]
+fn a_rewind_restores_the_index_with_the_lists() {
+    let mut q = Queue::new();
+    q.push(QueueEntries::commit(0, 0, 1, 0, 20), false);
+    q.push(Pending { net: M, ..QueueEntries::commit(0, 0, 2, 0, 20) }, false);
+    let mark = q.mark();
+    assert_eq!(QueueEntries::values(&q.take_due((DigitalTick(20), 0))), [1, 2]);
+    q.push(QueueEntries::commit(0, 0, 5, 1, 30), false);
+    q.push(Pending { net: M, ..QueueEntries::commit(0, 0, 6, 1, 25) }, false);
+    q.push(Pending { net: M, ..QueueEntries::commit(0, 0, 8, 1, 15) }, false); // transports 6
+    assert_eq!(q.visited_by_last_push(), 1, "net M holds the commit due at 25 only: the one at 20 was taken");
+    q.rewind(&mark);
+    q.release(mark);
+    // net N holds the commit due at 20 again, and not the one pushed after the mark
+    q.push(QueueEntries::commit(0, 0, 9, 2, 10), false);
+    assert_eq!(q.visited_by_last_push(), 1, "net N: the commit put back by the rewind, and no other");
+    q.push(Pending { net: M, ..QueueEntries::commit(0, 0, 4, 2, 10) }, false);
+    assert_eq!(q.visited_by_last_push(), 1, "net M: the commit put back by the rewind, and no other");
+    assert_eq!(q.len(), 2, "both commits put back by the rewind were transported by the new ones");
+    assert_eq!(QueueEntries::due_at(&mut q, 10), [9, 4]);
+    assert!(q.is_empty());
+}
+
 /// The commits of a queue, and what is due at an instant.
 struct QueueEntries;
 
@@ -190,7 +240,7 @@ impl QueueEntries {
             net: N,
             element: None,
             offset,
-            bytes: vec![v],
+            bytes: vec![v].into(),
             writer: QueueEntries::by(0, 0),
             statement,
             made: (DigitalTick(made), 0),

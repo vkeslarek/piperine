@@ -744,7 +744,8 @@ Proof: run buckacc | test the_first_100_microseconds_land_at_most_1000_times ...
 Proof: run solver | test a_landing_step_over_the_tolerance_is_rejected_and_retaken_smaller ... ok
 
 **C17** - A failing landing step is rejected, restored and retaken smaller, with the instants replayed (TP-04, AC 2; T9)
-Proof: run solver | test the_instants_run_ahead_of_a_rejected_step_leave_no_record ... ok
+Proof: run solver | test the_landing_instant_of_a_rejected_step_runs_once_after_the_accept ... ok
+Proof: run solver | test an_instant_run_ahead_of_a_rejected_step_is_undone_and_runs_again ... ok
 
 **C18** - Appendix C.2, D.4 and F say the landing step is tested (TP-04, AC 3; T6) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -808,7 +809,7 @@ Proof: run buckacc | test the_first_100_microseconds_run_an_instant_only_where_s
 Proof: run solver | test the_open_loop_fixture_gives_the_same_observations_in_both_rules ... ok
 
 **C38** - A rejected step undoes every instant run ahead of it (TP-09, AC 2; T9)
-Proof: run solver | test the_instants_run_ahead_of_a_rejected_step_leave_no_record ... ok
+Proof: run solver | test an_instant_run_ahead_of_a_rejected_step_is_undone_and_runs_again ... ok
 
 **C39** - Instants run in increasing `(t, n)` in both rules (TP-09, AC 3; T16)
 Proof: run solver | test the_observations_of_both_rules_come_in_time_order ... ok

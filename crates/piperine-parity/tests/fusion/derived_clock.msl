@@ -1,0 +1,19 @@
+//! A derived clock: a divider commits `half` at each rising edge of the clock and a counter counts the rising edges of `half`. The divider and the counter are one domain (the counter watches a net the divider writes), and the counter reacts at a later microstep than the divider.
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Toggles `half` at each rising edge of `clk`.
+module Divide(in clk: Bit, out half: Bit = false) {}
+digital for Divide { on clk.rise() { half <- !half; } }
+
+/// Counts the rising edges of `half`.
+module Count(in half: Bit, out n: Bit<u8> = 0) {}
+digital for Count { on half.rise() { n <- n + 1; } }
+
+module Top() {
+    signal clk: Bit; signal half: Bit; signal n: Bit<u8>;
+    let osc = Osc(clk);
+    let divide = Divide(clk, half);
+    let count = Count(half, n);
+}

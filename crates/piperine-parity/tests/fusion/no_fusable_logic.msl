@@ -1,0 +1,9 @@
+//! No fusable logic: the oscillator is the whole design and it is left out (a commit with an expression delay), so the run is the event engine alone and the report says so.
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+module Top() {
+    signal clk: Bit;
+    let osc = Osc(clk);
+}

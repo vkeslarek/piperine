@@ -31,6 +31,8 @@ pub struct Dag {
     functions: Vec<FnNode>,
     order: Vec<DagStep>,
     readers: Vec<Vec<usize>>,
+    /// Per function, the position in `order` of the step that runs it.
+    positions: Vec<u32>,
 }
 
 impl Dag {
@@ -56,7 +58,8 @@ impl Dag {
         let comps = Self::components(&edges);
         let steps = Self::group_steps(&functions, &readers, nets, &comps, &edges)?;
         let order = Self::order_groups(&comps, &edges, steps);
-        Ok(Dag { functions, order, readers })
+        let positions = Self::positions(functions.len(), &order);
+        Ok(Dag { functions, order, readers, positions })
     }
 
     /// ABI §9.1: a dependency loop is legal only through nets flagged `RELAXED_LOOP_ALLOWED`, which an event net can
@@ -169,6 +172,23 @@ impl Dag {
         to.sort_unstable();
         to.dedup();
         to
+    }
+
+    /// Per function of `count`, the position in `order` of the step that runs it.
+    fn positions(count: usize, order: &[DagStep]) -> Vec<u32> {
+        let mut positions = vec![0u32; count];
+        for (position, step) in order.iter().enumerate() {
+            match step {
+                DagStep::Run(f) => positions[*f] = position as u32,
+                DagStep::Relax { functions, .. } => functions.iter().for_each(|f| positions[*f] = position as u32),
+            }
+        }
+        positions
+    }
+
+    /// The position in the order of the step that runs function `f`.
+    pub fn position(&self, f: usize) -> usize {
+        self.positions[f] as usize
     }
 
     /// The steps in the order they run.

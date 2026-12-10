@@ -1572,6 +1572,7 @@ dependencies = [
  "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
+ "piperine-language-fixtures",
  "piperine-solver",
 ]
 
@@ -1634,9 +1635,11 @@ dependencies = [
  "libloading",
  "piperine-abi",
  "piperine-digital-solver",
+ "piperine-heap-fixtures",
  "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
+ "piperine-language-fixtures",
  "piperine-parity",
  "piperine-plan",
  "piperine-solver",

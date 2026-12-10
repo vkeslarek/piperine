@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{BodyId, Ir};
-use piperine_plan::{BodyPlan, DerivePlan, Modules, PlanNetlist};
+use piperine_plan::{BodyPlan, DerivePlan, FusedUnitPlan, FusionMode, FusionPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
 use crate::cache::CacheEntry;
 use crate::error::TranspileError;
 use crate::load::Loaded;
+use crate::print::fused::{FusedUnitPrinter, FusedUnits};
 use crate::shape_check::ShapeCheck;
 
 /// What one `Transpiler::compile` cost.
@@ -43,15 +44,22 @@ pub struct Compiled {
     pub(crate) report: CompiledReport,
     /// One module per body, by body index; `None` for a body with nothing to run.
     modules: Vec<Option<&'static RawDeviceType>>,
+    /// The modules of each fused unit, `Full` then `Tracked`, by domain of the design's fusion plan.
+    units: Vec<[&'static RawDeviceType; 2]>,
+    /// The fusion plan the units were printed from.
+    fusion: FusionPlan,
+    /// The plan of each fused unit, by domain.
+    unit_plans: Vec<FusedUnitPlan>,
 }
 
 impl Compiled {
     /// Binds each running body of `ir` (one with a plan) to the module of the library that
-    /// carries its name, after checking that module's default shape against the plan's shape entry
-    /// by entry: a mismatch is a transpiler defect, named here instead of simulated wrongly.
+    /// carries its name, and each fused unit to the module named `fused:<domain>`, after checking that module's default
+    /// shape against the plan's shape entry by entry: a mismatch is a transpiler defect, named here instead of
+    /// simulated wrongly.
     pub(crate) fn bind(
         ir: Arc<Ir>,
-        plans: &[Option<BodyPlan>],
+        (plans, fused): (&[Option<BodyPlan>], &FusedUnits),
         entry: CacheEntry,
         loaded: Loaded,
         report: CompiledReport,
@@ -71,6 +79,7 @@ impl Compiled {
             }
             modules.push(Some(module));
         }
+        let units = Self::units(&loaded, fused)?;
         let recomputed = !DerivePlan::of(&ir).bindings().is_empty();
         if recomputed && !loaded.derives() {
             return Err(TranspileError::Load {
@@ -78,7 +87,27 @@ impl Compiled {
                 cause: format!("has no symbol `{}` and the design derives params from others", crate::print::derive::SYMBOL),
             });
         }
-        Ok(Compiled { ir, entry, loaded, report, modules })
+        Ok(Compiled { ir, entry, loaded, report, modules, units, fusion: fused.plan.clone(), unit_plans: fused.shapes.clone() })
+    }
+
+    /// The module of each unit of `fused` in each mode (`FusionMode::Full`, then `FusionMode::Tracked`), each default
+    /// shape checked against the unit's plan.
+    fn units(loaded: &Loaded, fused: &FusedUnits) -> Result<Vec<[&'static RawDeviceType; 2]>, TranspileError> {
+        let mut units = Vec::with_capacity(fused.shapes.len());
+        for (index, plan) in fused.shapes.iter().enumerate() {
+            let mut modes = Vec::with_capacity(2);
+            for mode in [FusionMode::Full, FusionMode::Tracked] {
+                let name = FusedUnitPrinter::device_name(index, mode);
+                let mismatch = |entry: String| TranspileError::ShapeMismatch { body: name.clone(), entry };
+                let module = loaded.module(&name).ok_or_else(|| mismatch(format!("a module named `{name}` (the library has {:?})", loaded.names())))?;
+                if let Some(difference) = ShapeCheck::first_difference(plan.shape.raw(), module.default_shape()) {
+                    return Err(mismatch(difference));
+                }
+                modes.push(module);
+            }
+            units.push([modes[0], modes[1]]);
+        }
+        Ok(units)
     }
 
     /// The design as a solver circuit, each instance bound to its body's compiled module
@@ -116,6 +145,11 @@ impl Compiled {
         &self.loaded
     }
 
+    /// The fusion plan the library's units were printed from.
+    pub fn fusion(&self) -> &FusionPlan {
+        &self.fusion
+    }
+
     /// The design this was built from.
     pub fn ir(&self) -> &Ir {
         &self.ir
@@ -125,5 +159,17 @@ impl Compiled {
 impl Modules for Compiled {
     fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
         self.modules.get(body.index()).copied().flatten()
+    }
+
+    fn fused(&self, domain: usize, mode: FusionMode) -> Option<&'static RawDeviceType> {
+        self.units.get(domain).map(|modes| modes[usize::from(mode == FusionMode::Tracked)])
+    }
+
+    fn fusion_plan(&self) -> Option<&FusionPlan> {
+        Some(&self.fusion)
+    }
+
+    fn fused_unit(&self, domain: usize) -> Option<&FusedUnitPlan> {
+        self.unit_plans.get(domain)
     }
 }

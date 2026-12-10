@@ -1,6 +1,9 @@
 //! The session options of a run, read for every analysis.
 
+use std::path::PathBuf;
+
 use piperine_digital_solver::landing::TimePointRule;
+use piperine_plan::{FusionChoice, FusionModeRequest};
 
 /// The session options of a run, read for every analysis: ngspice's `.options` names,
 /// lowercase. `None` leaves the solver's own default, so a run that gives none runs as it did.
@@ -35,4 +38,19 @@ pub struct RequestOptions {
     /// the solver's reference mode (`Declared`): no run key, no flag names it, so a run table never
     /// gives it and it stays `None` (the solver's `Observable`).
     pub time_point_rule: Option<TimePointRule>,
+    /// Whether the run places each fused domain as one device (design.md §8.6). A host field, as `time_point_rule` is:
+    /// no run key, no flag names it. `None` fuses unless a reason of `FusionDecision` holds; `FusionChoice::Members`
+    /// places every instance as its own device, the way out of a refusal only an unfused run accepts.
+    pub fusion: Option<FusionChoice>,
+    /// The mode of every fused domain (design.md §9, spec DP-P6 AC 2): `Chosen`, each domain's own by its `ModeRule`, or
+    /// `Full` or `Tracked` forced on every domain. A host field, as `fusion` is: no run key, no flag names it. `None` is
+    /// `Chosen`. A run that is not fused has no domain and ignores it.
+    pub fusion_mode: Option<FusionModeRequest>,
+    /// A file the run's table is written to as the run goes, in the layout of `--csv`: each row is appended as it is made and
+    /// a transient keeps none of them in memory (a table with a column of composite values is written when the run ends).
+    /// A host field: no run key, no flag names it, so a run table never gives it. Not with a plot.
+    pub table_file: Option<PathBuf>,
+    /// A file the run's records are appended to as the solver delivers them, as JSON Lines in the layout of `--records`;
+    /// the host's own sink receives them too. A host field, as `table_file` is.
+    pub record_file: Option<PathBuf>,
 }

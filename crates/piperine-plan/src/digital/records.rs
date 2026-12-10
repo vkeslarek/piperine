@@ -95,7 +95,7 @@ impl RecordLayout {
     }
 
     /// The ABI fields of the layout: each value field's leaves, named after the stream's fields.
-    fn abi_fields(&self) -> Vec<ShapeField<'_>> {
+    pub(crate) fn abi_fields(&self) -> Vec<ShapeField<'_>> {
         self.leaves
             .iter()
             .map(|l| ShapeField { name: Str::from_str(&l.name), leaf: l.leaf, offset: l.offset, count: 1 })

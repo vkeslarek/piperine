@@ -112,6 +112,23 @@ def test_time_resolution_is_the_resolution_alias(repository: Path) -> None:
     assert "time_resolution" in raised.value.message and "resolution" in raised.value.message
 
 
+def test_a_table_file_and_a_record_file_are_written_as_the_run_goes(repository: Path, tmp_path: Path) -> None:
+    """The two host keywords name files the run writes as it goes: the table as CSV and the records as JSON Lines.
+
+    A run that wrote its rows returns a table with its columns and no row; the file holds them, header first.
+    """
+    project = piperine.Project.open(repository / "examples" / "rc")
+    expected = project.session("step").run()
+    table_file, record_file = tmp_path / "step.csv", tmp_path / "step.jsonl"
+    table = project.session("step", table_file=table_file, record_file=record_file).run()
+    assert table.columns == expected.columns
+    assert table.row_count == 0, "the rows went to the file"
+    lines = table_file.read_text().splitlines()
+    assert lines[0].split(",") == expected.columns
+    assert len(lines) - 1 == expected.row_count
+    assert record_file.exists()
+
+
 def test_the_backend_keyword_then_environment_then_key_then_rust(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     keyed = write_project(tmp_path, "keyed", '[run.op]\nanalysis = "op"\nbackend = "interp"\n', {"src/lib.msl": SOURCE})
     project = piperine.Project.open(keyed)

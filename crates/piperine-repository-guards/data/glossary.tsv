@@ -228,6 +228,10 @@ under_src	below the `src` directory of a package
 py	the Python host, and the `piperine py` submenu of the command line
 venv	a Python virtual environment
 init	the setup subcommand of `piperine py`
+ns	nanoseconds, the unit of the bench's cost per cycle and per call
+fsm	a finite-state machine, one of the bench's cases
+flops	flip-flops, the register elements of the bench's series
+verilator	the open-source simulator the bench is compared with
 unrecognized	the word of ABI 10 rule V2, UnrecognizedConstant
 applicable	the word of ABI 10 rule V4, NotApplicable
 clk	the clock pin of a flip-flop or a counter, as the Book's listings of "Writing a device" name it
@@ -237,3 +241,4 @@ r	the resistance of a resistor, as the Book's listings of "Writing a device" nam
 i	the current of a term, as the Book's listings of "Writing a device" name it
 d	the data pin of a flip-flop, as the Book's listings of "Writing a device" name it
 q	the stored output of a flip-flop, as the Book's listings of "Writing a device" name it
+g	the number of a group of a fused unit's call, counted from 1 (design.md §8.4: group g of a call made at microstep n lands at n + g)

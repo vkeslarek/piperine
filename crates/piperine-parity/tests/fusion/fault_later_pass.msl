@@ -1,0 +1,21 @@
+//! A member faults in a later pass: a reader of the count indexes an array of three with it, so the third change of the count faults at the microstep after the rising edge that made it.
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+fn element(a: [u8; 3], i: u8) -> u8 { a[i] }
+
+/// Counts the rising edges.
+module Source(in clk: Bit, out q: Bit<u8> = 0) {}
+digital for Source { on clk.rise() { q <- q + 1; } }
+
+/// Reads the element of an array the count names, at each change of the count.
+module Reader(in q: Bit<u8>, out y: Bit<u8> = 0) {}
+digital for Reader { on q.changed() { y <- element([10, 20, 30], q); } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit<u8>; signal y: Bit<u8>;
+    let osc = Osc(clk);
+    let source = Source(clk, q);
+    let reader = Reader(q, y);
+}

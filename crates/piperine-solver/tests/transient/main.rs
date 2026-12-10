@@ -19,6 +19,7 @@ mod limiting_report;
 mod mixed_signal;
 mod operating_point;
 mod settled_value;
+mod sink_interest;
 mod step_observer;
 mod step_statistics;
 mod step_fold;

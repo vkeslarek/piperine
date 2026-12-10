@@ -146,9 +146,16 @@ pub(crate) struct ReactionReading {
     pub statements: Vec<StatementReading>,
     /// Whether it cannot be undone.
     pub irreversible: bool,
+    /// Whether it reads `HORIZON`: only such a reaction is called again when another's commit cuts its horizon.
+    pub reads_horizon: bool,
 }
 
 impl ReactionReading {
+    /// Whether `reads` holds the `HORIZON` coordinate of the call.
+    pub fn reads_the_horizon(reads: &[CellReading]) -> bool {
+        reads.iter().any(|cell| cell.source == CellSource::Ambient(Aspect::Horizon))
+    }
+
     /// Whether it reads a continuous pin.
     pub fn reads_a_continuous_pin(&self) -> bool {
         self.reads.iter().filter_map(CellReading::pin).any(|pin| matches!(pin, PinPlace::Continuous(_)))
@@ -198,6 +205,7 @@ impl InstanceReading {
         for (_, reaction) in view.reactions() {
             let on = reaction.triggering_events.iter().map(|event| PinPlace::Event(*event)).collect();
             let reads = Self::cells(&reaction.reads);
+            let reads_horizon = ReactionReading::reads_the_horizon(&reads);
             let statements = reaction.commit_sites.iter().map(Self::statement).collect::<Result<Vec<_>, _>>()?;
             reactions.push(ReactionReading {
                 name: reaction.name.into(),
@@ -206,6 +214,7 @@ impl InstanceReading {
                 read_lengths: reaction.reads.iter().map(|read| read.byte_length as usize).collect(),
                 statements,
                 irreversible: reaction.irreversible,
+                reads_horizon,
             });
         }
         let reading = Self { pins, functions, reactions };

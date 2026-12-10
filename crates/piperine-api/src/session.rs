@@ -18,7 +18,7 @@ use piperine_ir::{BranchKind, CarrierRole, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
-use piperine_plan::{PlanNetlist, DeriveParamReads};
+use piperine_plan::{FusionChoice, PlanNetlist, DeriveParamReads};
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
@@ -46,6 +46,7 @@ use transient::TransientRunner;
 
 use crate::backend::Backend;
 use crate::failure::Failure;
+use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::{NoiseProbe, NoiseReport};
 use crate::held::ApiHeld;
 use crate::host::{HostAction, TimedChange, TimedSet};
@@ -56,12 +57,15 @@ use crate::pins::{PinPins, Unbound};
 use crate::params::{Changed, Derive, Evaluated, Params};
 use crate::plot::Plot;
 use crate::probe::Probe;
-use crate::record::{RecordDelivery, RecordSink, Streams};
+use crate::record::{Record, RecordDelivery, RecordSink, Streams};
+use crate::record_file::RecordFile;
 use crate::table::Table;
+use crate::table_file::TableFile;
 use crate::project::ApiProject;
 use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::statistics::TransientStatistics;
+use crate::run_timing::{RunTiming, StepStamps};
 
 /// How the design of a session was built.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,6 +122,14 @@ pub struct Session {
     pub(crate) params: Params,
     /// The counts of the transient this session took, `None` before it and for any other analysis.
     statistics: Option<TransientStatistics>,
+    /// When the steps of the running transient were observed; taken into `run_timing` as the run returns.
+    pub(crate) step_stamps: Option<Rc<RefCell<StepStamps>>>,
+    /// How long the phases of the last transient run took.
+    run_timing: Option<RunTiming>,
+    /// How many rows of the table the run's `table_file` holds, once the run has written it.
+    table_rows: Option<u64>,
+    /// Whether the run is fused, and the report of the design's fusion plan.
+    fusion: FusionRunReport,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -404,13 +416,15 @@ impl Session {
             _ => None,
         };
         let session_parameters = crate::parameters::SessionParameters::of(&ir, &spec.options);
-        let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters);
+        let decision = FusionDecision::of(&spec.options, backend, &ir);
+        let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters, decision.choice(&spec.options));
         let (mut circuit, compiled) = Session::bind(backend, &ir, &netlist, settings, &top, compiling)?;
+        let fusion = FusionRunReport::of(decision, &spec.options, compiled.as_ref().map(|compiled| compiled.fusion()), compiled.as_ref().map(|compiled| compiled.fusion().report(&ir)));
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, compiled.as_ref(), &mut circuit)?;
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None })
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, table_rows: None, fusion })
     }
 
     /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
@@ -533,13 +547,14 @@ impl Session {
         context
     }
 
-    /// The netlist that binds the design when the run gives a `resolution`, a `maxmicro` or the design reads session parameters; `None`
-    /// leaves the backend's own `circuit()`, which is what a run with neither has always used.
-    fn netlist_of<'a>(ir: &'a Ir, options: &RequestOptions, session_parameters: &[(String, f64)]) -> Option<PlanNetlist<'a>> {
-        if options.resolution.is_none() && options.maxmicro.is_none() && options.time_point_rule.is_none() && session_parameters.is_empty() {
+    /// The netlist that binds the design when the run gives a `resolution`, a `maxmicro`, the design reads session
+    /// parameters or the run is fused (`fusion` is `FusionChoice::Units`); `None` leaves the backend's own `circuit()`,
+    /// which is what a run with none of these has always used.
+    fn netlist_of<'a>(ir: &'a Ir, options: &RequestOptions, session_parameters: &[(String, f64)], fusion: FusionChoice) -> Option<PlanNetlist<'a>> {
+        if options.resolution.is_none() && options.maxmicro.is_none() && options.time_point_rule.is_none() && session_parameters.is_empty() && fusion == FusionChoice::Members {
             return None;
         }
-        let mut netlist = PlanNetlist::new(ir).with_session_parameters(session_parameters);
+        let mut netlist = PlanNetlist::new(ir).with_session_parameters(session_parameters).with_fusion(fusion);
         if let Some(seconds) = options.resolution {
             netlist = netlist.with_resolution(seconds);
         }
@@ -628,6 +643,12 @@ impl Session {
         self.statistics.as_ref()
     }
 
+    /// How long the setup, the steps and the teardown of the transient run took; `None` before the run and for
+    /// another analysis.
+    pub fn run_timing(&self) -> Option<RunTiming> {
+        self.run_timing
+    }
+
     /// The context every analysis of this session takes.
     pub fn context(&self) -> &AnalysisContext {
         &self.context
@@ -706,6 +727,12 @@ impl Session {
         }
     }
 
+    /// Whether the run is fused, every reason it is not, and the report of the design's fusion plan: its domains and
+    /// each instance left out with its reason (none on the interpreter).
+    pub fn fusion_report(&self) -> &FusionRunReport {
+        &self.fusion
+    }
+
     /// The bound circuit, for a host that runs an analysis of its own; `None` once the
     /// session's run has taken it.
     pub fn circuit(&mut self) -> Option<&mut CircuitInstance> {
@@ -716,14 +743,31 @@ impl Session {
     /// run reach `sink` as the solver delivers them. A session runs once: the analysis takes its
     /// circuit.
     pub fn run(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> Result<Table, Failure> {
+        let entered = std::time::Instant::now();
+        let table = self.run_to_table(sink);
+        self.run_timing = self.step_stamps.take().and_then(|stamps| stamps.borrow().timing(entered, std::time::Instant::now()));
+        table
+    }
+
+    /// `run` without its timing: the checks, the analysis and the files.
+    fn run_to_table(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> Result<Table, Failure> {
+        if self.spec.options.table_file.is_some() && self.spec.plot.is_some() {
+            return Err(Failure::Backend("a table file and a plot cannot both be asked: the plot draws rows the file keeps out of memory".into()));
+        }
         if let Some(circuit) = &self.circuit {
             self.sources.require_all(&self.ir)?;
             self.require_inputs(circuit)?;
         }
         let circuit = self.circuit.take().ok_or_else(|| Failure::Backend("this session has already run: open another".into()))?;
         let failure = Rc::new(RefCell::new(None));
-        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)) });
+        let records = self.spec.options.record_file.as_deref().map(|path| RecordFile::create(path, sink.clone())).transpose()?.map(|file| Rc::new(RefCell::new(file)));
+        let sink: Rc<RefCell<dyn RecordSink>> = match &records {
+            Some(file) => file.clone(),
+            None => sink,
+        };
+        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty() });
         let table = self.analysis(circuit, delivery);
+        let table = self.write_files(table, records);
         if let (Ok(table), Some(_)) = (&table, &self.spec.plot) {
             self.plotted.get_or_insert_with(|| table.clone());
         }
@@ -733,6 +777,24 @@ impl Session {
             Some(broken) => Err(broken),
             None => table,
         }
+    }
+
+    /// The end of a run's files: the records buffered are written out, and a table not written as the run went (any analysis but a
+    /// transient whose columns are all single values) is written to `table_file` now. A run that failed keeps its own failure.
+    fn write_files(&mut self, table: Result<Table, Failure>, records: Option<Rc<RefCell<RecordFile>>>) -> Result<Table, Failure> {
+        let flushed = records.map_or(Ok(()), |file| file.borrow_mut().finish());
+        let table = table?;
+        flushed?;
+        let Some(path) = self.spec.options.table_file.clone() else { return Ok(table) };
+        if self.table_rows.is_none() {
+            self.table_rows = Some(TableFile::write_table(&path, &table)?);
+        }
+        Ok(table)
+    }
+
+    /// How many rows the run wrote to the `table_file` of its options; `None` before the run or when the options name none.
+    pub fn table_file_rows(&self) -> Option<u64> {
+        self.table_rows
     }
 
     /// `E0187` naming the first `in` port of the top that holds no value when the analysis starts: no
@@ -828,7 +890,7 @@ impl Session {
     /// plan is its id.
     fn discrete(circuit: &CircuitInstance, path: &str) -> Option<Vec<u8>> {
         let b = circuit.bound();
-        let at = b.digital.plan().nets.iter().position(|n| n.name == path)?;
+        let at = b.digital.plan().net_by_name(path)?.0 as usize;
         let spec = &b.digital.plan().nets[at];
         if spec.count == 0 {
             return Some(b.digital.read(DigitalNetId(at as u32)).to_vec());

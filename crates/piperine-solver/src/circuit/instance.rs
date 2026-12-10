@@ -227,6 +227,7 @@ impl CircuitInstance {
         use piperine_digital_solver::engine::EngineShadow;
         let bound = &mut self.abi;
         let (net, bytes) = bound.param_bytes(path, param, &value)?;
+        let seed = bytes.clone();
         let shadow = bound
             .digital
             .shadow(net, 0, &bytes)
@@ -252,17 +253,25 @@ impl CircuitInstance {
             }
             EngineShadow::Accept | EngineShadow::Reshape { .. } => {}
         }
-        let spec = self
-            .recipe
-            .specs
-            .iter_mut()
-            .find(|s| s.path == path)
-            .ok_or_else(|| AnalogError::simple(SolverDomain::Device, format!("no device instance at `{path}`")))?;
-        spec.values.retain(|(n, _)| n != param);
-        spec.values.push((param.to_string(), value));
+        self.keep_value(path, param, value, seed)?;
         if structural || !matches!(shadow, EngineShadow::Accept) {
             self.rebind()?;
         }
+        Ok(())
+    }
+
+    /// Keeps `value` of `param` of the instance at `path` in the recipe, so a re-bind places it with it: in the
+    /// instance's own values, or for a member of a fused unit as the seed (`seed`, the value's bytes) of the unit's port.
+    fn keep_value(&mut self, path: &str, param: &str, value: crate::circuit::bind::ParamValue, seed: Vec<u8>) -> crate::circuit::result::Result<()> {
+        if let Some(spec) = self.recipe.specs.iter_mut().find(|s| s.path == path) {
+            spec.values.retain(|(n, _)| n != param);
+            spec.values.push((param.to_string(), value));
+            return Ok(());
+        }
+        let ports = self.recipe.specs.iter_mut().filter_map(|s| s.fused.as_mut()).flat_map(|fused| fused.params.iter_mut());
+        let port = ports.into_iter().find(|p| p.member == path && p.param == param);
+        let port = port.ok_or_else(|| AnalogError::simple(SolverDomain::Device, format!("no device instance at `{path}`")))?;
+        port.seed = seed;
         Ok(())
     }
 
@@ -289,8 +298,8 @@ impl CircuitInstance {
     /// the run, so that the write is the net's initial value; `false` for a name that is no net.
     pub fn net_written(&self, net: &str) -> bool {
         let bound = &self.abi;
-        let Some(at) = bound.digital.plan().nets.iter().position(|n| n.name == net) else { return false };
-        bound.host_writes.iter().any(|(id, _)| id.0 as usize == at)
+        let Some(at) = bound.digital.plan().net_by_name(net) else { return false };
+        bound.host_writes.iter().any(|(id, _)| *id == at)
     }
 
     /// Writes `value` to the discrete net `net` (its name in the digital plan) between analyses

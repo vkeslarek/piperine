@@ -1,0 +1,19 @@
+//! A register read through `prev()`: a sampler emits the value of a counter and its previous value at each rising edge, and a reader of the counter's `changed()` keeps the previous value it saw.
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges.
+module Source(in clk: Bit, out q: Bit<u8> = 4) {}
+digital for Source { on clk.rise() { q <- q + 1; } }
+
+/// Emits the value and the previous value of `q` at each rising edge.
+module Sample(in clk: Bit, in q: Bit<u8>, out before: Bit<u8> = 0) {}
+digital for Sample { on clk.rise() { before <- q.prev(); emit("previous", prev: q.prev(), value: q); } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit<u8>; signal before: Bit<u8>;
+    let osc = Osc(clk);
+    let source = Source(clk, q);
+    let sample = Sample(clk, q, before);
+}

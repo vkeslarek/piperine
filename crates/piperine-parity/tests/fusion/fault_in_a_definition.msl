@@ -1,0 +1,21 @@
+//! A member's definition faults: the count indexes an array past its end at the fourth edge. The fault names the member whose definition ran, not the unit.
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Reads past the end of an array when `i` is not below 3.
+fn element(a: [u8; 3], i: u8) -> u8 { a[i] }
+
+/// Counts the rising edges.
+module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Counter { on clk.rise() { n <- n + 1; } }
+
+/// Looks the count up in a table of three.
+module Lookup(in n: Bit<u8>, out y: Bit<u8>) { y = element([1, 2, 3], n); }
+
+module Top() {
+    signal clk: Bit; signal n: Bit<u8>; signal y: Bit<u8>;
+    let osc = Osc(clk);
+    let counter = Counter(clk, n);
+    let lookup = Lookup(n, y);
+}

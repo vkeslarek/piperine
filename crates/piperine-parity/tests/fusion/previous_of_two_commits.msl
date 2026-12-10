@@ -1,0 +1,25 @@
+//! A register committed twice in one reaction, read through `prev()`: the commits due at one microstep settle to one write (part III §12.1.1), so the previous value is the one before the microstep, never the value between the two commits; at every other edge the second commit puts back the value the register held, which is no change at all.
+/// The clock: a literal delay, so the domain it clocks is closed.
+module Osc(out clk: Bit = false) {}
+digital for Osc { on clk.changed() { clk <- !clk after 5n; } }
+
+/// Steps `q` by 4 at each rising edge, and at every other edge takes the step back in the same reaction.
+module Twice(in clk: Bit, out q: Bit<u8> = 1, out n: Bit<u8> = 0) {}
+digital for Twice {
+    on clk.rise() {
+        n <- n + 1;
+        q <- q + 4;
+        if (n & 1) == 0 { q <- q; }
+    }
+}
+
+/// Emits the value and the previous value of `q` at each rising edge, and keeps the previous value.
+module Sample(in clk: Bit, in q: Bit<u8>, out before: Bit<u8> = 0) {}
+digital for Sample { on clk.rise() { before <- q.prev(); emit("previous", prev: q.prev(), value: q); } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit<u8>; signal n: Bit<u8>; signal before: Bit<u8>;
+    let osc = Osc(clk);
+    let twice = Twice(clk, q, n);
+    let sample = Sample(clk, q, before);
+}

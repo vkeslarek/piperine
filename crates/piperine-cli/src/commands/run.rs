@@ -7,15 +7,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Backend, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, RuntimeSelection, SelectionError, Session, Settings, Table, ApiVerdict};
+use piperine_api::{Backend, CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, RuntimeSelection, SelectionError, Session, Settings, Table, ApiVerdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
 use crate::exit::CliExit;
-use crate::render::csv::CsvTable;
 use crate::render::diagnostic::DiagnosticReport;
-use crate::render::json::JsonRecord;
-use crate::render::number::RenderNumber;
 use crate::render::record::RecordLine;
 use crate::render::svg::SvgPlot;
 use crate::render::table::TextTable;
@@ -168,17 +165,15 @@ impl RunCommand {
         }
         let project = self.discover()?;
         let name = if self.lone().is_some() { None } else { self.target.as_deref() };
-        let (spec, settings) = self.selected(&project, name)?;
+        let (mut spec, settings) = self.selected(&project, name)?;
+        let base = self.base(&project)?;
+        // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot needs the rows kept
+        if let (Some(file), None) = (&spec.csv, &spec.plot) {
+            spec.options.table_file = Some(base.join(file));
+        }
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let mut session = Session::open_announced(&project, &spec, &settings, &mut |top| Self::announce(err, &spec.name, top))?;
-        let base = self.base(&project)?;
-        let to = match &spec.records {
-            Some(path) => {
-                let file = std::fs::File::create(base.join(path)).map_err(|error| Failure::Io { path: path.clone(), error })?;
-                Destination::File { file: io::BufWriter::new(file), path: path.clone() }
-            }
-            None => Destination::Terminal { out: out.clone(), all_checks: spec.all_checks },
-        };
+        let to = Self::destination(&spec, &base, out)?;
         {
             let mut out = out.borrow_mut();
             writeln!(out, "run {}: {}, top {}, backend {}", spec.name, spec.analysis.name(), session.top(), session.backend().name())?;
@@ -189,17 +184,36 @@ impl RunCommand {
         live.borrow_mut().finish()?;
         let table = table?;
         let fatal = live.borrow().fatal.clone();
+        Self::write_result(&spec, &session, &table, &base, out)?;
+        Ok(fatal)
+    }
+
+    /// Where the records of the run go: the file `--records` names, else the terminal.
+    fn destination(spec: &RunSpec, base: &Path, out: &Out) -> Result<Destination, CommandRunStop> {
+        Ok(match &spec.records {
+            Some(path) => {
+                let file = std::fs::File::create(base.join(path)).map_err(|error| Failure::Io { path: path.clone(), error })?;
+                Destination::File { file: io::BufWriter::new(file), path: path.clone() }
+            }
+            None => Destination::Terminal { out: out.clone(), all_checks: spec.all_checks },
+        })
+    }
+
+    /// The table of the run as the request asks: the CSV file (already written as the run went when the options named it), else
+    /// the text table, then the plot.
+    fn write_result(spec: &RunSpec, session: &Session, table: &Table, base: &Path, out: &Out) -> Result<(), CommandRunStop> {
         let mut out = out.borrow_mut();
         writeln!(out)?;
-        match &spec.csv {
-            Some(file) => {
+        match (&spec.csv, session.table_file_rows()) {
+            (Some(file), Some(rows)) => writeln!(out, "wrote {} ({rows} rows)", file.display())?,
+            (Some(file), None) => {
                 let mut text = Vec::new();
-                CsvTable::write(&table, &mut text)?;
-                Self::replace(&base, file, &text)?;
+                CsvTable::write(table, &mut text)?;
+                Self::replace(base, file, &text)?;
                 writeln!(out, "wrote {} ({} rows)", file.display(), table.rows.len())?;
             }
-            None => {
-                TextTable::write(&table, &mut *out)?;
+            (None, _) => {
+                TextTable::write(table, &mut *out)?;
                 if let Some(report) = session.noise_report() {
                     TextTable::write_summary(&Table::summary(report), &mut *out)?;
                 }
@@ -208,11 +222,11 @@ impl RunCommand {
         if let Some(file) = &spec.plot {
             let mut text = Vec::new();
             SvgPlot::write(&session.plot()?, &mut text)?;
-            Self::replace(&base, file, &text)?;
+            Self::replace(base, file, &text)?;
             writeln!(out, "wrote {}", file.display())?;
         }
         out.flush()?;
-        Ok(fatal)
+        Ok(())
     }
 
     /// The run's request and the selected settings: the flag, then `PIPERINE_BACKEND`, then the

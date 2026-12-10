@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, ApiProject, RunSpec, Session, ApiVerdict};
+use piperine_api::{TableCell, Failure, ApiProject, RenderNumber, RunSpec, Session, ApiVerdict};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -17,7 +17,6 @@ use crate::commands::run::{RunCommand, CommandRunStop};
 use crate::commands::{Locate, Select};
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
-use crate::render::number::RenderNumber;
 use crate::render::record::RecordLine;
 
 /// `piperine test`: the project and the runs named (all when none).

@@ -1,0 +1,24 @@
+//! `AnalogPart`: a sampler whose reaction reads a continuous pin (`v(p)`) stays on the event engine, beside a counter that is fused.
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges: the logic beside the design of each exclusion, which is fused.
+module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Counter { on clk.rise() { n <- n + 1; } }
+
+/// An ideal DC source from `p` to ground.
+module Vsrc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vsrc { v(p) +> dc; }
+
+/// Samples the voltage of `p` at each rising edge.
+module Sampler(in clk: Bit, p: Electrical, out r: Bit<f64> = 0.0) {}
+digital for Sampler { on clk.rise() { r <- v(p); } }
+
+module Top() {
+    signal clk: Bit; signal a: Electrical; signal r: Bit<f64>; signal n: Bit<u8>;
+    let osc = Osc(clk);
+    let source = Vsrc(a) { dc: 1.5 };
+    let sampler = Sampler(clk, a, r);
+    let counter = Counter(clk, n);
+}

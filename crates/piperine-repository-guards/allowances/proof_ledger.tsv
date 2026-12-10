@@ -1,1 +1,31 @@
 
+# front-end-scaling (approved 2026-12-10, not started): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
+front-end-scaling	C1	run api names no test the_stages_of_an_open_sum_to_the_open
+front-end-scaling	C10	run language names no test the_declarations_are_visited_once_for_any_count_of_questions
+front-end-scaling	C11	run language names no test the_line_table_answers_what_the_count_answers_at_every_offset
+front-end-scaling	C13	run language names no test a_chain_is_searched_in_linear_net_visits
+front-end-scaling	C14	run language names no test the_handed_carriers_are_visited_once_for_a_module
+front-end-scaling	C16	run language names no test the_printed_pom_is_the_same_before_and_after_the_indexes
+front-end-scaling	C17	run language names no test a_module_loaded_on_demand_is_in_the_index
+front-end-scaling	C19	run transpile names no test a_place_is_found_by_one_lookup_whatever_the_unit_size
+front-end-scaling	C2	run api names no test a_cached_open_reports_no_compiler_run
+front-end-scaling	C20	run transpile names no test a_design_printed_twice_is_the_same_bytes
+front-end-scaling	C21	run fusion names no test the_fusion_report_of_the_bench_cases_is_pinned
+front-end-scaling	C22	run transpile names no test one_derive_plan_serves_the_print_the_load_and_the_bind
+front-end-scaling	C23	run plan names no test a_chain_of_a_hundred_thousand_definitions_is_ordered_without_recursion
+front-end-scaling	C24	run transpile names no test the_source_of_two_sizes_differs_by_at_most_sixteen_lines
+front-end-scaling	C25	run transpile names no test the_loaded_shape_of_every_golden_body_equals_its_plan
+front-end-scaling	C26	run transpile names no test a_fused_unit_reads_its_rows_from_the_table
+front-end-scaling	C27	run transpile names no test a_short_or_foreign_table_is_a_fault_that_names_the_section
+front-end-scaling	C28	run transpile names no test a_changed_table_is_another_cache_entry
+front-end-scaling	C3	run compileunit names no test a_compile_line_names_every_stage_and_size
+front-end-scaling	C4	run compileunit names no test a_pair_of_sizes_prints_one_gate_line_per_criterion
+front-end-scaling	C5	run compileunit names no test a_case_over_budget_is_skipped_and_not_passed
+front-end-scaling	C6	run compileunit names no test a_failed_gate_fails_the_target_under_the_gate_flag
+front-end-scaling	C7	run cases names no test the_compile_series_are_six_and_their_sizes_reach_a_million
+front-end-scaling	C9	run language names no test the_impl_index_answers_what_the_scan_answers
+front-end-scaling	Run compile	no test target piperine-api/compile_bench
+front-end-scaling	Run compileheavy	no test target piperine-api/compile_bench
+front-end-scaling	Run compilemillion	no test target piperine-api/compile_bench
+front-end-scaling	Run compileunit	no test target piperine-api/compile_bench
+front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can judge

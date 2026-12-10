@@ -8,7 +8,10 @@ use piperine_device_fixtures::digital::{CallCounts, Counter, DataFlipFlop, Inver
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
-use piperine_digital_solver::observe::ObserveObservation;
+use piperine_abi::shape::index::DiscretePinIndex;
+use piperine_digital_solver::observe::{ObservationBuffer, ObservationNames, ObservedEvent, ObserveObservation};
+use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
+use std::sync::Arc;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
@@ -64,6 +67,149 @@ fn two_runs_give_identical_observations() {
     let mut c = DividerEngine::divider(&[0, 1, 2, 3, 4]);
     DividerEngine::run_to_60nanoseconds(&mut c);
     assert_eq!(c.drain_observations(), oa);
+}
+
+/// DP-P2 AC 7: while the engine runs an observation holds net ids and instance positions; it is named only where it
+/// leaves the engine. The instants name nothing, `drain_events` hands the ids, and naming them gives what the named drain
+/// of a twin engine gives, in the same order.
+#[test]
+fn an_observation_is_named_only_when_it_is_drained() {
+    let run = || {
+        let mut d = EngineBinding::engine(vec![
+            ("r", MultiRecorder::handle(), vec![("go", "go"), ("log", "log")]),
+            ("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")]),
+        ]);
+        d.start().unwrap();
+        EngineBinding::instant(&mut d, DigitalTick(0));
+        d.fire(EngineBinding::net(&d, "go"), DigitalTick(3)).unwrap();
+        d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(3)).unwrap();
+        EngineBinding::instant(&mut d, DigitalTick(3));
+        d
+    };
+    let mut d = run();
+    let names = Arc::clone(d.plan().observation_names());
+    assert_eq!(names.named_count(), 0, "two instants ran and named nothing");
+    let (go, y) = (EngineBinding::net(&d, "go"), EngineBinding::net(&d, "y"));
+    let events = d.drain_events();
+    assert!(events.contains(&ObservedEvent::Fire { net: go, at: (DigitalTick(3), 0) }), "a firing by the net's id");
+    assert!(events.contains(&ObservedEvent::Change { net: y, element: None, at: (DigitalTick(3), 0), bytes: LOW.to_vec() }), "a change by the net's id");
+    assert_eq!(events.iter().filter(|e| matches!(e, ObservedEvent::Record { .. })).count(), 8, "the records by instance and pin");
+    assert_eq!(names.named_count(), 0, "the drain by id names nothing either");
+    let named: Vec<ObserveObservation> = events.into_iter().map(|e| names.name(e)).collect();
+    assert_eq!(names.named_count(), named.len() as u64, "each observation is named once, where it is handed out");
+    assert!(named.contains(&ObserveObservation::Record { stream: "r.log".into(), reaction: 0, statement: 0, at: (DigitalTick(3), 0), bytes: vec![1] }));
+    assert!(named.contains(&ObserveObservation::Change { net: "y".into(), at: (DigitalTick(3), 0), bytes: LOW.to_vec() }));
+    assert_eq!(run().drain_observations(), named, "the names and the order of the named drain");
+}
+
+/// DP-P3 AC 3: `drain_each` hands out, in the same order, the events `drain_events` gives, their bytes borrowed, and
+/// `write_name` writes the name `name` gives; the buffer is empty after either drain.
+#[test]
+fn a_drain_by_visit_hands_out_the_events_and_names_of_the_drain_by_vector() {
+    let run = || {
+        let mut d = EngineBinding::engine(vec![
+            ("r", MultiRecorder::handle(), vec![("go", "go"), ("log", "log")]),
+            ("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")]),
+        ]);
+        d.start().unwrap();
+        EngineBinding::instant(&mut d, DigitalTick(0));
+        d.fire(EngineBinding::net(&d, "go"), DigitalTick(3)).unwrap();
+        d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(3)).unwrap();
+        EngineBinding::instant(&mut d, DigitalTick(3));
+        d
+    };
+    let mut by_vector = run();
+    let mut by_visit = run();
+    let names = Arc::clone(by_vector.plan().observation_names());
+    let expected = by_vector.drain_events();
+    let mut visited: Vec<(ObservedEvent, String)> = Vec::new();
+    let mut name = String::new();
+    by_visit.drain_each(|_, event| {
+        names.write_name(&event, &mut name);
+        let owned = match event {
+            ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: bytes.to_vec() },
+            ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
+            ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
+            ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: bytes.to_vec() },
+        };
+        visited.push((owned, name.clone()));
+    });
+    assert!(expected.len() > 8, "a real run: {} events", expected.len());
+    let events: Vec<ObservedEvent> = visited.iter().map(|(event, _)| event.clone()).collect();
+    assert_eq!(events, expected, "the same events in the same order");
+    for (event, written) in visited {
+        let named = match names.name(event) {
+            ObserveObservation::Change { net, .. } | ObserveObservation::Fire { net, .. } => net,
+            ObserveObservation::Commit { instance, .. } => instance,
+            ObserveObservation::Record { stream, .. } => stream,
+        };
+        assert_eq!(written, named, "the name written is the name given");
+    }
+    assert!(by_visit.drain_events().is_empty(), "the visit emptied the buffer");
+}
+
+/// DP-P2 AC 7: a microstep's observations sort by the rank of their names, which is the order of the names: over names
+/// that interleave under text order (`a0`, `aB`, `a[10]`, `a[2]`, `a_b`: digit, capital, bracket, underscore), elements of
+/// an array net (compared by their text), and instance paths equal to net names.
+#[test]
+fn the_order_by_rank_is_the_order_by_name() {
+    let nets = ["a", "aB", "a_b", "a0", "x"].map(String::from).to_vec();
+    let instances = ["aB", "a", "a_b"].map(String::from).to_vec();
+    let pins = (0..3).map(|_| PinTables { continuous: vec![], discrete: vec!["log".to_string(), "q".to_string()], event: vec![] }).collect();
+    let names = Arc::new(ObservationNames::new(nets, instances, pins));
+    let at = (DigitalTick(1), 0);
+    let net = DigitalNetId;
+    let (log, q) = (PinPlace::Discrete(DiscretePinIndex::at(0)), PinPlace::Discrete(DiscretePinIndex::at(1)));
+    let events = vec![
+        ObservedEvent::Record { instance: 1, pin: q, reaction: 0, statement: 0, at, bytes: vec![1] },
+        ObservedEvent::Change { net: net(4), element: None, at, bytes: vec![1] },
+        ObservedEvent::Commit { instance: 2, reaction: 0, statement: 0, made: at, due: None },
+        ObservedEvent::Change { net: net(0), element: Some(2), at, bytes: vec![1] },
+        ObservedEvent::Fire { net: net(3), at },
+        ObservedEvent::Change { net: net(2), element: None, at, bytes: vec![1] },
+        ObservedEvent::Commit { instance: 0, reaction: 0, statement: 1, made: at, due: None },
+        ObservedEvent::Record { instance: 0, pin: log, reaction: 0, statement: 0, at, bytes: vec![1] },
+        ObservedEvent::Change { net: net(1), element: None, at, bytes: vec![1] },
+        ObservedEvent::Fire { net: net(1), at },
+        ObservedEvent::Commit { instance: 1, reaction: 0, statement: 0, made: at, due: None },
+        ObservedEvent::Change { net: net(0), element: Some(10), at, bytes: vec![1] },
+        ObservedEvent::Commit { instance: 0, reaction: 0, statement: 0, made: at, due: None },
+        ObservedEvent::Change { net: net(3), element: None, at, bytes: vec![1] },
+        ObservedEvent::Record { instance: 1, pin: log, reaction: 0, statement: 0, at, bytes: vec![1] },
+    ];
+    let mut buffer = ObservationBuffer::new();
+    for event in events {
+        buffer.push(&names, event);
+    }
+    buffer.flush();
+    let sorted = buffer.list().to_vec();
+    let mut by_text = sorted.clone();
+    by_text.sort_by_key(TextOrder::key);
+    assert_eq!(sorted, by_text, "the order by rank is the order by (kind, name, statement)");
+    let order: Vec<(u8, String, u32)> = sorted.iter().map(TextOrder::key).collect();
+    let want = [
+        (0, "a0", 0), (0, "aB", 0), (0, "a[10]", 0), (0, "a[2]", 0), (0, "a_b", 0), (0, "x", 0),
+        (1, "a0", 0), (1, "aB", 0),
+        (2, "a", 0), (2, "aB", 0), (2, "aB", 1), (2, "a_b", 0),
+        (3, "a.log", 0), (3, "a.q", 0), (3, "aB.log", 0),
+    ]
+    .map(|(kind, name, statement)| (kind, name.to_string(), statement));
+    assert_eq!(order, want);
+}
+
+/// The order of a named observation by its text, as the engine sorted before the ranks: (kind, name, statement).
+struct TextOrder;
+
+impl TextOrder {
+    /// The text key of `observation`.
+    fn key(observation: &ObserveObservation) -> (u8, String, u32) {
+        match observation {
+            ObserveObservation::Change { net, .. } => (0, net.clone(), 0),
+            ObserveObservation::Fire { net, .. } => (1, net.clone(), 0),
+            ObserveObservation::Commit { instance, statement, .. } => (2, instance.clone(), *statement),
+            ObserveObservation::Record { stream, .. } => (3, stream.clone(), 0),
+        }
+    }
 }
 
 #[test]

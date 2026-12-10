@@ -1,6 +1,6 @@
-//! `RenderNumber`: the one place a value of a table or a record becomes text.
+//! `RenderNumber`: the one place a value of a table or a record becomes text, for the terminal and for the files a run writes.
 
-use piperine_api::TableCell;
+use crate::table::TableCell;
 
 /// How a value is written.
 pub struct RenderNumber;
