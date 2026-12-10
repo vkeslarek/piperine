@@ -260,7 +260,7 @@ impl<'a> FusedUnitPrinter<'a> {
                 t.line("let places_ = Self::places_();");
                 t.line("memo_.begin(work_, &places_.tracked_ranges, &places_.written_ranges);");
                 for (index, table) in definitions.iter().enumerate() {
-                    t.line(&format!("for ((row_, guard_), of_) in Self::rows_().table({}).rows().zip(Self::rows_().table({}).rows()).zip({}u32..) {{", table.position, guards + index, table.first));
+                    t.line(&format!("for ((row_, guard_), of_) in {}.iter().zip({}).zip({}u32..) {{", table.rows_text(table.position), table.rows_text(guards + index), table.first));
                     t.indented(|t| {
                         t.line("*member_ = of_;");
                         t.line(&format!("memo_.run(work_, &places_.tracked_ranges, guard_, |work_| {}(work_, row_))?;", table.kernel));
@@ -298,7 +298,7 @@ impl<'a> FusedUnitPrinter<'a> {
             for table in events {
                 Self::run_text(t, table);
             }
-            t.line("Ok(runtime::FlatState::triggers(work_, &places_.triggers))");
+            t.line("Ok(runtime::FlatState::triggers(work_, &places_.triggers, &places_.fired))");
         });
         t.line("}");
     }
@@ -587,8 +587,13 @@ impl<'a> FusedUnitPrinter<'a> {
     /// name it by.
     fn row_kinds_text(owner: u32, rows: &[TableRows]) -> String {
         let kinds: Vec<String> = rows.iter().map(|written| format!("{:#x}", written.section.kind())).collect();
+        let widths: Vec<String> = rows.iter().map(|written| written.width.to_string()).collect();
         let owner = format!("const ROWS_OWNER: u32 = {owner:#x};");
-        if kinds.is_empty() { owner } else { format!("{owner}\nstatic ROW_KINDS: [u32; {}] = [{}];", kinds.len(), kinds.join(", ")) }
+        if kinds.is_empty() {
+            owner
+        } else {
+            format!("{owner}\nstatic ROW_KINDS: [u32; {}] = [{}];\nstatic ROW_WIDTHS: [u32; {}] = [{}];", kinds.len(), kinds.join(", "), widths.len(), widths.join(", "))
+        }
     }
 
     /// The place sections of the unit `owner` that `runtime::UnitPlaces` reads, each written, empty when the unit has
@@ -647,12 +652,12 @@ impl<'a> FusedUnitPrinter<'a> {
 
     /// The associated function `rows_`: the unit's run tables, read once from the table file.
     fn rows_text(t: &mut Text) {
-        t.line("/// The run tables of the unit, read once from the table file: the rows of each section `ROW_KINDS` names.");
+        t.line("/// The run tables of the unit, read once from the table file: the rows of each section `ROW_KINDS` names, as wide as `ROW_WIDTHS` says.");
         t.line("fn rows_() -> &'static runtime::UnitRows {");
         t.indented(|t| {
             t.line("static ROWS: OnceLock<runtime::UnitRows> = OnceLock::new();");
             t.line(&format!(
-                "ROWS.get_or_init(|| runtime::UnitRows::read({}(), ROWS_OWNER, &ROW_KINDS).unwrap_or_else(|fault| panic!(\"the run tables of the table file are refused: {{}}\", fault.message)))",
+                "ROWS.get_or_init(|| runtime::UnitRows::read({}(), ROWS_OWNER, &ROW_KINDS, &ROW_WIDTHS).unwrap_or_else(|fault| panic!(\"the run tables of the table file are refused: {{}}\", fault.message)))",
                 Text::generated(LibraryPrinter::TABLES)
             ));
         });

@@ -89,10 +89,18 @@ impl ScheduleTable {
         (0..self.count).map(|k| &self.cells[k * self.width..(k + 1) * self.width])
     }
 
-    /// The loop head over the rows of the table: `row_` each row; with `ordinals`, `of_` each row's ordinal.
+    /// The loop head over the rows of the table: `row_` each row, an array of the table's width, so the kernel inlined
+    /// into the loop indexes it with no bound check, as it indexed the rows of a `static`; with `ordinals`, `of_` each
+    /// row's ordinal.
     pub fn loop_text(&self, ordinals: bool) -> String {
-        let rows = format!("Self::rows_().table({}).rows()", self.position);
-        if ordinals { format!("for (row_, of_) in {rows}.zip({}u32..) {{", self.first) } else { format!("for row_ in {rows} {{") }
+        let rows = self.rows_text(self.position);
+        if ordinals { format!("for (row_, of_) in {rows}.iter().zip({}u32..) {{", self.first) } else { format!("for row_ in {rows} {{") }
+    }
+
+    /// The rows of the table the unit reads at `position`, as arrays of this table's width (`runtime::UnitRows::read`
+    /// checked the width): the run's rows, or at another position its guards, which are as wide.
+    pub fn rows_text(&self, position: usize) -> String {
+        format!("Self::rows_().table({position}).cells().as_chunks::<{}>().0", self.width)
     }
 
     /// The rows as the section of the table file the unit owns as `owner`.

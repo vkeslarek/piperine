@@ -161,8 +161,8 @@ fn a_fused_unit_reads_its_rows_from_the_table() {
         assert!(rows >= members, "{name}: every member has its rows in the table file ({rows} rows, {members} members)");
         for module in ModuleTexts::of(&printed.source).into_iter().filter(|(module, _)| module.starts_with("fused")) {
             let (module, text) = module;
-            assert!(text.contains("runtime::UnitRows::read(library_tables_(), ROWS_OWNER, &ROW_KINDS)"), "{name}: {module} reads its rows once");
-            assert!(text.contains("Self::rows_().table(0).rows()"), "{name}: {module} walks a table it read");
+            assert!(text.contains("runtime::UnitRows::read(library_tables_(), ROWS_OWNER, &ROW_KINDS, &ROW_WIDTHS)"), "{name}: {module} reads its rows once");
+            assert!(text.contains("Self::rows_().table(0).cells().as_chunks::<"), "{name}: {module} walks a table it read");
             for prefix in ["static DEFINITIONS", "static EVENTS", "static REACTIONS", "static GUARDS"] {
                 let tables = text.lines().filter(|line| line.trim_start().strip_prefix(prefix).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))).count();
                 assert_eq!(tables, 0, "{name}: {module} holds no `{prefix}<k>`");

@@ -306,11 +306,22 @@ pub struct UnitRows {
 }
 
 impl UnitRows {
-    /// The sections of kinds `kinds` owned by `owner`, in that order; a section the file does not hold, or holds short,
-    /// is the fault that names it.
-    pub fn read(tables: &LibraryTables<'_>, owner: u32, kinds: &[u32]) -> Result<UnitRows, Fault> {
-        let tables = kinds.iter().map(|kind| tables.rows(TableSection::new(owner, *kind))).collect::<Result<Vec<_>, Fault>>()?;
-        Ok(UnitRows { tables })
+    /// The sections of kinds `kinds` owned by `owner`, in that order, the rows of each `widths` words wide (what the
+    /// unit's loops take them as); a section the file does not hold, holds short, or holds as rows of another width is
+    /// the fault that names it.
+    pub fn read(tables: &LibraryTables<'_>, owner: u32, kinds: &[u32], widths: &[u32]) -> Result<UnitRows, Fault> {
+        if kinds.len() != widths.len() {
+            return Err(LibraryTables::fault(format!("a unit of owner {owner} names {} sections and {} widths", kinds.len(), widths.len())));
+        }
+        let mut read = Vec::with_capacity(kinds.len());
+        for (kind, width) in kinds.iter().zip(widths) {
+            let rows = tables.rows(TableSection::new(owner, *kind))?;
+            if rows.width() != *width as usize {
+                return Err(LibraryTables::fault(format!("the {} holds rows of {} words where the unit reads {width}", rows.section(), rows.width())));
+            }
+            read.push(rows);
+        }
+        Ok(UnitRows { tables: read })
     }
 
     /// The table at `position`. The unit's source names only the positions it read, so a position past them is a

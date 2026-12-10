@@ -1,13 +1,14 @@
 //! Scope: the table file of a device library (FS-P4 AC 3 and 4, checks C27): what `TableWriter` writes, the runtime's
 //! readers (`LibraryTables`, `PinRows`, `RowTable`) read back field for field, a pin of every layout the plan gives and rows of
 //! widths 1 to 8; a file cut short at any section, a foreign magic or version is a `Fault` naming the section and the
-//! offset; the same sections written twice are the same bytes.
+//! offset; the same sections written twice are the same bytes; a unit's run table of another width than its loops take,
+//! or one the file does not hold, is a `Fault` naming the section (`UnitRows`).
 
 use piperine_abi::layout::{BIT, BYTE, F64, NONE};
 use piperine_abi::raw::{List, ShapeField, ShapeLayout, Str, leaf};
 use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, Linkage};
 use piperine_transpile::print::TableWriter;
-use piperine_transpile::runtime::tables::{TableFormat, TableSection, LibraryTables};
+use piperine_transpile::runtime::tables::{LibraryTables, TableFormat, TableSection, UnitRows};
 
 /// The layouts of the pins the test writes, beside the shipped ones.
 struct PinLayouts;
@@ -183,4 +184,22 @@ fn the_same_sections_written_twice_are_the_same_bytes() {
     assert_eq!(WrittenTable::writer((1..=8).rev()).finish(), once, "sections added in the other order");
     assert_eq!(&once[..4], b"PIPT");
     assert_eq!(once.len() % 4, 0, "every part of the file is whole words");
+}
+
+// FS-P4 AC 4: a unit reads each run table as rows of the width its loops take; a section of rows of another width, or
+// one the file does not hold, is a fault that names the section, never rows cut to the width.
+#[test]
+fn a_run_table_of_another_width_is_a_fault_that_names_it() {
+    let owner = TableSection::unit_owner(0);
+    let kind = TableSection::run(TableSection::EVENTS, 0);
+    let mut writer = TableWriter::new();
+    writer.rows(TableSection::new(owner, kind), 3, vec![1, 2, 3, 4, 5, 6]);
+    let bytes = writer.finish();
+    let tables = LibraryTables::open(&bytes).unwrap_or_else(|fault| panic!("{}", fault.message));
+    let rows = UnitRows::read(&tables, owner, &[kind], &[3]).unwrap_or_else(|fault| panic!("{}", fault.message));
+    assert_eq!(rows.table(0).cells(), [1, 2, 3, 4, 5, 6]);
+    let wider = UnitRows::read(&tables, owner, &[kind], &[4]).expect_err("rows of 3 words read as 4");
+    assert!(wider.message.contains(&TableSection::new(owner, kind).to_string()) && wider.message.contains("3 words") && wider.message.contains("reads 4"), "{}", wider.message);
+    let absent = UnitRows::read(&tables, owner, &[TableSection::run(TableSection::EVENTS, 1)], &[3]).expect_err("no such section");
+    assert!(absent.message.contains(&TableSection::new(owner, TableSection::run(TableSection::EVENTS, 1)).to_string()), "{}", absent.message);
 }

@@ -144,11 +144,12 @@ impl FlatState {
         moved
     }
 
-    /// The trigger byte of each member reaction of `triggers`: whether one of its events fired. Whether any did.
-    pub fn triggers(work: &mut [u8], triggers: &[TriggerPlace]) -> bool {
+    /// The trigger byte of each member reaction of `triggers`: whether one of its events fired, `fired` holding the
+    /// fired bytes of every trigger, each trigger's a run of it. Whether any did.
+    pub fn triggers(work: &mut [u8], triggers: &[TriggerPlace], fired: &[u32]) -> bool {
         let mut any = false;
         for trigger in triggers {
-            let fired = trigger.fired.iter().any(|at| work[*at as usize] != 0);
+            let fired = fired[trigger.first as usize..(trigger.first + trigger.count) as usize].iter().any(|at| work[*at as usize] != 0);
             work[trigger.trigger as usize] = u8::from(fired);
             any |= fired;
         }
@@ -240,13 +241,16 @@ pub struct ChangePlace {
     pub initial: bool,
 }
 
-/// The trigger byte of a member reaction and the fired bytes of the events it listens to.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The trigger byte of a member reaction and where the fired bytes of the events it listens to are: a run of the
+/// fired bytes of every trigger of its unit, held once, one after the other (`UnitPlaces::fired`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TriggerPlace {
     /// The byte it sets.
     pub trigger: u32,
-    /// The fired byte of each event of its `on`.
-    pub fired: Vec<u32>,
+    /// The first of its fired bytes.
+    pub first: u32,
+    /// How many fired bytes it has: one per event of its `on`.
+    pub count: u32,
 }
 
 /// What a unit keeps between two calls: its flat state, the commits of a pass and the groups of a call, kept only to
@@ -870,6 +874,8 @@ pub struct UnitPlaces {
     pub changes: Vec<ChangePlace>,
     /// The trigger byte of each member reaction.
     pub triggers: Vec<TriggerPlace>,
+    /// The fired bytes the triggers read, each trigger's a run.
+    pub fired: Vec<u32>,
     /// The register slots, in register order.
     pub slots: Vec<RegisterSlot>,
     /// The register slots a member reads the `PREVIOUS` of.
@@ -915,6 +921,7 @@ impl UnitPlaces {
                 .map(|row| ChangePlace { changed: row[0], value: row[1], previous: row[2], length: row[3], flags: row[4], initial: row[5] != 0 })
                 .collect(),
             triggers: UnitPlaces::triggers(&UnitPlaces::rows(tables, section(TableSection::TRIGGERS), UnitPlaces::TRIGGER_WIDTH)?, &fired)?,
+            fired: fired.cells().to_vec(),
             slots: UnitPlaces::rows(tables, section(TableSection::SLOTS), UnitPlaces::SLOT_WIDTH)?.rows().map(UnitPlaces::slot).collect(),
             previous_slots: UnitPlaces::rows(tables, section(TableSection::PREVIOUS_SLOTS), UnitPlaces::SLOT_WIDTH)?.rows().map(UnitPlaces::slot).collect(),
             tracked_ranges: UnitPlaces::rows(tables, section(TableSection::TRACKED_RANGES), UnitPlaces::RANGE_WIDTH)?.rows().map(|row| TrackedRange { at: row[0], length: row[1] }).collect(),
@@ -947,15 +954,15 @@ impl UnitPlaces {
         RegisterSlot { offset: row[0], length: row[1], previous: row[2], mask_byte: row[3], mask_bit: row[4] as u8 }
     }
 
-    /// The trigger rows, each with its run of `fired`.
+    /// The trigger rows, each run of `fired` it names checked to be in it.
     fn triggers(rows: &RowTable, fired: &RowTable) -> Result<Vec<TriggerPlace>, Fault> {
         let mut triggers = Vec::with_capacity(rows.count());
         for (index, row) in rows.rows().enumerate() {
             let (first, count) = (row[1] as usize, row[2] as usize);
-            let fired = fired.cells().get(first..first + count).ok_or_else(|| {
-                Fault::new(status::FAULT, format!("row {index} of the {} names fired bytes {first} to {} past the {} of {} rows", rows.section(), first + count, fired.section(), fired.count()))
-            })?;
-            triggers.push(TriggerPlace { trigger: row[0], fired: fired.to_vec() });
+            if first + count > fired.cells().len() {
+                return Err(Fault::new(status::FAULT, format!("row {index} of the {} names fired bytes {first} to {} past the {} of {} rows", rows.section(), first + count, fired.section(), fired.count())));
+            }
+            triggers.push(TriggerPlace { trigger: row[0], first: row[1], count: row[2] });
         }
         Ok(triggers)
     }
