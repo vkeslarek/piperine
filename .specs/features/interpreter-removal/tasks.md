@@ -215,10 +215,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Each moved test has its name and every expected value unchanged; none is left in the interpreter crate
-- [ ] The two tests that evaluate stay in the interpreter crate for T8
-- [ ] `coverage.tsv` rows are `moved`; the repoint map is applied
-- [ ] Gate passes: `cargo test -p piperine-plan`, `cargo test -p piperine-interpreter`; test count of the two crates together unchanged
+- [x] Each moved test has its name and every expected value unchanged; none is left in the interpreter crate
+- [x] The two tests that evaluate stay in the interpreter crate for T8
+- [x] `coverage.tsv` rows are `moved`; the repoint map is applied
+- [x] Gate passes: `cargo test -p piperine-plan`, `cargo test -p piperine-interpreter`; test count of the two crates together unchanged
 
 **Tests**: integration
 **Gate**: Quick
@@ -320,7 +320,7 @@ T41 → T42
 
 ### T8: Move the terms tests and the two evaluating shape tests
 
-**What**: Move the tests of `terms.rs` and the two evaluating tests of `shape.rs` (`a_value_of_the_wrong_layout_faults_naming_the_param`, `a_where_declares_a_check_pin_and_function`) to `crates/piperine-transpile/tests/analog/terms_function.rs` over compiled bodies. Decide `an_undeclared_read_never_steers_the_walk`: moved if the compiled function holds the same rule for a read it does not declare, else `removed: only subject` with the reason in the ledger.
+**What**: Move the tests of `terms.rs` and the two evaluating tests of `shape.rs` (`a_value_of_the_wrong_layout_faults_naming_the_param`, `a_where_declares_a_check_pin_and_function`) and the binding half `a_block_without_contributions_binds` that T3 split out of `a_block_without_contributions_gives_no_term` (`DeviceHandle::create` of the `Quiet` body from `HandCircuits::quiet()` succeeds) to `crates/piperine-transpile/tests/analog/terms_function.rs` over compiled bodies. Decide `an_undeclared_read_never_steers_the_walk`: moved if the compiled function holds the same rule for a read it does not declare, else `removed: only subject` with the reason in the ledger.
 **Where**: `crates/piperine-transpile/tests/analog/terms_function.rs`
 **Depends on**: T7
 **Reuses**: `terms.rs`, `residue.rs` (the affine fold already asserted bit for bit)

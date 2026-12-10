@@ -4,10 +4,10 @@
 
 use piperine_ir::{
     BodyId, BodyNode, BodySpec, Branch, Child, TypeConstant, InstanceSpec, Ir, IrBuilder, NodeRef,
-    NodeRole, NodeSpec, IrOrigin, IrReal, Terminal,
+    NodeRole, NodeSpec, IrOrigin, IrReal, Statement, Terminal,
 };
 
-use crate::devices::Devices;
+use crate::devices::{Devices, ExpressionBuilder};
 
 /// One child placement: its name, body, terminals (`None` is ground) and bound params.
 pub struct ChildPlacement {
@@ -127,6 +127,40 @@ impl HandCircuits {
     /// `RcLowpass`: a source with `ac = 1`, 1 k, 1.59 nF to ground.
     pub fn rc_lowpass() -> Ir {
         Self::rc("RcLowpass", None, vec![0.0, 1.0])
+    }
+
+    /// `Quiet`: a top body with one held signal `s = 0.25` and an `analog` block holding one `let` and no contribution.
+    pub fn quiet() -> Ir {
+        let at = |line: u32| IrOrigin { file: "odd.msl".into(), line, column: 3 };
+        let mut b = IrBuilder::new();
+        let el = Devices::electrical(&mut b);
+        let mut e = ExpressionBuilder::new(&mut b, "odd.msl", 4, 9);
+        let one = e.real(1.0);
+        let let_x = b.statement(Statement::Let { local: 0, initial_value: one });
+        let body = b.body(BodySpec {
+            name: "Quiet".into(),
+            origin: at(1),
+            params: vec![],
+            nodes: vec![BodyNode { name: "s".into(), nature: el, role: NodeRole::Signal, initial_value: Some(IrReal::new(0.25)), origin: at(2) }],
+            branches: vec![],
+            limits: vec![],
+            stimuli: vec![],
+            locals: vec![piperine_ir::Local { name: "x".into(), value_type: piperine_ir::ValueType::F64, mutable: false }],
+            analog: Some(vec![let_x]),
+            children: vec![],
+        });
+        let top = b.next_instance_id();
+        let s = b.node(NodeSpec { path: "Quiet.s".into(), nature: el, declared_by: top, initial_value: Some(IrReal::new(0.25)), origin: at(2) });
+        let top = b.instance(InstanceSpec {
+            path: "Quiet".into(),
+            name: "Quiet".into(),
+            body,
+            parent: None,
+            nodes: vec![NodeRef::Node(s)],
+            params: vec![],
+            origin: at(1),
+        });
+        b.finish(top)
     }
 
     /// `RcHeld`: a 1 V source, 1 k, 1.59 nF, with `out` held at 0 V.

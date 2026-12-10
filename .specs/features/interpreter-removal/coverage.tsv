@@ -72,20 +72,20 @@ crates/piperine-interpreter/tests/interpreter/limit.rs::a_limit_writes_proposed_
 crates/piperine-interpreter/tests/interpreter/limit.rs::old_is_seed_or_last_by_age_and_static			
 crates/piperine-interpreter/tests/interpreter/limit.rs::the_seed_is_kept_when_the_limited_value_falls_below			
 crates/piperine-interpreter/tests/interpreter/partials.rs::every_core_function_passes_verify_partials			
-crates/piperine-interpreter/tests/interpreter/shape.rs::a_block_without_contributions_gives_no_term			
-crates/piperine-interpreter/tests/interpreter/shape.rs::a_flow_branch_declares_flow_and_ddt_terms			
-crates/piperine-interpreter/tests/interpreter/shape.rs::a_held_node_gives_has_initial_value			
-crates/piperine-interpreter/tests/interpreter/shape.rs::a_held_node_without_analog_is_ports_only			
-crates/piperine-interpreter/tests/interpreter/shape.rs::a_potential_branch_declares_its_pin_and_two_terms			
+crates/piperine-interpreter/tests/interpreter/shape.rs::a_block_without_contributions_gives_no_term	moved	crates/piperine-plan/tests/shape/body_shape.rs::a_block_without_contributions_gives_no_term	the binding assertion (DeviceHandle::create) is split out to interpreter shape.rs::a_block_without_contributions_binds; T8 moves it onto the compiled module
+crates/piperine-interpreter/tests/interpreter/shape.rs::a_flow_branch_declares_flow_and_ddt_terms	moved	crates/piperine-plan/tests/shape/body_shape.rs::a_flow_branch_declares_flow_and_ddt_terms	
+crates/piperine-interpreter/tests/interpreter/shape.rs::a_held_node_gives_has_initial_value	moved	crates/piperine-plan/tests/shape/body_shape.rs::a_held_node_gives_has_initial_value	
+crates/piperine-interpreter/tests/interpreter/shape.rs::a_held_node_without_analog_is_ports_only	moved	crates/piperine-plan/tests/shape/body_shape.rs::a_held_node_without_analog_is_ports_only	the last assertion (a top with nothing to run has no module) is the supplier's rule, asserted on the IR here and held by compiled.rs (T10)
+crates/piperine-interpreter/tests/interpreter/shape.rs::a_potential_branch_declares_its_pin_and_two_terms	moved	crates/piperine-plan/tests/shape/body_shape.rs::a_potential_branch_declares_its_pin_and_two_terms	
 crates/piperine-interpreter/tests/interpreter/shape.rs::a_value_of_the_wrong_layout_faults_naming_the_param			
 crates/piperine-interpreter/tests/interpreter/shape.rs::a_where_declares_a_check_pin_and_function			
-crates/piperine-interpreter/tests/interpreter/shape.rs::every_core_shape_validates			
-crates/piperine-interpreter/tests/interpreter/shape.rs::every_entry_carries_its_origin			
-crates/piperine-interpreter/tests/interpreter/shape.rs::no_function_writes_a_limit_and_a_term			
-crates/piperine-interpreter/tests/interpreter/shape.rs::one_function_per_site_and_one_for_terms			
-crates/piperine-interpreter/tests/interpreter/shape.rs::pins_come_in_the_declared_order			
-crates/piperine-interpreter/tests/interpreter/shape.rs::reads_and_partials_are_the_dependency_sets			
-crates/piperine-interpreter/tests/interpreter/shape.rs::sites_declare_limit_and_stimulus_inputs			
+crates/piperine-interpreter/tests/interpreter/shape.rs::every_core_shape_validates	moved	crates/piperine-plan/tests/shape/body_shape.rs::every_core_shape_validates	
+crates/piperine-interpreter/tests/interpreter/shape.rs::every_entry_carries_its_origin	moved	crates/piperine-plan/tests/shape/body_shape.rs::every_entry_carries_its_origin	
+crates/piperine-interpreter/tests/interpreter/shape.rs::no_function_writes_a_limit_and_a_term	moved	crates/piperine-plan/tests/shape/body_shape.rs::no_function_writes_a_limit_and_a_term	
+crates/piperine-interpreter/tests/interpreter/shape.rs::one_function_per_site_and_one_for_terms	moved	crates/piperine-plan/tests/shape/body_shape.rs::one_function_per_site_and_one_for_terms	
+crates/piperine-interpreter/tests/interpreter/shape.rs::pins_come_in_the_declared_order	moved	crates/piperine-plan/tests/shape/body_shape.rs::pins_come_in_the_declared_order	
+crates/piperine-interpreter/tests/interpreter/shape.rs::reads_and_partials_are_the_dependency_sets	moved	crates/piperine-plan/tests/shape/body_shape.rs::reads_and_partials_are_the_dependency_sets	
+crates/piperine-interpreter/tests/interpreter/shape.rs::sites_declare_limit_and_stimulus_inputs	moved	crates/piperine-plan/tests/shape/body_shape.rs::sites_declare_limit_and_stimulus_inputs	
 crates/piperine-interpreter/tests/interpreter/stimulus.rs::a_stimulus_writes_its_phasor			
 crates/piperine-interpreter/tests/interpreter/terms.rs::a_non_finite_value_is_written_as_is			
 crates/piperine-interpreter/tests/interpreter/terms.rs::an_affine_constant_leaves_at_most_one_ulp_on_the_right_side			
@@ -114,3 +114,4 @@ crates/piperine-transpile/tests/compile/compiled.rs::loaded_shapes_equal_the_pla
 crates/piperine-transpile/tests/compile/compiled.rs::modules_come_through_the_symbol_and_bind_like_the_interpreter			
 crates/piperine-transpile/tests/compile/compiled.rs::the_compiled_divider_solves			
 crates/piperine-transpile/tests/digital/fused_library.rs::the_interpreter_has_no_unit			
+crates/piperine-interpreter/tests/interpreter/shape.rs::a_block_without_contributions_binds			split from a_block_without_contributions_gives_no_term by T3; T8 moves it

@@ -25,6 +25,11 @@ impl Models {
         Models::of(Devices::design_of_every_device())
     }
 
+    /// `Quiet`: one held signal and an `analog` block that contributes nothing.
+    pub fn quiet() -> Models {
+        Models::of(piperine_ir_fixtures::circuits::HandCircuits::quiet())
+    }
+
     /// An `Interpreter` over `ir`, which must pass `check()`.
     pub fn of(ir: Ir) -> Models {
         let interpreter = Interpreter::new(Arc::new(ir)).unwrap_or_else(|r| panic!("the fixture fails check(): {:?}", r.entries));

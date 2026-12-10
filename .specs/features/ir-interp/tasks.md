@@ -21,6 +21,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run stim**: `cargo test -p piperine-interpreter --test interpreter stimulus::`
 **Run circuit**: `cargo test -p piperine-interpreter --test interpreter circuit::`
 **Run partials**: `cargo test -p piperine-interpreter --test interpreter partials::`
+**Run shapex**: `cargo test -p piperine-plan --test shape`
 
 Executors: Opus implements T1 and T5 to T9 (the one task with `unsafe`, and the tasks that decide numbers: the shape plan, the `Terms` walk, the affine rule, `limit`); Sonnet implements T2 to T4 and T10 to T12; a different Opus verifies the feature. The worktree and branch are told at dispatch. This feature runs in wave 2: it needs `msl-ir` merged into the worktree first (the crate `piperine-ir` and `crates/piperine-ir/tests/support/devices.rs`). It does not need `piperine-language`: every test runs on IR built by hand.
 
@@ -447,7 +448,7 @@ Proof: run circuit | test an_ir_that_fails_check_is_rejected ... ok
 Proof: run circuit | test the_crate_spawns_nothing_and_reads_no_file ... ok
 
 **C5** - WHEN a body node has an initial potential THEN the system SHALL give its pin `HAS_INIT` with that value. (INT-01, AC 5; T5)
-Proof: run shape | test shape::a_held_node_gives_has_initial_value ... ok
+Proof: run shapex | test body_shape::a_held_node_gives_has_initial_value ... ok
 
 **C6** - WHEN `thunk::module_with` is given a name and a `&'static` factory THEN the system SHALL return a `Module` whose `data` is that factory and whose `prototype` is the factory's. (INT-08, AC 1; T1)
 Proof: run factory | test made_by_carries_the_factory ... ok
@@ -462,28 +463,28 @@ Proof: run factory | test eval_and_react_run_the_created_instance ... ok
 Proof: `cargo test -p piperine-abi && cargo test -p piperine-solver`
 
 **C10** - The system SHALL declare the pins of a body in this order: one `PARAM` pin per param in declaration order with its default as `init`; one `PORT` continuous pin per body node in node order with the `abstol` of its nature's potential and flow; one `PRIVATE` continuous pin per potential branch; one `GLOBAL` `TEMPERATURE` pin when the body reads `temperature()`. (INT-09, AC 1; T5)
-Proof: run shape | test pins_come_in_the_declared_order ... ok
+Proof: run shapex | test body_shape::pins_come_in_the_declared_order ... ok
 
 **C11** - The system SHALL declare, per flow branch, a `FLOW` term when it has a direct addend and a `DDT` term when it has an addend under `ddt`, both on the branch's terminals. (INT-09, AC 2; T5)
-Proof: run shape | test a_flow_branch_declares_flow_and_ddt_terms ... ok
+Proof: run shapex | test body_shape::a_flow_branch_declares_flow_and_ddt_terms ... ok
 
 **C12** - The system SHALL declare, per potential branch with private pin `f`, a `FLOW` term on the branch's terminals whose value is `f`, and a `FLOW` term `{f, GROUND}` whose value is the potential difference minus the sum of the contributions (abi.md A1). (INT-09, AC 3; T5)
-Proof: run shape | test a_potential_branch_declares_its_pin_and_two_terms ... ok
+Proof: run shapex | test body_shape::a_potential_branch_declares_its_pin_and_two_terms ... ok
 
 **C13** - The system SHALL declare one `LIMIT` input per `limit` site and one `STIM` input per `ac_stim` site. (INT-09, AC 4; T5)
-Proof: run shape | test shape::sites_declare_limit_and_stimulus_inputs ... ok
+Proof: run shapex | test body_shape::sites_declare_limit_and_stimulus_inputs ... ok
 
 **C14** - The system SHALL declare one function per `limit` site that writes its `PROPOSED` and `LIMITED`, one function per `ac_stim` site that writes its `RE` and `IM`, and one function that writes every term of the body. (INT-09, AC 5; T6)
-Proof: run shape | test one_function_per_site_and_one_for_terms ... ok
+Proof: run shapex | test body_shape::one_function_per_site_and_one_for_terms ... ok
 
 **C15** - The system SHALL declare as the reads of each function exactly the cells of its static dependency set (`msl-ir` IR-09), and as its partials each written term or `PROPOSED` against each continuous pin, `LIMIT` value and `STIM` value of that set. (INT-09, AC 6; T6)
-Proof: run shape | test reads_and_partials_are_the_dependency_sets ... ok
+Proof: run shapex | test body_shape::reads_and_partials_are_the_dependency_sets ... ok
 
 **C16** - The system SHALL give every pin, term, input and function the `origin` of its IR item. (INT-09, AC 7; T6)
-Proof: run shape | test every_entry_carries_its_origin ... ok
+Proof: run shapex | test body_shape::every_entry_carries_its_origin ... ok
 
 **C17** - WHEN a shape is produced for any M1 body THEN `piperine_abi::validate::validate` SHALL accept it. (INT-09, AC 8; T6)
-Proof: run shape | test shape::every_core_shape_validates ... ok
+Proof: run shapex | test body_shape::every_core_shape_validates ... ok
 
 **C18** - The system SHALL evaluate `f64` arithmetic, comparisons and the methods `exp`, `ln`, `sqrt` and `abs` with the results of Rust's `f64`. (INT-02, AC 1; T4)
 Proof: run lib | test walk::tests::f64_arithmetic_and_methods_match_rust ... ok
@@ -534,7 +535,7 @@ Proof: run limit | test the_seed_is_kept_when_the_limited_value_falls_below ... 
 Proof: run terms | test the_terms_function_reads_the_limit_value_untouched ... ok
 
 **C34** - The system SHALL declare no function that writes both a limit and a term (abi.md A3). (INT-10, AC 5; T6)
-Proof: run shape | test no_function_writes_a_limit_and_a_term ... ok
+Proof: run shapex | test body_shape::no_function_writes_a_limit_and_a_term ... ok
 
 **C35** - WHEN the function of an `ac_stim` site is evaluated THEN the system SHALL write `RE` as `mag·cos(phase)` and `IM` as `mag·sin(phase)`, and `RE = mag`, `IM = 0` when the site has no phase. (INT-11, AC 1; T10)
 Proof: run stim | test stimulus::a_stimulus_writes_its_phasor ... ok
@@ -555,10 +556,10 @@ Proof: run shape | test a_where_declares_a_check_pin_and_function ... ok
 Proof: run circuit | test a_set_that_breaks_a_where_is_refused ... ok
 
 **C41** - WHEN a body has an `analog` block that contributes nothing THEN the system SHALL give a shape with no term and no function, and the instance SHALL bind. (INT edge case 1; T5)
-Proof: run shape | test a_block_without_contributions_gives_no_term ... ok
+Proof: run shapex | test body_shape::a_block_without_contributions_gives_no_term ... ok
 
 **C42** - WHEN a body has no `analog` block and a node with an initial potential THEN the system SHALL give a shape of `PORT` pins only. (INT edge case 2; T5)
-Proof: run shape | test a_held_node_without_analog_is_ports_only ... ok
+Proof: run shapex | test body_shape::a_held_node_without_analog_is_ports_only ... ok
 
 **C43** - WHEN a param is not given at a placement THEN the system SHALL pass no value for it and the pin SHALL hold its default. (INT edge case 3; T11)
 Proof: run circuit | test an_unset_param_keeps_its_default ... ok
