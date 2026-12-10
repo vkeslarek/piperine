@@ -62,7 +62,8 @@ all worst of 1 PASS`. Every line of the run is in `gains.md` (§ The open at 100
 Over 3 % and not grown, not named: `ModuleTyping::check_handle_uses` (first frame 3 % to 4.6 % at 100 000, 2 % to 4 %
 at 10 000: the check stage is linear, ratio 1.15 to 1.22); `Design::file_data` under `SourceFile::owning_crate` (3.2 %
 flops100000, 2 % at 10 000: an index into the file arena, no scan; five samples). Nothing in `piperine-language` is
-named: T30 closes on a marking commit.
+named: T30 closes on a marking commit. **Closed by T30**: nothing in `piperine-language` is named; T30 changes no
+code.
 
 ## The fused run after the tables (the open item of T28)
 

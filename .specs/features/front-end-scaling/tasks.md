@@ -915,13 +915,15 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `profile-100k.md` says that nothing in `piperine-language` is named, closed by T30
-- [ ] Gate check passes: build
+- [x] `profile-100k.md` says that nothing in `piperine-language` is named, closed by T30
+- [x] Gate check passes: build
 
 **Tests**: none
 **Gate**: build
 
 **Commit**: `docs(specs): the whole-open profile names nothing in the front end`
+
+**Done (T30)**: T29 names no site in `piperine-language`; `profile-100k.md` says so, closed by T30. No code changed, so no gain to measure (`gains.md` gains no row). Gate: build (the `**Build**` line of T29's commit holds: this commit changes two documents).
 
 ---
 
