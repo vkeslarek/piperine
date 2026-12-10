@@ -346,9 +346,14 @@ impl<'design> Classifier<'design> {
             let expr = BodyExpressionId(i as u32);
             let BodyExpressionKind::Struct { path, fields, .. } = &self.design.expression_node(expr).kind else { continue };
             let res = self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-            let PomResolution::Declaration(target) = res else {
+            let PomResolution::Declaration(written) = res else {
                 out.structs.push(StructFacts { expression: expr, class: StructClass::Unclassified, fields: Vec::new() });
                 continue;
+            };
+            // `Alias { .. }` is a template of the alias's module (§8.6.9): its fields name the module's params
+            let target = match &self.design.declaration_data(written).kind {
+                DeclarationKind::Alias(_) => self.design.alias_module(written).unwrap_or(written),
+                _ => written,
             };
             let (class, want): (StructClass, fn(&DeclarationKind) -> bool) = match &self.design.declaration_data(target).kind {
                 DeclarationKind::Module(_) => (StructClass::Template(target), Self::is_param),
@@ -473,6 +478,8 @@ impl<'design> Classifier<'design> {
             BodyExpressionKind::Path(_) => match self.path_resolution(expr) {
                 PomResolution::Declaration(d) => match &self.design.declaration_data(d).kind {
                     DeclarationKind::Module(_) => Some(d),
+                    // an alias's bare name is the template `Alias {}` of its module (§8.6.9)
+                    DeclarationKind::Alias(_) => self.design.alias_module(d),
                     DeclarationKind::Binding(_) => self.let_template(d, templates, depth),
                     DeclarationKind::Param(_) | DeclarationKind::Port(_) | DeclarationKind::Const(_) => match self.design.type_resolution(self.design.declared_type(d)?) {
                         PomResolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
@@ -566,6 +573,11 @@ impl<'design> Classifier<'design> {
             BodyExpressionKind::Parenthesized(inner) => self.callee_class(*inner, templates),
             BodyExpressionKind::Path(_) => match self.path_resolution(callee) {
                 PomResolution::Declaration(d) => match &self.design.declaration_data(d).kind {
+                    // a placement through an alias places the alias's module (§8.6.6); its head stays the alias as written
+                    DeclarationKind::Alias(_) => match self.design.alias_module(d) {
+                        Some(module) => (CallClass::Instance { module: Some(module), via: None }, Some(module)),
+                        None => (CallClass::Function, None),
+                    },
                     // an `extern "intrinsic"` module (`ddt`, `cross`): the simulator provides its body, so the placement
                     // places no module of the design; its ports name the arguments
                     DeclarationKind::Module(m) if m.is_intrinsic() => (CallClass::Instance { module: None, via: None }, Some(d)),

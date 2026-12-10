@@ -915,7 +915,7 @@ or `name` alone for `name: name`. Without a block, `alias N = M;` binds nothing.
 
 **Examples**
 
-```text
+```rust
 /// The metal-insulator-metal capacitor of the process.
 pub alias CMim = SemiconductorCapacitor { cj: 2m, cjsw: 0.1n };
 
@@ -925,7 +925,7 @@ module Filter(a: Electrical, b: Electrical) {
 }
 ```
 
-```text
+```rust
 /// The process's n-channel card, and a long-channel card built on it.
 pub alias Nch = Mos1 { vto: 0.7, kp: 110u, gamma: 0.4 };
 pub alias NchLong = Nch { l: 10u, lambda: 0.01 };   // adds `l`, `lambda` to the bindings of `Nch`
@@ -934,7 +934,7 @@ pub alias NchLong = Nch { l: 10u, lambda: 0.01 };   // adds `l`, `lambda` to the
 pub alias Fifo8<T: Repr> = AsyncFifo::<T, 3> { almost_full: 6 };
 ```
 
-```text
+```rust
 /// Binning through the card: the function picks a bin, the alias holds the rest.
 pub fn nch(l: f64, w: f64) -> Mos1 {
     let vto = if l < 1u { 0.65 } else { 0.7 };

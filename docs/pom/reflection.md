@@ -58,6 +58,14 @@ The entry point. Lookups, whole-design listings, files, diagnostics and the raw 
 | `root(&self)` | `Declaration<'_>` | The root file's namespace. |
 | `declaration(&self, id: DeclarationId)` | `Declaration<'_>` | The declaration with this id, as a handle: the way from a `PomResolution::Declaration(id)` to the declaration. Ids come from this design. |
 | `declarations(&self)` | `Vec<Declaration<'_>>` | Every declaration of the design in arena (source) order, the project's files first. |
+| `aliases(&self)` | `Vec<ReflectedAlias<'_>>` | Every alias of the root crate, in source order. |
+| `alias(&self, name: &str)` | `Option<ReflectedAlias<'_>>` | The alias named `name`: the root crate's, else the first match in crate order. |
+| `alias_target(&self, alias: DeclarationId)` | `Option<DeclarationId>` | The declaration the target of `alias` names, when name resolution linked it; `None` for a declaration that is no alias. |
+| `alias_chain(&self, alias: DeclarationId)` | `Vec<DeclarationId>` | The aliases from `alias` to its module, `alias` first, each the target of the one before; it stops before an alias met a second time. |
+| `alias_depends_on_itself(&self, alias: DeclarationId)` | `bool` | Whether the chain of `alias` comes back to an alias it already passed (§8.6.5, `E0381`). |
+| `alias_module(&self, alias: DeclarationId)` | `Option<DeclarationId>` | The module `alias` places: the end of its chain, when every target resolved to an alias or a module and the chain does not depend on itself. |
+| `alias_bindings(&self, alias: DeclarationId)` | `Vec<&BodyFieldInitializer>` | The bindings of the chain in the order they apply: the innermost alias's block first, then each alias outwards (a later binding of a param replaces an earlier one). |
+| `alias_binding_owner(&self, alias: DeclarationId, field: &BodyFieldInitializer)` | `Option<DeclarationId>` | The alias of the chain whose block wrote `field`. |
 | `crates(&self)` | `Vec<Crate<'_>>` | Every crate in graph order: the root crate first, `std` last. |
 | `crate_named(&self, name: &str)` | `Option<Crate<'_>>` | The first crate of this name, in crate order; a dependency name is not a crate name. |
 | `root_crate(&self)` | `Crate<'_>` | The crate the design was built from. |
@@ -297,6 +305,7 @@ The generic declaration handle, over any kind. The `as_*` casts return the typed
 | `as_nature(self)` | `Option<ReflectedNature<'d>>` | The declaration as a `ReflectedNature` handle when its kind matches; none otherwise. |
 | `as_quantity(self)` | `Option<ReflectedQuantity<'d>>` | The declaration as a `ReflectedQuantity` handle when its kind matches; none otherwise. |
 | `as_module(self)` | `Option<ReflectedModule<'d>>` | The declaration as a `ReflectedModule` handle when its kind matches; none otherwise. |
+| `as_alias(self)` | `Option<ReflectedAlias<'d>>` | The declaration as a `ReflectedAlias` handle when its kind matches; none otherwise. |
 | `as_port(self)` | `Option<ReflectedPort<'d>>` | The declaration as a `ReflectedPort` handle when its kind matches; none otherwise. |
 | `as_param(self)` | `Option<ReflectedParam<'d>>` | The declaration as a `ReflectedParam` handle when its kind matches; none otherwise. |
 | `as_signal(self)` | `Option<Signal<'d>>` | The declaration as a `Signal` handle when its kind matches; none otherwise. |
@@ -686,6 +695,19 @@ assert_eq!(design.nature("Sig").unwrap().kind(), NatureKind::SignalFlow);
 | `access(self)` | `Option<ReflectedExpression<'d>>` | The `access: v` attribute: the name of the access function. |
 | `units(self)` | `Option<ReflectedExpression<'d>>` | The `units:` attribute. |
 | `abstol(self)` | `Option<ReflectedExpression<'d>>` | The `abstol:` attribute. |
+
+### `ReflectedAlias`
+
+`alias Name<..> = Target { bindings };` (§8.6): an item as written. Its target is a module or another alias; the walk to the module goes through the targets one at a time, and nothing of the target is copied into the alias.
+
+| Method | Returns | Meaning |
+| --- | --- | --- |
+| `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The alias's generic parameters in declaration order. |
+| `target_path(self)` | `ReflectedPath<'d>` | The target path as written, with its generic arguments. |
+| `target(self)` | `Option<Declaration<'d>>` | The declaration the target names, when name resolution linked it: a module or another alias. |
+| `bindings(self)` | `Vec<FieldBinding<'d>>` | The bindings of its own block as written, in order; an alias of an alias does not repeat its target's. |
+| `chain(self)` | `Vec<ReflectedAlias<'d>>` | This alias and each alias its target reaches, this one first; it stops at the first target that is no alias and before an alias met twice. |
+| `module(self)` | `Option<ReflectedModule<'d>>` | The module the alias places: the end of its chain, when every target resolved and the chain does not depend on itself. |
 
 ### `ReflectedModule`
 
@@ -1079,6 +1101,8 @@ A placement: a view over a call expression classified as an instance. It is not 
 | `via(self)` | `Option<Declaration<'d>>` | The template (param, value input, constant, binding or function) the call was written through. |
 | `via_template(self)` | `bool` | Whether the call was written through a template. |
 | `callee(self)` | `ReflectedExpression<'d>` | The called expression. |
+| `head(self)` | `Option<Declaration<'d>>` | The declaration the head names as written: the alias a placement is written through, else the module, template value or function. |
+| `alias(self)` | `Option<ReflectedAlias<'d>>` | The alias the placement is written through, when its head names one (§8.6.6); `module()` is then the alias's module. |
 | `declared_in(self)` | `Declaration<'d>` | The declaration the placement is written in: the module body or generation for a `let`, the block or reaction otherwise. |
 | `connections(self)` | `Vec<ReflectedExpression<'d>>` | The connection arguments, in order. |
 | `connection(self, port: ReflectedPort<'d>)` | `Option<ReflectedExpression<'d>>` | The argument written for `port`: the connection named after it, else the unnamed one at its position. None when the instance's module is unknown, is not the port's module, or no argument is written there. |

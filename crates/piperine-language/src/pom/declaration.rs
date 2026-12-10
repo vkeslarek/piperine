@@ -98,6 +98,8 @@ pub enum DeclarationKind {
     Behavior(BehaviorData),
     /// A digital reaction.
     Reaction(ReactionData),
+    /// `alias Name<G> = Target { bindings };`: a module with some params bound, as written (§8.6).
+    Alias(AliasData),
     /// The span of a malformed item.
     Error,
 }
@@ -107,7 +109,7 @@ impl DeclarationKind {
     pub(crate) fn occupies(&self) -> (bool, bool) {
         match self {
             DeclarationKind::Fn(_) | DeclarationKind::Const(_) | DeclarationKind::Variant(_) => (false, true),
-            DeclarationKind::Module(_) => (true, true),
+            DeclarationKind::Module(_) | DeclarationKind::Alias(_) => (true, true),
             DeclarationKind::Struct(s) => (true, s.form == DeclaredFieldsForm::Unit),
             _ => (true, false),
         }
@@ -131,6 +133,7 @@ impl DeclarationKind {
             DeclarationKind::Nature(_) => "Nature",
             DeclarationKind::Quantity(_) => "Quantity",
             DeclarationKind::Module(_) => "Module",
+            DeclarationKind::Alias(_) => "Alias",
             DeclarationKind::Port(_) => "Port",
             DeclarationKind::Param(_) => "Param",
             DeclarationKind::Signal(_) => "Signal",
@@ -389,6 +392,16 @@ pub struct QuantityData {
     pub role: QuantityRole,
     /// Written quantity attributes, in source order.
     pub attributes: Vec<BodyFieldInitializer>,
+}
+
+/// `alias Name<..> = Target { name: value, .. };` as written (§8.6); its generics are children. Nothing here is the
+/// expansion: the chain alias → alias → module is walked through the targets' resolutions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AliasData {
+    /// The target as written: a module or another alias, with its generic arguments.
+    pub target: PathId,
+    /// The binding block as written, in order; `None` when the alias has no block.
+    pub bindings: Option<Vec<BodyFieldInitializer>>,
 }
 
 /// `[extern "abi"] module Name<..>(ports) -> ret where cond { items result }`;

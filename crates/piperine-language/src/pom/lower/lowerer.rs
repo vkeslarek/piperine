@@ -88,16 +88,17 @@ impl Lowerer<'_> {
             ast::ItemKind::Nature(n) => self.nature_declaration(n),
             ast::ItemKind::Module(m) => self.module_declaration(m),
             ast::ItemKind::Behavior(b) => self.behavior_declaration(b),
-            ast::ItemKind::Alias(a) => self.alias_refused(a),
+            ast::ItemKind::Alias(a) => self.alias_declaration(a),
             ast::ItemKind::Error => DeclarationKind::Error,
         }
     }
 
-    /// An `alias` item: refused by name until the object model holds it (`GAPS.md` L99).
-    fn alias_refused(&mut self, a: &ast::AliasDeclaration) -> DeclarationKind {
-        let diagnostic = crate::refusal::Refusal::of(crate::refusal::ItemForm::AliasItem).diagnostic(a.name.span.0);
-        self.design.push_diagnostic(self.file, diagnostic);
-        DeclarationKind::Error
+    /// An `alias` item as written (§8.6): its generics as children, its target path and its binding block.
+    fn alias_declaration(&mut self, a: &ast::AliasDeclaration) -> DeclarationKind {
+        self.generics(&a.generics);
+        let target = self.path(&a.target);
+        let bindings = a.bindings.as_ref().map(|fields| fields.iter().map(|f| self.field_initializer(f)).collect());
+        DeclarationKind::Alias(crate::pom::declaration::AliasData { target, bindings })
     }
 
     /// `const NAME: ty = value;` (the owner is the constant itself).

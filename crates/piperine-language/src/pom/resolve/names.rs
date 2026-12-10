@@ -224,6 +224,14 @@ impl Names<'_, '_> {
                 self.expression(r.event);
                 self.block(&r.body);
             }
+            // the target names a module or an alias in the type table; the values are expressions of the namespace (§8.6.1)
+            DeclarationKind::Alias(a) => {
+                self.children(id);
+                self.path(a.target, Prefer::Types);
+                for binding in a.bindings.iter().flatten() {
+                    self.expression(binding.value);
+                }
+            }
             DeclarationKind::Struct(_) | DeclarationKind::Enum(_) => self.children(id),
             DeclarationKind::Use(_)
             | DeclarationKind::FnParam(_)

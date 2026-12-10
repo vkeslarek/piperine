@@ -108,6 +108,12 @@ impl Scopes {
                     let message = format!("`{name}` is a core primitive and cannot be redefined (§14 rule 1)");
                     out.push((design.declaration_data(*ns).file, Diagnostic::new("E0457", message, span, "core name")));
                 }
+                // the object model holds an alias, the names and the elaboration do not yet (`GAPS.md` L99)
+                if matches!(design.declaration_data(*decl).kind, DeclarationKind::Alias(_)) && seen.insert(*decl) {
+                    let data = design.declaration_data(*decl);
+                    let span = data.name.as_ref().map_or(data.span, |n| n.span);
+                    out.push((data.file, crate::refusal::Refusal::of(crate::refusal::ItemForm::AliasItem).diagnostic(span)));
+                }
             }
         }
         // Source order across the namespaces' tables.
@@ -204,7 +210,8 @@ impl<'design> ScopeCollector<'design> {
                     table.types.push(entry)
                 }
                 DeclarationKind::Fn(_) | DeclarationKind::Const(_) => table.values.push(entry),
-                DeclarationKind::Module(_) => {
+                // an alias is a callable and a template like a module, reached by `use` through the type table (§8.6.1)
+                DeclarationKind::Module(_) | DeclarationKind::Alias(_) => {
                     table.types.push(entry.clone());
                     table.values.push(entry);
                 }

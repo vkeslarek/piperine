@@ -29,7 +29,7 @@ tree one level at a time.
 | `callee` | the called path, call or `(expr)` | `BodyExpressionKind::Call::callee` | `ReflectedInstance` | `ReflectedInstance::callee` |
 | `template` | `Path { f: v }` naming a module | `BodyExpressionKind::Struct` with `StructClass::Template` | `ReflectedExpression` | `ReflectedInstance::via`, `ReflectedInstance::via_template` |
 | `module_decl` | `pub extern "abi"? module M<..>(ports) -> T where c { .. }` | `ModuleData` | `ReflectedModule` | `design.module("M")` |
-| `alias_decl` | `alias A<..> = M::<..> { p: v };` | not carried yet: the item lowers to `DeclarationKind::Error` and is refused by name (`P0001`, `GAPS.md` L99) | `Declaration` | `design.diagnostics()` |
+| `alias_decl` | `alias A<..> = M::<..> { p: v };` | `AliasData` | `ReflectedAlias` | `design.alias("A")`, `ReflectedAlias::target`, `ReflectedAlias::chain`, `ReflectedInstance::alias` |
 | `port` | `in a: Bit = false` | `PortData` | `ReflectedPort` | `ReflectedModule::ports`, `ReflectedModule::port(name)` |
 | `dir` | `in` / `out` | `Direction` | `ReflectedPort`, `ReflectedField` | `ReflectedPort::direction` |
 | `sigtype` | `flip Bit`, `[Bit; 4]` | `BodyTypeKind` (`Path`, `Array`, `Flip`) | `ReflectedType` | `ReflectedPort::value_type`, `Signal::value_type`, `Signal::nature` |
@@ -112,7 +112,7 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 56 | `impl` on a nature or bundle | `ImplData`; `Impl`, `ReflectedNature::impls`, `Struct::impls` |
 | 57 | `pub` on body items | `DeclarationData::public`; `Reflect::is_pub` |
 | 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `ReflectedFunction::where_clause`, `ReflectedModule::where_clause` |
-| 59 | `alias` | not carried yet: `DeclarationKind::Error`, refused by name (`P0001`, `GAPS.md` L99) |
+| 59 | `alias` | `AliasData`; `ReflectedAlias`, `ReflectedInstance::head`, `Design::alias_chain` |
 
 The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the nature field `resolve` went with `resolved-nets` T16 (the trait `Resolve` replaces it). `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement of these pages that waits for the code and fails when its form leaves the code.
 

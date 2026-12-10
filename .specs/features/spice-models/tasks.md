@@ -439,9 +439,11 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] an alias of an alias of a module is three items, each walkable to the next
-- [ ] an instance placed through an alias names that alias; one placed by the module name names the module
-- [ ] the POM's own round-trip and navigability tests pass with aliases present
+- [x] an alias of an alias of a module is three items, each walkable to the next
+- [x] an instance placed through an alias names that alias; one placed by the module name names the module
+- [x] the POM's own round-trip and navigability tests pass with aliases present
+
+**Done (T4)**: `DeclarationKind::Alias(AliasData { target, bindings })`, its generics as children, in both tables of its namespace as a module is; `ReflectedAlias` (`target_path`, `target`, `chain`, `module`, `bindings`), `ReflectedInstance::head` and `ReflectedInstance::alias`, and the derived walk `Design::alias_chain`, `alias_module`, `alias_bindings` (nothing stored). Name resolution links the target path and the binding values (the walk to the next item needs the link; T5 adds the codes, visibility and generics), and classification makes a placement through an alias an instance of its module with the alias as its head, `Alias { .. }` and the bare name templates of that module. The refusal L99 moves to the name scopes and stays until T6. The tests are an_alias_of_an_alias_of_a_module_is_three_items_each_walkable_to_the_next, an_alias_keeps_its_own_bindings_docs_and_visibility_as_written, a_generic_alias_holds_its_generics_and_its_target_arguments_as_written, an_instance_placed_through_an_alias_names_that_alias and a_design_with_aliases_rebuilds_its_tree_and_its_json. The three examples of §8.6 are `rust` fences now, in the corpus of the `msl` and `pom` targets.
 
 **Tests**: `crates/piperine-language/tests/pom/alias.rs`
 **Gate**: Build; Run language; Run alias

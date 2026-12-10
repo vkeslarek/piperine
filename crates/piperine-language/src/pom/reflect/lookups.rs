@@ -55,6 +55,16 @@ impl Design {
         first
     }
 
+    /// Every alias of the root crate, in source order (§8.6).
+    pub fn aliases(&self) -> Vec<super::ReflectedAlias<'_>> {
+        self.authored().filter_map(Declaration::as_alias).collect()
+    }
+
+    /// The alias named `name`: the root crate's, else the first match in crate order.
+    pub fn alias(&self, name: &str) -> Option<super::ReflectedAlias<'_>> {
+        self.first_named(name, |d| d.as_alias().is_some()).and_then(Declaration::as_alias)
+    }
+
     /// The module named `name`: the root crate's, else the first match in crate order.
     pub fn module(&self, name: &str) -> Option<ReflectedModule<'_>> {
         self.first_named(name, |d| d.as_module().is_some()).and_then(Declaration::as_module)

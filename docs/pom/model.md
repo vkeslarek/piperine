@@ -386,6 +386,7 @@ What a declaration is, with its payload.
 | `Generation` | `(GenerationData)` | A generation `for` or `if` over module or digital items. |
 | `Behavior` | `(BehaviorData)` | An `analog` or `digital` block. |
 | `Reaction` | `(ReactionData)` | An `on event { }` reaction. |
+| `Alias` | `(AliasData)` | An `alias` item: a module with some of its params bound, under a name, as written (§8.6). |
 | `Error` | — | The span of a malformed item. |
 
 ### `NamespaceOrigin`
@@ -639,6 +640,19 @@ Read through the handle `Quantity` (see [Reflection](reflection.md#quantity)).
 | --- | --- | --- |
 | `role` | `QuantityRole` | `Potential` or `Flow`. |
 | `attributes` | `Vec<BodyFieldInitializer>` | The `{ access: v, units: "V", abstol: 1u }` entries as written. |
+
+### `AliasData`
+
+*struct* in `src/pom/declaration.rs`.
+
+`alias Name<..> = Target { name: value, .. };` as written (§8.6); its generics are children. Nothing here is the expansion: the chain alias, alias, module is walked through the targets' resolutions (`Design::alias_chain`, `ReflectedAlias::chain`), and a placement through an alias keeps the alias as its head.
+
+Read through the handle `ReflectedAlias` (see [Reflection](reflection.md#reflectedalias)).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `target` | `PathId` | The target as written: a module or another alias, with its generic arguments. |
+| `bindings` | `Option<Vec<BodyFieldInitializer>>` | The binding block as written, in order; `None` when the alias has no block. |
 
 ### `ModuleData`
 
