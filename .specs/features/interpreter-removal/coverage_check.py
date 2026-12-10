@@ -40,10 +40,10 @@ class CoverageLedger:
         return names
 
     def defines(self, new):
-        """True when the file named by `new` defines the test named by `new`."""
+        """True when the file named by `new` defines the test named by `new`: a Rust `fn` or a Python `def`."""
         path, _, name = new.partition("::")
         file = ROOT / path
-        return file.is_file() and re.search(rf"fn {re.escape(name)}\b", file.read_text()) is not None
+        return file.is_file() and re.search(rf"(fn|def) {re.escape(name)}\b", file.read_text()) is not None
 
     def problems(self):
         """Every failure of the ledger, one text each."""

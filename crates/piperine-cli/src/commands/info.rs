@@ -1,5 +1,5 @@
-//! `InfoCommand`: `piperine info [<run>]`. Elaborates the run's top, prints its name
-//! and backend, then the tables `params`, `ports` and `streams`; nothing is built or simulated.
+//! `InfoCommand`: `piperine info [<run>]`. Elaborates the run's top, prints its name,
+//! then the tables `params`, `ports` and `streams`; nothing is built or simulated.
 //! A design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
 use std::io::Write;
@@ -9,7 +9,7 @@ use piperine_api::{TableCell, Failure, Metadata, RequestOverrides, ApiProject, S
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
-use crate::commands::run::{RunCommand, CommandRunStop};
+use crate::commands::run::CommandRunStop;
 use crate::commands::Locate;
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
@@ -57,7 +57,6 @@ impl InfoCommand {
         let first = project.runs().first().map(|run| run.name.clone());
         let name = if lone.is_some() { None } else { self.target.clone().or(first) };
         let spec = project.request(name.as_deref(), &overrides)?;
-        RunCommand::backend(&spec)?;
         let (top, metadata) = Session::describe(&project, &spec, &|| Settings::from_environment().map_err(|error| Failure::Backend(error.to_string())))?;
         let mut out = out.borrow_mut();
         writeln!(out, "info {}: top {top}", spec.name)?;

@@ -1,10 +1,10 @@
 old	fate	new	note
-crates/piperine-api/src/backend.rs::the_flag_then_the_variable_then_the_key_then_rust			
-crates/piperine-api/src/settings.rs::a_bad_flag_is_the_flags_error_and_a_bad_variable_or_key_is_the_hosts			
-crates/piperine-api/src/settings.rs::a_named_compiler_and_the_cache_are_kept_in_the_settings			
-crates/piperine-api/src/settings.rs::a_settings_failure_is_the_hosts_backend_failure			
-crates/piperine-api/src/settings.rs::the_backend_alone_reads_the_same_three_places			
-crates/piperine-api/src/settings.rs::the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust			
+crates/piperine-api/src/backend.rs::the_flag_then_the_variable_then_the_key_then_rust	removed: only subject		the choice of a backend is removed with Backend
+crates/piperine-api/src/settings.rs::a_bad_flag_is_the_flags_error_and_a_bad_variable_or_key_is_the_hosts	removed: only subject		the choice of a backend is removed with RuntimeSelection and SelectionError
+crates/piperine-api/src/settings.rs::a_named_compiler_and_the_cache_are_kept_in_the_settings	kept-compiled	crates/piperine-api/src/settings.rs::a_named_compiler_and_the_cache_are_kept_in_the_settings	stays on Settings::resolve; the backend assertion left with its subject
+crates/piperine-api/src/settings.rs::a_settings_failure_is_the_hosts_backend_failure	kept-compiled	crates/piperine-api/src/settings.rs::a_settings_failure_is_the_hosts_backend_failure	stays on Settings::resolve, mapped to Failure::Backend as every host maps it
+crates/piperine-api/src/settings.rs::the_backend_alone_reads_the_same_three_places	removed: only subject		the choice of a backend is removed with RuntimeSelection
+crates/piperine-api/src/settings.rs::the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust	removed: only subject		the choice of a backend is removed with RuntimeSelection; its settings assertion (the cache under HOME) moved into a_named_compiler_and_the_cache_are_kept_in_the_settings
 crates/piperine-api/tests/analyses/analyses.rs::a_dc_sweep_has_one_row_per_point	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::a_dc_sweep_has_one_row_per_point	the interp leg is gone and the compiled leg keeps every assertion
 crates/piperine-api/tests/analyses/analyses.rs::a_refused_value_is_e0802_and_nothing_runs	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::a_refused_value_is_e0802_and_nothing_runs	the interp leg is gone and the compiled leg keeps every assertion
 crates/piperine-api/tests/analyses/analyses.rs::a_sweep_of_no_param_is_e0801	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::a_sweep_of_no_param_is_e0801	the interp leg is gone and the compiled leg keeps every assertion
@@ -205,3 +205,4 @@ crates/piperine-api/src/params.rs::the_interpreter_refuses_a_set_others_derive_f
 crates/piperine-api/tests/session/session.rs::describing_a_rust_request_shows_the_values_a_run_derives_of_every_param_type	kept-compiled	crates/piperine-api/tests/session/session.rs::describing_a_request_shows_the_values_a_run_derives_of_every_param_type	renamed: no request names a backend; assertions unchanged
 crates/piperine-api/tests/session/fusion.rs::each_reason_a_run_is_not_fused_is_named	kept-compiled	crates/piperine-api/tests/session/fusion.rs::each_reason_a_run_is_not_fused_is_named	the interpreter case is removed with FusionOff::Interpreter (only subject); the three reasons keep their texts, and an exhaustive match holds that there is no fourth
 crates/piperine-cli/tests/commands/commands.rs::build_prints_one_line_per_run	kept-compiled	crates/piperine-cli/tests/commands/commands.rs::build_prints_one_line_per_run	SessionBuilt::Interpreted and its `interp, nothing to compile` line are removed; the test asserts compiled then cached and that no line holds interp
+crates/piperine-api/src/request.rs::a_run_key_named_backend_is_an_unknown_key	kept-compiled	crates/piperine-api/src/request.rs::a_run_key_named_backend_is_an_unknown_key	new: the run key `backend` is P0010, an unknown key (IR-P2 AC 4)

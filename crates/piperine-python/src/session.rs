@@ -39,7 +39,7 @@ enum Command {
     Open {
         /// The project the worker opens the session from.
         project: Arc<ApiProject>,
-        /// The validated request with its selected backend.
+        /// The validated request.
         spec: RunSpec,
         /// The runtime settings.
         settings: Settings,

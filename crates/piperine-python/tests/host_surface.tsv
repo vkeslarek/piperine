@@ -31,11 +31,6 @@ ApiVerdict::judge	Session.verdict	bound	the verdict of the completed run
 ApiVerdict::new	-	exception	verdict construction is internal to ApiVerdict::judge
 ApiVerdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
 ApiVerdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
-Backend	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
-Backend::ALL	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
-Backend::choose	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
-Backend::name	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
-Backend::parse	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
 CellShape	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::can_hold_leaf	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::decode	-	exception	composite layout decoding is internal to the typed value adapter
@@ -194,12 +189,6 @@ RunTiming	-	exception	the timing of a run's phases is the Rust bench's measureme
 RunTiming::setup	-	exception	the timing of a run's phases is the Rust bench's measurement
 RunTiming::steps	-	exception	the timing of a run's phases is the Rust bench's measurement
 RunTiming::teardown	-	exception	the timing of a run's phases is the Rust bench's measurement
-RuntimeSelection	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
-RuntimeSelection::backend_from_environment	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
-RuntimeSelection::backend_resolve	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
-RuntimeSelection::from_environment	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
-RuntimeSelection::resolve	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
-SelectionError	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
 Session	Session	bound	the session facade
 Session	Session.__enter__	bound	the context manager enter
 Session	Session.__exit__	bound	the context manager exit closes

@@ -14,7 +14,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run gone**: `(! git grep -nIi -e piperine-interpreter -e piperine_interpreter -- . ':!.specs') && test ! -e crates/piperine-interpreter && echo INTERPRETER CRATE GONE`
 **Run surface**: `(! git grep -nE 'RuntimeSelection|SelectionError|SessionBuilt::Interpreted|FusionOff::Interpreter|enum Backend|BACKEND_VARIABLE|PIPERINE_BACKEND|struct Evaluated|Option<&dyn Derive>' -- crates src tests README.md .github) && echo NO BACKEND SURFACE`
-**Run pysurface**: `(! git grep -nE '_Backend|class Backend|\.backend\b|"interpreted"|backend=' -- crates/piperine-python/python crates/piperine-python/src crates/piperine-python/tests/host_surface.tsv crates/piperine-python/tests/api_cases.tsv) && echo NO PYTHON BACKEND`
+**Run pysurface**: `(! git grep -nE '_Backend|class Backend\b|\.backend\b|"interpreted"|backend=' -- crates/piperine-python/python crates/piperine-python/src crates/piperine-python/tests/host_surface.tsv crates/piperine-python/tests/api_cases.tsv) && echo NO PYTHON BACKEND`
 **Run booktext**: `(! grep -nE 'Two backends|--backend|PIPERINE_BACKEND|backend=|, backend |data-host-run="interp"|piperine-interpreter|RuntimeSelection|both backends|Both backends' docs/book/content.html) && echo BOOK HAS ONE PATH`
 **Run docs**: `(! grep -nEi 'interpreter|two backends|both backends' CLAUDE.md ARCHITECTURE.md README.md) && grep -q 'always compiled' .specs/STATE.md && (! grep -qE 'interpreter is frozen|on both backends|two backends agree' GAPS.md) && echo DOCUMENTS HAVE ONE PATH`
 **Run coverage**: `python3 .specs/features/interpreter-removal/coverage_check.py && echo COVERAGE LEDGER COMPLETE`
@@ -816,11 +816,11 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Unit test `a_run_key_named_backend_is_an_unknown_key` (`[run.x] backend = "rust"`: `P0010` at the key's span, the message lists the 35 keys) passes in `request.rs`
-- [ ] `Run surface` prints `NO BACKEND SURFACE`; `Run pysurface` prints `NO PYTHON BACKEND`
-- [ ] A missing `rustc` through `run`, `build`, `test`, `info` and the Python `Session` is the same `Failure::Backend` text as before this task
-- [ ] `coverage.tsv` holds the four removed unit tests of `backend.rs` and `settings.rs` (only subject)
-- [ ] Gate passes: `cargo test -p piperine-api`, `cargo test -p piperine-cli`, `cargo test -p piperine --test book`, `Run py`
+- [x] Unit test `a_run_key_named_backend_is_an_unknown_key` (`[run.x] backend = "rust"`: `P0010` at the key's span, the message lists the 35 keys) passes in `request.rs`
+- [x] `Run surface` prints `NO BACKEND SURFACE`; `Run pysurface` prints `NO PYTHON BACKEND` (`Run surface` but one line: the inventory row of the Book's claim `host~4e546992`, which changes with the Book in T38; see Handoff)
+- [x] A missing `rustc` through `run`, `build`, `test`, `info` and the Python `Session` is the same `Failure::Backend` text as before this task
+- [x] `coverage.tsv` holds the four removed unit tests of `backend.rs` and `settings.rs` (only subject)
+- [x] Gate passes: `cargo test -p piperine-api`, `cargo test -p piperine-cli`, `cargo test -p piperine --test book`, `Run py`
 
 **Tests**: unit + integration
 **Gate**: Full
@@ -1255,3 +1255,10 @@ Inside a phase every task depends on the task before it, and the diagrams are ch
 - T25: `RequestKeys.COMMAND_LINE_ONLY` lists `backend` until the Rust field leaves in T30; `src/session.rs` of the Python host reads `Settings::from_environment()` and leaves the run key to `Session::open`.
 - T26: `FusionSession::open_interpreted` keeps the one fusion test that still asks for the interpreter until T28.
 - Guards re-pin after T24 to T26: census rows of `piperine-api` and `piperine-parity` (no task of its own).
+
+### Handoff notes of T27 to T32 (Opus executor)
+
+- T27: `Session::derive_of(Option<&Compiled>)` gives `&Underived` when nothing was compiled; after T29 only `describe` uses it. `params::tests::the_interpreter_refuses_a_set_others_derive_from` is retired in host-ii C81 (its claim named `--backend rust`); `describe` no longer reads `spec.backend`.
+- T28: `FusionRunReport::of` kept its `Option`s for one commit (the session still held `Option<Compiled>`); T29 made it take the plan and the report by value and `FusionRunReport::plan` a `FusionReport`, as no digital_bench caller builds a report without a plan. The timed `digital_throughput` case of `digital_bench` was not run (release, alone on the machine; another lane was timing its bench): the other 16 tests of the target pass.
+- T29: between T29 and T30 the run key `backend` was read and ignored (the session no longer chose by it); T30 made it an unknown key.
+- T30: `Run surface` still hits one line, `tests/book/inventory.tsv` claim `host~4e546992`, which mirrors the Book's host chapter sentence on `RuntimeSelection`; the Book and its row change together in T38 (design.md "Documents"), so `NO BACKEND SURFACE` prints after T38. `Run pysurface` matched `class BackendError` (kept by A2): its regex is now `class Backend\b`. `coverage_check.py` reads a Python `def` as well as a Rust `fn` (three Python rows of T25 failed it). The python-host proof `run api | the_selected_backend_is_...` has no `test ` prefix, so `repoint` did not retire it; the proof_ledger guard passes.

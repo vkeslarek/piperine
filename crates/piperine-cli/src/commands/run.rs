@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Backend, CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
+use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
@@ -127,8 +127,7 @@ impl RunCommand {
     }
 
     /// Runs the command: exit 0 when the run completed, 1 for a failed design or run or a
-    /// `fatal` of the model, 2 for a run that cannot be chosen or a backend the flag does not
-    /// name.
+    /// `fatal` of the model, 2 for a run that cannot be chosen.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out, err) {
             Ok(None) => CliExit::Done,
@@ -231,15 +230,9 @@ impl RunCommand {
 
     /// The run's request and the settings of this process's environment.
     fn selected(&self, project: &ApiProject, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
-        let mut spec = project.request(name, &RequestOverrides { backend: None, ..self.overrides.clone() })?;
+        let spec = project.request(name, &self.overrides)?;
         let settings = Settings::from_environment().map_err(|error| CommandRunStop::Failed(Failure::Backend(error.to_string())))?;
-        spec.backend = Some(RunCommand::backend(&spec)?.name().into());
         Ok((spec, settings))
-    }
-
-    /// The backend of a request that already holds its settings: the run's own key, `rust` when it has none.
-    pub(crate) fn backend(spec: &RunSpec) -> Result<Backend, CommandRunStop> {
-        Backend::choose(None, None, spec.backend.as_deref()).map_err(CommandRunStop::Failed)
     }
 
     /// The line on standard error that says the run's design is being compiled, flushed before

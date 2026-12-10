@@ -41,8 +41,6 @@ pub struct RequestOverrides {
     /// `--param` values given as text, read by the param's type (D24): an integer
     /// literal in a radix, a variant name, `None`. Applied after `params`.
     pub param_texts: Vec<(String, String)>,
-    /// Backend overriding the run table's choice.
-    pub backend: Option<String>,
     /// Destination for the result table as CSV.
     pub csv: Option<PathBuf>,
     /// Destination for emitted records.
@@ -123,7 +121,6 @@ impl Keys {
         RequestGiven::over(&mut self.step, &o.step);
         RequestGiven::over(&mut self.per_decade, &o.per_decade);
         RequestGiven::over(&mut self.points, &o.points);
-        RequestGiven::over(&mut self.backend, &o.backend);
         RequestGiven::over(&mut self.csv, &o.csv);
         RequestGiven::over(&mut self.records, &o.records);
         RequestGiven::over(&mut self.plot, &o.plot);

@@ -1462,8 +1462,8 @@ Proof: run session | test a_missing_rustc_names_rustc_and_the_interpreter ... ok
 **C41** - A design with a carrier on the interpreter fails with a message holding the body's name and `--backend rust`. (CLI-04, AC 6; T10) (retired by code-clarity interpreter-removal-T16: the interpreter is removed)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C42** - `Backend::choose` returns the flag, else the variable, else the key, else `Rust`, over all eight presence patterns. (CLI-04, AC 7; T4)
-Proof: run apilib | test backend::tests::the_flag_then_the_variable_then_the_key_then_rust ... ok
+**C42** - `Backend::choose` returns the flag, else the variable, else the key, else `Rust`, over all eight presence patterns. (CLI-04, AC 7; T4) (retired by code-clarity interpreter-removal-T30: the choice of a backend is removed)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C43** - `--backend x` exits 2; `PIPERINE_BACKEND=x` (set on the child) and `backend = "x"` exit 1; each names `interp` and `rust`. (CLI-04, AC 8; T20) (retired by code-clarity interpreter-removal-T20: the flag is removed)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
