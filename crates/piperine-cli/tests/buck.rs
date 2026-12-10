@@ -69,7 +69,7 @@ fn startup_ends_with_the_reference_at_128() {
     // for the controller's reference (SPEC §7.2: 0.8 V is code 0, reference 128), and SPEC §2's
     // DC regulation, 1 % or 10 mV whichever is larger, holds for `vout` in that row
     let out = BuckRun::startup();
-    assert_eq!(out.lines().next(), Some("run startup: transient, top Startup, backend rust"));
+    assert_eq!(out.lines().next(), Some("run startup: transient, top Startup"));
     let (header, rows) = RunTable::table(out);
     let reference = RunTable::column(&header, &rows, "Startup.buck.ctl.reference");
     assert_eq!(reference.last(), Some(&"128"), "{header:?} {:?}", rows.last());
@@ -144,7 +144,7 @@ fn the_buck_runs_print_at_most_16_lines() {
 fn idle_keeps_the_mode_off() {
     // CLI-08 AC 4: with `en` low the supervisor stays `Off`, printed by its name in every row (SPEC §8; CV-22)
     let out = BuckRun::run("idle");
-    assert_eq!(out.lines().next(), Some("run idle: transient, top Idle, backend rust"));
+    assert_eq!(out.lines().next(), Some("run idle: transient, top Idle"));
     let (header, rows) = RunTable::table(&out);
     assert!(!rows.is_empty());
     let mode = RunTable::column(&header, &rows, "Idle.mode");

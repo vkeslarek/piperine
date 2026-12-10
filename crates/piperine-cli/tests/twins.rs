@@ -78,7 +78,7 @@ impl TwinRuns {
         for (twin, ran) in TwinRuns::all().iter().filter(|(t, _)| names.contains(t)) {
             assert_eq!(ran.code, Some(0), "{twin}: stderr:\n{}", ran.stderr);
             let header = ran.stdout.lines().next().unwrap_or_default();
-            assert!(header.starts_with(&format!("run {twin}: ")) && header.ends_with("backend rust"), "{twin}: header `{header}`");
+            assert!(header.starts_with(&format!("run {twin}: ")), "{twin}: header `{header}`");
             assert!(ran.stdout.lines().count() > 3, "{twin}: no table:\n{}", ran.stdout);
         }
     }

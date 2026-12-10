@@ -619,9 +619,9 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `run_prints_header_records_blank_line_and_table` and `info_prints_params_ports_and_streams` assert the new lines
-- [ ] `grep -c ', backend ' docs/book/content.html` is 0; only the first line of each of the 51 listings changed
-- [ ] Gate passes: `cargo test -p piperine-cli`, `cargo test -p piperine --test book`
+- [x] `run_prints_header_records_blank_line_and_table` and `info_prints_params_ports_and_streams` assert the new lines
+- [x] `grep -c ', backend ' docs/book/content.html` is 0; only the first line of each of the 51 listings changed
+- [x] Gate passes: `cargo test -p piperine-cli`, `cargo test -p piperine --test book`
 
 **Tests**: integration
 **Gate**: Full

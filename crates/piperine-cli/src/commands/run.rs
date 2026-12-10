@@ -176,7 +176,7 @@ impl RunCommand {
         let to = Self::destination(&spec, &base, out)?;
         {
             let mut out = out.borrow_mut();
-            writeln!(out, "run {}: {}, top {}, backend {}", spec.name, spec.analysis.name(), session.top(), session.backend().name())?;
+            writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
             out.flush()?;
         }
         let live = Rc::new(RefCell::new(LiveRecords { to, closed: None, fatal: None }));

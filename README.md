@@ -72,7 +72,7 @@ piperine run step              # a 5 µs transient
 ```
 
 ```console
-run step: transient, top Step, backend rust
+run step: transient, top Step
 @6.931071e-7 Step.mon trip v=5.000000e-1
 
 time         Step.vin    Step.vout

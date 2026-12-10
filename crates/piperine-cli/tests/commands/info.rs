@@ -16,7 +16,7 @@ fn info_prints_params_ports_and_streams() {
     assert_eq!(out.status.code(), Some(0), "stderr:\n{}", PiperineProcess::text(&out.stderr));
     let stdout = PiperineProcess::text(&out.stdout);
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines[0], "info op: top Step, backend rust", "{stdout}");
+    assert_eq!(lines[0], "info op: top Step", "{stdout}");
     let at = |title: &str| lines.iter().position(|l| *l == title).unwrap_or_else(|| panic!("no `{title}` table in\n{stdout}"));
     let (params, ports, streams) = (at("params"), at("ports"), at("streams"));
     assert!(params < ports && ports < streams, "{stdout}");
