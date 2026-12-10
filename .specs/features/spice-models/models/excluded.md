@@ -202,3 +202,21 @@ Type keywords of the model card (they become the polarity param, or select the m
 | `port` | `port` | integer | — | unresolved | Remote port |
 
 Type keywords of the model card (they become the polarity param, or select the module): `ndev`.
+
+## XSPICE code models: 81, not provided
+
+ngspice-47 ships 81 XSPICE code models in seven libraries (`src/xspice/icm/<library>/<model>/ifspec.ifs`). A behavioural block library is not device physics, so `std::spice` does not provide any of them (D7). MSL writes the same blocks as modules. No follow-up is planned.
+
+**`analog`** (24): `astate`, `climit`, `d_dt`, `delay`, `divide`, `filesource`, `gain`, `hyst`, `ilimit`, `int`, `limit`, `mult`, `multi_input_pwl`, `oneshot`, `ota`, `pwl`, `pwlts`, `sine`, `slew`, `square`, `summer`, `s_xfer`, `triangle`, `xfer`.
+
+**`digital`** (32): `adc_bridge`, `bidi_bridge`, `dac_bridge`, `d_and`, `d_buffer`, `d_cosim`, `d_dff`, `d_dlatch`, `d_fdiv`, `d_genlut`, `d_inverter`, `d_jkff`, `d_lut`, `d_nand`, `d_nor`, `d_open_c`, `d_open_e`, `d_or`, `d_osc`, `d_process`, `d_pulldown`, `d_pullup`, `d_pwm`, `d_ram`, `d_source`, `d_srff`, `d_srlatch`, `d_state`, `d_tff`, `d_tristate`, `d_xnor`, `d_xor`.
+
+**`spice2poly`** (1): `spice2poly`.
+
+**`table`** (2): `table2d`, `table3d`.
+
+**`tlines`** (5): `cpline`, `cpmlin`, `mlin`, `msopen`, `tline`.
+
+**`xtradev`** (13): `aswitch`, `capacitoric`, `cmeter`, `core`, `inductoric`, `lcouple`, `lmeter`, `memristor`, `potentiometer`, `pswitch`, `seegen`, `sidiode`, `zener`.
+
+**`xtraevt`** (4): `d_to_real`, `real_delay`, `real_gain`, `real_to_v`.

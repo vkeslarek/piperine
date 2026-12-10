@@ -12,6 +12,18 @@ os.makedirs(out, exist_ok=True)
 KEYWORDS = set("as break const continue crate else enum extern false fn for if impl in let loop match mod pub return self Self struct super trait true use where while module nature signal on out flip after abstract async await become box do dyn final gen macro move mut override priv ref static try type typeof unsafe unsized virtual yield".split())
 LIT = re.compile(r"^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$")
 
+# The 81 XSPICE code models of ngspice-47 (`src/xspice/icm/<library>/<model>/ifspec.ifs`, `Spice_Model_Name`), by library; D7 excludes
+# them. `spice::excluded` (`piperine-repository-guards`) holds every one of these names against `GAPS.md`.
+CODE_MODELS = {
+ "analog": "astate climit d_dt delay divide filesource gain hyst ilimit int limit mult multi_input_pwl oneshot ota pwl pwlts sine slew square summer s_xfer triangle xfer",
+ "digital": "adc_bridge bidi_bridge dac_bridge d_and d_buffer d_cosim d_dff d_dlatch d_fdiv d_genlut d_inverter d_jkff d_lut d_nand d_nor d_open_c d_open_e d_or d_osc d_process d_pulldown d_pullup d_pwm d_ram d_source d_srff d_srlatch d_state d_tff d_tristate d_xnor d_xor",
+ "spice2poly": "spice2poly",
+ "table": "table2d table3d",
+ "tlines": "cpline cpmlin mlin msopen tline",
+ "xtradev": "aswitch capacitoric cmeter core inductoric lcouple lmeter memristor potentiometer pswitch seegen sidiode zener",
+ "xtraevt": "d_to_real real_delay real_gain real_to_v",
+}
+
 # device directory -> (MSL module, namespace, ports, .model keyword / level, one-line note)
 DEV = {
  "res": ("Resistor, SemiconductorResistor", "passive", "p, n", "element R; `.model … r`", "one ngspice device, two MSL modules: by value and by geometry"),
@@ -248,6 +260,12 @@ for slug, title, devs in FAMILIES:
         v = inv[dev]
         ii = len(split_rows(v["instance"])[0]); mm = len(split_rows(v["model"])[0]) + sum(len(split_rows(t)[0]) for t in v["other_tables"].values())
         totals[dev] = (ii, mm, len(split_rows(v["instance"])[2]))
+    if slug == "excluded":
+        L += ["## XSPICE code models: 81, not provided", "",
+              "ngspice-47 ships 81 XSPICE code models in seven libraries (`src/xspice/icm/<library>/<model>/ifspec.ifs`). A behavioural block library is not device physics, so `std::spice` does not provide any of them (D7). MSL writes the same blocks as modules. No follow-up is planned.", ""]
+        for library, names in CODE_MODELS.items():
+            listed = names.split()
+            L += [f"**`{library}`** ({len(listed)}): " + ", ".join(f"`{name}`" for name in listed) + ".", ""]
     open(os.path.join(out, slug + ".md"), "w").write("\n".join(L).rstrip() + "\n")
 
 # parameters.tsv: one row per settable parameter of the in-scope devices, for the gates (design sections 3.9 and 6.4). A row is

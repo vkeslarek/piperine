@@ -30,7 +30,7 @@ change of the IR or the ABI.
 | ------- | --- |
 | §2 Broken | B3, B4 |
 | §3 Silent (read this first) | none (S3 closed by `generics` phase C; S6 and S8 closed by `explicit-unknowns`) |
-| §4 Loud | L1–L100 (L100 opened by `spice-models` T14, owner the family tasks; L99 opened by `spice-models` T3 and closed by its T6; L98 found by `code-clarity` T115 and closed by its T117; L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure`; L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure`; L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84), `closures` (L85, with `spec-closure` for its code, and L86) and `params-and-io` (L87); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix, owners `spec-closure` and `generics` phase E (T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure`; L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
+| §4 Loud | L1–L101 (§4.9: what `std::spice` does not provide; L101 opened by `spice-models` T18, owner `spice-models` before phase 10; L100 opened by `spice-models` T14, owner the family tasks; L99 opened by `spice-models` T3 and closed by its T6; L98 found by `code-clarity` T115 and closed by its T117; L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure`; L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure`; L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84), `closures` (L85, with `spec-closure` for its code, and L86) and `params-and-io` (L87); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix, owners `spec-closure` and `generics` phase E (T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure`; L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
 | §5 Spec holes and disagreements | G1–G5 (the buck's; G6 closed by `explicit-unknowns`), X2 (X1 closed by `fix/idtmod-wrap`; X6 decided by `generics`; X3, X4, X7, X8, X9 decided by `host-ii`; X5 closed by `params-and-io`) |
 | §6 Solver, numerics, performance | V13, V16, V17–V20 (V17 to V20 found by `spice-models` T17, owner `compact-model-scale`; V12 closed by `transient-performance`) |
 | §7 Host surface | H1–H18 (H11 closed by `root-e2e`, H12 by `params-and-io`) |
@@ -185,6 +185,117 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
 | ID | Gap | Where | Size |
 | -- | --- | ----- | ---- |
 | D3 | An error code the spec names that no source raises, for a construct the compiler does implement: the checker stops the model with another code (`E0333` is `P0002`, a type mismatch), `params-and-io`'s PI-13 keeps the code listed | `docs/spec/part_iii_structure.md`, §10 | S |
+
+### 4.9 Not provided by `std::spice` (`spice-models`)
+
+What `spice-models` does not write, each by name, with the statement that it is not provided and its owner. `models/excluded.md` is the page of record for the six devices and the 81 code models; `spice::excluded` (`piperine-repository-guards`) holds every name of it against this section.
+
+**Devices (D6): not provided.** A CIDER device solves drift-diffusion on a mesh and is a solver, not a compact model; `ndev` is a socket to an external simulator, which MSL reaches with `extern "cosim"`. No follow-up is planned.
+
+| Not provided | Kind | What it is | Owner |
+| --- | --- | --- | --- |
+| `numd` | device | 1D numerical junction diode (CIDER); not provided (D6) | none, excluded by design |
+| `numd2` | device | 2D numerical junction diode (CIDER); not provided (D6) | none, excluded by design |
+| `nbjt` | device | 1D numerical bipolar transistor (CIDER); not provided (D6) | none, excluded by design |
+| `nbjt2` | device | 2D numerical bipolar transistor (CIDER); not provided (D6) | none, excluded by design |
+| `numos` | device | 2D numerical MOS transistor (CIDER); not provided (D6) | none, excluded by design |
+| `ndev` | device | socket to an external device simulator; not provided (D6) | none, excluded by design |
+
+**XSPICE code models (D7): 81, not provided.** A behavioural block library, not device physics; MSL writes the same blocks as modules. No follow-up is planned.
+
+| Not provided | Kind | What it is | Owner |
+| --- | --- | --- | --- |
+| `astate` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `climit` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_dt` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `delay` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `divide` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `filesource` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `gain` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `hyst` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `ilimit` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `int` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `limit` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `mult` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `multi_input_pwl` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `oneshot` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `ota` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `pwl` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `pwlts` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `sine` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `slew` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `square` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `summer` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `s_xfer` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `triangle` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `xfer` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `adc_bridge` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `bidi_bridge` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `dac_bridge` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_and` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_buffer` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_cosim` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_dff` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_dlatch` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_fdiv` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_genlut` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_inverter` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_jkff` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_lut` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_nand` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_nor` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_open_c` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_open_e` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_or` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_osc` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_process` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_pulldown` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_pullup` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_pwm` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_ram` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_source` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_srff` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_srlatch` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_state` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_tff` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_tristate` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_xnor` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_xor` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `spice2poly` | code model of `spice2poly` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `table2d` | code model of `table` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `table3d` | code model of `table` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `cpline` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `cpmlin` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `mlin` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `msopen` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `tline` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `aswitch` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `capacitoric` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `cmeter` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `core` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `inductoric` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `lcouple` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `lmeter` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `memristor` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `potentiometer` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `pswitch` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `seegen` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `sidiode` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `zener` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_to_real` | code model of `xtraevt` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `real_delay` | code model of `xtraevt` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `real_gain` | code model of `xtraevt` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `real_to_v` | code model of `xtraevt` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+
+**Parameters refused by name (design §3.9).**
+
+| Parameters | Devices | Why | Owner |
+| --- | --- | --- | --- |
+| `distof1`, `distof2` (id `distortion`) | `vsrc`, `isrc` | MSL has no `.disto` (§16.3); distortion is measured from a transient | none, by the language's design |
+| `portnum`, `z0`, `pwr`, `freq`, `phase` (id `port-analysis`) | `vsrc` | ports of an S-parameter analysis belong to the host | the host surface (§16.3, §23.1) |
+| `external`, `snd` (id `host-drive`) | `vsrc`, `isrc` | a host drive (§23.1) | the host surface |
+
+**Capability N3 (design §8, risk R5).** The convolution of the accepted history with a kernel that depends on the present step (`convolve`) does not exist in the language, the IR or the device ABI, so the lossy line `ltra` (`LossyTransmissionLine`, and the single lossy line `txl`'s history) cannot be written. Owner: `spice-models` phase 9 (T84 to T88, next after phase 0), which creates `convolve` (design §15) and proves it against an RC filter before any line uses it.
 
 ---
 

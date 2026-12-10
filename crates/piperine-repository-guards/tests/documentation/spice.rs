@@ -456,3 +456,61 @@ mod interface {
         assert!(found.is_empty(), "{found:#?}");
     }
 }
+
+mod excluded {
+    use std::collections::BTreeSet;
+
+    use piperine_repository_guards::SourceTree;
+
+    /// The names `models/excluded.md` lists as not provided, and the rows of `GAPS.md` that say so.
+    struct ExcludedNames;
+
+    impl ExcludedNames {
+        /// The devices the page heads with `` ## `name`: `` and the code models of its bold lists `` **`library`** (n): `a`, `b`. ``.
+        fn listed(page: &str) -> (Vec<String>, Vec<String>) {
+            let devices = page.lines().filter(|line| line.starts_with("## `")).filter_map(|line| line.split('`').nth(1)).map(str::to_string).collect();
+            let code_models = page.lines().filter(|line| line.starts_with("**`")).flat_map(ExcludedNames::names_after_count).collect();
+            (devices, code_models)
+        }
+
+        /// The backticked names after the `(n):` of one library line.
+        fn names_after_count(line: &str) -> Vec<String> {
+            let list = line.split("):").nth(1).unwrap_or_default();
+            list.split('`').skip(1).step_by(2).map(str::to_string).collect()
+        }
+
+        /// The names that open a table row of `gaps`: `` | `name` | ``.
+        fn rows(gaps: &str) -> BTreeSet<String> {
+            gaps.lines().filter_map(|line| line.strip_prefix("| `")).filter_map(|rest| rest.split_once("` |")).map(|(name, _)| name.to_string()).collect()
+        }
+
+        /// The names of `listed` that no row of `gaps` carries with the statement that it is not provided.
+        fn missing(listed: &[String], gaps: &str) -> Vec<String> {
+            let rows = ExcludedNames::rows(gaps);
+            let stated: BTreeSet<String> = gaps.lines().filter(|line| line.contains("not provided")).filter_map(|line| line.strip_prefix("| `")).filter_map(|rest| rest.split_once("` |")).map(|(name, _)| name.to_string()).collect();
+            listed.iter().filter(|name| !rows.contains(*name) || !stated.contains(*name)).cloned().collect()
+        }
+    }
+
+    #[test]
+    fn a_name_without_a_row_that_says_not_provided_is_found() {
+        let page = "## `numd`: a\n\n**`analog`** (2): `gain`, `limit`.\n\n**`table`** (1): `table2d`.\n";
+        let (devices, code_models) = ExcludedNames::listed(page);
+        assert_eq!((devices.as_slice(), code_models.as_slice()), (&["numd".to_string()][..], &["gain".to_string(), "limit".to_string(), "table2d".to_string()][..]));
+        let gaps = "| `numd` | device | x; not provided (D6) | none |\n| `gain` | code model | not provided (D7) |\n| `limit` | code model | provided in part |\n";
+        assert_eq!(ExcludedNames::missing(&code_models, gaps), vec!["limit".to_string(), "table2d".to_string()]);
+    }
+
+    #[test]
+    fn every_excluded_device_and_code_model_is_a_row_of_the_gaps_file_that_says_not_provided() {
+        // SPM-04: the six devices and the 81 code models are listed by name, each as not provided
+        let page = std::fs::read_to_string(SourceTree::workspace_root().join(".specs/features/spice-models/models/excluded.md")).expect("models/excluded.md");
+        let gaps = std::fs::read_to_string(SourceTree::workspace_root().join("GAPS.md")).expect("GAPS.md");
+        let (devices, code_models) = ExcludedNames::listed(&page);
+        assert_eq!(devices.len(), 6, "the six excluded devices: {devices:?}");
+        assert_eq!(code_models.len(), 81, "the 81 code models of the seven libraries");
+        assert_eq!(code_models.iter().collect::<BTreeSet<_>>().len(), 81, "no name twice");
+        let listed: Vec<String> = devices.into_iter().chain(code_models).collect();
+        assert_eq!(ExcludedNames::missing(&listed, &gaps), Vec::<String>::new(), "a row of GAPS.md says `not provided` for each name");
+    }
+}

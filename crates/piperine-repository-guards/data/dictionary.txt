@@ -349,6 +349,7 @@ candidates
 cannot
 canonical
 cap
+capabilities
 capability
 capable
 capacitance
@@ -2207,6 +2208,7 @@ protocol
 protocols
 prototype
 proves
+provided
 provider
 provision
 provisioned

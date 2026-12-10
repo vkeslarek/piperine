@@ -1,4 +1,4 @@
-//! The capabilities the first `std::spice` families assume (spice-models T18, design §8 N11, N14, N16 and the value inputs): a
+//! The capabilities the first `std::spice` families assume (design §8 N11, N14, N16 and the value inputs): a
 //! `pub` node of an instance connected to a sibling, a `laplace_nd` filter whose coefficients are body `let`s over params, a
 //! function returning a template through an alias under `Fn(P)`, a result module with a param block placed inside a value
 //! input, and an `at` whose argument is a param of a result module. The models are in `tests/capabilities/`; every expected

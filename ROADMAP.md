@@ -74,10 +74,10 @@ code (user, 2026-11-18 and 2026-11-21).
 2. `resolved-nets-bundles` (required for v1)
 3. `device-abi-simplification` (merged 2026-12-08)
 4. `digital-performance` ("super importante")
-5. `spice-models` phase 0 (the `alias` amendment) and phase 9 (`convolve`) — the parts that touch the language, ABI and solver
+5. `spice-models` phase 0 (the `alias` amendment; **delivered**: `alias` in the language, the library's place in `std::spice`, the parity scaffold and gates, the scale spike T17 and the capability fixtures T18; `GAPS.md` §4.9 lists what is not provided) and **phase 9 next** (`convolve`, capability N3) — the parts that touch the language, ABI and solver
 6. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
 7. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-8. `spice-models`, the rest (library MSL and parity only, no core change)
+8. `spice-models`, the rest (library MSL and parity only, no core change), after `spec-closure` + `conformance` and, for phases 10 to 16, after `compact-model-scale`
 9. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
 10. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
 11. `foreign-models`
