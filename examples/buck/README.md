@@ -24,8 +24,7 @@ power-good are all MSL, in one package.
 ## Status
 
 The whole package runs from its `.msl` (feature `msl-digital`): `Buck` type-checks, elaborates
-into the IR, compiles to Rust with no `rustc` warning and runs on the solver, on the transpiled
-backend. It runs from the command line (feature `msl-cli`): `benches/startup.msl` holds two
+into the IR, compiles to Rust with no `rustc` warning and runs on the solver, compiled. It runs from the command line (feature `msl-cli`): `benches/startup.msl` holds two
 benches, and `Piperine.toml` two runs over them.
 
 ```sh

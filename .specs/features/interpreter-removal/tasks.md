@@ -1012,8 +1012,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `grep -nEi 'interpreter|two backends|both backends' CLAUDE.md ARCHITECTURE.md README.md` prints nothing
-- [ ] `cargo test -p piperine-repository-guards --test boundaries --test structure` passes (`instructions_list_the_kept_crates`)
+- [x] `grep -nEi 'interpreter|two backends|both backends' CLAUDE.md ARCHITECTURE.md README.md` prints nothing
+- [x] `cargo test -p piperine-repository-guards --test boundaries --test structure` passes (`instructions_list_the_kept_crates`)
 
 **Tests**: none
 **Gate**: Guards

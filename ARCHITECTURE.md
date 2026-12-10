@@ -50,12 +50,12 @@ A digital-only domain of a design may run as one device instead of one device pe
 | `piperine-numbers` | Numbers of any width, also embedded as runtime source; a leaf crate. |
 | `piperine-numbers-fixtures` | Test-only: the exact oracle and the operand generator of the number tests. |
 | `piperine-parity` | Test-only: ngspice parity of the MSL twins and the harness the integration targets share. |
-| `piperine-plan` | What both backends share: the plan of a body, the fusion plan and the design's circuit. |
+| `piperine-plan` | What the transpiler reads: the plan of a body, the fusion plan and the design's circuit. |
 | `piperine-project` | `Piperine.toml`, dependencies, the lockfile. |
 | `piperine-python` | The private native extension of the Python host: the PyO3 boundary over `piperine-api`, outside the default build. |
 | `piperine-repository-guards` | Test-only: the guards over the repository itself and the scan they share. |
 | `piperine-solver` | The owner of time: analyses, the owner protocol, device binding. |
-| `piperine-transpile` | The compiled backend: IR printed as Rust, built, cached, loaded. |
+| `piperine-transpile` | IR printed as Rust, built, cached, loaded. |
 
 Every crate's `lib.rs` opens with its purpose, its module map and its data path (input type → stages → output type); a guard holds the data path to types that exist.
 

@@ -295,8 +295,8 @@ host loops over the same compiled design.
 > Piperine to explore and to contribute; it is not ready yet for work you depend on.
 
 The specification is complete, and the front end parses and resolves all of it. Most of the
-language runs today, every example above and the whole buck converter included, on a backend
-that compiles each design to native code. What does not run
+language runs today, every example above and the whole buck converter included, compiled
+to native code. What does not run
 yet is refused by name; the main open items are `extern` modules (reusing Verilog-A models
 compiled to OSDI, or another simulator by co-simulation) and foreign functions.
 [`GAPS.md`](GAPS.md) is the complete, honest list.
@@ -315,7 +315,7 @@ cargo test --workspace                  # the test suite
 ```
 
 The workspace: `piperine-language` (front end), `piperine-ir` and `piperine-plan` (the elaborated
-design), `piperine-transpile` and `piperine-interpreter` (the two backends), `piperine-abi` (the device ABI, specified in `docs/abi/`) and `piperine-abi-macros` (its device-authoring attributes),
+design), `piperine-transpile` (the compiler), `piperine-abi` (the device ABI, specified in `docs/abi/`) and `piperine-abi-macros` (its device-authoring attributes),
 `piperine-numbers`, `piperine-analog-solver`, `piperine-digital-solver` and `piperine-solver`
 (the engines and analyses), `piperine-api` and `piperine-cli` (the host), `piperine-project`
 (packages), `piperine-parity` (the ngspice harness).
