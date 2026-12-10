@@ -641,8 +641,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Rows cli#7 and cli#48 re-pinned exactly; every new sentence the claim detector flags has a row and a test that cites it, or is worded as prose it does not flag
-- [ ] Gate passes: `cargo test -p piperine --test book`, `cargo test -p piperine-cli --test book`, `cargo test -p piperine-language --test spec_structure`
+- [x] Rows cli#7 and cli#48 re-pinned exactly; every new sentence the claim detector flags has a row and a test that cites it, or is worded as prose it does not flag
+- [x] Gate passes: `cargo test -p piperine --test book`, `cargo test -p piperine-cli --test book`, `cargo test -p piperine-language --test spec_structure`
 
 **Tests**: listing and claim tests
 **Gate**: Full

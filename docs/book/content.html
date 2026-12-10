@@ -144,7 +144,7 @@ signal     value
 Step.vin   1.000000e0
 Step.vout  1.000000e0</pre>
 
-<p>The first line says what ran: the run's name, the analysis, the top module and the backend that executed it. Then comes the result: one row per signal of the bench. At rest no current flows, so the output sits at the source's 1&nbsp;V.</p>
+<p>The first line says what ran: the run's name, the analysis, the top module. Then comes the result: one row per signal of the bench. At rest no current flows, so the output sits at the source's 1&nbsp;V.</p>
 
 <p>The second run is a transient of 5&nbsp;µs, printed every microsecond:</p>
 
@@ -7474,7 +7474,6 @@ points     = 41                   # ac, linear
 print      = ["vout", "i(v1)"]    # what the table shows
 streams    = ["trip", "checks"]   # keep only these record streams
 params     = { "r1.r" = 2000.0 }  # set before the analysis
-backend    = "rust"               # rust | interp
 csv        = "out/step.csv"       # the table, as a file
 plot       = "out/step.svg"       # the table, as a picture; not for op
 records    = "out/step.jsonl"     # the records, as a file
@@ -7515,7 +7514,6 @@ tstab      = 8e-6                 # pss: the transient before the orbit</pre>
 <tr><td><code>print</code></td><td><code>--print</code>, repeatable</td><td>all</td><td>The signals of the table, in order.</td></tr>
 <tr><td><code>streams</code></td><td><code>--stream</code>, repeatable</td><td>all</td><td>The record streams to keep.</td></tr>
 <tr><td><code>params</code></td><td><code>--param path=value</code>, repeatable</td><td>all</td><td>Params to set before the analysis.</td></tr>
-<tr><td><code>backend</code></td><td><code>--backend</code></td><td>all</td><td><code>rust</code> or <code>interp</code>.</td></tr>
 <tr><td><code>csv</code></td><td><code>--csv</code></td><td>all</td><td>Write the table to this file.</td></tr>
 <tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>transient</code></td><td>Write the result as an SVG picture.</td></tr>
 <tr><td><code>records</code></td><td><code>--records</code></td><td>all</td><td>Write the records to this file.</td></tr>
@@ -7967,25 +7965,20 @@ Lowpass.r1.r: f64, where (r > 0.0)
 Lowpass.r2.r: f64, where (r > 0.0)
 Lowpass.c1.c: f64, where (c >= 0.0)</pre>
 
-<h3>Two backends</h3>
+<h3>Always compiled</h3>
 
-<p>A run executes on one of two backends, and the header says which. <code>rust</code>, the default, turns the design into Rust and compiles it; it runs everything. <code>interp</code> interprets the design directly and starts at once, for analog designs; given a design it does not run, it says so and names <code>--backend rust</code>. For a design both run, the two are expected to print the same table.</p>
-
-<p>The choice is made by the first of these that is present: the flag <code>--backend</code>, the environment variable <code>PIPERINE_BACKEND</code>, the run's <code>backend</code> key; otherwise <code>rust</code>.</p>
-
-<p>The Rust backend needs a Rust compiler installed. The first run of a design compiles it and says so on the error output; the result is cached, and a run never compiles during an analysis.</p>
+<p>A run turns the design into Rust and compiles it, so a Rust compiler must be installed. The first run of a design compiles it and says so on the error output; the result is cached, and a run never compiles during an analysis. There is nothing to choose: the command line has no flag for it.</p>
 
 <h3>The other commands</h3>
 
 <p><strong><code>piperine new &lt;name&gt;</code></strong> creates the directory <code>&lt;name&gt;</code> with <code>Piperine.toml</code>, <code>src/lib.msl</code>, <code>benches/step.msl</code> and <code>.gitignore</code>, and prints <code>created &lt;name&gt;</code>. The name must be a valid package name: an identifier, no hyphens. It never writes into a directory that exists. In the new project, <code>check</code>, <code>run step</code> and <code>test</code> all succeed.</p>
 
-<p><strong><code>piperine check</code></strong> resolves the dependencies, parses and resolves every crate, loads the bench of every run, and type-checks and elaborates the top of every run, without running a backend. It ends with <code>ok: &lt;package&gt; (&lt;c&gt; crates, &lt;r&gt; runs)</code>, or with every diagnostic of every run. A project with no run has no top to check types from, and the line says so: <code>0 runs; type checking needs a run</code>. <code>piperine check file.msl</code> checks a lone file.</p>
+<p><strong><code>piperine check</code></strong> resolves the dependencies, parses and resolves every crate, loads the bench of every run, and type-checks and elaborates the top of every run, without building the design. It ends with <code>ok: &lt;package&gt; (&lt;c&gt; crates, &lt;r&gt; runs)</code>, or with every diagnostic of every run. A project with no run has no top to check types from, and the line says so: <code>0 runs; type checking needs a run</code>. <code>piperine check file.msl</code> checks a lone file.</p>
 
-<p><strong><code>piperine build</code></strong> compiles the top of every run on its backend, so that the first <code>run</code> starts at once. It prints one line per run:</p>
+<p><strong><code>piperine build</code></strong> compiles the top of every run, so that the first <code>run</code> starts at once. It prints one line per run:</p>
 
 <pre data-lang="text">built <name>: compiled
-built <name>: cached
-built <name>: interp, nothing to compile</pre>
+built <name>: cached</pre>
 
 <p>In a new RC project, with nothing compiled yet:</p>
 
@@ -9493,7 +9486,7 @@ print_step = 1e-6
 print = ["vout"]</pre>
 <pre data-lang="sh">--stream trip   --records r.jsonl
 --csv t.csv     --plot p.svg
---param r1.r=2200   --backend interp
+--param r1.r=2200
 --all-checks    --from 4e-6</pre>
 <pre data-lang="text">@<time> <instance> <stream> field=value …</pre></div>
 </div>
@@ -11936,7 +11929,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <tr><td><code>wrt</code></td><td><code>sens</code></td><td>one or more param paths</td><td>The params to differentiate by.</td></tr>
 </tbody></table></div>
 
-<p>The remaining keys of a run choose the design and the output, and have nothing to do with the solver: <code>bench</code>, <code>top</code>, <code>params</code>, <code>print</code>, <code>streams</code>, <code>csv</code>, <code>records</code>, <code>plot</code>, <code>all_checks</code> and <code>backend</code>. Chapter 15 documents each with an example.</p>
+<p>The remaining keys of a run choose the design and the output, and have nothing to do with the solver: <code>bench</code>, <code>top</code>, <code>params</code>, <code>print</code>, <code>streams</code>, <code>csv</code>, <code>records</code>, <code>plot</code>, <code>all_checks</code>. Chapter 15 documents each with an example.</p>
 
 <h4>What is fixed</h4>
 

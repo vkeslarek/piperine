@@ -268,7 +268,7 @@ block	cli#3	868bc58888b0542d	run	piperine/book::cli::the_rc_project_of_the_chapt
 block	cli#4	a3bde5479c0377f9	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
 block	cli#5	d6f143186449ee41	shown	-	-	-
 block	cli#6	ce2024c93bab4e57	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check
-block	cli#7	c59821d14df1b645	shown	-	-	-
+block	cli#7	7ef9e0b091ff79d1	shown	-	-	-
 block	cli#8	aaeebf79e85e9192	shown	-	-	-
 block	cli#9	6453f41a4d8b393f	shown	-	-	-
 block	cli#10	71b5985b17e55e73	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run op
@@ -309,7 +309,7 @@ block	cli#44	e8e019a529e3ef4a	shown	-	-	-
 block	cli#45	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	cli#46	3ababe96fb8585b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	cli#47	af6fe3f29b88709b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#48	f6db08e2bf7af25e	shown	-	-	-
+block	cli#48	d33cdd3e7bd19ce0	shown	-	-	-
 block	cli#49	00774e3a8eaf4965	shown	-	-	-
 block	cli#50	f9036105c777939d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine build
 block	cli#51	2525e0948e3c847b	shown	-	-	-
@@ -345,7 +345,7 @@ block	cheatsheet#8	c2d75bfd6e731da6	run	piperine/book::cheat_sheet::the_template
 block	cheatsheet#9	74ce1091e5012b14	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
 block	cheatsheet#10	6aa7d49559ddcad2	shown	-	-	-
 block	cheatsheet#11	7b3f0b719a47144e	shown	-	-	-
-block	cheatsheet#12	1fbd01e9a89541fd	shown	-	-	-
+block	cheatsheet#12	ab75fbeeb425367d	shown	-	-	-
 block	cheatsheet#13	8a42da6d8e9cc4f1	shown	-	-	-
 claim	welcome~58ff8428	58ff8428acc3b471	holds	piperine/book::welcome::si_suffixes_are_f64_and_a_plain_number_is_an_integer	-	1k is 103 and 1n is 10−9.
 claim	welcome~bc2a836b	bc2a836b135b01f9	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	Step has no ports and no behavior of its own. signal vin: Electrical; declares a node. let r1 = Resistor(vin, vout) { r: 1k }; places a resistor: the call connects the ports in order, and the braces bind params by name. gnd is the reference node, available everywhere.
