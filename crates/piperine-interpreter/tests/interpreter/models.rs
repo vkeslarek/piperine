@@ -9,7 +9,6 @@ use piperine_abi::raw::RawDeviceType;
 use piperine_interpreter::Interpreter;
 use piperine_ir::{BodyId, Ir};
 
-use piperine_ir_fixtures::circuits::HandCircuits;
 use piperine_ir_fixtures::devices::Devices;
 
 /// An `Interpreter` over a design that holds every M1 device body.
@@ -21,11 +20,6 @@ impl Models {
     /// `Resistor`, `Capacitor`, `Vsource`, `Isource`, `Diode`; the top is a resistor alone.
     pub fn all() -> Models {
         Models::of(Devices::design_of_every_device())
-    }
-
-    /// `Quiet`: one held signal and an `analog` block that contributes nothing.
-    pub fn quiet() -> Models {
-        Models::of(HandCircuits::quiet())
     }
 
     /// An `Interpreter` over `ir`, which must pass `check()`.
@@ -41,11 +35,6 @@ impl Models {
 
     pub fn module(&self, name: &str) -> &'static RawDeviceType {
         self.interpreter.module(self.body(name)).unwrap_or_else(|| panic!("body `{name}` has no module"))
-    }
-
-    /// `Hold` of `HandCircuits::hold`, behind an `Interpreter`.
-    pub fn hold(seed: Option<f64>, guarded: bool) -> Models {
-        Models::of(HandCircuits::hold(seed, guarded))
     }
 
     /// An instance of `name` at its defaults.
@@ -64,7 +53,6 @@ pub struct Out {
 /// One read cell's bytes.
 pub enum In {
     F64(f64),
-    Byte(u8),
 }
 
 impl Models {
@@ -82,7 +70,6 @@ impl Models {
             .iter()
             .map(|x| match x {
                 In::F64(v) => v.to_le_bytes().to_vec(),
-                In::Byte(b) => vec![*b],
             })
             .collect();
         let input: Vec<&[u8]> = bytes.iter().map(|b| b.as_slice()).collect();
@@ -94,10 +81,5 @@ impl Models {
         h.evaluate(k, &input, &mut output, seed, &mut jac)?;
         let values = out.iter().flat_map(|write| write.chunks_exact(8).map(|real| f64::from_le_bytes(real.try_into().expect("eight bytes")))).collect();
         Ok(Out { values, jacobian: jac })
-    }
-
-    /// The bytes of `eval`'s writes and partials, for bit-for-bit comparison.
-    pub fn bits(out: &Out) -> (Vec<u64>, Vec<u64>) {
-        (out.values.iter().map(|v| v.to_bits()).collect(), out.jacobian.iter().map(|v| v.to_bits()).collect())
     }
 }

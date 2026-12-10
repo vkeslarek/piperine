@@ -113,9 +113,9 @@ fn old_is_seed_or_last_by_age_and_static() {
     // Hold's closure returns `old`, so LIMITED is the `old` the site took.
     let (x, last, seed) = (0.9 - 0.3, -0.4, 0.25);
     let reads = |age: u8, is_static: bool| vec![Reads::real(0.9), Reads::real(0.3), Reads::real(last), vec![age], vec![u8::from(is_static)]];
-    let seeded = CompiledBodies::of(HandCircuits::hold(Some(seed), false));
+    let seeded = CompiledBodies::of(HandCircuits::hold(Some(seed)));
     let h = seeded.instance("Hold");
-    let no_seed = CompiledBodies::of(HandCircuits::hold(None, false));
+    let no_seed = CompiledBodies::of(HandCircuits::hold(None));
     let g = no_seed.instance("Hold");
     for (age, is_static, from_seed) in
         [(0, false, true), (0, true, true), (1, true, true), (1, false, false), (2, false, false), (2, true, false)]

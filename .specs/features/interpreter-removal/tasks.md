@@ -329,10 +329,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Every moved test asserts the bits, ulps and partials it asserted; a duplicate of a `residue.rs` test is not written twice: the ledger row names the `residue.rs` test as `kept-compiled`
-- [ ] A bit that differs on the compiled module stops the task and is reported
-- [ ] `coverage.tsv` holds a row for each of the 13 tests
-- [ ] Gate passes: `cargo test -p piperine-transpile --test analog`, `cargo test -p piperine-interpreter`
+- [x] Every moved test asserts the bits, ulps and partials it asserted; a duplicate of a `residue.rs` test is not written twice: the ledger row names the `residue.rs` test as `kept-compiled`
+- [x] A bit that differs on the compiled module stops the task and is reported
+- [x] `coverage.tsv` holds a row for each of the 13 tests
+- [x] Gate passes: `cargo test -p piperine-transpile --test analog`, `cargo test -p piperine-interpreter`
 
 **Tests**: integration
 **Gate**: Quick

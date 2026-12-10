@@ -16,6 +16,7 @@ flate2 = "1"
 libloading.workspace = true
 
 [dev-dependencies]
+piperine-device-fixtures = { path = "../piperine-device-fixtures" }
 piperine-ir-fixtures = { path = "../piperine-ir-fixtures" }
 piperine-language-fixtures = { path = "../piperine-language-fixtures" }
 piperine-interpreter = { path = "../piperine-interpreter" }

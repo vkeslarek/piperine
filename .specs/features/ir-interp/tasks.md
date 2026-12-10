@@ -500,16 +500,16 @@ Proof: run lib | test walk::tests::short_circuit_and_if_evaluate_one_side ... ok
 Proof: run lib | test walk::tests::calls_bind_parameters_and_closures_see_locals ... ok
 
 **C22** - WHEN a function is evaluated twice with the same inputs THEN the system SHALL write the same output bytes and the same partials. (INT-02, AC 5; T7)
-Proof: run terms | test evaluating_twice_writes_the_same_bytes ... ok
+Proof: run analog | test terms_function::evaluating_twice_writes_the_same_bytes ... ok
 
 **C23** - WHEN the terms function is evaluated THEN the system SHALL execute the `analog` block once, with each probe reading the difference of its terminals' pins, ground reading 0, and SHALL write to each term the sum of its branch's addends with their signs. (INT-03, AC 1; T7)
-Proof: run terms | test the_terms_function_sums_addends_with_signs ... ok
+Proof: run analog | test terms_function::the_terms_function_sums_addends_with_signs ... ok
 
 **C24** - The system SHALL write, for every seeded partial, the derivative of the written value with respect to the read cell, computed by dual numbers through operators, methods, function calls and locals. (INT-03, AC 2; T7)
-Proof: run terms | test seeded_partials_are_the_dual_derivatives ... ok
+Proof: run analog | test terms_function::seeded_partials_are_the_dual_derivatives ... ok
 
 **C25** - The system SHALL read `temperature()` from the `TEMPERATURE` pin, `gmin()` from the ambient `GMIN` and `source_scale()` from the ambient `SOURCE_SCALE`. (INT-03, AC 3; T7)
-Proof: run terms | test environment_reads_come_from_pin_and_ambients ... ok
+Proof: run analog | test terms_function::environment_reads_come_from_pin_and_ambients ... ok
 
 **C26** - WHEN a function of any M1 body is given to `verify_partials` at a point where its limits hold `LIMITED = PROPOSED` THEN the verifier SHALL pass every declared partial with `rel_tol` 1e-6. (INT-03, AC 4; T12)
 Proof: run partials | test partials::every_core_function_passes_verify_partials ... ok
@@ -518,10 +518,10 @@ Proof: run partials | test partials::every_core_function_passes_verify_partials 
 Proof: run lib | test dual::tests::abs_has_the_derivative_of_sign ... ok
 
 **C28** - WHEN a `FLOW` term's addends are affine in the node potentials (`msl-ir` IR-09 AC 3) THEN the system SHALL evaluate them with every continuous pin read as 0 to get the constant `c` and the partials `g`, and SHALL write the value `c` added to the sum of `g_j·x_j` folded from `0.0` in the order of the term's declared partials. (INT-12, AC 1; T8)
-Proof: run terms | test an_affine_term_is_constant_plus_folded_products ... ok
+Proof: run analog | test terms_function::an_affine_term_is_constant_plus_folded_products ... ok
 
 **C29** - WHEN the `Resistor` body is evaluated at any `vp`, `vn` and `r` THEN the system SHALL write a value equal bit for bit to `g*vp - g*vn` with `g = 1.0/r`, and the partials `g` and `-g`. (INT-12, AC 2; T8)
-Proof: run terms | test the_resistor_matches_the_hand_written_products_bit_for_bit ... ok
+Proof: run analog | test residue::the_compiled_resistor_matches_the_hand_written_products_bit_for_bit ... ok
 
 **C30** - WHEN the function of a `limit` site is evaluated THEN the system SHALL write `PROPOSED` as the site's input `x` with its partials against the continuous pins, and `LIMITED` as `f(x, old)`. (INT-10, AC 1; T9)
 Proof: run analog | test limit_site::a_limit_writes_proposed_and_limited ... ok
@@ -533,7 +533,7 @@ Proof: run analog | test limit_site::old_is_seed_or_last_by_age_and_static ... o
 Proof: run analog | test limit_site::the_seed_is_kept_when_the_limited_value_falls_below ... ok
 
 **C33** - WHEN the terms function reaches a `limit` site THEN the system SHALL use the input's `VALUE` as the site's result with derivative 1 against that read, and SHALL not evaluate `x`, `f` or the seed (§18 rule 3, abi.md A2). (INT-10, AC 4; T9)
-Proof: run terms | test the_terms_function_reads_the_limit_value_untouched ... ok
+Proof: run analog | test terms_function::the_terms_function_reads_the_limit_value_untouched ... ok
 
 **C34** - The system SHALL declare no function that writes both a limit and a term (abi.md A3). (INT-10, AC 5; T6)
 Proof: run shapex | test body_shape::no_function_writes_a_limit_and_a_term ... ok
@@ -542,16 +542,16 @@ Proof: run shapex | test body_shape::no_function_writes_a_limit_and_a_term ... o
 Proof: run analog | test stimulus_site::a_stimulus_writes_its_phasor ... ok
 
 **C36** - WHEN the terms function reaches an `ac_stim` site THEN the system SHALL use the input's `VALUE` as the call's result with derivative 1 against that read. (INT-11, AC 2; T10)
-Proof: run terms | test terms::the_terms_function_reads_the_stimulus_value ... ok
+Proof: run analog | test terms_function::the_terms_function_reads_the_stimulus_value ... ok
 
 **C37** - IF `create` is given a value for a param whose layout it does not match THEN the system SHALL return a `FAULT` naming the param. (INT-05, AC 1; T5)
-Proof: run shape | test a_value_of_the_wrong_layout_faults_naming_the_param ... ok
+Proof: run analog | test terms_function::a_value_of_the_wrong_layout_faults_naming_the_param ... ok
 
 **C38** - IF an evaluation reaches an IR form the interpreter does not execute THEN the system SHALL return a `FAULT` whose message names the form and its origin, and SHALL not write a value. (INT-05, AC 2; T4)
 Proof: run lib | test walk::tests::an_unexecuted_form_faults_with_its_origin ... ok
 
 **C39** - WHEN a param has a `where` condition THEN the system SHALL declare a private discrete pin that holds a `BOOL` at byte 0, a discrete function that reads the params the condition names and writes it, and SHALL flag the param's pin `HAS_CHECK` with that pin as its `check`. (INT-14, AC 1; T12)
-Proof: run shape | test a_where_declares_a_check_pin_and_function ... ok
+Proof: run analog | test terms_function::a_where_declares_a_check_pin_and_function ... ok
 
 **C40** - WHEN `CircuitInstance::set` writes a value that makes the condition false THEN the solver SHALL refuse the write. (INT-14, AC 2; T12)
 Proof: run circuit | test a_set_that_breaks_a_where_is_refused ... ok
@@ -566,10 +566,10 @@ Proof: run shapex | test body_shape::a_held_node_without_analog_is_ports_only ..
 Proof: run circuit | test an_unset_param_keeps_its_default ... ok
 
 **C44** - IF a contribution evaluates to a non-finite value THEN the system SHALL write it as it is; the solver fails the solve (abi.md A4, `E0507`). (INT edge case 4; T7)
-Proof: run terms | test a_non_finite_value_is_written_as_is ... ok
+Proof: run analog | test compiled_functions::a_non_finite_value_is_written_as_is ... ok
 
 **C45** - WHEN a function's walk passes dead code over a `bool` param and a real param the function does not read THEN the system SHALL run no arm decided by them and SHALL write the declared values exactly. (INT edge case 5, verification F4)
-Proof: run terms | test an_undeclared_read_never_steers_the_walk ... ok
+Proof: run analog | test terms_function::an_undeclared_read_never_steers_the_walk ... ok
 
 **C46** - IF a value or a decision is taken from a cell the function does not read THEN the system SHALL give `Unread` through operators, `if`, `&&`, `||` and calls, run no arm it decides, and fault (`Walk::UNDECLARED`) where a number or a decision is needed; a comparison over an unread real SHALL NOT choose an arm. (INT edge case 5, verification F4)
 Proof: run lib | test walk::tests::an_unread_value_steers_nothing ... ok
@@ -578,7 +578,7 @@ Proof: run lib | test walk::tests::an_unread_value_steers_nothing ... ok
 Proof: run circuit | test a_held_node_starts_the_transient ... ok
 
 **C48** - WHEN an affine term's constant `c` is not 0 THEN its right-side residue `(c ⊕ dot) ⊖ dot` SHALL differ from `c` by at most one ulp of `max(|c|, |dot|)`, and SHALL be exactly 0 when `c` is 0. (INT-12, AC 3; verification F3)
-Proof: run terms | test an_affine_constant_leaves_at_most_one_ulp_on_the_right_side ... ok
+Proof: run analog | test residue::a_compiled_affine_constant_leaves_at_most_one_ulp ... ok
 
 ---
 
