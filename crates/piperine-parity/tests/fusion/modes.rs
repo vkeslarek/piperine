@@ -7,26 +7,32 @@
 use piperine_parity::fused_run::FusedRun;
 use piperine_plan::FusionMode;
 
-use crate::cases::{Elaboration, FusionCases};
+use crate::cases::{ParallelCorpus, Elaboration, FusionCases};
 
 #[test]
 fn every_design_runs_the_same_in_the_three_modes() {
     let cases = FusionCases::all();
     let scratch = tempfile::tempdir().expect("scratch");
+    let outcomes = ParallelCorpus::each(&cases, |case| match case.elaborate(scratch.path()) {
+        Elaboration::Refused(reason) => Err(reason),
+        Elaboration::Built(built) => {
+            let run = FusedRun::of(&built);
+            let modes: Vec<FusionMode> = run.report().domains.iter().map(|domain| domain.mode.mode).collect();
+            Ok((modes, run.modes(case.stop, case.step)))
+        }
+    });
     let mut differences = Vec::new();
     let mut refused = Vec::new();
     let mut modes_seen = Vec::new();
-    for case in &cases {
-        let built = match case.elaborate(scratch.path()) {
-            Elaboration::Refused(reason) => {
+    for (case, outcome) in cases.iter().zip(outcomes) {
+        let (modes, runs) = match outcome {
+            Err(reason) => {
                 refused.push(format!("{}: {reason}", case.name));
                 continue;
             }
-            Elaboration::Built(built) => built,
+            Ok(ran) => ran,
         };
-        let run = FusedRun::of(&built);
-        modes_seen.extend(run.report().domains.iter().map(|domain| domain.mode.mode));
-        let runs = run.modes(case.stop, case.step);
+        modes_seen.extend(modes);
         eprintln!("{}: {} domain(s), {} observations, error {:?}", case.name, runs.domains, runs.chosen.observations.len(), runs.chosen.error);
         if let Some(difference) = runs.difference() {
             differences.push(format!("{}: {difference}", case.name));

@@ -1,6 +1,8 @@
 //! The designs of the target: where each lives, its top, and how long it runs.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use piperine_ir::Ir;
 use piperine_parity::digital_cases::{BenchCase, BenchCases};
@@ -58,7 +60,7 @@ impl Case {
         }
     }
 
-    /// `ir` compiled into the cache of a run of this target.
+    /// `ir` compiled into the cache the tests share.
     fn compile(ir: Ir) -> BuiltDesign {
         BuiltDesign::new(ir)
     }
@@ -146,5 +148,32 @@ impl FusionCases {
             Err(_) => {}
         }
         cases
+    }
+}
+
+/// The designs of a corpus run on as many threads as the machine offers: each design is elaborated, compiled and
+/// run on one thread, and what each gave comes back in the order of the cases, so a report reads as the report of
+/// one thread would.
+pub struct ParallelCorpus;
+
+impl ParallelCorpus {
+    /// What `work` gives for each of `cases`, in their order.
+    pub fn each<T: Send>(cases: &[Case], work: impl Fn(&Case) -> T + Sync) -> Vec<T> {
+        let next = AtomicUsize::new(0);
+        let given: Vec<Mutex<Option<T>>> = cases.iter().map(|_| Mutex::new(None)).collect();
+        let threads = std::thread::available_parallelism().map_or(1, |count| count.get()).min(cases.len().max(1));
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(|| {
+                    loop {
+                        let index = next.fetch_add(1, Ordering::SeqCst);
+                        let Some(case) = cases.get(index) else { break };
+                        let result = work(case);
+                        *given[index].lock().expect("the place of a case's result") = Some(result);
+                    }
+                });
+            }
+        });
+        given.into_iter().zip(cases).map(|(place, case)| place.into_inner().expect("the place of a case's result").unwrap_or_else(|| panic!("{}: the case did not run", case.name))).collect()
     }
 }
