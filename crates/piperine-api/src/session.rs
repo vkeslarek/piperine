@@ -479,7 +479,7 @@ impl Session {
     /// order given. The design's own check may refuse a value, and then no analysis runs.
     fn initial_params(ir: &Ir, params: &[(ParamTarget, &String, f64)], texts: &[(ParamTarget, &str)], compiled: &Compiled, circuit: &mut CircuitInstance) -> Result<Params, Failure> {
         let derive: &dyn Derive = compiled;
-        let mut table = Params::of(ir);
+        let mut table = Params::with_plan(ir, compiled.derive_plan().clone());
         for (path, _, value) in params {
             match &path.leaf {
                 Some(leaf) => Session::set_leaf(&mut table, derive, circuit, &path.param, leaf, &LeafInput::Number(*value))?,

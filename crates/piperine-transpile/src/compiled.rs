@@ -57,16 +57,18 @@ pub struct Compiled {
     fusion: FusionPlan,
     /// The plan of each fused unit, by domain.
     unit_plans: Vec<FusedUnitPlan>,
+    /// The params the design derives from others: the transpiler's plan, which the host's param table reads.
+    derived: DerivePlan,
 }
 
 impl Compiled {
     /// Binds each running body of `ir` (one with a plan) to the module of the library that
     /// carries its name, and each fused unit to the module named `fused:<domain>`, after checking that module's default
     /// shape against the plan's shape entry by entry: a mismatch is a transpiler defect, named here instead of
-    /// simulated wrongly.
+    /// simulated wrongly. `derived` is the transpiler's derive plan, kept for the host.
     pub(crate) fn bind(
         ir: Arc<Ir>,
-        (plans, fused): (&[Option<BodyPlan>], &FusedUnits),
+        (plans, fused, derived): (&[Option<BodyPlan>], &FusedUnits, &DerivePlan),
         entry: CacheEntry,
         loaded: Loaded,
         mut report: CompiledReport,
@@ -88,15 +90,14 @@ impl Compiled {
             modules.push(Some(module));
         }
         let units = Self::units(&loaded, fused)?;
-        let recomputed = !DerivePlan::of(&ir).bindings().is_empty();
-        if recomputed && !loaded.derives() {
+        if !derived.is_empty() && !loaded.derives() {
             return Err(TranspileError::Load {
                 file: loaded.file().to_path_buf(),
                 cause: format!("has no symbol `{}` and the design derives params from others", crate::print::derive::SYMBOL),
             });
         }
         report.shape = bound.elapsed();
-        Ok(Compiled { ir, entry, loaded, report, modules, units, fusion: fused.plan.clone(), unit_plans: fused.shapes.clone() })
+        Ok(Compiled { ir, entry, loaded, report, modules, units, fusion: fused.plan.clone(), unit_plans: fused.shapes.clone(), derived: derived.clone() })
     }
 
     /// The module of each unit of `fused` in each mode (`FusionMode::Full`, then `FusionMode::Tracked`), each default
@@ -157,6 +158,12 @@ impl Compiled {
     /// The fusion plan the library's units were printed from.
     pub fn fusion(&self) -> &FusionPlan {
         &self.fusion
+    }
+
+    /// The params the design derives from others: the plan the transpiler computed and printed the derive functions
+    /// from.
+    pub fn derive_plan(&self) -> &DerivePlan {
+        &self.derived
     }
 
     /// The design this was built from.

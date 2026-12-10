@@ -104,3 +104,23 @@ fn compiled_derive_evaluates_the_placement_expression() {
     let plain = Transpiler::new(Arc::new(ChainDesign::chain(false))).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(plain.derive(0, &bytes(2.0), 8), None);
 }
+
+#[test]
+fn one_derive_plan_serves_the_print_the_load_and_the_bind() {
+    // FS-P3 AC 5: the transpiler computes the chain's derive plan once; the print reads it (two derive functions), the
+    // compile's load check reads it (the library holds the export), and the compiled design keeps it for the bind's
+    // param table: the same two bindings, `k` 0 computing `t * 3.0`, and no second plan computed by any of them
+    let cache = tempfile::tempdir().expect("tmp");
+    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let before = piperine_plan::DerivePlan::computed_on_this_thread();
+    let transpiler = Transpiler::new(Arc::new(ChainDesign::chain(true))).unwrap_or_else(|e| panic!("{e}"));
+    let text = transpiler.source().unwrap_or_else(|e| panic!("{e}"));
+    let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    let circuit = compiled.circuit();
+    assert_eq!(piperine_plan::DerivePlan::computed_on_this_thread() - before, 1, "one derive plan for the print, the load and the bind");
+    assert_eq!(text.matches("fn derive_").count(), 2, "{text}");
+    assert_eq!(compiled.derive_plan(), transpiler.derive_plan(), "the bind reads the plan the print read");
+    assert_eq!(compiled.derive_plan().bindings().len(), 2);
+    assert_eq!(compiled.derive(0, &2.0f64.to_le_bytes(), 8), Some(6.0f64.to_le_bytes().to_vec()));
+    assert!(circuit.is_ok(), "the circuit binds");
+}

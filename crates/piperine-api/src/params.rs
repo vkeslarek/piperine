@@ -241,6 +241,12 @@ impl LeafChange {
 impl Params {
     /// The values the design elaborated to, and its derive plan.
     pub fn of(ir: &Ir) -> Params {
+        Params::with_plan(ir, DerivePlan::of(ir))
+    }
+
+    /// The values the design elaborated to, and `plan`, its derive plan as the transpiler computed it: an open
+    /// computes the plan once.
+    pub fn with_plan(ir: &Ir, plan: DerivePlan) -> Params {
         let instances = ir
             .instances()
             .map(|instance| Slot {
@@ -288,7 +294,7 @@ impl Params {
                     .collect(),
             })
             .collect();
-        Params { plan: DerivePlan::of(ir), instances, exact: std::collections::BTreeMap::new(), host_set: std::collections::BTreeSet::new() }
+        Params { plan, instances, exact: std::collections::BTreeMap::new(), host_set: std::collections::BTreeSet::new() }
     }
 
     /// The value of `param` of `instance`; `None` when the design has no such param.

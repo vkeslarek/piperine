@@ -29,8 +29,14 @@ pub struct LibraryPrinter;
 
 impl LibraryPrinter {
     /// `ir` as one Rust source text; `plans` holds one entry per body, `None` for a body with
-    /// nothing to run; `units`, when given, adds the module of each domain's unit after the bodies' own.
+    /// nothing to run; `units`, when given, adds the module of each domain's unit after the bodies' own. The design's
+    /// derive plan is computed here: a caller that holds one prints with `design_with_derive_plan`.
     pub fn design(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>) -> Result<String, TranspileError> {
+        LibraryPrinter::design_with_derive_plan(ir, plans, units, &DerivePlan::of(ir))
+    }
+
+    /// `LibraryPrinter::design`, the derive functions printed from `derived`, the design's derive plan.
+    pub fn design_with_derive_plan(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -41,8 +47,7 @@ impl LibraryPrinter {
         let mut shapes = ShapePrinter::new();
 
         // The IR functions the running bodies reach, in arena order.
-        let derived = DerivePlan::of(ir);
-        let functions = Self::reached(ir, &running, &derived);
+        let functions = Self::reached(ir, &running, derived);
         let mut printed_names = BTreeSet::new();
         for f in &functions {
             let name = Text::identifier(ir.function(*f).name());
@@ -139,7 +144,7 @@ impl LibraryPrinter {
             t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::of({design:?}, \"piperine-transpile\", modules))"));
         });
         t.line("}");
-        if let Some(derive) = DerivePrinter::text(ir, &derived)? {
+        if let Some(derive) = DerivePrinter::text(ir, derived)? {
             t.line("");
             t.line(&derive);
         }

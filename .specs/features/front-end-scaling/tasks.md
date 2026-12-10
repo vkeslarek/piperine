@@ -345,7 +345,7 @@ T39 → T40 → T41 → T42
 **Done when**:
 
 - [ ] `baseline.md` holds the lines of the run and the stage table of spec.md measured again
-- [ ] new test: `the_fusion_report_of_the_bench_cases_is_pinned`
+- [x] new test: `the_fusion_report_of_the_bench_cases_is_pinned` (written before T16, so phase 3 has its before; the rest of T7 stays deferred)
 - [ ] Gate check passes: bench (`Run compile`; the gates may print `FAIL`: this is the before)
 
 **Tests**: integration
@@ -566,16 +566,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `one_derive_plan_serves_the_print_the_load_and_the_bind`
-- [ ] new test: `a_child_is_found_by_name_as_the_scan_finds_it`
-- [ ] the derive tests pass unedited
-- [ ] `gains.md` gains this task's row (`COMPILE_BENCH_UNTIL=print`, flops and pipeline at 10 000 and 30 000)
-- [ ] Gate check passes: golden, bench
+- [x] new test: `one_derive_plan_serves_the_print_the_load_and_the_bind`
+- [x] new test: `a_child_is_found_by_name_as_the_scan_finds_it`
+- [x] the derive tests pass unedited
+- [x] `gains.md` gains this task's row (`COMPILE_BENCH_UNTIL=print`, flops and pipeline at 10 000 and 30 000)
+- [x] Gate check passes: golden, bench
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(plan): one derive plan per open, its children found by name`
+
+**Done (T16)**: `ChildIndex` (`piperine-plan/src/child_index.rs`): per body, a child's name to the first position that carries it, built in one pass over the bodies' children; `DerivePlan::of` finds each instance's placement through it in place of `children().iter().position`. `Transpiler::new` computes the one `DerivePlan` of the open (`Transpiler::derive_plan`); the print reads it (`LibraryPrinter::design_with_derive_plan`; `LibraryPrinter::design`, which its tests call, computes one and delegates), `Transpiler::derives` and the load check of `Compiled::bind` read it, `Compiled::derive_plan` keeps it, and the bind's param table takes it (`Params::with_plan`, `Session::initial_params`). `DerivePlan::computed_on_this_thread` counts the plans computed (a thread-local counter: tests of one process run on threads of their own). Decision: `PlanNetlist` computes no `DerivePlan` (the circuit reads none), so nothing is handed to it; the three readers of the open are the print, the library's load check and the bind's param table. Before the task the fusion reports of `flops100`, `pipeline100`, `chain100` and `grid2000` were pinned (`tests/fusion/pinned/`, the test `the_fusion_report_of_the_bench_cases_is_pinned` of T7, committed apart so phase 3 has its before). Tests: `one_derive_plan_serves_the_print_the_load_and_the_bind` (`piperine-transpile` `print`, the target C22 names: the chain design's transpiler, print, compile and circuit compute one plan, and the compiled design holds the transpiler's), `an_open_computes_one_derive_plan_for_its_print_its_load_and_its_bind` (`piperine-api` `host`: a `Session::open` of a design that derives two params computes one plan, and a `--param` of the top is recomputed through it: `2000/3000`), `a_child_is_found_by_name_as_the_scan_finds_it` (`piperine-plan` `circuit`: every child name of the hand-built circuits, the devices' design and a body of a thousand children with one name placed twice, and an absent name, against the scan). Gain: the print at 10 000 from 0.32 s to 0.10 s (the derive plan's scan was the print's quadratic part). Gate: build clean, `cargo test -p piperine-plan -p piperine-transpile -p piperine-api` (golden included), `cargo test -p piperine-cli --test twins`, `cargo test -p piperine --test integrated`, the guards (the proof ledger rows of C21 and C22 deleted: their tests exist); the census is re-pinned in the next commit.
 
 ---
 

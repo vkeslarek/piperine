@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
-use piperine_plan::{BodyPlan, FusionPlan};
+use piperine_plan::{BodyPlan, DerivePlan, FusionPlan};
 
 use crate::abi_source::AbiSource;
 use crate::cache::{Cache, CacheEntry, Key};
@@ -29,6 +29,8 @@ pub struct Transpiler {
     pub(crate) plans: Vec<Option<BodyPlan>>,
     /// The design's fused units and the fusion plan they were printed from.
     pub(crate) units: FusedUnits,
+    /// The params the design derives from others: computed once, read by the print, the load and the bind.
+    pub(crate) derived: DerivePlan,
     /// How long planning the bodies took, carried into every `CompiledReport` this transpiler makes.
     planned: Duration,
 }
@@ -56,7 +58,8 @@ impl Transpiler {
             plans.push(Some(plan));
         }
         let units = FusedUnits::of(&ir, &plans);
-        Ok(Transpiler { ir, plans, units, planned: planning.elapsed() })
+        let derived = DerivePlan::of(&ir);
+        Ok(Transpiler { ir, plans, units, derived, planned: planning.elapsed() })
     }
 
     /// The design's fusion plan: the domains whose units the library holds, after the bodies' own modules, and where
@@ -68,6 +71,11 @@ impl Transpiler {
     /// The design this transpiler prints.
     pub fn ir(&self) -> &Ir {
         &self.ir
+    }
+
+    /// The params the design derives from others, computed once when the transpiler was made.
+    pub fn derive_plan(&self) -> &DerivePlan {
+        &self.derived
     }
 
     /// The plan of every body, by body index; `None` for a body with nothing to run.
@@ -127,7 +135,7 @@ impl Transpiler {
 
     /// Whether the design derives a param from another: its derive functions read pins through `runtime::Carried`.
     pub fn derives(&self) -> bool {
-        !piperine_plan::DerivePlan::of(&self.ir).bindings().is_empty()
+        !self.derived.is_empty()
     }
 
     /// Whether the design uses a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits), whose
@@ -145,7 +153,7 @@ impl Transpiler {
     /// The design as one Rust source text (`design.rs`); a form with no lowering is
     /// `Error::Unsupported` and gives no text. The same `Ir` always gives the same bytes.
     pub fn source(&self) -> Result<String, TranspileError> {
-        LibraryPrinter::design(&self.ir, &self.plans, Some(&self.units))
+        LibraryPrinter::design_with_derive_plan(&self.ir, &self.plans, Some(&self.units), &self.derived)
     }
 
     /// Compiles the design with the compiler `settings` names, through the cache at
@@ -200,7 +208,7 @@ impl Transpiler {
         };
         report.rustc_invocations = rustc.invocations();
         report.build = started.elapsed().saturating_sub(report.transpile + report.load);
-        Compiled::bind(self.ir.clone(), (&self.plans, &self.units), entry, loaded, report)
+        Compiled::bind(self.ir.clone(), (&self.plans, &self.units, &self.derived), entry, loaded, report)
     }
 
     /// The cache keys of a design: its own, then the ABI library's. A design's key is the SHA-256 of
