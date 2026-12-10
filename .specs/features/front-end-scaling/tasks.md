@@ -517,15 +517,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] one new test per site: the table answers what the scan answers
-- [ ] the generation fixtures of `piperine-parity` (`tests/generation/**`) pass unedited
-- [ ] `gains.md` gains this task's row (`genflops10000`, `genflops100000` until elaborate)
-- [ ] Gate check passes: quick (`cargo test -p piperine-language`, `cargo test -p piperine-ir`, `cargo test -p piperine-parity --test generation`), bench
+- [x] one new test per site: the table answers what the scan answers
+- [x] the generation fixtures of `piperine-parity` (`tests/generation/**`) pass unedited
+- [x] `gains.md` gains this task's row (`genflops10000`, `genflops100000` until elaborate)
+- [x] Gate check passes: quick (`cargo test -p piperine-language`, `cargo test -p piperine-ir`, `cargo test -p piperine-parity --test generation`), bench
 
 **Tests**: integration
 **Gate**: bench
 
 **Commit**: `perf(language): the elaborator's lookups the 100 000 profile names`
+
+**Done (T14)**: Sites 2 and 3 of `profile-front-end.md`. (a) `EarlierSites` (`elaboration/digital/drive_overlaps.rs`): the sites of a deferred carrier judged so far, the whole drives apart and the runs by their first element with the longest run's length, so the sites a run can overlap are a range of the map; `sharing` returns the positions that `DriveSite::shares` the site, sorted in the order lowered, and `judge_drive_overlaps` takes the first with a conflict, as the scan did. The sites are grouped by carrier once and the deferred carriers deduplicated by a set. Test (unit): `the_earlier_sites_sharing_an_element_are_what_the_scan_finds` (300 mixed sites: whole, decided, runs of 1 and 5, fields; and 2 000 element-wise sites with one wide run): every position against the scan of the sites before it. (b) `IdCheck::listed_by_parent` (`piperine-ir/src/model/check/ids.rs`): one pass over every instance's children marks each child whose parent is the instance listing it; `instance_family` reads the mark. Test (integration, `tests/model/check.rs`): `an_instance_its_parent_does_not_list_is_named_as_the_scan_names_it` (each instance dropped from its parent's list, each instance listed by every instance, every list but the top's emptied: the findings named against a scan of the JSON). Gain: genflops100000 elaborate 11.6 s to 0.32 s, genflops10000 0.12 s to 0.03 s; flops100000 elaborate 3.1 s to 1.6 s. Gate: build clean, `cargo test -p piperine-language`, `cargo test -p piperine-ir`, `cargo test -p piperine-parity --test generation` (unedited) and the guards pass; the census is re-pinned in the next commit.
 
 ---
 

@@ -384,6 +384,61 @@ fn a_top_alone_prints_and_checks() {
     assert_eq!(ir.check(), Vec::<Broken>::new());
 }
 
+/// The instances whose parent does not list them, read from the JSON of an IR by a scan of each parent's children.
+struct Family;
+
+impl Family {
+    /// The paths of the instances whose parent (an id in range) does not hold them among its children, in stored order.
+    fn unlisted(ir: &Value) -> Vec<String> {
+        let instances = ir["instances"].as_array().expect("instances");
+        let mut paths = Vec::new();
+        for (at, instance) in instances.iter().enumerate() {
+            let Some(parent) = instance["parent"].as_u64().and_then(|p| instances.get(p as usize)) else { continue };
+            let children = parent["children"].as_array().expect("children");
+            if !children.iter().any(|child| child.as_u64() == Some(at as u64)) {
+                paths.push(instance["path"].as_str().expect("path").to_string());
+            }
+        }
+        paths
+    }
+}
+
+#[test]
+fn an_instance_its_parent_does_not_list_is_named_as_the_scan_names_it() {
+    let clean = Corpus::value();
+    let count = clean["instances"].as_array().expect("instances").len();
+    let mut corruptions: Vec<Value> = Vec::new();
+    for at in 0..count {
+        // the instance's parent forgets it
+        let mut v = clean.clone();
+        if let Some(parent) = v["instances"][at]["parent"].as_u64() {
+            v["instances"][parent as usize]["children"].as_array_mut().expect("children").retain(|child| child.as_u64() != Some(at as u64));
+            corruptions.push(v);
+        }
+        // every instance lists it as well: only its own parent's listing counts
+        let mut v = clean.clone();
+        for other in 0..count {
+            v["instances"][other]["children"].as_array_mut().expect("children").push(json!(at));
+        }
+        corruptions.push(v);
+    }
+    // every list emptied but the top's
+    let mut v = clean.clone();
+    for other in 0..count {
+        if !v["instances"][other]["parent"].is_null() {
+            v["instances"][other]["children"] = json!([]);
+        }
+    }
+    corruptions.push(v);
+    assert!(corruptions.iter().any(|v| !Family::unlisted(v).is_empty()), "a corruption the family check names");
+    for v in corruptions {
+        let expected: Vec<String> = Family::unlisted(&v).into_iter().map(|path| format!("instance {path}")).collect();
+        let broken = Json::broken(v);
+        let named: Vec<String> = broken.iter().filter(|b| b.what.contains("does not list it as a child")).map(|b| b.item.clone()).collect();
+        assert_eq!(named, expected, "{broken:?}");
+    }
+}
+
 #[test]
 fn a_duplicated_path_is_named() {
     let mut v = Corpus::value();
