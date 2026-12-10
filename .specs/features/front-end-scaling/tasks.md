@@ -470,21 +470,23 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `profile-front-end.md` holds the table and the sites, each with a closing task
-- [ ] T13 and T14 list their sites or say that nothing is named
-- [ ] Gate check passes: build
+- [x] `profile-front-end.md` holds the table and the sites, each with a closing task
+- [x] T13 and T14 list their sites or say that nothing is named
+- [x] Gate check passes: build
 
 **Tests**: none
 **Gate**: build
 
 **Commit**: `docs(specs): the front end's profile at 100 000 and what it names`
 
+**Done (T12)**: `profile-front-end.md`: the five 100 000 cases profiled until elaborate on the T11 tree (gdb stack sampling: `perf` is refused here, the method of `digital-performance`), their stage times and the inclusive shares of the stages, and the sites over 3 % with caller and scan. Named: site 1, `ModuleTyping::handed_drives` (40 % to 53 % of four cases: the hand-overs given and the book's element drives scanned per hand-over) for T13; site 2, the drive overlaps of a deferred carrier (`DriveSite::shares`, 88 % of `genflops100000`: every site against every site before it) and site 3, `IdCheck::instance_family` of `piperine-ir` (5 % to 15 %: each instance searched among its parent's children, run by the elaborator's well-formedness check) for T14; two unrelated lookups, so no new task. The parser's share (9 % to 10 %) is linear: not named. Decision (A9): the checker running twice is not named; the second check's share does not grow once site 1 is closed (a constant factor), so T13 does not merge the checks; if T15's gate fails on the check stage the double check is next, with the figures, to the user. The 10 000 cases end before the sampler's first sample, so growth is read from the stage figures and the code (each site is a scan per element). T13 and T14 are rewritten as their sites; T14's gate gains `cargo test -p piperine-ir`. `validate_tasks.py front-end-scaling` exits 0. Gate: build.
+
 ---
 
 #### T13: The checker's sites the profile names
 
-**What**: Close each site T12 lists in `types/**`, by the rules of `design.md` §2: a side table built once, the same answers in the same order, a counter where a criterion counts. If T12 lists the double check, `Session::elaborate` checks once and the diagnostics keep today's order. If T12 names nothing here, this task is closed by a commit that marks it and says so.
-**Where**: `crates/piperine-language/src/types/**`, `crates/piperine-api/src/session.rs`
+**What**: Close the site T12 lists in `types/**` (`profile-front-end.md`, site 1), by the rules of `design.md` §2: `ModuleTyping::handed_drives` (`types/module/module.rs`) compares each hand-over of a module with every hand-over before it (`given.iter().any(..)`), asks `CarrierTables::drives_element` per hand-over (a scan of the book's `elements`), and `handed_initial_values` filters the whole list per carrier with an initial value. Key the hand-overs already given by carrier, the book's element drives by carrier (`DriveBook`, `types/carrier/{definition.rs,book.rs,tables.rs}`: `drives_element` and the overlap test of `define_element` read it), and the clean hand-overs by carrier for `handed_initial_values`: the same diagnostics (`E0220`, `E0223`, `E0221`, `E0335`) in the same order. T12 does not name the double check (spec A9: the second check is a linear pass, its share does not grow): `Session::elaborate` stays as it is.
+**Where**: `crates/piperine-language/src/types/module/module.rs`, `crates/piperine-language/src/types/carrier/{book.rs,definition.rs,tables.rs}`
 **Depends on**: T12
 **Requirement**: FS-08
 **Executor**: Sonnet
@@ -505,8 +507,8 @@ T39 → T40 → T41 → T42
 
 #### T14: The elaborator's sites the profile names
 
-**What**: Close each site T12 lists in `elaboration/**` and `pom/**`, the generation `for` included, by the rules of `design.md` §2. If T12 names nothing here, this task is closed by a commit that marks it and says so.
-**Where**: `crates/piperine-language/src/{elaboration,pom}/**`
+**What**: Close the sites T12 lists for the elaborate stage (`profile-front-end.md`, sites 2 and 3), by the rules of `design.md` §2. (a) `DigitalLowering::judge_drive_overlaps` (`elaboration/digital/drive_overlaps.rs`) compares each drive site of a deferred carrier with every site of the carrier before it (`DriveSite::shares`): the generation `for` of `genflops` hands one array signal to 100 000 children element by element. Find the earlier sites a site can share an element with by key (the runs of elements by their first element, the sites of no run kept apart), then judge them in the order lowered as today: the same `E0335`, `E0221` and `E0220`, the same order. (b) `IdCheck::instance_family` (`piperine-ir/src/model/check/ids.rs`, run by the elaborator on the IR it built) searches each instance among its parent's children: one pass over the instances marks each instance its parent lists; the same findings in the same order.
+**Where**: `crates/piperine-language/src/elaboration/digital/drive_overlaps.rs`, `crates/piperine-ir/src/model/check/ids.rs`
 **Depends on**: T13
 **Requirement**: FS-08
 **Executor**: Sonnet
@@ -516,7 +518,7 @@ T39 → T40 → T41 → T42
 - [ ] one new test per site: the table answers what the scan answers
 - [ ] the generation fixtures of `piperine-parity` (`tests/generation/**`) pass unedited
 - [ ] `gains.md` gains this task's row (`genflops10000`, `genflops100000` until elaborate)
-- [ ] Gate check passes: quick (`cargo test -p piperine-language`, `cargo test -p piperine-parity --test generation`), bench
+- [ ] Gate check passes: quick (`cargo test -p piperine-language`, `cargo test -p piperine-ir`, `cargo test -p piperine-parity --test generation`), bench
 
 **Tests**: integration
 **Gate**: bench
