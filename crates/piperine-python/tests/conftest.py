@@ -2,7 +2,7 @@
 
 Every test runs against the installed package. Compiled designs share one cache under
 ``/var/tmp`` named for the checkout (two worktrees never share one) so a run does not rebuild a design another test already built; the process
-environment that selects a backend is cleared before each test.
+environment that selects a compiler is cleared before each test.
 """
 
 from __future__ import annotations

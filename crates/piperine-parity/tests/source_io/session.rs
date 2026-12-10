@@ -1,4 +1,4 @@
-//! `simparam` run from MSL source on the Rust backend through the host library (Part IV §14.4): each bench holds its output `o` at one `simparam` read, an operating
+//! `simparam` run from MSL source through the host library (Part IV §14.4): each bench holds its output `o` at one `simparam` read, an operating
 //! point or a transient of the session reads it, and every expected value is the option's or the
 //! entry's own value.
 #![cfg(unix)]

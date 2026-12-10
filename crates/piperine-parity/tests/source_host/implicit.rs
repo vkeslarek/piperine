@@ -1,4 +1,4 @@
-//! The run settings run from MSL source on the Rust backend through the host library: `temperature()` and the stdlib `multiplicity()` (the session parameter `multiplicity`) are read by the
+//! The run settings run from MSL source through the host library: `temperature()` and the stdlib `multiplicity()` (the session parameter `multiplicity`) are read by the
 //! model and nothing is scaled by the system. Each bench is a module of `tests/implicit/runs.msl` (or `placed.msl` for the refused one); every expected value is
 //! the same expression evaluated by Rust here, from the criterion it cites.
 #![cfg(unix)]

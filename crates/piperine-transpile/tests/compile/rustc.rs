@@ -29,7 +29,7 @@ impl CompilerScript {
 }
 
 // RS-03 AC 2, IR-P2 AC 9: no compiler -> an error that names `rustc` as missing and how to provide
-// it, and names no interpreter.
+// it, and names no fallback.
 #[test]
 fn a_missing_compiler_is_named_with_how_to_provide_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -40,12 +40,12 @@ fn a_missing_compiler_is_named_with_how_to_provide_one() {
     assert!(text.contains("rustc"), "{text}");
     assert!(text.contains("no-such-rustc"), "names where it looked: {text}");
     assert!(text.contains("install a Rust toolchain or set PIPERINE_RUSTC"), "how to provide one: {text}");
-    // the path looked at is the test's own directory, whatever its name: the rest of the text names no interpreter
+    // the path looked at is the test's own directory, whatever its name: the rest of the text names no fallback
     assert!(!text.replace(&missing.display().to_string(), "").contains("interp"), "{text}");
 }
 
 // IR-P2 AC 9: no system linker -> an error that names the linker, where it looked and the command
-// that installs it, and names no interpreter.
+// that installs it, and names no fallback.
 #[test]
 fn a_missing_linker_is_named_with_its_install_hint() {
     let err = TranspileError::NoLinker { looked_for: "`cc` on PATH".to_string(), hint: "sudo apt install build-essential" };

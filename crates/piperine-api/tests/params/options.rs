@@ -2,7 +2,7 @@
 //! `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro` and `nodeset` reach
 //! the context and the binding of every session, and a run that gives none keeps the solver's
 //! defaults. Each fixture is MSL written by the test; expected values come from the circuit's
-//! closed form or from the option's own definition. Rust-backend sessions build into a cache
+//! closed form or from the option's own definition. Sessions build into a cache
 //! directory of this target.
 
 use std::cell::RefCell;

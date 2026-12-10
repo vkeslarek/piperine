@@ -1,5 +1,5 @@
-//! `inst.name` and `p.inflow()` run from MSL source on the Rust backend: each module is written in `tests/structure/reach.msl`,
-//! elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
+//! `inst.name` and `p.inflow()` run from MSL source: each module is written in `tests/structure/reach.msl`,
+//! elaborated by the front end, compiled and run on the solver. Every
 //! expected value is written from the criterion it cites, with its closed form beside the assertion.
 #![cfg(unix)]
 

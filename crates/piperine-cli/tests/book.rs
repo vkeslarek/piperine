@@ -465,7 +465,7 @@ fn the_chapter_explains_emit_as_print() {
 #[test]
 fn the_chapter_lists_commands_keys_flags_codes() {
     // CLI-19 AC 6: every command, every key of a run table with its flag (CLI-03 AC 1 and 2, and
-    // `all_checks` of CLI-06 AC 9), the exit codes, the backend choice, `P0010` and `P0011`
+    // `all_checks` of CLI-06 AC 9), the exit codes, `P0010` and `P0011`
     let html = BookHtml::chapter(&BookHtml::content(), "cli");
     let spans = BookHtml::code_spans(&html);
     let has = |s: &str| spans.iter().any(|span| span == s || span.starts_with(&format!("{s} ")));

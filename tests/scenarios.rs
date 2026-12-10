@@ -594,10 +594,10 @@ fn a_disabled_ngspice_still_runs_the_scenario() {
 
 #[test]
 fn each_scenario_runs_in_a_directory_of_its_own() {
-    // two scenarios on the compiled backend: each builds only its own design, in a directory of its own
+    // two scenarios: each builds only its own design, in a directory of its own
     let first = Scenario::of("divider").run();
     let second = Scenario::of("isrc_r").run();
-    // the compiled backend keeps `rust/abi-<hash>` (the shared runtime) and one `rust/<hash>` per design
+    // a compiled run keeps `rust/abi-<hash>` (the shared runtime) and one `rust/<hash>` per design
     let designs = |ran: &Ran| -> Vec<String> {
         let found = std::fs::read_dir(ran.build_directory().join("rust")).expect("a compiled run builds into its directory");
         let mut names: Vec<String> = found.map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).filter(|name| !name.starts_with("abi-")).collect();

@@ -1,6 +1,6 @@
 //! Scope: chapter 21 of the Book, "From source to solver": the
 //! divider the chapter runs and the diode it can be swapped for, run through `piperine::`; the printed
-//! intermediate form, the generated Rust and the library the Rust backend loads; the three compiler
+//! intermediate form, the generated Rust and the library the compiled design loads; the three compiler
 //! codes a source can raise (`P0001` to `P0003`; `P0004` is an internal error no source raises); the
 //! fault a digital `if` on an unknown value gives; and the comparison with ngspice the chapter
 //! describes (a twin and a scenario test per circuit, the reverse-bias sweep measured against ngspice).
@@ -41,7 +41,7 @@ impl Divider {
     }
 }
 
-/// The files a session built into its own cache directory: the source the Rust backend printed and
+/// The files a session built into its own cache directory: the source the compiled design printed and
 /// the library it compiled from it.
 struct BuiltFiles {
     /// Every file under the cache, by path.
@@ -51,7 +51,7 @@ struct BuiltFiles {
 }
 
 impl BuiltFiles {
-    /// Opens a session of `model` on the compiled backend, building into a new cache directory.
+    /// Opens a session of `model` building into a new cache directory.
     fn of(model: &Model, overrides: &RequestOverrides) -> BuiltFiles {
         let cache = tempfile::tempdir().expect("a cache directory");
         let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
@@ -137,7 +137,7 @@ fn the_diode_with_a_limited_junction_settles_where_the_junction_equation_says() 
 }
 
 #[test]
-fn the_rust_backend_prints_one_source_file_and_loads_the_library_it_builds() {
+fn the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds() {
     // compiler~931761f9 "The Rust backend prints the whole design as one Rust source file, compiles it
     // with the rustc it finds on the machine, and loads the library through the device ABI."; compiler~13572839
     // "The block is generic over a number type: run with plain floats it gives the current, run with dual

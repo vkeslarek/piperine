@@ -1,4 +1,4 @@
-//! `limexp` from MSL source on the compiled backend:
+//! `limexp` from MSL source:
 //! the standard library's `limexp` (§22.2.4) elaborates with its closure, a diode written with it
 //! and one written with `exp` under `pnjlim` agree at the operating point, and the `diode_series`
 //! twin written with `limexp` agrees with ngspice's `diode_series.cir`, both under `DC_VOLTAGE`.

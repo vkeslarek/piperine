@@ -2,8 +2,7 @@
 //! port `vin` (`tests/source_host/rc_top.msl`) and driven by `Session::source`: its AC stimulus
 //! is compared with `ac_rc.cir` under `AC_MAGNITUDE` and `AC_PHASE`, its DC step with
 //! `tran_rc.cir` under `TRAN_VOLTAGE`. No contract is written or changed here. The host source
-//! reads the clock, so the runs are on the compiled backend only (the interpreter refuses it by
-//! name).
+//! reads the clock, so the runs need the compiled design's clock.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -22,11 +21,11 @@ impl RecordSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
-/// A run of `RcTop` on the Rust backend, its input driven by `source`.
+/// A run of `RcTop`, its input driven by `source`.
 struct HostDrivenRc;
 
 impl HostDrivenRc {
-    /// A session of `RcTop` on the Rust backend with `overrides` on top of the top and the print.
+    /// A session of `RcTop` with `overrides` on top of the top and the print.
     fn session(overrides: RequestOverrides) -> Session {
         let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "source_host", "rc_top.msl"].iter().collect();
         let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("project: {f}"));

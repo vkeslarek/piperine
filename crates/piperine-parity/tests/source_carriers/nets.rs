@@ -1,5 +1,5 @@
-//! Resolution by strength and the net modules of §22.3 and §22.4.3 run from MSL source on the Rust backend: each model is written in `tests/nets/`, over a nature the model declares
-//! (`Line`, `impl Resolve<Driven>`; design D27), elaborated by the front end, compiled on the transpiled backend and run
+//! Resolution by strength and the net modules of §22.3 and §22.4.3 run from MSL source: each model is written in `tests/nets/`, over a nature the model declares
+//! (`Line`, `impl Resolve<Driven>`; design D27), elaborated by the front end, compiled and run
 //! on the solver. Every expected value is written from the rule it cites (§22.3.2's table, §22.3.5 to §22.3.8,
 //! §22.4.3), never read back from the model.
 #![cfg(unix)]
@@ -87,7 +87,7 @@ impl Model {
         Model { project: ParityProject::new(&root) }
     }
 
-    /// The operating point of `top`, as the host runs it on the Rust backend.
+    /// The operating point of `top`, as the host runs it.
     fn operating_point(file: &str, top: &str) -> Result<piperine_api::Table, Failure> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/nets").join(file);
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));

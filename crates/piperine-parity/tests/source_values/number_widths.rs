@@ -1,6 +1,6 @@
-//! Number widths run from MSL source on the Rust backend: one test per
+//! Number widths run from MSL source: one test per
 //! type family, each model a table of expressions over carriers (`tests/number_widths/*.msl`, written from the table of
-//! this file) elaborated by the front end, compiled on the transpiled backend and run on the solver. Every expected
+//! this file) elaborated by the front end, compiled and run on the solver. Every expected
 //! value is computed in the test, never read back from the model: `f32` by Rust's own `f32`; the exact operations of
 //! `f16` and `f128` by exact rational arithmetic over `num-bigint` (`piperine-numbers`' own test oracle, which shares no
 //! code with the library); conversions by that same exact arithmetic for every pair; wide integers by `num-bigint`

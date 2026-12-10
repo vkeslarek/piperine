@@ -144,7 +144,7 @@ impl Entries {
 }
 
 // RS-05 AC 2: every loaded module has a shape equal, entry by entry, to the shape
-// `piperine-plan` gives the interpreter for the same body.
+// `piperine-plan` gives for the same body.
 #[test]
 fn loaded_shapes_equal_the_plans_entry_by_entry() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());

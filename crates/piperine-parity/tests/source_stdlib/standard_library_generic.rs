@@ -1,5 +1,5 @@
-//! The standard library items built on generics, run from MSL source on the Rust backend:
-//! each model is written in `tests/stdlib_generic/`, elaborated by the front end, compiled on the transpiled backend and run
+//! The standard library items built on generics, run from MSL source:
+//! each model is written in `tests/stdlib_generic/`, elaborated by the front end, compiled and run
 //! on the solver. Every expected value is computed here by Rust from the rule of Part VII §22 the test cites, never read back
 //! from the model.
 #![cfg(unix)]

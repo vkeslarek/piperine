@@ -947,9 +947,9 @@ T41 → T42
 
 **Done when**:
 
-- [ ] The same grep over `crates/*/tests`, `tests`, `crates/piperine-python` prints only `Failure::Backend`/`BackendError`/stage `backend` lines, Python-interpreter lines and ngspice's `.options interp` in `.cir` files
-- [ ] The four twins print their goldens and agree with ngspice; no golden file changes
-- [ ] Gate passes: `cargo test -p piperine-language --test msl_corpus --test msl_format` (or the targets that hold them after T1), `cargo test -p piperine-cli --test twins`, `cargo test -p piperine-parity --test parity -- --nocapture`, `cargo test -p piperine --test book`, `cargo test -p piperine-repository-guards`
+- [x] The same grep over `crates/*/tests`, `tests`, `crates/piperine-python` prints only `Failure::Backend`/`BackendError`/stage `backend` lines, Python-interpreter lines and ngspice's `.options interp` in `.cir` files
+- [x] The four twins print their goldens and agree with ngspice; no golden file changes
+- [x] Gate passes: `cargo test -p piperine-language --test msl_corpus --test msl_format` (or the targets that hold them after T1), `cargo test -p piperine-cli --test twins`, `cargo test -p piperine-parity --test parity -- --nocapture`, `cargo test -p piperine --test book`, `cargo test -p piperine-repository-guards`
 
 **Tests**: none
 **Gate**: Full

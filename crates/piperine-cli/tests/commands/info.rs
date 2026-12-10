@@ -1,5 +1,5 @@
-//! `piperine info`: the real binary elaborates the top of a run and prints its name and
-//! backend, then the tables `params`, `ports` and `streams`, building nothing and simulating
+//! `piperine info`: the real binary elaborates the top of a run and prints its name,
+//! then the tables `params`, `ports` and `streams`, building nothing and simulating
 //! nothing; a design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
 use std::path::Path;
@@ -8,7 +8,7 @@ use super::process::PiperineProcess;
 #[test]
 fn info_prints_params_ports_and_streams() {
     // Book claims held here: cli~21c5d5e3
-    // HII-11 AC 1: in `examples/rc`, the top and the backend, then the three tables: `r` and `c`
+    // HII-11 AC 1: in `examples/rc`, the top, then the three tables: `r` and `c`
     // of the low-pass are among the params; nothing was compiled
     let cache = tempfile::tempdir().expect("tmp");
     let rc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rc");

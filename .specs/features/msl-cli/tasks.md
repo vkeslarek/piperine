@@ -37,6 +37,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
 **Run spec_structure**: `cargo test -p piperine-language --test spec_structure structure::`
+**Run commandsx**: `cargo test -p piperine-cli --test commands`
 
 Executors (S10): Sonnet implements; Opus implements the delicate tasks directly, those where a mistake gives a wrong number or a wrong page with no error, or deletes a user's comment: T1, T6, T14, T21, T25, T36, T41, T42, T44, T45, T46, T47. A different Opus verifies the feature. The worktree, the branch and the shared cargo target directory are told at dispatch; where parallel worktrees share one target directory, `touch crates/<crate>/src/lib.rs` before a gate so cargo rebuilds this tree's sources.
 
@@ -1670,7 +1671,7 @@ Proof: run twins | test the_sweep_and_transient_twins_run ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C111** - `piperine check` in `examples/rc` exits 0 with an empty cache directory left empty and with `PIPERINE_RUSTC` naming a file that does not exist. (CLI-14, AC 1; T30)
-Proof: run commands | test check_runs_every_stage_and_no_backend ... ok
+Proof: run commandsx | test check_runs_every_stage_and_builds_no_design ... ok
 
 **C112** - It prints `ok: rc (2 crates, 2 runs)`: the package and `std`, the runs `op` and `step`. (CLI-14, AC 2; T30)
 Proof: run commands | test check_prints_ok_with_the_counts ... ok

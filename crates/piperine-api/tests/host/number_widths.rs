@@ -22,7 +22,7 @@ const PARAMS: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64
 struct Host;
 
 impl Host {
-    /// A Rust-backend operating-point session of `PARAMS`, in a cache of its own.
+    /// An operating-point session of `PARAMS`, in a cache of its own.
     fn session() -> (Session, tempfile::TempDir) {
         let cache = tempfile::tempdir().expect("a cache");
         let dir = tempfile::tempdir().expect("a source directory");

@@ -40,7 +40,7 @@ fn run_prints_header_records_blank_line_and_table() {
     // CLI-07 AC 1: the header `run <name>: <analysis>, top <Top>`, the record
     // lines, one empty line, the table. The name and analysis are `examples/rc/Piperine.toml`'s
     // (`[run.step]`, `analysis = "transient"`); the top is the one module without ports of its
-    // bench, `Step`; the backend is `rust`, the default (CLI-04 AC 7).
+    // bench, `Step` (CLI-04 AC 7).
     let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_on_example(&["run", "step"]));
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines[0], "run step: transient, top Step", "{out}");
@@ -303,8 +303,7 @@ fn the_backend_variable_changes_nothing() {
 
 #[test]
 fn a_named_compiler_that_cannot_run_is_a_backend_error() {
-    // T5/PYH-14: `PIPERINE_RUSTC` is used or refused, never passed over for another compiler or
-    // the interpreter; the failure names the setting and the compiler it looked for.
+    // T5/PYH-14: `PIPERINE_RUSTC` is used or refused, never passed over for another compiler; the failure names the setting and the compiler it looked for.
     let cache = tempfile::tempdir().expect("tmp");
     let out = PiperineProcess::piperine_with(&ProjectDirectory::rc(), cache.path(), Some("/no/such/rustc"), &["run", "op"]);
     let err = PiperineProcess::failed(&out, 1);

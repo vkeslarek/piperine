@@ -1,0 +1,4 @@
+# T36 renamed three tests whose names said backend where the design is always compiled.
+replace piperine-cli/commands::check_runs_every_stage_and_no_backend piperine-cli/commands::check_runs_every_stage_and_builds_no_design
+replace piperine/book::compiler::the_rust_backend_prints_one_source_file_and_loads_the_library_it_builds piperine/book::compiler::the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds
+replace piperine/book::structure::the_compiled_backend_compiles_once_and_keeps_the_result_in_its_cache piperine/book::structure::the_compiled_design_compiles_once_and_keeps_the_result_in_its_cache

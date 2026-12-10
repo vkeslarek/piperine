@@ -387,7 +387,7 @@ fn the_book_has_two_parts_and_the_second_starts_at_the_object_model() {
 fn the_book_teaches_the_language_on_its_own_terms() {
     // No sentence of the Book sends the reader to another language to learn this one: the prose (code
     // blocks apart, where `backend rust` is what the binary prints) never names Rust except as what it is
-    // here, the compiled backend, the generated source, `rustc` and the host library
+    // here, the compiled design, the generated source, `rustc` and the host library
     let html = BookHtml::content();
     let mut prose = String::new();
     let mut rest = html.as_str();

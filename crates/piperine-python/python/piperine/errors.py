@@ -67,7 +67,7 @@ class HostError(Failure):
 
 
 class BackendError(Failure):
-    """The backend refused the design or could not build it."""
+    """The compiler refused the design or could not build it."""
 
 
 class SolverError(Failure):

@@ -1,7 +1,6 @@
 //! Scope: noise parity (design D9): the output density `onoise`
 //! at every frequency, and the band total `onoise_total`, of the noise twins against ngspice's
-//! `.noise` (`onoise_spectrum`, `onoise_total`) under `NOISE`, on the compiled backend only (the
-//! interpreter refuses the noise sources). The sweep is read from ngspice's export, so both sides
+//! `.noise` (`onoise_spectrum`, `onoise_total`) under `NOISE`. The sweep is read from ngspice's export, so both sides
 //! stand on one grid. Without ngspice (`PIPERINE_NGSPICE=skip`) each twin still solves its sweep
 //! and compares nothing.
 
@@ -137,7 +136,7 @@ fn noise_rc() {
 fn noise_twins_run_and_print_the_skip_line_without_ngspice() {
     // AO-12, AO-06 AC 4: with the comparison disabled `Ngspice::run` prints its skip line and returns
     // `Skipped`, and each of the three twins (`noise_rc`, `noise_switch`, `noise_diode`) still solves its
-    // sweep on the compiled backend and compares nothing
+    // sweep and compares nothing
     for twin in [&NOISE_RC, &NOISE_SWITCH, &NOISE_DIODE] {
         let reference = Ngspice::new(NgspiceLookup::Skip).run(twin.name);
         assert!(matches!(reference, NgspiceReference::Skipped), "{}", twin.name);

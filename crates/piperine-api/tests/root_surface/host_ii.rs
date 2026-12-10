@@ -27,7 +27,7 @@ const DESIGN: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64
 struct HostSurfaceRun;
 
 impl HostSurfaceRun {
-    /// Opens `analysis` over [`DESIGN`] with the given overrides, on the compiled backend.
+    /// Opens `analysis` over [`DESIGN`] with the given overrides.
     fn session(analysis: &str, overrides: RequestOverrides) -> Session {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");

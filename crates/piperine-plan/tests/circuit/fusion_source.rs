@@ -1,5 +1,5 @@
 //! The designs the fusion tests plan: MSL elaborated over the real standard library, each body that runs planned by
-//! the backends' rule, and the clock and the flops most designs share.
+//! the transpiler's rule, and the clock and the flops most designs share.
 
 use piperine_ir::{Body, InstanceId, Ir};
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -49,7 +49,7 @@ pub(crate) struct FusionSource {
 
 impl FusionSource {
     /// `top` of `source`, elaborated, and each body planned that has an `analog` block, a node with an initial
-    /// potential or a digital form (the transpiler's and the interpreter's rule).
+    /// potential or a digital form (the transpiler's rule).
     pub(crate) fn of(source: &str, top: &str) -> FusionSource {
         FusionSource::planned(SourceElaboration::ir(source, top))
     }

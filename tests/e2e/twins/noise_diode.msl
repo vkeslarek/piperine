@@ -1,7 +1,6 @@
 //! Twin of `tests/e2e/twins/noise_diode.cir`: a forward-biased junction with the shot noise
 //! `2 q |I|` and the flicker noise `kf |I|^af / f` of ngspice's diode (analog-operators AO-05 and
-//! AO-06), written as two sources of the junction current. The interpreter refuses the noise
-//! sources, so the twin runs on the compiled backend only.
+//! AO-06), written as two sources of the junction current.
 mod devices;
 use devices::*;
 

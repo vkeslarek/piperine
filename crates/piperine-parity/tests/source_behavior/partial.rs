@@ -1,6 +1,6 @@
-//! `ddx` run from MSL source on the Rust backend (Part IV §14.2): each
-//! module is written in `tests/operators/partial.msl`, elaborated by the front end, compiled on
-//! the transpiled backend and run on the solver. Every module forces its output to the value of
+//! `ddx` run from MSL source (Part IV §14.2): each
+//! module is written in `tests/operators/partial.msl`, elaborated by the front end, compiled
+//! and run on the solver. Every module forces its output to the value of
 //! one `ddx`, so the operating point reads the derivative as `v(o)`; every expected value is
 //! written from the closed form its criterion gives, never read back from the model.
 #![cfg(unix)]

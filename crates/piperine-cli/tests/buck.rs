@@ -65,7 +65,7 @@ fn the_buck_has_its_bench_and_two_runs() {
 
 #[test]
 fn startup_ends_with_the_reference_at_128() {
-    // CLI-08 AC 2: the run completes on the Rust backend and the last row of its table gives 128
+    // CLI-08 AC 2: the run completes and the last row of its table gives 128
     // for the controller's reference (SPEC §7.2: 0.8 V is code 0, reference 128), and SPEC §2's
     // DC regulation, 1 % or 10 mV whichever is larger, holds for `vout` in that row
     let out = BuckRun::startup();

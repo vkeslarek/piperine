@@ -6,8 +6,7 @@
 //! corner) pin the step floor (the floor rule of ngspice's `dctran.c`): `tran_jump` (a hard
 //! step) and `tran_corner` (a 5 ns tanh corner with a 1 ns floor) complete in ngspice and agree with
 //! it; `tran_floor` is a node no step can settle, where ngspice stops with "Timestep too small" and
-//! piperine fails `E0508`. They run on the compiled backend only: the interpreter does not run
-//! `now()`.
+//! piperine fails `E0508`. They read the clock with `now()`.
 
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -152,7 +151,7 @@ const CLIPPER_ROWS: usize = 101;
 
 /// The Book's diode clipper (`tests/limexp/tran_clipper.msl`, its diodes written with `limexp`)
 /// against ngspice's `tests/e2e/twins/tran_clipper.cir`: `v(vout)` over two periods of the 1 kHz
-/// sine, under `TRAN_VOLTAGE`. It runs on the compiled backend only: the interpreter does not run
+/// sine, under `TRAN_VOLTAGE`. It reads the clock with
 /// `now()`. The step configuration is the one of every twin here, on both sides (a step cap of a
 /// tenth of the print step, `tmax` of the netlist). The model is not in `tests/e2e/twins/`: a
 /// `.msl` beside a `.cir` is a corpus twin that owes a `.command` (the command-line twins stay
@@ -166,7 +165,7 @@ fn tran_clipper() {
 }
 
 /// The capacitor of the `tran_rc` twin written `2.0 * ddt(0.5 * c * v)` (`tests/structure/`), run on
-/// the Rust backend against ngspice's reference of the unchanged circuit.
+/// the compiled design against ngspice's reference of the unchanged circuit.
 #[test]
 fn tran_rc_with_a_scaled_derivative() {
     let reference = Ngspice::from_environment().run("tran_rc");
@@ -194,7 +193,7 @@ fn tran_rc_with_a_scaled_derivative() {
 }
 
 /// The RC charge of a capacitor that starts at 2 V: `CapIc` (§16 H7, `tests/e2e/twins/uic_rc.msl`)
-/// against ngspice's `uic` run with `IC=2.0`, on the Rust backend (the interpreter refuses the `analysis` environment reads).
+/// against ngspice's `uic` run with `IC=2.0`.
 #[test]
 fn uic_rc() {
     let reference = Ngspice::from_environment().run("uic_rc");
@@ -204,7 +203,7 @@ fn uic_rc() {
 #[test]
 fn uic_rc_runs_and_prints_the_skip_line_without_ngspice() {
     // AS-18 AC 3: with the comparison disabled `Ngspice::run` prints its skip line and returns
-    // `Skipped`, and the twin still solves its transient on the Rust backend (`compare_against` runs it
+    // `Skipped`, and the twin still solves its transient (`compare_against` runs it
     // and compares nothing).
     let reference = Ngspice::new(NgspiceLookup::Skip).run("uic_rc");
     assert!(matches!(reference, NgspiceReference::Skipped));
@@ -217,7 +216,7 @@ const TLINE_ROWS: usize = 101;
 
 /// A lossless line matched at both ends (`tests/e2e/twins/delay_tline.cir`) against its twin
 /// `0.5 * delay(v(src), 1.05 us)`: `v(out)` of a 100 kHz sine over ten
-/// periods under `TRAN_VOLTAGE`. The twin runs on the compiled backend only: the source reads `now()`.
+/// periods under `TRAN_VOLTAGE`. The source reads `now()`.
 #[test]
 fn delay_tline() {
     let reference = Ngspice::from_environment().run("delay_tline");

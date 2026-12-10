@@ -51,7 +51,7 @@ impl AcComparison {
 }
 
 /// The capacitor of the `ac_rc` twin written `2.0 * ddt(0.5 * c * v)` (`tests/structure/`), swept on
-/// the Rust backend against ngspice's reference of the unchanged circuit.
+/// the compiled design against ngspice's reference of the unchanged circuit.
 #[test]
 fn ac_rc_with_a_scaled_derivative() {
     let reference = Ngspice::from_environment().run("ac_rc");

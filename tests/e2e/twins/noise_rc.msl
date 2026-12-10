@@ -1,8 +1,7 @@
 //! Twin of `tests/e2e/twins/noise_rc.cir`: the thermal noise of a resistor shaped by an RC pole at
 //! 100 kHz. The resistor is the sole noise source, a current density `4 k T / r` in parallel with
 //! its own conductance (analog-operators AO-06). Its source reads `temperature()`, which the
-//! command's `--temp 27` fixes to ngspice's default. The interpreter refuses `white_noise`, so the
-//! twin runs on the compiled backend only.
+//! command's `--temp 27` fixes to ngspice's default.
 mod devices;
 use devices::*;
 

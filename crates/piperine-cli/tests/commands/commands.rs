@@ -52,8 +52,8 @@ impl FormatterInput {
 // ---- check (CLI-14) -------------------------------------------------------------------------
 
 #[test]
-fn check_runs_every_stage_and_no_backend() {
-    // CLI-14 AC 1: parse, type-check and elaborate every run, invoking no backend. The three
+fn check_runs_every_stage_and_builds_no_design() {
+    // CLI-14 AC 1: parse, type-check and elaborate every run, building no design. The three
     // runs of `broken_benches` fail in three different stages, and all three are reported:
     // a syntax error (E0900, parse), a type error (E0180, typeck) and a `where` clause that is
     // false for a param (E0317, elaborate). The stage lines name each.
@@ -63,7 +63,7 @@ fn check_runs_every_stage_and_no_backend() {
     for needle in ["E0900", "syntax.msl:1", "error: parse failed", "E0180", "types.msl:2", "error: typeck failed", "E0317", "values.msl:6", "error: elaborate failed"] {
         assert!(err.contains(needle), "`{needle}` missing from\n{err}");
     }
-    // no backend: a compiler that does not exist and an empty cache, and the good project
+    // builds no design: a compiler that does not exist and an empty cache, and the good project
     // still checks; the cache stays empty because no design was compiled
     let cache = tempfile::tempdir().expect("tmp");
     let out = PiperineProcess::piperine_with(&ProjectDirectory::rc(), cache.path(), Some("/no/such/rustc"), &["check"]);

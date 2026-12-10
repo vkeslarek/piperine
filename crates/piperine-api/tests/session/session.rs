@@ -1,6 +1,6 @@
 //! `Session::open` over MSL on disk (spec edges 5 and 6): the
-//! choice of the top, the backend's refusals, one compile per design, and a top whose ports are
-//! discrete or continuous. Every Rust-backend session builds into a cache directory of its own
+//! choice of the top, the compiler's refusals, one compile per design, and a top whose ports are
+//! discrete or continuous. Every session builds into a cache directory of its own
 //! test, passed through `Settings`; no test sets a variable or writes the user's cache.
 #![cfg(unix)]
 
@@ -152,7 +152,7 @@ fn no_top_or_several_is_p0011_with_candidates() {
 
 #[test]
 fn a_missing_rustc_names_rustc() {
-    // CLI-04 AC 5, IR-P2 AC 9: the failure names `rustc` and no interpreter
+    // CLI-04 AC 5, IR-P2 AC 9: the failure names `rustc` and no other way to run the design
     let cache = tempfile::tempdir().expect("tmp");
     let settings = Settings { rustc: Some(PathBuf::from("/nonexistent/bin/rustc")), cache: cache.path().to_path_buf() };
     let text = format!("{DEVICES}\n{}", LoneSource::portless("Top"));
@@ -314,7 +314,7 @@ const TYPED_PARAMS: &str = "#[derive(Repr, PartialEq)]\nenum Mode { Fast, Slow }
 struct Typed;
 
 impl Typed {
-    /// A Rust-backend session of `TYPED_PARAMS` in a cache of its own, with the `--param` texts `texts` given before the run.
+    /// A session of `TYPED_PARAMS` in a cache of its own, with the `--param` texts `texts` given before the run.
     fn session_with(texts: &[(&str, &str)]) -> Result<(Session, tempfile::TempDir), Failure> {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let cache = tempfile::tempdir().expect("a cache");
@@ -445,7 +445,7 @@ fn an_integer_above_2_pow_53_is_set_exactly() {
         let (session, _cache) = Typed::session_with(&[("Top.l.big", text)]).unwrap_or_else(|f| panic!("{text}: {f}"));
         assert_eq!(Typed::shown(&session, "big"), piperine_api::TableCell::Integer(wanted), "{text}");
     }
-    // the description of the design (`Session::describe`, no backend) shows the same exact value
+    // the description of the design (`Session::describe`, built nothing) shows the same exact value
     let (_dir, file) = LoneSource::lone(TYPED_PARAMS);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", Some("Top")) };

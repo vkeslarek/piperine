@@ -1,6 +1,6 @@
 //! Scope: chapter 22 of the Book, "How Piperine is organized": the sentences
 //! of the crate table that state what a crate knows or does, held to the manifests of the crates and to
-//! the compiled backend's cache, and the one about the command line (a `binary` row). The chapter has no
+//! the compiled design's cache, and the one about the command line (a `binary` row). The chapter has no
 //! block. Each test opens with the inventory ids it holds, from `tests/book/inventory.tsv`.
 
 use crate::support;
@@ -14,12 +14,12 @@ use support::faulty::Faulty;
 use support::manifests::Manifests;
 use support::model::Model;
 
-/// A session opened on the compiled backend over a cache directory the test owns, so two openings can
+/// A session opened over a cache directory the test owns, so two openings can
 /// be compared.
 struct Compilation;
 
 impl Compilation {
-    /// Opens a session of `model` on the compiled backend with `cache` as its cache directory.
+    /// Opens a session of `model` with `cache` as its cache directory.
     fn open(model: &Model, cache: &Path) {
         let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
         let overrides = RequestOverrides { ..Faulty::operating_point_of("Top") };
@@ -64,7 +64,7 @@ fn the_intermediate_form_crate_knows_neither_the_language_nor_the_solver() {
 }
 
 #[test]
-fn the_compiled_backend_compiles_once_and_keeps_the_result_in_its_cache() {
+fn the_compiled_design_compiles_once_and_keeps_the_result_in_its_cache() {
     // structure~f9cbf76a "It prints the design as Rust, compiles it once with rustc, keeps the result in a
     // cache and loads it.": a second session of the same design over the same cache builds nothing new
     let model = Model::written("m.msl", "module Top() { signal a: Electrical; }\nanalog for Top { v(a) +> 1.0; }\n");

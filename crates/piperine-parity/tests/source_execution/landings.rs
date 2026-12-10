@@ -1,5 +1,5 @@
 //! The landing of a located crossing (docs/spec §17.3 rules 1 and 3, Appendix C.2 "crossings"),
-//! run from MSL source on the Rust backend at the default 1 fs tick: a float switch on a tank
+//! run from MSL source at the default 1 fs tick: a float switch on a tank
 //! that fills at 0.025 V/s (`tests/landings/float_switch.msl`). A step of a few ticks moves the
 //! level by less than half a unit in the last place of the threshold, so a landing whose
 //! solution sits exactly on it does not cross; the crossing is then landed again, never one
