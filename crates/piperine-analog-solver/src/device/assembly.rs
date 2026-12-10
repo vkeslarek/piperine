@@ -18,7 +18,7 @@ use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::watch::{WatchAccepted, TraceRecord, Watched, Watches};
-use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, TermPlan};
+use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use crate::math::linear::Stamp;
@@ -384,8 +384,8 @@ impl Assembly {
             for pass in [true, false] {
                 for (fi, f) in inst.functions.iter().enumerate() {
                     let needed = f.rows
-                        || f.steady_gain
-                        || (need.response && f.response)
+                        || f.kernel == KernelRole::SteadyGain
+                        || (need.response && f.kernel == KernelRole::Response)
                         || (need.stimulus && f.stimulus)
                         || (need.noise && f.noise)
                         || (need.watch && f.watch);

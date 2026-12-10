@@ -137,12 +137,8 @@ pub(crate) struct FnPlan {
     pub noise: bool,
     /// Writes a crossing, a step bound or an operating-point variable: needed at an accepted solution.
     pub watch: bool,
-    /// Writes a `CONVOLUTION` term's kernel value: called by a transient solve at each lag it needs.
-    pub second_integral: bool,
-    /// Writes a `CONVOLUTION` term's steady gain: needed by every solve.
-    pub steady_gain: bool,
-    /// Writes a `CONVOLUTION` term's frequency response: needed by a small-signal sweep.
-    pub response: bool,
+    /// Which description of a `CONVOLUTION` term's kernel it writes, if any.
+    pub kernel: KernelRole,
     /// `(write position, trace index)` of each trace it writes.
     pub traces: Vec<(usize, usize)>,
     /// For each read, the discrete pin it reads, in any aspect; `None` for any other read.
@@ -181,6 +177,36 @@ pub(crate) struct TermPlan {
     pub direct: Vec<(usize, AnalogReference)>,
     /// `(partial, held value)`: partials of the value against a limit's or a small-signal source's value.
     pub via: Vec<(usize, HeldRead)>,
+}
+
+/// Which description of a `CONVOLUTION` term's kernel a function writes (ABI §6.1.1, §7.3 condition 4:
+/// one, and nothing else).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KernelRole {
+    /// No kernel aspect.
+    None,
+    /// `TERM_KERNEL_VALUE`: called by a transient solve at each lag it needs.
+    SecondIntegral,
+    /// `TERM_STEADY_GAIN`: needed by every solve.
+    SteadyGain,
+    /// `TERM_RESPONSE`: needed by a small-signal sweep.
+    Response,
+}
+
+impl KernelRole {
+    /// The kernel aspect `specification` writes.
+    fn of(specification: &FunctionSpecification<'_>) -> KernelRole {
+        let written = |aspect: Aspect| specification.writes.iter().any(|typed| typed.write.aspect() == aspect);
+        if written(Aspect::TermKernelValue) {
+            KernelRole::SecondIntegral
+        } else if written(Aspect::TermSteadyGain) {
+            KernelRole::SteadyGain
+        } else if written(Aspect::TermResponse) {
+            KernelRole::Response
+        } else {
+            KernelRole::None
+        }
+    }
 }
 
 /// The kernel of one `CONVOLUTION` term (ABI §6.1.1): the function and write position of each of
@@ -346,7 +372,7 @@ impl AnalogPlan {
     /// and a kernel is constant during an analysis. The error names the instance and the function.
     pub fn refuse_kernel_reads(&self, constant: &[bool]) -> Result<(), AnalogError> {
         for inst in &self.instances {
-            for f in inst.functions.iter().filter(|f| f.second_integral || f.steady_gain || f.response) {
+            for f in inst.functions.iter().filter(|f| f.kernel != KernelRole::None) {
                 for (source, _) in &f.reads {
                     let (DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot)) = *source else { continue };
                     if !constant.get(slot).copied().unwrap_or(false) {
@@ -833,9 +859,7 @@ impl AnalogPlan {
             stimulus: source_writes(SmallSignalSourceKind::Stimulus),
             noise: source_writes(SmallSignalSourceKind::Noise),
             watch: writes(&[Aspect::CrossingValue, Aspect::OperatingPointVariableValue, Aspect::StepBound]),
-            second_integral: writes(&[Aspect::TermKernelValue]),
-            steady_gain: writes(&[Aspect::TermSteadyGain]),
-            response: writes(&[Aspect::TermResponse]),
+            kernel: KernelRole::of(specification),
             traces,
             discrete_reads,
             partial_reads,
