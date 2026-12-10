@@ -1033,8 +1033,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `Run docs` prints `DOCUMENTS HAVE ONE PATH`; `Run gone` prints `INTERPRETER CRATE GONE`
-- [ ] `cargo test -p piperine-repository-guards` passes
+- [x] `Run docs` prints `DOCUMENTS HAVE ONE PATH`; `Run gone` prints `INTERPRETER CRATE GONE`
+- [x] `cargo test -p piperine-repository-guards` passes
 
 **Tests**: none
 **Gate**: Guards
@@ -1202,6 +1202,15 @@ Proof: walk - the Handoff of T42 names the artifact version and the user's revie
 The feature's live state, written as it happens - a compaction gives no warning.
 
 **Settled mid-build:** T12 - `parity::backend::the_rust_bench_runs_loaded_modules` asserted that `Bench::load` stays the interpreter; with the default compiled that line asserts `Backend::Rust` ("`load` compiles"), its subject being the choice of a backend; T13 deletes `backend()` and the line with it.
+**T33 to T40 (Sonnet executor, 2026-12-10):**
+- T33 amended after its first commit: the repoint map T33 also retires or replaces the proofs of the Run lines `interp`, `frozen`, `circuit`, `lib`, `partials`, `limit`, `shape`, `stim`, `terms`; the historic features' `**Build**` lines, `Proof: cargo build` lines and unused `**Run X**` lines lost `-p piperine-interpreter` (or the line) in T34's commit, so the proof ledger needs no allowance row and `Run gone` is clean. The `digital_bench` report fixture that T29 left not compiling (`plan` is no longer an `Option`) is fixed in T33's commit.
+- T34 also removed the crate row of CLAUDE.md (the guard `instructions_list_the_kept_crates` reads it; T39 did the rest), the row of the successor test `the_level_nodes_are_refused_by_name` of `suite_hygiene` (the test was in `frozen.rs`), and gave two items that became test-only a `kept:` verdict (`RawDeviceType::made_by`, `BodyPlan::shared_shape`).
+- T35: the two `about` lines of `check` and `build` in `cli.rs` lost the word backend (help text; no test pinned them).
+- T36: three tests renamed (map T36). Left on purpose, named in the report: assertions that the removed `--backend`, `PIPERINE_BACKEND` and `backend` key are refused, the stage `backend`, and the assertions that a failure text holds no `interp` (`rustc.rs`, `session.rs`, `commands.rs`, `params.rs`).
+- T37: the `Rust backend` sentence of `compiler~931761f9` is kept word for word as the task says, so the grep finds that one line. Three new prose rows (`compiler~a97392bb`, `structure~69c2ac4e`, `structure~b36e538e`).
+- T38: the claim `host~4e546992` has no flagged sentence left, so its row is removed and not re-pinned.
+- T40: the closure-comparison defect of T8 is a row of GAPS section 4.7, owner `ir-rust`; not reachable from source (the checker says `P0001` or `E0180`), reachable from a hand-built IR only.
+- The guards census was re-pinned after T36 and after T37 to T39 in their own `test(guards)` commits.
 **Dispatched:** none
 **Walked:** none
 

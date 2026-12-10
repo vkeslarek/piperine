@@ -2125,9 +2125,18 @@ each is marked "superseded by MD-92" in place.
 
 **Scope:** `.specs/features/interpreter-removal/`, `crates/piperine-interpreter` (deleted), `piperine-api`,
 `piperine-cli`, `piperine-python`, `piperine-parity`, the Book, `CLAUDE.md`, `ARCHITECTURE.md`, `GAPS.md`.
-**Status:** AFK decision 2026-12-10, approved by the orchestrator, for the user's review.
+**Status:** AFK decision 2026-12-10, approved by the orchestrator, for the user's review. Delivered on
+`feature/interpreter-removal-exec` by T1 to T40 (the crate deleted by T33; sources, tests, Book, `CLAUDE.md`,
+`ARCHITECTURE.md`, `GAPS.md` and `ROADMAP.md` say one compiled path); the full gate (T41) and the Book review (T42)
+stand before the merge.
 
 ## Handoff Snapshot
+
+### Feature - `interpreter-removal` (2026-12-10)
+
+T1 to T40 are committed on `feature/interpreter-removal-exec`; T41 (the full gate, Opus) and T42 (the Book
+republished and handed to the user) are next, then `check_proofs.py`, the Verifier and the merge (MD-92).
+State: see `.specs/features/interpreter-removal/tasks.md` `## Handoff`.
 
 ### Feature - `code-clarity` (2026-12-05)
 
