@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::RequestOverrides;
+use piperine::{RequestOverrides, TableCell};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -142,14 +142,32 @@ fn the_template_card_runs() {
 }
 
 #[test]
+fn the_alias_card_runs() {
+    // cheatsheet#9 (run): `alias Kilo = Resistor { r: 1k };`, the placement `Kilo(a, mid) { m: 2.0 }` and the template value
+    // `Kilo { m: 4.0 }` (§8.6). The harness gives the module the sheet's names mean: a `Resistor` with `r` and a parallel
+    // count `m`, a source, a parent that places the card's line over a fixed kilo-ohm resistor, and a parent that passes the
+    // template value on to a stage; each placement keeps the alias's `r` and the block's `m`
+    let chapter = Chapter::read();
+    let before = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; m: f64 = 1.0; }\nanalog for Resistor { i(p, n) +> m * v(p, n) / r; }\nmodule Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\n";
+    let card = chapter.text("cheatsheet#9");
+    let lines: Vec<&str> = card.lines().collect();
+    assert_eq!(lines.len(), 3, "the alias, its placement and its template value: {card}");
+    let top = format!("module Stage<C: Fn(Electrical, Electrical)>(a: Electrical, b: Electrical) {{ part: C; let placed = part(a, b); }}\nmodule Top() {{\n    signal a: Electrical;\n    signal mid: Electrical;\n    signal c: Electrical;\n    let src = Vdc(a) {{ dc: 10.0 }};\n    {}\n    let load = Resistor(mid, gnd) {{ r: 1k }};\n    let stage = Stage::<_>(a, c) {{ part: {} }};\n}}\n", lines[1], lines[2].replace("let part = ", "").split(';').next().expect("a value").trim());
+    let ran = Model::written("alias.msl", &format!("{before}{}\n{top}", lines[0])).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("the card is refused: {failure}"));
+    assert!((ran.signal("Top.mid") - 10.0 * 1000.0 / (500.0 + 1000.0)).abs() < 1e-9, "Kilo twice in parallel, 500 Ohm, over 1 kOhm: {}", ran.signal("Top.mid"));
+    let value = |path: &str| ran.metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}")).value.clone();
+    assert_eq!((value("Top.stage.placed.r"), value("Top.stage.placed.m")), (TableCell::Real(1000.0), TableCell::Real(4.0)), "the template value keeps the alias's r and the block's m");
+}
+
+#[test]
 fn the_files_card_runs() {
-    // cheatsheet#9 (run, L57 closed by params-and-io): `mod logic;`, two `use` lines, `const IV: [(f64, f64); 64] =
+    // cheatsheet#10 (run, L57 closed by params-and-io): `mod logic;`, two `use` lines, `const IV: [(f64, f64); 64] =
     // parse_table(include_str("iv.tbl"));` and `emit("log", ..)` among the items. The `emit` is a call among the
     // items, which are not statements, so the file as the sheet writes it is a syntax error (`E0900`); without that last line, in a package that has the
     // files and the dependency it names, and a top that reads the table (the checker reaches only what the top reaches),
     // the card runs: `parse_table` reads `iv.tbl` and `table_model` reads it
     let chapter = Chapter::read();
-    let card = chapter.text("cheatsheet#9");
+    let card = chapter.text("cheatsheet#10");
     let (items, statement) = card.rsplit_once('\n').expect("the card has several lines");
     assert!(statement.starts_with("emit("), "the last line of the card is the `emit`: {statement}");
     let manifest = "[package]\nname = \"adc\"\nversion = \"0.1.0\"\n\n[dependencies]\nutil = { path = \"deps/util\" }\n\n[run.op]\nanalysis = \"op\"\ntop = \"Top\"\n";
@@ -162,7 +180,7 @@ fn the_files_card_runs() {
             .with_source("src/logic.msl", "pub module Sar() {}\n")
             .with_source("src/iv.tbl", &(0..64).map(|row| format!("{} {}\n", row, row)).collect::<String>())
     };
-    let whole = Refusal::of(package(format!("{card}\nmodule Top() {{ }}\n")).run(RequestOverrides::default()), "cheatsheet#9");
+    let whole = Refusal::of(package(format!("{card}\nmodule Top() {{ }}\n")).run(RequestOverrides::default()), "cheatsheet#10");
     assert!(whole.iter().any(|(code, message)| code == "E0900" && message == "unexpected `(`, expected `!`"), "{whole:?}");
     let reading = "module Top() { signal a: Electrical; }\nanalog for Top { i(a) +> table_model(v(a), IV, \"3L\"); }\n";
     let items_only = package(format!("{items}\n{reading}"));

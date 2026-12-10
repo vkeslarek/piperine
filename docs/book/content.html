@@ -2603,6 +2603,90 @@ module DiffPair<N: Mosfet + Fn(Electrical, Electrical)>(g: Electrical, d1: Elect
 
 <pre data-lang="msl">let pair = DiffPair::<_>(g, d1, d2) { fet: Mos1 { k: 3.0 } };   // write Bsim3 { k: 3.0 } to swap the model</pre>
 
+<h3>Naming a configured module: <code>alias</code></h3>
+
+<p>A design places the same module with the same params many times: every resistor of a bank is 1&nbsp;k&Omega;, every capacitor of a process has one <code>cj</code>. Written at each placement, those numbers are repeated, and a change has to find every copy. An <strong>alias</strong> gives a name, once, to a module with some of its params bound. The alias sits at the top level of a file, like a module, and the placements use it as they would use the module:</p>
+
+<!-- cli-file: aliases.msl -->
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+    m: f64 = 1.0;                  // how many are in parallel
+}
+analog for Resistor { i(p, n) +> m * v(p, n) / r; }
+
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+/// A resistor of one kilo-ohm.
+alias Kilo = Resistor { r: 1k };
+
+module Divider() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let src = Vdc(a) { dc: 10.0 };
+    let top = Kilo(a, b);
+    let bottom = Kilo(b, gnd) { r: 3k };
+}</pre>
+
+<p><code>Kilo(a, b)</code> places a <code>Resistor</code> whose <code>r</code> is 1&nbsp;k&Omega;: the alias supplies what it binds and the placement supplies the connections. The placement may also write a param block of its own. <code>Kilo(b, gnd) { r: 3k }</code> binds <code>r</code> again, and the placement wins over the alias. With 1&nbsp;k&Omega; above 3&nbsp;k&Omega; under 10&nbsp;V, the node <code>b</code> settles at 7.5&nbsp;V.</p>
+
+<p>The elaborated design has no trace of the shortcut. <code>top</code> is an instance of <code>Resistor</code> with <code>r</code> equal to 1000, exactly as if its block had said so. What an alias binds must be known when the design is built, so a value in an alias is a constant expression: a literal, a constant, or an expression over those and the alias's own const generics. The module's <code>where</code> clauses are still checked at every placement, with the values the instance ends up with.</p>
+
+<h3>Binding what is left, replacing what is bound</h3>
+
+<p>An alias may name another alias. The chain applies from the module outwards: first the module's defaults, then each alias from the innermost one, then the placement's block. A later binding of a param replaces an earlier one, and a param no one binds keeps its default. The next listing continues the same file:</p>
+
+<!-- cli-file: aliases.msl -->
+<pre data-lang="msl">/// Four of them in parallel: one more param bound on top of `Kilo`.
+alias KiloQuad = Kilo { m: 4.0 };
+
+/// The inner binding gives way: the resistance is replaced.
+alias Hundred = Kilo { r: 100.0 };
+
+module Bank() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let src = Vdc(a) { dc: 10.0 };
+    let top = KiloQuad(a, b);
+    let bottom = Hundred(b, gnd);
+}</pre>
+
+<p><code>KiloQuad</code> keeps the 1&nbsp;k&Omega; of <code>Kilo</code> and adds <code>m</code>, so <code>top</code> conducts like 250&nbsp;&Omega;. <code>Hundred</code> starts from <code>Kilo</code> and replaces <code>r</code>, so <code>bottom</code> is 100&nbsp;&Omega;, and <code>b</code> settles at 10 &middot; 100 / 350, about 2.857&nbsp;V. A param of type <code>Option</code> that nobody binds is <code>None</code>, and writing <code>name: None</code> in a later block takes a binding away: the param is unbound again.</p>
+
+<p>An alias that leaves a required param unbound is still a partial description. Placing it without the missing value is the error <code>E0319</code>, and the message names the param, the module and the alias.</p>
+
+<h3>An alias as a value</h3>
+
+<p>An alias is also a template. The name alone, or the name with a block, is a value of the module's type, so it can be passed as a param and returned from a function, exactly as <code>Resistor { r: 1k }</code> can. This is what makes an alias useful for binning: the function chooses the numbers and the alias supplies the rest.</p>
+
+<!-- cli-file: aliases.msl -->
+<pre data-lang="msl">/// A stage places whatever part it is given.
+module Stage<C: Fn(Electrical, Electrical)>(a: Electrical, b: Electrical) {
+    part: C;
+    let placed = part(a, b);
+}
+
+/// The part of a given multiplicity.
+fn pick(count: f64) -> Resistor { Kilo { m: count } }
+
+module Binned() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let src = Vdc(a) { dc: 10.0 };
+    let top = Stage::<_>(a, b) { part: pick(2.0) };
+    let bottom = Stage::<_>(b, gnd) { part: Hundred { m: 5.0 } };
+}</pre>
+
+<p>The upper stage is <code>Kilo</code> twice in parallel, 500&nbsp;&Omega;; the lower is <code>Hundred</code> five times in parallel, 20&nbsp;&Omega;. The node <code>b</code> settles at 10 &middot; 20 / 520, about 0.385&nbsp;V.</p>
+
+<h3>What the host sees</h3>
+
+<p>An alias exists in the source, and the host can read it there. Each param of an instance has an <em>origin</em>, which says where its value came from: <code>default</code> for the module's own default, <code>alias Kilo</code> for the block of that alias (the one nearest the placement when several bind the param), <code>placement</code> for the instance's block, and <code>host</code> after a <code>set</code>. In <code>Divider</code>, the <code>r</code> of <code>top</code> has the origin <code>alias Kilo</code>, the <code>r</code> of <code>bottom</code> has <code>placement</code>, and the <code>m</code> of both has <code>default</code>. The metadata also lists each alias with its target and bindings as written and the instances placed through it, so <code>Kilo</code> lists <code>Divider.top</code> and <code>Divider.bottom</code>, and the instances of <code>KiloQuad</code> and <code>Hundred</code> appear under <code>Kilo</code> too, since they reach it through their chain.</p>
+
+<p>A param bound by an alias is a param of its instance like any other. A <code>set</code> of <code>top.r</code> is checked against the <code>where</code> clause and moves its origin to <code>host</code>; a sweep and a sensitivity address it by its path. There is no <code>set</code> of an alias: an alias is text, fixed when the design is built. A host that wants one value for every instance of a card goes through the instances the metadata lists for it.</p>
+
+<p>When an alias takes the place of a module in a type position, the error is <code>E0382</code>: an alias names a configured placement, not a type. When its target is neither a module nor an alias, the error is <code>E0380</code>, and an alias that depends on itself is <code>E0381</code>.</p>
+
 <h3>Multiplicity</h3>
 
 <p><strong>Multiplicity and temperature.</strong> No instance carries an implicit param: the run sets one temperature and one multiplicity, a model reads them, and nothing is scaled for you. <code>temperature()</code> is <code>Some</code> in kelvin when the run sets <code>temp</code> and <code>None</code> otherwise, so <code>temperature().unwrap_or(AMBIENT_TEMPERATURE)</code> falls back to 27&nbsp;&deg;C, ngspice's default. <code>multiplicity()</code> is the run's <code>--simparam multiplicity=&lt;v&gt;</code>, <code>Some</code> when it is set, so <code>multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)</code> is one. A model that wants a multiplicity of its own declares an ordinary param and combines the two in its body:</p>
@@ -9464,6 +9548,11 @@ analog for M { emit("newton", va: v(a)); }                      // every iterati
 <pre data-lang="msl">cell: C;                               // C: Fn(Cell)
 let c0 = cell(Cell { wl: w, bl: b });
 let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
+
+<div class="cheat-card"><h4>Alias</h4>
+<pre data-lang="msl">alias Kilo = Resistor { r: 1k };       // a module with params bound
+let r2 = Kilo(a, mid) { m: 2.0 };      // placed as the module is
+let part = Kilo { m: 4.0 };            // and a template value</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>; and, declared in <code>std::core</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>

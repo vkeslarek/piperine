@@ -540,13 +540,15 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every listing runs and every stated value is asserted
-- [ ] the section is self-contained and says nothing by reference to another language
-- [ ] the Book's guards pass (`inventory_guard`, `listing_guard`, `claims_guard`) and every `msl` block parses (`spec_structure`)
+- [x] every listing runs and every stated value is asserted
+- [x] the section is self-contained and says nothing by reference to another language
+- [x] the Book's guards pass (`inventory_guard`, `listing_guard`, `claims_guard`) and every `msl` block parses (`spec_structure`)
 
 **Tests**: `tests/book/modules.rs` (the `alias` tests of the chapter's module)
 **Gate**: Build; Run book; Run spec
 **Commit**: `docs(book): the alias item`
+
+**Done (T9)**: three listings of the one file `aliases.msl` in "Modules and hierarchy" (the item and its binding, an alias of an alias that replaces a value, an alias as a template value) plus an alias card in the cheat sheet; `the_alias_file_runs_at_each_of_its_tops`, `the_refusals_of_an_alias_name_what_the_section_says`, `the_host_reads_the_origin_of_a_param_and_the_instances_of_an_alias` and `the_alias_card_runs` hold every value; the Book has 375 blocks.
 
 #### T10: The notice of `std::spice`
 

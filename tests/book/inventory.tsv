@@ -123,7 +123,10 @@ block	modules#12	7d514f590b39e281	run	piperine/book::modules::a_function_that_re
 block	modules#13	306ed28d3083ab43	fragment	modules#12	-	-
 block	modules#14	bf8415c910606f11	run	piperine/book::modules::the_swappable_mosfet_listing_runs	-	-
 block	modules#15	2ca276483c741b1f	fragment	modules#14	-	-
-block	modules#16	f5ddcb63aa594437	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
+block	modules#16	6fbbf195102d235a	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
+block	modules#17	0ae405dd59f76a75	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
+block	modules#18	6587a22a347f413f	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
+block	modules#19	f5ddcb63aa594437	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
 block	analog#1	86764b71680a9fd9	run	piperine/book::analog::a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point	-	-
 block	analog#2	5bbb7c8746c8b33b	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
 block	analog#3	5bfe19ba94117bac	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
@@ -342,11 +345,12 @@ block	cheatsheet#5	b1ff2c0593e9992e	run	piperine/book::cheat_sheet::the_digital_
 block	cheatsheet#6	11929fb57ae578b1	fragment	mixed#11	-	-
 block	cheatsheet#7	3841b0583d95c484	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
 block	cheatsheet#8	c2d75bfd6e731da6	run	piperine/book::cheat_sheet::the_template_card_runs	-	-
-block	cheatsheet#9	74ce1091e5012b14	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
-block	cheatsheet#10	6aa7d49559ddcad2	shown	-	-	-
-block	cheatsheet#11	7b3f0b719a47144e	shown	-	-	-
-block	cheatsheet#12	1fbd01e9a89541fd	shown	-	-	-
-block	cheatsheet#13	8a42da6d8e9cc4f1	shown	-	-	-
+block	cheatsheet#9	52fa452aa1222410	run	piperine/book::cheat_sheet::the_alias_card_runs	-	-
+block	cheatsheet#10	74ce1091e5012b14	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
+block	cheatsheet#11	6aa7d49559ddcad2	shown	-	-	-
+block	cheatsheet#12	7b3f0b719a47144e	shown	-	-	-
+block	cheatsheet#13	1fbd01e9a89541fd	shown	-	-	-
+block	cheatsheet#14	8a42da6d8e9cc4f1	shown	-	-	-
 claim	welcome~58ff8428	58ff8428acc3b471	holds	piperine/book::welcome::si_suffixes_are_f64_and_a_plain_number_is_an_integer	-	1k is 103 and 1n is 10−9.
 claim	welcome~bc2a836b	bc2a836b135b01f9	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	Step has no ports and no behavior of its own. signal vin: Electrical; declares a node. let r1 = Resistor(vin, vout) { r: 1k }; places a resistor: the call connects the ports in order, and the braces bind params by name. gnd is the reference node, available everywhere.
 claim	welcome~72129ad3	72129ad3e0b569f8	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	A check that passes is not printed unless you ask for it, which is why the run above shows only the trip record.
@@ -881,6 +885,18 @@ claim	welcome~6c6cac8d	6c6cac8dc767660a	holds	piperine/book::welcome::the_delaye
 claim	welcome~556d80ab	556d80abdc5e3cec	prose	-	-	Chapter 5 gives every rule of emit, and chapter 8 shows what it does inside analog, where the second rule is different on purpose.
 claim	modules~d3ff187c	d3ff187cb9877521	prose	-	-	For the ladder with a 1 V step, estimate when each tap passes 0.5 V before you look at the half stream.
 claim	modules~1a89f2ad	1a89f2adc283d8ec	holds	piperine/book::modules::the_rule_of_thumb_for_the_ladder_gives_the_three_times_the_book_lists	-	A rough rule for an RC ladder is 0.69 times the Elmore delay, which here is 3, 5 and 6 times r · c for the three taps: about 2.1, 3.5 and 4.1 µs after the step.
+claim	modules~ffc45e3f	ffc45e3fa45cb714	prose	-	-	A design places the same module with the same params many times: every resistor of a bank is 1 k&Omega;, every capacitor of a process has one cj.
+claim	modules~93b75231	93b75231c3188722	prose	-	-	An alias gives a name, once, to a module with some of its params bound.
+claim	modules~7f3a2810	7f3a2810a98cbc11	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(a, b) places a Resistor whose r is 1 k&Omega;: the alias supplies what it binds and the placement supplies the connections.
+claim	modules~604243b3	604243b32507a55b	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(b, gnd) { r: 3k } binds r again, and the placement wins over the alias.
+claim	modules~f388a41b	f388a41b782acf01	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	With 1 k&Omega; above 3 k&Omega; under 10 V, the node b settles at 7.5 V.
+claim	modules~2ac8d9a4	2ac8d9a46e8f56de	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	KiloQuad keeps the 1 k&Omega; of Kilo and adds m, so top conducts like 250 &Omega;.
+claim	modules~e7bd7c48	e7bd7c48b2b61e17	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Hundred starts from Kilo and replaces r, so bottom is 100 &Omega;, and b settles at 10 &middot; 100 / 350, about 2.857 V.
+claim	modules~679d2d12	679d2d12d5b8d801	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	Placing it without the missing value is the error E0319, and the message names the param, the module and the alias.
+claim	modules~e6180adf	e6180adfd172134d	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The name alone, or the name with a block, is a value of the module's type, so it can be passed as a param and returned from a function, exactly as Resistor { r: 1k } can.
+claim	modules~06c45cc0	06c45cc02175e125	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The node b settles at 10 &middot; 20 / 520, about 0.385 V.
+claim	modules~2d8de0b9	2d8de0b9f8575619	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When an alias takes the place of a module in a type position, the error is E0382: an alias names a configured placement, not a type.
+claim	modules~99aef071	99aef071fb3d861e	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When its target is neither a module nor an alias, the error is E0380, and an alias that depends on itself is E0381.
 claim	analog~53c7822c	53c7822caf5c0ae7	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	A 2 V sine drives a resistor into two diodes back to back.
 claim	analog~a6eeb69c	a6eeb69ccb6689d9	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	The output follows the input while it is small and is clipped near ±0.65 V.
 claim	analog~72e8923f	72e8923fe9f980b4	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	In an operating-point solve now() is 0 and the source sits at 0 V.

@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, RequestOverrides};
+use piperine::{ApiRecordField, Failure, RequestOverrides, TableCell};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -267,13 +267,13 @@ fn the_multiplicity_listing_runs_as_four_in_parallel() {
     // modules~93efd115 (generics phase D, GN-26 AC 3; replaces the claim modules~1faf8c12 and its test
     // `binding_m_and_dtemp_is_refused_as_an_unknown_param`): "Placed as Resistor(a, b) { r: 1k, m: Some(4.0) } this
     // resistor behaves as four in parallel; placed with no m it follows the run, so --simparam multiplicity=3 reaches
-    // every instance that leaves m unset" (modules#16 is the listing), and modules~007f1097: "Read in a param default,
+    // every instance that leaves m unset" (modules#19 is the listing), and modules~007f1097: "Read in a param default,
     // multiplicity() is E0321". The
     // resistor sits over a fixed kilo-ohm one under one volt: the node reads the divider of the effective multiplicity
     let chapter = Chapter::read();
     let after = |block: &str| format!("module Fixed(p: Electrical, n: Electrical) {{ r: f64 = 1k; }}\nanalog for Fixed {{ i(p, n) +> v(p, n) / r; }}\nmodule Source(p: Electrical) {{}}\nanalog for Source {{ v(p, gnd) +> 1.0; }}\nmodule Top() {{\n    signal vin: Electrical;\n    signal o: Electrical;\n    let s = Source(vin);\n    let top = {block}(vin, o);\n    let bottom = Fixed(o, gnd);\n}}\n");
     let divider = |count: f64| 1000.0 / (1000.0 / count + 1000.0);
-    let run = |block: &str, overrides: RequestOverrides| chapter.wrapped("multiplicity.msl", "", "modules#16", &after(block)).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    let run = |block: &str, overrides: RequestOverrides| chapter.wrapped("multiplicity.msl", "", "modules#19", &after(block)).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let four = run("Resistor { m: Some(4.0) }", Commands::of_top());
     assert!((four.signal("Top.o") - divider(4.0)).abs() < 2e-3, "four in parallel: {}", four.signal("Top.o"));
     let followed = run("Resistor", RequestOverrides { simparam: vec![("multiplicity".to_string(), 3.0)], ..Commands::of_top() });
@@ -391,4 +391,88 @@ fn the_rule_of_thumb_for_the_ladder_gives_the_three_times_the_book_lists() {
     for (delay, printed) in elmore.iter().zip(["2.1e-6", "3.5e-6", "4.1e-6"]) {
         Printed::holds(printed, 0.69 * delay, "the rule's estimate");
     }
+}
+
+/// The devices of the alias section: the part of the first listing before its alias.
+struct AliasDevices;
+
+impl AliasDevices {
+    /// The `Resistor` and the source, as the Book writes them.
+    fn text(chapter: &Chapter) -> String {
+        chapter.text("modules#16").split("/// A resistor of one kilo-ohm.").next().expect("the devices come first").to_string()
+    }
+}
+
+#[test]
+fn the_alias_file_runs_at_each_of_its_tops() {
+    // modules#16 (run): `Kilo` and `Divider`; modules#17 (run): `KiloQuad`, `Hundred` and `Bank`; modules#18 (run): `Stage`, `pick`
+    // and `Binned`; the three listings are the one file `aliases.msl`, run here at each of its tops. modules~7f3a2810 "Kilo(a, b)
+    // places a Resistor whose r is 1 kOhm", modules~604243b3 "the placement wins over the alias", modules~f388a41b "With 1 kOhm
+    // above 3 kOhm under 10 V, the node b settles at 7.5 V"; modules~2ac8d9a4 "KiloQuad keeps the 1 kOhm of Kilo and adds m, so top
+    // conducts like 250 Ohm", modules~e7bd7c48 "Hundred starts from Kilo and replaces r, so bottom is 100 Ohm, and b settles at about
+    // 2.857 V", modules~679d2d12 "Placing it without the missing value is the error E0319", modules~2d8de0b9 (E0382) and
+    // modules~99aef071 (E0380, E0381); modules~e6180adf "The name alone, or the name with a block, is a value of the module's type"
+    // and modules~06c45cc0 "The node b settles at ... about 0.385 V"
+    let chapter = Chapter::read();
+    let ran = chapter.marked("aliases.msl", "modules#16").run(Faulty::operating_point_of("Divider")).unwrap_or_else(|failure| panic!("{failure}"));
+    assert!((ran.signal("Divider.b") - 7.5).abs() < 1e-9, "the divider: {}", ran.signal("Divider.b"));
+    let r = |path: &str| ran.metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}"));
+    assert_eq!(r("Divider.top.r").value, TableCell::Real(1000.0), "the alias's value, as if the block had said so");
+    assert_eq!(r("Divider.bottom.r").value, TableCell::Real(3000.0), "the placement's block wins over the alias");
+    let written = format!("{}\nmodule Written() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let src = Vdc(a) {{ dc: 10.0 }};\n    let top = Resistor(a, b) {{ r: 1k }};\n    let bottom = Resistor(b, gnd) {{ r: 3k }};\n}}\n", AliasDevices::text(&chapter));
+    let written = Model::written("written.msl", &written).run(Faulty::operating_point_of("Written")).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(written.signal("Written.b"), ran.signal("Divider.b"), "the same design written out gives the same number");
+
+    let ran = chapter.marked("aliases.msl", "modules#17").run(Faulty::operating_point_of("Bank")).unwrap_or_else(|failure| panic!("{failure}"));
+    let value = |path: &str| ran.metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}")).value.clone();
+    assert_eq!((value("Bank.top.r"), value("Bank.top.m")), (TableCell::Real(1000.0), TableCell::Real(4.0)), "KiloQuad: Kilo's r and its own m");
+    assert_eq!((value("Bank.bottom.r"), value("Bank.bottom.m")), (TableCell::Real(100.0), TableCell::Real(1.0)), "Hundred: r replaced, m the default");
+    assert!((ran.signal("Bank.b") - 10.0 * 100.0 / 350.0).abs() < 1e-9, "{}", ran.signal("Bank.b"));
+
+    let ran = chapter.marked("aliases.msl", "modules#18").run(Faulty::operating_point_of("Binned")).unwrap_or_else(|failure| panic!("{failure}"));
+    assert!((ran.signal("Binned.b") - 10.0 * 20.0 / 520.0).abs() < 1e-9, "{}", ran.signal("Binned.b"));
+}
+
+#[test]
+fn the_refusals_of_an_alias_name_what_the_section_says() {
+    // modules~679d2d12 "the message names the param, the module and the alias" (E0319); modules~99aef071 "When its target is neither
+    // a module nor an alias, the error is E0380, and an alias that depends on itself is E0381"; modules~2d8de0b9 "When an alias takes
+    // the place of a module in a type position, the error is E0382"
+    let devices = AliasDevices::text(&Chapter::read());
+    let lone = Faulty::elaborating("modules~679d2d12", &format!("{devices}\nalias Lone = Resistor {{ m: 2.0 }};\nmodule Top() {{ signal a: Electrical; let r1 = Lone(a, gnd); }}\n"), "Top");
+    let message = &lone.first("E0319").message;
+    assert!(message.contains("`r`") && message.contains("`Resistor`") && message.contains("`Lone`"), "{message}");
+    let cycle = Faulty::elaborating("modules~99aef071", &format!("{devices}\nalias A = B;\nalias B = A;\nmodule Top() {{}}\n"), "Top");
+    assert!(cycle.first("E0381").message.contains('A'), "the chain is named: {}", cycle.first("E0381").message);
+    let target = Faulty::elaborating("modules~99aef071", &format!("{devices}\nalias Wrong = f64;\nmodule Top() {{}}\n"), "Top");
+    assert!(!target.first("E0380").message.is_empty(), "the target is named");
+    let position = Faulty::elaborating("modules~2d8de0b9", &format!("{devices}\nalias Kilo = Resistor {{ r: 1k }};\nfn f(x: Kilo) -> f64 {{ 1.0 }}\nmodule Top() {{}}\n"), "Top");
+    assert!(position.first("E0382").message.contains("Kilo"), "{}", position.first("E0382").message);
+}
+
+#[test]
+fn the_host_reads_the_origin_of_a_param_and_the_instances_of_an_alias() {
+    // modules#16 and modules#17: "In Divider, the r of top has the origin alias Kilo, the r of bottom has placement, and the m of
+    // both has default", "Kilo lists Divider.top and Divider.bottom, and the instances of KiloQuad and Hundred appear under Kilo
+    // too", "A set of top.r is checked against the where clause and moves its origin to host"; "there is no set of an alias"
+    let model = Chapter::read().marked("aliases.msl", "modules#18");
+    let mut session = model.opened(Faulty::operating_point_of("Divider")).unwrap_or_else(|failure| panic!("{failure}"));
+    let metadata = session.metadata();
+    let origin = |path: &str| metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}")).origin.to_string();
+    assert_eq!((origin("Divider.top.r").as_str(), origin("Divider.bottom.r").as_str()), ("alias Kilo", "placement"));
+    assert_eq!((origin("Divider.top.m").as_str(), origin("Divider.bottom.m").as_str()), ("default", "default"));
+    let kilo = metadata.aliases.iter().find(|alias| alias.path == "Kilo").expect("Kilo is listed");
+    assert_eq!((kilo.target.as_str(), kilo.bindings.clone()), ("Resistor", vec![("r".to_string(), "1k".to_string())]));
+    assert_eq!(kilo.instances, ["Divider.top", "Divider.bottom"]);
+    let listed = |name: &str| metadata.aliases.iter().find(|alias| alias.path == name).map(|alias| alias.instances.clone());
+    assert_eq!(listed("Hundred"), Some(Vec::new()), "no placement of Hundred in Divider");
+    let Err(refused) = session.set_at("top.r", -1.0, 0.0) else { panic!("a negative resistance breaks the where") };
+    assert!(matches!(refused, Failure::Host { code: "E0802", .. }), "{refused}");
+    session.set_at("top.r", 2000.0, 0.0).unwrap_or_else(|failure| panic!("{failure}"));
+    let moved = session.metadata().params.into_iter().find(|param| param.path == "Divider.top.r").expect("the param");
+    assert_eq!(moved.origin.to_string(), "host");
+    // the other tops list the chain: `Bank` places `KiloQuad` and `Hundred`, both reaching `Kilo`
+    let bank = Chapter::read().marked("aliases.msl", "modules#18").opened(Faulty::operating_point_of("Bank")).unwrap_or_else(|failure| panic!("{failure}")).metadata();
+    let under_kilo = bank.aliases.iter().find(|alias| alias.path == "Kilo").expect("Kilo").instances.clone();
+    assert_eq!(under_kilo, ["Bank.top", "Bank.bottom"], "through their chain");
 }

@@ -151,17 +151,22 @@ impl Model {
     /// The model run as `overrides` ask, on the default backend, in a build directory shared by the
     /// target: the table and the records, or the failure.
     pub fn run(&self, overrides: RequestOverrides) -> Result<Ran, Failure> {
-        let project = match &self.opening {
-            Opening::File(path) => ApiProject::file(path)?,
-            Opening::Package(root) => ApiProject::at(root)?,
-        };
-        let spec = project.request(self.named.as_deref(), &overrides)?;
-        let mut session = Session::open(&project, &spec, &Self::settings())?;
+        let mut session = self.opened(overrides)?;
         let metadata = session.metadata();
         let kept = Rc::new(RefCell::new(KeptRecords::default()));
         let table = session.run(kept.clone())?;
         let records = kept.borrow().records().to_vec();
         Ok(Ran { table, records, metadata })
+    }
+
+    /// A session open on the model as `overrides` ask, before any run: what a test reads the metadata of, or sets a param of.
+    pub fn opened(&self, overrides: RequestOverrides) -> Result<Session, Failure> {
+        let project = match &self.opening {
+            Opening::File(path) => ApiProject::file(path)?,
+            Opening::Package(root) => ApiProject::at(root)?,
+        };
+        let spec = project.request(self.named.as_deref(), &overrides)?;
+        Session::open(&project, &spec, &Self::settings())
     }
 
     /// The settings of every run of this target: the compiled backend builds into the run's one
