@@ -202,7 +202,6 @@ impl ListingRun {
             .args(&words[1..])
             .current_dir(&dir)
             .env("PIPERINE_CACHE_DIR", cache)
-            .env_remove("PIPERINE_BACKEND")
             .output()
             .unwrap_or_else(|e| panic!("cannot run {}: {e}", PathBuf::from(env!("CARGO_BIN_EXE_piperine")).display()));
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -346,7 +345,7 @@ fn the_plot_in_the_chapter_is_the_file_the_binary_writes() {
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = tmp.path().join("rc");
     ListingRun::copy_tree(&BookHtml::repository().join("examples/rc"), &dir);
-    let out = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["run", "step", "--plot", "step.svg"]).current_dir(&dir).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).env_remove("PIPERINE_BACKEND").output().expect("run piperine");
+    let out = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["run", "step", "--plot", "step.svg"]).current_dir(&dir).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).output().expect("run piperine");
     assert_eq!(out.status.code(), Some(0), "stderr:\n{}", String::from_utf8_lossy(&out.stderr));
     let svg = std::fs::read_to_string(dir.join("step.svg")).expect("the plot was written");
     assert_eq!(&html[at..end], svg.trim_end_matches('\n'), "the embedded SVG is the file the binary wrote");
@@ -466,7 +465,7 @@ fn the_chapter_explains_emit_as_print() {
 #[test]
 fn the_chapter_lists_commands_keys_flags_codes() {
     // CLI-19 AC 6: every command, every key of a run table with its flag (CLI-03 AC 1 and 2, and
-    // `all_checks` of CLI-06 AC 9), the exit codes, the backend choice, `P0010` and `P0011`
+    // `all_checks` of CLI-06 AC 9), the exit codes, `P0010` and `P0011`
     let html = BookHtml::chapter(&BookHtml::content(), "cli");
     let spans = BookHtml::code_spans(&html);
     let has = |s: &str| spans.iter().any(|span| span == s || span.starts_with(&format!("{s} ")));
@@ -489,7 +488,6 @@ fn the_chapter_lists_commands_keys_flags_codes() {
         ("print", "--print"),
         ("streams", "--stream"),
         ("params", "--param"),
-        ("backend", "--backend"),
         ("csv", "--csv"),
         ("records", "--records"),
         ("plot", "--plot"),
@@ -499,7 +497,6 @@ fn the_chapter_lists_commands_keys_flags_codes() {
         assert!(has(key), "the chapter names the key `{key}` in a code span");
         assert!(has(flag), "the chapter names the flag `{flag}` in a code span");
     }
-    assert!(has("PIPERINE_BACKEND"), "the chapter names `PIPERINE_BACKEND`");
     for code in ["0", "1", "2"] {
         assert!(html.contains(&format!("<tr><td>{code}</td>")), "the table of exit codes has the code {code}");
     }
@@ -642,7 +639,6 @@ fn a_plot_draws_a_curve_and_a_legend_per_real_signal_and_a_lane_per_digital_one(
         .args(["run", "plot.msl", "--analysis", "transient", "--stop", "3e-6", "--print-step", "1e-6", "--print", "n", "--print", "d", "--plot", "out.svg"])
         .current_dir(dir.path())
         .env("PIPERINE_CACHE_DIR", CompileCache::shared().path())
-        .env_remove("PIPERINE_BACKEND")
         .output()
         .expect("run piperine");
     assert_eq!(out.status.code(), Some(0), "stderr:\n{}", String::from_utf8_lossy(&out.stderr));

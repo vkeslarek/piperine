@@ -22,7 +22,7 @@ use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::ObservationBuffer;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{InstantEnvironment, DirtySet, FunctionRun};
+use piperine_digital_solver::run::{InstantEnvironment, DirtyOrder, FunctionRun};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 
@@ -277,7 +277,7 @@ struct Loop {
     /// The nets' values, as the digital solver holds them.
     store: Store,
     /// The functions to run in the current microstep.
-    dirty: DirtySet,
+    dirty: DirtyOrder,
     /// What the run observed, flushed after each `run`.
     observation: ObservationBuffer,
     /// The microstep of the instant the loop is at.
@@ -308,7 +308,7 @@ impl Loop {
     fn of(devices: Vec<Placed<'_>>) -> Loop {
         let plan = PlanBinding::bind_by_name(devices, TickResolution::default()).expect("the loop binds");
         let store = Store::new(&plan.nets);
-        let dirty = DirtySet::none(&plan);
+        let dirty = DirtyOrder::none(&plan);
         Loop { plan, store, dirty, observation: ObservationBuffer::new(), step: 0 }
     }
 
@@ -373,7 +373,7 @@ fn a_relaxing_cycle_starts_absent_and_stops_within_drives_plus_one_passes() {
     // The bound is reached, not only respected: a loop that never settles (two oscillators) runs
     // exactly its drive count plus one passes, so a looser bound would fail here.
     let mut oscillating = Loop::oscillating();
-    oscillating.dirty = DirtySet::all(&oscillating.plan);
+    oscillating.dirty = DirtyOrder::all(&oscillating.plan);
     let before = Received::counts().len();
     oscillating.run().expect_err("a loop that does not settle is a fault");
     assert_eq!(Received::counts().len() - before, oscillating.drive_count() + 1, "exactly drives + 1 passes: {:?}", Received::counts());
@@ -421,7 +421,7 @@ fn an_unsettled_loop_is_e0511_naming_its_drives() {
     // §8.2.3 step 4, ABI §9.1: a loop still moving after its last pass stops the run with
     // `E0511`, not a level made up: it names the loop's drives, in name order
     let mut run = Loop::oscillating();
-    run.dirty = DirtySet::all(&run.plan);
+    run.dirty = DirtyOrder::all(&run.plan);
     let error = run.run().expect_err("a loop that does not settle is E0511");
     assert!(matches!(&error, DigitalError::Unsettled { code: "E0511", drives, .. } if drives == &["alpha", "zeta"]), "{error:?}");
     assert!(error.to_string().contains("E0511") && error.to_string().contains("alpha, zeta"), "{error}");
@@ -446,7 +446,7 @@ fn a_drive_pin_ends_with_a_plain_driving_byte() {
     let mut absent = Loop::new();
     absent.write("en", &LOW);
     absent.write("a", &HIGH);
-    absent.dirty = DirtySet::all(&absent.plan);
+    absent.dirty = DirtyOrder::all(&absent.plan);
     absent.run().expect("the loop runs");
     assert_eq!(absent.value("d1"), [0, 0], "an absent drive: `driving` 0 and no value");
 }

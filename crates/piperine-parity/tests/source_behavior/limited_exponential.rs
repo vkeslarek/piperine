@@ -1,4 +1,4 @@
-//! `limexp` from MSL source on the compiled backend:
+//! `limexp` from MSL source:
 //! the standard library's `limexp` (§22.2.4) elaborates with its closure, a diode written with it
 //! and one written with `exp` under `pnjlim` agree at the operating point, and the `diode_series`
 //! twin written with `limexp` agrees with ngspice's `diode_series.cir`, both under `DC_VOLTAGE`.
@@ -13,7 +13,6 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
-use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Ngspice, NgspiceReference};
@@ -30,21 +29,16 @@ struct SeriesModel {
 }
 
 impl SeriesModel {
-    /// The backends that run a diode written with `limit`: the compiled one.
-    fn compiled_backends() -> Vec<Backend> {
-        BackendSelection::selected().into_iter().filter(|backend| *backend == Backend::Rust).collect()
-    }
-
     /// The path of the model.
     fn path(&self) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/limexp").join(self.file)
     }
 
-    /// The operating point of the model on `backend`: the voltage of each of [`NODES`].
-    fn operating_point(&self, backend: Backend) -> Vec<f64> {
-        let mut bench = Bench::load_file_on(self.file, self.path(), backend);
+    /// The operating point of the model: the voltage of each of [`NODES`].
+    fn operating_point(&self) -> Vec<f64> {
+        let mut bench = Bench::load_file(self.file, self.path());
         let ids: Vec<_> = NODES.iter().map(|node| bench.node(node)).collect();
-        let solved = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{}: the operating point does not solve on {}: {error}", self.file, backend.name()));
+        let solved = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{}: the operating point does not solve: {error}", self.file));
         ids.iter().zip(NODES).map(|(id, node)| solved.get_node(id).unwrap_or_else(|| panic!("{}: no v({node})", self.file))).collect()
     }
 }
@@ -61,14 +55,12 @@ fn limexp_elaborates_from_the_standard_library_with_its_closure() {
 fn limexp_and_pnjlim_diodes_agree_at_the_operating_point() {
     // The same circuit with the junction's exponential written two ways reaches one operating
     // point: `limexp` only changes how Newton gets there (§22.2.4 rule 3), never where it lands.
-    for backend in SeriesModel::compiled_backends() {
-        let limexp = SeriesModel { file: "series_limexp.msl" }.operating_point(backend);
-        let pnjlim = SeriesModel { file: "series_pnjlim.msl" }.operating_point(backend);
-        for ((node, limited), exact) in NODES.iter().zip(&limexp).zip(&pnjlim) {
-            let quantity = format!("v({node})");
-            let at = Point::new("diode_series limexp against pnjlim", &quantity, Coordinate::OperatingPoint).with_backend(backend.name());
-            ToleranceContract::DC_VOLTAGE.assert(&at, *exact, *limited);
-        }
+    let limexp = SeriesModel { file: "series_limexp.msl" }.operating_point();
+    let pnjlim = SeriesModel { file: "series_pnjlim.msl" }.operating_point();
+    for ((node, limited), exact) in NODES.iter().zip(&limexp).zip(&pnjlim) {
+        let quantity = format!("v({node})");
+        let at = Point::new("diode_series limexp against pnjlim", &quantity, Coordinate::OperatingPoint);
+        ToleranceContract::DC_VOLTAGE.assert(&at, *exact, *limited);
     }
 }
 
@@ -78,13 +70,11 @@ fn the_limexp_diode_series_twin_agrees_with_ngspice() {
     // netlist the pnjlim twin is held to in `parity_op`, under the same `DC_VOLTAGE`.
     let reference = Ngspice::from_environment().run("diode_series");
     let NgspiceReference::Golden(golden) = &reference else { panic!("ngspice is required for this comparison, it is not skipped") };
-    for backend in SeriesModel::compiled_backends() {
-        let solved = SeriesModel { file: "series_limexp.msl" }.operating_point(backend);
-        for (node, actual) in NODES.iter().zip(solved) {
-            let quantity = format!("v({node})");
-            let at = Point::new("diode_series limexp", &quantity, Coordinate::OperatingPoint).with_ngspice(golden.version()).with_backend(backend.name());
-            ToleranceContract::DC_VOLTAGE.assert(&at, golden.printed(&quantity), actual);
-        }
+    let solved = SeriesModel { file: "series_limexp.msl" }.operating_point();
+    for (node, actual) in NODES.iter().zip(solved) {
+        let quantity = format!("v({node})");
+        let at = Point::new("diode_series limexp", &quantity, Coordinate::OperatingPoint).with_ngspice(golden.version());
+        ToleranceContract::DC_VOLTAGE.assert(&at, golden.printed(&quantity), actual);
     }
 }
 

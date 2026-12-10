@@ -1,0 +1,452 @@
+# Front End Scaling Specification
+
+**Status**: REFINED 2026-12-10 (Specify, Design, Tasks), not approved. V1 order item 6 of `ROADMAP.md`; owner of
+`GAPS.md` V19. Design: `design.md`; tasks: `tasks.md`. Executes after `digital-performance` and after
+`spice-models` phases 0 and 9 are on `main` ("Dependencies").
+
+**Refined by an agent while the user was away.** The user's goal is quoted below. Every product decision the
+refinement had to take is in "Assumptions & Open Questions" as a question, its options and the option taken, each
+marked **AFK decision 2026-12-10, approved by the orchestrator, for the user's review**. No approval of the user
+is recorded in this file: the spec and the tasks are approved by the user before Execute.
+
+## Goal (user, 2026-12-10, as given to the refinement)
+
+Piperine targets small and medium mixed-signal circuits; the largest design it must handle has about 1 million
+digital elements. After `digital-performance` the run is fast, and the compile is quadratic in the front end:
+10 000 instances take 33 s to 71 s, and 100 000 ran over 72 minutes without finishing. This feature makes the
+whole compile path near-linear, from MSL source to a loaded device library: parse, POM, check, elaboration, IR,
+plan, fusion plan, the printed Rust, `rustc`, and the load. The fusion plan is in scope (grouping, order, unit
+printing). The target is one the user can judge.
+
+## Problem Statement
+
+`GAPS.md` V19 names one function, `Design::impls_of`. The measurement of this refinement finds that function and
+eleven more super-linear places, in every crate of the compile path, and finds that `rustc` on the generated code
+is super-linear as well. Fixing `impls_of` alone moves 10 000 flops from 41 s to 2 s of front end and plan, and
+leaves 100 000 flops at over 30 s of front end, 53 s to 73 s of fusion printing and 226 s to 239 s of `rustc`.
+A design of 1 million elements needs every one of them closed, and it needs the memory of a compile to fit a
+7.5 GB machine: today a compile holds 3 kB to 11 kB per element in the host process and `rustc` holds 2 GB to
+3 GB at 100 000 elements.
+
+### Baseline (measured 2026-12-09, `feature/digital-performance-refine` at `6a8d37489`)
+
+Seconds per stage of `Session::open`, one run each, pinned to one core, fusion on, release build without LTO (a
+probe of the refinement, not the bench of record: T7 measures again with the bench this feature adds). `rustc`
+is the build of the design's library alone, the ABI crate already cached. "Warm open" is a second
+`Session::open` of the same source, its library found in the cache.
+
+| Stage | flops 1000 | flops 3000 | flops 10000 | chain 3000 | chain 10000 | pipeline 3000 | pipeline 10000 | Growth 3000 to 10000 |
+| ----- | ---------- | ---------- | ----------- | ---------- | ----------- | ------------- | -------------- | -------------------- |
+| read, parse, POM | 0.060 | 0.122 | 0.340 | 0.132 | 0.374 | 0.155 | 0.427 | 2.8x: linear |
+| `Types::check_model` | 0.079 | 0.514 | 11.81 | 0.507 | 12.25 | 0.683 | 15.33 | 23x: worse than quadratic |
+| `Types::check` of the top | 0.076 | 0.511 | 11.78 | 0.499 | 12.21 | 0.675 | 15.13 | 23x |
+| elaborate | 0.118 | 0.828 | 16.46 | 1.175 | 21.45 | 1.029 | 20.25 | 18x to 20x |
+| `Ir::check` | 0.0007 | 0.0032 | 0.020 | 0.003 | 0.022 | 0.004 | 0.025 | 6x |
+| body plans, fusion plan, unit printing | 0.0085 | 0.048 | 0.52 | 0.040 | 0.366 | 0.092 | 1.02 | 9x to 11x: quadratic |
+| print of the source | 0.0094 | 0.031 | 0.205 | 0.032 | 0.229 | 0.032 | 0.226 | 7x |
+| `rustc` | 1.79 | 3.08 | 12.43 | 5.05 | 35.69 | 5.42 | 37.10 | 4x to 7x |
+| load of the library | 0.006 | 0.008 | 0.013 | 0.008 | 0.014 | 0.008 | 0.013 | flat |
+| bind (`PlanNetlist::circuit`) | 0.0063 | 0.0375 | 0.336 | 0.037 | 0.350 | 0.066 | 0.908 | 9x to 14x: quadratic |
+| Warm open, whole | 0.374 | 2.15 | 41.0 | 2.50 | 47 | 2.82 | 54.8 | 19x |
+| Generated source | 483 kB | 1.41 MB | 4.74 MB | 1.33 MB | 4.43 MB | 2.39 MB | 8.06 MB | linear |
+| Peak memory, the process and `rustc` | 271 MB | 413 MB | 1.54 GB | 572 MB | 2.80 GB | 645 MB | 2.99 GB | 4x to 5x |
+
+A linear stage grows 3.3x between 3 000 and 10 000. A cold open of 10 000 elements is 53 s (flops), 83 s
+(chain) and 92 s (pipeline).
+
+The three series place every instance in one module. A hierarchical case, `grid`, places R rows of a module that
+holds W flops:
+
+| Stage | grid 10 x 1000 | grid 100 x 1000 | Growth |
+| ----- | -------------- | --------------- | ------ |
+| check, both | 0.19 | 0.20 | flat: the checker's cost is per module, squared in the module's size |
+| elaborate | 0.235 | 1.12 | 4.8x |
+| body plans, fusion plan, unit printing | 0.259 | 73.45 | 283x |
+| `rustc` | 3.86 | 238.8 | 62x |
+| bind | 0.083 | 0.745 | 9x |
+| Generated source | 3.0 MB | 29.3 MB | 9.7x |
+| Cold open, whole | 4.8 | 362 | 75x |
+
+`grid 1000 x 100` (the same 100 000 flops) measures the same: 54.7 s of unit printing, 225.3 s of `rustc`.
+
+### The super-linear passes, with the evidence
+
+Profiles are `perf` samples of the probe; shares are of the samples of the run named.
+
+| # | Pass | Where | Evidence |
+| - | ---- | ----- | -------- |
+| 1 | The nature of a type is found by a scan of every declaration | `Design::impls_of` (`pom/resolve/classify.rs`), under `Design::is_resolved_nature`, called by the checker and by `DigitalLowering::lower_carrier` | 89 % of the samples of flops 10000 up to the print. With the answer memoized (an experiment, reverted): check 11.8 s to 0.094 s, elaborate 16.5 s to 0.18 s |
+| 2 | The line of an origin is counted from the start of the file, per origin | `Locator::origin` (`elaboration/elaborator/origin.rs`) | 4.7 % of the same run; half of what remains after 1 |
+| 3 | The coverage of a carrier scans every carrier handed to a child | `CarrierTyping::driven_coverage` (`types/carrier/coverage.rs`) | 32 % of flops 30000 after 1 and 2; with 1 and 2 closed, flops 30000 to 100000 still grows 12.7x in check (0.68 s to 8.65 s) and 12x in elaborate (1.0 s to 12.05 s) |
+| 4 | A loop of undelayed drives is searched by one reachability closure per net | `DriveLoops::closure` (`elaboration/digital/loops.rs`) | 80 % of chain 20000 after 1 and 2: elaborate 16.6 s, against 0.51 s for pipeline 20000; chain 30000 elaborates in 38.9 s |
+| 5 | The checker types the whole design twice | `Types::check_model` then `Types::check` in `Session::elaborate` | The two rows of the table are equal at every size |
+| 6 | A generation `for` that places N instances | elaboration, not profiled | genflops 1000, 3000, 10000 (one `for` over an array signal): elaborate 0.0058 s, 0.024 s, 0.179 s |
+| 7 | The child of an instance is found by its name among its parent's children | `DerivePlan::of` (`piperine-plan/src/derive.rs`), computed three times per open | 17 % of flops 10000 from the plan to the bind, after 1 and 2 |
+| 8 | A port or a carrier is found by a scan of the body's carriers | `PlanDigital::is_port`, `PlanDigital::carrier_pins`, `Body::child_carriers`, `Body::is_reached` | 19 % of the same run |
+| 9 | An array net is searched among the declarer's carriers, per net | `FusionCandidates::binds_an_array_net` (`fusion/exclusion.rs`) | 17 % of pipeline 20000 up to the print |
+| 10 | The place of a net, a member, a statement and a trigger is found by a scan, per table row | `MemberPlaces::net_place`, `ordinal`, `statement`, `trigger` (`print/fused/layout.rs`) | 93 % + 2.5 % + 2.4 % of grid 100 x 1000 up to the print (53 s of 53.6 s) |
+| 11 | The circuit is bound with scans per instance | `PlanNetlist::circuit` (`refuse_unbound_forms`, `instance_ports`) | The bind row: 9x to 14x for 3.3x |
+| 12 | `rustc` on one function with a statement per pin | `Top::shape()`: 20 004 `s.discrete_pin(...)` lines at chain 10000 | Removing those lines: `rustc` 34.8 s to 2.43 s, memory 2.80 GB to 334 MB. `-Ztime-passes`: 21.1 s in LLVM, 11.5 s in codegen, 5.0 s in the collector |
+| 13 | `rustc` on static tables with a row per member | the fused unit's `EVENTSk`, `REACTIONSk`, `TRIGGERS`, `SLOTS` | grid 100 x 1000: 221 s of 226.6 s in `type_check_crate`, +1.16 GB; 62x for 10x |
+
+What is linear today: read, parse and POM (34 µs per instance up to 100 000), `Ir::check`, the load of the
+library.
+
+Memory of the host process before `rustc` starts: 12 kB per element for a flat module (140 MB at 10 000,
+1.06 GB at 100 000 before the plan), 3 kB per element for `grid` (339 MB at 100 000). `rustc` on a file brought
+in by `include_bytes!` holds 19 bytes per byte of the file (3.0 GB for 160 MiB, 10.3 s for 480 MiB).
+
+## Goals
+
+- [ ] The time of a compile grows in proportion to the size of the design, from 1 000 to 1 000 000 elements,
+      for a flat module, a hierarchy and a generated structure.
+- [ ] A design of 1 000 000 digital elements compiles on the 7.5 GB machine: cold in 300 s, opened again in
+      200 s, under a 5 GiB memory limit.
+- [ ] A design of 100 000 elements compiles cold in 30 s (today: not within 72 minutes) and 10 000 in 5 s
+      (today: 53 s to 92 s).
+- [ ] The time of each stage is printed, and a bench holds the figures above as gates.
+- [ ] Nothing a run computes changes: no record, diagnostic, golden value, parity target or Book value moves.
+
+## Non-negotiables
+
+- **The POM mirrors the source** (`CLAUDE.md`, UNBREAKABLE). Every index this feature adds to the front end is
+  a derived side table: computed from the resolved POM, never written into the authored module and instance
+  tree, never a rewrite of it.
+- **Same answers.** Each index answers what the scan it replaces answers, in the same order. A diagnostic keeps
+  its code, its text, its position and its order among the others.
+- **Deterministic output.** The generated source and its tables are the same bytes for the same design, run
+  after run: an order that reaches the output comes from a sorted structure or from the design's own order,
+  never from a hash map's iteration.
+- **No gate is moved, no assertion is edited** to make a line pass. `ToleranceContract` is not touched. The
+  transpile goldens move once, by the form of the pin tables (FS-P4), re-pinned exactly.
+- **The ABI does not move.** `docs/abi/`, `MAJOR`, `MINOR`, the raw layout and `piperine_abi_1` stay; a device
+  library stays one self-contained file.
+- **The run does not slow down.** Every gate of `digital-performance` that passes before this feature passes
+  after it.
+
+## Dependencies
+
+| Feature | State | What this feature needs from it |
+| ------- | ----- | ------------------------------- |
+| `digital-performance` | merged before this feature starts | the fused unit and its printer (`piperine-plan/src/fusion*`, `piperine-transpile/src/print/fused/**`), `digital_bench`, the series `flops`, `pipeline`, `chain` |
+| `spice-models` phase 0 (`alias`, T2 to T9; std on demand, T11) | lands before this feature | the front end as phase 0 leaves it: a new item kind, the instance head as written, the param origin in the IR, the standard library loaded on demand |
+| `spice-models` phase 9 (`convolve`, T84 to T88) | lands before this feature | `piperine-plan/src/plan/**`, `piperine-transpile/src/print/**`, `piperine-ir/src/**` as phase 9 leaves them |
+
+"Overlap with `spice-models`" in `design.md` lists the files both features edit and how this one adapts. T1
+re-takes every path and figure on the `main` that holds both phases, before any code is written.
+
+## Out of Scope
+
+| Feature | Reason |
+| ------- | ------ |
+| The time of a run | `digital-performance`. This feature opens the 100 000 cases that feature's heavy gates skipped, and reports their lines; their verdict is that feature's |
+| Designs with many distinct modules (10 000 different module definitions) | `rustc` compiles each module's code once; its time is linear in the code. The feature bounds the cost per instance, not per definition. The close measures the cost per definition and writes it in `GAPS.md` |
+| The count of analog elements (1 million resistors) | The goal is 1 million digital elements. The analog path (MNA, the analog printer) is measured by the close on one case and written in `GAPS.md` if it is super-linear |
+| A cache of the front end's result between runs, incremental compile | A second open still parses, checks and elaborates; it must be linear, not skipped. A cache is a later feature if the user wants one |
+| Threads in the front end or in the plan | One core is the measure. Parallel work is a later choice and changes no criterion here |
+| Fusion of what `GAPS.md` V20 leaves on the event engine (arrays of carriers) | `fusion-widening`. The generated series of this feature runs on the event engine for that reason |
+| A change to the MSL language or to `docs/spec/` | Nothing in the language changes |
+| The Book | It shows no generated table and no compile time; nothing in it changes |
+| The interpreter | It reads the same plan and builds no library; it gains the plan's indexes and nothing else |
+
+---
+
+## Assumptions & Open Questions
+
+Every ambiguity is resolved here. The user was away: the rows marked **AFK** are product decisions taken by the
+recommendation, **AFK decision 2026-12-10, approved by the orchestrator, for the user's review**.
+
+| # | Assumption / decision | Chosen default | Rationale |
+| - | --------------------- | -------------- | --------- |
+| A1 | **AFK. What "near-linear" is held to.** (a) A bound on the marginal cost: the time added per element between 10 000 and 100 000 is at most 1.5 times the time added per element between 1 000 and 10 000, and the same from 100 000 to 1 000 000. (b) A fitted exponent under 1.2. (c) Absolute budgets only | (a), with absolute budgets beside it (A2). AFK decision 2026-12-10, approved by the orchestrator, for the user's review | A marginal cost ignores the fixed cost of a compile (1.4 s of `rustc`, the standard library); a quadratic term of any size fails it one decade later; a reader checks it with two subtractions. An exponent needs a fit and hides a small quadratic term |
+| A2 | **AFK. The budgets.** Cold open: 5 s at 10 000, 30 s at 100 000, 300 s at 1 000 000. Warm open: 20 s at 100 000, 200 s at 1 000 000. Memory at 1 000 000: the open completes under a 5 GiB limit on the process and its children. Options were these figures, twice these figures, or no absolute figure | These figures. AFK decision 2026-12-10, approved by the orchestrator, for the user's review | The linear part measured today is about 110 µs per element with the cache warm (parse 34, check 19, elaborate 18, plan, print and bind about 40): 110 s at 1 000 000, so 200 s holds with margin and 300 s adds `rustc`. 5 GiB leaves 2.5 GB of the 7.5 GB machine to the system |
+| A3 | **AFK. Which shapes the 1 000 000 budget is judged on.** (a) A hierarchy only (`grid 1000 x 1000`). (b) A hierarchy, a generated structure and one flat module of 1 000 000 instances | (b): `grid1000x1000`, `genflops1000000`, `flops1000000`. AFK decision 2026-12-10, approved by the orchestrator, for the user's review | A netlist exported by a synthesis tool is flat: one module, every gate an instance. The flat shape is the hard one for memory (12 kB per element today); if its 5 GiB gate fails after the memory tasks, the figures go to the user and the gate stays |
+| A4 | **AFK. Where the per-instance tables of the generated code go.** (a) A binary file in the cache entry, brought into the library by `include_bytes!` and read by safe code; the library stays one self-contained file. (b) A side file the host hands to the library after the load, through a private export beside `piperine_derive_3`; `rustc` never sees the tables. (c) Rust `static` arrays as today, split into many | (a). AFK decision 2026-12-10, approved by the orchestrator, for the user's review | (c) cannot reach the goal: 221 s of type check at 100 000. (b) is the cheapest for `rustc` and makes the library depend on a second file and on the host to be a valid device: a change to what a library is (`docs/abi` part I), for a cost (a) already bounds: about 64 bytes per fused member, so 64 MB and about 1.3 GB of `rustc` memory at 1 000 000. (b) is recorded in `design.md` as the alternative if the 5 GiB gate fails on `rustc` |
+| A5 | **AFK. The pins of a body in the generated code.** (a) One form: every body declares its discrete pins from the table; the five transpile goldens are re-pinned once, exactly. (b) Two forms: a statement per pin up to a bound, the table above it; no golden moves | (a). AFK decision 2026-12-10, approved by the orchestrator, for the user's review | One form is one path to test and no tuning constant in a printer. The pins stay verified: `Compiled::bind` compares every loaded shape with its plan on every load. `CLAUDE.md` allows an exact re-pin; (b) is the fallback if the user wants the goldens untouched |
+| A6 | An element is an instance of a digital module or a signal. A case of size N holds N instances of a leaf module and about N signals | As stated | It is what `digital-performance` counts, and what `GAPS.md` V19 reports |
+| A7 | The machine of record is the user's laptop (7.5 GB, no swap), one core pinned, release build, nothing else running | As stated | Same rule as `digital_bench` |
+| A8 | A figure is one run. A gate that fails within 10 % of its bound is run twice more and judged on the median; the three figures are reported | As stated | A 100 000 or 1 000 000 compile is too long to repeat by default; the rule is written so a rerun is never a choice of the best |
+| A9 | The checker running twice (pass 5) is closed only if the profile at 100 000 names it over the 3 % rule of FS-P5 | As stated | Each pass is linear once 1 and 3 close; merging the two is a risk for the order of diagnostics, taken only for a measured gain |
+| A10 | After `spice-models` phase 0, a series whose instances are placed through an `alias` joins the bench | `aliasflops` at 1 000, 10 000, 100 000 | An alias chain walked per placement is the one new per-instance cost phase 0 adds to the front end |
+| A11 | The digital-performance heavy cases (`flops100000`, `pipeline100000`, `chain100000`) are run by this feature's close and their lines reported to the user | As stated | They print `SKIPPED (budget)` today because the compile exceeds 600 s |
+
+**Open questions:** none. A1 to A5 are decisions for the user's review; the feature is not approved until the
+user accepts or changes them.
+
+---
+
+## User Stories
+
+### P1: The compile is measured, stage by stage, and held by a bench (FS-P1) ⭐ MVP
+
+**User Story**: As the author of a large design, I want to see where the time of a compile goes and a bench
+that holds it, so that a pass that turns quadratic is seen the day it does.
+
+**Why P1**: Every other story is judged by this bench. Without it the feature closes one named function and the
+next one is found by a user.
+
+**Acceptance Criteria**:
+
+1. WHEN a session has been opened THEN `Session::compile_timing` SHALL return the time of each stage of that
+   open (load, check, elaborate, plan, print, build, load of the library, bind), and the sum of the stages
+   SHALL be within 5 % of the time of the whole open.
+2. WHEN the library of a design is found in the cache THEN the build stage of `Session::compile_timing` SHALL
+   report that no compiler ran and the time of the cache lookup alone.
+3. WHEN `compile_bench` runs a case THEN it SHALL print one `COMPILE` line with the case, its size, the time of
+   a cold open, the time of a warm open, the time of each stage, the bytes of generated source and of tables,
+   and the peak memory of the process and its children.
+4. WHEN `compile_bench` has run two sizes one decade apart of one series THEN it SHALL print one `GATE` line per
+   criterion of FS-P2 to FS-P6 that the pair decides, ending in `PASS`, `FAIL` or `SKIPPED (<reason>)`.
+5. IF a case exceeds its wall budget (`COMPILE_BENCH_BUDGET_S`, default 600) THEN `compile_bench` SHALL stop the
+   case, print `SKIPPED (budget: ...)` for every gate that needs it and never count it as passed.
+6. WHEN `compile_bench` runs with `COMPILE_BENCH_GATE=1` and a gate prints `FAIL` THEN the target SHALL fail.
+7. WHEN the bench's series are listed THEN they SHALL be `flops`, `pipeline`, `chain` (one flat module), `grid`
+   (R rows of a module of 1 000 flops), `genflops` (one generation `for` over an array signal) and `aliasflops`
+   (instances placed through an `alias`), at 1 000, 10 000 and 100 000, and `flops`, `grid` and `genflops` at
+   1 000 000.
+
+**Independent Test**: `Run compile` prints a `COMPILE` line for each 1 000 and 10 000 case and a `GATE` line per
+criterion; the unit tests of the gate arithmetic pass.
+
+---
+
+### P1: The front end is linear in the size of a module and of a design (FS-P2)
+
+**User Story**: As the author of a design with 100 000 instances in one module, I want parse, check and
+elaboration to take time in proportion to what I wrote.
+
+**Why P1**: It is the row of `GAPS.md` V19 and 98 % of a 10 000 compile today.
+
+**Acceptance Criteria**:
+
+1. WHEN `compile_bench` has run 1 000, 10 000 and 100 000 of a series THEN, for each of the stages load, check
+   and elaborate, the time added per element between 10 000 and 100 000 SHALL be at most 2.0 times the time
+   added per element between 1 000 and 10 000 (`GATE FS-P2.1 <series> <stage>`); a stage under 0.1 s at
+   100 000 passes.
+2. WHEN `Design::impls_of` is asked for the impls of a type THEN it SHALL return the impls a scan of every
+   declaration returns, in declaration order, for every type of the specification corpus and of the standard
+   library.
+3. WHEN the impls of a type are asked for N times on one design THEN the declarations of the design SHALL be
+   visited once in total, not once per question.
+4. WHEN an origin is located in a file THEN `Locator::origin` SHALL return the line and column the count from
+   the start of the file returns, for every offset of the file, the offsets at a line's end and after the last
+   line included.
+5. WHEN a design has a loop of undelayed drives through a one-driver net THEN the elaboration SHALL report
+   `E0339` with the drives it names today, in the order it names them today, for every loop fixture of the
+   suite.
+6. WHEN a chain of N undelayed definitions without a loop is elaborated THEN the count of net visits of the
+   loop search SHALL be at most 4 N.
+7. WHEN the coverage of a carrier's drivers is computed for every carrier of a module THEN the carriers handed
+   to children SHALL be visited once in total, not once per carrier.
+8. WHEN a generation `for` places N instances THEN the elaborate stage of `genflops` SHALL hold criterion 1.
+9. WHEN any index of this story is built THEN the POM's modules, instances and declarations SHALL be unchanged:
+   the printed POM of the specification corpus is the same text before and after the index is built.
+10. WHEN the standard library loads a module on demand after an index was built THEN the index SHALL answer for
+    the declarations added, or SHALL not have been built before the design was frozen.
+
+**Independent Test**: `Run language` passes with every existing target unedited; `Run compileheavy` prints
+`GATE FS-P2.1 ... PASS` for each series and stage.
+
+---
+
+### P1: The plan, the fusion plan, the print and the bind are linear (FS-P3)
+
+**User Story**: As the author of a design with 100 000 fused members, I want the plan and the printing of the
+fused unit to take seconds, not a minute.
+
+**Why P1**: It is the second wall: 53 s to 73 s at 100 000 once the front end is fixed, 283x for 10x.
+
+**Acceptance Criteria**:
+
+1. WHEN `compile_bench` has run 1 000, 10 000 and 100 000 of a series THEN, for each of the stages plan, print
+   and bind, the time added per element between 10 000 and 100 000 SHALL be at most 2.0 times the time added per
+   element between 1 000 and 10 000 (`GATE FS-P3.1 <series> <stage>`); a stage under 0.1 s at 100 000 passes.
+2. WHEN the place of a net, the ordinal of a member, a statement or a trigger is asked of a fused unit's layout
+   THEN it SHALL be found by one keyed lookup, and the layout SHALL count its lookups and its scanned entries so
+   a test reads that the entries scanned per lookup do not grow with the unit.
+3. WHEN a design is compiled twice THEN the generated source and the generated tables SHALL be the same bytes.
+4. WHEN a design is compiled before and after this story THEN its fusion report (domains, members, exclusions
+   and their reasons) SHALL be the same, for every case of `Run fusion`.
+5. WHEN `DerivePlan` is needed by the print, by the load and by the bind of one open THEN it SHALL be computed
+   once.
+6. WHEN a chain of 100 000 definitions is planned and ordered THEN the plan SHALL complete without exhausting
+   the stack.
+
+**Independent Test**: `Run plan`, `Run transpile` and `Run fusion` pass unedited; `Run compileheavy` prints
+`GATE FS-P3.1 ... PASS`.
+
+---
+
+### P1: The generated code costs `rustc` time in proportion to the design (FS-P4)
+
+**User Story**: As the author of a design with 100 000 instances, I want the build of the device library to
+take seconds.
+
+**Why P1**: `rustc` is 226 s to 239 s at 100 000 and 2 GB to 3 GB of memory at 10 000: the third wall, and the
+one that decides whether 1 million fits the machine.
+
+**Acceptance Criteria**:
+
+1. WHEN a design is printed THEN the count of lines of its Rust source SHALL not depend on the count of
+   instances, of signals or of fused members: two sizes of one series print sources whose line counts differ by
+   at most 16 lines.
+2. WHEN a body declares discrete pins THEN the generated `shape()` SHALL declare them from the body's rows of
+   the table, and the shape the loaded library returns SHALL equal the shape of the body's plan.
+3. WHEN a fused unit is printed THEN the rows of its schedule and of its places SHALL be in the table file, and
+   the unit SHALL read them through the runtime's typed readers; the source holds no `unsafe`.
+4. IF the table bytes a library reads are shorter than a reader asks, or their header names another format
+   version, THEN the library SHALL return a `Fault` that names the table and the offset; it never reads out of
+   bounds and never returns a default row.
+5. WHEN the tables of a design change and its code does not THEN the cache key SHALL change, and the manifest
+   of the entry SHALL record the hash of the table file.
+6. WHEN `compile_bench` has run 10 000 and 100 000 of a series THEN the build stage of a cold open SHALL be at
+   most 8 s at 100 000 (`GATE FS-P4.6 <series>`), against 226 s to 239 s today.
+7. WHEN a design is compiled with the table form THEN every record, observation and fusion report of
+   `Run fusion`, of the twins and of the integrated tests SHALL be what it is today.
+8. WHEN `digital_bench` runs `flops`, `pipeline` and `chain` at 1 000 and 10 000 after this story THEN every
+   `GATE` line that printed `PASS` in the run of record of `digital-performance` SHALL print `PASS`.
+
+**Independent Test**: `Run transpile` passes with the five goldens re-pinned once; `Run compileheavy` prints
+`GATE FS-P4.6 ... PASS`; `Run bench` prints the same verdicts as the run of record.
+
+---
+
+### P1: 100 000 elements compile in 30 s, with the cost per element flat (FS-P5)
+
+**User Story**: As the author of a medium design, I want 100 000 elements to compile in the time of a coffee
+sip, and to know the next decade costs ten times more, not a hundred.
+
+**Why P1**: It is the first size the user could not compile at all.
+
+**Acceptance Criteria**:
+
+1. WHEN `compile_bench` has run 1 000, 10 000 and 100 000 of a series THEN the time of a cold open added per
+   element between 10 000 and 100 000 SHALL be at most 1.5 times the time added per element between 1 000 and
+   10 000 (`GATE FS-P5.1 <series> cold`), and the same for a warm open (`GATE FS-P5.1 <series> warm`).
+2. WHEN `compile_bench` runs a 10 000 case THEN its cold open SHALL take at most 5 s (`GATE FS-P5.2`).
+3. WHEN `compile_bench` runs a 100 000 case THEN its cold open SHALL take at most 30 s and its warm open at
+   most 20 s (`GATE FS-P5.3`).
+4. WHEN the profile of a 100 000 open is taken after FS-P2 to FS-P4 THEN every function that holds over 3 % of
+   the samples and whose share grew from the 10 000 profile SHALL be listed in `profile-100k.md` with the task
+   that closes it, and none SHALL remain when the story closes.
+5. WHEN the 100 000 cases of `digital_bench` are run THEN no line SHALL print `SKIPPED (budget` for the
+   compile.
+
+**Independent Test**: `Run compileheavy` prints `GATE FS-P5.1`, `FS-P5.2` and `FS-P5.3` `PASS` for the six
+series.
+
+---
+
+### P2: 1 000 000 elements compile on the 7.5 GB machine (FS-P6)
+
+**User Story**: As the author of the largest design Piperine targets, I want it to compile on my laptop.
+
+**Why P2**: It is the stated limit of the product. It stands on FS-P2 to FS-P5 and adds memory.
+
+**Acceptance Criteria**:
+
+1. WHEN `compile_bench` runs `flops1000000`, `grid1000x1000` and `genflops1000000` THEN each cold open SHALL
+   take at most 300 s and each warm open at most 200 s (`GATE FS-P6.1 <case>`).
+2. WHEN the same cases run in a control group whose memory limit is 5 GiB with no swap THEN each open SHALL
+   complete, and `compile_bench` SHALL print the limit it read and the peak the group reports
+   (`GATE FS-P6.2 <case>`); outside such a group the gate prints `SKIPPED (no memory limit)`.
+3. WHEN `compile_bench` has run 100 000 and 1 000 000 of `flops`, `grid` and `genflops` THEN the time added per
+   element between 100 000 and 1 000 000 SHALL be at most 1.5 times the time added per element between 10 000
+   and 100 000, cold and warm (`GATE FS-P6.3 <series>`).
+4. WHEN a 1 000 000 case has been opened THEN a transient of 10 clock cycles SHALL complete and its probe SHALL
+   equal the cycle count (`GATE FS-P6.4 <case>`).
+5. WHEN the memory of a 100 000 open is measured per stage THEN `memory.md` SHALL list the bytes per element
+   each stage adds and what holds them, and the host process SHALL hold at most 3 KiB per element at the end of
+   the open of each 1 000 000 case.
+
+**Independent Test**: `Run compilemillion` prints `GATE FS-P6.1` to `FS-P6.4` `PASS` for the three cases.
+
+---
+
+### Cross-cutting: nothing else moves (FS-NN)
+
+**Acceptance Criteria**:
+
+1. WHEN the full suite runs at the feature's end THEN every target SHALL pass with no assertion edited, except
+   the five transpile goldens of FS-P4 and tests that name a renamed item.
+2. WHEN the suite's guards run THEN `compile_bench` SHALL be registered as an on-demand target, named on a
+   `--no-run` line of `examples/buck/README.md`, and every new public item of the host SHALL have its row in
+   `host_surface.tsv`.
+3. WHEN `main` holds `spice-models` phases 0 and 9 THEN T1 SHALL have re-taken every path, type and figure of
+   `tasks.md` on it, and an instance placed through an `alias` SHALL cost the front end what a direct placement
+   costs within 1.5 times (`GATE FS-NN.3 aliasflops`).
+4. WHEN the feature closes THEN `GAPS.md` V19 SHALL be closed with the measured figures, and each cost the
+   feature measured and left (per module definition, the analog path) SHALL have a row with an owner.
+
+---
+
+## Edge Cases
+
+- WHEN a design has no digital part THEN the table file SHALL hold the pins of its bodies alone, or be empty,
+  and the library SHALL load.
+- WHEN two designs print the same code and different tables THEN they SHALL be two cache entries.
+- WHEN a module has zero impls THEN the impl index SHALL answer an empty list, as the scan does.
+- WHEN a file does not end in a newline, or is empty, THEN `Locator` SHALL answer as the count does.
+- WHEN a net is its own reader (a loop of one drive) THEN the loop search SHALL report it as today.
+- WHEN a fusion plan is re-planned after a refused unit THEN the layout indexes SHALL be rebuilt for the new
+  plan, never reused.
+- WHEN a 1 000 000 case is killed for memory THEN its gates SHALL print `FAIL` with the size, never `SKIPPED`.
+- WHEN `rustc` is absent from `PATH` and the library is not cached THEN the open SHALL fail as it does today.
+
+## Implicit-requirement sweep
+
+| Dimension | Present | Where it is handled |
+| --------- | ------- | ------------------- |
+| Persistence / state | yes: the cache entry gains a table file | FS-P4 AC 5; `design.md` §6 |
+| External calls | yes: `rustc`, unchanged in flags | FS-P4; no new call |
+| Concurrency | no: one core, one process | Out of Scope |
+| State transitions | yes: an index is valid only for a frozen design | FS-P2 AC 10 |
+| Auth, payments | no | - |
+| Error surfaces | yes: a short or foreign table | FS-P4 AC 4 |
+
+---
+
+## Requirement Traceability
+
+| Requirement ID | Story | Phase | Status |
+| -------------- | ----- | ----- | ------ |
+| FS-01 | FS-P1 AC 1, 2: `CompileTiming` | Tasks | Pending |
+| FS-02 | FS-P1 AC 7: the series and sizes | Tasks | Pending |
+| FS-03 | FS-P1 AC 3 to 6: `compile_bench`, its lines and gates | Tasks | Pending |
+| FS-04 | FS-P2 AC 2, 3, 9, 10: the impl index | Tasks | Pending |
+| FS-05 | FS-P2 AC 4: the line table | Tasks | Pending |
+| FS-06 | FS-P2 AC 7: driven coverage | Tasks | Pending |
+| FS-07 | FS-P2 AC 5, 6: drive loops | Tasks | Pending |
+| FS-08 | FS-P2 AC 1, 8: the front-end stages, the generation `for` | Tasks | Pending |
+| FS-09 | FS-P3 AC 5: `DerivePlan` once, children by name | Tasks | Pending |
+| FS-10 | FS-P3 AC 1: ports, carriers, array nets, the netlist | Tasks | Pending |
+| FS-11 | FS-P3 AC 2, 3, 4, 6: the layout of a fused unit | Tasks | Pending |
+| FS-12 | FS-P4 AC 3, 4: the table format and its readers | Tasks | Pending |
+| FS-13 | FS-P4 AC 5: the table file in the cache | Tasks | Pending |
+| FS-14 | FS-P4 AC 1, 3, 6, 7: the fused unit's tables | Tasks | Pending |
+| FS-15 | FS-P4 AC 1, 2: the pins | Tasks | Pending |
+| FS-16 | FS-P4 AC 8: the run is not slower | Tasks | Pending |
+| FS-17 | FS-P5 AC 1 to 4: 100 000 | Tasks | Pending |
+| FS-18 | FS-P5 AC 5: the heavy cases of `digital_bench` | Tasks | Pending |
+| FS-19 | FS-P6 AC 2, 5: memory | Tasks | Pending |
+| FS-20 | FS-P6 AC 1, 3, 4: 1 000 000 | Tasks | Pending |
+| FS-21 | FS-NN AC 1, 2: the suite and the guards | Tasks | Pending |
+| FS-22 | FS-NN AC 3: `spice-models` | Tasks | Pending |
+| FS-23 | FS-NN AC 4: the documents | Tasks | Pending |
+
+## Sources
+
+- The user's goal, 2026-12-10, as given to the refinement (quoted above).
+- `GAPS.md` V19; `ROADMAP.md` v1 order item 6.
+- `.specs/features/digital-performance/diagnosis.md`, "Profile after T18".
+- `.specs/features/spice-models/tasks.md`, phases 0 and 9 (branch `feature/spice-models` of the `piperine-spice`
+  worktree).
+- The measurements of this refinement, 2026-12-09: a stage probe over `Session::open` and `perf`, run on
+  `6a8d37489`; the probe and its two experiments were removed, nothing of them is in the tree.
+
+## Success Criteria
+
+- [ ] `Run compileheavy` prints `PASS` for every gate of FS-P2 to FS-P5.
+- [ ] `Run compilemillion` prints `PASS` for every gate of FS-P6.
+- [ ] `Run bench` prints the verdicts of the run of record of `digital-performance`.
+- [ ] The full suite passes once, at the end, with no assertion edited beyond FS-NN AC 1.

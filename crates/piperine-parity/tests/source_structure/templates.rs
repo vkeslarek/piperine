@@ -1,5 +1,5 @@
-//! Templates run from MSL source on the Rust backend (part III §8.4): each model is
-//! written in `tests/templates/`, elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
+//! Templates run from MSL source (part III §8.4): each model is
+//! written in `tests/templates/`, elaborated by the front end, compiled and run on the solver. Every
 //! expected value is computed here by Rust from the rule the test cites, never read back from the model.
 #![cfg(unix)]
 

@@ -52,8 +52,8 @@ impl FormatterInput {
 // ---- check (CLI-14) -------------------------------------------------------------------------
 
 #[test]
-fn check_runs_every_stage_and_no_backend() {
-    // CLI-14 AC 1: parse, type-check and elaborate every run, invoking no backend. The three
+fn check_runs_every_stage_and_builds_no_design() {
+    // CLI-14 AC 1: parse, type-check and elaborate every run, building no design. The three
     // runs of `broken_benches` fail in three different stages, and all three are reported:
     // a syntax error (E0900, parse), a type error (E0180, typeck) and a `where` clause that is
     // false for a param (E0317, elaborate). The stage lines name each.
@@ -63,7 +63,7 @@ fn check_runs_every_stage_and_no_backend() {
     for needle in ["E0900", "syntax.msl:1", "error: parse failed", "E0180", "types.msl:2", "error: typeck failed", "E0317", "values.msl:6", "error: elaborate failed"] {
         assert!(err.contains(needle), "`{needle}` missing from\n{err}");
     }
-    // no backend: a compiler that does not exist and an empty cache, and the good project
+    // builds no design: a compiler that does not exist and an empty cache, and the good project
     // still checks; the cache stays empty because no design was compiled
     let cache = tempfile::tempdir().expect("tmp");
     let out = PiperineProcess::piperine_with(&ProjectDirectory::rc(), cache.path(), Some("/no/such/rustc"), &["check"]);
@@ -156,22 +156,24 @@ fn check_takes_a_lone_file() {
 #[test]
 fn build_prints_one_line_per_run() {
     // Book claims held here: cli~00319f47
-    // CLI-15 AC 1: one line per run, in manifest order, `built <name>: compiled | cached |
-    // interp, nothing to compile`. On an empty cache the first Rust run of `rc` compiles; the
-    // second run has the same design (both name the bench's `Step`), so it is found cached.
+    // CLI-15 AC 1, IR-P2 AC 8: one line per run, in manifest order, `built <name>: compiled | cached`, and never an `interp` line. On an empty
+    // cache the first run of `rc` compiles; the second run has the same design (both name the bench's `Step`), so it is found cached.
     let cache = tempfile::tempdir().expect("tmp");
     let out = PiperineProcess::piperine_with(&ProjectDirectory::rc(), cache.path(), None, &["build"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
     assert_eq!(PiperineProcess::text(&out.stdout), "built op: compiled\nbuilt step: cached\n");
-    // the interpreter has nothing to compile
-    let out = PiperineProcess::piperine_on(&ProjectDirectory::fixture("two_runs"), "interp", &["build"]);
+    assert!(PiperineProcess::text(&out.stdout).lines().all(|line| !line.contains("interp")), "no line is an interpreter's");
+    // two runs of one design: the first compiles it, the second finds it cached
+    let cache = tempfile::tempdir().expect("tmp");
+    let out = PiperineProcess::piperine_with(&ProjectDirectory::fixture("two_runs"), cache.path(), None, &["build"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
-    assert_eq!(PiperineProcess::text(&out.stdout), "built first: interp, nothing to compile\nbuilt second: interp, nothing to compile\n");
+    assert_eq!(PiperineProcess::text(&out.stdout), "built first: compiled\nbuilt second: cached\n");
     // a run named on the command line is the only one built
-    let out = PiperineProcess::piperine_on(&ProjectDirectory::fixture("two_runs"), "interp", &["build", "second"]);
-    assert_eq!(PiperineProcess::text(&out.stdout), "built second: interp, nothing to compile\n");
+    let cache = tempfile::tempdir().expect("tmp");
+    let out = PiperineProcess::piperine_with(&ProjectDirectory::fixture("two_runs"), cache.path(), None, &["build", "second"]);
+    assert_eq!(PiperineProcess::text(&out.stdout), "built second: compiled\n");
     // a name that is no run is a usage error
-    let out = PiperineProcess::piperine_on(&ProjectDirectory::fixture("two_runs"), "interp", &["build", "third"]);
+    let out = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("two_runs"), &["build", "third"]);
     assert_eq!(out.status.code(), Some(2), "{}", PiperineProcess::text(&out.stderr));
 }
 
@@ -207,7 +209,7 @@ fn a_second_build_is_cached_and_compiles_nothing() {
 #[test]
 fn verbose_prints_a_source_path_that_exists() {
     // CLI-15 AC 3: after each compiled or cached line, a line with the path of the generated
-    // Rust source, and the file exists (the cached line too); an interpreted run has none
+    // Rust source, and the file exists (the cached line too)
     let cache = tempfile::tempdir().expect("tmp");
     let out = PiperineProcess::piperine_with(&ProjectDirectory::rc(), cache.path(), None, &["build", "--verbose"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
@@ -220,17 +222,16 @@ fn verbose_prints_a_source_path_that_exists() {
         assert!(Path::new(path).is_file(), "`{path}` is not a file");
         assert!(std::fs::read_to_string(path).expect("source").contains("fn "), "`{path}` holds no Rust");
     }
-    let out = PiperineProcess::piperine_on(&ProjectDirectory::fixture("two_runs"), "interp", &["build", "--verbose"]);
-    assert_eq!(PiperineProcess::text(&out.stdout), "built first: interp, nothing to compile\nbuilt second: interp, nothing to compile\n");
 }
 
 #[test]
 fn build_goes_on_after_a_failing_run_and_exits_1() {
     // CLI-15 AC 4: the middle run fails its type check; its error is rendered on standard
     // error, the runs before and after it are still built, and the exit code is 1
-    let out = PiperineProcess::piperine_on(&ProjectDirectory::fixture("one_good_one_bad"), "interp", &["build"]);
+    let cache = tempfile::tempdir().expect("tmp");
+    let out = PiperineProcess::piperine_with(&ProjectDirectory::fixture("one_good_one_bad"), cache.path(), None, &["build"]);
     assert_eq!(out.status.code(), Some(1), "{}", PiperineProcess::text(&out.stderr));
-    assert_eq!(PiperineProcess::text(&out.stdout), "built good: interp, nothing to compile\nbuilt also_good: interp, nothing to compile\n");
+    assert_eq!(PiperineProcess::text(&out.stdout), "built good: compiled\nbuilt also_good: cached\n");
     let err = PiperineProcess::text(&out.stderr);
     assert!(err.contains("E0180") && err.contains("bad.msl:2") && err.contains("error: typeck failed"), "{err}");
 }
@@ -542,7 +543,7 @@ fn clean_cache_refuses_a_directory_it_does_not_own() {
     refused(&PiperineProcess::piperine_with(&dir, tmp.path(), None, &["clean", "--cache"]), "a parent of the project");
     refused(&PiperineProcess::piperine_with(&dir.join("src"), &dir.join("src"), None, &["clean", "--cache"]), "the working directory");
     // the cache is the home directory
-    let home = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["clean", "--cache"]).current_dir(&dir).env("HOME", &cache).env("PIPERINE_CACHE_DIR", &cache).env_remove("PIPERINE_BACKEND").output().expect("run piperine");
+    let home = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["clean", "--cache"]).current_dir(&dir).env("HOME", &cache).env("PIPERINE_CACHE_DIR", &cache).output().expect("run piperine");
     refused(&home, "the home directory");
     // a directory with no `rust/` of the transpiler is no cache of compiled designs
     let foreign = tmp.path().join("foreign");
@@ -726,10 +727,10 @@ fn check_reports_one_error_per_unreached_item_kind() {
 fn build_and_run_fail_with_the_check_diagnostic() {
     // GN-09 AC 1: `build` and `run` fail with the diagnostics `check` prints, text and all
     let fixture = ProjectDirectory::fixture("unreached_errors_run");
-    let checked = PiperineProcess::piperine_on(&fixture, "interp", &["check"]);
+    let checked = PiperineProcess::piperine_shared(&fixture, &["check"]);
     assert_eq!(Stderr::code_lines(&checked), ["E0180"; 5]);
     for command in ["build", "run"] {
-        let out = PiperineProcess::piperine_on(&fixture, "interp", &[command, "main"]);
+        let out = PiperineProcess::piperine_shared(&fixture, &[command, "main"]);
         assert_eq!(out.status.code(), Some(1), "{command}: {}", PiperineProcess::text(&out.stderr));
         assert_eq!(PiperineProcess::text(&out.stderr), PiperineProcess::text(&checked.stderr), "{command} prints what check prints");
     }

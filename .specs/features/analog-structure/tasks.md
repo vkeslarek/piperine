@@ -11,13 +11,12 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/analog-structure/design.md`
 **Status**: Approved
 **Approved**: 2026-11-18 - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Build**: `cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
 **Run irstruct**: `cargo test -p piperine-ir --test model structure::`
 **Run plan**: `cargo test -p piperine-plan --test shape structure_shape::`
 **Run tstruct**: `cargo test -p piperine-transpile --test analog structure::`
 **Run tgolden**: `cargo test -p piperine-transpile --test golden`
 **Run watch**: `cargo test -p piperine-analog-solver --test assembly assembly_watch::`
-**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run typestruct**: `cargo test -p piperine-language --test types_modules structure::`
 **Run elabstruct**: `cargo test -p piperine-language --test elab_structure structure::`
 **Run sswitch**: `cargo test -p piperine-parity --test source_behavior switch::`
@@ -1221,12 +1220,12 @@ Proof: run irstruct | test an_own_terminal_prints_and_round_trips ... ok
 **C74** - A design whose children have own signals passes `Ir::check`. (AS-16, AC 3; T35)
 Proof: run elabstruct | test a_design_with_own_terminals_passes_check ... ok
 
-**C75** - The interpreter refuses each form this feature adds, naming it, and runs none. (AS-17, AC 1; T15)
-Proof: run frozen | test the_interpreter_refuses_each_analog_structure_form_by_name ... ok
+**C75** - The interpreter refuses each form this feature adds, naming it, and runs none. (AS-17, AC 1; T15) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C76** - Each of the 7 twins prints, on each backend, the bytes it printed before this feature; the generated goldens are unchanged. (AS-18, AC 1; every task)
+**C76** - Each of the 7 twins prints, on each backend, the bytes it printed before this feature; the generated goldens are unchanged. (AS-18, AC 1; every task) (retired by code-clarity interpreter-removal-T18: the interpreter is removed)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
-Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run tgolden | test the_five_core_bodies_print_as_the_golden_files ... ok
 
 **C77** - `parity_op`, `parity_dc`, `parity_ac`, `parity_tran` and `parity_corpus` pass with `contract.rs` unedited. (AS-18, AC 2; every task)

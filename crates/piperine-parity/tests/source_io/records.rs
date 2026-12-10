@@ -1,5 +1,5 @@
 //! `emit` as an ordinary function of `std` (Part I §3.2.11 to §3.2.15, Part VI §19), run from
-//! MSL source on the Rust backend: the function writes one record per site, and a user function with a named variadic
+//! MSL source: the function writes one record per site, and a user function with a named variadic
 //! forwards its caller's fields to it.
 
 use std::path::Path;
@@ -20,7 +20,7 @@ impl Written {
         RUN.records_of(file, "Bench")
     }
 
-    /// The Rust the backend generates for `Bench` of `file`.
+    /// The Rust the transpiler generates for `Bench` of `file`.
     fn generated(file: &str) -> String {
         let ir = std::sync::Arc::new(RUN.project(file).elaborate("Bench").unwrap_or_else(|rejection| panic!("{rejection}")));
         piperine_transpile::Transpiler::new(ir).expect("the model transpiles").source().expect("its source")

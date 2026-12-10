@@ -4,8 +4,8 @@
 //!
 //! - Parity: `ngspice` (locating and running it), `golden` (what one run produced), `corpus` (where the twins live), `contract`
 //!   (the tolerance contracts), `deviation`, `operating_point`, `waveform`, `scratch`, `scenario`.
-//! - Running a design: `backend` (the interpreter or the transpiled backend), `bench`, `host` (a twin run as a user runs it),
-//!   `spice` (the matrices of the SPICE model library and the walker that runs them), `source` (the model-file runners), `project`, `buck_fixture`, `probe`, `mixed_design`, `compiled` (one body compiled and
+//! - Running a design: `bench`, `host` (a twin run as a user runs it),
+//!   `spice` (the matrices of the SPICE model library and the walker that runs them), `source` (the model-file runners), `digital_cases` and `digital_session` (the digital bench's designs and one run of them), `project`, `buck_fixture`, `probe`, `mixed_design`, `fused_run` (the same design run fused and unfused), `compiled` (one body compiled and
 //!   called through the ABI).
 //! - Shared by other crates' tests: `compile_cache` (the one compile cache of a test run), `panic_message`, `tree_copy`,
 //!   `table_columns`, `sinks` (the record sinks).
@@ -14,7 +14,6 @@
 
 #![deny(missing_docs)]
 
-pub mod backend;
 pub mod bench;
 pub mod buck_fixture;
 pub mod compile_cache;
@@ -23,6 +22,9 @@ pub mod contract;
 pub mod tree_copy;
 pub mod corpus;
 pub mod deviation;
+pub mod digital_cases;
+pub mod digital_session;
+pub mod fused_run;
 pub mod golden;
 pub mod host;
 pub mod mixed_design;

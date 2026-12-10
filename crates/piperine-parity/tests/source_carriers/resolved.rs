@@ -1,5 +1,5 @@
-//! Resolved nets run from MSL source on the Rust backend: each model is
-//! written in `tests/resolved/`, elaborated by the front end, compiled on the transpiled backend and run on the
+//! Resolved nets run from MSL source: each model is
+//! written in `tests/resolved/`, elaborated by the front end, compiled and run on the
 //! solver. Every expected value is written from the rule it cites (§4 rule 8, §5.2.7, §5.2.15, §8.2.3), with its
 //! closed form beside the assertion, never read back from the model.
 #![cfg(unix)]
@@ -10,12 +10,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_api::{TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
-use piperine_transpile::Settings;
 use piperine_parity::project::ParityProject;
 
 use piperine_parity::mixed_design;
 
 use mixed_design::{BuiltDesign, Seen};
+use piperine_parity::compile_cache::CompileCache;
 
 /// A sink that keeps nothing: a run is judged by what it returns.
 struct Ignore;
@@ -37,18 +37,17 @@ impl Model {
         Model { project: ParityProject::new(&root) }
     }
 
-    /// A session of `top` in `file` on the Rust backend with `overrides`.
+    /// A session of `top` in `file` with `overrides`.
     fn session(file: &str, top: &str, overrides: RequestOverrides) -> Session {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/resolved").join(file);
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some(top.into()), backend: Some("rust".into()), ..overrides };
+        let overrides = RequestOverrides { top: Some(top.into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let cache = tempfile::tempdir().expect("a temp dir");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = CompileCache::shared().settings();
         Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"))
     }
 
-    /// The operating point of `top` in `file`, as the host runs it on the Rust backend.
+    /// The operating point of `top` in `file`, as the host runs it.
     fn operating_point(file: &str, top: &str) -> Result<piperine_api::Table, Failure> {
         Model::session(file, top, RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }).run(Rc::new(RefCell::new(Ignore)))
     }

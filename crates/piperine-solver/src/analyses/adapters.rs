@@ -13,21 +13,21 @@ use std::rc::Rc;
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::AssemblySnapshot;
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
-use piperine_digital_solver::advance::DigitalAdvance as DigitalAdvance;
+use piperine_digital_solver::advance::AdvanceStep;
 use piperine_digital_solver::landing::{DigitalLandingCause as DigitalLandingCause, TimePointRule};
 use piperine_digital_solver::engine::{
     EngineCheckpoint, EngineDigital, EngineHorizon as DigitalHorizon, Mark as DigitalMark, EngineMode, EngineShadow as DigitalShadow,
 };
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_digital_solver::observe::ObserveObservation as DigitalObservation;
+use piperine_digital_solver::observe::{ObservedEvent, WatchSet};
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick as DigitalTick};
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::protocol::{
-    AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, SideHorizon, HostContext, InstantMode, SideLandingCause,
-    SideObservation, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Protocol, Restart, ShadowOutcome, Sink, StepObserver, StepView, Tick, Waiter,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, HostContext, InstantMode, SideLandingCause,
+    SideObservation, SideObservations, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Protocol, Restart, ShadowOutcome, Sink, SinkInterest, StepObserver, StepView, Tick, Waiter,
     AnalogCopySlot, EventNetId, NetId,
 };
 use crate::analyses::dc::DcSolver;
@@ -81,6 +81,8 @@ pub(crate) struct DigitalSolverAdapter {
     rewound: bool,
     /// The microstep bound of the engine, named when an instant does not go quiet.
     microsteps: usize,
+    /// Why the run is refused, when the sink asked to read what a fused circuit does not observe: `start` reports it.
+    refusal: Option<String>,
 }
 
 impl DigitalSolverAdapter {
@@ -151,7 +153,7 @@ impl DigitalSolverAdapter {
                 base += bytes;
             }
         }
-        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps })
+        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, refusal: None })
     }
 
     /// Each mark also leaves the settled state in `settled`.
@@ -238,17 +240,15 @@ impl DigitalSolverAdapter {
             }
         }
     }
-
-    /// Converts a digital tick to seconds at the plan's resolution.
-    fn time(&self, tick: DigitalTick) -> f64 {
-        tick.0 as f64 * self.digital.plan().resolution.seconds_per_tick
-    }
 }
 
 impl DigitalSide for DigitalSolverAdapter {
     type Mark = DigitalMark;
 
     fn start(&mut self, at: Tick) -> Result<()> {
+        if let Some(refusal) = &self.refusal {
+            return Err(AnalogError::simple(SolverDomain::Digital, refusal.clone()));
+        }
         self.digital.start_at(DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
         for (net, bytes) in &self.on_start {
             // A param bound before the run holds that value from the start: it is no change (§5.3.1).
@@ -267,13 +267,16 @@ impl DigitalSide for DigitalSolverAdapter {
         self.digital.next_due().map(|t| t.0)
     }
 
-    fn advance(&mut self, to: Tick) -> Result<AdvanceOutcome> {
-        let microsteps = self.microsteps;
-        Ok(match self.digital.advance(DigitalTick(to)).map_err(|e| DigitalSolverAdapter::instant_error(e, microsteps))? {
-            DigitalAdvance::Reached => AdvanceOutcome::Reached,
-            DigitalAdvance::Landing { tick, cause } => AdvanceOutcome::Landing { tick: tick.0, cause: cause.into() },
-            DigitalAdvance::Final(tick) => AdvanceOutcome::Final(tick.0),
-        })
+    fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome> {
+        loop {
+            let microsteps = self.microsteps;
+            match self.digital.advance_instant(DigitalTick(to)).map_err(|e| DigitalSolverAdapter::instant_error(e, microsteps))? {
+                AdvanceStep::Ran(tick) => delivery.instant_finished(tick.0, &mut |out| self.drain(out)),
+                AdvanceStep::Reached => return Ok(AdvanceOutcome::Reached),
+                AdvanceStep::Landing { tick, cause } => return Ok(AdvanceOutcome::Landing { tick: tick.0, cause: cause.into() }),
+                AdvanceStep::Final(tick) => return Ok(AdvanceOutcome::Final(tick.0)),
+            }
+        }
     }
 
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()> {
@@ -375,26 +378,51 @@ impl DigitalSide for DigitalSolverAdapter {
         self.digital.wait(DigitalNetId(net.0));
     }
 
-    fn drain(&mut self, out: &mut Vec<SideObservation>) {
-        for o in self.digital.drain_observations() {
-            let (path, at, kind) = match o {
-                DigitalObservation::Change { net, at, bytes } => (net, at.0, ObservationKind::Change { bytes }),
-                DigitalObservation::Fire { net, at } => {
-                    let crossing = self.digital.plan().nets.iter().any(|n| n.name == net && n.crossing);
-                    let kind = if crossing { ObservationKind::Crossing } else { ObservationKind::Change { bytes: Vec::new() } };
-                    (net, at.0, kind)
+    fn watch(&mut self, interest: &SinkInterest) {
+        let watch = match interest {
+            SinkInterest::Everything if self.digital.plan().holds_units() => {
+                self.refusal = Some(
+                    "a sink that reads everything is refused on a fused circuit: the commits of a fused member are not observed as the unfused run observes them; \
+                     run with fusion set to Members (`RequestOptions::fusion`), or give the sink a selected interest"
+                        .to_string(),
+                );
+                WatchSet::everything()
+            }
+            SinkInterest::Everything => WatchSet::everything(),
+            SinkInterest::Selected { nets, streams, .. } => WatchSet::selecting(self.digital.plan().observation_names(), nets, streams, false),
+        };
+        self.digital.watch(watch);
+    }
+
+    fn drain(&mut self, out: &mut SideObservations) {
+        let seconds_per_tick = self.digital.plan().resolution.seconds_per_tick;
+        let names = std::sync::Arc::clone(self.digital.plan().observation_names());
+        self.digital.drain_each(|plan, event| {
+            let mut o = out.reused();
+            let mut bytes = o.take_bytes();
+            names.write_name(&event, &mut o.path);
+            let (at, kind) = match event {
+                ObservedEvent::Change { at, bytes: changed, .. } => {
+                    bytes.extend_from_slice(changed);
+                    (at.0, ObservationKind::Change { bytes })
                 }
-                DigitalObservation::Commit { instance, reaction, statement, made, due } => {
+                // a firing is a crossing when its net is a crossing's
+                ObservedEvent::Fire { net, at } if plan.nets[net.0 as usize].crossing => (at.0, ObservationKind::Crossing),
+                ObservedEvent::Fire { at, .. } => (at.0, ObservationKind::Change { bytes }),
+                ObservedEvent::Commit { reaction, statement, made, due, .. } => {
                     let due = due.map_or(Tick::MAX, |d| d.0.0);
-                    (instance, made.0, ObservationKind::Commit { reaction, statement, made: made.0.0, due, bytes: Vec::new() })
+                    (made.0, ObservationKind::Commit { reaction, statement, made: made.0.0, due, bytes })
                 }
-                DigitalObservation::Record { stream, reaction, statement, at, bytes } => {
-                    (stream, at.0, ObservationKind::Record { site: Some((reaction, statement)), bytes })
+                ObservedEvent::Record { reaction, statement, at, bytes: recorded, .. } => {
+                    bytes.extend_from_slice(recorded);
+                    (at.0, ObservationKind::Record { site: Some((reaction, statement)), bytes })
                 }
             };
-            let time = self.time(at);
-            out.push(SideObservation { path, analysis: Default::default(), time, kind });
-        }
+            o.analysis = Default::default();
+            o.time = at.0 as f64 * seconds_per_tick;
+            o.kind = kind;
+            out.push(o);
+        });
     }
 }
 
@@ -583,6 +611,10 @@ struct SharedSink(Rc<RefCell<Box<dyn Sink>>>);
 impl Sink for SharedSink {
     fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().observe(o);
+    }
+
+    fn interest(&self) -> SinkInterest {
+        self.0.borrow().interest()
     }
 }
 

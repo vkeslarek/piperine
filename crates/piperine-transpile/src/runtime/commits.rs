@@ -3,7 +3,8 @@
 //! A reaction collects its commits and hands them to its commit sites in the order they were made, after
 //! the body ran, so a fault makes none (design "Phase B: generated digital code"). Every
 //! decision of the code is known, so the reaction has one path: the commits are those of the
-//! statements it ran.
+//! statements it ran. The first eight commits are held in a run on the stack, each with up to sixteen bytes inline,
+//! so a reaction that makes few small commits allocates nothing; the ninth and later spill to the heap, in order.
 
 use piperine_abi::device::{Fault, ReactionOutcome};
 use piperine_abi::lens::ReactionFrameLens;
@@ -12,9 +13,59 @@ use piperine_abi::shape::index::CommitSiteIndex;
 use super::array::ElementIndex;
 use super::pin::Carried;
 
-/// One commit of a reaction.
+/// The most bytes a commit holds inline.
+const INLINE_BYTES: usize = 16;
+
+/// How many commits the run on the stack holds.
+const COMMIT_RUN: usize = 8;
+
+/// The bytes of one commit: up to sixteen inline, more on the heap.
+#[derive(Clone, Debug, PartialEq)]
+enum CommitPayload {
+    /// The first `length` bytes of `bytes`.
+    Inline {
+        /// How many bytes are in use.
+        length: u8,
+        /// The bytes, the unused ones zero.
+        bytes: [u8; INLINE_BYTES],
+    },
+    /// More than sixteen bytes.
+    Heap(Vec<u8>),
+}
+
+impl CommitPayload {
+    /// No bytes: what an arming commits.
+    const EMPTY: CommitPayload = CommitPayload::Inline { length: 0, bytes: [0; INLINE_BYTES] };
+
+    /// `length` bytes written by `fill`: inline when they fit, on the heap otherwise.
+    fn filled(length: usize, fill: impl FnOnce(&mut [u8])) -> CommitPayload {
+        if length <= INLINE_BYTES {
+            let mut bytes = [0; INLINE_BYTES];
+            fill(&mut bytes[..length]);
+            return CommitPayload::Inline { length: length as u8, bytes };
+        }
+        let mut bytes = vec![0; length];
+        fill(&mut bytes);
+        CommitPayload::Heap(bytes)
+    }
+
+    /// A copy of `bytes`.
+    fn copied(bytes: &[u8]) -> CommitPayload {
+        Self::filled(bytes.len(), |out| out.copy_from_slice(bytes))
+    }
+
+    /// The bytes in use.
+    fn bytes(&self) -> &[u8] {
+        match self {
+            CommitPayload::Inline { length, bytes } => &bytes[..*length as usize],
+            CommitPayload::Heap(bytes) => bytes,
+        }
+    }
+}
+
+/// One commit of a reaction, its bytes held inline when they are few.
 #[derive(Clone, Debug)]
-struct CommitEntry {
+struct InlineCommit {
     /// The statement it goes through.
     statement: u32,
     /// The element of an array pin it commits to.
@@ -22,58 +73,107 @@ struct CommitEntry {
     /// Where in the statement's declared range the bytes go.
     offset: u32,
     /// The bytes it commits: a pin, a record's layout, or none for an arming.
-    bytes: Vec<u8>,
+    bytes: CommitPayload,
     /// Whether it fires an event pin (an arming) rather than committing bytes.
     fires: bool,
     /// The delay, in seconds.
     after: f64,
 }
 
-/// The commits and records of one reaction, in the order they were made.
-#[derive(Debug, Default)]
+impl InlineCommit {
+    /// No commit: what the free places of the run hold.
+    const EMPTY: InlineCommit = InlineCommit { statement: 0, element: None, offset: 0, bytes: CommitPayload::EMPTY, fires: false, after: 0.0 };
+
+    /// A commit of `bytes` through `statement` at `offset`, to `element` when one is named.
+    fn of(statement: u32, element: Option<u64>, offset: u32, bytes: CommitPayload, after: f64) -> InlineCommit {
+        InlineCommit { statement, element, offset, bytes, fires: false, after }
+    }
+
+    /// The commit of the value's pin bytes (`Carried::pin`), written straight into the entry; `driving` adds the plain
+    /// `driving` byte set to 1 after them (ABI §9.1).
+    fn pinned<T: Carried>(statement: u32, element: Option<u64>, value: T, driving: bool, after: f64) -> InlineCommit {
+        let length = T::WIDTH + usize::from(driving);
+        let bytes = CommitPayload::filled(length, |out| {
+            value.encode(&mut out[..T::WIDTH]);
+            if driving {
+                out[T::WIDTH] = 1;
+            }
+        });
+        InlineCommit::of(statement, element, 0, bytes, after)
+    }
+}
+
+/// The commits and records of one reaction, in the order they were made: a run of eight on the stack, then the
+/// spill.
+#[derive(Debug)]
 pub struct Commits {
-    entries: Vec<CommitEntry>,
+    /// The first commits made, `held` of them in use.
+    run: [InlineCommit; COMMIT_RUN],
+    /// How many places of `run` are in use.
+    held: usize,
+    /// The commits made after the run was full, in order.
+    spill: Vec<InlineCommit>,
     /// Whether a `finish` was reached (§19 Resolution).
     finished: bool,
+}
+
+impl Default for Commits {
+    fn default() -> Commits {
+        Commits::new()
+    }
 }
 
 impl Commits {
     /// The commits of a reaction, none made yet.
     pub fn new() -> Commits {
-        Commits::default()
+        Commits { run: [InlineCommit::EMPTY; COMMIT_RUN], held: 0, spill: Vec::new(), finished: false }
+    }
+
+    /// Keeps `entry` after every commit made before it.
+    fn keep(&mut self, entry: InlineCommit) {
+        if self.held < COMMIT_RUN {
+            self.run[self.held] = entry;
+            self.held += 1;
+        } else {
+            self.spill.push(entry);
+        }
+    }
+
+    /// Every commit made, in order.
+    fn entries(&self) -> impl Iterator<Item = &InlineCommit> {
+        self.run[..self.held].iter().chain(&self.spill)
     }
 
     /// `carrier <- value after delay` through statement `statement`.
     pub fn commit<T: Carried>(&mut self, statement: u32, value: T, after: f64) {
-        self.entries.push(CommitEntry { statement, element: None, offset: 0, bytes: value.pin(), fires: false, after });
+        self.keep(InlineCommit::pinned(statement, None, value, false, after));
     }
 
     /// `drive <- value after delay` through statement `statement`, a statement on the drive pin of a resolved carrier:
     /// the value's bytes, then the plain `driving` byte set to 1 (ABI §9.1).
     pub fn commit_drive<T: Carried>(&mut self, statement: u32, value: T, after: f64) {
-        let mut bytes = value.pin();
-        bytes.push(1);
-        self.entries.push(CommitEntry { statement, element: None, offset: 0, bytes, fires: false, after });
+        self.keep(InlineCommit::pinned(statement, None, value, true, after));
     }
 
     /// `array[index] <- value after delay` through statement `statement`, `index` checked against the `count` elements
     /// of `carrier`: an element outside them is a panic naming both.
     pub fn commit_element<T: Carried>(&mut self, statement: u32, index: i128, count: u64, carrier: &str, value: T, after: f64) {
         let element = Some(ElementIndex::of(index, count, carrier));
-        self.entries.push(CommitEntry { statement, element, offset: 0, bytes: value.pin(), fires: false, after });
+        self.keep(InlineCommit::pinned(statement, element, value, false, after));
     }
 
     /// `st.n <- value`, `word[i] <- value`: the value's bytes at `offset` inside the range statement `statement`
     /// declares, the levels of a field or of one element of a value array.
     /// Kept for the generated runtime of an array net, which commits a range.
     pub fn commit_range<T: Carried>(&mut self, statement: u32, offset: u32, value: T, after: f64) {
-        self.entries.push(CommitEntry { statement, element: None, offset, bytes: value.pin(), fires: false, after });
+        let InlineCommit { bytes, .. } = InlineCommit::pinned(statement, None, value, false, after);
+        self.keep(InlineCommit::of(statement, None, offset, bytes, after));
     }
 
     /// A record through statement `statement`: `bytes`, the whole layout of its stream's `RECORD`
     /// pin, due at the next microstep (ABI §4.2: a record is a commit to that pin).
     pub fn record(&mut self, statement: u32, bytes: &[u8]) {
-        self.entries.push(CommitEntry { statement, element: None, offset: 0, bytes: bytes.to_vec(), fires: false, after: 0.0 });
+        self.keep(InlineCommit::of(statement, None, 0, CommitPayload::copied(bytes), 0.0));
     }
 
     /// Arms a timer through statement `statement`, a `REPLACE` statement on an event pin (ABI
@@ -87,7 +187,7 @@ impl Commits {
             at if at == now => 0.0,
             _ => f64::INFINITY,
         };
-        self.entries.push(CommitEntry { statement, element: None, offset: 0, bytes: Vec::new(), fires: true, after });
+        self.keep(InlineCommit { fires: true, ..InlineCommit::of(statement, None, 0, CommitPayload::EMPTY, after) });
     }
 
     /// `finish(value)` (§19 Resolution): the analysis ends when `value` is true.
@@ -105,7 +205,7 @@ impl Commits {
     /// Hands every commit to its commit site of `cx`, in order: an arming fires its event pin, an element commit
     /// names its element. The first refusal is the fault.
     pub fn flush(self, cx: &ReactionFrameLens<'_>) -> Result<(), Fault> {
-        for entry in &self.entries {
+        for entry in self.entries() {
             let site = cx.commit_site(CommitSiteIndex::at(entry.statement));
             let site = match entry.element {
                 Some(element) => site.element(element),
@@ -114,7 +214,7 @@ impl Commits {
             if entry.fires {
                 site.fire(entry.after)?;
             } else {
-                site.commit_bytes_at(entry.offset, &entry.bytes, entry.after)?;
+                site.commit_bytes_at(entry.offset, entry.bytes.bytes(), entry.after)?;
             }
         }
         Ok(())
@@ -226,5 +326,54 @@ pub(crate) mod tests {
             commits.flush(cx).expect("every arming accepted");
         });
         assert_eq!(made, [(0, vec![], 15e-9 - 5e-9), (1, vec![], 0.0), (2, vec![], f64::INFINITY)]);
+    }
+
+    #[test]
+    fn the_ninth_commit_spills_and_keeps_its_order() {
+        // the run holds eight commits; the ninth and tenth go to the spill and still reach the host after them
+        let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(false, 0); 10], |cx| {
+            let mut commits = Commits::new();
+            for statement in 0..10u32 {
+                commits.commit(statement, statement % 2 == 0, f64::from(statement) * 1e-9);
+            }
+            commits.flush(cx).expect("every commit accepted");
+        });
+        let expected: Vec<(u32, Vec<u8>, f64)> =
+            (0..10u32).map(|statement| (statement, vec![u8::from(statement % 2 == 0)], f64::from(statement) * 1e-9)).collect();
+        assert_eq!(made, expected);
+    }
+
+    #[test]
+    fn a_commit_of_seventeen_bytes_goes_to_the_heap() {
+        // sixteen bytes fit inline, seventeen do not: both reach the host whole and in order
+        let sixteen: Vec<u8> = (1..=16).collect();
+        let seventeen: Vec<u8> = (1..=17).collect();
+        let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(false, 0); 2], |cx| {
+            let mut commits = Commits::new();
+            commits.record(0, &sixteen);
+            commits.record(1, &seventeen);
+            commits.flush(cx).expect("every commit accepted");
+        });
+        assert_eq!(made, [(0, sixteen.clone(), 0.0), (1, seventeen.clone(), 0.0)]);
+    }
+
+    #[test]
+    fn a_body_that_faults_commits_nothing() {
+        // a body that panics after ten commits (eight in the run, two spilled) never flushes: the host sees none
+        let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(false, 0); 10], |cx| {
+            let faults = std::hint::black_box(true);
+            let body = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut commits = Commits::new();
+                for statement in 0..10u32 {
+                    commits.commit(statement, true, 0.0);
+                }
+                if faults {
+                    panic!("the body faults before its commits are flushed");
+                }
+                commits.flush(cx)
+            }));
+            assert!(body.is_err(), "the body faulted");
+        });
+        assert_eq!(made, [], "a faulting body commits nothing");
     }
 }

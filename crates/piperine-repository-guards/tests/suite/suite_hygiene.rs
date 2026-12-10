@@ -430,7 +430,7 @@ impl OnDemandManifest {
 /// directory, target name, why. `test = false` is a way to say "by name only", never a way to
 /// switch a test off, so every flagged target is named here and in `examples/buck/README.md`'s
 /// "On demand" block (`on_demand_targets_are_registered`).
-const ON_DEMAND_TARGETS: [(&str, &str, &str); 12] = [
+const ON_DEMAND_TARGETS: [(&str, &str, &str); 16] = [
     ("crates/piperine-parity", "buck_whole", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_dpwm", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_control", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
@@ -439,6 +439,10 @@ const ON_DEMAND_TARGETS: [(&str, &str, &str); 12] = [
     ("crates/piperine-parity", "buck_supervisor", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_closed_loop", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-api", "buck_long", "the 600 us start of `examples/buck` through the host library; run by name (MD-77)"),
+    ("crates/piperine-api", "buck_accuracy", "the first 100 us of `examples/buck` against a reference a hundred times finer, and its power stage timed beside ngspice; run by name (MD-77, test-suite-speed)"),
+    ("crates/piperine-api", "digital_bench", "the timed bench of digital-only designs beside its Verilator twins, alone on the machine; run by name (digital-performance)"),
+    ("crates/piperine-api", "digital_bench_heap", "the memory and allocation gates of the digital bench under the counting allocator, alone on the machine; run by name (digital-performance)"),
+    ("crates/piperine-numbers", "floats_exhaustive", "every `f16` transcendental over all inputs, 27 minutes of processor time; run by name when `piperine-numbers` changes (test-suite-speed)"),
     ("crates/piperine-cli", "buck", "the binary on `examples/buck`'s `idle` and `startup` runs; run by name (MD-77)"),
     (".", "buck_scenarios", "SPEC S2 to S10 of `examples/buck` under a Rust host; run by name (MD-77)"),
     (".", "book_buck", "the 2 us run of the Book's `cli#53` buck bench, which compiles the whole converter; run by name (MD-77)"),
@@ -580,6 +584,10 @@ fn the_on_demand_targets_are_the_buck_set() {
         "crates/piperine-parity:buck_supervisor",
         "crates/piperine-parity:buck_closed_loop",
         "crates/piperine-api:buck_long",
+        "crates/piperine-api:buck_accuracy",
+        "crates/piperine-api:digital_bench",
+        "crates/piperine-api:digital_bench_heap",
+        "crates/piperine-numbers:floats_exhaustive",
         "crates/piperine-cli:buck",
         "crates/piperine-cli:book_buck",
         ".:buck_scenarios",
@@ -589,7 +597,7 @@ fn the_on_demand_targets_are_the_buck_set() {
     .map(|entry| (*entry).to_string())
     .collect();
     expected.sort();
-    assert_eq!(registered, expected, "the on-demand set is the buck set of D3 (MD-77)");
+    assert_eq!(registered, expected, "the on-demand set is the buck set of D3 (MD-77), the digital bench targets and the exhaustive f16 check");
 }
 
 /// The buck README's "On demand" block names each registered target as `--test <name>`; a planted
@@ -916,7 +924,7 @@ impl RemovedUnknownForms {
 
     /// Each test of the explicit-unknowns range that pinned an unknown, a flag, a merge or a known byte, the test that supersedes it, and the task that writes it when it does
     /// not exist yet (`None`: it exists).
-    const SUCCESSORS: [(&'static str, &'static str, Option<&'static str>); 123] = [
+    const SUCCESSORS: [(&'static str, &'static str, Option<&'static str>); 122] = [
         ("a_function_and_a_definition_merge_an_unknown_if", "control_on_a_carrier_runs_one_path", None),
         ("an_unknown_if_runs_both_arms_without_a_fault", "control_on_a_carrier_runs_one_path", None),
         ("both_arms_committing_commit_their_merge", "control_on_a_carrier_runs_one_path", None),
@@ -1035,7 +1043,6 @@ impl RemovedUnknownForms {
         ("the_flag_reads_are_typed", "the_flag_methods_do_not_resolve", None),
         ("the_stdlib_d2a_reads_its_match_scrutinee_at_each_test", "the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input", None),
         ("unknown_as_value_ok_as_name_e0908", "unknown_is_an_ordinary_name", None),
-        ("the_unknown_nodes_are_refused_by_name", "the_level_nodes_are_refused_by_name", None),
         ("analog_reads_a_carrier_through_level_and_same_only", "no_value_type_is_flagged", None),
         ("the_unknown_nodes_type_print_and_check", "same_and_cast_type_print_and_check", None),
         ("unknown_values_and_their_reads_print", "no_value_type_is_flagged", None),

@@ -1,5 +1,5 @@
-//! The standard library items built on generics, run from MSL source on the Rust backend:
-//! each model is written in `tests/stdlib_generic/`, elaborated by the front end, compiled on the transpiled backend and run
+//! The standard library items built on generics, run from MSL source:
+//! each model is written in `tests/stdlib_generic/`, elaborated by the front end, compiled and run
 //! on the solver. Every expected value is computed here by Rust from the rule of Part VII §22 the test cites, never read back
 //! from the model.
 #![cfg(unix)]
@@ -14,6 +14,7 @@ use std::rc::Rc;
 use piperine_api::{ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
 use piperine_parity::project::ParityProject;
 use piperine_parity::mixed_design::BuiltDesign;
+use piperine_parity::compile_cache::CompileCache;
 
 /// The models of `tests/stdlib_generic/` and what they record.
 struct StdModels;
@@ -509,8 +510,7 @@ fn noise_table_gives_the_interpolated_psd() {
     let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { top: Some("TableBench".into()), analysis: Some("noise".into()), output: Some("o".into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let dir = tempfile::tempdir().expect("a temp dir");
-    let settings = piperine_transpile::Settings { rustc: None, cache: dir.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let mut session = Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
     session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
     let output = session.noise_report().expect("a report").output.clone();

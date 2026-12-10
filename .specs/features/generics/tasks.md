@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/generics/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run typesmodel**: `cargo test -p piperine-language --test types_modules model::`
 **Run typesgen**: `cargo test -p piperine-language --test types_generics generics::`
 **Run typestraits**: `cargo test -p piperine-language --test types_generics traits::`
@@ -19,7 +19,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run elabgen**: `cargo test -p piperine-language --test elab_structure generics::`
 **Run elabhandles**: `cargo test -p piperine-language --test elab_structure handles::`
 **Run irgen**: `cargo test -p piperine-ir --test model generics::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run tgen**: `cargo test -p piperine-transpile --test print generics::`
 **Run plancomp**: `cargo test -p piperine-plan --test shape composite_shape::`
 **Run srcgen**: `cargo test -p piperine-parity --test source_structure generics::`
@@ -1400,8 +1399,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C37** - A probe of a handle in a function body is not `E0450`. (GN-12, AC 3; T44)
 Proof: run typeshandles | test a_probe_of_a_handle_in_a_function_is_not_e0450 ... ok
 
-**C38** - The interpreter refuses a generic instance and a hand-written `Repr` by name; a handle call lowers to the IR of its written-out body (D11). (GN-29, AC 1; T8, T9, T49)
-Proof: run interp | test each_generics_form_is_refused_by_name ... ok
+**C38** - The interpreter refuses a generic instance and a hand-written `Repr` by name; a handle call lowers to the IR of its written-out body (D11). (GN-29, AC 1; T8, T9, T49) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run elabhandles | test a_handle_call_lowers_to_its_written_out_body ... ok
 
 **C39** - The forms of phases C, D and E stay `P0001` naming the form. (GN-29, AC 2; T42) (retired by code-clarity T155: the interim gate (UnfinishedForms) that kept later-phase forms P0001 was deleted when the phases landed (commit 52e5b1d14))
@@ -1411,7 +1410,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C41** - The build gives no warning on the crates this feature touches, and the hygiene guard passes. (GN-30, AC 2; every phase)
-Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+Proof: `cargo build -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 **C42** - `GAPS.md` narrows S3, then no longer lists L7, the generic-enum part of L4, S3, X6 and L8, and §9 is updated. (GN-31, AC 1; T6, T43, T52) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

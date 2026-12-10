@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/unknown-semantics/design.md`
 **Status**: Approved
 **Approved**: 2026-11-18 - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run elabunknowns_explicit**: `cargo test -p piperine-language --test elab_values explicit::`
 **Run rt**: `cargo test -p piperine-transpile --lib runtime::`
 **Run reaction**: `cargo test -p piperine-transpile --test digital reaction::`
@@ -20,7 +20,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run queue**: `cargo test -p piperine-digital-solver --test engine queue::`
 **Run instant**: `cargo test -p piperine-digital-solver --test engine instant::`
 **Run irdigital**: `cargo test -p piperine-ir --test model digital::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
 **Run records**: `cargo test -p piperine-api --test records records::`
 **Run verdict**: `cargo test -p piperine-api --lib verdict`

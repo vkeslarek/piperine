@@ -49,10 +49,9 @@ pub trait Carried: Copy + PartialEq {
         bytes
     }
 
-    /// Writes the pin's bytes (`pin`) at the start of `out`, the buffer of a write cell.
+    /// Writes the pin's bytes (`pin`) at the start of `out`, the buffer of a write cell, encoding them in place.
     fn write_pin(self, out: &mut [u8]) {
-        let bytes = self.pin();
-        out[..bytes.len()].copy_from_slice(&bytes);
+        self.encode(&mut out[..Self::WIDTH]);
     }
 
     /// Writes the drive net's bytes into `out`, the buffer of a drive pin: the value's bytes, then the plain `driving`

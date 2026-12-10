@@ -1,4 +1,4 @@
-//! `emit` in `analog` run from MSL source on the Rust backend through the host library (Part VI §19 rules 3 and 7): each bench is written in
+//! `emit` in `analog` run from MSL source through the host library (Part VI §19 rules 3 and 7): each bench is written in
 //! `tests/operators/traces.msl`, opened as a session that names the stream `newton`, and its
 //! trace records are read as the host receives them.
 #![cfg(unix)]
@@ -27,8 +27,7 @@ struct Traced;
 impl Traced {
     /// The compile cache the runs share.
     fn settings() -> Settings {
-        let dir = CompileCache::shared();
-        Settings { rustc: None, cache: dir.path().to_path_buf() }
+        CompileCache::shared().settings()
     }
 
     /// The file of the benches.

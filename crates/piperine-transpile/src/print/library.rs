@@ -17,9 +17,10 @@
 use std::collections::BTreeSet;
 
 use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, StatementId};
-use piperine_plan::{BodyPlan, DerivePlan, PlanMode};
+use piperine_plan::{BodyPlan, DerivePlan, FusionMode, PlanMode};
 
 use crate::TranspileError;
+use crate::print::fused::{FusedUnitPrinter, FusedUnits};
 use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, Text, TypeItems, ExpressionPrinter};
 
 /// Prints a design.
@@ -28,8 +29,8 @@ pub struct LibraryPrinter;
 
 impl LibraryPrinter {
     /// `ir` as one Rust source text; `plans` holds one entry per body, `None` for a body with
-    /// nothing to run.
-    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>]) -> Result<String, TranspileError> {
+    /// nothing to run; `units`, when given, adds the module of each domain's unit after the bodies' own.
+    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -73,8 +74,14 @@ impl LibraryPrinter {
             }
             let strukt = Text::identifier(&Self::camel(&Text::spelled_cased(body.name())));
             let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses)?;
-            modules.push((body.name(), module, strukt, text));
+            modules.push((body.name().to_string(), module, strukt, text));
         }
+        for (index, unit) in units.map_or(&[][..], |units| &units.modules).iter().enumerate() {
+            modules.push((unit.name.clone(), unit.module.clone(), FusedUnitPrinter::struct_type(FusionMode::Full), unit.text.clone()));
+            // the tracked form is a second device type of the same module: its text is printed once, above
+            modules.push((FusedUnitPrinter::device_name(index, FusionMode::Tracked), unit.module.clone(), FusedUnitPrinter::struct_type(FusionMode::Tracked), String::new()));
+        }
+        uses.extend(units.iter().flat_map(|units| units.uses.iter().copied()));
         uses.extend(shapes.uses().iter().copied());
         for path in ["piperine_abi::raw::RawLibrary", "piperine_abi::raw::RawDeviceType", "std::sync::OnceLock"] {
             uses.insert(path);
@@ -103,7 +110,7 @@ impl LibraryPrinter {
             t.line("");
             t.line(text.trim_end());
         }
-        for (_, _, _, text) in &modules {
+        for (_, _, _, text) in modules.iter().filter(|(_, _, _, text)| !text.is_empty()) {
             t.line("");
             t.line(text);
         }
@@ -222,8 +229,8 @@ impl LibraryPrinter {
         if functions.iter().any(|f| f.contains("WritePosition::at(")) {
             uses.insert("piperine_abi::shape::index::WritePosition");
         }
-        // a session parameter's pin and a trace's record are read and written through `Carried`
-        if !body.session_parameters().is_empty() || !body.traces().is_empty() {
+        // a trace's record is written through `Carried`; a session parameter's pin is decoded in place
+        if !body.traces().is_empty() {
             uses.insert("runtime::Carried");
         }
         let shape = shapes.prototype(plan.builder());
@@ -447,7 +454,7 @@ impl LibraryPrinter {
     }
 
     /// `DiodeIv` as `diode_iv`: a module name.
-    fn snake(name: &str) -> String {
+    pub(crate) fn snake(name: &str) -> String {
         let mut out = String::new();
         let mut previous_lower = false;
         for c in name.chars() {
@@ -466,7 +473,7 @@ impl LibraryPrinter {
     }
 
     /// `white_noise` as `WhiteNoise`: a type name; a name already in camel case is unchanged.
-    fn camel(name: &str) -> String {
+    pub(crate) fn camel(name: &str) -> String {
         let mut out = String::new();
         let mut upper = true;
         for c in name.chars() {

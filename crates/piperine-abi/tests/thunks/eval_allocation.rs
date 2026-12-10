@@ -1,6 +1,6 @@
 //! The cost of a function call: a `DeviceHandle` computes
 //! the buffer lengths of each function once, at `create`, and keeps the pointer lists of a frame
-//! between calls, so the second `evaluate` of a function allocates nothing, and a buffer shorter than
+//! between calls, so the second `evaluate` of a function, and the second call of a reaction, allocate nothing, and a buffer shorter than
 //! its aspect is still refused with the text it always had. The device type is hand-written with an
 //! `evaluate` that does nothing, so a count is the `DeviceHandle`'s own. The allocator is counted per
 //! thread, so the other tests' threads never add to a count.
@@ -10,13 +10,15 @@ use std::cell::Cell as StdCell;
 use std::sync::OnceLock;
 
 use piperine_abi::caller::DeviceHandle;
+use piperine_abi::device::ReactionOutcome;
 use piperine_abi::layout::F64;
 use piperine_abi::raw::{
     List, RawCreated, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame, Str, status,
 };
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{
-    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
+    ContinuousPinSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, ReactionSpecification, Read, TermEnd,
+    TermOperator, TermSpecification, Write,
 };
 
 thread_local! {
@@ -44,8 +46,8 @@ static COUNTING: Counting = Counting;
 
 /// The hand-written `gain` device type of this target.
 ///
-/// discrete pins: g=0 (parameter F64); continuous pins: x=0 (port); term T0 DIRECT {x, GROUND};
-/// fn 0 "out": reads [x, g] writes [T0] partials (0<-0) (0<-1).
+/// discrete pins: g=0 (parameter F64); continuous pins: x=0 (port); event pins: e=0 (private); term T0 DIRECT {x, GROUND};
+/// fn 0 "out": reads [x, g] writes [T0] partials (0<-0) (0<-1); reaction 0 "sample": on [e] reads [x, g], no commit.
 struct Gain;
 
 impl Gain {
@@ -62,6 +64,12 @@ impl Gain {
         code.partial(write, read_x);
         code.partial(write, read_g);
         builder.function(code);
+        let e = builder.event_pin(EventPinSpecification::new("e", Linkage::private()));
+        let mut sample = ReactionSpecification::new("sample");
+        sample.triggered_by(e);
+        sample.read::<f64>(Read::continuous_pin_value(x));
+        sample.read::<f64>(Read::discrete_pin_value(g));
+        builder.reaction(sample);
         builder.freeze().expect("the gain shape freezes")
     }
 
@@ -85,7 +93,7 @@ impl Gain {
         status::OK
     }
 
-    /// `react` of a device type with no reactions.
+    /// `react` that does nothing and allocates nothing, so a count is the `DeviceHandle`'s own.
     unsafe extern "C" fn react(_instance: *mut RawInstance, _reaction: u32, _frame: *const RawReactionFrame) -> u32 {
         status::OK
     }
@@ -144,4 +152,25 @@ fn a_buffer_shorter_than_its_aspect_is_refused_with_the_text_it_always_had() {
 
     assert_eq!(shorter.message, "read 0 has 4 bytes, its cell 8");
     assert_eq!(fewer.message, "1 read buffers for 2 read cells");
+}
+
+#[test]
+fn a_reaction_call_reuses_its_pointer_list() {
+    let g = 4.0f64.to_le_bytes();
+    let mut handle = DeviceHandle::create(Gain::device_type(), &[(0, &g)]).expect("create");
+    let x = 1.5f64.to_le_bytes();
+    let mut call = handle.reaction_call(0).expect("the reaction exists");
+    call.read(0, &x);
+    call.read(1, &g);
+    assert_eq!(call.run(&mut |_| status::OK), Ok(ReactionOutcome::Continue), "the first call");
+
+    let allocations = Probe::allocations_during(|| {
+        let mut call = handle.reaction_call(0).expect("the reaction exists");
+        call.read(0, &x);
+        call.read(1, &g);
+        assert_eq!(call.run(&mut |_| status::OK), Ok(ReactionOutcome::Continue), "the second call");
+        assert_eq!(handle.react(0, &[&x, &g], &mut |_| status::OK), Ok(ReactionOutcome::Continue), "a slice call after it");
+    });
+
+    assert_eq!(allocations, 0, "a reaction call after the first allocated");
 }

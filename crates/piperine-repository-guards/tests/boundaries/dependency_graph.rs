@@ -7,24 +7,23 @@ use piperine_repository_guards::SourceTree;
 /// Each crate and the in-tree crates its `[dependencies]` table names. The leaves (`piperine-abi`,
 /// `piperine-ir`, `piperine-numbers`) name none; the sub-solvers name only `piperine-abi`; the owner
 /// names both sub-solvers; the guards crate names nothing, and no `[dependencies]` table names it (a crate's tests may, through `[dev-dependencies]`).
-const DOCUMENTED_ARROWS: [(&str, &[&str]); 23] = [
+const DOCUMENTED_ARROWS: [(&str, &[&str]); 22] = [
     ("piperine", &["piperine-api"]),
     ("piperine-abi", &[]),
     ("piperine-abi-macros", &[]),
     ("piperine-analog-solver", &["piperine-abi"]),
-    ("piperine-api", &["piperine-abi", "piperine-digital-solver", "piperine-interpreter", "piperine-ir", "piperine-language", "piperine-numbers", "piperine-plan", "piperine-project", "piperine-solver", "piperine-transpile"]),
+    ("piperine-api", &["piperine-abi", "piperine-digital-solver", "piperine-ir", "piperine-language", "piperine-numbers", "piperine-plan", "piperine-project", "piperine-solver", "piperine-transpile"]),
     ("piperine-cli", &["piperine-api", "piperine-language", "piperine-transpile"]),
     ("piperine-device-fixtures", &["piperine-abi", "piperine-analog-solver", "piperine-digital-solver", "piperine-solver"]),
     ("piperine-digital-solver", &["piperine-abi"]),
     ("piperine-heap-fixtures", &[]),
-    ("piperine-interpreter", &["piperine-abi", "piperine-ir", "piperine-plan", "piperine-solver"]),
     ("piperine-ir", &[]),
     ("piperine-ir-fixtures", &["piperine-ir"]),
     ("piperine-language-fixtures", &["piperine-ir", "piperine-language"]),
     ("piperine-language", &["piperine-ir", "piperine-numbers"]),
     ("piperine-numbers", &[]),
     ("piperine-numbers-fixtures", &["piperine-numbers"]),
-    ("piperine-parity", &["piperine-abi", "piperine-api", "piperine-interpreter", "piperine-ir", "piperine-language", "piperine-plan", "piperine-solver", "piperine-transpile"]),
+    ("piperine-parity", &["piperine-abi", "piperine-api", "piperine-ir", "piperine-language", "piperine-plan", "piperine-solver", "piperine-transpile"]),
     ("piperine-plan", &["piperine-abi", "piperine-ir", "piperine-solver"]),
     ("piperine-project", &["piperine-language"]),
     ("piperine-python", &["piperine-api"]),

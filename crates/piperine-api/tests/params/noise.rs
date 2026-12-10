@@ -61,7 +61,7 @@ pub mod resolution {
     use std::path::{Path, PathBuf};
 
     use piperine_api::{Failure, RequestOverrides, ApiProject, Session};
-    use piperine_transpile::Settings;
+    use piperine_parity::compile_cache::CompileCache;
 
     /// The AC RC twin, opened for noise runs.
     pub struct Twin;
@@ -83,12 +83,10 @@ pub mod resolution {
                 from: Some(1.0),
                 to: Some(1e6),
                 per_decade: Some(5),
-                backend: Some("interp".into()),
                 ..RequestOverrides::default()
             };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-            let settings = Settings { rustc: None, cache: std::env::temp_dir() };
-            Session::open(&project, &spec, &settings)
+            Session::open(&project, &spec, &CompileCache::shared().settings())
         }
     }
 

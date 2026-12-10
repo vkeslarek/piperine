@@ -2,7 +2,7 @@
 name = "piperine-transpile"
 version.workspace = true
 edition.workspace = true
-description = "The compiled backend: a Piperine IR printed as Rust, built by rustc into a cdylib, cached by hash and loaded through the device ABI"
+description = "A Piperine IR printed as Rust, built by rustc into a cdylib, cached by hash and loaded through the device ABI"
 
 [dependencies]
 piperine-ir = { path = "../piperine-ir" }
@@ -16,10 +16,12 @@ flate2 = "1"
 libloading.workspace = true
 
 [dev-dependencies]
+piperine-device-fixtures = { path = "../piperine-device-fixtures" }
 piperine-ir-fixtures = { path = "../piperine-ir-fixtures" }
-piperine-interpreter = { path = "../piperine-interpreter" }
+piperine-language-fixtures = { path = "../piperine-language-fixtures" }
 piperine-parity = { path = "../piperine-parity" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }
+piperine-heap-fixtures = { path = "../piperine-heap-fixtures" }
 tempfile.workspace = true
 
 [lints]

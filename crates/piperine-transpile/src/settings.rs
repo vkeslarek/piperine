@@ -1,4 +1,4 @@
-//! Every value the compiled backend reads from the environment, in one place (design
+//! Every value the transpiler reads from the environment, in one place (design
 //! "Settings"). [`Settings::resolve`] is pure over a lookup, so tests pass a table and never
 //! mutate the process environment; [`Settings::from_environment`] is the one reader, and
 //! [`Mirror::from_environment`] the one of the server the pinned toolchain comes from.

@@ -4,10 +4,10 @@
 //! The derivative is symbolic (§14.2.3). `e` is lowered *standalone* (a core primitive's inputs
 //! are evaluated at every accepted solution whatever control flow surrounds the call, §14 rule 9:
 //! a scope with no locals, a block-local `let` it reads inlined from its source expression), then
-//! `piperine_ir::Differentiation` builds `∂e/∂probe` as ordinary expressions next to it, so no
-//! backend learns a new form. A form it has no rule for (a loop, an assignment, a closure, a
+//! `piperine_ir::Differentiation` builds `∂e/∂probe` as ordinary expressions next to it, so the
+//! transpiler learns no new form. A form it has no rule for (a loop, an assignment, a closure, a
 //! call through a value) is `P0001` naming it. A `ddx` is also recorded on the body
-//! (`BodyData::partial_derivatives`), so a reader and the interpreter see where one was.
+//! (`BodyData::partial_derivatives`), so a reader sees where one was.
 //! A call of a `fn` inside `e` is expanded where it stands (`expansion.rs`).
 
 use super::AnalogLowering;

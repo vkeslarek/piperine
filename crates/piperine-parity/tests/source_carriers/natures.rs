@@ -1,5 +1,5 @@
-//! Natures of every kind run from MSL source on the Rust backend: each model is written in `tests/natures/`, elaborated by the front end, compiled on
-//! the transpiled backend and run on the solver. Every expected value is written from the rule it
+//! Natures of every kind run from MSL source: each model is written in `tests/natures/`, elaborated by the front end, compiled
+//! and run on the solver. Every expected value is written from the rule it
 //! cites (§4 rule 12, §5.2.1, §6 rule 2), with its closed form beside the assertion, never read
 //! back from the model.
 #![cfg(unix)]
@@ -14,12 +14,12 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier};
 use piperine_solver::protocol::SideAnalysisKind;
-use piperine_transpile::Settings;
 
 use piperine_parity::mixed_design;
 
 use mixed_design::{BuiltDesign, Seen};
 use piperine_parity::buck_fixture::NetChanges;
+use piperine_parity::compile_cache::CompileCache;
 
 /// A sink that keeps nothing: a sweep reads its table.
 struct Ignore;
@@ -83,19 +83,18 @@ impl Model {
         result.iter().map(|s| (s.time(), s.get_node(&node).expect("a node voltage"))).collect()
     }
 
-    /// An `op` session of `top` printing `v(<name>)`, as the host opens it on the Rust backend.
+    /// An `op` session of `top` printing `v(<name>)`, as the host opens it.
     fn host_session(file: &str, top: &str, name: &str) -> Session {
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("op".into()), print: vec![name.into()], ..RequestOverrides::default() };
         Model::open_host(file, overrides)
     }
 
-    /// A session of `file` on the Rust backend with `overrides`.
+    /// A session of `file` with `overrides`.
     fn open_host(file: &str, overrides: RequestOverrides) -> Session {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/natures").join(file);
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
-        let cache = tempfile::tempdir().expect("a temp dir");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let spec = project.request(None, &RequestOverrides { ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let settings = CompileCache::shared().settings();
         Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"))
     }
 

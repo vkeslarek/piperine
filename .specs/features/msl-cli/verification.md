@@ -68,7 +68,7 @@ every adversarial input I wrote. Passing-check hiding never changes a `test` ver
 | C53 | `piperine-api analyses.rs` `the_divider_mid_is_7_5_on_both_backends` | yes - spec tolerances, both backends where named |
 | C54 | `piperine-api analyses.rs` `the_rc_step_follows_one_minus_exp_on_both_backends` | yes - spec tolerances, both backends where named |
 | C55 | `piperine-cli run.rs` `a_solver_failure_prints_no_table_and_exits_1` | yes - real binary, exit code and stream asserted |
-| C56 | `piperine-cli lib` `numbers_have_one_text_each` | yes - exact strings |
+| C56 | `piperine-api lib` `numbers_have_one_text_each` | yes - exact strings |
 | C57 | `piperine-api probes.rs` `a_signal_printed_twice_is_two_columns` | yes |
 | C58 | `piperine-api records.rs` `an_emit_gives_one_record_with_time_instance_stream_and_fields` | yes - decoded fields asserted exactly |
 | C59 | `piperine-cli lib` `a_record_is_one_line` | yes - exact strings |
@@ -117,7 +117,7 @@ every adversarial input I wrote. Passing-check hiding never changes a `test` ver
 | C102 | `piperine-api records.rs` `a_filter_entry_that_matches_nothing_is_e0801` | yes - decoded fields asserted exactly |
 | C103 | `piperine-cli options.rs` `records_go_to_the_file_as_json_lines_and_not_to_stdout` | yes |
 | C104 | `piperine-cli options.rs` `an_existing_records_file_is_replaced` | yes |
-| C105 | `piperine-cli lib` `each_value_kind_has_its_json` | yes - exact strings |
+| C105 | `piperine-api lib` `each_value_kind_has_its_json` | yes - exact strings |
 | C106 | `piperine-cli options.rs` `csv_and_records_leave_the_header_and_the_wrote_line` | yes |
 | C107 | `piperine-cli options.rs` `the_stream_flag_keeps_only_that_stream` | yes |
 | C108 | `piperine-cli twins.rs` `the_three_op_twins_run_on_both_backends` | yes - exit 0, header and a table on both backends |

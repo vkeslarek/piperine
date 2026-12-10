@@ -1,6 +1,6 @@
 //! `ParityProject` (T2; checks C170 and the loader stands on): a
 //! root crate and a dependency crate read from disk (`tests/buck/divider/`), elaborated and
-//! compiled on the transpiled backend, and run on the solver; a design a stage refuses comes
+//! compiled, and run on the solver; a design a stage refuses comes
 //! back with the name of that stage. The compiled library is built under `CARGO_TARGET_TMPDIR`.
 
 use std::path::{Path, PathBuf};
@@ -18,8 +18,7 @@ impl BoundaryProject {
     }
 
     fn project(root: &str) -> ParityProject {
-        let cache = Path::new(env!("CARGO_TARGET_TMPDIR")).join("project-cache");
-        ParityProject::new(&BoundaryProject::fixture(root)).dependency("devices", &BoundaryProject::fixture("devices/lib.msl")).cache(&cache)
+        ParityProject::new(&BoundaryProject::fixture(root)).dependency("devices", &BoundaryProject::fixture("devices/lib.msl"))
     }
 }
 

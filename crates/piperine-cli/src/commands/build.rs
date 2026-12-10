@@ -1,5 +1,5 @@
 //! `BuildCommand`: `piperine build`. Open a session for every run, which compiles its
-//! top on its backend, and say what it did; a run that fails is reported and the others go on.
+//! top, and say what it did; a run that fails is reported and the others go on.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -8,7 +8,6 @@ use piperine_api::{SessionBuilt, Failure, ApiProject, RunSpec, Session};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
-use crate::commands::run::{RunCommand, CommandRunStop};
 use crate::commands::{Locate, Select};
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
@@ -68,18 +67,10 @@ impl BuildCommand {
     /// The lines one run prints: what the session did, and with `--verbose` the generated
     /// source after a compiled or cached line.
     fn build(&self, project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<String, Failure> {
-        let mut spec = spec.clone();
-        let backend = match RunCommand::backend(None, &spec) {
-            Ok(backend) => backend,
-            Err(CommandRunStop::Failed(failure) | CommandRunStop::Usage(failure)) => return Err(failure),
-            Err(CommandRunStop::Closed(error)) => return Err(Failure::Backend(error.to_string())),
-        };
-        spec.backend = Some(backend.name().into());
-        let session = Session::open(project, &spec, settings)?;
+        let session = Session::open(project, spec, settings)?;
         Ok(match session.built() {
-            SessionBuilt::Compiled { source } => self.listed(&spec, "compiled", Some(source)),
-            SessionBuilt::Cached { source } => self.listed(&spec, "cached", Some(source)),
-            SessionBuilt::Interpreted => self.listed(&spec, "interp, nothing to compile", None),
+            SessionBuilt::Compiled { source } => self.listed(spec, "compiled", Some(source)),
+            SessionBuilt::Cached { source } => self.listed(spec, "cached", Some(source)),
         })
     }
 

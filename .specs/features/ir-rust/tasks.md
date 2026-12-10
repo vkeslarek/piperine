@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/ir-rust/design.md`
 **Status**: Approved
-**Build**: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-plan || cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-transpile || cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Build**: `cargo build -p piperine-ir -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-plan || cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-transpile || cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run plan**: `cargo test -p piperine-plan --test circuit shared::`
 **Run reject**: `cargo test -p piperine-transpile --test compile reject::`
 **Run lib**: `cargo test -p piperine-transpile --lib`
@@ -23,7 +23,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run load**: `cargo test -p piperine-transpile --test compile load::`
 **Run compile**: `cargo test -p piperine-transpile --test compile compile::`
 **Run compiled**: `cargo test -p piperine-transpile --test compile compiled::`
-**Run differential**: `cargo test -p piperine-transpile --test analog differential::`
+**Run differential**: `cargo test -p piperine-transpile --test analog compiled_functions::`
 **Run residue**: `cargo test -p piperine-transpile --test analog residue::`
 **Run session**: `cargo test -p piperine-transpile --test compile session::`
 **Run backend**: `cargo test -p piperine-parity --test parity backend::`
@@ -33,7 +33,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run backends**: `cargo test -p piperine-parity --test parity backends::`
 **Run contract**: `cargo test -p piperine-parity --lib`
 **Run irdigital**: `cargo test -p piperine-ir --test model digital::`
-**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
 **Run reaction**: `cargo test -p piperine-transpile --test digital reaction::`
 **Run environment**: `cargo test -p piperine-transpile --test digital environment::`
@@ -1291,7 +1290,7 @@ Proof: run lib | test settings::tests::the_compiler_is_the_variable_then_the_pat
 Proof: run rustc | test the_compiler_is_run_directly_and_cargo_never ... ok
 
 **C13** - No compiler: an error naming `rustc` and saying the interpreter needs none, before any analysis. (RS-03, AC 2; T12)
-Proof: run rustc | test a_missing_compiler_is_named_and_the_interpreter_is_offered ... ok
+Proof: run rustc | test rustc::a_missing_compiler_is_named_with_how_to_provide_one ... ok
 
 **C14** - A failing compiler: an error with its standard error and the path of the source, which is still on disk. (RS-03, AC 3; T16)
 Proof: run compile | test a_compile_error_keeps_the_source_and_shows_stderr ... ok
@@ -1330,13 +1329,13 @@ Proof: run cache | test an_unwritable_directory_is_named ... ok
 Proof: run lib | test settings::tests::the_cache_directory_follows_the_four_rules ... ok
 
 **C26** - Modules are read through `piperine_abi_1` only and bound with `CircuitBuilder::device` as the interpreter's are. (RS-05, AC 1; T17)
-Proof: run compiled | test modules_come_through_the_symbol_and_bind_like_the_interpreter ... ok
+Proof: run compiled | test modules_come_through_the_symbol_and_bind_by_body ... ok
 
 **C27** - Every loaded shape equals the plan's shape entry by entry, for the five M1 bodies. (RS-05, AC 2; T17)
 Proof: run compiled | test loaded_shapes_equal_the_plans_entry_by_entry ... ok
 
-**C28** - One `BodyPlan` type serves both backends. (RS-05, AC 2; T1)
-Proof: run plan | test the_interpreter_and_the_plan_crate_share_one_body_plan ... ok
+**C28** - One `BodyPlan` type serves both backends. (RS-05, AC 2; T1) (retired by code-clarity interpreter-removal-T4: differential: the interpreter is removed; the plan's shape against the served shape is held by piperine-transpile/compile::compiled::loaded_shapes_equal_the_plans_entry_by_entry)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C29** - A file that is not a library: an error naming the file. (RS-05, AC 3; T15)
 Proof: run load | test a_file_that_is_no_library_is_named ... ok
@@ -1351,14 +1350,14 @@ Proof: run load | test a_library_smaller_than_the_host_reads_is_refused ... ok
 **C32** - `unsafe` appears in `src/load.rs` and in no other source of the crate nor in a golden file, except the one export attribute `#[unsafe(no_mangle)]` on `piperine_abi_1` in generated source and goldens (orchestrator ruling, 2026-11-15: RS-05 AC 4 means no `unsafe` block or `unsafe fn` outside `load.rs`). (RS-05, AC 4; T15)
 Proof: run load | test unsafe_lives_in_load_only ... ok
 
-**C33** - Every function of the five M1 bodies: output cells with equal bits and partials equal as `f64` on the two backends, the six `AGE`/`STATIC` cases included. (RS-06, AC 1; T18)
-Proof: run differential | test differential::every_core_function_gives_the_interpreters_bytes ... ok
+**C33** - Every function of the five M1 bodies: output cells with equal bits and partials equal as `f64` on the two backends, the six `AGE`/`STATIC` cases included. (RS-06, AC 1; T18) (retired by code-clarity interpreter-removal-T5: differential: the interpreter is removed; the compiled functions are held by every_compiled_function_passes_verify_partials, the five goldens, residue.rs and the ngspice twins)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C34** - `rt::Dual` gives the interpreter's values and tangents for every operator and method. (RS-06, AC 1; T3)
-Proof: run lib | test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
+**C34** - `rt::Dual` gives the interpreter's values and tangents for every operator and method. (RS-06, AC 1; T3) (retired by code-clarity interpreter-removal-T9: differential: the interpreter is removed; the dual rules are asserted on closed forms by the nine rule tests of real.rs and the rows by each_row_has_the_value_of_rusts_method)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C35** - Every compiled function passes `verify_partials` at `rel_tol` 1e-6. (RS-06, AC 2; T18)
-Proof: run differential | test every_compiled_function_passes_verify_partials ... ok
+Proof: run differential | test compiled_functions::every_compiled_function_passes_verify_partials ... ok
 
 **C36** - The compiled resistor's value has the bits of `g*vp - g*vn` and a right side of exactly 0 over 1000 points. (RS-06, AC 3; T19)
 Proof: run residue | test the_compiled_resistor_matches_the_hand_written_products_bit_for_bit ... ok
@@ -1369,14 +1368,14 @@ Proof: run lib | test print::analog::tests::an_affine_term_is_printed_as_constan
 **C38** - An affine constant `c ≠ 0` leaves a right side within 1 ulp of `max(|c|, |Σ|)` of `−c` over 2000 points. (RS-06, AC 4; T19)
 Proof: run residue | test a_compiled_affine_constant_leaves_at_most_one_ulp ... ok
 
-**C39** - Divider, diode series, AC RC and transient RC agree on the two backends under the contract of each domain, and are equal bit for bit (verification F9). (RS-06, AC 5; T23)
-Proof: run backends | test backends::both_backends_agree_on_the_core_circuits ... ok
+**C39** - Divider, diode series, AC RC and transient RC agree on the two backends under the contract of each domain, and are equal bit for bit (verification F9). (RS-06, AC 5; T23) (retired by code-clarity interpreter-removal-T13: two backends no longer exist; the twins are held by ngspice)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C40** - A panic in compiled code is a `FAULT` with the message; the next call on the instance succeeds. (RS-06, AC 6; T39)
 Proof: run reaction | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok
 
 **C41** - A non-finite value is written as it is. (RS-06, AC 7; T18)
-Proof: run differential | test a_non_finite_value_is_written_as_is ... ok
+Proof: run differential | test compiled_functions::a_non_finite_value_is_written_as_is ... ok
 
 **C42** - `divider` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
 Proof: run parity | test divider ... ok
@@ -1399,20 +1398,20 @@ Proof: run parity | test ac_rc ... ok
 **C48** - `tran_rc` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
 Proof: run parity | test tran_rc ... ok
 
-**C49** - A rejection names the backend. (RS-07, AC 2; T21)
-Proof: run backend | test a_rejection_names_the_backend ... ok
+**C49** - A rejection names the backend. (RS-07, AC 2; T21) (retired by code-clarity interpreter-removal-T13: the choice of a backend is gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C50** - The `Rust` bench runs modules of a loaded library, not the interpreter's. (RS-07, AC 1; T21)
-Proof: run backend | test the_rust_bench_runs_loaded_modules ... ok
+Proof: run backend | test bench_library::the_rust_bench_runs_loaded_modules ... ok
 
 **C51** - The five contracts hold their M1 bounds. (RS-07, AC 3; T22)
 Proof: run contract | test contract::tests::the_five_contracts_carry_bounds_and_rationale ... ok
 
-**C52** - `PIPERINE_BACKEND` = `interp` or `rust` selects that backend only. (RS-07, AC 4; T21)
-Proof: run backend | test the_variable_selects_one_backend ... ok
+**C52** - `PIPERINE_BACKEND` = `interp` or `rust` selects that backend only. (RS-07, AC 4; T21) (retired by code-clarity interpreter-removal-T13: the choice of a backend is gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C53** - Any other value is refused naming `interp` and `rust`. (RS-07, AC 5; T21)
-Proof: run backend | test an_unknown_backend_is_refused_naming_both ... ok
+**C53** - Any other value is refused naming `interp` and `rust`. (RS-07, AC 5; T21) (retired by code-clarity interpreter-removal-T13: the choice of a backend is gone)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C54** - A build reports transpile, compile and load durations, the compiler invocations and the cache hit. (RS-08, AC 1; T16)
 Proof: run compile | test a_build_reports_its_cost ... ok
@@ -1438,8 +1437,8 @@ Proof: run irdigital | test digital::the_core_prints_are_unchanged ... ok
 **C61** - The ten buck-slice bodies pass `check()` and print as their golden texts. (RS-09, AC 3; T29)
 Proof: run irdigital | test the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts ... ok
 
-**C62** - `Interpreter::new` returns `Rejected` naming a body with a carrier, a drive or a reaction. (RS-09, AC 6; T30)
-Proof: run frozen | test a_digital_body_is_rejected_by_name ... ok
+**C62** - `Interpreter::new` returns `Rejected` naming a body with a carrier, a drive or a reaction. (RS-09, AC 6; T30) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C63** - `+ - * / %` and unary `-` equal `i128` arithmetic modulo `2^N` at ten widths. (RS-10, AC 1; T35)
 Proof: run lib | test runtime::integer::tests::arithmetic_wraps_at_every_width ... ok
@@ -1566,7 +1565,7 @@ Proof: run cache | test two_racing_builds_leave_one_entry_and_no_staging ... ok
 Proof: run golden | test a_keyword_identifier_is_raw_and_the_abi_name_is_not ... ok
 
 **C104** - MSL names equal to names the printer generates (`cx`, `self` beside `self_`, `limit_vd_last`, a param named like an environment read, duplicate locals beside `<name>_<index>`, a body whose module would be `rt`) compile and every function gives the interpreter's bytes. (edge case 5; T18; verification F2, F3)
-Proof: run differential | test msl_names_that_equal_generated_names_give_the_interpreters_bytes ... ok
+Proof: run differential | test compiled_functions::msl_names_that_equal_generated_names_compile_and_pass_verify_partials ... ok
 
 **C105** - A panic in compiled code is a `FAULT` carrying the panic message, and the next call on the same instance succeeds: phase A's proof of the criterion C40 holds for phase B. (RS-06, AC 6; T17; verification F1)
 Proof: run compiled | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok

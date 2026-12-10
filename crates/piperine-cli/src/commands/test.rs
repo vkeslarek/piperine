@@ -9,15 +9,14 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, ApiProject, RunSpec, Session, ApiVerdict};
+use piperine_api::{TableCell, Failure, ApiProject, RenderNumber, RunSpec, Session, ApiVerdict};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
-use crate::commands::run::{RunCommand, CommandRunStop};
+use crate::commands::run::RunCommand;
 use crate::commands::{Locate, Select};
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
-use crate::render::number::RenderNumber;
 use crate::render::record::RecordLine;
 
 /// `piperine test`: the project and the runs named (all when none).
@@ -104,12 +103,6 @@ impl TestCommand {
         spec.records = None;
         spec.plot = None;
         spec.streams = Vec::new();
-        let backend = match RunCommand::backend(None, &spec) {
-            Ok(backend) => backend,
-            Err(CommandRunStop::Failed(failure) | CommandRunStop::Usage(failure)) => return Err(failure),
-            Err(CommandRunStop::Closed(error)) => return Err(Failure::Backend(error.to_string())),
-        };
-        spec.backend = Some(backend.name().into());
         let mut session = Session::open_announced(project, &spec, settings, &mut |top| RunCommand::announce(err, &spec.name, top))?;
         let verdict = Rc::new(RefCell::new(ApiVerdict::new()));
         let ran = session.run(verdict.clone());

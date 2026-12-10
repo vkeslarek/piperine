@@ -1,5 +1,5 @@
 //! Symbolic differentiation of an `f64` expression (§14.2.3): [`Differentiation::of`] builds
-//! `∂e/∂v` as ordinary IR expressions next to `e`, so no backend learns a new form.
+//! `∂e/∂v` as ordinary IR expressions next to `e`, so the transpiler learns no new form.
 //!
 //! The variable `v` is a potential probe, a branch flow, or an argument of a function. The rule
 //! of each form is design.md "ddx is symbolic" mechanism 1:

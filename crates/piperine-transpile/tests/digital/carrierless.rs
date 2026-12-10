@@ -1,5 +1,5 @@
-//! A design whose reactions sit in a body with no carrier still runs them on the compiled
-//! backend (msl-cli contract.md D12): the Book's RC low-pass, chapter 1, with its `Monitor`, a
+//! A design whose reactions sit in a body with no carrier still runs them when compiled
+//! (msl-cli contract.md D12): the Book's RC low-pass, chapter 1, with its `Monitor`, a
 //! body with one `Electrical` port, a `cross` and an `emit`, and no `signal`. Built by hand from
 //! the MSL text below, compiled once, and run as a transient; the record of the crossing must
 //! reach the sink. Expected values are the analytic step response of the RC, never the printed
@@ -31,13 +31,14 @@ use piperine_ir::{
 use piperine_plan::RecordLayout;
 use piperine_solver::prelude::{Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
-use piperine_transpile::{Settings, Transpiler};
+use piperine_transpile::Transpiler;
 
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::digital;
 
 use devices::Devices;
 use digital::{Buck, DigitalExpressionBuilder};
+use piperine_parity::compile_cache::CompileCache;
 
 const F: &str = "step.msl";
 const R: f64 = 1e3;
@@ -161,8 +162,7 @@ impl Sink for Seen {
 #[test]
 fn a_reaction_with_no_carrier_runs_and_its_record_arrives() {
     let ir = Arc::new(CarrierlessBodies::step());
-    let cache = tempfile::tempdir().expect("a temp dir");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
     let circuit = compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
     let seen = Seen::default();

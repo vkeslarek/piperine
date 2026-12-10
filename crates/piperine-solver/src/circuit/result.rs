@@ -214,6 +214,8 @@ pub struct TransientStep {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DigitalNets {
     names: Arc<[String]>,
+    /// Whether each net is a record stream's, by net id; empty when the snapshot was not told, and then no net is.
+    records: Arc<[bool]>,
     bytes: Vec<Vec<u8>>,
 }
 
@@ -224,7 +226,14 @@ impl DigitalNets {
     /// When the two lengths differ.
     pub fn new(names: Arc<[String]>, bytes: Vec<Vec<u8>>) -> Self {
         assert_eq!(names.len(), bytes.len(), "one name per net");
-        Self { names, bytes }
+        Self { names, records: Arc::from([]), bytes }
+    }
+
+    /// This snapshot told which nets are a record stream's (`records[i]` for the net `names[i]`): a name that a stream's
+    /// net shares with a net of the design is then the design's.
+    pub fn with_records(mut self, records: Arc<[bool]>) -> Self {
+        self.records = records;
+        self
     }
 
     /// The number of digital nets in the snapshot.
@@ -242,9 +251,25 @@ impl DigitalNets {
         self.bytes.get(idx).map(Vec::as_slice)
     }
 
-    /// The bytes of the net named `name`.
+    /// The bytes of the net named `name`: the first net of the name, except that a record stream's net yields to a net of
+    /// the design of its name (a stream `q` of the instance `Top` beside the signal `Top.q`), as `NetNames` does.
     pub fn by_name(&self, name: &str) -> Option<&[u8]> {
-        self.names.iter().position(|n| n == name).map(|i| self.bytes[i].as_slice())
+        let mut found = None;
+        for (at, candidate) in self.names.iter().enumerate() {
+            if candidate != name {
+                continue;
+            }
+            if !self.is_record(at) {
+                return Some(self.bytes[at].as_slice());
+            }
+            found.get_or_insert(at);
+        }
+        found.map(|at| self.bytes[at].as_slice())
+    }
+
+    /// Whether the net `at` is a record stream's.
+    fn is_record(&self, at: usize) -> bool {
+        self.records.get(at).copied().unwrap_or(false)
     }
 
     /// The nets' names, by net id.
@@ -671,5 +696,34 @@ impl std::fmt::Display for TransferType {
             TransferType::Transresistance => write!(f, "Transresistance (V/I, Ω)"),
             TransferType::CurrentGain => write!(f, "Current Gain (I/I)"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::DigitalNets;
+
+    /// The nets of a design that holds the signal `Top.q` and, from its instance `Top`, a record stream `q`: two nets of one name.
+    struct SameName;
+
+    impl SameName {
+        /// The snapshot, with the record stream's net first (its id is the smaller).
+        fn nets() -> DigitalNets {
+            let names: Arc<[String]> = Arc::from(["Top.q".to_string(), "Top.q".to_string()]);
+            DigitalNets::new(names, vec![vec![1], vec![2]]).with_records(Arc::from([true, false]))
+        }
+    }
+
+    #[test]
+    fn a_name_two_nets_share_is_the_design_net_not_the_record_stream() {
+        assert_eq!(SameName::nets().by_name("Top.q"), Some([2u8].as_slice()));
+    }
+
+    #[test]
+    fn a_snapshot_not_told_the_record_streams_takes_the_first_net_of_the_name() {
+        let names: Arc<[String]> = Arc::from(["Top.q".to_string(), "Top.q".to_string()]);
+        assert_eq!(DigitalNets::new(names, vec![vec![1], vec![2]]).by_name("Top.q"), Some([1u8].as_slice()));
     }
 }

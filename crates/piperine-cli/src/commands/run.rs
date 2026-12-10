@@ -7,15 +7,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Backend, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, RuntimeSelection, SelectionError, Session, Settings, Table, ApiVerdict};
+use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
 use crate::exit::CliExit;
-use crate::render::csv::CsvTable;
 use crate::render::diagnostic::DiagnosticReport;
-use crate::render::json::JsonRecord;
-use crate::render::number::RenderNumber;
 use crate::render::record::RecordLine;
 use crate::render::svg::SvgPlot;
 use crate::render::table::TextTable;
@@ -130,8 +127,7 @@ impl RunCommand {
     }
 
     /// Runs the command: exit 0 when the run completed, 1 for a failed design or run or a
-    /// `fatal` of the model, 2 for a run that cannot be chosen or a backend the flag does not
-    /// name.
+    /// `fatal` of the model, 2 for a run that cannot be chosen.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out, err) {
             Ok(None) => CliExit::Done,
@@ -168,20 +164,18 @@ impl RunCommand {
         }
         let project = self.discover()?;
         let name = if self.lone().is_some() { None } else { self.target.as_deref() };
-        let (spec, settings) = self.selected(&project, name)?;
+        let (mut spec, settings) = self.selected(&project, name)?;
+        let base = self.base(&project)?;
+        // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot needs the rows kept
+        if let (Some(file), None) = (&spec.csv, &spec.plot) {
+            spec.options.table_file = Some(base.join(file));
+        }
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let mut session = Session::open_announced(&project, &spec, &settings, &mut |top| Self::announce(err, &spec.name, top))?;
-        let base = self.base(&project)?;
-        let to = match &spec.records {
-            Some(path) => {
-                let file = std::fs::File::create(base.join(path)).map_err(|error| Failure::Io { path: path.clone(), error })?;
-                Destination::File { file: io::BufWriter::new(file), path: path.clone() }
-            }
-            None => Destination::Terminal { out: out.clone(), all_checks: spec.all_checks },
-        };
+        let to = Self::destination(&spec, &base, out)?;
         {
             let mut out = out.borrow_mut();
-            writeln!(out, "run {}: {}, top {}, backend {}", spec.name, spec.analysis.name(), session.top(), session.backend().name())?;
+            writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
             out.flush()?;
         }
         let live = Rc::new(RefCell::new(LiveRecords { to, closed: None, fatal: None }));
@@ -189,17 +183,36 @@ impl RunCommand {
         live.borrow_mut().finish()?;
         let table = table?;
         let fatal = live.borrow().fatal.clone();
+        Self::write_result(&spec, &session, &table, &base, out)?;
+        Ok(fatal)
+    }
+
+    /// Where the records of the run go: the file `--records` names, else the terminal.
+    fn destination(spec: &RunSpec, base: &Path, out: &Out) -> Result<Destination, CommandRunStop> {
+        Ok(match &spec.records {
+            Some(path) => {
+                let file = std::fs::File::create(base.join(path)).map_err(|error| Failure::Io { path: path.clone(), error })?;
+                Destination::File { file: io::BufWriter::new(file), path: path.clone() }
+            }
+            None => Destination::Terminal { out: out.clone(), all_checks: spec.all_checks },
+        })
+    }
+
+    /// The table of the run as the request asks: the CSV file (already written as the run went when the options named it), else
+    /// the text table, then the plot.
+    fn write_result(spec: &RunSpec, session: &Session, table: &Table, base: &Path, out: &Out) -> Result<(), CommandRunStop> {
         let mut out = out.borrow_mut();
         writeln!(out)?;
-        match &spec.csv {
-            Some(file) => {
+        match (&spec.csv, session.table_file_rows()) {
+            (Some(file), Some(rows)) => writeln!(out, "wrote {} ({rows} rows)", file.display())?,
+            (Some(file), None) => {
                 let mut text = Vec::new();
-                CsvTable::write(&table, &mut text)?;
-                Self::replace(&base, file, &text)?;
+                CsvTable::write(table, &mut text)?;
+                Self::replace(base, file, &text)?;
                 writeln!(out, "wrote {} ({} rows)", file.display(), table.rows.len())?;
             }
-            None => {
-                TextTable::write(&table, &mut *out)?;
+            (None, _) => {
+                TextTable::write(table, &mut *out)?;
                 if let Some(report) = session.noise_report() {
                     TextTable::write_summary(&Table::summary(report), &mut *out)?;
                 }
@@ -208,32 +221,18 @@ impl RunCommand {
         if let Some(file) = &spec.plot {
             let mut text = Vec::new();
             SvgPlot::write(&session.plot()?, &mut text)?;
-            Self::replace(&base, file, &text)?;
+            Self::replace(base, file, &text)?;
             writeln!(out, "wrote {}", file.display())?;
         }
         out.flush()?;
-        Ok(fatal)
+        Ok(())
     }
 
-    /// The run's request and the selected settings: the flag, then `PIPERINE_BACKEND`, then the
-    /// run's `backend` key, then `rust`; the API selects both.
+    /// The run's request and the settings of this process's environment.
     fn selected(&self, project: &ApiProject, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
-        let mut spec = project.request(name, &RequestOverrides { backend: None, ..self.overrides.clone() })?;
-        let selection = RuntimeSelection::from_environment(self.overrides.backend.as_deref(), spec.backend.as_deref()).map_err(|error| match error {
-            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
-            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
-        })?;
-        spec.backend = Some(selection.backend.name().into());
-        Ok((spec, selection.settings))
-    }
-
-    /// For a command that already holds its settings: the flag, then
-    /// `PIPERINE_BACKEND`, then the run's `backend` key, then `rust`; the API selects it.
-    pub(crate) fn backend(flag: Option<&str>, spec: &RunSpec) -> Result<Backend, CommandRunStop> {
-        RuntimeSelection::backend_from_environment(flag, spec.backend.as_deref()).map_err(|error| match error {
-            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
-            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
-        })
+        let spec = project.request(name, &self.overrides)?;
+        let settings = Settings::from_environment().map_err(|error| CommandRunStop::Failed(Failure::Backend(error.to_string())))?;
+        Ok((spec, settings))
     }
 
     /// The line on standard error that says the run's design is being compiled, flushed before

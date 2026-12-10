@@ -1,6 +1,6 @@
 //! The generic `extern "C"` entries over the authoring surface (ABI §9, §15): `RawDeviceType::implemented_by::<D>`
 //! over a `DeviceImplementation` and `RawDeviceType::made_by` over a `&'static` `DeviceFactory` (the factory then
-//! being the device type's data) fill a device type with entries that cut the frame into the lens's buffers, call
+//! being the device type's data) fill a device type with entries that lend the frame to the lens as a window, call
 //! the device inside `catch_unwind`, and turn its result into a status and a failure message. No function unwinds
 //! across the boundary.
 //!
@@ -24,6 +24,62 @@ use crate::shape::frame_lengths::FrameLengths;
 use crate::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex};
 use crate::shape::view::ShapeView;
 use crate::validate::Validator;
+
+/// The buffers of one call's frame as the raw frame holds them (ABI §8.1.3): the pointer list of the reads and of the
+/// writes, and the length the shape gives each position. A lens cuts one buffer per access, so nothing is collected.
+#[derive(Debug)]
+pub(crate) struct FrameWindow<'a> {
+    reads: *const *const u8,
+    read_lengths: &'a [usize],
+    writes: *const *mut u8,
+    write_lengths: &'a [usize],
+    lent: PhantomData<&'a mut [u8]>,
+}
+
+impl<'a> FrameWindow<'a> {
+    /// The window over a frame's pointer lists, cut by `read_lengths` and `write_lengths`.
+    ///
+    /// # Safety
+    ///
+    /// `reads` points to `read_lengths.len()` pointers, each to `read_lengths[i]` bytes valid for `'a`; `writes` points
+    /// to `write_lengths.len()` pointers, each to `write_lengths[i]` writable bytes valid for `'a`, no write buffer
+    /// overlapping another buffer of the frame (ABI §8.1.3).
+    unsafe fn new(reads: *const *const u8, read_lengths: &'a [usize], writes: *const *mut u8, write_lengths: &'a [usize]) -> FrameWindow<'a> {
+        FrameWindow { reads, read_lengths, writes, write_lengths, lent: PhantomData }
+    }
+
+    /// The number of reads.
+    pub(crate) fn read_count(&self) -> usize {
+        self.read_lengths.len()
+    }
+
+    /// The number of writes.
+    pub(crate) fn write_count(&self) -> usize {
+        self.write_lengths.len()
+    }
+
+    /// The buffer of the read at `position`; `None` past the frame.
+    pub(crate) fn read(&self, position: usize) -> Option<&'a [u8]> {
+        let length = *self.read_lengths.get(position)?;
+        if length == 0 {
+            return Some(&[]);
+        }
+        // SAFETY: `new`'s contract: `position` is below the read count, so the pointer list holds it, and it points to
+        // `length` bytes valid for `'a`.
+        Some(unsafe { core::slice::from_raw_parts(*self.reads.add(position), length) })
+    }
+
+    /// The buffer of the write at `position`, lent while the window is borrowed; `None` past the frame.
+    pub(crate) fn write(&mut self, position: usize) -> Option<&mut [u8]> {
+        let length = *self.write_lengths.get(position)?;
+        if length == 0 {
+            return Some(&mut []);
+        }
+        // SAFETY: `new`'s contract: the pointer list holds `position`, its buffer is `length` writable bytes that no
+        // other buffer overlaps, and `&mut self` lends one write buffer at a time.
+        Some(unsafe { core::slice::from_raw_parts_mut(*self.writes.add(position), length) })
+    }
+}
 
 /// An instance as the thunks see it: the device, the hold on its shape, the buffer lengths of its frames, and the
 /// targets of the commit sites of each of its reactions, by which a commit is given its element; all taken once from
@@ -166,57 +222,6 @@ impl<T> Thunk<T> {
         if fault.reshape { status::RESHAPE } else { status::FAULT }
     }
 
-    /// One slice per pointer of `pointers`, of the length `lengths` gives it.
-    ///
-    /// # Safety
-    ///
-    /// `pointers` points to `lengths.len()` pointers, each to `lengths[i]` bytes valid for `'a`.
-    unsafe fn cut<'a>(pointers: *const *const u8, lengths: &[usize]) -> Vec<&'a [u8]> {
-        if lengths.is_empty() {
-            return Vec::new();
-        }
-        // SAFETY: ABI §8.4: `reads` is one pointer per read (the caller's contract above).
-        let pointers = unsafe { core::slice::from_raw_parts(pointers, lengths.len()) };
-        pointers
-            .iter()
-            .zip(lengths)
-            .map(|(pointer, length)| {
-                if *length == 0 {
-                    &[][..]
-                } else {
-                    // SAFETY: ABI §8.1.3: each read buffer has exactly the byte length the shape gives its aspect.
-                    unsafe { core::slice::from_raw_parts(*pointer, *length) }
-                }
-            })
-            .collect()
-    }
-
-    /// As `cut`, for the writable buffers of the writes.
-    ///
-    /// # Safety
-    ///
-    /// `pointers` points to `lengths.len()` pointers, each to `lengths[i]` writable bytes valid for `'a`, no two
-    /// overlapping.
-    unsafe fn cut_mut<'a>(pointers: *const *mut u8, lengths: &[usize]) -> Vec<&'a mut [u8]> {
-        if lengths.is_empty() {
-            return Vec::new();
-        }
-        // SAFETY: ABI §8.4: `writes` is one pointer per write.
-        let pointers = unsafe { core::slice::from_raw_parts(pointers, lengths.len()) };
-        pointers
-            .iter()
-            .zip(lengths)
-            .map(|(pointer, length)| {
-                if *length == 0 {
-                    &mut [][..]
-                } else {
-                    // SAFETY: ABI §8.1.3: one buffer per write, of its length, so no two alias.
-                    unsafe { core::slice::from_raw_parts_mut(*pointer, *length) }
-                }
-            })
-            .collect()
-    }
-
     /// The values `create` received, each checked against the parameters of the default shape: a value names a
     /// `PARAMETER` discrete pin and has the byte length of its layout (ABI §8.2).
     fn parameter_values<'v>(default_shape: &RawShape<'_>, values: List<'v, RawParameterValue<'v>>) -> Result<ParameterValues<'v>, Fault> {
@@ -304,7 +309,7 @@ impl<T> Thunk<T> {
         let _ = catch_unwind(AssertUnwindSafe(move || drop(instance)));
     }
 
-    /// The body of every `evaluate`: cuts the frame into the lens's buffers and runs `run` on the instance inside
+    /// The body of every `evaluate`: makes the frame the lens's window and runs `run` on the instance inside
     /// `guarded`.
     ///
     /// # Safety
@@ -333,20 +338,20 @@ impl<T> Thunk<T> {
                 return Err(Fault::new(0, format!("function {index} does not exist")));
             };
             // SAFETY: ABI §8.4: `reads` and `writes` hold one pointer per read and per write, each to a buffer of the
-            // length the shape gives its aspect.
-            let (reads, writes) = unsafe { (Self::cut(frame.reads, reads), Self::cut_mut(frame.writes, writes)) };
+            // length the shape gives its aspect, and no write buffer overlaps another buffer.
+            let window = unsafe { FrameWindow::new(frame.reads, reads, frame.writes, writes) };
             let (wanted, values): (&[u8], &mut [f64]) = if partials == 0 {
                 (&[], &mut [])
             } else {
                 // SAFETY: ABI §8.4: `wanted` and `partials` hold one entry per partial.
                 unsafe { (core::slice::from_raw_parts(frame.wanted, partials), core::slice::from_raw_parts_mut(frame.partials, partials)) }
             };
-            run(&instance.device, function, &mut FunctionFrameLens::new(reads, writes, wanted, values))?;
+            run(&instance.device, function, &mut FunctionFrameLens::over(window, wanted, values))?;
             Ok(status::OK)
         })
     }
 
-    /// The body of every `react`: cuts the frame, sends each commit to the commit queue and runs `run` on the
+    /// The body of every `react`: makes the frame the lens's window, sends each commit to the commit queue and runs `run` on the
     /// instance inside `guarded`; a request for another shape is a fault here.
     ///
     /// # Safety
@@ -374,8 +379,9 @@ impl<T> Thunk<T> {
             ) else {
                 return Err(Fault::new(0, format!("reaction {index} does not exist")));
             };
-            // SAFETY: ABI §8.5: `reads` holds one pointer per read.
-            let reads = unsafe { Self::cut(frame.reads, reads) };
+            // SAFETY: ABI §8.5: `reads` holds one pointer per read, each to a buffer of the length the shape gives its
+            // aspect; a reaction has no write.
+            let window = unsafe { FrameWindow::new(frame.reads, reads, core::ptr::null(), &[]) };
             // SAFETY: ABI §8.5: `commit_queue` is the caller's queue, valid for this call.
             let queue: &RawCommitQueue = unsafe { &*frame.commit_queue };
             if (queue.size as usize) < size_of::<RawCommitQueue>() {
@@ -392,7 +398,7 @@ impl<T> Thunk<T> {
                 // call, and `bytes` lives for it.
                 unsafe { (queue.commit)(context, site, element, declared.offset + offset, bytes.len() as u32, bytes.as_ptr(), after) }
             };
-            let outcome = run(&instance.device, reaction, &mut ReactionFrameLens::new(reads, &mut send, targets));
+            let outcome = run(&instance.device, reaction, &mut ReactionFrameLens::over(window, &mut send, targets));
             Ok(match outcome.map_err(|fault| Self::without_reshape(fault, "react"))? {
                 ReactionOutcome::Continue => status::OK,
                 ReactionOutcome::Finish => status::FINISH,

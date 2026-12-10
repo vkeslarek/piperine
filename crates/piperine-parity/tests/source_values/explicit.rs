@@ -1,6 +1,6 @@
-//! The explicit model of unknowns run from MSL source on the Rust backend (feature
+//! The explicit model of unknowns run from MSL source (feature
 //! `explicit-unknowns`): one test per run-time criterion, each model written in `tests/explicit/`,
-//! elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
+//! elaborated by the front end, compiled and run on the solver. Every
 //! expected value is written from the rule it cites (part I §3.3, §5.1, §13), never read back from
 //! the model.
 #![cfg(unix)]

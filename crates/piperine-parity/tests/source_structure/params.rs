@@ -1,5 +1,5 @@
-//! Param values, initial values and param history run from MSL source on the Rust backend: each module is written in `tests/structure/params.msl`,
-//! elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
+//! Param values, initial values and param history run from MSL source: each module is written in `tests/structure/params.msl`,
+//! elaborated by the front end, compiled and run on the solver. Every
 //! expected value is written from the criterion it cites, with its closed form beside the assertion.
 #![cfg(unix)]
 

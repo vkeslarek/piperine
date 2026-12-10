@@ -30,6 +30,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run options**: `cargo test -p piperine-api --test params options::an_hour`
 **Run hostset**: `cargo test -p piperine-solver --test host host_set::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
+**Run buck_accuracy**: `cargo test -p piperine-api --test buck_accuracy`
 
 Executors: every task is Sonnet (user rule); a different model verifies. The worktree is
 `/home/keslarek/Git/piperine-transient-performance` on `feature/transient-performance`. Cargo runs with
@@ -738,13 +739,14 @@ Proof: run digital | test a_change_found_at_a_later_microstep_rewinds_the_instan
 Proof: run digital | test a_commit_delayed_by_an_expression_makes_no_landing_at_its_making ... ok
 
 **C15** - The buck's first 100 µs land at most 1 000 times (TP-03, AC 6; T17)
-Proof: run buckacc | test the_first_100_microseconds_land_at_most_1000_times ... ok
+Proof: run buck_accuracy | test buck_accuracy::the_first_100_microseconds_land_at_most_1000_times ... ok
 
 **C16** - A step that ends on a landing and reads no jump is tested for truncation error (TP-04, AC 1; T9)
 Proof: run solver | test a_landing_step_over_the_tolerance_is_rejected_and_retaken_smaller ... ok
 
 **C17** - A failing landing step is rejected, restored and retaken smaller, with the instants replayed (TP-04, AC 2; T9)
-Proof: run solver | test the_instants_run_ahead_of_a_rejected_step_leave_no_record ... ok
+Proof: run solver | test the_landing_instant_of_a_rejected_step_runs_once_after_the_accept ... ok
+Proof: run solver | test an_instant_run_ahead_of_a_rejected_step_is_undone_and_runs_again ... ok
 
 **C18** - Appendix C.2, D.4 and F say the landing step is tested (TP-04, AC 3; T6) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -763,7 +765,7 @@ Proof: run solver | test a_jump_step_at_the_floor_is_accepted_and_counted ... ok
 Proof: run solver | test jump_step::an_ideal_step_is_read_by_an_rc_to_one_minus_euler_to_the_minus_one ... ok
 
 **C23** - The buck's first 100 µs are within 0.104 mV of the `max_step = 1e-10` run (TP-05, AC 5; T11)
-Proof: run buckacc | test buck_accuracy::the_first_100_microseconds_match_the_fine_reference_within_0_104_millivolts ... ok
+Proof: run buck_accuracy | test buck_accuracy::the_first_100_microseconds_match_the_fine_reference_within_0_104_millivolts ... ok
 
 **C24** - §15.2 rule 6 and Appendix C.2 state the estimate and the retake (TP-05, AC 6; T6) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -802,13 +804,13 @@ Proof: run newton | test with_timing_a_solve_reports_both_totals ... ok
 Proof: run solver | test a_pure_analog_circuit_runs_no_instant ... ok
 
 **C36** - The buck's instants run are at most scheduled instants plus crossings plus landings (TP-08, AC 2; T22)
-Proof: run buckacc | test the_first_100_microseconds_run_an_instant_only_where_something_is_due ... ok
+Proof: run buck_accuracy | test buck_accuracy::the_first_100_microseconds_run_an_instant_only_where_something_is_due ... ok
 
 **C37** - The open-loop fixture's records are equal in both rules (TP-09, AC 1; T16)
 Proof: run solver | test the_open_loop_fixture_gives_the_same_observations_in_both_rules ... ok
 
 **C38** - A rejected step undoes every instant run ahead of it (TP-09, AC 2; T9)
-Proof: run solver | test the_instants_run_ahead_of_a_rejected_step_leave_no_record ... ok
+Proof: run solver | test an_instant_run_ahead_of_a_rejected_step_is_undone_and_runs_again ... ok
 
 **C39** - Instants run in increasing `(t, n)` in both rules (TP-09, AC 3; T16)
 Proof: run solver | test the_observations_of_both_rules_come_in_time_order ... ok
@@ -832,8 +834,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C46** - The two backends print the same bytes for the twins (TP-09, AC 4; T23)
-Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
+**C46** - The two backends print the same bytes for the twins (TP-09, AC 4; T23) (retired by code-clarity interpreter-removal-T18: the interpreter is removed)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C47** - The pinned time grid of the RC transient is unmoved (TP-09, AC 4; T23)
 Proof: run grid | test parity_rc_transient ... ok

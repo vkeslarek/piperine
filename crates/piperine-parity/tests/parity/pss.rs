@@ -4,7 +4,6 @@
 //! the end of its high half agrees with the closed form `1 / (1 + exp(-T / (2 RC)))`. ngspice's own
 //! `.pss` is not a reference for a driven circuit, so a long `.tran` is the oracle.
 
-use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
@@ -34,18 +33,18 @@ impl PssRun {
     }
 }
 
-/// A periodic-steady-state twin compared with the reference on one backend.
+/// A periodic-steady-state twin compared with the reference.
 struct PssComparison;
 
 impl PssComparison {
-    fn compare(reference: &NgspiceReference, backend: Backend) {
-        let mut bench = Bench::load_on("pss_rc", backend);
+    fn compare(reference: &NgspiceReference) {
+        let mut bench = Bench::load("pss_rc");
         let out = bench.node("vout");
         let orbit = bench
             .circuit()
             .pss(PssRun::options(), AnalysisContext::default())
             .and_then(|solver| solver.solve())
-            .unwrap_or_else(|error| panic!("pss_rc: no orbit on {}: {error}", backend.name()));
+            .unwrap_or_else(|error| panic!("pss_rc: no orbit: {error}"));
         let steps: Vec<_> = orbit.trace.iter().collect();
         let waveform = Waveform::new(steps.iter().map(|s| s.time()).collect(), steps.iter().map(|s| s.get_node(&out).expect("v(vout)")).collect());
         let mut worst = (0.0_f64, 0.0_f64);
@@ -61,7 +60,7 @@ impl PssComparison {
         let closed = 1.0 / (1.0 + (-PssRun::PERIOD / (2.0 * PssRun::TAU)).exp());
         let actual = waveform.at(half).expect("the orbit holds the end of the high half");
         note(closed, actual, half);
-        let at = Point::new("pss_rc", "v(vout), end of the high half", Coordinate::Time(half)).with_backend(backend.name());
+        let at = Point::new("pss_rc", "v(vout), end of the high half", Coordinate::Time(half));
         ToleranceContract::TRAN_VOLTAGE.assert(&at, closed, actual);
 
         if let NgspiceReference::Golden(golden) = reference {
@@ -72,26 +71,22 @@ impl PssComparison {
             let mut compared = 0;
             for (time, wanted) in rows.iter().filter(|(t, _)| *t >= last_from - 1e-12) {
                 let phase = (time - last_from).clamp(0.0, PssRun::PERIOD);
-                let actual = waveform.at(PssRun::TSTAB + phase).unwrap_or_else(|| panic!("pss_rc: phase {phase:e} s lies outside the orbit on {}", backend.name()));
+                let actual = waveform.at(PssRun::TSTAB + phase).unwrap_or_else(|| panic!("pss_rc: phase {phase:e} s lies outside the orbit"));
                 note(*wanted, actual, phase);
-                let at = Point::new("pss_rc", "v(vout)", Coordinate::Time(*time)).with_ngspice(golden.version()).with_backend(backend.name());
+                let at = Point::new("pss_rc", "v(vout)", Coordinate::Time(*time)).with_ngspice(golden.version());
                 ToleranceContract::TRAN_VOLTAGE.assert(&at, *wanted, actual);
                 compared += 1;
             }
             assert_eq!(compared, 101, "pss_rc: the last period holds 101 grid rows");
         }
-        eprintln!("pss_rc on {}: worst deviation {:e} V at {:e} s (closed form {closed:e}, orbit {actual:e}), {} shooting iterations, residual {:e}", backend.name(), worst.0, worst.1, orbit.stats.shoot_iterations, orbit.stats.residual);
+        eprintln!("pss_rc: worst deviation {:e} V at {:e} s (closed form {closed:e}, orbit {actual:e}), {} shooting iterations, residual {:e}", worst.0, worst.1, orbit.stats.shoot_iterations, orbit.stats.residual);
     }
 }
 
 #[test]
 fn pss_rc() {
     let reference = Ngspice::from_environment().run("pss_rc");
-    // the source reads `now()`, which the interpreter (the M1 analog subset) does not run: the
-    // Rust backend is the one that runs the twin
-    for backend in BackendSelection::selected().into_iter().filter(|backend| *backend == Backend::Rust) {
-        PssComparison::compare(&reference, backend);
-    }
+    PssComparison::compare(&reference);
 }
 
 #[test]
@@ -100,11 +95,7 @@ fn pss_rc_through_a_session() {
     // grid (0.04 us), the table's 101 rows against the last period of ngspice's transient at the
     // same phase, and the end of the high half against the closed form
     let reference = Ngspice::from_environment().run("pss_rc");
-    let backend = Backend::Rust;
-    if !BackendSelection::selected().contains(&backend) {
-        return;
-    }
-    let table = HostRun::new("pss_rc", "pss", backend)
+    let table = HostRun::new("pss_rc", "pss")
         .keys(|keys| {
             keys.period = Some(PssRun::PERIOD);
             keys.tstab = Some(PssRun::TSTAB);
@@ -116,14 +107,14 @@ fn pss_rc_through_a_session() {
     assert_eq!(table.rows.len(), 101, "pss_rc: the grid of 0.04 us holds 101 rows over one period");
     let closed = 1.0 / (1.0 + (-PssRun::PERIOD / (2.0 * PssRun::TAU)).exp());
     let half = HostRun::real(&table.rows[50][1]);
-    let at = Point::new("pss_rc", "v(vout), end of the high half, through a session", Coordinate::Time(PssRun::TSTAB + PssRun::PERIOD / 2.0)).with_backend(backend.name());
+    let at = Point::new("pss_rc", "v(vout), end of the high half, through a session", Coordinate::Time(PssRun::TSTAB + PssRun::PERIOD / 2.0));
     ToleranceContract::TRAN_VOLTAGE.assert(&at, closed, half);
     if let NgspiceReference::Golden(golden) = &reference {
         let rows = golden.real("pss_rc_tran");
         let last: Vec<&(f64, f64)> = rows.iter().filter(|(time, _)| *time >= (PssRun::PERIODS - 1.0) * PssRun::PERIOD - 1e-12).collect();
         assert_eq!(last.len(), table.rows.len(), "pss_rc: ngspice's last period holds one row per row of the table");
         for (row, (time, wanted)) in table.rows.iter().zip(last) {
-            let at = Point::new("pss_rc", "v(vout) through a session", Coordinate::Time(*time)).with_ngspice(golden.version()).with_backend(backend.name());
+            let at = Point::new("pss_rc", "v(vout) through a session", Coordinate::Time(*time)).with_ngspice(golden.version());
             ToleranceContract::TRAN_VOLTAGE.assert(&at, *wanted, HostRun::real(&row[1]));
         }
     }

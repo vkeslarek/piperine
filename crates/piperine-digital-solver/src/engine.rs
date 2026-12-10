@@ -5,13 +5,15 @@
 pub mod advance;
 pub mod instant;
 
+use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
+use crate::fused::FusedPasses;
 use crate::net::{DigitalNetId, DigitalNetKind};
-use crate::observe::{ObservationBuffer, ObserveObservation};
+use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, WatchSet};
 use crate::passing::PassingValues;
 
 use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
 use crate::queue::{Pending, Queue, QueueMark, QueueWriter};
-use crate::run::{InstantEnvironment, DirtySet, FunctionRun};
+use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
 use crate::store::{Store, StoreMark};
 use crate::tick::DigitalTick;
@@ -93,13 +95,12 @@ pub struct EngineOutcome {
     pub passing: Vec<(DigitalNetId, Vec<u8>)>,
 }
 
-/// The engine's state at one point: the store, the queue, how many observations existed, and the
-/// bookkeeping that follows them. Taking and restoring one calls no device (ABI §8.5, Annex D, §8.2, §8.3).
+/// What a checkpoint and a mark both keep beside the store and the queue: the dirty steps, the count of observations,
+/// the clock and the bookkeeping of the instant being run. Small, so it is copied whichever way the nets are saved.
 #[derive(Clone, Debug, PartialEq)]
-pub struct EngineCheckpoint {
-    store: Store,
-    queue: Queue,
-    dirty: DirtySet,
+struct EnginePosition {
+    /// The dirty steps of the order.
+    dirty: DirtyContent,
     observed: usize,
     now: DigitalTick,
     call: u32,
@@ -110,6 +111,48 @@ pub struct EngineCheckpoint {
     /// The settle commits held when it was taken: a restore brings them back, so a rejected step
     /// keeps them for the retried time point and a landing it made is taken back (§15 S5).
     settle_commits: SettleCommits,
+    /// What the fused units' calls left for later microsteps of the instant it was taken in.
+    passes: FusedPasses,
+}
+
+impl EnginePosition {
+    /// The bookkeeping of `engine` now.
+    fn of(engine: &EngineDigital) -> EnginePosition {
+        EnginePosition {
+            dirty: engine.dirty.content(),
+            observed: engine.observation.mark(),
+            now: engine.now,
+            call: engine.call,
+            running: engine.running,
+            suspended: engine.suspended,
+            passing: engine.passing.clone(),
+            settle_commits: engine.settle_commits.clone(),
+            passes: engine.plan.passes.clone(),
+        }
+    }
+
+    /// Puts the bookkeeping of `engine` back as it was taken; the observations made since are forgotten.
+    fn restore(&self, engine: &mut EngineDigital) {
+        engine.dirty.restore(&self.dirty);
+        engine.observation.truncate(self.observed);
+        engine.now = self.now;
+        engine.call = self.call;
+        engine.running = self.running;
+        engine.suspended = self.suspended;
+        engine.passing = self.passing.clone();
+        engine.settle_commits = self.settle_commits.clone();
+        engine.plan.passes = self.passes.clone();
+    }
+}
+
+/// The engine's state at one point: the store, the queue, how many observations existed, and the
+/// bookkeeping that follows them. Taking and restoring one calls no device (ABI §8.5, Annex D, §8.2, §8.3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EngineCheckpoint {
+    store: Store,
+    queue: Queue,
+    /// The dirty steps, the clock and the bookkeeping of the instant.
+    position: EnginePosition,
 }
 
 /// A place of the engine to rewind to without a copy of its state: the journal
@@ -119,23 +162,21 @@ pub struct EngineCheckpoint {
 pub struct Mark {
     store: StoreMark,
     queue: QueueMark,
-    dirty: DirtySet,
-    observed: usize,
-    now: DigitalTick,
-    call: u32,
-    running: bool,
-    suspended: Option<(DigitalTick, u32)>,
-    /// What the analog-read nets passed through in the instant it was taken in.
-    passing: PassingValues,
-    /// The settle commits held when it was taken: a restore brings them back, so a rejected step
-    /// keeps them for the retried time point and a landing it made is taken back (§15 S5).
-    settle_commits: SettleCommits,
+    /// The dirty steps (in the size of what is dirty), the clock and the bookkeeping of the instant.
+    position: EnginePosition,
+}
+
+impl Mark {
+    /// How many dirty steps of the order the mark saved (a diagnostic): a mark costs what is dirty.
+    pub fn dirty_steps(&self) -> usize {
+        self.position.dirty.len()
+    }
 }
 
 impl EngineCheckpoint {
     /// The tick of the last instant entered when it was taken.
     pub fn now(&self) -> DigitalTick {
-        self.now
+        self.position.now
     }
 }
 
@@ -149,7 +190,7 @@ pub struct EngineDigital {
     pub(crate) store: Store,
     pub(crate) queue: Queue,
     pub(crate) observation: ObservationBuffer,
-    pub(crate) dirty: DirtySet,
+    pub(crate) dirty: DirtyOrder,
     /// The tick of the last instant entered.
     pub(crate) now: DigitalTick,
     /// The commits of the settle phase held for the next time point (§15 S1).
@@ -171,6 +212,16 @@ pub struct EngineDigital {
     pub(crate) continuation: (f64, f64),
     /// The full copies of the state `checkpoint` has taken (a diagnostic).
     pub(crate) checkpoints_taken: std::sync::atomic::AtomicU64,
+    /// Where each net's settled value sits among the commits due at the microstep being applied.
+    pub(crate) settle_slots: SettleSlots,
+    /// The nets that changed or fired in a microstep, as the store lists them: reused from microstep to microstep.
+    pub(crate) changed_nets: Vec<DigitalNetId>,
+    /// The commits due at a microstep, as the queue gives them: reused from microstep to microstep.
+    pub(crate) due_commits: Vec<Pending>,
+    /// The nets the commits due at a microstep wrote: reused from microstep to microstep.
+    pub(crate) settled: SettledNets,
+    /// The nets an instant fired and the analog-read nets it changed: reused from instant to instant.
+    pub(crate) reached: ReachedNets,
 }
 
 impl EngineDigital {
@@ -184,7 +235,7 @@ impl EngineDigital {
                 store.seed(DigitalNetId(index as u32), &net.initial_value);
             }
         }
-        let dirty = DirtySet::all(&plan);
+        let dirty = DirtyOrder::all(&plan);
         EngineDigital {
             plan,
             limits,
@@ -203,6 +254,11 @@ impl EngineDigital {
             last_run: None,
             continuation: (0.0, 1.0),
             checkpoints_taken: std::sync::atomic::AtomicU64::new(0),
+            settle_slots: SettleSlots::default(),
+            changed_nets: Vec::new(),
+            due_commits: Vec::new(),
+            settled: SettledNets::default(),
+            reached: ReachedNets::default(),
         }
     }
 
@@ -237,8 +293,8 @@ impl EngineDigital {
     pub fn start_at(&mut self, tick: DigitalTick) -> Result<(), DigitalError> {
         self.store = Store::new(&self.plan.nets);
         self.queue = Queue::new();
-        self.observation = ObservationBuffer::new();
-        self.dirty = DirtySet::all(&self.plan);
+        self.observation.clear();
+        self.dirty = DirtyOrder::all(&self.plan);
         self.now = tick;
         self.call = 0;
         self.running = true;
@@ -264,7 +320,7 @@ impl EngineDigital {
                 net: DigitalNetId(i as u32),
                 element: None,
                 offset: 0,
-                bytes: net.initial_value.clone(),
+                bytes: self.queue.spare_bytes().copy(&net.initial_value),
                 writer: QueueWriter::Host,
                 statement: 0,
                 made: (tick, 0),
@@ -291,7 +347,7 @@ impl EngineDigital {
     /// functions still wait for their first evaluation.
     pub fn next_due(&self) -> Option<DigitalTick> {
         let queued = self.queue.next_due().map(|(t, _)| t);
-        match (queued, self.dirty.any()) {
+        match (queued, !self.dirty.is_empty()) {
             (Some(t), true) => Some(t.min(self.now)),
             (Some(t), false) => Some(t),
             (None, true) => Some(self.now),
@@ -305,7 +361,7 @@ impl EngineDigital {
     /// instant and [`pass_instant`](Self::pass_instant) instead.
     pub fn is_idle_at(&self, at: DigitalTick) -> bool {
         self.suspended.is_none()
-            && !self.dirty.any()
+            && self.dirty.is_empty()
             && self.plan.analysis().settle_nets().is_empty()
             && self.queue.next_due().is_none_or(|(due, _)| due > at)
     }
@@ -348,7 +404,7 @@ impl EngineDigital {
             net,
             element: Some(element),
             offset,
-            bytes: bytes.to_vec(),
+            bytes: self.queue.spare_bytes().copy(bytes),
             writer: QueueWriter::Host,
             statement: 0,
             made: (self.now, 0),
@@ -371,7 +427,16 @@ impl EngineDigital {
     /// suspended for the host's waiters, due at the microstep it continues at (R7).
     ///
     /// A write to a `STRUCTURAL` net while a run is in progress is refused, and nothing changes (P5).
+    ///
+    /// A member net of a fused unit is written in its unit's state: a register slot at its offset in `registers`; a
+    /// slot of `derived`, or one whose `PREVIOUS` the unit keeps, is refused by name.
     pub fn host_commit(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8], at: DigitalTick) -> Result<(), DigitalError> {
+        if (net.0 as usize) < self.plan.nets.len() {
+            let (target, offset_in_target) = self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
+            if target != net {
+                return self.host_commit(target, offset_in_target, bytes, at);
+            }
+        }
         let Some(spec) = self.plan.nets.get(net.0 as usize) else {
             return Err(DigitalError::HostWrite { net: format!("#{}", net.0), reason: "no such net" });
         };
@@ -390,7 +455,7 @@ impl EngineDigital {
             net,
             element: None,
             offset,
-            bytes: bytes.to_vec(),
+            bytes: self.queue.spare_bytes().copy(bytes),
             writer: QueueWriter::Host,
             statement: 0,
             made: (self.now, 0),
@@ -406,7 +471,8 @@ impl EngineDigital {
 
     /// Registers a host waiter on event net `net` (ABI Annex D): the host is an `IRREVERSIBLE`
     /// reaction on it. A look-ahead stops before an instant that fires it; `run_instant` suspends
-    /// that instant after the microstep it fired in and reports it in `EngineOutcome::host_events`.
+    /// that instant after the microstep it fired in and reports it in `EngineOutcome::host_events`. On a plan that holds
+    /// a fused unit the next instant is refused, naming the waiter and the units.
     pub fn wait(&mut self, net: DigitalNetId) {
         if !self.waited.contains(&net) {
             self.waited.push(net);
@@ -460,35 +526,13 @@ impl EngineDigital {
     /// The state to come back to with `restore`.
     pub fn checkpoint(&self) -> EngineCheckpoint {
         self.checkpoints_taken.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        EngineCheckpoint {
-            store: self.store.clone(),
-            queue: self.queue.clone(),
-            dirty: self.dirty.clone(),
-            observed: self.observation.mark(),
-            now: self.now,
-            call: self.call,
-            running: self.running,
-            suspended: self.suspended,
-            passing: self.passing.clone(),
-            settle_commits: self.settle_commits.clone(),
-        }
+        EngineCheckpoint { store: self.store.clone(), queue: self.queue.clone(), position: EnginePosition::of(self) }
     }
 
     /// A mark to `rewind` to: the store and the queue journal what changes from here, so no net
     /// is copied. Release it with `release` once it is no longer needed.
     pub fn mark(&mut self) -> Mark {
-        Mark {
-            store: self.store.mark(),
-            queue: self.queue.mark(),
-            dirty: self.dirty.clone(),
-            observed: self.observation.mark(),
-            now: self.now,
-            call: self.call,
-            running: self.running,
-            suspended: self.suspended,
-            passing: self.passing.clone(),
-            settle_commits: self.settle_commits.clone(),
-        }
+        Mark { store: self.store.mark(), queue: self.queue.mark(), position: EnginePosition::of(self) }
     }
 
     /// Puts the engine back as `mark` found it, as `restore` does a checkpoint: store, queue and
@@ -496,14 +540,7 @@ impl EngineDigital {
     pub fn rewind(&mut self, mark: &Mark) {
         self.store.rewind(&mark.store);
         self.queue.rewind(&mark.queue);
-        self.dirty = mark.dirty.clone();
-        self.observation.truncate(mark.observed);
-        self.now = mark.now;
-        self.call = mark.call;
-        self.running = mark.running;
-        self.suspended = mark.suspended;
-        self.passing = mark.passing.clone();
-        self.settle_commits = mark.settle_commits.clone();
+        mark.position.restore(self);
     }
 
     /// Ends the newest open mark; the journals empty with the outermost.
@@ -518,6 +555,12 @@ impl EngineDigital {
         self.checkpoints_taken.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// How many times a commit due at a microstep has looked up the slot of its net since the engine was
+    /// built: one per commit to a discrete net, whatever else is due (a diagnostic).
+    pub fn settle_lookups(&self) -> u64 {
+        self.settle_slots.lookups()
+    }
+
     /// The number of nets a `rewind` would put back: those written since the oldest open mark
     /// (a diagnostic).
     /// Kept for the checkpoint tests; a host that restores the journal reads it.
@@ -525,26 +568,29 @@ impl EngineDigital {
         self.store.journal_len()
     }
 
+    /// The number of operations the queue's journal holds: those made since the oldest open mark, none when no mark is
+    /// open (a diagnostic, as `journaled_nets` is for the store).
+    pub fn journaled_commits(&self) -> usize {
+        self.queue.journal_len()
+    }
+
     /// Puts the engine back as `cp` found it: store, queue and observations equal, byte for byte,
     /// and no device is called. Observations already drained stay drained.
     pub fn restore(&mut self, cp: &EngineCheckpoint) {
         self.store = cp.store.clone();
         self.queue = cp.queue.clone();
-        self.dirty = cp.dirty.clone();
-        self.observation.truncate(cp.observed);
-        self.now = cp.now;
-        self.call = cp.call;
-        self.running = cp.running;
-        self.suspended = cp.suspended;
-        self.passing = cp.passing.clone();
-        self.settle_commits = cp.settle_commits.clone();
+        cp.position.restore(self);
     }
 
     /// Checks a host write to a `PARAM` or `GLOBAL` net before it is committed (ABI §9.3, §9.4): the
     /// parameter cone downstream of the net runs on a copy of the store. A false `check` pin anywhere
     /// in the design (every dependent `where` is re-checked, §8.1.23) refuses
     /// the write and names the pin; a `RESHAPE` names the instance. Nothing of the engine changes.
+    /// A write of a member net of a fused unit that `host_commit` would refuse is refused here, the same way.
     pub fn shadow(&self, net: DigitalNetId, offset: u32, bytes: &[u8]) -> Result<EngineShadow, DigitalError> {
+        if (net.0 as usize) < self.plan.nets.len() {
+            self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
+        }
         let analysis = self.plan.analysis();
         if !analysis.is_param_net(net) || analysis.writer(net) != NetWriter::Host {
             return Ok(EngineShadow::Accept);
@@ -554,7 +600,7 @@ impl EngineDigital {
         // net runs whether or not the value changed: a check reads the other params as they are
         // now, so a write of the value a param already holds is still checked against them.
         let mut dirty = self.dirty.clone();
-        let mut obs = ObservationBuffer::new();
+        let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
         let here = (self.now, 0);
         FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).write_net(net, offset, bytes, here);
         dirty.mark_net(&self.plan, net);
@@ -579,19 +625,33 @@ impl EngineDigital {
         self.plan.nets[net.0 as usize].name.clone()
     }
 
-    /// The bytes of `net` now.
+    /// The bytes of `net` now; of a member net of a fused unit, its slot's bytes in the unit's state.
     pub fn read(&self, net: DigitalNetId) -> &[u8] {
-        self.store.value(net)
+        match self.plan.fused.slice(net) {
+            Some(slice) => &self.store.value(slice.state)[slice.offset as usize..(slice.offset + slice.length) as usize],
+            None => self.store.value(net),
+        }
     }
 
-    /// The bytes of `net` as the analog side reads them: an array net's windows the analog copy holds, one after the other.
+    /// The bytes of `net` as the analog side reads them: an array net's windows the analog copy holds, one after the other;
+    /// a member net of a fused unit, its slot (no analog pin is bound to one).
     pub fn read_analog(&self, net: DigitalNetId) -> Vec<u8> {
-        self.store.analog_value(net, &self.plan.nets[net.0 as usize])
+        match self.plan.fused.slice(net) {
+            Some(_) => self.read(net).to_vec(),
+            None => self.store.analog_value(net, &self.plan.nets[net.0 as usize]),
+        }
     }
 
     /// The plan this engine runs.
     pub fn plan(&self) -> &DigitalPlan {
         &self.plan
+    }
+
+    /// Narrows what the engine observes to `watch`, from now on (a sink's interest). A run starts with everything
+    /// watched; the analog boundary, the host's waiters and the dirty marks never read an observation, so a narrower
+    /// set takes none of them away.
+    pub fn watch(&mut self, watch: WatchSet) {
+        self.observation.watch(watch);
     }
 
     /// The observations of finished microsteps not yet drained.
@@ -600,8 +660,21 @@ impl EngineDigital {
         self.observation.list()
     }
 
-    /// Hands out every observation made since the last drain.
+    /// Hands out every observation made since the last drain, named.
     pub fn drain_observations(&mut self) -> Vec<ObserveObservation> {
         self.observation.drain()
+    }
+
+    /// Hands out every observation made since the last drain by id: the owner names each with
+    /// `plan().observation_names()` where it delivers it.
+    pub fn drain_events(&mut self) -> Vec<ObservedEvent> {
+        self.observation.drain_events()
+    }
+
+    /// As `drain_events`, each observation handed to `visit` with the plan and its bytes borrowed: a drain that
+    /// allocates nothing.
+    pub fn drain_each(&mut self, mut visit: impl FnMut(&DigitalPlan, ObservedEvent<&[u8]>)) {
+        let plan = &self.plan;
+        self.observation.drain_each(|event| visit(plan, event));
     }
 }

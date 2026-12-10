@@ -52,12 +52,11 @@ impl SuiteReport {
         rows
     }
 
-    /// The crate label of a first cell: without backticks and the `(root)` note, with the two crate renames of the feature applied.
+    /// The crate label of a first cell: without backticks and the `(root)` note, with the crate rename of the feature applied.
     fn label(cell: &str) -> String {
         let name = cell.replace('`', "").replace("(root)", "").replace('*', "").trim().to_string();
         match name.as_str() {
             "piperine-lang" => "piperine-language".to_string(),
-            "piperine-interp" => "piperine-interpreter".to_string(),
             _ => name,
         }
     }

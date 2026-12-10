@@ -51,7 +51,7 @@ class Project:
         return list(self._native.runs)
 
     def check(self) -> Checked:
-        """Check every stage before a backend; raise one failure or an ``ExceptionGroup``."""
+        """Check every stage before the design is built; raise one failure or an ``ExceptionGroup``."""
         checked = self._native.check()
         return Checked(checked.package, checked.crates, checked.runs, checked.typed)
 

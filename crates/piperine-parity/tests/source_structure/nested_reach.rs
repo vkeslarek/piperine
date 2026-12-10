@@ -1,6 +1,6 @@
-//! Items of a cell read three and four levels below the reader run from MSL source on the Rust backend (feature `nested-reach`,
+//! Items of a cell read three and four levels below the reader run from MSL source (feature `nested-reach`,
 //! part III §8.2.8, §8.4.8; GAPS L81 and L82): each model is written in `tests/nested_reach/`, elaborated by the front end,
-//! compiled on the transpiled backend and run on the solver. Every expected value is computed here by Rust from the rule the test
+//! compiled and run on the solver. Every expected value is computed here by Rust from the rule the test
 //! cites, never read back from the model.
 #![cfg(unix)]
 

@@ -1,5 +1,5 @@
-//! The Appendix H rows run from MSL source on the Rust backend: one design per receiver type, elaborated by the front end, compiled on the
-//! transpiled backend and run on the solver. Rust's own methods are the oracle (Appendix H rule
+//! The Appendix H rows run from MSL source: one design per receiver type, elaborated by the front end, compiled
+//! and run on the solver. Rust's own methods are the oracle (Appendix H rule
 //! 3): every expected value is computed here by the `f64` or integer method the row names, or is
 //! the value the criterion states. A reaction commits each value to a `Bit` carrier, so its bytes
 //! are compared bit for bit; an `analog` block drives each value as a current into 1 ohm, so the
@@ -33,7 +33,7 @@ impl CatalogueModels {
         std::fs::create_dir_all(&dir).expect("a directory for the sources");
         let path = dir.join(format!("{name}.msl"));
         std::fs::write(&path, source).expect("the source is written");
-        ParityProject::new(&path).cache(&dir.join("cache"))
+        ParityProject::new(&path)
     }
 
     /// The module `Rows` of one reaction that commits every row at the first rising edge (`lets`
@@ -479,7 +479,7 @@ fn then_and_then_some_follow_the_bool() {
 
 #[test]
 fn db10_and_db20_run() {
-    // CAT-04 AC 1: `db10(100.0)` and `db20(-10.0)` are 20.0 and 20.0 on the Rust backend: the
+    // CAT-04 AC 1: `db10(100.0)` and `db20(-10.0)` are 20.0 and 20.0: the
     // stdlib's `10.0 * x.log10()` and `20.0 * x.abs().log10()`.
     let rows = vec![Row::new("f64", "db10(100.0)"), Row::new("f64", "db20(-10.0)"), Row::new("f64", "db10(0.1)")];
     let source = format!("use std::analog::{{db10, db20}};\n{}", CatalogueModels::reaction_design("", "", &rows));

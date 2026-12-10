@@ -2,7 +2,7 @@
 //! `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro` and `nodeset` reach
 //! the context and the binding of every session, and a run that gives none keeps the solver's
 //! defaults. Each fixture is MSL written by the test; expected values come from the circuit's
-//! closed form or from the option's own definition. Rust-backend sessions build into a cache
+//! closed form or from the option's own definition. Sessions build into a cache
 //! directory of this target.
 
 use std::cell::RefCell;
@@ -46,11 +46,7 @@ impl OptionsSession {
     }
 
     fn op(print: &[&str]) -> RequestOverrides {
-        RequestOverrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), backend: Some("interp".into()), ..RequestOverrides::default() }
-    }
-
-    fn rust(overrides: RequestOverrides) -> RequestOverrides {
-        RequestOverrides { backend: Some("rust".into()), ..overrides }
+        RequestOverrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() }
     }
 }
 
@@ -90,7 +86,7 @@ impl StepBudget {
     /// with the budget `max_steps`.
     fn tran_rc_with_budget(max_steps: Option<u32>) -> Result<Table, Failure> {
         let twin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol: Some(0.001), max_steps, backend: Some("interp".into()), top: Some("TranRc".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol: Some(0.001), max_steps, top: Some("TranRc".into()), ..RequestOverrides::default() };
         let project = ApiProject::file(&twin).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())?.run(Rc::new(RefCell::new(Kept::default())))
@@ -202,7 +198,7 @@ fn resolution_rounds_an_at_to_its_tick() {
     let m = "module M() {}\ndigital for M { on at(1.4u) { emit(\"s\", k: 1); } }\n";
     let design = OptionsSource::mixed(m, "    let m = M();\n");
     let time_of = |overrides: RequestOverrides| {
-        let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(1e-7), ..OptionsSession::rust(overrides) }).unwrap_or_else(|f| panic!("{f}"));
+        let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(1e-7), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(records.len(), 1, "{records:?}");
         records[0].time
     };
@@ -223,9 +219,9 @@ fn maxrounds_bounds_the_operating_point() {
     // `maxrounds = 1` the second round it needs is past the bound and the run fails with E0506
     // naming 1
     let design = OptionsSource::with_parts(TWO_ROUNDS);
-    let (table, _) = OptionsSession::run(&design, OptionsSession::rust(OptionsSession::op(&["a"]))).unwrap_or_else(|f| panic!("{f}"));
+    let (table, _) = OptionsSession::run(&design, OptionsSession::op(&["a"])).unwrap_or_else(|f| panic!("{f}"));
     assert!((OperatingPointReading::value(&table, "Top.a") - 1.0).abs() < 2e-3, "{table:?}");
-    let error = OptionsSession::run(&design, OptionsSession::rust(RequestOverrides { maxrounds: Some(1), ..OptionsSession::op(&["a"]) })).err().expect("one round is not enough");
+    let error = OptionsSession::run(&design, RequestOverrides { maxrounds: Some(1), ..OptionsSession::op(&["a"]) }).err().expect("one round is not enough");
     let text = error.to_string();
     assert!(text.contains("E0506"), "{text}");
     assert!(text.contains("1 rounds"), "{text}");
@@ -239,10 +235,10 @@ fn maxmicro_bounds_an_instant() {
     // HII-02 AC 7: with `maxmicro = 5` the zero-delay toggle fails naming 5; with no key it
     // fails naming the engine's 1000
     let design = OptionsSource::mixed(TOGGLER, "    signal q: Bit;\n    let f = Flip(q);\n");
-    let bounded = OptionsSession::run(&design, OptionsSession::rust(RequestOverrides { maxmicro: Some(5), ..OptionsSession::op(&["a"]) })).err().expect("5 microsteps are not enough");
+    let bounded = OptionsSession::run(&design, RequestOverrides { maxmicro: Some(5), ..OptionsSession::op(&["a"]) }).err().expect("5 microsteps are not enough");
     let text = bounded.to_string();
     assert!(text.contains("E0501") && text.contains("5 microsteps"), "{text}");
-    let default = OptionsSession::run(&design, OptionsSession::rust(OptionsSession::op(&["a"]))).err().expect("an instant that never goes quiet fails");
+    let default = OptionsSession::run(&design, OptionsSession::op(&["a"])).err().expect("an instant that never goes quiet fails");
     assert!(default.to_string().contains("1000 microsteps"), "{default}");
 }
 
@@ -253,7 +249,7 @@ fn a_smaller_trtol_takes_more_steps() {
     // retries make the accepted grid finer: more accepted steps than with no `trtol`
     let twin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
     let steps = |trtol: Option<f64>| {
-        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol, backend: Some("interp".into()), top: Some("TranRc".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol, top: Some("TranRc".into()), ..RequestOverrides::default() };
         let project = ApiProject::file(&twin).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -345,7 +341,7 @@ struct LongRun {
 impl LongRun {
     /// The instants of the `stream` records of the run.
     fn instants(&self, stream: &str) -> Vec<f64> {
-        let overrides = RequestOverrides { top: Some("Top".into()), max_step: Some(0.25), analysis: Some("transient".into()), stop: Some(self.seconds as f64 + self.past), ..OptionsSession::rust(RequestOverrides::default()) };
+        let overrides = RequestOverrides { top: Some("Top".into()), max_step: Some(0.25), analysis: Some("transient".into()), stop: Some(self.seconds as f64 + self.past), ..RequestOverrides::default() };
         let (_, records) = OptionsSession::run(SLOW_DESIGN, overrides).unwrap_or_else(|f| panic!("{f}"));
         records.iter().filter(|r| r.stream == stream).map(|r| r.time).collect()
     }

@@ -25,7 +25,7 @@ impl IntegratedPackage {
 
     /// `piperine <args>` in the package, with the shared cache.
     fn run(args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_piperine")).args(args).current_dir(IntegratedPackage::directory()).env("PIPERINE_CACHE_DIR", IntegratedPackage::cache()).env_remove("PIPERINE_BACKEND").output().expect("run piperine")
+        Command::new(env!("CARGO_BIN_EXE_piperine")).args(args).current_dir(IntegratedPackage::directory()).env("PIPERINE_CACHE_DIR", IntegratedPackage::cache()).output().expect("run piperine")
     }
 
     /// The standard output of `piperine run pi_loop`, run once; the run must have completed.
@@ -67,7 +67,7 @@ fn pi_loop_prints_its_run_line_and_10001_rows_ending_near_128() {
     // IT-10 AC 1: the run line first, then 10 001 rows (100 us on a 10 ns grid, both ends); the last row's
     // code is within 128 +- 3
     let out = IntegratedPackage::pi_loop();
-    assert_eq!(out.lines().next(), Some("run pi_loop: transient, top PiLoop, backend rust"));
+    assert_eq!(out.lines().next(), Some("run pi_loop: transient, top PiLoop"));
     let table = PrintedTable::of(out);
     assert_eq!(table.rows.len(), 10_001, "{:?}", table.header);
     let code: i64 = table.column("PiLoop.code").last().expect("a row").parse().expect("a code");

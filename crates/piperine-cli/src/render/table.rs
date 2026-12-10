@@ -2,9 +2,8 @@
 
 use std::io::{self, Write};
 
-use piperine_api::{TableCell, Table};
+use piperine_api::{TableCell, Table, RenderNumber};
 
-use crate::render::number::RenderNumber;
 
 /// A table laid out for a terminal.
 pub struct TextTable;

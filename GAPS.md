@@ -15,7 +15,7 @@ numbers are the previous file's, so *Broken* is §2 and
 *Silent* §3.
 
 **Evidence.** `probe` means a lone `.msl` file run on 2026-11-17 with
-`piperine run <file> --analysis op|transient` on the Rust backend; the repro is given inline where
+`piperine run <file> --analysis op|transient`; the repro is given inline where
 it is short. A diagnostic is quoted as the binary prints it. `P0001` is the code of "not supported
 yet"; `P0002` of a plain type mismatch.
 
@@ -32,7 +32,7 @@ change of the IR or the ABI.
 | §3 Silent (read this first) | none (S3 closed by `generics` phase C; S6 and S8 closed by `explicit-unknowns`) |
 | §4 Loud | L1–L103 (§4.9: what `std::spice` does not provide; L103 opened by `spice-models` T87 and L102 by its T86, owner `spice-models` before phase 10; L101 opened by `spice-models` T18, owner `spice-models` before phase 10; L100 opened by `spice-models` T14, owner the family tasks; L99 opened by `spice-models` T3 and closed by its T6; L98 found by `code-clarity` T115 and closed by its T117; L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure`; L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure`; L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84), `closures` (L85, with `spec-closure` for its code, and L86) and `params-and-io` (L87); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix, owners `spec-closure` and `generics` phase E (T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure`; L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
 | §5 Spec holes and disagreements | G1–G5 (the buck's; G6 closed by `explicit-unknowns`), X2 (X1 closed by `fix/idtmod-wrap`; X6 decided by `generics`; X3, X4, X7, X8, X9 decided by `host-ii`; X5 closed by `params-and-io`) |
-| §6 Solver, numerics, performance | V13, V16, V17–V20 (V17 to V20 found by `spice-models` T17, owner `compact-model-scale`; V12 closed by `transient-performance`) |
+| §6 Solver, numerics, performance | V13, V16, V27–V30 (V27 to V30 found by `spice-models` T17, owner `front-end-scaling` phase 7; V12 closed by `transient-performance`) |
 | §7 Host surface | H1–H18 (H11 closed by `root-e2e`, H12 by `params-and-io`) |
 | §8 Unproven | U1–U11 (U5, U10 closed by `root-e2e`, U7 by `analog-operators`) |
 | §9 Coverage by spec part | — |
@@ -48,9 +48,9 @@ change of the IR or the ABI.
 | lex, parse, print, format | the whole grammar of Appendix B; every stdlib module, gallery model, spec fence and `examples/buck` (`msl_corpus`, `msl_format`: 277 sources) |
 | POM, name and member resolution | complete over the same corpus (`pom_*`); crates, packages, path and git dependencies, the lockfile (`piperine-project`) |
 | type check and elaboration | a **subset**: `bool`, `UInt<N>`/`Int<N>` up to 64 bits, `f64`, structs, tuples, arrays and enums with or without a payload (value types; `#[derive(Repr)]` on the ones a carrier holds), `Option` and its methods (H.3), plain functions, continuous natures with a flow, `Bit<T>` of a scalar, an enum, a struct, a tuple, an array or an `Option`, modules with `f64`/`bool` params and `where`, definitions with `after`, an `analog` block whose contributions sit under `if`/`match` (switch branches), `ddt` anywhere, modules with a result, a value input or a node (hoisted), feedback through them, `inst.name`, `p.inflow()`, a body `let` as a param value, an initial value over params, `changed` and `prev` of a param, reactions with `if`/`match`/`if let`, `at`, `cross`, `changed`, `prev`. Everything else is `P0001` by name (§4) |
-| backends | IR → Rust → `rustc` → device library: everything the checker accepts. The interpreter is frozen at the M1 analog subset (R1) |
-| analyses from a host | `op`, `dc` (one sweep), `ac`, `transient`; on both backends for the 7 ngspice twins |
-| digital and mixed-signal | on the Rust backend only: `examples/buck` whole, closed loop at 0.8 V (`buck_closed_loop`, `buck_long`), scenarios S2 to S10 on the Rust host (`buck_scenarios`) |
+| the compiled design | IR → Rust → `rustc` → device library: everything the checker accepts; the one path a design runs |
+| analyses from a host | `op`, `dc` (one sweep), `ac`, `transient`; compared with ngspice for the 7 twins |
+| digital and mixed-signal | `examples/buck` whole, closed loop at 0.8 V (`buck_closed_loop`, `buck_long`), scenarios S2 to S10 (`buck_scenarios`) |
 | stdlib that runs | `since`, `idt`, `idtmod`, `zi_*`, `laplace_*`, `noise_table`, `Stable`, `Setup`, `Hold`, `MinPulse`, `inertial`, `TribufDelayed`, `Short`, `cast`, `same`, `rise`, `fall`, `init`, `every`, `settle`, `vt`, `pnjlim`, `fetlim`, `deltalim`, `limexp`, `above`, `last_crossing`, `transition`, `normal`, `D2A`, `A2D`, `Never`, `State`, `log`, `require`, `cover`, `target`, the six constants. About 30 of the 75 names of the §22 index |
 | command line and host library | `check`, `build`, `run`, `test`, `new`, `clean`, `fmt`; tables, record lines, CSV, JSON Lines, SVG; `--param` before a run; a transient keeps rows, not steps: `piperine run startup` in `examples/buck` prints the whole 600 µs start |
 
@@ -170,10 +170,15 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
 | L61 | sweeping or setting a key param after `Session::open`: a param that fixes the structure (a selector, an initial value, a reached param) is folded into the body at elaboration, so a `dc` sweep of it, or a `set` of it between open and the run, needs one elaboration per value. Today `E0803` refuses both naming the param; the before-run request param (`--param`) works (owner `sweeps-montecarlo-optimization`; found by `analog-structure` verification F1) | §23.1 rule 7, §8.1.2 | `E0803` | M |
 | L62 | a `switch` branch between two floating nodes with an undriven control panics in faer (`attempt to subtract with overflow`, `faer.rs:47`) instead of a named solver error (owner `spec-closure`; found by the `analog-structure` fix round) | §11 (switch branches), §15 | a switch between two floating nodes whose control no source drives | S |
 
-### 4.7 Backends
+### 4.7 The compiled design
 
-- **The interpreter is frozen at the M1 analog subset** (R1, 2026-11-15); it refuses every
-  digital or amended form by name.
+- **Two closure values compared with `==` pass `Ir::check` and fail in `rustc`** (found by `interpreter-removal` T8): a
+  hand-built IR that compares two closures makes the transpiler print `a == b` over `Rc<closure>`, and `rustc` refuses it
+  (E0369); the run stops with "a transpiler defect" and not with a named `Unsupported`. Not reachable from source: the
+  checker refuses `==` and `!=` of function values and closures by name (`P0001`: "comparison of values that are neither
+  `f64`, `bool` nor an integer is not supported yet"), and a struct or tuple holding one is `E0180` (probed 2026-12-10 on a
+  lone file with `piperine check`). Only an IR built by hand reaches it. Owner `ir-rust`: `Ir::check` or the transpiler
+  names the refusal.
 - **`ir-rust` refuses** `UInt<N>`/`Int<N>` with N outside 1..=64 by name; the ABI's leaves end at
   64 bits.
 - **A DC sweep's points deliver no records**, so a `dc` run of a design with a record stream is `P0010`
@@ -322,7 +327,7 @@ G1 to G5 are the buck's (`examples/buck/GAPS.md`; G6, unknown integers per value
 
 From the solver internals review (artifact `TEV6Hqo6d3QRi1ssZtJTW5`), the `solver-abi-integration`
 verification, and this audit. The hygiene points V1 to V11, V14 and V15 closed in `solver-hygiene`;
-what remains is speed (V13), the periodic linearization (V16) and the scale of a compact model (V17 to V20, found by `spice-models` T17); V12, the buck stepping at every digital edge, closed in `transient-performance`.
+what remains is speed (V13), the periodic linearization (V16) and the scale of a compact model (V27 to V30, found by `spice-models` T17); V12, the buck stepping at every digital edge, closed in `transient-performance`. V26, `GATE DP-P3.3 dpwm` failing in the run of record of `digital-performance` (a fused commit longer than 16 bytes allocated twice a cycle), closed in `digital-performance` (`SpareBytes`; `digital-performance/diagnosis.md` "The run of record (T67)"). V27, two faults of one evaluation of a fused run reported in another instance's name than the per-instance run's (a function left out fed by an earlier definition of the failed unit, and two definitions of one unit that the order unfused runs otherwise), closed in `digital-performance` (`UnfusedReplay`: the failed evaluation replayed in the order unfused, each definition alone through the unit's `replay` pin; `digital-performance/review.md` R11).
 
 The solver's default transient result keeps every accepted step, with its re-entry state (N2):
 about 58 KB a step, which is 25 GB over the buck's whole start. That is the default by design;
@@ -334,10 +339,19 @@ step only (60 001 rows peak at about 11 MiB).
 | - | ----- | -------- | ---- |
 | V13 | No surrogate or averaged model for runs longer than a start | ROADMAP 3c | L |
 | V16 | The periodic small-signal and periodic noise linearization is not implemented | C.2, G.37 | L |
-| V17 | The generated Rust of a large `analog` block does not compile in bounded memory: the transpiler prints the whole block as one function generic over the dual numbers (`terms_block<R>`, 108,074 lines for 3,000 `let`s), and `rustc -C opt-level=2` grows faster than the block (100 `let`s 20 s and 400 MB, 300 `let`s 147 s and 1.4 GB, 1,000 `let`s above 8 GB, 3,000 above 17 GB). The compact models of `spice-models` phases 11 to 16 cannot be compiled (owner `compact-model-scale`, before `spice-models` phase 10; found by `spice-models` T17) | `spice-models/spike.md`; `cargo test -p piperine-parity --test source_execution scale` with `PIPERINE_SCALE_SPIKE_CHAINS=30` | M |
-| V18 | A module-body `let` is lowered again at every read (Appendix C.1.1), so a chain of body `let`s each reading the one before twice elaborates in time and memory doubling per link (20 links: 49 s and 2.5 GB), and the param-only expressions it inlines are evaluated at every load as dual numbers (owner `compact-model-scale`; found by `spice-models` T17) | `spice-models/spike.md` | M |
-| V19 | Elaboration's `Locator::origin` counts the lines from the start of the file for each expression it lowers: quadratic in the file's size, about 80 % of the elaboration of a 5,000-line module (125 s, debug) (owner `compact-model-scale`; found by `spice-models` T17) | `spice-models/spike.md` | S |
-| V20 | The printer's `ExpressionPrinter::names` spells every local of a body again for each local: quadratic in the locals, 192 s (debug) for a block of 3,000 `let`s, paid twice per compile (owner `compact-model-scale`; found by `spice-models` T17) | `spice-models/spike.md` | S |
+| V17 | The bench case `flops10000_horizon` and its gate `GATE DP-P2.9` (one `HORIZON`-reading device beside 10 000 MSL flops, at most 1.2x the cost per flop of `flops10000`) are not written: a hand-written device cannot be put beside an MSL design until external modules link properly. Owner `device-plugins` (user decision D7, 2026-12-07; no `CircuitExtension`, no temporary seam). The optimization itself, `HORIZON` re-calls only its readers, is `digital-performance` T16, held by a solver-level test with fixture devices | `digital-performance/spec.md` DP-P2 AC 9, R16 | S |
+| V18 | A table with a composite column (a struct, tuple or array cell) is not written as the run goes: its CSV header is derived from the rows (`Table::expanded`), so `table_file` and `--csv` write such a table whole at the run's end and keep its rows in memory until then. A table of scalar columns streams. Owner `digital-performance` follow-up (T70) | `digital-performance/spec.md` DP-P1 AC 8 | S |
+| V19 | The front end compiles in quadratic time in the number of instances (`Design::impls_of`): 35 s at 10 000 instances, over 72 min at 100 000, so a design of 1 million digital elements does not compile | digital-performance diagnosis | L (owner: `front-end-scaling`, ROADMAP v1 order item 6) |
+| V20 | The first cut of fusion leaves these on the event engine, each named in the fusion report (`FusionExclusion`): an analog part, a definition or commit with `after`, a read of `HORIZON`, a resolved net, a timer or `settle` event, an array of carriers, a `simparam`, a param with a `where`, a carrier nothing writes, a carrier also written outside its domain, a false loop, a combinational instance between two domains, a form the fused printer refuses | design.md §8.1, T60 | L (owner: `fusion-widening`, after v1) |
+| V21 | A domain that is not closed runs its later passes through the engine (the in-call loop of a closed domain only); and a whole run is unfused when the host asks (`RequestOptions::fusion`), under the `Declared` time-point rule, and when a `settle` event is present | design.md §8.5, §10, T56 | L (owner: `fusion-widening`, after v1) |
+| V22 | A host write to a fused member net that the unit keeps in `derived`, or in a register slot whose `PREVIOUS` it keeps, is refused by name; the per-instance run takes it. Workaround: run with fusion set to Members | design.md §8.8 T51 | L (owner: `fusion-widening`, after v1) |
+| V23 | A sink that reads everything (`SinkInterest::Everything`) on a fused `Session::circuit()` run is refused by name, since the commits of a fused member are not observed as the unfused run observes them; a selected interest is served. Workaround: run with fusion set to Members | T60 | L (owner: `fusion-widening`, after v1) |
+| V24 | Small fused domains are slower than the event engine: `counter64` runs 2 135 ns per cycle fused against 1 652 unfused (T76), `fsm` 2 576 against 1 692, `sparse10000` 2 170 against 1 812; a one-member domain pays the oscillator's calls on the engine and the unit's own (`evaluate`, `events`, `react`) and its per-pass bookkeeping, which cost more than the member's own call did. Neither mode of a domain changes this (`Tracked` is 1 % to 14 % slower on the small cases). The fix is a `TooSmall` threshold that leaves a tiny domain unfused | `digital-performance/diagnosis.md` "DP-P5 measured", "DP-P6 measured" | M (owner: `fusion-widening`, after v1) |
+| V25 | A run has a fixed setup and teardown cost: about 50 ms at 10 000 instances on the event engine (about 5 us per instance), of which the drop of the bound solver is 61 %; about 10 ms to 15 ms at 10 000 instances on the fused path (T67). The bench times the cycle window and prints the two apart (`PRINT run <case> setup_ms= teardown_ms=`) | `digital-performance/diagnosis.md` "The cycle window" | M (owner: `fusion-widening`, after v1) |
+| V27 | The generated Rust of a large `analog` block does not compile in bounded memory: the transpiler prints the whole block as one function generic over the dual numbers (`terms_block<R>`, 108,074 lines for 3,000 `let`s), and `rustc -C opt-level=2` grows faster than the block (100 `let`s 20 s and 400 MB, 300 `let`s 147 s and 1.4 GB, 1,000 `let`s above 8 GB, 3,000 above 17 GB). The compact models of `spice-models` phases 11 to 16 cannot be compiled (owner `front-end-scaling` phase 7, before `spice-models` phase 10; found by `spice-models` T17) | `spice-models/spike.md`; `cargo test -p piperine-parity --test source_execution scale` with `PIPERINE_SCALE_SPIKE_CHAINS=30` | M |
+| V28 | A module-body `let` is lowered again at every read (Appendix C.1.1), so a chain of body `let`s each reading the one before twice elaborates in time and memory doubling per link (20 links: 49 s and 2.5 GB), and the param-only expressions it inlines are evaluated at every load as dual numbers (owner `front-end-scaling` phase 7; found by `spice-models` T17) | `spice-models/spike.md` | M |
+| V29 | Elaboration's `Locator::origin` counts the lines from the start of the file for each expression it lowers: quadratic in the file's size, about 80 % of the elaboration of a 5,000-line module (125 s, debug) (owner `front-end-scaling` phase 7; found by `spice-models` T17) | `spice-models/spike.md` | S |
+| V30 | The printer's `ExpressionPrinter::names` spells every local of a body again for each local: quadratic in the locals, 192 s (debug) for a block of 3,000 `let`s, paid twice per compile (owner `front-end-scaling` phase 7; found by `spice-models` T17) | `spice-models/spike.md` | S |
 
 ---
 
@@ -376,8 +390,8 @@ adjoint and PSS (`circuit/circuit.rs:111` to `:172`); the host exposes four anal
   noise twins `noise_rc`, `noise_switch`, `noise_diode`). 43 of the 66 `.cir` fixtures have no MSL twin: BJT, JFET,
   MOS 1 to 3, the MOS and JFET noise netlists, distortion, homotopy, the URC lines. Two twins (`diode_iv`,
   `tran_rc`) sit near the tolerance floor.
-- **U2. No oracle for digital or mixed-signal behavior.** The interpreter cannot run them; they
-  are tested against the spec's own expected values and `examples/buck/SPEC.md` only.
+- **U2. No second implementation of digital or mixed-signal behavior.** It is tested against the spec's own
+  expected values, `examples/buck/SPEC.md` and the event engine for a fused run.
 - **U3. The buck's scenarios S2 to S10 run on the Rust host** (`buck-scenarios`:
   `tests/buck_scenarios.rs` over `tests/e2e/buck/`). Only S1 at 3.3 V and S1b stay unrun: the start is
   proven at one operating point (0.8 V, Vin 12 V, 6.6 Ω, 600 µs by `buck_long`), and each 3.3 V
@@ -389,8 +403,9 @@ adjoint and PSS (`circuit/circuit.rs:111` to `:172`); the host exposes four anal
   sweep points (§16.1.2), a rejected step leaving no record (§19 rule 7).
 - **U8. AC from MSL is proven on one RC.** Nothing checks an AC run of a design with a digital
   part (§16.1.4) or a DC sweep that crosses a threshold (§16.1.2).
-- **U9. The two backends agree on the M1 subset only** (`backends`, `twins`); everything else has
-  one implementation and no second opinion.
+- **U9. One implementation of every function.** The interpreter and the bit-for-bit comparison with it were
+  removed by `interpreter-removal`; ngspice parity, the partials verifier, closed forms and goldens hold the
+  compiled path. Owner `conformance`.
 - **U11. `analysis(Analysis::Noise)` is proven in the solver and from source.** The noise analysis's operating point carries
   the `NOISE` flag (`piperine-solver/tests/environment.rs`) and `source_noise` runs a design that reads it through a
   noise run from source (`analysis_noise_is_true_and_ac_stim_zero_in_a_noise_run`).

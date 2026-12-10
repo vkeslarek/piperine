@@ -1,0 +1,4 @@
+# T6 moved the three limit-site tests of piperine-interpreter onto the compiled diode (and the Hold body) in piperine-transpile.
+replace piperine-interpreter/interpreter::a_limit_writes_proposed_and_limited piperine-transpile/analog::limit_site::a_limit_writes_proposed_and_limited
+replace piperine-interpreter/interpreter::old_is_seed_or_last_by_age_and_static piperine-transpile/analog::limit_site::old_is_seed_or_last_by_age_and_static
+replace piperine-interpreter/interpreter::the_seed_is_kept_when_the_limited_value_falls_below piperine-transpile/analog::limit_site::the_seed_is_kept_when_the_limited_value_falls_below

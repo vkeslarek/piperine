@@ -2,7 +2,7 @@
 name = "piperine-plan"
 version.workspace = true
 edition.workspace = true
-description = "The plan both backends of a Piperine IR share: a body's ABI shape and function table, and a design's circuit"
+description = "The plan the transpiler of a Piperine IR reads: a body's ABI shape and function table, and a design's circuit"
 
 [dependencies]
 piperine-ir = { path = "../piperine-ir" }
@@ -12,8 +12,8 @@ piperine-solver = { path = "../piperine-solver" }
 [dev-dependencies]
 piperine-ir-fixtures = { path = "../piperine-ir-fixtures" }
 piperine-device-fixtures = { path = "../piperine-device-fixtures" }
-piperine-interpreter = { path = "../piperine-interpreter" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }
+piperine-language-fixtures = { path = "../piperine-language-fixtures" }
 
 [lints]
 workspace = true

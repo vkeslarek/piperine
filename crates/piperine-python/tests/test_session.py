@@ -3,8 +3,7 @@
 A package selects its named run, or its sole run when no name is given; zero or several runs
 without a name, and an unknown name, raise ``NoRunError`` naming the runs. A lone file has no run
 table, so it needs an ``analysis``. Every keyword is a request override validated before a run:
-an unknown key or a bad value is ``RequestError`` with ``P0010``. The backend keyword, the
-environment, the run table and the default are read in that order.
+an unknown key or a bad value is ``RequestError`` with ``P0010``; ``backend`` is no key.
 """
 
 from __future__ import annotations
@@ -31,7 +30,6 @@ def test_a_named_run_is_selected(repository: Path) -> None:
     session = project.session("step")
     assert isinstance(session, piperine.Session)
     assert session.top == "Step"
-    assert session.backend == "rust"
     table = session.run()
     assert table.columns[0] == "time", "the `step` run is the transient"
     assert table.row_count == 6, "stop 5 us printed every 1 us"
@@ -74,7 +72,7 @@ def test_session_path_is_the_project_session_alias(repository: Path) -> None:
     project = piperine.Project.open(repository / "examples" / "rc")
     alias = piperine.Session(repository / "examples" / "rc", run="step")
     direct = project.session("step")
-    assert (alias.top, alias.backend) == (direct.top, direct.backend)
+    assert alias.top == direct.top
     alias_table, direct_table = alias.run(), direct.run()
     assert alias_table.columns == direct_table.columns and alias_table.columns[0] == "time"
     assert alias_table.row_count == direct_table.row_count == 6
@@ -87,6 +85,17 @@ def test_an_unknown_keyword_is_request_error_p0010(repository: Path) -> None:
         project.session("op", bogus=1)
     assert raised.value.code == "P0010"
     assert "bogus" in raised.value.message
+
+
+def test_the_backend_keyword_is_an_unknown_keyword(repository: Path) -> None:
+    """The host has one way to run: `backend` is no key, for a path and for a project, before anything is read."""
+    project = piperine.Project.open(repository / "examples" / "rc")
+    with pytest.raises(piperine.RequestError) as on_project:
+        project.session("op", backend="rust")
+    assert on_project.value.code == "P0010" and "backend" in on_project.value.message
+    with pytest.raises(piperine.RequestError) as on_path:
+        piperine.Session(repository / "examples" / "rc", run="op", backend="rust")
+    assert on_path.value.code == "P0010" and "backend" in on_path.value.message
 
 
 def test_a_bad_keyword_value_is_request_error_p0010(repository: Path) -> None:
@@ -112,26 +121,20 @@ def test_time_resolution_is_the_resolution_alias(repository: Path) -> None:
     assert "time_resolution" in raised.value.message and "resolution" in raised.value.message
 
 
-def test_the_backend_keyword_then_environment_then_key_then_rust(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    keyed = write_project(tmp_path, "keyed", '[run.op]\nanalysis = "op"\nbackend = "interp"\n', {"src/lib.msl": SOURCE})
-    project = piperine.Project.open(keyed)
-    assert project.session().backend == "interp"
-    monkeypatch.setenv("PIPERINE_BACKEND", "rust")
-    assert project.session().backend == "rust"
-    assert project.session(backend="interp").backend == "interp"
-    plain = write_project(tmp_path, "plain", '[run.op]\nanalysis = "op"\n', {"src/lib.msl": SOURCE})
-    monkeypatch.delenv("PIPERINE_BACKEND")
-    assert piperine.Project.open(plain).session().backend == "rust"
+def test_a_table_file_and_a_record_file_are_written_as_the_run_goes(repository: Path, tmp_path: Path) -> None:
+    """The two host keywords name files the run writes as it goes: the table as CSV and the records as JSON Lines.
 
-
-def test_a_bad_backend_keyword_and_a_bad_environment_value_are_p0010(repository: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    A run that wrote its rows returns a table with its columns and no row; the file holds them, header first.
+    """
     project = piperine.Project.open(repository / "examples" / "rc")
-    with pytest.raises(piperine.RequestError) as raised:
-        project.session("op", backend="other")
-    assert raised.value.code == "P0010"
-    assert "other" in raised.value.message
-    monkeypatch.setenv("PIPERINE_BACKEND", "other")
-    with pytest.raises(piperine.HostError) as raised:
-        project.session("op")
-    assert raised.value.code == "P0010"
-    assert "other" in raised.value.message
+    expected = project.session("step").run()
+    table_file, record_file = tmp_path / "step.csv", tmp_path / "step.jsonl"
+    table = project.session("step", table_file=table_file, record_file=record_file).run()
+    assert table.columns == expected.columns
+    assert table.row_count == 0, "the rows went to the file"
+    lines = table_file.read_text().splitlines()
+    assert tuple(lines[0].split(",")) == expected.columns
+    assert len(lines) - 1 == expected.row_count
+    assert record_file.exists()
+
+

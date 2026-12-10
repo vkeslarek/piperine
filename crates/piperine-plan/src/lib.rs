@@ -1,12 +1,12 @@
-//! What the two backends of an `Ir` share (feature `ir-rust`, MD-63): the plan of a body (its ABI
+//! What the transpiler of an `Ir` reads (feature `ir-rust`, MD-63): the plan of a body (its ABI
 //! shape and what each function of that shape computes) and the circuit of a design, built over
-//! whatever supplies the module of each body. The interpreter (`piperine-interpreter`) and the
-//! transpiler (`piperine-transpile`) read one plan, so pins, read order, partial order and affine
-//! flags cannot drift between them. `error` holds the error of planning a body `Ir::check` refuses.
+//! whatever supplies the module of each body. The transpiler (`piperine-transpile`) prints one
+//! plan, so pins, read order, partial order and affine flags have one source. `error` holds the error of planning a body `Ir::check` refuses.
 //!
 //! - `plan`, `pin`, `resolved`, `array`: the plan of one body and the layouts of its pins, of a resolved net and of an array
 //!   of carriers; `digital`, `composite`, `widths`: the digital half of a plan and the layouts of aggregates and number widths;
-//! - `derive`: the params a design derives from other params; `netlist`: the circuit of a design.
+//! - `derive`: the params a design derives from other params; `netlist`: the circuit of a design; `fusion`: which
+//!   instances run as one fused unit, a side table beside the `Ir`; `placement`: a fused domain as the netlist places it.
 //!
 //! Data path: `Ir` → `BodyPlan` (the shape and what each function computes) → `PlanNetlist` → `CircuitInstance`.
 
@@ -17,8 +17,10 @@ mod composite;
 mod derive;
 mod digital;
 mod error;
+mod fusion;
 mod netlist;
 mod pin;
+mod placement;
 mod plan;
 mod resolved;
 mod widths;
@@ -27,8 +29,12 @@ pub use array::ArrayPin;
 pub use composite::{CompositeLayout, CompositeLeaf};
 pub use derive::{DeriveBinding, DerivePlan, DeriveParamReads};
 pub use error::PlanError;
+pub use fusion::{
+    BoundaryInput, BoundaryOutput, BoundarySource, DomainGrouping, DomainMode, DomainReport, FunctionNets, FusedBoundary, FusedDomain, FusedDomainPlan, FusedNet, FusedOrder, FusedSchedule, FusedSite, FusedSites, FusedSlot, FusedState, FusedUnitPins, FusedUnitPlan, FusionCandidates, FusionExclusion, GlobalPin,
+    FusionInputs, FusionMode, FusionModeRequest, FusionPlan, FusionReport, InputStability, LiteralDelay, ModeRule, InstanceNets, InstanceStanding, MemberReaction, NetUsage, ReadAspects, ScheduleRun, SlotWriter, StateByte, UnitPinBinding, ValuePin,
+};
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan};
-pub use netlist::{Modules, PlanNetlist};
+pub use netlist::{FusionChoice, Modules, PlanNetlist};
 pub use pin::PinLayout;
 pub use plan::{BodyPlan, DelayedPins, FunctionPlan, PlanMode, PlanPins, ResolvedPins, PlanSource, PlanTarget, PlanTerm};
 pub use resolved::DriveLayout;

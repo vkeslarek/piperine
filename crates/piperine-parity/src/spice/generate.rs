@@ -213,7 +213,6 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::backend::BackendSelection;
     use crate::bench::Bench;
     use crate::contract::{Coordinate, Point, ToleranceContract};
     use crate::ngspice::{Ngspice, NgspiceReference};
@@ -259,20 +258,18 @@ mod tests {
     }
 
     #[test]
-    fn a_generated_pair_for_a_module_of_the_tests_own_runs_in_ngspice_and_in_the_backends_and_agrees() {
+    fn a_generated_pair_for_a_module_of_the_tests_own_runs_in_ngspice_and_compiled_and_agrees() {
         let table = SheetTwin::table();
         let directory = tempfile::tempdir().expect("a scratch directory");
         TwinGenerator::write(&table, directory.path()).expect("written");
         let reference = Ngspice::from_environment().run_file("sheet", &directory.path().join("sheet.cir"));
-        for backend in BackendSelection::selected() {
-            let mut bench = Bench::load_file_on("sheet", directory.path().join("sheet.msl"), backend);
-            let solved = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
-            let actual = solved.get_node(&bench.node("mid")).expect("the probe");
-            assert!((actual - 0.5).abs() < 1e-9, "1 V over the sheet resistor of 1k and 1k: {actual}");
-            if let NgspiceReference::Golden(golden) = &reference {
-                let at = Point::new("sheet", "v(mid)", Coordinate::OperatingPoint).with_ngspice(golden.version()).with_backend(backend.name());
-                ToleranceContract::DC_VOLTAGE.assert(&at, golden.printed("v(mid)"), actual);
-            }
+        let mut bench = Bench::load_file("sheet", directory.path().join("sheet.msl"));
+        let solved = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+        let actual = solved.get_node(&bench.node("mid")).expect("the probe");
+        assert!((actual - 0.5).abs() < 1e-9, "1 V over the sheet resistor of 1k and 1k: {actual}");
+        if let NgspiceReference::Golden(golden) = &reference {
+            let at = Point::new("sheet", "v(mid)", Coordinate::OperatingPoint).with_ngspice(golden.version());
+            ToleranceContract::DC_VOLTAGE.assert(&at, golden.printed("v(mid)"), actual);
         }
     }
 

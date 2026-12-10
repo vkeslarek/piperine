@@ -8,7 +8,6 @@ publish = false
 piperine-abi = { path = "../piperine-abi" }
 piperine-plan = { path = "../piperine-plan" }
 piperine-language = { path = "../piperine-language" }
-piperine-interpreter = { path = "../piperine-interpreter" }
 piperine-ir = { path = "../piperine-ir" }
 piperine-transpile = { path = "../piperine-transpile" }
 piperine-api = { path = "../piperine-api" }

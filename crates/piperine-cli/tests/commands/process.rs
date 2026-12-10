@@ -12,7 +12,7 @@ pub(crate) struct PiperineProcess;
 impl PiperineProcess {
     /// `piperine <args>` in `dir`.
     pub(crate) fn piperine_in(dir: &Path, args: &[&str]) -> Output {
-        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(args).current_dir(dir).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).env_remove("PIPERINE_BACKEND").output().unwrap_or_else(|e| panic!("cannot run {}: {e}", PathBuf::from(env!("CARGO_BIN_EXE_piperine")).display()))
+        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(args).current_dir(dir).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).output().unwrap_or_else(|e| panic!("cannot run {}: {e}", PathBuf::from(env!("CARGO_BIN_EXE_piperine")).display()))
     }
 
     pub(crate) fn text(bytes: &[u8]) -> String {
@@ -32,7 +32,7 @@ impl PiperineProcess {
 
     /// `piperine <args>` in `dir`, on the cache `cache`.
     pub(crate) fn piperine_cached(dir: &Path, cache: &Path, args: &[&str]) -> Output {
-        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(args).current_dir(dir).env("PIPERINE_CACHE_DIR", cache).env_remove("PIPERINE_BACKEND").output().unwrap_or_else(|e| panic!("cannot run {}: {e}", PathBuf::from(env!("CARGO_BIN_EXE_piperine")).display()))
+        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(args).current_dir(dir).env("PIPERINE_CACHE_DIR", cache).output().unwrap_or_else(|e| panic!("cannot run {}: {e}", PathBuf::from(env!("CARGO_BIN_EXE_piperine")).display()))
     }
 
     pub(crate) fn piperine_on_example(args: &[&str]) -> Output {
@@ -49,7 +49,7 @@ impl PiperineProcess {
     /// `piperine <args>` in `dir`, on the cache `cache`, with a compiler path `rustc` when given.
     pub(crate) fn piperine_with(dir: &Path, cache: &Path, rustc: Option<&str>, args: &[&str]) -> Output {
         let mut command = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")));
-        command.args(args).current_dir(dir).env("PIPERINE_CACHE_DIR", cache).env_remove("PIPERINE_BACKEND").env_remove("PIPERINE_RUSTC");
+        command.args(args).current_dir(dir).env("PIPERINE_CACHE_DIR", cache).env_remove("PIPERINE_RUSTC");
         if let Some(rustc) = rustc {
             command.env("PIPERINE_RUSTC", rustc);
         }
@@ -58,11 +58,6 @@ impl PiperineProcess {
 
     pub(crate) fn piperine_shared(dir: &Path, args: &[&str]) -> Output {
         PiperineProcess::piperine_with(dir, CompileCache::shared().path(), None, args)
-    }
-
-    /// `piperine <args>` in `dir` with `PIPERINE_BACKEND` set to `backend`.
-    pub(crate) fn piperine_on(dir: &Path, backend: &str, args: &[&str]) -> Output {
-        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(args).current_dir(dir).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).env("PIPERINE_BACKEND", backend).env_remove("PIPERINE_RUSTC").output().unwrap_or_else(|e| panic!("cannot run {}: {e}", PathBuf::from(env!("CARGO_BIN_EXE_piperine")).display()))
     }
 
     /// The lines of a standard output.

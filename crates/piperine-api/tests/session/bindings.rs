@@ -48,7 +48,7 @@ impl BoundSession {
     }
 
     fn op_overrides(params: Vec<(String, f64)>) -> RequestOverrides {
-        RequestOverrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), print: vec!["a".into(), "c".into()], params, ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["a".into(), "c".into()], params, ..RequestOverrides::default() }
     }
 
     fn run(params: Vec<(String, f64)>) -> Table {
@@ -70,7 +70,7 @@ impl BoundSession {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, WATCHED).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), max_step: Some(1e-4), backend: Some("rust".into()), top: Some("Top".into()), params, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), max_step: Some(1e-4), top: Some("Top".into()), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         if let Some((value, at)) = timed {
@@ -96,7 +96,7 @@ impl BoundSession {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, format!("{}{module}", &WATCHED[..WATCHED.find("module Watch").expect("the parts")])).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), max_step: Some(1e-4), backend: Some("rust".into()), top: Some("Top".into()), params, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), max_step: Some(1e-4), top: Some("Top".into()), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         let kept = Rc::new(RefCell::new(All::default()));
@@ -144,7 +144,7 @@ fn a_before_run_binding_of_a_structural_param_selects_its_variant() {
 fn a_write_of_a_structural_param_after_open_is_e0803() {
     // F1: `short` fixes the variant at elaboration, so a sweep of it, or a `set` between open and
     // the run, would run the variant of the old value: both are refused naming it (§23.1 rule 7)
-    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.m.short".into()), from: Some(0.0), to: Some(1.0), step: Some(1.0), backend: Some("rust".into()), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.m.short".into()), from: Some(0.0), to: Some(1.0), step: Some(1.0), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
     match BoundSession::open(sweep) {
         Err(piperine_api::Failure::Host { code: "E0803", message }) => assert!(message.contains("Top.m.short"), "{message}"),
         other => panic!("a sweep of a key param is E0803, found {:?}", other.map(|_| ())),
@@ -197,7 +197,7 @@ fn a_binding_of_count_recomputes_the_scale_a_body_let_derives() {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DERIVED).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), print: vec!["c".into()], params, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["c".into()], params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))

@@ -5,7 +5,7 @@
 //! each contribution added to its branch's sums, and the terms as an array, in the plan's write
 //! order. It takes the function's reads that the slice uses, in the plan's read order. `terms`
 //! reads those cells, runs `terms_block` at the iterate, at every continuous pin read as 0, or
-//! both, as the plan's `affine` flags ask (the interpreter's `Interpreted::terms`), and writes:
+//! both, as the plan's `affine` flags ask (the `terms` function), and writes:
 //! a term that is not affine as its value at the iterate; an affine term as
 //! `c + (0.0 + g0 * x0 + g1 * x1 + …)`, `c` and the pin partials `g` from the evaluation at 0,
 //! folded from `0.0` over its pin partials in declared order, the fold the assembly subtracts. A partial of an affine term against a pin comes from the evaluation at 0; every

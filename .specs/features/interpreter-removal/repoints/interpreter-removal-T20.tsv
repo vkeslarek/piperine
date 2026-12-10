@@ -1,0 +1,3 @@
+# T20 replaced the one backend refusal test by two new ones.
+retire piperine-cli/commands::run::a_bad_backend_exits_2_for_the_flag_and_1_otherwise the flag is removed
+retire piperine-cli/commands::a_bad_backend_exits_2_for_the_flag_and_1_otherwise the flag is removed

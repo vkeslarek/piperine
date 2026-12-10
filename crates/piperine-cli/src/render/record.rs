@@ -2,9 +2,8 @@
 
 use std::io::{self, Write};
 
-use piperine_api::{TableCell, ApiRecordField, Record};
+use piperine_api::{TableCell, ApiRecordField, Record, RenderNumber};
 
-use crate::render::number::RenderNumber;
 
 /// A record laid out for a terminal.
 pub struct RecordLine;

@@ -1,0 +1,91 @@
+# T33 deleted the crate piperine-interpreter: its remaining proofs are replaced by the compiled test that took the rule (coverage.tsv) or retired.
+replace piperine-interpreter/interpreter::a_block_without_contributions_binds piperine-transpile/analog::terms_function::a_block_without_contributions_binds
+replace piperine-interpreter/interpreter::a_block_without_contributions_gives_no_term piperine-plan/shape::body_shape::a_block_without_contributions_gives_no_term
+replace piperine-interpreter/interpreter::a_flow_branch_declares_flow_and_ddt_terms piperine-plan/shape::body_shape::a_flow_branch_declares_flow_and_ddt_terms
+retire piperine-interpreter/interpreter::a_held_node_gives_has_init the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::a_held_node_gives_has_initial_value piperine-plan/shape::body_shape::a_held_node_gives_has_initial_value
+replace piperine-interpreter/interpreter::a_held_node_without_analog_is_ports_only piperine-plan/shape::body_shape::a_held_node_without_analog_is_ports_only
+replace piperine-interpreter/interpreter::a_limit_writes_proposed_and_limited piperine-transpile/analog::limit_site::a_limit_writes_proposed_and_limited
+replace piperine-interpreter/interpreter::an_affine_constant_leaves_at_most_one_ulp_on_the_right_side piperine-transpile/analog::residue::a_compiled_affine_constant_leaves_at_most_one_ulp
+replace piperine-interpreter/interpreter::an_affine_term_is_constant_plus_folded_products piperine-transpile/analog::terms_function::an_affine_term_is_constant_plus_folded_products
+replace piperine-interpreter/interpreter::a_non_finite_value_is_written_as_is piperine-transpile/analog::compiled_functions::a_non_finite_value_is_written_as_is
+replace piperine-interpreter/interpreter::an_undeclared_read_never_steers_the_walk piperine-transpile/analog::terms_function::an_undeclared_read_never_steers_the_walk
+replace piperine-interpreter/interpreter::a_potential_branch_declares_its_pin_and_two_terms piperine-plan/shape::body_shape::a_potential_branch_declares_its_pin_and_two_terms
+replace piperine-interpreter/interpreter::a_stimulus_writes_its_phasor piperine-transpile/analog::stimulus_site::a_stimulus_writes_its_phasor
+retire piperine-interpreter/interpreter::a_stim_writes_its_phasor the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::a_value_of_the_wrong_layout_faults_naming_the_param piperine-transpile/analog::terms_function::a_value_of_the_wrong_layout_faults_naming_the_param
+replace piperine-interpreter/interpreter::a_where_declares_a_check_pin_and_function piperine-transpile/analog::terms_function::a_where_declares_a_check_pin_and_function
+retire piperine-interpreter/interpreter::circuit the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::environment_reads_come_from_pin_and_ambients piperine-transpile/analog::terms_function::environment_reads_come_from_pin_and_ambients
+replace piperine-interpreter/interpreter::evaluating_twice_writes_the_same_bytes piperine-transpile/analog::terms_function::evaluating_twice_writes_the_same_bytes
+retire piperine-interpreter/interpreter::every_core_function_passes_verify_partials the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::every_core_shape_validates piperine-plan/shape::body_shape::every_core_shape_validates
+replace piperine-interpreter/interpreter::every_entry_carries_its_origin piperine-plan/shape::body_shape::every_entry_carries_its_origin
+retire piperine-interpreter/interpreter::every_m1_function_passes_verify_partials the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::every_m1_shape_validates the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::frozen the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::limit the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::no_function_writes_a_limit_and_a_term piperine-plan/shape::body_shape::no_function_writes_a_limit_and_a_term
+replace piperine-interpreter/interpreter::old_is_seed_or_last_by_age_and_static piperine-transpile/analog::limit_site::old_is_seed_or_last_by_age_and_static
+replace piperine-interpreter/interpreter::one_function_per_site_and_one_for_terms piperine-plan/shape::body_shape::one_function_per_site_and_one_for_terms
+retire piperine-interpreter/interpreter::partials the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::pins_come_in_the_declared_order piperine-plan/shape::body_shape::pins_come_in_the_declared_order
+replace piperine-interpreter/interpreter::reads_and_partials_are_the_dependency_sets piperine-plan/shape::body_shape::reads_and_partials_are_the_dependency_sets
+replace piperine-interpreter/interpreter::seeded_partials_are_the_dual_derivatives piperine-transpile/analog::terms_function::seeded_partials_are_the_dual_derivatives
+retire piperine-interpreter/interpreter::shape the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::shape::a_block_without_contributions_binds piperine-transpile/analog::terms_function::a_block_without_contributions_binds
+replace piperine-interpreter/interpreter::shape::a_held_node_gives_has_initial_value piperine-plan/shape::body_shape::a_held_node_gives_has_initial_value
+replace piperine-interpreter/interpreter::shape::a_value_of_the_wrong_layout_faults_naming_the_param piperine-transpile/analog::terms_function::a_value_of_the_wrong_layout_faults_naming_the_param
+replace piperine-interpreter/interpreter::shape::a_where_declares_a_check_pin_and_function piperine-transpile/analog::terms_function::a_where_declares_a_check_pin_and_function
+replace piperine-interpreter/interpreter::shape::every_core_shape_validates piperine-plan/shape::body_shape::every_core_shape_validates
+replace piperine-interpreter/interpreter::shape::sites_declare_limit_and_stimulus_inputs piperine-plan/shape::body_shape::sites_declare_limit_and_stimulus_inputs
+retire piperine-interpreter/interpreter::sites_declare_limit_and_stim_inputs the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::sites_declare_limit_and_stimulus_inputs piperine-plan/shape::body_shape::sites_declare_limit_and_stimulus_inputs
+retire piperine-interpreter/interpreter::stimulus the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::stimulus::a_stimulus_writes_its_phasor piperine-transpile/analog::stimulus_site::a_stimulus_writes_its_phasor
+retire piperine-interpreter/interpreter::terms the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::terms::an_affine_constant_leaves_at_most_one_ulp_on_the_right_side piperine-transpile/analog::residue::a_compiled_affine_constant_leaves_at_most_one_ulp
+replace piperine-interpreter/interpreter::terms::an_affine_term_is_constant_plus_folded_products piperine-transpile/analog::terms_function::an_affine_term_is_constant_plus_folded_products
+replace piperine-interpreter/interpreter::terms::a_non_finite_value_is_written_as_is piperine-transpile/analog::compiled_functions::a_non_finite_value_is_written_as_is
+replace piperine-interpreter/interpreter::terms::an_undeclared_read_never_steers_the_walk piperine-transpile/analog::terms_function::an_undeclared_read_never_steers_the_walk
+replace piperine-interpreter/interpreter::terms::environment_reads_come_from_pin_and_ambients piperine-transpile/analog::terms_function::environment_reads_come_from_pin_and_ambients
+replace piperine-interpreter/interpreter::terms::evaluating_twice_writes_the_same_bytes piperine-transpile/analog::terms_function::evaluating_twice_writes_the_same_bytes
+replace piperine-interpreter/interpreter::terms::seeded_partials_are_the_dual_derivatives piperine-transpile/analog::terms_function::seeded_partials_are_the_dual_derivatives
+replace piperine-interpreter/interpreter::terms::the_resistor_matches_the_hand_written_products_bit_for_bit piperine-transpile/analog::residue::the_compiled_resistor_matches_the_hand_written_products_bit_for_bit
+replace piperine-interpreter/interpreter::terms::the_terms_function_reads_the_limit_value_untouched piperine-transpile/analog::terms_function::the_terms_function_reads_the_limit_value_untouched
+replace piperine-interpreter/interpreter::terms::the_terms_function_reads_the_stimulus_value piperine-transpile/analog::terms_function::the_terms_function_reads_the_stimulus_value
+replace piperine-interpreter/interpreter::terms::the_terms_function_sums_addends_with_signs piperine-transpile/analog::terms_function::the_terms_function_sums_addends_with_signs
+replace piperine-interpreter/interpreter::the_resistor_matches_the_hand_written_products_bit_for_bit piperine-transpile/analog::residue::the_compiled_resistor_matches_the_hand_written_products_bit_for_bit
+replace piperine-interpreter/interpreter::the_seed_is_kept_when_the_limited_value_falls_below piperine-transpile/analog::limit_site::the_seed_is_kept_when_the_limited_value_falls_below
+replace piperine-interpreter/interpreter::the_terms_function_reads_the_limit_value_untouched piperine-transpile/analog::terms_function::the_terms_function_reads_the_limit_value_untouched
+replace piperine-interpreter/interpreter::the_terms_function_reads_the_stimulus_value piperine-transpile/analog::terms_function::the_terms_function_reads_the_stimulus_value
+retire piperine-interpreter/interpreter::the_terms_function_reads_the_stim_value the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::the_terms_function_sums_addends_with_signs piperine-transpile/analog::terms_function::the_terms_function_sums_addends_with_signs
+retire piperine-interpreter/interpreter::the_unknown_nodes_are_refused_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::the_interpreter_refuses_each_analog_operator_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::the_interpreter_refuses_each_analog_structure_form_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::each_composite_values_form_is_refused_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::each_number_width_is_refused_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::each_generics_form_is_refused_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::one_module_per_body_with_behaviour_or_a_held_node piperine-transpile/compile::circuits::one_module_per_body_with_behaviour_or_a_held_node
+retire piperine-interpreter/lib::walk::tests::f64_arithmetic_and_methods_match_rust the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/lib::walk::tests::division_by_zero_is_ieee the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::a_circuit_binds_instances_nodes_and_params piperine-transpile/compile::circuits::a_circuit_binds_instances_nodes_and_params
+retire piperine-interpreter/lib::walk::tests::short_circuit_and_if_evaluate_one_side the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/lib::walk::tests::calls_bind_parameters_and_closures_see_locals the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::partials::every_core_function_passes_verify_partials the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/lib::dual::tests::abs_has_the_derivative_of_sign the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::an_ir_that_fails_check_is_rejected the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/lib::walk::tests::an_unexecuted_form_faults_with_its_origin the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::the_crate_spawns_nothing_and_reads_no_file the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::a_set_that_breaks_a_where_is_refused piperine-transpile/compile::circuits::a_set_that_breaks_a_where_is_refused
+replace piperine-interpreter/interpreter::an_unset_param_keeps_its_default piperine-transpile/compile::circuits::an_unset_param_keeps_its_default
+retire piperine-interpreter/lib::walk::tests::an_unread_value_steers_nothing the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+replace piperine-interpreter/interpreter::a_held_node_starts_the_transient piperine-transpile/compile::circuits::a_held_node_starts_the_transient
+retire piperine-interpreter/interpreter::a_digital_body_is_rejected_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::a_body_with_an_amended_form_is_rejected_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::the_interpreter_refuses_each_new_form_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::a_table_expression_is_refused_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::a_param_of_another_type_is_refused_naming_the_transpiled_backend the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::resolved_forms_are_refused_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+retire piperine-interpreter/interpreter::a_settle_event_is_refused_by_name the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)

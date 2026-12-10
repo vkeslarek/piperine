@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/composite-values/design-d.md`
 **Status**: Draft (awaiting the user's approval; QD1 to QD8 are defaults the user may overrule)
-**Build**: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run purity**: `cargo test -p piperine-numbers --test integers purity::`
 **Run integers**: `cargo test -p piperine-numbers --test integers integers::`
 **Run formats**: `cargo test -p piperine-numbers --test floats formats::`
@@ -22,7 +22,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run precision**: `cargo test -p piperine-numbers --test floats precision::`
 **Run transcendental**: `cargo test -p piperine-numbers --release --test floats transcendental::`
 **Run irw**: `cargo test -p piperine-ir --test model number_widths::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planw**: `cargo test -p piperine-plan --test shape number_widths::`
 **Run rtw**: `cargo test -p piperine-transpile --lib rt::widths`
 **Run rtw_runtime**: `cargo test -p piperine-transpile --lib runtime::`
@@ -34,6 +33,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run clirun**: `cargo test -p piperine-cli --test commands run::`
 **Run book**: `cargo test -p piperine --test book`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
+**Run floats_exhaustive**: `cargo test -p piperine-numbers --test floats_exhaustive`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_supervisor --test buck_boundary --test buck_closed_loop --test buck_power`
 
 Executors: **every task is Sonnet**. Opus verifies the feature.
@@ -935,7 +935,7 @@ Proof: run half | test every_unary_f16_operation_is_correctly_rounded_over_all_i
 Proof: run half | test binary_f16_operations_are_correctly_rounded ... ok
 
 **C152** - Every `f16` transcendental is correctly rounded over all inputs (pairs for `powf`, `atan2`). (CV-30, AC 1 with H.2 rule 6, QD3; T109)
-Proof: run transcendental | test every_f16_transcendental_is_correctly_rounded_over_all_inputs ... ok
+Proof: run floats_exhaustive | test every_f16_transcendental_is_correctly_rounded_over_all_inputs ... ok
 
 **C153** - `f128` arithmetic, comparisons, `as` conversions and every H.2 method give IEEE 754 binary128 results bit for bit, from source. (CV-31, AC 1; T121)
 Proof: run srcw | test f128_is_ieee_binary128_bit_for_bit_in_every_operation_and_method ... ok
@@ -994,8 +994,8 @@ Proof: run typesw | test a_width_outside_the_rules_is_e0103 ... ok
 **C171** - `f16`, `f32`, `f128` and integers of any width (a const-expression width included) type-check. (CV-33 AC 1 accepted side, VD1; T115)
 Proof: run typesw | test every_float_and_integer_width_type_checks ... ok
 
-**C172** - The interpreter refuses each new width by name. (CV-34, AC 1; T111)
-Proof: run interp | test each_number_width_is_refused_by_name ... ok
+**C172** - The interpreter refuses each new width by name. (CV-34, AC 1; T111) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C173** - Const contexts compute every width as the run does. (CV-36, AC 1; T118)
 Proof: run elabw | test const_contexts_compute_every_width_as_the_run_does ... ok
@@ -1056,7 +1056,7 @@ Proof: `cargo test -p piperine-cli --test twins`
 Proof: run rtw_runtime | test runtime::widths::tests::the_runtime_raises_msl_panics_and_carries_every_width ... ok
 
 **C191** - The build has no warning. (CV-35, AC 2; T126)
-Proof: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+Proof: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 
 ---
 

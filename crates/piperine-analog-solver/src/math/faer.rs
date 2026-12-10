@@ -381,7 +381,7 @@ mod tests {
     // DVG-08: a singular Jacobian fails loud, never returns garbage.
     //
     // J = [[1, 1], [1, 1]] (rank 1, det = 0). faer reports
-    // `LuError::SymbolicSingular`; the piperine wrapper maps every backend
+    // `LuError::SymbolicSingular`; the piperine wrapper maps every linear-algebra
     // failure into the existing `SolverDomain::SpaceMatrix` error family —
     // the same path a singular forward solve takes, never an `unwrap` or a
     // silent NaN.

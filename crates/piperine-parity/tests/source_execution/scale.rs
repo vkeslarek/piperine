@@ -19,11 +19,12 @@ use std::time::{Duration, Instant};
 
 use piperine_ir::Ir;
 use piperine_language::msl::parser::SourceParser;
+use piperine_parity::compile_cache::FreshCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::probe::OutputProbe;
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, CircuitInstance, NodeIdentifier, ParamValue, TransientAnalysisOptions};
-use piperine_transpile::{Compiled, Settings, Transpiler};
+use piperine_transpile::{Compiled, Transpiler};
 
 /// The synthetic compact model and its bench, as MSL text, with its `analog` block of `chains` chains.
 struct ScaleFixture {
@@ -470,7 +471,8 @@ impl ScaleRun {
 
     /// Every stage of `fixture`, measured, then the table printed.
     fn measured(fixture: &ScaleFixture, reference: Duration) -> StageLedger {
-        let cache = tempfile::tempdir().expect("a cache of the spike's own");
+        // a cache of the spike's own that holds no design yet (the ABI library the tests share is in it, so only the design is built)
+        let cache = FreshCache::seeded();
         let mut meter = StageLedger::new(cache.path());
         let directory = tempfile::tempdir().expect("a directory for the fixture");
         let path = directory.path().join("compact.msl");
@@ -480,7 +482,7 @@ impl ScaleRun {
         let transpiler = meter.measure("plan", || Transpiler::new(ir.clone()).unwrap_or_else(|error| panic!("{error}")));
         let source = meter.measure("print", || transpiler.source().unwrap_or_else(|error| panic!("{error}")));
         assert!(!source.is_empty(), "the design prints");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = cache.settings();
         let compiled: Compiled = meter.measure("compile", || transpiler.compile(&settings).unwrap_or_else(|error| panic!("{error}")));
         let mut circuit = meter.measure("bind", || compiled.circuit().unwrap_or_else(|error| panic!("{error}")));
         meter.measure("operating point", || Self::operating_point(&mut circuit, &ir));

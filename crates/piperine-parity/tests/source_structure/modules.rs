@@ -1,7 +1,6 @@
-//! Value inputs, results that hold a node, feedback and the local `Integ`, run from MSL source on the
-//! Rust backend: each module is
-//! written in `tests/structure/modules.msl`, elaborated by the front end, compiled on the transpiled
-//! backend and run on the solver. Every expected value is written from the criterion it cites, with
+//! Value inputs, results that hold a node, feedback and the local `Integ`, run from MSL source: each module is
+//! written in `tests/structure/modules.msl`, elaborated by the front end, compiled
+//! and run on the solver. Every expected value is written from the criterion it cites, with
 //! its closed form beside the assertion, never read back from the model.
 #![cfg(unix)]
 

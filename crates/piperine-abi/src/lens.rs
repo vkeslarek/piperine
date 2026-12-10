@@ -1,22 +1,56 @@
 //! The lenses over a call's frame (ABI §8): what a device sees when it runs a function or a reaction. A lens
 //! hands out copies only: a typed value is read by copy through a pointer of any alignment (ABI §8.1.3) and
-//! written by copy, so no method returns a reference to a typed value. A lens holds one buffer per read and one per
-//! write, in the shape's own order, each cut to the length the shape gives its aspect.
+//! written by copy, so no method returns a reference to a typed value. A lens reaches one buffer per read and one per
+//! write, in the shape's own order, each cut to the length the shape gives its aspect: under a thunk it cuts them from
+//! the raw frame one access at a time, and holds no vector.
 
 use std::cell::RefCell;
 
 use crate::device::Fault;
 use crate::raw::{PlainOldData, RawArrayView, RawReaction, RawShape, aspect, status};
 use crate::shape::index::{CommitSiteIndex, ReadPosition, WritePosition};
+use crate::thunk::FrameWindow;
 
-/// The reads of a call, shared by both lenses.
+/// Where a lens finds the buffers of its frame, shared by both lenses: slices a caller cut, or the raw frame a thunk
+/// received, cut one buffer per access.
 #[derive(Debug)]
-struct FrameReads<'a> {
-    /// The bytes of each read, in read order.
-    reads: Vec<&'a [u8]>,
+enum FrameBuffers<'a> {
+    /// One slice per read and one per write, in their order.
+    Cut {
+        /// The bytes of each read.
+        reads: Vec<&'a [u8]>,
+        /// The buffer of each write.
+        writes: Vec<&'a mut [u8]>,
+    },
+    /// The raw frame.
+    Window(FrameWindow<'a>),
 }
 
-impl<'a> FrameReads<'a> {
+impl<'a> FrameBuffers<'a> {
+    /// The number of reads.
+    fn read_count(&self) -> usize {
+        match self {
+            FrameBuffers::Cut { reads, .. } => reads.len(),
+            FrameBuffers::Window(window) => window.read_count(),
+        }
+    }
+
+    /// The number of writes.
+    fn write_count(&self) -> usize {
+        match self {
+            FrameBuffers::Cut { writes, .. } => writes.len(),
+            FrameBuffers::Window(window) => window.write_count(),
+        }
+    }
+
+    /// The buffer of the write at `at`, if the frame has it.
+    fn write_at(&mut self, at: usize) -> Option<&mut [u8]> {
+        match self {
+            FrameBuffers::Cut { writes, .. } => writes.get_mut(at).map(|buffer| &mut **buffer),
+            FrameBuffers::Window(window) => window.write(at),
+        }
+    }
+
     /// A copy of the type `T` from the read at `position`.
     fn value<T: PlainOldData>(&self, position: ReadPosition) -> Result<T, Fault> {
         let bytes = self.bytes(position)?;
@@ -40,17 +74,19 @@ impl<'a> FrameReads<'a> {
     /// The bytes of the read at `position`.
     fn bytes(&self, position: ReadPosition) -> Result<&'a [u8], Fault> {
         let at = position.position() as usize;
-        self.reads.get(at).copied().ok_or_else(|| Fault::new(status::FAULT, format!("read {at} does not exist: the call has {} reads", self.reads.len())))
+        let found = match self {
+            FrameBuffers::Cut { reads, .. } => reads.get(at).copied(),
+            FrameBuffers::Window(window) => window.read(at),
+        };
+        found.ok_or_else(|| Fault::new(status::FAULT, format!("read {at} does not exist: the call has {} reads", self.read_count())))
     }
 }
 
 /// The lens of a function: its reads, its writes, its partials.
 #[derive(Debug)]
 pub struct FunctionFrameLens<'a> {
-    /// The reads.
-    reads: FrameReads<'a>,
-    /// One buffer per write, in write order, holding the bytes the last call left in it.
-    writes: Vec<&'a mut [u8]>,
+    /// The reads, and one buffer per write, in write order, holding the bytes the last call left in it.
+    buffers: FrameBuffers<'a>,
     /// One byte per partial: nonzero when the caller wants it.
     wanted: &'a [u8],
     /// One real per partial, zeroed.
@@ -68,24 +104,30 @@ impl<'a> FunctionFrameLens<'a> {
         partials: &'a mut [f64],
     ) -> Self {
         assert_eq!(wanted.len(), partials.len(), "one wanted flag per partial");
-        Self { reads: FrameReads { reads }, writes, wanted, partials }
+        Self { buffers: FrameBuffers::Cut { reads, writes }, wanted, partials }
+    }
+
+    /// A lens over the raw frame of a function, `window`, and one entry of `wanted` and of `partials` per declared
+    /// partial; the thunk's form, which holds no vector.
+    pub(crate) fn over(window: FrameWindow<'a>, wanted: &'a [u8], partials: &'a mut [f64]) -> Self {
+        Self { buffers: FrameBuffers::Window(window), wanted, partials }
     }
 
     /// A copy of the type `T` from the read at `position`.
     pub fn read<T: PlainOldData>(&self, position: ReadPosition) -> Result<T, Fault> {
-        self.reads.value(position)
+        self.buffers.value(position)
     }
 
     /// The array a whole-array read holds, as the view the call lends (ABI §8.6).
     pub fn array(&self, position: ReadPosition) -> Result<RawArrayView, Fault> {
-        self.reads.array(position)
+        self.buffers.array(position)
     }
 
     /// What `read` makes of the bytes of the read at `position`: for a value whose layout no Rust type has (a
     /// carrier's pin, a composite, a session parameter), decoded by the code that knows the layout. The bytes are
     /// lent for the call of `read` alone.
     pub fn with_bytes<R>(&self, position: ReadPosition, read: impl FnOnce(&[u8]) -> R) -> Result<R, Fault> {
-        self.reads.with_bytes(position, read)
+        self.buffers.with_bytes(position, read)
     }
 
     /// Lends the bytes of the write at `position` to `write`, to encode a value whose layout no Rust type has (a
@@ -96,9 +138,9 @@ impl<'a> FunctionFrameLens<'a> {
 
     /// The buffer of the write at `position`.
     fn write_buffer(&mut self, position: WritePosition) -> Result<&mut [u8], Fault> {
-        let count = self.writes.len();
-        match self.writes.get_mut(position.position() as usize) {
-            Some(buffer) => Ok(&mut **buffer),
+        let count = self.buffers.write_count();
+        match self.buffers.write_at(position.position() as usize) {
+            Some(buffer) => Ok(buffer),
             None => Err(Fault::new(status::FAULT, format!("write {} does not exist: the function has {count}", position.position()))),
         }
     }
@@ -192,7 +234,7 @@ pub type CommitQueueSink<'a> = dyn FnMut(u32, u64, u32, &[u8], f64) -> u32 + 'a;
 /// The lens of a reaction: its reads and its commit sites.
 pub struct ReactionFrameLens<'a> {
     /// The reads.
-    reads: FrameReads<'a>,
+    buffers: FrameBuffers<'a>,
     /// Where the commits go, borrowed for one commit at a time.
     queue: RefCell<&'a mut CommitQueueSink<'a>>,
     /// The targets of the reaction's commit sites.
@@ -201,7 +243,7 @@ pub struct ReactionFrameLens<'a> {
 
 impl std::fmt::Debug for ReactionFrameLens<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("ReactionFrameLens").field("reads", &self.reads).field("targets", &self.targets).finish_non_exhaustive()
+        formatter.debug_struct("ReactionFrameLens").field("reads", &self.buffers).field("targets", &self.targets).finish_non_exhaustive()
     }
 }
 
@@ -213,23 +255,29 @@ impl<'a> ReactionFrameLens<'a> {
         queue: &'a mut CommitQueueSink<'a>,
         targets: &'a CommitTargets,
     ) -> Self {
-        Self { reads: FrameReads { reads }, queue: RefCell::new(queue), targets }
+        Self { buffers: FrameBuffers::Cut { reads, writes: Vec::new() }, queue: RefCell::new(queue), targets }
+    }
+
+    /// A lens over the raw frame of a reaction, `window`, the commit queue its commits go to, and the targets of its
+    /// commit sites; the thunk's form, which holds no vector.
+    pub(crate) fn over(window: FrameWindow<'a>, queue: &'a mut CommitQueueSink<'a>, targets: &'a CommitTargets) -> Self {
+        Self { buffers: FrameBuffers::Window(window), queue: RefCell::new(queue), targets }
     }
 
     /// A copy of the type `T` from the read at `position`.
     pub fn read<T: PlainOldData>(&self, position: ReadPosition) -> Result<T, Fault> {
-        self.reads.value(position)
+        self.buffers.value(position)
     }
 
     /// The array a whole-array read holds, as the view the call lends (ABI §8.6).
     pub fn array(&self, position: ReadPosition) -> Result<RawArrayView, Fault> {
-        self.reads.array(position)
+        self.buffers.array(position)
     }
 
     /// What `read` makes of the bytes of the read at `position`, for a value whose layout no Rust type has; the
     /// bytes are lent for the call of `read` alone.
     pub fn with_bytes<R>(&self, position: ReadPosition, read: impl FnOnce(&[u8]) -> R) -> Result<R, Fault> {
-        self.reads.with_bytes(position, read)
+        self.buffers.with_bytes(position, read)
     }
 
     /// The commit site `site` of the reaction, to commit through.

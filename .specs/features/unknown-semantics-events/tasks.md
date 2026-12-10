@@ -11,9 +11,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/unknown-semantics-events/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run irdigital**: `cargo test -p piperine-ir --test model digital::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
 **Run reaction**: `cargo test -p piperine-transpile --test digital reaction::`
 **Run instant**: `cargo test -p piperine-digital-solver --test engine instant::`
@@ -1766,9 +1765,9 @@ Proof: run sourceevents | test settle_in_a_design_with_nothing_analog_runs_at_th
 **C43** - A body read of an event not in the head says whether it fired. (Edge case; T14)
 Proof: run sourceevents | test an_event_not_in_the_head_reads_whether_it_fired ... ok
 
-**C44** - `settle` is an IR event source, refused by name by the interpreter, given the `GLOBAL` `SETTLE` pin by the plan and an event function by the printer; it is typed `Event` in every event position and lowered to that source. (UE-03, AC 1; T1, T2, T3, T5)
+**C44** - `settle` is an IR event source, refused by name by the interpreter, given the `GLOBAL` `SETTLE` pin by the plan and an event function by the printer; it is typed `Event` in every event position and lowered to that source. (UE-03, AC 1; T1, T2, T3, T5) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
 Proof: run irdigital | test a_settle_event_is_built_checked_and_printed ... ok
-Proof: run interp | test a_settle_event_is_refused_by_name ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run planshape | test a_settle_event_reads_the_global_settle_pin ... ok
 Proof: run reaction | test a_settle_event_function_fires_on_the_settle_pin_and_its_guard ... ok
 Proof: run typesevents | test settle_is_an_event_in_every_event_position ... ok

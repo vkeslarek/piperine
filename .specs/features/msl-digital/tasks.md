@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/msl-digital/design.md`
 **Status**: Approved
-**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-ir --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-interpreter --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-ir --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run tint**: `cargo test -p piperine-language --test types_values integers::`
 **Run tcomp**: `cargo test -p piperine-language --test types_patterns compound::`
 **Run tcar**: `cargo test -p piperine-language --test types_carriers carriers::`
@@ -26,7 +26,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run emix_mixed_design**: `cargo test -p piperine-language --test elab_analog mixed_design::`
 **Run ebuck**: `cargo test -p piperine-language --test elab_structure buck_converter::`
 **Run iramend**: `cargo test -p piperine-ir --test model amendments::`
-**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planamend**: `cargo test -p piperine-plan --test shape amended_shape::`
 **Run amended**: `cargo test -p piperine-transpile --test digital amended::`
 **Run nets**: `cargo test -p piperine-transpile --test digital digital_circuit::`
@@ -2370,8 +2369,8 @@ Proof: run eres | test a_result_module_is_hoisted_once_per_body ... ok
 **C167** - A param block on a result placement binds the hoisted items' params as constants. (edge case 5; T33)
 Proof: run eres | test a_param_block_binds_the_hoisted_params ... ok
 
-**C168** - A body holding a time or static read, an `At` event, an emit site, a flow read or a previous-value read is `Rejected` by the interpreter, naming the body. (edge case 6; T22)
-Proof: run frozen | test a_body_with_an_amended_form_is_rejected_by_name ... ok
+**C168** - A body holding a time or static read, an `At` event, an emit site, a flow read or a previous-value read is `Rejected` by the interpreter, naming the body. (edge case 6; T22) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C169** - Every M1 and T29 golden print of `piperine-ir` is byte-identical after the amendments. (DIG-07, AC 2; T21)
 Proof: run iramend | test the_earlier_prints_are_unchanged ... ok

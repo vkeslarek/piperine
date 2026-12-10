@@ -1343,7 +1343,7 @@ Outcome	FmtOutcome	type	piperine-cli	crates/piperine-cli/src/commands/fmt.rs		T1
 Stop	CommandRunStop	type	piperine-cli	crates/piperine-cli/src/commands/run.rs		T136
 Exit	CliExit	type	piperine-cli	crates/piperine-cli/src/exit.rs		T136
 Report	DiagnosticReport	type	piperine-cli	crates/piperine-cli/src/render/diagnostic.rs		T136
-Number	RenderNumber	type	piperine-cli	crates/piperine-cli/src/render/number.rs		T136
+Number	RenderNumber	type	piperine-api	crates/piperine-api/src/render_number.rs		T136
 attrs	attributes	field	piperine-cli	crates/piperine-cli/tests/book.rs	Block	T136
 attr	attribute	method	piperine-cli	crates/piperine-cli/tests/book.rs	Block	T136
 repo	repository	method	piperine-cli	crates/piperine-cli/tests/book.rs	BookHtml	T136
@@ -1389,19 +1389,19 @@ Walk	InterpreterWalk	type	piperine-interpreter	crates/piperine-interpreter/src/w
 Lab	WalkLaboratory	type	piperine-interpreter	crates/piperine-interpreter/src/walk.rs	tests	T136
 stim_site	stimulus_site	method	piperine-interpreter	crates/piperine-interpreter/src/walk/sites.rs	Walk	T136
 env	environment	method	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/frozen.rs	Added	T136
-n	emission_coefficient	field	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/limit.rs	Junction	T136
-t	temperature	field	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/limit.rs	Junction	T136
-Fns	LimitFunctions	type	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/limit.rs		T136
+n	emission_coefficient	field	piperine-transpile	crates/piperine-transpile/tests/analog/limit_site.rs	Junction	T136
+t	temperature	field	piperine-transpile	crates/piperine-transpile/tests/analog/limit_site.rs	Junction	T136
+Fns	LimitFunctions	type	piperine-transpile	crates/piperine-transpile/tests/analog/limit_site.rs		T136
 interp	interpreter	field	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/models.rs	Models	T136
 jac	jacobian	field	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/models.rs	Out	T136
 every_m1_function_passes_verify_partials	every_core_function_passes_verify_partials	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/partials.rs		T136
 a_held_node_gives_has_init	a_held_node_gives_has_initial_value	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/shape.rs		T136
 every_m1_shape_validates	every_core_shape_validates	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/shape.rs		T136
 sites_declare_limit_and_stim_inputs	sites_declare_limit_and_stimulus_inputs	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/shape.rs		T136
-a_stim_writes_its_phasor	a_stimulus_writes_its_phasor	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/stimulus.rs		T136
-Lab	StimulusLaboratory	type	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/stimulus.rs		T136
-the_terms_function_reads_the_stim_value	the_terms_function_reads_the_stimulus_value	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/terms.rs		T136
-Lab	TermsLaboratory	type	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/terms.rs		T136
+a_stim_writes_its_phasor	a_stimulus_writes_its_phasor	function	piperine-transpile	crates/piperine-transpile/tests/analog/stimulus_site.rs		T136
+Lab	StimulusLaboratory	type	piperine-transpile	crates/piperine-transpile/tests/analog/stimulus_site.rs		T136
+the_terms_function_reads_the_stim_value	the_terms_function_reads_the_stimulus_value	function	piperine-transpile	crates/piperine-transpile/tests/analog/terms_function.rs		T136
+Lab	TermsLaboratory	type	piperine-transpile	crates/piperine-transpile/tests/analog/terms_function.rs		T136
 b	builder	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T136
 col	column	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T126
 isource	current_source	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Devices	T126
@@ -1599,12 +1599,12 @@ Dual	RealDual	type	piperine-transpile	crates/piperine-transpile/src/runtime/real
 xs	abscissae	field	piperine-transpile	crates/piperine-transpile/src/runtime/table.rs	TableModel	T137
 ys	ordinates	field	piperine-transpile	crates/piperine-transpile/src/runtime/table.rs	TableModel	T137
 Extrapolation	TableExtrapolation	type	piperine-transpile	crates/piperine-transpile/src/runtime/table.rs		T137
-interp	interpreter	field	piperine-transpile	crates/piperine-transpile/tests/analog/backend_pair.rs	Both	T136
-jac	jacobian	field	piperine-transpile	crates/piperine-transpile/tests/analog/backend_pair.rs	Written	T136
-interp_module	interpreter_module	method	piperine-transpile	crates/piperine-transpile/tests/analog/backend_pair.rs	Both	T136
-jac_bits	jacobian_bits	method	piperine-transpile	crates/piperine-transpile/tests/analog/backend_pair.rs	Written	T136
-every_m1_function_gives_the_interpreters_bytes	every_core_function_gives_the_interpreters_bytes	function	piperine-transpile	crates/piperine-transpile/tests/analog/differential.rs		T136
-rt	runtime	method	piperine-transpile	crates/piperine-transpile/tests/analog/differential.rs	Names	T136
+interp	interpreter	field	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_bodies.rs	Both	T136
+jac	jacobian	field	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_bodies.rs	Written	T136
+interp_module	interpreter_module	method	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_bodies.rs	Both	T136
+jac_bits	jacobian_bits	method	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_bodies.rs	Written	T136
+every_m1_function_gives_the_interpreters_bytes	every_core_function_gives_the_interpreters_bytes	function	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_functions.rs		T136
+rt	runtime	method	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_functions.rs	Names	T136
 the_delay_terms_clamp_td_to_max	the_delay_terms_clamp_delay_to_max	function	piperine-transpile	crates/piperine-transpile/tests/analog/operators.rs		T136
 the_m1_design_compiles_with_no_error_and_no_warning	the_core_design_compiles_with_no_error_and_no_warning	function	piperine-transpile	crates/piperine-transpile/tests/compile/compile.rs		T136
 dir	directory	field	piperine-transpile	crates/piperine-transpile/tests/compile/load.rs	Workshop	T136
@@ -1812,7 +1812,7 @@ msg	message	field	piperine-project	crates/piperine-project/src/git.rs	GitError::
 Rhs	RightHandSide	variant	piperine-solver	crates/piperine-solver/src/analyses/sensitivity.rs	StampPosition	T134
 rhs_at	right_hand_side_at	method	piperine-solver	crates/piperine-solver/tests/analyses/sensitivity_fallback.rs	FallbackCircuit	T134
 dir	directory	field	piperine-transpile	crates/piperine-transpile/src/error.rs	Error::Cache	T136
-Rng	RandomNumberGenerator	type	piperine-transpile	crates/piperine-transpile/tests/analog/backend_pair.rs		T136
+Rng	RandomNumberGenerator	type	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_bodies.rs		T136
 integ	integrator	field	piperine-transpile	crates/piperine-transpile/tests/digital/pid.rs	State	T136
 op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Unary	T126
 op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Binary	T126

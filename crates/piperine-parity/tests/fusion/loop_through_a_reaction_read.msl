@@ -1,0 +1,18 @@
+//! A registered block whose definition feeds an instance outside its domain, which drives back a net only the block's reaction reads: unfused there is no loop (the reaction is no function), so fused there must be none either.
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Registers `d` at each rising edge and defines `y` from the register.
+module Acc(in clk: Bit, in d: Bit<u8>, out q: Bit<u8> = 0, out y: Bit<u8>) { y = q + 1; }
+digital for Acc { on clk.rise() { q <- d; } }
+
+/// Adds `k` to `y`: left out of every domain (a param with a `where`).
+module Inc(in y: Bit<u8>, out d: Bit<u8>) { k: u8 = 1 where k > 0; d = y + k; }
+
+module Top() {
+    signal clk: Bit; signal d: Bit<u8>; signal q: Bit<u8>; signal y: Bit<u8>;
+    let osc = Osc(clk);
+    let acc = Acc(clk, d, q, y);
+    let inc = Inc(y, d);
+}

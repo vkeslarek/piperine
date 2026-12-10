@@ -2,14 +2,14 @@
 //! as the tolerance of the node (potential) or of the branch unknown and its row (flow); two
 //! compatible natures meeting at one node give it the smaller potential `abstol` and leave the
 //! operating point where an all-`Electrical` design puts it; natures whose flow names differ
-//! are `E0251` at a port. Every design is a lone file built on the interpreter.
+//! are `E0251` at a port. Every design is a lone file built as the compiled design.
 
 use std::fs;
 
 use piperine_api::{Failure, RequestOverrides, Probe, ApiProject, Session};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_solver::prelude::{BranchIdentifier, AnalysisContext, Tolerances};
-use piperine_transpile::Settings;
+use piperine_parity::compile_cache::CompileCache;
 
 /// `HvElectrical` is compatible with `Electrical` (same quantity names) and tolerates 1 mV of
 /// potential; `Fine` has a flow `abstol` of 1 nA; `Odd` names its flow quantity otherwise.
@@ -38,19 +38,19 @@ pub module OddLoad(p: Odd) {}
 analog for OddLoad { i(p, gnd) +> v(p, gnd) / 1k; }
 ";
 
-/// The sessions of the designs of this target: `NATURES` followed by a top, on the interpreter.
+/// The sessions of the designs of this target: `NATURES` followed by a top, compiled.
 struct Designs;
 
 impl Designs {
-    /// A session of the lone file `NATURES` followed by `top`, on the interpreter.
+    /// A session of the lone file `NATURES` followed by `top`, compiled.
     fn open(top: &str) -> Result<Session, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         fs::write(&file, format!("{NATURES}{top}")).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
-        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some("interp".into()), top: Some("Top".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
-        Session::open(&project, &spec, &Settings { rustc: None, cache: dir.path().to_path_buf() })
+        Session::open(&project, &spec, &CompileCache::shared().settings())
     }
 
     /// The session of `top`, which must build.

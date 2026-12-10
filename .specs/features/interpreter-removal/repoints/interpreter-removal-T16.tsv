@@ -1,0 +1,7 @@
+# T16 removed the three refusals the interpreter gave: its subject is gone.
+retire piperine-api/session::the_interpreter_refusal_names_the_body_and_the_rust_backend the interpreter is removed
+retire piperine-api/session::session::the_interpreter_refusal_names_the_body_and_the_rust_backend the interpreter is removed
+retire piperine-api/session::a_top_with_a_node_port_is_refused_by_the_interpreter_naming_the_host_source the interpreter is removed
+retire piperine-api/session::session::a_top_with_a_node_port_is_refused_by_the_interpreter_naming_the_host_source the interpreter is removed
+retire piperine-api/session::describing_a_set_the_interpreter_cannot_derive_names_the_interpreter_not_the_plan the interpreter walk is removed
+retire piperine-api/session::session::describing_a_set_the_interpreter_cannot_derive_names_the_interpreter_not_the_plan the interpreter walk is removed

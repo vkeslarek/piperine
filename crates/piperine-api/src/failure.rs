@@ -51,7 +51,7 @@ pub enum Failure {
         /// Explanation for the host to report.
         message: String,
     },
-    /// The backend refused or could not build the design; the message is the backend's.
+    /// The design could not be built, bound or run; the message says why.
     Backend(String),
     /// The solver failed an analysis.
     Solver {

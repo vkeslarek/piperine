@@ -6,6 +6,7 @@
 pub mod array;
 pub mod commits;
 pub mod control;
+pub mod fused;
 pub mod pin;
 pub mod integer;
 pub mod real;
@@ -23,6 +24,8 @@ pub const INT: &str = include_str!("runtime/integer.rs");
 pub const ARRAY: &str = include_str!("runtime/array.rs");
 /// The text of `runtime/commits.rs`, as generated code compiles it.
 pub const COMMITS: &str = include_str!("runtime/commits.rs");
+/// The text of `runtime/fused.rs`, as the generated code of a fused unit compiles it.
+pub const FUSED: &str = include_str!("runtime/fused.rs");
 /// The text of `runtime/control.rs`, as generated code compiles it.
 pub const CONTROL: &str = include_str!("runtime/control.rs");
 /// The text of `runtime/pin.rs`, as generated code compiles it.
@@ -88,6 +91,13 @@ pub use numbers::wide::{WideInteger, WideUnsignedInteger};
 pub use widths::{Convert, FloatRepr, IntegerRepr};
 ";
 
+/// The lines the root `runtime.rs` gains when the library holds a fused unit.
+const FUSED_FORMS: &str = "\
+pub mod fused;
+
+pub use fused::{BlockPlace, ChangeMemo, ChangePlace, DefinitionReplay, FlatState, FusedGuard, FusedScratch, LaterPass, LaterPlaces, MemberCommits, OutputPlace, PassGroups, RegisterSlot, TrackedRange, TriggerPlace};
+";
+
 /// The generated `runtime/numbers.rs`: the library's files as its modules.
 const NUMBERS_ROOT: &str = "\
 //! The numeric library (`piperine-numbers`), embedded verbatim: integers of any width, `f16` and `f128`.
@@ -115,6 +125,8 @@ pub struct RuntimeForms {
     pub digital: bool,
     /// A number width (`f32`, `f16`, `f128` or an integer wider than 64 bits): `runtime/numbers/*.rs` and `runtime/widths.rs` are added.
     pub numbers: bool,
+    /// A fused unit in the library: `runtime/fused.rs` is added.
+    pub fused: bool,
 }
 
 /// The files a design's cache entry holds as its runtime.
@@ -126,30 +138,40 @@ impl Runtime {
     /// design with no digital form gets `real.rs` alone as `runtime.rs`, so its entry and its cache
     /// key are what an analog-only build has always had.
     pub fn files(digital: bool) -> Vec<(&'static str, &'static str)> {
-        Self::files_for(RuntimeForms { digital, numbers: false })
+        Self::files_for(RuntimeForms { digital, numbers: false, fused: false })
     }
 
-    /// The root `runtime.rs` of a design with a number width: the digital root and the lines of `NUMBERS_FORMS`.
-    fn root_with_numbers() -> &'static str {
-        static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        TEXT.get_or_init(|| format!("{ROOT}\n{NUMBERS_FORMS}"))
+    /// The root `runtime.rs` of a design with digital forms: `ROOT`, then the lines of `NUMBERS_FORMS` with a number
+    /// width and those of `FUSED_FORMS` with a fused unit.
+    fn root(numbers: bool, fused: bool) -> &'static str {
+        static TEXTS: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
+        let texts = TEXTS.get_or_init(|| [format!("{ROOT}\n{NUMBERS_FORMS}"), format!("{ROOT}\n{FUSED_FORMS}"), format!("{ROOT}\n{NUMBERS_FORMS}\n{FUSED_FORMS}")]);
+        match (numbers, fused) {
+            (false, false) => ROOT,
+            (true, false) => &texts[0],
+            (false, true) => &texts[1],
+            (true, true) => &texts[2],
+        }
     }
 
     /// The runtime files of a design with the forms `forms`. A design with a number width gets the
-    /// files of a digital design plus `runtime/numbers.rs`, `runtime/numbers/*.rs` and `runtime/widths.rs`, and a root that
-    /// re-exports them; every other design gets exactly the files it had before.
+    /// files of a digital design plus `runtime/numbers.rs`, `runtime/numbers/*.rs` and `runtime/widths.rs`, a library with
+    /// a fused unit `runtime/fused.rs`, each with a root that re-exports them; every other design gets exactly the files it
+    /// had before.
     pub fn files_for(forms: RuntimeForms) -> Vec<(&'static str, &'static str)> {
+        if !(forms.digital || forms.numbers || forms.fused) {
+            return vec![("runtime.rs", REAL)];
+        }
+        let mut files = vec![("runtime.rs", Self::root(forms.numbers, forms.fused))];
+        files.extend([("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE)]);
         if forms.numbers {
-            let mut files = vec![("runtime.rs", Self::root_with_numbers())];
-            files.extend(Self::files(true).into_iter().skip(1));
             files.push(("runtime/numbers.rs", NUMBERS_ROOT));
             files.extend(NUMBER_FILES);
             files.push(("runtime/widths.rs", WIDTHS));
-            files
-        } else if forms.digital {
-            vec![("runtime.rs", ROOT), ("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE)]
-        } else {
-            vec![("runtime.rs", REAL)]
         }
+        if forms.fused {
+            files.push(("runtime/fused.rs", FUSED));
+        }
+        files
     }
 }

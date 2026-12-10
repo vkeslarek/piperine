@@ -79,6 +79,7 @@ align
 aligned
 alignment
 alike
+alive
 all
 allocate
 allocates
@@ -169,6 +170,7 @@ as
 asked
 asker
 asks
+aspects
 assemble
 assembles
 assembly
@@ -345,6 +347,7 @@ camel
 can
 cancel
 cancels
+candidate
 candidates
 cannot
 canonical
@@ -355,6 +358,7 @@ capable
 capacitance
 capacitor
 capacitors
+capacity
 capitals
 capped
 caps
@@ -459,7 +463,9 @@ clipper
 clips
 clock
 clocked
+clocks
 clone
+clones
 close
 closed
 closeness
@@ -510,6 +516,7 @@ comments
 commit
 commits
 committed
+committer
 committing
 compact
 compaction
@@ -629,6 +636,7 @@ cook
 cooked
 coordinate
 coordinates
+copied
 copies
 copy
 copyable
@@ -665,6 +673,7 @@ crates
 create
 created
 creates
+criterion
 cross
 crossed
 crosses
@@ -801,6 +810,7 @@ diagnostics
 diagonal
 dictionary
 did
+died
 diff
 differ
 difference
@@ -940,6 +950,7 @@ elementary
 elements
 eleven
 else
+elsewhere
 embeddable
 embedded
 emission
@@ -947,6 +958,7 @@ emit
 emits
 emitted
 emitting
+emptied
 empty
 enable
 enabled
@@ -963,6 +975,7 @@ endless
 ends
 enforced
 engine
+engines
 ensure
 enter
 entries
@@ -1114,6 +1127,7 @@ field
 fields
 fifteen
 fifths
+figure
 file
 files
 fill
@@ -1137,6 +1151,7 @@ fire
 fired
 fires
 firing
+firings
 first
 fit
 fits
@@ -1183,6 +1198,8 @@ forbids
 force
 forced
 foreign
+forget
+forgets
 forks
 form
 format
@@ -1221,6 +1238,10 @@ function
 functional
 functions
 fundamentals
+fusable
+fused
+fusing
+fusion
 gain
 gains
 galleries
@@ -1276,9 +1297,11 @@ gridded
 gridless
 ground
 group
+grouping
 groups
 grow
 growing
+grown
 growth
 guard
 guarded
@@ -1315,6 +1338,7 @@ heap
 heard
 heat
 heats
+heavy
 height
 held
 help
@@ -1353,6 +1377,7 @@ honest
 hooks
 hops
 horizon
+horizons
 horizontal
 host
 hosts
@@ -1421,6 +1446,7 @@ indices
 inductance
 inductor
 inductors
+inert
 inertial
 infer
 inference
@@ -1496,6 +1522,7 @@ invariant
 invariants
 inventory
 inverse
+invert
 inverter
 inverts
 invisible
@@ -1521,6 +1548,7 @@ itself
 jacobian
 jitter
 job
+jobs
 join
 joined
 joins
@@ -1674,6 +1702,7 @@ location
 locator
 lock
 locked
+locks
 lockfile
 log
 logarithm
@@ -1762,6 +1791,8 @@ measured
 measurement
 median
 medians
+measurements
+mebibytes
 meet
 meeting
 meets
@@ -1822,6 +1853,7 @@ mix
 mixed
 mixing
 mode
+modes
 model
 models
 modular
@@ -1893,6 +1925,7 @@ newton
 newtypes
 next
 nineteen
+ninth
 no
 nobody
 node
@@ -2063,6 +2096,7 @@ parses
 part
 partial
 partials
+partition
 parts
 pass
 passed
@@ -2223,6 +2257,7 @@ protocols
 prototype
 proves
 provided
+provide
 provider
 provision
 provisioned
@@ -2273,6 +2308,8 @@ ran
 random
 range
 ranges
+rank
+ranks
 raphson
 rate
 rather
@@ -2308,6 +2345,7 @@ rearmed
 rearming
 rearms
 reason
+reasons
 rebase
 rebases
 rebind
@@ -2487,6 +2525,9 @@ return
 returned
 returning
 returns
+reuse
+reused
+reuses
 reverse
 reversed
 reversible
@@ -2610,6 +2651,7 @@ sensitivity
 sentence
 sentences
 sequence
+sequencer
 sequences
 serialization
 serialize
@@ -2633,6 +2675,7 @@ settles
 settling
 setup
 seven
+seventeen
 seventy
 several
 severity
@@ -2695,10 +2738,12 @@ site
 sites
 sits
 six
+sixteen
 sixty
 size
 sized
 skeleton
+sizes
 skewed
 skip
 skipped
@@ -2707,6 +2752,7 @@ slack
 slash
 slew
 slice
+slices
 slope
 slot
 slots
@@ -2743,6 +2789,7 @@ span
 spanning
 spans
 spared
+spare
 sparse
 spawns
 special
@@ -2757,12 +2804,15 @@ spelled
 spelling
 spellings
 spells
+spill
+spills
 spline
 split
 splits
 spy
 square
 squared
+stability
 stable
 stack
 stage
@@ -2776,6 +2826,8 @@ stamps
 stand
 standalone
 standard
+standing
+standings
 stands
 star
 start
@@ -2928,6 +2980,7 @@ targeted
 targets
 task
 teaches
+teardown
 temp
 temperature
 temperatures
@@ -2967,6 +3020,7 @@ three
 threshold
 thresholds
 through
+throughput
 thumb
 thunk
 thunks
@@ -3007,6 +3061,7 @@ tops
 total
 totals
 touch
+touched
 touches
 touching
 tour
@@ -3016,6 +3071,7 @@ traced
 tracer
 traces
 tracing
+tracked
 tracker
 tracks
 trailing
@@ -3046,7 +3102,10 @@ trapezoidal
 travel
 tree
 trees
+trend
+trends
 trigger
+triggers
 trimmed
 trims
 trio
@@ -3088,12 +3147,14 @@ unchanged
 unchecked
 unclassified
 unclosed
+unconditional
 unconnected
 uncovered
 undeclared
 undefined
 undelayed
 under
+underived
 underscore
 underscores
 undo
@@ -3110,6 +3171,7 @@ unfit
 unfoldable
 unfolded
 unformatted
+unfused
 ungenerated
 uniform
 unify
@@ -3141,6 +3203,7 @@ unparsable
 unparsed
 unpermitted
 unplaced
+unprinted
 unquote
 unquoted
 unraised
@@ -3163,8 +3226,10 @@ unselected
 unseparated
 unset
 unsettled
+unshared
 unsigned
 unsized
+unstable
 unsupported
 untaken
 unterminated
@@ -3229,6 +3294,7 @@ virtual
 visibility
 visible
 visit
+visited
 visiting
 visitor
 visits
@@ -3369,7 +3435,6 @@ kilohm
 manual
 outline
 vocabulary
-spy
 spies
 spied
 convention
@@ -3378,6 +3443,9 @@ conventions
 measures
 breaking
 summarizes
-summarize
-refuses
 nine
+unwatched
+subsequence
+interest
+fuses
+were

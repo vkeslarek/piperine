@@ -1,6 +1,6 @@
 //! Scope: the session parameters of a run: a design that reads
 //! `simparam(name, default)` gets the six options and the run's `simparam` entries as `GLOBAL
-//! NAMED` pins; a name the run lacks reads `None` (user decision 2026-11-23, no `E0456`). Each fixture is MSL written by the test and run on the Rust backend; expected
+//! NAMED` pins; a name the run lacks reads `None` (user decision 2026-11-23, no `E0456`). Each fixture is MSL written by the test and run; expected
 //! values come from the option's own definition.
 
 use std::cell::RefCell;

@@ -511,6 +511,7 @@ impl TransientSolver<'_> {
         // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
+        let net_records: std::sync::Arc<[bool]> = digital.plan().nets.iter().map(|n| n.record).collect();
         let mut side = DigitalSolverAdapter::new(digital, bound, piperine_abi::shape::specification::LinkageKind::AnalysisTransient)?;
         let settled = Settled::default();
         if self.options.reenters_every_step() {
@@ -529,7 +530,8 @@ impl TransientSolver<'_> {
             }
         }
         let locates = bound.analog.has_crossings();
-        let run = DeviceRun::new(&self.options, spt, net_names, locates);
+        let mut run = DeviceRun::new(&self.options, spt, net_names, locates);
+        run.net_records = net_records;
         Ok((side, run, settled, RunStart { resume, rewrites }))
     }
 
@@ -569,7 +571,7 @@ impl TransientSolver<'_> {
             .collect();
         let state = ReentryState {
             digital: bound.digital.checkpoint(),
-            nets: std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets)),
+            nets: std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets).with_records(run.net_records.clone())),
             assembly: bound.analog.snapshot(),
             cap: run.cap,
             analog: self.analog_resume(&run),

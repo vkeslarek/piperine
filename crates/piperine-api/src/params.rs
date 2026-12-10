@@ -7,7 +7,6 @@
 //! and writes every changed param through the caller's writer, in instance order. A writer that
 //! refuses one write undoes the writes already made: the set changes nothing.
 
-use piperine_interpreter::{InterpreterDual, WalkValue as Walked, InterpreterWalk};
 use piperine_ir::{TypeConstant, Ir, ValueType};
 use piperine_plan::{DeriveBinding, CompositeLayout, DerivePlan, PinLayout};
 use piperine_solver::device_authoring::IntrospectValue;
@@ -32,50 +31,13 @@ impl Derive for Compiled {
     }
 }
 
-/// A `Derive` that evaluates each placement expression with the reference interpreter's walk, so
-/// a design that no backend has built (`piperine info`) still shows the values a `set` gives its
-/// derived params: no `rustc`, the same expressions the generated functions compile. The walk
-/// holds `f64` and `bool` params only, as the interpreter does (another type is the pin of a compiled body); a binding over any other type is refused naming it and `--backend rust`.
-pub struct Evaluated<'ir> {
-    /// The design.
-    ir: &'ir Ir,
-    /// The plan's bindings, by `k`.
-    bindings: Vec<DeriveBinding>,
-}
+/// The `Derive` of a design that was not compiled: `Session::describe` holds it when the request sets no param or the design derives
+/// nothing, so no derive is asked of it; one that is asked is refused, and `Params` names the derived param in `E0802`.
+pub struct Underived;
 
-impl<'ir> Evaluated<'ir> {
-    /// The evaluator of `plan`'s bindings over `ir`.
-    pub fn new(ir: &'ir Ir, plan: &DerivePlan) -> Evaluated<'ir> {
-        Evaluated { ir, bindings: plan.bindings().to_vec() }
-    }
-}
-
-impl Derive for Evaluated<'_> {
-    fn derive(&self, k: u32, params: &[u8], _width: usize) -> Result<Vec<u8>, String> {
-        let binding = self.bindings.get(k as usize).ok_or_else(|| format!("the plan has no binding {k}"))?;
-        let label = format!("{}.{}", binding.child, binding.param);
-        let refused = |what: &str| format!("`{label}` is derived by an expression over {what}, which the interpreter does not evaluate (it runs `f64` and `bool` params only): use --backend rust");
-        let parent = self.ir.instance_at(&binding.parent).ok_or_else(|| format!("the plan names `{}`, which is no instance", binding.parent))?;
-        let mut values = Vec::new();
-        let mut at = 0usize;
-        for declared in parent.body().params() {
-            let width = PinLayout::in_ir(self.ir, &declared.value_type).map(|layout| layout.size() as usize).ok_or_else(|| refused(&format!("the param `{}` of type {}", declared.name, declared.value_type)))?;
-            let bytes = params.get(at..at + width).ok_or_else(|| format!("the parent `{}` holds {} bytes of params, fewer than its params need", binding.parent, params.len()))?;
-            values.push(match declared.value_type {
-                ValueType::F64 => Walked::Real(InterpreterDual::constant(f64::from_le_bytes(bytes.try_into().map_err(|_| refused("a malformed real"))?))),
-                ValueType::Bool => Walked::Bool(bytes.first().is_some_and(|byte| *byte != 0)),
-                // a param the expression does not read is left unread; one it reads is refused
-                _ if binding.reads.contains(&declared.name) => return Err(refused(&format!("the param `{}` of type {}", declared.name, declared.value_type))),
-                _ => Walked::Unread,
-            });
-            at += width;
-        }
-        match (InterpreterWalk::new(self.ir, values, 0).eval(binding.expression), &binding.value_type) {
-            (Ok(Walked::Real(real)), ValueType::F64) => Ok(real.value.to_le_bytes().to_vec()),
-            (Ok(Walked::Bool(flag)), ValueType::Bool) => Ok(vec![u8::from(flag)]),
-            (Ok(_), ty) => Err(refused(&format!("an expression giving a value of type {ty}"))),
-            (Err(error), _) => Err(format!("`{label}` could not be evaluated by the interpreter: {error}")),
-        }
+impl Derive for Underived {
+    fn derive(&self, k: u32, _params: &[u8], _width: usize) -> Result<Vec<u8>, String> {
+        Err(format!("the design was not compiled, so it has no derive function {k}"))
     }
 }
 
@@ -395,9 +357,9 @@ impl Params {
     /// Sets `param` of `instance` to `value` and every param derived from it, handing each
     /// changed param to `write` in instance order (the one set first). A write that fails is
     /// `E0802` naming the param; the writes already made are undone through `write` with the old
-    /// values, and the table is as it was. `derive` is `None` on a backend with no generated
-    /// functions: a param others derive from is then refused.
-    pub fn set(&mut self, instance: &str, param: &str, value: f64, derive: Option<&dyn Derive>, write: &mut dyn FnMut(&Changed) -> Result<(), String>) -> Result<Vec<Changed>, Failure> {
+    /// values, and the table is as it was. `derive` gives each derived param: the compiled design, or
+    /// `Underived`, which refuses every one.
+    pub fn set(&mut self, instance: &str, param: &str, value: f64, derive: &dyn Derive, write: &mut dyn FnMut(&Changed) -> Result<(), String>) -> Result<Vec<Changed>, Failure> {
         let changes = self.changes(instance, param, value, derive)?;
         self.write_changes(&changes, write)?;
         Ok(changes)
@@ -423,7 +385,7 @@ impl Params {
     /// The params a `set` of `param` of `instance` to `value` changes, in instance order, with
     /// nothing written and the table untouched: what a timed `set` schedules. The refusals of
     /// `set` apply.
-    pub fn changes(&self, instance: &str, param: &str, value: f64, derive: Option<&dyn Derive>) -> Result<Vec<Changed>, Failure> {
+    pub fn changes(&self, instance: &str, param: &str, value: f64, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
         self.refuse_derived(instance, param)?;
         let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
         let ty = self.type_of(instance, param);
@@ -432,7 +394,7 @@ impl Params {
 
     /// [`Params::changes`] for an integer, held exactly: the pin gets its own bytes and what a placement derives from it is
     /// recomputed from them, not from an `f64`.
-    pub fn changes_integer(&self, instance: &str, param: &str, value: i128, derive: Option<&dyn Derive>) -> Result<Vec<Changed>, Failure> {
+    pub fn changes_integer(&self, instance: &str, param: &str, value: i128, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
         self.refuse_derived(instance, param)?;
         let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
         let ty = self.type_of(instance, param);
@@ -443,7 +405,7 @@ impl Params {
 
     /// The changes of writing `bytes` to the composite param `param` of `instance`, and of every value bound from it (§8.1.23).
     /// Bytes of another length than the param's are `E0802`: they are no value of its type.
-    pub fn changes_composite(&self, instance: &str, param: &str, bytes: Vec<u8>, shown: &str, derive: Option<&dyn Derive>) -> Result<Vec<Changed>, Failure> {
+    pub fn changes_composite(&self, instance: &str, param: &str, bytes: Vec<u8>, shown: &str, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
         self.refuse_derived(instance, param)?;
         let old = self.composite_bytes(instance, param).map(<[u8]>::to_vec);
         if let Some(held) = old.as_ref().filter(|held| held.len() != bytes.len()) {
@@ -454,7 +416,7 @@ impl Params {
     }
 
     /// The changes writing the exact `bytes` of a param of a number width (`shown` is the text the host gave).
-    pub fn changes_exact(&self, instance: &str, param: &str, bytes: Vec<u8>, shown: &str, derive: Option<&dyn Derive>) -> Result<Vec<Changed>, Failure> {
+    pub fn changes_exact(&self, instance: &str, param: &str, bytes: Vec<u8>, shown: &str, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
         self.refuse_derived(instance, param)?;
         let old = self.exact_bytes(instance, param).map(<[u8]>::to_vec);
         let ty = self.type_of(instance, param);
@@ -473,17 +435,12 @@ impl Params {
     }
 
     /// `first`, a param the host sets, and every param recomputed from it down the plan, a parent before its children.
-    fn changes_from(&self, first: Changed, derive: Option<&dyn Derive>) -> Result<Vec<Changed>, Failure> {
+    fn changes_from(&self, first: Changed, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
         let readers = self.plan.readers(&first.instance, &first.param);
         let mut changes = vec![first];
         if readers.is_empty() {
             return Ok(changes);
         }
-        let label = changes[0].label();
-        let Some(derive) = derive else {
-            let derived: Vec<String> = readers.iter().filter_map(|k| self.plan.bindings().get(*k as usize)).map(|b| format!("{}.{}", b.child, b.param)).collect();
-            return Err(Failure::Host { code: "E0802", message: format!("`{label}` is a param that {} derive from: the interpreter does not recompute them, use --backend rust", derived.join(", ")) });
-        };
         let mut working = self.clone();
         working.apply(&changes);
         for binding in self.plan.bindings() {
@@ -684,7 +641,7 @@ mod tests {
         // down), written in instance order, the set param first
         let mut params = Params::of(&ScaleChain::chain());
         let mut written = Vec::new();
-        let changes = params.set("Top", "t", 5.0, Some(&Scales), &mut ChangeSink::accept(&mut written)).expect("set");
+        let changes = params.set("Top", "t", 5.0, &Scales, &mut ChangeSink::accept(&mut written)).expect("set");
         assert_eq!(written, ["Top.t=5", "Top.m.rr=15", "Top.m.l.r=30"]);
         assert_eq!(changes.iter().map(|c| c.derived).collect::<Vec<_>>(), [false, true, true]);
         assert_eq!(params.get("Top.m", "rr"), Some(15.0));
@@ -701,7 +658,7 @@ mod tests {
             written.push(format!("{}={}", change.label(), change.value));
             if change.instance == "Top.m.l" && change.value == 30.0 { Err("check 0 is false".to_string()) } else { Ok(()) }
         };
-        let failure = params.set("Top", "t", 5.0, Some(&Scales), &mut refuse_leaf).expect_err("refused");
+        let failure = params.set("Top", "t", 5.0, &Scales, &mut refuse_leaf).expect_err("refused");
         match failure {
             Failure::Host { code, message } => assert!(code == "E0802" && message.contains("Top.m.l.r"), "{code}: {message}"),
             other => panic!("a host failure, found {other}"),
@@ -715,7 +672,7 @@ mod tests {
         // HII-20 AC 1: `Top.m.rr` derives from `t` of `Top`; the refusal names it
         let mut params = Params::of(&ScaleChain::chain());
         let mut written = Vec::new();
-        let failure = params.set("Top.m", "rr", 7.0, Some(&Scales), &mut ChangeSink::accept(&mut written)).expect_err("refused");
+        let failure = params.set("Top.m", "rr", 7.0, &Scales, &mut ChangeSink::accept(&mut written)).expect_err("refused");
         match failure {
             Failure::Host { code, message } => assert!(code == "E0802" && message.contains("`t`") && message.contains("`Top`"), "{code}: {message}"),
             other => panic!("a host failure, found {other}"),
@@ -724,17 +681,18 @@ mod tests {
     }
 
     #[test]
-    fn the_interpreter_refuses_a_set_others_derive_from() {
-        // HII-20 AC 2: with no generated functions a set of `t` is refused naming the derived
-        // params and `--backend rust`
+    fn a_derive_of_a_design_that_was_not_compiled_is_e0802() {
+        // IR-P3 AC 4: with no compiled design a set of `t` is refused naming the derived param
+        // and that the design was not compiled; nothing is written
         let mut params = Params::of(&ScaleChain::chain());
         let mut written = Vec::new();
-        let failure = params.set("Top", "t", 5.0, None, &mut ChangeSink::accept(&mut written)).expect_err("refused");
+        let failure = params.set("Top", "t", 5.0, &Underived, &mut ChangeSink::accept(&mut written)).expect_err("refused");
         match failure {
-            Failure::Host { code, message } => assert!(code == "E0802" && message.contains("Top.m.rr") && message.contains("--backend rust"), "{code}: {message}"),
+            Failure::Host { code, message } => assert!(code == "E0802" && message.contains("Top.m.rr") && message.contains("was not compiled") && !message.contains("backend") && !message.contains("interpreter"), "{code}: {message}"),
             other => panic!("a host failure, found {other}"),
         }
         assert!(written.is_empty());
+        assert_eq!(params.get("Top", "t"), Some(1.0));
     }
 
     #[test]

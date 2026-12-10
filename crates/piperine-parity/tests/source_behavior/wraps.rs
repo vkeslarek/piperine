@@ -1,4 +1,4 @@
-//! A value `analog` reads that passes within one instant, run from MSL source on the Rust backend
+//! A value `analog` reads that passes within one instant, run from MSL source
 //! (§15.2 rule 4: a zero-width solve at the instant reads it): the stdlib `idtmod` (Part VII
 //! §22.2.9) wraps its integral through a `seat` pulse of one microstep (`tests/wraps/idtmod_ramp.msl`,
 //! the sawtooth computed here in Rust across several wraps), and a zero-delay glitch into an `idt`

@@ -138,19 +138,19 @@ print_step = 1e-6</pre>
 
 <pre data-lang="sh">piperine run op</pre>
 
-<pre data-lang="text" data-cli-output="piperine run op" data-cli-project="rc">run op: op, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run op" data-cli-project="rc">run op: op, top Step
 
 signal     value
 Step.vin   1.000000e0
 Step.vout  1.000000e0</pre>
 
-<p>The first line says what ran: the run's name, the analysis, the top module and the backend that executed it. Then comes the result: one row per signal of the bench. At rest no current flows, so the output sits at the source's 1&nbsp;V.</p>
+<p>The first line says what ran: the run's name, the analysis, the top module. Then comes the result: one row per signal of the bench. At rest no current flows, so the output sits at the source's 1&nbsp;V.</p>
 
 <p>The second run is a transient of 5&nbsp;µs, printed every microsecond:</p>
 
 <pre data-lang="sh">piperine run step</pre>
 
-<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc">run step: transient, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc">run step: transient, top Step
 @6.931071e-7 Step.mon trip v=5.000000e-1
 
 time         Step.vin    Step.vout
@@ -205,7 +205,7 @@ digital for Monitor {
 
 <p>Each record is printed as one line, the moment it is written:</p>
 
-<pre data-lang="text" data-cli-output="piperine run step --stream trip" data-cli-project="rc" data-cli-lines="2">run step: transient, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run step --stream trip" data-cli-project="rc" data-cli-lines="2">run step: transient, top Step
 @6.931071e-7 Step.mon trip v=5.000000e-1
 
 time         Step.vin    Step.vout
@@ -222,7 +222,7 @@ time         Step.vin    Step.vout
 
 <pre data-lang="sh">piperine run step --all-checks</pre>
 
-<pre data-lang="text" data-cli-output="piperine run step --all-checks" data-cli-project="rc" data-cli-lines="2-3">run step: transient, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run step --all-checks" data-cli-project="rc" data-cli-lines="2-3">run step: transient, top Step
 @6.931071e-7 Step.mon checks kind="require" name="crossed_upward" pass=true
 @6.931071e-7 Step.mon trip v=5.000000e-1
 
@@ -286,7 +286,7 @@ digital for Delayed {
 
 <pre data-lang="sh">piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6</pre>
 
-<pre data-lang="text" data-cli-output="piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6" data-cli-project="rc">run delayed: transient, top Delayed, backend rust
+<pre data-lang="text" data-cli-output="piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6" data-cli-project="rc">run delayed: transient, top Delayed
 @1.999933e-6 Delayed tau t=1.999933e-6 vout=6.321206e-1
 
 time         Delayed.vin  Delayed.vout
@@ -431,7 +431,7 @@ vout ends at 0.9933 V</pre>
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>The specification is complete. The front end that parses MSL and builds the object model (chapter 17) exists and is growing, and it parses and resolves the whole standard library and every complete file of this book. The solver and its device ABI are built (chapters 18 and 20). A first set of analog circuits (resistors, capacitors, sources, a diode with junction limiting) runs on it end to end from source, through an interpreter or as compiled Rust, and is compared with ngspice. Digital and mixed-signal models run from source as compiled Rust: a full-size digitally controlled buck converter starts and regulates with its loop closed (chapter 21). So a file with a <code>digital</code> block, like <code>Monitor</code> above, runs today. The <code>piperine</code> command runs all of it, and every listing of its output in this book is what it prints, checked against the program itself. Parts of the language beyond that are still refused by name with P0001: a param of type <code>str</code>, for one. When a chapter's example needs one of them, its "Run it" box says so and shows the refusal. This book describes the language as specified.</p>
+  <p>The specification is complete. The front end that parses MSL and builds the object model (chapter 17) exists and is growing, and it parses and resolves the whole standard library and every complete file of this book. The solver and its device ABI are built (chapters 18 and 20). A first set of analog circuits (resistors, capacitors, sources, a diode with junction limiting) runs on it end to end from source, as compiled Rust, and is compared with ngspice. Digital and mixed-signal models run from source the same way: a full-size digitally controlled buck converter starts and regulates with its loop closed (chapter 21). So a file with a <code>digital</code> block, like <code>Monitor</code> above, runs today. The <code>piperine</code> command runs all of it, and every listing of its output in this book is what it prints, checked against the program itself. Parts of the language beyond that are still refused by name with P0001: a param of type <code>str</code>, for one. When a chapter's example needs one of them, its "Run it" box says so and shows the refusal. This book describes the language as specified.</p>
 </div>
 
 <div class="callout mistake">
@@ -551,7 +551,7 @@ digital for Literals {
   <p class="callout-label">Run it</p>
   <p>Save the file as <code>literals.msl</code>, anywhere, and run it by its name. The line that starts with <code>@</code> is the record: the time, the instance, the name given to <code>emit</code>, then each field.</p>
 <pre data-lang="sh">piperine run literals.msl --analysis transient --stop 2e-6</pre>
-<pre data-lang="text" data-cli-output="piperine run literals.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run literals: transient, top Literals, backend rust
+<pre data-lang="text" data-cli-output="piperine run literals.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run literals: transient, top Literals
 @1.000000e-6 Literals literals count=1000 mask=255 code=12 gain=2.500000e0 tiny=1.500000e-3 r=4.700000e3 c=1.000000e-8 tau=4.700000e-5 ready=true
 
 time
@@ -649,7 +649,7 @@ digital for Arith {
 <div class="callout run">
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run arith.msl --analysis transient --stop 2e-6</pre>
-<pre data-lang="text" data-cli-output="piperine run arith.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run arith: transient, top Arith, backend rust
+<pre data-lang="text" data-cli-output="piperine run arith.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run arith: transient, top Arith
 @1.000000e-6 Arith arith wrapped=4 below=255 quotient=3 ratio=3.500000e0 shifted=8 narrow=44 signed=65535 clamped=255 half=1.250000e2 both=true over_zero=inf
 
 time
@@ -692,7 +692,7 @@ digital for Flow {
 <div class="callout run">
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run flow.msl --analysis transient --stop 2e-6</pre>
-<pre data-lang="text" data-cli-output="piperine run flow.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run flow: transient, top Flow, backend rust
+<pre data-lang="text" data-cli-output="piperine run flow.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run flow: transient, top Flow
 @1.000000e-6 Flow flow level=3.600000e0 code=36 grade=2 step=1.000000e0 inside=false
 
 time
@@ -750,7 +750,7 @@ digital for Functions {
 <div class="callout run">
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run functions.msl --analysis transient --stop 2e-6</pre>
-<pre data-lang="text" data-cli-output="piperine run functions.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run functions: transient, top Functions, backend rust
+<pre data-lang="text" data-cli-output="piperine run functions.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run functions: transient, top Functions
 @1.000000e-6 Functions functions high=2.310000e0 rp=7.500000e2 vt=2.585200e-2 margin=4.900000e-1 valid=true between=false
 
 time
@@ -851,7 +851,7 @@ digital for Absent {
 <div class="callout run">
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run option.msl --analysis transient --stop 2e-6</pre>
-<pre data-lang="text" data-cli-output="piperine run option.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run option: transient, top Absent, backend rust
+<pre data-lang="text" data-cli-output="piperine run option.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run option: transient, top Absent
 @1.000000e-6 Absent absent found=true when=1.500000e-6 late=true fallback=-1.000000e0 held=3.300000e0 nothing=0.000000e0 inside=true
 
 time
@@ -961,7 +961,7 @@ digital for Levels {
 <div class="callout run">
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run levels.msl --analysis transient --stop 2e-6</pre>
-<pre data-lang="text" data-cli-output="piperine run levels.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run levels: transient, top Levels, backend rust
+<pre data-lang="text" data-cli-output="piperine run levels.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run levels: transient, top Levels
 @1.000000e-6 Levels levels seen=High high=true above=true weight=2
 
 time
@@ -1089,7 +1089,7 @@ digital for Families {
 <div class="callout run">
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run family.msl --analysis transient --stop 2e-6</pre>
-<pre data-lang="text" data-cli-output="piperine run family.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run family: transient, top Families, backend rust
+<pre data-lang="text" data-cli-output="piperine run family.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run family: transient, top Families
 @1.000000e-6 Families family ttl=true switch=1.400000e0 default_switch=1.650000e0
 
 time
@@ -1456,7 +1456,7 @@ digital for Clip {
 <div class="callout run">
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run clip.msl --analysis transient --stop 2e-6</pre>
-<pre data-lang="text" data-cli-output="piperine run clip.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run clip: transient, top Clip, backend rust
+<pre data-lang="text" data-cli-output="piperine run clip.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run clip: transient, top Clip
 @1.000000e-6 Clip clip amplified=4.200000e0 held=3.300000e0 shifted=2.000000e0 nothing=0.000000e0
 
 time
@@ -1596,7 +1596,7 @@ module Blinky() {
   <p class="callout-label">Run it</p>
   <p>Save the file as <code>blinky.msl</code>, anywhere. A file with no project around it runs by its name; the flags say which analysis. The top is the one module without ports.</p>
 <pre data-lang="sh">piperine run blinky.msl --analysis transient --stop 3e-6</pre>
-<pre data-lang="text" data-cli-output="piperine run blinky.msl --analysis transient --stop 3e-6">run blinky: transient, top Blinky, backend rust
+<pre data-lang="text" data-cli-output="piperine run blinky.msl --analysis transient --stop 3e-6">run blinky: transient, top Blinky
 @5.000000e-7 Blinky.ctr edge t=5.000000e-7 count=0
 @1.500000e-6 Blinky.ctr edge t=1.500000e-6 count=1
 @2.500000e-6 Blinky.ctr edge t=2.500000e-6 count=2
@@ -1607,7 +1607,7 @@ time         Blinky.clk  Blinky.count
   <p>The first three lines after the header are the three records of the table above, as the command prints them: one line each, live. The table that follows has a row for the start and one for the stop: the counter has counted three rising edges by 3&nbsp;µs. The design has no analog node and the transient runs to its stop all the same.</p>
   <p>With <code>--print-step</code> the table has a row every microsecond, each signal holding the value it had after the last instant at or before the row:</p>
 <pre data-lang="sh">piperine run blinky.msl --analysis transient --stop 3e-6 --print-step 1e-6 --print count</pre>
-<pre data-lang="text" data-cli-output="piperine run blinky.msl --analysis transient --stop 3e-6 --print-step 1e-6 --print count">run blinky: transient, top Blinky, backend rust
+<pre data-lang="text" data-cli-output="piperine run blinky.msl --analysis transient --stop 3e-6 --print-step 1e-6 --print count">run blinky: transient, top Blinky
 @5.000000e-7 Blinky.ctr edge t=5.000000e-7 count=0
 @1.500000e-6 Blinky.ctr edge t=1.500000e-6 count=1
 @2.500000e-6 Blinky.ctr edge t=2.500000e-6 count=2
@@ -1822,7 +1822,7 @@ module MonitorTop() {
   <p class="callout-label">Run it</p>
   <p>Save the file as <code>monitor.msl</code> and keep only the stream you care about:</p>
 <pre data-lang="sh">piperine run monitor.msl --analysis transient --stop 3e-6 --stream zone</pre>
-<pre data-lang="text" data-cli-output="piperine run monitor.msl --analysis transient --stop 3e-6 --stream zone" data-cli-lines="1-4">run monitor: transient, top MonitorTop, backend rust
+<pre data-lang="text" data-cli-output="piperine run monitor.msl --analysis transient --stop 3e-6 --stream zone" data-cli-lines="1-4">run monitor: transient, top MonitorTop
 @5.000000e-7 MonitorTop.mon zone t=5.000000e-7 v=5.000000e-1 from=Ok to=Under
 @1.500000e-6 MonitorTop.mon zone t=1.500000e-6 v=1.500000e0 from=Under to=Ok
 @2.500000e-6 MonitorTop.mon zone t=2.500000e-6 v=2.500000e0 from=Ok to=Over
@@ -2015,7 +2015,7 @@ module AdderTop(in b: Bit<Option<u8>>) {
   <p class="callout-label">Run it</p>
   <p>Add the two modules to <code>monitor.msl</code>. The file now has two candidates for the top, so name the one you want. Its <code>in</code> port is left undriven, which is the bug under study.</p>
 <pre data-lang="sh">piperine run monitor.msl --top AdderTop --analysis transient --stop 3e-6 --stream absent</pre>
-<pre data-lang="text" data-cli-output="piperine run monitor.msl --top AdderTop --analysis transient --stop 3e-6 --stream absent">run monitor: transient, top AdderTop, backend rust
+<pre data-lang="text" data-cli-output="piperine run monitor.msl --top AdderTop --analysis transient --stop 3e-6 --stream absent">run monitor: transient, top AdderTop
 @5.000000e-7 AdderTop.add absent t=5.000000e-7 a=3
 @1.500000e-6 AdderTop.add absent t=1.500000e-6 a=3
 @2.500000e-6 AdderTop.add absent t=2.500000e-6 a=3
@@ -2056,7 +2056,7 @@ module PeekTop(in b: Bit<Logic<4>>) {
 <div class="callout run">
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run monitor.msl --top PeekTop --analysis transient --stop 3e-6 --stream compare</pre>
-<pre data-lang="text" data-cli-output="piperine run monitor.msl --top PeekTop --analysis transient --stop 3e-6 --stream compare">run monitor: transient, top PeekTop, backend rust
+<pre data-lang="text" data-cli-output="piperine run monitor.msl --top PeekTop --analysis transient --stop 3e-6 --stream compare">run monitor: transient, top PeekTop
 @5.000000e-7 PeekTop.peek compare eq=x same=false sure=false
 @1.500000e-6 PeekTop.peek compare eq=x same=false sure=false
 @2.500000e-6 PeekTop.peek compare eq=x same=false sure=false
@@ -2257,7 +2257,7 @@ digital for Alarm {
   <p>Save the file as <code>alarm.msl</code>. The bench <code>Alarm</code> is its one module without ports, so it is the top:</p>
 <pre data-lang="sh">piperine run alarm.msl --analysis transient --stop 4e-6 --stream line</pre>
   <p>Count the record lines from <code>Alarm.watch</code>: three, at times 0, 1&nbsp;µs and 3&nbsp;µs, and none at 2&nbsp;µs. The command prints them:</p>
-<pre data-lang="text" data-cli-output="piperine run alarm.msl --analysis transient --stop 4e-6 --stream line" data-cli-lines="1-4">run alarm: transient, top Alarm, backend rust
+<pre data-lang="text" data-cli-output="piperine run alarm.msl --analysis transient --stop 4e-6 --stream line" data-cli-lines="1-4">run alarm: transient, top Alarm
 @0.000000e0 Alarm.watch line t=0.000000e0 level=1 strength=Pull
 @1.000000e-6 Alarm.watch line t=1.000000e-6 level=0 strength=Strong
 @3.000000e-6 Alarm.watch line t=3.000000e-6 level=1 strength=Pull
@@ -2450,7 +2450,7 @@ module LadderTop() {
   <p>Save the first listing as <code>ladder.msl</code>. An operating point prints the top's own signals; a DC sweep steps a param, named by its path below the top, and prints one row per point. The generation <code>for</code> places the three sections, and both commands run:</p>
 <pre data-lang="sh">piperine run ladder.msl --analysis op
 piperine run ladder.msl --analysis dc --sweep src.dc --from 0 --to 1 --step 0.5</pre>
-<pre data-lang="text" data-cli-output="piperine run ladder.msl --analysis op">run ladder: op, top LadderTop, backend rust
+<pre data-lang="text" data-cli-output="piperine run ladder.msl --analysis op">run ladder: op, top LadderTop
 
 signal          value
 LadderTop.vin   1.000000e0
@@ -2835,7 +2835,7 @@ module Clipper() {
   <p>Save the clipper with its <code>digital</code> block as <code>clipper.msl</code>. Two periods, the <code>clip</code> records on the terminal, the waveform as a picture:</p>
 <pre data-lang="sh">piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg</pre>
   <p>Look for two <code>clip</code> lines, one per period, each with <code>vin</code> near 0.72. Then open <code>clipper.svg</code> in a browser: the sine and its clipped copy on one axis. To keep the <code>wave</code> records instead of printing them, send every record to a file with <code>--records wave.jsonl</code>, one JSON object per line. The command runs: it prints the two <code>clip</code> records, then the table of the rows, and writes the plot:</p>
-<pre data-lang="text" data-cli-output="piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg" data-cli-lines="1-3">run clipper: transient, top Clipper, backend rust
+<pre data-lang="text" data-cli-output="piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg" data-cli-lines="1-3">run clipper: transient, top Clipper
 @5.850282e-5 Clipper clip t=5.850282e-5 vin=7.187239e-1
 @1.058503e-3 Clipper clip t=1.058503e-3 vin=7.187239e-1
 
@@ -3346,7 +3346,7 @@ stream Press.db.flip
   <p class="callout-label">Run it</p>
   <p>Save the file as <code>debounce.msl</code> and ask for the interesting stream only:</p>
 <pre data-lang="sh">piperine run debounce.msl --analysis transient --stop 7e-3 --stream flip</pre>
-<pre data-lang="text" data-cli-output="piperine run debounce.msl --analysis transient --stop 7e-3 --stream flip" data-cli-lines="1-2">run debounce: transient, top Press, backend rust
+<pre data-lang="text" data-cli-output="piperine run debounce.msl --analysis transient --stop 7e-3 --stream flip" data-cli-lines="1-2">run debounce: transient, top Press
 @5.500000e-3 Press.db flip t=5.500000e-3 to=true
 
 time         Press.clk  Press.button  Press.pressed
@@ -3405,7 +3405,7 @@ digital for PwmBench {
   <p class="callout-label">Run it</p>
   <p>Save the file as <code>pwm.msl</code>; it carries its own clock:</p>
 <pre data-lang="sh">piperine run pwm.msl --analysis transient --stop 450e-6 --stream cycle</pre>
-<pre data-lang="text" data-cli-output="piperine run pwm.msl --analysis transient --stop 450e-6 --stream cycle" data-cli-lines="1-5">run pwm: transient, top PwmBench, backend rust
+<pre data-lang="text" data-cli-output="piperine run pwm.msl --analysis transient --stop 450e-6 --stream cycle" data-cli-lines="1-5">run pwm: transient, top PwmBench
 @9.950000e-5 PwmBench.pulse cycle t=9.950000e-5 duty=25
 @1.995000e-4 PwmBench.pulse cycle t=1.995000e-4 duty=25
 @2.995000e-4 PwmBench.pulse cycle t=2.995000e-4 duty=60
@@ -3743,7 +3743,7 @@ module CycleCounter() {
   <p>Save the design, with the comparator above it, as <code>cycles.msl</code>:</p>
 <pre data-lang="sh">piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse</pre>
   <p>It prints three record lines from <code>CycleCounter.ctr</code>, with <code>n=1</code>, <code>n=2</code> and <code>n=3</code>, about 15.9&nbsp;µs into each millisecond. <code>--print-step 1e-3</code> keeps the table to one row per millisecond, and <code>--print count</code> to the one signal that matters, so its last row shows <code>CycleCounter.count</code> at 3. The record times are the located crossings, not rows of the table, and <code>bound_step</code> keeps every step of the sine at most 20&nbsp;µs:</p>
-<pre data-lang="text" data-cli-output="piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse">run cycles: transient, top CycleCounter, backend rust
+<pre data-lang="text" data-cli-output="piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse">run cycles: transient, top CycleCounter
 @1.594214e-5 CycleCounter.ctr pulse t=1.594214e-5 n=1
 @1.015942e-3 CycleCounter.ctr pulse t=1.015942e-3 n=2
 @2.015942e-3 CycleCounter.ctr pulse t=2.015942e-3 n=3
@@ -3981,7 +3981,7 @@ module Buck() {
   <p>Read the <code>duty</code> field down the lines: it stays at 0 while the output falls from the 11.8&nbsp;V of the operating point, then climbs and settles near 0.28, while the <code>Buck.vout</code> column of the table starts at 11.8 and falls to 3.3. Then draw it, and keep the records for a script:</p>
 <pre data-lang="sh">piperine run buck.msl --analysis transient --stop 12e-3 --print vout --plot startup.svg --records loop.jsonl</pre>
   <p>The plot draws the rows of the run. This command has no <code>--print-step</code>, so there is a row for every accepted step and the switching ripple is visible on <code>vout</code>; add <code>--print-step 1e-3</code> and the plot would draw only the table's rows, one per millisecond. With the check in the file, every time point after 10&nbsp;ms is tested, and the run completes with every <code>regulated</code> record passing. Leave the <code>digital for Buck</code> block out and the converter runs the same, loop records and all, with nothing to check it.</p>
-<pre data-lang="text" data-cli-output="piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop" data-cli-lines="1-12">run buck: transient, top Buck, backend rust
+<pre data-lang="text" data-cli-output="piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop" data-cli-lines="1-12">run buck: transient, top Buck
 @0.000000e0 Buck.ctl loop t=0.000000e0 vout=3.959974e-5 err=3.299960e0 duty=3.299960e-3
 @1.000000e-5 Buck.ctl loop t=1.000000e-5 vout=1.155572e1 err=-8.255722e0 duty=0.000000e0
 @2.000000e-5 Buck.ctl loop t=2.000000e-5 vout=1.078700e1 err=-7.486996e0 duty=0.000000e0
@@ -5450,7 +5450,7 @@ module Divider() {
 
 <pre data-lang="sh">piperine run divider.msl --analysis op</pre>
 
-<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis op">run divider: op, top Divider, backend rust
+<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis op">run divider: op, top Divider
 
 signal     value
 Divider.a  5.000000e0
@@ -5462,7 +5462,7 @@ Divider.b  4.000000e0</pre>
 
 <div class="ways">
 <pre data-lang="sh">piperine run divider.msl --analysis op --param r2.r=16e3</pre>
-<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis op --param r2.r=16e3">run divider: op, top Divider, backend rust
+<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis op --param r2.r=16e3">run divider: op, top Divider
 
 signal     value
 Divider.a  5.000000e0
@@ -5837,7 +5837,7 @@ error: the op analysis failed: Newton: E0505: Newton failed to converge after 50
 
 <pre data-lang="sh">piperine run divider.msl --analysis transient --stop 40e-6 --print b --print-step 10e-6</pre>
 
-<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis transient --stop 40e-6 --print b --print-step 10e-6">run divider: transient, top Divider, backend rust
+<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis transient --stop 40e-6 --print b --print-step 10e-6">run divider: transient, top Divider
 @5.544857e-6 Divider.mon half v=2.000000e0
 
 time         Divider.b
@@ -6354,7 +6354,7 @@ time         Divider.b
 
 <pre data-lang="sh">piperine run divider.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print b</pre>
 
-<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print b">run divider: ac, top Divider, backend rust
+<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print b">run divider: ac, top Divider
 
 freq        mag(Divider.b)  phase(Divider.b)
 1.000000e3  7.989913e-1     -2.877578e0
@@ -6614,7 +6614,7 @@ analysis = "op"</pre>
   <p>Commands work from any directory inside the project; the nearest <code>Piperine.toml</code> upward is the project. With one run in the manifest, the name may be left out:</p>
 <pre data-lang="sh">piperine check
 piperine run</pre>
-<pre data-lang="text" data-cli-output="piperine run" data-cli-project="lowpass">run op: op, top Bench, backend rust
+<pre data-lang="text" data-cli-output="piperine run" data-cli-project="lowpass">run op: op, top Bench
 
 signal      value
 Bench.vin   1.000000e0
@@ -7594,7 +7594,6 @@ points     = 41                   # ac, linear
 print      = ["vout", "i(v1)"]    # what the table shows
 streams    = ["trip", "checks"]   # keep only these record streams
 params     = { "r1.r" = 2000.0 }  # set before the analysis
-backend    = "rust"               # rust | interp
 csv        = "out/step.csv"       # the table, as a file
 plot       = "out/step.svg"       # the table, as a picture; not for op
 records    = "out/step.jsonl"     # the records, as a file
@@ -7635,7 +7634,6 @@ tstab      = 8e-6                 # pss: the transient before the orbit</pre>
 <tr><td><code>print</code></td><td><code>--print</code>, repeatable</td><td>all</td><td>The signals of the table, in order.</td></tr>
 <tr><td><code>streams</code></td><td><code>--stream</code>, repeatable</td><td>all</td><td>The record streams to keep.</td></tr>
 <tr><td><code>params</code></td><td><code>--param path=value</code>, repeatable</td><td>all</td><td>Params to set before the analysis.</td></tr>
-<tr><td><code>backend</code></td><td><code>--backend</code></td><td>all</td><td><code>rust</code> or <code>interp</code>.</td></tr>
 <tr><td><code>csv</code></td><td><code>--csv</code></td><td>all</td><td>Write the table to this file.</td></tr>
 <tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>transient</code></td><td>Write the result as an SVG picture.</td></tr>
 <tr><td><code>records</code></td><td><code>--records</code></td><td>all</td><td>Write the records to this file.</td></tr>
@@ -7675,7 +7673,7 @@ piperine run benches/delayed.msl --analysis transient --stop 5e-6    # a file, d
 
 <pre data-lang="sh">piperine run op</pre>
 
-<pre data-lang="text" data-cli-output="piperine run op" data-cli-project="rc">run op: op, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run op" data-cli-project="rc">run op: op, top Step
 
 signal     value
 Step.vin   1.000000e0
@@ -7685,7 +7683,7 @@ Step.vout  1.000000e0</pre>
 
 <pre data-lang="sh">piperine run step</pre>
 
-<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc">run step: transient, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc">run step: transient, top Step
 @6.931071e-7 Step.mon trip v=5.000000e-1
 
 time         Step.vin    Step.vout
@@ -7696,7 +7694,7 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>Always in this order: a <strong>header</strong> line, <code>run &lt;name&gt;: &lt;analysis&gt;, top &lt;Top&gt;, backend &lt;backend&gt;</code>; the <strong>record</strong> lines, each printed as its record is written; one empty line; the <strong>table</strong>. If anything fails before the analysis starts, nothing is printed here at all, only the error. If the analysis fails midway, the records already printed stay and no table follows.</p>
+<p>Always in this order: a <strong>header</strong> line, <code>run &lt;name&gt;: &lt;analysis&gt;, top &lt;Top&gt;</code>; the <strong>record</strong> lines, each printed as its record is written; one empty line; the <strong>table</strong>. If anything fails before the analysis starts, nothing is printed here at all, only the error. If the analysis fails midway, the records already printed stay and no table follows.</p>
 
 <p>The shape of the table depends on the analysis:</p>
 
@@ -7738,7 +7736,7 @@ time         Step.vin    Step.vout
 
 <p>For the monitor that is this line of <code>piperine run step</code>: the time of the crossing, the instance <code>mon</code> under the top <code>Step</code>, the stream <code>trip</code> and the one field <code>v</code>.</p>
 
-<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc" data-cli-lines="2">run step: transient, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc" data-cli-lines="2">run step: transient, top Step
 @6.931071e-7 Step.mon trip v=5.000000e-1
 
 time         Step.vin    Step.vout
@@ -7753,7 +7751,7 @@ time         Step.vin    Step.vout
 
 <pre data-lang="sh">piperine run step --all-checks</pre>
 
-<pre data-lang="text" data-cli-output="piperine run step --all-checks" data-cli-project="rc" data-cli-lines="1-3">run step: transient, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run step --all-checks" data-cli-project="rc" data-cli-lines="1-3">run step: transient, top Step
 @6.931071e-7 Step.mon checks kind="require" name="crossed_upward" pass=true
 @6.931071e-7 Step.mon trip v=5.000000e-1
 
@@ -7779,7 +7777,7 @@ time         Step.vin    Step.vout
 
 <pre data-lang="sh">piperine run step --stream trip</pre>
 
-<pre data-lang="text" data-cli-output="piperine run step --stream trip" data-cli-project="rc" data-cli-lines="1-2">run step: transient, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run step --stream trip" data-cli-project="rc" data-cli-lines="1-2">run step: transient, top Step
 @6.931071e-7 Step.mon trip v=5.000000e-1
 
 time         Step.vin    Step.vout
@@ -7809,7 +7807,7 @@ time         Step.vin    Step.vout
 
 <pre data-lang="sh">piperine run step --plot step.svg</pre>
 
-<pre data-lang="text" data-cli-output="piperine run step --plot step.svg" data-cli-project="rc" data-cli-lines="11">run step: transient, top Step, backend rust
+<pre data-lang="text" data-cli-output="piperine run step --plot step.svg" data-cli-project="rc" data-cli-lines="11">run step: transient, top Step
 @6.931071e-7 Step.mon trip v=5.000000e-1
 
 time         Step.vin    Step.vout
@@ -7944,7 +7942,7 @@ module Lowpass() {
 
 <pre data-lang="sh">piperine run lowpass.msl --analysis op --reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout</pre>
 
-<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis op --reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout">run lowpass: op, top Lowpass, backend rust
+<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis op --reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout">run lowpass: op, top Lowpass
 
 signal        value
 Lowpass.vout  7.500000e0</pre>
@@ -7959,7 +7957,7 @@ Lowpass.vout  7.500000e0</pre>
 
 <pre data-lang="sh">piperine run lowpass.msl --analysis tf --input v1 --output vout</pre>
 
-<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis tf --input v1 --output vout">run lowpass: tf, top Lowpass, backend rust
+<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis tf --input v1 --output vout">run lowpass: tf, top Lowpass
 
 quantity          value
 gain              7.500000e-1
@@ -7970,7 +7968,7 @@ output_impedance  7.500000e2</pre>
 
 <pre data-lang="sh">piperine run lowpass.msl --analysis pz --input v1 --output vout</pre>
 
-<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis pz --input v1 --output vout">run lowpass: pz, top Lowpass, backend rust
+<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis pz --input v1 --output vout">run lowpass: pz, top Lowpass
 
 kind  real         imag
 pole  -1.333333e3  0.000000e0</pre>
@@ -7979,7 +7977,7 @@ pole  -1.333333e3  0.000000e0</pre>
 
 <pre data-lang="sh">piperine run lowpass.msl --analysis sens --wrt r1.r --wrt r2.r --print vout</pre>
 
-<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis sens --wrt r1.r --wrt r2.r --print vout">run lowpass: sens, top Lowpass, backend rust
+<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis sens --wrt r1.r --wrt r2.r --print vout">run lowpass: sens, top Lowpass
 
 param         d(Lowpass.vout)
 Lowpass.r1.r  -1.875000e-3
@@ -8021,7 +8019,7 @@ module Steady() {
 
 <pre data-lang="sh">piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout</pre>
 
-<pre data-lang="text" data-cli-output="piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout">run pulse: pss, top Steady, backend rust
+<pre data-lang="text" data-cli-output="piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout">run pulse: pss, top Steady
 
 time         Steady.vout
 8.000000e-6  1.192517e-1
@@ -8038,7 +8036,7 @@ time         Steady.vout
 
 <pre data-lang="sh">piperine info lowpass.msl</pre>
 
-<pre data-lang="text" data-cli-output="piperine info lowpass.msl">info lowpass: top Lowpass, backend rust
+<pre data-lang="text" data-cli-output="piperine info lowpass.msl">info lowpass: top Lowpass
 
 params
 path           type  value        where       origin     structural
@@ -8090,25 +8088,20 @@ Lowpass.r1.r: f64, where (r > 0.0)
 Lowpass.r2.r: f64, where (r > 0.0)
 Lowpass.c1.c: f64, where (c >= 0.0)</pre>
 
-<h3>Two backends</h3>
+<h3>Always compiled</h3>
 
-<p>A run executes on one of two backends, and the header says which. <code>rust</code>, the default, turns the design into Rust and compiles it; it runs everything. <code>interp</code> interprets the design directly and starts at once, for analog designs; given a design it does not run, it says so and names <code>--backend rust</code>. For a design both run, the two are expected to print the same table.</p>
-
-<p>The choice is made by the first of these that is present: the flag <code>--backend</code>, the environment variable <code>PIPERINE_BACKEND</code>, the run's <code>backend</code> key; otherwise <code>rust</code>.</p>
-
-<p>The Rust backend needs a Rust compiler installed. The first run of a design compiles it and says so on the error output; the result is cached, and a run never compiles during an analysis.</p>
+<p>A run turns the design into Rust and compiles it, so a Rust compiler must be installed. The first run of a design compiles it and says so on the error output; the result is cached, and a run never compiles during an analysis. There is nothing to choose: the command line has no flag for it.</p>
 
 <h3>The other commands</h3>
 
 <p><strong><code>piperine new &lt;name&gt;</code></strong> creates the directory <code>&lt;name&gt;</code> with <code>Piperine.toml</code>, <code>src/lib.msl</code>, <code>benches/step.msl</code> and <code>.gitignore</code>, and prints <code>created &lt;name&gt;</code>. The name must be a valid package name: an identifier, no hyphens. It never writes into a directory that exists. In the new project, <code>check</code>, <code>run step</code> and <code>test</code> all succeed.</p>
 
-<p><strong><code>piperine check</code></strong> resolves the dependencies, parses and resolves every crate, loads the bench of every run, and type-checks and elaborates the top of every run, without running a backend. It ends with <code>ok: &lt;package&gt; (&lt;c&gt; crates, &lt;r&gt; runs)</code>, or with every diagnostic of every run. A project with no run has no top to check types from, and the line says so: <code>0 runs; type checking needs a run</code>. <code>piperine check file.msl</code> checks a lone file.</p>
+<p><strong><code>piperine check</code></strong> resolves the dependencies, parses and resolves every crate, loads the bench of every run, and type-checks and elaborates the top of every run, without building the design. It ends with <code>ok: &lt;package&gt; (&lt;c&gt; crates, &lt;r&gt; runs)</code>, or with every diagnostic of every run. A project with no run has no top to check types from, and the line says so: <code>0 runs; type checking needs a run</code>. <code>piperine check file.msl</code> checks a lone file.</p>
 
-<p><strong><code>piperine build</code></strong> compiles the top of every run on its backend, so that the first <code>run</code> starts at once. It prints one line per run:</p>
+<p><strong><code>piperine build</code></strong> compiles the top of every run, so that the first <code>run</code> starts at once. It prints one line per run:</p>
 
 <pre data-lang="text">built <name>: compiled
-built <name>: cached
-built <name>: interp, nothing to compile</pre>
+built <name>: cached</pre>
 
 <p>In a new RC project, with nothing compiled yet:</p>
 
@@ -8234,7 +8227,7 @@ print_step = 0.5e-6</pre>
 
 <pre data-lang="sh">piperine run startup</pre>
 
-<pre data-lang="text" data-cli-output="piperine run startup" data-cli-project="buck" data-cli-lines="1-8">run startup: transient, top Startup, backend rust
+<pre data-lang="text" data-cli-output="piperine run startup" data-cli-project="buck" data-cli-lines="1-8">run startup: transient, top Startup
 
 time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
 0.000000e0   0                           Off           7.918587e-5
@@ -9621,7 +9614,7 @@ print_step = 1e-6
 print = ["vout"]</pre>
 <pre data-lang="sh">--stream trip   --records r.jsonl
 --csv t.csv     --plot p.svg
---param r1.r=2200   --backend interp
+--param r1.r=2200
 --all-checks    --from 4e-6</pre>
 <pre data-lang="text">@<time> <instance> <stream> field=value …</pre></div>
 </div>
@@ -9758,7 +9751,7 @@ assert_eq!(front.port("q").unwrap().writers().len(), 1); // the commit `q <- d;`
   <p>By the end of this chapter you can read the description of any device, say what each of its entries asks of the solver, and follow a resistor and a flip-flop through every phase of a simulation: which table the solver looks at, and which piece of the device's code it calls.</p>
 </div>
 
-<p>Everything the solver simulates is a <strong>device</strong>: a resistor compiled from MSL, a flip-flop, the interpreter running a model nobody compiled, a simulator of some other kind wrapped to look like a component. The solver meets all of them through one interface, the <strong>device ABI</strong>. The letters stand for <em>application binary interface</em>: an agreement about bytes and calls, written so that the two sides can be built apart, in different languages, and still fit.</p>
+<p>Everything the solver simulates is a <strong>device</strong>: a resistor compiled from MSL, a flip-flop, a simulator of some other kind wrapped to look like a component. The solver meets all of them through one interface, the <strong>device ABI</strong>. The letters stand for <em>application binary interface</em>: an agreement about bytes and calls, written so that the two sides can be built apart, in different languages, and still fit.</p>
 
 <p>You never write against this interface when you write MSL; the compiler does it for you. This chapter is for the day you want to know what your module becomes, or you want to bring a device that was not written in MSL. It explains the ideas and the data. Chapter 19 then writes devices, step by step.</p>
 
@@ -10775,7 +10768,7 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>Every listing of this chapter is a piece of a file that the test suite compiles and runs, or lines of a file that a test holds to the text, and the values the chapter states are asserted by those tests. The examples are in Rust, the language the solver and the compiled backend are written in. The interface itself is bytes and calls, so a device can be written in any language that can produce them.</p>
+  <p>Every listing of this chapter is a piece of a file that the test suite compiles and runs, or lines of a file that a test holds to the text, and the values the chapter states are asserted by those tests. The examples are in Rust, the language the solver and the compiler are written in. The interface itself is bytes and calls, so a device can be written in any language that can produce them.</p>
 </div>
 
 <h3>Three ideas before any code</h3>
@@ -11667,7 +11660,7 @@ fn the_gradient_of_the_current_is_its_derivative() {
 
 <p>When a shape is refused, the refusal is a value with five parts: the rule, the table, the name of the entry, its origin and a detail. Give two ports the position 0, for example, and <code>freeze</code> refuses with the rule <code>LinkageRepeated</code> and the name of the second pin. An entry declared with an attribute carries the file, line and column of its declaration as its origin, so the refusal points into your source.</p>
 
-<p>Last, a technique for the cautious. A device written twice, once by hand and once with the attributes, must give the same shape, entry by entry, and for the same reads the same writes and partials, byte for byte. The attribute crate tests itself this way on six devices: a resistor, a capacitor, a diode, a flip-flop, a comparator and a converter from digital to analog. The same comparison works between any two implementations of one device, such as a compiled model and the interpreter.</p>
+<p>Last, a technique for the cautious. A device written twice, once by hand and once with the attributes, must give the same shape, entry by entry, and for the same reads the same writes and partials, byte for byte. The attribute crate tests itself this way on six devices: a resistor, a capacitor, a diode, a flip-flop, a comparator and a converter from digital to analog. The same comparison works between any two implementations of one device, such as a compiled model and a hand-written device.</p>
 
 <h3>The pieces, in one place</h3>
 
@@ -11841,7 +11834,7 @@ module Filter() {
 <p><strong>Operating point.</strong> No key but the analysis. Every signal of the top is printed unless <code>--print</code> names some.</p>
 
 <pre data-lang="sh">piperine run filter.msl --analysis op</pre>
-<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis op">run filter: op, top Filter, backend rust
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis op">run filter: op, top Filter
 
 signal       value
 Filter.vin   5.000000e0
@@ -11852,7 +11845,7 @@ Filter.vout  5.000000e0</pre>
 <p><strong>DC sweep.</strong> <code>sweep</code> is the path of a param, and the points are <code>from</code>, <code>from + step</code>, and so on while not past <code>to</code>. Each point is an operating point of its own.</p>
 
 <pre data-lang="sh">piperine run filter.msl --analysis dc --sweep v1.dc --from 0 --to 5 --step 2.5 --print vout</pre>
-<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis dc --sweep v1.dc --from 0 --to 5 --step 2.5 --print vout">run filter: dc, top Filter, backend rust
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis dc --sweep v1.dc --from 0 --to 5 --step 2.5 --print vout">run filter: dc, top Filter
 
 Filter.v1.dc  Filter.vout
 0.000000e0    0.000000e0
@@ -11862,7 +11855,7 @@ Filter.v1.dc  Filter.vout
 <p><strong>AC.</strong> <code>from</code> and <code>to</code> are frequencies in hertz. The grid is logarithmic with <code>per_decade</code> points per decade, or linear with <code>points</code> points in all; a run gives exactly one of the two. The stimulus is whatever the design marks with <code>ac_stim</code> (chapter 8).</p>
 
 <pre data-lang="sh">piperine run filter.msl --analysis ac --from 10 --to 1e4 --per-decade 1 --print vout</pre>
-<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis ac --from 10 --to 1e4 --per-decade 1 --print vout">run filter: ac, top Filter, backend rust
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis ac --from 10 --to 1e4 --per-decade 1 --print vout">run filter: ac, top Filter
 
 freq        mag(Filter.vout)  phase(Filter.vout)
 1.000000e1  9.980319e-1       -3.595274e0
@@ -11873,7 +11866,7 @@ freq        mag(Filter.vout)  phase(Filter.vout)
 <p><strong>Transient.</strong> <code>stop</code> is the end time, in seconds, and the only key it needs. The run starts at time zero from the initial values the design gives, here <code>vout</code> at 0&nbsp;V. Without <code>print_step</code> the table has one row per accepted step.</p>
 
 <pre data-lang="sh">piperine run filter.msl --analysis transient --stop 5e-3 --print-step 1e-3 --print vout</pre>
-<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis transient --stop 5e-3 --print-step 1e-3 --print vout">run filter: transient, top Filter, backend rust
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis transient --stop 5e-3 --print-step 1e-3 --print vout">run filter: transient, top Filter
 
 time         Filter.vout
 0.000000e0   0.000000e0
@@ -11886,7 +11879,7 @@ time         Filter.vout
 <p><strong>Transfer function and pole-zero.</strong> <code>input</code> names a voltage source by its instance and <code>output</code> a node. <code>tf</code> gives three numbers at DC; <code>pz</code> lists the poles and zeros of the same transfer, in rad/s.</p>
 
 <pre data-lang="sh">piperine run filter.msl --analysis tf --input v1 --output vout</pre>
-<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis tf --input v1 --output vout">run filter: tf, top Filter, backend rust
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis tf --input v1 --output vout">run filter: tf, top Filter
 
 quantity          value
 gain              1.000000e0
@@ -11894,7 +11887,7 @@ input_impedance   1.000000e20
 output_impedance  1.000000e3</pre>
 
 <pre data-lang="sh">piperine run filter.msl --analysis pz --input v1 --output vout</pre>
-<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis pz --input v1 --output vout">run filter: pz, top Filter, backend rust
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis pz --input v1 --output vout">run filter: pz, top Filter
 
 kind  real         imag
 pole  -1.000000e3  0.000000e0</pre>
@@ -11904,7 +11897,7 @@ pole  -1.000000e3  0.000000e0</pre>
 <p><strong>Sensitivity.</strong> <code>wrt</code> names params, each by its path; the table has the derivative of every printed signal by each.</p>
 
 <pre data-lang="sh">piperine run filter.msl --analysis sens --wrt v1.dc --wrt r1.r --print vout</pre>
-<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis sens --wrt v1.dc --wrt r1.r --print vout">run filter: sens, top Filter, backend rust
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis sens --wrt v1.dc --wrt r1.r --print vout">run filter: sens, top Filter
 
 param         d(Filter.vout)
 Filter.v1.dc  1.000000e0
@@ -11936,7 +11929,7 @@ module Hiss() {
 }</pre>
 
 <pre data-lang="sh">piperine run hiss.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1</pre>
-<pre data-lang="text" data-cli-output="piperine run hiss.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1">run hiss: noise, top Hiss, backend rust
+<pre data-lang="text" data-cli-output="piperine run hiss.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1">run hiss: noise, top Hiss
 
 freq        onoise        inoise
 1.000000e1  4.063359e-9   4.071372e-9
@@ -12076,7 +12069,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <tr><td><code>wrt</code></td><td><code>sens</code></td><td>one or more param paths</td><td>The params to differentiate by.</td></tr>
 </tbody></table></div>
 
-<p>The remaining keys of a run choose the design and the output, and have nothing to do with the solver: <code>bench</code>, <code>top</code>, <code>params</code>, <code>print</code>, <code>streams</code>, <code>csv</code>, <code>records</code>, <code>plot</code>, <code>all_checks</code> and <code>backend</code>. Chapter 15 documents each with an example.</p>
+<p>The remaining keys of a run choose the design and the output, and have nothing to do with the solver: <code>bench</code>, <code>top</code>, <code>params</code>, <code>print</code>, <code>streams</code>, <code>csv</code>, <code>records</code>, <code>plot</code>, <code>all_checks</code>. Chapter 15 documents each with an example.</p>
 
 <h4>What is fixed</h4>
 
@@ -12127,7 +12120,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>Built for analog circuits, with two backends. Resistors, capacitors, voltage and current sources and a diode with junction limiting run end to end from source, under operating point, DC sweep, AC and transient, through the interpreter and as compiled Rust, and every result is compared with ngspice on both. The Rust backend also runs digital and mixed-signal models from source: type checking and elaboration take definitions, carriers, events, reactions, commits, enums, <code>match</code> and unknown values into the intermediate form, and a full buck converter runs with its loop closed. The interpreter stays analog only. The <code>piperine</code> command line drives all of it: <code>piperine run</code> takes a project or a lone file from source to results in one command (chapter 15).</p>
+  <p>Built for analog circuits, and for digital and mixed-signal ones. Resistors, capacitors, voltage and current sources and a diode with junction limiting run end to end from source, under operating point, DC sweep, AC and transient, as compiled Rust, and every result is compared with ngspice. Digital and mixed-signal models also run from source: type checking and elaboration take definitions, carriers, events, reactions, commits, enums, <code>match</code> and unknown values into the intermediate form, and a full buck converter runs with its loop closed. The <code>piperine</code> command line drives all of it: <code>piperine run</code> takes a project or a lone file from source to results in one command (chapter 15).</p>
 </div>
 
 <h3>The stages</h3>
@@ -12138,10 +12131,8 @@ flowchart LR
   P --> T["Type check"]
   T --> E["Elaborate<br/>one body per variant"]
   E --> I["Intermediate form"]
-  I --> R["Interpreter<br/>reference backend"]
-  I --> X["Rust backend<br/>rustc, cached library"]
-  R --> V["Solver"]
-  X --> V
+  I --> X["Rust<br/>rustc, cached library"]
+  X --> V["Solver"]
 </pre>
 
 <ol>
@@ -12204,16 +12195,15 @@ module Divider() {
 <tr><td><code>P0004</code></td><td>The compiler built an ill-formed intermediate form. This is a bug in Piperine, not in your source.</td></tr>
 </table>
 
-<h3>Two backends</h3>
+<h3>One path: compiled Rust</h3>
 
-<p>The intermediate form runs two ways, and they must agree bit for bit.</p>
+<p>The intermediate form runs one way: it is compiled.</p>
 
 <ul>
-<li><strong>The interpreter</strong> walks a body at every call, computing values and derivatives together with dual numbers. It is simple, needs no compiler, and is the reference: every other backend is checked against it. It covers the analog forms only.</li>
 <li><strong>The Rust backend</strong> prints the whole design as one Rust source file, compiles it with the <code>rustc</code> it finds on the machine, and loads the library through the device ABI. It covers analog, digital and mixed forms. A design is compiled once and cached by a hash of everything that went into it, so a second run starts at once and nothing is compiled while a simulation runs. The cache entry is checked against its recorded hash before it is loaded.</li>
 </ul>
 
-<p>Both backends compute the same function, function by function, to the last bit; the ngspice comparisons run on both. A host picks one: on the command line, <code>--backend</code> (<code>rust</code> by default, chapter 15); the test suite picks with <code>PIPERINE_BACKEND</code> (<code>interp</code> or <code>rust</code>) and runs both when it is unset.</p>
+<p>A host has nothing to pick: on the command line there is no flag for it and in a library there is no key. If the compiler cannot be found or run, the run fails and says why.</p>
 
 <h3>Reading what runs</h3>
 
@@ -12247,16 +12237,14 @@ flowchart TD
   API --> PROJ["piperine-project<br/>manifest, dependencies, lockfile"]
   LANG --> IR["piperine-ir<br/>the elaborated design"]
   IR --> PLAN["piperine-plan<br/>one plan per body"]
-  PLAN --> INTERP["piperine-interpreter<br/>reference interpreter"]
   PLAN --> RUST["piperine-transpile<br/>generated Rust"]
-  INTERP --> ABI["piperine-abi<br/>the device interface"]
-  RUST --> ABI
+  RUST --> ABI["piperine-abi<br/>the device interface"]
   ABI --> SOLVER["piperine-solver<br/>time, events, analyses"]
   SOLVER --> ANALOG["piperine-analog-solver<br/>Newton, TR-BDF2"]
   SOLVER --> DIGITAL["piperine-digital-solver<br/>nets, microsteps"]
 </pre>
 
-<p>Each step has one owner, the type that builds the next step's input. The syntax tree of a file is a <code>File</code> and the object model a <code>Design</code>; <code>Types</code> holds the check, and the <code>Elaborator</code> produces the <code>Ir</code>. A <code>BodyPlan</code> serves both the <code>Interpreter</code> and the <code>Transpiler</code>, and both give the solver a <code>DeviceImplementation</code>. The solver's <code>Protocol</code> owns time, a <code>Session</code> of the api binds a run, and the <code>Cli</code> prints it. <code>ARCHITECTURE.md</code> in the repository lists the same path with the crate of each owner.</p>
+<p>Each step has one owner, the type that builds the next step's input. The syntax tree of a file is a <code>File</code> and the object model a <code>Design</code>; <code>Types</code> holds the check, and the <code>Elaborator</code> produces the <code>Ir</code>. A <code>BodyPlan</code> is what the <code>Transpiler</code> prints, and the compiled library gives the solver a <code>DeviceImplementation</code>. The solver's <code>Protocol</code> owns time, a <code>Session</code> of the api binds a run, and the <code>Cli</code> prints it. <code>ARCHITECTURE.md</code> in the repository lists the same path with the crate of each owner.</p>
 
 <h3>The crates</h3>
 
@@ -12268,9 +12256,8 @@ flowchart TD
 <tr><td><code>piperine-project</code></td><td>Reads <code>Piperine.toml</code>, finds the crates your project depends on and pins them in the lockfile.</td></tr>
 <tr><td><code>piperine-language</code></td><td>The language. It parses your files, builds the object model of chapter 17 with every name resolved, checks types and places, and elaborates the design: parameters folded, instances walked, one body per variant. It also holds the formatter behind <code>piperine fmt</code>, which keeps every comment.</td></tr>
 <tr><td><code>piperine-ir</code></td><td>The elaborated design as an object model of its own: the bodies, the flat table of instances, the nets. It knows neither the language nor the solver, and prints in a stable form for reading.</td></tr>
-<tr><td><code>piperine-plan</code></td><td>Turns each body into the shape the solver expects: its pins, terms, functions and the order of their reads. Both backends use the same plan, so they cannot disagree on it.</td></tr>
-<tr><td><code>piperine-interpreter</code></td><td>The reference backend. It walks a body at every call and computes values with their derivatives. It needs no compiler, and every other backend is checked against it.</td></tr>
-<tr><td><code>piperine-transpile</code></td><td>The compiled backend. It prints the design as Rust, compiles it once with <code>rustc</code>, keeps the result in a cache and loads it. The generated source stays on disk for you to read.</td></tr>
+<tr><td><code>piperine-plan</code></td><td>Turns each body into the shape the solver expects: its pins, terms, functions and the order of their reads. The transpiler prints what the plan holds.</td></tr>
+<tr><td><code>piperine-transpile</code></td><td>It prints the design as Rust, compiles it once with <code>rustc</code>, keeps the result in a cache and loads it. The generated source stays on disk for you to read.</td></tr>
 <tr><td><code>piperine-abi</code></td><td>The device interface of chapter 18: what a device is, how the solver calls it and what it may read and write. It depends on nothing else, so any device, compiled from MSL or not, plugs in the same way. Its specification is <code>docs/abi/</code>, published as the page <a href="https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT">The Piperine device ABI</a>.</td></tr>
 <tr><td><code>piperine-abi-macros</code></td><td>The attributes that write the bookkeeping of a device written in Rust (chapter 19). It is the one crate that defines macros, and no generated code, solver or test fixture uses them.</td></tr>
 <tr><td><code>piperine-solver</code></td><td>Owns time and events, runs the analyses of chapter 20 and alternates between the two sides below.</td></tr>
@@ -12282,7 +12269,7 @@ flowchart TD
 
 <ul>
 <li><strong>Each layer hands the next a finished model.</strong> The object model, the elaborated design, the plan and the device are each built once and not changed by the layer that reads them.</li>
-<li><strong>The device interface is the only door into the solver.</strong> Generated Rust, the interpreter and any device you bring yourself meet the solver through the same calls.</li>
+<li><strong>The device interface is the only door into the solver.</strong> Generated Rust and any device you bring yourself meet the solver through the same calls.</li>
 <li><strong>The two sides of the solver never call each other.</strong> Everything that crosses between analog and digital is an event the owner of time carries.</li>
 </ul>
 </section>
@@ -12325,7 +12312,7 @@ flowchart TD
 <tr><td><code>ApiProject::at</code>, <code>ApiProject::file</code></td><td><code>Project.open(path)</code></td><td>Python decides by the path: a directory is a project, a <code>.msl</code> file a lone file.</td></tr>
 <tr><td><code>project.request(name, &amp;overrides)</code>, then <code>Session::open</code></td><td><code>project.session(name, **keywords)</code>, or <code>Session(path, name, **keywords)</code></td><td>Python selects the run and opens the session in one call.</td></tr>
 <tr><td><code>RequestOverrides { … }</code></td><td>keyword arguments</td><td>The same keys; three spellings differ (below).</td></tr>
-<tr><td><code>Settings</code>, <code>RuntimeSelection</code></td><td>none</td><td>Python reads the environment itself when a session opens.</td></tr>
+<tr><td><code>Settings</code></td><td>none</td><td>Python reads the environment itself when a session opens.</td></tr>
 <tr><td><code>session.run(sink)</code></td><td><code>session.run()</code>, <code>session.records</code></td><td>In Rust the records go to your sink while the run goes on; Python keeps them for you.</td></tr>
 <tr><td><code>Table</code>, <code>TableCell</code></td><td><code>Table</code>, NumPy arrays</td><td>Rows of cells in Rust, columns in Python.</td></tr>
 <tr><td><code>ApiVerdict</code></td><td><code>session.verdict()</code>, <code>Verdict</code></td><td>A sink in Rust, a value asked for after the run in Python.</td></tr>
@@ -12351,7 +12338,7 @@ flowchart TD
 
 <p>The command installs the package and <code>pytest</code> into the environment and writes the first test. It does not touch <code>Piperine.toml</code>, and it does not run the test: <code>pytest</code> is the test runner, <code>.venv/bin/python -m pytest</code>. A step that cannot be done ends the command with an error naming the step; it never falls back to another interpreter or environment.</p>
 
-<p><strong>In Rust.</strong> A host is a package that depends on the crate <code>piperine</code>. It needs what the command needs to run a design: a Rust compiler for the compiled backend, and a place for the cache. <code>Settings::from_environment()</code> reads both the way the command does, and a program that wants the environment's choice of backend as well asks <code>RuntimeSelection::from_environment(flag, key)</code>, which answers with the backend and the settings together.</p>
+<p><strong>In Rust.</strong> A host is a package that depends on the crate <code>piperine</code>. It needs what the command needs to run a design: a Rust compiler and a place for the cache. <code>Settings::from_environment()</code> reads both the way the command does.</p>
 
 <h3>The project</h3>
 
@@ -12363,7 +12350,7 @@ flowchart TD
 <tr><td><code>ApiProject::discover(start)</code></td><td>none</td><td>The project found upward from <code>start</code>, as the command finds it. Python opens the path it is given.</td></tr>
 <tr><td><code>name()</code>, <code>directory()</code></td><td><code>name</code>, <code>directory</code></td><td>The package's name, or the stem of a lone file; the directory.</td></tr>
 <tr><td><code>runs()</code></td><td><code>runs</code></td><td>The runs of the manifest in its order: each a <code>RunSpec</code> in Rust, its name in Python. Empty for a lone file.</td></tr>
-<tr><td><code>check()</code></td><td><code>check()</code></td><td>Every stage before a backend, as <code>piperine check</code>. On success a <code>Checked</code>: the package, the number of crates and of runs, and whether a top was type-checked.</td></tr>
+<tr><td><code>check()</code></td><td><code>check()</code></td><td>Every stage before the design is built, as <code>piperine check</code>. On success a <code>Checked</code>: the package, the number of crates and of runs, and whether a top was type-checked.</td></tr>
 </tbody></table></div>
 
 <p>A check that finds faults gives all of them. In Rust that is the <code>Err</code> of a <code>Vec&lt;Failure&gt;</code>. In Python one fault is raised as its own exception, and several as an <code>ExceptionGroup</code> that holds them in order.</p>
@@ -12376,7 +12363,7 @@ flowchart TD
 <thead><tr><th>Keys</th><th>Keyword in Python</th><th>Field in Rust</th></tr></thead>
 <tbody>
 <tr><td><code>bench</code>, <code>csv</code>, <code>records</code>, <code>plot</code></td><td>a path</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
-<tr><td><code>top</code>, <code>analysis</code>, <code>sweep</code>, <code>backend</code>, <code>input</code>, <code>output</code></td><td>a string</td><td><code>Option&lt;String&gt;</code></td></tr>
+<tr><td><code>top</code>, <code>analysis</code>, <code>sweep</code>, <code>input</code>, <code>output</code></td><td>a string</td><td><code>Option&lt;String&gt;</code></td></tr>
 <tr><td><code>stop</code>, <code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>to</code>, <code>step</code>, <code>reltol</code>, <code>abstol</code>, <code>vntol</code>, <code>trtol</code>, <code>temp</code>, <code>resolution</code>, <code>period</code>, <code>tstab</code></td><td>a number</td><td><code>Option&lt;f64&gt;</code></td></tr>
 <tr><td><code>per_decade</code>, <code>points</code>, <code>maxrounds</code>, <code>maxmicro</code>, <code>max_steps</code></td><td>a whole number, zero or more</td><td><code>Option&lt;u32&gt;</code></td></tr>
 <tr><td><code>all_checks</code></td><td><code>True</code> or <code>False</code></td><td><code>Option&lt;bool&gt;</code></td></tr>
@@ -12395,14 +12382,14 @@ flowchart TD
 <li><strong><code>csv</code>, <code>records</code> and <code>plot</code></strong> name files the command writes. They are part of a request, so a program may pass them, and the library writes no file for them: a host writes what it wants from the table and the records.</li>
 </ul>
 
-<p>In Python a keyword the library does not know, or a value of the wrong kind, is refused with P0010 before anything is read; in Rust the compiler has already said so. The backend is chosen by the first of these that is present: the <code>backend</code> key given by the program, the environment variable <code>PIPERINE_BACKEND</code>, the <code>backend</code> key of the run table; otherwise <code>rust</code>. Python applies that order by itself. In Rust <code>Session::open</code> reads the request alone, and <code>RuntimeSelection</code> is how a program brings the environment in.</p>
+<p>In Python a keyword the library does not know, or a value of the wrong kind, is refused with P0010 before anything is read; in Rust the compiler has already said so.</p>
 
 <h3>The life of a session</h3>
 
 <p>A session is one run of one design, and it goes one way:</p>
 
 <ol class="steps">
-<li><strong>Open.</strong> The sources are read, checked and elaborated with the request's params bound, and the design is built on the backend. A fault at any of these stages is the failure of opening; no half-open session exists.</li>
+<li><strong>Open.</strong> The sources are read, checked and elaborated with the request's params bound, and the design is built. A fault at any of these stages is the failure of opening; no half-open session exists.</li>
 <li><strong>Prepare.</strong> Before the run, a program may read the metadata and schedule the actions of the table below.</li>
 <li><strong>Run, once.</strong> <code>run</code> executes the request's analysis and gives its table. A second <code>run</code> is refused with a <code>BackendError</code> (<code>Failure::Backend</code> in Rust): open another session, which costs no second compilation.</li>
 <li><strong>Read.</strong> The table, the records and the verdict of the completed run.</li>
@@ -12562,7 +12549,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>Request</code></td><td><code>RequestError</code></td><td><code>request</code></td><td>A run table of the manifest is malformed, at a place in the file. In Python a keyword the library refuses is this class too. Its stage is <code>request</code>, or <code>host</code> when the key has no place in a manifest.</td></tr>
 <tr><td><code>NoRun</code></td><td><code>NoRunError</code></td><td><code>request</code></td><td>The name is no run of the project, or none was named and the project has no run or several. It lists the run names.</td></tr>
 <tr><td><code>Host</code></td><td><code>HostError</code></td><td><code>host</code></td><td>A refusal with a code and no place in a source: a param path that names nothing, a value the design refuses, an action on a port that does not exist.</td></tr>
-<tr><td><code>Backend</code></td><td><code>BackendError</code></td><td><code>backend</code></td><td>The backend cannot build or run the design: the interpreter given a design it does not run, a Rust compiler that is missing or fails.</td></tr>
+<tr><td><code>Backend</code></td><td><code>BackendError</code></td><td><code>backend</code></td><td>The design cannot be built or run: a Rust compiler that is missing or fails.</td></tr>
 <tr><td><code>Solver</code></td><td><code>SolverError</code></td><td><code>solver</code></td><td>An analysis failed: no convergence, a step budget used up, a fault in a model.</td></tr>
 <tr><td><code>Io</code></td><td><code>IoError</code></td><td><code>io</code></td><td>A file cannot be read or written.</td></tr>
 </tbody></table></div>
@@ -12578,48 +12565,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <p>Three errors in Python are not failures of the library, and come as Python's own: a column that is not there is a <code>KeyError</code>, an optional package that is not installed an <code>ImportError</code>, and an argument of the wrong Python type a <code>TypeError</code>.</p>
 
-<h3>Backends, the compiler and threads</h3>
+<h3>The compiler and threads</h3>
 
-<p>A session says how its design was built. <code>session.backend</code> is <code>rust</code> or <code>interp</code>. <code>session.built</code> is one of three: <code>compiled</code> just now, found <code>cached</code>, or <code>interpreted</code>; the first two come with the path of the generated Rust source, the file <code>piperine build --verbose</code> names. This asks for the interpreter on the analog design of chapter 15:</p>
+<p>A session says how its design was built. <code>session.built</code> is one of two: <code>compiled</code> just now, or found <code>cached</code>; each comes with the path of the generated Rust source, the file <code>piperine build --verbose</code> names.</p>
 
-<div class="ways">
-<pre data-lang="sh">piperine run lowpass.msl --analysis op --backend interp</pre>
-<pre data-lang="python" data-host-run="interp">import piperine
-
-with piperine.Session("lowpass.msl", analysis="op", backend="interp") as session:
-    print(f"{session.backend}, {session.built.kind}")
-    table = session.run()
-
-print(f"vout = {table['value'][1]:.1f} V")</pre>
-<pre data-lang="rust" data-host-run="interp" data-host-lines="8-21">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
-
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, SessionBuilt, Settings, TableCell};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("lowpass.msl"))?;
-    let flags = RequestOverrides { analysis: Some("op".into()), backend: Some("interp".into()), ..RequestOverrides::default() };
-    let spec = project.request(None, &flags)?;
-    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let built = match session.built() {
-        SessionBuilt::Compiled { .. } => "compiled",
-        SessionBuilt::Cached { .. } => "cached",
-        SessionBuilt::Interpreted => "interpreted",
-    };
-    println!("{}, {built}", session.backend().name());
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
-    if let TableCell::Real(vout) = table.rows[1][1] {
-        println!("vout = {vout:.1} V");
-    }
-    Ok(())
-}</pre>
-</div>
-
-<pre data-lang="text" data-host-output="interp">interp, interpreted
-vout = 7.5 V</pre>
-
-<p>The library never changes backend behind your back. If the compiled backend cannot find or run a compiler, the failure is a <code>BackendError</code> with the compiler's own cause; it does not try the interpreter. If the interpreter is given a design it does not run, the failure says so and names the compiled backend.</p>
+<p>The library never falls back: if the compiler cannot be found or run, the failure is a <code>BackendError</code> with the compiler's own cause.</p>
 
 <p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver, and a call that has started cannot be interrupted: it ends when the analysis ends. A session does one thing at a time.</p>
 

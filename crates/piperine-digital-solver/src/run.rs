@@ -7,20 +7,27 @@
 
 use piperine_abi::caller::{CallError, ElementSource, RequestedCommit, ViewHandle};
 use piperine_abi::device::ReactionOutcome;
-use piperine_abi::raw::{WHOLE_ARRAY, aspect, status};
+use piperine_abi::raw::{aspect, status};
 use piperine_abi::shape::specification::Aspect;
-use crate::reading::{CellReading, CellSource, InstanceReading, PinAspect, ReactionReading, StatementReading};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use crate::reading::{CellReading, CellSource, InstanceReading, PinAspect, PinReading, ReactionReading, StatementReading};
 
 use crate::dag::DagStep;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
-use crate::observe::{ObservationBuffer, ObserveObservation};
+use crate::observe::{ObservationBuffer, RecordOrigin};
 use crate::plan::{PlanAnalysis, DigitalBinding, DigitalPlan, DigitalInstancePlan};
-use crate::pin_tables::PinTables;
+use crate::pin_tables::{PinPlace, PinTables};
+use crate::call_plan::{CallPlan, CallScratch, DeviceCalls, ReadPlace, WritePlace};
+use crate::commit_bytes::{CommitBytes, SpareBytes};
 use crate::queue::{Instant, Pending, Queue, QueueWriter};
 use crate::settle::SettleCommits;
-use crate::store::{Aligned, Store};
+use crate::store::Store;
 use crate::tick::{Due, TickResolution, DigitalTick};
 use crate::error::DigitalError;
+use crate::fused::{FusedMemberPlace, FusedUnit, HeldObservation};
+use crate::replay::{ReplayCall, UnfusedReplay};
 
 /// The values a call reads that are not pins: time, `STATIC`, `TICK`, `HORIZON`, and the
 /// continuation values `GMIN` and `SOURCE_SCALE` (ABI §7.1).
@@ -58,36 +65,178 @@ impl InstantEnvironment {
     }
 }
 
-/// Which functions will run in the next evaluation: one flag per function of the dag.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DirtySet(Vec<bool>);
+/// The steps of the dag's order whose functions run in the next walk, as positions of the order: a membership bit per
+/// position, a count, and a min-heap of the dirty positions a walk still reaches. A walk pops them in increasing
+/// position, the order the flag walk visited them in. A step that dirties a later one pushes it into the heap; one
+/// that dirties itself or an earlier one leaves it for the next walk, as the flag walk did. A relax step is one
+/// position, holding its functions.
+#[derive(Clone, Debug)]
+pub struct DirtyOrder {
+    /// Per position of the order: whether it is dirty.
+    member: Vec<bool>,
+    /// How many positions are dirty.
+    count: usize,
+    /// Dirty positions ahead of the walk, smallest first; an entry whose bit was cleared since is skipped.
+    ahead: BinaryHeap<Reverse<u32>>,
+    /// Dirty positions at or behind the walk's: the next walk's.
+    behind: Vec<u32>,
+    /// The position the walk is at, while one runs.
+    cursor: Option<u32>,
+    /// How many positions walks have popped (a diagnostic).
+    visited: u64,
+}
 
-impl DirtySet {
-    /// Every function dirty: the first instant of a run (F3).
-    pub fn all(plan: &DigitalPlan) -> DirtySet {
-        DirtySet(vec![true; plan.dag().len()])
+/// The dirty positions of a `DirtyOrder`, in increasing order: what a mark or a checkpoint saves of it, in the size of
+/// what is dirty, not of the order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DirtyContent(Vec<u32>);
+
+impl DirtyContent {
+    /// How many positions are saved.
+    pub fn len(&self) -> usize {
+        self.0.len()
     }
 
-    /// No function dirty: an instant whose writes mark the functions they reach.
-    pub fn none(plan: &DigitalPlan) -> DirtySet {
-        DirtySet(vec![false; plan.dag().len()])
-    }
-
-    /// Marks every function that reads `net`.
-    pub fn mark_net(&mut self, plan: &DigitalPlan, net: DigitalNetId) {
-        for f in plan.dag().readers(net) {
-            self.0[*f] = true;
-        }
-    }
-
-    /// Whether a function is dirty.
-    pub fn any(&self) -> bool {
-        self.0.iter().any(|d| *d)
+    /// Whether no position is saved.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 
+impl DirtyOrder {
+    /// Every step dirty: the first instant of a run (F3).
+    pub fn all(plan: &DigitalPlan) -> DirtyOrder {
+        let steps = plan.dag().order().len();
+        DirtyOrder {
+            member: vec![true; steps],
+            count: steps,
+            ahead: (0..steps as u32).map(Reverse).collect(),
+            behind: Vec::new(),
+            cursor: None,
+            visited: 0,
+        }
+    }
+
+    /// No step dirty: an instant whose writes mark the steps they reach.
+    pub fn none(plan: &DigitalPlan) -> DirtyOrder {
+        let steps = plan.dag().order().len();
+        DirtyOrder { member: vec![false; steps], count: 0, ahead: BinaryHeap::new(), behind: Vec::new(), cursor: None, visited: 0 }
+    }
+
+    /// Marks the step of every function that reads `net`.
+    pub fn mark_net(&mut self, plan: &DigitalPlan, net: DigitalNetId) {
+        for f in plan.dag().readers(net) {
+            self.mark(plan.dag().position(*f) as u32);
+        }
+    }
+
+    /// Marks the step at `position`: ahead of a running walk it joins this walk, otherwise the next.
+    fn mark(&mut self, position: u32) {
+        if self.member[position as usize] {
+            return;
+        }
+        self.member[position as usize] = true;
+        self.count += 1;
+        match self.cursor {
+            Some(cursor) if position <= cursor => self.behind.push(position),
+            _ => self.ahead.push(Reverse(position)),
+        }
+    }
+
+    /// The step at `position` is no longer dirty.
+    fn clear(&mut self, position: u32) {
+        if self.member[position as usize] {
+            self.member[position as usize] = false;
+            self.count -= 1;
+        }
+    }
+
+    /// Whether no step is dirty, in O(1).
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// How many steps are dirty.
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    /// How many positions the walks have popped since the order was made (a diagnostic): the dirty steps they reached,
+    /// whatever the size of the order.
+    pub fn visited(&self) -> u64 {
+        self.visited
+    }
+
+    /// The next dirty position of the walk, past the last one it returned, if any.
+    fn next_step(&mut self) -> Option<u32> {
+        while let Some(Reverse(position)) = self.ahead.pop() {
+            self.visited += 1;
+            let passed = self.cursor.is_some_and(|cursor| position <= cursor);
+            if self.member[position as usize] && !passed {
+                self.cursor = Some(position);
+                return Some(position);
+            }
+        }
+        None
+    }
+
+    /// The dirty positions still ahead of the running walk, in increasing order.
+    fn pending(&self) -> Vec<u32> {
+        let ahead = |position: &u32| self.member[*position as usize] && self.cursor.is_none_or(|cursor| *position > cursor);
+        let mut positions: Vec<u32> = self.ahead.iter().map(|Reverse(position)| *position).filter(ahead).collect();
+        positions.sort_unstable();
+        positions.dedup();
+        positions
+    }
+
+    /// Leaves the dirty step at `position`, which the walk passes, to the next walk.
+    fn defer(&mut self, position: u32) {
+        self.behind.push(position);
+    }
+
+    /// Ends a walk: what it left behind is the next walk's.
+    fn end_walk(&mut self) {
+        self.cursor = None;
+        let behind = std::mem::take(&mut self.behind);
+        self.ahead.extend(behind.iter().map(|position| Reverse(*position)));
+        self.behind = behind;
+        self.behind.clear();
+    }
+
+    /// The dirty positions, saved in the size of what is dirty.
+    pub fn content(&self) -> DirtyContent {
+        let mut positions: Vec<u32> = self.ahead.iter().map(|Reverse(position)| *position).chain(self.behind.iter().copied()).filter(|position| self.member[*position as usize]).collect();
+        positions.sort_unstable();
+        positions.dedup();
+        DirtyContent(positions)
+    }
+
+    /// Makes `content` the dirty positions, in the size of what is dirty now and of `content`.
+    pub fn restore(&mut self, content: &DirtyContent) {
+        for Reverse(position) in self.ahead.drain() {
+            self.member[position as usize] = false;
+        }
+        for position in self.behind.drain(..) {
+            self.member[position as usize] = false;
+        }
+        self.count = 0;
+        self.cursor = None;
+        for position in &content.0 {
+            self.mark(*position);
+        }
+    }
+}
+
+/// A call of a function that failed.
+pub(crate) struct FailedFunction {
+    /// What the run stops with if this failure is its first.
+    pub(crate) stop: RunStop,
+    /// Whether the function is a unit's and a definition of a member faulted.
+    pub(crate) by_definition: bool,
+}
+
 /// Why a walk over the functions stopped.
-enum RunStop {
+pub(crate) enum RunStop {
     Error(DigitalError),
     /// A function of the cone returned `RESHAPE`: the instance's path.
     Reshape(String),
@@ -185,87 +334,99 @@ struct CellReader<'r> {
     samples: &'r [f64],
 }
 
-impl CellReader<'_> {
-    /// One input or output buffer of `len` bytes, filled with what `c` names.
-    fn bytes(&self, c: &CellReading, element: u64, len: usize) -> Aligned {
+impl<'r> CellReader<'r> {
+    /// The store's own bytes for a read at `place`, when they serve: the value or the previous value of a net of one
+    /// carrier the pin is bound to, at least `length` long, cut to `length`.
+    fn in_place(&self, place: ReadPlace, length: usize) -> Option<&'r [u8]> {
+        let ReadPlace::Store { pin, previous } = place else { return None };
+        let DigitalBinding::Net(id) = self.pins[pin] else { return None };
+        if self.store.array(id).is_some() {
+            return None;
+        }
+        let bytes = if previous { self.store.previous(id) } else { self.store.value(id) };
+        bytes.get(..length)
+    }
+
+    /// Fills the scratch `region` with every read of `plan` the store's own bytes do not serve: a whole array with the
+    /// view of the next of `views` (which must outlive the call: the view points into it), any other read with what
+    /// its cell names.
+    fn fill_reads(&self, plan: &CallPlan<'_>, views: &[ViewHandle<'_>], region: &mut [u8]) {
+        let mut whole = views.iter();
+        for cell in plan.reads {
+            let c = &cell.reading;
+            let out = &mut region[cell.range()];
+            match cell.place {
+                ReadPlace::Whole => {
+                    let view = whole.next().expect("one view per WHOLE_ARRAY read").view();
+                    out.copy_from_slice(&view.as_bytes()[..cell.length]);
+                }
+                place if self.in_place(place, cell.length).is_some() => {}
+                _ => self.fill(c, c.element, out),
+            }
+        }
+    }
+
+    /// Fills `out` with what `c` names at `element`: its first bytes, the rest zero.
+    fn fill(&self, c: &CellReading, element: u64, out: &mut [u8]) {
         let (store, ambient) = (self.store, self.ambient);
-        let mut buf = Aligned::zeroed(len);
-        let fill = |buf: &mut Aligned, src: &[u8]| {
+        out.fill(0);
+        let len = out.len();
+        let buf = out;
+        let fill = |buf: &mut [u8], src: &[u8]| {
             let n = src.len().min(len);
-            buf.bytes_mut()[..n].copy_from_slice(&src[..n]);
+            buf[..n].copy_from_slice(&src[..n]);
         };
         match c.source {
             CellSource::Pin { pin, aspect } => match self.pins[pin] {
                 DigitalBinding::Net(id) if store.array(id).is_none() => match aspect {
-                    PinAspect::Value => fill(&mut buf, store.value(id)),
-                    PinAspect::Previous => fill(&mut buf, store.previous(id)),
-                    PinAspect::Changed => fill(&mut buf, &[store.changed(id) as u8]),
+                    PinAspect::Value => fill(&mut *buf, store.value(id)),
+                    PinAspect::Previous => fill(&mut *buf, store.previous(id)),
+                    PinAspect::Changed => fill(&mut *buf, &[store.changed(id) as u8]),
                 },
                 // an array pin read at a constant element, or a scalar pin on one element of an array net (a window)
-                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, aspect, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, aspect, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, aspect, |bytes| fill(&mut buf, bytes)),
-                DigitalBinding::Sample(i) => fill(&mut buf, &self.samples.get(i as usize).copied().unwrap_or(0.0).to_le_bytes()),
+                DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, aspect, |bytes| fill(&mut *buf, bytes)),
+                DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, aspect, |bytes| fill(&mut *buf, bytes)),
+                DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, aspect, |bytes| fill(&mut *buf, bytes)),
+                DigitalBinding::Sample(i) => fill(&mut *buf, &self.samples.get(i as usize).copied().unwrap_or(0.0).to_le_bytes()),
                 DigitalBinding::Absent => {}
             },
             CellSource::Ambient(read) => match read {
-                Aspect::Time => fill(&mut buf, &ambient.time.to_le_bytes()),
-                Aspect::Equilibrium => fill(&mut buf, &[ambient.is_static as u8]),
-                Aspect::Tick => fill(&mut buf, &ambient.tick.0.to_le_bytes()),
-                Aspect::Horizon => fill(&mut buf, &ambient.horizon.0.to_le_bytes()),
-                Aspect::MinimumConductance => fill(&mut buf, &ambient.gmin.to_le_bytes()),
-                Aspect::SourceScale => fill(&mut buf, &ambient.source_scale.to_le_bytes()),
+                Aspect::Time => fill(&mut *buf, &ambient.time.to_le_bytes()),
+                Aspect::Equilibrium => fill(&mut *buf, &[ambient.is_static as u8]),
+                Aspect::Tick => fill(&mut *buf, &ambient.tick.0.to_le_bytes()),
+                Aspect::Horizon => fill(&mut *buf, &ambient.horizon.0.to_le_bytes()),
+                Aspect::MinimumConductance => fill(&mut *buf, &ambient.gmin.to_le_bytes()),
+                Aspect::SourceScale => fill(&mut *buf, &ambient.source_scale.to_le_bytes()),
                 // No sweep runs on the digital side: the frequency it reads is zero.
                 _ => {}
             },
             CellSource::Nothing => {}
         }
-        buf
-    }
-
-    /// The input buffers of `reads` (`lens` their sizes): a `WHOLE_ARRAY` read
-    /// takes the next of `views`, any other read its cell's bytes.
-    fn inputs(&self, reads: &[CellReading], lens: &[usize], views: &[ViewHandle<'_>]) -> Vec<Aligned> {
-        let mut whole = views.iter();
-        reads
-            .iter()
-            .zip(lens)
-            .map(|(c, len)| match c.element {
-                WHOLE_ARRAY => {
-                    let view = whole.next().expect("one view per WHOLE_ARRAY read").view();
-                    let mut buffer = Aligned::zeroed(*len);
-                    buffer.bytes_mut().copy_from_slice(&view.as_bytes()[..*len]);
-                    buffer
-                }
-                element => self.bytes(c, element, *len),
-            })
-            .collect()
     }
 }
 
-/// What a function wrote to one net.
-struct Out {
-    net: DigitalNetId,
-    /// The element of an array net the write is to (a pin bound to a window of one element).
-    element: Option<u64>,
-    event: bool,
-    bytes: Vec<u8>,
+/// Where the writes of a function call land.
+enum Landing<'f> {
+    /// Observed, as a microstep sees them: a change dirties the readers, an event fires.
+    Observed,
+    /// In the store unobserved, the events they fire gathered once each (a pass of a relaxing cycle).
+    Pass(&'f mut Vec<DigitalNetId>),
 }
 
 /// One relaxing cycle (ABI §9.1) as its passes run it.
-struct RelaxGroup<'g> {
+pub(crate) struct RelaxGroup<'g> {
     /// The functions of the cycle: first those that write no `RELAX` net, then the drives.
-    functions: Vec<usize>,
+    pub(crate) functions: Vec<usize>,
     /// The cycle's `RELAX` nets.
-    nets: &'g [DigitalNetId],
+    pub(crate) nets: &'g [DigitalNetId],
     /// Every net a function of the cycle writes, once each, in the order the functions write them.
-    written: Vec<DigitalNetId>,
+    pub(crate) written: Vec<DigitalNetId>,
 }
 
 impl<'g> RelaxGroup<'g> {
     /// The cycle of `functions` through `nets`, its functions ordered so that the first pass reads what `resolve` of
     /// the absent drives gives and not what an earlier relaxation left on those nets (§8.2.3 steps 1 and 2).
-    fn new(plan: &DigitalPlan, functions: &[usize], nets: &'g [DigitalNetId]) -> RelaxGroup<'g> {
+    pub(crate) fn new(plan: &DigitalPlan, functions: &[usize], nets: &'g [DigitalNetId]) -> RelaxGroup<'g> {
         let writes_relax = |f: &usize| plan.dag().function(*f).writes.iter().any(|w| nets.contains(w));
         let functions: Vec<usize> =
             functions.iter().copied().filter(|f| !writes_relax(f)).chain(functions.iter().copied().filter(|f| writes_relax(f))).collect();
@@ -281,12 +442,12 @@ impl<'g> RelaxGroup<'g> {
     }
 
     /// The bytes of every written net, in `written` order.
-    fn snapshot(&self, store: &Store) -> Vec<Vec<u8>> {
+    pub(crate) fn snapshot(&self, store: &Store) -> Vec<Vec<u8>> {
         self.written.iter().map(|n| store.value(*n).to_vec()).collect()
     }
 
     /// `E0511`: the cycle still moved after its bounded passes; the loop's drives in name order (spec §8.2.3 step 4).
-    fn unsettled(&self, plan: &DigitalPlan, at: Instant) -> DigitalError {
+    pub(crate) fn unsettled(&self, plan: &DigitalPlan, at: Instant) -> DigitalError {
         let mut drives: Vec<String> = self.nets.iter().map(|n| plan.nets[n.0 as usize].name.clone()).collect();
         drives.sort();
         DigitalError::Unsettled { code: "E0511", tick: at.0.0, drives }
@@ -309,25 +470,31 @@ pub struct FunctionRun<'a> {
     /// The nets the functions read and write.
     store: &'a mut Store,
     /// The functions still to run: a write dirties the readers of its net.
-    dirty: &'a mut DirtySet,
+    dirty: &'a mut DirtyOrder,
     /// What the run observes: every change a write makes.
     observer: &'a mut ObservationBuffer,
 }
 
 impl<'a> FunctionRun<'a> {
     /// A run of `plan`'s functions over `store`, with `dirty` the functions to run and `observer` what it observes.
-    pub fn new(plan: &'a DigitalPlan, store: &'a mut Store, dirty: &'a mut DirtySet, observer: &'a mut ObservationBuffer) -> FunctionRun<'a> {
+    pub fn new(plan: &'a DigitalPlan, store: &'a mut Store, dirty: &'a mut DirtyOrder, observer: &'a mut ObservationBuffer) -> FunctionRun<'a> {
         FunctionRun { plan, store, dirty, observer }
     }
 
     /// Writes `bytes` at `offset` of `net`: observes and dirties the readers on a change.
+    /// A write of a state net of a fused unit observes each watched slice in it as its member net (design.md §8.5).
     pub fn write_net(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8], at: Instant) -> bool {
+        let slices = self.observer.watches_slices_in(&self.plan.fused, net, self.store.value(net));
+        let first = slices && self.store.is_first(net);
         let changed = self.store.write(net, offset, bytes);
+        if changed && slices {
+            self.observer.observe_slices(&self.plan.names, net, first, self.store.value(net), at);
+        }
         if changed {
             // the pin of a record stream delivers the record (`ObserveObservation::Record`), not a value of a net: it may share its path
             // with a signal of the same size, and a host could not tell the two apart
             if !self.plan.nets[net.0 as usize].record {
-                self.observer.push(ObserveObservation::Change { net: self.plan.nets[net.0 as usize].name.clone(), at, bytes: self.store.value(net).to_vec() });
+                self.observer.observe_change(&self.plan.names, net, None, at, self.store.value(net));
             }
             self.dirty.mark_net(self.plan, net);
         }
@@ -338,8 +505,7 @@ impl<'a> FunctionRun<'a> {
     pub fn write_element(&mut self, net: DigitalNetId, element: u64, offset: u32, bytes: &[u8], at: Instant) -> bool {
         let changed = self.store.write_element(net, element, offset, bytes);
         if changed {
-            let name = format!("{}[{element}]", self.plan.nets[net.0 as usize].name);
-            self.observer.push(ObserveObservation::Change { net: name, at, bytes: self.store.element_value(net, element).to_vec() });
+            self.observer.observe_change(&self.plan.names, net, Some(element), at, self.store.element_value(net, element));
             self.dirty.mark_net(self.plan, net);
         }
         changed
@@ -348,7 +514,7 @@ impl<'a> FunctionRun<'a> {
     /// Fires event net `net`: observes it and dirties the functions that read its `CHANGED`.
     pub fn fire_net(&mut self, net: DigitalNetId, at: Instant) {
         self.store.fire(net);
-        self.observer.push(ObserveObservation::Fire { net: self.plan.nets[net.0 as usize].name.clone(), at });
+        self.observer.observe_fire(&self.plan.names, net, at);
         self.dirty.mark_net(self.plan, net);
     }
 
@@ -377,68 +543,187 @@ impl<'a> FunctionRun<'a> {
     /// Runs the dirty functions the dag orders, those of `cone` only when it is given: a `RESHAPE` is a `Stop::Reshape`
     /// inside a cone and a fault outside it.
     fn walk(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
-        let allowed = |f: usize| cone.is_none_or(|c| c[f]);
+        let walked = self.walk_steps(at, ambient, cone);
+        self.dirty.end_walk();
+        walked
+    }
+
+    /// The steps of `walk`, popped from the dirty order: a step outside `cone` stays dirty for the next walk.
+    fn walk_steps(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
+        let allowed = |f: &usize| cone.is_none_or(|c| c[*f]);
         let plan = self.plan;
-        for step in plan.dag().order() {
+        while let Some(position) = self.dirty.next_step() {
+            let step = &plan.dag().order()[position as usize];
+            let runs = match step {
+                DagStep::Run(f) => allowed(f),
+                DagStep::Relax { functions, .. } => functions.iter().all(allowed),
+            };
+            if !runs {
+                self.dirty.defer(position);
+                continue;
+            }
+            self.dirty.clear(position);
             match step {
-                DagStep::Run(f) => {
-                    if !self.dirty.0[*f] || !allowed(*f) {
-                        continue;
-                    }
-                    self.dirty.0[*f] = false;
-                    let outs = self.call_function(at, ambient, *f, cone.is_some())?;
-                    self.apply(at, outs);
-                }
-                DagStep::Relax { functions: fns, nets } => {
-                    if !fns.iter().any(|f| self.dirty.0[*f]) || !fns.iter().all(|f| allowed(*f)) {
-                        continue;
-                    }
-                    for f in fns {
-                        self.dirty.0[*f] = false;
-                    }
-                    self.relax(at, ambient, fns, nets, cone.is_some())?;
-                }
+                DagStep::Run(f) => self.call_function(at, ambient, *f, cone.is_some(), Landing::Observed)?,
+                DagStep::Relax { functions: fns, nets } => self.relax(at, ambient, fns, nets, cone.is_some())?,
             }
         }
         Ok(())
     }
 
-    /// Calls function `f` of the dag on the store's current bytes and returns what it wrote.
-    fn call_function(&self, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool) -> Result<Vec<Out>, RunStop> {
-        let node = self.plan.dag().function(f);
-        let inst = &self.plan.instances[node.instance as usize];
-        let reading = &self.plan.readings[node.instance as usize];
-        let func = reading.functions.get(node.function_index as usize).expect("bind took this function from the shape");
-        // a function reads an array at a run-time element through its view (R2), as a reaction does
-        let windows = WholeReads::windows_of(self.store, reading, &func.reads, &inst.pins);
-        let handles: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
-        let reader = CellReader { pins: &inst.pins, store: self.store, ambient, samples: &[] };
-        let inputs = reader.inputs(&func.reads, &func.read_lengths, &handles);
-        let mut outputs: Vec<Aligned> = func.writes.iter().zip(&func.write_lengths).map(|(c, len)| reader.bytes(c, 0, *len)).collect();
-        let input_refs: Vec<&[u8]> = inputs.iter().map(|b| b.bytes()).collect();
-        let mut output_refs: Vec<&mut [u8]> = outputs.iter_mut().map(|b| b.bytes_mut()).collect();
-        let partials = func.partials;
-        let seed = vec![0u8; partials];
-        let mut jac = vec![0.0f64; partials];
-        if let Err(e) = inst.handle.evaluate(node.function_index, &input_refs, &mut output_refs, &seed, &mut jac) {
-            if e.status == status::RESHAPE && cone {
-                return Err(RunStop::Reshape(inst.path.clone()));
-            }
-            return Err(RunStop::Error(Self::evaluate_fault(e, at, &inst.path, &node.name)));
+    /// Calls function `f` of the dag on the store's current bytes and lands what it wrote as `landing` says. The call
+    /// borrows the engine's scratch: a read of a net's own bytes is the store's slice, every other buffer a place of
+    /// the scratch the function's `CallPlan` gives it.
+    fn call_function(&mut self, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool, landing: Landing<'_>) -> Result<(), RunStop> {
+        let plan = self.plan;
+        let mut scratch = plan.call_scratch.borrow();
+        let called = self.call_into(&mut scratch, at, ambient, f, cone);
+        if called.is_ok() {
+            self.land(&scratch, at, f, landing);
         }
-        let mut out = Vec::new();
-        for (c, buf) in func.writes.iter().zip(&outputs) {
-            let Some(pin) = c.pin() else { continue };
+        called
+    }
+
+    /// Calls function `f` over `scratch`, and names its failure: a definition of a unit's member that faulted is
+    /// reported as the per-instance run reports it (`first_function_failure`).
+    fn call_into(&self, scratch: &mut CallScratch, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool) -> Result<(), RunStop> {
+        let Err(error) = Self::invoke(self.plan, self.store, scratch, ambient, f) else { return Ok(()) };
+        let failed = Self::failed_function(self.plan, scratch, at, f, cone, error);
+        Err(self.first_function_failure(scratch, at, ambient, f, cone, failed))
+    }
+
+    /// Why the call of function `f` of `plan` stopped the run, `error` its answer and its writes in `scratch`: a
+    /// `RESHAPE` in a cone, or a fault named by the instance, or, when the function is a unit's and a definition of it
+    /// faulted, by the definition's member.
+    pub(crate) fn failed_function(plan: &DigitalPlan, scratch: &CallScratch, at: Instant, f: usize, cone: bool, error: CallError) -> FailedFunction {
+        let node = plan.dag().function(f);
+        let inst = &plan.instances[node.instance as usize];
+        if error.status == status::RESHAPE && cone {
+            return FailedFunction { stop: RunStop::Reshape(inst.path.clone()), by_definition: false };
+        }
+        let call_plan = plan.call_plans.plan(node.instance as usize, node.function_index as usize);
+        // a unit's function whose definition faulted wrote the definition into `evaluate_fault`: the fault is its member's
+        let defining = plan.fused.defining(node.instance as usize, call_plan.writes, &inst.pins, scratch.writes.region(call_plan.write_bytes));
+        let stop = RunStop::Error(Self::evaluate_fault(error, at, defining.map_or(inst.path.as_str(), |(_, member)| member), &node.name));
+        FailedFunction { stop, by_definition: defining.is_some() }
+    }
+
+    /// The failure the per-instance run reports when function `f` failed as `failed` says. An instance's own failure is
+    /// its own. When a definition of a unit's member faulted, the unit ran its members' definitions as one function in
+    /// its static order, where the per-instance run interleaves them with the functions outside the unit: the
+    /// evaluation is replayed from the state before the call in the order unfused (`UnfusedReplay`), and its first
+    /// failure is the run's. The replay runs on a copy of the store, so it leaves nothing behind; nothing of it is
+    /// built on a call that does not fail.
+    fn first_function_failure(&self, scratch: &mut CallScratch, at: Instant, ambient: &InstantEnvironment, f: usize, cone: bool, failed: FailedFunction) -> RunStop {
+        if !failed.by_definition {
+            return failed.stop;
+        }
+        let call = ReplayCall { at, ambient, cone };
+        // the order is built from the plan's own dag and the plan's definitions, which close no loop (the fusion plan
+        // left out every member of one): with no order, or a replay that meets no failure, the unit's own is the one known
+        UnfusedReplay::of(self.plan, self.store, &self.dirty.pending(), f).and_then(|replay| replay.first_failure(scratch, &call)).unwrap_or(failed.stop)
+    }
+
+    /// Calls function `f` of `plan` over `scratch` and `store`: fills the reads the store does not serve and the writes
+    /// with their nets' bytes, lends every buffer and runs the function.
+    pub(crate) fn invoke(plan: &DigitalPlan, store: &Store, scratch: &mut CallScratch, ambient: &InstantEnvironment, f: usize) -> Result<(), CallError> {
+        let node = plan.dag().function(f);
+        let (instance, function) = (node.instance as usize, node.function_index as usize);
+        let inst = &plan.instances[instance];
+        let call_plan = plan.call_plans.plan(instance, function);
+        let reader = CellReader { pins: &inst.pins, store: store, ambient, samples: &[] };
+        // a function reads an array at a run-time element through its view (R2), as a reaction does
+        let windows = match call_plan.whole {
+            true => {
+                let func = plan.readings[instance].functions.get(function).expect("bind took this function from the shape");
+                WholeReads::windows_of(store, &plan.readings[instance], &func.reads, &inst.pins)
+            }
+            false => Vec::new(),
+        };
+        let views: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
+        let CallScratch { reads, writes, wanted, partials, devices } = scratch;
+        reader.fill_reads(&call_plan, &views, reads.region_mut(call_plan.read_bytes));
+        let written = writes.region_mut(call_plan.write_bytes);
+        for cell in call_plan.writes {
+            reader.fill(&cell.reading, 0, &mut written[cell.range()]);
+        }
+        if wanted.len() < call_plan.partials {
+            wanted.resize(call_plan.partials, 0);
+            partials.resize(call_plan.partials, 0.0);
+        }
+        let (wanted, partials) = (&mut wanted[..call_plan.partials], &mut partials[..call_plan.partials]);
+        wanted.fill(0);
+        partials.fill(0.0);
+        let read = reads.region(call_plan.read_bytes);
+        let DeviceCalls { frames, handles } = devices;
+        frames.function_call(&mut handles[instance], call_plan.frame).and_then(|mut call| {
+            for (position, cell) in call_plan.reads.iter().enumerate() {
+                call.read(position, reader.in_place(cell.place, cell.length).unwrap_or(&read[cell.range()]));
+            }
+            let mut rest: &mut [u8] = written;
+            let mut consumed = 0;
+            for (position, cell) in call_plan.writes.iter().enumerate() {
+                let (_, tail) = std::mem::take(&mut rest).split_at_mut(cell.offset - consumed);
+                let (buffer, tail) = tail.split_at_mut(cell.length);
+                call.write(position, buffer);
+                rest = tail;
+                consumed = cell.offset + cell.length;
+            }
+            call.run(wanted, partials)
+        })
+    }
+
+    /// Lands what function `f` wrote into `scratch`, in the order of its writes: a write to an event net fires it when
+    /// its first byte is set, any other is written to its net or its element; a write whose pin is bound to no net
+    /// of the run is dropped.
+    fn land(&mut self, scratch: &CallScratch, at: Instant, f: usize, mut landing: Landing<'_>) {
+        let plan = self.plan;
+        let node = plan.dag().function(f);
+        let inst = &plan.instances[node.instance as usize];
+        let call_plan = plan.call_plans.plan(node.instance as usize, node.function_index as usize);
+        let written = scratch.writes.region(call_plan.write_bytes);
+        for cell in call_plan.writes {
+            let WritePlace::Pin(pin) = cell.place else { continue };
             let (net, element) = match inst.pins[pin] {
                 DigitalBinding::Net(net) => (net, None),
                 DigitalBinding::ArrayElement { net, element } => (net, Some(element)),
                 _ => continue,
             };
-            let event = self.plan.nets[net.0 as usize].kind == DigitalNetKind::Event;
-            let bytes = buf.bytes().to_vec();
-            out.push(Out { net, element, event, bytes });
+            let event = plan.nets[net.0 as usize].kind == DigitalNetKind::Event;
+            let bytes = &written[cell.range()];
+            match &mut landing {
+                Landing::Observed => self.land_observed(net, element, event, bytes, at),
+                Landing::Pass(fires) => self.land_in_pass(net, element, event, bytes, fires),
+            }
         }
-        Ok(out)
+    }
+
+    /// Lands one write the way a microstep sees it.
+    fn land_observed(&mut self, net: DigitalNetId, element: Option<u64>, event: bool, bytes: &[u8], at: Instant) {
+        if event {
+            if bytes[0] != 0 {
+                self.fire_net(net, at);
+            }
+        } else if let Some(element) = element {
+            self.write_element(net, element, 0, bytes, at);
+        } else {
+            self.write_net(net, 0, bytes, at);
+        }
+    }
+
+    /// Lands one write of a pass of a relaxing cycle: in the store with no observation, an event it fires gathered
+    /// into `fires` once.
+    fn land_in_pass(&mut self, net: DigitalNetId, element: Option<u64>, event: bool, bytes: &[u8], fires: &mut Vec<DigitalNetId>) {
+        if event {
+            if bytes[0] != 0 && !fires.contains(&net) {
+                fires.push(net);
+            }
+            return;
+        }
+        match element {
+            Some(element) => self.store.write_element(net, element, 0, bytes),
+            None => self.store.write(net, 0, bytes),
+        };
     }
 
     /// The fault of function `function` of the instance at `instance` answering `error`; a `RESHAPE` here is outside
@@ -450,21 +735,6 @@ impl<'a> FunctionRun<'a> {
             *message = format!("function `{function}` answered RESHAPE outside the parameter cone or off the shadow store: {message}");
         }
         fault
-    }
-
-    /// Applies a function's outputs the way a microstep sees them.
-    fn apply(&mut self, at: Instant, outs: Vec<Out>) {
-        for o in outs {
-            if o.event {
-                if o.bytes[0] != 0 {
-                    self.fire_net(o.net, at);
-                }
-            } else if let Some(element) = o.element {
-                self.write_element(o.net, element, 0, &o.bytes, at);
-            } else {
-                self.write_net(o.net, 0, &o.bytes, at);
-            }
-        }
     }
 
     /// The cycle of `fns` through the `RELAX` nets `nets` (ABI §9.1): those nets start at zero
@@ -487,8 +757,8 @@ impl<'a> FunctionRun<'a> {
             self.write_net(*net, 0, &relaxed.after[i], at);
         }
         // the group has just settled on what its closing writes show: they are no reason to run it again
-        for f in &group.functions {
-            self.dirty.0[*f] = false;
+        if let Some(first) = group.functions.first() {
+            self.dirty.clear(self.plan.dag().position(*first) as u32);
         }
         for net in relaxed.fires {
             self.fire_net(net, at);
@@ -502,8 +772,7 @@ impl<'a> FunctionRun<'a> {
         for _ in 0..group.nets.len() + 1 {
             let before = group.snapshot(self.store);
             for f in &group.functions {
-                let outs = self.call_function(at, ambient, *f, cone)?;
-                self.hold_pass(outs, &mut fires);
+                self.call_function(at, ambient, *f, cone, Landing::Pass(&mut fires))?;
             }
             let after = group.snapshot(self.store);
             if before == after {
@@ -511,22 +780,6 @@ impl<'a> FunctionRun<'a> {
             }
         }
         Err(RunStop::Error(group.unsettled(self.plan, at)))
-    }
-
-    /// Writes a pass's outputs to the store with no observation, and gathers the events it fires into `fires`.
-    fn hold_pass(&mut self, outs: Vec<Out>, fires: &mut Vec<DigitalNetId>) {
-        for o in outs {
-            if o.event {
-                if o.bytes[0] != 0 && !fires.contains(&o.net) {
-                    fires.push(o.net);
-                }
-                continue;
-            }
-            match o.element {
-                Some(element) => self.store.write_element(o.net, element, 0, &o.bytes),
-                None => self.store.write(o.net, 0, &o.bytes),
-            };
-        }
     }
 }
 
@@ -553,24 +806,33 @@ pub struct Firing {
 }
 
 impl Firing {
-    /// R1: the reactions with an event pin in `on` that fired in this microstep, in (instance, reaction) order.
-    pub fn fired(instances: &[DigitalInstancePlan], phase: Phase, store: &Store) -> Vec<Firing> {
-        let readings: Vec<InstanceReading> = instances.iter().filter_map(|inst| InstanceReading::of(inst.handle.shape()).ok()).collect();
-        Self::fired_in(instances, &readings, phase, store)
+    /// R1: the reactions of `plan` with an event pin in `on` on a net that fired in this microstep of `store`, in
+    /// (instance, reaction) order and each once, as the engine lists them: for a caller that keeps no list.
+    pub fn fired(plan: &DigitalPlan, phase: Phase, store: &Store) -> Vec<Firing> {
+        let mut out = Vec::new();
+        Firing::fired_into(plan, phase, store, &mut out);
+        out
     }
 
-    /// `fired` over the readings the plan took of its instances at bind (one per instance, in order).
-    pub(crate) fn fired_in(instances: &[DigitalInstancePlan], readings: &[InstanceReading], phase: Phase, store: &Store) -> Vec<Firing> {
-        let mut out = Vec::new();
-        for (i, (inst, reading)) in instances.iter().zip(readings).enumerate() {
-            for (r, reaction) in reading.reactions.iter().enumerate() {
-                let fired = reaction.on.iter().any(|p| matches!(inst.pins[*p], DigitalBinding::Net(id) if store.fired(id)));
-                if fired {
-                    out.push(Firing { instance: i, reaction: r, on_settle: phase == Phase::Settle });
-                }
-            }
+    /// R1: the reactions with an event pin in `on` on a net that fired in this microstep, in (instance, reaction)
+    /// order and each once, into `out`, which it empties first: the readers (`EventReaders`) of the nets the store
+    /// lists as fired, so no instance that did not fire is looked at. Returns how many readers it visited.
+    pub(crate) fn fired_into(plan: &DigitalPlan, phase: Phase, store: &Store, out: &mut Vec<Firing>) -> usize {
+        out.clear();
+        let readers = plan.analysis().event_readers();
+        let on_settle = phase == Phase::Settle;
+        let mut nets = 0;
+        for net in store.fired_nets() {
+            nets += 1;
+            out.extend(readers.of_net(net).iter().map(|&(instance, reaction)| Firing { instance: instance as usize, reaction: reaction as usize, on_settle }));
         }
-        out
+        let visited = out.len();
+        // the readers of one net are already in order and each once
+        if nets > 1 {
+            out.sort_unstable_by_key(|firing| (firing.instance, firing.reaction));
+            out.dedup();
+        }
+        visited
     }
 }
 
@@ -589,17 +851,24 @@ pub struct Fired {
 struct Planned {
     statement: u32,
     offset: u32,
-    bytes: Vec<u8>,
+    bytes: CommitBytes,
     net: Option<DigitalNetId>,
     /// The element of an array net the commit is to.
     element: Option<u64>,
     /// `None`: it never comes due, or (a settle commit) has no instant until it lands.
     due: Option<Instant>,
     replace: bool,
-    record: Option<String>,
+    /// The pin of the instance the record stream is, for a commit to a `RECORD` net.
+    record: Option<PinPlace>,
     /// A settle commit (§15 S1): made in the settle phase with no advancing delay, held by
     /// `SettleCommits` instead of queued.
     settle: bool,
+    /// The group of a fused unit's call the commit belongs to (design.md §8.4); 0 for a device that is no unit.
+    group: u32,
+    /// The instant it was made at: the microstep of its group's pass.
+    made: Instant,
+    /// A zero-length commit through a unit's statement 0: it opens a group of no register and is never queued.
+    marker: bool,
 }
 
 /// What one call of a reaction made.
@@ -608,24 +877,187 @@ struct Ran {
     finish: bool,
 }
 
+impl Ran {
+    /// The list of commits, emptied, for another call.
+    fn emptied(mut self) -> Vec<Planned> {
+        self.plan.clear();
+        self.plan
+    }
+}
+
 /// What each reaction of a microstep made on its latest call: one slot per job, empty until the job runs.
+#[derive(Default)]
 struct LatestCalls(Vec<Option<Ran>>);
 
 impl LatestCalls {
-    /// `count` empty slots.
-    fn new(count: usize) -> LatestCalls {
-        LatestCalls((0..count).map(|_| None).collect())
+    /// `count` empty slots; the lists of commits the slots held go to `spare`.
+    fn reset(&mut self, count: usize, spare: &mut Vec<Vec<Planned>>) {
+        for ran in self.0.drain(..).flatten() {
+            spare.push(ran.emptied());
+        }
+        self.0.resize_with(count, || None);
     }
 
-    /// The earliest tick a commit of any reaction but `except` is due at.
-    fn earliest_other(&self, except: usize) -> Option<DigitalTick> {
-        self.0
-            .iter()
-            .enumerate()
-            .filter(|(k, _)| *k != except)
-            .filter_map(|(_, r)| r.as_ref())
-            .flat_map(|r| r.plan.iter().filter_map(|p| p.due.map(|d| d.0)))
-            .min()
+    /// `ran` in the slot of `job`; the list of commits of the call it replaces goes to `spare`.
+    fn set(&mut self, job: usize, ran: Ran, spare: &mut Vec<Vec<Planned>>) {
+        if let Some(replaced) = self.0[job].replace(ran) {
+            spare.push(replaced.emptied());
+        }
+    }
+}
+
+/// The lists the calls of a microstep's reactions use, kept from microstep to microstep.
+#[derive(Default)]
+struct CallLists {
+    /// The jobs that are not `IRREVERSIBLE`.
+    reversible: Vec<usize>,
+    /// The `IRREVERSIBLE` jobs.
+    irreversible: Vec<usize>,
+    /// The reversible jobs that read `HORIZON`.
+    readers: Vec<usize>,
+    /// The `HORIZON` of each job.
+    horizons: Vec<DigitalTick>,
+    /// What each job made on its latest call.
+    latest: LatestCalls,
+    /// Empty lists of commits, for the next calls.
+    spare: Vec<Vec<Planned>>,
+}
+
+/// The lists of a microstep's reactions, kept by the plan and reused from microstep to microstep: the firings, the
+/// jobs, and the lists of their calls.
+#[derive(Default)]
+pub(crate) struct MicrostepScratch {
+    /// The reactions that fired, listed once per microstep for the landing test and the run.
+    firings: Vec<Firing>,
+    /// How many readers of fired nets the last listing visited (a diagnostic).
+    readers_visited: usize,
+    /// The jobs of the microstep.
+    jobs: Vec<Job>,
+    /// The lists of the calls.
+    lists: CallLists,
+}
+
+impl MicrostepScratch {
+    /// Lists the reactions of `plan` that fire in `phase` on `store`, for the landing test and the run.
+    pub(crate) fn list_firings(&mut self, plan: &DigitalPlan, phase: Phase, store: &Store) {
+        self.readers_visited = Firing::fired_into(plan, phase, store, &mut self.firings);
+    }
+
+    /// The reactions the last listing found.
+    pub(crate) fn firings(&self) -> &[Firing] {
+        &self.firings
+    }
+
+    /// How many readers of fired nets the last listing visited.
+    pub(crate) fn readers_visited(&self) -> usize {
+        self.readers_visited
+    }
+
+    /// The room the lists hold, in entries, the spare lists of commits included (a diagnostic).
+    pub(crate) fn capacity(&self) -> usize {
+        let lists = &self.lists;
+        let spare: usize = lists.spare.iter().map(Vec::capacity).sum();
+        self.firings.capacity()
+            + self.jobs.capacity()
+            + lists.reversible.capacity()
+            + lists.irreversible.capacity()
+            + lists.readers.capacity()
+            + lists.horizons.capacity()
+            + lists.latest.0.capacity()
+            + lists.spare.capacity()
+            + spare
+    }
+}
+
+impl std::fmt::Debug for MicrostepScratch {
+    /// The room the lists hold: their entries are the microstep's, not the plan's.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("MicrostepScratch").field("capacity", &self.capacity()).finish()
+    }
+}
+
+/// The two earliest due ticks of the commits the reactions of a microstep made, and the job of the earliest: what
+/// `LatestCalls` answers "the earliest tick any job but this one is due at" from, without a scan per question.
+struct EarliestDues {
+    /// The earliest tick any job's commit is due at, and the job that holds it.
+    first: Option<(DigitalTick, usize)>,
+    /// The earliest tick a job but the one of `first` is due at.
+    second: Option<DigitalTick>,
+}
+
+impl EarliestDues {
+    /// The two earliest of `calls`, one pass over their commits.
+    fn scan(calls: &LatestCalls) -> EarliestDues {
+        let mut dues = EarliestDues { first: None, second: None };
+        for (job, ran) in calls.0.iter().enumerate() {
+            let earliest = ran.iter().flat_map(|r| r.plan.iter().filter_map(|p| p.due.map(|d| d.0))).min();
+            if let Some(tick) = earliest {
+                dues.take(job, tick);
+            }
+        }
+        dues
+    }
+
+    /// Takes in the earliest tick `tick` of `job`.
+    fn take(&mut self, job: usize, tick: DigitalTick) {
+        match self.first {
+            Some((first, _)) if tick < first => {
+                self.second = Some(first);
+                self.first = Some((tick, job));
+            }
+            None => self.first = Some((tick, job)),
+            Some(_) if self.second.is_none_or(|second| tick < second) => self.second = Some(tick),
+            Some(_) => {}
+        }
+    }
+
+    /// The earliest tick a commit of any job but `except` is due at.
+    fn other_than(&self, except: usize) -> Option<DigitalTick> {
+        match self.first {
+            Some((_, job)) if job == except => self.second,
+            Some((tick, _)) => Some(tick),
+            None => None,
+        }
+    }
+}
+
+/// Where the member of a unit whose code failed stands among the instances when nothing is fused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MemberStanding {
+    /// The instances at a position below this one stand before the member.
+    before: usize,
+    /// The member's ordinal among the members of every unit, in instance order.
+    order: u32,
+}
+
+impl MemberStanding {
+    /// The standing of the member at `place` of the unit at instance position `unit`.
+    fn of(unit: usize, place: FusedMemberPlace) -> MemberStanding {
+        MemberStanding { before: unit + 1 + place.passed as usize, order: place.order }
+    }
+}
+
+/// A call of a reaction that failed.
+#[derive(Debug)]
+struct FailedCall {
+    /// What the run reports if this failure is its first.
+    error: DigitalError,
+    /// Where the code that failed stands, when it is a member's of a unit; `None` for an instance's own failure,
+    /// which stands where the instance does.
+    member: Option<MemberStanding>,
+}
+
+impl From<DigitalError> for FailedCall {
+    /// The failure of an instance that stands where it is called.
+    fn from(error: DigitalError) -> FailedCall {
+        FailedCall { error, member: None }
+    }
+}
+
+impl From<FailedCall> for DigitalError {
+    /// The error of a failure nothing stands before.
+    fn from(failed: FailedCall) -> DigitalError {
+        failed.error
     }
 }
 
@@ -636,22 +1068,23 @@ struct Job {
     on_settle: bool,
     crossing: bool,
     irreversible: bool,
+    /// Whether the reaction reads `HORIZON`.
+    reads_horizon: bool,
 }
 
 impl Job {
-    /// The reactions of `plan` that fired in `phase` on `store`, each with its reach of a `CROSS` watch and its
+    /// The reactions of `firings` as jobs of `plan` into `jobs`, each with its reach of a `CROSS` watch and its
     /// `IRREVERSIBLE` flag.
-    fn list(plan: &DigitalPlan, phase: Phase, store: &Store) -> Vec<Job> {
-        Firing::fired_in(&plan.instances, &plan.readings, phase, store)
-            .into_iter()
-            .map(|f| Job {
+    fn list_into(plan: &DigitalPlan, firings: &[Firing], jobs: &mut Vec<Job>) {
+        jobs.clear();
+        jobs.extend(firings.iter().map(|f| Job {
                 instance: f.instance,
                 reaction: f.reaction,
                 on_settle: f.on_settle,
                 crossing: plan.analysis().crossing_reach(f.instance as u32, f.reaction as u32),
                 irreversible: plan.readings[f.instance].reactions.get(f.reaction).is_some_and(|r| r.irreversible),
-            })
-            .collect()
+                reads_horizon: plan.readings[f.instance].reactions.get(f.reaction).is_some_and(|r| r.reads_horizon),
+            }));
     }
 }
 
@@ -668,21 +1101,26 @@ struct CommitCheck<'c> {
     /// The bindings of the instance's pins.
     pins: &'c PinTables<DigitalBinding>,
     /// The statements the reaction declares.
-    statements: Vec<StatementReading>,
-    /// The names of the instance's pins, by table.
-    pin_names: PinTables<String>,
-    /// The number of elements of each of the instance's pins, by table: 0 for a single value or an event pin.
-    pin_elements: PinTables<u64>,
+    statements: &'c [StatementReading],
+    /// The instance's pins as its shape reads them: each one's name, and its number of elements (0 for a single
+    /// value or an event pin).
+    reading_pins: &'c PinTables<PinReading>,
     /// Every net's spec.
     nets: &'c [DigitalNetSpec],
     /// The analyzed plan: which nets have writers.
     analysis: &'c PlanAnalysis,
     /// The session resolution: seconds per tick.
     resolution: &'c TickResolution,
+    /// Whether the instance is a fused unit, whose commits come in groups (design.md §8.4).
+    fused: bool,
+    /// The group of the unit's call the commits now belong to: one more at each commit through statement 0.
+    group: u32,
     /// The commits that passed, in call order.
     made: Vec<Planned>,
     /// The first commit refused, if any.
     failure: Option<DigitalError>,
+    /// The queue's buffers, which the bytes of a commit too long to be held inline are copied into.
+    spare_bytes: &'c mut SpareBytes,
 }
 
 impl CommitCheck<'_> {
@@ -690,6 +1128,9 @@ impl CommitCheck<'_> {
     fn accept(&mut self, commit: RequestedCommit<'_>) -> u32 {
         if self.failure.is_some() {
             return status::FAULT;
+        }
+        if self.fused && commit.commit_site == FusedUnit::REGISTERS {
+            self.group += 1;
         }
         match self.plan_commit(&commit) {
             Ok(planned) => {
@@ -709,13 +1150,12 @@ impl CommitCheck<'_> {
     }
 
     /// `commit` checked and planned: its due instant, its net and element, its record stream, whether it settles.
-    fn plan_commit(&self, c: &RequestedCommit<'_>) -> Result<Planned, DigitalError> {
+    fn plan_commit(&mut self, c: &RequestedCommit<'_>) -> Result<Planned, DigitalError> {
         let s = self.statement(c)?;
         let due = self.due(c)?;
         let (net, element) = self.target(c, s)?;
-        let record = net
-            .filter(|n| self.nets[n.0 as usize].record)
-            .map(|_| format!("{}.{}", self.path, self.pin_names[s.pin]));
+        let record = net.filter(|n| self.nets[n.0 as usize].record).map(|_| s.pin);
+        let made = self.made_at(c.commit_site)?;
         // a record is observed where it is made, `(t, n)` (§19 rules 7, 8): it is no settle commit,
         // which is a change of state due at the next time point (§15 S1); a commit with an advancing
         // delay is an ordinary one (S7)
@@ -723,12 +1163,36 @@ impl CommitCheck<'_> {
         let due = match due {
             // a settle commit has no instant until the owner lands it
             Due::NextMicrostep if settle => None,
-            Due::NextMicrostep => Some((self.at.0, self.at.1 + 1)),
+            // group g of a unit's call is what its members commit at microstep n + g - 1: due one later
+            Due::NextMicrostep => Some((made.0, made.1 + 1)),
             Due::At(t) => Some((t, 0)),
             Due::Never => None,
         };
         let replace = s.replaces_pending;
-        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes: c.bytes.to_vec(), net, element, due, replace, record, settle })
+        let marker = self.fused && c.commit_site == FusedUnit::REGISTERS && c.bytes.is_empty();
+        let group = self.group;
+        let bytes = self.spare_bytes.copy(c.bytes);
+        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes, net, element, due, replace, record, settle, group, made, marker })
+    }
+
+    /// The instant a commit of the call is made at: the call's, or for a unit the microstep of the pass of its group.
+    /// A unit's commit before any group opened (but its `fault` commit, which a fault in the first pass makes first), or
+    /// of a later group in the settle phase (whose passes have no microsteps of their own), is refused by name.
+    fn made_at(&self, statement: u32) -> Result<Instant, DigitalError> {
+        if !self.fused {
+            return Ok(self.at);
+        }
+        // a fault in the first pass commits the member's ordinal through `fault` before any group opens (§8.6)
+        if self.group == 0 && statement == FusedUnit::FAULT {
+            return Ok(self.at);
+        }
+        if self.group == 0 {
+            return Err(self.reject(format!("reaction {} of the fused unit committed before the statement-0 commit that opens its first group", self.job.reaction)));
+        }
+        if self.job.on_settle && self.group > 1 {
+            return Err(self.reject(format!("reaction {} of the fused unit made a second pass in the settle phase, which has no microstep of its own", self.job.reaction)));
+        }
+        Ok((self.at.0, self.at.1 + self.group - 1))
     }
 
     /// The statement `c` commits through, which must exist, hold the committed bytes, and keep a `LATER` bound.
@@ -770,7 +1234,7 @@ impl CommitCheck<'_> {
     /// The element a commit names: the element index for an array pin; `None` for a single value or an event pin,
     /// whose commits name element 0, so that any other element is one the pin does not have.
     fn element(&self, c: &RequestedCommit<'_>, s: &StatementReading) -> Option<u64> {
-        let is_array = self.pin_elements[s.pin] > 0;
+        let is_array = self.reading_pins[s.pin].count > 0;
         (is_array || c.element != 0).then_some(c.element)
     }
 
@@ -787,7 +1251,7 @@ impl CommitCheck<'_> {
             (binding, element) => {
                 return Err(self.reject(format!(
                     "reaction {} statement {} committed to pin {} ({binding:?}) with element {element:?}, which is not an element it has",
-                    self.job.reaction, c.commit_site, self.pin_names[s.pin]
+                    self.job.reaction, c.commit_site, self.reading_pins[s.pin].name
                 )));
             }
         };
@@ -835,11 +1299,31 @@ impl ReactionRun<'_> {
     /// reaction is called again with a smaller horizon while another's commits are due before it (a
     /// reaction has no memory, R3, so that is sound); an `IRREVERSIBLE` one runs last and once, with
     /// the horizon the others leave it (the instant itself when several are irreversible). Each commit
-    /// then goes through the queue and is observed.
+    /// then goes through the queue and is observed. The lists of the microstep are the plan's, reused.
     pub fn run(&mut self, phase: Phase) -> Result<Fired, DigitalError> {
-        let jobs = Job::list(self.plan, phase, self.store);
-        let calls = self.call_all(&jobs)?;
-        Ok(self.queue_commits(&jobs, calls))
+        self.plan.list_firings(phase, self.store);
+        self.run_listed()
+    }
+
+    /// `run` over the reactions the plan listed last (`DigitalPlan::list_firings`), on this run's store.
+    pub(crate) fn run_listed(&mut self) -> Result<Fired, DigitalError> {
+        let mut scratch = std::mem::take(&mut self.plan.microstep);
+        let fired = self.run_over(&mut scratch);
+        self.plan.microstep = scratch;
+        fired
+    }
+
+    /// `run` over the lists of `scratch`.
+    fn run_over(&mut self, scratch: &mut MicrostepScratch) -> Result<Fired, DigitalError> {
+        let MicrostepScratch { firings, jobs, lists, .. } = scratch;
+        Job::list_into(self.plan, firings, jobs);
+        // a unit whose earlier call already ran this microstep's pass is not called again (design.md §8.4, the covered microsteps)
+        if self.plan.holds_units() {
+            let (passes, microstep) = (&self.plan.passes, self.at.1);
+            jobs.retain(|job| !passes.covers(job.instance, microstep));
+        }
+        self.call_all(jobs, lists)?;
+        Ok(self.queue_commits(jobs, lists))
     }
 
     /// The `HORIZON` a job starts from: the crossing horizon when a `CROSS` watch can reach it.
@@ -848,43 +1332,81 @@ impl ReactionRun<'_> {
     }
 
     /// Calls every job: the reversible ones until no other's commit cuts their horizon, then the irreversible ones.
-    fn call_all(&mut self, jobs: &[Job]) -> Result<LatestCalls, DigitalError> {
+    fn call_all(&mut self, jobs: &[Job], lists: &mut CallLists) -> Result<(), DigitalError> {
         let at = self.at;
-        let reversible: Vec<usize> = (0..jobs.len()).filter(|j| !jobs[*j].irreversible).collect();
-        let irreversible: Vec<usize> = (0..jobs.len()).filter(|j| jobs[*j].irreversible).collect();
+        let CallLists { reversible, irreversible, horizons, latest, spare, .. } = lists;
+        reversible.clear();
+        reversible.extend((0..jobs.len()).filter(|j| !jobs[*j].irreversible));
+        irreversible.clear();
+        irreversible.extend((0..jobs.len()).filter(|j| jobs[*j].irreversible));
         // an IRREVERSIBLE reaction runs last and once, so what it commits cannot bound the others: when one
         // fires together with other reactions every reaction of the microstep gets the instant itself
         let pinned = !irreversible.is_empty() && jobs.len() > 1;
-        let mut horizon: Vec<DigitalTick> = jobs.iter().map(|j| if pinned { at.0 } else { self.base_horizon(j) }).collect();
-        let mut calls = LatestCalls::new(jobs.len());
-        for j in &reversible {
-            calls.0[*j] = Some(self.call_reaction(&jobs[*j], horizon[*j])?);
+        horizons.clear();
+        horizons.extend(jobs.iter().map(|j| if pinned { at.0 } else { self.base_horizon(j) }));
+        latest.reset(jobs.len(), spare);
+        for (called, j) in reversible.iter().enumerate() {
+            match self.call_reaction(&jobs[*j], horizons[*j], spare) {
+                Ok(ran) => latest.set(*j, ran, spare),
+                Err(failed) => return Err(self.first_failure(failed, jobs, &reversible[called + 1..], horizons, spare)),
+            }
         }
-        self.cut_horizon(jobs, &reversible, &mut horizon, &mut calls)?;
-        for j in &irreversible {
+        self.cut_horizon(jobs, lists)?;
+        let CallLists { irreversible, latest, spare, .. } = lists;
+        for j in irreversible.iter() {
             let base = self.base_horizon(&jobs[*j]);
             let cap = match irreversible.len() {
                 _ if pinned => at.0,
-                1 => calls.earliest_other(*j).map_or(base, |e| base.min(DigitalTick(e.0.saturating_sub(1)).max(at.0))),
+                1 => EarliestDues::scan(latest).other_than(*j).map_or(base, |e| base.min(DigitalTick(e.0.saturating_sub(1)).max(at.0))),
                 _ => at.0,
             };
-            calls.0[*j] = Some(self.call_reaction(&jobs[*j], cap)?);
+            let ran = self.call_reaction(&jobs[*j], cap, spare)?;
+            latest.set(*j, ran, spare);
         }
-        Ok(calls)
+        Ok(())
+    }
+
+    /// The failure the per-instance run reports when the call `failed`: the reactions of a microstep are called in
+    /// instance order and the first failure ends the run, and a unit runs every member where its first member stands.
+    /// When the code that failed is a member's, the jobs of `later` that stand before that member when nothing is
+    /// fused are called too, and the failure of the one that stands first is the run's. A reaction has no memory
+    /// (R3), and the run ends here, so the calls leave nothing behind.
+    fn first_failure(&mut self, mut failed: FailedCall, jobs: &[Job], later: &[usize], horizons: &[DigitalTick], spare: &mut Vec<Vec<Planned>>) -> DigitalError {
+        for j in later {
+            let Some(member) = failed.member else { break };
+            if jobs[*j].instance >= member.before {
+                break;
+            }
+            match self.call_reaction(&jobs[*j], horizons[*j], spare) {
+                Err(other) if other.member.is_none_or(|place| place.order < member.order) => failed = other,
+                Ok(_) | Err(_) => {}
+            }
+        }
+        failed.error
     }
 
     /// Another reaction's commit due before a horizon cuts it down; a cut can move a commit, so it repeats, at most
-    /// once per reversible job and then the instant itself, which is always sound.
-    fn cut_horizon(&mut self, jobs: &[Job], reversible: &[usize], horizon: &mut [DigitalTick], calls: &mut LatestCalls) -> Result<(), DigitalError> {
+    /// once per reversible job and then the instant itself, which is always sound. Only a reaction that reads
+    /// `HORIZON` is called again: one that does not returns the same commits (R3), so with no reader nothing runs.
+    fn cut_horizon(&mut self, jobs: &[Job], lists: &mut CallLists) -> Result<(), DigitalError> {
         let at = self.at;
+        let CallLists { reversible, readers, horizons, latest, spare, .. } = lists;
+        readers.clear();
+        readers.extend(reversible.iter().copied().filter(|j| jobs[*j].reads_horizon));
+        if readers.is_empty() {
+            return Ok(());
+        }
+        let mut dues = EarliestDues::scan(latest);
         for _ in 0..=reversible.len() {
             let mut changed = false;
-            for j in reversible {
-                let Some(e) = calls.earliest_other(*j) else { continue };
+            for j in readers.iter() {
+                let Some(e) = dues.other_than(*j) else { continue };
                 let cap = DigitalTick(e.0.saturating_sub(1)).max(at.0);
-                if cap < horizon[*j] {
-                    horizon[*j] = cap;
-                    calls.0[*j] = Some(self.call_reaction(&jobs[*j], cap)?);
+                if cap < horizons[*j] {
+                    horizons[*j] = cap;
+                    let ran = self.call_reaction(&jobs[*j], cap, spare)?;
+                    latest.set(*j, ran, spare);
+                    dues = EarliestDues::scan(latest);
                     changed = true;
                 }
             }
@@ -893,75 +1415,113 @@ impl ReactionRun<'_> {
             }
         }
         // no fixed point within the bound: the instant itself is always sound
-        for j in reversible {
-            if horizon[*j] > at.0 {
-                horizon[*j] = at.0;
-                calls.0[*j] = Some(self.call_reaction(&jobs[*j], at.0)?);
+        for j in readers.iter() {
+            if horizons[*j] > at.0 {
+                horizons[*j] = at.0;
+                let ran = self.call_reaction(&jobs[*j], at.0, spare)?;
+                latest.set(*j, ran, spare);
             }
         }
         Ok(())
     }
 
-    /// Calls reaction `job` once with `HORIZON` `horizon`, checking each commit it makes (`CommitCheck`).
-    /// Nothing of the engine changes.
-    fn call_reaction(&mut self, job: &Job, horizon: DigitalTick) -> Result<Ran, DigitalError> {
+    /// Calls reaction `job` once with `HORIZON` `horizon`, checking each commit it makes (`CommitCheck`) into a list
+    /// taken from `spare`. The call borrows its instance's path, bindings and reading, and reads the store in place
+    /// where its `CallPlan` allows. Nothing of the engine changes.
+    fn call_reaction(&mut self, job: &Job, horizon: DigitalTick, spare: &mut Vec<Vec<Planned>>) -> Result<Ran, FailedCall> {
         let ambient = InstantEnvironment { horizon, ..*self.ambient };
-        let (store, at) = (self.store, self.at);
-        let DigitalPlan { nets, instances, resolution, analysis, readings, .. } = &mut *self.plan;
-        let inst = &mut instances[job.instance];
+        let (store, at, samples) = (self.store, self.at, self.samples);
+        let DigitalPlan { nets, instances, resolution, analysis, readings, call_plans, call_scratch, fused: table, .. } = &mut *self.plan;
+        let fused = table.unit(job.instance).is_some();
+        let DigitalInstancePlan { path, pins, .. } = &instances[job.instance];
+        let (path, pins): (&str, &PinTables<DigitalBinding>) = (path, pins);
         let reading = &readings[job.instance];
-        let path = inst.path.clone();
-        let pins = inst.pins.clone();
-        let windows = WholeReads::windows(store, reading, job.reaction, &pins);
-        let handles: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
-        let (statements, pin_names, pin_elements, inputs) = {
-            let reaction: &ReactionReading = reading.reactions.get(job.reaction).expect("listed from this shape");
-            let reader = CellReader { pins: &pins, store, ambient: &ambient, samples: self.samples };
-            (
-                reaction.statements.clone(),
-                reading.pins.map(|p| p.name.clone()),
-                reading.pins.map(|p| p.count),
-                reader.inputs(&reaction.reads, &reaction.read_lengths, &handles),
-            )
-        };
-        let refs: Vec<&[u8]> = inputs.iter().map(|b| b.bytes()).collect();
-        let mut check = CommitCheck { job, at, path: &path, pins: &pins, statements, pin_names, pin_elements, nets, analysis, resolution, made: Vec::new(), failure: None };
-        let result = inst.handle.react(job.reaction as u32, &refs, &mut |commit| check.accept(commit));
+        let reaction: &ReactionReading = reading.reactions.get(job.reaction).expect("listed from this shape");
+        let call_plan = call_plans.reaction_plan(job.instance, job.reaction);
+        let CallScratch { reads, devices, .. } = call_scratch.get_mut();
+        let reader = CellReader { pins, store, ambient: &ambient, samples };
+        let windows = if call_plan.whole { WholeReads::windows(store, reading, job.reaction, pins) } else { Vec::new() };
+        let views: Vec<ViewHandle<'_>> = windows.iter().map(|window| ViewHandle::new(window)).collect();
+        reader.fill_reads(&call_plan, &views, reads.region_mut(call_plan.read_bytes));
+        let read = reads.region(call_plan.read_bytes);
+        let made = spare.pop().unwrap_or_default();
+        let spare_bytes = self.queue.spare_bytes();
+        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None, spare_bytes };
+        let DeviceCalls { frames, handles } = devices;
+        let result = frames.reaction_call(&mut handles[job.instance], call_plan.frame).and_then(|mut call| {
+            for (position, cell) in call_plan.reads.iter().enumerate() {
+                call.read(position, reader.in_place(cell.place, cell.length).unwrap_or(&read[cell.range()]));
+            }
+            call.run(&mut |commit| check.accept(commit))
+        });
         let finish = match result {
             Ok(ReactionOutcome::Finish) => true,
             Ok(ReactionOutcome::Continue) => false,
-            Err(e) => return Err(check.failure.take().unwrap_or_else(|| DigitalError::device_fault(e, at.0, &path))),
+            Err(e) => {
+                // a unit's code that faulted committed its member's ordinal through `fault` last: the fault is the member's
+                let member = check.made.last().and_then(|last| table.faulting_member(job.instance, last.statement, &last.bytes));
+                let Some(refused) = check.failure.take() else {
+                    let error = DigitalError::device_fault(e, at.0, member.map_or(path, |(member, _)| member));
+                    return Err(FailedCall { error, member: member.map(|(_, place)| MemberStanding::of(job.instance, place)) });
+                };
+                return Err(FailedCall::from(refused));
+            }
         };
         if let Some(e) = check.failure.take() {
-            return Err(e);
+            return Err(FailedCall::from(e));
         }
         Ok(Ran { plan: check.made, finish })
     }
 
-    /// Observes every commit of the microstep, then queues it, holds it as a settle commit or cancels with it.
-    fn queue_commits(&mut self, jobs: &[Job], calls: LatestCalls) -> Fired {
+    /// Observes every commit of the microstep, then queues it, holds it as a settle commit or cancels with it; each
+    /// emptied list of commits goes back to `lists`' spares.
+    fn queue_commits(&mut self, jobs: &[Job], lists: &mut CallLists) -> Fired {
         let mut fired = Fired::default();
-        for (job, result) in jobs.iter().zip(calls.0) {
-            let result = result.expect("every job ran");
+        for (job, slot) in jobs.iter().zip(lists.latest.0.iter_mut()) {
+            let mut result = slot.take().expect("every job ran");
             fired.ran += 1;
             fired.irreversible |= job.irreversible;
             fired.finish |= result.finish;
-            let path = self.plan.instances[job.instance].path.clone();
-            for p in result.plan {
-                self.queue_commit(job, &path, p);
+            let groups = result.plan.iter().map(|p| p.group).max().unwrap_or(0);
+            self.plan.passes.called(job.instance, self.at.1, groups);
+            for p in result.plan.drain(..) {
+                self.queue_commit(job, p);
             }
+            lists.spare.push(result.plan);
         }
         fired
     }
 
-    /// Observes commit `p` of `job` (of the instance at `path`) and its record, then queues it, holds it as a settle
-    /// commit, or cancels the pending commit it replaces.
-    fn queue_commit(&mut self, job: &Job, path: &str, p: Planned) {
-        let at = self.at;
-        self.observer.push(ObserveObservation::Commit { instance: path.to_string(), reaction: job.reaction as u32, statement: p.statement, made: at, due: p.due });
-        let Some(net) = p.net else { return };
-        if let Some(stream) = p.record {
-            self.observer.push(ObserveObservation::Record { stream, reaction: job.reaction as u32, statement: p.statement, at, bytes: p.bytes.clone() });
+    /// Observes commit `p` of `job` and its record, then queues it, holds it as a settle commit, or cancels the
+    /// pending commit it replaces.
+    /// A unit's commit of a later group is made at its pass's microstep, and it and its record are observed there
+    /// (`HeldObservations`); the zero-length commit that opens a group of no register is neither observed nor queued.
+    fn queue_commit(&mut self, job: &Job, p: Planned) {
+        if p.marker {
+            self.queue.spare_bytes().give_back(p.bytes);
+            return;
+        }
+        let at = p.made;
+        let (instance, reaction, held) = (job.instance as u32, job.reaction as u32, p.group > 1);
+        if held {
+            self.plan.passes.hold(HeldObservation::Commit { instance, reaction, statement: p.statement, made: at, due: p.due });
+        } else {
+            self.observer.observe_commit(&self.plan.names, instance, reaction, p.statement, at, p.due);
+        }
+        let Some(net) = p.net else {
+            self.queue.spare_bytes().give_back(p.bytes);
+            return;
+        };
+        if let Some(pin) = p.record {
+            // a unit's record is the member's: its reaction and statement are the member's site's
+            let site = self.plan.fused.unit(job.instance).and_then(|unit| unit.site(p.statement));
+            let (reaction, statement) = site.map_or((reaction, p.statement), |site| (site.reaction, site.member_statement));
+            let origin = RecordOrigin { instance, pin, reaction, statement };
+            if held {
+                self.plan.passes.hold(HeldObservation::Record { origin, at, bytes: p.bytes.to_vec() });
+            } else {
+                self.observer.observe_record(&self.plan.names, origin, at, &p.bytes);
+            }
         }
         *self.call += 1;
         let mut pending = Pending {
@@ -984,8 +1544,12 @@ impl ReactionRun<'_> {
                 pending.due = due;
                 self.queue.push(pending, p.replace);
             }
-            None if p.replace => self.queue.cancel(&pending),
-            None => {}
+            None => {
+                if p.replace {
+                    self.queue.cancel(&pending);
+                }
+                self.queue.spare_bytes().give_back(pending.bytes);
+            }
         }
     }
 }

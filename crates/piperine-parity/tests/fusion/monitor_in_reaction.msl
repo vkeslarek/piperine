@@ -1,0 +1,25 @@
+//! A monitor inside its logic's domain: the stdlib `Never` watches the same clock as the counter and a `log` in the counter's own reaction; both are members of one domain and their records keep their streams, sites and order.
+/// The clock: a free-running oscillator whose commit is delayed by an expression, so every domain it clocks is not closed.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges and says so.
+module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Counter {
+    on clk.rise() {
+        n <- n + 1;
+        emit("tick", n: n);
+    }
+}
+
+/// True from the fourth count on.
+module High(in n: Bit<u8>, out bad: Bit = false) {}
+digital for High { on n.changed() { bad <- n >= 4; } }
+
+module Top() {
+    signal clk: Bit; signal n: Bit<u8>; signal bad: Bit;
+    let osc = Osc(clk);
+    let counter = Counter(clk, n);
+    let high = High(n, bad);
+    let never = Never(clk, bad);
+}

@@ -1,12 +1,10 @@
 //! `convolve` run from MSL source on the Rust backend (Part IV §14.14): each module is written in
 //! `tests/operators/convolve.msl`, elaborated by the front end, compiled on the transpiled backend and run on
 //! the solver. The low-pass is held to the RC network it stands for and to the closed form of a ramp through
-//! it; the late impulse to `delay`; the elaborated design round-trips through the IR's serialized form. The
-//! interpreter refuses `convolve` by name (compiled only, per MD-92 of interpreter-removal).
+//! it; the late impulse to `delay`; the elaborated design round-trips through the IR's serialized form.
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::mixed_design::BuiltDesign;
@@ -112,12 +110,4 @@ fn a_design_with_a_convolution_round_trips_through_the_serialized_ir() {
     assert_eq!(read.to_string(), ir.to_string());
     assert!(read.check().is_empty(), "{:?}", read.check());
     assert!(ir.bodies().any(|b| b.convolutions().len() == 1));
-}
-
-#[test]
-fn the_interpreter_refuses_convolve_by_name() {
-    // compiled only, per MD-92 of interpreter-removal: the interpreter names the form instead of running it wrong
-    let running = Convolved::project().compile("LowpassBench").unwrap_or_else(|r| panic!("{r}"));
-    let Err(rejected) = piperine_interpreter::Interpreter::new(Arc::clone(&running.ir)) else { panic!("the interpreter accepted a convolve") };
-    assert!(rejected.entries.iter().any(|e| e.what.contains("holds convolve")), "{:?}", rejected.entries.iter().map(|e| &e.what).collect::<Vec<_>>());
 }

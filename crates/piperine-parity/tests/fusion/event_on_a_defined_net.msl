@@ -1,0 +1,22 @@
+//! An event head on a net a definition of its own domain drives: the definition runs again in a later pass and its change triggers the reaction at that pass's microstep.
+/// The clock: a literal delay, so the domain it clocks is closed.
+module Osc(out clk: Bit = false) {}
+digital for Osc { on clk.changed() { clk <- !clk after 5n; } }
+
+/// Counts the rising edges, halves the count, and reacts to each change of the half.
+module Count(in clk: Bit, out q: Bit<u8> = 0, out d: Bit<u8>, out r: Bit<u8> = 0) { d = q / 2; }
+digital for Count {
+    on clk.rise() { q <- q + 1; }
+    on d.changed() { r <- d; emit("half", d: d, q: q); }
+}
+
+/// Reacts to each change of `r`: a third pass.
+module Follow(in a: Bit<u8>, out b: Bit<u8> = 0) {}
+digital for Follow { on a.changed() { b <- a; } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit<u8>; signal d: Bit<u8>; signal r: Bit<u8>; signal s: Bit<u8>;
+    let osc = Osc(clk);
+    let count = Count(clk, q, d, r);
+    let follow = Follow(r, s);
+}

@@ -1,4 +1,4 @@
-//! The small bodies the `analog-structure` tests of the plan, the interpreter, the transpiler and the printer
+//! The small bodies the `analog-structure` tests of the plan, the transpiler and the printer
 //! share: one body `Sw(a)` with one branch of a chosen kind, a param, an input carrier and an `analog` block the
 //! test writes (`Switching`), and one body `Lag` with a param event and a reaction (`ParamEvents`).
 

@@ -207,7 +207,7 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The `Ir` itself when `check()` finds nothing; else one `P0004` internal-error diagnostic
     /// per broken invariant, at the top module, and no `Ir`. Never checked in debug builds only:
-    /// a lowering gap must not reach a backend as an `Ok`.
+    /// a lowering gap must not reach the transpiler as an `Ok`.
     pub(super) fn well_formed(design: &Design, top: DeclarationId, ir: Ir) -> Result<Ir, Vec<DesignDiagnostic>> {
         let broken = ir.check();
         if broken.is_empty() {

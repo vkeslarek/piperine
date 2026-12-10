@@ -12,10 +12,9 @@ MSL source (.msl) + embedded std (crates/piperine-language/std/*.msl)
   │ piperine-language   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elaboration/ elaborate
   ▼
 Ir                  piperine-ir     arenas + typed ids, check, printer/parser
-  │                 piperine-plan   BodyPlan (ABI shape + function table), Netlist::circuit
+  │                 piperine-plan   BodyPlan (ABI shape + function table), FusionPlan (which instances run as one fused unit), Netlist::circuit
   ▼
 device library      piperine-transpile  IR ─► Rust ─► rustc ─► cdylib exporting piperine_abi_1 (cached)
-                    piperine-interpreter     reference interpreter over the same plan (differential oracle)
   ▼
 piperine-abi        the device ABI (#[repr(C)] contract, DeviceImplementation trait) — the only device contract,
                     specified in docs/abi/ and cited ABI §n.m; piperine-abi-macros writes a device's bookkeeping
@@ -27,7 +26,7 @@ piperine-api        ApiProject, Session, params, probes, records ◄── piper
 ```
 
 The owner type of each step (`ARCHITECTURE.md` has the table): `File` (the `.msl` syntax tree), `Design` (the POM), `Types`
-(the check), `Elaborator`, `Ir`, `BodyPlan`, `Transpiler` and `Interpreter`, the ABI's `DeviceImplementation`, the solver's `Protocol`,
+(the check), `Elaborator`, `Ir`, `BodyPlan`, `Transpiler`, the ABI's `DeviceImplementation`, the solver's `Protocol`,
 `Session` in the api and `Cli`.
 
 Dependency arrows are part of the design — breaking one is a regression:
@@ -50,9 +49,8 @@ in the IR or in a separate side table, never in the authored module/instance tre
 |---|---|
 | `piperine-language` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL). |
 | `piperine-ir` | The IR object model, builder, `Ir::check`, printer and parser. |
-| `piperine-plan` | What both backends share: a body's ABI shape and function table; the design's circuit. |
-| `piperine-transpile` | Compiled backend: IR printed as Rust, built by `rustc`, cached by hash, loaded. |
-| `piperine-interpreter` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
+| `piperine-plan` | What the transpiler reads: a body's ABI shape and function table; the fusion plan (the domains of a design that run as one unit, a side table beside the `Ir`); the design's circuit. |
+| `piperine-transpile` | IR printed as Rust, built by `rustc`, cached by hash, loaded. |
 | `piperine-abi` | Device ABI: raw layout, shapes, `DeviceImplementation` and `DeviceFactory` traits, thunks, `caller::DeviceHandle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
 | `piperine-abi-macros` | The device-authoring attributes (`shape_tables`, `device_code`, `function`, `reaction`): the one crate that may define macros; a proc-macro crate, used only by its own tests and the Book's listings. |
 | `piperine-numbers` | Integers of any width, exact `f16`, correctly rounded `f128`; also embedded as runtime source. |
@@ -67,7 +65,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-device-fixtures` | Test-only: the hand-written ABI devices the back-end test suites share, one type per device, `PartialsCheck`, and `View` (an ABI shape read as plain values). Depends on the ABI and the sub-solvers. |
 | `piperine-numbers-fixtures` | Test-only: `ExactRational`/`ExactOracle` (the exact oracle) and `ShiftGenerator` (the deterministic operand generator) the number tests of `piperine-numbers` and `piperine-parity` share. Depends on `piperine-numbers` alone. |
 | `piperine-heap-fixtures` | Test-only: `HeapCounter`, the counting allocator the two memory-bound `piperine-api` targets share. No in-tree dependency. |
-| `piperine-ir-fixtures` | Test-only: the hand-built IR bodies the tests of ir, plan, interp, transpile and parity share (`Buck`, `Devices`, the expression builders, `TopDesign`). Depends on `piperine-ir` alone. |
+| `piperine-ir-fixtures` | Test-only: the hand-built IR bodies the tests of ir, plan, transpile and parity share (`Buck`, `Devices`, the expression builders, `TopDesign`). Depends on `piperine-ir` alone. |
 | `piperine-language-fixtures` | Test-only: the source texts, designs and readers the tests of `piperine-language` share (`PomSource`, `CheckedSource`, `LoweringCodes`, `SourceElaboration`, `ElaborationForms`, `IrReading`, `BuckSource`, `GenericSources`, `SpecCorpus`, `SpecTables`). Depends on `piperine-language` and `piperine-ir`. |
 | `piperine-repository-guards` | Test-only: the guards over the repository itself (workspace boundaries, suite hygiene, the proof ledger) and the source scan they share. |
 
@@ -82,12 +80,19 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
 
 - The whole workspace builds: `cargo build --workspace --all-targets`. The full test run is
   `cargo test --workspace`, once per feature (gate policy below).
-- **Gate policy:** per task and per batch, build + the touched crates/targets only. The full
-  suite (all packages, `piperine-parity --nocapture` with ngspice, the buck targets, the twins)
-  runs **once per feature**, at final verification before merge.
+- **Gate policy:** per task and per batch, build + the touched crates/targets only. The full gate
+  runs **once per feature**, at final verification before merge, and has three stages, none run twice:
+  the Build line (with the `--no-run` lines), `cargo test --workspace` once, and the buck stage of
+  `examples/buck/README.md`. `cargo test --workspace` runs every parity target and the twins against
+  ngspice, which must be on `PATH` (a missing ngspice fails them); there is no separate parity stage.
+- The designs the tests compile are kept in `<target dir>/piperine-compile-cache` between runs (bounded,
+  keyed by the hash of the generated source, the runtime, the ABI and the compiler); remove it for a cold run.
 - The buck targets are `test = false`; run them by name (`buck_*`, `book_buck`, `buck_scenarios`)
-  as listed in `examples/buck/README.md`. `--all-targets` does not build them, so the Build line also
-  runs that README's four `--no-run` lines (compile only); a guard requires every `test = false`
+  as listed in `examples/buck/README.md`. So are `floats_exhaustive` of `piperine-numbers` (every `f16` transcendental
+  over all inputs; run when that crate changes) and the two bench targets of `digital-performance`, `digital_bench` and
+  `digital_bench_heap` (`cargo test --release -p piperine-api --test digital_bench -- --nocapture`, alone on the machine, one
+  `DIGITAL_BENCH` group per process, pinned with `taskset -c 2`); the benches print `GATE` lines and are never part of a gate run. `--all-targets` does not build them, so the Build line also
+  runs that README's `--no-run` lines (compile only); a guard requires every `test = false`
   target to be named on one.
 - Never retune a tolerance. ngspice parity first; `ToleranceContract` is the only place a
   numeric tolerance is written.

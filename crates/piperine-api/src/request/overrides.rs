@@ -41,8 +41,6 @@ pub struct RequestOverrides {
     /// `--param` values given as text, read by the param's type (D24): an integer
     /// literal in a radix, a variant name, `None`. Applied after `params`.
     pub param_texts: Vec<(String, String)>,
-    /// Backend overriding the run table's choice.
-    pub backend: Option<String>,
     /// Destination for the result table as CSV.
     pub csv: Option<PathBuf>,
     /// Destination for emitted records.
@@ -83,6 +81,10 @@ pub struct RequestOverrides {
     pub nodeset: Vec<(String, f64)>,
     /// `--simparam <name>=<value>`, repeatable: an entry replaces the table's entry of the same name.
     pub simparam: Vec<(String, f64)>,
+    /// A file the run's table is written to as the run goes (`RequestOptions::table_file`): a host field, no run key and no flag.
+    pub table_file: Option<PathBuf>,
+    /// A file the run's records are appended to as they are delivered (`RequestOptions::record_file`): a host field, no run key and no flag.
+    pub record_file: Option<PathBuf>,
 }
 
 impl<T: Clone> RequestGiven<T> {
@@ -95,6 +97,16 @@ impl<T: Clone> RequestGiven<T> {
 }
 
 impl Keys {
+    /// The two host files of `o`, each over the key it shares when given.
+    fn host_files(&mut self, o: &RequestOverrides) {
+        if o.table_file.is_some() {
+            self.table_file = o.table_file.clone();
+        }
+        if o.record_file.is_some() {
+            self.record_file = o.record_file.clone();
+        }
+    }
+
     /// These keys with each flag of `o` over the key it shares; `params` appended.
     pub(super) fn with(mut self, o: &RequestOverrides) -> Keys {
         RequestGiven::over(&mut self.bench, &o.bench);
@@ -109,7 +121,6 @@ impl Keys {
         RequestGiven::over(&mut self.step, &o.step);
         RequestGiven::over(&mut self.per_decade, &o.per_decade);
         RequestGiven::over(&mut self.points, &o.points);
-        RequestGiven::over(&mut self.backend, &o.backend);
         RequestGiven::over(&mut self.csv, &o.csv);
         RequestGiven::over(&mut self.records, &o.records);
         RequestGiven::over(&mut self.plot, &o.plot);
@@ -142,6 +153,7 @@ impl Keys {
         if !o.streams.is_empty() {
             self.streams = o.streams.clone();
         }
+        self.host_files(o);
         for (entry, value) in &o.simparam {
             match self.simparam.iter_mut().find(|(n, _)| n == entry) {
                 Some(found) => found.1 = *value,

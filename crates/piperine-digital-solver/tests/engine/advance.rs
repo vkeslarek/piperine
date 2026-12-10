@@ -6,7 +6,11 @@ use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{And2, ClockWatch, DataFlipFlop, LaterDelayed, Inverter, Lagged, Odd, Sampler, Setter, Settler, Stub, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_digital_solver::advance::DigitalAdvance;
+use piperine_abi::shape::index::EventPinIndex;
+use piperine_abi::shape::view::ShapeView;
+use piperine_digital_solver::pin_tables::PinPlace;
+use piperine_digital_solver::plan::DigitalBinding;
+use piperine_digital_solver::advance::{AdvanceStep, DigitalAdvance};
 use piperine_digital_solver::landing::{DigitalLandingCause, LandingTest, TimePointRule};
 use piperine_digital_solver::run::{Firing, Phase};
 use piperine_digital_solver::store::Store;
@@ -33,6 +37,67 @@ fn advance_stops_before_the_first_time_point_and_leaves_it_untouched() {
     let out = d.run_instant(DigitalTick(5), &[], EngineHorizon::uniform(DigitalTick(20)), EngineMode::default()).unwrap();
     assert_eq!(out.boundary, [(EngineBinding::net(&d, "y"), LOW.to_vec())]);
     assert_eq!(d.advance(DigitalTick(20)).unwrap(), DigitalAdvance::Landing { tick: DigitalTick(9), cause: DigitalLandingCause::AnalogReadChanged }, "the next one is a landing too");
+}
+
+#[test]
+fn the_instants_of_an_advance_are_the_steps_of_advance_instant() {
+    // DP-08: `advance` is the loop over `advance_instant`; a free-running clock gives one `Ran` per due instant, then `Reached`
+    let clocked = || {
+        EngineBinding::started(Landings::engine_with(
+            vec![
+                ("clock", Timer::handle(), vec![("out", "clk")]),
+                ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "dn"), ("q", "q")]),
+                ("inv", Inverter::handle(), vec![("a", "q"), ("y", "dn")]),
+            ],
+            &[],
+        ))
+    };
+    let to = DigitalTick(100 * NS + 5 * NS);
+    let mut stepped = clocked();
+    let mut ran = Vec::new();
+    while let AdvanceStep::Ran(tick) = stepped.advance_instant(to).unwrap() {
+        ran.push(tick);
+    }
+    assert!(ran.len() >= 10, "an edge every 10 ns up to 100 ns, one step each");
+    assert!(ran.windows(2).all(|pair| pair[0] < pair[1]), "the instants come in order");
+    assert_eq!(stepped.advance_instant(to).unwrap(), AdvanceStep::Reached);
+    let mut whole = clocked();
+    assert_eq!(whole.advance(to).unwrap(), DigitalAdvance::Reached);
+    assert_eq!(whole.checkpoint(), stepped.checkpoint(), "the loop over the steps is the advance");
+    assert_eq!(whole.observations(), stepped.observations());
+}
+
+#[test]
+fn a_digital_only_instant_leaves_no_journal_entry() {
+    // DP-09 AC 5: with no mark of the owner above it, each instant's own mark closes at depth 0 and empties both journals
+    let mut d = EngineBinding::started(Landings::engine_with(
+        vec![
+            ("clock", Timer::handle(), vec![("out", "clk")]),
+            ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "dn"), ("q", "q")]),
+            ("inv", Inverter::handle(), vec![("a", "q"), ("y", "dn")]),
+        ],
+        &[],
+    ));
+    let to = DigitalTick(100 * NS + 5 * NS);
+    let mut instants = 0;
+    while let AdvanceStep::Ran(_) = d.advance_instant(to).unwrap() {
+        instants += 1;
+        assert_eq!((d.journaled_nets(), d.journaled_commits()), (0, 0), "instant {instants} left a journal entry");
+    }
+    assert!(instants >= 10, "the clock ran {instants} instants");
+}
+
+#[test]
+fn a_landing_instant_is_rewound_and_reported_once() {
+    // DP-08: a landing is one `Landing` step, the engine as before it, and the same step again until the owner runs it
+    let mut d = EngineBinding::started(Landings::engine_with(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])], &["y"]));
+    d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(5)).unwrap();
+    let before = d.checkpoint();
+    let step = AdvanceStep::Landing { tick: DigitalTick(5), cause: DigitalLandingCause::AnalogReadChanged };
+    assert_eq!(d.advance_instant(DigitalTick(20)).unwrap(), step);
+    assert_eq!(d.checkpoint(), before, "the landing instant is untouched");
+    d.run_instant(DigitalTick(5), &[], EngineHorizon::uniform(DigitalTick(20)), EngineMode::default()).unwrap();
+    assert_eq!(d.advance_instant(DigitalTick(20)).unwrap(), AdvanceStep::Reached, "once run, the landing is not reported again");
 }
 
 #[test]
@@ -303,6 +368,26 @@ fn the_landing_test_names_the_first_cause_that_holds() {
 }
 
 #[test]
+fn the_reactions_listed_from_the_fired_nets_are_those_a_scan_of_every_reaction_finds() {
+    // two nets fire, the later instance's first: the listing is in (instance, reaction) order, each reaction once,
+    // and holds no reaction whose event net did not fire
+    let design = vec![
+        ("first", Setter::handle(), vec![("up", "cross"), ("out", "a")]),
+        ("stub", Stub::handle(), vec![("go", "go"), ("out", "b")]),
+        ("quiet", Setter::handle(), vec![("up", "other"), ("out", "c")]),
+        ("last", Setter::handle(), vec![("up", "cross"), ("out", "e")]),
+    ];
+    let d = Landings::engine_with(design, &[]);
+    let mut store = Store::new(&d.plan().nets);
+    store.begin_microstep();
+    store.fire(EngineBinding::net(&d, "go"));
+    store.fire(EngineBinding::net(&d, "cross"));
+    let listed = Firing::fired(d.plan(), Phase::Microstep, &store);
+    assert_eq!(listed, Landings::reactions_on_fired_nets(&d, &store));
+    assert_eq!(listed.iter().map(|firing| firing.instance).collect::<Vec<_>>(), [0, 1, 3], "the setter on the quiet net is not listed");
+}
+
+#[test]
 fn the_landing_test_gives_no_cause_when_nothing_observable_fires() {
     let design = || vec![("cmp", Setter::handle(), vec![("up", "cross"), ("out", "above")])];
     assert_eq!(Landings::cause_after_functions(design(), &[], "cross", &[], false), None);
@@ -535,8 +620,26 @@ impl Landings {
         let mut store = Store::new(&d.plan().nets);
         store.begin_microstep();
         store.fire(EngineBinding::net(&d, fire));
-        let firing = Firing::fired(&d.plan().instances, Phase::Microstep, &store);
+        let firing = Firing::fired(d.plan(), Phase::Microstep, &store);
+        assert_eq!(firing, Landings::reactions_on_fired_nets(&d, &store), "the engine's listing is the scan of every reaction");
         LandingTest::new(TimePointRule::Declared, d.plan(), &waited).after_functions(&store, &firing, analog_read_changed)
+    }
+
+    /// R1 as a scan written apart from the engine: every reaction of every instance of `d`, in (instance, reaction)
+    /// order, that has a triggering event pin on a net that fired in this microstep of `store`. The engine lists the
+    /// reactions from the fired nets instead (`Firing::fired`); this is the listing it is held to.
+    fn reactions_on_fired_nets(d: &EngineDigital, store: &Store) -> Vec<Firing> {
+        let mut fired = Vec::new();
+        for (instance, placed) in d.plan().instances.iter().enumerate() {
+            let view = ShapeView::of(placed.handle.shape()).expect("the shape reads");
+            for (reaction, specification) in view.reactions() {
+                let on_fired_net = |event: &EventPinIndex| matches!(placed.pins[PinPlace::Event(*event)], DigitalBinding::Net(net) if store.fired(net));
+                if specification.triggering_events.iter().any(on_fired_net) {
+                    fired.push(Firing { instance, reaction: reaction.position() as usize, on_settle: false });
+                }
+            }
+        }
+        fired
     }
 
     /// The ticks `advance` lands on before `to`, each instant then run whole as the owner does at the

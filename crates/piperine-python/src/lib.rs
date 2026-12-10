@@ -6,7 +6,7 @@
 //! - `failure`: the typed failure mapping and the Python exception factory.
 //! - `project`: opening a package or a lone file and checking it.
 //! - `request`: the Python keyword overrides to the Rust request.
-//! - `session`: opening a selected run over the host's backend and settings selection.
+//! - `session`: opening a selected run over the host's settings.
 //! - `record`: the collector and the Python mirror of one delivered record.
 //! - `table`: the typed result table as columns of cells.
 //! - `value`: one typed cell or record field as its Python value.
@@ -48,10 +48,6 @@ mod metadata;
 #[cfg(feature = "python")]
 mod source;
 
-/// The native backend names.
-#[cfg(feature = "python")]
-mod backend;
-
 /// The analysis results beyond the table.
 #[cfg(feature = "python")]
 mod analyses;
@@ -87,7 +83,6 @@ mod binding {
         crate::metadata::NativeStreamInfo::register(module)?;
         crate::metadata::NativeAliasInfo::register(module)?;
         crate::source::NativeNodeSource::register(module)?;
-        crate::backend::NativeBackend::register(module)?;
         crate::analyses::NativeNoiseReport::register(module)?;
         crate::table::NativeTable::register(module)?;
         crate::verdict::NativeVerdict::register(module)?;

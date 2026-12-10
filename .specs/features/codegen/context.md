@@ -118,7 +118,7 @@ User, verbatim: "Mergeia o buck e as features prontas. Pode ir rodando os grande
 
 | # | Decision | Amends |
 | - | -------- | ------ |
-| R1 | `ir-rust` (M3) comes **before** M2. The interpreter is frozen at its M1 subset; it is not extended to digital or mixed-signal for now. | S2, S3, O6 |
+| R1 | (superseded by MD-92: the interpreter is removed) `ir-rust` (M3) comes **before** M2. The interpreter is frozen at its M1 subset; it is not extended to digital or mixed-signal for now. | S2, S3, O6 |
 | R2 | M2 (digital, mixed, galleries E/F, conformance C.2.3, the buck) is built on the transpiler path. Where the interpreter covers a form (the M1 analog subset), it stays the differential oracle; elsewhere the oracle is the gallery's own expected behavior and ngspice where a twin exists. | C6 for the forms the interpreter lacks |
 | R3 | The generated Rust is the debug surface: kept on disk, formatted, readable, each item naming its IR/MSL path ("ainda podemos olhar no resultado intermediário"). | RS-Q8 |
 | R4 | The orchestrator settles the open RS-Q questions under the user's standing delegation ("pode ir disparando implementações", "Pode ir rodando os grandes passos") and records each answer in `ir-rust/spec.md`. | - |

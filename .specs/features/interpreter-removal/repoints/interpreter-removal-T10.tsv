@@ -1,0 +1,3 @@
+# T10 renamed the module test of compiled.rs: the bodies are bound as the plan says, no interpreter is compared.
+replace piperine-transpile/compile::compiled::modules_come_through_the_symbol_and_bind_like_the_interpreter piperine-transpile/compile::compiled::modules_come_through_the_symbol_and_bind_by_body
+replace piperine-transpile/compile::modules_come_through_the_symbol_and_bind_like_the_interpreter piperine-transpile/compile::compiled::modules_come_through_the_symbol_and_bind_by_body

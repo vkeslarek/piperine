@@ -8,13 +8,14 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
-use piperine_plan::BodyPlan;
+use piperine_plan::{BodyPlan, FusionPlan};
 
 use crate::abi_source::AbiSource;
 use crate::cache::{Cache, CacheEntry, Key};
 use crate::compiled::{Compiled, CompiledReport};
 use crate::error::TranspileError;
 use crate::load::Loaded;
+use crate::print::fused::FusedUnits;
 use crate::print::{self, LibraryPrinter};
 use crate::runtime::{Runtime, RuntimeForms};
 use crate::rustc::Rustc;
@@ -26,10 +27,12 @@ pub struct Transpiler {
     pub(crate) ir: Arc<Ir>,
     /// One plan per body, by body index; `None` for a body with nothing to run.
     pub(crate) plans: Vec<Option<BodyPlan>>,
+    /// The design's fused units and the fusion plan they were printed from.
+    pub(crate) units: FusedUnits,
 }
 
 impl Transpiler {
-    /// Accepts an `Ir` whose `check()` is empty, by the interpreter's rule; otherwise returns
+    /// Accepts an `Ir` whose `check()` is empty, by `Ir::check`; otherwise returns
     /// `Error::Rejected` with the entries. A body runs when it has an `analog` block, a node
     /// with an initial potential or a digital form.
     pub fn new(ir: Arc<Ir>) -> Result<Transpiler, TranspileError> {
@@ -49,12 +52,24 @@ impl Transpiler {
             })?;
             plans.push(Some(plan));
         }
-        Ok(Transpiler { ir, plans })
+        let units = FusedUnits::of(&ir, &plans);
+        Ok(Transpiler { ir, plans, units })
+    }
+
+    /// The design's fusion plan: the domains whose units the library holds, after the bodies' own modules, and where
+    /// every other instance stands.
+    pub fn fusion(&self) -> &FusionPlan {
+        &self.units.plan
     }
 
     /// The design this transpiler prints.
     pub fn ir(&self) -> &Ir {
         &self.ir
+    }
+
+    /// The plan of every body, by body index; `None` for a body with nothing to run.
+    pub fn plans(&self) -> &[Option<BodyPlan>] {
+        &self.plans
     }
 
     /// The plan of `body`; `None` for a body with nothing to run, or an id out of range.
@@ -127,7 +142,7 @@ impl Transpiler {
     /// The design as one Rust source text (`design.rs`); a form with no lowering is
     /// `Error::Unsupported` and gives no text. The same `Ir` always gives the same bytes.
     pub fn source(&self) -> Result<String, TranspileError> {
-        LibraryPrinter::design(&self.ir, &self.plans)
+        LibraryPrinter::design(&self.ir, &self.plans, Some(&self.units))
     }
 
     /// Compiles the design with the compiler `settings` names, through the cache at
@@ -153,7 +168,7 @@ impl Transpiler {
         let rustc = Rustc::locate(settings)?;
         let cache = Cache::at(&settings.cache)?;
         let numbers = self.number_widths();
-        let runtime = Runtime::files_for(RuntimeForms { digital: numbers || self.digital() || self.loops() || self.integers() || self.carried_params() || self.carried_sites() || self.tables() || self.derives(), numbers });
+        let runtime = Runtime::files_for(RuntimeForms { digital: numbers || self.digital() || self.loops() || self.integers() || self.carried_params() || self.carried_sites() || self.tables() || self.derives(), numbers, fused: self.units.any() });
         let (key, abi_key) = Self::cache_keys(&source, &runtime, rustc.version_text(), AbiSource::FILES);
 
         // RS-04 AC 5: an entry that is incomplete or fails to open is not what it recorded; it
@@ -170,6 +185,7 @@ impl Transpiler {
         let (entry, loaded) = match hit {
             Some(found) => {
                 report.cache_hit = true;
+                report.warnings = found.0.warnings();
                 found
             }
             None => {
@@ -181,7 +197,7 @@ impl Transpiler {
             }
         };
         report.rustc_invocations = rustc.invocations();
-        Compiled::bind(self.ir.clone(), &self.plans, entry, loaded, report)
+        Compiled::bind(self.ir.clone(), (&self.plans, &self.units), entry, loaded, report)
     }
 
     /// The cache keys of a design: its own, then the ABI library's. A design's key is the SHA-256 of
@@ -232,7 +248,7 @@ impl Transpiler {
                 Self::write(&file, text)?;
             }
             warnings = rustc.cdylib(&entry.source(), &abi, &entry.library())?;
-            Ok(())
+            Self::write(&entry.warnings_path(), &warnings)
         })?;
         report.compile += at.elapsed();
         report.warnings = warnings;

@@ -398,8 +398,8 @@ fn the_book_has_two_parts_and_the_second_starts_at_the_object_model() {
 #[test]
 fn the_book_teaches_the_language_on_its_own_terms() {
     // No sentence of the Book sends the reader to another language to learn this one: the prose (code
-    // blocks apart, where `backend rust` is what the binary prints) never names Rust except as what it is
-    // here, the compiled backend, the generated source, `rustc` and the host library
+    // blocks apart, which show what the binary prints) never names Rust except as what it is
+    // here, the compiled design, the generated source, `rustc` and the host library
     let html = BookHtml::content();
     let mut prose = String::new();
     let mut rest = html.as_str();
@@ -451,7 +451,6 @@ fn the_compiler_chapter_says_the_command_line_exists() {
     // does not list the command line as work to come
     let html = BookHtml::chapter(&BookHtml::content(), "compiler");
     assert!(BookHtml::code_spans(&html).iter().any(|s| s.starts_with("piperine run")), "the chapter names `piperine run`");
-    assert!(BookHtml::code_spans(&html).iter().any(|s| s == "--backend"), "the chapter names `--backend` where a host picks a backend");
     let next = html.split("<h3>What comes next</h3>").nth(1).expect("a part `What comes next`");
     let text = BookHtml::plain(next.split("<h3>").next().unwrap_or(next));
     assert!(!text.to_lowercase().contains("command line"), "what comes next still mentions the command line: {text}");

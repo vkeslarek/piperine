@@ -1,5 +1,5 @@
 //! What the tests of phase 9 of `msl-digital` share: a project read from disk, elaborated from
-//! MSL, compiled on the transpiled backend and run on the solver, and the changes of a net read
+//! MSL, compiled and run on the solver, and the changes of a net read
 //! back by its path in ticks of one femtosecond.
 
 use std::path::{Path, PathBuf};

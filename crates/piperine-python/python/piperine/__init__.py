@@ -4,7 +4,7 @@ The native extension is :mod:`piperine._piperine`; this package is the typed fac
 """
 
 from . import _piperine
-from .backend import Backend, Built
+from .built import Built
 from .errors import (
     BackendError,
     Diagnostic,
@@ -30,7 +30,6 @@ __all__ = [
     "ABSENT",
     "AliasInfo",
     "AnalogCounts",
-    "Backend",
     "BackendError",
     "Built",
     "Checked",

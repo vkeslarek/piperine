@@ -9,13 +9,12 @@ use crate::source_tree::SourceTree;
 
 /// The crates whose uncited tests carry a verdict: every
 /// crate with tests except the guards crate itself, whose tests are the guards.
-const JUDGED_CRATES: [&str; 15] = [
+const JUDGED_CRATES: [&str; 14] = [
     "piperine-abi",
     "piperine-analog-solver",
     "piperine-api",
     "piperine-cli",
     "piperine-digital-solver",
-    "piperine-interpreter",
     "piperine-ir",
     "piperine-language",
     "piperine-numbers",
@@ -79,6 +78,17 @@ impl UnnamedTests {
         scan.items()
             .iter()
             .filter(|item| item.permit == Some(FreeFunctionPermit::TestAttribute) && !named.contains(&item.name))
+            .filter_map(|item| Self::key(&item.file, &item.crate_name, &item.name))
+            .collect()
+    }
+
+    /// The key of every `#[test]` of the judged crates, cited or not: what a row of the verdict file may name.
+    /// A row whose test a record has come to cite stays valid, so the file a feature writes last (its
+    /// `proofs.md`, which prints every test of the targets it ran) never turns the rows of those tests stale.
+    pub fn tests(scan: &ItemScan) -> BTreeSet<String> {
+        scan.items()
+            .iter()
+            .filter(|item| item.permit == Some(FreeFunctionPermit::TestAttribute))
             .filter_map(|item| Self::key(&item.file, &item.crate_name, &item.name))
             .collect()
     }

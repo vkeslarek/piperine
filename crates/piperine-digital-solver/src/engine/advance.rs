@@ -25,28 +25,57 @@ pub enum DigitalAdvance {
     Final(DigitalTick),
 }
 
+/// What one iteration of the look-ahead did (`EngineDigital::advance_instant`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdvanceStep {
+    /// The instant at the tick ran and stays run; more instants may be due before the target.
+    Ran(DigitalTick),
+    /// No instant is due strictly before the target.
+    Reached,
+    /// The instant at `tick` is a landing, restored and untouched; `cause` says why.
+    Landing {
+        /// The tick of the untouched landing instant.
+        tick: DigitalTick,
+        /// The reason the instant requires a landing.
+        cause: DigitalLandingCause,
+    },
+    /// A reaction at the instant returned `FINISH`: the instant is restored and untouched.
+    Final(DigitalTick),
+}
+
 impl EngineDigital {
-    /// Runs the due instants strictly before `to`, in order. The first instant that R4 makes a time
+    /// Runs the due instants strictly before `to`, in order: the loop over `advance_instant`. The first instant that R4 makes a time
     /// point, that fires an `IRREVERSIBLE` reaction or whose reactions return `FINISH` is restored
     /// to its sub-checkpoint and reported; every instant before it stays run. Reactions inside
     /// carry no analog sample (one that read one would be a time point), and `HORIZON` is capped at `to`.
     pub fn advance(&mut self, to: DigitalTick) -> Result<DigitalAdvance, DigitalError> {
         loop {
-            let Some(s) = self.next_due() else { return Ok(DigitalAdvance::Reached) };
-            if s >= to {
-                return Ok(DigitalAdvance::Reached);
-            }
-            let sub = self.mark();
-            let stepped = self.microsteps(s, &[], EngineHorizon::uniform(to), EngineMode::default(), true);
-            if matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
-                self.rewind(&sub);
-            }
-            self.release(sub);
-            match stepped? {
-                Stepped::Landing { cause } => return Ok(DigitalAdvance::Landing { tick: s, cause }),
-                Stepped::Done(outcome) if outcome.finish => return Ok(DigitalAdvance::Final(s)),
-                Stepped::Done(_) => {}
+            match self.advance_instant(to)? {
+                AdvanceStep::Ran(_) => {}
+                AdvanceStep::Reached => return Ok(DigitalAdvance::Reached),
+                AdvanceStep::Landing { tick, cause } => return Ok(DigitalAdvance::Landing { tick, cause }),
+                AdvanceStep::Final(tick) => return Ok(DigitalAdvance::Final(tick)),
             }
         }
+    }
+
+    /// One iteration of the look-ahead: the next due instant strictly before `to`, run under its own
+    /// sub-checkpoint, or reported when it is a landing or a finish (then it is restored, untouched).
+    pub fn advance_instant(&mut self, to: DigitalTick) -> Result<AdvanceStep, DigitalError> {
+        let Some(s) = self.next_due() else { return Ok(AdvanceStep::Reached) };
+        if s >= to {
+            return Ok(AdvanceStep::Reached);
+        }
+        let sub = self.mark();
+        let stepped = self.microsteps(s, &[], EngineHorizon::uniform(to), EngineMode::default(), true);
+        if matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
+            self.rewind(&sub);
+        }
+        self.release(sub);
+        Ok(match stepped? {
+            Stepped::Landing { cause } => AdvanceStep::Landing { tick: s, cause },
+            Stepped::Done(outcome) if outcome.finish => AdvanceStep::Final(s),
+            Stepped::Done(_) => AdvanceStep::Ran(s),
+        })
     }
 }

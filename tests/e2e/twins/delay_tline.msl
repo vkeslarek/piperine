@@ -1,6 +1,6 @@
 //! Twin of `tests/e2e/twins/delay_tline.cir`: a lossless line matched at both ends is a gain of
 //! one half and a delay, `v(out) = 0.5 * delay(v(src), 1.05 us)`. The source is a 100 kHz sine, which
-//! reads the time, so the twin runs on the compiled backend only.
+//! reads the time.
 mod devices;
 use devices::*;
 

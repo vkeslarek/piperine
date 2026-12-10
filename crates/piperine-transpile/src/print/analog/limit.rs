@@ -1,5 +1,5 @@
-//! `AnalogPrinter::limit`: the function of a `limit` site (§18, ABI §6.2), ported rule by rule
-//! from the interpreter's `Walk::limit_site`.
+//! `AnalogPrinter::limit`: the function of a `limit` site (§18, ABI §6.2), the rules of the
+//! `limit` site, one function per site.
 //!
 //! Two Rust functions. `<site>_limit_block<R: RuntimeReal>` is the slice of the block the site's input
 //! `x`, its function `f` and its seed reach, returning `x`, `f` as a `move` closure over `R` and
@@ -253,8 +253,8 @@ mod tests {
     struct HoldBody;
 
     impl HoldBody {
-        /// `Hold(p, n)`: `i(p, n) +> limit(v(p, n), |new, old| old)`, with no seed (the interpreter's
-        /// limit fixture, `hold.msl`).
+        /// `Hold(p, n)`: `i(p, n) +> limit(v(p, n), |new, old| old)`, with no seed (the limit
+        /// fixture `hold.msl`).
         fn hold() -> (Ir, BodyId) {
             let mut b = IrBuilder::new();
             let el = Devices::electrical(&mut b);

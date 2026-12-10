@@ -9,6 +9,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
+use piperine_parity::fused_run::{Comparison, FusedRun};
 use piperine_parity::mixed_design;
 use piperine_ir_fixtures::mixed_design::TopDesign;
 
@@ -42,10 +43,20 @@ struct DpwmRun;
 
 impl DpwmRun {
     fn run_once() -> Seen {
-        static BUILT: OnceLock<Mutex<BuiltDesign>> = OnceLock::new();
-        let built =
-            BUILT.get_or_init(|| Mutex::new(BuiltDesign::of(&BuckProject::with_buck("bench.msl"), "DpwmBench"))).lock().expect("the design is not poisoned");
+        let built = DpwmRun::built().lock().expect("the design is not poisoned");
         built.run(STOP, 1e-8)
+    }
+
+    /// The run with the domain of the DPWM fused and with every instance its own device, under one sink interest.
+    fn run_both_ways() -> Comparison {
+        let built = DpwmRun::built().lock().expect("the design is not poisoned");
+        FusedRun::of(&built).compare(STOP, 1e-8)
+    }
+
+    /// The `DpwmBench` of the buck bench file, built once.
+    fn built() -> &'static Mutex<BuiltDesign> {
+        static BUILT: OnceLock<Mutex<BuiltDesign>> = OnceLock::new();
+        BUILT.get_or_init(|| Mutex::new(BuiltDesign::of(&BuckProject::with_buck("bench.msl"), "DpwmBench")))
     }
 }
 
@@ -117,4 +128,15 @@ fn two_runs_give_the_same_changes() {
     let (first, second) = (DpwmRun::run_once().all(), DpwmRun::run_once().all());
     assert!(first.len() > 8000, "the run has a few thousand instants: {}", first.len());
     assert_eq!(first, second);
+}
+
+#[test]
+fn the_dpwm_runs_the_same_fused_and_unfused() {
+    // the oscillator is left out (a delay by an expression), the DPWM and its monitor are one fused domain: every change of
+    // every net, every record and every step of the eight periods is the same under both choices
+    let comparison = DpwmRun::run_both_ways();
+    assert_eq!(comparison.difference(), None);
+    assert!(comparison.domains >= 1, "the DPWM is fused");
+    assert!(comparison.fused.changes("DpwmBench.hs").len() >= 16, "the high side switched in each of the eight periods");
+    assert_eq!(comparison.fused.error, None);
 }

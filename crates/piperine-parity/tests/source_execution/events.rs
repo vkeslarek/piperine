@@ -1,6 +1,6 @@
-//! Events from MSL source on the Rust backend (feature `unknown-semantics-events`): one test per
+//! Events from MSL source (feature `unknown-semantics-events`): one test per
 //! run-time criterion of `on settle()` and of the settle commit, each model written in
-//! `tests/events/`, elaborated by the front end, compiled on the transpiled backend and run on the
+//! `tests/events/`, elaborated by the front end, compiled and run on the
 //! solver. Every expected value is written from the rule it cites (§13 rules 1, 14, 17; §15 step 4, and S1 to S7; §16 O4, rule 5) and, for an event read as a `bool`, §13 rule 2 and rule 9,
 //! never read back from the model.
 #![cfg(unix)]
@@ -123,7 +123,7 @@ impl Run {
 
 /// A model of `tests/events/` compiled once, and the runs made of it.
 struct Scenario {
-    /// The model compiled on the transpiled backend.
+    /// The model, compiled.
     built: BuiltDesign,
     /// The decoders of the model's record streams, handed to each run.
     streams: Streams,

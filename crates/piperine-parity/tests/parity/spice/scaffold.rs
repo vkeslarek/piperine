@@ -1,11 +1,10 @@
 //! Scope: the scaffold of the SPICE parity (design §6.3, §6.4): the matrix reader, the completeness of a matrix, the
 //! contract named by its constant, the gate on the version of the oracle and the walk of a matrix over a module of the
-//! scaffold's own, on each backend. The oracle of these tests is a stand-in script, so they need no ngspice: the first
+//! scaffold's own. The oracle of these tests is a stand-in script, so they need no ngspice: the first
 //! family runs the real one.
 
 use std::path::{Path, PathBuf};
 
-use piperine_parity::backend::BackendSelection;
 use piperine_parity::contract::ToleranceContract;
 use piperine_parity::ngspice::{Ngspice, NgspiceLookup};
 use piperine_parity::spice::matrix::{CellBody, ContractName, Matrix};
@@ -99,21 +98,20 @@ fn the_reference_version_is_the_one_the_library_names() {
 fn with_another_ngspice_installed_the_target_says_so_and_does_not_pass() {
     let other = StandInOracle::reporting("ngspice-44.2", "v(mid) = 7.500000e-01");
     let walker = MatrixWalker::new(&ScaffoldModel::directory(), other.oracle()).expect("the matrix is complete");
-    let refused = walker.walk(&BackendSelection::selected()).expect_err("another release is no oracle");
+    let refused = walker.walk().expect_err("another release is no oracle");
     assert!(refused.contains("ngspice-44.2") && refused.contains("ngspice-47"), "the refusal names both versions: {refused}");
     let message = SpiceOracle::check("ngspice 47 without a dash").expect_err("no version token");
     assert!(message.contains("reports no version"), "{message}");
 }
 
 #[test]
-fn a_matrix_over_a_module_of_the_test_walks_each_backend_against_the_oracle() {
+fn a_matrix_over_a_module_of_the_test_walks_against_the_oracle() {
     let oracle = StandInOracle::reporting("ngspice-47", "v(mid) = 7.500000e-01");
     let walker = MatrixWalker::new(&ScaffoldModel::directory(), oracle.oracle()).expect("the matrix is complete");
-    let backends = BackendSelection::selected();
-    let walked = walker.walk(&backends).expect("the walk");
+    let walked = walker.walk().expect("the walk");
     assert_eq!(walked.len(), 1, "one cell has a twin, the other a reason");
     assert_eq!((walked[0].condition.as_str(), walked[0].analysis.as_str()), ("divider", "op"));
-    assert_eq!(walked[0].comparisons, backends.len(), "one quantity on each backend");
+    assert_eq!(walked[0].comparisons, 1, "one quantity");
 }
 
 #[test]
@@ -121,5 +119,5 @@ fn a_matrix_over_a_module_of_the_test_walks_each_backend_against_the_oracle() {
 fn a_quantity_that_differs_from_the_oracle_fails_under_the_cells_contract() {
     let oracle = StandInOracle::reporting("ngspice-47", "v(mid) = 7.600000e-01");
     let walker = MatrixWalker::new(&ScaffoldModel::directory(), oracle.oracle()).expect("the matrix is complete");
-    let _ = walker.walk(&BackendSelection::selected());
+    let _ = walker.walk();
 }

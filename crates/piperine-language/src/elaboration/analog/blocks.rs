@@ -312,7 +312,7 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         let site = scope.analog.stimuli.len() as u32;
-        // the first site is the analysis `ac`; a later one is numbered, since the backends print a site by its name
+        // the first site is the analysis `ac`; a later one is numbered, since the transpiler prints a site by its name
         let name = if site == 0 { "ac".to_string() } else { format!("ac{site}") };
         scope.analog.stimuli.push(AnalogSite { name, origin: origin.clone(), enabled: None });
         let guarded = !scope.analog.guards.is_empty();

@@ -1,7 +1,8 @@
 //! The steps of a transient that end on a landing or read a jump. A 1 V, 1 kHz sine through 1 kOhm into 1 uF takes a first step of a
 //! whole period, which the truncation test refuses; a digital reaction scheduled inside that step
 //! makes its end a landing. The step that ends on that landing reads no change, so it is an
-//! ordinary step and is tested like any other. Further down, the step that reads a jump (a delivery
+//! ordinary step and is tested like any other; its instant runs once, after that step is accepted,
+//! while an instant that is no landing runs ahead of the step and runs again after a rejection. Further down, the step that reads a jump (a delivery
 //! under a restart): an ideal 1 V step read by an RC, and the three ways that step's own estimate
 //! can go (within the tolerance, over it, over it at the floor).
 
@@ -18,6 +19,9 @@ use piperine_solver::protocol::{SideObservation, ObservationKind, Sink};
 
 /// The time of the digital reaction, inside the first step of a whole period.
 const LANDING: f64 = 8.0e-4;
+
+/// The time of a recorder's instant that is no landing, inside the first attempt of a whole period.
+const RUN_AHEAD: f64 = 2.0e-4;
 
 /// A sink that keeps what it sees.
 struct Collect(Rc<RefCell<Vec<SideObservation>>>);
@@ -93,6 +97,20 @@ impl JumpRun {
         let out = JumpCircuit::sine_rc(&mut builder);
         builder.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(LANDING))], &[JumpCircuit::net("go")]);
         builder.device(digital::Sampler::module(), "sample", &[], &[BindPort::Node(out), JumpCircuit::net("go"), JumpCircuit::net("sampled")]);
+        JumpRun::recorded_run(builder)
+    }
+
+    /// The run of the sine RC to one period with only a recorder on an event at [`RUN_AHEAD`]: no reaction
+    /// reads the analog side, so the instant is no landing; returns the result and the records.
+    fn run_with_an_instant_run_ahead_of_the_first_step() -> (TransientAnalysisResult, Vec<Vec<u8>>) {
+        let mut builder = CircuitBuilder::new("an instant run ahead of the first step");
+        JumpCircuit::sine_rc(&mut builder);
+        builder.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(RUN_AHEAD))], &[JumpCircuit::net("go")]);
+        JumpRun::recorded_run(builder)
+    }
+
+    /// Adds a recorder on `go` to `builder`, runs the transient to one period and returns the result and the records.
+    fn recorded_run(mut builder: CircuitBuilder) -> (TransientAnalysisResult, Vec<Vec<u8>>) {
         builder.device(digital::MultiRecorder::module(), "rec", &[], &[JumpCircuit::net("go"), JumpCircuit::net("log")]);
         let seen = Rc::new(RefCell::new(Vec::new()));
         let mut solver = Solver::new(builder.build().expect("build"))
@@ -138,11 +156,29 @@ fn a_landing_step_over_the_tolerance_is_rejected_and_retaken_smaller() {
     );
 }
 
+/// The step to a landing is proposed, rejected and retaken before the landing's instant runs: a reaction that
+/// reads a continuous pin makes its instant a landing, which the digital side stops before and runs only once
+/// the step to it is accepted (ABI Annex D, "a transient step"). So the instant at [`LANDING`] runs exactly
+/// once, both of its reactions with it, and its eight records reach the sink once.
 #[test]
-fn the_instants_run_ahead_of_a_rejected_step_leave_no_record() {
+fn the_landing_instant_of_a_rejected_step_runs_once_after_the_accept() {
     let (result, records) = JumpRun::run_with_a_landing_in_the_first_step();
     assert!(result.stats.rejected_truncation >= 1);
-    assert!(mixed_design::ReactionCounts::of("recorder") >= 2, "the instant ran again after the rejection ({})", mixed_design::ReactionCounts::of("recorder"));
+    assert_eq!(mixed_design::ReactionCounts::of("sampler"), 1, "the landing instant ran once, after the accept");
+    assert_eq!(mixed_design::ReactionCounts::of("recorder"), 1, "the landing instant ran once, after the accept");
+    let expected: Vec<Vec<u8>> = (1..=8u8).map(|i| vec![i]).collect();
+    assert_eq!(records, expected, "each record reaches the sink once");
+}
+
+/// An instant no analog value depends on is run ahead of the step: the first attempt (a whole period) runs
+/// the recorder's instant at [`RUN_AHEAD`], the truncation test rejects the attempt, the restore undoes the
+/// instant, and it runs again when a later step passes it. The recorder runs exactly twice and its eight
+/// records reach the sink once.
+#[test]
+fn an_instant_run_ahead_of_a_rejected_step_is_undone_and_runs_again() {
+    let (result, records) = JumpRun::run_with_an_instant_run_ahead_of_the_first_step();
+    assert!(result.stats.rejected_truncation >= 1);
+    assert_eq!(mixed_design::ReactionCounts::of("recorder"), 2, "run ahead in the rejected attempt, then again after the restore");
     let expected: Vec<Vec<u8>> = (1..=8u8).map(|i| vec![i]).collect();
     assert_eq!(records, expected, "each record reaches the sink once");
 }

@@ -59,8 +59,7 @@ impl DerivedSession {
         std::fs::write(&file, text).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = if overrides.print.is_empty() { vec!["b".into()] } else { overrides.print.clone() };
-        let backend = overrides.backend.clone().or(Some("rust".into()));
-        let overrides = RequestOverrides { backend, top: Some("Top".into()), print, ..overrides };
+        let overrides = RequestOverrides { top: Some("Top".into()), print, ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, settings).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -268,17 +267,6 @@ fn a_method_call_placement_derives_in_a_timed_set() {
 }
 
 #[test]
-fn the_interpreter_refuses_a_set_a_method_call_placement_derives_from() {
-    // HII-20 AC 2 (F1): the interpreter does not recompute, so it refuses and names the child
-    // param and `--backend rust` (it accepted the set and printed the stale 0.5)
-    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), RequestOverrides { backend: Some("interp".into()), ..DerivedSession::op() });
-    match session.set_at("Top.m.rr", 3000.0, 0.0) {
-        Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.m.res.r") && message.contains("--backend rust"), "{message}"),
-        other => panic!("expected E0802, found {other:?}"),
-    }
-}
-
-#[test]
 fn a_timed_set_derives_against_the_sets_due_before_it() {
     // HII-18 AC 3 and HII-13 (F2): `q = 1500` at 2 us given BEFORE `k = 3` at 0. At the time of `q`
     // the table holds k = 3, so rr = 1500 * 3 = 4500 after 2 us: 0.6 (q * k = 500 * 3) at the rows
@@ -315,7 +303,7 @@ fn metadata_lists_a_derived_param_at_the_value_the_run_uses() {
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, DerivedSource::product_source()).expect("write");
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), backend: Some("rust".into()), params: vec![("Top.q".into(), 1500.0)], ..RequestOverrides::default() };
+    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), params: vec![("Top.q".into(), 1500.0)], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let described = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}")).1;
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));

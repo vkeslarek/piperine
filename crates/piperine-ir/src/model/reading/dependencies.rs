@@ -1,12 +1,12 @@
 //! Static dependencies and the affine test: what a body's addends, `limit` sites,
 //! `ac_stim` sites and `where` checks read, and whether a branch's direct part is affine in the
-//! node potentials. Every backend declares its reads and its partial pattern from these sets.
+//! node potentials. The transpiler declares its reads and its partial pattern from these sets.
 //!
 //! One abstract walk per body, memoized on first use. Every value carries the set of sources it
 //! reads and a class on the lattice `Constant < Affine < Nonlinear` (in the node potentials):
 //!
 //! - constants, params and environment reads are `Constant`; a probe is `Affine`;
-//! - a `limit` read is the site alone, `Affine`: the backend holds the limited iterate as an
+//! - a `limit` read is the site alone, `Affine`: the compiled function holds the limited iterate as an
 //!   input that stands in for its input `x` (ABI §6.2, ABI §6.3), so `x`, the function and the seed are
 //!   the site's own dependencies (`Target::Limit`), not its readers';
 //! - a `limit` under a condition also reads what its `enabled` reads, and a `bound_step` what its

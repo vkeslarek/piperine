@@ -81,7 +81,7 @@ fn each_new_analysis_prints_header_records_and_table() {
     for (run, top, columns, rows) in RUNS {
         let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &["run", run]));
         let lines: Vec<&str> = out.lines().collect();
-        assert_eq!(lines[0], format!("run {run}: {run}, top {top}, backend rust"), "{out}");
+        assert_eq!(lines[0], format!("run {run}: {run}, top {top}"), "{out}");
         let blank = lines.iter().position(|l| l.is_empty()).unwrap_or_else(|| panic!("no empty line in\n{out}"));
         assert!(lines[1..blank].iter().all(|l| l.starts_with('@')), "between the header and the empty line only records:\n{out}");
         assert_eq!(PiperineProcess::cells(lines[blank + 1]), columns, "{out}");
@@ -112,7 +112,7 @@ fn the_new_keys_have_flags() {
     let dir = tempfile::tempdir().expect("tmp");
     std::fs::write(dir.path().join("lp.msl"), SmallBench::lowpass()).expect("bench");
     let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &["run", "lp.msl", "--analysis", "tf", "--input", "v1", "--output", "vout"]));
-    assert!(out.starts_with("run lp: tf, top Top, backend rust"), "{out}");
+    assert!(out.starts_with("run lp: tf, top Top"), "{out}");
     let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &["run", "lp.msl", "--analysis", "sens", "--wrt", "r1.r", "--print", "vout"]));
     assert!(out.starts_with("run lp: sens, top Top"), "{out}");
 }
@@ -128,7 +128,7 @@ fn a_noise_run_prints_one_row_per_frequency_then_the_total() {
     let args = ["run", "lp.msl", "--analysis", "noise", "--output", "vout", "--from", "1", "--to", "1e3", "--per-decade", "1"];
     let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &args));
     let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines[0], "run lp: noise, top Top, backend rust", "{out}");
+    assert_eq!(lines[0], "run lp: noise, top Top", "{out}");
     let blank = lines.iter().position(|l| l.is_empty()).unwrap_or_else(|| panic!("no empty line in\n{out}"));
     assert_eq!(PiperineProcess::cells(lines[blank + 1]), ["freq", "onoise"], "{out}");
     assert_eq!(lines.len() - blank - 2, 4 + 1, "four rows and the total: {out}");

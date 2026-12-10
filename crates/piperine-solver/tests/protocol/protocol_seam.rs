@@ -6,6 +6,7 @@
 
 use piperine_device_fixtures::scripted::Call;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
+use piperine_device_fixtures::scripted::ScriptedDelivery;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
 use std::path::PathBuf;
@@ -52,8 +53,8 @@ fn the_stubs_replay_their_script_and_record_calls() {
     a.accepts.push_back(AcceptedSolution { fired: vec![EventNetId(4)], samples: vec![0.5] });
 
     let mode = InstantMode { is_static: false, settle: true };
-    assert_eq!(d.advance(10).unwrap(), AdvanceOutcome::Landing { tick: 7, cause: SideLandingCause::AnalogReadChanged });
-    assert_eq!(d.advance(10).unwrap(), AdvanceOutcome::Reached, "an exhausted script answers Reached");
+    assert_eq!(d.advance(10, &mut ScriptedDelivery::default()).unwrap(), AdvanceOutcome::Landing { tick: 7, cause: SideLandingCause::AnalogReadChanged });
+    assert_eq!(d.advance(10, &mut ScriptedDelivery::default()).unwrap(), AdvanceOutcome::Reached, "an exhausted script answers Reached");
     a.deliver(&[DeliveredChange { slot: AnalogCopySlot(1), bytes: vec![1] }], Restart::Integrator);
     assert!(d.run_instant(7, &[0.5], ScriptedLog::horizon(99, 7), mode).unwrap().finish);
     assert_eq!(d.shadow(NetId(2), 0, &[9]).unwrap(), ShadowOutcome::Refused { check: "r > 0".into() });

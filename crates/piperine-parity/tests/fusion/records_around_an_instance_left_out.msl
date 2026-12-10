@@ -1,0 +1,20 @@
+//! The records of one microstep when an instance left out stands between two members in instance order: they come in the order of the instances (a, b, c), as unfused.
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Counts the rising edges and says so: fused.
+module Inside(in clk: Bit, out n: Bit<u8> = 0) {}
+digital for Inside { on clk.rise() { n <- n + 1; emit("seen", n: n); } }
+
+/// Counts the rising edges and says so: left out of every domain (a param with a `where`).
+module Outside(in clk: Bit, out n: Bit<u8> = 0) { k: u8 = 1 where k > 0; }
+digital for Outside { on clk.rise() { n <- n + k; emit("seen", n: n); } }
+
+module Top() {
+    signal clk: Bit; signal n1: Bit<u8>; signal n2: Bit<u8>; signal n3: Bit<u8>;
+    let osc = Osc(clk);
+    let a = Inside(clk, n1);
+    let b = Outside(clk, n2);
+    let c = Inside(clk, n3);
+}

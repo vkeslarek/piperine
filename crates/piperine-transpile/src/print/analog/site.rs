@@ -1,7 +1,7 @@
 //! `AnalogPrinter::{stim, check}`: the two functions of a body's shape that compute plain values.
 //!
 //! `stim:<k>` is the slice its magnitude and phase reach, as a block generic over `RuntimeReal` run over
-//! `f64` (the interpreter takes their values, `Walk::stimulus_site`): `RE = mag·cos(phase)`,
+//! `f64` (the values the stimulus site reads): `RE = mag·cos(phase)`,
 //! `IM = mag·sin(phase)`, and exactly `RE = mag`, `IM = 0` with no phase. `check:<p>` is the
 //! param's `where` over the params it reads, as a generic block run over `f64` returning `bool`,
 //! written as the known `BIT` `HIGH` or `LOW`.

@@ -2,8 +2,8 @@
 //! calls the builder in the order the present shape lists its entries (parameters, then every other pin with the
 //! ports in position order; the crossings, then one step-bound watch per `bound_step` site, then the traces), so
 //! the present index of an entry is the count of entries added before it, and the lowering writes the shape the plan
-//! wrote before the authoring surface. The present indices stay what `PlanPins` holds and what the interpreter and
-//! the printed code number reads by; the typed indices are what the specifications name.
+//! wrote before the authoring surface. The present indices stay what `PlanPins` holds and what the
+//! printed code number reads by; the typed indices are what the specifications name.
 
 use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::raw::{GROUND, SESSION_DEFAULT, aspect};

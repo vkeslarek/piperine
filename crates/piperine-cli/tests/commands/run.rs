@@ -36,14 +36,14 @@ impl RelativeTolerance {
 
 #[test]
 fn run_prints_header_records_blank_line_and_table() {
-    // Book claims held here: cli~31fc7600, cli~e7ed5598
-    // CLI-07 AC 1: the header `run <name>: <analysis>, top <Top>, backend <backend>`, the record
+    // Book claims held here: cli~31fc7600, cli~993b8dc7
+    // CLI-07 AC 1: the header `run <name>: <analysis>, top <Top>`, the record
     // lines, one empty line, the table. The name and analysis are `examples/rc/Piperine.toml`'s
     // (`[run.step]`, `analysis = "transient"`); the top is the one module without ports of its
-    // bench, `Step`; the backend is `rust`, the default (CLI-04 AC 7).
+    // bench, `Step` (CLI-04 AC 7).
     let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_on_example(&["run", "step"]));
     let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines[0], "run step: transient, top Step, backend rust", "{out}");
+    assert_eq!(lines[0], "run step: transient, top Step", "{out}");
     let blank = lines.iter().position(|l| l.is_empty()).unwrap_or_else(|| panic!("no empty line in\n{out}"));
     assert!(lines[1..blank].iter().all(|l| l.starts_with('@')), "between the header and the empty line only records:\n{out}");
     assert!(!lines[blank + 1..].is_empty(), "a table follows the empty line:\n{out}");
@@ -101,7 +101,7 @@ fn a_completed_run_exits_0() {
     // the operating point of the same project: `signal` and `value`, one row per printed
     // signal (CLI-05 AC 1); the source holds `vin` at 1 V
     let lines: Vec<String> = PiperineProcess::text(&out.stdout).lines().map(str::to_string).collect();
-    assert_eq!(lines[0], "run op: op, top Step, backend rust");
+    assert_eq!(lines[0], "run op: op, top Step");
     assert_eq!(lines[1], "");
     assert_eq!(PiperineProcess::cells(&lines[2]), ["signal", "value"]);
     assert_eq!(PiperineProcess::cells(&lines[3]), ["Step.vin", "1.000000e0"]);
@@ -139,7 +139,7 @@ fn a_first_compile_is_announced_on_stderr() {
     let store = cache.path().join("store");
     let run = |args: &[&str]| {
         let file = std::fs::File::create(&err).expect("a stderr file");
-        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(args).current_dir(ProjectDirectory::rc()).env("PIPERINE_CACHE_DIR", &store).env("PIPERINE_RUSTC", &wrapper).env_remove("PIPERINE_BACKEND").stderr(file).output().expect("run piperine")
+        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(args).current_dir(ProjectDirectory::rc()).env("PIPERINE_CACHE_DIR", &store).env("PIPERINE_RUSTC", &wrapper).stderr(file).output().expect("run piperine")
     };
     let first = run(&["run", "op"]);
     let stderr = std::fs::read_to_string(&err).expect("stderr");
@@ -162,7 +162,7 @@ fn the_project_flag_uses_that_directory_and_never_searches() {
     let elsewhere = tempfile::tempdir().expect("tmp");
     let project = ProjectDirectory::rc();
     let out = PiperineProcess::piperine_cached(elsewhere.path(), CompileCache::shared().path(), &["run", "op", "--project", &project.to_string_lossy()]);
-    assert_eq!(PiperineProcess::text(&out.stdout).lines().next(), Some("run op: op, top Step, backend rust"), "{}", PiperineProcess::text(&out.stderr));
+    assert_eq!(PiperineProcess::text(&out.stdout).lines().next(), Some("run op: op, top Step"), "{}", PiperineProcess::text(&out.stderr));
     // ...and a directory of the package that holds no manifest is E0170 although `examples/rc`
     // is upward from it
     let benches = project.join("benches");
@@ -183,7 +183,7 @@ fn a_lone_file_run_is_named_by_its_stem() {
     let out = PiperineProcess::piperine_cached(nowhere.path(), CompileCache::shared().path(), &["run", &file.to_string_lossy(), "--analysis", "op"]);
     let out = PiperineProcess::stdout_of(&out);
     let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines[0], "run divider: op, top Divider, backend rust", "{out}");
+    assert_eq!(lines[0], "run divider: op, top Divider", "{out}");
     let mid = lines.iter().find(|l| l.starts_with("Divider.mid")).unwrap_or_else(|| panic!("no Divider.mid row in\n{out}"));
     assert_eq!(PiperineProcess::cells(mid), ["Divider.mid", "7.500000e0"], "{out}");
 }
@@ -270,31 +270,40 @@ fn a_type_error_is_rendered_with_its_stage_and_exits_1() {
 }
 
 #[test]
-fn a_bad_backend_exits_2_for_the_flag_and_1_otherwise() {
-    // CLI-04 AC 8: a value that is no backend names the two valid ones; exit 2 for the flag, 1
-    // for `PIPERINE_BACKEND` and for the run's `backend` key
-    let flag = PiperineProcess::piperine_on_example(&["run", "op", "--backend", "spice"]);
-    let err = PiperineProcess::failed(&flag, 2);
-    assert!(err.contains("interp") && err.contains("rust"), "{err}");
-    let variable = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["run", "op"]).current_dir(ProjectDirectory::rc()).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).env("PIPERINE_BACKEND", "spice").output().expect("run");
-    let err = PiperineProcess::failed(&variable, 1);
-    assert!(err.contains("interp") && err.contains("rust"), "{err}");
-    let key = ProjectDirectory::written(&[
-        ("Piperine.toml", "[package]\nname = \"keyed\"\nversion = \"0.1.0\"\n\n[run.main]\nanalysis = \"op\"\nbackend = \"spice\"\n"),
-        ("src/lib.msl", "module Top() { signal a: Electrical; }\n"),
-    ]);
-    let out = PiperineProcess::piperine_cached(key.path(), CompileCache::shared().path(), &["run", "main"]);
-    let err = PiperineProcess::failed(&out, 1);
-    assert!(err.contains("interp") && err.contains("rust"), "{err}");
-    for out in [flag, variable, out] {
-        assert!(out.stdout.is_empty(), "{}", PiperineProcess::text(&out.stdout));
+fn the_backend_flag_is_an_unknown_argument() {
+    // CLI-04 AC 3, 4: the command line offers no choice of how a design runs: `--backend` is an
+    // argument no command defines, a usage error with nothing on standard output
+    for command in ["run", "build", "test", "info"] {
+        let out = PiperineProcess::piperine_on_example(&[command, "--backend", "rust"]);
+        let err = PiperineProcess::failed(&out, 2);
+        assert!(err.starts_with("error:") && err.contains("--backend") && err.contains("Usage:"), "{command}: {err}");
+        assert!(out.stdout.is_empty(), "{command}: {}", PiperineProcess::text(&out.stdout));
     }
 }
 
 #[test]
+fn the_backend_variable_changes_nothing() {
+    // CLI-04 AC 2: the retired backend variable is read by nothing (its name is spelled in parts so
+    // no live use of it is left in the sources), so a run prints the same bytes whatever it holds, a value that names no backend included
+    let stdout_with = |variable: Option<&str>| {
+        let mut command = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")));
+        command.args(["run", "op"]).current_dir(ProjectDirectory::rc()).env("PIPERINE_CACHE_DIR", CompileCache::shared().path());
+        if let Some(value) = variable {
+            command.env(["PIPERINE", "BACKEND"].join("_"), value);
+        }
+        let out = command.output().expect("run");
+        assert_eq!(out.status.code(), Some(0), "{variable:?}: {}", PiperineProcess::text(&out.stderr));
+        PiperineProcess::text(&out.stdout)
+    };
+    let unset = stdout_with(None);
+    assert!(unset.starts_with("run op: "), "{unset}");
+    assert_eq!(stdout_with(Some("interp")), unset, "the variable set to interp");
+    assert_eq!(stdout_with(Some("spice")), unset, "the variable set to spice");
+}
+
+#[test]
 fn a_named_compiler_that_cannot_run_is_a_backend_error() {
-    // T5/PYH-14: `PIPERINE_RUSTC` is used or refused, never passed over for another compiler or
-    // the interpreter; the failure names the setting and the compiler it looked for.
+    // T5/PYH-14: `PIPERINE_RUSTC` is used or refused, never passed over for another compiler; the failure names the setting and the compiler it looked for.
     let cache = tempfile::tempdir().expect("tmp");
     let out = PiperineProcess::piperine_with(&ProjectDirectory::rc(), cache.path(), Some("/no/such/rustc"), &["run", "op"]);
     let err = PiperineProcess::failed(&out, 1);
@@ -311,7 +320,7 @@ fn a_solver_failure_prints_no_table_and_exits_1() {
     let err = PiperineProcess::failed(&out, 1);
     assert!(err.contains("op analysis failed"), "the analysis:\n{err}");
     let stdout = PiperineProcess::text(&out.stdout);
-    assert_eq!(stdout.lines().collect::<Vec<_>>(), ["run main: op, top Top, backend rust"], "the header and no table:\n{stdout}");
+    assert_eq!(stdout.lines().collect::<Vec<_>>(), ["run main: op, top Top"], "the header and no table:\n{stdout}");
 }
 
 #[test]
@@ -347,7 +356,7 @@ fn records_stay_when_the_analysis_fails() {
     let err = PiperineProcess::failed(&out, 1);
     let stdout = PiperineProcess::text(&out.stdout);
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines[0], "run grow: transient, top Top, backend rust", "{stdout}");
+    assert_eq!(lines[0], "run grow: transient, top Top", "{stdout}");
     assert_eq!(lines.len(), 2, "the header and the one record, no table:\n{stdout}");
     let trip = PiperineProcess::cells(lines[1]);
     assert_eq!(&trip[1..3], ["Top.mon", "trip"], "{stdout}");
@@ -471,7 +480,7 @@ fn run_of_a_top_with_a_node_port_is_e0810() {
     assert!(err.contains("E0810"), "{err}");
     assert!(err.contains("`vin`"), "the port is named:\n{err}");
     assert!(!err.contains("P0001"), "{err}");
-    assert_eq!(PiperineProcess::text(&out.stdout).trim_end(), "run bench: op, top Top, backend rust", "only the header, no table");
+    assert_eq!(PiperineProcess::text(&out.stdout).trim_end(), "run bench: op, top Top", "only the header, no table");
 }
 
 /// A design whose carriers hold a unit enum, a struct, an enum with a payload and an array, committed

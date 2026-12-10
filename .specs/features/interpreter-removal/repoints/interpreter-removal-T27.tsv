@@ -1,0 +1,2 @@
+# T27 removed the interpreter's refusal of a set others derive from: its subject is gone. A derive with no compiled design is E0802 in params::tests::a_derive_of_a_design_that_was_not_compiled_is_e0802.
+retire piperine-api/lib::params::tests::the_interpreter_refuses_a_set_others_derive_from the interpreter is removed; a derive of a design that was not compiled is E0802 (params::tests::a_derive_of_a_design_that_was_not_compiled_is_e0802)

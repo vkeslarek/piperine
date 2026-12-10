@@ -87,7 +87,6 @@ impl RequestSource {
             "print" => keys.print = strings()?,
             "streams" => keys.streams = strings()?,
             "params" => keys.params.extend(self.numbers(v, "a table of param paths and numbers", &wrong)?),
-            "backend" => keys.backend = Some(text()?),
             "csv" => keys.csv = Some(path()?),
             "records" => keys.records = Some(path()?),
             "plot" => keys.plot = Some(path()?),

@@ -1,8 +1,8 @@
 //! The compiled design as modules and a circuit (checks C26, C27, C28, C29, C105): each running body is bound to the module the library gives
-//! under its name, as the interpreter binds its own; every loaded default shape equals the plan's
+//! under its name, as the plan says which bodies run; every loaded default shape equals the plan's
 //! shape entry by entry; a library whose shape differs from its plan is refused naming the entry;
 //! a panic in compiled code comes back as a fault with its message and the instance answers the
-//! next call; and the compiled divider solves to the divider ratio, as the interpreter's does.
+//! next call; and the compiled divider solves to the divider ratio.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
@@ -10,9 +10,8 @@ use std::sync::{Arc, Mutex};
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{List, RawDeviceType, RawRead, RawShape, RawWrite, status};
-use piperine_interpreter::Interpreter;
-use piperine_ir::{Ir, IrBuilder, NodeRef};
-use piperine_plan::{BodyPlan, Modules};
+use piperine_ir::{BodyId, Ir, IrBuilder, NodeRef};
+use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_transpile::{Compiled, TranspileError, Settings, Transpiler};
 
@@ -21,24 +20,24 @@ use piperine_ir_fixtures::circuits;
 
 use circuits::HandCircuits;
 use devices::Devices;
+use piperine_parity::compile_cache::CompileCache;
 
 /// Writing an executable and exec'ing it races with another thread's `fork` holding the write
 /// descriptor (ETXTBSY); the tests here take turns.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+pub(crate) static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 /// A design compiled under fresh settings.
-struct CompileTarget;
+pub(crate) struct CompileTarget;
 
 impl CompileTarget {
-    fn compile(ir: &Ir, settings: &Settings) -> Compiled {
+    pub(crate) fn compile(ir: &Ir, settings: &Settings) -> Compiled {
         let t = Transpiler::new(Arc::new(ir.clone())).unwrap_or_else(|e| panic!("{e}"));
         t.compile(settings).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    fn fresh() -> (tempfile::TempDir, Settings) {
-        let cache = tempfile::tempdir().unwrap();
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
-        (cache, settings)
+    /// The settings of a build into the cache every test shares: none of the tests that ask is about the cache.
+    pub(crate) fn shared() -> Settings {
+        CompileCache::shared().settings()
     }
 }
 
@@ -69,33 +68,25 @@ impl LoadedItems {
     }
 }
 
-// RS-05 AC 1: a library's modules are read through its symbol and bound by body, like the
-// interpreter's: a running body has the module of its name, a body with nothing to run has none.
+// RS-05 AC 1: a library's modules are read through its symbol and bound by body, as the plan
+// says: a body with an `analog` block or a held node has the module of its name, a body with
+// nothing to run has none.
 #[test]
-fn modules_come_through_the_symbol_and_bind_like_the_interpreter() {
+fn modules_come_through_the_symbol_and_bind_by_body() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let (_cache, settings) = CompileTarget::fresh();
+    let settings = CompileTarget::shared();
     let ir = HandCircuits::divider();
     let compiled = CompileTarget::compile(&ir, &settings);
-    let interp = Interpreter::new(Arc::new(ir.clone())).expect("a checked IR");
 
     let mut running = 0;
     for body in ir.bodies() {
         let ours = Modules::module(&compiled, body.id());
-        let theirs = Modules::module(&interp, body.id());
-        assert_eq!(ours.is_some(), theirs.is_some(), "{}: both backends run the same bodies", body.name());
-        let (Some(ours), Some(theirs)) = (ours, theirs) else { continue };
+        let runs = body.analog().is_some() || body.nodes().iter().any(|node| node.initial_value.is_some());
+        assert_eq!(ours.is_some(), runs, "{}: the library runs the bodies the plan runs", body.name());
+        let Some(ours) = ours else { continue };
         running += 1;
         assert_eq!(ours.name().as_str(), body.name());
         assert!(std::ptr::eq(ours, compiled.loaded().module(body.name()).expect("in the library")), "through the symbol");
-        let pins = |m: &RawDeviceType| -> Vec<(String, &str, u32)> {
-            let shape = m.default_shape();
-            let continuous = LoadedItems::items(&shape.continuous_pins).into_iter().map(|p| (p.name.as_str().to_string(), "continuous", p.linkage.linkage_kind));
-            let discrete = LoadedItems::items(&shape.discrete_pins).into_iter().map(|p| (p.name.as_str().to_string(), "discrete", p.linkage.linkage_kind));
-            let event = LoadedItems::items(&shape.event_pins).into_iter().map(|p| (p.name.as_str().to_string(), "event", p.linkage.linkage_kind));
-            continuous.chain(discrete).chain(event).collect()
-        };
-        assert_eq!(pins(ours), pins(theirs), "{}: the same pins in the same order", body.name());
     }
     assert_eq!(running, 2, "the divider's V source and resistor run; its top has no analog block");
     assert!(Modules::module(&compiled, ir.top().body().id()).is_none(), "the top body has no module");
@@ -153,11 +144,11 @@ impl Entries {
 }
 
 // RS-05 AC 2: every loaded module has a shape equal, entry by entry, to the shape
-// `piperine-plan` gives the interpreter for the same body.
+// `piperine-plan` gives for the same body.
 #[test]
 fn loaded_shapes_equal_the_plans_entry_by_entry() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let (_cache, settings) = CompileTarget::fresh();
+    let settings = CompileTarget::shared();
     let ir = AllFiveDesign::all_five();
     let compiled = CompileTarget::compile(&ir, &settings);
     let mut checked = 0;
@@ -253,11 +244,11 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
 }
 
 // RS-05 independent test: the compiled resistor divider runs a `Dc` and `mid` reads the divider
-// ratio (10 V across 1 k and 3 k: 7.5 V) to 1e-12 relative, the same value the interpreter gives.
+// ratio (10 V across 1 k and 3 k: 7.5 V) to 1e-12 relative.
 #[test]
 fn the_compiled_divider_solves() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let (_cache, settings) = CompileTarget::fresh();
+    let settings = CompileTarget::shared();
     let ir = HandCircuits::divider();
     let compiled = CompileTarget::compile(&ir, &settings);
     let mid = NodeIdentifier::Anonymous(ir.node_at("Divider.mid").expect("node mid").id().index());
@@ -268,8 +259,53 @@ fn the_compiled_divider_solves() {
     let v = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
     let expected = 10.0 * 3000.0 / (1000.0 + 3000.0);
     assert!((v - expected).abs() <= 1e-12 * expected, "v(mid) = {v}, divider ratio {expected}");
+}
 
-    let mut reference = Interpreter::new(Arc::new(ir)).unwrap().circuit().unwrap();
-    let r = reference.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
-    assert!((v - r).abs() <= 1e-12 * r.abs(), "compiled {v} vs interpreted {r}");
+/// A supplier of modules other than `Compiled` itself: the modules of a compiled design, withholding the bodies named
+/// in `withheld`.
+struct Supplier {
+    from: Compiled,
+    withheld: &'static [&'static str],
+}
+
+impl Modules for Supplier {
+    fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
+        let name = self.from.ir().body(body).name();
+        if self.withheld.contains(&name) { None } else { Modules::module(&self.from, body) }
+    }
+}
+
+/// The instance paths of a circuit the netlist built from a supplier.
+struct CircuitInstances;
+
+impl CircuitInstances {
+    /// The sorted instance paths bound by `PlanNetlist::circuit` over `supplier`, and the circuit.
+    fn bound(ir: &Ir, supplier: &Supplier) -> (Vec<String>, piperine_solver::prelude::CircuitInstance) {
+        let circuit = PlanNetlist::new(ir).circuit(supplier).unwrap_or_else(|e| panic!("circuit: {e}"));
+        let mut paths = circuit.bound().names.instances.clone();
+        paths.sort();
+        (paths, circuit)
+    }
+}
+
+// `PlanNetlist::circuit` binds each instance to the module of its body as whatever implements `Modules` supplies it,
+// and nothing else: here a compiled design that withholds bodies.
+#[test]
+fn the_netlist_binds_whatever_supplies_the_modules() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let settings = CompileTarget::shared();
+    let ir = HandCircuits::divider();
+    let supplier = |withheld| Supplier { from: CompileTarget::compile(&ir, &settings), withheld };
+
+    // every module supplied: the three instances are bound and the divider reads 7.5 V
+    // (10 V across 1 k and 3 k)
+    let (paths, mut circuit) = CircuitInstances::bound(&ir, &supplier(&[]));
+    assert_eq!(paths, ["Divider.r1", "Divider.r2", "Divider.v1"]);
+    let mid = NodeIdentifier::Anonymous(ir.node_at("Divider.mid").expect("mid").id().index());
+    let v = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
+    assert!((v - 7.5).abs() < 1e-9, "v(mid) = {v}");
+
+    // a body the supplier does not supply gets no device: only the source is bound
+    let (paths, _) = CircuitInstances::bound(&ir, &supplier(&["Resistor"]));
+    assert_eq!(paths, ["Divider.v1"]);
 }

@@ -37,13 +37,6 @@ ApiVerdict::judge	Session.verdict	bound	the verdict of the completed run
 ApiVerdict::new	-	exception	verdict construction is internal to ApiVerdict::judge
 ApiVerdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
 ApiVerdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
-Backend	Backend	bound	the backend name type
-Backend	Backend.INTERPRETER	bound	the `interp` variant as its name
-Backend	Backend.RUST	bound	the `rust` variant as its name
-Backend::ALL	Backend.ALL	bound	the backend names in Rust order
-Backend::choose	-	exception	the session applies the flag, variable, key and default precedence
-Backend::name	Backend.name	bound	the name property
-Backend::parse	Backend.parse	bound	the Rust P0010 on an unknown name
 CellShape	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::can_hold_leaf	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::decode	-	exception	composite layout decoding is internal to the typed value adapter
@@ -70,6 +63,10 @@ CompositeCell::json	-	exception	composite values are converted to Python tuples 
 CompositeCell::leaf	-	exception	composite values are converted to Python tuples and mappings
 CompositeCell::leaves	-	exception	composite values are converted to Python tuples and mappings
 CompositeCell::literal	-	exception	composite values are converted to Python tuples and mappings
+CsvTable	-	exception	the CSV layout of a table file is the library's and the command line's; Python writes a table with `Table.to_csv` and names a file the run writes as it goes with the `table_file` keyword
+CsvTable::write	-	exception	the CSV layout of a table file is the library's and the command line's; Python writes a table with `Table.to_csv` and names a file the run writes as it goes with the `table_file` keyword
+CsvTable::write_header	-	exception	the CSV layout of a table file is the library's and the command line's; Python writes a table with `Table.to_csv` and names a file the run writes as it goes with the `table_file` keyword
+CsvTable::write_row	-	exception	the CSV layout of a table file is the library's and the command line's; Python writes a table with `Table.to_csv` and names a file the run writes as it goes with the `table_file` keyword
 Derive	-	exception	the derived-param writer is internal to a host set
 Failure	Failure	bound	the base exception
 Failure	IoError.for_path	bound	the CSV presentation builds an IoError for a failed write
@@ -84,6 +81,8 @@ FloatCell::nearest_f64	-	exception	exact floats are converted to Python scalars 
 FloatCell::parse	-	exception	exact floats are converted to Python scalars or ExactFloat
 FloatCell::text	-	exception	exact floats are converted to Python scalars or ExactFloat
 FloatCell::to_bytes	-	exception	exact floats are converted to Python scalars or ExactFloat
+JsonRecord	-	exception	the JSON Lines layout of a record file is the library's and the command line's; Python names a file the run writes as it goes with the `record_file` keyword
+JsonRecord::write	-	exception	the JSON Lines layout of a record file is the library's and the command line's; Python names a file the run writes as it goes with the `record_file` keyword
 FloatFormat	-	exception	the float format is carried by the converted value
 FloatFormat::binary	-	exception	the float format is carried by the converted value
 FloatFormat::bytes	-	exception	the float format is carried by the converted value
@@ -190,26 +189,26 @@ RequestAnalysis::name	-	exception	the analysis name is a request keyword
 RequestGrid	-	exception	the frequency grid is a request key
 RequestGrid::steps	-	exception	the grid is a request key
 RequestOverrides	-	exception	request keys arrive as Python keywords; `test_request_keys.py` compares every field with the keywords
+RenderNumber	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
+RenderNumber::text	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
 RunSpec	-	exception	the validated request is internal; Python supplies the same keys
 RunSpec::from_flags	-	exception	flags are Python keywords on the session
 RunSpec::merged	-	exception	request merging is internal to ApiProject::request
 RunSpec::read	-	exception	the run table is read by ApiProject::request
-RuntimeSelection	-	exception	environment and settings selection is applied by the session
-RuntimeSelection::backend_from_environment	-	exception	the session applies the backend selection
-RuntimeSelection::backend_resolve	-	exception	the session applies the backend precedence
-RuntimeSelection::from_environment	-	exception	the session applies the runtime selection
-RuntimeSelection::resolve	-	exception	the session applies the runtime selection
-SelectionError	-	exception	selection failures arrive as BackendError or RequestError
+RunTiming	-	exception	the timing of a run's phases is the Rust bench's measurement; a Python host times its own run
+RunTiming::setup	-	exception	the timing of a run's phases is the Rust bench's measurement
+RunTiming::steps	-	exception	the timing of a run's phases is the Rust bench's measurement
+RunTiming::teardown	-	exception	the timing of a run's phases is the Rust bench's measurement
 Session	Session	bound	the session facade
 Session	Session.__enter__	bound	the context manager enter
 Session	Session.__exit__	bound	the context manager exit closes
 Session	Session.close	bound	the idempotent close
 Session	Session.closed	bound	the idempotent lifecycle property
-Session::backend	Session.backend	bound	a property of type Backend
 Session::built	Session.built	bound	a property of type Built
 Session::circuit	-	exception	the bound circuit is internal
 Session::context	-	exception	the solver analysis context is internal
 Session::describe	-	exception	metadata without a session is the CLI info path
+Session::fusion_report	-	exception	the fusion report is the Rust host's and the bench's diagnostic; a Python member waits for question D2's run key (T64)
 Session::drive	Session.drive	bound	the discrete drive action
 Session::drive_pattern	Session.drive_pattern	bound	the four-state pattern action
 Session::ir	-	exception	the elaborated IR is internal
@@ -227,11 +226,13 @@ Session::set_text	Session.set_text	bound	the text param set
 Session::source	Session.source	bound	the node source action
 Session::source_at	Session.source_at	bound	the timed node source jump
 Session::spec	-	exception	the validated request is internal to the session
+Session::run_timing	-	exception	the timing of a run's phases is the Rust bench's measurement; a Python host times its own run
 Session::statistics	Session.statistics	bound	a property: the transient's step counts, `None` before the run and for another analysis
+Session::table_file_rows	-	exception	the table of a run that wrote its rows to the `table_file` keyword's file holds none; the file is the Python host's to read
 Session::subscribe	Session.subscribe	bound	the stream subscription
 Session::top	Session.top	bound	a property
 SessionBuilt	Built	bound	the build-provenance dataclass
-SessionBuilt	Built.kind	bound	compiled, cached or interpreted
+SessionBuilt	Built.kind	bound	compiled or cached
 SessionBuilt	Built.source	bound	the generated source, when there is one
 Settings	-	exception	compiler and cache settings are read from the environment by the session
 StreamInfo	StreamInfo	bound	the record stream
@@ -243,6 +244,8 @@ Streams::finish_of	-	exception	stream selection is internal; subscribe narrows i
 Streams::keep	-	exception	stream selection is internal; subscribe narrows it
 Streams::of	-	exception	stream selection is internal; subscribe narrows it
 Streams::paths	-	exception	stream selection is internal; subscribe narrows it
+Streams::read_paths	-	exception	stream selection is internal; subscribe narrows it
+Streams::reads_traces	-	exception	stream selection is internal; subscribe narrows it
 Table	Table	bound	the typed result table
 Table	Table.__getitem__	bound	a column by name as a read-only NumPy snapshot
 Table	Table.__len__	bound	len(table) is the row count

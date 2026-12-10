@@ -1,7 +1,4 @@
 crates/piperine-api/src/probe.rs::Probe::resolve	-
-crates/piperine-interpreter/src/composite.rs::CompositeForms::walk	-
-crates/piperine-interpreter/src/device.rs::Interpreted::inputs	-
-crates/piperine-interpreter/src/walk/diagnostics.rs::InterpreterWalk::form_name	kept: one arm per variant, every arm a one-line name
 crates/piperine-ir/src/model/reading/dependencies/walk/expressions.rs::DependencyWalk::leaf_value	kept: one arm per variant
 crates/piperine-ir/src/differentiate.rs::Differentiation::method	-
 crates/piperine-ir/src/model/print/arenas.rs::IrPrinter::form	kept: one arm per variant
@@ -62,7 +59,6 @@ crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::reads	-
 crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::terms_function	-
 crates/piperine-transpile/src/print/digital/cross.rs::DigitalPrinter::cross	-
 crates/piperine-transpile/src/print/digital.rs::DigitalPrinter::bind	-
-crates/piperine-transpile/src/print/digital.rs::DigitalPrinter::event	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::body	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::closure	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::design	-
@@ -74,3 +70,4 @@ crates/piperine-transpile/src/print/types.rs::TypeItems::item	-
 crates/piperine-transpile/src/print/expression.rs::ExpressionPrinter::piece	kept: one arm per variant
 crates/piperine-language/src/types/callee.rs::IntrinsicBinding::method	kept: one arm per variant
 crates/piperine-language/src/types/generics/inference.rs::Inference::unify	kept: one arm per form of type that can hold a parameter, each arm unifying the parts of that form
+

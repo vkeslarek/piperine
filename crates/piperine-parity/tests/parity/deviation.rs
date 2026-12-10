@@ -11,7 +11,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, ToleranceContract};
 use piperine_parity::deviation::Deviation;
@@ -20,7 +19,7 @@ use piperine_parity::operating_point::OperatingPoint;
 use piperine_parity::waveform::Waveform;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, TransientAnalysisOptions};
 
-/// What a run of one twin on one backend produced: its deviations and its transient's counters.
+/// What a run of one twin produced: its deviations and its transient's counters.
 struct Measured {
     deviations: Vec<Deviation>,
     steps: Option<(usize, usize, usize)>,
@@ -35,12 +34,12 @@ struct FreeRunning {
     steps: usize,
 }
 
-/// What each twin of the deviation table measures against its golden, on one backend.
+/// What each twin of the deviation table measures against its golden.
 struct TwinReadings;
 
 impl TwinReadings {
-    fn operating_point(twin: &OperatingPoint, golden: &piperine_parity::golden::Golden, backend: Backend) -> Measured {
-        let mut bench = Bench::load_on(twin.fixture, backend);
+    fn operating_point(twin: &OperatingPoint, golden: &piperine_parity::golden::Golden) -> Measured {
+        let mut bench = Bench::load(twin.fixture);
         let ids: Vec<_> = twin.nodes.iter().map(|node| bench.node(node)).collect();
         let result = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         let deviations = twin
@@ -56,8 +55,8 @@ impl TwinReadings {
         Measured { deviations, steps: None, free_running: None }
     }
 
-    fn sweep(fixture: &str, export: &str, golden: &piperine_parity::golden::Golden, backend: Backend) -> Measured {
-        let mut bench = Bench::load_on(fixture, backend);
+    fn sweep(fixture: &str, export: &str, golden: &piperine_parity::golden::Golden) -> Measured {
+        let mut bench = Bench::load(fixture);
         let source = bench.source("v1");
         let mut rows = Vec::new();
         for (value, wanted) in golden.real(export) {
@@ -68,8 +67,8 @@ impl TwinReadings {
         Measured { deviations: vec![Deviation::of(fixture, "i(v1)", &ToleranceContract::DC_CURRENT, &rows)], steps: None, free_running: None }
     }
 
-    fn ac(golden: &piperine_parity::golden::Golden, backend: Backend) -> Measured {
-        let mut bench = Bench::load_on("ac_rc", backend);
+    fn ac(golden: &piperine_parity::golden::Golden) -> Measured {
+        let mut bench = Bench::load("ac_rc");
         let out = bench.node("out");
         let rows = golden.complex("ac_rc_ac");
         let options = AcSweepAnalysisOptions { start_frequency: rows[0].0, stop_frequency: rows[rows.len() - 1].0, steps: rows.len(), logarithmic: true };
@@ -93,14 +92,14 @@ impl TwinReadings {
     }
 
     /// The transient policy of `parity_tran.rs`: stop at 10 us, a step cap of a tenth of the print step.
-    fn tran(fixture: &str, export: &str, node: &str, golden: &piperine_parity::golden::Golden, backend: Backend) -> Measured {
-        TwinReadings::tran_to(fixture, export, node, golden, backend, 10e-6, f64::MIN_POSITIVE)
+    fn tran(fixture: &str, export: &str, node: &str, golden: &piperine_parity::golden::Golden) -> Measured {
+        TwinReadings::tran_to(fixture, export, node, golden, 10e-6, f64::MIN_POSITIVE)
     }
 
     /// [`tran`] to `stop`, with `dt_min` as the smallest step unless it is not above `f64::MIN_POSITIVE`
     /// (the options' own default).
-    fn tran_to(fixture: &str, export: &str, node: &str, golden: &piperine_parity::golden::Golden, backend: Backend, stop: f64, dt_min: f64) -> Measured {
-        let mut bench = Bench::load_on(fixture, backend);
+    fn tran_to(fixture: &str, export: &str, node: &str, golden: &piperine_parity::golden::Golden, stop: f64, dt_min: f64) -> Measured {
+        let mut bench = Bench::load(fixture);
         let out = bench.node(node);
         let rows = golden.real(export);
         let print_step = rows[1].0 - rows[0].0;
@@ -117,14 +116,14 @@ impl TwinReadings {
         Measured {
             deviations: vec![Deviation::of(fixture, &format!("v({node})"), &ToleranceContract::TRAN_VOLTAGE, &compared)],
             steps: Some((stats.steps_accepted, stats.steps_rejected, stats.min_time_step_floor_hits)),
-            free_running: Some(FreeRunning { ngspice_points: rows.len(), steps: TwinReadings::free_running_steps(fixture, backend, stop, print_step, dt_min) }),
+            free_running: Some(FreeRunning { ngspice_points: rows.len(), steps: TwinReadings::free_running_steps(fixture, stop, print_step, dt_min) }),
         }
     }
 
     /// The accepted steps of the twin `fixture` run to `stop` with the step cap at `print_step`, ngspice's
     /// own maximum step (`tstep`), instead of a tenth of it.
-    fn free_running_steps(fixture: &str, backend: Backend, stop: f64, print_step: f64, dt_min: f64) -> usize {
-        let mut bench = Bench::load_on(fixture, backend);
+    fn free_running_steps(fixture: &str, stop: f64, print_step: f64, dt_min: f64) -> usize {
+        let mut bench = Bench::load(fixture);
         let mut options = TransientAnalysisOptions::new(stop, print_step / 10.0);
         options.max_time_step = print_step;
         if dt_min > f64::MIN_POSITIVE {
@@ -143,9 +142,9 @@ impl TwinReadings {
 
     /// The twin `temp_res` at 75 C (the run key `temp`, ngspice's `.options temp=75`) and at the
     /// default 27 C (what ngspice prints as `cold`), `v(mid)` under `DC_VOLTAGE`.
-    fn temp_resistance(golden: &piperine_parity::golden::Golden, backend: Backend) -> Measured {
+    fn temp_resistance(golden: &piperine_parity::golden::Golden) -> Measured {
         let measure = |kelvin: Option<f64>, printed: &str, quantity: &str| {
-            let mut bench = Bench::load_on("temp_res", backend);
+            let mut bench = Bench::load("temp_res");
             let mid = bench.node("mid");
             let mut context = AnalysisContext::default();
             if let Some(kelvin) = kelvin {
@@ -161,11 +160,11 @@ impl TwinReadings {
     /// 1 ns): the orbit against the last period of ngspice's transient, with the steps of the capped
     /// orbit beside the steps of a free transient over one period at ngspice's own print step, which
     /// the cap hides: the source has 1 ps edges and no breakpoint, so a free shoot does not close.
-    fn pss_rc(golden: &piperine_parity::golden::Golden, backend: Backend) -> Measured {
+    fn pss_rc(golden: &piperine_parity::golden::Golden) -> Measured {
         const PERIOD: f64 = 4e-6;
         const TSTAB: f64 = 8e-6;
         const PERIODS: f64 = 10.0;
-        let mut bench = Bench::load_on("pss_rc", backend);
+        let mut bench = Bench::load("pss_rc");
         let out = bench.node("vout");
         let mut options = piperine_solver::prelude::PssAnalysisOptions::new(PERIOD).with_tstab(TSTAB);
         options.time_step = Some(1e-9);
@@ -182,58 +181,49 @@ impl TwinReadings {
         Measured {
             deviations: vec![Deviation::of("pss_rc", "v(vout)", &ToleranceContract::TRAN_VOLTAGE, &compared)],
             steps: Some((stats.steps_accepted, stats.steps_rejected, stats.min_time_step_floor_hits)),
-            free_running: Some(FreeRunning { ngspice_points: last.len(), steps: TwinReadings::free_running_steps("pss_rc", backend, PERIOD, print_step, f64::MIN_POSITIVE) }),
+            free_running: Some(FreeRunning { ngspice_points: last.len(), steps: TwinReadings::free_running_steps("pss_rc", PERIOD, print_step, f64::MIN_POSITIVE) }),
         }
     }
 
-    /// Every twin, in the order of the `parity_*` targets, measured on `backend`; `None` when ngspice is absent.
-    fn measure(backend: Backend) -> Option<BTreeMap<&'static str, Measured>> {
+    /// Every twin, in the order of the `parity_*` targets, measured; `None` when ngspice is absent.
+    fn measure() -> Option<BTreeMap<&'static str, Measured>> {
         let ngspice = Ngspice::from_environment();
         let mut table = BTreeMap::new();
         for (fixture, nodes) in [("divider", &["vin", "mid"][..]), ("diode_series", &["a", "b"][..]), ("isrc_r", &["a"][..])] {
             let NgspiceReference::Golden(golden) = ngspice.run(fixture) else { return None };
-            table.insert(fixture, TwinReadings::operating_point(&OperatingPoint { fixture, nodes }, &golden, backend));
+            table.insert(fixture, TwinReadings::operating_point(&OperatingPoint { fixture, nodes }, &golden));
         }
         for (fixture, export) in [("diode_iv", "diode_iv_sweep"), ("diode_rev", "diode_rev_sweep")] {
             let NgspiceReference::Golden(golden) = ngspice.run(fixture) else { return None };
-            table.insert(fixture, TwinReadings::sweep(fixture, export, &golden, backend));
+            table.insert(fixture, TwinReadings::sweep(fixture, export, &golden));
         }
         let NgspiceReference::Golden(golden) = ngspice.run("ac_rc") else { return None };
-        table.insert("ac_rc", TwinReadings::ac(&golden, backend));
+        table.insert("ac_rc", TwinReadings::ac(&golden));
         let NgspiceReference::Golden(golden) = ngspice.run("tran_rc") else { return None };
-        table.insert("tran_rc", TwinReadings::tran("tran_rc", "tran_rc_tran", "out", &golden, backend));
+        table.insert("tran_rc", TwinReadings::tran("tran_rc", "tran_rc_tran", "out", &golden));
         let NgspiceReference::Golden(golden) = ngspice.run("temp_res") else { return None };
-        table.insert("temp_res", TwinReadings::temp_resistance(&golden, backend));
+        table.insert("temp_res", TwinReadings::temp_resistance(&golden));
         let NgspiceReference::Golden(golden) = ngspice.run("tnom_res") else { return None };
-        table.insert("tnom_res", TwinReadings::operating_point(&OperatingPoint { fixture: "tnom_res", nodes: &["mid"] }, &golden, backend));
+        table.insert("tnom_res", TwinReadings::operating_point(&OperatingPoint { fixture: "tnom_res", nodes: &["mid"] }, &golden));
         let NgspiceReference::Golden(golden) = ngspice.run("tran_dq") else { return None };
-        table.insert("tran_dq", TwinReadings::tran("tran_dq", "tran_dq_tran", "a", &golden, backend));
-        if backend == Backend::Rust {
-            let NgspiceReference::Golden(golden) = ngspice.run("tran_jump") else { return None };
-            table.insert("tran_jump", TwinReadings::tran_to("tran_jump", "tran_jump_tran", "top", &golden, backend, 2e-6, f64::MIN_POSITIVE));
-            let NgspiceReference::Golden(golden) = ngspice.run("tran_corner") else { return None };
-            table.insert("tran_corner", TwinReadings::tran_to("tran_corner", "tran_corner_tran", "top", &golden, backend, 2e-6, 1e-9));
-            let NgspiceReference::Golden(golden) = ngspice.run("tran_floor") else { return None };
-            table.insert("tran_floor", TwinReadings::floor(&golden));
-            let NgspiceReference::Golden(golden) = ngspice.run("pss_rc") else { return None };
-            table.insert("pss_rc", TwinReadings::pss_rc(&golden, backend));
-            let NgspiceReference::Golden(golden) = ngspice.run("uic_rc") else { return None };
-            table.insert("uic_rc", TwinReadings::tran("uic_rc", "uic_rc_tran", "out", &golden, backend));
-            let NgspiceReference::Golden(golden) = ngspice.run("delay_tline") else { return None };
-            table.insert("delay_tline", TwinReadings::tran("delay_tline", "delay_tline_tran", "out", &golden, backend));
-            let NgspiceReference::Golden(golden) = ngspice.run("diode_rs") else { return None };
-            table.insert("diode_rs", TwinReadings::operating_point(&OperatingPoint { fixture: "diode_rs", nodes: &["vin", "a"] }, &golden, backend));
-        }
+        table.insert("tran_dq", TwinReadings::tran("tran_dq", "tran_dq_tran", "a", &golden));
+        let NgspiceReference::Golden(golden) = ngspice.run("tran_jump") else { return None };
+        table.insert("tran_jump", TwinReadings::tran_to("tran_jump", "tran_jump_tran", "top", &golden, 2e-6, f64::MIN_POSITIVE));
+        let NgspiceReference::Golden(golden) = ngspice.run("tran_corner") else { return None };
+        table.insert("tran_corner", TwinReadings::tran_to("tran_corner", "tran_corner_tran", "top", &golden, 2e-6, 1e-9));
+        let NgspiceReference::Golden(golden) = ngspice.run("tran_floor") else { return None };
+        table.insert("tran_floor", TwinReadings::floor(&golden));
+        let NgspiceReference::Golden(golden) = ngspice.run("pss_rc") else { return None };
+        table.insert("pss_rc", TwinReadings::pss_rc(&golden));
+        let NgspiceReference::Golden(golden) = ngspice.run("uic_rc") else { return None };
+        table.insert("uic_rc", TwinReadings::tran("uic_rc", "uic_rc_tran", "out", &golden));
+        let NgspiceReference::Golden(golden) = ngspice.run("delay_tline") else { return None };
+        table.insert("delay_tline", TwinReadings::tran("delay_tline", "delay_tline_tran", "out", &golden));
+        let NgspiceReference::Golden(golden) = ngspice.run("diode_rs") else { return None };
+        table.insert("diode_rs", TwinReadings::operating_point(&OperatingPoint { fixture: "diode_rs", nodes: &["vin", "a"] }, &golden));
         Some(table)
     }
 }
-
-/// The twins whose source reads the time, which only the compiled backend runs.
-///
-/// `uic_rc` and `diode_rs` joined them with `analog-structure`: `CapIc` reads
-/// `analysis(..)` and `DiodeRs` selects a contribution by a param, forms the interpreter refuses by
-/// name.
-const COMPILED_ONLY: [&str; 10] = ["tran_jump", "tran_corner", "tran_floor", "pss_rc", "uic_rc", "diode_rs", "delay_tline", "noise_rc", "noise_switch", "noise_diode"];
 
 /// The twins of `host-ii` whose `parity_*` target measures and prints its own deviation per
 /// quantity (`parity_tf`, `parity_pz`, `parity_sens`, and `parity_noise` for the noise twins, whose rows
@@ -253,21 +243,19 @@ fn the_table_covers_every_twin() {
         .filter(|stem| stem != "devices")
         .collect();
     msl.sort();
-    for backend in BackendSelection::selected() {
-        let Some(table) = TwinReadings::measure(backend) else { return };
-        let covered: Vec<&str> = table.keys().copied().collect();
-        let expected: Vec<&str> = msl.iter().map(String::as_str).filter(|name| !OWN_TARGET.contains(name) && (backend == Backend::Rust || !COMPILED_ONLY.contains(name))).collect();
-        assert_eq!(covered, expected, "one row per twin on {}", backend.name());
-        let deviations: Vec<Deviation> = table.values().flat_map(|m| m.deviations.clone()).collect();
-        println!("deviation table on {} (ratio of |golden - actual| to the contract bound; 1 = at the bound)", backend.name());
-        print!("{}", Deviation::table(&deviations));
-        for (fixture, measured) in &table {
-            if let Some((accepted, rejected, floor)) = measured.steps {
-                println!("{fixture} on {}: steps accepted {accepted}, rejected {rejected}, dt_min floor hits {floor}", backend.name());
-            }
-            if let Some(free) = &measured.free_running {
-                println!("{fixture} on {}: free-running steps {} against ngspice's {} points", backend.name(), free.steps, free.ngspice_points);
-            }
+    let Some(table) = TwinReadings::measure() else { return };
+    let covered: Vec<&str> = table.keys().copied().collect();
+    let expected: Vec<&str> = msl.iter().map(String::as_str).filter(|name| !OWN_TARGET.contains(name)).collect();
+    assert_eq!(covered, expected, "one row per twin");
+    let deviations: Vec<Deviation> = table.values().flat_map(|m| m.deviations.clone()).collect();
+    println!("deviation table (ratio of |golden - actual| to the contract bound; 1 = at the bound)");
+    print!("{}", Deviation::table(&deviations));
+    for (fixture, measured) in &table {
+        if let Some((accepted, rejected, floor)) = measured.steps {
+            println!("{fixture}: steps accepted {accepted}, rejected {rejected}, dt_min floor hits {floor}");
+        }
+        if let Some(free) = &measured.free_running {
+            println!("{fixture}: free-running steps {} against ngspice's {} points", free.steps, free.ngspice_points);
         }
     }
 }

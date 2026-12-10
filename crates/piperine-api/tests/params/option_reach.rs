@@ -69,13 +69,13 @@ impl Bistable {
         -(1.0 / r + 3.0 * a * a - 4.0) / 1e-6
     }
 
-    /// The table of the run of the bistable with `overrides`, on the interpreter.
+    /// The table of the run of the bistable with `overrides`.
     fn run(overrides: RequestOverrides) -> Table {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, Bistable::text()).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), backend: overrides.backend.or(Some("interp".into())), reltol: Some(Bistable::TIGHT), vntol: Some(Bistable::TIGHT), print: vec!["a".into()], ..overrides };
+        let overrides = RequestOverrides { top: Some("Top".into()), reltol: Some(Bistable::TIGHT), vntol: Some(Bistable::TIGHT), print: vec!["a".into()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
@@ -118,7 +118,7 @@ impl Bistable {
     }
 
     fn transfer(analysis: &str) -> RequestOverrides {
-        RequestOverrides { analysis: Some(analysis.into()), backend: (analysis == "pz").then(|| "rust".to_string()), input: Some("v1".into()), output: Some("a".into()), print: Vec::new(), ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some(analysis.into()), input: Some("v1".into()), output: Some("a".into()), print: Vec::new(), ..RequestOverrides::default() }
     }
 
     fn sensitivity() -> RequestOverrides {

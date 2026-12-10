@@ -169,6 +169,15 @@ impl CargoTestCommand {
         self.words().iter().any(|w| w.harness && w.text == "--exact")
     }
 
+    /// Whether the harness filters of the command let the test at `full` run: one of its patterns
+    /// matches (all tests when it has none) and none of its `--skip` names does.
+    pub fn lets_run(&self, full: &str) -> bool {
+        let exact = self.is_exact();
+        let matches = |pattern: &str| if exact { full == pattern } else { full.contains(pattern) };
+        let patterns = self.name_patterns();
+        (patterns.is_empty() || patterns.iter().any(|pattern| matches(pattern))) && !self.skipped_patterns().iter().any(|pattern| matches(pattern))
+    }
+
     /// Whether the command names the library's unit tests (`--lib`).
     pub fn names_library(&self) -> bool {
         self.arguments().iter().any(|a| a == "--lib")

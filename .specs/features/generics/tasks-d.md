@@ -11,14 +11,13 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/generics/design-d.md`
 **Status**: Draft
 **Approved**: 2026-11-23 - user: "Sim. E aceito os outros"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run typestempl**: `cargo test -p piperine-language --test types_generics templates::`
 **Run typesimplicit**: `cargo test -p piperine-language --test types_modules implicit::`
 **Run typestraits**: `cargo test -p piperine-language --test types_generics traits::`
 **Run elabtempl**: `cargo test -p piperine-language --test elab_structure templates::`
 **Run elabimplicit**: `cargo test -p piperine-language --test elab_values implicit::`
 **Run irgen**: `cargo test -p piperine-ir --test model generics::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run tgen**: `cargo test -p piperine-transpile --test print generics::`
 **Run tcontrol**: `cargo test -p piperine-transpile --test print control::`
 **Run typesgen**: `cargo test -p piperine-language --test types_generics generics::`
@@ -645,8 +644,8 @@ Proof: run srcimplicit | test the_run_settings_hold_for_the_whole_run ... ok
 **C104** - The Book's multiplicity listing runs as four in parallel and its row leaves `GAPS.md` §11. (GN-26, AC 3; T101)
 Proof: run bookmodules | test the_multiplicity_listing_runs_as_four_in_parallel ... ok
 
-**C105** - The interpreter reads the temperature-given flag (it is no ambient special case); a template leaves no IR form; the device reads whether the run set its temperature. (GN-29, AC 1; T95, T96, T87)
-Proof: run interp | test each_generics_form_is_refused_by_name ... ok
+**C105** - The interpreter reads the temperature-given flag (it is no ambient special case); a template leaves no IR form; the device reads whether the run set its temperature. (GN-29, AC 1; T95, T96, T87) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run irgen | test run_setting_reads_are_built_checked_and_printed ... ok
 Proof: run tgen | test a_device_reads_whether_the_run_set_its_temperature ... ok
 
@@ -773,7 +772,7 @@ Proof: run elabtempl | test a_template_param_value_over_the_placing_modules_para
 Proof: run srctempl | test a_template_param_value_over_the_parents_params_places_per_instance ... ok
 
 **C109** - The build gives no warning on the crates this phase touches, and the hygiene guard passes. (GN-30, AC 2; every batch)
-Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+Proof: `cargo build -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 ---
 

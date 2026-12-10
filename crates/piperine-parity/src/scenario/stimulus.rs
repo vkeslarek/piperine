@@ -128,7 +128,7 @@ mod tests {
     use std::rc::Rc;
 
     use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink};
-    use piperine_transpile::Settings;
+    use crate::compile_cache::CompileCache;
 
     use super::*;
     use crate::scenario::planted::PlantedPackage;
@@ -145,10 +145,10 @@ mod tests {
 
     impl Sessions {
         /// Opens the `short` run of the planted package.
-        fn open(package: &PlantedPackage, cache: &tempfile::TempDir) -> Session {
+        fn open(package: &PlantedPackage) -> Session {
             let project = ApiProject::at(package.path()).unwrap_or_else(|f| panic!("{f}"));
             let spec = project.request(Some("short"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
-            Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"))
+            Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
         }
     }
 
@@ -174,8 +174,7 @@ mod tests {
     #[test]
     fn a_stimulus_is_applied_to_the_session_and_its_drives_and_sets_land() {
         let package = PlantedPackage::write();
-        let cache = tempfile::tempdir().expect("a build cache");
-        let mut session = Sessions::open(&package, &cache);
+        let mut session = Sessions::open(&package);
         let accepted = Stimulus::new()
             .drive("level", ParamValue::Integer(5), 0.0)
             .drive("level", ParamValue::Integer(9), 1e-6)
@@ -191,8 +190,7 @@ mod tests {
     #[test]
     fn a_refused_action_is_returned_naming_it() {
         let package = PlantedPackage::write();
-        let cache = tempfile::tempdir().expect("a build cache");
-        let mut refused = Sessions::open(&package, &cache);
+        let mut refused = Sessions::open(&package);
         let refusal = Stimulus::new().drive("nothing", ParamValue::Bool(true), 0.0).apply(&mut refused).expect_err("no such port");
         assert!(matches!(refusal.failure, Failure::Host { code: "E0801", .. }), "{refusal}");
         assert!(refusal.action.contains("the drive of `nothing`"), "{refusal}");

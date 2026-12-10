@@ -5,7 +5,7 @@
 //!
 //! A real is `R::constant(v)`; arithmetic is Rust's operators on `R`; a comparison of reals
 //! compares their values (`a.value() > b.value()`, a literal operand plain), as the
-//! interpreter's walk compares the values of its duals; `exp`, `ln`, `sqrt` and `abs` are
+//! duals compare their values; `exp`, `ln`, `sqrt` and `abs` are
 //! `RuntimeReal`'s methods. An `if` and a block print over several lines, one statement each. A local
 //! prints under its MSL name (`Text::identifier`), as the generated `<name>_<index>_` when another
 //! local of its owner shares that name; a parameter the code never reads prints as `_`. An

@@ -85,7 +85,6 @@ impl Keys {
             streams: self.streams.clone(),
             params: self.params.clone(),
             param_texts: self.param_texts.clone(),
-            backend: self.backend.as_ref().map(|g| g.value.clone()),
             csv: self.csv.as_ref().map(|g| g.value.clone()),
             records: self.records.as_ref().map(|g| g.value.clone()),
             plot: self.plot.as_ref().map(|g| g.value.clone()),
@@ -198,6 +197,10 @@ impl Rules<'_> {
             nodeset: keys.nodeset.clone(),
             session_parameters: keys.simparam.clone(),
             time_point_rule: None,
+            fusion: None,
+            fusion_mode: None,
+            table_file: keys.table_file.clone(),
+            record_file: keys.record_file.clone(),
         }
     }
 

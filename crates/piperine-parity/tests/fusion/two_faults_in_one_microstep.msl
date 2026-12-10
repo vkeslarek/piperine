@@ -1,0 +1,27 @@
+//! Two instances that fault at the same edge, one fused and one left out between the members in instance order: the fault reported is the one of the first instance in instance order.
+/// The clock: a free-running oscillator whose commit is delayed by an expression.
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Reads past the end of an array when `i` is not below 3.
+fn element(a: [u8; 3], i: u8) -> u8 { a[i] }
+
+/// Counts the rising edges.
+module Stage(in clk: Bit, out q: Bit<u8> = 0) {}
+digital for Stage { on clk.rise() { q <- q + 1; } }
+
+/// Reads past its array at the third edge: left out of every domain (a param with a `where`).
+module Outside(in clk: Bit, out s: Bit<u8> = 0, out y: Bit<u8> = 0) { k: u8 = 1 where k > 0; }
+digital for Outside { on clk.rise() { s <- s + k; if s == 2 { y <- element([1, 2, 3], 5); } } }
+
+/// Reads past its array at the third edge: fused.
+module Inside(in clk: Bit, out s: Bit<u8> = 0, out y: Bit<u8> = 0) {}
+digital for Inside { on clk.rise() { s <- s + 1; if s == 2 { y <- element([1, 2, 3], 5); } } }
+
+module Top() {
+    signal clk: Bit; signal q: Bit<u8>; signal s1: Bit<u8>; signal y1: Bit<u8>; signal s2: Bit<u8>; signal y2: Bit<u8>;
+    let osc = Osc(clk);
+    let a = Stage(clk, q);
+    let b = Outside(clk, s1, y1);
+    let c = Inside(clk, s2, y2);
+}

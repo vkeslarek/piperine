@@ -348,7 +348,7 @@ impl Probe {
             Probe::Empty { .. } => Ok(Column::Empty),
             Probe::Shaped { path, shape, leaf, .. } => {
                 let bound = circuit.bound();
-                let at = bound.digital.plan().nets.iter().position(|n| n.name == *path).ok_or_else(|| none("no net of the digital plan has that path"))? as u32;
+                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 if bound.digital.plan().nets[at as usize].count > 0 {
                     return Ok(Column::Array { id: at, shape: shape.clone(), leaf: leaf.clone() });
                 }
@@ -356,7 +356,7 @@ impl Probe {
             }
             Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
                 let bound = circuit.bound();
-                let at = bound.digital.plan().nets.iter().position(|n| n.name == *path).ok_or_else(|| none("no net of the digital plan has that path"))? as u32;
+                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }
         }
