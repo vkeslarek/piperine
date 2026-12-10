@@ -134,38 +134,67 @@ failed `never` record (S10).
 ## On demand
 
 `cargo test` skips every target that simulates the buck (each is a `[[test]]` with `test = false`, registered in
-`crates/piperine-language/tests/suite_hygiene.rs`), so a batch or a task gates on the small integrated suite
+`crates/piperine-repository-guards/tests/suite/suite_hygiene.rs`), so a batch or a task gates on the small integrated suite
 (`cargo test -p piperine --test integrated`). The buck is the strongest oracle and runs by name:
 once at a feature's close, before its merge, for a feature that changes the runtime, the printer, the plan, the solvers
 or the lowering of an existing form, and in every task that edits `examples/buck/**`, `tests/e2e/buck/**` or
-one of these targets. Four lines, one per crate, run all of it:
+one of these targets. Four lines, one per crate, run all of it; this is the buck stage of the full gate:
 
 ```sh
 cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop
-cargo test -p piperine-api --test buck_long
+cargo test -p piperine-api --test buck_long --test buck_accuracy
 cargo test -p piperine-cli --test buck --test book_buck
 cargo test -p piperine --test buck_scenarios --test book_buck
 ```
 
-They take about half an hour in a debug build (`buck_scenarios` alone 25 to 90 minutes; all of its 61 tests
-passed on the last on-demand run). To check that they still compile without running them (`cargo build --workspace --all-targets` skips a
-`test = false` target), run the same four lines with `--no-run`; the build gate of a task that renames or removes an item runs them:
+@BUCKTIMES@ To check that they still compile without running them (`cargo build --workspace --all-targets` skips a
+`test = false` target), run these lines; the build gate of a task that renames or removes an item runs them:
 
 ```sh
 cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run
-cargo test -p piperine-api --test buck_long --test digital_bench --test digital_bench_heap --no-run
+cargo test -p piperine-api --test buck_long --test buck_accuracy --test digital_bench --test digital_bench_heap --no-run
 cargo test -p piperine-cli --test buck --test book_buck --no-run
 cargo test -p piperine --test buck_scenarios --test book_buck --no-run
+cargo test -p piperine-numbers --test floats_exhaustive --no-run
 ```
 
-Two on-demand targets are not about the buck but follow the same rule: `digital_bench` (the timed bench of
-digital-only designs beside its Verilator twins) is compiled by the second `--no-run` line above; it runs
-alone on the machine, by name, as `cargo test --release -p piperine-api --test digital_bench -- --nocapture`
-`digital_bench_heap` (memory and allocation gates under the counting allocator) by the same line and
-`cargo test --release -p piperine-api --test digital_bench_heap -- --nocapture`
-(`.specs/features/digital-performance/`). Run `digital_bench` one `DIGITAL_BENCH` group per process
+Three on-demand targets are not about the buck but follow the same rule, and none is a stage of the full gate.
+
+`floats_exhaustive` checks every `f16` transcendental of `piperine-numbers` over all inputs (27 minutes of
+processor time; the default run checks one input in 61 with the same oracle). It runs in every task that edits
+`crates/piperine-numbers/**` or `crates/piperine-numbers-fixtures/**`, and at the close of a feature that does:
+
+```sh
+cargo test -p piperine-numbers --test floats_exhaustive
+```
+
+`digital_bench` (the timed bench of digital-only designs beside its Verilator twins) and `digital_bench_heap`
+(memory and allocation gates under the counting allocator) are those of `.specs/features/digital-performance/`.
+They run alone on the machine, by name:
+
+```sh
+cargo test --release -p piperine-api --test digital_bench -- --nocapture
+cargo test --release -p piperine-api --test digital_bench_heap -- --nocapture
+```
+
+Run `digital_bench` one `DIGITAL_BENCH` group per process
 (`counter64`, `fsm`, `dpwm`, `sparse10000`, `chain10`, `flops100`, `pipeline10`), each pinned with `taskset -c 2`
 and with `DIGITAL_BENCH_GATE=1`: one process for every case inflates the later cases by 30 % to 4x. `DIGITAL_BENCH_LONG=1`
 adds the capped 20 000 000-cycle run, `DIGITAL_BENCH_HEAVY=1` the 100 000-element cases (heavy, alone), and
 `DIGITAL_BENCH_MODES=1` the forced `Full` and `Tracked` modes beside each case. The figures of record are in
 `.specs/features/digital-performance/diagnosis.md`.
+
+The timed checks `DP-P6.4` of digital-performance (the chosen mode within 1.1 times the faster forced one, for
+`fsm`, `pipeline100` and `flops1000`) are re-proven by this line, on a machine that runs nothing else; each case
+prints its `GATE DP-P6.4 <case> ... PASS` line:
+
+```sh
+for case in fsm pipeline100 flops1000; do DIGITAL_BENCH=$case DIGITAL_BENCH_GATE=1 taskset -c 2 cargo test --release -p piperine-api --test digital_bench -- --nocapture 2>&1 | grep "GATE DP-P6.4 $case "; done
+```
+
+### The compile cache of the tests
+
+Every test that compiles a design builds it into `<target directory>/piperine-compile-cache`, which is kept
+between runs: a design is compiled by `rustc` once, until its generated source, the runtime, the ABI or the
+compiler changes (the key of an entry is the hash of all four). The cache is bounded at 16 GiB; `rm -rf` of that
+directory forces a cold run. No test writes the user's own cache (`~/.cache/piperine`).

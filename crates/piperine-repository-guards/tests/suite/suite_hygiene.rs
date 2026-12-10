@@ -430,7 +430,7 @@ impl OnDemandManifest {
 /// directory, target name, why. `test = false` is a way to say "by name only", never a way to
 /// switch a test off, so every flagged target is named here and in `examples/buck/README.md`'s
 /// "On demand" block (`on_demand_targets_are_registered`).
-const ON_DEMAND_TARGETS: [(&str, &str, &str); 14] = [
+const ON_DEMAND_TARGETS: [(&str, &str, &str); 16] = [
     ("crates/piperine-parity", "buck_whole", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_dpwm", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_control", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
@@ -439,8 +439,10 @@ const ON_DEMAND_TARGETS: [(&str, &str, &str); 14] = [
     ("crates/piperine-parity", "buck_supervisor", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_closed_loop", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-api", "buck_long", "the 600 us start of `examples/buck` through the host library; run by name (MD-77)"),
+    ("crates/piperine-api", "buck_accuracy", "the first 100 us of `examples/buck` against a reference a hundred times finer, and its power stage timed beside ngspice; run by name (MD-77, test-suite-speed)"),
     ("crates/piperine-api", "digital_bench", "the timed bench of digital-only designs beside its Verilator twins, alone on the machine; run by name (digital-performance)"),
     ("crates/piperine-api", "digital_bench_heap", "the memory and allocation gates of the digital bench under the counting allocator, alone on the machine; run by name (digital-performance)"),
+    ("crates/piperine-numbers", "floats_exhaustive", "every `f16` transcendental over all inputs, 27 minutes of processor time; run by name when `piperine-numbers` changes (test-suite-speed)"),
     ("crates/piperine-cli", "buck", "the binary on `examples/buck`'s `idle` and `startup` runs; run by name (MD-77)"),
     (".", "buck_scenarios", "SPEC S2 to S10 of `examples/buck` under a Rust host; run by name (MD-77)"),
     (".", "book_buck", "the 2 us run of the Book's `cli#53` buck bench, which compiles the whole converter; run by name (MD-77)"),
@@ -582,8 +584,10 @@ fn the_on_demand_targets_are_the_buck_set() {
         "crates/piperine-parity:buck_supervisor",
         "crates/piperine-parity:buck_closed_loop",
         "crates/piperine-api:buck_long",
+        "crates/piperine-api:buck_accuracy",
         "crates/piperine-api:digital_bench",
         "crates/piperine-api:digital_bench_heap",
+        "crates/piperine-numbers:floats_exhaustive",
         "crates/piperine-cli:buck",
         "crates/piperine-cli:book_buck",
         ".:buck_scenarios",
@@ -593,7 +597,7 @@ fn the_on_demand_targets_are_the_buck_set() {
     .map(|entry| (*entry).to_string())
     .collect();
     expected.sort();
-    assert_eq!(registered, expected, "the on-demand set is the buck set of D3 (MD-77) and the digital bench targets");
+    assert_eq!(registered, expected, "the on-demand set is the buck set of D3 (MD-77), the digital bench targets and the exhaustive f16 check");
 }
 
 /// The buck README's "On demand" block names each registered target as `--test <name>`; a planted
