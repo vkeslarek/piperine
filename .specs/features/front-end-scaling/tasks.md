@@ -396,15 +396,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_line_table_answers_what_the_count_answers_at_every_offset` (a file with empty lines, multi-byte characters, no final newline; an empty file)
-- [ ] every existing target of `piperine-language` passes unedited
-- [ ] `gains.md` gains this task's row
-- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+- [x] new test: `the_line_table_answers_what_the_count_answers_at_every_offset` (a file with empty lines, multi-byte characters, no final newline; an empty file)
+- [x] every existing target of `piperine-language` passes unedited
+- [x] `gains.md` gains this task's row
+- [x] Gate check passes: quick (`cargo test -p piperine-language`), bench
 
 **Tests**: unit
 **Gate**: bench
 
 **Commit**: `perf(language): the line of an origin is found by search`
+
+**Done (T9)**: `LineTable` (`elaboration/elaborator/line_table.rs`): the byte offsets of the line starts of one file, built once; the line of an offset is a binary search, the column the characters from the line start, as before. `Locator` holds one table per file of the design (`OnceCell`, built the first time a span of the file is located; it is no longer `Copy`, and no reader copied it). The answer at an offset inside a multi-byte character is `(1, 1)`, as the count gave it (it took no text before such an offset). Test (unit, `line_table.rs`): `the_line_table_answers_what_the_count_answers_at_every_offset`, every offset of eight texts (empty, a lone newline, empty lines, multi-byte characters, no final newline) and two past the end, against the count from the start as the test's reader. Gain: flops10000 elaborate 2.15 s to 0.16 s, chain10000 5.27 s to 2.75 s (the rest of chain is the loop search, T11). Gate: build clean, `cargo test -p piperine-language` and the guards pass; the census is re-pinned in the next commit.
 
 ---
 
