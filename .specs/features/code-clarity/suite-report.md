@@ -59,14 +59,14 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 527 | 0 |
 | `piperine-digital-solver` | 3 | 162 | 2 | 0 | 4870 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-interpreter` | 1 | 57 | 15 | 0 | 2755 | 0 |
-| `piperine-ir` | 2 | 163 | 1 | 0 | 8136 | 0 |
+| `piperine-interpreter` | 1 | 57 | 15 | 0 | 2757 | 0 |
+| `piperine-ir` | 2 | 165 | 1 | 0 | 8179 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 1474 | 2 | 0 | 36294 | 249 |
+| `piperine-language` | 17 | 1483 | 2 | 0 | 36475 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 2105 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 11 | 634 | 52 | 0 | 17194 | 472 |
+| `piperine-parity` | 11 | 639 | 52 | 0 | 17318 | 472 |
 | `piperine-plan` | 2 | 63 | 6 | 1 | 3331 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 124 | 92 | 1 | 3786 | 27 |
@@ -91,13 +91,13 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-digital-solver` | -13 | -2 | +0 |
 | `piperine-heap-fixtures` | +0 | +0 | +0 |
 | `piperine-interpreter` | -6 | +0 | +0 |
-| `piperine-ir` | -13 | +1 | +0 |
+| `piperine-ir` | -13 | +3 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | -46 | -39 |
+| `piperine-language` | -64 | -37 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +0 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -51 | +38 | -152 |
+| `piperine-parity` | -51 | +43 | -152 |
 | `piperine-plan` | -7 | +2 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +124 | +27 |
