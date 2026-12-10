@@ -696,13 +696,15 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Opus
 
 **Done when**:
-- [ ] spike.md has the numbers for each stage and backend
-- [ ] the fixture is a kept test with a time bound
-- [ ] each failure or excess has a `GAPS.md` row and is reported to the user
+- [x] spike.md has the numbers for each stage and backend
+- [x] the fixture is a kept test with a time bound
+- [x] each failure or excess has a `GAPS.md` row and is reported to the user
 
 **Tests**: `crates/piperine-parity/tests/source_execution/scale.rs`
 **Gate**: Build; `cargo test -p piperine-parity --test source_execution scale`
 **Commit**: `test(parity): the compact-model scale spike`
+
+**Done (T17)**: **the stage fails: the spike's model does not compile.** `ScaleFixture` (`tests/source_execution/scale.rs`) writes the model (900 params, four `i32` selectors with a chain of 60 body `let`s each, 30 chains of 100 `let`s in the `analog` block with `if` on `vds` and `exp`/`ln`/`sqrt`, four internal nodes, twelve `ddt` charges, fourteen noise sources) into `tests/scale/compact.msl`, held fresh by `PIPERINE_WRITE_SCALE_FIXTURE=1`. Measured (processor time, debug, load 15 to 40): at 3,000 `let`s elaborate 125 s, plan 32 s and 1.1 GB, print 192 s, then `rustc` above 2.5 GB (killed by the task's cap) and above 17 GB after five minutes uncapped; at 1,000 `let`s above 8 GB; at 300, 147 s and 1.4 GB; at 100, 20 s and 400 MB; every analysis under 0.1 s where the model compiles. The causes, each a `GAPS.md` row owned by `compact-model-scale` (a new feature in `ROADMAP.md` for the user to place, before phase 10): V17 the whole block printed as one generic function of 108,074 lines that `rustc` cannot build; V18 a body `let` lowered again at each read, exponential in a chain read twice per link; V19 `Locator::origin` quadratic in the file; V20 `ExpressionPrinter::names` quadratic in the locals. Phases 11 to 16 are marked blocked on it. The kept test runs the same model with one chain of 100 `let`s through every stage (elaborate, plan, print, compile, bind, operating point, a 13-point DC sweep, a 31-point AC sweep, a 5 ns transient), each stage bounded as a ratio of its processor time to a parse of that model (T11's method, since time alone moved with the load) and by 2.5 GB; `PIPERINE_SCALE_SPIKE_CHAINS=<n>` measures n chains (a `SKIP` line without it, as T13 does). Compiled only, per MD-92: the interpreter refuses the model's `i32` params, noise and `now()` by name (GAPS §4.7); a variant without them ran on it in 147 s and 1.2 GB per analysis through the CLI, recorded in `spike.md`. Decisions: "60 body `let`s per selector" read as a chain per selector branching on it; each link reads the one before once, since two reads make V18 stop the measurement first; baseline.md sets no time bound for the spike, so the task's 2.5 GB is the bound that fails. The tests are the_committed_fixture_is_the_one_the_generator_writes, the_fixture_has_the_size_of_a_large_device_model, the_large_model_runs_every_analysis_and_each_stage_stays_within_its_bound and the_size_the_variable_names_prints_the_cost_of_each_stage.
 
 #### T18: The capabilities the first families assume
 
@@ -2210,6 +2212,8 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 ### Phase 11: BSIM1 and BSIM2
 
 The rehearsal for BSIM3: the first models whose parameters carry length and width sensitivities.
+
+> **Blocked by the scale spike (T17, 2026-12-10).** A synthetic model of 900 params and 3,000 `let`s does not compile (`rustc` above 17 GB) and its elaboration, plan and print grow quadratically or worse (`spike.md`; `GAPS.md` V17 to V20). Phases 11 to 16 start when `compact-model-scale`, which owns those rows, is merged; it is planned before phase 10. Its first task measures again with `PIPERINE_SCALE_SPIKE_CHAINS=30` and raises `ScaleFixture::KEPT` of `tests/source_execution/scale.rs` to the spike's size.
 
 #### T95: Interface page: `Bsim1`, `Bsim2`
 
