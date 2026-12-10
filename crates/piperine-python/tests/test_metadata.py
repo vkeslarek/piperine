@@ -78,6 +78,25 @@ PAST_TWO_POW_53 = 9007199254740993
 MAX_SIGNED_100_BIT = 633825300114114700748351602687
 
 
+ALIAS_SOURCE = """
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; tc: f64 = 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+alias Base = Resistor { tc: 1m };
+alias Kilo = Base { r: 1k };
+alias Unused = Resistor { r: 5.0 };
+module Top() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    let v1 = Vsource(vin, gnd) { dc: 10.0 };
+    let r1 = Kilo(vin, mid);
+    let r2 = Kilo(mid, gnd) { r: 3k };
+    for k in 0..2 { pub let cell = Base(mid, gnd) { r: 1G }; }
+}
+"""
+
+
 @pytest.fixture(scope="module")
 def meta_package(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The metadata fixture package."""
@@ -177,3 +196,23 @@ def test_metadata_runs_no_analysis_and_the_run_still_works(meta_package: Path) -
     table = session.run()
     assert table.columns == ("signal", "value")
     assert signal_value(table, "Top.mid") == pytest.approx(7.5, abs=1e-9)
+
+
+def test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances(tmp_path: Path) -> None:
+    """SPM-51: each param says where its value came from; each alias lists the instances placed through it."""
+    package = write_project(tmp_path, "aliases", META_RUN, {"src/lib.msl": ALIAS_SOURCE})
+    session = piperine.Project.open(package).session("main")
+    metadata = session.metadata()
+    origins = {param.path: param.origin for param in metadata.params}
+    assert origins["Top.r1.r"] == "alias Kilo"
+    assert origins["Top.r1.tc"] == "alias Base"
+    assert origins["Top.r2.r"] == "placement"
+    assert origins["Top.v1.dc"] == "placement"
+    aliases = {alias.path: alias for alias in metadata.aliases}
+    assert all(isinstance(alias, piperine.AliasInfo) for alias in aliases.values())
+    assert (aliases["Kilo"].target, aliases["Kilo"].bindings, aliases["Kilo"].instances) == ("Base", (("r", "1k"),), ("Top.r1", "Top.r2"))
+    assert (aliases["Base"].target, aliases["Base"].bindings) == ("Resistor", (("tc", "1m"),))
+    assert aliases["Base"].instances[:2] == ("Top.r1", "Top.r2") and len(aliases["Base"].instances) == 4
+    assert aliases["Unused"].instances == ()
+    session.set_at("r1.r", 2000.0, 0.0)
+    assert {param.path: param.origin for param in session.metadata().params}["Top.r1.r"] == "host"

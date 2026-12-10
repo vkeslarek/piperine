@@ -145,7 +145,10 @@ fn the_instance_is_the_one_written_out_in_full_but_for_its_origins() {
     assert_eq!(AliasPlacements::without_origins(&through), AliasPlacements::without_origins(&written));
     let origins = through.instance_at("Top.c").unwrap().param_origins().to_vec();
     assert_eq!(origins, [ParamOrigin::Alias("CMim".to_string()), ParamOrigin::Placement, ParamOrigin::Alias("Wide".to_string()), ParamOrigin::Default], "cj, l, w, cjsw");
-    assert!(written.instance_at("Top.c").unwrap().param_origins().is_empty(), "an instance placed by the module's name records none");
+    assert_eq!(written.instance_at("Top.c").unwrap().param_origins(), [ParamOrigin::Placement, ParamOrigin::Placement, ParamOrigin::Placement, ParamOrigin::Default], "an instance placed by the module's name records its placement's block and the defaults");
+    assert_eq!(written.instance_at("Top.c").unwrap().alias(), None, "and no alias");
+    assert_eq!(through.instance_at("Top.c").unwrap().alias(), Some("Wide"), "the head as written");
+    assert!(!written.to_string().contains("origins ("), "no alias bound a param, so the printed IR shows none");
     assert!(through.to_string().contains("origins (cj = alias CMim, l = placement, w = alias Wide, cjsw = default)"), "{through}");
 }
 

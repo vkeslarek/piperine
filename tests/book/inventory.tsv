@@ -304,7 +304,7 @@ block	cli#39	9403e3dca69cfba2	run	piperine/book::cli::the_square_wave_rc_closes_
 block	cli#40	1fd702085fa6cc7d	shown	-	-	-
 block	cli#41	cb3d189aeab45f6a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout
 block	cli#42	e8e019a529e3ef4a	shown	-	-	-
-block	cli#43	5585370e2b5f6d20	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
+block	cli#43	9c3a32b47107dff7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
 block	cli#44	e8e019a529e3ef4a	shown	-	-	-
 block	cli#45	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	cli#46	3ababe96fb8585b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
@@ -787,7 +787,7 @@ claim	cli~271fd4c4	271fd4c48b9541aa	holds	piperine/book::cli::a_nodeset_seeds_th
 claim	cli~bdc8428b	bdc8428b7c761681	holds	piperine/book::cli::the_bounds_of_the_solver_have_the_defaults_and_the_keys_the_chapter_gives	-	A transient that needs more attempts than max_steps fails naming the budget; raise it and the same run succeeds.
 claim	cli~fc253bca	fc253bca1a1515a3	holds	piperine/book::cli::tf_names_its_source_by_instance_or_in_full_and_refuses_what_is_no_voltage_source	-	The source is named by its instance, v1 or in full, Lowpass.v1; a source that is not a voltage source is a P0010 error.
 claim	cli~1c685364	1c6853643ba9f52d	holds	piperine/book::cli::sensitivity_gives_the_derivative_of_each_printed_signal_with_respect_to_each_param	-	sens gives the derivative of each printed signal with respect to each param named by wrt, at the operating point:
-claim	cli~21c5d5e3	21c5d5e3675cf082	binary	piperine-cli/commands::info::info_prints_params_ports_and_streams	-	piperine info [<run>] elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, where condition and whether they are structural; the ports; and the record streams.
+claim	cli~c796cd27	c796cd2717fa1ae8	binary	piperine-cli/commands::info::info_prints_params_ports_and_streams	-	piperine info [<run>] elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, where condition, origin and whether they are structural; the ports; the record streams; and the aliases with the instances placed through each.
 claim	cli~e4cb970e	e4cb970ee526f394	binary	piperine-cli/commands::info::info_of_a_broken_design_prints_diagnostics_and_exits_1	-	A design that does not elaborate gets the diagnostics piperine check prints, and exit 1.
 claim	cli~bc9ef575	bc9ef5755c6ae5ca	binary	piperine-cli/commands::commands::new_creates_the_four_files_and_says_created	-	piperine new <name> creates the directory <name> with Piperine.toml, src/lib.msl, benches/step.msl and .gitignore, and prints created <name>.
 claim	cli~00319f47	00319f47e195c786	binary	piperine-cli/commands::commands::build_prints_one_line_per_run	-	It prints one line per run:

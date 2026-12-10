@@ -1,5 +1,5 @@
 //! `piperine info`: the real binary elaborates the top of a run and prints its name and
-//! backend, then the tables `params`, `ports` and `streams`, building nothing and simulating
+//! backend, then the tables `params`, `ports`, `streams` and `aliases`, building nothing and simulating
 //! nothing; a design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
 use std::path::Path;
@@ -7,8 +7,8 @@ use super::process::PiperineProcess;
 
 #[test]
 fn info_prints_params_ports_and_streams() {
-    // Book claims held here: cli~21c5d5e3
-    // HII-11 AC 1: in `examples/rc`, the top and the backend, then the three tables: `r` and `c`
+    // Book claims held here: cli~c796cd27
+    // HII-11 AC 1: in `examples/rc`, the top and the backend, then the tables: `r` and `c`
     // of the low-pass are among the params; nothing was compiled
     let cache = tempfile::tempdir().expect("tmp");
     let rc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rc");
@@ -20,7 +20,7 @@ fn info_prints_params_ports_and_streams() {
     let at = |title: &str| lines.iter().position(|l| *l == title).unwrap_or_else(|| panic!("no `{title}` table in\n{stdout}"));
     let (params, ports, streams) = (at("params"), at("ports"), at("streams"));
     assert!(params < ports && ports < streams, "{stdout}");
-    assert_eq!(PiperineProcess::cells(lines[params + 1]), ["path", "type", "value", "where", "structural"]);
+    assert_eq!(PiperineProcess::cells(lines[params + 1]), ["path", "type", "value", "where", "origin", "structural"]);
     let row = |path: &str| lines[params + 2..ports].iter().find(|l| PiperineProcess::cells(l).first() == Some(&path)).unwrap_or_else(|| panic!("no param {path} in\n{stdout}"));
     let r1 = PiperineProcess::cells(row("Step.r1.r"));
     assert_eq!(&r1[..3], ["Step.r1.r", "f64", "1.000000e3"], "{stdout}");
@@ -29,6 +29,10 @@ fn info_prints_params_ports_and_streams() {
     assert!(PiperineProcess::cells(row("Step.c1.c")).contains(&"1.000000e-9"), "{stdout}");
     assert_eq!(PiperineProcess::cells(lines[ports + 1]), ["name", "direction", "type"]);
     assert_eq!(PiperineProcess::cells(lines[streams + 1]), ["stream", "fields"]);
+    let aliases = at("aliases");
+    assert!(streams < aliases, "{stdout}");
+    assert_eq!(PiperineProcess::cells(lines[aliases + 1]), ["alias", "target", "bindings", "instances"]);
+    assert!(PiperineProcess::cells(row("Step.r1.r")).contains(&"placement"), "a param the placement wrote has that origin: {stdout}");
     assert!(std::fs::read_dir(cache.path()).expect("cache").next().is_none(), "nothing was compiled");
 }
 

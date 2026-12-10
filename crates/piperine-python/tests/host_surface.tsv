@@ -1,5 +1,11 @@
 # Rust host item	Python member	kind	reason
 # Every current public host item is either bound or an exact reviewed exception.
+AliasDeclaration	-	exception	the declared aliases are the session's own input to the metadata; Python reads `Metadata.aliases`
+AliasInfo	AliasInfo	bound	the alias with its instances
+AliasInfo	AliasInfo.bindings	bound	a field of the alias
+AliasInfo	AliasInfo.instances	bound	a field of the alias
+AliasInfo	AliasInfo.path	bound	a field of the alias
+AliasInfo	AliasInfo.target	bound	a field of the alias
 ApiHeld	-	exception	held-param bytes are internal to the analysis runner
 ApiHeld::bytes_at	-	exception	held-param bytes are internal to the analysis runner
 ApiHeld::cell_at	-	exception	held-param bytes are internal to the analysis runner
@@ -86,6 +92,7 @@ LeafInput	-	exception	leaf input text and numbers are internal to a host param w
 LeafInput::shown	-	exception	leaf input text and numbers are internal to a host param write
 LogicPattern	-	exception	four-state patterns are text on drive_pattern
 Metadata	Metadata	bound	the declared metadata
+Metadata	Metadata.aliases	bound	a field of the declared metadata
 Metadata	Metadata.params	bound	a field of the declared metadata
 Metadata	Metadata.ports	bound	a field of the declared metadata
 Metadata	Metadata.streams	bound	a field of the declared metadata
@@ -115,10 +122,12 @@ NumberCell::is_number_width	-	exception	number-width decoding is internal to the
 ParamInfo	ParamInfo	bound	the declared parameter
 ParamInfo	ParamInfo.check	bound	a field of the declared parameter
 ParamInfo	ParamInfo.name	bound	a field of the declared parameter
+ParamInfo	ParamInfo.origin	bound	a field of the declared parameter
 ParamInfo	ParamInfo.path	bound	a field of the declared parameter
 ParamInfo	ParamInfo.structural	bound	a field of the declared parameter
 ParamInfo	ParamInfo.value	bound	a field of the declared parameter
 ParamInfo	ParamInfo.value_type	bound	a field of the declared parameter
+ParamSource	-	exception	the origin is read as its text, `ParamInfo.origin`
 ParamPath	-	exception	resolved param paths are internal to request and action validation
 ParamPath::derived	-	exception	resolved param paths are internal to request and action validation
 ParamPath::is_structural	-	exception	resolved param paths are internal to request and action validation
@@ -144,6 +153,7 @@ Params::composite_bytes	-	exception	the param table is owned by the Rust session
 Params::exact_bytes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::exact_integer	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::get	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::is_host_set	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::leaf_change	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::leaves	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::of	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions

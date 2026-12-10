@@ -1,5 +1,5 @@
 //! `InfoCommand`: `piperine info [<run>]`. Elaborates the run's top, prints its name
-//! and backend, then the tables `params`, `ports` and `streams`; nothing is built or simulated.
+//! and backend, then the tables `params`, `ports`, `streams` and `aliases`; nothing is built or simulated.
 //! A design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
 use std::io::Write;
@@ -61,7 +61,7 @@ impl InfoCommand {
         let (top, metadata) = Session::describe(&project, &spec, &|| Settings::from_environment().map_err(|error| Failure::Backend(error.to_string())))?;
         let mut out = out.borrow_mut();
         writeln!(out, "info {}: top {top}, backend {}", spec.name, backend.name())?;
-        for (title, table) in [("params", Self::params(&metadata)), ("ports", Self::ports(&metadata)), ("streams", Self::streams(&metadata))] {
+        for (title, table) in [("params", Self::params(&metadata)), ("ports", Self::ports(&metadata)), ("streams", Self::streams(&metadata)), ("aliases", Self::aliases(&metadata))] {
             writeln!(out)?;
             writeln!(out, "{title}")?;
             TextTable::write(&table, &mut *out)?;
@@ -77,11 +77,11 @@ impl InfoCommand {
 
     /// Builds the parameter table, including values, constraints and structural status.
     fn params(metadata: &Metadata) -> Table {
-        let columns = ["path", "type", "value", "where", "structural"].map(String::from).to_vec();
+        let columns = ["path", "type", "value", "where", "origin", "structural"].map(String::from).to_vec();
         let rows = metadata
             .params
             .iter()
-            .map(|p| vec![TableCell::Text(p.path.clone()), TableCell::Text(p.value_type.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), TableCell::Bool(p.structural)])
+            .map(|p| vec![TableCell::Text(p.path.clone()), TableCell::Text(p.value_type.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), TableCell::Text(p.origin.to_string()), TableCell::Bool(p.structural)])
             .collect();
         Table { columns, rows }
     }
@@ -102,6 +102,20 @@ impl InfoCommand {
             .map(|s| {
                 let fields: Vec<String> = s.fields.iter().map(|(name, ty)| format!("{name}: {ty}")).collect();
                 vec![TableCell::Text(s.path.clone()), Self::text(&fields.join(", "))]
+            })
+            .collect();
+        Table { columns, rows }
+    }
+
+    /// Builds the table of aliases: each with its target, its bindings as written and the instances placed through it.
+    fn aliases(metadata: &Metadata) -> Table {
+        let columns = ["alias", "target", "bindings", "instances"].map(String::from).to_vec();
+        let rows = metadata
+            .aliases
+            .iter()
+            .map(|a| {
+                let bindings: Vec<String> = a.bindings.iter().map(|(name, value)| format!("{name}: {value}")).collect();
+                vec![TableCell::Text(a.path.clone()), TableCell::Text(a.target.clone()), Self::text(&bindings.join(", ")), Self::text(&a.instances.join(", "))]
             })
             .collect();
         Table { columns, rows }

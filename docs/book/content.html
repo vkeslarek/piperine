@@ -7914,26 +7914,29 @@ time         Steady.vout
 
 <h3>Describing a design: <code>piperine info</code></h3>
 
-<p><strong><code>piperine info [&lt;run&gt;]</code></strong> elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, <code>where</code> condition and whether they are structural; the ports; and the record streams. With no run named it describes the only run, or the first when there are several; a lone <code>.msl</code> file works too. A design that does not elaborate gets the diagnostics <code>piperine check</code> prints, and exit 1.</p>
+<p><strong><code>piperine info [&lt;run&gt;]</code></strong> elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, <code>where</code> condition, origin and whether they are structural; the ports; the record streams; and the aliases with the instances placed through each. With no run named it describes the only run, or the first when there are several; a lone <code>.msl</code> file works too. A design that does not elaborate gets the diagnostics <code>piperine check</code> prints, and exit 1.</p>
 
 <pre data-lang="sh">piperine info lowpass.msl</pre>
 
 <pre data-lang="text" data-cli-output="piperine info lowpass.msl">info lowpass: top Lowpass, backend rust
 
 params
-path           type  value        where       structural
-Lowpass.v1.dc  f64   1.000000e1   -           false
-Lowpass.r1.r   f64   1.000000e3   (r > 0.0)   false
-Lowpass.r2.r   f64   3.000000e3   (r > 0.0)   false
-Lowpass.c1.c   f64   1.000000e-6  (c >= 0.0)  false
+path           type  value        where       origin     structural
+Lowpass.v1.dc  f64   1.000000e1   -           placement  false
+Lowpass.r1.r   f64   1.000000e3   (r > 0.0)   placement  false
+Lowpass.r2.r   f64   3.000000e3   (r > 0.0)   placement  false
+Lowpass.c1.c   f64   1.000000e-6  (c >= 0.0)  placement  false
 
 ports
 name  direction  type
 
 streams
-stream  fields</pre>
+stream  fields
 
-<p>The top of <code>lowpass.msl</code> has no ports and writes no records, so those two tables are empty.</p>
+aliases
+alias  target  bindings  instances</pre>
+
+<p>The top of <code>lowpass.msl</code> has no ports, writes no records and places nothing through an alias, so those three tables are empty. The <code>origin</code> column says where each value came from: <code>default</code> is the module's default, <code>placement</code> is the block of the placement, <code>alias &lt;path&gt;</code> is the block of an alias, and <code>host</code> is a <code>set</code> made since the design was built.</p>
 
 <p>What <code>info</code> prints, a program reads from a session as <strong>metadata</strong>, without running it:</p>
 
@@ -7960,7 +7963,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }</pre>
 </div>
 
-<p>The metadata has the three tables of <code>info</code> as three lists, <code>params</code>, <code>ports</code> and <code>streams</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
+<p>The metadata has the four tables of <code>info</code> as four lists, <code>params</code>, <code>ports</code>, <code>streams</code> and <code>aliases</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
 
 <pre data-lang="text" data-host-output="metadata">Lowpass.v1.dc: f64, where -
 Lowpass.r1.r: f64, where (r > 0.0)
@@ -12397,14 +12400,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <h3>The metadata</h3>
 
-<p><code>session.metadata()</code> describes the design of an open session, before or after its run, and is what <code>piperine info</code> prints (chapter 15). It has three lists, each in the order of the declarations:</p>
+<p><code>session.metadata()</code> describes the design of an open session, before or after its run, and is what <code>piperine info</code> prints (chapter 15). It has four lists, each in the order of the declarations:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>List</th><th>Each entry has</th></tr></thead>
 <tbody>
-<tr><td><code>params</code></td><td><code>path</code>, the full path from the top; <code>name</code>; <code>value_type</code>; <code>value</code>, typed as a cell is; <code>check</code>, the text of its <code>where</code> or none; <code>structural</code>, whether it decides the shape of the design.</td></tr>
+<tr><td><code>params</code></td><td><code>path</code>, the full path from the top; <code>name</code>; <code>value_type</code>; <code>value</code>, typed as a cell is; <code>check</code>, the text of its <code>where</code> or none; <code>structural</code>, whether it decides the shape of the design; <code>origin</code>, where the value came from: <code>default</code>, <code>alias &lt;path&gt;</code>, <code>placement</code>, or <code>host</code> after a <code>set</code>.</td></tr>
 <tr><td><code>ports</code></td><td>The ports of the top: <code>name</code>, <code>direction</code> (<code>in</code>, <code>out</code> or <code>inout</code>) and <code>value_type</code>, a type or a nature.</td></tr>
 <tr><td><code>streams</code></td><td><code>path</code>, the stream under its instance, and <code>fields</code>, each value field's name with its type.</td></tr>
+<tr><td><code>aliases</code></td><td>Each alias of the design: <code>path</code>, <code>target</code> as written, <code>bindings</code> of its own block as written (the param's name and the text of its value), and <code>instances</code>, the paths of the instances placed through it.</td></tr>
 </tbody></table></div>
 
 <p>A structural param can be bound by the request, before the design is built, and cannot be set while a transient runs: a design has one shape per session.</p>

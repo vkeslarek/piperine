@@ -1,8 +1,8 @@
 """What a session's design declares: params, top ports and record streams.
 
 The values are the Rust host's ``Metadata``: every param keeps its full path, type, exact value,
-``where`` text and structural flag; the top's ports and every stream keep their declaration
-order. An analysis is not run to read them.
+``where`` text, structural flag and origin (``default``, ``alias <path>``, ``placement``, ``host``); the
+top's ports and every stream keep their declaration order, and every alias lists its instances. An analysis is not run to read them.
 """
 
 from __future__ import annotations
@@ -22,11 +22,12 @@ class ParamInfo:
     value: object
     check: str | None
     structural: bool
+    origin: str
 
     @classmethod
     def _from_native(cls, native: _piperine._ParamInfo) -> ParamInfo:
         """Wrap the native mirror of one param."""
-        return cls(native.path, native.name, native.value_type, native.value, native.check, native.structural)
+        return cls(native.path, native.name, native.value_type, native.value, native.check, native.structural, native.origin)
 
 
 @dataclass(frozen=True)
@@ -57,12 +58,28 @@ class StreamInfo:
 
 
 @dataclass(frozen=True)
+class AliasInfo:
+    """One alias of the design: its path, target and bindings as written, and the instances placed through it."""
+
+    path: str
+    target: str
+    bindings: tuple[tuple[str, str], ...]
+    instances: tuple[str, ...]
+
+    @classmethod
+    def _from_native(cls, native: _piperine._AliasInfo) -> AliasInfo:
+        """Wrap the native mirror of one alias."""
+        return cls(native.path, native.target, tuple(native.bindings), tuple(native.instances))
+
+
+@dataclass(frozen=True)
 class Metadata:
     """The current Rust ``Metadata`` of a session."""
 
     params: tuple[ParamInfo, ...]
     ports: tuple[PortInfo, ...]
     streams: tuple[StreamInfo, ...]
+    aliases: tuple[AliasInfo, ...]
 
     @classmethod
     def _from_native(cls, native: _piperine._Metadata) -> Metadata:
@@ -71,7 +88,8 @@ class Metadata:
             tuple(ParamInfo._from_native(param) for param in native.params),
             tuple(PortInfo._from_native(port) for port in native.ports),
             tuple(StreamInfo._from_native(stream) for stream in native.streams),
+            tuple(AliasInfo._from_native(alias) for alias in native.aliases),
         )
 
 
-__all__ = ["Metadata", "ParamInfo", "PortInfo", "StreamInfo"]
+__all__ = ["AliasInfo", "Metadata", "ParamInfo", "PortInfo", "StreamInfo"]

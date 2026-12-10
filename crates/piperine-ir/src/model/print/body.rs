@@ -379,7 +379,7 @@ impl<'a> IrPrinter<'a> {
             format!("  nets ({})", nets.join(", "))
         };
         // printed only for an instance placed through an alias: every other instance prints as before
-        let origins = if instance.param_origins.is_empty() {
+        let origins = if !crate::model::ParamOrigin::is_shown(&instance.param_origins) {
             String::new()
         } else {
             let origins: Vec<String> = instance

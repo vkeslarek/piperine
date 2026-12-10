@@ -590,6 +590,7 @@ impl IrBuilder {
             origin: spec.origin,
             nets: Vec::new(),
             param_origins: Vec::new(),
+            alias: None,
         });
         id
     }
@@ -599,6 +600,14 @@ impl IrBuilder {
     pub fn set_param_origins(&mut self, instance: InstanceId, origins: Vec<ParamOrigin>) -> Result<(), BuildError> {
         let data = self.instance_data(instance)?;
         data.param_origins = origins;
+        Ok(())
+    }
+
+    /// Records the path of the alias `instance` was written through (`InstanceData::alias`). An id this builder never handed out
+    /// is a [`BuildError`].
+    pub fn set_alias(&mut self, instance: InstanceId, alias: String) -> Result<(), BuildError> {
+        let data = self.instance_data(instance)?;
+        data.alias = Some(alias);
         Ok(())
     }
 

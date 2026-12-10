@@ -626,10 +626,15 @@ impl<'a> InstanceHandle<'a> {
         &self.data().origin
     }
 
-    /// Where each param's value came from, in the body's param order, for an instance placed through an alias; empty for
-    /// any other instance.
+    /// Where each param's value came from, in the body's param order, as the elaborator recorded it (§21 rule 11).
     pub fn param_origins(&self) -> &'a [ParamOrigin] {
         &self.data().param_origins
+    }
+
+    /// The path of the alias the instance was written through, when its head names one; `None` for an instance placed by its
+    /// module's name.
+    pub fn alias(&self) -> Option<&'a str> {
+        self.data().alias.as_deref()
     }
 
     /// The module variant placed by this instance.

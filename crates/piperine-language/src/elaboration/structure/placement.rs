@@ -128,10 +128,14 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.merge_instance_nodes(&plan, &nodes);
         let nets = self.nets(&placing, &plan, declared_by);
-        let origins = placing.alias.map(|alias| self.param_origins(&placing, alias, param_plans.len()));
+        let origins = self.param_origins(&placing, param_plans.len());
+        let alias_path = placing.alias.map(|alias| crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, alias)));
         let instance = self.state.builder.instance(InstanceSpec { path: placing.path.clone(), name: placing.name, body: plan.body, parent: placing.parent, nodes: nodes.clone(), params, origin: placing.origin });
-        if let Some(origins) = origins
-            && let Err(error) = self.state.builder.set_param_origins(instance, origins)
+        if let Err(error) = self.state.builder.set_param_origins(instance, origins) {
+            self.internal_error(&error.to_string());
+        }
+        if let Some(alias) = alias_path
+            && let Err(error) = self.state.builder.set_alias(instance, alias)
         {
             self.internal_error(&error.to_string());
         }
@@ -321,11 +325,11 @@ impl StructureLowering<'_, '_, '_> {
         self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone())
     }
 
-    /// Where the value of each of the `count` params of an instance placed through `alias` came from (§21 rule 11): the block of
-    /// the alias of the chain that wrote the value given, the placement's block, else the default. A value the host bound before
+    /// Where the value of each of the `count` params of an instance came from (§21 rule 11): the block of the alias of the
+    /// chain (when the placement is written through one) that wrote the value given, the placement's block, else the default. A value the host bound before
     /// the run is the host's, which the host records; here it is the placement's or the default.
-    fn param_origins(&self, placing: &Placing, alias: DeclarationId, count: usize) -> Vec<ParamOrigin> {
-        let chain = self.state.design.alias_chain(alias);
+    fn param_origins(&self, placing: &Placing, count: usize) -> Vec<ParamOrigin> {
+        let chain = placing.alias.map(|alias| self.state.design.alias_chain(alias)).unwrap_or_default();
         (0..count)
             .map(|index| match placing.given.iter().find(|(i, _, _)| *i as usize == index) {
                 None => ParamOrigin::Default,

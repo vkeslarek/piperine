@@ -2,11 +2,91 @@
 //! structural; the top's ports with their direction and type; every record stream with its
 //! fields. The value of a param is the one the run uses (a `set` of the request is applied).
 
-use piperine_ir::{CarrierRole, TypeConstant, Ir, NodeRole, ValueType};
+use piperine_ir::{CarrierRole, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
+use piperine_language::pom::{Design, Reflect};
 
 use crate::composite::CellShape;
 use crate::params::Params;
 use crate::table::TableCell;
+
+/// Where the value a param of an instance holds came from (§21 rule 11): the last of these that bound it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParamSource {
+    /// The module's default.
+    Default,
+    /// The block of the alias at this path.
+    Alias(String),
+    /// The placement's own block.
+    Placement,
+    /// A `set` the host made since elaboration.
+    Host,
+}
+
+impl std::fmt::Display for ParamSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ParamSource::Default => write!(f, "default"),
+            ParamSource::Alias(path) => write!(f, "alias {path}"),
+            ParamSource::Placement => write!(f, "placement"),
+            ParamSource::Host => write!(f, "host"),
+        }
+    }
+}
+
+impl ParamSource {
+    /// The source the elaborator recorded.
+    fn recorded(origin: &ParamOrigin) -> ParamSource {
+        match origin {
+            ParamOrigin::Default => ParamSource::Default,
+            ParamOrigin::Alias(path) => ParamSource::Alias(path.clone()),
+            ParamOrigin::Placement => ParamSource::Placement,
+        }
+    }
+}
+
+/// An alias of the design as its source declares it (§8.6), read from the object model at elaboration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AliasDeclaration {
+    /// The alias's path: `CMim`, `lib::CMim`.
+    pub path: String,
+    /// The target as written, generic arguments included.
+    pub target: String,
+    /// The path of the alias the target names, when it names one; `None` for a target that is a module.
+    pub target_alias: Option<String>,
+    /// The bindings of the alias's own block, as written: the param's name and the text of its value.
+    pub bindings: Vec<(String, String)>,
+}
+
+impl AliasDeclaration {
+    /// Every alias of `design`, in source order.
+    pub(crate) fn of_design(design: &Design) -> Vec<AliasDeclaration> {
+        design
+            .declarations()
+            .into_iter()
+            .filter_map(|declaration| declaration.as_alias())
+            .map(|alias| AliasDeclaration {
+                path: alias.qualified_name(),
+                target: alias.target_path().text().to_string(),
+                target_alias: alias.target().and_then(|target| target.as_alias()).map(|target| target.qualified_name()),
+                bindings: alias.bindings().into_iter().map(|binding| (binding.name().to_string(), binding.value().text().to_string())).collect(),
+            })
+            .collect()
+    }
+}
+
+/// An alias listed with the instances placed through it (§21 rule 12).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AliasInfo {
+    /// The alias's path.
+    pub path: String,
+    /// The target as written.
+    pub target: String,
+    /// The bindings of the alias's own block, as written.
+    pub bindings: Vec<(String, String)>,
+    /// The paths of the instances placed through it, directly or through an alias whose target it is, in the design's order;
+    /// none for an alias nothing places.
+    pub instances: Vec<String>,
+}
 
 /// A param of an instance of the design.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,6 +104,8 @@ pub struct ParamInfo {
     pub check: Option<String>,
     /// Whether a write of the param re-creates the instance (a structural param).
     pub structural: bool,
+    /// Where the value came from: the module's default, an alias, the placement, or a `set` of the host.
+    pub origin: ParamSource,
 }
 
 /// A port of the top: a discrete `in` or `out` of a type, or an analog port of a nature.
@@ -55,6 +137,8 @@ pub struct Metadata {
     pub ports: Vec<PortInfo>,
     /// Record streams of all instances.
     pub streams: Vec<StreamInfo>,
+    /// Every alias of the design with the instances placed through it.
+    pub aliases: Vec<AliasInfo>,
 }
 
 impl Metadata {
@@ -68,7 +152,7 @@ impl Metadata {
 
     /// The metadata of `ir`, each param shown with its value in `held`, the table a run starts
     /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param.
-    pub(crate) fn of(ir: &Ir, held: &Params) -> Metadata {
+    pub(crate) fn of(ir: &Ir, held: &Params, declared_aliases: &[AliasDeclaration]) -> Metadata {
         let mut params = Vec::new();
         for instance in ir.instances() {
             let body = instance.body();
@@ -95,7 +179,13 @@ impl Metadata {
                     // a param with no default holds no value until a placement gives it one: the absent cell
                     (None, None, _, _) => TableCell::Absent,
                 };
+                let origin = match (held.is_host_set(instance.path(), &param.name), instance.param_origins().get(i)) {
+                    (true, _) => ParamSource::Host,
+                    (false, Some(recorded)) => ParamSource::recorded(recorded),
+                    (false, None) => ParamSource::Default,
+                };
                 params.push(ParamInfo {
+                    origin,
                     name: param.name.clone(),
                     value_type: ir.written(&param.value_type),
                     value,
@@ -126,7 +216,32 @@ impl Metadata {
                 streams.push(StreamInfo { path: format!("{}.{}", instance.path(), stream.name), fields });
             }
         }
-        Metadata { params, ports, streams }
+        Metadata { params, ports, streams, aliases: Self::aliases(ir, declared_aliases) }
+    }
+
+    /// Each declared alias with the instances placed through it: through its own name, or through an alias whose chain reaches it.
+    fn aliases(ir: &Ir, declared: &[AliasDeclaration]) -> Vec<AliasInfo> {
+        declared
+            .iter()
+            .map(|alias| AliasInfo {
+                path: alias.path.clone(),
+                target: alias.target.clone(),
+                bindings: alias.bindings.clone(),
+                instances: ir.instances().filter(|instance| instance.alias().is_some_and(|head| Self::chain(declared, head).contains(&alias.path.as_str()))).map(|instance| instance.path().to_string()).collect(),
+            })
+            .collect()
+    }
+
+    /// The paths from the alias `head` to the end of its chain, `head` first; stops before a path met twice.
+    fn chain<'a>(declared: &'a [AliasDeclaration], head: &'a str) -> Vec<&'a str> {
+        let mut chain = vec![head];
+        while let Some(next) = declared.iter().find(|a| Some(a.path.as_str()) == chain.last().copied()).and_then(|a| a.target_alias.as_deref()) {
+            if chain.contains(&next) {
+                break;
+            }
+            chain.push(next);
+        }
+        chain
     }
 }
 
@@ -145,7 +260,7 @@ mod tests {
         let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param("given"), param("missing")], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))], origin });
         let ir = b.finish(top);
-        let metadata = Metadata::of(&ir, &Params::of(&ir));
+        let metadata = Metadata::of(&ir, &Params::of(&ir), &[]);
         let values: Vec<(&str, &TableCell)> = metadata.params.iter().map(|p| (p.name.as_str(), &p.value)).collect();
         assert_eq!(values.len(), 2, "{values:?}");
         assert!(values.iter().any(|(name, value)| *name == "missing" && **value == TableCell::Absent), "{values:?}");

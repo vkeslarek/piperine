@@ -501,11 +501,13 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] `Metadata` shows the origin of every param of an instance placed through a two-level alias, and `piperine info` prints it
-- [ ] the alias list names every instance, in generation loops too
-- [ ] a `set` that breaks a `where` is refused (`E0802`); an accepted one moves the origin to `host`
-- [ ] a `dc` sweep and a `sens` of an alias-bound param equal those of the same design written out in full
-- [ ] the Python host reads the origin and the alias list, and `host_surface.tsv` has their rows
+- [x] `Metadata` shows the origin of every param of an instance placed through a two-level alias, and `piperine info` prints it
+- [x] the alias list names every instance, in generation loops too
+- [x] a `set` that breaks a `where` is refused (`E0802`); an accepted one moves the origin to `host`
+- [x] a `dc` sweep and a `sens` of an alias-bound param equal those of the same design written out in full
+- [x] the Python host reads the origin and the alias list, and `host_surface.tsv` has their rows
+
+**Done (T7)**: `ParamInfo::origin` (`ParamSource`: `default`, `alias <path>`, `placement`, `host`), `Metadata::aliases` (`AliasInfo`: path, target and bindings as written, instance paths) and a fourth table and an `origin` column of `piperine info`. Decisions: the IR gained `InstanceData::alias` (the head as written, set by `IrBuilder::set_alias`, read by `InstanceHandle::alias`) because the origin of a param names the alias that bound it, not the one the placement was written through, and a generation loop's instances have no other link to their alias; the elaborator now records `param_origins` for every instance (a placement's own block and the defaults too), which the printed and serialized IR show only when an alias bound a param (`ParamOrigin::is_shown`), so every IR printed or serialized before is unchanged; the metadata of the live session therefore needs no read of the POM for the placement and default origins. The declared aliases (target, bindings, chain) are read from the POM at elaboration (`AliasDeclaration`) and kept by the session; an instance is listed under its alias and each alias its chain reaches. `host` is set by an accepted `set` of the param itself (`Params::is_host_set`), not by a param a placement derives from it. The `origin` column sits before `structural` so the table's last column stays `structural`. The Book's `piperine info` listing and its two sentences on the metadata follow the binary (T9 writes the alias section). GAPS H8 says an alias-bound param is an ordinary param. The Python host: `ParamInfo.origin`, `Metadata.aliases`, `AliasInfo`, rows in `host_surface.tsv` and `api_cases.tsv`. The tests are the_metadata_shows_the_origin_of_every_param_of_an_instance_placed_through_a_two_level_alias, the_alias_list_names_every_instance_in_generation_loops_too, a_set_of_an_alias_bound_param_is_checked_and_moves_its_origin_to_the_host, a_dc_sweep_and_a_sens_of_an_alias_bound_param_equal_those_of_the_design_written_out and, in Python, test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances.
 
 **Tests**: `crates/piperine-api/tests/session/aliases.rs`; the Python package's tests
 **Gate**: Build; Run host; `cargo test -p piperine-cli`; Run py

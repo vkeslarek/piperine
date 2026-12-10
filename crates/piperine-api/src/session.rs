@@ -49,7 +49,7 @@ use crate::failure::Failure;
 use crate::noise::{NoiseProbe, NoiseReport};
 use crate::held::ApiHeld;
 use crate::host::{HostAction, TimedChange, TimedSet};
-use crate::metadata::Metadata;
+use crate::metadata::{AliasDeclaration, Metadata};
 use crate::leaf_input::LeafInput;
 use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
 use crate::pins::{PinPins, Unbound};
@@ -118,6 +118,8 @@ pub struct Session {
     pub(crate) params: Params,
     /// The counts of the transient this session took, `None` before it and for any other analysis.
     statistics: Option<TransientStatistics>,
+    /// Every alias of the design as its source declares it, for the metadata's list of aliases.
+    aliases: Vec<AliasDeclaration>,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -387,7 +389,7 @@ impl Session {
     /// while the build runs, not after.
     pub fn open_announced(project: &ApiProject, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
         let backend = Backend::choose(None, None, spec.backend.as_deref())?;
-        let (ir, top) = Session::elaborate(project, spec)?;
+        let (ir, top, aliases) = Session::elaborate(project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
         let mut streams = Streams::of(ir.clone());
         Session::refuse_swept_records(spec, &streams)?;
@@ -410,7 +412,7 @@ impl Session {
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, compiled.as_ref(), &mut circuit)?;
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None })
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, aliases })
     }
 
     /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
@@ -636,7 +638,7 @@ impl Session {
     /// The stages before a backend: the design of `spec` read, every item type-checked, its top
     /// chosen, checked and elaborated. `open` and `ApiProject::check` run the same code, so a check
     /// finds what a run would.
-    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String), Failure> {
+    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<AliasDeclaration>), Failure> {
         let design = project.design(spec)?;
         if !design.diagnostics().is_empty() {
             let found = design.diagnostics().to_vec();
@@ -654,7 +656,7 @@ impl Session {
         // the elaborator lowers the variant of their values; every other binding is written below
         let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
         match Elaborator::new(&design).run_with(&top, &bound) {
-            Ok(ir) => Ok((Arc::new(ir), top)),
+            Ok(ir) => Ok((Arc::new(ir), top, AliasDeclaration::of_design(&design))),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),
         }
     }
@@ -841,7 +843,7 @@ impl Session {
     /// session's own table, `set`s and what they derive included), the top's ports and every
     /// record stream. No analysis runs, and none is needed.
     pub fn metadata(&self) -> Metadata {
-        Metadata::of(&self.ir, &self.params)
+        Metadata::of(&self.ir, &self.params, &self.aliases)
     }
 
     /// The top of `spec` and what its design declares, elaborated and nothing else: no backend
@@ -853,7 +855,7 @@ impl Session {
     /// not otherwise. Diagnostics are the `Failure` of a design that does not elaborate, as
     /// `Session::open` gives them.
     pub fn describe(project: &ApiProject, spec: &RunSpec, settings: &dyn Fn() -> Result<Settings, Failure>) -> Result<(String, Metadata), Failure> {
-        let (ir, top) = Session::elaborate(project, spec)?;
+        let (ir, top, aliases) = Session::elaborate(project, spec)?;
         let mut table = Params::of(&ir);
         let backend = Backend::choose(None, None, spec.backend.as_deref())?;
         let sets_a_param = !spec.params.is_empty() || !spec.param_texts.is_empty();
@@ -881,7 +883,7 @@ impl Session {
             let target = ParamTarget::resolve_text(&ir, ir.top().path(), entry)?;
             Session::set_target_text(&mut table, Some(derive), &mut unbound, &ir, &target, text)?;
         }
-        Ok((top, Metadata::of(&ir, &table)))
+        Ok((top, Metadata::of(&ir, &table, &aliases)))
     }
 
     /// The plot of the run that has completed, drawn from the rows of its table: every accepted
