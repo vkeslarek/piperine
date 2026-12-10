@@ -1244,3 +1244,14 @@ Inside a phase every task depends on the task before it, and the diagrams are ch
 | T22, T24, T37, T38 | Book | listing and claim tests | the rows and citing tests are in the task |
 | T25 | Python host | integration (installed package) | in the task |
 | T1, T2, T11, T14, T19, T23, T32 to T36, T39 to T42 | ledger, decisions, guards data, manifests, comments, documents | none | none: build gate and guards |
+
+### Handoff notes of T13 to T26 (Sonnet executor)
+
+- T14: the frozen ir-rust `Run backend` line (`backend::`) no longer selects the moved parity test `bench_library::the_rust_bench_runs_loaded_modules`; an allowance row in `allowances/proof_ledger.tsv` holds it.
+- T15 to T19: a test of the interpreter or of the choice is removed only when its subject was the interpreter; each removed test has a `removed:` row in `coverage.tsv`. Three analyses/grid tests lost `_on_both_backends`.
+- T18: `tests/commands/process.rs` lost its `PIPERINE_BACKEND` handling in T18 (the harness), the rest of T20 follows in T20.
+- T20/T21: the first line of `run` and `info` kept `, backend <name>` through T20 so that every task's gate stays green; T21 removed it.
+- T24: `test_session.py` compared a list with a tuple of columns and failed before this task; fixed with `tuple(...)`. The Book's block-count assertion is 367.
+- T25: `RequestKeys.COMMAND_LINE_ONLY` lists `backend` until the Rust field leaves in T30; `src/session.rs` of the Python host reads `Settings::from_environment()` and leaves the run key to `Session::open`.
+- T26: `FusionSession::open_interpreted` keeps the one fusion test that still asks for the interpreter until T28.
+- Guards re-pin after T24 to T26: census rows of `piperine-api` and `piperine-parity` (no task of its own).

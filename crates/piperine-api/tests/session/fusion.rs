@@ -55,16 +55,16 @@ impl FusionSession {
 
     /// The `op` run of the design, its options changed by `options`.
     fn open(&self, options: impl FnOnce(&mut RunSpec)) -> Session {
-        self.open_asking(None, options)
+        self.open_with_backend(None, options)
     }
 
-    /// The `op` run of the design on the interpreter, until interpreter-removal T28 removes it.
+    /// The `op` run of the design on the interpreter, kept only while the interpreter is still a backend.
     fn open_interpreted(&self) -> Session {
-        self.open_asking(Some("interp".into()), |_| {})
+        self.open_with_backend(Some("interp".into()), |_| {})
     }
 
     /// The `op` run of the design, on `backend` when one is asked for, its options changed by `options`.
-    fn open_asking(&self, backend: Option<String>, options: impl FnOnce(&mut RunSpec)) -> Session {
+    fn open_with_backend(&self, backend: Option<String>, options: impl FnOnce(&mut RunSpec)) -> Session {
         let project = ApiProject::file(&self.file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), backend, top: Some("Top".into()), ..RequestOverrides::default() };
         let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
