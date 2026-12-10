@@ -8,6 +8,7 @@ use piperine_numbers::format::BinaryFormat;
 use piperine_numbers::half::Float16;
 use piperine_numbers_fixtures::random::ShiftGenerator;
 use std::cmp::Ordering;
+use std::thread;
 
 /// The scenario of one test: the oracle and the comparison of patterns.
 struct HalfScenario {
@@ -59,6 +60,22 @@ impl HalfScenario {
         }
     }
 
+    /// Checks every binary operation on the pair each word holds (its bits 0 to 15 and 32 to 47), the words split
+    /// over the threads of the machine: the same pairs in the same order as one thread would check, `rem_euclid`
+    /// and `hypot` on one pair in eight (they cost two exact roots or divisions).
+    fn check_pairs(&self, words: &[u64]) {
+        let workers = thread::available_parallelism().map(|number| number.get()).unwrap_or(4);
+        thread::scope(|scope| {
+            for worker in 0..workers {
+                scope.spawn(move || {
+                    for (index, word) in words.iter().enumerate().skip(worker).step_by(workers) {
+                        self.check_binary(*word as u16, (*word >> 32) as u16, index % 8 == 0);
+                    }
+                });
+            }
+        });
+    }
+
     /// Checks every binary operation on one pair.
     fn check_binary(&self, left: u16, right: u16, full: bool) {
         let (a, b) = (left as u128, right as u128);
@@ -107,9 +124,6 @@ fn binary_f16_operations_are_correctly_rounded() {
         }
     }
     let mut random = ShiftGenerator::new(95);
-    for index in 0..(1u32 << 22) {
-        let word = random.next_bits();
-        // `rem_euclid` and `hypot` cost two exact roots or divisions: one pair in eight.
-        scenario.check_binary(word as u16, (word >> 32) as u16, index % 8 == 0);
-    }
+    let words: Vec<u64> = (0..(1u32 << 22)).map(|_| random.next_bits()).collect();
+    scenario.check_pairs(&words);
 }

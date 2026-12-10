@@ -11,16 +11,16 @@ use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_solver::prelude::{BranchIdentifier, CircuitInstance, NodeIdentifier, ParamValue};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
+use crate::compile_cache::CompileCache;
 use crate::corpus::Corpus;
 
 /// A twin as a bound circuit that answers to the `.cir` names.
 ///
 /// The fields drop in order: the circuit, which holds the loaded library's modules, goes before
-/// the library and before the cache directory the library was built in.
+/// the library.
 pub struct Bench {
     circuit: CircuitInstance,
     compiled: Compiled,
-    _cache: Option<tempfile::TempDir>,
     fixture: String,
     top: String,
     ir: Ir,
@@ -37,9 +37,15 @@ impl Bench {
         Self::load_file(fixture, Self::twin_path(fixture))
     }
 
+    /// Loads `tests/e2e/twins/<fixture>.msl` as the compiled design, built with `settings` (a test that must see
+    /// the build hands the settings of a cache that holds no design).
+    pub fn load_into(fixture: &str, settings: &Settings) -> Bench {
+        Self::built(fixture, Self::twin_path(fixture), &StructuralOverrides::none(), settings)
+    }
+
     /// Loads the twin text at `path` as the compiled design, reported under the name `fixture`.
-    /// The design is transpiled and built with `rustc` into a cache directory of this bench's
-    /// own, unless `PIPERINE_CACHE_DIR` names one; a failure names its stage.
+    /// The design is transpiled and built with `rustc` into the cache the tests share, unless
+    /// `PIPERINE_CACHE_DIR` names one; a failure names its stage.
     pub fn load_file(fixture: &str, path: impl Into<PathBuf>) -> Bench {
         Self::load_file_with(fixture, path, &StructuralOverrides::none())
     }
@@ -47,6 +53,11 @@ impl Bench {
     /// [`load_file`](Self::load_file) with the before-run bindings `overrides` (`<instance>.<param>`)
     /// handed to the elaborator, so a binding of a structural param selects its body variant.
     pub fn load_file_with(fixture: &str, path: impl Into<PathBuf>, overrides: &StructuralOverrides) -> Bench {
+        Self::built(fixture, path, overrides, &Self::settings(fixture))
+    }
+
+    /// The twin text at `path` elaborated under `overrides`, compiled with `settings` and bound.
+    fn built(fixture: &str, path: impl Into<PathBuf>, overrides: &StructuralOverrides, settings: &Settings) -> Bench {
         let design = Design::builder().root_file(path).build();
         if !design.diagnostics().is_empty() {
             Self::fail(fixture, "parse", design.diagnostics());
@@ -59,26 +70,23 @@ impl Bench {
             Self::fail(fixture, "typeck", &found);
         }
         let ir = Elaborator::new(&design).run_with(top, overrides).unwrap_or_else(|found| Self::fail(fixture, "elaborate", &found));
-        let (settings, cache) = Self::settings(fixture);
         let transpiler = Transpiler::new(Arc::new(ir.clone())).unwrap_or_else(|error| panic!("{fixture}: stage `transpile`: {error}"));
-        let compiled = transpiler.compile(&settings).unwrap_or_else(|error| panic!("{fixture}: stage `compile`: {error}"));
+        let compiled = transpiler.compile(settings).unwrap_or_else(|error| panic!("{fixture}: stage `compile`: {error}"));
         let circuit = compiled.circuit().unwrap_or_else(|error| panic!("{fixture}: stage `bind`: {error}"));
-        Bench { circuit, compiled, _cache: cache, fixture: fixture.to_string(), top: top.clone(), ir }
+        Bench { circuit, compiled, fixture: fixture.to_string(), top: top.clone(), ir }
     }
 
-    /// The compiler settings of a bench: those of the environment when it names a cache
-    /// directory, else the environment's compiler with a fresh temporary cache, so a test run
-    /// never writes the user's own cache.
-    fn settings(fixture: &str) -> (Settings, Option<tempfile::TempDir>) {
+    /// The compiler settings of a bench: those of the environment when it names a cache directory, else the
+    /// environment's compiler building into the cache the tests share, so a test run never writes the user's own
+    /// cache and a twin is compiled once.
+    fn settings(fixture: &str) -> Settings {
         let named = std::env::var("PIPERINE_CACHE_DIR").ok().filter(|dir| !dir.is_empty());
-        let cache = named.is_none().then(|| tempfile::tempdir().unwrap_or_else(|error| panic!("{fixture}: stage `settings`: a temporary cache: {error}")));
-        let temporary = cache.as_ref().map(|dir| dir.path().to_string_lossy().into_owned());
-        let settings = Settings::resolve(&|name| match (name, &temporary) {
-            ("PIPERINE_CACHE_DIR", Some(dir)) => Some(dir.clone()),
+        let cache = named.unwrap_or_else(|| CompileCache::shared().path().to_string_lossy().into_owned());
+        Settings::resolve(&|name| match name {
+            "PIPERINE_CACHE_DIR" => Some(cache.clone()),
             _ => std::env::var(name).ok(),
         })
-        .unwrap_or_else(|error| panic!("{fixture}: stage `settings`: {error}"));
-        (settings, cache)
+        .unwrap_or_else(|error| panic!("{fixture}: stage `settings`: {error}"))
     }
 
     /// The elaborated design the bench runs.

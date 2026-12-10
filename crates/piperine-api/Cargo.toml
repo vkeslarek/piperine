@@ -30,6 +30,11 @@ path = "tests/buck_long.rs"
 test = false
 
 [[test]]
+name = "buck_accuracy"
+path = "tests/buck_accuracy/main.rs"
+test = false
+
+[[test]]
 name = "digital_bench"
 path = "tests/digital_bench/main.rs"
 test = false

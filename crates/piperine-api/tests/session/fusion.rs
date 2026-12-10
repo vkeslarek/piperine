@@ -13,6 +13,7 @@ use piperine_digital_solver::landing::TimePointRule;
 use piperine_plan::{FusionChoice, FusionExclusion, FusionMode, FusionModeRequest};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
+use piperine_parity::compile_cache::CompileCache;
 
 /// A design and the sessions opened over it, each building into the cache of this value.
 struct FusionSession {
@@ -40,7 +41,7 @@ impl FusionSession {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("counter.msl");
         fs::write(&file, text).expect("write");
-        let settings = Settings { rustc: None, cache: directory.path().join("cache") };
+        let settings = CompileCache::shared().settings();
         FusionSession { _directory: directory, file, settings }
     }
 

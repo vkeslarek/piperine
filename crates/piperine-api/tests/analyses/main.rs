@@ -1,5 +1,3 @@
-//! `Session::run` and the tables it gives for each analysis, and the buck converter held to its accuracy and timed against ngspice on its power stage. Each former target is a module of this one.
+//! `Session::run` and the tables it gives for each analysis. The buck converter held to its accuracy and timed against ngspice on its power stage is the on-demand target `buck_accuracy`.
 
 mod analyses;
-mod buck_accuracy;
-mod power_stage_bench;

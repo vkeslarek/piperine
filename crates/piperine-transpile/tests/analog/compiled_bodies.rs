@@ -8,14 +8,14 @@ use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::RawDeviceType;
 use piperine_ir::{Ir, IrBuilder};
 use piperine_plan::Modules;
-use piperine_transpile::{Compiled, Settings, Transpiler};
+use piperine_transpile::{Compiled, Transpiler};
 
 use piperine_ir_fixtures::devices::Devices;
+use piperine_parity::compile_cache::CompileCache;
 
 /// The five bodies, compiled. The cache directory lives as long as this does.
 pub struct CompiledBodies {
     pub compiled: Compiled,
-    _cache: tempfile::TempDir,
 }
 
 /// What one call wrote: each written cell's bytes, and the partials.
@@ -50,16 +50,15 @@ impl CompiledBodies {
         CompiledBodies::of(b.finish(top))
     }
 
-    /// `ir` compiled in a fresh cache.
+    /// `ir` compiled into the cache the tests share.
     pub fn of(ir: Ir) -> CompiledBodies {
-        let cache = tempfile::tempdir().expect("a temp dir");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = CompileCache::shared().settings();
         let ir = Arc::new(ir);
         let compiled = Transpiler::new(ir.clone())
             .unwrap_or_else(|e| panic!("{e}"))
             .compile(&settings)
             .unwrap_or_else(|e| panic!("{e}"));
-        CompiledBodies { compiled, _cache: cache }
+        CompiledBodies { compiled }
     }
 
     /// The body names, in the design's order, that have a module.

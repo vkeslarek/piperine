@@ -82,6 +82,17 @@ impl UnnamedTests {
             .collect()
     }
 
+    /// The key of every `#[test]` of the judged crates, cited or not: what a row of the verdict file may name.
+    /// A row whose test a record has come to cite stays valid, so the file a feature writes last (its
+    /// `proofs.md`, which prints every test of the targets it ran) never turns the rows of those tests stale.
+    pub fn tests(scan: &ItemScan) -> BTreeSet<String> {
+        scan.items()
+            .iter()
+            .filter(|item| item.permit == Some(FreeFunctionPermit::TestAttribute))
+            .filter_map(|item| Self::key(&item.file, &item.crate_name, &item.name))
+            .collect()
+    }
+
     /// The path of the verdict file.
     pub fn verdict_path(root: &Path) -> PathBuf {
         root.join(VERDICT_FILE)

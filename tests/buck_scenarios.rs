@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use piperine::{RequestAnalysis, TableCell, RequestOverrides, ParamValue, ApiProject, Session};
+use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::scenario::{CompletedRun, Crossing, DiscreteTrace, NamedColumn, Ramp, ScenarioBatch, ScenarioRun, Stimulus, Trace};
-use piperine_transpile::Settings;
 
 /// The scenario package and what its tests ask of it.
 struct Package;
@@ -49,11 +49,11 @@ impl Package {
         ApiProject::at(&Package::directory()).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
-    /// A session of the run `run`, built into `cache`.
-    fn open(run: &str, cache: &Path) -> Session {
+    /// A session of the run `run`, built into the cache the tests share.
+    fn open(run: &str) -> Session {
         let project = Package::project();
         let spec = project.request(Some(run), &RequestOverrides::default()).unwrap_or_else(|failure| panic!("{run}: {failure}"));
-        Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|failure| panic!("{run}: {failure}"))
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{run}: {failure}"))
     }
 
     /// Every file under `dir`, relative to it.
@@ -106,9 +106,8 @@ fn every_run_samples_the_thirteen_signals_on_a_10_nanoseconds_grid() {
 fn every_run_accepts_the_five_ports_and_three_params() {
     // BS-01 AC 3: a drive of `en`, `sp_wr`, `sp_data`, `load_step` and `inject` at 0, and a timed
     // set of `buck.vin_nom`, `buck.r_load` and `buck.r_step` at 1 us; the run is opened, not run
-    let cache = tempfile::tempdir().expect("a build cache");
     for run in Package::RUNS {
-        let mut session = Package::open(run, cache.path());
+        let mut session = Package::open(run);
         let ports = [("en", ParamValue::Bool(false)), ("sp_wr", ParamValue::Bool(false)), ("sp_data", ParamValue::Integer(100)), ("load_step", ParamValue::Bool(false)), ("inject", ParamValue::Bool(false))];
         for (port, value) in ports {
             session.drive(port, value, 0.0).unwrap_or_else(|failure| panic!("{run}: the drive of `{port}`: {failure}"));
@@ -129,8 +128,7 @@ fn the_scenario_package_checks_with_no_diagnostic() {
 #[test]
 fn opening_a_run_leaves_only_the_package_sources() {
     // BS-01 AC 6: no lock file and no build output lands in the tree
-    let cache = tempfile::tempdir().expect("a build cache");
-    let session = Package::open("setpoint", cache.path());
+    let session = Package::open("setpoint");
     let expected: BTreeSet<PathBuf> = ["Piperine.toml", "src/lib.msl"].map(PathBuf::from).into();
     assert_eq!(Package::files(&Package::directory()), expected);
     drop(session);

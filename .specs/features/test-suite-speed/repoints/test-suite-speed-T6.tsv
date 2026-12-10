@@ -1,0 +1,3 @@
+# T6 removed the duplicate of the corpus comparison: the ten exclusion designs are cases of the differential test.
+replace piperine-parity/fusion::report::every_exclusion_design_runs_the_same_fused_and_unfused piperine-parity/fusion::differential::every_design_runs_the_same_fused_and_unfused
+replace piperine-parity/fusion::every_exclusion_design_runs_the_same_fused_and_unfused piperine-parity/fusion::differential::every_design_runs_the_same_fused_and_unfused

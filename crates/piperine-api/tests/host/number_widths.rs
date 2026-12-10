@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use piperine_api::{TableCell, Failure, FloatCell, FloatFormat, RequestOverrides, ApiProject, Session, WideCell};
 use piperine_ir::ValueType;
-use piperine_transpile::Settings;
+use piperine_parity::compile_cache::CompileCache;
 
 /// A design with a param of each new width.
 const PARAMS: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
@@ -22,18 +22,16 @@ const PARAMS: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64
 struct Host;
 
 impl Host {
-    /// An operating-point session of `PARAMS`, in a cache of its own.
-    fn session() -> (Session, tempfile::TempDir) {
-        let cache = tempfile::tempdir().expect("a cache");
+    /// An operating-point session of `PARAMS`.
+    fn session() -> Session {
         let dir = tempfile::tempdir().expect("a source directory");
         let file: PathBuf = dir.path().join("top.msl");
         fs::write(&file, PARAMS).expect("the source");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
-        let session = Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
-        (session, cache)
+        let settings = CompileCache::shared().settings();
+        Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The cell the session shows for `Top.l.<param>`.
@@ -96,7 +94,7 @@ fn the_host_reads_each_width_as_one_exact_value() {
 fn a_param_of_each_width_shows_its_default_and_is_set_by_text_in_its_own_format() {
     // A.8 rule 8, §3.2: a param of a number width shows its exact default, a `--param` text is read in the param's own format
     // (never through an `f64`) and reads back as the same value, and a text that is no value of the type refuses (`E0802`) and changes nothing
-    let (mut session, _cache) = Host::session();
+    let mut session = Host::session();
     assert_eq!(Host::float_text(&Host::shown(&session, "a")), "1.5");
     assert_eq!(Host::float_text(&Host::shown(&session, "h")), "0.5");
     assert_eq!(Host::float_text(&Host::shown(&session, "q")), "0.1");

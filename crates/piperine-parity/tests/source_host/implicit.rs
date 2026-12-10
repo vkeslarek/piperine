@@ -27,8 +27,7 @@ impl Bench {
 
     /// The compile cache the runs share.
     fn settings() -> Settings {
-        let dir = CompileCache::shared();
-        Settings { rustc: None, cache: dir.path().to_path_buf() }
+        CompileCache::shared().settings()
     }
 
     /// The session of the bench `top` under `overrides`, or the failure that refused it. The project it opened is kept

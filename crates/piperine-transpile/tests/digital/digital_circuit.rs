@@ -22,6 +22,7 @@ use piperine_ir_fixtures::single_body;
 
 use single_body::Alone;
 use digital::Buck;
+use piperine_parity::compile_cache::CompileCache;
 
 /// The designs of the carrier-port tests.
 struct CircuitDesigns;
@@ -165,17 +166,16 @@ impl CircuitDesigns {
 struct CircuitRun;
 
 impl CircuitRun {
-    fn settings(cache: &tempfile::TempDir) -> Settings {
-        Settings { rustc: None, cache: cache.path().to_path_buf() }
+    fn settings() -> Settings {
+        CompileCache::shared().settings()
     }
 
     /// Compiles `ir`, runs the circuit for 30 ns and returns the bytes of the net `Top.q`.
     fn output_after(ir: Ir) -> Vec<u8> {
         let ir = Arc::new(ir);
-        let cache = tempfile::tempdir().expect("a temp dir");
         let compiled = Transpiler::new(ir.clone())
             .unwrap_or_else(|e| panic!("{e}"))
-            .compile(&CircuitRun::settings(&cache))
+            .compile(&CircuitRun::settings())
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(compiled.report().warnings, "");
         // `Osc.clk` and `Dff.clk` meet on the net `Top.clk`: the solver has the nets by the names the
@@ -212,10 +212,9 @@ fn carrier_ports_bind_to_design_nets() {
 fn every_buck_slice_body_compiles_with_no_warning() {
     let (ir, names) = CircuitDesigns::buck_slice();
     let ir = Arc::new(ir);
-    let cache = tempfile::tempdir().expect("a temp dir");
     let compiled = Transpiler::new(ir.clone())
         .unwrap_or_else(|e| panic!("{e}"))
-        .compile(&CircuitRun::settings(&cache))
+        .compile(&CircuitRun::settings())
         .unwrap_or_else(|e| panic!("{e}"));
     // RS-01 AC 1: the compiler's standard error is empty, so no warning either
     assert_eq!(compiled.report().warnings, "", "rustc standard error");
@@ -257,8 +256,7 @@ fn a_net_starts_at_its_own_initial_value() {
     // reaction has only scheduled its first toggle (2.5 ns later): the net holds its init
     let clk_at_start = |init: Option<bool>| {
         let ir = Arc::new(CircuitDesigns::parent_clocked(true, init));
-        let cache = tempfile::tempdir().expect("a temp dir");
-        let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&CircuitRun::settings(&cache)).unwrap_or_else(|e| panic!("{e}"));
+        let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&CircuitRun::settings()).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(compiled.report().warnings, "");
         let mut circuit = PlanNetlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
         let bound = circuit.bound_mut();

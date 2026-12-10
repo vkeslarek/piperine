@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! <cache>/rust/abi-<key>/libpiperine_abi.rlib
-//! <cache>/rust/<key>/{design.rs, runtime.rs, <dll prefix>design<dll suffix>, manifest}
+//! <cache>/rust/<key>/{design.rs, runtime.rs, <dll prefix>design<dll suffix>, manifest, warnings}
 //! ```
 //!
 //! The cache directory is created private (`0700` on Unix): the library hash the manifest
@@ -76,7 +76,7 @@ impl CacheManifest {
     }
 }
 
-/// One built design: a directory holding its source, runtime source, library and manifest.
+/// One built design: a directory holding its source, runtime source, library, manifest and the warnings of its build.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CacheEntry {
     directory: PathBuf,
@@ -112,6 +112,17 @@ impl CacheEntry {
     /// The path of the entry's manifest.
     pub fn manifest_path(&self) -> PathBuf {
         self.directory.join("manifest")
+    }
+
+    /// The path of the file that keeps the standard error of the compiler that built the library.
+    pub fn warnings_path(&self) -> PathBuf {
+        self.directory.join("warnings")
+    }
+
+    /// The warnings of the build that made this entry: the text of [`CacheEntry::warnings_path`], empty when
+    /// the build printed none or the entry was made before the file was kept.
+    pub fn warnings(&self) -> String {
+        std::fs::read_to_string(self.warnings_path()).unwrap_or_default()
     }
 
     /// Reads the manifest; a missing or malformed one is `Error::Cache`.

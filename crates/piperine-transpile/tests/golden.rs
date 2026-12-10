@@ -13,13 +13,14 @@ use piperine_ir::{
     Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, InstanceSpec, Ir, IrBuilder, NodeRole, Operator,
     IrOrigin, BodyParam, QuantityRole, Statement, Terminal, ValueType,
 };
-use piperine_transpile::{Settings, Transpiler};
+use piperine_transpile::Transpiler;
 
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::circuits;
 
 use circuits::HandCircuits;
 use devices::{Devices, ExpressionBuilder};
+use piperine_parity::compile_cache::CompileCache;
 
 /// The designs the golden tests print: the five M1 bodies and a body whose names are Rust keywords.
 struct GoldenDesigns;
@@ -269,8 +270,7 @@ fn a_design_with_nothing_to_run_has_no_module() {
 
     // verification F8: the library is built and loads with 0 modules, and the circuit made from
     // it binds no device
-    let cache = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let compiled = Transpiler::new(Arc::new(ir)).and_then(|t| t.compile(&settings)).unwrap_or_else(|e| panic!("{e}"));
     assert!(compiled.loaded().file().is_file(), "a library is built");
     assert_eq!(compiled.loaded().names(), Vec::<&str>::new(), "0 modules");

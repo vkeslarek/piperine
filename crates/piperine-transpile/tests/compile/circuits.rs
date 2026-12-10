@@ -22,7 +22,7 @@ impl Built {
     /// The design compiled under fresh settings, and the circuit its modules bind.
     fn circuit(ir: Ir) -> (Ir, piperine_solver::prelude::CircuitInstance) {
         let _turn = crate::compiled::ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let (_cache, settings) = CompileTarget::fresh();
+        let settings = CompileTarget::shared();
         let compiled = CompileTarget::compile(&ir, &settings);
         let circuit = compiled.circuit().unwrap_or_else(|e| panic!("circuit: {e}"));
         (ir, circuit)
@@ -30,7 +30,7 @@ impl Built {
 
     fn compiled(ir: &Ir) -> Compiled {
         let _turn = crate::compiled::ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let (_cache, settings) = CompileTarget::fresh();
+        let settings = CompileTarget::shared();
         CompileTarget::compile(ir, &settings)
     }
 }
