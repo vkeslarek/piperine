@@ -194,8 +194,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] The entry exists with its scope, the three superseded sentences marked, and the user's request quoted
-- [ ] `cargo test -p piperine-repository-guards --test boundaries` passes (the state guards read this file)
+- [x] The entry exists with its scope, the three superseded sentences marked, and the user's request quoted
+- [x] `cargo test -p piperine-repository-guards --test boundaries` passes (the state guards read this file)
 
 **Tests**: none
 **Gate**: Guards
