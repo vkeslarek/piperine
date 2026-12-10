@@ -743,3 +743,27 @@ FIGURE FS-NN.3 aliasflops aliasflops=6.340e-5 flops=5.704e-5
 GATE FS-NN.3 aliasflops front_end_marginal(10000,100000) <= 1.5 * flops PASS
 GATE FS-NN.3 all worst of 1 PASS
 ```
+
+## The memory of an open (Phase 6)
+
+Bytes per element of the host's heap (`compile_bench_heap`, the `MEMORY` line: the live bytes after a stage and the
+peak while it ran, `memory.md`), and the seconds and the resident size of `compile_bench` beside them. Each "before"
+is the binary of the commit before the task, built in a detached worktree; before and after alternate in one session,
+pinned to core 2, alone on it.
+
+- 2026-12-10, T34: the T33 binaries (`458fe7d24`) and the T34 binaries, 20:38 to 20:41, load 3.9 to 1.5 (this lane's
+  release build ending on the other cores): `MEMORY` of `flops10000` and `flops100000` once each, then `flops100000`
+  of `compile_bench` alternated twice (the seconds and the resident figures are the means of the two rounds). A first
+  form of the change (store the parser's tree, no copy) left the load's peak at 9 225 and raised what the load keeps
+  to 8 343 bytes per element: the parser's tree holds the capacity its lists grew by (a list of one path segment
+  holds four), about twice the bytes of its copy. The change kept is the copy, made before the file is lowered, with
+  the parser's tree dropped first.
+
+| Task | Case | Measure | Before | After | Commit |
+| ---- | ---- | ------- | ------ | ----- | ------ |
+| T34 | flops100000 | load, peak (bytes per element) | 10 175 | 7 171 | T34 |
+| T34 | flops100000 | load, live (bytes per element) | 6 272 | 6 272 | T34 |
+| T34 | flops10000 | load, peak (bytes per element) | 10 305 | 7 240 | T34 |
+| T34 | flops100000 | open, peak (bytes per element) | 10 216 | 9 246 (now the elaboration's) | T34 |
+| T34 | flops100000 | load (s) | 3.172 | 3.057 | T34 |
+| T34 | flops100000 | cold open, peak resident (KiB) | 1 176 416 | 1 102 806 | T34 |

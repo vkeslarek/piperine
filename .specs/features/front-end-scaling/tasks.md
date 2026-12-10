@@ -1017,15 +1017,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] one new test per holder: the bytes per element of the stage, read through `HeapCounter`, are at most the budget of `memory.md`
-- [ ] `the_printed_pom_is_the_same_before_and_after_the_indexes` and every existing target of `piperine-language` pass unedited
-- [ ] `gains.md` gains this task's row (bytes per element, `flops100000`)
-- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+- [x] one new test per holder: the bytes per element of the stage, read through `HeapCounter`, are at most the budget of `memory.md`
+- [x] `the_printed_pom_is_the_same_before_and_after_the_indexes` and every existing target of `piperine-language` pass unedited
+- [x] `gains.md` gains this task's row (bytes per element, `flops100000`)
+- [x] Gate check passes: quick (`cargo test -p piperine-language`), bench
 
 **Tests**: integration
 **Gate**: bench
 
 **Commit**: `perf(language): a compile holds what memory.md budgets per element`
+
+**Done (T34)**: M1 closed. The first form (store the parser's tree, no copy) was measured and dropped: the parser's tree keeps the capacity its lists grew by and is about twice its copy (the load left 8 343 bytes per element live instead of 6 272). The form kept: `SourceFileData::compact` copies the parser's tree (each list as long as its contents) and drops it before the file is lowered; the lowering reads the copy, which is then stored (`Design::keep_syntax_tree`), in `Design::add_file` and `Lowerer::load_file`. `flops100000`: the load's peak 10 175 to 7 171 bytes per element, what it keeps unchanged (6 272), the open's peak 10 216 to 9 246 (now the elaboration's); `the_load_holds_one_syntax_tree_per_file` (`compile_bench_heap`): 1.11 times at `flops10000`, budget 1.15. Every target of `piperine-language` passes unedited (19 targets). Gate: quick, bench (`compile_bench_heap` and `compile_bench` on `flops100000`, before and after alternated, `gains.md`).
 
 ---
 

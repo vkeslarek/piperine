@@ -3,7 +3,8 @@
 //! this is a target of its own beside `compile_bench`, whose seconds it would move: it times nothing. A case of the
 //! compile bench is opened stage by stage, each product held as `Session::open` holds it, then opened whole with the
 //! session held; one `MEMORY` line per case. `COMPILE_BENCH_MEMORY=<case,...>` names the cases (none: the test prints
-//! `SKIP`); a 100 000 or 1 000 000 case is opened only when named, in a process of its own, inside a memory scope.
+//! `SKIP`); a 100 000 or 1 000 000 case is opened only when named, in a process of its own, inside a memory scope. The
+//! holders `memory.md` budgets are each held by a test at 10 000 that runs under any setting.
 //!
 //! Run it in release, by name (`test = false`, registered in `suite_hygiene.rs`), alone on the machine:
 //!
@@ -44,6 +45,21 @@ fn the_memory_of_an_open_stage_by_stage() {
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         println!("{}", StageMemory::measure(&case, &settings, &HEAP).line());
     }
+}
+
+/// The load holds one syntax tree per file: its peak is at most 1.15 times the bytes it leaves live, at `flops10000`
+/// (`memory.md`, M1: a second tree while the file was lowered made it 1.58).
+#[test]
+fn the_load_holds_one_syntax_tree_per_file() {
+    let _turn = HEAP.alone();
+    let request = CaseRequest::of(&CompileSeries::named("flops10000").expect("the case flops10000"));
+    let base = HEAP.begin();
+    let design = request.project.design(&request.spec).expect("the case loads");
+    let peak = HEAP.peak_since(base);
+    let live = HEAP.begin().saturating_sub(base);
+    drop(design);
+    let ratio = peak as f64 / live.max(1) as f64;
+    assert!(ratio <= 1.15, "the load peaked at {peak} bytes and left {live} live: {ratio:.2} times, over 1.15");
 }
 
 /// A `MEMORY` line names every stage with its live bytes, its peak and its bytes per element.

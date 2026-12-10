@@ -52,14 +52,14 @@ it is the bind's. The resident size at the end of the cold open, from the `COMPI
 
 | Holder | Type | Bytes per element | Kept after the stage |
 | ------ | ---- | ----------------- | -------------------- |
-| The syntax tree of the file | `ast::File` in `SourceFileData.ast` (two `ModuleItem` of 552 bytes inline in the module's `body`, the boxed callee, the argument and path-segment vectors, an identifier `String` each) | 4 226 | yes: the POM keeps it (`SourceFile::ast()`, `docs/pom/reflection.md`) |
-| The POM's arenas | `DeclarationData` (304 bytes, 3 per element), `ExpressionNode` (168 bytes, 4 per element), `PathNode` (48, 4 per element), `PatternNode`, `TypeNode`, their vectors and names; `PomIndex` | about 1 950 | yes: the POM |
-| A second syntax tree while the file is lowered | `Design::add_file` and `Lowerer::load_file` store `parsed.file.clone()` and lower from the original, so two trees live until the file is lowered | 4 226 (transient) | no: dropped at the end of `add_file` |
+| The syntax tree of the file, as the parser returned it | `ast::File` (two `ModuleItem` of 552 bytes inline in the module's `body`, the boxed callee, the argument and path-segment vectors, an identifier `String` each; each list with the capacity it grew by) | 4 226 | no: the lowering reads it, then it is dropped at the end of `add_file` |
+| The syntax tree the POM keeps | `SourceFileData.ast`, `parsed.file.clone()`: the same tree, each list as long as its contents | about 2 150 (T34's measure: 8 343 live when the parser's tree was kept instead) | yes: the POM keeps it (`SourceFile::ast()`, `docs/pom/reflection.md`) |
+| The POM's arenas | `DeclarationData` (304 bytes, 3 per element), `ExpressionNode` (168 bytes, 4 per element), `PathNode` (48, 4 per element), `PatternNode`, `TypeNode`, their vectors and names; `PomIndex` | about 4 050 (1 950 inline in the arenas; the rest their lists, names and the index: the `Design`'s 6 272 less the kept tree and the text) | yes: the POM |
 | The token list | `Vec<(Token, Span)>`, 15 tokens of 56 bytes per element and an identifier `String` each | 1 199 (transient) | no: dropped when the parse ends, before the POM exists |
 | The text | `SourceFileData.text` | 57 | yes |
 
-The load's peak (10.2 kB) is the two trees and the POM: 4.2 + 4.2 + 1.95. `grid` and `genflops` load a few hundred
-lines: their load is the fixed cost.
+The load's peak (10.2 kB) is the two trees and the POM: the parser's tree (4.2) lives beside its copy (2.15) and the
+arenas (4.05) while the file is lowered. `grid` and `genflops` load a few hundred lines: their load is the fixed cost.
 
 **Check (+0.34 kB, `flops`).** The checker's side tables (`ImplementationIndex`, the name tables, the language items),
 built once on first use inside the `Design`. Small; kept with the `Design`.
@@ -100,15 +100,16 @@ unfused circuit.
 
 | Case | 1 | 2 | 3 |
 | ---- | - | - | - |
-| flops (peak, front end) | the syntax tree, 4.2 kB, kept | its clone while the file is lowered, 4.2 kB, transient | the POM's arenas, 1.95 kB, kept |
+| flops (peak, front end) | the parser's syntax tree, 4.2 kB, transient (lives while the file is lowered) | the POM's arenas and index, 4.05 kB, kept | the tree the POM keeps (its copy), 2.15 kB, kept |
 | flops (end of the open) | the fused circuit, 1.7 kB | the `Ir`, 1.2 kB (0.3 of it unused capacity) | the `Compiled` and the session's own, 0.7 kB |
 | grid (peak, bind) | the fused circuit, 1.7 kB | the transpiler's plans held through the bind, 1.0 kB | the `Ir`, 0.74 kB |
 | genflops (peak and end) | the unfused circuit, 7.6 kB | the `Ir`, 0.88 kB | the transpiler's plans held through the bind, 0.75 kB |
 
 ## What a stage can drop when it ends
 
-- The load: the second syntax tree (store the tree the lowering read, once it is read). The token list is already
-  dropped with the parse.
+- The load: the second syntax tree. The parser's own tree is the larger of the two (4.2 kB per element of `flops`
+  against 2.15 kB for its copy: the parser's lists keep the capacity they grew by), so the copy is what is kept and
+  the parser's tree is dropped before the file is lowered (T34). The token list is already dropped with the parse.
 - The elaboration: the `Design` (already: `Session::elaborated` consumes it); the arenas' unused capacity of the `Ir`
   (shrunk once the builder finishes).
 - The build: the `Transpiler` (its plans) as soon as `compile` returns, before the circuit is bound; the printed design
@@ -132,7 +133,7 @@ After the three holders T34 and T35 close (below), linear again:
 
 | Case | Host peak | End of the open | What is left over the bounds |
 | ---- | --------- | --------------- | ---------------------------- |
-| flops1000000 | about 9.2 GB (elaborate: the `Design` 6.6 kB and the `Ir` 1.2 kB per element) | about 3.35 kB per element | the retained syntax tree (4.2 kB per element) and the POM's arenas (1.95 kB): over 5 GiB on their own at 1 000 000. The POM is not thinned (it mirrors the source; `docs/pom` documents the retained tree): a decision for the user |
+| flops1000000 | about 9.2 GB (elaborate: the `Design` 6.6 kB and the `Ir` 1.2 kB per element) | about 3.35 kB per element | the `Design` the elaboration reads (6.3 kB per element: the retained tree 2.15, the arenas and the index 4.05; the checker's tables 0.34 more) beside the `Ir`: over 5 GiB at 1 000 000. The POM is not thinned (it mirrors the source; `docs/pom` documents the retained tree): a decision for the user |
 | grid1000000 | about 3.6 GB (bind) | about 3.0 kB per element of heap | the resident size: the C allocator keeps the bind's freed transient; the circuit's 1.7 kB per element lives in `piperine-solver` and `piperine-digital-solver` |
 | genflops1000000 | about 9.4 GB (bind) | about 8.8 kB per element | the unfused circuit (7.6 kB per element): fusion of an array of carriers (`GAPS.md` V20, owner `fusion-widening`), or the event engine's per-member plan, in `piperine-digital-solver`, outside this phase's crates |
 
@@ -140,10 +141,10 @@ After the three holders T34 and T35 close (below), linear again:
 
 | # | Holder | Crate | Bytes per element (case) | Budget | Closing task | Status |
 | - | ------ | ----- | ------------------------ | ------ | ------------ | ------ |
-| M1 | The second syntax tree while a file is lowered (`Design::add_file`, `Lowerer::load_file`: `parsed.file.clone()`) | `piperine-language` | 4 226 transient (flops100000 load peak 10 175 against 6 272 live) | the load's peak at most 1.15 times what the load leaves live (`flops10000`) | T34 | open |
+| M1 | The parser's syntax tree held beside its copy while a file is lowered (`Design::add_file`, `Lowerer::load_file` lower from the parser's tree and store `parsed.file.clone()`) | `piperine-language` | 4 226 transient (flops100000 load peak 10 175 against 6 272 live) | the load's peak at most 1.15 times what the load leaves live (`flops10000`) | T34 | closed by T34 (the load's peak 7 171; 1.11 times at `flops10000`) |
 | M2 | The unused capacity of the `Ir`'s arenas (each `Vec` of `IrBuilder` never shrunk) | `piperine-ir` | about 300 (flops100000: 1 228 live, 0.9 kB as an exact clone) | the `Ir` the elaborator returns holds at most 1.02 times the bytes of its clone (`flops10000`) | T35 | open |
 | M3 | The transpiler's plans held while the circuit is bound (`Session::bind`) | `piperine-api` | 990 (grid100000), 1 660 (flops100000), 750 (genflops100000) | the peak of a real open at most the bytes the staged open holds with the transpiler, the build and the circuit together, less the plans (`grid10000`) | T35 | open |
-| M4 | The syntax tree the POM keeps, and the POM's arenas | `piperine-language` | 4 226 and 1 950 (flops100000) | none: the POM mirrors the source and is not thinned (`docs/pom`) | the user, with T38's figures | not closed in this feature |
+| M4 | The syntax tree the POM keeps, and the POM's arenas | `piperine-language` | about 2 150 and 4 050 (flops100000) | none: the POM mirrors the source and is not thinned (`docs/pom`) | the user, with T38's figures | not closed in this feature |
 | M5 | The bound circuit: 1.7 kB per element fused, 7.6 kB unfused (`genflops`, its members left out as an array of carriers) | `piperine-solver`, `piperine-digital-solver` | 1 690 (flops100000), 7 590 (genflops100000) | none in this phase: the crates are outside T35's | the user, with T38's figures (`fusion-widening` owns V20) | not closed in this feature |
 
 Not holders: the token list (dropped before the POM exists, under the load's peak); `IrOrigin.file` (18 bytes per

@@ -56,6 +56,15 @@ pub struct SourceFileRepr {
     pub root: DeclarationId,
 }
 
+impl SourceFileData {
+    /// The tree the parser returned, as a copy whose lists are as long as their contents: the parser's own tree holds
+    /// the capacity its lists grew by (a list of one path segment holds four), about twice the bytes of the copy for a
+    /// module of many short items. The parser's tree is dropped here, before the file is lowered.
+    pub(crate) fn compact(parsed: ast::File) -> ast::File {
+        parsed.clone()
+    }
+}
+
 impl From<SourceFileRepr> for SourceFileData {
     fn from(r: SourceFileRepr) -> Self {
         let ast = msl::parser::SourceParser::parse(&r.text).file;
@@ -296,6 +305,13 @@ impl Design {
     pub(crate) fn push_file(&mut self, data: SourceFileData) -> FileId {
         self.files.push(data);
         FileId(self.files.len() as u32 - 1)
+    }
+
+    /// Stores the syntax tree of `file` once the file is lowered. A file is pushed with an empty tree and lowered from
+    /// its compact tree (`SourceFileData::compact`), which is then moved here: one tree of a file lives while the file
+    /// is lowered (the lowering reads nothing of a file's stored tree).
+    pub(crate) fn keep_syntax_tree(&mut self, file: FileId, tree: ast::File) {
+        self.files[file.index()].ast = tree;
     }
 
     /// Records a diagnostic together with the file containing its spans.
@@ -731,13 +747,14 @@ impl Design {
         for diagnostic in parsed.diagnostics {
             self.diagnostics.push(DesignDiagnostic { file: id, diagnostic });
         }
+        let tree = SourceFileData::compact(parsed.file);
         let root = self.push_declaration(DeclarationData {
             kind: DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::Root }),
             name: None,
             parent: None,
             children: Vec::new(),
             file: id,
-            span: parsed.file.span.0,
+            span: tree.span.0,
             generics_span: None,
             public: true,
             meta: PomMetadata::default(),
@@ -747,10 +764,11 @@ impl Design {
             path: Some(path.clone()),
             crate_id,
             text: String::from_utf8_lossy(bytes).into_owned(),
-            ast: parsed.file.clone(),
+            ast: ast::File { inner_docs: Vec::new(), items: Vec::new(), span: tree.span },
             root,
         });
-        Lowerer::lower_file(self, id, root, &parsed.file, provider, path, standard_library);
+        Lowerer::lower_file(self, id, root, &tree, provider, path, standard_library);
+        self.keep_syntax_tree(id, tree);
         id
     }
 }
