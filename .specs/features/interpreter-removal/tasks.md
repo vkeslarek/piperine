@@ -508,10 +508,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Every kept test has its assertions unchanged; `SessionOpening::unused()` is gone
-- [ ] Removed: `the_interpreter_refusal_names_the_body_and_the_rust_backend`, `a_top_with_a_node_port_is_refused_by_the_interpreter_naming_the_host_source`, `describing_a_set_the_interpreter_cannot_derive_names_the_interpreter_not_the_plan`; the commit message names them
-- [ ] `coverage.tsv` and repoint map updated; run time before and after in the commit message
-- [ ] Gate passes: `cargo test -p piperine-api --test session --lib`
+- [x] Every kept test has its assertions unchanged; `SessionOpening::unused()` is gone
+- [x] Removed: `the_interpreter_refusal_names_the_body_and_the_rust_backend`, `a_top_with_a_node_port_is_refused_by_the_interpreter_naming_the_host_source`, `describing_a_set_the_interpreter_cannot_derive_names_the_interpreter_not_the_plan`; the commit message names them
+- [x] `coverage.tsv` and repoint map updated; run time before and after in the commit message
+- [x] Gate passes: `cargo test -p piperine-api --test session --lib`
 
 **Tests**: integration
 **Gate**: Quick

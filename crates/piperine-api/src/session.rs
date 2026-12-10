@@ -999,18 +999,17 @@ mod tests {
     struct StructuralSession;
 
     impl StructuralSession {
-        /// A session of a divider on the interpreter with a transient, its design's params all marked
-        /// structural: the elaborator marks none (generation is outside what the interpreter runs), so the marking
-        /// is written into the IR the session holds.
+        /// A session of a compiled divider with a transient, its design's params all marked
+        /// structural: the elaborator marks none here, so the marking is written into the IR the session holds.
         fn structural_session() -> (tempfile::TempDir, Session) {
             let dir = tempfile::tempdir().expect("tmp");
             let file = dir.path().join("bench.msl");
             let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\n";
             std::fs::write(&file, text).expect("write");
             let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-            let overrides = crate::request::RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), backend: Some("interp".into()), top: Some("Top".into()), ..Default::default() };
+            let overrides = crate::request::RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), top: Some("Top".into()), ..Default::default() };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-            let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: dir.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
+            let mut session = Session::open(&project, &spec, &piperine_parity::compile_cache::CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
             let marked = serde_json::to_string(session.ir()).expect("serialize").replace("\"structural\":false", "\"structural\":true");
             session.ir = Arc::new(serde_json::from_str(&marked).expect("deserialize"));
             (dir, session)

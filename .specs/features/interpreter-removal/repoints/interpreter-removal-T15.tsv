@@ -1,0 +1,8 @@
+# T15 dropped `_on_both_backends` from three test names: the tests run the compiled design once.
+replace piperine-api/analyses::the_divider_mid_is_7_5_on_both_backends piperine-api/analyses::analyses::the_divider_mid_is_7_5
+replace piperine-api/analyses::analyses::the_divider_mid_is_7_5_on_both_backends piperine-api/analyses::analyses::the_divider_mid_is_7_5
+replace piperine-api/analyses::the_rc_step_follows_one_minus_exp_on_both_backends piperine-api/analyses::analyses::the_rc_step_follows_one_minus_exp
+replace piperine-api/analyses::analyses::the_rc_step_follows_one_minus_exp_on_both_backends piperine-api/analyses::analyses::the_rc_step_follows_one_minus_exp
+replace piperine-api/records::the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends piperine-api/records::grid::the_gridded_tran_rc_is_bit_equal_to_on_grid
+replace piperine-api/records::grid::the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends piperine-api/records::grid::the_gridded_tran_rc_is_bit_equal_to_on_grid
+replace piperine-api/grid::the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends piperine-api/records::grid::the_gridded_tran_rc_is_bit_equal_to_on_grid

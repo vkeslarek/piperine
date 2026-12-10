@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use piperine_api::{SessionBuilt, Failure, RequestOverrides, ParamValue, ApiProject, RunSpec, Session};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
+use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
 /// Writing an executable and exec'ing it races with another thread's `fork` holding the write
@@ -53,9 +54,9 @@ impl SessionOpening {
         RequestOverrides { analysis: Some(analysis.into()), backend: Some(backend.into()), top: top.map(str::to_string), ..RequestOverrides::default() }
     }
 
-    /// The interpreter needs no settings; these are never read by it.
-    fn unused() -> Settings {
-        Settings { rustc: None, cache: PathBuf::from("/nonexistent/cache") }
+    /// The compiler settings of this test target: one compile cache for every design it builds.
+    fn shared() -> Settings {
+        CompileCache::shared().settings()
     }
 
     /// A session of the lone file `text` with `overrides`.
@@ -109,10 +110,10 @@ fn a_run_fails_on_an_unreached_error_with_the_check_diagnostic() {
     let text = format!("{DEVICES}\n{}\nfn broken(x: f64) -> bool {{ x + 1.0 }}\n", LoneSource::portless("Only"));
     let (_dir, file) = LoneSource::lone(&text);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &SessionOpening::flags("op", "interp", None)).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &SessionOpening::flags("op", "rust", None)).unwrap_or_else(|f| panic!("{f}"));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
     let expected = piperine_language::types::Types::check_model(&design).expect_err("the model check fails");
-    match Session::open(&project, &spec, &SessionOpening::unused()) {
+    match Session::open(&project, &spec, &SessionOpening::shared()) {
         Err(Failure::Diagnostics { stage: "typeck", found, .. }) => {
             assert_eq!(found, expected);
             assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0180"]);
@@ -126,7 +127,7 @@ fn a_run_fails_on_an_unreached_error_with_the_check_diagnostic() {
 fn the_top_key_names_the_module() {
     // CLI-04 AC 1: two modules without ports; `top` picks one
     let text = format!("{DEVICES}\n{}\n{}", LoneSource::portless("A"), LoneSource::portless("B"));
-    let session = SessionOpening::open(&text, &SessionOpening::flags("op", "interp", Some("B")), &SessionOpening::unused()).unwrap_or_else(|f| panic!("{f}"));
+    let session = SessionOpening::open(&text, &SessionOpening::flags("op", "rust", Some("B")), &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(session.top(), "B");
     assert_eq!(session.ir().top().path(), "B", "the elaborated top is B");
 }
@@ -135,17 +136,17 @@ fn the_top_key_names_the_module() {
 fn the_one_portless_module_is_the_top() {
     // CLI-04 AC 2: `Resistor` and `Vsource` have ports; `Only` is the one without
     let text = format!("{DEVICES}\n{}", LoneSource::portless("Only"));
-    let session = SessionOpening::open(&text, &SessionOpening::flags("op", "interp", None), &SessionOpening::unused()).unwrap_or_else(|f| panic!("{f}"));
+    let session = SessionOpening::open(&text, &SessionOpening::flags("op", "rust", None), &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(session.top(), "Only");
 }
 
 #[test]
 fn no_top_or_several_is_p0011_with_candidates() {
     // CLI-04 AC 3
-    let none = SessionOpening::p0011(SessionOpening::open(DEVICES, &SessionOpening::flags("op", "interp", None), &SessionOpening::unused()));
+    let none = SessionOpening::p0011(SessionOpening::open(DEVICES, &SessionOpening::flags("op", "rust", None), &SessionOpening::shared()));
     assert!(none.contains("no module without ports"), "{none}");
     let text = format!("{DEVICES}\n{}\n{}", LoneSource::portless("A"), LoneSource::portless("B"));
-    let several = SessionOpening::p0011(SessionOpening::open(&text, &SessionOpening::flags("op", "interp", None), &SessionOpening::unused()));
+    let several = SessionOpening::p0011(SessionOpening::open(&text, &SessionOpening::flags("op", "rust", None), &SessionOpening::shared()));
     assert!(several.contains("A, B"), "both candidates named: {several}");
 }
 
@@ -159,19 +160,6 @@ fn a_missing_rustc_names_rustc_and_the_interpreter() {
         Err(Failure::Backend(message)) => assert!(message.contains("rustc") && message.contains("interp"), "{message}"),
         Err(other) => panic!("a backend failure, found {other}"),
         Ok(_) => panic!("no rustc, no session"),
-    }
-}
-
-#[test]
-fn the_interpreter_refusal_names_the_body_and_the_rust_backend() {
-    // CLI-04 AC 6: `examples/rc`'s `Monitor` holds a reaction, which the interpreter does not
-    // run; its refusal names the body and the backend that runs it
-    let project = ApiProject::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(Some("step"), &RequestOverrides { backend: Some("interp".into()), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
-    match Session::open(&project, &spec, &SessionOpening::unused()) {
-        Err(Failure::Backend(message)) => assert!(message.contains("Monitor") && message.contains("--backend rust"), "{message}"),
-        Err(other) => panic!("a backend failure, found {other}"),
-        Ok(_) => panic!("the interpreter refuses a reaction"),
     }
 }
 
@@ -239,30 +227,19 @@ fn an_undriven_top_port_without_default_refuses_the_analysis() {
 }
 
 #[test]
-fn a_top_with_a_node_port_is_refused_by_the_interpreter_naming_the_host_source() {
-    // PI-07 (D8, R2): a node port of the top elaborates (the IR gains the host source), and the
-    // frozen interpreter, which does not run the clock the source reads, refuses it by name
-    let text = format!("{DEVICES}\nmodule Top(a: Electrical) {{\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n}}\n");
-    match SessionOpening::open(&text, &SessionOpening::flags("op", "interp", Some("Top")), &SessionOpening::unused()) {
-        Err(failure) => assert!(failure.to_string().contains("HostSource"), "{failure}"),
-        Ok(_) => panic!("the interpreter ran a host source"),
-    }
-}
-
-#[test]
 fn a_module_typed_param_is_not_set_by_text() {
     // PI-04, design D13: a param of module type is bound in the source, so a request param that
     // names it is E0802 at elaboration; the design itself opens
     let devices = format!("{DEVICES}\nmodule Cell(p: Electrical) {{ r: f64 = 1k; }}\nanalog for Cell {{ i(p, gnd) +> v(p, gnd) / r; }}\n");
     let top = "module Top() {\n    cell: Cell = Cell { r: 2k };\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let c1 = cell(a);\n}\n";
     let text = format!("{devices}\n{top}");
-    // the interpreter runs `f64` and `bool` params only (PI-05), so "the design opens" is its description: elaborated, no backend
+    // "the design opens" is its description: elaborated, no run
     let (_dir, file) = LoneSource::lone(&text);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &SessionOpening::flags("op", "interp", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
-    Session::describe(&project, &spec, &|| Ok(Settings { rustc: None, cache: PathBuf::from("/nonexistent/cache") })).unwrap_or_else(|f| panic!("the design opens: {f}"));
-    let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", "interp", Some("Top")) };
-    match SessionOpening::open(&text, &overrides, &SessionOpening::unused()) {
+    let spec = project.request(None, &SessionOpening::flags("op", "rust", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
+    Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("the design opens: {f}"));
+    let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", "rust", Some("Top")) };
+    match SessionOpening::open(&text, &overrides, &SessionOpening::shared()) {
         Err(Failure::Diagnostics { found, .. }) => {
             assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0802"], "{found:?}");
             assert!(found[0].diagnostic.message.contains("Top.cell"), "{}", found[0].diagnostic.message);
@@ -272,8 +249,8 @@ fn a_module_typed_param_is_not_set_by_text() {
     }
     // a param declared as an array of templates is bound in the source the same way (generics T121)
     let pair = "module Top() {\n    pair: [Cell; 2] = [Cell { r: 2k }, Cell { r: 3k }];\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let c1 = pair[1](a);\n}\n";
-    let overrides = RequestOverrides { params: vec![("Top.pair".to_string(), 1.0)], ..SessionOpening::flags("op", "interp", Some("Top")) };
-    match SessionOpening::open(&format!("{devices}\n{pair}"), &overrides, &SessionOpening::unused()) {
+    let overrides = RequestOverrides { params: vec![("Top.pair".to_string(), 1.0)], ..SessionOpening::flags("op", "rust", Some("Top")) };
+    match SessionOpening::open(&format!("{devices}\n{pair}"), &overrides, &SessionOpening::shared()) {
         Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0802"], "{found:?}"),
         Err(other) => panic!("E0802 from elaboration, found {other}"),
         Ok(_) => panic!("a text value was given to a param of an array of templates"),
@@ -289,13 +266,12 @@ fn a_session_returns_the_statistics_of_its_last_transient() {
     let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides {
         analysis: Some("transient".into()),
-        backend: Some("interp".into()),
         stop: Some(10e-6),
         print: vec!["out".into()],
         ..RequestOverrides::default()
     };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let mut session = Session::open(&project, &spec, &SessionOpening::unused()).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
     assert!(session.statistics().is_none(), "no statistics before a run");
 
     let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
@@ -312,9 +288,9 @@ fn a_session_times_the_setup_the_steps_and_the_teardown_of_its_transient() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
     let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { analysis: Some("transient".into()), backend: Some("interp".into()), stop: Some(10e-6), print: vec!["out".into()], ..RequestOverrides::default() };
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), print: vec!["out".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let mut session = Session::open(&project, &spec, &SessionOpening::unused()).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
     assert!(session.run_timing().is_none(), "no timing before a run");
 
     let started = std::time::Instant::now();
@@ -472,9 +448,9 @@ fn an_integer_above_2_pow_53_is_set_exactly() {
     // the description of the design (`Session::describe`, no backend) shows the same exact value
     let (_dir, file) = LoneSource::lone(TYPED_PARAMS);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", "interp", Some("Top")) };
+    let overrides = RequestOverrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: None, cache: PathBuf::from("/nonexistent/cache") })).unwrap_or_else(|f| panic!("{f}"));
+    let (_, metadata) = Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("{f}"));
     let shown = metadata.params.into_iter().find(|p| p.path == "Top.l.big").expect("the param").value;
     assert_eq!(shown, piperine_api::TableCell::Integer(9_007_199_254_740_993));
 }
@@ -618,21 +594,6 @@ fn a_described_option_and_leaf_reach_the_child() {
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone()).unwrap_or_else(|| panic!("no `{path}`"));
     assert_eq!(Typed::literal(value("Top.w.i.rs")), "Some(3000)");
     assert!(format!("{:?}", value("Top.w.i.cfg")).contains("2.5"), "{:?}", value("Top.w.i.cfg"));
-}
-
-#[test]
-fn describing_a_set_the_interpreter_cannot_derive_names_the_interpreter_not_the_plan() {
-    // F34: `Session::describe` with a host value for `Top.w.n`, which a placement passes to an integer param of the child, cannot be
-    // evaluated by the interpreter's walk (it holds `f64` and `bool` params only, PI-05): the refusal says so and names `--backend rust`
-    let (_dir, file) = LoneSource::lone(WRAPPED);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string())], ..SessionOpening::flags("op", "interp", Some("Top")) };
-    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    match Session::describe(&project, &spec, &|| Ok(Settings { rustc: None, cache: PathBuf::from("/nonexistent/cache") })) {
-        Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("--backend rust") && !message.contains("does not match"), "{message}"),
-        Err(other) => panic!("E0802, found {other}"),
-        Ok(_) => panic!("the interpreter cannot recompute an integer the child holds"),
-    }
 }
 
 #[test]
