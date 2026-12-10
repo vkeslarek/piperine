@@ -53,10 +53,10 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine` | 4 | 461 | 0 | 1 | 16626 | 135 |
 | `piperine-abi` | 2 | 81 | 101 | 0 | 3983 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 76 | 0 | 2817 | 0 |
-| `piperine-analog-solver` | 3 | 69 | 45 | 0 | 2338 | 0 |
+| `piperine-analog-solver` | 3 | 79 | 45 | 0 | 2636 | 0 |
 | `piperine-api` | 6 | 236 | 88 | 1 | 6715 | 172 |
 | `piperine-cli` | 3 | 142 | 14 | 0 | 3823 | 87 |
-| `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 525 | 0 |
+| `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 527 | 0 |
 | `piperine-digital-solver` | 3 | 162 | 2 | 0 | 4870 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-interpreter` | 1 | 57 | 15 | 0 | 2755 | 0 |
@@ -70,7 +70,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-plan` | 2 | 63 | 6 | 1 | 3331 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 124 | 92 | 1 | 3786 | 27 |
-| `piperine-solver` | 7 | 300 | 38 | 1 | 9925 | 1 |
+| `piperine-solver` | 7 | 302 | 38 | 1 | 10000 | 1 |
 | `piperine-transpile` | 5 | 119 | 63 | 0 | 8706 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
 | **total** | **81** | **4097** | **573** | **6** | **127320** | **1377** |
@@ -84,7 +84,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine` | -22 | +39 | -136 |
 | `piperine-abi` | -9 | +29 | +0 |
 | `piperine-abi-macros` | +0 | +0 | +0 |
-| `piperine-analog-solver` | -10 | +3 | +0 |
+| `piperine-analog-solver` | -10 | +13 | +0 |
 | `piperine-api` | -20 | +8 | -211 |
 | `piperine-cli` | -7 | -53 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
@@ -101,7 +101,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-plan` | -7 | +2 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +124 | +27 |
-| `piperine-solver` | -49 | -44 | -2 |
+| `piperine-solver` | -49 | -42 | -2 |
 | `piperine-transpile` | -24 | +2 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
 | **total** | **-301** | **-31** | **-825** |
