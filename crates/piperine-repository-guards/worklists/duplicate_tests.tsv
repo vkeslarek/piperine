@@ -1,34 +1,47 @@
 a_carried_type_without_repr_is_e0112	kept: types_aggregates drives aggregate carried types (tuple, array, Option of a plain struct), types_carriers drives str, unit, Option<str>, a plain enum and Event
+a_checked_ir_is_accepted	kept: the transpile definition drives Transpiler::new over the four circuits, the interpreter definition drives Interpreter::new; two implementations until the interpreter is removed
+a_circuit_binds_instances_nodes_and_params	kept: the transpile definition binds the compiled modules, the interpreter definition binds the interpreted ones; two backends until the interpreter is removed
+a_constant_among_seeded_keeps_the_tangent_of_the_seeded	kept: the transpile definition holds RealDual, the interpreter definition holds InterpreterDual; two implementations until the interpreter is removed
+a_diode_converges_to_the_shockley_point	kept: the transpile definition solves the compiled diode, the interpreter definition the interpreted one; two backends until the interpreter is removed
 a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it	kept: each Book target ties a different quoted claim of its own chapter to a run (the claims carry different ids)
+a_held_node_starts_the_transient	kept: the transpile definition runs the compiled RC, the interpreter definition the interpreted one; two backends until the interpreter is removed
 a_let_bound_to_a_node_is_a_contribution_target	kept: the parity definition runs the operating point of the placed design, the lang definition checks the source types
 a_let_bound_to_a_node_probes_the_node	kept: the parity definition runs the values the probes read, the lang definition checks the lowering of the probe
 a_limited_diode_reaches_the_unlimited_operating_point	kept: the solver definition solves through the circuit builder, the analog-solver definition assembles the plan directly; two layers
-a_non_finite_value_is_written_as_is	kept: transpile checks both backends against each other, interp checks the reference interpreter alone
 a_panic_in_compiled_code_is_a_fault_and_the_instance_survives	kept: reaction.rs drives an integer divide by zero, compiled.rs injects a panic through a wrapped rustc
 a_param_declared_as_an_array_of_templates_runs_by_default_and_by_override	kept: the parity definition runs the placed design, the lang definition checks the elaborated placement
+a_set_that_breaks_a_where_is_refused	kept: the transpile definition sets on the compiled circuit, the interpreter definition on the interpreted one; two backends until the interpreter is removed
 a_simparam_entry_naming_an_option_is_p0010	kept: the cli definition drives the --simparam flag, the api definition drives the manifest table
 abs_has_the_derivative_of_sign	kept: the transpile runtime dual and the interp dual are two implementations, each held to the rule
 ac_rc	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
+add_and_sub_follow_the_sum_rule	kept: the transpile definition holds RealDual, the interpreter definition holds InterpreterDual; two implementations until the interpreter is removed
 an_array_of_carriers_as_a_field_is_driven_and_read_by_index	kept: the parity definition runs the bench and reads its records, the lang definition type-checks the source
+an_rc_low_pass_is_at_minus_three_db_at_its_corner	kept: the transpile definition runs the compiled RC, the interpreter definition the interpreted one; two backends until the interpreter is removed
 an_unbound_option_param_is_none	kept: the parity definition runs the placement, the lang definition reads the elaborated instance params
 an_unknown_top_is_one_diagnostic	kept: types_entry checks the type checker's diagnostic and its P0003 code, elab_entry the elaborator's
+an_unset_param_keeps_its_default	kept: the transpile definition reads the compiled device's pins, the interpreter definition the interpreted ones; two backends until the interpreter is removed
 an_unsettled_loop_is_e0511_naming_its_drives	kept: the digital-solver definition runs the relaxation loop, the solver definition runs the loop through a transient
 delay_tline	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 diode_iv	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 diode_rev	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 diode_rs	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 diode_series	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
+div_follows_the_quotient_rule	kept: the transpile definition holds RealDual, the interpreter definition holds InterpreterDual; two implementations until the interpreter is removed
 divider	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 e0180_a_logic_read_in_analog_is_a_mismatch	kept: each Book target ties a different quoted claim of its own chapter to a run (the claims carry different ids)
 e0404_a_commit_belongs_in_a_reaction	kept: each Book target ties a different quoted claim of its own chapter to a run (the claims carry different ids)
 e0414_a_branch_that_switches_kind_on_a_probe_is_refused	kept: each Book target ties a different quoted claim of its own chapter to a run (the claims carry different ids)
 e0901_there_is_no_println	kept: each Book target ties a different quoted claim of its own chapter to a run (the claims carry different ids)
 every_fixture_shape_is_valid	kept: each crate validates the shapes of its own fixtures
+exp_ln_sqrt_have_their_analytic_derivatives	kept: the transpile definition holds RealDual, the interpreter definition holds InterpreterDual; two implementations until the interpreter is removed
 isrc_r	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
+mul_follows_the_product_rule	kept: the transpile definition holds RealDual, the interpreter definition holds InterpreterDual; two implementations until the interpreter is removed
 multiplicity_and_dtemp_are_ordinary_names	kept: pom_resolve checks name resolution (E0161), types_implicit checks the placement binding (E0320)
+neg_flips_value_and_tangent	kept: the transpile definition holds RealDual, the interpreter definition holds InterpreterDual; two implementations until the interpreter is removed
 noise_diode	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 noise_rc	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 noise_switch	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
+one_module_per_body_with_behaviour_or_a_held_node	kept: the transpile definition reads the compiled library's modules, the interpreter definition the interpreter's; two backends until the interpreter is removed
 pss_rc	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 pz_lowpass	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 sens_divider	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
@@ -36,9 +49,12 @@ simparam_flag_is_repeatable_and_a_non_number_is_p0010	kept: the cli definition d
 temp_res	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 tf_divider	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 the_adc_commits_the_rounded_code_after_conversion_time	kept: boundary.rs drives the ADC as hand-built IR and buck_boundary.rs drives the buck's MSL source (an on-demand target, test = false); two layers, deferred (design.md line 282, T90)
+the_chain_rule_composes	kept: the transpile definition holds RealDual, the interpreter definition holds InterpreterDual; two implementations until the interpreter is removed
 the_comparator_trips_at_its_thresholds	kept: boundary.rs drives the comparator as hand-built IR and buck_boundary.rs drives the buck's MSL source network (an on-demand target, test = false); two layers, deferred (design.md line 282, T90)
 the_crate_depends_on_the_abi_crate_only	kept: each crate guards its own manifest
+the_divider_reads_seven_and_a_half_volts	kept: the transpile definition solves the compiled divider, the interpreter definition the interpreted one; two backends until the interpreter is removed
 the_dpwm_dithers_keeps_dead_time_and_never_overlaps	kept: two layers of one behaviour, the MSL-source test of piperine-parity and the hand-built-IR test of piperine-transpile; the layer deduplication is deferred (design.md line 282, T90)
+the_held_circuit_holds_out_at_zero	kept: the transpile definition asserts the IR of RcHeld as the interpreter definition does, moved ahead of the interpreter's removal; one of the two goes with the crate
 the_oscillator_toggles_every_half_period	kept: two layers of one behaviour, the MSL-source test of piperine-parity and the hand-built-IR test of piperine-transpile; the layer deduplication is deferred (design.md line 282, T90)
 the_ramp_and_the_pid_follow_their_difference_equations	kept: two layers of one behaviour, the MSL-source test of piperine-parity and the hand-built-IR test of piperine-transpile; the layer deduplication is deferred (design.md line 282, T90)
 tnom_res	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay

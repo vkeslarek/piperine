@@ -1330,7 +1330,7 @@ Proof: run cache | test an_unwritable_directory_is_named ... ok
 Proof: run lib | test settings::tests::the_cache_directory_follows_the_four_rules ... ok
 
 **C26** - Modules are read through `piperine_abi_1` only and bound with `CircuitBuilder::device` as the interpreter's are. (RS-05, AC 1; T17)
-Proof: run compiled | test modules_come_through_the_symbol_and_bind_like_the_interpreter ... ok
+Proof: run compiled | test modules_come_through_the_symbol_and_bind_by_body ... ok
 
 **C27** - Every loaded shape equals the plan's shape entry by entry, for the five M1 bodies. (RS-05, AC 2; T17)
 Proof: run compiled | test loaded_shapes_equal_the_plans_entry_by_entry ... ok
@@ -1354,8 +1354,8 @@ Proof: run load | test unsafe_lives_in_load_only ... ok
 **C33** - Every function of the five M1 bodies: output cells with equal bits and partials equal as `f64` on the two backends, the six `AGE`/`STATIC` cases included. (RS-06, AC 1; T18) (retired by code-clarity interpreter-removal-T5: differential: the interpreter is removed; the compiled functions are held by every_compiled_function_passes_verify_partials, the five goldens, residue.rs and the ngspice twins)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C34** - `rt::Dual` gives the interpreter's values and tangents for every operator and method. (RS-06, AC 1; T3)
-Proof: run lib | test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
+**C34** - `rt::Dual` gives the interpreter's values and tangents for every operator and method. (RS-06, AC 1; T3) (retired by code-clarity interpreter-removal-T9: differential: the interpreter is removed; the dual rules are asserted on closed forms by the nine rule tests of real.rs and the rows by each_row_has_the_value_of_rusts_method)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C35** - Every compiled function passes `verify_partials` at `rel_tol` 1e-6. (RS-06, AC 2; T18)
 Proof: run differential | test compiled_functions::every_compiled_function_passes_verify_partials ... ok

@@ -397,8 +397,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-repository-guards` passes
-- [ ] The after rows of `piperine-interpreter`, `piperine-plan`, `piperine-transpile` are the census; no row is edited by estimate
+- [x] `cargo test -p piperine-repository-guards` passes
+- [x] The after rows of `piperine-interpreter`, `piperine-plan`, `piperine-transpile` are the census; no row is edited by estimate
 
 **Tests**: none
 **Gate**: Guards
