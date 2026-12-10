@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use crate::msl::Span;
 use crate::pom::DeclarationId;
 
-use super::element_target::Element;
+use super::element_target::{DriveKind, Element};
 
 /// The elements of each carrier handed to an `out` port of a child, in source order: the book's list `handed` by
 /// carrier.
@@ -64,12 +64,107 @@ impl DefinedElements {
     }
 }
 
+/// The drives of elements of the carriers of one module, by definition and by commit, per carrier in source order:
+/// the book's list `elements` by carrier.
+#[derive(Debug, Default)]
+pub(in crate::types) struct ElementDrives {
+    /// The elements driven, and how, by carrier.
+    drives: BTreeMap<DeclarationId, Vec<(Element, DriveKind)>>,
+}
+
+impl ElementDrives {
+    /// Record that a drive of `kind` reaches `element` of `carrier`.
+    pub(in crate::types) fn drive(&mut self, carrier: DeclarationId, element: Element, kind: DriveKind) {
+        self.drives.entry(carrier).or_default().push((element, kind));
+    }
+
+    /// The drives of elements of `carrier`, in source order.
+    pub(in crate::types) fn of(&self, carrier: DeclarationId) -> &[(Element, DriveKind)] {
+        self.drives.get(&carrier).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether a drive of `kind` (any kind for `None`) reaches an element of `carrier` that overlaps `element` (any
+    /// element for `None`).
+    pub(in crate::types) fn reaches(&self, carrier: DeclarationId, element: Option<Element>, kind: Option<DriveKind>) -> bool {
+        self.of(carrier).iter().any(|(driven, how)| kind.is_none_or(|kind| *how == kind) && element.is_none_or(|element| driven.overlaps(element)))
+    }
+}
+
+/// The elements of each carrier a module has handed to an `out` port so far, for the rule that an element is handed
+/// once (`E0220`): what `handed_drives` gave, by carrier.
+#[derive(Debug, Default)]
+pub(in crate::types) struct GivenElements {
+    /// The elements given, by carrier.
+    given: BTreeMap<DeclarationId, Vec<Element>>,
+}
+
+impl GivenElements {
+    /// Give `element` of `carrier`; whether an element given before overlaps it.
+    pub(in crate::types) fn give(&mut self, carrier: DeclarationId, element: Element) -> bool {
+        let before = self.given.entry(carrier).or_default();
+        let twice = before.iter().any(|given| given.overlaps(element));
+        before.push(element);
+        twice
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::pom::DeclarationId;
 
-    use super::super::element_target::Element;
-    use super::HandedCarriers;
+    use super::super::element_target::{DriveKind, Element};
+    use super::{ElementDrives, GivenElements, HandedCarriers};
+
+    /// The drives the tables are held to, as the book's lists held them: one list of the module, scanned per question.
+    struct ModuleDrives;
+
+    impl ModuleDrives {
+        /// Elements of three carriers, whole and in runs, overlapping and apart, by definition and by commit.
+        fn drives() -> Vec<(DeclarationId, Element, DriveKind)> {
+            let mut drives = Vec::new();
+            for at in 0..40u32 {
+                let element = match at % 5 {
+                    0 => Element::Whole,
+                    1 => Element::Any,
+                    2 => Element::Unfolded,
+                    _ => Element::Run(u64::from(at % 7), u64::from(at % 7 + 1 + at % 3)),
+                };
+                drives.push((DeclarationId(at % 3), element, if at % 2 == 0 { DriveKind::Definition } else { DriveKind::Commit }));
+            }
+            drives
+        }
+
+        /// The questions: every carrier (and one with no drive), every element, every kind.
+        fn questions() -> Vec<(DeclarationId, Option<Element>, Option<DriveKind>)> {
+            let elements = [None, Some(Element::Whole), Some(Element::Any), Some(Element::Unfolded), Some(Element::Run(0, 1)), Some(Element::Run(3, 9)), Some(Element::Run(20, 21))];
+            let kinds = [None, Some(DriveKind::Definition), Some(DriveKind::Commit)];
+            let mut questions = Vec::new();
+            for carrier in 0..4 {
+                for element in elements {
+                    for kind in kinds {
+                        questions.push((DeclarationId(carrier), element, kind));
+                    }
+                }
+            }
+            questions
+        }
+    }
+
+    #[test]
+    fn the_element_drives_answer_what_the_scan_of_the_module_answers() {
+        let drives = ModuleDrives::drives();
+        let mut table = ElementDrives::default();
+        let mut given = GivenElements::default();
+        for (at, (carrier, element, kind)) in drives.iter().enumerate() {
+            let twice = drives[..at].iter().any(|(held, earlier, _)| held == carrier && earlier.overlaps(*element));
+            assert_eq!(given.give(*carrier, *element), twice, "the hand-over {at} given twice");
+            table.drive(*carrier, *element, *kind);
+        }
+        for (carrier, element, kind) in ModuleDrives::questions() {
+            let scan = drives.iter().any(|(held, driven, how)| *held == carrier && kind.is_none_or(|kind| *how == kind) && element.is_none_or(|element| driven.overlaps(element)));
+            assert_eq!(table.reaches(carrier, element, kind), scan, "{carrier:?} {element:?} {kind:?}");
+        }
+    }
 
     #[test]
     fn the_handed_carriers_are_visited_once_for_a_module() {

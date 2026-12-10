@@ -67,7 +67,7 @@ impl Element {
 
 /// How one drive reaches a carrier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum DriveKind {
+pub(in crate::types) enum DriveKind {
     /// `place = value;`.
     Definition,
     /// `place <- value;`.

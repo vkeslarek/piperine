@@ -23,6 +23,8 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 - 2026-12-10, T11: the before (the T10 binary) at 12:36 to 12:46, the after (the T11 binary) at 12:46 to 12:49, under
   a load of 5 to 29 (other lanes); the T11 run's 100 000 cases of the other series are slower than the T10 run's
   (flops100000 check 6.2 s then 19.9 s): that is the load, the T11 change does not touch the checker.
+- 2026-12-10, T13: the before (the T11 binary) at 13:21 under a load of 18 to 8, the after (the T13 binary) at
+  13:23 under 8 to 6.
 
 ## Rows
 
@@ -50,3 +52,10 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 | T11 | chain10000 | elaborate | 4.180 | 0.489 | T11 |
 | T11 | chain100000 | cold (until elaborate) | over 600 (budget) | 40.578 | T11 |
 | T11 | chain100000 | elaborate | over 600 (budget) | 14.452 | T11 |
+| T13 | flops100000 | check | 17.062 | 1.688 | T13 |
+| T13 | flops100000 | elaborate | 11.180 | 6.002 | T13 |
+| T13 | pipeline100000 | check | 14.529 | 1.547 | T13 |
+| T13 | pipeline100000 | elaborate | 9.454 | 2.959 | T13 |
+| T13 | chain100000 | check | 8.619 | 2.272 | T13 |
+| T13 | aliasflops100000 | check | 8.595 | 1.865 | T13 |
+| T13 | aliasflops100000 | elaborate | 8.742 | 3.108 | T13 |

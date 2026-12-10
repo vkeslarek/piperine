@@ -48,7 +48,7 @@ impl CarrierTables {
 
     /// Whether the module drives an element of the carrier `decl` that overlaps `element`.
     pub(in crate::types) fn drives_element(&self, decl: DeclarationId, element: Element) -> bool {
-        self.book.elements.iter().any(|(carrier, driven, _, _)| *carrier == decl && driven.overlaps(element))
+        self.book.element_drives.reaches(decl, Some(element), None)
     }
 
     /// Whether a definition without a delay drives the carrier `decl`.

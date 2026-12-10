@@ -493,15 +493,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] one new test per site: the table answers what the scan answers
-- [ ] every existing target of `piperine-language` and `piperine-api` passes unedited
-- [ ] `gains.md` gains this task's row
-- [ ] Gate check passes: quick (`cargo test -p piperine-language`, `cargo test -p piperine-api`), bench
+- [x] one new test per site: the table answers what the scan answers
+- [x] every existing target of `piperine-language` and `piperine-api` passes unedited
+- [x] `gains.md` gains this task's row
+- [x] Gate check passes: quick (`cargo test -p piperine-language`, `cargo test -p piperine-api`), bench
 
 **Tests**: integration
 **Gate**: bench
 
 **Commit**: `perf(language): the checker's lookups the 100 000 profile names`
+
+**Done (T13)**: Site 1 of `profile-front-end.md`. `GivenElements` (`types/carrier/book.rs`): the elements each carrier has handed so far in `ModuleTyping::handed_drives`, by carrier (`give` answers whether an element given before overlaps, the `E0220` "second `out` port" rule), in place of the list scanned per hand-over. `ElementDrives`: the book's element drives (definitions and commits) by carrier, filled with the list through `DriveBook::drive_element`; `CarrierTables::drives_element`, the `E0335`/`E0221` test of `define_element` and the two element tests of a commit (`reaction.rs`) read it (`reaches`). `handed_initial_values` groups the clean hand-overs by carrier once. The lists stay for their readers that need the module's order (`defer_unfolded_overlaps`); the diagnostics keep their order (every loop still walks the list in source order). `DriveKind` is visible in `types` (the table's signature). Test (unit, `book.rs`): `the_element_drives_answer_what_the_scan_of_the_module_answers` (40 drives of three carriers, whole, any, unfolded and runs, both kinds; every carrier, element and kind asked of the table against the scan of the list; each hand-over given against the scan of the ones before it). The double check is not merged (T12, spec A9). Gain: flops100000 check 17.1 s to 1.7 s, pipeline100000 check 14.5 s to 1.5 s, chain100000 check 8.6 s to 2.3 s. Gate: build clean, `cargo test -p piperine-language` and `cargo test -p piperine-api` (every target unedited) and the guards pass; the census is re-pinned in the next commit.
 
 ---
 

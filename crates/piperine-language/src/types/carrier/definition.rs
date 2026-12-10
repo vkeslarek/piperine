@@ -33,6 +33,8 @@ pub(in crate::types) struct DriveBook {
     loops: Vec<(DeclarationId, Span, BTreeSet<DeclarationId>)>,
     /// The drives of elements of arrays of carriers, and of parts of values: by carrier, element, how and where.
     pub(super) elements: Vec<(DeclarationId, Element, DriveKind, Span)>,
+    /// The list `elements` by carrier: what the rules of one carrier read.
+    pub(super) element_drives: super::book::ElementDrives,
     /// The carriers an undelayed definition drives: the definition gives the carrier its value from `(0, 0)`.
     pub(super) undelayed: BTreeSet<DeclarationId>,
     /// The elements of arrays of carriers an undelayed definition drives, by carrier, with where in source order: those
@@ -41,6 +43,14 @@ pub(in crate::types) struct DriveBook {
     /// The carriers a drive of which was refused as unsupported (a whole array, a sub-array): the refusal is the one
     /// diagnostic, so the carrier counts as driven and is not also reported as one nothing drives.
     pub(super) refused: BTreeSet<DeclarationId>,
+}
+
+impl DriveBook {
+    /// Record a drive of `kind` of `element` of `carrier` at `span`, in the list and in its table by carrier.
+    pub(super) fn drive_element(&mut self, carrier: DeclarationId, element: Element, kind: DriveKind, span: Span) {
+        self.elements.push((carrier, element, kind, span));
+        self.element_drives.drive(carrier, element, kind);
+    }
 }
 
 impl CarrierTyping<'_, '_> {
@@ -204,7 +214,7 @@ impl CarrierTyping<'_, '_> {
     /// is `E0338` once undelayed definitions cover every element (`coverage.rs`).
     fn define_element(&mut self, file: crate::pom::FileId, carrier: DeclarationId, element: Element, span: Span, undelayed: bool) {
         let name = self.state.design.declaration_data(carrier).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-        let shared = |kind: DriveKind, book: &DriveBook| book.elements.iter().any(|(c, e, k, _)| *c == carrier && *k == kind && e.overlaps(element));
+        let shared = |kind: DriveKind, book: &DriveBook| book.element_drives.reaches(carrier, Some(element), Some(kind));
         if shared(DriveKind::Definition, &self.state.carriers.book) {
             self.coded(file, "E0335", span, format!("two definitions of `{name}` share an element (§8.2.20)"), "defined twice");
         } else if shared(DriveKind::Commit, &self.state.carriers.book) || (element != Element::Unfolded && self.state.carriers.book.committed.contains_key(&carrier)) {
@@ -214,7 +224,7 @@ impl CarrierTyping<'_, '_> {
         if undelayed {
             self.state.carriers.book.defined_elements.define(carrier, element, span);
         }
-        self.state.carriers.book.elements.push((carrier, element, DriveKind::Definition, span));
+        self.state.carriers.book.drive_element(carrier, element, DriveKind::Definition, span);
     }
 
     /// A continuous argument for the value input `input` of `module`, which a definition of `module`
