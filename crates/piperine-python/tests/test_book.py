@@ -146,7 +146,7 @@ def test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii() -> None:
 
 def test_the_host_chapter_outcome_claims_hold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """Chapter 23 claims host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~a88812e8, host~a05cecec,
-    host~cf9dc36f, host~fde46ee9 and host~44f20c77, each held at the code the sentence describes."""
+    host~cf9dc36f, host~fd0455cc and host~44f20c77, each held at the code the sentence describes."""
     import piperine
 
     project = piperine.Project.open(REPOSITORY / "examples" / "rc")
@@ -168,10 +168,7 @@ def test_the_host_chapter_outcome_claims_hold(tmp_path: Path, monkeypatch: pytes
         project.session("step", no_such_key=1)
     captured = capsys.readouterr()
     assert (captured.out, captured.err) == ("", "")
-    # host~fde46ee9: the interpreter given a design it does not run, and a compiler that is missing, are the backend's failure
-    with pytest.raises(piperine.BackendError) as interpreter:
-        project.session("step", backend="interp")
-    assert "Monitor" in interpreter.value.message and "--backend rust" in interpreter.value.message
+    # host~fd0455cc: a compiler that is missing or fails is the backend's failure
     monkeypatch.setenv("PIPERINE_RUSTC", "/no/such/rustc")
     with pytest.raises(piperine.BackendError):
         project.session("step")

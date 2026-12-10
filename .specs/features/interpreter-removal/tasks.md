@@ -682,8 +682,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] The eleven scenarios left build and print what the Book shows, in Rust and in Python
-- [ ] Gate passes: `cargo test -p piperine --test book`, `Run py`
+- [x] The eleven scenarios left build and print what the Book shows, in Rust and in Python
+- [x] Gate passes: `cargo test -p piperine --test book`, `Run py`
 
 **Tests**: listing and claim tests
 **Gate**: Full

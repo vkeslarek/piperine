@@ -124,7 +124,7 @@ def test_a_table_file_and_a_record_file_are_written_as_the_run_goes(repository: 
     assert table.columns == expected.columns
     assert table.row_count == 0, "the rows went to the file"
     lines = table_file.read_text().splitlines()
-    assert lines[0].split(",") == expected.columns
+    assert tuple(lines[0].split(",")) == expected.columns
     assert len(lines) - 1 == expected.row_count
     assert record_file.exists()
 

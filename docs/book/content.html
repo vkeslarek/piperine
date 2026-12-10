@@ -12414,7 +12414,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>Request</code></td><td><code>RequestError</code></td><td><code>request</code></td><td>A run table of the manifest is malformed, at a place in the file. In Python a keyword the library refuses is this class too. Its stage is <code>request</code>, or <code>host</code> when the key has no place in a manifest.</td></tr>
 <tr><td><code>NoRun</code></td><td><code>NoRunError</code></td><td><code>request</code></td><td>The name is no run of the project, or none was named and the project has no run or several. It lists the run names.</td></tr>
 <tr><td><code>Host</code></td><td><code>HostError</code></td><td><code>host</code></td><td>A refusal with a code and no place in a source: a param path that names nothing, a value the design refuses, an action on a port that does not exist.</td></tr>
-<tr><td><code>Backend</code></td><td><code>BackendError</code></td><td><code>backend</code></td><td>The backend cannot build or run the design: the interpreter given a design it does not run, a Rust compiler that is missing or fails.</td></tr>
+<tr><td><code>Backend</code></td><td><code>BackendError</code></td><td><code>backend</code></td><td>The design cannot be built or run: a Rust compiler that is missing or fails.</td></tr>
 <tr><td><code>Solver</code></td><td><code>SolverError</code></td><td><code>solver</code></td><td>An analysis failed: no convergence, a step budget used up, a fault in a model.</td></tr>
 <tr><td><code>Io</code></td><td><code>IoError</code></td><td><code>io</code></td><td>A file cannot be read or written.</td></tr>
 </tbody></table></div>
@@ -12430,48 +12430,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <p>Three errors in Python are not failures of the library, and come as Python's own: a column that is not there is a <code>KeyError</code>, an optional package that is not installed an <code>ImportError</code>, and an argument of the wrong Python type a <code>TypeError</code>.</p>
 
-<h3>Backends, the compiler and threads</h3>
+<h3>The compiler and threads</h3>
 
-<p>A session says how its design was built. <code>session.backend</code> is <code>rust</code> or <code>interp</code>. <code>session.built</code> is one of three: <code>compiled</code> just now, found <code>cached</code>, or <code>interpreted</code>; the first two come with the path of the generated Rust source, the file <code>piperine build --verbose</code> names. This asks for the interpreter on the analog design of chapter 15:</p>
+<p>A session says how its design was built. <code>session.built</code> is one of two: <code>compiled</code> just now, or found <code>cached</code>; each comes with the path of the generated Rust source, the file <code>piperine build --verbose</code> names.</p>
 
-<div class="ways">
-<pre data-lang="sh">piperine run lowpass.msl --analysis op --backend interp</pre>
-<pre data-lang="python" data-host-run="interp">import piperine
-
-with piperine.Session("lowpass.msl", analysis="op", backend="interp") as session:
-    print(f"{session.backend}, {session.built.kind}")
-    table = session.run()
-
-print(f"vout = {table['value'][1]:.1f} V")</pre>
-<pre data-lang="rust" data-host-run="interp" data-host-lines="8-21">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
-
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, SessionBuilt, Settings, TableCell};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("lowpass.msl"))?;
-    let flags = RequestOverrides { analysis: Some("op".into()), backend: Some("interp".into()), ..RequestOverrides::default() };
-    let spec = project.request(None, &flags)?;
-    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let built = match session.built() {
-        SessionBuilt::Compiled { .. } => "compiled",
-        SessionBuilt::Cached { .. } => "cached",
-        SessionBuilt::Interpreted => "interpreted",
-    };
-    println!("{}, {built}", session.backend().name());
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
-    if let TableCell::Real(vout) = table.rows[1][1] {
-        println!("vout = {vout:.1} V");
-    }
-    Ok(())
-}</pre>
-</div>
-
-<pre data-lang="text" data-host-output="interp">interp, interpreted
-vout = 7.5 V</pre>
-
-<p>The library never changes backend behind your back. If the compiled backend cannot find or run a compiler, the failure is a <code>BackendError</code> with the compiler's own cause; it does not try the interpreter. If the interpreter is given a design it does not run, the failure says so and names the compiled backend.</p>
+<p>The library never changes how a design runs behind your back. If it cannot find or run a compiler, the failure is a <code>BackendError</code> with the compiler's own cause.</p>
 
 <p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver, and a call that has started cannot be interrupted: it ends when the analysis ends. A session does one thing at a time.</p>
 

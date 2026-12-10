@@ -1004,12 +1004,8 @@ claim	host~cf9dc36f	cf9dc36f21ab394f	holds	piperine/book::host::the_python_outco
 claim	host~af78276c	af78276ceb83e2f8	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	session.metadata() describes the design of an open session, before or after its run, and is what piperine info prints (chapter 15).
 claim	host~7c1064cf	7c1064cfdfaf3077	holds	piperine/book::host::the_python_only_claims_are_held_by_the_installed_package_test	-	In Python a keyword the library refuses is this class too.
 claim	host~24c5f4c1	24c5f4c199ac8127	holds	piperine/book::host::the_library_refuses_and_fails_as_the_chapter_says	-	A refusal with a code and no place in a source: a param path that names nothing, a value the design refuses, an action on a port that does not exist.
-claim	host~fde46ee9	fde46ee935942078	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	The backend cannot build or run the design: the interpreter given a design it does not run, a Rust compiler that is missing or fails.
+claim	host~fd0455cc	fd0455cc6ce98b99	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	The design cannot be built or run: a Rust compiler that is missing or fails.
 claim	host~44f20c77	44f20c77f6d34b02	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	The library never prints it by itself.
 block	host#1	a649b94ad86cbfdb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	host#2	62cc3b853741a48b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	host#3	a7f815bf84d80891	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	host#4	a32ec07058eeaa4e	shown	-	-	-
-block	host#5	7eceb3c30b0fa0fa	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	host#6	82e6f0baeb2c9efe	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	host#7	3da2ccbc6629e882	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
