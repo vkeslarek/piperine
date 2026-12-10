@@ -677,13 +677,15 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] a generated pair for a module of the test's own runs in both simulators
-- [ ] a renamed param (`as_`, `mj`) is spelled each way on each side
-- [ ] generated files are committed, and regenerating them changes nothing
+- [x] a generated pair for a module of the test's own runs in both simulators
+- [x] a renamed param (`as_`, `mj`) is spelled each way on each side
+- [x] generated files are committed, and regenerating them changes nothing
 
 **Tests**: unit, in `src/spice/generate.rs` (`spice::generate`)
 **Gate**: Build; `cargo test -p piperine-parity --lib spice::generate`
 **Commit**: `test(parity): generate spice twins from one card`
+
+**Done (T16)**: `crates/piperine-parity/src/spice/generate.rs` (`TwinTable`, `TwinGenerator`, `RenameTable`): the card is an `alias` in MSL and a `.model` in ngspice, the names pass through the closed rename table of design 3.2 by device; the pair of the tests' own sheet resistor is committed under `tests/spice/scaffold/generated/` and regenerated with `PIPERINE_WRITE_SPICE_TWINS=1`. Tests (unit, `spice::generate`): `the_generated_twin_is_committed_and_a_fresh_generation_is_identical`, `a_generated_pair_for_a_module_of_the_tests_own_runs_in_ngspice_and_in_the_backends_and_agrees`, `a_renamed_param_is_spelled_each_way_on_each_side`. A value is written as the table gives it, and MSL wants a float literal where a param is `f64`, so a table writes `500.0`.
 
 #### T17: The scale spike
 
