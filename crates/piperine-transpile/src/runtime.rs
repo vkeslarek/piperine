@@ -12,6 +12,7 @@ pub mod integer;
 pub mod real;
 pub mod numbers;
 pub mod table;
+pub mod tables;
 pub mod widths;
 #[cfg(test)]
 mod panic_text;
