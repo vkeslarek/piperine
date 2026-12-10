@@ -24,7 +24,7 @@ impl ActionSession {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }

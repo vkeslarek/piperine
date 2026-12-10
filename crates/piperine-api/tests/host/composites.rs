@@ -31,7 +31,7 @@ impl Host {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
         session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
@@ -130,7 +130,6 @@ impl Carried {
         std::fs::write(&file, CARRIED).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
-            backend: Some("rust".into()),
             top: Some("Top".into()),
             analysis: Some("transient".into()),
             stop: Some(2e-7),

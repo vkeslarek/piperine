@@ -56,7 +56,7 @@ impl ProbeSession {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, BENCH).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: dir.path().join("cache") }).unwrap_or_else(|f| panic!("{f}"))
     }

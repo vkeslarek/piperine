@@ -91,7 +91,7 @@ impl Model {
     fn operating_point(file: &str, top: &str) -> Result<piperine_api::Table, Failure> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/nets").join(file);
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some(top.into()), backend: Some("rust".into()), analysis: Some("op".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("op".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let cache = tempfile::tempdir().expect("a temp dir");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
@@ -398,7 +398,7 @@ fn the_hosts_drive_of_a_top_port_comes_first() {
     let rows = |drive: Option<f64>| {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/nets/edges.msl");
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("HostFirstBench".into()), backend: Some("rust".into()), analysis: Some("op".into()), print: vec!["w".into()], ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("HostFirstBench".into()), analysis: Some("op".into()), print: vec!["w".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let cache = tempfile::tempdir().expect("a temp dir");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };

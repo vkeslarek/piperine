@@ -22,7 +22,7 @@ impl Compilation {
     /// Opens a session of `model` on the compiled backend with `cache` as its cache directory.
     fn open(model: &Model, cache: &Path) {
         let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
-        let overrides = RequestOverrides { backend: Some("rust".to_string()), ..Faulty::operating_point_of("Top") };
+        let overrides = RequestOverrides { ..Faulty::operating_point_of("Top") };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|failure| panic!("{failure}"));
     }

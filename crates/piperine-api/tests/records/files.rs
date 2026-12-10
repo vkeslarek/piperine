@@ -25,7 +25,7 @@ impl FileRun {
         let file = dir.join("blinky.msl");
         std::fs::write(&file, BLINKY).expect("write");
         let project = ApiProject::file(&file)?;
-        let overrides = RequestOverrides { backend: Some("rust".into()), analysis: Some("transient".into()), top: Some("Blinky".into()), stop: Some(3e-6), print_step, print: vec!["clk".into(), "count".into()], ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Blinky".into()), stop: Some(3e-6), print_step, print: vec!["clk".into(), "count".into()], ..RequestOverrides::default() };
         let mut spec = project.request(None, &overrides)?;
         spec.options.table_file = table_file;
         spec.options.record_file = record_file;
@@ -94,7 +94,7 @@ fn a_table_file_and_a_plot_are_refused_together() {
     let file = dir.path().join("blinky.msl");
     std::fs::write(&file, BLINKY).expect("write");
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { backend: Some("rust".into()), analysis: Some("transient".into()), top: Some("Blinky".into()), stop: Some(3e-6), print: vec!["clk".into()], plot: Some(dir.path().join("p.svg")), ..RequestOverrides::default() };
+    let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Blinky".into()), stop: Some(3e-6), print: vec!["clk".into()], plot: Some(dir.path().join("p.svg")), ..RequestOverrides::default() };
     let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     spec.options.table_file = Some(dir.path().join("table.csv"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));

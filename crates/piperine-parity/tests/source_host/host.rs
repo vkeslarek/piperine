@@ -30,7 +30,7 @@ impl HostDrivenRc {
     fn session(overrides: RequestOverrides) -> Session {
         let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "source_host", "rc_top.msl"].iter().collect();
         let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
-        let overrides = RequestOverrides { backend: Some("rust".to_string()), top: Some("RcTop".to_string()), print: vec!["out".to_string()], ..overrides };
+        let overrides = RequestOverrides { top: Some("RcTop".to_string()), print: vec!["out".to_string()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("request: {f}"));
         Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("open: {f}"))
     }

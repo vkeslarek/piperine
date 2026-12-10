@@ -726,9 +726,9 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `git grep -n 'backend: Some' -- crates tests` is empty outside `crates/piperine-api/src` and `crates/piperine-cli/src`
-- [ ] No assertion changes besides the removed `step.backend` one
-- [ ] Gate passes: `cargo test -p piperine-api`, `cargo test -p piperine --test book`, `cargo test -p piperine-parity --no-run`
+- [x] `git grep -n 'backend: Some' -- crates tests` is empty outside `crates/piperine-api/src` and `crates/piperine-cli/src`
+- [x] No assertion changes besides the removed `step.backend` one
+- [x] Gate passes: `cargo test -p piperine-api`, `cargo test -p piperine --test book`, `cargo test -p piperine-parity --no-run`
 
 **Tests**: integration
 **Gate**: Full

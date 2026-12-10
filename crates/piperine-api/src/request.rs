@@ -386,7 +386,6 @@ from = 2e-6
 print = ["out", "i(v1)"]
 streams = ["trip", "checks"]
 params = { "r1.r" = 2000.0, "c1.c" = 1 }
-backend = "rust"
 csv = "out/step.csv"
 records = "out/step.jsonl"
 plot = "out/step.svg"
@@ -422,7 +421,6 @@ points = 5
         assert_eq!(step.print, ["out", "i(v1)"]);
         assert_eq!(step.streams, ["trip", "checks"]);
         assert_eq!(step.params, [("r1.r".to_string(), 2000.0), ("c1.c".to_string(), 1.0)], "an integer is a number");
-        assert_eq!(step.backend.as_deref(), Some("rust"));
         assert_eq!(step.csv.as_deref(), Some(Path::new("out/step.csv")));
         assert_eq!(step.records.as_deref(), Some(Path::new("out/step.jsonl")));
         assert_eq!(step.plot.as_deref(), Some(Path::new("out/step.svg")));

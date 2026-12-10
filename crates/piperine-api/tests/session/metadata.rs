@@ -27,7 +27,7 @@ impl MetadataRun {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
         session.run(Rc::new(RefCell::new(Ignore)))
     }
@@ -41,7 +41,7 @@ impl MetadataRun {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
 }
@@ -139,7 +139,7 @@ fn metadata_lists_ports_and_streams() {
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, PORTS).expect("write");
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), ..as_top }).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &RequestOverrides { ..as_top }).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let ports = session.metadata().ports;
     assert_eq!(ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(), [("clk", "in", "bool"), ("q", "out", "u8")]);
@@ -177,7 +177,7 @@ fn a_bundle_field_is_named_by_its_dotted_path() {
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, STREAM).expect("write");
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), top: Some("Prod".into()), ..MetadataRun::op(&[]) }).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &RequestOverrides { top: Some("Prod".into()), ..MetadataRun::op(&[]) }).unwrap_or_else(|f| panic!("{f}"));
     let ports = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).metadata().ports;
     assert_eq!(
         ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(),

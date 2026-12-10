@@ -59,8 +59,7 @@ impl DerivedSession {
         std::fs::write(&file, text).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = if overrides.print.is_empty() { vec!["b".into()] } else { overrides.print.clone() };
-        let backend = overrides.backend.clone().or(Some("rust".into()));
-        let overrides = RequestOverrides { backend, top: Some("Top".into()), print, ..overrides };
+        let overrides = RequestOverrides { top: Some("Top".into()), print, ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, settings).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -304,7 +303,7 @@ fn metadata_lists_a_derived_param_at_the_value_the_run_uses() {
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, DerivedSource::product_source()).expect("write");
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), backend: Some("rust".into()), params: vec![("Top.q".into(), 1500.0)], ..RequestOverrides::default() };
+    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), params: vec![("Top.q".into(), 1500.0)], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let described = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}")).1;
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));

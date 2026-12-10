@@ -55,7 +55,7 @@ impl BuiltFiles {
     fn of(model: &Model, overrides: &RequestOverrides) -> BuiltFiles {
         let cache = tempfile::tempdir().expect("a cache directory");
         let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
-        let spec = project.request(None, &RequestOverrides { backend: Some("rust".to_string()), ..overrides.clone() }).unwrap_or_else(|failure| panic!("{failure}"));
+        let spec = project.request(None, &RequestOverrides { ..overrides.clone() }).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|failure| panic!("{failure}"));
         let mut files = Vec::new();
         Self::collect(cache.path(), &mut files);

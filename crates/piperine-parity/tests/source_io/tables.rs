@@ -46,7 +46,6 @@ impl Maps {
         let overrides = piperine_api::RequestOverrides {
             analysis: Some("dc".to_string()),
             top: Some(top.to_string()),
-            backend: Some("rust".to_string()),
             sweep: Some(format!("{top}.src.volts")),
             from: Some(from),
             to: Some(to),
@@ -163,7 +162,7 @@ fn extrapolation_error_outside_is_e0705() {
     }
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tables/maps.msl");
     let host = piperine_api::ApiProject::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
-    let overrides = RequestOverrides { analysis: Some("op".to_string()), top: Some("ErrorBench".to_string()), backend: Some("rust".to_string()), ..RequestOverrides::default() };
+    let overrides = RequestOverrides { analysis: Some("op".to_string()), top: Some("ErrorBench".to_string()), ..RequestOverrides::default() };
     let spec = host.request(None, &overrides).unwrap_or_else(|f| panic!("request: {f}"));
     let mut session = Session::open(&host, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("open: {f}"));
     let failure = session.run(Rc::new(RefCell::new(Ignore))).expect_err("v(i) of 6 V is outside the table");

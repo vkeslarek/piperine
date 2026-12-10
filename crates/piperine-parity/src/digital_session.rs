@@ -57,7 +57,6 @@ impl BenchSession {
         // the stop is a quarter period past the last rising edge's fall, so `cycles` rising edges land
         let stop = cycles as f64 * 10e-9 + 2.5e-9;
         let overrides = RequestOverrides {
-            backend: Some("rust".into()),
             analysis: Some("transient".into()),
             top: Some(case.top.into()),
             stop: Some(stop),

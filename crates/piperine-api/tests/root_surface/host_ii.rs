@@ -33,7 +33,7 @@ impl HostSurfaceRun {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
-        let overrides = RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), analysis: Some(analysis.into()), ..overrides };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         let cache = dir.path().join("cache");
         Session::open(&project, &spec, &Settings { rustc: None, cache }).unwrap_or_else(|failure| panic!("{failure}"))

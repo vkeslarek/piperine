@@ -50,8 +50,8 @@ impl LoneSource {
 struct SessionOpening;
 
 impl SessionOpening {
-    fn flags(analysis: &str, backend: &str, top: Option<&str>) -> RequestOverrides {
-        RequestOverrides { analysis: Some(analysis.into()), backend: Some(backend.into()), top: top.map(str::to_string), ..RequestOverrides::default() }
+    fn flags(analysis: &str, top: Option<&str>) -> RequestOverrides {
+        RequestOverrides { analysis: Some(analysis.into()), top: top.map(str::to_string), ..RequestOverrides::default() }
     }
 
     /// The compiler settings of this test target: one compile cache for every design it builds.
@@ -110,7 +110,7 @@ fn a_run_fails_on_an_unreached_error_with_the_check_diagnostic() {
     let text = format!("{DEVICES}\n{}\nfn broken(x: f64) -> bool {{ x + 1.0 }}\n", LoneSource::portless("Only"));
     let (_dir, file) = LoneSource::lone(&text);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &SessionOpening::flags("op", "rust", None)).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &SessionOpening::flags("op", None)).unwrap_or_else(|f| panic!("{f}"));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
     let expected = piperine_language::types::Types::check_model(&design).expect_err("the model check fails");
     match Session::open(&project, &spec, &SessionOpening::shared()) {
@@ -127,7 +127,7 @@ fn a_run_fails_on_an_unreached_error_with_the_check_diagnostic() {
 fn the_top_key_names_the_module() {
     // CLI-04 AC 1: two modules without ports; `top` picks one
     let text = format!("{DEVICES}\n{}\n{}", LoneSource::portless("A"), LoneSource::portless("B"));
-    let session = SessionOpening::open(&text, &SessionOpening::flags("op", "rust", Some("B")), &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
+    let session = SessionOpening::open(&text, &SessionOpening::flags("op", Some("B")), &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(session.top(), "B");
     assert_eq!(session.ir().top().path(), "B", "the elaborated top is B");
 }
@@ -136,17 +136,17 @@ fn the_top_key_names_the_module() {
 fn the_one_portless_module_is_the_top() {
     // CLI-04 AC 2: `Resistor` and `Vsource` have ports; `Only` is the one without
     let text = format!("{DEVICES}\n{}", LoneSource::portless("Only"));
-    let session = SessionOpening::open(&text, &SessionOpening::flags("op", "rust", None), &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
+    let session = SessionOpening::open(&text, &SessionOpening::flags("op", None), &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(session.top(), "Only");
 }
 
 #[test]
 fn no_top_or_several_is_p0011_with_candidates() {
     // CLI-04 AC 3
-    let none = SessionOpening::p0011(SessionOpening::open(DEVICES, &SessionOpening::flags("op", "rust", None), &SessionOpening::shared()));
+    let none = SessionOpening::p0011(SessionOpening::open(DEVICES, &SessionOpening::flags("op", None), &SessionOpening::shared()));
     assert!(none.contains("no module without ports"), "{none}");
     let text = format!("{DEVICES}\n{}\n{}", LoneSource::portless("A"), LoneSource::portless("B"));
-    let several = SessionOpening::p0011(SessionOpening::open(&text, &SessionOpening::flags("op", "rust", None), &SessionOpening::shared()));
+    let several = SessionOpening::p0011(SessionOpening::open(&text, &SessionOpening::flags("op", None), &SessionOpening::shared()));
     assert!(several.contains("A, B"), "both candidates named: {several}");
 }
 
@@ -156,7 +156,7 @@ fn a_missing_rustc_names_rustc_and_the_interpreter() {
     let cache = tempfile::tempdir().expect("tmp");
     let settings = Settings { rustc: Some(PathBuf::from("/nonexistent/bin/rustc")), cache: cache.path().to_path_buf() };
     let text = format!("{DEVICES}\n{}", LoneSource::portless("Top"));
-    match SessionOpening::open(&text, &SessionOpening::flags("op", "rust", None), &settings) {
+    match SessionOpening::open(&text, &SessionOpening::flags("op", None), &settings) {
         Err(Failure::Backend(message)) => assert!(message.contains("rustc") && message.contains("interp"), "{message}"),
         Err(other) => panic!("a backend failure, found {other}"),
         Ok(_) => panic!("no rustc, no session"),
@@ -194,7 +194,7 @@ fn a_top_with_discrete_in_ports_starts_them_at_their_initial_values() {
     let text = format!(
         "{DEVICES}\nmodule Top(in en: Bit = true) {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n}}\n"
     );
-    let mut session = SessionOpening::open(&text, &SessionOpening::flags("op", "rust", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = SessionOpening::open(&text, &SessionOpening::flags("op", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
     assert!(session.ir().net_at("Top.en").is_some(), "the port is a net of the top");
     let circuit = session.circuit().expect("a circuit");
     let result = circuit.transient(TransientAnalysisOptions::new(1e-9, 1e-10), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
@@ -216,12 +216,12 @@ fn an_undriven_top_port_without_default_refuses_the_analysis() {
     let text = format!(
         "{DEVICES}\nmodule Top(in en: Bit) {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n}}\n"
     );
-    let mut refused = SessionOpening::open(&text, &SessionOpening::flags("op", "rust", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
+    let mut refused = SessionOpening::open(&text, &SessionOpening::flags("op", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
     match refused.run(std::rc::Rc::new(std::cell::RefCell::new(Ignore))) {
         Err(Failure::Host { code: "E0187", message }) => assert!(message.contains("`en`"), "the port is named: {message}"),
         other => panic!("E0187 naming `en`, found {other:?}"),
     }
-    let mut driven = SessionOpening::open(&text, &SessionOpening::flags("op", "rust", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
+    let mut driven = SessionOpening::open(&text, &SessionOpening::flags("op", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
     driven.drive("en", ParamValue::Bool(true), 0.0).expect("a drive at 0");
     driven.run(std::rc::Rc::new(std::cell::RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
 }
@@ -236,9 +236,9 @@ fn a_module_typed_param_is_not_set_by_text() {
     // "the design opens" is its description: elaborated, no run
     let (_dir, file) = LoneSource::lone(&text);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &SessionOpening::flags("op", "rust", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &SessionOpening::flags("op", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
     Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("the design opens: {f}"));
-    let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", "rust", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", Some("Top")) };
     match SessionOpening::open(&text, &overrides, &SessionOpening::shared()) {
         Err(Failure::Diagnostics { found, .. }) => {
             assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0802"], "{found:?}");
@@ -249,7 +249,7 @@ fn a_module_typed_param_is_not_set_by_text() {
     }
     // a param declared as an array of templates is bound in the source the same way (generics T121)
     let pair = "module Top() {\n    pair: [Cell; 2] = [Cell { r: 2k }, Cell { r: 3k }];\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let c1 = pair[1](a);\n}\n";
-    let overrides = RequestOverrides { params: vec![("Top.pair".to_string(), 1.0)], ..SessionOpening::flags("op", "rust", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.pair".to_string(), 1.0)], ..SessionOpening::flags("op", Some("Top")) };
     match SessionOpening::open(&format!("{devices}\n{pair}"), &overrides, &SessionOpening::shared()) {
         Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0802"], "{found:?}"),
         Err(other) => panic!("E0802 from elaboration, found {other}"),
@@ -320,7 +320,7 @@ impl Typed {
         let cache = tempfile::tempdir().expect("a cache");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
-        let overrides = RequestOverrides { param_texts, ..SessionOpening::flags("op", "rust", Some("Top")) };
+        let overrides = RequestOverrides { param_texts, ..SessionOpening::flags("op", Some("Top")) };
         SessionOpening::open(TYPED_PARAMS, &overrides, &settings).map(|session| (session, cache))
     }
 
@@ -448,7 +448,7 @@ fn an_integer_above_2_pow_53_is_set_exactly() {
     // the description of the design (`Session::describe`, no backend) shows the same exact value
     let (_dir, file) = LoneSource::lone(TYPED_PARAMS);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
+    let overrides = RequestOverrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("{f}"));
     let shown = metadata.params.into_iter().find(|p| p.path == "Top.l.big").expect("the param").value;
@@ -478,7 +478,7 @@ impl Structural {
         let cache = tempfile::tempdir().expect("a cache");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
-        let overrides = RequestOverrides { param_texts, print: vec![node.to_string()], ..SessionOpening::flags("op", "rust", Some(top)) };
+        let overrides = RequestOverrides { param_texts, print: vec![node.to_string()], ..SessionOpening::flags("op", Some(top)) };
         let mut session = SessionOpening::open(STRUCTURAL, &overrides, &settings)?;
         let table = session.run(Rc::new(RefCell::new(Ignore)))?;
         match &table.rows[0][1] {
@@ -524,7 +524,7 @@ fn a_leaf_text_is_read_by_the_leafs_type() {
     let cache = tempfile::tempdir().expect("a cache");
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
     let with = |entry: &str, text: &str| {
-        let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
+        let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", Some("Top")) };
         SessionOpening::open(source, &overrides, &settings)
     };
     with("Top.cfg.en", "true").unwrap_or_else(|f| panic!("{f}"));
@@ -562,7 +562,7 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
     let cache = tempfile::tempdir().expect("a cache");
     let settings = || Settings { rustc: None, cache: cache.path().to_path_buf() };
     let texts = [("Top.w.n", "6"), ("Top.w.md", "Slow"), ("Top.w.rs", "3000"), ("Top.w.cfg.g", "2.5"), ("Top.w.rt", "2500"), ("Top.w.big", "9007199254740993")];
-    let overrides = RequestOverrides { param_texts: texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect(), ..SessionOpening::flags("op", "rust", Some("Top")) };
+    let overrides = RequestOverrides { param_texts: texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect(), ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, described) = Session::describe(&project, &spec, &|| Ok(settings())).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -588,7 +588,7 @@ fn a_described_option_and_leaf_reach_the_child() {
     let (_dir, file) = LoneSource::lone(PASSED);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let cache = tempfile::tempdir().expect("a cache");
-    let overrides = RequestOverrides { params: vec![("Top.w.cfg.g".into(), 2.5)], param_texts: vec![("Top.w.rs".to_string(), "3000".to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.w.cfg.g".into(), 2.5)], param_texts: vec![("Top.w.rs".to_string(), "3000".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: None, cache: cache.path().to_path_buf() })).unwrap_or_else(|f| panic!("{f}"));
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone()).unwrap_or_else(|| panic!("no `{path}`"));
@@ -604,7 +604,7 @@ fn describing_a_rust_request_shows_the_values_a_run_derives_of_every_param_type(
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let cache = tempfile::tempdir().expect("a cache");
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
-    let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
+    let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: settings.rustc.clone(), cache: settings.cache.clone() })).unwrap_or_else(|f| panic!("{f}"));
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone());
@@ -620,7 +620,7 @@ fn params_passed_through_a_wrappers_placement_run() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let cache = tempfile::tempdir().expect("a cache");
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
-    let mut session = SessionOpening::open(WRAPPED, &SessionOpening::flags("op", "rust", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = SessionOpening::open(WRAPPED, &SessionOpening::flags("op", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
     let shown = |session: &Session, param: &str| session.metadata().params.into_iter().find(|p| p.path == format!("Top.w.i.{param}")).unwrap_or_else(|| panic!("no `{param}`")).value;
     assert_eq!(shown(&session, "n"), piperine_api::TableCell::Integer(4));
     assert_eq!(shown(&session, "md"), piperine_api::TableCell::Text("Fast".into()));
@@ -691,7 +691,7 @@ fn a_refused_text_is_named_as_the_user_wrote_it() {
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
     let source = "enum Mode { Short, Open }\nmodule Top() { md: Mode = Mode::Short; vs: Option<f64>; signal a: Electrical; }\n";
     for (entry, text) in [("Top.md", "Open"), ("Top.vs", "Some(0.5)")] {
-        let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
+        let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", Some("Top")) };
         match SessionOpening::open(source, &overrides, &settings) {
             Err(Failure::Host { code: "E0802", message }) => assert!(message.contains(entry) && message.contains(&format!("`{text}`")) && !message.contains("value`"), "{message}"),
             Err(other) => panic!("{entry}={text}: E0802 naming the text, found {other}"),
@@ -711,7 +711,7 @@ fn a_structural_param_overrides_before_the_run_and_is_refused_during_it() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let cache = tempfile::tempdir().expect("a cache");
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
-    let overrides = RequestOverrides { param_texts: vec![("Top.count".to_string(), "3".to_string())], stop: Some(1e-6), ..SessionOpening::flags("transient", "rust", Some("Top")) };
+    let overrides = RequestOverrides { param_texts: vec![("Top.count".to_string(), "3".to_string())], stop: Some(1e-6), ..SessionOpening::flags("transient", Some("Top")) };
     let mut session = SessionOpening::open(GENERIC_ARGUMENT, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
     let bodies: Vec<String> = session.ir().bodies().map(|body| body.name().to_string()).collect();
     assert!(bodies.iter().any(|name| name == "Taps::<3>") && !bodies.iter().any(|name| name == "Taps::<2>"), "the instance takes the overridden value: {bodies:?}");
@@ -720,7 +720,7 @@ fn a_structural_param_overrides_before_the_run_and_is_refused_during_it() {
         other => panic!("E0803, found {other:?}"),
     }
     // a sweep of it is refused before anything compiles, naming it as structural
-    let sweep = RequestOverrides { sweep: Some("Top.count".to_string()), from: Some(1.0), to: Some(3.0), step: Some(1.0), ..SessionOpening::flags("dc", "rust", Some("Top")) };
+    let sweep = RequestOverrides { sweep: Some("Top.count".to_string()), from: Some(1.0), to: Some(3.0), step: Some(1.0), ..SessionOpening::flags("dc", Some("Top")) };
     match SessionOpening::open(GENERIC_ARGUMENT, &sweep, &settings) {
         Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.count` is a structural param"), "{message}"),
         Err(other) => panic!("E0803, found {other:?}"),

@@ -93,7 +93,7 @@ impl Model {
     fn open_host(file: &str, overrides: RequestOverrides) -> Session {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/natures").join(file);
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let cache = tempfile::tempdir().expect("a temp dir");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"))
