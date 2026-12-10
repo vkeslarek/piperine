@@ -88,8 +88,16 @@ impl Lowerer<'_> {
             ast::ItemKind::Nature(n) => self.nature_declaration(n),
             ast::ItemKind::Module(m) => self.module_declaration(m),
             ast::ItemKind::Behavior(b) => self.behavior_declaration(b),
+            ast::ItemKind::Alias(a) => self.alias_refused(a),
             ast::ItemKind::Error => DeclarationKind::Error,
         }
+    }
+
+    /// An `alias` item: refused by name until the object model holds it (`GAPS.md` L99).
+    fn alias_refused(&mut self, a: &ast::AliasDeclaration) -> DeclarationKind {
+        let diagnostic = crate::refusal::Refusal::of(crate::refusal::ItemForm::AliasItem).diagnostic(a.name.span.0);
+        self.design.push_diagnostic(self.file, diagnostic);
+        DeclarationKind::Error
     }
 
     /// `const NAME: ty = value;` (the owner is the constant itself).
@@ -121,6 +129,7 @@ impl Lowerer<'_> {
             ast::ItemKind::Mod(m) => Some(&m.name),
             ast::ItemKind::Nature(n) => Some(&n.name),
             ast::ItemKind::Module(m) => Some(&m.name),
+            ast::ItemKind::Alias(a) => Some(&a.name),
             ast::ItemKind::Impl(_) | ast::ItemKind::Use(_) | ast::ItemKind::Behavior(_) | ast::ItemKind::Error => None,
         }
     }

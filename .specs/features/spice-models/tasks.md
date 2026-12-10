@@ -419,10 +419,12 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every form of §8.6 parses and prints back to the same text, and `piperine fmt` leaves a formatted alias unchanged
-- [ ] `alias` used as a param, a signal, a local name and a `use … as` name still parses
-- [ ] `E0383` is raised with the item's span in each of the three places
-- [ ] an alias with a missing `;`, `=` or target has a parse error that names what is expected
+- [x] every form of §8.6 parses and prints back to the same text, and `piperine fmt` leaves a formatted alias unchanged
+- [x] `alias` used as a param, a signal, a local name and a `use … as` name still parses
+- [x] `E0383` is raised with the item's span in each of the three places
+- [x] an alias with a missing `;`, `=` or target has a parse error that names what is expected
+
+**Done (T3)**: the tests are every_alias_of_the_specification_and_the_design_parses_and_prints_back, the_tree_keeps_the_alias_as_written, the_formatter_leaves_a_formatted_alias_unchanged, alias_stays_an_identifier_where_no_identifier_follows_it, an_alias_out_of_namespace_scope_is_e0383_at_the_alias and a_broken_alias_names_what_it_expected; two `E0383` rows join the parse-phase fixtures of `msl/errors.rs`, and T2's count test is construct_counts_59_constructs (the count of the `pom` docs guard moves to 59 with it). The object model does not carry the item yet: it lowers to `DeclarationKind::Error` and is refused by name (`P0001` "an `alias` item", `GAPS.md` L99, owner `spice-models`, closed by T6; L98 was taken), and `docs/pom/mapping.md` says so in its `alias_decl` and construct-59 rows. `ExpressionGrammar::field_values` is `pub(crate)` so the alias's block reuses the param-block grammar. Item recovery stops before an `alias` head.
 
 **Tests**: `crates/piperine-language/tests/msl/alias.rs`
 **Gate**: Build; Run language; Run spec

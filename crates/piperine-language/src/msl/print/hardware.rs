@@ -18,6 +18,12 @@ impl SyntaxPrinter<'_> {
 
     // ---- items --------------------------------------------------------------------------------
 
+    /// `alias Name<G> = Target { bindings };`, the block left out when the alias has none (§8.6).
+    pub(super) fn alias(&self, a: &AliasDeclaration) -> String {
+        let bindings = a.bindings.as_ref().map_or(String::new(), |b| format!(" {}", self.field_initializers(b)));
+        format!("alias {}{} = {}{bindings};", a.name.spelled(), self.generics(&a.generics), self.path(&a.target))
+    }
+
     /// Returns a module declaration, laying out its ports and body with hooks.
     pub(super) fn module(&self, m: &SyntaxModuleDeclaration, brace: Option<usize>) -> String {
         let mut s = String::new();

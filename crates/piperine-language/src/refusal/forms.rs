@@ -2133,6 +2133,8 @@ impl From<ConstantForm> for RefusedForm {
 /// The item forms the front end refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemForm {
+    /// an `alias` item
+    AliasItem,
     /// behavior block
     BehaviorBlock,
     /// `const` item
@@ -2186,6 +2188,7 @@ pub enum ItemForm {
 impl ItemForm {
     /// Every form of the family, in declaration order.
     pub const ALL: &[ItemForm] = &[
+        ItemForm::AliasItem,
         ItemForm::BehaviorBlock,
         ItemForm::ConstItem,
         ItemForm::Definition,
@@ -2214,6 +2217,7 @@ impl ItemForm {
 
     /// The rows of the family, one per form in declaration order.
     const ROWS: &[RefusalRow] = &[
+        RefusalRow { form: RefusedForm::Item(ItemForm::AliasItem), text: "an `alias` item", owner: RefusalOwner::Gap("L99") },
         RefusalRow { form: RefusedForm::Item(ItemForm::BehaviorBlock), text: "behavior block", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Item(ItemForm::ConstItem), text: "`const` item", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Item(ItemForm::Definition), text: "definition `=`", owner: RefusalOwner::Unswept },

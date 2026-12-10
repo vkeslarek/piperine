@@ -199,6 +199,7 @@ impl StdItems {
             ItemKind::Nature(n) => format!("nature {}", n.name.name),
             ItemKind::Module(m) => format!("module {}", m.name.name),
             ItemKind::Behavior(b) => format!("{:?} block", b.kind),
+            ItemKind::Alias(a) => format!("alias {}", a.name.name),
             ItemKind::Error => "malformed item".to_string(),
         }
     }
