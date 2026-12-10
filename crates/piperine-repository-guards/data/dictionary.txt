@@ -2498,6 +2498,7 @@ resolved
 resolver
 resolvers
 resolves
+resolving
 resonant
 respect
 response

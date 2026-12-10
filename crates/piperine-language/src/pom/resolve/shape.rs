@@ -259,7 +259,7 @@ impl<'design> BundleShape<'design> {
             let Some(nature) = self.design.nature_of(data.value_type) else { continue };
             let DeclarationKind::Nature(nature_data) = &self.design.declaration_data(nature).kind else { continue };
             let (name, span) = self.field_name(field);
-            let resolved = self.design.is_resolved_nature(nature);
+            let resolved = self.design.is_resolved_nature_while_resolving(nature);
             let message = match (nature_data.kind, data.direction) {
                 (NatureKind::Discrete, None) if !resolved => format!("the field `{name}` is of a one-driver nature and needs `in` or `out` (§7 rule 2)"),
                 (NatureKind::Discrete, Some(_)) if resolved => {

@@ -368,19 +368,21 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_impl_index_answers_what_the_scan_answers` (every type of `SpecCorpus` and of the standard library; the scan is a reader of the fixtures crate)
-- [ ] new test: `the_declarations_are_visited_once_for_any_count_of_questions`
-- [ ] new test: `the_printed_pom_is_the_same_before_and_after_the_indexes`
-- [ ] new test: `a_module_loaded_on_demand_is_in_the_index`
-- [ ] new test: `a_type_without_impls_has_an_empty_answer`
-- [ ] every existing target of `piperine-language` passes unedited
-- [ ] `gains.md` gains this task's row (`COMPILE_BENCH=flops10000,chain10000,pipeline10000`)
-- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+- [x] new test: `the_impl_index_answers_what_the_scan_answers` (every type of `SpecCorpus` and of the standard library; the scan is a reader of the fixtures crate)
+- [x] new test: `the_declarations_are_visited_once_for_any_count_of_questions`
+- [x] new test: `the_printed_pom_is_the_same_before_and_after_the_indexes`
+- [x] new test: `a_module_loaded_on_demand_is_in_the_index`
+- [x] new test: `a_type_without_impls_has_an_empty_answer`
+- [x] every existing target of `piperine-language` passes unedited
+- [x] `gains.md` gains this task's row (`COMPILE_BENCH=flops10000,chain10000,pipeline10000`)
+- [x] Gate check passes: quick (`cargo test -p piperine-language`), bench
 
 **Tests**: integration
 **Gate**: bench
 
 **Commit**: `perf(language): the impls of a type are found by key`
+
+**Done (T8)**: `ImplementationIndex` (`pom/index.rs`): the impls of each type keyed by what the path of the impl's self type resolved to (under arrays and `flip`), in declaration order, built by one pass over the declarations and counting them (`declarations_visited`). `Design` holds it in a `OnceLock` cell beside the name tables (never serialized, never part of equality), read by the public `Design::implementations()`; `Design::impls_of` reads it. Resolution asks `impls_while_resolving` (the scan, `members.rs`) and `is_resolved_nature_while_resolving` (`shape.rs`); name resolution forgets the cell once it has written the last resolution, so an index built early can never be stale; the standard library is complete before resolution (the freeze rule T1 wrote). Deviation: an `alias` is not followed when the index is built. The scan keys an impl by what its self type resolved to and nothing else, and "same answers" binds: following an alias would answer more than the scan; an alias names a module (§8.6) and the alias chain of a placement is walked by `Design::alias_module`, outside this index (T12 measures `aliasflops`). The scan the tests hold the index to is `ImplementationScan` of `piperine-language-fixtures`. Tests (`pom` target, `implementations.rs`): the five of `Done when` (the corpus blocks and the whole standard library, every declaration as a target; the printed POM is the serialized design and the printed source of each file, before and after the index and an elaboration). `docs/pom/model.md` documents the type (the guard `every_public_pom_type_has_a_heading`). Gain (`gains.md`): flops10000 check 43.9 s to 0.17 s, elaborate 31.4 s to 2.1 s; chain10000 elaborate 22.7 s to 5.3 s. Gate: build clean, `cargo test -p piperine-language` (every target, unedited) and the guards pass; the census is re-pinned in the next commit.
 
 ---
 

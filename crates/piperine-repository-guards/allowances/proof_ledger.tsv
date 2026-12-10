@@ -1,11 +1,8 @@
 
 # front-end-scaling (approved 2026-12-10, not started): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-front-end-scaling	C10	run language names no test the_declarations_are_visited_once_for_any_count_of_questions
 front-end-scaling	C11	run language names no test the_line_table_answers_what_the_count_answers_at_every_offset
 front-end-scaling	C13	run language names no test a_chain_is_searched_in_linear_net_visits
 front-end-scaling	C14	run language names no test the_handed_carriers_are_visited_once_for_a_module
-front-end-scaling	C16	run language names no test the_printed_pom_is_the_same_before_and_after_the_indexes
-front-end-scaling	C17	run language names no test a_module_loaded_on_demand_is_in_the_index
 front-end-scaling	C19	run transpile names no test a_place_is_found_by_one_lookup_whatever_the_unit_size
 front-end-scaling	C20	run transpile names no test a_design_printed_twice_is_the_same_bytes
 front-end-scaling	C21	run fusion names no test the_fusion_report_of_the_bench_cases_is_pinned
@@ -16,7 +13,6 @@ front-end-scaling	C25	run transpile names no test the_loaded_shape_of_every_gold
 front-end-scaling	C26	run transpile names no test a_fused_unit_reads_its_rows_from_the_table
 front-end-scaling	C27	run transpile names no test a_short_or_foreign_table_is_a_fault_that_names_the_section
 front-end-scaling	C28	run transpile names no test a_changed_table_is_another_cache_entry
-front-end-scaling	C9	run language names no test the_impl_index_answers_what_the_scan_answers
 front-end-scaling	C53	run source names no test a_split_block_runs_bit_for_bit_as_the_unsplit_one
 front-end-scaling	C54	run transpile names no test the_golden_bodies_print_the_same_split_and_unsplit
 front-end-scaling	C55	run language names no test a_chain_of_body_lets_read_twice_elaborates_in_linear_expressions

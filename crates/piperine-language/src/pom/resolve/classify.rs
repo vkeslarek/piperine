@@ -132,8 +132,15 @@ impl Design {
         (0..self.declaration_count()).map(|i| DeclarationId(i as u32)).filter(|id| matches!(self.declaration_data(*id).kind, DeclarationKind::Impl(_))).collect()
     }
 
-    /// The `impl` blocks whose self type names `target`, in source order.
+    /// The `impl` blocks whose self type names `target`, in source order, read from the design's
+    /// [`ImplementationIndex`](crate::pom::ImplementationIndex): asked only once resolution has finished.
     pub(crate) fn impls_of(&self, target: DeclarationId) -> Vec<DeclarationId> {
+        self.implementations().of(target).to_vec()
+    }
+
+    /// The `impl` blocks whose self type names `target`, in source order, found by a scan of every declaration: what
+    /// resolution asks while it still writes the self types, before the index of [`Design::impls_of`] may be built.
+    pub(crate) fn impls_while_resolving(&self, target: DeclarationId) -> Vec<DeclarationId> {
         (0..self.declaration_count())
             .map(|i| DeclarationId(i as u32))
             .filter(|id| match &self.declaration_data(*id).kind {
@@ -146,13 +153,22 @@ impl Design {
     /// Whether `nature` is resolved: some `impl Resolve<X, V> for nature` exists (§4 rule 8), the
     /// one fact that tells a one-driver discrete nature from a resolved one.
     pub(crate) fn is_resolved_nature(&self, nature: DeclarationId) -> bool {
-        self.impls_of(nature).into_iter().any(|decl| match &self.declaration_data(decl).kind {
+        self.implements_resolve(self.impls_of(nature))
+    }
+
+    /// [`Design::is_resolved_nature`] while resolution still writes the self types: the impls found by a scan.
+    pub(crate) fn is_resolved_nature_while_resolving(&self, nature: DeclarationId) -> bool {
+        self.implements_resolve(self.impls_while_resolving(nature))
+    }
+
+    /// Whether one of `impls` is an `impl Resolve<X, V> for ..` block.
+    fn implements_resolve(&self, impls: Vec<DeclarationId>) -> bool {
+        impls.into_iter().any(|decl| match &self.declaration_data(decl).kind {
             DeclarationKind::Impl(data) => data.trait_.and_then(|path| self.path_node(path).segments.last().map(|segment| segment.resolution)).is_some_and(|res| self.language_items().names(res, LanguageItem::Resolve)),
             _ => false,
         })
     }
 }
-
 
 /// What an access call's callee decided.
 enum Probed {

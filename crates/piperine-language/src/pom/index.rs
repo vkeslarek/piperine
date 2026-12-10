@@ -2,6 +2,8 @@
 //! design: where a declaration is named, who writes it, who instantiates it.
 //! The tables are computed once at the end of the build and only read after.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind};
@@ -222,5 +224,44 @@ impl<'design> IndexBuilder<'design> {
     fn ordered<T: Copy>(mut v: Vec<(usize, usize, T)>) -> Vec<T> {
         v.sort_by_key(|(file, start, _)| (*file, *start));
         v.into_iter().map(|(_, _, t)| t).collect()
+    }
+}
+
+
+/// The `impl` blocks of each type, under the declaration their self type resolved to, in declaration order: a side table
+/// of a resolved design, built by one pass over its declarations, never part of the authored tree.
+#[derive(Debug, Default)]
+pub struct ImplementationIndex {
+    /// The impls of each type that has one, in declaration order.
+    by_target: BTreeMap<DeclarationId, Vec<DeclarationId>>,
+    /// The declarations the one pass visited.
+    declarations_visited: usize,
+}
+
+impl ImplementationIndex {
+    /// The index of `design`, which resolution has finished: each `impl` block filed under what the path of its self
+    /// type resolved to (under arrays and `flip`), as a scan of the declarations compares it.
+    pub(super) fn of_design(design: &Design) -> Self {
+        let mut index = ImplementationIndex::default();
+        for at in 0..design.declaration_count() {
+            let id = DeclarationId(at as u32);
+            index.declarations_visited += 1;
+            let DeclarationKind::Impl(data) = &design.declaration_data(id).kind else { continue };
+            if let PomResolution::Declaration(target) = design.type_resolution(data.self_value_type) {
+                index.by_target.entry(target).or_default().push(id);
+            }
+        }
+        index
+    }
+
+    /// The `impl` blocks whose self type names `target`, in declaration order; empty for a type without one.
+    pub fn of(&self, target: DeclarationId) -> &[DeclarationId] {
+        self.by_target.get(&target).map_or(&[], Vec::as_slice)
+    }
+
+    /// The count of declarations visited to build this index: the design's declaration count, whatever the count of
+    /// questions asked of it since.
+    pub fn declarations_visited(&self) -> usize {
+        self.declarations_visited
     }
 }

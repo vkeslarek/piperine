@@ -11,6 +11,7 @@ use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, Literal, Lit
 use super::declaration::{DeclarationData, DeclarationKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use super::index::ImplementationIndex;
 use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
 use super::resolution::PomResolution;
 use super::lower::Lowerer;
@@ -109,6 +110,29 @@ impl PartialEq for LanguageItemCell {
     }
 }
 
+/// The [`ImplementationIndex`] of a resolved design, built on first use after resolution: a side table, not part of the
+/// serialized form or of equality, as it follows from the declarations.
+#[derive(Default)]
+pub(super) struct ImplementationCell(OnceLock<ImplementationIndex>);
+
+impl Clone for ImplementationCell {
+    fn clone(&self) -> Self {
+        ImplementationCell::default()
+    }
+}
+
+impl std::fmt::Debug for ImplementationCell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ImplementationCell")
+    }
+}
+
+impl PartialEq for ImplementationCell {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
 impl Clone for NameTables {
     fn clone(&self) -> Self {
         NameTables::default()
@@ -187,6 +211,18 @@ impl Design {
             PomResolution::Deferred(_) => self.is_library_name(&member.name.text, item),
             resolution => self.language_items().names(resolution, item),
         }
+    }
+
+    /// The `impl` blocks of each type, found by one pass over the declarations the first time a resolved design is
+    /// asked. Resolution, which writes the self types, asks [`Design::impls_while_resolving`] instead.
+    pub fn implementations(&self) -> &ImplementationIndex {
+        self.implementations.0.get_or_init(|| ImplementationIndex::of_design(self))
+    }
+
+    /// Forgets the index of the impls, so the next question builds it over the design as it stands: name resolution
+    /// calls it once it has written the last resolution.
+    pub(super) fn forget_implementations(&mut self) {
+        self.implementations = ImplementationCell::default();
     }
 
     /// The by-name tables, built on first use.
@@ -600,6 +636,7 @@ impl DesignBuilder {
             bundle_leaves: Default::default(),
             names: NameTables::default(),
             language_items: LanguageItemCell::default(),
+            implementations: ImplementationCell::default(),
         };
         if !self.graph.crates().is_empty() {
             let mut memory = MemorySources::new();

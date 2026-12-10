@@ -1,0 +1,31 @@
+# Front End Scaling: the gain of each task
+
+One row per perf task: the case, the stage, the figure before and after, the commit. Seconds are the wall time of
+the stage in one open of `compile_bench` (release, LTO), each case in a process of its own, pinned to core 2
+(`taskset -c 2`). T7, the baseline of record, is deferred by the orchestrator (2026-12-10): it is measured later on a
+quiet machine at `217573b69`. Until then the "before" of a row is measured in the same session as its "after", on
+the same machine load, the before from a detached worktree at the commit before the task; the load is noted per
+session. The machine was shared during phase 2 (another lane profiling the suite), so a figure moves by tens of
+percent between runs; the gains below are of the order that noise cannot make.
+
+The bench admits 1 000, 10 000 and 100 000 (heavy) per series; the 30 000 sizes some `Done when` lines name are not
+cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate needs it).
+
+## Sessions
+
+- 2026-12-10, T8 to T11: the before of T8 is `217573b69` (the tree before phase 2), measured at 11:55 under a load
+  average of 16 (the suite lane busy); each later before is the after of the task before it. Stages until
+  `elaborate` (`COMPILE_BENCH_UNTIL=elaborate`), one open per case. The after of T8 ran at 12:10 under a load of 5.5.
+
+## Rows
+
+| Task | Case | Stage | Before (s) | After (s) | Commit |
+| ---- | ---- | ----- | ---------- | --------- | ------ |
+| T8 | flops10000 | check | 43.878 | 0.168 | T8 |
+| T8 | flops10000 | elaborate | 31.445 | 2.146 | T8 |
+| T8 | chain10000 | check | 33.185 | 0.170 | T8 |
+| T8 | chain10000 | elaborate | 22.671 | 5.274 | T8 |
+| T8 | pipeline10000 | check | 56.403 | 0.188 | T8 |
+| T8 | pipeline10000 | elaborate | 36.978 | 2.460 | T8 |
+| T8 | aliasflops10000 | check | 45.529 | 0.166 | T8 |
+| T8 | aliasflops10000 | elaborate | 35.614 | 2.170 | T8 |
