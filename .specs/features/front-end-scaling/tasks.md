@@ -993,24 +993,27 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `memory.md` holds the table, the holders and the projection
-- [ ] T34 and T35 list their holders or say that nothing is named
-- [ ] Gate check passes: bench-heavy
+- [x] `memory.md` holds the table, the holders and the projection
+- [x] T34 and T35 list their holders or say that nothing is named
+- [x] Gate check passes: bench-heavy
 
 **Tests**: integration
 **Gate**: bench-heavy
 
 **Commit**: `docs(specs): the memory of a 100 000 open, stage by stage`
 
+**Done (T33)**: the new on-demand target `compile_bench_heap` (`crates/piperine-api/tests/compile_bench_heap.rs`, registered in `ON_DEMAND_TARGETS`, the `--no-run` line and a paragraph of `examples/buck/README.md`) opens a case stage by stage under `HeapCounter` and prints one `MEMORY` line; run at `4258440ae`, pinned to core 2, alone, 19:51 to 19:53, on 1 000 to 100 000 of `flops`, `grid` and `genflops`, `rustc`'s peak beside it. **Decision (cheapest consistent with the rules)**: the counter is a target of its own, not in `compile_bench` as the `Where` said: installed there it slows the timed bench by 10 % to 17 % (measured, `memory.md`), and `digital_bench_heap` is the precedent; `compile_bench/memory.rs` is unchanged. At 100 000 the host holds at the end of an open 3 648 (`flops`), 3 188 (`grid`) and 9 079 (`genflops`) bytes per element, and peaks at 10 175 (`flops`, the load), 4 559 (`grid`, the bind) and 10 111 (`genflops`, the bind). Five holders are named (`memory.md`): M1 (the second syntax tree while a file is lowered) to T34; M2 (the `Ir`'s unused arena capacity) and M3 (the transpiler's plans held through the bind) to T35; M4 (the syntax tree and arenas the POM keeps) and M5 (the bound circuit, 7.6 kB per element unfused for `genflops`, whose flops fusion leaves out as an array of carriers, `GAPS.md` V20) are outside what this phase may change (the POM is not thinned; the solver crates are not T35's) and go to the user with T38's figures. The projection at 1 000 000: `flops1000000` and `genflops1000000` exceed 5 GiB with or without M1 to M3, `grid1000000` fits the heap but not 3 KiB per element resident. Gate: bench-heavy (the `MEMORY` run).
+
 ---
 
 #### T34: The front end's holders
 
-**What**: Reduce each holder T33 lists in `piperine-language` to its budget in `memory.md`. The POM is not thinned: what `docs/pom/` documents stays; what a stage needs only while it runs is dropped when it ends. If T33 names nothing here, this task is closed by a commit that marks it and says so.
-**Where**: `crates/piperine-language/src/**`
+**What**: Close the holder T33 names in `piperine-language` (`memory.md` M1): `Design::add_file` and `Lowerer::load_file` store `parsed.file.clone()` in `SourceFileData.ast` and lower from the original, so two syntax trees of a file live until it is lowered (4.2 kB per element of `flops`, the load's peak 10 175 against 6 272 live at 100 000). Store the tree the lowering read, once it is read (no clone). The POM is not thinned: the tree is kept, as `docs/pom/` documents. M4 (the retained tree and the arenas) is not this task's.
+**Where**: `crates/piperine-language/src/pom/{design.rs,lower/files.rs}`, `crates/piperine-api/tests/compile_bench_heap.rs`
 **Depends on**: T33
 **Requirement**: FS-19
 **Executor**: Sonnet
+**Note**: The holder's test lives in `compile_bench_heap` (the target that owns the counting allocator; `piperine-language` holds the 17 targets of its plan, and a counter in one of them would count the other tests' threads): at `flops10000` the load's peak per element is at most 1.15 times what the load leaves live (`memory.md`, M1's budget).
 
 **Done when**:
 
@@ -1028,11 +1031,12 @@ T39 → T40 → T41 → T42
 
 #### T35: The back end's holders
 
-**What**: Reduce each holder T33 lists in `piperine-ir`, `piperine-plan`, `piperine-transpile` and `piperine-api` to its budget (shared file names in origins, the source text released once written, rows written as they are produced). If T33 names nothing here, this task is closed by a commit that marks it and says so.
-**Where**: `crates/piperine-{ir,plan,transpile,api}/src/**`
+**What**: Close the two holders T33 names in the back end (`memory.md`): M2, the unused capacity of the `Ir`'s arenas (each vector of `IrBuilder` grown by doubling and never shrunk: about 0.3 kB of the 1.2 kB per element of `flops`, kept for the whole run), shrunk once when the builder finishes; M3, the transpiler's plans held while the circuit is bound (`Session::bind` keeps the `Transpiler` alive until the circuit exists: 1.0 kB per element of `grid`, 1.66 of `flops`, at the bind's peak), dropped as soon as `compile` returns. Nothing is named in `piperine-plan` or `piperine-transpile`; M5 (the bound circuit) is in the solver crates and not this task's.
+**Where**: `crates/piperine-ir/src/**`, `crates/piperine-api/src/session.rs`, `crates/piperine-api/tests/compile_bench_heap.rs`
 **Depends on**: T34
 **Requirement**: FS-19
 **Executor**: Sonnet
+**Note**: The holders' tests live in `compile_bench_heap`, as T34's. M2: at `flops10000` the `Ir` the elaborator returns holds at most 1.02 times the bytes of its clone. M3: at `grid10000` the peak of a real open is below the bytes the staged open holds after the bind (the transpiler, the build and the circuit together).
 
 **Done when**:
 
@@ -1044,7 +1048,7 @@ T39 → T40 → T41 → T42
 **Tests**: integration
 **Gate**: golden
 
-**Commit**: `perf(transpile): the plan and the print hold what memory.md budgets per element`
+**Commit**: `perf(api): the ir and the bind hold what memory.md budgets per element`
 
 ---
 

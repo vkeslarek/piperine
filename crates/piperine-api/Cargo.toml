@@ -49,5 +49,10 @@ name = "compile_bench"
 path = "tests/compile_bench/main.rs"
 test = false
 
+[[test]]
+name = "compile_bench_heap"
+path = "tests/compile_bench_heap.rs"
+test = false
+
 [lints]
 workspace = true

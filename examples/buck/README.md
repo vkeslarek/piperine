@@ -153,7 +153,7 @@ all of its 61 tests passed on the last run). To check that they still compile wi
 
 ```sh
 cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run
-cargo test -p piperine-api --test buck_long --test buck_accuracy --test digital_bench --test digital_bench_heap --test compile_bench --no-run
+cargo test -p piperine-api --test buck_long --test buck_accuracy --test digital_bench --test digital_bench_heap --test compile_bench --test compile_bench_heap --no-run
 cargo test -p piperine-cli --test buck --test book_buck --no-run
 cargo test -p piperine --test buck_scenarios --test book_buck --no-run
 cargo test -p piperine-numbers --test floats_exhaustive --no-run
@@ -190,7 +190,10 @@ process per case with a wall budget) is compiled by the same second `--no-run` l
 name, as `cargo test --release -p piperine-api --test compile_bench -- --nocapture`; `COMPILE_BENCH` selects cases or
 series, `COMPILE_BENCH_HEAVY=1` the 100 000 cases, `COMPILE_BENCH_MILLION=1` the 1 000 000 ones,
 `COMPILE_BENCH_UNTIL=<stage>` stops each open after a stage and `COMPILE_BENCH_BUDGET_S` bounds a case
-(`.specs/features/front-end-scaling/`).
+(`.specs/features/front-end-scaling/`). `compile_bench_heap` (the bytes the host holds after each stage of an open,
+under the counting allocator, which would slow the timed bench) is compiled by the same line and runs alone, by name,
+the cases named by `COMPILE_BENCH_MEMORY`, as
+`COMPILE_BENCH_MEMORY=flops100000 cargo test --release -p piperine-api --test compile_bench_heap -- --nocapture`.
 
 The timed checks `DP-P6.4` of digital-performance (the chosen mode within 1.1 times the faster forced one, for
 `fsm`, `pipeline100` and `flops1000`) are re-proven by this line, on a machine that runs nothing else; each case
