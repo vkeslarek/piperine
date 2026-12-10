@@ -966,15 +966,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] every `GATE ... all` line of the run prints `PASS`
-- [ ] `profile-100k.md` holds no `open` site
-- [ ] `gains.md` holds the run's lines and the commit
-- [ ] Gate check passes: bench-heavy (`Run compileheavy`, `Run profileclosed`)
+- [x] every `GATE ... all` line of the run prints `PASS`
+- [x] `profile-100k.md` holds no `open` site
+- [x] `gains.md` holds the run's lines and the commit
+- [x] Gate check passes: bench-heavy (`Run compileheavy`, `Run profileclosed`)
 
 **Tests**: none
 **Gate**: bench-heavy
 
 **Commit**: `docs(specs): 100 000 elements compile inside the budget, measured`
+
+**Done (T32)**: `Run compileheavy` with the release bench of `f3163d86b`, pinned to core 2, alone on it, 19:20 to 19:23, load 1.3 to 1.7: the target passes under the gate flag; every `GATE ... all` line of FS-P2.1, FS-P3.1, FS-P4.6, FS-P5.1, FS-P5.2, FS-P5.3 and FS-NN.3 prints `PASS` (the FS-P6 summaries print `SKIPPED`, no 1 000 000 case in this run: Phase 6 judges them). No `FAIL`, so no A8 rerun and no new site. At 100 000: cold opens 3.653 s (`grid`) to 13.691 s (`pipeline`) of 30 s, warm opens 1.148 s to 10.416 s of 20 s; `FS-P5.1` ratios 1.03 to 1.23 of 1.5; `FS-P3.1 bind` ratios 1.00 to 1.35 of 2. `Run profileclosed` prints `PROFILE CLOSED`. The lines are in `gains.md` (§ The gates at 100 000). Gate: bench-heavy.
 
 ---
 
