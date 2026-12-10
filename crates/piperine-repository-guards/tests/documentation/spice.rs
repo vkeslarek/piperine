@@ -321,3 +321,138 @@ mod map {
         assert_eq!(unused, ["sens", "model-keyword"], "the extractor drops `sens_*` and the type keywords before the count, so no row carries these two");
     }
 }
+
+mod interface {
+    //! The interface page of a family (design §14): `interface/<family>.md` holds a row for each param of each module the
+    //! family's namespace delivers. The rule reads text only: the `.msl` files of `std/spice/<family>/` and the page.
+
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    use piperine_repository_guards::{SourceTree, SpiceSource};
+
+    /// A module and its params, read from the text of a family's files.
+    #[derive(Debug, PartialEq)]
+    struct ModuleText {
+        name: String,
+        params: Vec<String>,
+    }
+
+    impl ModuleText {
+        /// The modules a family's file declares: `module Name(...) {` and, inside its braces, each line `name: Type`.
+        fn of(text: &str) -> Vec<ModuleText> {
+            let mut modules = Vec::new();
+            let mut open: Option<(ModuleText, i32)> = None;
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if let Some((module, depth)) = open.as_mut() {
+                    if *depth == 1 {
+                        if let Some((name, _)) = trimmed.split_once(':').filter(|(name, _)| !name.is_empty() && name.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '_') && !name.starts_with("//")) {
+                            module.params.push(name.to_string());
+                        }
+                    }
+                    *depth += trimmed.matches('{').count() as i32 - trimmed.matches('}').count() as i32;
+                    if *depth <= 0 {
+                        modules.extend(open.take().map(|(module, _)| module));
+                    }
+                } else if let Some(name) = ModuleText::declared(trimmed) {
+                    let depth = trimmed.matches('{').count() as i32 - trimmed.matches('}').count() as i32;
+                    let mut module = ModuleText { name, params: Vec::new() };
+                    if depth == 0 && trimmed.contains('{') {
+                        module.params = ModuleText::inline(trimmed);
+                        modules.push(module);
+                    } else {
+                        open = Some((module, depth));
+                    }
+                }
+            }
+            modules
+        }
+
+        /// The params of a module written on one line: the `name: Type;` items between its braces.
+        fn inline(line: &str) -> Vec<String> {
+            let body = line.split_once('{').map(|(_, rest)| rest.trim_end_matches('}')).unwrap_or_default();
+            body.split(';').filter_map(|item| item.split_once(':')).map(|(name, _)| name.trim().to_string()).filter(|name| !name.is_empty()).collect()
+        }
+
+        /// The name in a line `pub module Name(` or `module Name(`.
+        fn declared(line: &str) -> Option<String> {
+            let rest = line.strip_prefix("pub ").unwrap_or(line).strip_prefix("module ")?;
+            Some(rest.split(|letter: char| !(letter.is_ascii_alphanumeric() || letter == '_')).next()?.to_string())
+        }
+    }
+
+    /// The rule: a family that delivers a module has a page with a row per param.
+    struct InterfaceRule;
+
+    impl InterfaceRule {
+        /// The sentences naming each family without a page and each param without a row; `pages` maps a family to its text.
+        fn violations(families: &BTreeMap<String, Vec<ModuleText>>, pages: &BTreeMap<String, String>) -> Vec<String> {
+            let mut found = Vec::new();
+            for (family, modules) in families.iter().filter(|(_, modules)| !modules.is_empty()) {
+                let Some(page) = pages.get(family) else {
+                    found.push(format!("{family}: no interface page `interface/{family}.md`"));
+                    continue;
+                };
+                for module in modules {
+                    for param in module.params.iter().filter(|param| !page.contains(&format!("| `{param}` |"))) {
+                        found.push(format!("{family}: the page has no row for `{}::{param}`", module.name));
+                    }
+                }
+            }
+            found
+        }
+    }
+
+    /// The families and pages of the workspace.
+    struct Workspace;
+
+    impl Workspace {
+        /// The modules of each family of `std/spice/`, a family being the directory below it.
+        fn families() -> BTreeMap<String, Vec<ModuleText>> {
+            let mut families: BTreeMap<String, Vec<ModuleText>> = BTreeMap::new();
+            for source in SpiceSource::of_workspace() {
+                if let Some((family, _)) = source.path.split_once('/') {
+                    families.entry(family.to_string()).or_default().extend(ModuleText::of(&source.text));
+                }
+            }
+            families
+        }
+
+        /// The pages that exist, by family.
+        fn pages() -> BTreeMap<String, String> {
+            let directory: PathBuf = SourceTree::workspace_root().join(".specs/features/spice-models/interface");
+            let Ok(entries) = std::fs::read_dir(directory) else { return BTreeMap::new() };
+            entries.flatten().filter_map(|entry| Some((entry.path().file_stem()?.to_string_lossy().into_owned(), std::fs::read_to_string(entry.path()).ok()?))).collect()
+        }
+    }
+
+    #[test]
+    fn a_family_with_a_module_and_no_page_is_refused_naming_the_family() {
+        let families = BTreeMap::from([("diode".to_string(), ModuleText::of("pub module Diode(a: Electrical, k: Electrical) {\n    is: f64 = 1e-14;\n}\n"))]);
+        let found = InterfaceRule::violations(&families, &BTreeMap::new());
+        assert_eq!(found, vec!["diode: no interface page `interface/diode.md`".to_string()]);
+    }
+
+    #[test]
+    fn a_page_without_a_row_for_a_param_is_refused_naming_the_module_and_the_param() {
+        let families = BTreeMap::from([("diode".to_string(), ModuleText::of("/// A diode.\npub module Diode(a: Electrical, k: Electrical) {\n    /// The saturation current.\n    is: f64 = 1e-14;\n    rs: f64 = 0.0;\n}\n"))]);
+        let pages = BTreeMap::from([("diode".to_string(), "| Param | Unit |\n| `is` | A |\n".to_string())]);
+        assert_eq!(InterfaceRule::violations(&families, &pages), vec!["diode: the page has no row for `Diode::rs`".to_string()]);
+        let complete = BTreeMap::from([("diode".to_string(), "| `is` | A |\n| `rs` | ohm |\n".to_string())]);
+        assert!(InterfaceRule::violations(&families, &complete).is_empty());
+    }
+
+    #[test]
+    fn the_params_of_a_module_are_the_lines_of_its_own_level() {
+        let modules = ModuleText::of("pub module A(p: Electrical) {\n    x: f64;\n    analog {\n        y: f64;\n    }\n}\nmodule B(p: Electrical) { z: f64; }\n");
+        assert_eq!(modules[0], ModuleText { name: "A".into(), params: vec!["x".into()] });
+        assert_eq!(modules[1], ModuleText { name: "B".into(), params: vec!["z".into()] });
+    }
+
+    #[test]
+    fn the_standard_library_as_it_is_has_a_page_for_each_family_with_a_module() {
+        let found = InterfaceRule::violations(&Workspace::families(), &Workspace::pages());
+        assert!(found.is_empty(), "{found:#?}");
+    }
+}

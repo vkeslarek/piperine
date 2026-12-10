@@ -2,6 +2,7 @@
 # A diagnostic code (one letter and four digits: `p0001`) is accepted by the guard itself and needs no entry.
 a
 abandon
+abbreviates
 abbreviation
 about
 above
@@ -361,6 +362,7 @@ captured
 captures
 capturing
 card
+cards
 caret
 cargo
 carried
@@ -523,6 +525,7 @@ compiles
 complement
 complete
 completed
+completeness
 completes
 complex
 component
@@ -1096,6 +1099,7 @@ fetcher
 few
 fewer
 fibonacci
+fidelity
 field
 fields
 fifteen
@@ -1215,6 +1219,7 @@ gap
 gaps
 gate
 gated
+gates
 gave
 generalized
 generate
@@ -2014,6 +2019,7 @@ packs
 pad
 padded
 page
+pages
 pair
 paired
 pairs
@@ -3066,6 +3072,7 @@ unchecked
 unclassified
 unclosed
 unconnected
+uncovered
 undeclared
 undefined
 undelayed
@@ -3108,6 +3115,7 @@ unmatched
 unnamed
 unobserved
 unordered
+unowned
 unpack
 unpacker
 unpaired

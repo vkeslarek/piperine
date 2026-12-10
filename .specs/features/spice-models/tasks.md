@@ -658,13 +658,15 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] each gate fails on its violating input with the model and the parameter named
-- [ ] the gates pass on the empty library
-- [ ] a model absent from `std::spice` is reported as "not yet delivered", by phase
+- [x] each gate fails on its violating input with the model and the parameter named
+- [x] the gates pass on the empty library
+- [x] a model absent from `std::spice` is reported as "not yet delivered", by phase
 
 **Tests**: the three modules of the `Where`
 **Gate**: Build; Run gates
 **Commit**: `test(guards): the spice gates`
+
+**Done (T15)**: three modules. `spice::gates` in `crates/piperine-language/tests/std/spice.rs` (data: `tests/std/spice_devices.tsv`, device, family, phase and the modules that deliver it, filled by the phase that delivers): `a_parameter_missing_from_a_module_is_reported_with_the_model_and_the_parameter`, `a_parameter_with_a_name_ngspice_does_not_have_is_reported`, `a_name_that_abbreviates_a_word_is_reported_and_full_words_and_acronyms_are_not`, `a_module_or_a_param_without_a_doc_comment_is_reported`, `an_extern_module_or_an_intrinsic_is_reported`, `a_model_absent_from_the_library_is_not_yet_delivered_by_phase`, `the_library_as_it_is_passes_every_gate_and_reports_what_is_not_yet_delivered`, `the_device_table_has_a_row_for_every_device_of_the_map`. `spice::gates` in `crates/piperine-parity/tests/parity/spice/gates.rs`: `a_cell_with_neither_a_twin_nor_a_reason_fails_the_gate_naming_the_model_and_the_cell`, `every_matrix_of_the_tree_is_complete`, `a_param_no_twin_sets_is_listed_and_a_model_over_its_ceiling_fails`, `a_model_with_a_twin_that_sets_every_param_has_no_uncovered_param`. `spice::interface` in the guards `documentation` target: `a_family_with_a_module_and_no_page_is_refused_naming_the_family`, `a_page_without_a_row_for_a_param_is_refused_naming_the_module_and_the_param`, `the_params_of_a_module_are_the_lines_of_its_own_level`, `the_standard_library_as_it_is_has_a_page_for_each_family_with_a_module`. Decision: the per-model coverage ceiling is a value the gate takes (`Coverage::exceeds`); the ceiling file starts with the first model of phase 1, which has the first card to count.
 
 #### T16: The twin generator
 

@@ -330,3 +330,305 @@ mod skeleton {
         assert_eq!(function.return_type().map(|value_type| value_type.text()), Some("f64"));
     }
 }
+
+mod gates {
+    //! The gates of the library that read the POM (design §6.4): parameter completeness, name fidelity, the names that are no
+    //! param, the `///` on every module and param, and no `extern` module or intrinsic. Each runs on plain data a test
+    //! writes (a violating input and a clean one) and then on the library as it is.
+
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::path::PathBuf;
+
+    use piperine_language::pom::{Declaration, Reflect};
+
+    use super::SpiceLibrary;
+
+    /// A module of `std::spice` as the gates read it, taken from the POM or written by a test.
+    #[derive(Clone, Debug)]
+    struct DeliveredModule {
+        name: String,
+        documented: bool,
+        external: bool,
+        params: Vec<DeliveredParam>,
+    }
+
+    /// A param of a delivered module.
+    #[derive(Clone, Debug)]
+    struct DeliveredParam {
+        name: String,
+        documented: bool,
+    }
+
+    /// A row of `models/parameters.tsv`: a parameter of an ngspice device and the MSL name it has, none when excluded.
+    #[derive(Clone, Debug)]
+    struct MapRow {
+        device: String,
+        ngspice_name: String,
+        msl_name: String,
+        exclusion: String,
+    }
+
+    /// A row of `spice_devices.tsv`: a device, its family, its phase and the modules that deliver it.
+    #[derive(Clone, Debug)]
+    struct DeviceRow {
+        device: String,
+        family: String,
+        phase: u32,
+        modules: Vec<String>,
+    }
+
+    /// The two tables the gates read: the map of parameters and the device table.
+    struct GateTables;
+
+    impl GateTables {
+        /// The map the extractor wrote.
+        fn map() -> Vec<MapRow> {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.specs/features/spice-models/models/parameters.tsv");
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            text.lines().skip(1).map(|line| line.split('\t').collect::<Vec<_>>()).map(|cells| MapRow { device: cells[0].to_string(), ngspice_name: cells[2].to_string(), msl_name: cells[3].to_string(), exclusion: cells.get(5).copied().unwrap_or("").to_string() }).collect()
+        }
+
+        /// The device table.
+        fn devices() -> Vec<DeviceRow> {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/std/spice_devices.tsv");
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            text.lines().skip(1).map(|line| line.split('\t').collect::<Vec<_>>()).map(|cells| DeviceRow { device: cells[0].to_string(), family: cells[1].to_string(), phase: cells[2].parse().expect("a phase"), modules: cells.get(3).copied().unwrap_or("").split(',').filter(|module| !module.is_empty()).map(str::to_string).collect() }).collect()
+        }
+    }
+
+    /// The gates over plain data.
+    struct SpiceGates;
+
+    impl SpiceGates {
+        /// The names the rename table gives (design §3.2): a param may carry one though no ngspice table does.
+        const RENAMED: [&'static str; 9] = ["as_", "pub_", "icvds", "icvgs", "mj", "m_knee", "ps_sat", "initial", "polarity"];
+
+        /// Word parts a name must not use: the abbreviations of ngspice's own letters and the usual shortenings.
+        const ABBREVIATIONS: [&'static str; 24] = ["res", "cap", "ind", "dio", "bjt", "mos", "sw", "csw", "tra", "txl", "cpl", "ltra", "urc", "tmp", "num", "val", "cfg", "cnt", "idx", "vol", "cur", "src", "dst", "ctrl"];
+
+        /// Each non-excluded row of `device` is a param of one of its delivered `modules`; a sentence names the model and the parameter.
+        fn completeness(device: &str, rows: &[MapRow], modules: &[DeliveredModule]) -> Vec<String> {
+            let declared: BTreeSet<&str> = modules.iter().flat_map(|module| module.params.iter().map(|param| param.name.as_str())).collect();
+            rows.iter()
+                .filter(|row| row.device == device && row.exclusion.is_empty())
+                .filter(|row| !declared.contains(row.msl_name.as_str()))
+                .map(|row| format!("{device}: the parameter `{}` (ngspice `{}`) is no param of its modules and is not in the closed list of design 3.9", row.msl_name, row.ngspice_name))
+                .collect()
+        }
+
+        /// Each param of `modules` is the MSL name of a row of `device` or a name of the rename table.
+        fn fidelity(device: &str, rows: &[MapRow], modules: &[DeliveredModule]) -> Vec<String> {
+            let known: BTreeSet<&str> = rows.iter().filter(|row| row.device == device).map(|row| row.msl_name.as_str()).chain(Self::RENAMED).collect();
+            let mut found = Vec::new();
+            for module in modules {
+                for param in module.params.iter().filter(|param| !known.contains(param.name.as_str())) {
+                    found.push(format!("{device}: `{}::{}` is neither an ngspice name of the device nor in the rename table", module.name, param.name));
+                }
+            }
+            found
+        }
+
+        /// The parts of a name, split on `_` and before each capital that follows a lower-case letter.
+        fn parts(name: &str) -> Vec<String> {
+            let mut parts = Vec::new();
+            let mut current = String::new();
+            let mut previous_lower = false;
+            for letter in name.chars() {
+                if letter == '_' || (letter.is_uppercase() && previous_lower) {
+                    if !current.is_empty() {
+                        parts.push(std::mem::take(&mut current));
+                    }
+                }
+                if letter != '_' {
+                    current.push(letter.to_ascii_lowercase());
+                }
+                previous_lower = letter.is_lowercase();
+            }
+            if !current.is_empty() {
+                parts.push(current);
+            }
+            parts
+        }
+
+        /// A module, function or namespace name that is no param: no abbreviation among its words.
+        fn full_words(names: &[String]) -> Vec<String> {
+            let mut found = Vec::new();
+            for name in names {
+                for part in Self::parts(name).iter().filter(|part| Self::ABBREVIATIONS.contains(&part.as_str())) {
+                    found.push(format!("`{name}` abbreviates a word as `{part}`: names are full words, or an acronym of design 3.2"));
+                }
+            }
+            found
+        }
+
+        /// A module and each param carries a `///`.
+        fn documentation(modules: &[DeliveredModule]) -> Vec<String> {
+            let mut found = Vec::new();
+            for module in modules {
+                if !module.documented {
+                    found.push(format!("`{}` has no `///`", module.name));
+                }
+                for param in module.params.iter().filter(|param| !param.documented) {
+                    found.push(format!("`{}::{}` has no `///`", module.name, param.name));
+                }
+            }
+            found
+        }
+
+        /// No module is `extern` or an intrinsic.
+        fn no_external(modules: &[DeliveredModule]) -> Vec<String> {
+            modules.iter().filter(|module| module.external).map(|module| format!("`{}` is an extern module or an intrinsic: the library is MSL source", module.name)).collect()
+        }
+
+        /// The devices with no delivered module, by phase: `phase 4: dio, urc`.
+        fn not_yet_delivered(devices: &[DeviceRow], delivered: &BTreeSet<String>) -> Vec<String> {
+            let mut by_phase: BTreeMap<u32, Vec<&str>> = BTreeMap::new();
+            for device in devices.iter().filter(|device| !device.modules.iter().any(|module| delivered.contains(module))) {
+                by_phase.entry(device.phase).or_default().push(&device.device);
+            }
+            by_phase.into_iter().map(|(phase, names)| format!("not yet delivered, phase {phase}: {}", names.join(", "))).collect()
+        }
+
+        /// A module of a family that no device row names: a phase delivers a module and the table in one commit.
+        fn unowned(family: &str, devices: &[DeviceRow], delivered: &[DeliveredModule]) -> Vec<String> {
+            let owned: BTreeSet<&str> = devices.iter().filter(|device| device.family == family).flat_map(|device| device.modules.iter().map(String::as_str)).collect();
+            delivered.iter().filter(|module| !owned.contains(module.name.as_str())).map(|module| format!("`{family}::{}` is the module of no device of spice_devices.tsv", module.name)).collect()
+        }
+    }
+
+    /// The library as the POM holds it.
+    struct DeliveredLibrary;
+
+    impl DeliveredLibrary {
+        /// The modules of each family namespace of `std::spice`.
+        fn families() -> BTreeMap<String, Vec<DeliveredModule>> {
+            let design = SpiceLibrary::design();
+            let mut families = BTreeMap::new();
+            for family in SpiceLibrary::root(&design).submodules() {
+                let name = family.name().expect("a family has a name").to_string();
+                let modules = family.items().into_iter().filter_map(Declaration::as_module).map(|module| DeliveredModule {
+                    name: module.name().expect("a module has a name").to_string(),
+                    documented: module.docs().iter().any(|doc| !doc.inner),
+                    external: module.is_extern() || module.is_intrinsic(),
+                    params: module.params().into_iter().map(|param| DeliveredParam { name: param.name().expect("a param has a name").to_string(), documented: param.docs().iter().any(|doc| !doc.inner) }).collect(),
+                });
+                families.insert(name, modules.collect());
+            }
+            families
+        }
+    }
+
+    /// The inputs the violating and clean cases of the gates are built from.
+    struct Inputs;
+
+    impl Inputs {
+        /// The map's rows of one device: `(ngspice name, MSL name, exclusion)` for each.
+        fn rows(device: &str, names: &[(&str, &str, &str)]) -> Vec<MapRow> {
+            names.iter().map(|(ngspice, msl, exclusion)| MapRow { device: device.to_string(), ngspice_name: ngspice.to_string(), msl_name: msl.to_string(), exclusion: exclusion.to_string() }).collect()
+        }
+
+        /// A delivered module with documented params of the given names.
+        fn module(name: &str, params: &[&str]) -> DeliveredModule {
+            DeliveredModule { name: name.to_string(), documented: true, external: false, params: params.iter().map(|param| DeliveredParam { name: param.to_string(), documented: true }).collect() }
+        }
+    }
+
+    #[test]
+    fn a_parameter_missing_from_a_module_is_reported_with_the_model_and_the_parameter() {
+        let map = Inputs::rows("res", &[("resistance", "resistance", ""), ("tc1", "tc1", ""), ("sens_param", "", "host-drive")]);
+        let found = SpiceGates::completeness("res", &map, &[Inputs::module("Resistor", &["resistance"])]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].starts_with("res:") && found[0].contains("`tc1`"), "{found:?}");
+        assert!(SpiceGates::completeness("res", &map, &[Inputs::module("Resistor", &["resistance", "tc1"])]).is_empty(), "an excluded row is no param");
+    }
+
+    #[test]
+    fn a_parameter_with_a_name_ngspice_does_not_have_is_reported() {
+        let map = Inputs::rows("dio", &[("is", "is", ""), ("m", "mj", "")]);
+        let found = SpiceGates::fidelity("dio", &map, &[Inputs::module("Diode", &["is", "mj", "saturation"])]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("`Diode::saturation`"), "{found:?}");
+        assert!(SpiceGates::fidelity("dio", &map, &[Inputs::module("Diode", &["is", "mj", "polarity"])]).is_empty());
+    }
+
+    #[test]
+    fn a_name_that_abbreviates_a_word_is_reported_and_full_words_and_acronyms_are_not() {
+        let found = SpiceGates::full_words(&["Res".to_string(), "temp_ctrl".to_string(), "DiodeCap".to_string()]);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(found[0].contains("`Res`") && found[1].contains("`ctrl`") && found[2].contains("`cap`"), "{found:?}");
+        assert!(SpiceGates::full_words(&["Resistor".to_string(), "Bsim4".to_string(), "device_kelvin".to_string(), "JunctionCapacitance".to_string()]).is_empty());
+    }
+
+    #[test]
+    fn a_module_or_a_param_without_a_doc_comment_is_reported() {
+        let mut bare = Inputs::module("Resistor", &["resistance"]);
+        bare.documented = false;
+        bare.params[0].documented = false;
+        let found = SpiceGates::documentation(&[bare]);
+        assert_eq!(found, vec!["`Resistor` has no `///`".to_string(), "`Resistor::resistance` has no `///`".to_string()]);
+        assert!(SpiceGates::documentation(&[Inputs::module("Resistor", &["resistance"])]).is_empty());
+    }
+
+    #[test]
+    fn an_extern_module_or_an_intrinsic_is_reported() {
+        let mut external = Inputs::module("Resistor", &[]);
+        external.external = true;
+        let found = SpiceGates::no_external(&[external]);
+        assert!(found.len() == 1 && found[0].contains("`Resistor`"), "{found:?}");
+        assert!(SpiceGates::no_external(&[Inputs::module("Resistor", &[])]).is_empty());
+    }
+
+    #[test]
+    fn a_model_absent_from_the_library_is_not_yet_delivered_by_phase() {
+        let devices = vec![
+            DeviceRow { device: "res".into(), family: "passive".into(), phase: 1, modules: vec!["Resistor".into()] },
+            DeviceRow { device: "cap".into(), family: "passive".into(), phase: 1, modules: vec![] },
+            DeviceRow { device: "dio".into(), family: "diode".into(), phase: 4, modules: vec![] },
+        ];
+        let delivered: BTreeSet<String> = ["Resistor".to_string()].into();
+        assert_eq!(SpiceGates::not_yet_delivered(&devices, &delivered), vec!["not yet delivered, phase 1: cap".to_string(), "not yet delivered, phase 4: dio".to_string()]);
+        let found = SpiceGates::unowned("passive", &devices, &[Inputs::module("Resistor", &[]), Inputs::module("Stray", &[])]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("`passive::Stray`"), "{found:?}");
+    }
+
+    #[test]
+    fn the_library_as_it_is_passes_every_gate_and_reports_what_is_not_yet_delivered() {
+        let map = GateTables::map();
+        let devices = GateTables::devices();
+        let families = DeliveredLibrary::families();
+        let mut found = Vec::new();
+        let mut delivered_names = BTreeSet::new();
+        for (family, modules) in &families {
+            found.extend(SpiceGates::unowned(family, &devices, modules));
+            found.extend(SpiceGates::documentation(modules));
+            found.extend(SpiceGates::no_external(modules));
+            found.extend(SpiceGates::full_words(&modules.iter().map(|module| module.name.clone()).collect::<Vec<_>>()));
+            delivered_names.extend(modules.iter().map(|module| module.name.clone()));
+        }
+        for device in &devices {
+            let modules: Vec<DeliveredModule> = families.get(&device.family).map(|all| all.iter().filter(|module| device.modules.contains(&module.name)).cloned().collect()).unwrap_or_default();
+            if modules.is_empty() {
+                continue;
+            }
+            found.extend(SpiceGates::completeness(&device.device, &map, &modules));
+            found.extend(SpiceGates::fidelity(&device.device, &map, &modules));
+        }
+        assert!(found.is_empty(), "{}", found.join("\n"));
+        let pending = SpiceGates::not_yet_delivered(&devices, &delivered_names);
+        println!("{}", pending.join("\n"));
+        let mut phases: Vec<u32> = devices.iter().map(|device| device.phase).collect();
+        phases.sort();
+        phases.dedup();
+        if delivered_names.is_empty() {
+            assert_eq!(pending.len(), phases.len(), "with no module delivered every phase with a device is reported once: {pending:?}");
+        }
+    }
+
+    #[test]
+    fn the_device_table_has_a_row_for_every_device_of_the_map() {
+        let map: BTreeSet<String> = GateTables::map().into_iter().map(|row| row.device).collect();
+        let table: BTreeSet<String> = GateTables::devices().into_iter().map(|row| row.device).collect();
+        assert_eq!(map, table);
+    }
+}
