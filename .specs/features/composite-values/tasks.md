@@ -11,10 +11,9 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/composite-values/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run irctl**: `cargo test -p piperine-ir --test model control::`
 **Run iragg**: `cargo test -p piperine-ir --test model aggregates::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run rt**: `cargo test -p piperine-transpile --lib runtime::`
 **Run tctl**: `cargo test -p piperine-transpile --test print control::`
 **Run tagg**: `cargo test -p piperine-transpile --test print aggregates::`
@@ -1793,7 +1792,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C94** - The build gives no warning on the crates this feature touches, and the hygiene guard passes. (CV-35, AC 2; every phase)
-Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+Proof: `cargo build -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 **C95** - Phase A forms in a `const`, a `const fn`, a param default, a `where` and a generation range evaluate to their run-time value. (CV-36, AC 1; T27)
 Proof: run elabctl | test phase_a_forms_fold_in_const_contexts ... ok

@@ -920,7 +920,7 @@ impl RemovedUnknownForms {
 
     /// Each test of the explicit-unknowns range that pinned an unknown, a flag, a merge or a known byte, the test that supersedes it, and the task that writes it when it does
     /// not exist yet (`None`: it exists).
-    const SUCCESSORS: [(&'static str, &'static str, Option<&'static str>); 123] = [
+    const SUCCESSORS: [(&'static str, &'static str, Option<&'static str>); 122] = [
         ("a_function_and_a_definition_merge_an_unknown_if", "control_on_a_carrier_runs_one_path", None),
         ("an_unknown_if_runs_both_arms_without_a_fault", "control_on_a_carrier_runs_one_path", None),
         ("both_arms_committing_commit_their_merge", "control_on_a_carrier_runs_one_path", None),
@@ -1039,7 +1039,6 @@ impl RemovedUnknownForms {
         ("the_flag_reads_are_typed", "the_flag_methods_do_not_resolve", None),
         ("the_stdlib_d2a_reads_its_match_scrutinee_at_each_test", "the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input", None),
         ("unknown_as_value_ok_as_name_e0908", "unknown_is_an_ordinary_name", None),
-        ("the_unknown_nodes_are_refused_by_name", "the_level_nodes_are_refused_by_name", None),
         ("analog_reads_a_carrier_through_level_and_same_only", "no_value_type_is_flagged", None),
         ("the_unknown_nodes_type_print_and_check", "same_and_cast_type_print_and_check", None),
         ("unknown_values_and_their_reads_print", "no_value_type_is_flagged", None),

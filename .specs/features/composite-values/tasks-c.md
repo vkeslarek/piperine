@@ -11,14 +11,13 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/composite-values/design-c.md`
 **Status**: Draft (executing on the launching agent's instruction)
 **Approved**: 2026-11-23 - user: "Aprovo o plano da fase C"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run abi**: `cargo test -p piperine-abi --test contract array_pins::`
 **Run dsarr**: `cargo test -p piperine-digital-solver --test plan array_nets::`
 **Run bind**: `cargo test -p piperine-solver --test transient array_windows::`
 **Run rt**: `cargo test -p piperine-transpile --lib rt::array`
 **Run rt_runtime**: `cargo test -p piperine-transpile --lib runtime::`
 **Run irarr**: `cargo test -p piperine-ir --test model carrier_arrays::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planarr**: `cargo test -p piperine-plan --test shape carrier_arrays::`
 **Run tarr**: `cargo test -p piperine-transpile --test digital carrier_arrays::`
 **Run typesarr**: `cargo test -p piperine-language --test types_carriers carrier_arrays::`
@@ -824,7 +823,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: `cargo test -p piperine-cli --test twins`
 
 **C145** - The build has no warning. (CV-35, AC 2; T90)
-Proof: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+Proof: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 
 **C146** - An array of carriers of length 0 (§1.2.3) elaborates as an empty array: no carrier, the whole read is `[]`, every element is `E0104`, it connects to an empty array port, and an array of no node names no node. (CV-23, AC 1; fix round, finding 3)
 Proof: run elabarr | test an_array_of_length_zero_is_an_empty_array ... ok

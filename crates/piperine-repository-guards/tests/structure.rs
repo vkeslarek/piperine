@@ -31,7 +31,7 @@ fn no_file_is_named_mod_rs() {
 }
 
 /// The steps of the path a design takes, with the type that owns each and the crate that declares it.
-const ARCHITECTURE_STEPS: [(&str, &str, &str); 12] = [
+const ARCHITECTURE_STEPS: [(&str, &str, &str); 11] = [
     (".msl", "File", "piperine-language"),
     ("POM", "Design", "piperine-language"),
     ("types", "Types", "piperine-language"),
@@ -39,7 +39,6 @@ const ARCHITECTURE_STEPS: [(&str, &str, &str); 12] = [
     ("IR", "Ir", "piperine-ir"),
     ("plan", "BodyPlan", "piperine-plan"),
     ("transpile", "Transpiler", "piperine-transpile"),
-    ("interpreter", "Interpreter", "piperine-interpreter"),
     ("ABI", "DeviceImplementation", "piperine-abi"),
     ("solver", "Protocol", "piperine-solver"),
     ("api", "Session", "piperine-api"),

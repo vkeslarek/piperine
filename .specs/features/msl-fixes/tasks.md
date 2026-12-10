@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/msl-fixes/design.md`
 **Status**: Approved
 **Approved**: 2026-11-17 - user: "Pode fazer com Opus por agora, com Sonnet implementando e Opus verificando"
-**Build**: `cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Build**: `cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
 **Run tmod**: `cargo test -p piperine-language --test types_modules modules::`
 **Run tvalues**: `cargo test -p piperine-language --test types_values values::`
 **Run tint**: `cargo test -p piperine-language --test types_values integers::`
@@ -23,7 +23,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run edig**: `cargo test -p piperine-language --test elab_digital digital::`
 **Run iramend**: `cargo test -p piperine-ir --test model amendments::`
 **Run plan**: `cargo test -p piperine-plan --test shape amended_shape::`
-**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run tlib**: `cargo test -p piperine-transpile --lib`
 **Run watch**: `cargo test -p piperine-analog-solver --test assembly assembly_watch::`
 **Run env**: `cargo test -p piperine-solver --test transient environment::`

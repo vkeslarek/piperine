@@ -1,7 +1,4 @@
 crates/piperine-api/src/probe.rs::Probe::resolve	-
-crates/piperine-interpreter/src/composite.rs::CompositeForms::walk	-
-crates/piperine-interpreter/src/device.rs::Interpreted::inputs	-
-crates/piperine-interpreter/src/walk/diagnostics.rs::InterpreterWalk::form_name	kept: one arm per variant, every arm a one-line name
 crates/piperine-ir/src/model/reading/dependencies/walk/expressions.rs::DependencyWalk::leaf_value	kept: one arm per variant
 crates/piperine-ir/src/differentiate.rs::Differentiation::method	-
 crates/piperine-ir/src/model/print/arenas.rs::IrPrinter::form	kept: one arm per variant

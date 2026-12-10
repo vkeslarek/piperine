@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/analog-operators/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Build**: `cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
 **Run numerics**: `cargo test -p piperine-analog-solver --test numerics noise_numerics::`
 **Run report**: `cargo test -p piperine-solver --test analyses noise_report::`
 **Run abinoise**: `cargo test -p piperine-solver --test abi_devices abi_noise::`
@@ -21,7 +21,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run planops**: `cargo test -p piperine-plan --test shape operators_shape::`
 **Run tops**: `cargo test -p piperine-transpile --test analog operators::`
 **Run tgolden**: `cargo test -p piperine-transpile --test golden`
-**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run typeops**: `cargo test -p piperine-language --test types_analog analog_operators::`
 **Run elabops**: `cargo test -p piperine-language --test elab_analog operators::`
 **Run subset**: `cargo test -p piperine-language --test types_modules subset::`

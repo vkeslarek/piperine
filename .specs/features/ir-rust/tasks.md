@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/ir-rust/design.md`
 **Status**: Approved
-**Build**: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-plan || cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-transpile || cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Build**: `cargo build -p piperine-ir -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-plan || cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-transpile || cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run plan**: `cargo test -p piperine-plan --test circuit shared::`
 **Run reject**: `cargo test -p piperine-transpile --test compile reject::`
 **Run lib**: `cargo test -p piperine-transpile --lib`
@@ -33,7 +33,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run backends**: `cargo test -p piperine-parity --test parity backends::`
 **Run contract**: `cargo test -p piperine-parity --lib`
 **Run irdigital**: `cargo test -p piperine-ir --test model digital::`
-**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
 **Run reaction**: `cargo test -p piperine-transpile --test digital reaction::`
 **Run environment**: `cargo test -p piperine-transpile --test digital environment::`

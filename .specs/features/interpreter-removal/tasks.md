@@ -905,8 +905,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-repository-guards` passes, all nine targets
-- [ ] `Run gone` prints `INTERPRETER CRATE GONE` apart from the documents T37 to T40 still hold; this task leaves none in `crates/` and `ARCHITECTURE.md`
+- [x] `cargo test -p piperine-repository-guards` passes, all nine targets
+- [x] `Run gone` prints `INTERPRETER CRATE GONE` apart from the documents T37 to T40 still hold; this task leaves none in `crates/` and `ARCHITECTURE.md`
 
 **Tests**: none
 **Gate**: Guards

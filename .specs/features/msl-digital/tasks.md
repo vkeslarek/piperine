@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/msl-digital/design.md`
 **Status**: Approved
-**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-ir --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-interpreter --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-ir --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-plan --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-transpile --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run tint**: `cargo test -p piperine-language --test types_values integers::`
 **Run tcomp**: `cargo test -p piperine-language --test types_patterns compound::`
 **Run tcar**: `cargo test -p piperine-language --test types_carriers carriers::`
@@ -26,7 +26,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run emix_mixed_design**: `cargo test -p piperine-language --test elab_analog mixed_design::`
 **Run ebuck**: `cargo test -p piperine-language --test elab_structure buck_converter::`
 **Run iramend**: `cargo test -p piperine-ir --test model amendments::`
-**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planamend**: `cargo test -p piperine-plan --test shape amended_shape::`
 **Run amended**: `cargo test -p piperine-transpile --test digital amended::`
 **Run nets**: `cargo test -p piperine-transpile --test digital digital_circuit::`

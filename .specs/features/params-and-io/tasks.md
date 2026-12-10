@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/params-and-io/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-project -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-project -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run speccodes**: `cargo test -p piperine-language --test spec_structure codes::`
 **Run typesvalues**: `cargo test -p piperine-language --test types_values values::`
 **Run typesmodules**: `cargo test -p piperine-language --test types_modules modules::`
@@ -30,7 +30,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run msformat**: `cargo test -p piperine-language --test msl format::`
 **Run stdgalleries**: `cargo test -p piperine-language --test std galleries::`
 **Run irchecks**: `cargo test -p piperine-ir --test model check::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run apisources**: `cargo test -p piperine-api --test host host_sources::`
 **Run apisession**: `cargo test -p piperine-api --test session session::`
 **Run runerrors**: `cargo test -p piperine-parity --test boundary run_errors::`

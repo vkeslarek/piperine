@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/composite-values/design-d.md`
 **Status**: Draft (awaiting the user's approval; QD1 to QD8 are defaults the user may overrule)
-**Build**: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run purity**: `cargo test -p piperine-numbers --test integers purity::`
 **Run integers**: `cargo test -p piperine-numbers --test integers integers::`
 **Run formats**: `cargo test -p piperine-numbers --test floats formats::`
@@ -22,7 +22,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run precision**: `cargo test -p piperine-numbers --test floats precision::`
 **Run transcendental**: `cargo test -p piperine-numbers --release --test floats transcendental::`
 **Run irw**: `cargo test -p piperine-ir --test model number_widths::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planw**: `cargo test -p piperine-plan --test shape number_widths::`
 **Run rtw**: `cargo test -p piperine-transpile --lib rt::widths`
 **Run rtw_runtime**: `cargo test -p piperine-transpile --lib runtime::`
@@ -1056,7 +1055,7 @@ Proof: `cargo test -p piperine-cli --test twins`
 Proof: run rtw_runtime | test runtime::widths::tests::the_runtime_raises_msl_panics_and_carries_every_width ... ok
 
 **C191** - The build has no warning. (CV-35, AC 2; T126)
-Proof: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+Proof: `cargo build -p piperine-numbers -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 
 ---
 
