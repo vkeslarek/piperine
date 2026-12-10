@@ -5,7 +5,7 @@
 //! - Parity: `ngspice` (locating and running it), `golden` (what one run produced), `corpus` (where the twins live), `contract`
 //!   (the tolerance contracts), `deviation`, `operating_point`, `waveform`, `scratch`, `scenario`.
 //! - Running a design: `backend` (the interpreter or the transpiled backend), `bench`, `host` (a twin run as a user runs it),
-//!   `source` (the model-file runners), `project`, `buck_fixture`, `probe`, `mixed_design`, `compiled` (one body compiled and
+//!   `spice` (the matrices of the SPICE model library and the walker that runs them), `source` (the model-file runners), `project`, `buck_fixture`, `probe`, `mixed_design`, `compiled` (one body compiled and
 //!   called through the ABI).
 //! - Shared by other crates' tests: `compile_cache` (the one compile cache of a test run), `panic_message`, `tree_copy`,
 //!   `table_columns`, `sinks` (the record sinks).
@@ -35,5 +35,6 @@ pub mod scenario;
 pub mod scratch;
 pub mod source;
 pub mod sinks;
+pub mod spice;
 pub mod table_columns;
 pub mod waveform;

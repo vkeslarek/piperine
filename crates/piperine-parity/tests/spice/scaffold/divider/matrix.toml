@@ -1,0 +1,13 @@
+# The scaffold's matrix: one condition, the operating point, and a column with a recorded reason.
+
+[[cell]]
+condition = "divider"
+analysis = "op"
+case = "op"
+quantities = ["v(mid)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "divider"
+analysis = "pz"
+reason = "the scaffold's module is linear and has one pole at none: nothing to compare"

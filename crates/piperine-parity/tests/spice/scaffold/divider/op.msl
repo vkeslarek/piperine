@@ -1,0 +1,20 @@
+//! Twin of `op.cir`, a module of the scaffold's own: a source of 1 V over 1k and 3k.
+
+/// An ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// An ideal DC source.
+module Source(p: Electrical, n: Electrical) { dc: f64; }
+analog for Source { v(p, n) +> dc; }
+
+/// The divider.
+module Divider() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    let v1 = Source { dc: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1k }(vin, mid);
+    let r2 = Resistor { r: 3k }(mid, gnd);
+}

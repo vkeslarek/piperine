@@ -1389,6 +1389,7 @@ include
 included
 includes
 inclusive
+incomplete
 incorrectly
 increase
 increasing
@@ -2749,6 +2750,7 @@ stamp
 stamped
 stamping
 stamps
+stand
 standalone
 standard
 stands
@@ -3218,7 +3220,9 @@ waits
 walk
 walkable
 walked
+walker
 walking
+walks
 wall
 want
 wanted

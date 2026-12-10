@@ -638,14 +638,16 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] a matrix cell with no twin and no reason fails naming the cell
-- [ ] a cell names a contract by its constant; a number in `matrix.toml` is refused
-- [ ] with another ngspice version installed the targets say so and do not pass
-- [ ] the existing parity tests are unchanged
+- [x] a matrix cell with no twin and no reason fails naming the cell
+- [x] a cell names a contract by its constant; a number in `matrix.toml` is refused
+- [x] with another ngspice version installed the targets say so and do not pass
+- [x] the existing parity tests are unchanged
 
 **Tests**: `crates/piperine-parity/tests/parity/spice/scaffold.rs` (`spice::scaffold`)
 **Gate**: Build; `cargo test -p piperine-parity --lib`; `cargo test -p piperine-parity --test parity`
 **Commit**: `test(parity): the spice matrix scaffold`
+
+**Done (T14)**: `crates/piperine-parity/src/spice/{matrix,oracle,walker}.rs` (`Matrix` reads `matrix.toml`, `ContractName` resolves a constant, `SpiceOracle` gates on `std::spice::NGSPICE_VERSION`, `MatrixWalker` walks a matrix on each backend); `Ngspice::run_file` and `reported_version` added; the scaffold's own divider under `tests/spice/scaffold/divider/`. Tests `a_matrix_cell_with_no_twin_and_no_reason_fails_naming_the_cell`, `a_cell_with_a_twin_or_a_reason_is_complete_and_a_twin_with_a_file_missing_is_not`, `a_cell_names_a_contract_by_its_constant`, `a_number_in_a_matrix_is_refused`, `the_reference_version_is_the_one_the_library_names`, `with_another_ngspice_installed_the_target_says_so_and_does_not_pass`, `a_matrix_over_a_module_of_the_test_walks_each_backend_against_the_oracle`, `a_quantity_that_differs_from_the_oracle_fails_under_the_cells_contract` (module `spice::scaffold`, stand-in oracle script, no ngspice needed). The walker runs `op` and `v(<node>)` only; the rest is refused by name, GAPS.md L100.
 
 #### T15: The gates
 
