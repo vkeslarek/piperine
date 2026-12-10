@@ -285,6 +285,7 @@ fn a_build_reports_its_cost() {
 // compiler said when the entry was built and a test that reads them on a warm cache reads the build's own.
 #[test]
 fn a_hit_reports_the_warnings_of_the_build_that_made_the_entry() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let work = tempfile::tempdir().unwrap();
     let program = work.path().join("warning-rustc");
     let text = "#!/bin/sh\nREAL=$(command -v rustc)\ncase \"$*\" in *cdylib*) echo \"warning: said by the wrapper\" >&2;; esac\nexec \"$REAL\" \"$@\"\n";
