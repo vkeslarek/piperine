@@ -63,7 +63,8 @@ change of the IR or the ABI.
 - `piperine-lang-server` and the VS Code extension targeted the deleted front end and were removed
   by `code-clarity` (user, 2026-11-25, Q1). The `lang-server` feature rebuilds it on the POM's
   reflection (`ROADMAP.md`). User, 2026-11-16: "O lang-server é o menos importante, vai ficar para
-  bem depois." `piperine check` gives the same diagnostics meanwhile.
+  bem depois." `piperine check` gives the same diagnostics meanwhile. The `lang-server` feature covers `alias`
+  (`spice-models`): parsing it, completing the param names of its block, and go-to-definition on an alias head.
 
 ### B4. No Python host — size L
 
