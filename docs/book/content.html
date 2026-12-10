@@ -1511,7 +1511,7 @@ fn clean(v: f64) -> f64 { corrected(v, remove_offset) }</pre>
   <tr><td>E0101</td><td><code>fn over(r: &amp;dyn Receiver) -&gt; f64</code></td><td>No value picks its type during the run. Use a generic parameter, or an enum of the kinds you have.</td></tr>
   <tr><td>E0900</td><td><code>&lt;Family as Receiver&gt;::LEVELS</code></td><td>An item of a trait is reached through the type: <code>Family::LEVELS</code>.</td></tr>
   <tr><td>E0905</td><td><code>fn first&lt;'a&gt;(xs: &amp;'a [f64]) -&gt; f64</code></td><td>There are no lifetimes, because nothing is lent: a table is passed as a value. Write <code>fn first&lt;const N: usize&gt;(xs: [f64; N]) -&gt; f64</code>.</td></tr>
-  <tr><td>E0903</td><td><code>type Volts = f64;</code></td><td>There are no type aliases. For a distinct type write a struct, <code>struct Volts(f64);</code>, or use the type itself.</td></tr>
+  <tr><td>E0903</td><td><code>type Volts = f64;</code></td><td>There are no type aliases: an <code>alias</code> (&sect;8.6) names a module with its params bound, never a type. For a distinct type write a struct, <code>struct Volts(f64);</code>, or use the type itself.</td></tr>
   </tbody></table></div>
 </div>
 

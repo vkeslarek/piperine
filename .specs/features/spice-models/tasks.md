@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/spice-models/design.md`
 **Status**: Approved
-**Approved**: 2026-11-27 - user (translated, relayed by the coordinator): "Please write the design and break it into tasks!"
+**Approved**: 2026-11-27 - user: "Please write the design and break it into tasks!" (translated from Portuguese, relayed by the coordinator)
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run language**: `cargo test -p piperine-language`
 **Run alias**: `cargo test -p piperine-language alias`
