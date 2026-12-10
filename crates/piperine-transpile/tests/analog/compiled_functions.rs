@@ -1,17 +1,9 @@
-//! The compiled functions against the interpreter's (and the edge case on MSL names the printer generates; checks C33, C35, C41, C104): every function
-//! of the five M1 bodies is evaluated through `caller::DeviceHandle` on the interpreter's module and on
-//! the compiled one with the same input bytes, at three bias points and over a seeded sweep of
-//! 300 more (wide and negative biases, `LAST` on both sides of 0 and of the diode's `vcrit`, every
-//! arm of `pnjlim` reached), the six `AGE`/`STATIC` cases of a `limit` included, with every
-//! partial seeded and with none; the written cells are equal bit for bit and the partials equal
-//! as `f64`. Every compiled function passes `verify_partials`
-//! at `rel_tol` 1e-6. A non-finite value is written as it is, on both backends. Bodies whose MSL
-//! names are the names the printer generates (`cx`, `self` beside `self_`, `limit_vd_last`, a
-//! param named like an environment read, duplicate locals beside `<name>_<index>`) compile and
-//! give the interpreter's bytes the same way.
+//! The compiled functions (checks C33, C35, C41, C104): every function of the five M1 bodies passes `verify_partials`
+//! at `rel_tol` 1e-6 at three bias points; a non-finite value is written as it is; and bodies whose MSL names are the
+//! names the printer generates (`cx`, `self` beside `self_`, `limit_vd_last`, a param named like an environment
+//! read, duplicate locals beside `<name>_<index>`) print as written, compile and pass `verify_partials` the same way.
 #![cfg(unix)]
 
-use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{RawRead, RawShape, aspect, linkage_kind};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
@@ -25,9 +17,9 @@ use piperine_transpile::Transpiler;
 use piperine_transpile::print::Text;
 
 use piperine_ir_fixtures::devices;
-use crate::backend_pair;
+use crate::compiled_bodies;
 
-use backend_pair::{Both, RandomNumberGenerator, Written};
+use compiled_bodies::{CompiledBodies, Written};
 use devices::{Devices, ExpressionBuilder};
 
 /// One bias point: the two node potentials, and the `LAST` a limit starts from.
@@ -39,57 +31,13 @@ struct Bias {
 }
 
 impl Bias {
-    /// Three points from the interpreter's own `partials.rs`; the third stands at the knee, with
+    /// Three points; the third stands at the knee, with
     /// a `LAST` far enough back that the diode's `pnjlim` limits.
     const POINTS: [Bias; 3] = [
         Bias { first: 0.30, second: 0.0, last: 0.25 },
         Bias { first: 0.55, second: 0.05, last: 0.45 },
         Bias { first: 0.95, second: 0.05, last: 0.70 },
     ];
-
-    /// `n` points from a fixed seed (verification F4): every other one wide, the first potential
-    /// in [-25 V, 17.5 V), the second in [-0.5 V, 0.5 V) and `LAST` in [-30 V, 5 V), so
-    /// `pnjlim`'s negative arms run and the diode's exponential reaches 1e300 (below 18 V, where
-    /// it stays finite; a non-finite value is `a_non_finite_value_is_written_as_is`'s); the rest
-    /// narrow, both in [-1.5 V, 1.5 V), around 0 and the diode's `vcrit` (0.73 V).
-    fn sweep(n: usize) -> Vec<Bias> {
-        let mut rng = RandomNumberGenerator(0x9e37_79b9_7f4a_7c15);
-        (0..n)
-            .map(|i| {
-                if i % 2 == 0 {
-                    Bias { first: rng.range(-25.0, 17.5), second: rng.range(-0.5, 0.5), last: rng.range(-30.0, 5.0) }
-                } else {
-                    Bias { first: rng.range(-1.5, 1.5), second: rng.range(-0.05, 0.05), last: rng.range(-1.5, 1.5) }
-                }
-            })
-            .collect()
-    }
-
-    /// The arm of `pnjlim(new, old, nvt, vcrit)` (std/analog.msl:21-31) the diode's limit takes
-    /// at this point with `old` the held `LAST` (`AGE` 2), at the params `Bias::param` gives
-    /// (`is` 1e-14, `n` 1) and the temperature `Bias::bytes` gives (300.15 K).
-    fn pnjlim_arm(&self) -> &'static str {
-        let nvt = 1.0 * (1.380649e-23 * 300.15 / 1.602176634e-19);
-        let vcrit = nvt * (nvt / (2.0_f64.sqrt() * 1e-14)).ln();
-        let (new, old) = (self.first - self.second, self.last);
-        if new > vcrit && (new - old).abs() > 2.0 * nvt {
-            match (old > 0.0, (new - old) / nvt > 0.0) {
-                (true, true) => "old > 0, arg > 0",
-                (true, false) => "old > 0, arg <= 0",
-                (false, _) => "old <= 0",
-            }
-        } else if new < 0.0 {
-            let arg = if old > 0.0 { -old - 1.0 } else { 2.0 * old - 1.0 };
-            match (old > 0.0, new < arg) {
-                (true, true) => "new < 0, old > 0, new < arg",
-                (true, false) => "new < 0, old > 0, new >= arg",
-                (false, true) => "new < 0, old <= 0, new < arg",
-                (false, false) => "new < 0, old <= 0, new >= arg",
-            }
-        } else {
-            "new"
-        }
-    }
 
     /// The value of a param by name, within what every body accepts.
     fn param(name: &str) -> f64 {
@@ -101,7 +49,7 @@ impl Bias {
             "c" => 1e-9,
             "dc" => 1.5,
             "ac" => 1.0,
-            // the bodies of `msl_names_that_equal_generated_names_give_the_interpreters_bytes`
+            // the bodies of `msl_names_that_equal_generated_names_compile_and_pass_verify_partials`
             "self_" => 1000.0,
             "at_zero" => 2.0,
             "at_iterate" => 0.5,
@@ -171,117 +119,52 @@ impl Bias {
     }
 }
 
-/// The `AGE`/`STATIC` cases of a limit (ABI §6.2): all six.
-const LIMIT_CASES: [(u8, bool); 6] = [(0, false), (0, true), (1, false), (1, true), (2, false), (2, true)];
+/// The partials verifier over every function of a design's compiled bodies.
+struct PartialsCheck;
 
-/// The compiled functions against the interpreter, on both backends.
-struct BackendComparison;
-
-impl BackendComparison {
-    /// The cases a function is run over: the six when it reads `AGE` or `STATIC`, else one.
-    fn cases(shape: &RawShape<'_>, k: usize) -> Vec<(u8, bool)> {
-        let f = shape.functions.get(k).expect("a function");
-        let limited = f.reads.iter().any(|c| c.aspect == aspect::LIMIT_AGE || c.aspect == aspect::EQUILIBRIUM);
-        if limited { LIMIT_CASES.to_vec() } else { vec![(2, false)] }
-    }
-
-    /// Every function of every body of `both` on both backends at each of `points`, over its
-    /// `AGE`/`STATIC` cases, seeded and not: the written cells equal in bits, the partials equal as
-    /// `f64` and in bits.
-    fn compare(both: &Both, points: &[Bias]) -> Compared {
-        let mut seen = Compared { functions: 0, calls: 0, limited: 0 };
-        for body in both.bodies() {
-            let (interp, compiled) = both.instances(&body);
-            let shape = interp.shape();
-            assert_eq!(shape.functions.len(), compiled.shape().functions.len(), "{body}: one function list");
+impl PartialsCheck {
+    /// Runs `verify_partials` on every function of every body of `bodies` at each of `Bias::POINTS`, every point exact,
+    /// and counts the functions.
+    fn functions_passing(bodies: &CompiledBodies) -> usize {
+        let mut checked = 0;
+        for body in bodies.bodies() {
+            let handle = bodies.instance(&body);
+            let shape = handle.shape();
             for (k, f) in shape.functions.iter().enumerate() {
-                let name = f.name.as_str().to_string();
-                assert_eq!(name, compiled.shape().functions.get(k).expect("a function").name.as_str(), "{body}: function {k}");
-                seen.functions += 1;
-                for bias in points {
-                    for (age, is_static) in BackendComparison::cases(shape, k) {
-                        let input = bias.input(shape, k, age, is_static);
-                        let none = vec![0u8; f.partials.len()];
-                        for seed in [None, Some(none.as_slice())] {
-                            let want = Written::eval(&interp, k as u32, &input, seed).unwrap_or_else(|e| panic!("{body} {name}: interpreter: {e}"));
-                            let got = Written::eval(&compiled, k as u32, &input, seed).unwrap_or_else(|e| panic!("{body} {name}: compiled: {e}"));
-                            let at = format!("{body} {name} at ({}, {}) last {} AGE {age} STATIC {is_static} seeded {}", bias.first, bias.second, bias.last, seed.is_none());
-                            assert_eq!(got.cells, want.cells, "written cells differ: {at}");
-                            assert_eq!(got.jacobian, want.jacobian, "partials differ as f64: {at}");
-                            assert_eq!(got.jacobian_bits(), want.jacobian_bits(), "partials differ in bits: {at}");
-                            seen.calls += 1;
-                        }
-                        seen.limited += usize::from(f.name.as_str().starts_with("limit"));
+                let mut exact = 0;
+                let mut points = 0;
+                for bias in &Bias::POINTS {
+                    // LAST held at the proposed value so pnjlim returns it: LIMITED = PROPOSED.
+                    let held = Bias { last: bias.first - bias.second, ..*bias };
+                    let input = held.input(shape, k, 2, false);
+                    points += 1;
+                    match VerifyVerdict::of_partials(&handle, k as u32, &input, 1e-6) {
+                        Ok(VerifyVerdict::Exact) => exact += 1,
+                        Ok(other) => panic!("{body} {} at {}: {other:?}", f.name.as_str(), bias.first),
+                        Err(e) => panic!("{body} {} at {} faulted: {e}", f.name.as_str(), bias.first),
                     }
                 }
+                assert_eq!(exact, points, "{body} {}", f.name.as_str());
+                checked += 1;
             }
         }
-        seen
+        checked
     }
-}
-
-/// What `compare` ran: the functions, the calls, and the calls of a `limit` function.
-struct Compared {
-    functions: usize,
-    calls: usize,
-    limited: usize,
-}
-
-#[test]
-fn every_core_function_gives_the_interpreters_bytes() {
-    let both = Both::five();
-    let seen = BackendComparison::compare(&both, &Bias::POINTS);
-    // resistor 2, capacitor 2, vsource 2, isource 2, diode 5 (one of them the limit)
-    assert_eq!(seen.functions, 13);
-    assert_eq!(seen.limited, 3 * 6, "the diode's limit: three points, six AGE/STATIC cases (each run with and without seeds)");
-    assert!(seen.calls > 100, "{} calls compared", seen.calls);
-
-    // verification F4: 300 seeded points more, every arm of pnjlim among them
-    let sweep = Bias::sweep(300);
-    let arms: std::collections::BTreeSet<&str> = sweep.iter().map(Bias::pnjlim_arm).collect();
-    assert_eq!(arms.len(), 8, "the sweep reaches every arm of pnjlim: {arms:?}");
-    assert!(sweep.iter().any(|b| b.last < 0.0) && sweep.iter().any(|b| b.last > 0.73), "LAST on both sides of 0 and of vcrit");
-    assert!(sweep.iter().any(|b| b.first - b.second > 15.0), "a bias where the diode's exponential passes 1e250");
-    let swept = BackendComparison::compare(&both, &sweep);
-    assert_eq!(swept.functions, 13);
-    assert_eq!(swept.limited, 300 * 6, "the diode's limit at every swept point, six AGE/STATIC cases each");
 }
 
 #[test]
 fn every_compiled_function_passes_verify_partials() {
-    let both = Both::five();
-    let mut checked = 0;
-    for body in both.bodies() {
-        let handle = DeviceHandle::create(both.compiled_module(&body), &[]).unwrap_or_else(|e| panic!("create {body}: {e}"));
-        let shape = handle.shape();
-        for (k, f) in shape.functions.iter().enumerate() {
-            let mut exact = 0;
-            let mut points = 0;
-            for bias in &Bias::POINTS {
-                // LAST held at the proposed value so pnjlim returns it: LIMITED = PROPOSED.
-                let held = Bias { last: bias.first - bias.second, ..*bias };
-                let input = held.input(shape, k, 2, false);
-                points += 1;
-                match VerifyVerdict::of_partials(&handle, k as u32, &input, 1e-6) {
-                    Ok(VerifyVerdict::Exact) => exact += 1,
-                    Ok(other) => panic!("{body} {} at {}: {other:?}", f.name.as_str(), bias.first),
-                    Err(e) => panic!("{body} {} at {} faulted: {e}", f.name.as_str(), bias.first),
-                }
-            }
-            assert_eq!(exact, points, "{body} {}", f.name.as_str());
-            checked += 1;
-        }
-    }
-    assert_eq!(checked, 13, "resistor 2, capacitor 2, vsource 2, isource 2, diode 5");
+    let bodies = CompiledBodies::five();
+    assert_eq!(PartialsCheck::functions_passing(&bodies), 13, "resistor 2, capacitor 2, vsource 2, isource 2, diode 5");
 }
 
 #[test]
 fn a_non_finite_value_is_written_as_is() {
     // ABI §9.5: a non-finite value is written, the solver fails the solve; here it is the
-    // diode's flow at 100 V (exp overflows to +inf) and a NaN `is`, on both backends.
-    let both = Both::five();
-    let (interp, compiled) = both.instances("Diode");
-    let shape = interp.shape();
+    // diode's flow at 100 V (exp overflows to +inf) and a NaN `is`.
+    let bodies = CompiledBodies::five();
+    let compiled = bodies.instance("Diode");
+    let shape = compiled.shape();
     let k = shape.functions.iter().position(|f| f.name.as_str() == "terms").expect("a terms function");
     let reads = |vd: f64, is: f64| -> Vec<Vec<u8>> {
         // terms reads [vd, is, n, cj0, temperature, temperature given, GMIN]; the run set its temperature
@@ -290,22 +173,10 @@ fn a_non_finite_value_is_written_as_is() {
         reads.push(1e-12_f64.to_le_bytes().to_vec());
         reads
     };
-    for (what, input) in [("overflow", reads(100.0, 1e-14)), ("NaN param", reads(0.5, f64::NAN))] {
-        let want = Written::eval(&interp, k as u32, &input, None).unwrap_or_else(|e| panic!("interpreter {what}: a non-finite value is no fault: {e}"));
-        let got = Written::eval(&compiled, k as u32, &input, None).unwrap_or_else(|e| panic!("compiled {what}: a non-finite value is no fault: {e}"));
-        assert_eq!(got.cells.len(), want.cells.len());
-        for (g, w) in got.cells.iter().zip(&want.cells) {
-            let (g, w) = (f64::from_le_bytes(g[..8].try_into().unwrap()), f64::from_le_bytes(w[..8].try_into().unwrap()));
-            assert_eq!(g.is_nan(), w.is_nan(), "{what}: NaN on both or neither");
-            if !w.is_nan() {
-                assert_eq!(g.to_bits(), w.to_bits(), "{what}");
-            }
-        }
-    }
-    let overflow = Written::eval(&compiled, k as u32, &reads(100.0, 1e-14), None).expect("terms");
+    let overflow = Written::eval(&compiled, k as u32, &reads(100.0, 1e-14), None).unwrap_or_else(|e| panic!("overflow: a non-finite value is no fault: {e}"));
     assert_eq!(overflow.real(0), f64::INFINITY, "exp(100 V / vt) overflows to +inf and is written as it is");
     assert_eq!(overflow.real(1), 1e-12 * 100.0);
-    let nan = Written::eval(&compiled, k as u32, &reads(0.5, f64::NAN), None).expect("terms");
+    let nan = Written::eval(&compiled, k as u32, &reads(0.5, f64::NAN), None).unwrap_or_else(|e| panic!("NaN param: a non-finite value is no fault: {e}"));
     assert!(nan.real(0).is_nan(), "a NaN param is carried through");
 }
 
@@ -503,7 +374,7 @@ impl Names {
 }
 
 #[test]
-fn msl_names_that_equal_generated_names_give_the_interpreters_bytes() {
+fn msl_names_that_equal_generated_names_compile_and_pass_verify_partials() {
     let mut b = IrBuilder::new();
     let rt = Names::runtime(&mut b);
     Names::limiter(&mut b);
@@ -548,9 +419,7 @@ fn msl_names_that_equal_generated_names_give_the_interpreters_bytes() {
         }
     }
 
-    // and both bodies compile and give the interpreter's bytes, function by function
-    let both = Both::of(ir);
-    let seen = BackendComparison::compare(&both, &Bias::POINTS);
-    assert_eq!(seen.functions, 3, "Runtime: terms; Limiter: limit:vd, terms");
-    assert_eq!(seen.limited, 3 * 6, "Limiter's limit: three points, six AGE/STATIC cases");
+    // and both bodies compile and pass the partials verifier, function by function
+    let bodies = CompiledBodies::of(ir);
+    assert_eq!(PartialsCheck::functions_passing(&bodies), 3, "Runtime: terms; Limiter: limit:vd, terms");
 }

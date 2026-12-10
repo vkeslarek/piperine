@@ -23,7 +23,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run load**: `cargo test -p piperine-transpile --test compile load::`
 **Run compile**: `cargo test -p piperine-transpile --test compile compile::`
 **Run compiled**: `cargo test -p piperine-transpile --test compile compiled::`
-**Run differential**: `cargo test -p piperine-transpile --test analog differential::`
+**Run differential**: `cargo test -p piperine-transpile --test analog compiled_functions::`
 **Run residue**: `cargo test -p piperine-transpile --test analog residue::`
 **Run session**: `cargo test -p piperine-transpile --test compile session::`
 **Run backend**: `cargo test -p piperine-parity --test parity backend::`
@@ -1351,14 +1351,14 @@ Proof: run load | test a_library_smaller_than_the_host_reads_is_refused ... ok
 **C32** - `unsafe` appears in `src/load.rs` and in no other source of the crate nor in a golden file, except the one export attribute `#[unsafe(no_mangle)]` on `piperine_abi_1` in generated source and goldens (orchestrator ruling, 2026-11-15: RS-05 AC 4 means no `unsafe` block or `unsafe fn` outside `load.rs`). (RS-05, AC 4; T15)
 Proof: run load | test unsafe_lives_in_load_only ... ok
 
-**C33** - Every function of the five M1 bodies: output cells with equal bits and partials equal as `f64` on the two backends, the six `AGE`/`STATIC` cases included. (RS-06, AC 1; T18)
-Proof: run differential | test differential::every_core_function_gives_the_interpreters_bytes ... ok
+**C33** - Every function of the five M1 bodies: output cells with equal bits and partials equal as `f64` on the two backends, the six `AGE`/`STATIC` cases included. (RS-06, AC 1; T18) (retired by code-clarity interpreter-removal-T5: differential: the interpreter is removed; the compiled functions are held by every_compiled_function_passes_verify_partials, the five goldens, residue.rs and the ngspice twins)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C34** - `rt::Dual` gives the interpreter's values and tangents for every operator and method. (RS-06, AC 1; T3)
 Proof: run lib | test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
 
 **C35** - Every compiled function passes `verify_partials` at `rel_tol` 1e-6. (RS-06, AC 2; T18)
-Proof: run differential | test every_compiled_function_passes_verify_partials ... ok
+Proof: run differential | test compiled_functions::every_compiled_function_passes_verify_partials ... ok
 
 **C36** - The compiled resistor's value has the bits of `g*vp - g*vn` and a right side of exactly 0 over 1000 points. (RS-06, AC 3; T19)
 Proof: run residue | test the_compiled_resistor_matches_the_hand_written_products_bit_for_bit ... ok
@@ -1376,7 +1376,7 @@ Proof: run backends | test backends::both_backends_agree_on_the_core_circuits ..
 Proof: run reaction | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok
 
 **C41** - A non-finite value is written as it is. (RS-06, AC 7; T18)
-Proof: run differential | test a_non_finite_value_is_written_as_is ... ok
+Proof: run differential | test compiled_functions::a_non_finite_value_is_written_as_is ... ok
 
 **C42** - `divider` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
 Proof: run parity | test divider ... ok
@@ -1566,7 +1566,7 @@ Proof: run cache | test two_racing_builds_leave_one_entry_and_no_staging ... ok
 Proof: run golden | test a_keyword_identifier_is_raw_and_the_abi_name_is_not ... ok
 
 **C104** - MSL names equal to names the printer generates (`cx`, `self` beside `self_`, `limit_vd_last`, a param named like an environment read, duplicate locals beside `<name>_<index>`, a body whose module would be `rt`) compile and every function gives the interpreter's bytes. (edge case 5; T18; verification F2, F3)
-Proof: run differential | test msl_names_that_equal_generated_names_give_the_interpreters_bytes ... ok
+Proof: run differential | test compiled_functions::msl_names_that_equal_generated_names_compile_and_pass_verify_partials ... ok
 
 **C105** - A panic in compiled code is a `FAULT` carrying the panic message, and the next call on the same instance succeeds: phase A's proof of the criterion C40 holds for phase B. (RS-06, AC 6; T17; verification F1)
 Proof: run compiled | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok

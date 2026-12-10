@@ -261,10 +261,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] No file of `tests/analog/` imports `piperine_interpreter`; `residue.rs` uses `CompiledBodies` with its assertions untouched
-- [ ] The 13 functions are still counted by the partials test
-- [ ] `coverage.tsv` rows: one `removed: differential` naming what holds it (design.md), three `kept-compiled`
-- [ ] Gate passes: `cargo test -p piperine-transpile --test analog`
+- [x] No file of `tests/analog/` imports `piperine_interpreter`; `residue.rs` uses `CompiledBodies` with its assertions untouched
+- [x] The 13 functions are still counted by the partials test
+- [x] `coverage.tsv` rows: one `removed: differential` naming what holds it (design.md), three `kept-compiled`
+- [x] Gate passes: `cargo test -p piperine-transpile --test analog`
 
 **Tests**: integration
 **Gate**: Quick

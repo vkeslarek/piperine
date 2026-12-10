@@ -1,23 +1,20 @@
-//! The five M1 device bodies built once on each backend: the interpreter's modules and the
-//! compiled library's, in a cache directory of the test's own, with small readers that evaluate
-//! one function of a body on either and give back what it wrote, and the fixed-seed generator
-//! the sweeps draw from.
+//! The five M1 device bodies built once, compiled, in a cache directory of the test's own, with
+//! small readers that evaluate one function of a body and give back what it wrote, and the
+//! fixed-seed generator the sweeps draw from.
 
 use std::sync::Arc;
 
 use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::RawDeviceType;
-use piperine_interpreter::Interpreter;
 use piperine_ir::{Ir, IrBuilder};
 use piperine_plan::Modules;
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use piperine_ir_fixtures::devices::Devices;
 
-/// The five bodies on both backends. The cache directory lives as long as this does.
-pub struct Both {
+/// The five bodies, compiled. The cache directory lives as long as this does.
+pub struct CompiledBodies {
     pub compiled: Compiled,
-    pub interpreter: Interpreter,
     _cache: tempfile::TempDir,
 }
 
@@ -29,20 +26,15 @@ pub struct Written {
 }
 
 impl Written {
-    /// The partials as bits, so two `-0.0`/`0.0` or two NaNs are told apart.
-    pub fn jacobian_bits(&self) -> Vec<u64> {
-        self.jacobian.iter().map(|v| v.to_bits()).collect()
-    }
-
     /// Write `i` read as an `f64`.
     pub fn real(&self, i: usize) -> f64 {
         f64::from_le_bytes(self.cells[i][..8].try_into().expect("an 8-byte cell"))
     }
 }
 
-impl Both {
+impl CompiledBodies {
     /// `Resistor`, `Capacitor`, `Vsource`, `Isource`, `Diode`; the top is a resistor alone.
-    pub fn five() -> Both {
+    pub fn five() -> CompiledBodies {
         let mut b = IrBuilder::new();
         let r = Devices::resistor(&mut b);
         Devices::capacitor(&mut b);
@@ -50,11 +42,11 @@ impl Both {
         Devices::current_source(&mut b);
         Devices::diode(&mut b);
         let top = Devices::alone(&mut b, r, "R", 1, vec![1000.0]);
-        Both::of(b.finish(top))
+        CompiledBodies::of(b.finish(top))
     }
 
-    /// `ir` on both backends, the compiled one built in a fresh cache.
-    pub fn of(ir: Ir) -> Both {
+    /// `ir` compiled in a fresh cache.
+    pub fn of(ir: Ir) -> CompiledBodies {
         let cache = tempfile::tempdir().expect("a temp dir");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         let ir = Arc::new(ir);
@@ -62,8 +54,7 @@ impl Both {
             .unwrap_or_else(|e| panic!("{e}"))
             .compile(&settings)
             .unwrap_or_else(|e| panic!("{e}"));
-        let interpreter = Interpreter::new(ir).unwrap_or_else(|r| panic!("{:?}", r.entries));
-        Both { compiled, interpreter, _cache: cache }
+        CompiledBodies { compiled, _cache: cache }
     }
 
     /// The body names, in the design's order, that have a module.
@@ -79,14 +70,9 @@ impl Both {
         Modules::module(&self.compiled, self.body(name)).unwrap_or_else(|| panic!("`{name}` has no compiled module"))
     }
 
-    pub fn interpreter_module(&self, name: &str) -> &'static RawDeviceType {
-        Modules::module(&self.interpreter, self.body(name)).unwrap_or_else(|| panic!("`{name}` has no interpreted module"))
-    }
-
-    /// An instance of each backend's module of `name`, at the defaults: `(interpreted, compiled)`.
-    pub fn instances(&self, name: &str) -> (DeviceHandle, DeviceHandle) {
-        let make = |m: &'static RawDeviceType, what: &str| DeviceHandle::create(m, &[]).unwrap_or_else(|e| panic!("create {what} `{name}`: {e}"));
-        (make(self.interpreter_module(name), "interpreted"), make(self.compiled_module(name), "compiled"))
+    /// An instance of the compiled module of `name`, at the defaults.
+    pub fn instance(&self, name: &str) -> DeviceHandle {
+        DeviceHandle::create(self.compiled_module(name), &[]).unwrap_or_else(|e| panic!("create `{name}`: {e}"))
     }
 }
 
