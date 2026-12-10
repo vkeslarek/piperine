@@ -14,6 +14,7 @@ use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
 use piperine_ir::{InstanceId, Ir, TypeConstant, ValueType};
 use piperine_plan::{BoundarySource, FusedDomainPlan, FusedNet, FusedUnitPlan, FusionMode, Modules, PinLayout, PlanMode, PlanSource, SlotWriter};
 use piperine_transpile::Compiled;
+use piperine_transpile::runtime::tables::{LibraryTables, TableSection};
 
 use crate::fused_source::FusedDesign;
 use piperine_parity::compile_cache::CompileCache;
@@ -617,15 +618,19 @@ fn a_slot_changed_is_a_slot_whose_bytes_moved_in_this_microstep() {
 #[test]
 fn the_tables_of_a_thousand_members_are_one_run() {
     let design = FusedDesign::bench("flops1000");
-    let source = design.transpiler.source().unwrap_or_else(|e| panic!("{e}"));
+    let printed = design.transpiler.printed().unwrap_or_else(|e| panic!("{e}"));
+    let source = printed.source;
     let at = source.find("pub mod fused0_ {").expect("the unit's module");
     let unit = &source[at..];
-    let tables: Vec<(&str, usize)> = unit
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("static EVENTS").filter(|rest| rest.starts_with(|c: char| c.is_ascii_digit())))
-        .map(|rest| (rest.split(':').next().unwrap_or(""), rest.rsplit("; ").next().and_then(|n| n.trim_end_matches("] = [").parse().ok()).unwrap_or(0)))
+    // the event-head runs of unit 0 are the sections of kind `run(EVENTS, k)` it owns, in run order
+    let file = LibraryTables::open(&printed.tables).unwrap_or_else(|fault| panic!("{}", fault.message));
+    let tables: Vec<usize> = file
+        .sections()
+        .into_iter()
+        .filter(|section| section.owner() == TableSection::unit_owner(0) && section.kind() >> 24 == TableSection::EVENTS)
+        .map(|section| file.rows(section).unwrap_or_else(|fault| panic!("{}", fault.message)).count())
         .collect();
-    assert_eq!(tables.iter().map(|(_, rows)| *rows).collect::<Vec<_>>(), [1, 1000], "the counter's head, then one table of the thousand flops' heads");
+    assert_eq!(tables, [1, 1000], "the counter's head, then one table of the thousand flops' heads");
     let kernels = unit.lines().filter(|line| line.trim_start().starts_with("fn ") && line.contains("work_: &mut [u8], row_: &[u32]")).count();
     assert_eq!(kernels, 2, "one kernel per body: the counter's head and the flop's");
 }

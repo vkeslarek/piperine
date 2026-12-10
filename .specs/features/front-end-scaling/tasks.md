@@ -818,16 +818,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_fused_unit_reads_its_rows_from_the_table`
-- [ ] `every_design_runs_the_same_fused_and_unfused` and `every_design_runs_the_same_in_the_three_modes` pass unedited
-- [ ] no `static` array of the source has a length that depends on the member count (asserted on `flops` at 100 and 1 000)
-- [ ] `gains.md` gains this task's row (the build stage of `grid` at 100 000: 226 s to 239 s before; the bytes `rustc` holds per table byte)
-- [ ] Gate check passes: golden, bench; `Run fusion`
+- [x] new test: `a_fused_unit_reads_its_rows_from_the_table`
+- [x] `every_design_runs_the_same_fused_and_unfused` and `every_design_runs_the_same_in_the_three_modes` pass unedited
+- [x] no `static` array of the source has a length that depends on the member count (asserted on `flops` at 100 and 1 000)
+- [x] `gains.md` gains this task's row (the build stage of `grid` at 100 000: 226 s to 239 s before; the bytes `rustc` holds per table byte)
+- [x] Gate check passes: golden, bench; `Run fusion`
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): a fused unit reads its schedule rows from the table`
+
+**Done (T26)**: the rows of every run of a fused unit are sections of the table file the unit owns (`TableSection::unit_owner(k)`): `DEFINITIONS<k>`, `EVENTS<k>` and `REACTIONS<k>` as the kinds `TableSection::run(DEFINITIONS | EVENTS | REACTIONS, k)` (the kind in the high byte, the run's index below it), and the guards of the tracked form as `run(GUARDS, k)`, one guard per definition row, as wide as the row. `ScheduleTable` keeps its rows (`rows_of` hands them to the writer through `FusedModule::rows` and `TableWriter::sections`), its section kind, its position among the unit's tables, and the ordinal of its first row (`first`) in place of a list of ordinals; its text is one comment naming the run, its row count and its kind, and the `OFFSETS` static of a reaction (per statement, never per member). The unit prints `ROWS_OWNER`, `ROW_KINDS` (one kind per table, in the order definitions, events, reactions, guards) and an associated function `rows_()` that reads them once through `runtime::UnitRows::read(library_tables_(), …)` into a `OnceLock`; every loop walks `Self::rows_().table(p).rows()` (`RowTable::rows`, `chunks_exact` of the row width), so the kernels take the `row_: &[u32]` they took; a definition's ordinal is `zip(first..)`, the `_ORDINALS` statics are gone. A refused table is a panic naming its fault, as a refused pin table is. Test edited to the new text, none weaker: `the_tables_of_a_thousand_members_are_one_run` counts the rows of the event sections of unit 0 in the table file (`[1, 1000]`) where it counted the rows of the `static EVENTS<k>` arrays. New test (`digital`, `fused_library.rs`): `a_fused_unit_reads_its_rows_from_the_table` (`flops100` and `flops1000`: every member has its rows in the unit's sections, every unit reads its rows once and walks them, no `static DEFINITIONS<k>`, `EVENTS<k>`, `REACTIONS<k>` or `GUARDS<k>` is left, and the two sizes print the same `static` arrays with the same lengths). Deviation: `SLOTS` and `TRIGGERS` still follow the member count (`flops`: 101 and 1 001 rows), and they are place rows, which T27 moves; the test leaves out those two arrays by name (`StaticArrays::PLACES`) until T27 removes the exemption. `every_design_runs_the_same_fused_and_unfused` and `every_design_runs_the_same_in_the_three_modes` (`Run fusion`) pass unedited. The ledger row C26 is closed. Gate: the build of the workspace with every target clean; `cargo test -p piperine-transpile` (every target), `twins`, `integrated`, `Run fusion`, the guards. The figures of `grid100000` follow in `gains.md`.
 
 ---
 

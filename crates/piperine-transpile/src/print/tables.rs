@@ -21,6 +21,17 @@ struct WrittenSection {
 /// A layout as the table holds it: size, align, and each field's name, leaf, offset and count.
 type LayoutKey = (u32, u32, Vec<(String, u32, u32, u32)>);
 
+/// The rows of one section, as a printer hands them to the table file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableRows {
+    /// Where the rows go.
+    pub section: TableSection,
+    /// The words of a row.
+    pub width: u32,
+    /// The rows, one after the other.
+    pub cells: Vec<u32>,
+}
+
 /// The table file of a design, built section by section.
 #[derive(Debug, Default)]
 pub struct TableWriter {
@@ -64,6 +75,13 @@ impl TableWriter {
     pub fn rows(&mut self, section: TableSection, width: u32, cells: Vec<u32>) {
         debug_assert!(width == 0 && cells.is_empty() || width > 0 && cells.len() % width as usize == 0, "whole rows of {width} words");
         self.sections.insert(section, WrittenSection { width, cells });
+    }
+
+    /// Writes each of `rows` as its section.
+    pub fn sections(&mut self, rows: &[TableRows]) {
+        for written in rows {
+            self.rows(written.section, written.width, written.cells.clone());
+        }
     }
 
     /// Writes the discrete pins of the body `owner`, in their order, with the layouts and fields they name.

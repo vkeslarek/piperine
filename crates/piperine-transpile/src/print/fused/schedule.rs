@@ -1,7 +1,8 @@
-//! `SchedulePrinter` (design.md §8.3): a domain's `FusedSchedule` as static tables. A run of the schedule (one kernel
-//! over consecutive members of one body) is one table, one row per member: the places in the flat state of the
-//! member's reads and writes (`KernelColumns`). The unit walks a table with a loop the compiler inlines the kernel
-//! into, so code size follows the bodies and data the instances.
+//! `SchedulePrinter` (design.md §8.3): a domain's `FusedSchedule` as tables. A run of the schedule (one kernel over
+//! consecutive members of one body) is one table, one row per member: the places in the flat state of the member's
+//! reads and writes (`KernelColumns`). The rows are a section of the table file (design.md §6.1); the unit reads them
+//! once and walks a table with a loop the compiler inlines the kernel into, so code size follows the bodies and data
+//! the instances.
 
 use std::collections::BTreeSet;
 
@@ -9,7 +10,8 @@ use piperine_ir::{InstanceId, Ir};
 use piperine_plan::{BodyPlan, FusedDomainPlan, FusedUnitPlan, ScheduleRun};
 
 use crate::TranspileError;
-use crate::print::Text;
+use crate::print::{TableRows, Text};
+use crate::runtime::tables::TableSection;
 use crate::print::fused::kernel::KernelPrinter;
 use crate::print::fused::layout::{MemberPlaces, WorkLayout};
 use crate::print::fused::place_index::PlaceIndex;
@@ -25,11 +27,26 @@ pub enum RunKind {
     Reaction,
 }
 
+impl RunKind {
+    /// The kind of the sections of its runs in the table file.
+    pub fn section(self) -> u32 {
+        match self {
+            RunKind::Definition => TableSection::DEFINITIONS,
+            RunKind::Event => TableSection::EVENTS,
+            RunKind::Reaction => TableSection::REACTIONS,
+        }
+    }
+}
+
 /// One run as a table: the kernel it runs and one row per member.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScheduleTable {
     /// The table's name in the unit's module.
     pub name: String,
+    /// The kind of its section in the table file (`TableSection::run`).
+    pub section: u32,
+    /// Its position among the tables the unit reads (`runtime::UnitRows::table`), set by the unit.
+    pub position: usize,
     /// The name of the kernel it runs.
     pub kernel: String,
     /// The number of columns of a row.
@@ -40,9 +57,10 @@ pub struct ScheduleTable {
     pub cells: Vec<u32>,
     /// The number of rows.
     pub count: usize,
-    /// Per row, its ordinal among the rows of every table of its kind, in schedule order: for a definition, its
-    /// position in the domain's static order, which `evaluate_fault` names a definition that faulted by.
-    pub ordinals: Vec<u32>,
+    /// The ordinal of its first row among the rows of every table of its kind, in schedule order; row `k` is `first +
+    /// k`. For a definition, its position in the domain's static order, which `evaluate_fault` names a definition that
+    /// faulted by.
+    pub first: u32,
     /// The first byte each statement of a reaction commits inside its target (`StatementPlan::range`): the same for
     /// every member, the rows being of one body. Empty when every statement commits from the first byte.
     pub offsets: Vec<u32>,
@@ -51,11 +69,6 @@ pub struct ScheduleTable {
 }
 
 impl ScheduleTable {
-    /// The name of the static that holds `ordinals`.
-    pub fn ordinals_name(&self) -> String {
-        format!("{}_ORDINALS", self.name)
-    }
-
     /// The name of the static that holds `offsets`.
     pub fn offsets_name(&self) -> String {
         format!("{}_OFFSETS", self.name)
@@ -76,17 +89,21 @@ impl ScheduleTable {
         (0..self.count).map(|k| &self.cells[k * self.width..(k + 1) * self.width])
     }
 
-    /// The table as a Rust `static`.
+    /// The loop head over the rows of the table: `row_` each row; with `ordinals`, `of_` each row's ordinal.
+    pub fn loop_text(&self, ordinals: bool) -> String {
+        let rows = format!("Self::rows_().table({}).rows()", self.position);
+        if ordinals { format!("for (row_, of_) in {rows}.zip({}u32..) {{", self.first) } else { format!("for row_ in {rows} {{") }
+    }
+
+    /// The rows as the section of the table file the unit owns as `owner`.
+    pub fn rows_of(&self, owner: u32) -> TableRows {
+        TableRows { section: TableSection::new(owner, self.section), width: self.width as u32, cells: self.cells.clone() }
+    }
+
+    /// The comment that names the table, its rows in the table file, and the statement offsets of a reaction.
     pub fn text(&self) -> String {
         let mut t = Text::new();
-        t.line(&format!("// {}: {} member{}", self.about, self.count, if self.count == 1 { "" } else { "s" }));
-        t.line(&format!("static {}: [[u32; {}]; {}] = [", self.name, self.width, self.count));
-        t.indented(|t| {
-            for row in self.rows() {
-                t.line(&format!("[{}],", row.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")));
-            }
-        });
-        t.line("];");
+        t.line(&format!("// {} ({}): {} member{}, rows of {} words @ the table file, kind {:#x}", self.about, self.name, self.count, if self.count == 1 { "" } else { "s" }, self.width, self.section));
         if !self.offsets.is_empty() {
             t.line(&format!("static {}: [u32; {}] = [{}];", self.offsets_name(), self.offsets.len(), self.offsets.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")));
         }
@@ -200,8 +217,8 @@ impl<'a> SchedulePrinter<'a> {
             RunKind::Reaction => self.statement_offsets(run)?,
             RunKind::Definition | RunKind::Event => Vec::new(),
         };
-        let ordinals = (first..).take(run.rows.len()).collect();
-        Ok(ScheduleTable { name: format!("{prefix}{index}"), kernel, width: columns.width, writes: columns.writes, cells, count: run.rows.len(), ordinals, offsets, about })
+        let section = TableSection::run(kind.section(), index as u32);
+        Ok(ScheduleTable { name: format!("{prefix}{index}"), section, position: 0, kernel, width: columns.width, writes: columns.writes, cells, count: run.rows.len(), first, offsets, about })
     }
 
     /// The runs of `kind`, in schedule order.

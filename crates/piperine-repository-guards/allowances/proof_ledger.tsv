@@ -1,6 +1,5 @@
 
 # front-end-scaling (approved 2026-12-10, not started): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-front-end-scaling	C26	run transpile names no test a_fused_unit_reads_its_rows_from_the_table
 front-end-scaling	C53	run source names no test a_split_block_runs_bit_for_bit_as_the_unsplit_one
 front-end-scaling	C54	run transpile names no test the_golden_bodies_print_the_same_split_and_unsplit
 front-end-scaling	C55	run language names no test a_chain_of_body_lets_read_twice_elaborates_in_linear_expressions

@@ -49,6 +49,24 @@ impl TableSection {
     /// The fields of those layouts: name, leaf, offset, count.
     pub const FIELDS: u32 = 3;
 
+    /// The rows of a run of definitions of a fused unit (`DEFINITIONS<k>`), one per member: the places it reads, then
+    /// the place it writes. A run's section is of the kind `TableSection::run(DEFINITIONS, k)`.
+    pub const DEFINITIONS: u32 = 4;
+    /// The rows of a run of event heads of a fused unit (`EVENTS<k>`), as `DEFINITIONS`.
+    pub const EVENTS: u32 = 5;
+    /// The rows of a run of member reactions of a fused unit (`REACTIONS<k>`): the ordinal, the trigger byte, the
+    /// places read, then where each statement goes.
+    pub const REACTIONS: u32 = 6;
+    /// The guards of a run of definitions in the tracked form (`GUARDS<k>`), one per row of `DEFINITIONS<k>`: the
+    /// range of its write, then the range of each read.
+    pub const GUARDS: u32 = 7;
+
+    /// The kind of the section of the `index`-th run of `kind` (`DEFINITIONS`, `EVENTS`, `REACTIONS` or `GUARDS`):
+    /// the kind in the high byte, the run's index below it.
+    pub const fn run(kind: u32, index: u32) -> u32 {
+        (kind << 24) | index
+    }
+
     /// The owners at and past this are fused units: unit `k` is `UNIT + k`; every owner below is a body's index.
     pub const UNIT: u32 = 1 << 31;
 
@@ -230,6 +248,11 @@ impl RowTable {
         })
     }
 
+    /// The rows, in order, each `width` words: what a kernel takes as `row_`.
+    pub fn rows(&self) -> std::slice::ChunksExact<'_, u32> {
+        self.cells.chunks_exact(self.width.max(1))
+    }
+
     /// The cell `column` of row `index`, or a fault naming the section and the offset.
     pub fn cell(&self, index: usize, column: usize) -> Result<u32, Fault> {
         let row = self.row(index)?;
@@ -241,6 +264,28 @@ impl RowTable {
     /// The offset in the file of cell `column` of row `index`.
     pub fn cell_offset(&self, index: usize, column: usize) -> usize {
         self.offset + 4 * (index * self.width + column)
+    }
+}
+
+/// The run tables of a fused unit, read once from the table file: each the rows of one section the unit owns, at the
+/// position the unit's source names it by.
+#[derive(Debug)]
+pub struct UnitRows {
+    tables: Vec<RowTable>,
+}
+
+impl UnitRows {
+    /// The sections of kinds `kinds` owned by `owner`, in that order; a section the file does not hold, or holds short,
+    /// is the fault that names it.
+    pub fn read(tables: &LibraryTables<'_>, owner: u32, kinds: &[u32]) -> Result<UnitRows, Fault> {
+        let tables = kinds.iter().map(|kind| tables.rows(TableSection::new(owner, *kind))).collect::<Result<Vec<_>, Fault>>()?;
+        Ok(UnitRows { tables })
+    }
+
+    /// The table at `position`. The unit's source names only the positions it read, so a position past them is a
+    /// printing defect.
+    pub fn table(&self, position: usize) -> &RowTable {
+        &self.tables[position]
     }
 }
 

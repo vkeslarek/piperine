@@ -33,7 +33,8 @@ use crate::print::fused::layout::{BlockRegion, WorkLayout};
 use crate::print::fused::place_index::{NetPlace, PlaceIndex};
 use crate::print::fused::schedule::{RunKind, ScheduleTable, SchedulePrinter};
 use crate::print::fused::tracked_ranges::TrackedRanges;
-use crate::print::{ShapePrinter, Text};
+use crate::print::{LibraryPrinter, ShapePrinter, TableRows, Text};
+use crate::runtime::tables::TableSection;
 
 /// The text of one unit's module.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +45,8 @@ pub struct FusedModule {
     pub name: String,
     /// The module's text.
     pub text: String,
+    /// The run tables the module reads from the table file, each its section.
+    pub rows: Vec<TableRows>,
 }
 
 /// Prints one fused unit.
@@ -202,7 +205,7 @@ impl<'a> FusedUnitPrinter<'a> {
 
     /// The loop that runs every row of `table` through its kernel.
     fn run_text(t: &mut Text, table: &ScheduleTable) {
-        t.line(&format!("for row_ in &{} {{", table.name));
+        t.line(&table.loop_text(false));
         t.indented(|t| t.line(&format!("{}(work_, row_)?;", table.kernel)));
         t.line("}");
     }
@@ -247,11 +250,11 @@ impl<'a> FusedUnitPrinter<'a> {
         t.line("fn marked_(work_: &mut [u8], marks_: &[u8], member_: &mut u32) -> Result<(), Fault> {");
         t.indented(|t| {
             for table in definitions {
-                t.line(&format!("for (row_, of_) in {}.iter().zip(&{}) {{", table.name, table.ordinals_name()));
+                t.line(&table.loop_text(true));
                 t.indented(|t| {
-                    t.line("if runtime::DefinitionReplay::marked(marks_, *of_) {");
+                    t.line("if runtime::DefinitionReplay::marked(marks_, of_) {");
                     t.indented(|t| {
-                        t.line("*member_ = *of_;");
+                        t.line("*member_ = of_;");
                         t.line(&format!("{}(work_, row_)?;", table.kernel));
                     });
                     t.line("}");
@@ -265,7 +268,7 @@ impl<'a> FusedUnitPrinter<'a> {
 
     /// The associated function `definitions_`: the definitions in their static order, every one (`Full`), or each whose
     /// reads moved since the definitions last ran (`Tracked`).
-    fn definitions_text(t: &mut Text, definitions: &[ScheduleTable]) {
+    fn definitions_text(t: &mut Text, definitions: &[ScheduleTable], guards: usize) {
         t.line("/// The definitions in their static order: all of them, or (tracked) each whose reads moved since they last ran.");
         t.line("/// `member_` holds the position in the static order of the definition that runs: the one a fault is named by.");
         // a closed domain with no definition still has the method, for its later passes: nothing then names a member
@@ -276,9 +279,9 @@ impl<'a> FusedUnitPrinter<'a> {
             t.indented(|t| {
                 t.line("memo_.begin(work_, &TRACKED_RANGES, &WRITTEN_RANGES);");
                 for (index, table) in definitions.iter().enumerate() {
-                    t.line(&format!("for ((row_, guard_), of_) in {}.iter().zip(&GUARDS{index}).zip(&{}) {{", table.name, table.ordinals_name()));
+                    t.line(&format!("for ((row_, guard_), of_) in Self::rows_().table({}).rows().zip(Self::rows_().table({}).rows()).zip({}u32..) {{", table.position, guards + index, table.first));
                     t.indented(|t| {
-                        t.line("*member_ = *of_;");
+                        t.line("*member_ = of_;");
                         t.line(&format!("memo_.run(work_, &TRACKED_RANGES, guard_, |work_| {}(work_, row_))?;", table.kernel));
                     });
                     t.line("}");
@@ -288,9 +291,9 @@ impl<'a> FusedUnitPrinter<'a> {
             t.line("} else {");
             t.indented(|t| {
                 for table in definitions {
-                    t.line(&format!("for (row_, of_) in {}.iter().zip(&{}) {{", table.name, table.ordinals_name()));
+                    t.line(&table.loop_text(true));
                     t.indented(|t| {
-                        t.line("*member_ = *of_;");
+                        t.line("*member_ = of_;");
                         t.line(&format!("{}(work_, row_)?;", table.kernel));
                     });
                     t.line("}");
@@ -452,7 +455,7 @@ impl<'a> FusedUnitPrinter<'a> {
             t.line("next_[MASK.0 as usize..(MASK.0 + MASK.1) as usize].fill(0);");
             t.line("commits_.clear();");
             for table in reactions {
-                t.line(&format!("for row_ in &{} {{", table.name));
+                t.line(&table.loop_text(false));
                 t.indented(|t| {
                     t.line("if state_[row_[1] as usize] != 0 {");
                     t.indented(|t| {
@@ -515,16 +518,16 @@ impl<'a> FusedUnitPrinter<'a> {
         evaluates || (reacts && closed)
     }
 
-    /// The tables of the tracked form: every range a definition reads or writes (`TRACKED_RANGES`), the ranges a
-    /// definition writes (`WRITTEN_RANGES`), and per definition table a guard per row, its write's range then the range
-    /// of each read (`GUARDS<k>`).
-    fn tracked_text(&self, definitions: &[ScheduleTable]) -> Result<String, TranspileError> {
+    /// The tables of the tracked form: every range a definition reads or writes (`TRACKED_RANGES`) and the ranges a
+    /// definition writes (`WRITTEN_RANGES`) as text, and per definition table a guard per row, its write's range then
+    /// the range of each read (`GUARDS<k>`), as the rows of a section of the table file the unit owns.
+    fn tracked_text(&self, definitions: &[ScheduleTable]) -> Result<(String, Vec<TableRows>), TranspileError> {
         let ranges = TrackedRanges::of(self.tracked_ranges());
         let range_of = |place: u32| ranges.range_of(place);
         let mut written: Vec<u32> = Vec::new();
         let mut guards = Vec::new();
         for (index, table) in definitions.iter().enumerate() {
-            let mut rows = Vec::with_capacity(table.count);
+            let mut cells = Vec::with_capacity(table.cells.len());
             for row in table.rows() {
                 let mut guard = Vec::with_capacity(row.len());
                 for (column, place) in row.iter().enumerate().filter(|(column, _)| *column == table.writes).chain(row.iter().enumerate().filter(|(column, _)| *column != table.writes)) {
@@ -532,16 +535,16 @@ impl<'a> FusedUnitPrinter<'a> {
                     guard.push(range);
                 }
                 written.push(guard[0]);
-                rows.push(format!("&[{}]", guard.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")));
+                cells.extend(guard);
             }
-            guards.push(Self::array_text(&format!("GUARDS{index}"), "&[u32]", &rows));
+            let section = TableSection::new(TableSection::unit_owner(self.index as u32), TableSection::run(TableSection::GUARDS, index as u32));
+            guards.push(TableRows { section, width: table.width as u32, cells });
         }
         written.sort_unstable();
         written.dedup();
         let tracked: Vec<String> = ranges.ranges().iter().map(|(at, length)| format!("runtime::TrackedRange {{ at: {at}, length: {length} }}")).collect();
-        let mut items = vec![Self::array_text("TRACKED_RANGES", "runtime::TrackedRange", &tracked), Self::places_text("WRITTEN_RANGES", &written)];
-        items.extend(guards);
-        Ok(items.join("\n\n"))
+        let items = [Self::array_text("TRACKED_RANGES", "runtime::TrackedRange", &tracked), Self::places_text("WRITTEN_RANGES", &written)];
+        Ok((items.join("\n\n"), guards))
     }
 
     /// Every value of the flat state a definition may read or write, as `(first byte, length)`, each once: the register
@@ -568,9 +571,15 @@ impl<'a> FusedUnitPrinter<'a> {
         if !self.schedule.domain.state.derived_previous.is_empty() {
             return Err(self.unsupported("the previous value of a net a definition writes"));
         }
-        let definitions = self.schedule.tables(RunKind::Definition)?;
-        let events = self.schedule.tables(RunKind::Event)?;
-        let reactions = self.schedule.tables(RunKind::Reaction)?;
+        let mut definitions = self.schedule.tables(RunKind::Definition)?;
+        let mut events = self.schedule.tables(RunKind::Event)?;
+        let mut reactions = self.schedule.tables(RunKind::Reaction)?;
+        for (position, table) in definitions.iter_mut().chain(&mut events).chain(&mut reactions).enumerate() {
+            table.position = position;
+        }
+        let owner = TableSection::unit_owner(self.index as u32);
+        let mut rows: Vec<TableRows> = definitions.iter().chain(&events).chain(&reactions).map(|table| table.rows_of(owner)).collect();
+        let guards = rows.len();
         let kernels = self.schedule.kernel_texts(&[RunKind::Definition, RunKind::Event, RunKind::Reaction])?;
         let evaluate = self.function(FusedUnitPlan::EVALUATE);
         let heads = self.function(FusedUnitPlan::EVENTS);
@@ -586,8 +595,9 @@ impl<'a> FusedUnitPrinter<'a> {
             items.extend([self.blocks_text(), self.changes_text()?, self.triggers_text()?]);
         }
         if Self::defines(evaluate.is_some(), react.is_some(), self.schedule.domain.stability.is_closed()) {
-            items.push(self.tracked_text(&definitions)?);
-            items.extend(definitions.iter().map(|table| Self::places_text(&table.ordinals_name(), &table.ordinals)));
+            let (text, guard_rows) = self.tracked_text(&definitions)?;
+            items.push(text);
+            rows.extend(guard_rows);
         }
         if let Some(reaction) = &react {
             let mut places = Vec::new();
@@ -600,14 +610,37 @@ impl<'a> FusedUnitPrinter<'a> {
             }
         }
         items.extend(definitions.iter().chain(&events).chain(&reactions).map(ScheduleTable::text));
+        if !rows.is_empty() {
+            items.push(Self::row_kinds_text(owner, &rows));
+        }
         for path in ["std::cell::RefCell", "piperine_abi::shape::index::WritePosition"] {
             uses.insert(path);
         }
         let mut arms: Vec<String> = Vec::new();
         arms.extend(evaluate.map(|(k, _)| format!("{k} => self.evaluate_(cx),")));
         arms.extend(heads.map(|(k, _)| format!("{k} => self.events_(cx),")));
-        let parts = ModuleParts { kernels, items, arms, definitions, events, reactions, reacts: react.is_some(), closed: self.schedule.domain.stability.is_closed(), shape: shapes.prototype(&self.schedule.unit.builder, crate::runtime::tables::TableSection::unit_owner(self.index as u32)) };
-        Ok(FusedModule { module: Self::module_name(self.index), name: Self::device_name(self.index, FusionMode::Full), text: self.module_text(&parts) })
+        let parts = ModuleParts { kernels, items, arms, definitions, events, reactions, guards, read_rows: !rows.is_empty(), reacts: react.is_some(), closed: self.schedule.domain.stability.is_closed(), shape: shapes.prototype(&self.schedule.unit.builder, owner) };
+        Ok(FusedModule { module: Self::module_name(self.index), name: Self::device_name(self.index, FusionMode::Full), text: self.module_text(&parts), rows })
+    }
+
+    /// The owner of the unit's sections and the kind of each section it reads, at the position its loops name it by.
+    fn row_kinds_text(owner: u32, rows: &[TableRows]) -> String {
+        let kinds: Vec<String> = rows.iter().map(|written| format!("{:#x}", written.section.kind())).collect();
+        format!("const ROWS_OWNER: u32 = {owner:#x};\nstatic ROW_KINDS: [u32; {}] = [{}];", kinds.len(), kinds.join(", "))
+    }
+
+    /// The associated function `rows_`: the unit's run tables, read once from the table file.
+    fn rows_text(t: &mut Text) {
+        t.line("/// The run tables of the unit, read once from the table file: the rows of each section `ROW_KINDS` names.");
+        t.line("fn rows_() -> &'static runtime::UnitRows {");
+        t.indented(|t| {
+            t.line("static ROWS: OnceLock<runtime::UnitRows> = OnceLock::new();");
+            t.line(&format!(
+                "ROWS.get_or_init(|| runtime::UnitRows::read({}(), ROWS_OWNER, &ROW_KINDS).unwrap_or_else(|fault| panic!(\"the run tables of the table file are refused: {{}}\", fault.message)))",
+                Text::generated(LibraryPrinter::TABLES)
+            ));
+        });
+        t.line("}");
     }
 
     /// The module's text from its parts.
@@ -656,9 +689,13 @@ impl<'a> FusedUnitPrinter<'a> {
             t.line("})");
         });
         t.line("}");
+        if parts.read_rows {
+            t.line("");
+            Self::rows_text(t);
+        }
         if Self::defines(self.function(FusedUnitPlan::EVALUATE).is_some(), parts.reacts, parts.closed) {
             t.line("");
-            Self::definitions_text(t, &parts.definitions);
+            Self::definitions_text(t, &parts.definitions, parts.guards);
         }
         if self.function(FusedUnitPlan::EVALUATE).is_some() {
             t.line("");
@@ -742,6 +779,10 @@ struct ModuleParts {
     events: Vec<ScheduleTable>,
     /// The reaction tables, in order.
     reactions: Vec<ScheduleTable>,
+    /// The position of the first guard table among the tables the unit reads.
+    guards: usize,
+    /// Whether the unit reads a run table: it then has `rows_`.
+    read_rows: bool,
     /// Whether the unit has `react`.
     reacts: bool,
     /// Whether its domain is closed: `react` runs the later passes.

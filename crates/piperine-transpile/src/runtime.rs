@@ -169,7 +169,7 @@ impl Runtime {
     /// The module `tables` (`runtime/tables.rs`) inline, and the name the library opens its table file with.
     fn tables_module() -> &'static str {
         static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        TEXT.get_or_init(|| format!("\n/// The readers of the library's table file (`tables.bin`).\npub mod tables {{\n{TABLES}}}\n\npub use tables::LibraryTables;\n"))
+        TEXT.get_or_init(|| format!("\n/// The readers of the library's table file (`tables.bin`).\npub mod tables {{\n{TABLES}}}\n\npub use tables::{{LibraryTables, UnitRows}};\n"))
     }
 
     /// The runtime files of a design with the forms `forms`. A design with a number width gets the

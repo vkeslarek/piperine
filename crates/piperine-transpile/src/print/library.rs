@@ -61,7 +61,8 @@ impl LibraryPrinter {
     }
 
     /// The table file of the design: the discrete pins of each body that runs (owned by its body index) and of each
-    /// fused unit (owned by `TableSection::unit_owner`), each in the order of its shape.
+    /// fused unit (owned by `TableSection::unit_owner`), each in the order of its shape, and the run tables of each
+    /// fused unit.
     fn tables(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>) -> TableWriter {
         let mut tables = TableWriter::new();
         for body in ir.bodies() {
@@ -71,6 +72,9 @@ impl LibraryPrinter {
         }
         for (k, unit) in units.map_or(&[][..], |units| &units.shapes).iter().enumerate() {
             tables.shape_pins(TableSection::unit_owner(k as u32), &unit.builder);
+        }
+        for module in units.map_or(&[][..], |units| &units.modules) {
+            tables.sections(&module.rows);
         }
         tables
     }
