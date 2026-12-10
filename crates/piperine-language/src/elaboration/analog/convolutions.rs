@@ -78,10 +78,14 @@ impl AnalogLowering<'_, '_, '_> {
         let response = self.values().lower_expression(&mut closures, args.response)?;
         scope.adopt_standalone(&mut closures);
         let locals = std::mem::take(&mut closures.values.locals);
-        for (argument, lowered, what) in [(args.steady, steady, "`steady`"), (args.second_integral, second_integral, "`second_integral`"), (args.response, response, "`response`")] {
+        for (argument, lowered, what, writing) in [
+            (args.steady, steady, "`steady`", "params and constants"),
+            (args.second_integral, second_integral, "`second_integral`", "its own argument, params and constants"),
+            (args.response, response, "`response`", "its own argument, params and constants"),
+        ] {
             if !self.constant_but_its_own(lowered) {
                 let module = self.state.design.declaration_data(self.state.structure.frames[scope.values.frame].module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-                let message = format!("the {what} of `convolve` in module `{module}` reads what is not constant during an analysis (§14.14.1): write it over its own argument, params and constants");
+                let message = format!("the {what} of `convolve` in module `{module}` reads what is not constant during an analysis (§14.14.1): write it over {writing}");
                 let at = self.state.design.expression_node(argument).span;
                 self.report(scope.values.file, Diagnostic::new("E0458", message, at, "reads what varies during an analysis"));
                 return None;

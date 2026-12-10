@@ -107,6 +107,25 @@ fn a_closure_inside_the_input_of_a_convolve_is_p0001() {
 }
 
 #[test]
+fn an_option_binding_or_a_closure_inside_the_input_or_the_steady_gain_of_a_convolve_is_p0001() {
+    // the same refusal family by name (GAPS.md L103): the input and the `steady` are lowered on their own, where a local has no
+    // place; a closure meets the `convolve` refusal, an `Option` binding the refusal of a binding inside `Some` in a definition
+    const CLOSURE: &str = "a closure or an `Option` binding inside a `convolve` input";
+    const BINDING: &str = "a binding inside `Some` in a definition";
+    let option = "match simparam(\"gain\") { Some(g) => g, None => 1.0 }";
+    let refused = [
+        (format!("v(o, gnd) +> convolve(v(a, gnd) * {option}, {KERNEL}, 1.0, {RESPONSE});"), BINDING),
+        (format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, {option}, {RESPONSE});"), BINDING),
+        (format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, (|q: f64| q * 2.0)(1.0), {RESPONSE});"), CLOSURE),
+    ];
+    for (body, name) in refused {
+        let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::design(&body));
+        assert_eq!(codes, ["P0001"], "{body} {messages:?}");
+        assert!(messages[0].contains(name), "{body}: {}", messages[0]);
+    }
+}
+
+#[test]
 fn a_convolve_in_a_loop_whose_count_does_not_fold_is_e0416() {
     // each call is a site of its own, so a loop that holds one must unroll
     let src = ConvolveDesign::design(&format!("let s = 0.0; for k in 0..(v(a, gnd) as u8) {{ s += convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}); }} v(o, gnd) +> s;"));
