@@ -399,10 +399,12 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Opus
 
 **Done when**:
-- [ ] every rule of design §12.3 and §12.4 is a numbered rule of §8.6
-- [ ] the grammar of B.3 derives every example of §8.6 and of interface-review.md
-- [ ] each new code is in §8.6's table, defined once, and owned in `code_owners.tsv`
-- [ ] B.1 counts 59 constructs and the `spec_structure` target passes
+- [x] every rule of design §12.3 and §12.4 is a numbered rule of §8.6
+- [x] the grammar of B.3 derives every example of §8.6 and of interface-review.md
+- [x] each new code is in §8.6's table, defined once, and owned in `code_owners.tsv`
+- [x] B.1 counts 59 constructs and the `spec_structure` target passes
+
+**Done (T2)**: §8.6.1 to §8.6.15, the error table (`E0380` to `E0383`, free on 2026-12-09) and three examples. Also edited, as the guards and the text require: §3.4.4 (an alias is an item), §8.1.3 ("param name aliases", so the word has one meaning in Part III), `GAPS.md` §10 (the list of unraised codes equals `code_owners.tsv`: 13 of 192). Rule 1 puts an alias in both tables of its namespace, as a module is (§3.4.5): it is a callable and a template, and is reached by `use` through the type table; §8.6.11 keeps it out of type positions (design §12.3 said "type namespace"; this is the reading consistent with rules 6 and 9). The three examples are fenced `text` until T4, when the parser and the object model take them and they become `rust` fences of the corpus (the `msl` and `pom` corpus tests parse and lower every `rust` fence).
 
 **Tests**: `crates/piperine-language/tests/spec_structure/` (the specification's guards)
 **Gate**: Build; Run spec

@@ -152,19 +152,20 @@ fn every_error_code_is_defined_exactly_once() {
 const RETIRED_CODES: [&str; 8] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456"];
 
 #[test]
-fn construct_counts_58_constructs() {
+fn construct_counts_59_constructs() {
     // POL-08 AC 8, amended by explicit-unknowns (replaces `b1_still_counts_65_constructs`): the
     // literal `Unknown`, the contextual keyword `resolve` and the method `level` leave, so the
     // count and the rows agree at 62 (60 since generics phase D: `m` and `dtemp` left, 58 since code-clarity T123:
-    // `emit!` and `include_str!` left), and the B.1.1 kinds add up to it.
+    // `emit!` and `include_str!` left, 59 since spice-models T2: the contextual keyword `alias`), and the B.1.1 kinds add up to it.
     let sec = SpecTables::section(&Specification::page("appendix_b_grammar.md"), "## B.1 ");
-    assert!(sec.contains("**58**"), "B.1 states 58");
+    assert!(sec.contains("**59**"), "B.1 states 59");
     let rows = SpecTables::table_rows(&SpecTables::section(&sec, "### B.1.2"));
-    assert_eq!(rows.len(), 58, "B.1.2 holds 58 rows");
+    assert_eq!(rows.len(), 59, "B.1.2 holds 59 rows");
     let last: usize = rows.last().unwrap()[0].parse().expect("row numbers are integers");
-    assert_eq!(last, 58);
+    assert_eq!(last, 59);
     let kinds: usize = SpecTables::table_rows(&SpecTables::section(&sec, "### B.1.1")).iter().filter_map(|r| r[2].parse::<usize>().ok()).sum();
-    assert_eq!(kinds, 58, "the kinds of B.1.1 sum to the count");
+    assert_eq!(kinds, 59, "the kinds of B.1.1 sum to the count");
+    assert!(rows.iter().any(|r| r[1] == "`alias`" && r[2] == "contextual keyword"), "B.1.2 lists `alias` as a contextual keyword");
     for gone in ["Unknown", "`resolve`", "`level`", "`emit!`", "`include_str!`"] {
         assert!(!rows.iter().any(|r| r[1] == gone), "B.1.2 still lists {gone}");
     }

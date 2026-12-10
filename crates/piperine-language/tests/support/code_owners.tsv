@@ -8,3 +8,7 @@ E0374	foreign-models	FM-07 AC 6
 E0807	gradients	H8
 E0808	gradients	H8
 E0809	gradients	H8
+E0380	spice-models	SPM-50 (§8.6.2: the target of an alias)
+E0381	spice-models	SPM-50 (§8.6.5: an alias that depends on itself)
+E0382	spice-models	SPM-53 (§8.6.11: an alias in a type position)
+E0383	spice-models	SPM-53 (§8.6.1: an alias out of namespace scope)

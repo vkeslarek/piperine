@@ -8,14 +8,14 @@ Tokens are defined in Appendix A. B.3.2 holds the productions of the mixed-signa
 ## B.1 The mixed-signal constructs
 
 Every name and form of the language that is not part of the value language of Part I (§1.1 to §1.8, §3.7 to §3.9) or of the value library (Appendix H): what the language has for hardware, time and analysis.
-The language has **58** such constructs. Everything else a model uses is the standard library (§22), written in the language.
+The language has **59** such constructs. Everything else a model uses is the standard library (§22), written in the language.
 
 ### B.1.1 Count
 
 | Kind | Items | Count |
 | --- | --- | --- |
 | keywords | `module` `nature` `signal` `on` `out` `flip` `after`; the second uses of `in` and `extern` (A.1) | 9 |
-| contextual keywords | `analog`, `digital` before `for` or `<`; `potential`, `flow`, `value` in a nature (`potential` and `flow` are also the generic probes of those fields) | 5 |
+| contextual keywords | `analog`, `digital` before `for` or `<`; `potential`, `flow`, `value` in a nature (`potential` and `flow` are also the generic probes of those fields); `alias` before an identifier | 6 |
 | operators | `+>`, `<-` | 2 |
 | calls | optional trailing `Option` parameters, named arguments (§3.2) | 2 |
 | literals | SI suffixes | 1 |
@@ -27,7 +27,7 @@ The language has **58** such constructs. Everything else a model uses is the sta
 | attributes | `#[derivative]`, `#[derive(Repr)]`, `#[link]` on an extern module | 3 |
 | names | `gnd`; ABI strings `"osdi"`, `"cosim"`; reserved streams `sim`, `checks` | 5 |
 | forms | carrier fields in a `struct` (bundle); a module's name as a type and `Name { … }` as a value (template); the `Fn(P)` bound on modules; value inputs and a result on a module; `impl` on a nature or bundle, with a handle as `self`; `pub` on body items; `where` over const generics, on a module or a `fn` | 7 |
-| **total** |  | **58** |
+| **total** |  | **59** |
 
 ### B.1.2 The constructs, one by one
 
@@ -91,6 +91,7 @@ The language has **58** such constructs. Everything else a model uses is the sta
 | 56 | `impl` on a nature or bundle | form | functions with a handle as `self` | §3.1 |
 | 57 | `pub` on body items | form | visible to the parent as `inst.name` | §8.2 |
 | 58 | `where` over const generics | form | a boolean constraint on a module or a `fn` | §8.1, §3 |
+| 59 | `alias` | contextual keyword | names a module with some of its params bound | §8.6 |
 
 > **Resolution.** Names that occur only inside a counted construct are counted with it. The quantity keys `access`, `units` and `abstol` belong to `nature` (2). The variants of `Analysis` belong to `Analysis` (21). `UInt`, `Int` and `Float` belong to row 22. `#[repr(uN)]` (§2) and `extern "C" fn` (§3) are counted with the value language, not here.
 
@@ -118,7 +119,7 @@ Notes:
 
 1. Inside a block or a `fn`, a `let` declares a value-level local, and every local may be assigned again (§1.5.12). A body `let` of a module is not a local (§8.2.12). Locals are allowed wherever statements are.
 2. A reaction reads a body `let` that names an instance. It does not place one (§8.3.4).
-3. `nature`, `module`, `analog for` and `digital for` are items at namespace scope: a file or an inline `mod`. A block may sit in any namespace of its module's file (§3.4.3).
+3. `nature`, `module`, `alias`, `analog for` and `digital for` are items at namespace scope: a file or an inline `mod`. A block may sit in any namespace of its module's file (§3.4.3). An `alias` in a module body, a block or a `fn` is `E0383` (§8.6.1).
 4. `after` is allowed on a definition and on a commit, nowhere else.
 
 ### B.2.2 Expressions
@@ -180,7 +181,7 @@ The notation is that of the index (§0). In addition:
 ```
 // ---- items ---------------------------------------------------------------------------------
 
-item           ::= nature_decl | module_decl | behavior_block | value_item
+item           ::= nature_decl | module_decl | alias_decl | behavior_block | value_item
 
 // ---- natures, bundles, functions ------------------------------------------------------------
 
@@ -214,6 +215,7 @@ module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat '=' expr ';' )
                  | gen<module_item>
 param          ::= IDENT ':' type ( '=' expr )? ( 'where' expr )? ';'
 signal_decl    ::= 'signal' IDENT ':' sigtype ( '=' expr )? ';'
+alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? ( '{' ( IDENT ( ':' expr )? ',' )* '}' )? ';'   // §8.6
 
 // ---- behavior -------------------------------------------------------------------------------
 
@@ -251,9 +253,9 @@ Classification that the grammar leaves to name resolution:
 
 | Shape | Is | When |
 | --- | --- | --- |
-| `path '(' … ')'` | an `instance` | the callee names a module, or a value of a module type (§8.4) |
+| `path '(' … ')'` | an `instance` | the callee names a module or an alias (§8.6), or a value of a module type (§8.4) |
 | | a `call` | otherwise |
-| `path '{' … '}'` | a `template` | the path names a module |
+| `path '{' … '}'` | a `template` | the path names a module or an alias (§8.6.9) |
 | | a bundle literal | the path names a bundle (§7) |
 | | a struct expression | otherwise |
 | `IDENT ':' T` in a port list | a carrier or bundle port | `T` names a nature, a bundle, or an array of them |
@@ -297,8 +299,9 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | 7 | `gen<X>` | `else` may be followed by another `if` | chained generation conditions |
 | 8 | `attr_*` | new productions for the three attributes of B.1; `attr_derivative` takes a list | §2, §3 rule 11, §8.5 |
 | 9 | `item` | new: the additions at file scope | §3.4 |
+| 10 | `item`, `alias_decl` | new: the alias item, a language amendment (G.73) | §8.6 |
 
-> **Resolution.** Amendments 1–9 complete the grammar so that every example of this specification parses. None adds a construct to B.1.
+> **Resolution.** Amendments 1–9 complete the grammar so that every example of this specification parses. None adds a construct to B.1. Amendment 10 is a change to the language, not to the design's listing: it adds row 59 of B.1.2.
 
 > **Resolution.** Amendment 4 keeps §3.1's rule that an `impl` has no time: a `const` item is a value, like a function.
 
@@ -316,7 +319,7 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 
 | Form | Reported as | Write instead |
 | --- | --- | --- |
-| type aliases (`type T = f64;`) | `E0903` | write the type out |
+| type aliases (`type T = f64;`) | `E0903` | write the type out; an `alias` (§8.6) names a module with params bound, never a type |
 | associated types (`type X;` in a trait or an `impl`) | `E0903` | name the type where it is used |
 | `static` items | `E0903` | a `const` item (§1 rule 3); state lives in signals (§0) |
 | trait-bound `where` clauses (`where T: Tr`) on a function, struct, enum, trait or `impl` | `E0900` | a bound in the generic list: `<T: Tr>` (§3.8.8) |

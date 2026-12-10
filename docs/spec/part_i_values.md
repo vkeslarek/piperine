@@ -1362,7 +1362,8 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
 - **§3.4.3** A hardware module and all its behavior blocks **MUST** be in one file. Each is an
   item at namespace scope, a file or an inline `mod`; a block may sit in any namespace of its
   module's file and names the module by a path (`a::M`, `super::a::M`).
-- **§3.4.4** Natures, bundles, hardware modules, functions, constants and value types are
+- **§3.4.4** Natures, bundles, hardware modules, aliases of modules
+  ([§8.6](part_iii_structure.md#86-aliases)), functions, constants and value types are
   items. Paths, `use` and `pub` apply to all of them alike (rules 11 to 16).
 - **§3.4.5** A hardware module's name is in the type namespace, as the type of its templates,
   and in the value namespace, as a callable
