@@ -140,6 +140,8 @@ impl KeptTerm {
             negative: term.negative,
             state_tolerance: term.state_tolerance,
             maximum_delay: term.maximum_delay,
+            compaction_relative_tolerance: term.compaction_relative_tolerance,
+            compaction_absolute_tolerance: term.compaction_absolute_tolerance,
         };
         Self { text: KeptText::of(term.name, term.origin), specification }
     }

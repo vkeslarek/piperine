@@ -260,6 +260,8 @@ impl<'a> ShapeView<'a> {
             negative: Self::term_end(term.negative),
             state_tolerance: Self::tolerance(term.state_tolerance),
             maximum_delay: Self::tolerance(term.maximum_delay),
+            compaction_relative_tolerance: Self::tolerance(term.compaction_relative_tolerance),
+            compaction_absolute_tolerance: Self::tolerance(term.compaction_absolute_tolerance),
         })
     }
 
@@ -576,11 +578,11 @@ mod tests {
         raw.event_pins = crate::raw::List::from_slice(&pins);
         assert_eq!(ShapeView::of(&raw).expect_err("kind 99").to_string(), "event pin tick: the linkage kind 99 is not one of the contract");
         let mut raw = *written.raw();
-        let reads = [RawRead { aspect: aspect::STEP_BOUND + 1, index: 0, element: 0 }];
+        let reads = [RawRead { aspect: aspect::TERM_RESPONSE + 1, index: 0, element: 0 }];
         let mut functions = [*raw.functions.get(0).expect("one function")];
         functions[0].reads = crate::raw::List::from_slice(&reads);
         raw.functions = crate::raw::List::from_slice(&functions);
-        let refused = ShapeView::of(&raw).expect_err("aspect 25");
-        assert_eq!((refused.entry.as_str(), refused.reason.as_str()), ("function f", "read 0 names the aspect 25, which is not one of the contract"));
+        let refused = ShapeView::of(&raw).expect_err("aspect 29");
+        assert_eq!((refused.entry.as_str(), refused.reason.as_str()), ("function f", "read 0 names the aspect 29, which is not one of the contract"));
     }
 }

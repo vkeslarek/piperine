@@ -572,6 +572,9 @@ impl AnalogPlan {
                     )),
                 }
             };
+            if t.operator == TermOperator::Convolution {
+                return Err(AnalogError::device_entry(reading.path, "term", t.name, t.origin, "the analog solver does not run a CONVOLUTION term yet (GAPS.md N3)".to_string()));
+            }
             let plus = side("plus", t.positive)?;
             let minus = side("minus", t.negative)?;
             terms.push(TermPlan {

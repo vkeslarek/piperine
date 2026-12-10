@@ -191,6 +191,8 @@ impl SpecifiedStructs {
                     ("negative", offset_of!(RawTerm, negative)),
                     ("state_tolerance", offset_of!(RawTerm, state_tolerance)),
                     ("maximum_delay", offset_of!(RawTerm, maximum_delay)),
+                    ("compaction_relative_tolerance", offset_of!(RawTerm, compaction_relative_tolerance)),
+                    ("compaction_absolute_tolerance", offset_of!(RawTerm, compaction_absolute_tolerance)),
                 ],
             ),
             SpecifiedStruct::of::<RawLimit<'static>>("Limit", vec![("name", offset_of!(RawLimit, name)), ("origin", offset_of!(RawLimit, origin))]),
@@ -406,7 +408,7 @@ impl SpecifiedConstants {
         vec![
             Self::group(
                 "term_operator",
-                vec![("DIRECT", term_operator::DIRECT), ("TIME_DERIVATIVE", term_operator::TIME_DERIVATIVE), ("DELAY", term_operator::DELAY)],
+                vec![("DIRECT", term_operator::DIRECT), ("TIME_DERIVATIVE", term_operator::TIME_DERIVATIVE), ("DELAY", term_operator::DELAY), ("CONVOLUTION", term_operator::CONVOLUTION)],
             ),
             Self::group(
                 "small_signal_source_kind",
@@ -444,6 +446,10 @@ impl SpecifiedConstants {
                 ("TICK", aspect::TICK),
                 ("HORIZON", aspect::HORIZON),
                 ("STEP_BOUND", aspect::STEP_BOUND),
+                ("TERM_KERNEL_LAG", aspect::TERM_KERNEL_LAG),
+                ("TERM_KERNEL_VALUE", aspect::TERM_KERNEL_VALUE),
+                ("TERM_STEADY_GAIN", aspect::TERM_STEADY_GAIN),
+                ("TERM_RESPONSE", aspect::TERM_RESPONSE),
             ],
         )
     }

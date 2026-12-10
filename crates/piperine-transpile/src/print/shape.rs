@@ -109,6 +109,10 @@ impl RowNames {
             Aspect::Tick => "tick".to_string(),
             Aspect::Horizon => "horizon".to_string(),
             Aspect::StepBound => "step_bound".to_string(),
+            Aspect::TermKernelLag => format!("{}.kernel_lag", Self::row(&self.terms, index)),
+            Aspect::TermKernelValue => format!("{}.kernel_value", Self::row(&self.terms, index)),
+            Aspect::TermSteadyGain => format!("{}.steady_gain", Self::row(&self.terms, index)),
+            Aspect::TermResponse => format!("{}.response", Self::row(&self.terms, index)),
         }
     }
 }
@@ -250,6 +254,12 @@ impl ShapePrinter {
             }
             if term.maximum_delay != ToleranceSource::SessionDefault {
                 call.push_str(&format!(".maximum_delay({})", self.tolerance(term.maximum_delay)));
+            }
+            if term.compaction_relative_tolerance != ToleranceSource::SessionDefault {
+                call.push_str(&format!(".compaction_relative_tolerance({})", self.tolerance(term.compaction_relative_tolerance)));
+            }
+            if term.compaction_absolute_tolerance != ToleranceSource::SessionDefault {
+                call.push_str(&format!(".compaction_absolute_tolerance({})", self.tolerance(term.compaction_absolute_tolerance)));
             }
             t.line(&format!("s.term({call});"));
         }
@@ -408,6 +418,7 @@ impl ShapePrinter {
             Aspect::MinimumConductance => ("minimum_conductance", ""),
             Aspect::SourceScale => ("source_scale", ""),
             Aspect::Tick => ("tick", ""),
+            Aspect::TermKernelLag => ("term_kernel_lag", "TermIndex"),
             _ => ("horizon", ""),
         }
     }
@@ -439,6 +450,9 @@ impl ShapePrinter {
             Aspect::OperatingPointVariableValue => ("operating_point_variable_value", "OperatingPointVariableIndex"),
             Aspect::TraceRecord => ("trace_record", "TraceIndex"),
             Aspect::StepBound => ("step_bound", ""),
+            Aspect::TermKernelValue => ("term_kernel_value", "TermIndex"),
+            Aspect::TermSteadyGain => ("term_steady_gain", "TermIndex"),
+            Aspect::TermResponse => ("term_response", "TermIndex"),
             _ => ("discrete_pin_value", "DiscretePinIndex"),
         };
         let argument = if table.is_empty() { String::new() } else { self.index(table, write.index()) };

@@ -48,6 +48,9 @@ impl FunctionKind {
         match aspect {
             Aspect::TermValue
             | Aspect::TermDelay
+            | Aspect::TermKernelValue
+            | Aspect::TermSteadyGain
+            | Aspect::TermResponse
             | Aspect::LimitValue
             | Aspect::LimitProposed
             | Aspect::SmallSignalSourceStrength

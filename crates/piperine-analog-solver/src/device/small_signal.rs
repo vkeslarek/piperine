@@ -88,6 +88,8 @@ impl<'a> SmallSignal<'a> {
                 Complex64::from_polar(1.0, -self.omega * td)
             }
             TermOperator::Direct => Complex64::new(1.0, 0.0),
+            // refused at bind (`TermPlans`) until the solver keeps a convolution's history: a value that fails the sweep
+            TermOperator::Convolution => Complex64::new(f64::NAN, f64::NAN),
         }
     }
 

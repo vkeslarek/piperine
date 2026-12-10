@@ -10236,6 +10236,12 @@ pub struct RawTerm&lt;'a&gt; {
     pub state_tolerance: u32,
     /// A discrete pin holding a real at byte 0, or `SESSION_DEFAULT`.
     pub maximum_delay: u32,
+    /// The relative tolerance of the compaction of a `CONVOLUTION` term's history: a discrete pin holding a real at
+    /// byte 0, or `SESSION_DEFAULT` (ABI §6.1.1).
+    pub compaction_relative_tolerance: u32,
+    /// The absolute tolerance of the compaction of a `CONVOLUTION` term's history: a discrete pin holding a real at
+    /// byte 0, or `SESSION_DEFAULT` (ABI §6.1.1).
+    pub compaction_absolute_tolerance: u32,
 }
 
 /// A limit: a value held between Newton iterations (ABI §6.2).
@@ -10527,7 +10533,7 @@ pub struct RawCommitQueue {
 <tr><td><code>SESSION_PARAMETER</code></td><td>13</td><td>the session parameter whose name is the pin's name</td><td>a discrete pin</td></tr>
 </tbody></table></div>
 
-<h4>The twenty-four aspects (ABI §7.1)</h4>
+<h4>The twenty-eight aspects (ABI §7.1)</h4>
 
 <p>The column <em>Bytes</em> is the length of the buffer a read or a write of the aspect has. A dash means the aspect cannot be read, or cannot be written.</p>
 
@@ -10558,6 +10564,10 @@ pub struct RawCommitQueue {
 <tr><td><code>TICK</code></td><td>22</td><td>the call environment</td><td>8, a signed integer</td><td>the last tick not after the instant</td><td>—</td></tr>
 <tr><td><code>HORIZON</code></td><td>23</td><td>the call environment</td><td>8, a signed integer</td><td>the last tick through which nothing that triggers the reaction, or that it reads, can change</td><td>—</td></tr>
 <tr><td><code>STEP_BOUND</code></td><td>24</td><td>the step bound</td><td>8</td><td>—</td><td>the longest the next transient step may be, in seconds</td></tr>
+<tr><td><code>TERM_KERNEL_LAG</code></td><td>25</td><td>a term</td><td>8</td><td>the lag, in seconds, at which the solver asks for the kernel of a <code>CONVOLUTION</code> term</td><td>—</td></tr>
+<tr><td><code>TERM_KERNEL_VALUE</code></td><td>26</td><td>a term</td><td>8</td><td>—</td><td>the second integral of the kernel at that lag</td></tr>
+<tr><td><code>TERM_STEADY_GAIN</code></td><td>27</td><td>a term</td><td>8</td><td>—</td><td>the integral of the kernel: its gain for a constant value</td></tr>
+<tr><td><code>TERM_RESPONSE</code></td><td>28</td><td>a term</td><td>16</td><td>—</td><td>the kernel's frequency response at the sweep's frequency: the real part, then the imaginary</td></tr>
 </tbody></table></div>
 
 <p>In MSL the first five of the call environment are <code>now()</code>, <code>freq()</code>, <code>analysis(Static)</code>, <code>gmin()</code> and <code>source_scale()</code>, and the step bound is <code>bound_step(dt)</code>.</p>
@@ -10576,6 +10586,8 @@ pub struct RawCommitQueue {
 <tr><td><code>EVENT_PIN_FIRED</code></td><td>—</td><td>read, if it then writes only events; write</td><td>read; commit target</td></tr>
 <tr><td><code>TERM_VALUE</code>, <code>LIMIT_PROPOSED</code>, <code>SMALL_SIGNAL_SOURCE_STRENGTH</code>, <code>CROSSING_VALUE</code>, <code>OPERATING_POINT_VARIABLE_VALUE</code>, <code>TRACE_RECORD</code>, <code>STEP_BOUND</code></td><td>write</td><td>—</td><td>—</td></tr>
 <tr><td><code>TERM_DELAY</code></td><td>write, on a <code>DELAY</code> term</td><td>—</td><td>—</td></tr>
+<tr><td><code>TERM_KERNEL_LAG</code></td><td>read, on a <code>CONVOLUTION</code> term, by the function that writes its kernel value</td><td>—</td><td>—</td></tr>
+<tr><td><code>TERM_KERNEL_VALUE</code>, <code>TERM_STEADY_GAIN</code>, <code>TERM_RESPONSE</code></td><td>write, on a <code>CONVOLUTION</code> term</td><td>—</td><td>—</td></tr>
 <tr><td><code>LIMIT_VALUE</code></td><td>read, write</td><td>—</td><td>—</td></tr>
 <tr><td><code>LIMIT_PREVIOUS</code>, <code>LIMIT_AGE</code>, <code>SMALL_SIGNAL_SOURCE_VALUE</code></td><td>read</td><td>—</td><td>—</td></tr>
 <tr><td><code>TIME</code>, <code>EQUILIBRIUM</code></td><td>read</td><td>—</td><td>read</td></tr>
@@ -10584,7 +10596,7 @@ pub struct RawCommitQueue {
 <tr><td><code>TICK</code>, <code>HORIZON</code></td><td>—</td><td>—</td><td>read</td></tr>
 </tbody></table></div>
 
-<p>Three conditions complete the table. A digital function that reads a changed mark or a fired mark may write nothing but events: a change is visible for one microstep only, so a value computed from it would outlive what it was computed from. No function reads a discrete pin marked <code>UNTRACKED</code> or <code>RECORD_STREAM</code>. And an analog function does not read a discrete pin that is an array.</p>
+<p>Five conditions complete the table. A digital function that reads a changed mark or a fired mark may write nothing but events: a change is visible for one microstep only, so a value computed from it would outlive what it was computed from. No function reads a discrete pin marked <code>UNTRACKED</code> or <code>RECORD_STREAM</code>. An analog function does not read a discrete pin that is an array. A function that writes a kernel aspect of a convolution term writes that and nothing else, declares no partial, and reads only discrete pins, the term's lag (the kernel) or the frequency (the response): a kernel is constant during an analysis. And each convolution term has exactly one function that writes each of its three kernel aspects.</p>
 
 <h4>The entry points and the statuses (ABI §8)</h4>
 
@@ -11556,7 +11568,7 @@ fn current(
 <tr><td><code>#[reaction]</code> with no <code>triggering_events(…)</code></td><td><code>a reaction names the event pins that trigger it: #[reaction(triggering_events(...))]</code></td></tr>
 <tr><td>another return type</td><td><code>a function returns Result&lt;(), Fault&gt;</code>; <code>a reaction returns Result&lt;ReactionOutcome, Fault&gt;</code></td></tr>
 <tr><td>a method with no <code>&amp;self</code>, or one that is generic, <code>async</code> or <code>unsafe</code></td><td><code>an ABI function is a plain method taking &amp;self</code></td></tr>
-<tr><td>a key or an attribute that does not exist</td><td><code>unknown key `positiv`; `term` takes: operator, positive, negative, state_tolerance, maximum_delay, name</code></td></tr>
+<tr><td>a key or an attribute that does not exist</td><td><code>unknown key `positiv`; `term` takes: operator, positive, negative, state_tolerance, maximum_delay, compaction_relative_tolerance, compaction_absolute_tolerance, name</code></td></tr>
 </tbody></table></div>
 
 <p>Everything else is caught by the Rust compiler with its own messages, because of the second rule: the attributes pass your words through. Give a read the index of the wrong table and you get an ordinary type error, pointing at the index:</p>
@@ -11680,7 +11692,7 @@ fn the_gradient_of_the_current_is_its_derivative() {
 <tr><td><code>#[continuous_pin(linkage, unit, hold_potential, potential_tolerance, flow_tolerance)]</code></td><td>a field <code>ContinuousPinIndex</code></td><td>a continuous pin</td></tr>
 <tr><td><code>#[discrete_pin(linkage, layout, unit, initial_value, element_count, untracked, record_stream, relaxed_loop_allowed, structural, where_condition)]</code></td><td>a field <code>DiscretePinIndex</code></td><td>a discrete pin and its five flags</td></tr>
 <tr><td><code>#[event_pin(linkage)]</code></td><td>a field <code>EventPinIndex</code></td><td>an event pin</td></tr>
-<tr><td><code>#[term(operator, positive, negative, state_tolerance, maximum_delay)]</code></td><td>a field <code>TermIndex</code></td><td>a term; the operator is <code>direct</code>, <code>time_derivative</code> or <code>delay</code></td></tr>
+<tr><td><code>#[term(operator, positive, negative, state_tolerance, maximum_delay, compaction_relative_tolerance, compaction_absolute_tolerance)]</code></td><td>a field <code>TermIndex</code></td><td>a term; the operator is <code>direct</code>, <code>time_derivative</code>, <code>delay</code> or <code>convolution</code></td></tr>
 <tr><td><code>#[limit]</code></td><td>a field <code>LimitIndex</code></td><td>a limit</td></tr>
 <tr><td><code>#[small_signal_source(kind)]</code></td><td>a field <code>SmallSignalSourceIndex</code></td><td>a small-signal source; the kind is <code>noise</code> or <code>stimulus</code></td></tr>
 <tr><td><code>#[crossing(event_pin, time_tolerance, value_tolerance)]</code></td><td>a field <code>CrossingIndex</code></td><td>a crossing</td></tr>

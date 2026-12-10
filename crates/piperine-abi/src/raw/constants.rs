@@ -113,6 +113,8 @@ pub mod term_operator {
     pub const TIME_DERIVATIVE: u32 = 2;
     /// Uses the value as it was a delay earlier.
     pub const DELAY: u32 = 3;
+    /// Keeps the accepted history of the value and adds its convolution with the device's kernel (ABI §6.1.1).
+    pub const CONVOLUTION: u32 = 4;
 }
 
 /// `small_signal_source_kind::*` (ABI §6.3).
@@ -173,6 +175,14 @@ pub mod aspect {
     pub const HORIZON: u32 = 23;
     /// A bound on the next transient step.
     pub const STEP_BOUND: u32 = 24;
+    /// The lag at which the solver asks for the kernel of a `CONVOLUTION` term.
+    pub const TERM_KERNEL_LAG: u32 = 25;
+    /// The second integral of the kernel of a `CONVOLUTION` term at the lag.
+    pub const TERM_KERNEL_VALUE: u32 = 26;
+    /// The integral of the kernel of a `CONVOLUTION` term: its gain for a constant value.
+    pub const TERM_STEADY_GAIN: u32 = 27;
+    /// The frequency response of the kernel of a `CONVOLUTION` term: the real part, then the imaginary.
+    pub const TERM_RESPONSE: u32 = 28;
 }
 
 /// `function_flag::*` (ABI §7).

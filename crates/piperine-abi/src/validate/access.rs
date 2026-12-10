@@ -1,4 +1,4 @@
-//! Rule V8 (ABI §10): who may use an aspect, as the table of ABI §7.3 held as data, its three conditions, and the
+//! Rule V8 (ABI §10): who may use an aspect, as the table of ABI §7.3 held as data, its five conditions, and the
 //! sentence of §7.2 that a function writes pins or analog tables and not both.
 
 use super::aspect_facts::{AspectFacts, AspectTable};
@@ -74,13 +74,13 @@ pub struct AccessRow {
     pub reaction: AccessCell,
 }
 
-/// The table of ABI §7.3 as data: thirteen rows.
+/// The table of ABI §7.3 as data: fifteen rows.
 #[derive(Debug)]
 pub struct AccessTable;
 
 impl AccessTable {
-    /// The thirteen rows, in the order of the specification.
-    pub const ROWS: [AccessRow; 13] = [
+    /// The fifteen rows, in the order of the specification.
+    pub const ROWS: [AccessRow; 15] = [
         Self::row(&[aspect::CONTINUOUS_PIN_VALUE], AccessCell::READ, AccessCell::NONE, AccessCell::READ),
         Self::row(&[aspect::DISCRETE_PIN_VALUE], AccessCell::READ, AccessCell::READ_WRITE, AccessCell::READ_COMMIT),
         Self::row(&[aspect::DISCRETE_PIN_PREVIOUS], AccessCell::READ, AccessCell::READ, AccessCell::READ),
@@ -101,6 +101,8 @@ impl AccessTable {
             AccessCell::NONE,
         ),
         Self::row(&[aspect::TERM_DELAY], AccessCell::WRITE, AccessCell::NONE, AccessCell::NONE),
+        Self::row(&[aspect::TERM_KERNEL_LAG], AccessCell::READ, AccessCell::NONE, AccessCell::NONE),
+        Self::row(&[aspect::TERM_KERNEL_VALUE, aspect::TERM_STEADY_GAIN, aspect::TERM_RESPONSE], AccessCell::WRITE, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::LIMIT_VALUE], AccessCell::READ_WRITE, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::LIMIT_PREVIOUS, aspect::LIMIT_AGE, aspect::SMALL_SIGNAL_SOURCE_VALUE], AccessCell::READ, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::TIME, aspect::EQUILIBRIUM], AccessCell::READ, AccessCell::NONE, AccessCell::READ),
@@ -170,13 +172,14 @@ impl<'s> AccessCheck<'s> {
         AccessCheck { shape }
     }
 
-    /// V8: every read, write and commit target is in the table of ABI §7.3 and meets its three conditions, and no
+    /// V8: every read, write and commit target is in the table of ABI §7.3 and meets its five conditions, and no
     /// function writes both a pin and an analog table.
     pub(super) fn run(&self) -> Result<(), ValidationRefusal> {
         for entry in Entry::all(self.shape) {
             let detail = match entry {
                 Entry::Function(function) => self.function_access_wrong(function, &entry),
                 Entry::Reaction(_) => self.reaction_access_wrong(&entry),
+                Entry::Term(term) => self.kernel_writers_wrong(term),
                 _ => None,
             };
             if let Some(detail) = detail {
@@ -200,6 +203,15 @@ impl<'s> AccessCheck<'s> {
             .or_else(|| self.untracked_read(user, &uses))
             .or_else(|| self.array_read_by_analog(user, &uses))
             .or_else(|| self.delay_of_term_without_delay(&uses))
+            .or_else(|| self.kernel_function_wrong(function, &uses))
+            .or_else(|| Self::lag_read_without_kernel(function, &uses))
+    }
+
+    /// Condition 4: only a function that writes `TERM_KERNEL_VALUE` reads `TERM_KERNEL_LAG`.
+    fn lag_read_without_kernel(function: &RawFunction<'_>, uses: &[AspectUse]) -> Option<String> {
+        let writes_kernel = function.writes.iter().any(|write| write.aspect == aspect::TERM_KERNEL_VALUE);
+        let lag = uses.iter().find(|used| used.mode == AccessMode::Read && used.aspect == aspect::TERM_KERNEL_LAG)?;
+        (!writes_kernel).then(|| format!("{} reads TERM_KERNEL_LAG and writes no TERM_KERNEL_VALUE (condition 4)", lag.what))
     }
 
     /// The first use that the table gives `user` no cell for.
@@ -243,9 +255,92 @@ impl<'s> AccessCheck<'s> {
         })
     }
 
+    /// Condition 4: a function that writes a kernel aspect of a term writes that aspect of one `CONVOLUTION` term and
+    /// nothing else, reads only what the aspect allows, and declares no partial.
+    fn kernel_function_wrong(&self, function: &RawFunction<'_>, uses: &[AspectUse]) -> Option<String> {
+        let kernel = function.writes.iter().find(|write| KernelAspect::of(write.aspect).is_some())?;
+        let sort = KernelAspect::of(kernel.aspect)?;
+        let term = self.shape.terms.get(kernel.index as usize)?;
+        if term.operator != term_operator::CONVOLUTION {
+            return Some(format!("writes {} of the term {}, whose operator is not CONVOLUTION (condition 4)", sort.name(), term.name.as_str()));
+        }
+        if function.writes.iter().any(|write| write.aspect != kernel.aspect || write.index != kernel.index) {
+            return Some(format!("writes {} of the term {} and something else (condition 4)", sort.name(), term.name.as_str()));
+        }
+        if !function.partials.is_empty() {
+            return Some(format!("writes {} of the term {} and declares a partial (condition 4)", sort.name(), term.name.as_str()));
+        }
+        uses.iter().filter(|used| used.mode == AccessMode::Read).find(|used| !sort.may_read(used.aspect, used.index, kernel.index)).map(|used| {
+            format!("{} of aspect {} is not allowed to a function that writes {} (condition 4)", used.what, used.aspect, sort.name())
+        })
+    }
+
+    /// Condition 5: a `CONVOLUTION` term has exactly one writer of each kernel aspect. A writer of a term of another
+    /// operator is refused by condition 4, on the function.
+    fn kernel_writers_wrong(&self, term: &crate::raw::RawTerm<'_>) -> Option<String> {
+        if term.operator != term_operator::CONVOLUTION {
+            return None;
+        }
+        let index = self.shape.terms.iter().position(|row| std::ptr::eq(row, term))? as u32;
+        KernelAspect::ALL.into_iter().find_map(|sort| {
+            let writers = self.shape.functions.iter().filter(|function| function.writes.iter().any(|write| write.aspect == sort.aspect() && write.index == index)).count();
+            (writers != 1).then(|| format!("has {writers} functions that write its {}, not one (condition 5)", sort.name()))
+        })
+    }
+
     /// The first way `reaction` uses what it may not.
     fn reaction_access_wrong(&self, entry: &Entry<'s>) -> Option<String> {
         let uses = entry.uses();
         Self::cell_refused(AccessUser::Reaction, &uses).or_else(|| self.untracked_read(AccessUser::Reaction, &uses))
+    }
+}
+
+/// The three kernel aspects of a `CONVOLUTION` term that a function writes (ABI §6.1.1), and what a function that
+/// writes one may read (ABI §7.3, condition 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KernelAspect {
+    /// `TERM_KERNEL_VALUE`: reads the term's lag and discrete pin values.
+    KernelValue,
+    /// `TERM_STEADY_GAIN`: reads discrete pin values.
+    SteadyGain,
+    /// `TERM_RESPONSE`: reads the frequency and discrete pin values.
+    Response,
+}
+
+impl KernelAspect {
+    /// The three, in the order of their constants.
+    const ALL: [KernelAspect; 3] = [KernelAspect::KernelValue, KernelAspect::SteadyGain, KernelAspect::Response];
+
+    /// The kernel aspect whose constant is `aspect`; `None` for any other aspect.
+    fn of(aspect: u32) -> Option<KernelAspect> {
+        Self::ALL.into_iter().find(|sort| sort.aspect() == aspect)
+    }
+
+    /// The aspect's constant.
+    fn aspect(self) -> u32 {
+        match self {
+            KernelAspect::KernelValue => aspect::TERM_KERNEL_VALUE,
+            KernelAspect::SteadyGain => aspect::TERM_STEADY_GAIN,
+            KernelAspect::Response => aspect::TERM_RESPONSE,
+        }
+    }
+
+    /// The aspect's name in the specification.
+    fn name(self) -> &'static str {
+        match self {
+            KernelAspect::KernelValue => "TERM_KERNEL_VALUE",
+            KernelAspect::SteadyGain => "TERM_STEADY_GAIN",
+            KernelAspect::Response => "TERM_RESPONSE",
+        }
+    }
+
+    /// Whether a function that writes this aspect of the term `term` may read aspect `read` at index `index`.
+    fn may_read(self, read: u32, index: u32, term: u32) -> bool {
+        match (self, read) {
+            (_, aspect::DISCRETE_PIN_VALUE) => true,
+            (KernelAspect::KernelValue, aspect::TERM_KERNEL_LAG) => index == term,
+            (KernelAspect::Response, aspect::FREQUENCY) => true,
+            _ => false,
+        }
     }
 }

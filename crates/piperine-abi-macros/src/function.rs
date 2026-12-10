@@ -292,6 +292,30 @@ mod tests {
         assert_eq!(audit.violations(&expansion), Ok(Vec::new()));
     }
 
+    /// The kernel function of a convolution term: it reads the lag and a parameter, and writes the kernel's second
+    /// integral (ABI §6.1.1, §7.3 condition 4).
+    const KERNEL: &str = r#"
+        /// The second integral of an exponential kernel at the lag.
+        fn kernel(
+            &self,
+            #[read(term_kernel_lag(Self::LINE))] lag: f64,
+            #[read(discrete_pin_value(Self::TAU))] tau: f64,
+            #[write(term_kernel_value(Self::LINE))] value: &mut f64,
+        ) -> Result<(), Fault> {
+            *value = lag - tau * (1.0 - (-lag / tau).exp());
+            Ok(())
+        }
+    "#;
+
+    #[test]
+    fn the_expansion_of_a_kernel_function_equals_its_golden_and_passes_the_audit() {
+        let expansion = Written::expansion("", KERNEL);
+        assert_eq!(ExpansionGolden::of_the_crate().compare("function_kernel", &expansion), Ok(()));
+        let author = Written::tokens(KERNEL);
+        let audit = ExpansionAudit::of(&quote!(impl Gate { #author })).expect("the author's method");
+        assert_eq!(audit.violations(&expansion), Ok(Vec::new()));
+    }
+
     #[test]
     fn the_function_is_named_after_its_method_unless_a_name_is_given() {
         let named = |attribute: &str| FunctionExpansion::parse(Written::tokens(attribute), Written::tokens(SENSE)).expect("read").name;

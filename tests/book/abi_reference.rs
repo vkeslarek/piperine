@@ -1,6 +1,6 @@
 //! Scope: the section "Reference" of chapter 18, "The device ABI". Each table of the section is parsed from the Book's
 //! text and held to what the crate `piperine-abi` does: the eleven tables are the fields of the shape, the thirteen
-//! linkages and the twenty-four aspects are its constants, the table of who may use an aspect is the table the
+//! linkages and the twenty-eight aspects are its constants, the table of who may use an aspect is the table the
 //! validator keeps, the statuses are the ones a call returns, and each of the nine rules refuses the shape that the
 //! example under the table plants. Each table names the section of the specification (`ABI §`) it summarizes. Each
 //! test opens with the inventory ids it holds, from `tests/book/inventory.tsv`.
@@ -27,7 +27,7 @@ pub(crate) struct ReferenceTables {
 
 impl ReferenceTables {
     /// The headings of the tables of the section: what each names of the specification follows `(ABI`.
-    const HEADINGS: [&'static str; 7] = ["The nine kinds", "The eleven tables", "The thirteen linkages", "The twenty-four aspects", "Who may use an aspect", "The entry points", "The nine rules"];
+    const HEADINGS: [&'static str; 7] = ["The nine kinds", "The eleven tables", "The thirteen linkages", "The twenty-eight aspects", "Who may use an aspect", "The entry points", "The nine rules"];
 
     /// The tables of the text `html`, which starts at a heading.
     pub(crate) fn of(html: &str) -> ReferenceTables {
@@ -100,7 +100,7 @@ fn each_reference_table_names_the_section_of_the_specification_it_summarizes() {
 #[test]
 fn the_tables_of_the_reference_are_the_tables_and_constants_of_the_crate() {
     // abi~ff1e7b28 (the nine kinds); the eleven tables are the fields of the shape after its size, in order; the
-    // thirteen linkages and the twenty-four aspects are the constants of the crate, each with its value; the four
+    // thirteen linkages and the twenty-eight aspects are the constants of the crate, each with its value; the four
     // statuses are the ones a call returns
     let tables = ReferenceTables::read();
     let shape = SpecifiedStructs::all().into_iter().find(|specified| specified.name == "Shape").expect("the shape");
@@ -112,9 +112,9 @@ fn the_tables_of_the_reference_are_the_tables_and_constants_of_the_crate() {
     let group = |name: &str| groups.iter().find(|group| group.name == name).unwrap_or_else(|| panic!("the group {name}")).constants.clone();
     let linkages: Vec<(String, u64)> = tables.rows("The thirteen linkages").iter().map(|row| (row[0].clone(), row[1].parse().expect("a number"))).collect();
     assert_eq!(linkages, group("linkage_kind").into_iter().map(|(name, value)| (name.to_string(), value)).collect::<Vec<_>>(), "the thirteen linkages");
-    let aspects: Vec<(String, u64)> = tables.rows("The twenty-four aspects").iter().map(|row| (row[0].clone(), row[1].parse().expect("a number"))).collect();
-    assert_eq!(aspects, group("aspect").into_iter().map(|(name, value)| (name.to_string(), value)).collect::<Vec<_>>(), "the twenty-four aspects");
-    assert_eq!(aspects.len(), 24);
+    let aspects: Vec<(String, u64)> = tables.rows("The twenty-eight aspects").iter().map(|row| (row[0].clone(), row[1].parse().expect("a number"))).collect();
+    assert_eq!(aspects, group("aspect").into_iter().map(|(name, value)| (name.to_string(), value)).collect::<Vec<_>>(), "the twenty-eight aspects");
+    assert_eq!(aspects.len(), 28);
     assert_eq!(group("status"), [("OK", 1), ("FAULT", 2), ("RESHAPE", 3), ("FINISH", 4)], "the four statuses are numbered OK 1, FAULT 2, RESHAPE 3 and FINISH 4");
     assert_eq!(piperine_abi::raw::SYMBOL, "piperine_abi_1", "the one exported symbol");
 }
@@ -124,7 +124,7 @@ fn the_bytes_of_an_aspect_are_the_bytes_the_specification_gives_it() {
     // the column Bytes of the table of aspects begins as the column Bytes of ABI §7.1 does, row by row
     let tables = ReferenceTables::read();
     let part = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/abi/part_iii_code.md")).expect("part III");
-    for row in tables.rows("The twenty-four aspects") {
+    for row in tables.rows("The twenty-eight aspects") {
         let line = part.lines().find(|line| line.starts_with(&format!("| `{}` |", row[0]))).unwrap_or_else(|| panic!("{}: a row of ABI §7.1", row[0]));
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
         let beginning = |text: &str| text.split_whitespace().next().unwrap_or_default().trim_matches(',').to_string();
@@ -137,7 +137,7 @@ fn the_bytes_of_an_aspect_are_the_bytes_the_specification_gives_it() {
 struct UseCell;
 
 impl UseCell {
-    /// The cell `text` means: the conditions the text adds are held by the three conditions below the table.
+    /// The cell `text` means: the conditions the text adds are held by the five conditions below the table.
     fn of(text: &str) -> AccessCell {
         let main = text.replace(", if it then writes only events", "").replace("; write", ", write").split(", on a").next().unwrap_or_default().to_string();
         match main.as_str() {
@@ -154,7 +154,7 @@ impl UseCell {
 #[test]
 fn the_table_of_who_may_use_an_aspect_is_the_table_the_validator_keeps() {
     // each cell of the Book's table equals the validator's cell for each aspect the row names, for the analog
-    // function, the digital function and the reaction; the three conditions are stated below the table
+    // function, the digital function and the reaction; the five conditions are stated below the table
     let tables = ReferenceTables::read();
     let numbers: std::collections::BTreeMap<String, u32> = SpecifiedConstants::groups().iter().find(|group| group.name == "aspect").expect("aspects").constants.iter().map(|(name, value)| (name.to_string(), *value as u32)).collect();
     let mut covered = 0;
@@ -167,8 +167,8 @@ fn the_table_of_who_may_use_an_aspect_is_the_table_the_validator_keeps() {
             }
         }
     }
-    assert_eq!(covered, 24, "the table covers every aspect once");
-    assert!(AbiChapter::html().contains("Three conditions complete the table."));
+    assert_eq!(covered, 28, "the table covers every aspect once");
+    assert!(AbiChapter::html().contains("Five conditions complete the table."));
 }
 
 /// A shape with one pin under one linkage, to ask the validator whether a pin may be on that net.
@@ -264,7 +264,7 @@ impl PlantedShapes {
     fn valid() -> RawShape<'static> {
         let term = RawTerm {
             name: Str::from_static("i"), origin: Str::from_static("book.msl:7:1"), operator: term_operator::DIRECT, positive: 0, negative: GROUND, state_tolerance: SESSION_DEFAULT,
-            maximum_delay: SESSION_DEFAULT,
+            maximum_delay: SESSION_DEFAULT, compaction_relative_tolerance: SESSION_DEFAULT, compaction_absolute_tolerance: SESSION_DEFAULT,
         };
         let limit = RawLimit { name: Str::from_static("x"), origin: Str::from_static("book.msl:8:1") };
         let reads = vec![RawRead { aspect: aspect::CONTINUOUS_PIN_VALUE, index: 0, element: 0 }, RawRead { aspect: aspect::DISCRETE_PIN_VALUE, index: 0, element: 0 }];

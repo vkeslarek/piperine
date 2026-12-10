@@ -2619,14 +2619,16 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 **Executor**: Opus
 
 **Done when**:
-- [ ] the layout and constant tests pass against `docs/abi/`
-- [ ] each new validation rule refuses its violating shape with the entry named
-- [ ] a kernel function that reads anything but what ABI §7.3 allows it is refused with `AccessNotAllowed`
-- [ ] every existing target of `piperine-abi` and `piperine-abi-macros` passes unchanged
+- [x] the layout and constant tests pass against `docs/abi/`
+- [x] each new validation rule refuses its violating shape with the entry named
+- [x] a kernel function that reads anything but what ABI §7.3 allows it is refused with `AccessNotAllowed`
+- [x] every existing target of `piperine-abi` and `piperine-abi-macros` passes unchanged
 
 **Tests**: `crates/piperine-abi/tests/contract/` (`convolution` tests); the expansion goldens of `piperine-abi-macros`
 **Gate**: Build; `cargo test -p piperine-abi`; `cargo test -p piperine-abi-macros`; `cargo test -p piperine-transpile --test golden`
 **Commit**: `feat(abi): the CONVOLUTION term operator`
+
+**Done (T85)**: `piperine-abi` holds the contract of T84 in place, symbol and version unchanged: `RawTerm` gains `compaction_relative_tolerance` (@52) and `compaction_absolute_tolerance` (@56), 64 bytes; `term_operator::CONVOLUTION` (4) and `TermOperator::Convolution`; aspects 25 to 28 (`aspect::TERM_KERNEL_LAG` … `TERM_RESPONSE`, `Aspect::TermKernelLag` …), `TERM_RESPONSE` 16 bytes at the builder; `TermSpecification::compaction_relative_tolerance`/`compaction_absolute_tolerance`; `Read::term_kernel_lag`, `Write::term_kernel_value`/`term_steady_gain`/`term_response`; the reading view, the kept and written rows, `SpecifiedStructs`/`SpecifiedConstants`; V2 knows operator 4, V3 and V7 b check the two tolerances; V8's table has fifteen rows and conditions 4 (a kernel function writes one term's aspect only, reads only `TERM_KERNEL_LAG` of its term / `FREQUENCY` / `DISCRETE_PIN_VALUE` as its aspect allows, declares no partial; only a kernel-value writer reads the lag) and 5 (one writer of each kernel aspect per `CONVOLUTION` term, refused at the term). `piperine-abi-macros`: the `#[term]` keys `compaction_relative_tolerance`, `compaction_absolute_tolerance` and the operator word `convolution`, with two goldens (`convolution.expanded.rs`, `function_kernel.expanded.rs`). The transpiler prints the new tolerances, reads and writes. The analog solver refuses a `CONVOLUTION` term at bind by name until T86. Tests: `contract::convolution` (10 tests); `validate::every_cell_outside_the_access_table…` builds the kernel cells under conditions 4 and 5 and counts 15 rows and 28 aspects; a test of the view that used aspect 25 as unknown uses 29. To keep the `book` target green, the Book's ABI reference tables follow now (the `Term` listing, "The twenty-eight aspects", two rows of "Who may use an aspect" and its five conditions, the `#[term]` keys; `abi#9` re-fingerprinted, `RawTerm` 64 bytes); the Book's prose is T88's. No file was added to `crates/piperine-abi/src`. Gate: Build and the four buck `--no-run` lines clean; `piperine-abi` (contract 41, lib 101), `piperine-abi-macros` (76 + twins), `piperine-transpile` (all, `golden` included), `piperine-analog-solver`, `book abi` (23) pass.
 
 #### T86: `convolve` in the analog solver
 

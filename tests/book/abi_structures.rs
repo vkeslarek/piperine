@@ -72,7 +72,7 @@ fn the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_th
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let sizes = [
         ("RawLibrary", 64), ("RawDeviceType", 64), ("RawShape", 272), ("RawContinuousPin", 88), ("RawDiscretePin", 128), ("RawEventPin", 48), ("RawLinkage", 12),
-        ("RawTerm", 56), ("RawLimit", 32), ("RawSmallSignalSource", 40), ("RawCrossing", 48), ("RawOperatingPointVariable", 64), ("RawTrace", 64),
+        ("RawTerm", 64), ("RawLimit", 32), ("RawSmallSignalSource", 40), ("RawCrossing", 48), ("RawOperatingPointVariable", 64), ("RawTrace", 64),
         ("RawRead", 16), ("RawWrite", 8), ("RawPartial", 16), ("RawFunction", 112), ("RawReaction", 112), ("RawCommitSite", 32),
         ("RawFunctionFrame", 48), ("RawReactionFrame", 40), ("RawCommitQueue", 16),
     ];
