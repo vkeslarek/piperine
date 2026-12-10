@@ -1690,6 +1690,7 @@ longer
 longest
 looked
 looking
+looks
 lookup
 lookups
 loop
