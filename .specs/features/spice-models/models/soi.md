@@ -2413,10 +2413,10 @@ Aliases ngspice accepts (not MSL names; listed in the Book's translation table):
 | `nrd` | `nrd` | real | — | unresolved | Drain squares |
 | `nrs` | `nrs` | real | — | unresolved | Source squares |
 | `off` | `off` | flag | — | flag | Device initially off |
-| `icvds` | `icvds` | real | `0` | given-ness read | Initial D-S voltage |
-| `icvgfs` | `icvgfs` | real | `0` | given-ness read | Initial GF-S voltage |
-| `icvgbs` | `icvgbs` | real | `0` | given-ness read | Initial GB-S voltage |
-| `icvbs` | `icvbs` | real | `0` | given-ness read | Initial B-S voltage |
+| `icvds` | `icvds` | real | `*(ckt->CKTrhs + SOI3dNode) - *(ckt->CKTrhs + SOI3sNode)` | given-ness read | Initial D-S voltage |
+| `icvgfs` | `icvgfs` | real | `*(ckt->CKTrhs + SOI3gfNode) - *(ckt->CKTrhs + SOI3sNode)` | given-ness read | Initial GF-S voltage |
+| `icvgbs` | `icvgbs` | real | `*(ckt->CKTrhs + SOI3gbNode) - *(ckt->CKTrhs + SOI3sNode)` | given-ness read | Initial GB-S voltage |
+| `icvbs` | `icvbs` | real | `*(ckt->CKTrhs + SOI3bNode) - *(ckt->CKTrhs + SOI3sNode)` | given-ness read | Initial B-S voltage |
 | `temp` | `temp` | real | — | unresolved | Instance temperature |
 | `rt` | `rt` | real | — | unresolved | Instance Lumped Thermal Resistance |
 | `ct` | `ct` | real | — | unresolved | Instance Lumped Thermal Capacitance |

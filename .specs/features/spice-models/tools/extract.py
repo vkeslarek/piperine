@@ -102,8 +102,11 @@ for dev in sorted(os.listdir(devroot)):
     if not os.path.isdir(d):
         continue
     files = {}
-    for dirpath, _, fns in os.walk(d):
-        for fn in fns:
+    # The files are read in sorted order of their paths: the defaults the extractor keeps are the first it meets, so the
+    # order of the walk must not depend on the file system.
+    for dirpath, dirnames, fns in os.walk(d):
+        dirnames.sort()
+        for fn in sorted(fns):
             if fn.endswith((".c", ".h", ".cpp", ".hpp")):
                 with open(os.path.join(dirpath, fn), errors="replace") as fh:
                     files[fn] = strip_comments(fh.read())

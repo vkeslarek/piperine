@@ -162,26 +162,26 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 
 ### 3.9 ngspice parameters with no MSL param
 
-The closed list. A guard fails when a settable ngspice parameter is neither a param nor here.
+The closed list. A guard fails when a settable ngspice parameter is neither a param nor here. Each row has an `Id`, which is the `exclusion` column of `models/parameters.tsv`; the extractor drops the `sens_*` rows and the type keywords (flags) before the count of settable parameters, so `sens` and `model-keyword` are the two ids no row of the file carries.
 
-| Parameters | Devices | In MSL |
-| --- | --- | --- |
-| `sens_*` | every device | the host's gradients over every param (§21 rule 7) |
-| `level`, `version` | diode, BJT, JFET, MESFET, MOSFET | the module (§3.1) |
-| type keywords (`npn`, `pnp`, `nmos`, `pmos`, `njf`, `pjf`, `nmf`, `pmf`, `nhfet`, `phfet`, `vdmosn`, `vdmosp`, `nsoi`, `psoi`) | transistors | `polarity` |
-| model keywords that only name the device (`d`, `r`, `c`, `l`, `sw`, `csw`, `ltra`, `txl`, `cpl`, `urc`) | their devices | the module |
-| `ic` vectors | transistors, lines | the scalar `ic…` params |
-| `pulse`, `sin`, `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom`, and `r`, `td` of a PWL | `vsrc`, `isrc` | the waveform modules |
-| `ac` vector | `vsrc`, `isrc` | `acmag`, `acphase` |
-| `distof1`, `distof2` | `vsrc`, `isrc` | refused: no `.disto` (§16.3); owner: none, by the language's design |
-| `portnum`, `z0`, `pwr`, `freq`, `phase` | `vsrc` | refused: ports belong to the host's S-parameter analysis; owner: the host surface, a `GAPS.md` row |
-| `external`, `snd` | `vsrc`, `isrc` | refused: a host drive (§23.1); owner: the same row |
-| `control`, `inductor1`, `inductor2` | F, H, W, K | ports (D10, D11) |
-| `pos_node`, `neg_node`, `pos_nodes`, `neg_nodes`, `dimension` | switches, `txl`, `cpl` | ports and the const generic `N` |
-| `i`, `v` of `asrc` | B | the module (`BehavioralCurrentSource`, `BehavioralVoltageSource`) and its value input |
-| `thermal` flag | diode, VDMOS | the `…SelfHeating` module |
-| `on`, `off` | switches | `initial` |
-| the eight exclusive option flags of `ltra` | `ltra` | two enum params |
+| Id | Parameters | Devices | In MSL |
+| --- | --- | --- | --- |
+| `sens` | `sens_*` | every device | the host's gradients over every param (§21 rule 7) |
+| `level-version` | `level`, `version` | diode, BJT, JFET, MESFET, MOSFET | the module (§3.1) |
+| `type-keyword` | type keywords (`npn`, `pnp`, `nmos`, `pmos`, `njf`, `pjf`, `nmf`, `pmf`, `nhfet`, `phfet`, `vdmosn`, `vdmosp`, `nsoi`, `psoi`) | transistors | `polarity` |
+| `model-keyword` | model keywords that only name the device (`d`, `r`, `c`, `l`, `sw`, `csw`, `ltra`, `txl`, `cpl`, `urc`) | their devices | the module |
+| `ic-vector` | `ic` vectors | transistors, lines | the scalar `ic…` params |
+| `waveform` | `pulse`, `sin`, `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom`, and `r`, `td` of a PWL | `vsrc`, `isrc` | the waveform modules |
+| `ac-vector` | `ac` vector | `vsrc`, `isrc` | `acmag`, `acphase` |
+| `distortion` | `distof1`, `distof2` | `vsrc`, `isrc` | refused: no `.disto` (§16.3); owner: none, by the language's design |
+| `port-analysis` | `portnum`, `z0`, `pwr`, `freq`, `phase` | `vsrc` | refused: ports belong to the host's S-parameter analysis; owner: the host surface, a `GAPS.md` row |
+| `host-drive` | `external`, `snd` | `vsrc`, `isrc` | refused: a host drive (§23.1); owner: the same row |
+| `control-port` | `control`, `inductor1`, `inductor2` | F, H, W, K | ports (D10, D11) |
+| `node-vector` | `pos_node`, `neg_node`, `pos_nodes`, `neg_nodes`, `dimension` | switches, `txl`, `cpl` | ports and the const generic `N` |
+| `expression` | `i`, `v` of `asrc` | B | the module (`BehavioralCurrentSource`, `BehavioralVoltageSource`) and its value input |
+| `thermal-flag` | `thermal` flag | diode, VDMOS | the `…SelfHeating` module |
+| `switch-state` | `on`, `off` | switches | `initial` |
+| `ltra-flags` | the eight exclusive option flags of `ltra` | `ltra` | two enum params |
 
 ---
 

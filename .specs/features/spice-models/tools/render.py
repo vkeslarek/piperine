@@ -250,6 +250,63 @@ for slug, title, devs in FAMILIES:
         totals[dev] = (ii, mm, len(split_rows(v["instance"])[2]))
     open(os.path.join(out, slug + ".md"), "w").write("\n".join(L).rstrip() + "\n")
 
+# parameters.tsv: one row per settable parameter of the in-scope devices, for the gates (design sections 3.9 and 6.4). A row is
+# either a param of its MSL module (the MSL name) or one of the closed list of design section 3.9 (the exclusion id, which
+# is the `Id` of a row of that table); `sens_*`, the type keywords and the aliases ngspice accepts are no settable parameter
+# of the count and have no row.
+LTRA_FLAGS = {"nocontrol", "steplimit", "nosteplimit", "lininterp", "quadinterp", "mixedinterp", "truncnr", "truncdontcut"}
+WAVEFORM = {"pulse", "sin", "exp", "pwl", "sffm", "am", "trnoise", "trrandom", "r", "td"}
+PORT_ANALYSIS = {"portnum", "z0", "pwr", "freq", "phase"}
+SOURCES = {"vsrc", "isrc"}
+MOSFET_SELECTORS = {"bsim1", "bsim2", "bsim3", "bsim3v0", "bsim3v1", "bsim3v32", "bsim4", "bsim4v5", "bsim4v6", "bsim4v7", "bsim3soi_fd", "bsim3soi_dd", "bsim3soi_pd", "bsimsoi", "hisim2", "hisimhv1", "hisimhv2", "dio", "hicum2"}
+
+def exclusion(dev, key, row):
+    """The Id of the row of design section 3.9 that keeps the ngspice parameter out of the MSL module, or ''."""
+    n, t = row["name"], row["type"]
+    if n in ("level", "version") and dev in MOSFET_SELECTORS:
+        return "level-version"
+    if (dev == "hicum2" and n == "type") or (dev == "vdmos" and n == "vdmos"):
+        return "type-keyword"
+    if n == "ic" and "vector" in t:
+        return "ic-vector"
+    if dev in SOURCES:
+        if n in WAVEFORM:
+            return "waveform"
+        if n == "ac":
+            return "ac-vector"
+        if n in ("distof1", "distof2"):
+            return "distortion"
+        if n in PORT_ANALYSIS:
+            return "port-analysis"
+        if n in ("external", "snd"):
+            return "host-drive"
+    if n in ("control", "inductor1", "inductor2"):
+        return "control-port"
+    if n in ("pos_node", "neg_node", "pos_nodes", "neg_nodes", "dimension"):
+        return "node-vector"
+    if dev == "asrc" and n in ("i", "v"):
+        return "expression"
+    if n == "thermal" and dev in ("dio", "vdmos"):
+        return "thermal-flag"
+    if dev in ("sw", "csw") and n in ("on", "off"):
+        return "switch-state"
+    if dev == "ltra" and n in LTRA_FLAGS:
+        return "ltra-flags"
+    return ""
+
+TSV = ["device\ttable\tngspice name\tMSL name\ttype\texclusion"]
+for slug, title, devs in FAMILIES:
+    if slug == "excluded":
+        continue
+    for dev in devs:
+        v = inv[dev]
+        tables = [("instance", v["instance"]), ("model", v["model"])] + [(name, rows) for name, rows in v["other_tables"].items()]
+        for table, rows in tables:
+            for r in split_rows(rows)[0]:
+                why = exclusion(dev, table, r)
+                TSV.append("\t".join([dev, table, r["name"], "" if why else msl_name(r["name"], dev, table), r["type"], why]))
+open(os.path.join(out, "parameters.tsv"), "w").write("\n".join(TSV) + "\n")
+
 # summary table for spec.md
 rows = ["| ngspice device | Directory | Netlist form | MSL module | Instance params | Model params | C lines |", "| --- | --- | --- | --- | --- | --- | --- |"]
 ti = tm = 0

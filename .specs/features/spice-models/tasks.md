@@ -619,9 +619,11 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] a fresh rendering is byte-identical
-- [ ] `parameters.tsv` has one row per settable parameter of the 52 in-scope devices
-- [ ] the closed list of design §3.9 is a column of it, with no parameter in neither
+- [x] a fresh rendering is byte-identical
+- [x] `parameters.tsv` has one row per settable parameter of the 52 in-scope devices
+- [x] the closed list of design §3.9 is a column of it, with no parameter in neither
+
+**Done (T13)**: Rendering again from a checkout of the tag `ngspice-47` did not reproduce the committed `models/*.md`: `extract.py` read the files of a device in the order the file system listed them, and the default it keeps is the first it meets, so about twenty heuristic default cells of `mosfet.md`, `bsim.md` and `soi.md` (the `ic…` initial voltages, `gamma`, `phi`, `kp` of levels 1 to 3 and of the SOI model) depended on the machine. The extractor now reads the files in sorted path order and the three files are the rendering of that order (the counts, 757 instance and 10,270 model parameters, did not move; each such cell is a "given-ness read" or "computed default" row that the family's mapping task decides by hand anyway). `render.py` also writes `models/parameters.tsv`: `device`, `table`, `ngspice name`, `MSL name`, `type` and `exclusion`, one row for each of the 11,027 settable parameters (the instance table, the model table and any other table of the device: the mutual inductor's makes the 52nd device in 51 directories); a row has an MSL name or an `exclusion`, the `Id` of a row of design §3.9, whose table gained that column; the `sens_*` rows and the type keywords are dropped before the count, so `sens` and `model-keyword` are the two ids no row carries. The test renders from the checkout `NGSPICE_SOURCE` names and compares every file byte for byte; without the variable it prints a `SKIP` line and compares nothing (a Rust test has no state between pass and skip: the line is the notice, as `PIPERINE_NGSPICE=skip` does for ngspice itself). The other three tests need no checkout. The tests are a_fresh_rendering_is_byte_identical, the_extractor_reads_the_files_in_a_fixed_order, parameters_has_one_row_per_settable_parameter_of_the_in_scope_devices and every_row_is_a_param_or_a_row_of_the_closed_list_and_never_neither.
 
 **Tests**: `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::map`)
 **Gate**: Build; Run gates

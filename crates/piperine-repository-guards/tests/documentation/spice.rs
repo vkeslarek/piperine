@@ -132,3 +132,192 @@ mod notice {
         assert!(found.is_empty(), "{found:#?}");
     }
 }
+
+mod map {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use piperine_repository_guards::SourceTree;
+
+    /// The feature's directory: the tools, the rendered map and the design.
+    struct SpiceFeature;
+
+    impl SpiceFeature {
+        /// `.specs/features/spice-models`.
+        fn directory() -> PathBuf {
+            SourceTree::workspace_root().join(".specs/features/spice-models")
+        }
+
+        /// The text of `models/parameters.tsv`.
+        fn parameters() -> String {
+            std::fs::read_to_string(SpiceFeature::directory().join("models/parameters.tsv")).expect("models/parameters.tsv")
+        }
+    }
+
+    /// One row of `models/parameters.tsv`.
+    struct ParameterRow {
+        device: String,
+        table: String,
+        name: String,
+        msl_name: String,
+        exclusion: String,
+    }
+
+    impl ParameterRow {
+        /// The rows of the file, without its heading.
+        fn all() -> Vec<ParameterRow> {
+            let text = SpiceFeature::parameters();
+            let mut lines = text.lines();
+            assert_eq!(lines.next(), Some("device\ttable\tngspice name\tMSL name\ttype\texclusion"), "the heading of the file");
+            lines
+                .map(|line| {
+                    let cells: Vec<&str> = line.split('\t').collect();
+                    assert_eq!(cells.len(), 6, "six cells in `{line}`");
+                    ParameterRow { device: cells[0].into(), table: cells[1].into(), name: cells[2].into(), msl_name: cells[3].into(), exclusion: cells[5].into() }
+                })
+                .collect()
+        }
+    }
+
+    /// The rendering of the map from a checkout of ngspice, in a directory of its own.
+    struct Rendering;
+
+    impl Rendering {
+        /// Extracts the inventory of `source` and renders the map into `output`.
+        fn render(source: &Path, output: &Path) {
+            let tools = SpiceFeature::directory().join("tools");
+            let inventory = output.join("inventory.json");
+            let extracted = Command::new("python3").arg(tools.join("extract.py")).arg(source).arg(&inventory).output().expect("python3 is installed: the map check never skips");
+            assert!(extracted.status.success(), "extract.py exits 0: {}", String::from_utf8_lossy(&extracted.stderr));
+            let rendered = Command::new("python3").arg(tools.join("render.py")).arg(&inventory).arg(output.join("models")).output().expect("python3 is installed");
+            assert!(rendered.status.success(), "render.py exits 0: {}", String::from_utf8_lossy(&rendered.stderr));
+        }
+
+        /// The files of a directory by name, with their bytes.
+        fn files(directory: &Path) -> BTreeMap<String, Vec<u8>> {
+            std::fs::read_dir(directory)
+                .unwrap_or_else(|error| panic!("{}: {error}", directory.display()))
+                .map(|entry| entry.expect("a directory entry").path())
+                .filter(|path| path.is_file())
+                .map(|path| (path.file_name().expect("a name").to_string_lossy().into_owned(), std::fs::read(&path).expect("a readable file")))
+                .collect()
+        }
+    }
+
+    /// The `Id` of each row of the table of design section 3.9.
+    struct ClosedList;
+
+    impl ClosedList {
+        /// The ids in the order of the table.
+        fn ids() -> Vec<String> {
+            let design = std::fs::read_to_string(SpiceFeature::directory().join("design.md")).expect("design.md");
+            let section = design.split("### 3.9 ").nth(1).expect("section 3.9").split("\n---").next().expect("the section ends");
+            section.lines().filter(|line| line.starts_with("| `")).filter_map(|line| line.split('|').nth(1)).map(|cell| cell.trim().trim_matches('`').to_string()).collect()
+        }
+    }
+
+    /// What `models/<family>.md` says about each device: the settable counts of its tables.
+    struct MapCounts;
+
+    impl MapCounts {
+        /// `(device, table)` to the count a heading states: `**Instance parameters: 13 settable.**`, `**Table `X`: 5 settable.**`.
+        fn all() -> BTreeMap<(String, String), usize> {
+            let mut counts = BTreeMap::new();
+            let directory = SpiceFeature::directory().join("models");
+            for (name, bytes) in Rendering::files(&directory) {
+                if !name.ends_with(".md") || name.starts_with('_') || name == "excluded.md" {
+                    continue;
+                }
+                let text = String::from_utf8(bytes).expect("UTF-8");
+                let mut device = String::new();
+                for line in text.lines() {
+                    if let Some(rest) = line.strip_prefix("## `") {
+                        device = rest.split('`').next().expect("a device name").to_string();
+                    }
+                    if let Some((table, count)) = MapCounts::heading(line) {
+                        counts.insert((device.clone(), table), count);
+                    }
+                }
+            }
+            counts
+        }
+
+        /// The table and the count of a heading line, if it is one.
+        fn heading(line: &str) -> Option<(String, usize)> {
+            let inside = line.strip_prefix("**")?;
+            let (table, rest) = if let Some(rest) = inside.strip_prefix("Instance parameters: ") {
+                ("instance".to_string(), rest)
+            } else if let Some(rest) = inside.strip_prefix("Model parameters: ") {
+                ("model".to_string(), rest)
+            } else {
+                let rest = inside.strip_prefix("Table `")?;
+                let (name, rest) = rest.split_once("`: ")?;
+                (name.to_string(), rest)
+            };
+            let count = rest.split_whitespace().next()?.parse().ok()?;
+            Some((table, count))
+        }
+    }
+
+    #[test]
+    fn a_fresh_rendering_is_byte_identical() {
+        let Some(source) = std::env::var_os("NGSPICE_SOURCE") else {
+            eprintln!("SKIP spice::map::a_fresh_rendering_is_byte_identical: NGSPICE_SOURCE names no ngspice-47 checkout, so nothing was rendered and nothing was compared");
+            return;
+        };
+        let output = tempfile::tempdir().expect("a scratch directory");
+        Rendering::render(Path::new(&source), output.path());
+        let fresh = Rendering::files(&output.path().join("models"));
+        let committed = Rendering::files(&SpiceFeature::directory().join("models"));
+        assert_eq!(fresh.keys().collect::<Vec<_>>(), committed.keys().collect::<Vec<_>>(), "the rendering and the committed map hold the same files");
+        for (name, bytes) in fresh {
+            assert!(committed[&name] == bytes, "models/{name} differs from a fresh rendering");
+        }
+    }
+
+    #[test]
+    fn the_extractor_reads_the_files_in_a_fixed_order() {
+        let extract = std::fs::read_to_string(SpiceFeature::directory().join("tools/extract.py")).expect("extract.py");
+        assert!(extract.contains("sorted(fns)") && extract.contains("dirnames.sort()"), "the files are read in sorted order, so the rendering does not depend on the file system");
+    }
+
+    #[test]
+    fn parameters_has_one_row_per_settable_parameter_of_the_in_scope_devices() {
+        let rows = ParameterRow::all();
+        assert_eq!(rows.len(), 11027, "757 instance and 10,270 model parameters");
+        assert_eq!(rows.iter().filter(|row| row.table == "instance").count(), 757);
+        let devices: BTreeSet<&str> = rows.iter().map(|row| row.device.as_str()).collect();
+        assert_eq!(devices.len(), 51, "51 directories, one of which also holds the mutual inductor");
+        assert!(rows.iter().any(|row| row.device == "ind" && row.table == "MUTpTable"), "the mutual inductor is the 52nd device");
+        let mut counted: BTreeMap<(String, String), usize> = BTreeMap::new();
+        for row in &rows {
+            *counted.entry((row.device.clone(), row.table.clone())).or_default() += 1;
+        }
+        let stated = MapCounts::all();
+        for (key, count) in &counted {
+            assert_eq!(stated.get(key), Some(count), "the map says {:?} settable for {key:?}", stated.get(key));
+        }
+        for (key, count) in stated.iter().filter(|(_, count)| **count > 0) {
+            assert_eq!(counted.get(key), Some(count), "the file holds the rows the map states for {key:?}");
+        }
+    }
+
+    #[test]
+    fn every_row_is_a_param_or_a_row_of_the_closed_list_and_never_neither() {
+        let ids = ClosedList::ids();
+        assert_eq!(ids.len(), 16, "the closed list of design section 3.9: {ids:?}");
+        let rows = ParameterRow::all();
+        let mut used = BTreeSet::new();
+        for row in &rows {
+            let which = format!("{} {} `{}`", row.device, row.table, row.name);
+            assert!(row.msl_name.is_empty() != row.exclusion.is_empty(), "{which} has an MSL name or an exclusion, and not both and not neither");
+            if !row.exclusion.is_empty() {
+                assert!(ids.contains(&row.exclusion), "{which} names `{}`, which is no row of the closed list", row.exclusion);
+                used.insert(row.exclusion.clone());
+            }
+        }
+        let unused: Vec<&String> = ids.iter().filter(|id| !used.contains(*id)).collect();
+        assert_eq!(unused, ["sens", "model-keyword"], "the extractor drops `sens_*` and the type keywords before the count, so no row carries these two");
+    }
+}

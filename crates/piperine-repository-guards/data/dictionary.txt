@@ -1046,6 +1046,7 @@ extent
 external
 extra
 extract
+extractor
 extrapolation
 extreme
 extremes
@@ -2380,6 +2381,7 @@ renamed
 renames
 render
 rendered
+rendering
 renders
 reopen
 reopened
@@ -2596,6 +2598,7 @@ session
 sessions
 set
 sets
+settable
 setter
 setting
 settings
