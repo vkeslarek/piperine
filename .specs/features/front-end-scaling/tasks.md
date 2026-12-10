@@ -692,16 +692,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_circuit_of_a_design_is_what_it_was` (the instances, nets and ports of the bench cases at 100, compared with the pinned text)
-- [ ] new test: `a_chain_of_a_hundred_thousand_definitions_is_ordered_without_recursion` (an IR built by `piperine-ir-fixtures`; plan, group and order)
-- [ ] every existing target of `piperine-plan` passes unedited; `cargo test -p piperine --test integrated` passes
-- [ ] `gains.md` gains this task's row (the bind stage at 10 000)
-- [ ] Gate check passes: golden, bench
+- [x] new test: `the_circuit_of_a_design_is_what_it_was` (the instances, nets and ports of the bench cases at 100, compared with the pinned text)
+- [x] new test: `a_chain_of_a_hundred_thousand_definitions_is_ordered_without_recursion` (an IR built by `piperine-ir-fixtures`; plan, group and order)
+- [x] every existing target of `piperine-plan` passes unedited; `cargo test -p piperine --test integrated` passes
+- [x] `gains.md` gains this task's row (the bind stage at 10 000)
+- [x] Gate check passes: golden, bench
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(plan): the circuit is bound without a scan per instance`
+
+**Done (T21)**: `BindIndex` (`piperine-plan/src/bind_index.rs`, crate-private), built once per `PlanNetlist::circuit` in one pass over the instances: the nets whose initial value a carrier of their declarer holds, the first two instances (pre-order) each net is wired to through an `in` or `out` carrier, each instance's position among its parent's children, and each body's port slot of each carrier. `refuse_unbound_forms` reads the first two (in place of the declarer's carrier scan per net and of `NetHandle::instances`, a scan of every instance per private signal); `window_of` reads the last two (in place of the parent's children scan and the count of the carriers before). Decision: a net is keyed by its id where the scan compared paths; `Ir::check` gives each net one path, so the two agree on every checked design. `carrier_is_port` already reads the IR's memo (T17). Tests: `the_circuit_of_a_design_is_what_it_was` (`piperine-parity` `fusion`, `pinned_circuit`: the nets and every device with the binding of each pin of `flops100`, `pipeline100`, `chain100` and `grid2000`, every instance its own device and as the library binds it, pinned at the tree of T20 before this change); `a_chain_of_a_hundred_thousand_definitions_is_ordered_without_recursion` (`piperine-plan` `circuit`, `fusion_chain`: an IR built with `TopDesign` and `Buck` of `piperine-ir-fixtures`, planned, grouped and ordered on a thread of 256 KiB of stack: one domain, the definitions in chain order). The pinned circuit lives in `piperine-parity` because the bench cases do; the ledger row C23 is closed. Gain: the bind stage at 10 000, pipeline 0.91 s to 0.11 s; flops, chain and grid were already linear (0.06 s to 0.09 s). Gate: build of the workspace with every target clean, `cargo test -p piperine-plan` (every existing target unedited), the two pinned tests of `fusion`, `golden`, `twins`, `integrated`, the guards; the census is re-pinned in the next commit.
 
 ---
 

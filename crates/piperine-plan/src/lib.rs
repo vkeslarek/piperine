@@ -5,7 +5,7 @@
 //!
 //! - `plan`, `pin`, `resolved`, `array`: the plan of one body and the layouts of its pins, of a resolved net and of an array
 //!   of carriers; `digital`, `composite`, `widths`: the digital half of a plan and the layouts of aggregates and number widths;
-//! - `derive`, `child_index`: the params a design derives from other params, and a child of a body by name; `netlist`: the circuit of a design; `fusion`: which
+//! - `derive`, `child_index`: the params a design derives from other params, and a child of a body by name; `netlist`, `bind_index`: the circuit of a design and the tables its bind reads; `fusion`: which
 //!   instances run as one fused unit, a side table beside the `Ir`; `placement`: a fused domain as the netlist places it.
 //!
 //! Data path: `Ir` → `BodyPlan` (the shape and what each function computes) → `PlanNetlist` → `CircuitInstance`.
@@ -13,6 +13,7 @@
 #![deny(missing_docs)]
 
 mod array;
+mod bind_index;
 mod child_index;
 mod composite;
 mod derive;

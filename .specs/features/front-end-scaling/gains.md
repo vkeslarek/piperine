@@ -42,6 +42,8 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 - 2026-12-10, T20: the before (the T19 binary) and the after (the T20 binary) alternated twice at 15:05 at 10 000
   until `print`, under a load of 11.8 to 25.5 (other lanes' builds on the other cores; core 2 alone), then each once
   at 100 000 from 15:06 to 15:09 under a load of 25.5 to 19.1.
+- 2026-12-10, T21: the before (the T20 binary) and the after (the T21 binary) alternated twice from 15:30 to 15:37,
+  at 10 000 through `bind` (each open built by `rustc` on core 2), under a load of 2.1 to 6.7.
 
 ## Rows
 
@@ -112,6 +114,10 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 | T20 | flops100000 | print | 3.171 | 0.455 | T20 |
 | T20 | pipeline100000 | print | 1.586 | 1.242 | T20 |
 | T20 | chain100000 | print | 2.134 | 1.345 | T20 |
+| T21 | flops10000 | bind | 0.064 | 0.063 | T21 |
+| T21 | pipeline10000 | bind | 0.930 | 0.106 | T21 |
+| T21 | chain10000 | bind | 0.082 | 0.085 | T21 |
+| T21 | grid10000 | bind | 0.061 | 0.059 | T21 |
 
 ## The front end at 100 000 (T15)
 
