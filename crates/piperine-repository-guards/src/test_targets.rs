@@ -102,22 +102,13 @@ impl PackageTests {
         if command.unsupported_flag().is_some() {
             return false;
         }
-        let chosen = |full: &String| TestTarget::path_names(full, written) && Self::patterns_allow(command, full);
+        let chosen = |full: &String| TestTarget::path_names(full, written) && command.lets_run(full);
         let targets = command.targets();
         let units_run = command.names_library() || targets.is_empty();
         let targets_run = !command.names_library() || !targets.is_empty();
         let in_units = units_run && self.unit_paths.iter().any(chosen);
         let in_targets = targets_run && self.targets.iter().any(|t| (targets.is_empty() || targets.iter().any(|name| CargoTestCommand::names_target(name, &t.name))) && t.paths.iter().any(chosen));
         in_units || in_targets
-    }
-
-    /// Whether the harness filters of the command let the test at `full` run: one of its patterns
-    /// matches (all tests when it has none) and none of its `--skip` names does.
-    fn patterns_allow(command: &CargoTestCommand, full: &str) -> bool {
-        let exact = command.is_exact();
-        let matches = |pattern: &str| if exact { full == pattern } else { full.contains(pattern) };
-        let patterns = command.name_patterns();
-        (patterns.is_empty() || patterns.iter().any(|pattern| matches(pattern))) && !command.skipped_patterns().iter().any(|pattern| matches(pattern))
     }
 
     /// Whether a unit or integration test of the package is the one the written path names.
