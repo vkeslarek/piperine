@@ -862,7 +862,7 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-repository-guards` passes
+- [x] `cargo test -p piperine-repository-guards` passes
 
 **Tests**: none
 **Gate**: Guards
@@ -1259,7 +1259,8 @@ Inside a phase every task depends on the task before it, and the diagrams are ch
 ### Handoff notes of T27 to T32 (Opus executor)
 
 - T27: `Session::derive_of(Option<&Compiled>)` gives `&Underived` when nothing was compiled; after T29 only `describe` uses it. `params::tests::the_interpreter_refuses_a_set_others_derive_from` is retired in host-ii C81 (its claim named `--backend rust`); `describe` no longer reads `spec.backend`.
-- T28: `FusionRunReport::of` kept its `Option`s for one commit (the session still held `Option<Compiled>`); T29 made it take the plan and the report by value and `FusionRunReport::plan` a `FusionReport`, as no digital_bench caller builds a report without a plan. The timed `digital_throughput` case of `digital_bench` was not run (release, alone on the machine; another lane was timing its bench): the other 16 tests of the target pass.
+- T28: `FusionRunReport::of` kept its `Option`s for one commit (the session still held `Option<Compiled>`); T29 made it take the plan and the report by value and `FusionRunReport::plan` a `FusionReport`, as no digital_bench caller builds a report without a plan. The timed benchmark case of `digital_bench` was not run (release, alone on the machine; another lane was timing its bench): the other 16 tests of the target pass.
 - T29: between T29 and T30 the run key `backend` was read and ignored (the session no longer chose by it); T30 made it an unknown key.
 - T30: `Run surface` still hits one line, `tests/book/inventory.tsv` claim `host~4e546992`, which mirrors the Book's host chapter sentence on `RuntimeSelection`; the Book and its row change together in T38 (design.md "Documents"), so `NO BACKEND SURFACE` prints after T38. `Run pysurface` matched `class BackendError` (kept by A2): its regex is now `class Backend\b`. `coverage_check.py` reads a Python `def` as well as a Rust `fn` (three Python rows of T25 failed it). The python-host proof `run api | the_selected_backend_is_...` has no `test ` prefix, so `repoint` did not retire it; the proof_ledger guard passes.
 - T31: `repoint` put a replaced proof on the first run of the survivor's target by name, whatever its filter (`run rustc` became `run abisrc`, filter `abi_source::`); fixed in its own commit `fix(guards): repoint keeps a proof on a run that selects it` before T31, with a unit test. The `no interp` assertion of `a_missing_compiler_is_named_with_how_to_provide_one` leaves out the path looked at, which is the test's temporary directory (here under `/var/tmp/piperine-tmp-interp`).
+- T32: the census rows of `piperine-api`, `piperine-cli`, `piperine-repository-guards` and `piperine-transpile`, the two difference rows that moved, two words of the dictionary (`provide`, `underived`), two `uncited_tests.tsv` rows of removed settings tests and the stale nearest-test name of one; `test_only_items.tsv` and `single_implementor_traits.tsv` needed no row (`Derive` and `Modules` are not listed by the guard).

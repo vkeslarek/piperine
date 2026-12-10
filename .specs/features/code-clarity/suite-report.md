@@ -54,8 +54,8 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-abi` | 2 | 79 | 101 | 0 | 4103 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 74 | 0 | 2724 | 0 |
 | `piperine-analog-solver` | 3 | 69 | 45 | 0 | 2338 | 0 |
-| `piperine-api` | 6 | 240 | 95 | 1 | 8145 | 172 |
-| `piperine-cli` | 3 | 142 | 10 | 0 | 3786 | 87 |
+| `piperine-api` | 6 | 241 | 92 | 1 | 8158 | 172 |
+| `piperine-cli` | 3 | 142 | 10 | 0 | 3787 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 535 | 0 |
 | `piperine-digital-solver` | 3 | 212 | 6 | 0 | 6687 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 3 | 0 | 0 | 0 |
@@ -69,9 +69,9 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-parity` | 12 | 633 | 49 | 0 | 16611 | 472 |
 | `piperine-plan` | 2 | 110 | 6 | 0 | 4777 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
-| `piperine-repository-guards` | 9 | 109 | 92 | 1 | 3320 | 27 |
+| `piperine-repository-guards` | 9 | 109 | 93 | 1 | 3320 | 27 |
 | `piperine-solver` | 7 | 313 | 40 | 1 | 10256 | 1 |
-| `piperine-transpile` | 6 | 169 | 78 | 1 | 11245 | 60 |
+| `piperine-transpile` | 6 | 170 | 78 | 1 | 11259 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
 | **total** | **81** | **4146** | **586** | **5** | **130005** | **1377** |
 
@@ -85,7 +85,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-abi` | -9 | +27 | +0 |
 | `piperine-abi-macros` | +0 | +0 | +0 |
 | `piperine-analog-solver` | -10 | +3 | +0 |
-| `piperine-api` | -20 | +12 | -211 |
+| `piperine-api` | -20 | +13 | -211 |
 | `piperine-cli` | -7 | -53 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
 | `piperine-digital-solver` | -13 | +48 | +0 |
@@ -102,7 +102,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +109 | +27 |
 | `piperine-solver` | -49 | -31 | -2 |
-| `piperine-transpile` | -23 | +52 | -85 |
+| `piperine-transpile` | -23 | +53 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
 | **total** | **-301** | **+18** | **-825** |
 
