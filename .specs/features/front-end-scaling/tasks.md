@@ -1041,6 +1041,7 @@ T39 → T40 → T41 → T42
 
 - [ ] the run prints `NO BUDGET SKIP`
 - [ ] `gains.md` holds the lines
+- [ ] the run prints the `GATE DP-P2.3` and the three `GATE DP-P5.11` lines at 100 000 (C46, C47), each `PASS`
 - [ ] Gate check passes: bench-heavy (`Run benchheavy`)
 
 **Tests**: none
@@ -1251,6 +1252,14 @@ Proof: run compileheavy | GATE FS-NN.3 aliasflops front end marginal(10000,10000
 
 **C45** - `GAPS.md` V19 is closed. (FS-23, FS-NN AC 4)
 Proof: run gaps | V19 CLOSED
+
+**C46** - The cost per flop update of `flops100000` is at most 1.5 times that of `flops100`: the 100 000 proof of `digital-performance` C10 (DP-10, DP-P2 AC 3), deferred to this feature by `GAPS.md` V19. (FS-18)
+Proof: run benchheavy | GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 PASS
+
+**C47** - For `flops`, `pipeline` and `chain`, the ratio to Verilator at 100 000 elements is at most 1.5 times the ratio at 100: the 100 000 proofs of `digital-performance` C39 (DP-28, DP-P5 AC 11), deferred to this feature by `GAPS.md` V19. (FS-18)
+Proof: run benchheavy | GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run benchheavy | GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run benchheavy | GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 PASS
 
 ## Handoff
 

@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/digital-performance/design.md`
 **Status**: Approved
-**Approved**: user, 2026-12-07 (D1 to D7 answered; "topo suas decisões") and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision); amended 2026-12-08 by the user after the T29 profile (T71 and T72 added; Phase 6 runs T35, T34, T36, T71, T72, then T30 to T33, then T37); T73 added 2026-12-08 during the AFK run, after T72's profile (Phase 6 runs T73 after T72); T74 added 2026-12-08 by the user during the AFK run (a review by Fable after T69); T75 and T76 added 2026-12-08 during the AFK run, after T37 (Phase 6 runs them after T37, before fusion); T77 added 2026-12-10 by the user (a simplification of the feature by Fable, after T68 and before the review T74; Phase 12 runs T67, T68, T77, T74, T69)
+**Approved**: 2026-12-07 - user: "topo suas decisões" (D1 to D7 answered) and 2026-12-08 (T70, the two-file destination; stop after T37 for the fusion decision); amended 2026-12-08 by the user after the T29 profile (T71 and T72 added; Phase 6 runs T35, T34, T36, T71, T72, then T30 to T33, then T37); T73 added 2026-12-08 during the AFK run, after T72's profile (Phase 6 runs T73 after T72); T74 added 2026-12-08 by the user during the AFK run (a review by Fable after T69); T75 and T76 added 2026-12-08 during the AFK run, after T37 (Phase 6 runs them after T37, before fusion); T77 added 2026-12-10 by the user (a simplification of the feature by Fable, after T68 and before the review T74; Phase 12 runs T67, T68, T77, T74, T69)
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
@@ -29,8 +29,8 @@ Note on `Run bench`: alone on the machine, with `verilator` on `PATH`.
 Note on `Run benchheavy`: heavy: alone, nothing else running.
 **Run benchlong**: `DIGITAL_BENCH_GATE=1 DIGITAL_BENCH_LONG=1 DIGITAL_BENCH=counter64 cargo test --release -p piperine-api --test digital_bench -- --nocapture`
 **Run benchheap**: `DIGITAL_BENCH_GATE=1 DIGITAL_BENCH_LONG=1 cargo test --release -p piperine-api --test digital_bench_heap -- --nocapture`
-**Run benchnoverilator**: `PATH=/usr/bin:/bin DIGITAL_BENCH=chain10,chain100 cargo test --release -p piperine-api --test digital_bench -- --nocapture`
-Note on `Run benchnoverilator`: run with a `PATH` that holds `cargo` and no `verilator`; T1 writes the exact `PATH`.
+**Run benchnoverilator**: `D="${TMPDIR:-/tmp}/piperine-path-without-verilator" && mkdir -p "$D" && for f in /usr/bin/*; do case "${f##*/}" in verilator*|cargo|rustc|rustdoc) ;; *) ln -sf "$f" "$D/";; esac; done && ln -sf "$HOME"/.cargo/bin/* "$D/" && env PATH="$D" DIGITAL_BENCH=chain100,chain1000 "$D/cargo" test --release -p piperine-api --test digital_bench -- --nocapture`
+Note on `Run benchnoverilator`: the bench finds `verilator` by walking `PATH` (`VerilatorTwins::on_path`) and has no switch to turn it off, so the run builds, under `$TMPDIR`, a directory of symbolic links (rebuilt on every run, never deleted): every `/usr/bin` program except `verilator*` and Debian's `cargo`, `rustc` and `rustdoc`, then the rustup `cargo`, `rustc` and `rustup` of `~/.cargo/bin`; `PATH` is that directory alone. The cases are `chain100` and `chain1000` so the `DP-P5.11` gate of `chain1000` is judged and prints `SKIPPED (no verilator)`.
 
 **Phase 1 executes before `device-abi-simplification` merges to `main`; Phase 2 on executes after it** (user, 2026-12-07: do not wait for the ABI). Every path, type and test target below names the tree as that branch leaves it (read at `5bd563c86`). T1 re-takes them on the merged `main` and corrects this file before any code is written. **Merged 2026-12-08** (`main` at `87f131f42`, the device ABI in): every path and named item below that exists was re-checked against the merged tree; the ABI's names (`RawShape`, `DeviceImplementation`, `DeviceFactory`, `caller::DeviceHandle`, the lenses, `docs/abi/`) are the ones this file already uses, `piperine-solver/src/abi.rs` is now `device_authoring.rs` (not cited here), and what is not found is a file or type a later task of this feature creates. The `Run` lines and the expected lines of the proofs name tests and bench lines this feature writes; each expected line is replaced by the line a real run prints, in the task that makes it print.
 
@@ -217,7 +217,7 @@ T67 → T68 → T77 → T74 → T69
 **Done when**:
 
 - [ ] `baseline.md` holds each inventory with the command that produced it
-- [ ] the tag `digital-performance-base` exists at the rebased base (after the ABI merge; until then `baseline.md` names the pre-ABI commit it measured)
+- [x] the tag `digital-performance-base` exists at the rebased base (after the ABI merge; until then `baseline.md` names the pre-ABI commit it measured)
 - [ ] every `Run` line of this file selects at least one test at the base, or names a target a later task creates
 - [ ] a Book sentence found false, or a name that no longer exists and has no successor, is on the Handoff for the user, not worked around
 - [ ] Gate check passes: Build
@@ -1964,13 +1964,14 @@ Proof: run solver | test a_mixed_run_keeps_its_checkpoint_and_rewind ... ok
 Proof: run api | test the_recorder_holds_one_change_per_column_and_pending_row ... ok
 
 **C8** - The cost per flop update of `flops10000` is at most 1.5 times that of `flops100`. (DP-10, DP-P2 AC 1)
-Proof: run bench | GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 FAIL (3358 ns/flop against 1388 at flops100: 2.42x, bound 1.5x; measured at a3c72db98, T22)
+Proof: run bench | GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS
 
 **C9** - The cost per stage of `pipeline1000` is at most 1.5 times that of `pipeline100`. (DP-10, DP-P2 AC 2)
-Proof: run bench | GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS (2513 ns/stage against 1884 at pipeline100: 1.33x; measured at a3c72db98, T22)
+Proof: run bench | GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS
 
-**C10** - The cost per flop update of `flops100000` is at most 1.5 times that of `flops100`. (DP-10, DP-P2 AC 3)
-Proof: run benchheavy | GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 SKIPPED (front end: no first cycle after 72 min, stopped by the coordinator; see diagnosis.md, DP-P2 measured)
+**C10** - The cost per flop update of `flops100000` is at most 1.5 times that of `flops100`. (DP-10, DP-P2 AC 3) **Deferred to `front-end-scaling`** (`GAPS.md` V19): the front end cannot reach a first cycle at 100 000 (over 72 min), so this feature proves the gate only up to 10 000 (C8, C9); the 100 000 proof is C46 of `front-end-scaling`. The two proofs below show the deferral: the gate is declared and the default bench skips it as not selected, and the V19 row names the owner.
+Proof: run bench | GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 SKIPPED
+Proof: `grep -q '^| V19 .*front-end-scaling' GAPS.md`
 
 **C11** - Only the reactions that read `HORIZON` are called again with a capped horizon. (DP-11, DP-P2 AC 4)
 Proof: run engine | test only_the_reactions_that_read_horizon_are_called_again ... ok
@@ -1992,10 +1993,10 @@ Proof: run engine | test the_commits_due_at_a_microstep_settle_with_one_lookup_e
 Proof: run engine | test only_the_reactions_that_read_horizon_are_called_again ... ok
 
 **C17** - The bench prints every case's cost per call and per cycle beside the baseline and the factor between them. (DP-14, DP-P3 AC 1)
-Proof: run bench | PRINT DP-P3.1 counter64 ns/call=271 ns/cycle=1895 baseline_ns/cycle=5822 factor=3.07 (aim: not gated)
+Proof: run bench | PRINT DP-P3.1 counter64 ns/call= ns/cycle= baseline_ns/cycle= factor= (aim: not gated)
 
 **C18** - The bench prints `dpwm`'s cost per call and its commits per edge beside the baseline. (DP-14, DP-P3 AC 2)
-Proof: run bench | PRINT DP-P3.2 dpwm ns/call=386 (aim: not gated)
+Proof: run bench | PRINT DP-P3.2 dpwm ns/call= (aim: not gated)
 
 **C19** - `counter64` and `dpwm` make fewer than 0.01 heap allocations per device call. (DP-15, DP-P3 AC 3)
 Proof: run benchheap | GATE DP-P3.3 counter64 allocations/call = 0.0000 < 0.01 PASS
@@ -2014,7 +2015,7 @@ Proof: run engine | test an_unwatched_net_builds_no_observation ... ok
 Proof: run callpath | test a_function_and_a_reaction_with_one_small_commit_allocate_nothing ... ok
 
 **C24** - `sparse10000` costs at most 1.2 times `counter64` per cycle. (DP-18, DP-P4 AC 1)
-Proof: run bench | GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 FAIL
+Proof: run bench | GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS
 
 **C25** - The functions of a microstep come from a worklist of dirty functions in order. (DP-19, DP-P4 AC 2)
 Proof: run engine | test the_functions_of_a_microstep_come_from_the_dirty_order ... ok
@@ -2062,16 +2063,20 @@ Proof: run fusion | test a_rejected_step_rewinds_the_fused_state ... ok
 **C38** - An unwatched net of a fused domain builds no observation. (DP-17, DP-P5 AC 10)
 Proof: run engine | test an_unwatched_slice_builds_no_observation ... ok
 
-**C39** - For `flops`, `pipeline` and `chain`, the ratio to Verilator at 1 000, 10 000 and 100 000 elements is at most 1.5 times the ratio at 100. (DP-28, DP-P5 AC 11)
-Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.30 <= 1.5 PASS
-Proof: run bench | GATE DP-P5.11 pipeline10000 ratio(N)/ratio(100) = 0.31 <= 1.5 PASS
-Proof: run bench | GATE DP-P5.11 chain10000 ratio(N)/ratio(100) = 0.27 <= 1.5 PASS
-Proof: run benchheavy | GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 PASS
-Proof: run benchheavy | GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 PASS
-Proof: run benchheavy | GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 PASS
+**C39** - For `flops`, `pipeline` and `chain`, the ratio to Verilator at 1 000 and 10 000 elements is at most 1.5 times the ratio at 100. At 100 000 the criterion is **deferred to `front-end-scaling`** (`GAPS.md` V19; its C47 holds the 100 000 proofs): the front end cannot reach a first cycle there, so the default bench skips those gates as not selected. (DP-28, DP-P5 AC 11)
+Proof: run bench | GATE DP-P5.11 flops1000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 pipeline1000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 pipeline10000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 chain1000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 chain10000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 SKIPPED
+Proof: run bench | GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 SKIPPED
+Proof: run bench | GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 SKIPPED
+Proof: `grep -q '^| V19 .*front-end-scaling' GAPS.md`
 
 **C40** - The bench prints every case's ratio to Verilator beside the aim of 2x to 3x, not gated. (DP-28, DP-P5 AC 12)
-Proof: run bench | PRINT DP-P5.12 counter64 ratio_to_verilator=68.00 (aim 2..3)
+Proof: run bench | PRINT DP-P5.12 counter64 ratio_to_verilator= (aim 2..3)
 
 **C41** - A record of a fused member keeps its stream, its site, its instant and its order, and is delivered once. (DP-36, DP-P5 AC 13)
 Proof: run fusion | test a_fused_record_keeps_its_stream_site_instant_and_order_once ... ok
@@ -2100,7 +2105,7 @@ Proof: `cargo test --workspace`
 Proof: run boundaries | test state_records_the_digital_performance_decision ... ok
 
 **C48** - The parity targets, the twins and the buck are unchanged, with no tolerance changed; the transpile goldens gain fused units and nothing else. (DP-02, DP-NN AC 2)
-Proof: `test -z "$(git diff --name-only digital-performance-base HEAD -- crates/piperine-parity/src/contract.rs crates/piperine-cli/tests/twins.rs tests/e2e)"`
+Proof: `git rev-parse --verify digital-performance-base^{commit} && test -z "$(git diff --name-only digital-performance-base HEAD -- crates/piperine-parity/src/contract.rs crates/piperine-cli/tests/twins.rs tests/e2e)"`
 Proof: `cargo test -p piperine-parity -- --nocapture`
 Proof: `cargo test -p piperine-transpile --test golden`
 Proof: `cargo test -p piperine-cli --test twins`
@@ -2115,7 +2120,7 @@ Proof: run bench | test a_report_prints_each_figure_its_gate_and_its_verdict ...
 Proof: run bench | test a_failed_gate_exits_non_zero_only_under_the_gate_variable ... ok
 
 **C52** - Without `verilator` the trend and ratio lines are `SKIPPED (no verilator)` and not counted as passed. (DP-05, DP-NN AC 6)
-Proof: run benchnoverilator | GATE DP-P5.11 SKIPPED (no verilator)
+Proof: run benchnoverilator | GATE DP-P5.11 chain1000 ratio(N)/ratio(100) <= 1.5 SKIPPED (no verilator)
 Proof: run bench | test without_verilator_the_trend_lines_are_skipped_and_not_passed ... ok
 
 ---
