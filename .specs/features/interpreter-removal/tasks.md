@@ -485,10 +485,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Every assertion is unchanged; test names lose `_on_both_backends`
-- [ ] The run time of the two targets before and after is in the commit message
-- [ ] `coverage.tsv` rows `kept-compiled`; repoint map for the renamed tests applied
-- [ ] Gate passes: `cargo test -p piperine-api --test analyses --test records`
+- [x] Every assertion is unchanged; test names lose `_on_both_backends`
+- [x] The run time of the two targets before and after is in the commit message
+- [x] `coverage.tsv` rows `kept-compiled`; repoint map for the renamed tests applied
+- [x] Gate passes: `cargo test -p piperine-api --test analyses --test records`
 
 **Tests**: integration
 **Gate**: Quick

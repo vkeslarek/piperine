@@ -5,23 +5,23 @@ crates/piperine-api/src/settings.rs::a_named_compiler_and_the_cache_are_kept_in_
 crates/piperine-api/src/settings.rs::a_settings_failure_is_the_hosts_backend_failure			
 crates/piperine-api/src/settings.rs::the_backend_alone_reads_the_same_three_places			
 crates/piperine-api/src/settings.rs::the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust			
-crates/piperine-api/tests/analyses/analyses.rs::a_dc_sweep_has_one_row_per_point			
-crates/piperine-api/tests/analyses/analyses.rs::a_refused_value_is_e0802_and_nothing_runs			
-crates/piperine-api/tests/analyses/analyses.rs::a_sweep_of_no_param_is_e0801			
-crates/piperine-api/tests/analyses/analyses.rs::a_transient_has_one_row_per_accepted_step			
-crates/piperine-api/tests/analyses/analyses.rs::a_where_holds_at_equality_and_reads_the_other_params			
-crates/piperine-api/tests/analyses/analyses.rs::an_ac_sweep_has_magnitude_and_phase_in_degrees			
-crates/piperine-api/tests/analyses/analyses.rs::an_operating_point_is_signal_and_value_in_print_order			
-crates/piperine-api/tests/analyses/analyses.rs::params_are_set_in_order_table_then_flags			
-crates/piperine-api/tests/analyses/analyses.rs::points_sweeps_linearly			
-crates/piperine-api/tests/analyses/analyses.rs::the_diode_sweep_has_37_rows			
-crates/piperine-api/tests/analyses/analyses.rs::the_divider_mid_is_7_5_on_both_backends			
-crates/piperine-api/tests/analyses/analyses.rs::the_rc_corner_is_minus_3_db_and_minus_45_degrees			
-crates/piperine-api/tests/analyses/analyses.rs::the_rc_step_follows_one_minus_exp_on_both_backends			
-crates/piperine-api/tests/records/grid.rs::a_gridded_run_with_from_starts_at_the_first_multiple_not_before_it			
-crates/piperine-api/tests/records/grid.rs::a_gridless_transient_equals_the_table_of_a_run_that_kept_every_step			
-crates/piperine-api/tests/records/grid.rs::a_printed_signal_with_no_value_fails_before_the_first_step			
-crates/piperine-api/tests/records/grid.rs::the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends			
+crates/piperine-api/tests/analyses/analyses.rs::a_dc_sweep_has_one_row_per_point	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::a_dc_sweep_has_one_row_per_point	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::a_refused_value_is_e0802_and_nothing_runs	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::a_refused_value_is_e0802_and_nothing_runs	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::a_sweep_of_no_param_is_e0801	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::a_sweep_of_no_param_is_e0801	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::a_transient_has_one_row_per_accepted_step	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::a_transient_has_one_row_per_accepted_step	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::a_where_holds_at_equality_and_reads_the_other_params	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::a_where_holds_at_equality_and_reads_the_other_params	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::an_ac_sweep_has_magnitude_and_phase_in_degrees	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::an_ac_sweep_has_magnitude_and_phase_in_degrees	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::an_operating_point_is_signal_and_value_in_print_order	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::an_operating_point_is_signal_and_value_in_print_order	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::params_are_set_in_order_table_then_flags	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::params_are_set_in_order_table_then_flags	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::points_sweeps_linearly	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::points_sweeps_linearly	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::the_diode_sweep_has_37_rows	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::the_diode_sweep_has_37_rows	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::the_divider_mid_is_7_5_on_both_backends	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::the_divider_mid_is_7_5	the interp leg is gone and the compiled leg keeps every assertion; renamed
+crates/piperine-api/tests/analyses/analyses.rs::the_rc_corner_is_minus_3_db_and_minus_45_degrees	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::the_rc_corner_is_minus_3_db_and_minus_45_degrees	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/analyses/analyses.rs::the_rc_step_follows_one_minus_exp_on_both_backends	kept-compiled	crates/piperine-api/tests/analyses/analyses.rs::the_rc_step_follows_one_minus_exp	the interp leg is gone and the compiled leg keeps every assertion; renamed
+crates/piperine-api/tests/records/grid.rs::a_gridded_run_with_from_starts_at_the_first_multiple_not_before_it	kept-compiled	crates/piperine-api/tests/records/grid.rs::a_gridded_run_with_from_starts_at_the_first_multiple_not_before_it	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/records/grid.rs::a_gridless_transient_equals_the_table_of_a_run_that_kept_every_step	kept-compiled	crates/piperine-api/tests/records/grid.rs::a_gridless_transient_equals_the_table_of_a_run_that_kept_every_step	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/records/grid.rs::a_printed_signal_with_no_value_fails_before_the_first_step	kept-compiled	crates/piperine-api/tests/records/grid.rs::a_printed_signal_with_no_value_fails_before_the_first_step	the interp leg is gone and the compiled leg keeps every assertion
+crates/piperine-api/tests/records/grid.rs::the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends	kept-compiled	crates/piperine-api/tests/records/grid.rs::the_gridded_tran_rc_is_bit_equal_to_on_grid	the interp leg is gone and the compiled leg keeps every assertion; renamed
 crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_before_the_long_run			
 crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_before_the_move			
 crates/piperine-cli/tests/twins.rs::the_two_backends_print_the_same_bytes			
