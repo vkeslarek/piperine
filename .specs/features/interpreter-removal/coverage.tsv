@@ -86,7 +86,7 @@ crates/piperine-interpreter/tests/interpreter/shape.rs::one_function_per_site_an
 crates/piperine-interpreter/tests/interpreter/shape.rs::pins_come_in_the_declared_order	moved	crates/piperine-plan/tests/shape/body_shape.rs::pins_come_in_the_declared_order	
 crates/piperine-interpreter/tests/interpreter/shape.rs::reads_and_partials_are_the_dependency_sets	moved	crates/piperine-plan/tests/shape/body_shape.rs::reads_and_partials_are_the_dependency_sets	
 crates/piperine-interpreter/tests/interpreter/shape.rs::sites_declare_limit_and_stimulus_inputs	moved	crates/piperine-plan/tests/shape/body_shape.rs::sites_declare_limit_and_stimulus_inputs	
-crates/piperine-interpreter/tests/interpreter/stimulus.rs::a_stimulus_writes_its_phasor			
+crates/piperine-interpreter/tests/interpreter/stimulus.rs::a_stimulus_writes_its_phasor	moved	crates/piperine-transpile/tests/analog/stimulus_site.rs::a_stimulus_writes_its_phasor	compiled Vsource and a compiled Phased body
 crates/piperine-interpreter/tests/interpreter/terms.rs::a_non_finite_value_is_written_as_is			
 crates/piperine-interpreter/tests/interpreter/terms.rs::an_affine_constant_leaves_at_most_one_ulp_on_the_right_side			
 crates/piperine-interpreter/tests/interpreter/terms.rs::an_affine_term_is_constant_plus_folded_products			

@@ -539,7 +539,7 @@ Proof: run terms | test the_terms_function_reads_the_limit_value_untouched ... o
 Proof: run shapex | test body_shape::no_function_writes_a_limit_and_a_term ... ok
 
 **C35** - WHEN the function of an `ac_stim` site is evaluated THEN the system SHALL write `RE` as `mag·cos(phase)` and `IM` as `mag·sin(phase)`, and `RE = mag`, `IM = 0` when the site has no phase. (INT-11, AC 1; T10)
-Proof: run stim | test stimulus::a_stimulus_writes_its_phasor ... ok
+Proof: run analog | test stimulus_site::a_stimulus_writes_its_phasor ... ok
 
 **C36** - WHEN the terms function reaches an `ac_stim` site THEN the system SHALL use the input's `VALUE` as the call's result with derivative 1 against that read. (INT-11, AC 2; T10)
 Proof: run terms | test terms::the_terms_function_reads_the_stimulus_value ... ok

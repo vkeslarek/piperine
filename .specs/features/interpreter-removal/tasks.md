@@ -307,9 +307,9 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `RE = mag·cos(phase)`, `IM = mag·sin(phase)` and the exact case with no phase are asserted as before
-- [ ] `coverage.tsv` row `moved`; repoint map applied
-- [ ] Gate passes: `cargo test -p piperine-transpile --test analog`
+- [x] `RE = mag·cos(phase)`, `IM = mag·sin(phase)` and the exact case with no phase are asserted as before
+- [x] `coverage.tsv` row `moved`; repoint map applied
+- [x] Gate passes: `cargo test -p piperine-transpile --test analog`
 
 **Tests**: integration
 **Gate**: Quick

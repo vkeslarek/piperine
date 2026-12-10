@@ -26,6 +26,11 @@ pub struct Written {
 }
 
 impl Written {
+    /// Every written cell read as consecutive `f64`s, in write order.
+    pub fn reals(&self) -> Vec<f64> {
+        self.cells.iter().flat_map(|cell| cell.chunks_exact(8).map(|real| f64::from_le_bytes(real.try_into().expect("eight bytes")))).collect()
+    }
+
     /// Write `i` read as an `f64`.
     pub fn real(&self, i: usize) -> f64 {
         f64::from_le_bytes(self.cells[i][..8].try_into().expect("an 8-byte cell"))

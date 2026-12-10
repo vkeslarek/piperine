@@ -1398,8 +1398,8 @@ every_m1_function_passes_verify_partials	every_core_function_passes_verify_parti
 a_held_node_gives_has_init	a_held_node_gives_has_initial_value	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/shape.rs		T136
 every_m1_shape_validates	every_core_shape_validates	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/shape.rs		T136
 sites_declare_limit_and_stim_inputs	sites_declare_limit_and_stimulus_inputs	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/shape.rs		T136
-a_stim_writes_its_phasor	a_stimulus_writes_its_phasor	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/stimulus.rs		T136
-Lab	StimulusLaboratory	type	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/stimulus.rs		T136
+a_stim_writes_its_phasor	a_stimulus_writes_its_phasor	function	piperine-transpile	crates/piperine-transpile/tests/analog/stimulus_site.rs		T136
+Lab	StimulusLaboratory	type	piperine-transpile	crates/piperine-transpile/tests/analog/stimulus_site.rs		T136
 the_terms_function_reads_the_stim_value	the_terms_function_reads_the_stimulus_value	function	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/terms.rs		T136
 Lab	TermsLaboratory	type	piperine-interpreter	crates/piperine-interpreter/tests/interpreter/terms.rs		T136
 b	builder	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T136
