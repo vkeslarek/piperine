@@ -90,6 +90,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.70 | The rules of the value language that were formerly taken from Rust | Resolved provisionally |
 | G.71 | Value semantics: no reference, no move, no `mut` | Closed |
 | G.72 | Explicit unknowns: no value carries a flag; `Logic`, `Option` and `Default` say what a type may hold; the implementation meets it but for the `Resolve` trait and the library nets, which `resolved-nets` brings (`GAPS.md` L21) | Implementation |
+| G.73 | Aliases: a module with some params bound, under a name | Closed |
 
 ## Open items
 
@@ -316,7 +317,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | G.50 | §13 rule 11 | the argument of `at` is a discrete expression: no probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()` | the design says only that `now()` is not an input |
 | G.51 | §8.2.21 | an undelayed definition forbids an initial value on the levels it defines | a new static error; no model of this specification is hit |
 | G.52 | §13 rule 16, §5.3.11 | `p.changed()` never fires at `(0, 0)`; a `set` made before the run binds the param | the design commits such a `set` at `(0, 0)` like an initial value |
-| G.53 | §8.4.4 | a placement through a template value takes no param block | removes `cell(c) { m: 2.0 }` |
+| G.53 | §8.4.4 | a placement through a template value takes no param block; a placement through an alias, a name, takes one (§8.6.6, §8.6.10, G.73) | removes `cell(c) { m: 2.0 }` |
 | G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return | the design had implicit params |
 | G.56 | §8.3.6 | every core result has a direct dependence on its value inputs | `let y = delay(f(y), td);` is an error |
 | G.58 | §11 rule 3 | the selector rule also binds the flow contributions of a potential-capable branch; a probed short is not merged | extends the rule, with one exception clause |
@@ -418,6 +419,12 @@ Four codes are retired: `E0150`, `E0151` (§3.3), `E0906` and `E0908` (A.3). `E0
 
 The reference implementation meets this item in every layer: it carries no known byte in its IR, its plan, its layouts, its generated code or its device contract (the contract is major 1, minor 0, edited in place), runs no merge, writes no `maybe`, and stops a loop that does not settle with `E0511`. `Logic<N>`, `logic`, `matches_bits` and the operator traits that write them are library source (`std/logic.msl`, phase B). The edges of `Bit<Logic>` (§22.1.5) are `impl Bit<Logic>` in `std/values.msl`. What it does not yet hold is the `Resolve` trait with the library nets, which `resolved-nets` brings (`GAPS.md` L21): the fences of §22.3 that `std_excerpts` lists as ahead of `std` are those.
 For review: that no primitive numeric type implements `Default`, which differs from Rust on purpose (§3.3.4); and that a rise is a change that ends at true, so a carrier that starts high has not risen (§22.1.5).
+
+### G.73 Aliases
+
+**Status: Closed.** Decided (2026-11-27, user: "`alias CMim = SemiconductorCapacitor { cj: 2m, ... };` … at instantiation it requires only the necessary params, with replace allowed … It makes sense for all models. This would be a language amendment worth doing."; the feature `spice-models`): an `alias` item names a module with some of its params bound; a placement through it binds what is left and may replace what the alias bound.
+In force: §8.6, §8.1.18, §8.4.4, §21 rules 11 and 12, A.1, B.1 (row 59), B.2.1 note 3, B.3.2, B.3.5 amendment 10, B.3.6.
+The keyword is `alias`, not `template`: a template is already a value, complete and placed with connections only (§8.4); an alias may leave required params unbound, and a placement through it takes a block. G.53 stands for template values. The language keeps no type alias (B.3.6): an alias names a module. Four codes are new: `E0380` to `E0383`.
 
 ## Closed items
 

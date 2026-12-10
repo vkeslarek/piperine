@@ -10,6 +10,8 @@ use piperine_language::pom::{BUILTINS, BuiltinKind, Design, BodyExpressionKind, 
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::spec_tables::SpecTables;
 
+use crate::on_demand::WholeLibrary;
+
 
 
 
@@ -18,12 +20,27 @@ use piperine_language_fixtures::spec_tables::SpecTables;
 struct StdDesign;
 
 impl StdDesign {
+    /// The embedded library under a root file that reaches every namespace of it, so every file is read.
     fn embedded() -> Design {
-        Design::builder().source("top.msl", "").build()
+        Design::builder().source("top.msl", WholeLibrary::top()).build()
     }
 
     fn codes(design: &Design) -> Vec<String> {
         design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect()
+    }
+
+    /// Every `.msl` file under `directory`, at any depth.
+    fn msl_files(directory: &std::path::Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(directory).unwrap_or_else(|error| panic!("{}: {error}", directory.display())) {
+            let path = entry.expect("a directory entry").path();
+            if path.is_dir() {
+                found.extend(StdDesign::msl_files(&path));
+            } else if path.extension().is_some_and(|extension| extension == "msl") {
+                found.push(path);
+            }
+        }
+        found
     }
 
     fn std_directory() -> PathBuf {
@@ -638,6 +655,9 @@ fn monitors_resolve_into_std_monitor() {
 /// The sixteen namespaces of the library, the prelude last.
 const NAMESPACES: [&str; 16] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "prelude"];
 
+/// The namespaces the root declares and the prelude does not re-export: the SPICE model library (§22.13).
+const OUTSIDE_THE_PRELUDE: [&str; 1] = ["spice"];
+
 /// The namespaces declared inside one of [`NAMESPACES`]: the classes of the core functions and modules (§22.8).
 const NESTED_NAMESPACES: [&str; 3] = ["core::solve", "core::analog", "core::structure"];
 
@@ -698,7 +718,7 @@ fn std_root_declares_its_namespaces() {
         declared.push(m.name.name.clone());
     }
     declared.sort();
-    let mut expected: Vec<String> = NAMESPACES.iter().map(|n| n.to_string()).collect();
+    let mut expected: Vec<String> = NAMESPACES.iter().chain(OUTSIDE_THE_PRELUDE.iter()).map(|n| n.to_string()).collect();
     expected.sort();
     assert_eq!(declared, expected);
 }
@@ -742,13 +762,14 @@ fn prelude_reexports_every_namespace() {
 #[test]
 fn embedded_list_names_every_file_once() {
     let design = StdDesign::embedded();
-    let names: Vec<String> = design.std_crate().files().iter().map(|f| f.name().rsplit('/').next().unwrap().to_string()).collect();
-    assert_eq!(names[0], "lib.msl", "the root is first");
-    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_directory()).expect("the std directory exists").map(|e| e.expect("entry").file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".msl")).collect();
+    let names: Vec<String> = design.std_crate().files().iter().map(|f| f.path().map(|path| path.display().to_string()).unwrap_or_default()).collect();
+    assert_eq!(names[0], "std/lib.msl", "the root is first");
+    let directory = StdDesign::std_directory();
+    let mut on_disk: Vec<String> = StdDesign::msl_files(&directory).into_iter().map(|path| format!("std/{}", path.strip_prefix(&directory).expect("under std").display())).collect();
     on_disk.sort();
     let mut sorted = names.clone();
     sorted.sort();
-    assert_eq!(sorted, on_disk, "every file of the directory once, and no other");
+    assert_eq!(sorted, on_disk, "every file of the directory tree once, and no other");
 }
 
 #[test]
@@ -798,7 +819,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 39);
+    assert_eq!(intrinsics.len(), 40);
 }
 
 #[test]
@@ -928,8 +949,20 @@ fn no_pom_test_was_removed() {
 fn std_holds_no_removed_form() {
     // VS-08 AC 1 (§1.2.6, §1.4.6, §1.5.12): the files of `std` write no `&` borrow, no `*x` dereference, no `mut`,
     // no `Clone` or `Copy` and no lifetime; the drives of a resolved net are an array under a const parameter.
-    for entry in std::fs::read_dir(StdDesign::std_directory()).expect("the std directory") {
-        let path = entry.expect("an entry").path();
+    // the `.msl` files of the directory and of the directories under it (`spice/` holds its notice beside its models)
+    let mut directories = vec![StdDesign::std_directory()];
+    let mut files = Vec::new();
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a std directory") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                directories.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "msl") {
+                files.push(path);
+            }
+        }
+    }
+    for path in files {
         let text = std::fs::read_to_string(&path).expect("a std file");
         for (number, line) in text.lines().enumerate() {
             let code = line.split("//").next().unwrap_or("");

@@ -20,6 +20,8 @@ pub struct Dependencies {
     pub stimuli: Vec<SiteIndex>,
     /// Delay sites whose output (`Expression::Delay`) is read, by index (`Body::delays`).
     pub delays: Vec<u32>,
+    /// Convolution sites whose output (`Expression::Convolution`) is read, by index (`Body::convolutions`).
+    pub convolutions: Vec<u32>,
     /// Noise sources whose value (`Expression::Noise`) is read, by index (`Body::noise_sources`).
     pub noise_sources: Vec<u32>,
     /// Session parameters read (`Expression::SessionParameter`), by index (`Body::session_parameters`).

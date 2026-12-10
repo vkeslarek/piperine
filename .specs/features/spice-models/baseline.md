@@ -1,0 +1,55 @@
+# Spice Models Baseline
+
+Taken by T1 on 2026-12-09.
+
+## Commit
+
+Branch `feature/spice-models`, HEAD `85de0c46d`. It contains `main` at `87f131f42`; no file under `crates/`, `docs/` or `tests/` differs from `main` (`git diff 87f131f42 HEAD -- crates docs tests` is empty).
+
+## Build
+
+`cargo build --workspace --all-targets` (`CARGO_TARGET_DIR=/var/tmp/piperine-target-spice`, `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0`) finished in 4 m 20 s with zero warnings.
+
+## Targets
+
+Every `Run` line of tasks.md names a target that exists. `Run gates` and `Run spec` name the `documentation` target of `piperine-repository-guards`, which is the file `tests/documentation.rs` today; T10 turns it into the directory `tests/documentation/main.rs` (design §2 and tasks.md say so), so the target keeps its name and the crate's count of targets does not move.
+
+Green at this commit:
+
+| Target | Result |
+| --- | --- |
+| `piperine-parity --test parity` | 57 passed (310 s) |
+| `piperine-parity --test source_structure` | 115 passed (178 s) |
+| `piperine-parity --test source_behavior` | 69 passed (82 s) |
+| `piperine-language --test std` | 71 passed (17.5 s) |
+| `piperine-language --test spec_structure` | 31 passed |
+| `piperine --test book` | 394 passed (437 s) |
+| `piperine-api --test session`, `piperine-repository-guards --test documentation` | build (`--no-run`) |
+
+## Elaboration time
+
+`piperine check` (debug build) in a project with an empty `lib.msl` and a bench of one empty module, and in `examples/rc`; CPU time (user plus system) of five runs, sorted, the median in bold. The machine ran several other builds (load average 27 to 36), so the figures are an upper estimate with a wide spread.
+
+| Design | Five runs (ms) | Median (ms) |
+| --- | --- | --- |
+| empty | 730 820 910 960 1030 | **910** |
+| `examples/rc` | 770 990 1260 1920 1980 | **1260** |
+
+Whole-process time includes the start of the binary and the project reader, so the figures bound the elaboration from above.
+
+## The bound of T11's timing guard
+
+The guard measures inside the test process, with no process start: the median of five elaborations of an empty design and of the `rc` example, taken in the same run. Its bound is that the median of each, after on-demand loading, is not above the median measured by the same guard on the commit before T11 (T11 records those two numbers here, in a table below this one, in its commit), times 1.25. The guard also asserts that the standard library's namespaces no path reaches are not in the POM, so the speed claim never stands alone. The CLI figures above are the context, not the bound: a bound taken from a loaded machine and a whole process would be too loose to catch a regression.
+
+### What the guard measures, and the numbers before T11 (T11, 2026-12-10)
+
+A time alone was no usable bound on this machine: the median elaboration of the empty design moved from 250 ms (the guard alone) to 1.4 s (the guard among the other tests of the `std` target, with other agents' builds at load 10 to 27 on 12 cores), and so did the thread's processor time. So the guard (`on_demand::the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound`, `crates/piperine-language/tests/std/on_demand.rs`) measures each elaboration (design built from its sources, then `Elaborator::run` of its top) in this thread's processor time (`/proc/thread-self/schedstat`) between two runs of a reference workload (a parse of the 17 library files the prelude reaches), and takes the ratio of the elaboration to the mean of the two references; the median of five such ratios, after one round not counted, is what it bounds. The ratio held within about ten per cent across every load seen. The bound is the one stated above, applied to the ratio: the ratio after T11 is not above the ratio measured before T11, times 1.25.
+
+Measured by that guard on the commit before T11 (`fca34d585`, the T11 lowering reverted, the guard in place), five runs of the whole `std` target and three of the guard alone, load average 11 to 17:
+
+| Design | Ratios (whole target) | Ratios (alone) | Median ratio: the guard's constant | Median time, alone | Median time, whole target |
+| --- | --- | --- | --- | --- | --- |
+| empty | 1.867 1.947 1.896 1.848 1.857 | 1.962 1.962 1.962 | **1.92** | 203 ms | 279 to 387 ms |
+| `rc` | 2.033 2.030 2.023 2.000 2.000 | 2.078 2.077 2.077 | **2.03** | 212 ms | 308 to 467 ms |
+
+The bound is therefore 2.40 for the empty design and 2.54 for `rc`. After T11, the same eight runs (load 9 to 23): empty 2.043 2.044 2.088 2.020 1.775 / 2.066 1.747 1.978 (median 2.03), `rc` 2.117 1.601 2.102 2.001 2.080 / 2.097 1.990 2.121 (median 2.09): about five per cent more, the cost of reading the names of the library's files once more to find which to read. Before T12 the prelude reaches every file of the library, so on-demand loading spares nothing yet; the guard's other assertion (no file of `std/spice/` is read by these designs, every other embedded file is) is what makes it mean something after T12.

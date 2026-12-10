@@ -5,6 +5,7 @@ use crate::pom::declaration::{ConstData, DeclarationData, DeclarationKind, Names
 use crate::pom::Design;
 use crate::pom::meta::PomMetadata;
 use crate::pom::source::SourceProvider;
+use crate::pom::standard_library::StandardLibraryReach;
 use std::path::PathBuf;
 use crate::pom::ids::{DeclarationId, FileId};
 use crate::msl::Span;
@@ -88,8 +89,17 @@ impl Lowerer<'_> {
             ast::ItemKind::Nature(n) => self.nature_declaration(n),
             ast::ItemKind::Module(m) => self.module_declaration(m),
             ast::ItemKind::Behavior(b) => self.behavior_declaration(b),
+            ast::ItemKind::Alias(a) => self.alias_declaration(a),
             ast::ItemKind::Error => DeclarationKind::Error,
         }
+    }
+
+    /// An `alias` item as written (§8.6): its generics as children, its target path and its binding block.
+    fn alias_declaration(&mut self, a: &ast::AliasDeclaration) -> DeclarationKind {
+        self.generics(&a.generics);
+        let target = self.path(&a.target);
+        let bindings = a.bindings.as_ref().map(|fields| fields.iter().map(|f| self.field_initializer(f)).collect());
+        DeclarationKind::Alias(crate::pom::declaration::AliasData { target, bindings })
     }
 
     /// `const NAME: ty = value;` (the owner is the constant itself).
@@ -100,9 +110,17 @@ impl Lowerer<'_> {
     }
 
     /// Lower every item of `ast` as a child of the namespace `ns`.
-    pub(crate) fn lower_file(design: &mut Design, file: FileId, ns: DeclarationId, ast: &ast::File, provider: &dyn SourceProvider, path: PathBuf) {
+    pub(crate) fn lower_file(
+        design: &mut Design,
+        file: FileId,
+        ns: DeclarationId,
+        ast: &ast::File,
+        provider: &dyn SourceProvider,
+        path: PathBuf,
+        standard_library: Option<&mut StandardLibraryReach>,
+    ) {
         let chain = vec![provider.canonical(&path)];
-        let mut lw = Lowerer { design, file, owner: ns, provider, path, is_root: true, inline: Vec::new(), chain };
+        let mut lw = Lowerer { design, file, owner: ns, provider, path, is_root: true, inline: Vec::new(), chain, standard_library };
         // The `//!` comments at the top of a file are the file namespace's docs.
         lw.design.declaration_mut(ns).meta.docs = ast.inner_docs.iter().map(|d| Self::doc(d, true, file)).collect();
         for item in &ast.items {
@@ -121,6 +139,7 @@ impl Lowerer<'_> {
             ast::ItemKind::Mod(m) => Some(&m.name),
             ast::ItemKind::Nature(n) => Some(&n.name),
             ast::ItemKind::Module(m) => Some(&m.name),
+            ast::ItemKind::Alias(a) => Some(&a.name),
             ast::ItemKind::Impl(_) | ast::ItemKind::Use(_) | ast::ItemKind::Behavior(_) | ast::ItemKind::Error => None,
         }
     }

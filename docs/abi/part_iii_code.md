@@ -71,14 +71,21 @@ element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `A
 | `TICK` | 22 | — | 8 (`I64`) | the last tick not after the instant | — |
 | `HORIZON` | 23 | — | 8 (`I64`) | the last tick through which nothing that triggers the reaction, or that it reads, can change | — |
 | `STEP_BOUND` | 24 | — | 8 | — | a **step bound**: the next transient step is at most this many seconds |
+| `TERM_KERNEL_LAG` | 25 | `terms` | 8 | the lag, in seconds, at which the solver asks for the kernel of a `CONVOLUTION` term | — |
+| `TERM_KERNEL_VALUE` | 26 | `terms` | 8 | — | the second integral `K` of the kernel at that lag (6.1.1) |
+| `TERM_STEADY_GAIN` | 27 | `terms` | 8 | — | the integral of the kernel, its gain for a constant value (6.1.1) |
+| `TERM_RESPONSE` | 28 | `terms` | 16 | — | the kernel's frequency response at `FREQUENCY`: the real part, then the imaginary (6.1.1) |
 
-Aspects 1 to 16 are named `<TABLE>_<FACET>`. Aspects 17 to 23 are the **call environment**: the values
+Aspects are numbered in the order they were added, and grouped by name, not by range. The
+**facets** are named `<TABLE>_<FACET>`: aspects 1 to 16, and the four facets of a `CONVOLUTION` term,
+25 to 28 (6.1.1). The **call environment** is `TIME`, `FREQUENCY`, `EQUILIBRIUM`,
+`MINIMUM_CONDUCTANCE`, `SOURCE_SCALE`, `TICK` and `HORIZON` (17 to 23): the values
 that belong to one call and to no net. `TIME`, `FREQUENCY`, `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE` and
 `EQUILIBRIUM` are the language's `now()`, `freq()`, `gmin()`, `source_scale()` and `analysis(Static)`.
 The environment of an instant is not that of a solve: in an instant the two continuation values are at
 rest.
 
-Aspect 24, `STEP_BOUND`, is not part of the environment. It is a result of an analog function, like a
+The **step bound**, `STEP_BOUND` (24), is not part of the environment. It is a result of an analog function, like a
 term's value, that needs no table because the solver keeps nothing for it but the smallest: the
 language's `bound_step(dt)`. A function MAY write it more than once, each write with its own buffer. At
 an accepted solution the solver takes the smallest of every step bound that the kept results of the
@@ -114,6 +121,8 @@ V8).
 | `EVENT_PIN_FIRED` | — | read, under condition 1; write | read; commit target |
 | `TERM_VALUE`, `LIMIT_PROPOSED`, `SMALL_SIGNAL_SOURCE_STRENGTH`, `CROSSING_VALUE`, `OPERATING_POINT_VARIABLE_VALUE`, `TRACE_RECORD`, `STEP_BOUND` | write | — | — |
 | `TERM_DELAY` | write, on a term whose operator is `DELAY` | — | — |
+| `TERM_KERNEL_LAG` | read, under condition 4 | — | — |
+| `TERM_KERNEL_VALUE`, `TERM_STEADY_GAIN`, `TERM_RESPONSE` | write, on a term whose operator is `CONVOLUTION`, under condition 4 | — | — |
 | `LIMIT_VALUE` | read, write | — | — |
 | `LIMIT_PREVIOUS`, `LIMIT_AGE`, `SMALL_SIGNAL_SOURCE_VALUE` | read | — | — |
 | `TIME`, `EQUILIBRIUM` | read | — | read |
@@ -121,7 +130,7 @@ V8).
 | `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE` | read | read | read |
 | `TICK`, `HORIZON` | — | — | read |
 
-Three conditions belong to the same rule.
+Five conditions belong to the same rule.
 
 1. *A change produces only an occurrence.* A digital function that reads `DISCRETE_PIN_CHANGED` or
    `EVENT_PIN_FIRED` MUST write nothing but `EVENT_PIN_FIRED`. A change is visible for one microstep,
@@ -129,6 +138,17 @@ Three conditions belong to the same rule.
 2. *Untracked nets.* No function reads any aspect of a discrete pin flagged `UNTRACKED` or
    `RECORD_STREAM`, and a reaction reads only its value.
 3. *No arrays in analog code.* An analog function MUST NOT read a discrete pin that is an array.
+
+4. *A kernel is constant during an analysis.* A function that writes `TERM_KERNEL_VALUE` writes
+   nothing else, for one term, and reads only `TERM_KERNEL_LAG` of that term and `DISCRETE_PIN_VALUE`.
+   A function that writes `TERM_STEADY_GAIN` writes nothing else, for one term, and reads only
+   `DISCRETE_PIN_VALUE`. A function that writes `TERM_RESPONSE` writes nothing else, for one term, and
+   reads only `FREQUENCY` and `DISCRETE_PIN_VALUE`. None of the three declares a partial. That the
+   discrete pins they read lie in the parameter cone is a property of the circuit, not of the shape:
+   it is checked at bind (Annex D).
+5. *One kernel per convolution.* Every term whose operator is `CONVOLUTION` has exactly one function
+   that writes its `TERM_KERNEL_VALUE`, one that writes its `TERM_STEADY_GAIN` and one that writes its
+   `TERM_RESPONSE`; a term of another operator has none.
 
 Condition 3 costs no capability. The front end never emits such a read: for each array element that an
 `analog` block reads it makes a single-valued mirror, defined as that element, and the analog code
@@ -331,5 +351,6 @@ and then read **every where condition of every instance** of the design. If any 
 write is refused, nothing changes, and the refusal names the instance and the condition's pin.
 
 **9.5 Finite values.** A value that is not finite, in anything the present solve reads (a term, a
-delay, a limit, a wanted partial), fails the solve with the instance, the entry and its origin. A
+delay, a limit, a wanted partial, a kernel value, a steady gain, a response), fails the solve with the
+instance, the entry and its origin. A
 crossing value that is not a number does not fire; an infinite one fails the solve.

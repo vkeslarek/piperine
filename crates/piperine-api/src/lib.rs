@@ -70,7 +70,7 @@ pub use render_number::RenderNumber;
 pub use failure::Failure;
 pub use held::ApiHeld;
 pub use piperine_language::types::LogicPattern;
-pub use metadata::{Metadata, ParamInfo, PortInfo, StreamInfo};
+pub use metadata::{DeclaredAlias, AliasInfo, Metadata, ParamInfo, ParamSource, PortInfo, StreamInfo};
 pub use plot::Plot;
 pub use probe::{Column, Probe};
 pub use project::{Checked, ApiProject};

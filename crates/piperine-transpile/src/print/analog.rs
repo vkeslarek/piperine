@@ -29,7 +29,7 @@ use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
-use crate::print::{ContributionSums, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
+use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -56,21 +56,7 @@ pub struct Slice {
 impl<'a> AnalogPrinter<'a> {
     /// A printer for the body's plan, with analog reads and contribution sums prepared.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
-        let reads = ExpressionReads {
-            nodes: body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
-            limits: body.limits().iter().map(|s| Text::generated(&format!("{}_limit", s.name))).collect(),
-            stimuli: body.stimuli().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
-            carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
-            flows: (0..body.branches().len() as u32).map(|b| Self::flow_name(b)).collect(),
-            derivatives: (0..body.derivatives().len() as u32).map(Self::derivative_pin).collect(),
-            delays: (0..body.delays().len() as u32).map(|k| Text::generated(&format!("delay{k}_value"))).collect(),
-            noises: (0..body.noise_sources().len() as u32).map(crate::print::NoisePrinter::input_name).collect(),
-            session_parameters: (0..body.session_parameters().len() as u32).map(|k| Text::generated(&format!("simparam{k}"))).collect(),
-            param_previous: (0..body.params().len() as u32).map(|p| Self::param_part(body, p, "previous")).collect(),
-            previous: (0..body.carriers().len() as u32).map(|c| Self::carrier_part(body, c, "previous")).collect(),
-            others: (0..body.carriers().len() as u32).map(|c| Self::carrier_part(body, c, "others")).collect(),
-            driving: (0..body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(body, c)).collect(),
-        };
+        let reads = Self::expression_reads(body);
         let sums = ContributionSums::needed(body).then(|| ContributionSums::of(body));
         let values = ExpressionPrinter::of_body(body.ir(), body).with_reads(reads);
         let values = match &sums {
@@ -78,6 +64,26 @@ impl<'a> AnalogPrinter<'a> {
             None => values,
         };
         AnalogPrinter { ir: body.ir(), body, plan, values, sums }
+    }
+
+    /// The names of the analog read forms of `body`'s expression printers: each site's output, pin or input variable.
+    pub(crate) fn expression_reads(body: Body<'a>) -> ExpressionReads {
+        ExpressionReads {
+            nodes: body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
+            limits: body.limits().iter().map(|s| Text::generated(&format!("{}_limit", s.name))).collect(),
+            stimuli: body.stimuli().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
+            carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
+            flows: (0..body.branches().len() as u32).map(|b| Self::flow_name(b)).collect(),
+            derivatives: (0..body.derivatives().len() as u32).map(Self::derivative_pin).collect(),
+            delays: (0..body.delays().len() as u32).map(|k| Text::generated(&format!("delay{k}_value"))).collect(),
+            convolutions: (0..body.convolutions().len() as u32).map(|k| Text::generated(&format!("convolution{k}_value"))).collect(),
+            noises: (0..body.noise_sources().len() as u32).map(crate::print::NoisePrinter::input_name).collect(),
+            session_parameters: (0..body.session_parameters().len() as u32).map(|k| Text::generated(&format!("simparam{k}"))).collect(),
+            param_previous: (0..body.params().len() as u32).map(|p| Self::param_part(body, p, "previous")).collect(),
+            previous: (0..body.carriers().len() as u32).map(|c| Self::carrier_part(body, c, "previous")).collect(),
+            others: (0..body.carriers().len() as u32).map(|c| Self::carrier_part(body, c, "others")).collect(),
+            driving: (0..body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(body, c)).collect(),
+        }
     }
 
     /// The expression printer of the body, its analog reads named.
@@ -100,6 +106,8 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::BranchFlow(b) => Self::flow_name(b),
             PlanSource::Derivative(k) => Self::derivative_pin(k),
             PlanSource::Delay(k) => Text::generated(&format!("delay{k}_value")),
+            PlanSource::Convolution(k) => Text::generated(&format!("convolution{k}_value")),
+            PlanSource::KernelLag(_) => Text::generated("kernel_lag"),
             PlanSource::LimitValue(k) => site(self.body.limits(), k, "limit"),
             PlanSource::StimulusValue(k) => site(self.body.stimuli(), k, "stim"),
             PlanSource::NoiseValue(k) => Text::generated(&format!("noise{k}_input")),
@@ -182,6 +190,8 @@ impl<'a> AnalogPrinter<'a> {
             PlanTerm::DerivativeState(k) => format!("d{k}.state"),
             PlanTerm::DelayOutput(k) => format!("delay{k}.value"),
             PlanTerm::DelayHistory(k) => format!("delay{k}.history"),
+            PlanTerm::ConvolutionOutput(k) => format!("convolution{k}.value"),
+            PlanTerm::ConvolutionHistory(k) => format!("convolution{k}.history"),
         }
     }
 
@@ -221,6 +231,11 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::Trace(k) => format!("trace:{k}"),
             PlanTarget::DelayTime(k) => format!("delay{k}.history.TIME"),
             PlanTarget::DelayMaximum(k) => format!("delay{k}.max"),
+            PlanTarget::KernelValue(k) => format!("convolution{k}.history.KERNEL_VALUE"),
+            PlanTarget::SteadyGain(k) => format!("convolution{k}.history.STEADY_GAIN"),
+            PlanTarget::Response(k) => format!("convolution{k}.history.RESPONSE"),
+            PlanTarget::ConvolutionRelativeTolerance(k) => format!("convolution{k}.reltol"),
+            PlanTarget::ConvolutionAbsoluteTolerance(k) => format!("convolution{k}.abstol"),
         }
     }
 
@@ -346,6 +361,9 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 Expression::Delay(k) => {
                     sources.insert(PlanSource::Delay(*k));
+                }
+                Expression::Convolution(k) => {
+                    sources.insert(PlanSource::Convolution(*k));
                 }
                 Expression::Noise(k) => {
                     sources.insert(PlanSource::NoiseValue(*k));
@@ -482,7 +500,11 @@ impl<'a> AnalogPrinter<'a> {
         holders.extend(TracePrinter::holders(self.body));
         let slice = self.slice(PlanMode::Terms, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
-        let delays = DelayPrinter::new(self).states()?;
+        let mut delays = DelayPrinter::new(self).states()?;
+        // a convolution's input is bound where a delay's is, outside every condition (§14 rule 9)
+        let convolutions = ConvolutionPrinter::new(self).states()?;
+        delays.lines.extend(convolutions.lines);
+        delays.sources.extend(convolutions.sources);
         let mut used = slice.sources.clone();
         used.extend(states.sources.iter().copied());
         used.extend(delays.sources.iter().copied());
@@ -496,6 +518,9 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 PlanTarget::Term(PlanTerm::DelayOutput(k)) => {
                     used.insert(PlanSource::Delay(*k));
+                }
+                PlanTarget::Term(PlanTerm::ConvolutionOutput(k)) => {
+                    used.insert(PlanSource::Convolution(*k));
                 }
                 PlanTarget::Term(PlanTerm::Eq(b)) => {
                     if let Some(branch) = self.body.branches().get(*b as usize) {
@@ -658,6 +683,8 @@ impl<'a> AnalogPrinter<'a> {
                 PlanTerm::DerivativeState(k) => format!("-{}", DerivativePrinter::state_name(k)),
                 PlanTerm::DelayOutput(k) => self.read_name(PlanSource::Delay(k)),
                 PlanTerm::DelayHistory(k) => format!("-{}", DelayPrinter::input_name(k)),
+                PlanTerm::ConvolutionOutput(k) => self.read_name(PlanSource::Convolution(k)),
+                PlanTerm::ConvolutionHistory(k) => format!("-{}", ConvolutionPrinter::input_name(k)),
                 PlanTerm::Eq(b) => {
                     let Some(branch) = self.body.branches().get(b as usize) else {
                         return Err(self.unsupported(&format!("the equation term of branch {b}")));

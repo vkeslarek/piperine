@@ -120,6 +120,8 @@ impl SpecifiedShape {
             negative: GROUND,
             state_tolerance: SESSION_DEFAULT,
             maximum_delay: SESSION_DEFAULT,
+            compaction_relative_tolerance: SESSION_DEFAULT,
+            compaction_absolute_tolerance: SESSION_DEFAULT,
         };
         let partial = RawPartial { write: 0, write_offset: 0, read: 0, read_offset: 0 };
         let analog = Rows::function(
@@ -481,7 +483,14 @@ impl AccessUse {
         let write = RawWrite { aspect: self.aspect, index: 0 };
         let pins = matches!(self.aspect, aspect::DISCRETE_PIN_VALUE | aspect::EVENT_PIN_FIRED);
         let firing = Rows::write(aspect::EVENT_PIN_FIRED, 0);
+        if Self::is_kernel_aspect(self.aspect) {
+            self.with_kernel_functions(&mut shape);
+        }
         match (self.user, self.mode) {
+            // the lag is read under condition 4: by the function that writes the term's kernel value
+            (AccessUser::AnalogFunction, AccessMode::Read) if self.aspect == aspect::TERM_KERNEL_LAG => {
+                shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![read], vec![Rows::write(aspect::TERM_KERNEL_VALUE, 0)], vec![]))
+            }
             (AccessUser::AnalogFunction, AccessMode::Read) => shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![read], vec![Rows::write(aspect::TERM_VALUE, 0)], vec![])),
             (AccessUser::DigitalFunction, AccessMode::Read) => shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![read], vec![firing], vec![])),
             (AccessUser::AnalogFunction, AccessMode::Write) if !pins => shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![], vec![write], vec![])),
@@ -491,6 +500,32 @@ impl AccessUse {
             _ => return None,
         }
         Some(shape)
+    }
+
+    /// Whether `number` is one of the four aspects of the kernel of a `CONVOLUTION` term (ABI §6.1.1).
+    fn is_kernel_aspect(number: u32) -> bool {
+        (aspect::TERM_KERNEL_LAG..=aspect::TERM_RESPONSE).contains(&number)
+    }
+
+    /// Makes the term a `CONVOLUTION` term with one writer of each kernel aspect (ABI §7.3, conditions 4 and 5), but
+    /// the one the cell's own analog function writes: the lag's reader writes the kernel value.
+    fn with_kernel_functions(&self, shape: &mut SpecifiedShape) {
+        shape.terms[0].operator = term_operator::CONVOLUTION;
+        let cell_writes = match (self.user, self.mode) {
+            (AccessUser::AnalogFunction, AccessMode::Read) if self.aspect == aspect::TERM_KERNEL_LAG => Some(aspect::TERM_KERNEL_VALUE),
+            (AccessUser::AnalogFunction, AccessMode::Write) => Some(self.aspect),
+            _ => None,
+        };
+        let writers = [
+            ("kernel", vec![RawRead { aspect: aspect::TERM_KERNEL_LAG, index: 0, element: 0 }], aspect::TERM_KERNEL_VALUE),
+            ("steady", vec![], aspect::TERM_STEADY_GAIN),
+            ("response", vec![RawRead { aspect: aspect::FREQUENCY, index: 0, element: 0 }], aspect::TERM_RESPONSE),
+        ];
+        for (name, reads, written) in writers {
+            if cell_writes != Some(written) {
+                shape.functions.push(Rows::function(name, "t.msl:21:1", reads, vec![Rows::write(written, 0)], vec![]));
+            }
+        }
     }
 
     /// A reaction that listens to the clock.
@@ -527,8 +562,8 @@ impl Columns {
 #[test]
 fn every_cell_outside_the_access_table_of_the_specification_is_refused() {
     let specification = SpecificationTables::read();
-    assert_eq!(specification.access_rows.len(), 13, "the table of 7.3 has thirteen rows");
-    assert_eq!(AccessTable::ROWS.len(), 13);
+    assert_eq!(specification.access_rows.len(), 15, "the table of 7.3 has fifteen rows");
+    assert_eq!(AccessTable::ROWS.len(), 15);
     let mut tried = 0;
     let mut refused = 0;
     for row in &specification.access_rows {
@@ -552,7 +587,7 @@ fn every_cell_outside_the_access_table_of_the_specification_is_refused() {
     }
     assert!(tried >= 100 && refused > 50, "the cells were tried: {tried}, of which {refused} refused");
     let named: usize = specification.access_rows.iter().map(|row| row.aspect_names.len()).sum();
-    assert_eq!(named, 24, "every aspect is in a row of the table");
+    assert_eq!(named, 28, "every aspect is in a row of the table");
 }
 
 #[test]

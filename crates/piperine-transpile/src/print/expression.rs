@@ -133,6 +133,8 @@ pub struct ExpressionReads {
     pub derivatives: Vec<String>,
     /// By delay site: the variable of its output pin (`delay<k>.value`).
     pub delays: Vec<String>,
+    /// By convolution site: the variable of its output pin (`convolution<k>.value`).
+    pub convolutions: Vec<String>,
     /// By noise source: the variable of its input's `VALUE` (`noise<k>.value`). A body
     /// printed with none reads 0 where a source is read: a reaction or a guard (§14.8.5).
     pub noises: Vec<String>,
@@ -254,6 +256,14 @@ impl<'a> ExpressionPrinter<'a> {
             .chain(body.nodes().iter().map(|n| Text::identifier(&n.name)))
             .chain(body.carriers().iter().map(|c| Text::identifier(&c.name)))
             .collect()
+    }
+
+    /// This printer over `locals`, a table of locals of `body`'s own besides the body's (a convolution site's): a
+    /// `Local` read indexes it.
+    pub fn with_locals(self, body: Body<'a>, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
+        let params: Vec<String> = body.params().iter().map(|p: &BodyParam| Text::identifier(&p.name)).collect();
+        let reserved = Self::reserved(&body, &params);
+        ExpressionPrinter { locals: Self::names(locals, &reserved), statements: StatementPrinter::of_locals(locals), ..self }
     }
 
     /// This printer with the analog read forms printing as `reads` names them.
@@ -590,6 +600,7 @@ impl<'a> ExpressionPrinter<'a> {
             | Expression::Flow { .. }
             | Expression::Derivative(_)
             | Expression::Delay(_)
+            | Expression::Convolution(_)
             | Expression::Noise(_)
             | Expression::SessionParameter { .. }
             | Expression::ParamPrevious(_)
@@ -790,6 +801,10 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Delay(k) => match self.analog.as_ref().and_then(|r| r.delays.get(*k as usize)) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "the output of a delay site")),
+            },
+            Expression::Convolution(k) => match self.analog.as_ref().and_then(|r| r.convolutions.get(*k as usize)) {
+                Some(name) => atom(self.read(name)),
+                None => Err(self.unsupported(e, "the output of a convolution site")),
             },
             // `simparam(name)`: the pin's value, `Some` when the host gave the parameter, else `None`; in a
             // generic block its payload is an `R`

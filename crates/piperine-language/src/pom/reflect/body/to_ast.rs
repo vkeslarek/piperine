@@ -487,6 +487,7 @@ impl<'d> Rebuild<'d> {
             }),
             DeclarationKind::Module(m) => ast::ItemKind::Module(self.module_declaration(d, m)),
             DeclarationKind::Behavior(b) => ast::ItemKind::Behavior(self.behavior(d, b)),
+            DeclarationKind::Alias(a) => ast::ItemKind::Alias(self.alias(d, a)),
             DeclarationKind::Error => ast::ItemKind::Error,
             other => unreachable!("a {} is not an item", other.label()),
         };
@@ -632,6 +633,16 @@ impl<'d> Rebuild<'d> {
             },
         };
         ast::SyntaxGeneration { kind, span: Self::location(data.span) }
+    }
+
+    /// Rebuild an `alias` item: its generics, target and block as written (§8.6).
+    fn alias(&self, d: DeclarationId, a: &crate::pom::declaration::AliasData) -> ast::AliasDeclaration {
+        ast::AliasDeclaration {
+            name: Self::identifier(self.name(d)),
+            generics: self.generics(d),
+            target: self.path(a.target),
+            bindings: a.bindings.as_ref().map(|fields| fields.iter().map(|f| self.field_initializer(f)).collect()),
+        }
     }
 
     /// Rebuild an analog statement body or digital item body for a behavior.

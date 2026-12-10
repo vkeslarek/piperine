@@ -13,12 +13,14 @@ piperine-transpile = { path = "../piperine-transpile" }
 piperine-api = { path = "../piperine-api" }
 piperine-solver = { path = "../piperine-solver" }
 tempfile.workspace = true
+toml = "1.1.2"
 
 [dev-dependencies]
 piperine-ir-fixtures = { path = "../piperine-ir-fixtures" }
 piperine-numbers-fixtures = { path = "../piperine-numbers-fixtures" }
 piperine-numbers = { path = "../piperine-numbers" }
 num-bigint = "0.4"
+serde_json = "1"
 
 # The buck's targets run by name, not by `cargo test` (MD-77; registered in `suite_hygiene.rs`).
 

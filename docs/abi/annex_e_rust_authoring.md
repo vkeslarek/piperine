@@ -53,7 +53,7 @@ entry was declared (ABI §1.5), and then the methods of its own table:
 | --- | --- |
 | `ContinuousPinSpecification` | `unit`, `hold_potential`, `potential_tolerance`, `flow_tolerance` |
 | `DiscretePinSpecification` | `unit`, `flag(DiscretePinFlag)`, `initial_value(bytes)`, `element_count` |
-| `TermSpecification` | `state_tolerance(ToleranceSource)`, `maximum_delay(ToleranceSource)` |
+| `TermSpecification` | `state_tolerance(ToleranceSource)`, `maximum_delay(ToleranceSource)`, `compaction_relative_tolerance(ToleranceSource)`, `compaction_absolute_tolerance(ToleranceSource)` |
 | `CrossingSpecification` | `time_tolerance(ToleranceSource)`, `value_tolerance(ToleranceSource)` |
 | `FunctionSpecification` | `read::<T>`, `read_array`, `read_bytes`, `write::<T>`, `write_bytes`, `partial`, `partial_at`, `owns_limit_correction` |
 | `ReactionSpecification` | `triggered_by`, `read::<T>`, `read_array`, `read_bytes`, `commit_site`, `irreversible` |
@@ -62,14 +62,17 @@ The other specifications have no method beyond `origin`. A **linkage** is a cons
 `Linkage`: `private()`, `port(position)`, `parameter()`, the ten session nets (`temperature()`,
 `temperature_given()`, `resolution()`, `analysis_dc()`, `analysis_transient()`, `analysis_ac()`,
 `analysis_noise()`, `start()`, `settle()`, `session_parameter()`), and the method `optional()`
-after any of them (ABI §5). A **term end** is `TermEnd::Pin(index)` or `TermEnd::Ground`; a
+after any of them (ABI §5). A **term operator** is `TermOperator::Direct`, `TimeDerivative`, `Delay` or `Convolution`
+(ABI §6.1). A **term end** is `TermEnd::Pin(index)` or `TermEnd::Ground`; a
 **tolerance source** is `ToleranceSource::SessionDefault` or `ToleranceSource::Pin(index)`.
 
 A read is `Read::<aspect>(index)` and a write is `Write::<aspect>(index)`, one constructor per
 aspect that ABI §7.3 allows; `Read::element(n)` and `Read::whole_array()` choose an element of an
 array. The call environment is read with `Read::time()`, `frequency()`, `equilibrium()`,
 `minimum_conductance()`, `source_scale()`, `tick()` and `horizon()`, and the step bound is written
-with `Write::step_bound()`. `FunctionSpecification::read::<T>` returns the `ReadPosition` of the
+with `Write::step_bound()`. The kernel of a `CONVOLUTION` term is read with `Read::term_kernel_lag(term)`
+and written with `Write::term_kernel_value(term)`, `Write::term_steady_gain(term)` and
+`Write::term_response(term)` (ABI §6.1.1); the response is written as `[f64; 2]`, the real part first. `FunctionSpecification::read::<T>` returns the `ReadPosition` of the
 read and `write::<T>` the `WritePosition` of the write; `partial(write, read)` declares one entry of
 `partials` (ABI §7.4), and `partial_at` the same between bytes inside a layout. A commit site is a
 `CommitSiteSpecification` (`new(target, offset, length)`, `discrete_pin(pin, offset, length)`,
@@ -144,7 +147,7 @@ expression of the table's typed index. A key that is not in the set is error E10
 | `continuous_pin` | helper | a field `ContinuousPinIndex` | `name = …`, `linkage = …`, `unit = …`, `hold_potential = …`, `potential_tolerance = …`, `flow_tolerance = …` | one `ShapeBuilder::continuous_pin` in `declare` |
 | `discrete_pin` | helper | a field `DiscretePinIndex` | `name = …`, `linkage = …`, `layout = …`, `unit = …`, `initial_value = …`, `element_count = …`, `untracked`, `record_stream`, `relaxed_loop_allowed`, `structural`, `where_condition` | one `ShapeBuilder::discrete_pin`; each flag is a `DiscretePinFlag` |
 | `event_pin` | helper | a field `EventPinIndex` | `name = …`, `linkage = …` | one `ShapeBuilder::event_pin` |
-| `term` | helper | a field `TermIndex` | `name = …`, `operator = …`, `positive = …`, `negative = …`, `state_tolerance = …`, `maximum_delay = …` | one `ShapeBuilder::term` |
+| `term` | helper | a field `TermIndex` | `name = …`, `operator = …`, `positive = …`, `negative = …`, `state_tolerance = …`, `maximum_delay = …`, `compaction_relative_tolerance = …`, `compaction_absolute_tolerance = …` | one `ShapeBuilder::term` |
 | `limit` | helper | a field `LimitIndex` | `name = …` | one `ShapeBuilder::limit` |
 | `small_signal_source` | helper | a field `SmallSignalSourceIndex` | `name = …`, `kind = …` | one `ShapeBuilder::small_signal_source` |
 | `crossing` | helper | a field `CrossingIndex` | `name = …`, `event_pin = …`, `time_tolerance = …`, `value_tolerance = …` | one `ShapeBuilder::crossing` |
@@ -169,7 +172,7 @@ and a tolerance source that is a pin) names a field **declared above** the one t
 `GROUND` and `SESSION_DEFAULT` are written as the constants they are. A pin names its `linkage`,
 which is the constructor of `Linkage` of the same name (`port(0)`, `parameter`, `private`, and a
 method after it: `port(2).optional()`); a discrete pin, an operating-point variable and a trace
-name their `layout`, a term its `operator` (`direct`, `time_derivative`, `delay`) and a
+name their `layout`, a term its `operator` (`direct`, `time_derivative`, `delay`, `convolution`) and a
 small-signal source its `kind` (`noise`, `stimulus`), each a word in snake case for the variant of
 the same name. `initial_value` is a constant expression whose bytes the entry holds.
 

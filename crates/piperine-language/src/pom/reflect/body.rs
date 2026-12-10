@@ -257,6 +257,11 @@ pub struct FieldBinding<'d> {
 }
 
 impl<'d> FieldBinding<'d> {
+    /// Wrap a field initializer of the design.
+    pub(crate) fn new(design: &'d Design, node: &'d BodyFieldInitializer) -> Self {
+        FieldBinding { design, node }
+    }
+
     /// The raw storage node.
     pub fn node(self) -> &'d BodyFieldInitializer {
         self.node

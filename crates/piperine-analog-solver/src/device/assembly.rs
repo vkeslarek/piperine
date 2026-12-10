@@ -10,14 +10,15 @@ use piperine_abi::shape::index::DiscretePinIndex;
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
 use super::cell::RealCell;
-use super::ddt::{DdtStamp, History, DdtStage};
+use super::ddt::{DdtStamp, History, DdtStage, JumpPosition};
+use super::convolution::{CompactionTolerances, ConvolutionStamp, ConvolutionStep, Convolved};
 use super::delay::{DelayStamp, Delayed};
 use super::flow::FlowStamp;
 use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::watch::{WatchAccepted, TraceRecord, Watched, Watches};
-use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan};
+use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use crate::math::linear::Stamp;
@@ -107,6 +108,8 @@ pub(crate) struct InstanceState {
     pub ddt: Vec<History>,
     /// Per term; used by `DELAY` terms only.
     pub delay: Vec<Delayed>,
+    /// Per term; used by `CONVOLUTION` terms only.
+    pub convolution: Vec<Convolved>,
     /// The crossings' and operating-point variables' values at the last accepted solution.
     pub watched: Watched,
 }
@@ -117,6 +120,9 @@ impl InstanceState {
     fn check_finite(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
         self.check_finite_terms(inst)?;
         self.check_finite_limits(inst)?;
+        if need.response {
+            self.check_finite_responses(inst)?;
+        }
         self.check_finite_sources(inst, need)
     }
 
@@ -148,6 +154,11 @@ impl InstanceState {
                     return Self::not_finite(inst, format!("term `{}`.TIME", t.name), &t.origin, td);
                 }
             }
+            if let Some(gain) = self.steady_gain(t) {
+                if !gain.is_finite() {
+                    return Self::not_finite(inst, format!("the steady gain of term `{}`", t.name), &t.origin, gain);
+                }
+            }
             for p in t.direct.iter().map(|(p, _)| p).chain(t.via.iter().map(|(p, _)| p)) {
                 if !fs.jacobian[*p].is_finite() {
                     let f = &inst.functions[fi];
@@ -156,6 +167,57 @@ impl InstanceState {
             }
         }
         Ok(())
+    }
+
+    /// The steady gain of a `CONVOLUTION` term from its writer's last call; `None` for any other term.
+    pub(crate) fn steady_gain(&self, t: &TermPlan) -> Option<f64> {
+        let (f, w) = t.kernel.steady_gain.filter(|_| t.operator == TermOperator::Convolution)?;
+        Some(self.functions[f].f64(w))
+    }
+
+    /// The frequency response of a `CONVOLUTION` term from its writer's last call, as `(real,
+    /// imaginary)`; `None` for any other term.
+    pub(crate) fn response(&self, t: &TermPlan) -> Option<(f64, f64)> {
+        let (f, w) = t.kernel.response.filter(|_| t.operator == TermOperator::Convolution)?;
+        let bytes = &self.functions[f].out[w];
+        Some((RealCell::read(bytes), RealCell::read(bytes.get(RealCell::WIDTH..).unwrap_or_default())))
+    }
+
+    /// A4 over the responses a small-signal sweep reads: both parts of each `CONVOLUTION` term's.
+    fn check_finite_responses(&self, inst: &DeviceInstancePlan) -> Result<(), AnalogError> {
+        for t in &inst.terms {
+            let Some((real, imaginary)) = self.response(t) else { continue };
+            for value in [real, imaginary] {
+                if !value.is_finite() {
+                    return Self::not_finite(inst, format!("the frequency response of term `{}`", t.name), &t.origin, value);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The history part of `CONVOLUTION` term `ti` in a transient solve at `now`, computed once per time:
+    /// its kernel function is called at the lag to each sample and at the step (ABI Annex D). A kernel
+    /// value that is not finite fails the solve naming the term (E0507). `reads` gives everything but the
+    /// limits' held values, which are this instance's.
+    fn convolution_step(&mut self, inst: &DeviceInstancePlan, ti: usize, jump: bool, reads: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<ConvolutionStep, AnalogError> {
+        let t = &inst.terms[ti];
+        let gain = self.steady_gain(t).unwrap_or(f64::NAN);
+        let Some((kf, kw)) = t.kernel.second_integral else {
+            return Err(AnalogError::device_entry(&inst.path, "term", &t.name, &t.origin, "no function writes its kernel value (ABI §7.3, condition 5)".into()));
+        };
+        let InstanceState { functions, convolution, held, .. } = self;
+        let held: &[AssemblyHeld] = held;
+        convolution[ti].step(reads.ambient.time, gain, jump, |lag| {
+            let at = AssemblyReads { lag, held, ..*reads };
+            functions[kf].call(inst, &inst.functions[kf], &at, scratch)?;
+            let value = functions[kf].f64(kw);
+            if value.is_finite() {
+                Ok(value)
+            } else {
+                Self::not_finite(inst, format!("the kernel value of term `{}` at lag {lag}", t.name), &t.origin, value).map(|()| value)
+            }
+        })
     }
 
     /// A4 over the limits: the proposed and limited iterates and the partials of the proposed one are finite.
@@ -226,6 +288,7 @@ pub struct AssemblySnapshot {
     ddt: Vec<Vec<History>>,
     held: Vec<Vec<AssemblyHeld>>,
     delay: Vec<Vec<Delayed>>,
+    convolution: Vec<Vec<Convolved>>,
     watched: Vec<Watched>,
 }
 
@@ -247,6 +310,11 @@ pub struct Assembly {
     /// The transient stage of the last assembly (`None` after an equilibrium one): the stage the
     /// next converged solve's companion currents belong to.
     stage: Option<DdtStage>,
+    /// The run's compaction tolerances: those of a `CONVOLUTION` term that names none of its own.
+    compaction: CompactionTolerances,
+    /// Whether the last assembly was a stage of a step that reads a jump: what a `CONVOLUTION` term's
+    /// history records at acceptance.
+    jump_read: bool,
 }
 
 impl Assembly {
@@ -270,10 +338,17 @@ impl Assembly {
                 held: vec![AssemblyHeld::default(); inst.limits.len()],
                 ddt: vec![History::default(); inst.terms.len()],
                 delay: vec![Delayed::default(); inst.terms.len()],
+                convolution: vec![Convolved::default(); inst.terms.len()],
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), iteration: 0, stage: None }
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, jump_read: false }
+    }
+
+    /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
+    /// uses (ABI §6.1.1, `SESSION_DEFAULT`).
+    pub fn set_compaction_tolerances(&mut self, tolerances: CompactionTolerances) {
+        self.compaction = tolerances;
     }
 
     /// The plan this assembly runs.
@@ -308,10 +383,14 @@ impl Assembly {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             for pass in [true, false] {
                 for (fi, f) in inst.functions.iter().enumerate() {
-                    let needed =
-                        f.rows || (need.stimulus && f.stimulus) || (need.noise && f.noise) || (need.watch && f.watch);
+                    let needed = f.rows
+                        || f.kernel == KernelRole::SteadyGain
+                        || (need.response && f.kernel == KernelRole::Response)
+                        || (need.stimulus && f.stimulus)
+                        || (need.noise && f.noise)
+                        || (need.watch && f.watch);
                     if needed && f.limits == pass {
-                        let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held };
+                        let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
                         if st.functions[fi].call(inst, f, &ctx, &mut self.scratch)? {
                             Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
                         }
@@ -361,6 +440,10 @@ impl Assembly {
                 if t.operator == TermOperator::Delay {
                     let v = Limits::new(inst).linear(t, st).value;
                     st.delay[ti].push(amb.time, v, slots.bound_of(t));
+                }
+                if t.operator == TermOperator::Convolution {
+                    let v = Limits::new(inst).linear(t, st).value;
+                    st.convolution[ti].accept(amb.time, v, amb.is_static, self.jump_read, slots.compaction_of(t, self.compaction));
                 }
             }
         }
@@ -427,6 +510,14 @@ impl Assembly {
         state.valid.then(|| state.f64(w))
     }
 
+    /// The `(t, x)` samples a `CONVOLUTION` term of instance `path` keeps after compaction, oldest
+    /// first; `None` for an unknown instance or a term that is no convolution.
+    pub fn convolution_history(&self, path: &str, name: &str) -> Option<&[(f64, f64)]> {
+        let i = self.plan.instances.iter().position(|inst| inst.path == path)?;
+        let ti = self.plan.instances[i].terms.iter().position(|t| t.name == name && t.operator == TermOperator::Convolution)?;
+        Some(self.state[i].convolution[ti].samples())
+    }
+
     /// Every `TRACE` record written since the last drain, in order.
     pub fn drain_traces(&mut self) -> Vec<TraceRecord> {
         std::mem::take(&mut self.traces)
@@ -487,12 +578,23 @@ impl Assembly {
     ) -> Result<(), AnalogError> {
         self.evaluate(x, amb)?;
         self.stage = stage;
+        self.jump_read = stage.is_some_and(|stage| stage.jump == JumpPosition::Reads);
         out.clear();
+        if stage.is_some() {
+            self.prepare_convolutions(x, amb)?;
+        }
         let slots = SlotView { bytes: &self.slots, written: &self.written };
         for (inst, st) in self.plan.instances.iter().zip(&self.state) {
             for (ti, t) in inst.terms.iter().enumerate() {
                 let linear = Limits::new(inst).linear(t, st);
                 match (t.operator, stage) {
+                    (TermOperator::Convolution, Some(_)) => {
+                        let step = st.convolution[ti].step_at(amb.time, self.jump_read).ok_or_else(|| AnalogError::device(format!("instance `{}`: term `{}`: no convolution step at {}", inst.path, t.name, amb.time)))?;
+                        ConvolutionStamp { term: t, linear }.transient(step, x, out);
+                    }
+                    (TermOperator::Convolution, None) => {
+                        ConvolutionStamp { term: t, linear }.equilibrium(st.steady_gain(t).unwrap_or(f64::NAN), x, out);
+                    }
                     (TermOperator::TimeDerivative, Some(stage)) => DdtStamp { term: t, linear, history: &st.ddt[ti], stage }.stamp(x, out),
                     (TermOperator::TimeDerivative, None) => FlowStamp::new(t, linear).rows(0.0, 0.0, out),
                     (TermOperator::Delay, Some(_)) => {
@@ -510,6 +612,18 @@ impl Assembly {
                     }
                     _ => FlowStamp::new(t, linear).norton(x, out),
                 }
+            }
+        }
+        Ok(())
+    }
+
+    /// Computes, for every `CONVOLUTION` term, the history part of a transient solve at `amb.time`,
+    /// once per time (ABI Annex D, "A convolution in a transient step").
+    fn prepare_convolutions(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
+        for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
+            for ti in (0..inst.terms.len()).filter(|ti| inst.terms[*ti].operator == TermOperator::Convolution) {
+                let reads = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &[], lag: 0.0 };
+                st.convolution_step(inst, ti, self.jump_read, &reads, &mut self.scratch)?;
             }
         }
         Ok(())
@@ -572,7 +686,7 @@ impl Assembly {
         let Some(term_index) = self.plan.instances[index].terms.iter().position(|t| t.name == term) else {
             return Err(AnalogError::device(format!("instance `{instance}` has no term `{term}`")));
         };
-        self.evaluate_for(operating_point, ambient, Need { small_signal: true, ..Need::NEWTON })?;
+        self.evaluate_for(operating_point, ambient, Need { small_signal: true, response: true, ..Need::NEWTON })?;
         let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
         let instance_plan = &self.plan.instances[index];
         Ok(SmallSignal::new(instance_plan, &self.state[index], omega).term_linearization(&instance_plan.terms[term_index]))
@@ -649,7 +763,11 @@ impl Assembly {
     ) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let inst = &self.plan.instances[instance];
         let st = &self.state[instance];
-        let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held };
+        if let Some(t) = inst.terms.iter().find(|t| t.operator == TermOperator::Convolution) {
+            let detail = "a parameter's derivative through a CONVOLUTION term is not computed yet (GAPS.md L102)".to_string();
+            return Err(AnalogError::device_entry(&inst.path, "term", &t.name, &t.origin, detail));
+        }
+        let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
         let pins = ParamPins { listed: wrt };
         let mut d = vec![0.0; inst.terms.len()];
         let mut scratch: Vec<u8> = Vec::new();
@@ -678,6 +796,7 @@ impl Assembly {
             ddt: self.state.iter().map(|s| s.ddt.clone()).collect(),
             held: self.state.iter().map(|s| s.held.clone()).collect(),
             delay: self.state.iter().map(|s| s.delay.clone()).collect(),
+            convolution: self.state.iter().map(|s| s.convolution.clone()).collect(),
             watched: self.state.iter().map(|s| s.watched.clone()).collect(),
         }
     }
@@ -688,6 +807,7 @@ impl Assembly {
             st.ddt.clone_from(&snap.ddt[i]);
             st.held.clone_from(&snap.held[i]);
             st.delay.clone_from(&snap.delay[i]);
+            st.convolution.clone_from(&snap.convolution[i]);
             st.watched.clone_from(&snap.watched[i]);
         }
     }
@@ -755,13 +875,15 @@ pub(crate) struct Need {
     pub watch: bool,
     /// A small-signal linearization: every limit holds `x̂ = x`.
     pub small_signal: bool,
+    /// The frequency responses of `CONVOLUTION` terms (a small-signal sweep).
+    pub response: bool,
 }
 
 impl Need {
-    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false };
-    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true };
-    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true };
-    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false };
+    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false };
+    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true };
+    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true };
+    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false };
 }
 
 /// Everything a read cell's bytes come from.
@@ -771,6 +893,8 @@ pub(crate) struct AssemblyReads<'a> {
     pub slots: &'a [Vec<u8>],
     pub previous: &'a [Vec<u8>],
     pub held: &'a [AssemblyHeld],
+    /// The lag a kernel function reads (`TERM_KERNEL_LAG`); 0 outside a kernel call.
+    pub lag: f64,
 }
 
 impl AssemblyReads<'_> {
@@ -790,6 +914,7 @@ impl AssemblyReads<'_> {
             DevicePlanSource::Ambient(AmbientRead::Frequency) => buf.extend_from_slice(&f(self.ambient.frequency)),
             DevicePlanSource::Ambient(AmbientRead::MinimumConductance) => buf.extend_from_slice(&f(self.ambient.gmin)),
             DevicePlanSource::Ambient(AmbientRead::SourceScale) => buf.extend_from_slice(&f(self.ambient.source_scale)),
+            DevicePlanSource::KernelLag => buf.extend_from_slice(&f(self.lag)),
         }
     }
 }

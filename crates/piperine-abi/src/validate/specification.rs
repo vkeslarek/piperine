@@ -98,7 +98,7 @@ impl<'s> Validator<'s> {
             Entry::Continuous(pin) => Self::unknown_bits("present", pin.present, 0b111),
             Entry::Discrete(pin) => Self::unknown_bits("present", pin.present, 0b11)
                 .or_else(|| Self::unknown_bits("flags", pin.flags, Self::all_discrete_pin_flags())),
-            Entry::Term(term) => Self::unknown_value("operator", term.operator, term_operator::DIRECT, term_operator::DELAY),
+            Entry::Term(term) => Self::unknown_value("operator", term.operator, term_operator::DIRECT, term_operator::CONVOLUTION),
             Entry::Source(source) => Self::unknown_value(
                 "small_signal_source_kind",
                 source.small_signal_source_kind,
@@ -207,6 +207,8 @@ impl<'s> Validator<'s> {
             .or_else(|| self.continuous_or_ground("negative", term.negative))
             .or_else(|| self.tolerance_out_of_range("state_tolerance", term.state_tolerance))
             .or_else(|| self.tolerance_out_of_range("maximum_delay", term.maximum_delay))
+            .or_else(|| self.tolerance_out_of_range("compaction_relative_tolerance", term.compaction_relative_tolerance))
+            .or_else(|| self.tolerance_out_of_range("compaction_absolute_tolerance", term.compaction_absolute_tolerance))
     }
 
     /// A partial of `function` whose write or read is not one of the function's.
@@ -407,7 +409,11 @@ impl<'s> Validator<'s> {
     fn value_not_as_required_in(&self, entry: &Entry<'s>) -> Option<String> {
         match entry {
             Entry::Discrete(pin) => Self::discrete_pin_value_wrong(pin),
-            Entry::Term(term) => self.bound_not_real("state_tolerance", term.state_tolerance).or_else(|| self.bound_not_real("maximum_delay", term.maximum_delay)),
+            Entry::Term(term) => self
+                .bound_not_real("state_tolerance", term.state_tolerance)
+                .or_else(|| self.bound_not_real("maximum_delay", term.maximum_delay))
+                .or_else(|| self.bound_not_real("compaction_relative_tolerance", term.compaction_relative_tolerance))
+                .or_else(|| self.bound_not_real("compaction_absolute_tolerance", term.compaction_absolute_tolerance)),
             Entry::Crossing(crossing) => self.bound_not_real("time_tolerance", crossing.time_tolerance).or_else(|| self.bound_not_real("value_tolerance", crossing.value_tolerance)),
             Entry::Function(function) => self.partial_not_real(function),
             _ => None,

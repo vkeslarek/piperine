@@ -377,11 +377,14 @@ pub enum TermOperator {
     TimeDerivative,
     /// The solver uses the value as it was some seconds earlier.
     Delay,
+    /// The solver keeps the accepted history of the value and adds its convolution with the device's kernel
+    /// (ABI §6.1.1).
+    Convolution,
 }
 
 impl TermOperator {
     /// Every operator, in the order of their constants.
-    const ALL: [TermOperator; 3] = [TermOperator::Direct, TermOperator::TimeDerivative, TermOperator::Delay];
+    const ALL: [TermOperator; 4] = [TermOperator::Direct, TermOperator::TimeDerivative, TermOperator::Delay, TermOperator::Convolution];
 
     /// The operator whose constant is `value`; `None` for a value the contract does not have.
     pub(crate) fn of(value: u32) -> Option<TermOperator> {
@@ -394,6 +397,7 @@ impl TermOperator {
             TermOperator::Direct => 1,
             TermOperator::TimeDerivative => 2,
             TermOperator::Delay => 3,
+            TermOperator::Convolution => 4,
         }
     }
 }
@@ -459,6 +463,10 @@ pub struct TermSpecification<'a> {
     pub state_tolerance: ToleranceSource,
     /// The history bound of a delay.
     pub maximum_delay: ToleranceSource,
+    /// The relative tolerance of the compaction of a convolution's history.
+    pub compaction_relative_tolerance: ToleranceSource,
+    /// The absolute tolerance of the compaction of a convolution's history.
+    pub compaction_absolute_tolerance: ToleranceSource,
 }
 
 impl<'a> TermSpecification<'a> {
@@ -472,6 +480,8 @@ impl<'a> TermSpecification<'a> {
             negative,
             state_tolerance: ToleranceSource::SessionDefault,
             maximum_delay: ToleranceSource::SessionDefault,
+            compaction_relative_tolerance: ToleranceSource::SessionDefault,
+            compaction_absolute_tolerance: ToleranceSource::SessionDefault,
         }
     }
 
@@ -490,6 +500,18 @@ impl<'a> TermSpecification<'a> {
     /// The same term with the pin that gives its maximum delay.
     pub fn maximum_delay(mut self, source: ToleranceSource) -> Self {
         self.maximum_delay = source;
+        self
+    }
+
+    /// The same term with the pin that gives the relative tolerance of its history's compaction.
+    pub fn compaction_relative_tolerance(mut self, source: ToleranceSource) -> Self {
+        self.compaction_relative_tolerance = source;
+        self
+    }
+
+    /// The same term with the pin that gives the absolute tolerance of its history's compaction.
+    pub fn compaction_absolute_tolerance(mut self, source: ToleranceSource) -> Self {
+        self.compaction_absolute_tolerance = source;
         self
     }
 }
@@ -734,11 +756,19 @@ pub enum Aspect {
     Horizon,
     /// Aspect 24.
     StepBound,
+    /// Aspect 25.
+    TermKernelLag,
+    /// Aspect 26.
+    TermKernelValue,
+    /// Aspect 27.
+    TermSteadyGain,
+    /// Aspect 28.
+    TermResponse,
 }
 
 impl Aspect {
     /// Every aspect, in the order of their constants.
-    const ALL: [Aspect; 24] = [
+    const ALL: [Aspect; 28] = [
         Aspect::ContinuousPinValue,
         Aspect::DiscretePinValue,
         Aspect::DiscretePinPrevious,
@@ -762,7 +792,11 @@ impl Aspect {
         Aspect::SourceScale,
         Aspect::Tick,
         Aspect::Horizon,
-        Aspect::StepBound
+        Aspect::StepBound,
+        Aspect::TermKernelLag,
+        Aspect::TermKernelValue,
+        Aspect::TermSteadyGain,
+        Aspect::TermResponse,
     ];
 
     /// The aspect whose constant is `value`; `None` for a value the contract does not have.
@@ -797,6 +831,10 @@ impl Aspect {
             Aspect::Tick => 22,
             Aspect::Horizon => 23,
             Aspect::StepBound => 24,
+            Aspect::TermKernelLag => 25,
+            Aspect::TermKernelValue => 26,
+            Aspect::TermSteadyGain => 27,
+            Aspect::TermResponse => 28,
         }
     }
 }
@@ -861,6 +899,12 @@ impl Read {
     /// Reads the `SmallSignalSourceValue` aspect of the entry.
     pub const fn small_signal_source_value(index: SmallSignalSourceIndex) -> Self {
         Self::of(Aspect::SmallSignalSourceValue, index.position())
+    }
+
+    /// Reads the `TermKernelLag` aspect of the entry: the lag at which the solver asks for the kernel of a
+    /// `CONVOLUTION` term.
+    pub const fn term_kernel_lag(index: TermIndex) -> Self {
+        Self::of(Aspect::TermKernelLag, index.position())
     }
 
     /// Reads the `Time` aspect of the call.
@@ -955,6 +999,22 @@ impl Write {
     /// Writes the `TermDelay` aspect of the entry.
     pub const fn term_delay(index: TermIndex) -> Self {
         Self::of(Aspect::TermDelay, index.position())
+    }
+
+    /// Writes the `TermKernelValue` aspect of the entry: the second integral of a `CONVOLUTION` term's kernel.
+    pub const fn term_kernel_value(index: TermIndex) -> Self {
+        Self::of(Aspect::TermKernelValue, index.position())
+    }
+
+    /// Writes the `TermSteadyGain` aspect of the entry: the integral of a `CONVOLUTION` term's kernel.
+    pub const fn term_steady_gain(index: TermIndex) -> Self {
+        Self::of(Aspect::TermSteadyGain, index.position())
+    }
+
+    /// Writes the `TermResponse` aspect of the entry: the frequency response of a `CONVOLUTION` term's kernel, the
+    /// real part then the imaginary.
+    pub const fn term_response(index: TermIndex) -> Self {
+        Self::of(Aspect::TermResponse, index.position())
     }
 
     /// Writes the `LimitValue` aspect of the entry.

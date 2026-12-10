@@ -1,0 +1,36 @@
+//! The SPICE model library (§22.13): the devices of ngspice-47 as ordinary MSL modules, one namespace per kind of device,
+//! and the shared namespaces `constants` and `temperature`. No item of `std::spice` is in the prelude: a design names the
+//! path (`use std::spice::passive::Resistor;`), which is also what reads the namespace's file (§3.6.2).
+
+/// The version of ngspice the library is written from and the parity targets run against.
+pub const NGSPICE_VERSION: str = "ngspice-47";
+
+pub mod constants;
+
+pub mod temperature;
+
+pub mod passive;
+
+pub mod source;
+
+pub mod controlled;
+
+pub mod switch;
+
+pub mod line;
+
+pub mod diode;
+
+pub mod bipolar;
+
+pub mod jfet;
+
+pub mod mesfet;
+
+pub mod mosfet;
+
+pub mod bsim;
+
+pub mod soi;
+
+pub mod hisim;

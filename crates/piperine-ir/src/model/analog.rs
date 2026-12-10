@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::ExpressionId;
-use crate::model::{IrOrigin};
+use crate::model::{IrOrigin, Local};
 
 /// A `limit` or `ac_stim` site; its index in the body's list is its identity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,6 +55,35 @@ pub struct DelaySite {
     /// `None` bounds the history by `time` itself.
     pub maximum: Option<ExpressionId>,
     /// Source location of the delay site.
+    pub origin: IrOrigin,
+}
+
+/// A `convolve(x, K, steady, response, reltol, abstol)` (§14.14): its output is the private continuous
+/// pin `convolution<k>.value`, an unknown that is `steady·x` in an equilibrium solve, the convolution of
+/// the accepted history of `x` with the kernel in a transient step and `response(freq)·x` in a sweep;
+/// `Expression::Convolution(k)` reads it. Its index in the body's list is its identity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConvolutionSite {
+    /// Name of the convolution site.
+    pub name: String,
+    /// The convolved quantity, an `f64`, evaluated at every accepted solution (§14 rule 9).
+    pub input: ExpressionId,
+    /// The kernel's second integral: a closure `Fn(f64) -> f64` of the lag, constant during an analysis.
+    pub second_integral: ExpressionId,
+    /// The kernel's integral, the gain for a constant signal: an `f64` constant during an analysis.
+    pub steady: ExpressionId,
+    /// The kernel's frequency response: a closure `Fn(f64) -> (f64, f64)` of the frequency in hertz.
+    pub response: ExpressionId,
+    /// The compaction tolerance relative to a sample's magnitude, an `f64` on the parameter cone;
+    /// `None` takes the run's.
+    pub relative_tolerance: Option<ExpressionId>,
+    /// The absolute compaction tolerance, an `f64` on the parameter cone; `None` takes the run's.
+    pub absolute_tolerance: Option<ExpressionId>,
+    /// The locals the two closures bind, their parameters and the `let`s inside them: a `Local` read in
+    /// `second_integral` or `response` indexes this list, not the body's, as a reaction's reads its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locals: Vec<Local>,
+    /// Source location of the convolution site.
     pub origin: IrOrigin,
 }
 

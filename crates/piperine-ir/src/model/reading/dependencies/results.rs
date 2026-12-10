@@ -45,6 +45,8 @@ pub(crate) struct BodyDependencies {
     pub(super) delay_inputs: Vec<Sources>,
     pub(super) delay_times: Vec<Sources>,
     pub(super) delay_maxima: Vec<Sources>,
+    /// Per convolution site: its input, second integral, steady gain, response and two tolerances.
+    pub(super) convolutions: Vec<[Sources; 6]>,
     pub(super) noise_densities: Vec<Sources>,
     pub(super) traces: Vec<Sources>,
 }

@@ -4,3 +4,6 @@
 mod excerpts;
 mod galleries;
 mod library;
+
+mod on_demand;
+mod spice;

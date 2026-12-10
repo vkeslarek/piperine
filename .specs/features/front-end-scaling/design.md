@@ -81,7 +81,7 @@ when it is built (an alias chain is walked once per alias, never per placement),
 starts of one file, built once per file; a line is a binary search, a column the distance to the line start in
 characters, as today. `Locator` holds one `LineTable` per file it meets.
 
-The same table closes row S19 of the scale spike (about 80 % of the elaboration of the 3 000-`let` model): no
+The same table closes row V29 of the scale spike (about 80 % of the elaboration of the 3 000-`let` model): no
 second fix. `GATE FS-P7.1 elaborate` holds it on that model.
 
 `IrOrigin.file` is a `String` cloned per origin. It becomes shared text only if `memory.md` (T33) names it;
@@ -320,18 +320,18 @@ the normative parts of `docs/spec/`, to `docs/abi/` or to the Book.
 
 ## 12. The compact model (FS-P7, amended 2026-12-10)
 
-The rows are those of the scale spike (`spice-models` T17), called S17 to S20 as in the spec. Read on `main`
+The rows are those of the scale spike (`spice-models` T17), called V27 to V30 as in the spec. Read on `main`
 at `8d1e3b9ae` and on `feature/spice-models`; T43 re-takes every path, figure and bound on the merged tree.
 
 | Row | Choice |
 | --- | ------ |
-| S17 | The `analog` function is printed as bounded functions over a frame (§12.1) |
-| S18 | A body `let` is bound once per function that reads it (§12.2); a `let` that reads params alone is computed in `f64` once per load, outside the generic function (§12.3) |
-| S19 | `LineTable` (§3.2, T9): already in this feature |
-| S20 | The names of the locals from one count of the printed names; the source printed once per open (§12.4) |
+| V27 | The `analog` function is printed as bounded functions over a frame (§12.1) |
+| V28 | A body `let` is bound once per function that reads it (§12.2); a `let` that reads params alone is computed in `f64` once per load, outside the generic function (§12.3) |
+| V29 | `LineTable` (§3.2, T9): already in this feature |
+| V30 | The names of the locals from one count of the printed names; the source printed once per open (§12.4) |
 | the plan | One profile, then keyed lookups by the rules of §2 (§12.5) |
 
-### 12.1 `BlockChunks`: the `analog` function in bounded functions (S17, FS-24)
+### 12.1 `BlockChunks`: the `analog` function in bounded functions (V27, FS-24)
 
 `AnalogPrinter::terms_block` prints the backward slice of the block as one `fn terms_block<R: RuntimeReal>`:
 108 074 lines at 3 000 `let`s, instantiated for each real `terms` runs it at. `rustc` grows faster than the
@@ -356,7 +356,7 @@ over the bound is partitioned the same way and its runs are called inside the ar
   a `let` was. No expression is reordered, so the records are equal bit for bit.
 - `#[inline(never)]` is an attribute of the language, as `#[repr(C)]` is; no macro is defined.
 
-### 12.2 `NamedValues`: a body `let` bound once per function (S18, FS-25)
+### 12.2 `NamedValues`: a body `let` bound once per function (V28, FS-25)
 
 Today the elaborator lowers the expression of a body `let` again at every read. A chain whose links read the
 one before twice doubles per link; the same chain written as `let`s of the block is linear, because a block
@@ -384,7 +384,7 @@ a function, and the wording of Appendix C.1.1 and C.1.2 ("inlined at each read")
 A14, a decision for the user. A diagnostic raised while lowering the expression keeps its code, text and
 position; T43 reads whether any is raised once per read today and, if so, T47 raises it per read still.
 
-### 12.3 Param-only `let`s in `f64` (S18, FS-26)
+### 12.3 Param-only `let`s in `f64` (V28, FS-26)
 
 A body `let` whose backward slice reads params and constants alone has the same value for every evaluation of
 a load, and a zero derivative. Today it is printed inside `terms_block<R>` and computed as a dual number at
@@ -399,7 +399,7 @@ Not taken now: a private discrete pin written by a digital function when a param
 and gains run time alone, which the spike shows is not the problem. It stays open in `gains.md` if T54's
 figures name the load.
 
-### 12.4 The names of the locals, and one print (S20, FS-27)
+### 12.4 The names of the locals, and one print (V30, FS-27)
 
 `ExpressionPrinter::names` spells every local again for each local, to learn whether two print the same.
 The replacement spells each local once, counts the printed names in a `BTreeMap`, and gives a local the

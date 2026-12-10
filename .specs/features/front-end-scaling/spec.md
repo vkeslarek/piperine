@@ -116,16 +116,15 @@ by `ScaleFixture` of `crates/piperine-parity/tests/source_execution/scale.rs`). 
 
 Thirty times the block costs 60 times the elaboration, 300 times the plan and 800 times the print, and `rustc`
 does not finish. Every analysis of the sizes that compile takes under 0.1 s. The causes are four rows of
-`GAPS.md` on `feature/spice-models`, numbered V17 to V20 there with owner `compact-model-scale`; `main` already
-holds other rows under V19 and V20, so this file calls them S17 to S20 and T43 reads the numbers they get when
-`spice-models` phase 0 lands:
+`GAPS.md` on `feature/spice-models`, numbered V17 to V20 there; `main` already held other rows under V17 to V20, so the merge of
+`spice-models` into this branch renumbered them V27 to V30 (owner `front-end-scaling` phase 7):
 
 | Row | Pass | Where | Evidence | Closed by |
 | --- | ---- | ----- | -------- | --------- |
-| S17 | `rustc` on one generic function of the whole `analog` block | `terms_block<R: RuntimeReal>` (`piperine-transpile/src/print/analog.rs`): 108 074 of the 112 699 generated lines | the `rustc` row | FS-24 |
-| S18 | A body `let` is lowered again at every read; the param-only expressions it inlines are evaluated at every load as dual numbers | elaboration of a named expression (§8.2, Appendix C.1.1) | a chain whose links read the one before twice: 16 links 6.3 s and 199 MB, 18 links 16 s and 667 MB, 20 links 49 s and 2.5 GB; the same chain as `let`s of the block: 200 links in 0.4 s | FS-25, FS-26 |
-| S19 | The line of an origin is counted from the start of the file | `Locator::origin` | about 80 % of the elaboration of the full model | **FS-05, pass 2 of the table above: one fix serves both** |
-| S20 | Every local is spelled again for each local, and the design is printed twice per compile | `ExpressionPrinter::names` (`print/expression.rs`) | every sample of the print of the full model | FS-27 |
+| V27 | `rustc` on one generic function of the whole `analog` block | `terms_block<R: RuntimeReal>` (`piperine-transpile/src/print/analog.rs`): 108 074 of the 112 699 generated lines | the `rustc` row | FS-24 |
+| V28 | A body `let` is lowered again at every read; the param-only expressions it inlines are evaluated at every load as dual numbers | elaboration of a named expression (§8.2, Appendix C.1.1) | a chain whose links read the one before twice: 16 links 6.3 s and 199 MB, 18 links 16 s and 667 MB, 20 links 49 s and 2.5 GB; the same chain as `let`s of the block: 200 links in 0.4 s | FS-25, FS-26 |
+| V29 | The line of an origin is counted from the start of the file | `Locator::origin` | about 80 % of the elaboration of the full model | **FS-05, pass 2 of the table above: one fix serves both** |
+| V30 | Every local is spelled again for each local, and the design is printed twice per compile | `ExpressionPrinter::names` (`print/expression.rs`) | every sample of the print of the full model | FS-27 |
 | - | The plan of the block | not profiled | 32 s and 1.1 GB at 3 000 `let`s (debug); 300 times for 30 times | FS-28 |
 
 ## Goals
@@ -540,14 +539,14 @@ I want it to compile in minutes and a few GiB, so that BSIM, VBIC, HICUM and HiS
 | FS-21 | FS-NN AC 1, 2: the suite and the guards | Tasks | Pending |
 | FS-22 | FS-NN AC 3: `spice-models` | Tasks | Pending |
 | FS-23 | FS-NN AC 4, 5: the documents | Tasks | Pending |
-| FS-24 | FS-P7 AC 5, 6, 7: the `analog` function in bounded functions (S17) | Tasks | Pending |
-| FS-25 | FS-P7 AC 8, 9, 10: a body `let` bound once per function (S18) | Tasks | Pending |
-| FS-26 | FS-P7 AC 11: param-only `let`s in `f64`, outside the generic function (S18) | Tasks | Pending |
-| FS-27 | FS-P7 AC 12, 13: the names of the locals, one print per open (S20) | Tasks | Pending |
+| FS-24 | FS-P7 AC 5, 6, 7: the `analog` function in bounded functions (V27) | Tasks | Pending |
+| FS-25 | FS-P7 AC 8, 9, 10: a body `let` bound once per function (V28) | Tasks | Pending |
+| FS-26 | FS-P7 AC 11: param-only `let`s in `f64`, outside the generic function (V28) | Tasks | Pending |
+| FS-27 | FS-P7 AC 12, 13: the names of the locals, one print per open (V30) | Tasks | Pending |
 | FS-28 | FS-P7 AC 14: the plan of a large block | Tasks | Pending |
 | FS-29 | FS-P7 AC 1 to 4, 15: the scale spike judged at its full size | Tasks | Pending |
 
-S19 has no requirement of its own: FS-05 is its fix, and FS-P7 AC 1 holds it on the compact model.
+V29 has no requirement of its own: FS-05 is its fix, and FS-P7 AC 1 holds it on the compact model.
 
 ## Sources
 

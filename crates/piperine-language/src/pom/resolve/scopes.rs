@@ -204,7 +204,8 @@ impl<'design> ScopeCollector<'design> {
                     table.types.push(entry)
                 }
                 DeclarationKind::Fn(_) | DeclarationKind::Const(_) => table.values.push(entry),
-                DeclarationKind::Module(_) => {
+                // an alias is a callable and a template like a module, reached by `use` through the type table (§8.6.1)
+                DeclarationKind::Module(_) | DeclarationKind::Alias(_) => {
                     table.types.push(entry.clone());
                     table.values.push(entry);
                 }

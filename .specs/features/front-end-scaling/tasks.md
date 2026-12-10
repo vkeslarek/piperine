@@ -43,7 +43,7 @@ Note on `Run compactmodel`: opt-in and heavy: the scale spike at 300, 1 000 and 
 
 **What was measured to write this file.** The stage table and the thirteen super-linear passes of spec.md were measured on 2026-12-09 with a probe and two experiments that were removed; nothing of them is in the tree. No figure of a result of this feature is stated: an expected `GATE` line states its rule and its verdict, and the figures print on the `FIGURE` line before it.
 
-**Phase 7 (amended 2026-12-10)** absorbs the work named `compact-model-scale`: the four rows the `spice-models` scale spike found (S17 to S20 of spec.md). Its paths were read on `main` at `8d1e3b9ae` and on `feature/spice-models`; the spike's test and fixture (`tests/source_execution/scale.rs`, `tests/scale/compact.msl`) reach `main` with `spice-models` phase 0. T43 re-takes them. **Decisions A12 to A14** (the budgets of the compact model, a split only over a bound, a body `let` bound once per function with two informative rows of Appendix C amended): if the user changes one, A12 changes the bounds of T44; A13 (b) removes the bound from T51 and re-pins every transpile golden there; A14 (b) replaces T47 by a refusal and leaves T48 as written.
+**Phase 7 (amended 2026-12-10)** absorbs the work named `compact-model-scale`: the four rows the `spice-models` scale spike found (V27 to V30 of spec.md). Its paths were read on `main` at `8d1e3b9ae` and on `feature/spice-models`; the spike's test and fixture (`tests/source_execution/scale.rs`, `tests/scale/compact.msl`) reach `main` with `spice-models` phase 0. T43 re-takes them. **Decisions A12 to A14** (the budgets of the compact model, a split only over a bound, a body `let` bound once per function with two informative rows of Appendix C amended): if the user changes one, A12 changes the bounds of T44; A13 (b) removes the bound from T51 and re-pins every transpile golden there; A14 (b) replaces T47 by a refusal and leaves T48 as written.
 
 **Decisions A1 to A5** (spec.md, "Assumptions & Open Questions"): the marginal-cost rule, the budgets, the three shapes at 1 000 000, the tables through `include_bytes!`, one form for the pins. Each is an AFK decision of 2026-12-10, approved by the orchestrator, for the user's review. If the user changes one: A2 changes the bounds of T6; A3 removes a case from T36 and T38; A4 (b) replaces T24 by a loader task and leaves T23, T25 to T27 as written; A5 (b) adds a bound to T25 and removes its re-pin.
 
@@ -162,7 +162,7 @@ T33 → T34 → T35 → T36 → T37 → T38
 
 ### Phase 7: FS-P7: the compact model
 
-The work named `compact-model-scale` (user, 2026-12-10). After Phase 6: it stands on `LineTable` (T9, row S19) and on the printer and the cache as Phase 4 leaves them. Before the close: T41 closes its rows and T42 runs its gate. The cheap passes first, then the `let`s, then the plan, then the split of the `analog` function, which is measured last because every earlier task shrinks what `rustc` is given. T43, T49 and T54 are heavy runs, alone, on the 24 GB machine.
+The work named `compact-model-scale` (user, 2026-12-10). After Phase 6: it stands on `LineTable` (T9, row V29) and on the printer and the cache as Phase 4 leaves them. Before the close: T41 closes its rows and T42 runs its gate. The cheap passes first, then the `let`s, then the plan, then the split of the `analog` function, which is measured last because every earlier task shrinks what `rustc` is given. T43, T49 and T54 are heavy runs, alone, on the 24 GB machine.
 
 ```
 T43 → T44 → T45 → T46 → T47 → T48 → T49 → T50 → T51 → T52 → T53 → T54
@@ -1614,7 +1614,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - The census pin of `.specs/features/code-clarity/suite-report.md` taxes every task that adds a guard entry (T5): re-pinned exactly in that task's commit.
 - The flat 1 000 000 case holds 12 kB per element today; its 5 GiB gate is the feature's largest risk (design.md §10).
 - Amended 2026-12-10 - user: "junta o compact-model-scale junto com o front-end-scaling, como uma fase dele". Phase 7 (T43 to T54) is that work; A12 to A14 of spec.md are AFK decisions for the user's review, and T47 stops if A14 is not accepted. No figure of Phase 7 is measured on a fixed tree: the budgets of A12 are targets, and `rustc` taken linearly from the 100-`let` point is already 600 s.
-- The rows of the spike are V17 to V20 on `feature/spice-models` and collide with `main`'s V19 and V20: they are renumbered when that branch merges, and T43 reads the numbers.
+- The rows of the spike were V17 to V20 on `feature/spice-models` and collided with `main`'s: the merge of that branch into this one renumbered them V27 to V30 (spec and design say V27 to V30).
 - The environment rule above was written for 7.5 GB; Phase 7's sized runs are measured on the 24 GB machine without the memory wrapper.
 
 **Dispatched:** nothing.

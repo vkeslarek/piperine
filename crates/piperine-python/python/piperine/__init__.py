@@ -17,7 +17,7 @@ from .errors import (
     RequestError,
     SolverError,
 )
-from .metadata import Metadata, ParamInfo, PortInfo, StreamInfo
+from .metadata import AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo
 from .project import Checked, Project
 from .record import Record
 from .session import AnalogCounts, NoiseReport, Session, StepCounts, TransientStatistics
@@ -28,6 +28,7 @@ from .verdict import Verdict
 
 __all__ = [
     "ABSENT",
+    "AliasInfo",
     "AnalogCounts",
     "BackendError",
     "Built",

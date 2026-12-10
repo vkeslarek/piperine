@@ -275,8 +275,8 @@ fn every_production_is_mapped() {
 #[test]
 fn every_construct_is_mapped() {
     let constructs = SpecAppendix::grammar_constructs();
-    assert_eq!(constructs.len(), 58, "B.1.2 lists 58 constructs (the functions `emit` and `include_str` are no constructs; explicit-unknowns removed `resolve`, `Unknown` and `level`; generics phase D removed `m` and `dtemp`): {constructs:?}");
-    assert_eq!(constructs.iter().map(|(n, _)| *n).collect::<Vec<_>>(), (1..=58).collect::<Vec<_>>());
+    assert_eq!(constructs.len(), 60, "B.1.2 lists 60 constructs (the functions `emit` and `include_str` are no constructs; explicit-unknowns removed `resolve`, `Unknown` and `level`; generics phase D removed `m` and `dtemp`; spice-models added `alias` and `convolve`): {constructs:?}");
+    assert_eq!(constructs.iter().map(|(n, _)| *n).collect::<Vec<_>>(), (1..=60).collect::<Vec<_>>());
     let docs = PomDocs::pom_docs();
     let page = &docs.iter().find(|(n, _)| n == "mapping.md").expect("docs/pom/mapping.md").1;
     let section = PomDocs::page_section(page, "## Constructs of B.1");
@@ -297,7 +297,7 @@ fn every_construct_is_mapped() {
         }
     }
     assert!(unmapped.is_empty(), "no row of the `Constructs of B.1` table maps: {unmapped:?}");
-    assert_eq!(rows.iter().filter(|r| r.first().is_some_and(|c| c.parse::<usize>().is_ok())).count(), 58, "one row per construct, no extra");
+    assert_eq!(rows.iter().filter(|r| r.first().is_some_and(|c| c.parse::<usize>().is_ok())).count(), 60, "one row per construct, no extra");
 }
 
 #[test]

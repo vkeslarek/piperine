@@ -164,6 +164,8 @@ pub struct Params {
     /// The integers a host gave that no `f64` holds exactly, by `(instance, param)`: the table's own value is the
     /// nearest `f64`.
     exact: std::collections::BTreeMap<(String, String), i128>,
+    /// The params a `set` of the host wrote since elaboration, by `(instance, param)`: their origin is the host (§21 rule 11).
+    host_set: std::collections::BTreeSet<(String, String)>,
 }
 
 /// Parameter values and pin layouts belonging to one instance.
@@ -286,7 +288,7 @@ impl Params {
                     .collect(),
             })
             .collect();
-        Params { plan: DerivePlan::of(ir), instances, exact: std::collections::BTreeMap::new() }
+        Params { plan: DerivePlan::of(ir), instances, exact: std::collections::BTreeMap::new(), host_set: std::collections::BTreeSet::new() }
     }
 
     /// The value of `param` of `instance`; `None` when the design has no such param.
@@ -344,6 +346,7 @@ impl Params {
         if let Some(composite) = found {
             composite.bytes = change.bytes.clone();
         }
+        self.host_set.insert((change.instance.clone(), change.param.clone()));
     }
 
     /// The derive plan of the design.
@@ -508,6 +511,9 @@ impl Params {
     /// Takes `changes` into the table: a composite param its bytes, any other its value (and the exact integer when no `f64` holds it).
     pub fn apply(&mut self, changes: &[Changed]) {
         for change in changes {
+            if !change.derived {
+                self.host_set.insert((change.instance.clone(), change.param.clone()));
+            }
             self.exact.remove(&(change.instance.clone(), change.param.clone()));
             let Some(slot) = self.instances.iter_mut().find(|s| s.path == change.instance) else { continue };
             if let Some(bytes) = &change.bytes
@@ -533,6 +539,11 @@ impl Params {
                 self.exact.insert((change.instance.clone(), change.param.clone()), exact);
             }
         }
+    }
+
+    /// Whether a `set` of the host wrote the param since elaboration.
+    pub fn is_host_set(&self, instance: &str, param: &str) -> bool {
+        self.host_set.contains(&(instance.to_string(), param.to_string()))
     }
 
     /// The exact integer a host gave the param, when no `f64` holds it.

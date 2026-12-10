@@ -6,11 +6,12 @@
 
 The **standard library** is the crate `std`, shipped with the implementation; its source files are normative, and each `rust` fence of this part is an excerpt of one of them.
 
-1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std`. No `use` is needed.
+1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std` but `std::spice` (§22.13). No `use` is needed for those.
 2. A standard-library item has no semantics beyond its definition. Its behavior in each analysis follows from §16.2 applied to that definition.
 3. A project **MAY** replace any item of this section by declaring an item of the same name in scope. The replacement is an ordinary item, with no privilege of the item it replaces. `gnd`, `Nature` and `str`, the core names of §14, are not replaceable (§14 rule 1); the functions and modules of `std::core` are.
 4. Where this part gives a definition, the definition is normative. Where it gives only a signature and a contract, the item is declared `extern "intrinsic"` (§3 rule 10) and the contract is normative.
 5. The per-analysis tables in this part are derived from the definitions. If a table and a definition disagree, the definition governs.
+6. A file of `std` is read when a design reaches its namespace (§3.6.2): the prelude names every namespace it re-exports, so those files are read in every design, and a namespace the prelude does not reach (`std::spice`) is read only by a design that names it. The errors of a file no design reads are found by the library's own tests, which read every file.
 
 **Sources.**
 
@@ -31,6 +32,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.10 | `std::sequences` | `sequences.msl` |
 | §22.11 | `std::option` | `option.msl` |
 | §22.12 | `std::numbers` | `numbers.msl` |
+| §22.13 | `std::spice` | `spice/mod.msl`, `spice/*.msl` |
 
 **Implemented by the engine.**
 
@@ -62,6 +64,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `delay` | §22.8.4 | a body only the simulator has (§14) |
 | `limit` | §22.8.4 | a body only the simulator has (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
+| `convolve` | §22.8.4 | a body only the simulator has (§14) |
 | `emit` | §22.9.2 | writes a record to a stream of the run |
 | `finish` | §22.6.2 | writes the reserved stream `sim` |
 | `check` | §22.6.3 | writes the reserved stream `checks` |
@@ -143,7 +146,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
-| `ddt`, `delay`, `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.5 to §14.8 |
+| `ddt`, `delay`, `limit`, `noise`, `convolve` | core module, result `f64` | §22.8.4 | §14.5 to §14.8, §14.14 |
 | `RecordValue`, `RecordFields` | traits | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
 | `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
@@ -2396,7 +2399,7 @@ pub mod analog {
 #### 22.8.4 `std::core::structure`
 
 ```rust
-/// The core modules with state the solver reads (§14.5 to §14.8): placed where instances go and an `analog` block reads
+/// The core modules with state the solver reads (§14.5 to §14.8, §14.14): placed where instances go and an `analog` block reads
 /// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
     /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
@@ -2410,6 +2413,18 @@ pub mod structure {
 
     /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
     pub extern "intrinsic" module noise(psd: f64, name: Option<str>) -> f64 {}
+
+    /// `x` convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
+    /// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
+    /// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
+    pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
+        x: f64,
+        second_integral: K,
+        steady: f64,
+        response: R,
+        reltol: Option<f64>,
+        abstol: Option<f64>,
+    ) -> f64 {}
 }
 ```
 
@@ -2772,3 +2787,21 @@ impl bool {
     pub extern "intrinsic" fn then_some<T>(self, v: T) -> Option<T>;
 }
 ```
+
+### 22.13 The SPICE model library
+
+`std::spice` is the namespace of the models of ngspice-47 written as ordinary modules of the language. It is outside the prelude: no item of it is visible without its path (`use std::spice::passive::Resistor;`), because names such as `Diode` and `Resistor` are common in a design's own code, and the path says where a model comes from. Its files are read only when a design names `std::spice` (§22 rule 6). Appendix I is the catalogue of record: every namespace, constant, function and module with its ports and params, generated from the library's sources; a test fails when the two differ.
+
+1. **The namespaces.** `std::spice::constants` and `std::spice::temperature` are shared and `pub`. One namespace per kind of device holds its modules: `passive` (R, C, L, K), `source` (V, I, B and the waveforms), `controlled` (E, G, F, H), `switch` (S, W), `line` (T, O, Y, P, U), `diode` (D), `bipolar` (Q), `jfet` (J), `mesfet` (Z), `mosfet`, `bsim`, `soi` and `hisim` (M). `std::spice` re-exports nothing.
+2. **The version.** `std::spice::NGSPICE_VERSION` is `"ngspice-47"`, the release the library is written from. The parity targets assert that the installed ngspice reports it.
+3. **What the library is.** Each module is a module like any other: it has an `analog` block, and a `digital` block where the device has events; it is elaborated, planned and run by the ordinary pipeline. The library holds no `extern` module, no intrinsic and no construct a design's own package could not use (§22 rule 3 applies: a design may replace any item).
+4. **The behavior.** A module of `std::spice` computes what the model of the same name computes in ngspice-47: its currents, charges, temperature update and noise, from the same equations, in the same order, with `std::spice::constants`. Where ngspice's source and its manual differ, the source is the reference. The equations are not restated here; the proof is the library's parity matrix against ngspice-47.
+5. **Constants.** `std::spice::constants` holds ngspice's values of the physical constants with ngspice's digits (`CHARGE = 1.6021766208e-19`, `BOLTZMANN = 1.38064852e-23`, `CELSIUS_TO_KELVIN = 273.15`, `REFERENCE_TEMPERATURE = 27.0 + CELSIUS_TO_KELVIN`), which differ from `std::constants` in the last places. A model reads these and never `Q` or `K_B`.
+6. **Names.** A param is named as the first entry of ngspice's table for that quantity, in lower case; a keyword takes a trailing `_` (`as_`). The renames are a closed table: `ic-vds` and `ic-vgs` are `icvds` and `icvgs`, the diode's and the VDMOS's model `m` is `mj`, the MESA's and the HFETs' is `m_knee`, the level-6 MOS model's `ps` is `ps_sat`, the switches' `on` and `off` are `initial`, and a transistor's type keyword is the param `polarity`. Module, port, namespace, enum, variant and function names are full words.
+7. **Modules, not levels.** A device whose `level` or `version` selects a separate parameter table is a module per table; `level` and `version` are not params. A device that accepts two sets of required params is two modules. A list of terminals the device accepts is a module (`DiodeSelfHeating`), because a port is never optional (§8.1.8).
+8. **Types and defaults.** A real is `f64`, or `Option<f64>` where ngspice reads whether it was given or computes its default from other params. A count is `u32`; a selector is `i32` with a `where` listing the values the model accepts; a flag is `bool`; a group of exclusive flags is an enum. A `where` is written where ngspice's setup refuses the value. Every param has a `///` text: the meaning, the unit in brackets and, where the name differs, ngspice's.
+9. **Polarity.** The type of a transistor is the param `polarity`, an enum of ngspice's keywords with ngspice's default (`BjtPolarity::Npn`, `MosfetPolarity::Nmos`).
+10. **Temperature.** A device has the params `temp` (`Option<f64>`, degrees Celsius), `dtemp` (`f64 = 0.0`, kelvin) and `tnom` (`f64 = 27.0`, degrees Celsius). `std::spice::temperature::device_kelvin(temp, dtemp)` is the device's temperature in kelvin: `temp + CELSIUS_TO_KELVIN` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Every model calls it and none reads `temperature()` itself.
+11. **Multiplicity.** The effective multiplicity of a device is its `m` param, else `multiplicity()`, else `DEFAULT_MULTIPLICITY` (§8.5.5); the model scales its currents, charges and noise by it.
+12. **Initial conditions.** `off` starts the Newton iteration with a device's junctions at 0 V and changes the path to the operating point, never the answer. A param `ic…` is `Option<f64>`: given, the branch is held at the value in the operating point of a transient (§16) and released at the first step.
+13. **Notice.** The files that restate ngspice carry ngspice's notice (`std/spice/NOTICE`), and each module's description names the ngspice files it derives from.

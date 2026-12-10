@@ -135,11 +135,13 @@ nothing.
 #[repr(C)] pub struct Term {
     pub name: Str,              // @0
     pub origin: Str,            // @16
-    pub operator: u32,          // @32  term_operator::DIRECT 1 | TIME_DERIVATIVE 2 | DELAY 3
+    pub operator: u32,          // @32  term_operator::DIRECT 1 | TIME_DERIVATIVE 2 | DELAY 3 | CONVOLUTION 4
     pub positive: u32,          // @36  a continuous pin, or GROUND
     pub negative: u32,          // @40  a continuous pin, or GROUND
     pub state_tolerance: u32,   // @44  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
-    pub maximum_delay: u32,     // @48  a discrete pin holding a real at byte 0, or SESSION_DEFAULT      size 56
+    pub maximum_delay: u32,     // @48  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
+    pub compaction_relative_tolerance: u32, // @52  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
+    pub compaction_absolute_tolerance: u32, // @56  a discrete pin holding a real at byte 0, or SESSION_DEFAULT  size 64
 }
 
 #[repr(C)] pub struct Limit { pub name: Str /* @0 */, pub origin: Str /* @16 */ }   // size 32
@@ -171,7 +173,7 @@ session's own tolerance or bound. Neither can be mistaken for an index.
 
 **6.1 Terms.** The equation of an unknown *x* is
 
-> Σ (direct terms) + d/dt Σ (time-derivative terms) + Σ (delay terms) = 0
+> Σ (direct terms) + d/dt Σ (time-derivative terms) + Σ (delay terms) + Σ (convolution terms) = 0
 
 over every term of every instance that names a pin on *x*, each counted with a plus sign where it names
 the pin as `positive` and a minus sign where it names it as `negative`.
@@ -181,9 +183,31 @@ the pin as `positive` and a minus sign where it names it as `negative`.
 | `DIRECT` | adds the value | — |
 | `TIME_DERIVATIVE` | differentiates the value in time, keeps its history, and tests truncation against `state_tolerance` | `state_tolerance` |
 | `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay` | `maximum_delay` |
+| `CONVOLUTION` | keeps the accepted history of the value and adds its convolution with the device's kernel | `compaction_relative_tolerance`, `compaction_absolute_tolerance` |
 
-Both index fields are validated whatever the operator, and each is read only by the operator that the
+The four index fields are validated whatever the operator, and each is read only by the operator that the
 table gives. A delay greater than `maximum_delay` fails the solve.
+
+**6.1.1 Convolution terms.** A `CONVOLUTION` term adds `y(t) = ∫₀^∞ k(τ)·x(t − τ) dτ`, where *x* is the
+value the term's function writes (`TERM_VALUE`) and *k* is a kernel the device describes three ways,
+each written by a function of its own for that term (7.3, condition 4):
+
+| Aspect | What the device writes | Read by the solver in |
+| --- | --- | --- |
+| `TERM_KERNEL_VALUE` | `K(τ)` at the lag `TERM_KERNEL_LAG`, where `K'' = k` and `K(0) = K'(0) = 0` | a transient step or a jump solve |
+| `TERM_STEADY_GAIN` | `∫₀^∞ k` | an equilibrium solve, and the history before the operating point |
+| `TERM_RESPONSE` | the kernel's frequency response at `FREQUENCY`, as two reals: the real part, then the imaginary | a small-signal sweep |
+
+The history is the accepted pairs (*tⱼ*, *xⱼ*) since the operating point; before it *x* is the
+operating point's *x₀*. A transient step to *t*, of size *h* from the last accepted time, adds
+*y = g·x₀ + Σⱼ wⱼ·(xⱼ − x₀) + (K(h)/h)·(x − x₀)*, where *g* is the steady gain, the sum runs over the
+accepted samples, *x* is the present value, and *wⱼ* is the exact integral of the kernel against the
+two linear pieces of the history that meet at sample *j*, which `K` at the lags to the sample and to
+its two neighbours gives. The partials of the term are those of *x* times *K(h)/h*. An equilibrium
+solve adds *g·x*, with the partials of *x* times *g*; a small-signal sweep adds the partials of *x*
+times the response. A sample that lies within `compaction_relative_tolerance` and
+`compaction_absolute_tolerance` of the line through its two neighbours MAY be dropped; the first is
+never dropped. A convolution adds no time point.
 
 **6.2 Limits.** A limit has four aspects (section 7): the value `x̂` held for the present iteration,
 the value held before it, its age, and the proposed value `x`. A function that limits reads the

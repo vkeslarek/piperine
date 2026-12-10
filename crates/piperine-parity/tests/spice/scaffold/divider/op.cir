@@ -1,0 +1,9 @@
+* the scaffold's divider: a source of 1 V over 1k and 3k
+V1 vin 0 DC 1
+R1 vin mid 1k
+R2 mid 0 3k
+.control
+op
+print v(mid)
+.endc
+.end

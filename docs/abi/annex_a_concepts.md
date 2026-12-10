@@ -47,7 +47,7 @@ contracts differ in more than a word share a table, by judgement, and here is th
 
 | Merged | What differs under the one sentence | Why merged all the same |
 | --- | --- | --- |
-| the three term operators | what the solver keeps (nothing; a history of values and currents; a history of values) and what can follow (nothing; a rejected step; a failed solve) | Every term ends in the same two equations, and the three share every field but one tolerance each and every aspect but `TERM_DELAY`. Split, they are three tables for one idea that every circuit simulator calls a contribution. |
+| the four term operators | what the solver keeps (nothing; a history of values and currents; a history of values; a history of values and the kernel's weights over it) and what can follow (nothing; a rejected step; a failed solve; a failed solve) | Every term ends in the same two equations with the same signs (6.1), and only what the solver keeps differs. The first three share every field but one tolerance each and every aspect but `TERM_DELAY`; `CONVOLUTION` adds two compaction tolerances and the four kernel aspects (6.1.1), which the other operators leave unused as they leave each other's tolerance. Split, they are four tables for one idea that every circuit simulator calls a contribution, and a convolution table would repeat every field of a term. |
 | analog and digital functions | the caller, the schedule, the partials wanted, the statuses, the error report (7.2) | They share the struct, the frame, the entry point and the purity contract, and they are one table today. Split, a second entry point returns and a function index needs a table beside it. |
 | the thirteen linkages | a port has a position, windows and absence; a parameter has host writes and the shadow; a session net is set by the owner | One question, "which net?", with one answer per pin. Split, they are three tables that can name a pin twice or not at all. |
 
@@ -88,7 +88,7 @@ the analog solver (a node potential or a branch flow), a store of bytes in the d
 
 | Analog table | Definition |
 | --- | --- |
-| **Term** | A real value added to the equation of one unknown and subtracted from that of another: directly, through a time derivative, or after a delay. |
+| **Term** | A real value added to the equation of one unknown and subtracted from that of another: directly, through a time derivative, after a delay, or convolved with a kernel over its history. |
 | **Limit** | An iterate that the solver holds between Newton iterations for one nonlinear quantity. |
 | **Small-signal source** | A source that is zero in every solution and that one small-signal analysis injects: a noise analysis (a *noise source*) or an AC analysis (a *stimulus source*). |
 | **Crossing** | A real value whose passage from non-positive to positive fires an event, at a time the solver locates. |
@@ -103,8 +103,8 @@ its only effect is *commits*, made through its **commit sites**. A commit is a w
 discrete pin, or a firing of an event pin, that applies at a later instant.
 
 **The catalogue of aspects.** An **aspect** is one facet of the entries of one table; with an index, it
-is how code names anything it reads or writes. Sixteen aspects belong to the tables (section 7.1 lists
-them). Eight belong to no table: the seven values of the **call environment**, which a call receives
+is how code names anything it reads or writes. Twenty aspects belong to the tables (section 7.1 lists
+them), four of them the kernel of a convolution term. Eight belong to no table: the seven values of the **call environment**, which a call receives
 (the time, the frequency, the two continuation values, whether the solve is an equilibrium, the tick
 and the horizon), and the **step bound**, a result that caps the next transient step and needs no entry
 to hold it.
@@ -135,6 +135,8 @@ has in hand; the right is the one place it goes.
 | an array or a memory | a discrete pin with an `element_count` |
 | a timer; a breakpoint; "wake me at" | a commit with a delay to a private event pin |
 | a current; a charge; a delayed value | a term with operator `DIRECT`; `TIME_DERIVATIVE`; `DELAY` |
+| a value convolved with a kernel over its history (`convolve`) | a term with operator `CONVOLUTION`, and three functions that write its kernel's second integral, steady gain and frequency response (6.1.1) |
+| the tolerances of the history of a `convolve` | `compaction_relative_tolerance` and `compaction_absolute_tolerance` of the term: discrete pins holding a real, or `SESSION_DEFAULT` |
 | the tolerance of a `ddt`; the bound of a `delay`; the tolerances of a `cross` | a discrete pin holding a real, computed by a digital function and named by the term or the crossing |
 | junction limiting | a limit |
 | `noise(…)`; `ac_stim(…)` | a small-signal source of kind `NOISE`; `STIMULUS` |

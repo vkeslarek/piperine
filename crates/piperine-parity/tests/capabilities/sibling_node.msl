@@ -1,0 +1,18 @@
+//! N16 (spice-models design §8, part III §8.2.8): a `pub` node of an instance connected to a sibling. `Source` pushes 1 mA
+//! into its `pub` node `tap`; the sibling `Load` is connected to `source.tap` and the host reads the node as `source.tap`.
+
+/// A conductance between two nodes.
+module Load(p: Electrical, n: Electrical) { g: f64 = 1.0; }
+analog for Load { i(p, n) +> v(p, n) * g; }
+
+/// Pushes `amps` into its own node `tap`, which the parent and the siblings read and attach to.
+module Source() {
+    amps: f64 = 1m;
+    pub signal tap: Electrical;
+}
+analog for Source { i(tap, gnd) +> -amps; }
+
+module Rig() {
+    let source = Source();
+    let load = Load { g: 0.5m }(source.tap, gnd);
+}

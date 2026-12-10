@@ -303,6 +303,10 @@ impl Refs {
                 }
             }
             DeclarationKind::Quantity(q) => self.initializers(&q.attributes),
+            DeclarationKind::Alias(a) => {
+                self.paths.push(a.target);
+                self.initializers(a.bindings.as_deref().unwrap_or(&[]));
+            }
             DeclarationKind::Module(m) => {
                 self.types.extend(m.return_type);
                 self.expressions.extend(m.where_.iter().chain(&m.result));

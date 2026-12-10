@@ -89,8 +89,14 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Loop { body } => self.loop_expression(body, Some(expected)),
             // `Name { params }` where a module type is expected: a template value (PI-04); a module's bare name is
             // `Name {}` (§8.4.1 amendment)
-            BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } if matches!(expected, CheckedType::Module(_)) => self.modules().template_value(expr, *module, fields, Some(expected)),
-            BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Module(_)) && let Some(module) = self.modules().bare_module(expr) => self.modules().template_value(expr, module, &[], Some(expected)),
+            BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } if matches!(expected, CheckedType::Module(_)) => {
+                let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), fields);
+                self.modules().template_value(expr, *module, &fields, Some(expected))
+            }
+            BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Module(_)) && let Some(module) = self.modules().bare_module(expr) => {
+                let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), &[]);
+                self.modules().template_value(expr, module, &fields, Some(expected))
+            }
             // `None` and `Some(e)` where an `Option<T>` is expected.
             BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => Some(expected.clone()),
             BodyExpressionKind::Call { arguments: args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match expected {
@@ -198,6 +204,14 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// An alias's bare name `expr` is the template `Alias {}` of its module, bound by its chain (§8.6.9); a target that names no
+    /// module was reported by name resolution.
+    fn alias_template(&mut self, expr: BodyExpressionId, alias: crate::pom::DeclarationId) -> Option<CheckedType> {
+        let module = self.state.design.alias_module(alias)?;
+        let fields = self.state.design.fields_through_alias(Some(alias), &[]);
+        self.modules().template_value(expr, module, &fields, None)
+    }
+
     /// A function's name used as a value: reached, typed from its signature.
     fn function_value(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let decl = self.function_named(expr)?;
@@ -296,7 +310,10 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Closure { .. } => self.closure_value(expr),
             // a bundle literal is read only as a connection (`bundle.rs`), never as a value (§7 rules 8, 9)
             BodyExpressionKind::Struct { class: StructClass::BundleLiteral, .. } => self.modules().literal_outside_connection(expr),
-                        BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => self.modules().template_value(expr, *module, fields, None),
+                        BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => {
+                            let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), fields);
+                            self.modules().template_value(expr, *module, &fields, None)
+                        }
             other => {
                 self.refuse(file, node.span, RefusedForm::expression(other));
                 None
@@ -686,6 +703,7 @@ impl ExpressionTyping<'_, '_> {
                     DeclarationKind::Fn(_) => self.function_value(expr),
                     // §8.4.1 amendment: a module's name is the template `Name {}`, every param at its default
                     DeclarationKind::Module(_) => self.modules().template_value(expr, decl, &[], None),
+                    DeclarationKind::Alias(_) => self.alias_template(expr, decl),
                     other => {
                         self.refuse_with(file, node.span, ValueForm::UsedAsValue, [RefusedForm::declaration_name(&other).to_string()]);
                         None

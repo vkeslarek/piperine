@@ -242,7 +242,7 @@ impl TableEntry {
         let operator = Self::variant("TermOperator", operator)?;
         let positive = Self::term_end(attribute, arguments, scope, "positive")?;
         let negative = Self::term_end(attribute, arguments, scope, "negative")?;
-        let calls = Self::tolerance_calls(arguments, scope, &["state_tolerance", "maximum_delay"])?;
+        let calls = Self::tolerance_calls(arguments, scope, &["state_tolerance", "maximum_delay", "compaction_relative_tolerance", "compaction_absolute_tolerance"])?;
         Ok(EntryStatement { field, table: "term", specification: "TermSpecification", constructor: quote!(#name, #operator, #positive, #negative), calls }.tokens())
     }
 
@@ -556,6 +556,26 @@ mod tests {
         let expansion = Written::expansion(ANALOG);
         assert_eq!(ExpansionGolden::of_the_crate().compare("analog", &expansion), Ok(()));
         let audit = ExpansionAudit::of(&Written::tokens(ANALOG)).expect("the author's struct");
+        assert_eq!(audit.violations(&expansion), Ok(Vec::new()));
+    }
+
+    /// A convolution term whose compaction tolerances are a pin and the session's own (ABI §6.1.1).
+    const CONVOLUTION: &str = r#"
+        pub struct ConvolutionTables {
+            #[continuous_pin(linkage = port(0))]
+            input: ContinuousPinIndex,
+            #[discrete_pin(linkage = parameter, layout = F64)]
+            tolerance: DiscretePinIndex,
+            #[term(operator = convolution, positive = input, negative = GROUND, compaction_relative_tolerance = tolerance, compaction_absolute_tolerance = SESSION_DEFAULT)]
+            line: TermIndex,
+        }
+    "#;
+
+    #[test]
+    fn the_expansion_of_a_convolution_term_equals_its_golden_and_passes_the_audit() {
+        let expansion = Written::expansion(CONVOLUTION);
+        assert_eq!(ExpansionGolden::of_the_crate().compare("convolution", &expansion), Ok(()));
+        let audit = ExpansionAudit::of(&Written::tokens(CONVOLUTION)).expect("the author's struct");
         assert_eq!(audit.violations(&expansion), Ok(Vec::new()));
     }
 

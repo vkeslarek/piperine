@@ -63,9 +63,9 @@ impl Entries {
         shape.terms.iter().filter(|term| term.operator == term_operator::DIRECT).count() == 2 && Self::has_continuous(shape, None, linkage_kind::PRIVATE)
     }
 
-    /// A derivative term and a delay term.
-    fn derivative_and_delay(shape: &RawShape<'_>) -> bool {
-        Self::has_term(shape, term_operator::TIME_DERIVATIVE) && Self::has_term(shape, term_operator::DELAY)
+    /// A derivative term, a delay term and a convolution term.
+    fn derivative_delay_and_convolution(shape: &RawShape<'_>) -> bool {
+        Self::has_term(shape, term_operator::TIME_DERIVATIVE) && Self::has_term(shape, term_operator::DELAY) && Self::has_term(shape, term_operator::CONVOLUTION)
     }
 
     /// One limit.
@@ -163,7 +163,7 @@ impl MslRow {
         vec![
             row("a contribution i(p, n) +> x", "module M(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for M { i(p, n) +> v(p, n) / r; }", Entries::current_between_p_and_n, None),
             row("v(p, n) +> x", "module M(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for M { v(p, n) +> dc; }", Entries::voltage_contribution, None),
-            row("ddt(x), delay(x, td)", "module M(p: Electrical, n: Electrical) { c: f64 = 1n; }\nanalog for M { i(p, n) +> ddt(c * v(p, n)) + delay(v(p, n), 1n, 2n); }", Entries::derivative_and_delay, None),
+            row("ddt(x), delay(x, td), convolve(x, K, steady, response)", "module M(p: Electrical, n: Electrical) { c: f64 = 1n; }\nanalog for M { i(p, n) +> ddt(c * v(p, n)) + delay(v(p, n), 1n, 2n) + convolve(v(p, n), |lag| lag, 1.0, |f| (1.0, 0.0)); }", Entries::derivative_delay_and_convolution, None),
             row("limit(…)", "module M(p: Electrical, n: Electrical) {}\nanalog for M { let vd = limit(v(p, n), |new, old| new, 1.0); i(p, n) +> vd; }", Entries::limit, None),
             row("noise(…), ac_stim(…)", "module M(p: Electrical, n: Electrical) {}\nanalog for M { i(p, n) +> noise(1e-20, \"thermal\") + ac_stim(1.0, 0.0); }", Entries::noise_and_stimulus, None),
             row("cross(e), above(e)", "module M(p: Electrical) { signal x: Bit = false; signal y: Bit = false; }\ndigital for M { on cross(v(p) - 0.5) { x <- true; } on above(v(p) - 0.5) { y <- true; } }", Entries::crossings_and_their_events, None),

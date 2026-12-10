@@ -1,7 +1,7 @@
 //! Small-signal assembly (ABI Annex D, design `assemble_ac`): at the
 //! operating point, with every limit holding `x̂ = x`, each term adds its
 //! partials against continuous pins times its operator's response, 1 for
-//! `FLOW`, `jω` for `DDT`, `exp(−jω·td)` for `DELAY`; each partial `g` of a
+//! `FLOW`, `jω` for `DDT`, `exp(−jω·td)` for `DELAY`, the kernel's response for `CONVOLUTION`; each partial `g` of a
 //! term against a `STIM` input adds `−w·g·(RE + j·IM)` to the right side of
 //! `plus` and its negative to `minus`, `w` that term's response (A2: through a
 //! `DDT` term it picks up `jω` with no further rule).
@@ -88,6 +88,7 @@ impl<'a> SmallSignal<'a> {
                 Complex64::from_polar(1.0, -self.omega * td)
             }
             TermOperator::Direct => Complex64::new(1.0, 0.0),
+            TermOperator::Convolution => self.state.response(t).map_or(Complex64::new(f64::NAN, f64::NAN), |(real, imaginary)| Complex64::new(real, imaginary)),
         }
     }
 

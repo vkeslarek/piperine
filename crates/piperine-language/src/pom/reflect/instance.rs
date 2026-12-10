@@ -83,6 +83,18 @@ impl<'d> ReflectedInstance<'d> {
         self.design.expression(self.call().0)
     }
 
+    /// The declaration the head names as written, when the head is a path name resolution linked: the alias a placement
+    /// is written through (`CMim(a, b) { .. }`), else the module (`Resistor(a, b) { .. }`), a template value or a function.
+    /// The POM keeps the head as written; the module an alias places is [`ReflectedInstance::module`].
+    pub fn head(self) -> Option<Declaration<'d>> {
+        self.callee().as_path()?.target()
+    }
+
+    /// The alias the placement is written through, when its head names one (§8.6.6).
+    pub fn alias(self) -> Option<super::ReflectedAlias<'d>> {
+        self.head()?.as_alias()
+    }
+
     /// The declaration the placement is written in: the module body or
     /// generation for a `let`, the block or reaction otherwise.
     pub fn declared_in(self) -> Declaration<'d> {

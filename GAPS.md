@@ -22,17 +22,17 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 0 silent, 2 broken, 21 loud (L1 to L97 less the seven `analog-operators` rows (L43, L44, L45, L47, L49, L60, and L72, which it found and closed), the nine `msl-fixes`, the one `host-ii`, the two `unknown-semantics`, the nine `analog-structure`, the three `unknown-semantics-events` (L51, L52, L53), the four `params-and-io` (L20, L28, L39, L57) and the eleven `composite-values` rows (L1, L2, L3, L5, L6, L10, L13, L16, L24, L63, L66), the four `resolved-nets` rows (L21, L22, L23, L71) the three `explicit-unknowns` rows (L64, L65, L68) and L25 (`resolved-nets-bundles`) closed, S8 closed by `explicit-unknowns` phase A, L4, L7, L8 and L9 closed by `generics` phases A and B, L30, L31, L69 and L70 closed by `generics` phase C, L29, L32, L78, L79 and L80 closed by `generics` phase D, L40, L77, L88 and L89 closed by `generics` phase E, L81 and L82 closed by `nested-reach`, L90 and L91 never rows, in six tables) plus
-7 backend and diagnostic notes, 9 spec holes or disagreements, 3 solver and performance points,
+**Counts.** 0 silent, 2 broken, 22 loud (L1 to L97 less the seven `analog-operators` rows (L43, L44, L45, L47, L49, L60, and L72, which it found and closed), the nine `msl-fixes`, the one `host-ii`, the two `unknown-semantics`, the nine `analog-structure`, the three `unknown-semantics-events` (L51, L52, L53), the four `params-and-io` (L20, L28, L39, L57) and the eleven `composite-values` rows (L1, L2, L3, L5, L6, L10, L13, L16, L24, L63, L66), the four `resolved-nets` rows (L21, L22, L23, L71) the three `explicit-unknowns` rows (L64, L65, L68) and L25 (`resolved-nets-bundles`) closed, S8 closed by `explicit-unknowns` phase A, L4, L7, L8 and L9 closed by `generics` phases A and B, L30, L31, L69 and L70 closed by `generics` phase C, L29, L32, L78, L79 and L80 closed by `generics` phase D, L40, L77, L88 and L89 closed by `generics` phase E, L81 and L82 closed by `nested-reach`, L90 and L91 never rows, in six tables) plus
+7 backend and diagnostic notes, 9 spec holes or disagreements, 7 solver and performance points,
 17 host gaps, 8 unproven.
 
 | Section | Ids |
 | ------- | --- |
 | §2 Broken | B3, B4 |
 | §3 Silent (read this first) | none (S3 closed by `generics` phase C; S6 and S8 closed by `explicit-unknowns`) |
-| §4 Loud | L1–L98 (L98 found by `code-clarity` T115 and closed by its T117; L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure`; L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure`; L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84), `closures` (L85, with `spec-closure` for its code, and L86) and `params-and-io` (L87); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix, owners `spec-closure` and `generics` phase E (T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure`; L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
+| §4 Loud | L1–L103 (§4.9: what `std::spice` does not provide; L103 opened by `spice-models` T87 and L102 by its T86, owner `spice-models` before phase 10; L101 opened by `spice-models` T18, owner `spice-models` before phase 10; L100 opened by `spice-models` T14, owner the family tasks; L99 opened by `spice-models` T3 and closed by its T6; L98 found by `code-clarity` T115 and closed by its T117; L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure`; L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure`; L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84), `closures` (L85, with `spec-closure` for its code, and L86) and `params-and-io` (L87); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix, owners `spec-closure` and `generics` phase E (T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure`; L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
 | §5 Spec holes and disagreements | G1–G5 (the buck's; G6 closed by `explicit-unknowns`), X2 (X1 closed by `fix/idtmod-wrap`; X6 decided by `generics`; X3, X4, X7, X8, X9 decided by `host-ii`; X5 closed by `params-and-io`) |
-| §6 Solver, numerics, performance | V13, V16 (V12 closed by `transient-performance`) |
+| §6 Solver, numerics, performance | V13, V16, V27–V30 (V27 to V30 found by `spice-models` T17, owner `front-end-scaling` phase 7; V12 closed by `transient-performance`) |
 | §7 Host surface | H1–H18 (H11 closed by `root-e2e`, H12 by `params-and-io`) |
 | §8 Unproven | U1–U11 (U5, U10 closed by `root-e2e`, U7 by `analog-operators`) |
 | §9 Coverage by spec part | — |
@@ -63,7 +63,8 @@ change of the IR or the ABI.
 - `piperine-lang-server` and the VS Code extension targeted the deleted front end and were removed
   by `code-clarity` (user, 2026-11-25, Q1). The `lang-server` feature rebuilds it on the POM's
   reflection (`ROADMAP.md`). User, 2026-11-16: "O lang-server é o menos importante, vai ficar para
-  bem depois." `piperine check` gives the same diagnostics meanwhile.
+  bem depois." `piperine check` gives the same diagnostics meanwhile. The `lang-server` feature covers `alias`
+  (`spice-models`): parsing it, completing the param names of its block, and go-to-definition on an alias head.
 
 ### B4. No Python host — size L
 
@@ -127,6 +128,8 @@ before and after the first change, `E0150`, `E0210`, `E0220`, `E0221`, `E0222`, 
 | L95 | a read through a hoisted placement (a module with a result or a value input) whose body holds a placement of a module that is not hoisted: `module HW(x: f64) -> f64 { signal n: Electrical; pub let w = Level2(n); x }` with `v(h.w.c0.sn)`. A hoisted module has no body of its own to reach into, so its placements are inlined into the body that places it, and one that is not hoisted needs a body inside a frame. Owner `spec-closure` (found by the `nested-reach` verification; refused before it, `hoist.rs`; pinned in `elab_nested_reach.rs`) | §8.2.8 | `P0001`: "a hoisted module that holds a placement of a module that is not hoisted" | M |
 | L96 | a node of a hoisted placement (a module with a result or a value input) read through a child: `module HN(x: f64) -> f64 { pub signal n: Electrical; x }` placed in `module MidH(a: Electrical) { pub let h = HN(1.0); }`, with `v(r.h.n)` in the parent of `MidH` (depth 2, and the same at depth 3). The hoisted module's node is a node the child's body gained (`hoist.rs`), not one of the child's own, so no reached slot of the child names it; the read is one `P0001`. Owner `spec-closure` (found by the `nested-reach` fix round 2; pinned in `elab_nested_reach.rs`) | §8.2.8 | `P0001`: "a name of a child that is not one of its nodes, as a node" | M |
 | L97 | a carrier's initial value in generation that reads both the loop variable and a param: `for j in 0..2 { signal s: Bit<u8> = (j as u8) + n; }` with `n` a param of the module. The initial value folds over the frame's params and the loop variables (`carriers.rs`), but the mix is refused before the fold; it was refused the same way before `nested-reach` and involves no reach. Owner `spec-closure` (found by the `nested-reach` round 6 verification; not pinned yet) | §8.2 | `P0001`: "a carrier's initial value that reads a param" | M |
+| L100 | the matrix walker of `piperine-parity` (`src/spice/walker.rs`) runs the `op` analysis and reads `v(<node>)` only; a cell of another analysis or quantity is refused by name (owner `spice-models`, the first family task that needs it) |
+| L101 | an array param whose value reads a param, in a placed module: `laplace_nd::<1, 2>(x) { num: [1.0], den: [1.0, r * c] }` (or `den: [1.0, tau]` with `tau` a body `let`, or `num: [r]`) is `P0001`, "a param value of a placed module that reads a param is not supported yet" (`ConstFault::UnboundParam`); a scalar param value that reads a param (`Resistor { r: r }`) and a literal array run. The lossy lines `txl` and `cpl` (N11) compute their filter coefficients this way. Owner `spice-models`, a task before phase 10 (found by T18) | `crates/piperine-parity/tests/capabilities/laplace_coefficients.msl`; `cargo test -p piperine-parity --test source_structure capabilities` | M |
 
 Works, by probe: `where` at elaboration and on a set (`E0317`, `E0802`), `E0312`, `E0314`,
 `E0316`, `E0320`, `E0330`, `E0335` to `E0339`, `E0343`, `E0457`, definitions with and without
@@ -140,6 +143,8 @@ blocks.
 | L73 | the value of the flow of a branch the module gives no potential contribution, read in `analog` (`i(a, gnd)` beside `i(a, gnd) +> ..`), and so a `ddx` whose derivative still reads it (`ddx(i * i, i)` is `2 i`): no solve reads the sum of the flow contributions of a flow branch. `ddx` against such a flow runs when its derivative reads no value of it (`ddx(5.0 * i(a, gnd), i(a, gnd))` is 5, `analog-operators` round 2 finding 36); the read is the leaf of the derivative only (owner `spec-closure`: the gap was found by the `analog-operators` closing round and has no feature of its own; a flow-read feature would take it) | §6 rule 5, §14.1, §14.2.3 | `P0001`: "a flow probe of a branch without a potential contribution"; "a `ddx` whose derivative reads the value of the flow of a branch with no potential contribution" | M |
 | L74 | a `fn` called inside a `ddx` whose body has a form with no finite symbolic reading: a `while` or `loop`, a `break` or `continue`, a `for` whose bounds do not fold to constants (or that is not over a range), an `if let`, a `let` of a pattern that is no name (`let (a, b) = ..`), an assignment to a field or an element, a composite value that is not a struct or a tuple written out (an array, an index, a struct chosen by an `if`; a struct method, a field of a struct held in a `let` and of a `Gain { k: 7.0 }` run), an expression statement made for its effect, a `match` that is a statement, and a `fn` that emits. The derivative of a loop whose trip count depends on the operating point is a loop over the derivative, which is no expression the symbolic pass builds (`ddx` runs the body symbolically: `if`, early `return`, assignments, a `for` over constant bounds, an `Option`, `str` or handle parameter, a method, a generic `fn` and a recursion that folds run, `analog-operators` round 2 finding 35). Owner `spec-closure`, whose spec amendment of §14.2.3 naming the forms `ddx` differentiates is approved by the user 2026-11-23 and written into Part IV | §14.2.3 | `P0001`: "a `while` or `loop` in a `fn` called inside a `ddx`"; "a `break`, a `continue` or a nested `while` in a loop"; "a `for` whose bounds do not fold to constants"; "an `if let` in a `fn` called inside a `ddx`"; "a `let` of a pattern that is no name"; "an expression statement that is no assignment, `if` or `for`"; "a statement that is no `let` of a name, assignment, `if` or `for`" | M |
 | L75 | a function that returns `Event` whose body has a form the inliner cannot run: a `match` arm with a guard of its own or a name bound by its pattern, an `if let`, a `while` or `loop`, a `break`, a `continue` or a `return` with no value, a `let` of a pattern that is no name, and an expression statement that is no assignment, `if`, `match` or `for`. What runs: `let`s and assignments, a `for` over constant bounds, an `if` or a `match` that folds (the branch it takes) or is decided at the instant (each branch's event guarded by the choice), a `return`, a call of another event function, a recursion that folds. A `fn` that calls `emit` is `E0122` in an event position (§3 rule 5, §19 rule 10), by the spec and not a gap. Owner `spec-closure` | §3, §13 rule 7 | `P0001`: "a `match` arm with a guard in a function that returns an `Event`"; "a `match` arm whose pattern binds a name"; "an `if let` in a function that returns an `Event`"; "a `while`, `loop`, `break`, `continue` or `return` with no value"; "a `let` of a pattern that is no name in a `fn` that returns an `Event`"; "a statement that is no `let`, assignment, `if`, `match` or `for`" | M |
+| L102 | the derivative of a design's result with respect to a param (`sensitivity`, and every analysis that differentiates against a param) through an instance with a `CONVOLUTION` term (`convolve`): the steady gain's derivative against the param is not known, since a kernel function declares no partial (ABI §7.3, condition 4). Opened by `spice-models` T86; owner `spice-models`, before phase 10 | §14.14.8, §16 | the analog solver's error naming the instance and the term: "a parameter's derivative through a CONVOLUTION term is not computed yet (GAPS.md L102)" | S |
+| L103 | a closure or an `Option` binding (`if let`, a `match` that binds) written inside the input `x` or the `steady` of a `convolve`: both are lowered on their own, as a `delay`'s input is, where a local has no place; the closures `second_integral` and `response` bind locals of their own and run. Opened by `spice-models` T87; owner `spice-models`, before phase 10 | §14.14 | `P0001`: "a closure or an `Option` binding inside a `convolve` input" | S |
 
 Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, coupled inductors),
 `limit` with a closure and a seed, `ac_stim` with a phase, `temperature()`, `gmin()`,
@@ -188,6 +193,117 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
 | -- | --- | ----- | ---- |
 | D3 | An error code the spec names that no source raises, for a construct the compiler does implement: the checker stops the model with another code (`E0333` is `P0002`, a type mismatch), `params-and-io`'s PI-13 keeps the code listed | `docs/spec/part_iii_structure.md`, §10 | S |
 
+### 4.9 Not provided by `std::spice` (`spice-models`)
+
+What `spice-models` does not write, each by name, with the statement that it is not provided and its owner. `models/excluded.md` is the page of record for the six devices and the 81 code models; `spice::excluded` (`piperine-repository-guards`) holds every name of it against this section.
+
+**Devices (D6): not provided.** A CIDER device solves drift-diffusion on a mesh and is a solver, not a compact model; `ndev` is a socket to an external simulator, which MSL reaches with `extern "cosim"`. No follow-up is planned.
+
+| Not provided | Kind | What it is | Owner |
+| --- | --- | --- | --- |
+| `numd` | device | 1D numerical junction diode (CIDER); not provided (D6) | none, excluded by design |
+| `numd2` | device | 2D numerical junction diode (CIDER); not provided (D6) | none, excluded by design |
+| `nbjt` | device | 1D numerical bipolar transistor (CIDER); not provided (D6) | none, excluded by design |
+| `nbjt2` | device | 2D numerical bipolar transistor (CIDER); not provided (D6) | none, excluded by design |
+| `numos` | device | 2D numerical MOS transistor (CIDER); not provided (D6) | none, excluded by design |
+| `ndev` | device | socket to an external device simulator; not provided (D6) | none, excluded by design |
+
+**XSPICE code models (D7): 81, not provided.** A behavioural block library, not device physics; MSL writes the same blocks as modules. No follow-up is planned.
+
+| Not provided | Kind | What it is | Owner |
+| --- | --- | --- | --- |
+| `astate` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `climit` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_dt` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `delay` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `divide` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `filesource` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `gain` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `hyst` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `ilimit` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `int` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `limit` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `mult` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `multi_input_pwl` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `oneshot` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `ota` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `pwl` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `pwlts` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `sine` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `slew` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `square` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `summer` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `s_xfer` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `triangle` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `xfer` | code model of `analog` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `adc_bridge` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `bidi_bridge` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `dac_bridge` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_and` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_buffer` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_cosim` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_dff` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_dlatch` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_fdiv` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_genlut` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_inverter` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_jkff` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_lut` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_nand` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_nor` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_open_c` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_open_e` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_or` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_osc` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_process` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_pulldown` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_pullup` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_pwm` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_ram` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_source` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_srff` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_srlatch` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_state` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_tff` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_tristate` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_xnor` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_xor` | code model of `digital` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `spice2poly` | code model of `spice2poly` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `table2d` | code model of `table` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `table3d` | code model of `table` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `cpline` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `cpmlin` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `mlin` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `msopen` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `tline` | code model of `tlines` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `aswitch` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `capacitoric` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `cmeter` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `core` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `inductoric` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `lcouple` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `lmeter` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `memristor` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `potentiometer` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `pswitch` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `seegen` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `sidiode` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `zener` | code model of `xtradev` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `d_to_real` | code model of `xtraevt` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `real_delay` | code model of `xtraevt` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `real_gain` | code model of `xtraevt` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+| `real_to_v` | code model of `xtraevt` | XSPICE code model of ngspice-47; not provided (D7) | none, excluded by design |
+
+**Parameters refused by name (design §3.9).**
+
+| Parameters | Devices | Why | Owner |
+| --- | --- | --- | --- |
+| `distof1`, `distof2` (id `distortion`) | `vsrc`, `isrc` | MSL has no `.disto` (§16.3); distortion is measured from a transient | none, by the language's design |
+| `portnum`, `z0`, `pwr`, `freq`, `phase` (id `port-analysis`) | `vsrc` | ports of an S-parameter analysis belong to the host | the host surface (§16.3, §23.1) |
+| `external`, `snd` (id `host-drive`) | `vsrc`, `isrc` | a host drive (§23.1) | the host surface |
+
+**Capability N3 (design §8, risk R5), closed by `spice-models` phase 9 (T84 to T88).** `convolve` (Part IV §14.14, the `CONVOLUTION` operator of ABI §6) convolves the accepted history with a kernel the model gives by its second integral, its steady gain and its response, on the compiled backend (the interpreter refuses it by name, MD-92); it equals an RC filter in transient, DC and AC and a pure delay for a kernel zero before a lag. What stays open for the lossy lines is theirs: L102 (a param's derivative through a `CONVOLUTION` term), and `ltra` and `txl` themselves (phase 10).
+
 ---
 
 ## 5. Spec holes and disagreements
@@ -211,7 +327,7 @@ G1 to G5 are the buck's (`examples/buck/GAPS.md`; G6, unknown integers per value
 
 From the solver internals review (artifact `TEV6Hqo6d3QRi1ssZtJTW5`), the `solver-abi-integration`
 verification, and this audit. The hygiene points V1 to V11, V14 and V15 closed in `solver-hygiene`;
-what remains is speed (V13) and the periodic linearization (V16); V12, the buck stepping at every digital edge, closed in `transient-performance`. V26, `GATE DP-P3.3 dpwm` failing in the run of record of `digital-performance` (a fused commit longer than 16 bytes allocated twice a cycle), closed in `digital-performance` (`SpareBytes`; `digital-performance/diagnosis.md` "The run of record (T67)"). V27, two faults of one evaluation of a fused run reported in another instance's name than the per-instance run's (a function left out fed by an earlier definition of the failed unit, and two definitions of one unit that the order unfused runs otherwise), closed in `digital-performance` (`UnfusedReplay`: the failed evaluation replayed in the order unfused, each definition alone through the unit's `replay` pin; `digital-performance/review.md` R11).
+what remains is speed (V13), the periodic linearization (V16) and the scale of a compact model (V27 to V30, found by `spice-models` T17); V12, the buck stepping at every digital edge, closed in `transient-performance`. V26, `GATE DP-P3.3 dpwm` failing in the run of record of `digital-performance` (a fused commit longer than 16 bytes allocated twice a cycle), closed in `digital-performance` (`SpareBytes`; `digital-performance/diagnosis.md` "The run of record (T67)"). V27, two faults of one evaluation of a fused run reported in another instance's name than the per-instance run's (a function left out fed by an earlier definition of the failed unit, and two definitions of one unit that the order unfused runs otherwise), closed in `digital-performance` (`UnfusedReplay`: the failed evaluation replayed in the order unfused, each definition alone through the unit's `replay` pin; `digital-performance/review.md` R11).
 
 The solver's default transient result keeps every accepted step, with its re-entry state (N2):
 about 58 KB a step, which is 25 GB over the buck's whole start. That is the default by design;
@@ -232,6 +348,10 @@ step only (60 001 rows peak at about 11 MiB).
 | V23 | A sink that reads everything (`SinkInterest::Everything`) on a fused `Session::circuit()` run is refused by name, since the commits of a fused member are not observed as the unfused run observes them; a selected interest is served. Workaround: run with fusion set to Members | T60 | L (owner: `fusion-widening`, after v1) |
 | V24 | Small fused domains are slower than the event engine: `counter64` runs 2 135 ns per cycle fused against 1 652 unfused (T76), `fsm` 2 576 against 1 692, `sparse10000` 2 170 against 1 812; a one-member domain pays the oscillator's calls on the engine and the unit's own (`evaluate`, `events`, `react`) and its per-pass bookkeeping, which cost more than the member's own call did. Neither mode of a domain changes this (`Tracked` is 1 % to 14 % slower on the small cases). The fix is a `TooSmall` threshold that leaves a tiny domain unfused | `digital-performance/diagnosis.md` "DP-P5 measured", "DP-P6 measured" | M (owner: `fusion-widening`, after v1) |
 | V25 | A run has a fixed setup and teardown cost: about 50 ms at 10 000 instances on the event engine (about 5 us per instance), of which the drop of the bound solver is 61 %; about 10 ms to 15 ms at 10 000 instances on the fused path (T67). The bench times the cycle window and prints the two apart (`PRINT run <case> setup_ms= teardown_ms=`) | `digital-performance/diagnosis.md` "The cycle window" | M (owner: `fusion-widening`, after v1) |
+| V27 | The generated Rust of a large `analog` block does not compile in bounded memory: the transpiler prints the whole block as one function generic over the dual numbers (`terms_block<R>`, 108,074 lines for 3,000 `let`s), and `rustc -C opt-level=2` grows faster than the block (100 `let`s 20 s and 400 MB, 300 `let`s 147 s and 1.4 GB, 1,000 `let`s above 8 GB, 3,000 above 17 GB). The compact models of `spice-models` phases 11 to 16 cannot be compiled (owner `front-end-scaling` phase 7, before `spice-models` phase 10; found by `spice-models` T17) | `spice-models/spike.md`; `cargo test -p piperine-parity --test source_execution scale` with `PIPERINE_SCALE_SPIKE_CHAINS=30` | M |
+| V28 | A module-body `let` is lowered again at every read (Appendix C.1.1), so a chain of body `let`s each reading the one before twice elaborates in time and memory doubling per link (20 links: 49 s and 2.5 GB), and the param-only expressions it inlines are evaluated at every load as dual numbers (owner `front-end-scaling` phase 7; found by `spice-models` T17) | `spice-models/spike.md` | M |
+| V29 | Elaboration's `Locator::origin` counts the lines from the start of the file for each expression it lowers: quadratic in the file's size, about 80 % of the elaboration of a 5,000-line module (125 s, debug) (owner `front-end-scaling` phase 7; found by `spice-models` T17) | `spice-models/spike.md` | S |
+| V30 | The printer's `ExpressionPrinter::names` spells every local of a body again for each local: quadratic in the locals, 192 s (debug) for a block of 3,000 `let`s, paid twice per compile (owner `front-end-scaling` phase 7; found by `spice-models` T17) | `spice-models/spike.md` | S |
 
 ---
 
@@ -249,7 +369,7 @@ adjoint and PSS (`circuit/circuit.rs:111` to `:172`); the host exposes four anal
 | H5 | A `set` of a param that has no device pin and that nothing derives from (`--param Top.r=..` where `r` is read by nobody): `E0802: .. no PARAM pin r; the instance declares no writable parameters`. A param a child derives from is no longer in this case: a `set` recomputes it through the generated function (`host-ii`, MD-69) | §23.1 rule 6 | S |
 | H6 | Continued transients, and an analysis at a transient's last instant: both need a solver mechanism that does not exist (a transient the host can resume) | §16.4 | M |
 | H7 | Monte Carlo, optimization, objectives and constraints from `target`s, bounds from `where` | §23.1 rule 5, §23.2 | L |
-| H8 | Gradients: gradient params, `∂(record)/∂p`, saltation, `E0807` to `E0809`. The solver's `adjoint` and `sens` are not reached from MSL | §21 rule 7, §23.3 | L |
+| H8 | Gradients: gradient params, `∂(record)/∂p`, saltation, `E0807` to `E0809`. The solver's `adjoint` and `sens` are not reached from MSL. A param bound by an `alias` is an ordinary param of its instance (§21 rule 11): `gradients` proves `∂(record)/∂p` on it with the others (`spice-models`, T7) | §21 rule 7, §23.3 | L |
 | H9 | Host error codes: `E0804` (drive of a carrier that is no top `in` port), `E0805` (late subscription) and `E0806` (past time) are delivered. `E0803` (timed `set` of a structural param) is checked and is reachable by a param an array length reads (structural since composite-values phase C, QC2: marked by the IR's `structural`); generation in a module body is still `P0001` | §23.1 | with L-generation |
 | H10 | Command line: `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot | — | S each |
 | H13 | Stale repository documents: the first 270 lines of `ROADMAP.md` (PHDL, a Python bench, Cranelift), the `STATE.md` handoff below `solver-restructure`, `SPEC_DEVIATIONS.md`, `CLEANUP_PLAN.md`, `docs/audit/`, `docs/reference/` and `VAMS-LRM-2-4.md` are deleted (2026-11-20) | — | S |
@@ -324,8 +444,8 @@ does not count.
 
 ## 10. Reference lists
 
-**Error codes of the spec that no source file mentions (9 of 188).** A code counts as mentioned when it is spelled
-outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
+**Error codes of the spec that no source file mentions (9 of 193).** A code counts as mentioned when it is spelled
+outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them, and `E0458` when `spice-models` T87 raised it. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
 raised: they are the variants of `RunCode` (`piperine-analog-solver/src/error.rs`). `E0803` to `E0806` are raised
 by `session.rs` and `host.rs`; `E0701` is retired (T55): the width mismatch of `cast` is the `E0127` of its `where`, raised by the elaborator.
 `E0123 E0124

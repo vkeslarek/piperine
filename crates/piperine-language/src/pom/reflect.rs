@@ -6,6 +6,7 @@
 //! patterns, types and paths; `handle.rs` holds what every handle shares, `lookups.rs` the
 //! lookups of the design.
 
+mod alias;
 mod attribute;
 mod behavior;
 mod body;
@@ -21,6 +22,7 @@ mod nature;
 use super::Design;
 use super::ids::DeclarationId;
 
+pub use alias::ReflectedAlias;
 pub use attribute::ReflectedAttribute;
 pub use behavior::{Behavior, ReflectedReaction};
 pub use body::{ReflectedArgument, ReflectedBlock, ReflectedCommit, ReflectedContribution, ReflectedExpression, FieldBinding, ReflectedPattern, ReflectedPath, SourceFile, ReflectedStatement, ReflectedType};

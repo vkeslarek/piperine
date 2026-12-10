@@ -120,6 +120,12 @@ impl Ngspice {
     /// Runs `ngspice -b <fixture>.cir` in a new scratch directory. Panics, naming the fixture and
     /// ngspice's captured output, when ngspice cannot start or exits non-zero.
     pub fn run(&self, fixture: &str) -> NgspiceReference {
+        self.run_file(fixture, &Self::fixture_path(fixture))
+    }
+
+    /// Runs `ngspice -b <netlist>` in a new scratch directory, the run reported under the name `fixture`: the
+    /// netlist is any file, where [`run`](Self::run) takes one of the corpus. The failures are `run`'s.
+    pub fn run_file(&self, fixture: &str, netlist: &Path) -> NgspiceReference {
         let binary = match &self.lookup {
             NgspiceLookup::Skip => {
                 println!("{}", Self::skip_line(fixture));
@@ -130,7 +136,7 @@ impl Ngspice {
         let scratch = ScratchDirectory::create(fixture);
         let output = Command::new(binary)
             .arg("-b")
-            .arg(Self::fixture_path(fixture))
+            .arg(netlist)
             .current_dir(scratch.path())
             .output()
             .unwrap_or_else(|error| panic!("{fixture}: cannot run {}: {error}", binary.display()));
@@ -140,6 +146,14 @@ impl Ngspice {
             panic!("{fixture}: ngspice exited with {}\n--- ngspice stdout ---\n{stdout}\n--- ngspice stderr ---\n{stderr}", output.status);
         }
         NgspiceReference::Golden(Golden::new(fixture, stdout, stderr, Self::version(binary), scratch))
+    }
+
+    /// The version line the located binary prints for `--version`; none when the comparison is disabled.
+    pub fn reported_version(&self) -> Option<String> {
+        match &self.lookup {
+            NgspiceLookup::Skip => None,
+            NgspiceLookup::Binary(binary) => Some(Self::version(binary)),
+        }
     }
 
     /// Reads the ngspice version line, or a placeholder when none is printed.

@@ -688,7 +688,7 @@ impl InstanceBinding {
             }
         }
         for (_, term) in view.terms() {
-            for source in [term.maximum_delay, term.state_tolerance] {
+            for source in [term.maximum_delay, term.state_tolerance, term.compaction_relative_tolerance, term.compaction_absolute_tolerance] {
                 if let ToleranceSource::Pin(pin) = source {
                     mark(PinPlace::Discrete(pin));
                 }
@@ -1208,6 +1208,8 @@ impl Bind<'_> {
         let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?;
         let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution }, units)
             .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
+        let constant: Vec<bool> = names.slot_nets.iter().map(|net| digital_plan.is_parameter_net(*net)).collect();
+        analog_plan.refuse_kernel_reads(&constant)?;
         let mut analog = Assembly::new(analog_plan);
         for (slot, init) in seeds {
             if !init.is_empty() {

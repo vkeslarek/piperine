@@ -80,7 +80,7 @@ pub(crate) struct AspectFacts;
 impl AspectFacts {
     /// Whether `value` is a defined aspect.
     pub(crate) fn is_defined(value: u32) -> bool {
-        (aspect::CONTINUOUS_PIN_VALUE..=aspect::STEP_BOUND).contains(&value)
+        (aspect::CONTINUOUS_PIN_VALUE..=aspect::TERM_RESPONSE).contains(&value)
     }
 
     /// The table the aspect indexes; none for the eight that index none.
@@ -89,7 +89,7 @@ impl AspectFacts {
             aspect::CONTINUOUS_PIN_VALUE => Some(AspectTable::ContinuousPins),
             aspect::DISCRETE_PIN_VALUE | aspect::DISCRETE_PIN_PREVIOUS | aspect::DISCRETE_PIN_CHANGED => Some(AspectTable::DiscretePins),
             aspect::EVENT_PIN_FIRED => Some(AspectTable::EventPins),
-            aspect::TERM_VALUE | aspect::TERM_DELAY => Some(AspectTable::Terms),
+            aspect::TERM_VALUE | aspect::TERM_DELAY | aspect::TERM_KERNEL_LAG | aspect::TERM_KERNEL_VALUE | aspect::TERM_STEADY_GAIN | aspect::TERM_RESPONSE => Some(AspectTable::Terms),
             aspect::LIMIT_VALUE | aspect::LIMIT_PREVIOUS | aspect::LIMIT_AGE | aspect::LIMIT_PROPOSED => Some(AspectTable::Limits),
             aspect::SMALL_SIGNAL_SOURCE_VALUE | aspect::SMALL_SIGNAL_SOURCE_STRENGTH => Some(AspectTable::SmallSignalSources),
             aspect::CROSSING_VALUE => Some(AspectTable::Crossings),
@@ -119,6 +119,7 @@ impl AspectFacts {
             }
             aspect::TRACE_RECORD => shape.traces.get(index as usize).map_or(AspectBytes::NoReal, |row| AspectBytes::Layout(&row.layout)),
             aspect::SMALL_SIGNAL_SOURCE_STRENGTH => Self::strength_bytes(shape, index),
+            aspect::TERM_RESPONSE => AspectBytes::TwoReals,
             _ => Self::fixed_bytes(value),
         }
     }
@@ -146,6 +147,9 @@ impl AspectFacts {
             aspect::CONTINUOUS_PIN_VALUE
             | aspect::TERM_VALUE
             | aspect::TERM_DELAY
+            | aspect::TERM_KERNEL_LAG
+            | aspect::TERM_KERNEL_VALUE
+            | aspect::TERM_STEADY_GAIN
             | aspect::LIMIT_VALUE
             | aspect::LIMIT_PREVIOUS
             | aspect::LIMIT_PROPOSED

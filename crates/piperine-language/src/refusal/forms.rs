@@ -1025,6 +1025,8 @@ pub enum AnalogForm {
     ClosureOrOptionBindingInsideDelayInput,
     /// a closure or an `Option` binding inside a `noise` density
     ClosureOrOptionBindingInsideNoiseDensity,
+    /// a closure or an `Option` binding inside a `convolve` input
+    ClosureOrOptionBindingInsideConvolveInput,
     /// commit `<-` outside a reaction body
     CommitOutsideReactionBody,
     /// a compound assignment through an operator of a type, in {}
@@ -1157,6 +1159,7 @@ impl AnalogForm {
         AnalogForm::ClosureOrOptionBindingInsideDdtState,
         AnalogForm::ClosureOrOptionBindingInsideDelayInput,
         AnalogForm::ClosureOrOptionBindingInsideNoiseDensity,
+        AnalogForm::ClosureOrOptionBindingInsideConvolveInput,
         AnalogForm::CommitOutsideReactionBody,
         AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn,
         AnalogForm::ContributionOutsideAnalogBlock,
@@ -1230,6 +1233,7 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDdtState), text: "a closure or an `Option` binding inside a `ddt` state", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDelayInput), text: "a closure or an `Option` binding inside a `delay` input", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideNoiseDensity), text: "a closure or an `Option` binding inside a `noise` density", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideConvolveInput), text: "a closure or an `Option` binding inside a `convolve` input", owner: RefusalOwner::Gap("L103") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CommitOutsideReactionBody), text: "commit `<-` outside a reaction body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn), text: "a compound assignment through an operator of a type, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ContributionOutsideAnalogBlock), text: "contribution outside an `analog` block", owner: RefusalOwner::Unswept },

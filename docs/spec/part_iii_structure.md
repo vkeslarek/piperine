@@ -7,7 +7,7 @@ it is a wire with a function on it. Behavior with time is Part IV.
 **Terms defined here:** module, port, value input, result, param, structural param, const context,
 named expression, discrete expression, continuous expression, definition, delayed definition,
 anonymous definition, loop, relaxation, generation, instance, placement, direct dependence, template,
-implicit param, effective multiplicity, extern module, quantity.
+implicit param, effective multiplicity, extern module, alias, target (of an alias), quantity.
 
 Error codes of this part: `E03xx`. Rule citations and error tables follow §0.2.
 
@@ -37,6 +37,7 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 instance       ::= callee '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')' ( '{' ( IDENT ( ':' expr )? ',' )* '}' )?
 callee         ::= path generic_args? | call | '(' expr ')'
 template       ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
+alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? ( '{' ( IDENT ( ':' expr )? ',' )* '}' )? ';'
 ```
 
 | Form | Written | Defined in |
@@ -45,6 +46,7 @@ template       ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
 | extern module | `#[link(…)] extern "abi" module Name(ports) { params }` | §8.5 |
 | template | `Name { params }`: a value of type `Name` | §8.4 |
 | instance | `let x = Name(connections) { params };`, or a call inside an expression | §8.2, §8.3 |
+| alias | `alias Name = Target { params };`: a module with some params bound, placed `Name(connections) { params }` | §8.6 |
 
 **Static semantics**
 
@@ -169,7 +171,7 @@ argument, a generation range or condition, an array length, a param default and 
   (§8.1.16), the condition of a node chosen at elaboration (§1.4.7), or the trip count of a loop
   that places instances (§8.3.4). A param is also structural when it alone selects the kind of a branch
   (§11 rule 3). A structural param is fixed at elaboration.
-- **§8.1.3** Units, aliases, Monte Carlo distributions, nodesets and "exclude from gradients" are
+- **§8.1.3** Units, param name aliases, Monte Carlo distributions, nodesets and "exclude from gradients" are
   not model text. `///` documents a param (§21). The rest belongs to the host session (§23).
 - **§8.1.15** A param's type is a value type. A module's name is one (§8.4). A param is never a
   carrier and is never written by a model: there is no assignment form for it.
@@ -178,7 +180,7 @@ argument, a generation range or condition, an array length, a param default and 
   reading the param itself or a later one is `E0321`.
 - **§8.1.17** A param with no default and a type other than `Option<T>` is required. Every instance
   and every template **MUST** bind it. For the top module the host binds it.
-- **§8.1.18** At an instance, params are bound in a block, `Name(ports) { name: value }`, under the
+- **§8.1.18** At an instance whose head is a module or an alias (§8.6.6), params are bound in a block, `Name(ports) { name: value }`, under the
   call rule of §3.2: a left-out `Option` param is `None`, and a `T` given for `Option<T>` is `Some`.
   A name **MUST** be a param of the module and **MUST NOT** repeat.
 - **§8.1.19** A bound value is an expression over the parent's params, constants and const
@@ -522,7 +524,7 @@ value (§8.4), called with connections.
   result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A cycle of
   named expressions, value inputs and results in which every result has a direct dependence on the
   input it is entered by closes a loop with no unknown in it: an elaboration error.
-- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `cross` and `at` are
+- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross` and `at` are
   modules with a result implemented by the simulator (§14). They follow §8.3.1–§8.3.5 and no others.
   The result of each has a direct dependence on its value inputs.
 - **§8.3.7** Arguments follow §3.2. Connections and value inputs are positional, in port-list
@@ -624,7 +626,8 @@ Its type is `Name`. Calling it with connections places an instance.
 - **§8.4.3** A template of a generic module names its arguments, `Name::<G> { … }`, or lets them be
   inferred. Its type is `Name<G>`.
 - **§8.4.4** A placement whose head is a template value, `cell(connections)` or
-  `nch(l, w)(d, g, s, b)`, takes connections only. It **MUST NOT** carry a param block.
+  `nch(l, w)(d, g, s, b)`, takes connections only. It **MUST NOT** carry a param block. A
+  placement whose head is an alias is no such placement: it takes a block (§8.6.6, §8.6.10).
 - **§8.4.5** The bound `C: Fn(P)` holds for every module whose port list has the types and
   directions `P`, in order. Port names do not matter. A value of type `C` is a template of such a
   module. A bound may combine a trait and `Fn(P)`, `N: Mosfet + Fn(Electrical, Electrical)`:
@@ -822,6 +825,126 @@ extern "osdi" module Bsim4(d: Electrical, g: Electrical, s: Electrical, b: Elect
 
 #[link("libuart_rx.so")]
 extern "cosim" module UartRxRtl(in clk: Bit, in rx: Bit, out byte: Bit<u8>, out dv: Bit) {}
+```
+
+### 8.6 Aliases
+
+An **alias** is an item that names a module with some of its params bound. Its **target** is the
+path on its right: a module or another alias. The params that every placement of a model would
+write again are written once, in the alias; a placement through it binds what is left and may
+replace what the alias bound.
+
+**Syntax**
+
+```
+alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? ( '{' ( IDENT ( ':' expr )? ',' )* '}' )? ';'
+```
+
+`alias` is a contextual keyword (A.1). The block is the one of a template (§8.4): `name: value`,
+or `name` alone for `name: name`. Without a block, `alias N = M;` binds nothing.
+
+**Static semantics**
+
+- **§8.6.1** An alias is an item at namespace scope, a file or an inline `mod` (§3.4), beside
+  `module`. Like a module's name (§3.4.5), its name is in both tables of its namespace, and it
+  **MUST** be unique there (§3.4.7). It **MUST NOT** appear in a module body, a block or a
+  function (`E0383`).
+- **§8.6.2** The target **MUST** be a module declared with `module`, an `extern` module included,
+  or another alias. A core primitive, a function, a type or a nature is not a target (`E0380`).
+- **§8.6.3** Each name of the block **MUST** be a param of the target module and **MUST NOT**
+  repeat in the block (`E0320`, as in a placement).
+- **§8.6.4** Each value is a const expression over constants (§3.9) and the alias's own const
+  generics (§3.8), of the param's type under the call rule (§3.2): a `T` given for an `Option<T>`
+  is `Some`, and `None` binds an `Option` param to absent. A namespace has no params, so a bound
+  value never reads one (`E0321`).
+- **§8.6.5** The **bindings of an alias** are those of its target, when the target is an alias,
+  with each name of its own block added or replaced. The **module of an alias** is its target, or
+  the module of its target when the target is an alias. An alias **MUST NOT** depend on itself,
+  directly or through other aliases (`E0381`).
+- **§8.6.6** A placement whose head is an alias takes connections and a param block, as a
+  placement whose head is a module does: `Alias(ports) { params }`. The instance's params are
+  bound in this order, a later binding replacing an earlier one: the module's defaults, the
+  bindings of the alias, the placement's block. The block's values follow §8.1.19: they may read
+  the parent's params. The block's names follow §8.1.18.
+- **§8.6.7** A param with no default and a type other than `Option` that is still unbound after
+  §8.6.6 is `E0319`, naming the param, the module and the alias.
+- **§8.6.8** Every `where` of the module is checked for each instance with its final values
+  (§8.1.1, `E0317`). An implementation **MAY** also report, at the alias, a `where` that the
+  alias's own bindings make false whatever a placement adds.
+- **§8.6.9** `Alias { params }` is a template expression (§8.4): a value of the type of the
+  alias's module, bound by §8.6.5 and §8.6.6, which **MUST** be complete (§8.4.2). The bare name
+  `Alias` is `Alias {}`. An alias goes wherever a template of its module goes: a template-typed
+  param, a function's result, an argument for a bound `C: Fn(P)`.
+- **§8.6.10** A placement whose head is a template value still takes no param block (§8.4.4,
+  `E0361`). An alias is a name, known where it is written, and its bindings are text the reader
+  can find; a value may have come from anywhere.
+- **§8.6.11** An alias is not a type. In a type position the module's name is written; an alias
+  there is `E0382`.
+- **§8.6.12** An alias **MAY** have generic parameters, which it passes to its target:
+  `alias Fifo8<T: Repr> = AsyncFifo::<T, 3> { almost_full: 6 };`, placed as `Fifo8::<u8>(…)`.
+  Their bounds are checked as a module's are (§3.8).
+- **§8.6.13** `pub`, `use`, `pub use` and paths treat an alias as any item (§3.4, §3.5). `///` on
+  an alias is metadata (§21).
+- **§8.6.14** An instance placed through an alias is an instance of the alias's module in every
+  respect: `inst.name` (§8.2), traits, `Fn(P)` (§8.4.5) and structural params (§8.1.2: a param is
+  structural by what reads it, never by who bound it). Its metadata lists where each param's
+  value comes from (§21 rule 11).
+
+> **Resolution.** §8.6.1 puts an alias in both tables, as a module is: it is a callable and a
+> template (§8.6.6, §8.6.9) and is reached through the type table by `use` and paths, so a module
+> and an alias of one name collide. §8.6.11 keeps it out of type positions all the same.
+
+> **Resolution.** §8.6.10 keeps §8.4.4: a template value is complete, and only a name the reader
+> can follow to its bindings takes a block (G.53, G.73).
+
+**Dynamic semantics**
+
+- **§8.6.15** An alias has no run-time existence. An instance placed through one is identical to
+  the instance `Module(ports) { every final binding }` places.
+
+**Errors**
+
+| Code | Condition | Phase |
+| --- | --- | --- |
+| `E0380` | the target of an alias is not a module or an alias (§8.6.2) | elaboration |
+| `E0381` | an alias that depends on itself, directly or through other aliases (§8.6.5) | elaboration |
+| `E0382` | an alias in a type position (§8.6.11) | elaboration |
+| `E0383` | an alias declared in a module body, a block or a function (§8.6.1) | parse |
+| §8.1 | a block that names no param of the module, or names one twice (`E0320`); a bound value that is not a const expression over constants and const generics (`E0321`); a required param unbound at a placement or in a template expression (`E0319`); a `where` false for an instance (`E0317`) | elaboration |
+| §3.4 | a second item of the same name in one table of the namespace (`E0162`) | elaboration |
+
+**Examples**
+
+```rust
+/// The metal-insulator-metal capacitor of the process.
+pub alias CMim = SemiconductorCapacitor { cj: 2m, cjsw: 0.1n };
+
+module Filter(a: Electrical, b: Electrical) {
+    let c1 = CMim(a, b) { l: 10u, w: 10u };             // binds what the alias left
+    let c2 = CMim(a, b) { l: 10u, w: 10u, cj: 2.2m };   // and replaces what it bound
+}
+```
+
+```rust
+/// The process's n-channel card, and a long-channel card built on it.
+pub alias Nch = Mos1 { vto: 0.7, kp: 110u, gamma: 0.4 };
+pub alias NchLong = Nch { l: 10u, lambda: 0.01 };   // adds `l`, `lambda` to the bindings of `Nch`
+
+/// A FIFO with its threshold set; the word type is left to the placement.
+pub alias Fifo8<T: Repr> = AsyncFifo::<T, 3> { almost_full: 6 };
+```
+
+```rust
+/// Binning through the card: the function picks a bin, the alias holds the rest.
+pub fn nch(l: f64, w: f64) -> Mos1 {
+    let vto = if l < 1u { 0.65 } else { 0.7 };
+    Nch { l: l, w: w, vto: vto }
+}
+
+module Mirror(d1: Electrical, d2: Electrical, s: Electrical) {
+    let m1 = NchLong(d1, d1, s, s) { w: 4u };   // `l: 10u` from `NchLong`, `vto: 0.7` from `Nch`
+    let m2 = nch(2u, 4u)(d2, d1, s, s);         // a template value: connections only
+}
 ```
 
 ---

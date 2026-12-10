@@ -584,6 +584,9 @@ pub struct DigitalPlan {
     pub(crate) fused: FusedTable,
     /// What the calls of the fused units in the instant being run left for its later microsteps.
     pub(crate) passes: FusedPasses,
+    /// P6: per net, whether its value derives from parameters only: a net the host writes that
+    /// carries a `PARAM` or `GLOBAL` pin and no `PORT` pin, or one a function of the cone writes.
+    parameter_nets: Vec<bool>,
 }
 
 /// The id of each net by its name: a host write finds its net without scanning the nets.
@@ -663,7 +666,7 @@ impl DigitalPlan {
         let analysis = Self::analyze_readings(&nets, &inputs, &readings, resolution)?;
         let fused = FusedTable::bind(&nets, &instances, &readings, units)?;
         let dag = Dag::build(analysis.functions(), &nets)?;
-        let cone = Self::parameter_cone(&nets, &instances, &readings, &analysis, &dag);
+        let (cone, parameter_nets) = Self::parameter_cone(&nets, &instances, &readings, &analysis, &dag);
         let names = Arc::new(ObservationNames::with_streams(
             nets.iter().map(|net| net.name.clone()).collect(),
             instances.iter().map(|instance| instance.path.clone()).collect(),
@@ -692,6 +695,7 @@ impl DigitalPlan {
             microstep: MicrostepScratch::default(),
             fused,
             passes: FusedPasses::default(),
+            parameter_nets,
         })
     }
 
@@ -750,6 +754,13 @@ impl DigitalPlan {
     /// P6: per function of the dag, whether it is in the parameter cone.
     pub fn cone(&self) -> &[bool] {
         &self.cone
+    }
+
+    /// P6: whether the value of `net` derives from parameters only (a net the host writes that carries
+    /// a `PARAM` or `GLOBAL` pin and no `PORT` pin, or one a function of the cone writes): constant
+    /// during an analysis.
+    pub fn is_parameter_net(&self, net: DigitalNetId) -> bool {
+        self.parameter_nets.get(net.0 as usize).copied().unwrap_or(false)
     }
 
     /// Whether function `k` of `instance` is in the parameter cone.
@@ -1101,8 +1112,9 @@ impl DigitalPlan {
 
     /// P6: the discrete functions all of whose inputs derive, through functions only, from nets the host
     /// writes that carry a `PARAM` or `GLOBAL` pin and no `PORT` pin. A function fed by a reaction's
-    /// statement, or by a port, is outside it. Least fixed point over the dag's functions.
-    fn parameter_cone(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[InstanceReading], analysis: &PlanAnalysis, dag: &Dag) -> Vec<bool> {
+    /// statement, or by a port, is outside it. Least fixed point over the dag's functions. Also returns,
+    /// per net, whether it derives from parameters only.
+    fn parameter_cone(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[InstanceReading], analysis: &PlanAnalysis, dag: &Dag) -> (Vec<bool>, Vec<bool>) {
         let mut derived = vec![false; nets.len()];
         let mut param = vec![false; nets.len()];
         let mut port = vec![false; nets.len()];
@@ -1131,7 +1143,7 @@ impl DigitalPlan {
                 }
             }
             if !changed {
-                return cone;
+                return (cone, derived);
             }
         }
     }

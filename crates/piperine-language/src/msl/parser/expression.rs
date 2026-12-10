@@ -510,7 +510,7 @@ impl ExpressionGrammar {
 
     /// `{ name: value, .. }`: a struct literal's fields or an instance's param block. A field is
     /// `name: value`, or the shorthand `name` for `name: name`.
-    fn field_values<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<SyntaxFieldInitializer>, Extra<'a>> + Clone + use<'a, I> {
+    pub(crate) fn field_values<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<SyntaxFieldInitializer>, Extra<'a>> + Clone + use<'a, I> {
         let field = ItemGrammar::rejected_meta(handles)
             .ignore_then(TokenInput::identifier())
             .then(TokenInput::punctuation(Punctuation::Colon).ignore_then(handles.expression.clone()).or_not())
@@ -884,8 +884,10 @@ impl ExpressionGrammar {
                 Token::Keyword(Keyword::Const | Keyword::Fn | Keyword::Use | Keyword::Struct | Keyword::Enum | Keyword::Impl | Keyword::Trait | Keyword::Mod | Keyword::Module | Keyword::Pub | Keyword::Extern | Keyword::Type | Keyword::Static)
             )
         });
+        // `alias Name` opens an item too (A.1): the item is kept and `E0383` names it (§8.6.1).
+        let item_head = choice((item_keyword.ignored(), ModuleGrammar::alias_head()));
         ItemGrammar::meta(handles)
-            .ignore_then(item_keyword)
+            .ignore_then(item_head)
             .rewind()
             .ignore_then(handles.item.clone())
             .map_with(|item, e| Self::statement_node(SyntaxStatementKind::Item(Box::new(item)), e.span()))

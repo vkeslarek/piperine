@@ -254,6 +254,8 @@ impl<'d> Checker<'d> {
             DeclarationKind::Fn(_) => self.expressions().function(decl),
             DeclarationKind::Const(_) => self.expressions().constant(decl),
             DeclarationKind::Impl(_) => self.trait_typing().coherence(decl),
+            // an alias is checked at each placement and template written through it, with its bindings (§8.6.6, §8.6.9)
+            DeclarationKind::Alias(_) => {}
             other => self.refuse_declaration(decl, RefusedForm::item(other)),
         }
         self.expressions().report_uncalled_closures();

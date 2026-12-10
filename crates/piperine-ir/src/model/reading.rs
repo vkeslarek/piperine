@@ -4,9 +4,9 @@ pub(crate) mod dependencies;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
-use crate::model::{
+use crate::model::{ParamOrigin, 
     CarrierWindow, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach, ReachedItem,
+    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach, ReachedItem,
     IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
@@ -352,6 +352,11 @@ impl<'a> Body<'a> {
         &self.data().delays
     }
 
+    /// The convolution sites, by index (`Expression::Convolution`).
+    pub fn convolutions(&self) -> &'a [ConvolutionSite] {
+        &self.data().convolutions
+    }
+
     /// The noise sources, by index (`Expression::Noise`).
     pub fn noise_sources(&self) -> &'a [NoiseSource] {
         &self.data().noise_sources
@@ -624,6 +629,17 @@ impl<'a> InstanceHandle<'a> {
     /// The source origin of the instance.
     pub fn origin(&self) -> &'a IrOrigin {
         &self.data().origin
+    }
+
+    /// Where each param's value came from, in the body's param order, as the elaborator recorded it (§21 rule 11).
+    pub fn param_origins(&self) -> &'a [ParamOrigin] {
+        &self.data().param_origins
+    }
+
+    /// The path of the alias the instance was written through, when its head names one; `None` for an instance placed by its
+    /// module's name.
+    pub fn alias(&self) -> Option<&'a str> {
+        self.data().alias.as_deref()
     }
 
     /// The module variant placed by this instance.

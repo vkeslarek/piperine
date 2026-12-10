@@ -10,6 +10,7 @@ mod noise;
 mod op;
 mod pss;
 mod pz;
+mod spice;
 mod sensitivity;
 mod temp;
 mod tf;

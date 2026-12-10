@@ -10,8 +10,8 @@ pub use error::BuildError;
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
+use crate::model::{ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
 
@@ -241,6 +241,7 @@ impl IrBuilder {
             streams: Vec::new(),
             derivatives: Vec::new(),
             delays: Vec::new(),
+            convolutions: Vec::new(),
             noise_sources: Vec::new(),
             session_parameters: Vec::new(),
             traces: Vec::new(),
@@ -357,6 +358,13 @@ impl IrBuilder {
         let derivatives = &mut self.body_data(body)?.derivatives;
         derivatives.push(derivative);
         Ok(derivatives.len() as u32 - 1)
+    }
+
+    /// Adds a convolution site to `body`: returns its index, the identity `Expression::Convolution` reads it by.
+    pub fn convolution(&mut self, body: BodyId, site: ConvolutionSite) -> Result<u32, BuildError> {
+        let convolutions = &mut self.body_data(body)?.convolutions;
+        convolutions.push(site);
+        Ok(convolutions.len() as u32 - 1)
     }
 
     /// Adds a delay site to `body`: returns its index, the identity `Expression::Delay` reads it by.
@@ -589,8 +597,26 @@ impl IrBuilder {
             params: spec.params,
             origin: spec.origin,
             nets: Vec::new(),
+            param_origins: Vec::new(),
+            alias: None,
         });
         id
+    }
+
+    /// Records where each param of `instance` placed through an alias came from, one per param in its body's order
+    /// (`InstanceData::param_origins`). An id this builder never handed out is a [`BuildError`].
+    pub fn set_param_origins(&mut self, instance: InstanceId, origins: Vec<ParamOrigin>) -> Result<(), BuildError> {
+        let data = self.instance_data(instance)?;
+        data.param_origins = origins;
+        Ok(())
+    }
+
+    /// Records the path of the alias `instance` was written through (`InstanceData::alias`). An id this builder never handed out
+    /// is a [`BuildError`].
+    pub fn set_alias(&mut self, instance: InstanceId, alias: String) -> Result<(), BuildError> {
+        let data = self.instance_data(instance)?;
+        data.alias = Some(alias);
+        Ok(())
     }
 
     /// Adds a discrete net from its specification and returns its id.

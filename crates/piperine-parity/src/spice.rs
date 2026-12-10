@@ -1,0 +1,8 @@
+//! The parity of the SPICE model library `std::spice` with ngspice-47: the matrix of a model (`matrix`), the gate on the
+//! version of the oracle (`oracle`) and the walker that runs a matrix against ngspice (`walker`).
+//! The data a matrix reads lives under `tests/spice/<family>/<model>/` and is no test target.
+
+pub mod generate;
+pub mod matrix;
+pub mod oracle;
+pub mod walker;

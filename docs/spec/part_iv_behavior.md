@@ -752,6 +752,7 @@ library (§22), written in the language over this section.
 | `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | the same | 14.6 |
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | the same | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | the same | 14.8 |
+| `convolve(x, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>)` | module | `x` convolved with a kernel over its accepted history | the same | 14.14 |
 | `cross`, `at` | module, result `Event` | located and scheduled events (§13) | event positions | 14.9 |
 | `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | event positions | 14.9 |
 | `bound_step(dt)` | `fn` | the next step is at most `dt` | `analog` | 14.10 |
@@ -764,7 +765,7 @@ Each `fn` and each module of the table is declared in `std::core`
 `Analysis`, the event modules `cross` and `at` and the event function `settle` in `std::core`, the probes `potential` and
 `flow` and the environment of the solve (`now`, `freq`, `gmin`, `source_scale`, `is_static`) in
 `std::core::solve`, `ddx`, `ac_stim` and `bound_step` in `std::core::analog`, and the modules `ddt`, `delay`,
-`limit` and `noise` in `std::core::structure`. Each is `extern "intrinsic"`: a function (§3 rule 10) or a module
+`limit`, `noise` and `convolve` in `std::core::structure`. Each is `extern "intrinsic"`: a function (§3 rule 10) or a module
 (§8.5.17) whose declaration is the signature this section prints and whose contract is this
 section; the prelude re-exports them. The column "Allowed in" is the class of the namespace that declares it
 (§22.8 rules 1 to 3 and 6).
@@ -780,7 +781,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 - **§14 rule 3** A core module follows §8.3.1–§8.3.5 and no other rule (§8.3.6). It takes no param block of its own. It has no `pub` items.
 - **§14 rule 4** "Everywhere" in the table means every position evaluated during a run. No
   environment function is allowed in a const context (§8.1.21).
-- **§14 rule 5** The value inputs of `ddt`, `delay`, `limit` and `noise` are read by the solver and
+- **§14 rule 5** The value inputs of `ddt`, `delay`, `limit`, `noise` and `convolve` are read by the solver and
   are `f64` expressions; a `Logic` reaches one through a function (§11 rule 13).
 
 **Dynamic semantics**
@@ -810,6 +811,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`) | run |
 | `E0457` | `gnd`, `Nature` or `str` redefined by a model (§14 rule 1) | elaboration |
+| `E0458` | a `second_integral`, `steady` or `response` of `convolve` that reads what is not constant during an analysis (§14.14.1) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body (`E0350`) | elaboration |
@@ -1079,3 +1081,71 @@ behavior in every analysis from the rows of §16.2.
 
 There is no `discontinuity()`: a discontinuity is a discrete carrier change that `analog` reads
 (§9, case D).
+
+### 14.14 `convolve`
+
+`module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x: f64, second_integral: K, steady: f64, response: R, reltol: Option<f64>, abstol: Option<f64>) -> f64`
+is `y(t) = ∫₀^∞ k(τ) · x(t − τ) dτ`, the convolution of `x` with a kernel `k` over the accepted history of `x`.
+The model describes the kernel three ways, one per kind of solve, because none of them gives the
+others cheaply: the simulator does not integrate a kernel numerically or transform it.
+
+| Argument | What the model gives | Read in |
+| --- | --- | --- |
+| `second_integral` | `K(τ)`, with `K'' = k`, `K(0) = 0` and `K'(0) = 0`, as a function of the lag `τ` in seconds | transient steps |
+| `steady` | `∫₀^∞ k`, the gain for a constant signal | equilibrium solves |
+| `response` | the kernel's frequency response at the frequency it is given, in hertz, as `(real, imaginary)` | small-signal sweeps |
+| `reltol`, `abstol` | the tolerances under which a sample of the history that lies on the line between its neighbours is dropped; left out, the simulator's | the upkeep of the history |
+
+A first-order low-pass of time constant `tau` has `k(t) = exp(−t/tau)/tau`, so
+`K(t) = t − tau·(1 − exp(−t/tau))`, `steady` is 1 and the response is `1/(1 + jω·tau)`:
+
+```msl
+module Lowpass(a: Electrical, b: Electrical) {
+    tau: f64 = 1u;
+    let y = convolve(v(a),
+        |lag| lag - tau * (1.0 - (-lag / tau).exp()),
+        1.0,
+        |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+analog for Lowpass { v(b) +> y; }
+```
+
+**Static semantics**
+
+- **§14.14.1** `x` and `steady` are value inputs: `f64` expressions (§14 rule 5). `second_integral` and `response`
+  are functions or closures that keep no state (§3), as the `f` of `limit` is. What they read besides their argument,
+  and what `steady` reads, **MUST** be constant during an analysis (§14.4.1): params, constants and the environment
+  constant during an analysis, since the device describes the kernel once per analysis (ABI §7.3, condition 4). A
+  `steady` or a closure that reads a probe, a carrier, a core result or the environment of the solve is `E0458` at
+  the argument; the check is made per instance, after value inputs are substituted (§8.3.9). A probe written in a
+  closure is refused first, by `E0450` (§14.1).
+- **§14.14.2** `reltol` and `abstol`, when given, **MUST** be constant during an analysis, as `max` of `delay` is
+  (§14.6.2).
+- **§14.14.3** `convolve` is allowed where instances go (§8.3.4) and `analog` reads them. Its result is a continuous
+  expression with a direct dependence on `x` (§8.3.6).
+- **§14.14.4** For `ddx` the result of `convolve` is held constant, as the result of any instance is (§14.2.3).
+
+**Dynamic semantics.** Per solve: the `convolve` row of §16.2.
+
+- **§14.14.5** State: the accepted pairs `(tⱼ, xⱼ)` since the operating point. Before it `x` is taken as constant at
+  its operating-point value `x₀`, so the kernel's memory of the time before the run is `steady · x₀`. A jump leaves
+  the history untouched (§15.2.5).
+- **§14.14.6** A transient step to `t`, with `x` piecewise linear through the accepted points and the present
+  iterate, is `y = steady · x₀ + Σⱼ wⱼ · (xⱼ − x₀)`. The weight of a sample is the exact integral of the kernel
+  against the two linear pieces that meet at it, which `K` gives at the lags to the sample and to its two
+  neighbours. The present sample's weight is `K(h)/h` for a step `h`, and it is the partial of `y` against `x`
+  that the solver's linearization uses.
+- **§14.14.7** A sample of the history that lies within `reltol` and `abstol` of the line through its neighbours
+  **MAY** be dropped. The sample at the operating point is never dropped.
+- **§14.14.8** In a small-signal sweep the result is `response(freq()) · x`, complex. In `Noise` it applies to a
+  noise result as any operator does (§11.1.9).
+- **§14.14.9** Read in a reaction or an event argument, the result is its value in the solution read.
+- **§14.14.10** `convolve` adds no time point. A kernel that is zero up to a lag `T` makes the result depend on
+  nothing more recent than `T` ago; a model caps its step with `bound_step` where its accuracy needs it.
+- **§14.14.11** A value of `second_integral`, `steady` or `response` that is not finite fails the solve (`E0507`),
+  naming the instance.
+
+> **Resolution.** §14.14.6 is how a convolution with a kernel that has no finite-state form is evaluated by a
+> circuit simulator's lossy line: the signal is piecewise linear between accepted points and the kernel's integrals
+> are the model's, in closed form. `ddt`, `delay` and `laplace_*` are the special cases a model prefers when its
+> kernel has a state, a single lag, or finitely many states.

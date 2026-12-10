@@ -6,7 +6,7 @@
 //! rule 6); in any other block that is not its own (`+>` outside `analog`,
 //! `<-` and `on` outside a reaction, `bound_step` outside `analog`, any of
 //! them in a closure that is not inside a function) it is `E0404` (Part IV
-//! §10 rule 8). A `module` inside a block is `E0303`.
+//! §10 rule 8). A `module` inside a block is `E0303`, an `alias` `E0383` (§8.6.1).
 
 use super::*;
 
@@ -296,6 +296,14 @@ impl ParseCheck {
                         )
                         .with_help("move the `module` out of the block, or into a `mod`"),
                     );
+                }
+                if matches!(item.kind, ItemKind::Alias(_)) {
+                    let place = match ctx {
+                        ParseCheckContext::Fn => "a function body",
+                        _ => "a block",
+                    };
+                    let refused = ModuleGrammar::alias_out_of_namespace(place);
+                    out.push(Diagnostic::new(refused.code, refused.message, item.span.0, "an item of a namespace").with_help(refused.help.unwrap_or_default()));
                 }
                 // A nested function is a function body of its own.
                 ParseCheck::item_kind(&item.kind, out);

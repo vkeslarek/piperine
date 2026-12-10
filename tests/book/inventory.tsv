@@ -123,7 +123,10 @@ block	modules#12	7d514f590b39e281	run	piperine/book::modules::a_function_that_re
 block	modules#13	306ed28d3083ab43	fragment	modules#12	-	-
 block	modules#14	bf8415c910606f11	run	piperine/book::modules::the_swappable_mosfet_listing_runs	-	-
 block	modules#15	2ca276483c741b1f	fragment	modules#14	-	-
-block	modules#16	f5ddcb63aa594437	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
+block	modules#16	6fbbf195102d235a	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
+block	modules#17	0ae405dd59f76a75	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
+block	modules#18	6587a22a347f413f	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
+block	modules#19	f5ddcb63aa594437	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
 block	analog#1	86764b71680a9fd9	run	piperine/book::analog::a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point	-	-
 block	analog#2	5bbb7c8746c8b33b	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
 block	analog#3	5bfe19ba94117bac	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
@@ -210,7 +213,8 @@ block	core-std#7	73e0cf5006f6d85d	run	piperine/book::core_std::the_pad_drives_it
 block	core-std#8	5c0cb59d0b639a56	run	piperine/book::core_std::the_register_with_a_setup_check_runs	-	-
 block	core-std#9	8df4b148eabfdf77	run	piperine/book::core_std::the_probe_writes_a_check_and_a_log_record	-	-
 block	core-std#10	249dec2fa9339acb	run	piperine/book::core_std::the_watchdog_builds_with_its_u16_param	-	-
-block	core-std#11	7c1cb6112e994119	run	piperine/book::core_std::a_crates_own_vt_replaces_the_library_one	-	-
+block	core-std#11	d129581b3d52eee0	run	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	-
+block	core-std#12	7c1cb6112e994119	run	piperine/book::core_std::a_crates_own_vt_replaces_the_library_one	-	-
 block	errors#1	1bd5d00e8c8236b6	holds	piperine/book::errors::the_mismatched_type_diagnostic_has_the_parts_the_book_shows	-	-
 block	errors#2	290db49dc81491b3	holds	piperine/book::errors::the_ambiguous_name_diagnostic_has_the_parts_the_book_shows	-	-
 block	errors#3	e4bc76897a516209	refused	piperine/book::errors::the_worked_sample_hold_is_refused_with_its_three_codes	-	-
@@ -232,7 +236,7 @@ block	abi#5	5c5099ed39126bf2	held	piperine/book::abi::a_refused_host_write_is_sh
 block	abi#6	f919ff9a7d0ae926	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#7	7c0e5e4a52fc8e31	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#8	52d88434e9aadf8a	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
-block	abi#9	f284090f2f3be96b	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
+block	abi#9	00624c0ff59eb221	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#10	64c0a056f4f94a8b	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#11	19172d335f7ad511	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#12	eb5a62edd1d2f682	held	piperine/book::abi_reference::each_of_the_nine_rules_refuses_the_example_under_the_table	-	-
@@ -304,7 +308,7 @@ block	cli#39	9403e3dca69cfba2	run	piperine/book::cli::the_square_wave_rc_closes_
 block	cli#40	1fd702085fa6cc7d	shown	-	-	-
 block	cli#41	9e0d82225b5718a4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout
 block	cli#42	e8e019a529e3ef4a	shown	-	-	-
-block	cli#43	515e8b32102699fa	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
+block	cli#43	2b64e86e42925b1d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
 block	cli#44	e8e019a529e3ef4a	shown	-	-	-
 block	cli#45	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	cli#46	3ababe96fb8585b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
@@ -342,11 +346,12 @@ block	cheatsheet#5	b1ff2c0593e9992e	run	piperine/book::cheat_sheet::the_digital_
 block	cheatsheet#6	11929fb57ae578b1	fragment	mixed#11	-	-
 block	cheatsheet#7	3841b0583d95c484	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
 block	cheatsheet#8	c2d75bfd6e731da6	run	piperine/book::cheat_sheet::the_template_card_runs	-	-
-block	cheatsheet#9	74ce1091e5012b14	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
-block	cheatsheet#10	6aa7d49559ddcad2	shown	-	-	-
-block	cheatsheet#11	7b3f0b719a47144e	shown	-	-	-
-block	cheatsheet#12	ab75fbeeb425367d	shown	-	-	-
-block	cheatsheet#13	8a42da6d8e9cc4f1	shown	-	-	-
+block	cheatsheet#9	52fa452aa1222410	run	piperine/book::cheat_sheet::the_alias_card_runs	-	-
+block	cheatsheet#10	74ce1091e5012b14	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
+block	cheatsheet#11	6aa7d49559ddcad2	shown	-	-	-
+block	cheatsheet#12	7b3f0b719a47144e	shown	-	-	-
+block	cheatsheet#13	ab75fbeeb425367d	shown	-	-	-
+block	cheatsheet#14	8a42da6d8e9cc4f1	shown	-	-	-
 claim	welcome~58ff8428	58ff8428acc3b471	holds	piperine/book::welcome::si_suffixes_are_f64_and_a_plain_number_is_an_integer	-	1k is 103 and 1n is 10−9.
 claim	welcome~bc2a836b	bc2a836b135b01f9	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	Step has no ports and no behavior of its own. signal vin: Electrical; declares a node. let r1 = Resistor(vin, vout) { r: 1k }; places a resistor: the call connects the ports in order, and the braces bind params by name. gnd is the reference node, available everywhere.
 claim	welcome~72129ad3	72129ad3e0b569f8	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	A check that passes is not printed unless you ask for it, which is why the run above shows only the trip record.
@@ -788,7 +793,7 @@ claim	cli~271fd4c4	271fd4c48b9541aa	holds	piperine/book::cli::a_nodeset_seeds_th
 claim	cli~bdc8428b	bdc8428b7c761681	holds	piperine/book::cli::the_bounds_of_the_solver_have_the_defaults_and_the_keys_the_chapter_gives	-	A transient that needs more attempts than max_steps fails naming the budget; raise it and the same run succeeds.
 claim	cli~fc253bca	fc253bca1a1515a3	holds	piperine/book::cli::tf_names_its_source_by_instance_or_in_full_and_refuses_what_is_no_voltage_source	-	The source is named by its instance, v1 or in full, Lowpass.v1; a source that is not a voltage source is a P0010 error.
 claim	cli~1c685364	1c6853643ba9f52d	holds	piperine/book::cli::sensitivity_gives_the_derivative_of_each_printed_signal_with_respect_to_each_param	-	sens gives the derivative of each printed signal with respect to each param named by wrt, at the operating point:
-claim	cli~21c5d5e3	21c5d5e3675cf082	binary	piperine-cli/commands::info::info_prints_params_ports_and_streams	-	piperine info [<run>] elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, where condition and whether they are structural; the ports; and the record streams.
+claim	cli~c796cd27	c796cd2717fa1ae8	binary	piperine-cli/commands::info::info_prints_params_ports_and_streams	-	piperine info [<run>] elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, where condition, origin and whether they are structural; the ports; the record streams; and the aliases with the instances placed through each.
 claim	cli~e4cb970e	e4cb970ee526f394	binary	piperine-cli/commands::info::info_of_a_broken_design_prints_diagnostics_and_exits_1	-	A design that does not elaborate gets the diagnostics piperine check prints, and exit 1.
 claim	cli~bc9ef575	bc9ef5755c6ae5ca	binary	piperine-cli/commands::commands::new_creates_the_four_files_and_says_created	-	piperine new <name> creates the directory <name> with Piperine.toml, src/lib.msl, benches/step.msl and .gitignore, and prints created <name>.
 claim	cli~00319f47	00319f47e195c786	binary	piperine-cli/commands::commands::build_prints_one_line_per_run	-	It prints one line per run:
@@ -884,6 +889,18 @@ claim	welcome~6c6cac8d	6c6cac8dc767660a	holds	piperine/book::welcome::the_delaye
 claim	welcome~556d80ab	556d80abdc5e3cec	prose	-	-	Chapter 5 gives every rule of emit, and chapter 8 shows what it does inside analog, where the second rule is different on purpose.
 claim	modules~d3ff187c	d3ff187cb9877521	prose	-	-	For the ladder with a 1 V step, estimate when each tap passes 0.5 V before you look at the half stream.
 claim	modules~1a89f2ad	1a89f2adc283d8ec	holds	piperine/book::modules::the_rule_of_thumb_for_the_ladder_gives_the_three_times_the_book_lists	-	A rough rule for an RC ladder is 0.69 times the Elmore delay, which here is 3, 5 and 6 times r · c for the three taps: about 2.1, 3.5 and 4.1 µs after the step.
+claim	modules~ffc45e3f	ffc45e3fa45cb714	prose	-	-	A design places the same module with the same params many times: every resistor of a bank is 1 k&Omega;, every capacitor of a process has one cj.
+claim	modules~93b75231	93b75231c3188722	prose	-	-	An alias gives a name, once, to a module with some of its params bound.
+claim	modules~7f3a2810	7f3a2810a98cbc11	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(a, b) places a Resistor whose r is 1 k&Omega;: the alias supplies what it binds and the placement supplies the connections.
+claim	modules~604243b3	604243b32507a55b	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Kilo(b, gnd) { r: 3k } binds r again, and the placement wins over the alias.
+claim	modules~f388a41b	f388a41b782acf01	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	With 1 k&Omega; above 3 k&Omega; under 10 V, the node b settles at 7.5 V.
+claim	modules~2ac8d9a4	2ac8d9a46e8f56de	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	KiloQuad keeps the 1 k&Omega; of Kilo and adds m, so top conducts like 250 &Omega;.
+claim	modules~e7bd7c48	e7bd7c48b2b61e17	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	Hundred starts from Kilo and replaces r, so bottom is 100 &Omega;, and b settles at 10 &middot; 100 / 350, about 2.857 V.
+claim	modules~679d2d12	679d2d12d5b8d801	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	Placing it without the missing value is the error E0319, and the message names the param, the module and the alias.
+claim	modules~e6180adf	e6180adfd172134d	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The name alone, or the name with a block, is a value of the module's type, so it can be passed as a param and returned from a function, exactly as Resistor { r: 1k } can.
+claim	modules~06c45cc0	06c45cc02175e125	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The node b settles at 10 &middot; 20 / 520, about 0.385 V.
+claim	modules~2d8de0b9	2d8de0b9f8575619	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When an alias takes the place of a module in a type position, the error is E0382: an alias names a configured placement, not a type.
+claim	modules~99aef071	99aef071fb3d861e	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When its target is neither a module nor an alias, the error is E0380, and an alias that depends on itself is E0381.
 claim	analog~53c7822c	53c7822caf5c0ae7	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	A 2 V sine drives a resistor into two diodes back to back.
 claim	analog~a6eeb69c	a6eeb69ccb6689d9	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	The output follows the input while it is small and is clipped near ±0.65 V.
 claim	analog~72e8923f	72e8923fe9f980b4	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	In an operating-point solve now() is 0 and the source sits at 0 V.
@@ -965,6 +982,12 @@ claim	core-std~a0661a34	a0661a346cd4b004	prose	-	-	Reads the same levels as anot
 claim	core-std~eb1a03d8	eb1a03d8b42d6c53	prose	-	-	Compares a Logic to a pattern of 0, 1, x and z.
 claim	core-std~36c3bd57	36c3bd579a227695	prose	-	-	The model declares the nature of its net and gives it impl Resolve (chapter 6); this section holds what such a nature needs, and the switch-level parts, each generic over any nature that implements Resolve<Driven>.
 claim	core-std~693b618d	693b618dc750ea22	prose	-	-	A pattern holds only 0, 1, x and z, one character per level of the type.
+claim	core-std~8280f379	8280f379d610274e	prose	-	-	So the model gives K, which it knows in closed form, and the simulator never integrates a kernel numerically.
+claim	core-std~1c9b15cc	1c9b15cc1df6fb8e	prose	-	-	The model gives all three:
+claim	core-std~be29c0f5	be29c0f57d1e311a	holds	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	With tau = 1m and a ramp of 1000 V/s at a, b follows the ramp one time constant late and bends in at the start: 1000·(t − tau·(1 − exp(−t/tau))), 0.368 V at 1 ms.
+claim	core-std~bf666c08	bf666c08ba067cbb	holds	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	In an AC sweep at 1/(2π·tau), about 159 Hz, its gain is 1/√2 and its phase −45°, as the RC network's.
+claim	core-std~8a52b690	8a52b690bbed4d77	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	A closure that reads now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is zero until a lag T looks back exactly T, and a model that needs its steps short caps them with bound_step.
+claim	core-std~54d7bc1d	54d7bc1dcbbfdb79	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	E0458
 claim	errors~cc8e3f8d	cc8e3f8daf5d3ebb	holds	piperine/book::errors::e0210_is_found_on_the_initial_value_of_the_worked_example	-	E0210 on = 0.
 claim	errors~4a35ef2c	4a35ef2c052036a9	prose	-	-	A reaction on q.changed() that emits the inputs of q.
 claim	errors~39ba3a1d	39ba3a1dbc121c32	holds	piperine/book::errors::e0187_names_the_signal_and_default_when_a_real_has_no_first_value	-	E0187
