@@ -352,9 +352,9 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Sum, product, quotient, negation, `exp`/`ln`/`sqrt`, chain and `abs` rules are asserted on `RealDual` with the closed forms of `dual.rs`; `abs_has_the_derivative_of_sign` exists once
-- [ ] `coverage.tsv` holds the 14 unit tests and the removed reference test
-- [ ] Gate passes: `cargo test -p piperine-transpile --lib`
+- [x] Sum, product, quotient, negation, `exp`/`ln`/`sqrt`, chain and `abs` rules are asserted on `RealDual` with the closed forms of `dual.rs`; `abs_has_the_derivative_of_sign` exists once
+- [x] `coverage.tsv` holds the 14 unit tests and the removed reference test
+- [x] Gate passes: `cargo test -p piperine-transpile --lib`
 
 **Tests**: unit
 **Gate**: Quick

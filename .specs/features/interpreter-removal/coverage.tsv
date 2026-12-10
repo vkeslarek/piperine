@@ -26,21 +26,21 @@ crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_befor
 crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_before_the_move			
 crates/piperine-cli/tests/twins.rs::the_two_backends_print_the_same_bytes			
 crates/piperine-cli/tests/twins.rs::tran_rc_prints_the_bytes_it_printed_before_the_long_run			
-crates/piperine-interpreter/src/dual.rs::a_constant_among_seeded_keeps_the_tangent_of_the_seeded			
-crates/piperine-interpreter/src/dual.rs::abs_has_the_derivative_of_sign			
-crates/piperine-interpreter/src/dual.rs::add_and_sub_follow_the_sum_rule			
-crates/piperine-interpreter/src/dual.rs::constants_allocate_no_tangent			
-crates/piperine-interpreter/src/dual.rs::div_follows_the_quotient_rule			
-crates/piperine-interpreter/src/dual.rs::exp_ln_sqrt_have_their_analytic_derivatives			
-crates/piperine-interpreter/src/dual.rs::mul_follows_the_product_rule			
-crates/piperine-interpreter/src/dual.rs::neg_flips_value_and_tangent			
-crates/piperine-interpreter/src/dual.rs::the_chain_rule_composes			
-crates/piperine-interpreter/src/walk.rs::an_unexecuted_form_faults_with_its_origin			
-crates/piperine-interpreter/src/walk.rs::an_unread_value_steers_nothing			
-crates/piperine-interpreter/src/walk.rs::calls_bind_parameters_and_closures_see_locals			
-crates/piperine-interpreter/src/walk.rs::division_by_zero_is_ieee			
-crates/piperine-interpreter/src/walk.rs::f64_arithmetic_and_methods_match_rust			
-crates/piperine-interpreter/src/walk.rs::short_circuit_and_if_evaluate_one_side			
+crates/piperine-interpreter/src/dual.rs::a_constant_among_seeded_keeps_the_tangent_of_the_seeded	moved	crates/piperine-transpile/src/runtime/real.rs::a_constant_among_seeded_keeps_the_tangent_of_the_seeded	the tangent of the seeded slot is [0, 2] on RealDual<2>; the out-of-range `tangent(5)` accessor has no RealDual counterpart (fixed array)
+crates/piperine-interpreter/src/dual.rs::abs_has_the_derivative_of_sign	moved	crates/piperine-transpile/src/runtime/real.rs::abs_has_the_derivative_of_sign	held once: the existing RealDual test has the same three points and the zero point
+crates/piperine-interpreter/src/dual.rs::add_and_sub_follow_the_sum_rule	moved	crates/piperine-transpile/src/runtime/real.rs::add_and_sub_follow_the_sum_rule	closed forms unchanged, on RealDual<2>
+crates/piperine-interpreter/src/dual.rs::constants_allocate_no_tangent	removed: only subject		a RealDual holds a fixed array and allocates nothing; the empty-tangent representation is the interpreter's
+crates/piperine-interpreter/src/dual.rs::div_follows_the_quotient_rule	moved	crates/piperine-transpile/src/runtime/real.rs::div_follows_the_quotient_rule	closed forms and tolerance unchanged
+crates/piperine-interpreter/src/dual.rs::exp_ln_sqrt_have_their_analytic_derivatives	moved	crates/piperine-transpile/src/runtime/real.rs::exp_ln_sqrt_have_their_analytic_derivatives	closed forms and tolerance unchanged
+crates/piperine-interpreter/src/dual.rs::mul_follows_the_product_rule	moved	crates/piperine-transpile/src/runtime/real.rs::mul_follows_the_product_rule	closed forms and tolerance unchanged
+crates/piperine-interpreter/src/dual.rs::neg_flips_value_and_tangent	moved	crates/piperine-transpile/src/runtime/real.rs::neg_flips_value_and_tangent	closed forms unchanged
+crates/piperine-interpreter/src/dual.rs::the_chain_rule_composes	moved	crates/piperine-transpile/src/runtime/real.rs::the_chain_rule_composes	closed form unchanged
+crates/piperine-interpreter/src/walk.rs::an_unexecuted_form_faults_with_its_origin	removed: only subject		the fault of a form the walk does not run is the interpreter's
+crates/piperine-interpreter/src/walk.rs::an_unread_value_steers_nothing	removed: only subject		Unread is the interpreter's value; a compiled body reads a declared pin or none (terms_function.rs an_undeclared_read_never_steers_the_walk)
+crates/piperine-interpreter/src/walk.rs::calls_bind_parameters_and_closures_see_locals	removed: only subject		held compiled by control.rs function_values_and_recursion_compile_and_run and limit_site.rs (pnjlim); the walk's closure-call API is the interpreter's
+crates/piperine-interpreter/src/walk.rs::division_by_zero_is_ieee	removed: only subject		a real division prints as Rust f64 `/`; the overflow to inf is held by compiled_functions.rs a_non_finite_value_is_written_as_is
+crates/piperine-interpreter/src/walk.rs::f64_arithmetic_and_methods_match_rust	removed: only subject		the compiled real is Rust's f64 and RealDual; the rows are held by real.rs each_row_has_the_value_of_rusts_method
+crates/piperine-interpreter/src/walk.rs::short_circuit_and_if_evaluate_one_side	moved	crates/piperine-transpile/tests/print/control.rs::a_decided_left_side_never_runs_the_right_side	a rule of the language no compiled test held: the right side is a zero division that panics when run; the walk's probe fault is replaced
 crates/piperine-interpreter/tests/interpreter/circuit.rs::a_checked_ir_is_accepted			
 crates/piperine-interpreter/tests/interpreter/circuit.rs::a_circuit_binds_instances_nodes_and_params			
 crates/piperine-interpreter/tests/interpreter/circuit.rs::a_diode_converges_to_the_shockley_point			
@@ -105,7 +105,7 @@ crates/piperine-parity/tests/parity/backend.rs::the_variable_selects_one_backend
 crates/piperine-parity/tests/parity/backends.rs::both_backends_agree_on_the_core_circuits			
 crates/piperine-plan/tests/circuit/shared.rs::the_interpreter_and_the_plan_crate_share_one_body_plan	removed: differential		held by crates/piperine-transpile/tests/compile/compiled.rs::loaded_shapes_equal_the_plans_entry_by_entry
 crates/piperine-plan/tests/circuit/shared.rs::the_netlist_binds_whatever_supplies_the_modules	moved	crates/piperine-transpile/tests/compile/compiled.rs::the_netlist_binds_whatever_supplies_the_modules	over a Supplier wrapping Compiled
-crates/piperine-transpile/src/runtime/real.rs::dual_gives_the_interpreters_values_and_tangents			
+crates/piperine-transpile/src/runtime/real.rs::dual_gives_the_interpreters_values_and_tangents	removed: differential		the interpreter is the reference it was compared with; the dual rules are asserted on closed forms (the nine tests moved from dual.rs) and the rows by each_row_has_the_value_of_rusts_method
 crates/piperine-transpile/tests/analog/differential.rs::a_non_finite_value_is_written_as_is	kept-compiled	crates/piperine-transpile/tests/analog/compiled_functions.rs::a_non_finite_value_is_written_as_is	compiled module only: +inf flow at 100 V, NaN for a NaN is
 crates/piperine-transpile/tests/analog/differential.rs::every_compiled_function_passes_verify_partials	kept-compiled	crates/piperine-transpile/tests/analog/compiled_functions.rs::every_compiled_function_passes_verify_partials	the 13 functions are still counted
 crates/piperine-transpile/tests/analog/differential.rs::every_core_function_gives_the_interpreters_bytes	removed: differential		held by every_compiled_function_passes_verify_partials, the five goldens (golden.rs), residue.rs, the ngspice twins and the closed forms moved from the interpreter (T6 to T8); hole (no bit equality at 300 random points) named in GAPS.md U9

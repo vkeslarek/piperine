@@ -504,7 +504,6 @@ impl<const N: usize> Neg for RealDual<N> {
 #[cfg(test)]
 mod tests {
     use super::{RealDual, RuntimeReal};
-    use piperine_interpreter::InterpreterDual as Reference;
 
     /// The fixed points the dual numbers are checked at.
     struct SamplePoints;
@@ -522,17 +521,19 @@ mod tests {
         }
     }
 
-    /// A dual number against the reference interpreter, over one expression written once over `Real`.
+    /// The dual-number arithmetic oracle: tolerant comparison and seeded operand pairs, and one
+    /// expression written once over `Real`.
     struct DualCheck;
 
     impl DualCheck {
-        /// The value's bits equal, every tangent entry equal as `f64`; an entry the reference does
-        /// not hold is zero there (its tangent is empty or shorter).
-        fn same(what: &str, x: f64, ours: RealDual<2>, reference: &Reference) {
-            assert_eq!(ours.value.to_bits(), reference.value.to_bits(), "{what} at {x}: value {} vs {}", ours.value, reference.value);
-            for (i, d) in ours.derivatives.iter().enumerate() {
-                assert_eq!(*d, reference.tangent(i), "{what} at {x}: d[{i}]");
-            }
+        /// Equal to a relative `1e-12`, with an absolute floor of `1e-12` below magnitude one.
+        fn close(a: f64, b: f64) -> bool {
+            (a - b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0)
+        }
+
+        /// `x` seeded in slot 0 and `y` in slot 1 of two.
+        fn pair(x: f64, y: f64) -> (RealDual<2>, RealDual<2>) {
+            (RealDual::<2>::seeded(x, 0), RealDual::<2>::seeded(y, 1))
         }
 
         /// One expression written once over `Real`.
@@ -541,38 +542,76 @@ mod tests {
         }
     }
 
+    /// The sample operand pairs of the rule tests.
+    const POINTS: [(f64, f64); 3] = [(0.5, 2.0), (1.7, -0.3), (3.0, 4.5)];
+
     #[test]
-    fn dual_gives_the_interpreters_values_and_tangents() {
-        let xs = SamplePoints::points();
-        for (k, &x) in xs.iter().enumerate() {
-            let y = xs[(k + 1) % xs.len()];
-            let (a, b) = (RealDual::<2>::seeded(x, 0), RealDual::<2>::seeded(y, 1));
-            let (ra, rb) = (Reference::seeded(x, 0, 2), Reference::seeded(y, 1, 2));
-            // the four operators and negation, both operands seeded
-            DualCheck::same("a + b", x, a + b, &(ra.clone() + rb.clone()));
-            DualCheck::same("a - b", x, a - b, &(ra.clone() - rb.clone()));
-            DualCheck::same("a * b", x, a * b, &(ra.clone() * rb.clone()));
-            DualCheck::same("a / b", x, a / b, &(ra.clone() / rb.clone()));
-            DualCheck::same("-a", x, -a, &(-ra.clone()));
-            // a constant on either side: the reference holds an empty tangent there
-            let (c, rc) = (RealDual::<2>::constant(y), Reference::constant(y));
-            DualCheck::same("c * a", x, c * a, &(rc.clone() * ra.clone()));
-            DualCheck::same("a / c", x, a / c, &(ra.clone() / rc.clone()));
-            DualCheck::same("c - a", x, c - a, &(rc.clone() - ra.clone()));
-            DualCheck::same("c + c", x, c + c, &(rc.clone() + rc.clone()));
-            // the methods; `ln` and `sqrt` over |x|, where they are real
-            DualCheck::same("exp", x, a.exp(), &ra.exp());
-            DualCheck::same("abs", x, a.abs(), &ra.abs());
-            let (p, rp) = (RealDual::<2>::seeded(x.abs(), 0), Reference::seeded(x.abs(), 0, 2));
-            DualCheck::same("ln", x, p.ln(), &rp.ln());
-            DualCheck::same("sqrt", x, p.sqrt(), &rp.sqrt());
-            // a composition, as a diode's current reads: is * (exp(v / nvt) - 1), nvt kept from 0
-            let ours = c * ((a / (b.abs() + RealDual::constant(1.0))).exp() - RealDual::constant(1.0));
-            let one = Reference::constant(1.0);
-            let theirs = rc.clone() * ((ra.clone() / (rb.abs() + one.clone())).exp() - one);
-            DualCheck::same("is * (exp(a / (|b| + 1)) - 1)", x, ours, &theirs);
-            assert_eq!(a.value().to_bits(), x.to_bits());
+    fn add_and_sub_follow_the_sum_rule() {
+        for (x, y) in POINTS {
+            let (a, b) = DualCheck::pair(x, y);
+            let s = a + b;
+            assert_eq!((s.value, s.derivatives), (x + y, [1.0, 1.0]));
+            let t = a - b;
+            assert_eq!((t.value, t.derivatives), (x - y, [1.0, -1.0]));
         }
+    }
+
+    #[test]
+    fn mul_follows_the_product_rule() {
+        for (x, y) in POINTS {
+            let (a, b) = DualCheck::pair(x, y);
+            let p = a * b;
+            assert!(DualCheck::close(p.value, x * y));
+            assert!(DualCheck::close(p.derivatives[0], y) && DualCheck::close(p.derivatives[1], x));
+        }
+    }
+
+    #[test]
+    fn div_follows_the_quotient_rule() {
+        for (x, y) in POINTS {
+            let (a, b) = DualCheck::pair(x, y);
+            let q = a / b;
+            assert!(DualCheck::close(q.value, x / y));
+            assert!(DualCheck::close(q.derivatives[0], 1.0 / y) && DualCheck::close(q.derivatives[1], -x / (y * y)));
+        }
+    }
+
+    #[test]
+    fn neg_flips_value_and_tangent() {
+        for (x, _) in POINTS {
+            let n = -RealDual::<1>::seeded(x, 0);
+            assert_eq!((n.value, n.derivatives), (-x, [-1.0]));
+        }
+    }
+
+    #[test]
+    fn exp_ln_sqrt_have_their_analytic_derivatives() {
+        for (x, _) in POINTS {
+            let a = RealDual::<1>::seeded(x, 0);
+            let e = a.exp();
+            assert!(DualCheck::close(e.value, x.exp()) && DualCheck::close(e.derivatives[0], x.exp()));
+            let l = a.ln();
+            assert!(DualCheck::close(l.value, x.ln()) && DualCheck::close(l.derivatives[0], 1.0 / x));
+            let s = a.sqrt();
+            assert!(DualCheck::close(s.value, x.sqrt()) && DualCheck::close(s.derivatives[0], 0.5 / x.sqrt()));
+        }
+    }
+
+    #[test]
+    fn the_chain_rule_composes() {
+        // d/dx exp(x * x) = 2x exp(x^2)
+        for (x, _) in POINTS {
+            let a = RealDual::<1>::seeded(x, 0);
+            let r = (a * a).exp();
+            assert!(DualCheck::close(r.derivatives[0], 2.0 * x * (x * x).exp()));
+        }
+    }
+
+    #[test]
+    fn a_constant_among_seeded_keeps_the_tangent_of_the_seeded() {
+        let x = RealDual::<2>::seeded(3.0, 1);
+        let r = RealDual::<2>::constant(2.0) * x;
+        assert_eq!((r.value, r.derivatives), (6.0, [0.0, 2.0]));
     }
 
     #[test]
