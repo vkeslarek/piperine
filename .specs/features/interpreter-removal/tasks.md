@@ -703,10 +703,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] New test `test_the_backend_keyword_is_an_unknown_keyword` (`Session(..., backend="rust")` and `Project.session(..., backend="rust")` raise `RequestError` `P0010` before anything is read) passes
-- [ ] `Run pysurface` prints `NO PYTHON BACKEND` once the exception rows leave in T30; here the grep hits are those rows only
-- [ ] `coverage.tsv` holds the removed Python tests
-- [ ] Gate passes: the `**Build**` line, `Run py`
+- [x] New test `test_the_backend_keyword_is_an_unknown_keyword` (`Session(..., backend="rust")` and `Project.session(..., backend="rust")` raise `RequestError` `P0010` before anything is read) passes
+- [x] `Run pysurface` prints `NO PYTHON BACKEND` once the exception rows leave in T30; here the grep hits are those rows only
+- [x] `coverage.tsv` holds the removed Python tests
+- [x] Gate passes: the `**Build**` line, `Run py`
 
 **Tests**: integration (installed package)
 **Gate**: Full

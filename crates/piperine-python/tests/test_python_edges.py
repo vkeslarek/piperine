@@ -1,4 +1,4 @@
-"""Python-side edges of the host: NumPy scalars, column indexes, backend names and CLI-only keys.
+"""Python-side edges of the host: NumPy scalars, column indexes and CLI-only keys.
 
 Each case holds a place where the Python host once diverged from the Rust host (audit L5 to L8): the
 Rust host refuses these through typed errors and takes a table cell as a value.
@@ -38,15 +38,6 @@ def test_a_negative_column_index_counts_from_the_last_column(repository: Path) -
         table.column(3)
     with pytest.raises(IndexError):
         table.column(-4)
-
-
-def test_an_unknown_backend_name_is_the_request_error_p0010() -> None:
-    """``Backend("x")`` fails as the Rust host's parse does, not as a ``ValueError``."""
-    with pytest.raises(piperine.RequestError) as caught:
-        piperine.Backend("compiled")
-    assert caught.value.code == "P0010"
-    assert piperine.Backend.ALL == ("interp", "rust")
-    assert piperine.Backend("rust") == "rust"
 
 
 @pytest.mark.parametrize("key,value", [("csv", "out.csv"), ("records", "out.jsonl"), ("plot", "out.svg"), ("all_checks", True)])

@@ -56,7 +56,7 @@ class Reading:
         """The operating point of node `a`, seeded by `keywords`."""
         bench = tmp_path / "bistable.msl"
         bench.write_text(BISTABLE)
-        table = piperine.Session(bench, top="Top", analysis="op", print=["a"], reltol=1e-12, vntol=1e-12, backend="interp", **keywords).run()
+        table = piperine.Session(bench, top="Top", analysis="op", print=["a"], reltol=1e-12, vntol=1e-12, **keywords).run()
         return dict(zip(table["signal"].tolist(), table["value"].tolist()))["Top.a"]
 
 
@@ -113,8 +113,9 @@ def test_streams_replace_the_streams_the_run_records(repository: Path) -> None:
 class RequestKeys:
     """The keys of the Rust request and the ones the Python host takes."""
 
-    #: Rust fields the Python host does not take as keywords, and why.
-    COMMAND_LINE_ONLY = {"csv", "records", "plot", "all_checks"}
+    #: Rust fields the Python host does not take as keywords, and why (`backend`: the host has one
+    #: way to run, and the Rust field leaves in interpreter-removal T30).
+    COMMAND_LINE_ONLY = {"csv", "records", "plot", "all_checks", "backend"}
     #: A field the Python host spells differently.
     SPELLING = {"with_respect_to": "wrt"}
 

@@ -19,9 +19,8 @@ COMPILE_CACHE = Path("/var/tmp") / f"piperine-python-cache-{hashlib.sha1(str(REP
 
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Clear the runtime selection and share one compile cache."""
-    for name in ("PIPERINE_BACKEND", "PIPERINE_RUSTC"):
-        monkeypatch.delenv(name, raising=False)
+    """Clear the compiler selection and share one compile cache."""
+    monkeypatch.delenv("PIPERINE_RUSTC", raising=False)
     COMPILE_CACHE.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("PIPERINE_CACHE_DIR", str(COMPILE_CACHE))
 

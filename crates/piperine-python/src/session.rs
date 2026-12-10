@@ -1,7 +1,5 @@
 //! The native session: one Rust `Session` opened from a project, a run selection and the Python
-//! keyword overrides. The backend keyword, the environment, the run table's key and `rust` are
-//! read in that order through the host's own selection, and the selected backend is written
-//! back into the request before the session opens, exactly as the command line does.
+//! keyword overrides. The settings come from the environment, exactly as the command line reads them.
 //!
 //! The Rust session lives on its own worker thread: every call sends one owned command and waits
 //! with the GIL released, so other Python threads run while a native build or simulation works.
@@ -19,7 +17,7 @@ use std::thread::{self, JoinHandle};
 
 use piperine_api::noise::NoiseReport;
 use piperine_api::{
-    ApiProject, ApiVerdict, Metadata, NodeSource, ParamValue, Record, RunSpec, RuntimeSelection, SelectionError, Session,
+    ApiProject, ApiVerdict, Failure, Metadata, NodeSource, ParamValue, Record, RunSpec, Session,
     SessionBuilt, Settings, Table, TransientStatistics,
 };
 use pyo3::exceptions::PyTypeError;
@@ -117,9 +115,7 @@ enum Command {
 struct OpenedSession {
     /// The top module's name.
     top: String,
-    /// The selected backend's name.
-    backend: String,
-    /// `compiled`, `cached` or `interpreted`.
+    /// `compiled` or `cached`.
     built_kind: String,
     /// The generated Rust source, when the design was compiled or found in the cache.
     built_source: Option<PathBuf>,
@@ -248,9 +244,9 @@ impl SessionThread {
         let (built_kind, built_source) = match session.built() {
             SessionBuilt::Compiled { source } => ("compiled".to_string(), Some(source)),
             SessionBuilt::Cached { source } => ("cached".to_string(), Some(source)),
-            SessionBuilt::Interpreted => ("interpreted".to_string(), None),
+            SessionBuilt::Interpreted => return Err(MappedFailure::of(&Failure::Backend("the design was not compiled".into()))),
         };
-        let opened = OpenedSession { top: session.top().to_string(), backend: session.backend().name().to_string(), built_kind, built_source };
+        let opened = OpenedSession { top: session.top().to_string(), built_kind, built_source };
         self.session = Some(session);
         Ok(opened)
     }
@@ -306,8 +302,6 @@ pub(crate) struct NativeSession {
     state: Mutex<SessionState>,
     /// The top module's name, kept after `close`.
     top: String,
-    /// The selected backend's name, kept after `close`.
-    backend: String,
     /// How the design was built; kept after `close`.
     built_kind: String,
     /// The generated Rust source, when there is one; kept after `close`.
@@ -324,20 +318,14 @@ impl NativeSession {
     pub(crate) fn open(py: Python<'_>, project: Arc<ApiProject>, run: Option<String>, keywords: &Bound<'_, PyDict>) -> PyResult<NativeSession> {
         let keyword = KeywordOverrides::read(py, keywords)?;
         let spec = project.request(run.as_deref(), &keyword.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
-        let selection = RuntimeSelection::from_environment(keyword.backend.as_deref(), spec.backend.as_deref()).map_err(|error| match error {
-            SelectionError::Flag(failure) => FailureMap::keyword(py, &failure),
-            SelectionError::Other(failure) => FailureMap::raised(py, &failure),
-        })?;
-        let mut spec = spec;
-        spec.backend = Some(selection.backend.name().to_string());
+        let settings = Settings::from_environment().map_err(|error| FailureMap::raised(py, &Failure::Backend(error.to_string())))?;
         let (commands, receiver) = mpsc::channel();
         let join = SessionThread::start(receiver).map_err(|error| FailureMap::state(py, &format!("could not start the session worker: {error}")))?;
-        let answer = NativeSession::wait(py, commands.clone(), Command::Open { project, spec, settings: selection.settings })?;
+        let answer = NativeSession::wait(py, commands.clone(), Command::Open { project, spec, settings })?;
         match answer {
             Answer::Opened(Ok(opened)) => Ok(NativeSession {
                 state: Mutex::new(SessionState { commands: Some(commands), join: Some(join), records: Vec::new(), verdict: None }),
                 top: opened.top,
-                backend: opened.backend,
                 built_kind: opened.built_kind,
                 built_source: opened.built_source,
             }),
@@ -418,12 +406,6 @@ impl NativeSession {
     #[getter]
     fn top(&self) -> &str {
         &self.top
-    }
-
-    /// The backend the design runs on.
-    #[getter]
-    fn backend(&self) -> &str {
-        &self.backend
     }
 
     /// How the design was built and the generated source, when it was compiled or cached.
@@ -573,6 +555,6 @@ impl NativeSession {
 
     /// A readable summary of the open session.
     fn __repr__(&self) -> String {
-        format!("Session(top={:?}, backend={:?}, closed={})", self.top, self.backend, self.closed())
+        format!("Session(top={:?}, closed={})", self.top, self.closed())
     }
 }

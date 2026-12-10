@@ -1,4 +1,4 @@
-"""Sessions: selecting a run and opening it over the Rust host's backend and settings.
+"""Sessions: selecting a run and opening it over the Rust host's settings.
 
 ``Session(path, ...)`` is the documented shorthand for ``Project.open(path).session(...)``. Every
 keyword is a request override validated by the Rust host; ``time_resolution`` is the convenience
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from os import PathLike
 
 from . import _piperine
-from .backend import Backend, Built
+from .built import Built
 from .metadata import Metadata
 from .record import Record
 from .source import NodeSource
@@ -99,11 +99,6 @@ class Session:
     def top(self) -> str:
         """The top module's name."""
         return self._native.top
-
-    @property
-    def backend(self) -> Backend:
-        """The backend the design runs on."""
-        return Backend(self._native.backend)
 
     @property
     def built(self) -> Built:
@@ -189,4 +184,4 @@ class Session:
         return False
 
     def __repr__(self) -> str:
-        return f"Session(top={self.top!r}, backend={self.backend!r}, closed={self.closed})"
+        return f"Session(top={self.top!r}, closed={self.closed})"
