@@ -833,8 +833,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C46** - The two backends print the same bytes for the twins (TP-09, AC 4; T23)
-Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
+**C46** - The two backends print the same bytes for the twins (TP-09, AC 4; T23) (retired by code-clarity interpreter-removal-T18: the interpreter is removed)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C47** - The pinned time grid of the RC transient is unmoved (TP-09, AC 4; T23)
 Proof: run grid | test parity_rc_transient ... ok

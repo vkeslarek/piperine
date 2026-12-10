@@ -576,7 +576,7 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-repository-guards` passes; the commit message lists the oracle rows that changed
+- [x] `cargo test -p piperine-repository-guards` passes; the commit message lists the oracle rows that changed
 
 **Tests**: none
 **Gate**: Guards

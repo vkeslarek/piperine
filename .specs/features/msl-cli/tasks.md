@@ -1459,8 +1459,8 @@ Proof: run run | test a_type_error_is_rendered_with_its_stage_and_exits_1 ... ok
 **C40** - With `Settings::rustc` naming a file that does not exist, `Session::open` on the Rust backend fails with a message holding `rustc` and `interp`. (CLI-04, AC 5; T10)
 Proof: run session | test a_missing_rustc_names_rustc_and_the_interpreter ... ok
 
-**C41** - A design with a carrier on the interpreter fails with a message holding the body's name and `--backend rust`. (CLI-04, AC 6; T10)
-Proof: run session | test the_interpreter_refusal_names_the_body_and_the_rust_backend ... ok
+**C41** - A design with a carrier on the interpreter fails with a message holding the body's name and `--backend rust`. (CLI-04, AC 6; T10) (retired by code-clarity interpreter-removal-T16: the interpreter is removed)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C42** - `Backend::choose` returns the flag, else the variable, else the key, else `Rust`, over all eight presence patterns. (CLI-04, AC 7; T4)
 Proof: run apilib | test backend::tests::the_flag_then_the_variable_then_the_key_then_rust ... ok
@@ -1496,10 +1496,10 @@ Proof: run probes | test a_column_is_named_by_the_full_path ... ok
 Proof: run probes | test an_entry_that_names_nothing_is_e0801_before_any_analysis ... ok
 
 **C53** - 10 V over 1 kΩ and 3 kΩ: `Divider.mid` is 7.5 within 1e-9 on `interp` and on `rust`. (CLI-05, AC 7; T12)
-Proof: run analyses | test the_divider_mid_is_7_5_on_both_backends ... ok
+Proof: run analyses | test analyses::the_divider_mid_is_7_5 ... ok
 
 **C54** - RC = 1.5915494309189535e-6 s: at the first row at or after RC, `TranRc.out` is within 1e-3 of `1 - exp(-t/RC)`, on both backends. (CLI-05, AC 8; T13)
-Proof: run analyses | test the_rc_step_follows_one_minus_exp_on_both_backends ... ok
+Proof: run analyses | test analyses::the_rc_step_follows_one_minus_exp ... ok
 
 **C55** - A circuit with two voltage sources in parallel at different values prints the solver's error on standard error, no table, exit 1. (CLI-05, AC 9; T20)
 Proof: run run | test a_solver_failure_prints_no_table_and_exits_1 ... ok
@@ -1661,13 +1661,13 @@ Proof: run options | test csv_and_records_leave_the_header_and_the_wrote_line ..
 Proof: run options | test the_stream_flag_keeps_only_that_stream ... ok
 
 **C108** - `divider`, `isrc_r` and `diode_series` run `op` with exit 0 under `--backend interp` and `--backend rust`. (CLI-13, AC 1; T29)
-Proof: run twins | test the_three_op_twins_run_on_both_backends ... ok
+Proof: run twins | test the_three_op_twins_run ... ok
 
 **C109** - `diode_iv` and `diode_rev` (`dc`), `ac_rc` (`ac`) and `tran_rc` (`transient`) exit 0 on both backends, each with the grid its `.cir` twin names. (CLI-13, AC 2; T29)
-Proof: run twins | test the_sweep_and_transient_twins_run_on_both_backends ... ok
+Proof: run twins | test the_sweep_and_transient_twins_run ... ok
 
-**C110** - For each of the seven twins the standard output of the two backends is byte-equal after the header line. (CLI-13, AC 3; T29)
-Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
+**C110** - For each of the seven twins the standard output of the two backends is byte-equal after the header line. (CLI-13, AC 3; T29) (retired by code-clarity interpreter-removal-T18: the interpreter is removed)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C111** - `piperine check` in `examples/rc` exits 0 with an empty cache directory left empty and with `PIPERINE_RUSTC` naming a file that does not exist. (CLI-14, AC 1; T30)
 Proof: run commands | test check_runs_every_stage_and_no_backend ... ok

@@ -407,3 +407,9 @@ ir-rust	C49	piperine-parity/parity::backend::a_rejection_names_the_backend	the c
 ir-rust	C53	piperine-parity/parity::backend::an_unknown_backend_is_refused_naming_both	the choice of a backend is gone
 ir-rust	C52	piperine-parity/parity::backend::the_variable_selects_one_backend	the choice of a backend is gone
 ir-rust	C39	piperine-parity/parity::backends::both_backends_agree_on_the_core_circuits	two backends no longer exist; the twins are held by ngspice
+msl-cli	C41	piperine-api/session::the_interpreter_refusal_names_the_body_and_the_rust_backend	the interpreter is removed
+host-ii	C105	piperine-api/host::derived::the_interpreter_refuses_a_set_a_method_call_placement_derives_from	the interpreter is removed
+analog-structure	C76	piperine-cli/twins::the_two_backends_print_the_same_bytes	the interpreter is removed
+code-clarity	C12	piperine-cli/twins::the_two_backends_print_the_same_bytes	the interpreter is removed
+msl-cli	C110	piperine-cli/twins::the_two_backends_print_the_same_bytes	the interpreter is removed
+transient-performance	C46	piperine-cli/twins::the_two_backends_print_the_same_bytes	the interpreter is removed

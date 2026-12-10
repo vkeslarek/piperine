@@ -1224,9 +1224,9 @@ Proof: run elabstruct | test a_design_with_own_terminals_passes_check ... ok
 **C75** - The interpreter refuses each form this feature adds, naming it, and runs none. (AS-17, AC 1; T15)
 Proof: run frozen | test the_interpreter_refuses_each_analog_structure_form_by_name ... ok
 
-**C76** - Each of the 7 twins prints, on each backend, the bytes it printed before this feature; the generated goldens are unchanged. (AS-18, AC 1; every task)
+**C76** - Each of the 7 twins prints, on each backend, the bytes it printed before this feature; the generated goldens are unchanged. (AS-18, AC 1; every task) (retired by code-clarity interpreter-removal-T18: the interpreter is removed)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
-Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run tgolden | test the_five_core_bodies_print_as_the_golden_files ... ok
 
 **C77** - `parity_op`, `parity_dc`, `parity_ac`, `parity_tran` and `parity_corpus` pass with `contract.rs` unedited. (AS-18, AC 2; every task)

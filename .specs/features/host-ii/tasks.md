@@ -1435,8 +1435,8 @@ Proof: run apiderived | test a_method_call_placement_derives_at_each_sweep_point
 **C104** - A placement written with a method call is recomputed at a timed set. (HII-18, AC 3; F1) 
 Proof: run apiderived | test a_method_call_placement_derives_in_a_timed_set ... ok
 
-**C105** - The interpreter refuses a set a method-call placement derives from. (HII-20, AC 2; F1) 
-Proof: run apiderived | test the_interpreter_refuses_a_set_a_method_call_placement_derives_from ... ok
+**C105** - The interpreter refuses a set a method-call placement derives from. (HII-20, AC 2; F1)  (retired by code-clarity interpreter-removal-T17: the interpreter is removed)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C106** - The param walk reads every form of `Expr`, method calls, `known_or`, `is_known` and `high` included. (HII-18, AC 1; F1) 
 Proof: run planlib | test derive::tests::every_form_that_holds_an_operand_reports_the_params_it_reads ... ok
