@@ -56,8 +56,8 @@ all worst of 1 PASS`. Every line of the run is in `gains.md` (§ The open at 100
 
 | # | Function | 10 000 (inclusive) | 100 000 (inclusive) | The scan | Status |
 | - | -------- | ------------------ | ------------------- | -------- | ------ |
-| 1 | `DigitalPlan::find_writers` (`piperine-digital-solver/src/plan.rs`), first frames `NetWriter::eq` (44.5 %), `WriterEntry::collides` (17.2 %), `WriterEntry::clash` (9.3 %) | 18 % genflops | 76 % genflops | the writers of one net are a list: each writer is searched among the writers before it (`list.iter().any(..)`, the dedup) and compared with every writer after it (the P1 clash check). The `genflops` array signal has 100 000 element writers: 5 * 10^9 comparisons, twice | open, T31 |
-| 2 | `FusedPlacement::definitions` (`piperine-plan/src/placement.rs`), first frames `InstanceId::eq` and `Iterator::position` | 0 % pipeline, 0 % chain | 11 % pipeline, 13 % chain | each definition of a fused domain looks its member up by `members().iter().position(..)`: 100 000 definitions over 100 000 members | open, T31 |
+| 1 | `DigitalPlan::find_writers` (`piperine-digital-solver/src/plan.rs`), first frames `NetWriter::eq` (44.5 %), `WriterEntry::collides` (17.2 %), `WriterEntry::clash` (9.3 %) | 18 % genflops | 76 % genflops | the writers of one net are a list: each writer is searched among the writers before it (`list.iter().any(..)`, the dedup) and compared with every writer after it (the P1 clash check). The `genflops` array signal has 100 000 element writers: 5 * 10^9 comparisons, twice | closed by T31 |
+| 2 | `FusedPlacement::definitions` (`piperine-plan/src/placement.rs`), first frames `InstanceId::eq` and `Iterator::position` | 0 % pipeline, 0 % chain | 11 % pipeline, 13 % chain | each definition of a fused domain looks its member up by `members().iter().position(..)`: 100 000 definitions over 100 000 members | closed by T31 |
 
 Over 3 % and not grown, not named: `ModuleTyping::check_handle_uses` (first frame 3 % to 4.6 % at 100 000, 2 % to 4 %
 at 10 000: the check stage is linear, ratio 1.15 to 1.22); `Design::file_data` under `SourceFile::owning_crate` (3.2 %
@@ -91,4 +91,15 @@ likely reason the inliner's choice moved: `pass_` grew, holding the cold `OnceLo
 
 | # | Site | Status |
 | - | ---- | ------ |
-| 3 | `FusedGuard::run` (`piperine-transpile/src/runtime/fused.rs`) left out of line in a unit's `pass_` since T27: one call more per triggered member | open, T31 |
+| 3 | `FusedGuard::run` (`piperine-transpile/src/runtime/fused.rs`) left out of line in a unit's `pass_` since T27: one call more per triggered member | closed by T31 (residual: `flops10000` about 7 % over T23 at the steady state, owner T40) |
+
+**Closed by T31.** Sites 1 and 2 are tables (`NetWriters` and its window sweep, `MemberOrdinals`): the bind of
+`genflops100000` takes 3.141 s where it took 17.625 s, `pipeline100000` 1.153 s (2.317 s), `chain100000` 0.927 s
+(2.151 s); every `GATE FS-P3.1 bind` and `FS-P5.1` line of the three series prints `PASS` (`gains.md` § T31). Site 3:
+`FusedGuard::run` is `#[inline(always)]` and the libraries of `flops1000` and `flops10000` hold no out-of-line guard.
+The fused run, three rounds alternated on core 2 (medians, ns/cycle): `flops1000` 22 769 (T23), 27 109 (T28), 23 022
+(T31); `flops10000` 209 206, 248 189, 225 969; `pipeline10000` 281 087, 292 723, 279 288. What is left: `flops10000`
+at 1 000 cycles 196 130 (T23) against 211 573 (T31), about 7 % at the steady state, with the unit's code the same
+(the guard inlined, the loops the same instructions) and the rows on the heap where they were `static`; no other
+function of the run grew in the profile. Owner: T40 (the costs the feature leaves), which measures it again and, if it
+holds, T41 writes its row.

@@ -942,15 +942,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] one new test per lookup site (1, 2): the table answers what the scan answers, the scan kept in the test
-- [ ] the transpile goldens, `the_fusion_report_of_the_bench_cases_is_pinned` and the tests of `piperine-digital-solver` pass unedited
-- [ ] `gains.md` gains this task's rows: the bind of `genflops`, `pipeline` and `chain` at 10 000 and 100 000, and ns/cycle of the fused series, before and after
-- [ ] Gate check passes: golden, bench
+- [x] one new test per lookup site (1, 2): the table answers what the scan answers, the scan kept in the test
+- [x] the transpile goldens, `the_fusion_report_of_the_bench_cases_is_pinned` and the tests of `piperine-digital-solver` pass unedited
+- [x] `gains.md` gains this task's rows: the bind of `genflops`, `pipeline` and `chain` at 10 000 and 100 000, and ns/cycle of the fused series, before and after
+- [x] Gate check passes: golden, bench
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(plan): the writers, the definitions and the guard the profile names`
+
+**Done (T31)**: site 1: `NetWriters` (`piperine-digital-solver/src/writers.rs`, with `WriterEntry` moved there) holds the writers of a net once each by a set beside the list, and `NetWriters::first_clash` asks a sweep over the windows sorted by first element (`WindowSweep`, the two farthest ends of two writers) before the pairwise scan, which runs only for a design that clashes, so P1's error names the same pair; `NetWriter` derives `Hash`. Site 2: `MemberOrdinals` (`piperine-plan/src/placement.rs`) maps each member of a fused domain to its first position, built once per domain. Site 3: `FusedGuard::run` is `#[inline(always)]`; the `flops1000` and `flops10000` libraries hold no out-of-line guard. New tests: `the_writers_and_their_first_clash_are_what_the_scan_finds` (20 000 drawn lists against the old scan, kept in the test), `a_hundred_thousand_element_writers_of_one_array_net_clash_only_where_two_share_an_element`, `the_ordinal_of_a_member_is_its_first_position_as_the_search_found_it`. Gains (`gains.md` § T31): bind of `genflops100000` 17.625 s to 3.141 s (warm open 18.851 s to 3.557 s), `pipeline100000` 2.317 s to 1.153 s, `chain100000` 2.151 s to 0.927 s, every `FS-P3.1 bind` and `FS-P5.1` line of the three series `PASS`; the fused run, medians of three alternated rounds, `flops1000` 27 109 to 23 022 ns/cycle (T23 22 769), `flops10000` 248 189 to 225 969 (T23 209 206), `pipeline10000` 292 723 to 279 288 (T23 281 087). Residual: `flops10000` about 7 % over T23 at the steady state with the same unit code; recorded in `profile-100k.md`, owner T40 (its entry amended to measure it). Gate: the `**Build**` line clean; `cargo test` of `piperine-digital-solver`, `piperine-plan`, `piperine-transpile` (every target, goldens unedited), `Run fusion` (`the_fusion_report_of_the_bench_cases_is_pinned` unedited), `twins`, `integrated`, the guards (the census re-pinned in its own commit, with the verdict rows of the three new unit tests).
 
 ---
 
@@ -1406,7 +1408,7 @@ T39 → T40 → T41 → T42
 
 #### T40: The costs the feature leaves
 
-**What**: Measure and write in `gains.md`: the build time per distinct module definition (a generated case of 1 000 and 10 000 different leaf modules, one instance each) and the compile of an analog ladder at 1 000 and 10 000 resistors, stage by stage. Add the two cases to `CompileSeries` as measured-only (`PRINT` lines, no gate).
+**What**: Measure and write in `gains.md`: the build time per distinct module definition (a generated case of 1 000 and 10 000 different leaf modules, one instance each) and the compile of an analog ladder at 1 000 and 10 000 resistors, stage by stage. Also the steady-state ns/cycle of `flops10000` (`DIGITAL_BENCH_CYCLES=1000`) against the tree of T23, the residual T31 left (about 7 %, `profile-100k.md` site 3): if it holds, T41 writes it as a row of `GAPS.md` with an owner. Add the two cases to `CompileSeries` as measured-only (`PRINT` lines, no gate).
 **Where**: `crates/piperine-parity/src/digital_cases.rs`, `crates/piperine-api/tests/compile_bench/**`, `.specs/features/front-end-scaling/gains.md`
 **Depends on**: T39
 **Requirement**: FS-23

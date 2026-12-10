@@ -486,7 +486,10 @@ impl FusedGuard {
     pub const FAULT: u32 = 1;
 
     /// Runs `kernel`, the code of member `ordinal`. With no frame (a later pass of a closed domain, which is discarded
-    /// whole when it faults) nothing is committed.
+    /// whole when it faults) nothing is committed. Always inlined into the unit's loop over its member rows, so a
+    /// member costs no call of its own whatever the size of the loop's function (left to itself, the inliner kept it
+    /// out of line once the rows came from the table file).
+    #[inline(always)]
     pub fn run(cx: Option<&ReactionFrameLens<'_>>, ordinal: u32, kernel: impl FnOnce() -> Result<(), Fault>) -> Result<(), Fault> {
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(kernel)) {
             Ok(Ok(())) => Ok(()),

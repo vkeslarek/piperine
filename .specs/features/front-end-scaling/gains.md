@@ -522,3 +522,46 @@ FIGURE FS-NN.3 aliasflops aliasflops=6.286e-5 flops=5.776e-5
 GATE FS-NN.3 aliasflops front_end_marginal(10000,100000) <= 1.5 * flops PASS
 GATE FS-NN.3 all worst of 1 PASS
 ```
+
+## The bind and the fused run of the whole-open profile (T31)
+
+The three sites of `profile-100k.md`: the writers of a net held once and judged by a window sweep (`NetWriters`,
+`piperine-digital-solver`), the ordinal of a fused member read from a map (`MemberOrdinals`, `piperine-plan`), the
+member guard always inlined (`FusedGuard::run`, the embedded runtime). Previous binary: the release benches of
+`ec7f26401` (T30; the code of T28); new: the tree of this task. Both pinned with `taskset -c 2`, alone on that core.
+
+**The bind.** `COMPILE_BENCH_HEAVY=1 COMPILE_BENCH=genflops,pipeline,chain`, the previous binary then the new one,
+19:16:38 to 19:19:45 on 2026-12-10, load 1.7 to 1.8 (seconds):
+
+| Case | stage | before | after |
+| ---- | ----- | ------ | ----- |
+| genflops10000 | bind | 0.402 | 0.296 |
+| genflops100000 | bind | 17.625 | 3.141 |
+| genflops100000 | warm open | 18.851 | 3.557 |
+| genflops100000 | cold open | 20.219 | 5.695 |
+| pipeline10000 | bind | 0.094 | 0.095 |
+| pipeline100000 | bind | 2.317 | 1.153 |
+| pipeline100000 | warm open | 11.494 | 10.309 |
+| chain10000 | bind | 0.087 | 0.072 |
+| chain100000 | bind | 2.151 | 0.927 |
+| chain100000 | warm open | 9.681 | 8.536 |
+
+The gate lines of the new binary: `GATE FS-P3.1 pipeline bind ... PASS`, `GATE FS-P3.1 chain bind ... PASS`,
+`GATE FS-P3.1 genflops bind ... PASS`, and `GATE FS-P5.1 <series> cold` and `warm` `PASS` for the three series (the
+previous binary: the three bind lines and the two genflops lines `FAIL`, as in T29's run).
+
+**The fused run.** `DIGITAL_BENCH=flops1000,pipeline10000`, one process per binary, T23 (`6acb94984`, before the
+tables), T28 and T31 alternated, three rounds, 19:13:33 to 19:15:38, load 2.8 to 2.0 (two stray `verilator_bin` builds
+of the profile runs were stopped before), ns/cycle:
+
+| Case | T23 | T28 (before) | T31 (after) |
+| ---- | --- | ------------ | ----------- |
+| flops1000 | 19 545 / 23 077 / 22 769 | 27 109 / 27 125 / 26 844 | 22 172 / 23 022 / 23 372 |
+| flops1000@full | 19 364 / 22 844 / 22 905 | 27 540 / 27 359 / 26 715 | 23 040 / 24 575 / 23 937 |
+| flops1000@tracked | 19 445 / 21 895 / 21 227 | 28 493 / 27 215 / 26 974 | 23 985 / 24 526 / 24 416 |
+| flops10000 | 177 262 / 209 206 / 210 548 | 241 858 / 248 189 / 253 605 | 222 385 / 225 969 / 231 980 |
+| pipeline10000 | 244 908 / 282 520 / 281 087 | 292 723 / 296 862 / 289 456 | 279 288 / 289 458 / 277 077 |
+
+At 1 000 cycles of `flops10000` (`DIGITAL_BENCH_CYCLES=1000`, 19:16, three rounds): T23 173 829 / 196 966 / 196 130,
+T31 208 166 / 211 930 / 211 573. The guard's call is gone; what is left on `flops10000` (about 7 %) is recorded in
+`profile-100k.md` with T40 as its owner.
