@@ -218,15 +218,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_stages_of_an_open_sum_to_the_open` (the eight stages are present and their sum is within 5 % of the open)
-- [ ] new test: `a_cached_open_reports_no_compiler_run`
-- [ ] `ARCHITECTURE.md`'s owner table is untouched (no new owner type)
-- [ ] Gate check passes: quick (`cargo test -p piperine-api`, `cargo test -p piperine-transpile`)
+- [x] new test: `the_stages_of_an_open_sum_to_the_open` (the eight stages are present and their sum is within 5 % of the open)
+- [x] new test: `a_cached_open_reports_no_compiler_run`
+- [x] `ARCHITECTURE.md`'s owner table is untouched (no new owner type)
+- [x] Gate check passes: quick (`cargo test -p piperine-api`, `cargo test -p piperine-transpile`)
 
 **Tests**: integration
 **Gate**: quick
 
 **Commit**: `feat(api): the time of each stage of an open`
+
+**Done (T2)**: `CompileTiming` (`piperine-api/src/compile_timing.rs`: `CompileStage`, the eight stages, `total()`, `compiler_ran()`) and `Session::compile_timing()`. `CompiledReport` gains `plan`, `build` (everything between the print and the library: locate, key, cache look, build) and `shape` (the bind of bodies to modules); the library stage is `load + shape`, the bind stage is what the open leaves after the other seven, so the eight sum to the open. `Transpiler` times `new` as the plan. Tests: `the_stages_of_an_open_sum_to_the_open`, `a_cached_open_reports_no_compiler_run` (the second open of one design, from the shared cache). The `host_surface.tsv` exception rows are added; the `C1` and `C2` rows leave the planned-proof ledger; the census of `suite-report.md` is re-pinned in the next commit. Gate: build clean, `piperine-api`, `piperine-transpile` and the guards (but the census) pass; the Python host's pytest was not run (no wheel built).
 
 ---
 

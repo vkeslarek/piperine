@@ -63,6 +63,7 @@ use crate::project::ApiProject;
 use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::statistics::TransientStatistics;
+use crate::compile_timing::{CompileTiming, FrontEndTiming, StageClock};
 use crate::run_timing::{RunTiming, StepStamps};
 
 /// How the design of a session was built.
@@ -121,6 +122,8 @@ pub struct Session {
     pub(crate) step_stamps: Option<Rc<RefCell<StepStamps>>>,
     /// How long the phases of the last transient run took.
     run_timing: Option<RunTiming>,
+    /// How long each stage of this session's open took.
+    compile_timing: CompileTiming,
     /// How many rows of the table the run's `table_file` holds, once the run has written it.
     table_rows: Option<u64>,
     /// Whether the run is fused, and the report of the design's fusion plan.
@@ -394,7 +397,8 @@ impl Session {
     /// the transpiler builds a design the cache does not hold: a host says so
     /// while the build runs, not after.
     pub fn open_announced(project: &ApiProject, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
-        let (ir, top, aliases) = Session::elaborate(project, spec)?;
+        let opening = std::time::Instant::now();
+        let (ir, top, aliases, front) = Session::elaborate_timed(project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
         let mut streams = Streams::of(ir.clone());
         Session::refuse_swept_records(spec, &streams)?;
@@ -419,7 +423,8 @@ impl Session {
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, &compiled, &mut circuit)?;
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, table_rows: None, fusion, aliases })
+        let compile_timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, aliases })
     }
 
     /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
@@ -638,6 +643,12 @@ impl Session {
         self.run_timing
     }
 
+    /// How long each stage of this session's open took: the design loaded, checked and elaborated, planned, printed,
+    /// built or found in the cache, its library opened, the circuit bound.
+    pub fn compile_timing(&self) -> CompileTiming {
+        self.compile_timing
+    }
+
     /// The context every analysis of this session takes.
     pub fn context(&self) -> &AnalysisContext {
         &self.context
@@ -647,7 +658,15 @@ impl Session {
     /// chosen, checked and elaborated. `open` and `ApiProject::check` run the same code, so a check
     /// finds what a run would.
     pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>), Failure> {
+        let (ir, top, aliases, _) = Session::elaborate_timed(project, spec)?;
+        Ok((ir, top, aliases))
+    }
+
+    /// [`Session::elaborate`], with the time of its load, check and elaboration stages.
+    pub(crate) fn elaborate_timed(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>, FrontEndTiming), Failure> {
+        let mut clock = StageClock::start();
         let design = project.design(spec)?;
+        let load = clock.since_last();
         if !design.diagnostics().is_empty() {
             let found = design.diagnostics().to_vec();
             return Err(Failure::Diagnostics { stage: "parse", design: Box::new(design), found });
@@ -663,8 +682,9 @@ impl Session {
         // the before-run bindings of key params are elaboration inputs (analog-structure, AS-15 AC 1):
         // the elaborator lowers the variant of their values; every other binding is written below
         let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
+        let check = clock.since_last();
         match Elaborator::new(&design).run_with(&top, &bound) {
-            Ok(ir) => Ok((Arc::new(ir), top, DeclaredAlias::of_design(&design))),
+            Ok(ir) => Ok((Arc::new(ir), top, DeclaredAlias::of_design(&design), FrontEndTiming { load, check, elaborate: clock.since_last() })),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),
         }
     }

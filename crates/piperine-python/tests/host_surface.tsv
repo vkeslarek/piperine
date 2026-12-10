@@ -199,6 +199,13 @@ RunTiming	-	exception	the timing of a run's phases is the Rust bench's measureme
 RunTiming::setup	-	exception	the timing of a run's phases is the Rust bench's measurement
 RunTiming::steps	-	exception	the timing of a run's phases is the Rust bench's measurement
 RunTiming::teardown	-	exception	the timing of a run's phases is the Rust bench's measurement
+CompileStage	-	exception	the stages of an open are the Rust compile bench's measurement; a Python host times its own open
+CompileStage::name	-	exception	the stages of an open are the Rust compile bench's measurement
+CompileTiming	-	exception	the stages of an open are the Rust compile bench's measurement; a Python host times its own open
+CompileTiming::stage	-	exception	the stages of an open are the Rust compile bench's measurement
+CompileTiming::total	-	exception	the stages of an open are the Rust compile bench's measurement
+CompileTiming::compiler_ran	-	exception	the stages of an open are the Rust compile bench's measurement
+Session::compile_timing	-	exception	the stages of an open are the Rust compile bench's measurement
 Session	Session	bound	the session facade
 Session	Session.__enter__	bound	the context manager enter
 Session	Session.__exit__	bound	the context manager exit closes

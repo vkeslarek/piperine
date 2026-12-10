@@ -5,7 +5,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
 use piperine_plan::{BodyPlan, FusionPlan};
@@ -29,6 +29,8 @@ pub struct Transpiler {
     pub(crate) plans: Vec<Option<BodyPlan>>,
     /// The design's fused units and the fusion plan they were printed from.
     pub(crate) units: FusedUnits,
+    /// How long planning the bodies took, carried into every `CompiledReport` this transpiler makes.
+    planned: Duration,
 }
 
 impl Transpiler {
@@ -40,6 +42,7 @@ impl Transpiler {
         if !entries.is_empty() {
             return Err(TranspileError::Rejected(entries));
         }
+        let planning = Instant::now();
         let mut plans = Vec::new();
         for body in ir.bodies() {
             let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body);
@@ -53,7 +56,7 @@ impl Transpiler {
             plans.push(Some(plan));
         }
         let units = FusedUnits::of(&ir, &plans);
-        Ok(Transpiler { ir, plans, units })
+        Ok(Transpiler { ir, plans, units, planned: planning.elapsed() })
     }
 
     /// The design's fusion plan: the domains whose units the library holds, after the bodies' own modules, and where
@@ -163,7 +166,7 @@ impl Transpiler {
     pub fn compile_announced(&self, settings: &Settings, building: &mut dyn FnMut()) -> Result<Compiled, TranspileError> {
         let started = Instant::now();
         let source = self.source()?;
-        let mut report = CompiledReport { transpile: started.elapsed(), ..CompiledReport::default() };
+        let mut report = CompiledReport { plan: self.planned, transpile: started.elapsed(), ..CompiledReport::default() };
 
         let rustc = Rustc::locate(settings)?;
         let cache = Cache::at(&settings.cache)?;
@@ -196,6 +199,7 @@ impl Transpiler {
             }
         };
         report.rustc_invocations = rustc.invocations();
+        report.build = started.elapsed().saturating_sub(report.transpile + report.load);
         Compiled::bind(self.ir.clone(), (&self.plans, &self.units), entry, loaded, report)
     }
 

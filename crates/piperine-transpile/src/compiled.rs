@@ -19,8 +19,15 @@ use crate::shape_check::ShapeCheck;
 /// What one `Transpiler::compile` cost.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CompiledReport {
+    /// Planning each body that runs (`Transpiler::new`), before the compile.
+    pub plan: Duration,
     /// Printing the IR as Rust.
     pub transpile: Duration,
+    /// Everything between the print and the library: locating the compiler, the cache keys, the look in the
+    /// cache and the build (running `rustc` is `compile`, within it).
+    pub build: Duration,
+    /// Binding each running body to its module and checking its shape against the plan (`Compiled::bind`).
+    pub shape: Duration,
     /// Running `rustc` (the ABI `rlib` when it was missing, and the design's `cdylib`); zero on
     /// a cache hit.
     pub compile: Duration,
@@ -62,8 +69,9 @@ impl Compiled {
         (plans, fused): (&[Option<BodyPlan>], &FusedUnits),
         entry: CacheEntry,
         loaded: Loaded,
-        report: CompiledReport,
+        mut report: CompiledReport,
     ) -> Result<Compiled, TranspileError> {
+        let bound = std::time::Instant::now();
         let mut modules = Vec::new();
         for body in ir.bodies() {
             let Some(plan) = plans.get(body.id().index()).and_then(Option::as_ref) else {
@@ -87,6 +95,7 @@ impl Compiled {
                 cause: format!("has no symbol `{}` and the design derives params from others", crate::print::derive::SYMBOL),
             });
         }
+        report.shape = bound.elapsed();
         Ok(Compiled { ir, entry, loaded, report, modules, units, fusion: fused.plan.clone(), unit_plans: fused.shapes.clone() })
     }
 
