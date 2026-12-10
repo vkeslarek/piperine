@@ -71,9 +71,9 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 126 | 93 | 1 | 3839 | 27 |
 | `piperine-solver` | 7 | 315 | 40 | 1 | 10331 | 1 |
-| `piperine-transpile` | 6 | 185 | 78 | 1 | 11943 | 60 |
+| `piperine-transpile` | 6 | 185 | 78 | 1 | 11956 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **83** | **4383** | **619** | **6** | **144608** | **1377** |
+| **total** | **83** | **4383** | **619** | **6** | **144621** | **1377** |
 
 ## Difference
 
