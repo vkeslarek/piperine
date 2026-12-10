@@ -254,6 +254,9 @@ impl PlanShape {
     pub(crate) fn term_write(&self, index: u32, at: u32) -> Write {
         match at {
             aspect::TERM_DELAY => Write::term_delay(TermIndex::at(index)),
+            aspect::TERM_KERNEL_VALUE => Write::term_kernel_value(TermIndex::at(index)),
+            aspect::TERM_STEADY_GAIN => Write::term_steady_gain(TermIndex::at(index)),
+            aspect::TERM_RESPONSE => Write::term_response(TermIndex::at(index)),
             _ => Write::term_value(TermIndex::at(index)),
         }
     }

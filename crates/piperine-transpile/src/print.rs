@@ -5,6 +5,7 @@
 pub mod analog;
 pub use analog::{limit, site};
 pub mod contribution;
+pub mod convolution;
 pub mod derive;
 pub mod delay;
 pub mod derivative;
@@ -24,6 +25,7 @@ pub mod types;
 
 pub use analog::AnalogPrinter;
 pub use contribution::ContributionSums;
+pub use convolution::ConvolutionPrinter;
 pub use delay::DelayPrinter;
 pub use derivative::DerivativePrinter;
 pub use derive::DerivePrinter;

@@ -2,6 +2,7 @@
 
 mod blocks;
 mod contribute;
+mod convolutions;
 mod delays;
 mod derivatives;
 pub(super) mod expansion;

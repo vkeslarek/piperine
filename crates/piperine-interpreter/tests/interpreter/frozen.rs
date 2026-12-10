@@ -686,7 +686,7 @@ fn the_interpreter_refuses_each_analog_structure_form_by_name() {
 
 #[test]
 fn the_interpreter_refuses_each_analog_operator_by_name() {
-    // AO-11: a body that holds a `ddx`, a `delay`, a `noise`, a `simparam` or an `emit` in `analog`
+    // AO-11: a body that holds a `ddx`, a `delay`, a `convolve`, a `noise`, a `simparam` or an `emit` in `analog`
     // is rejected, one entry naming the form; the compiled backend runs each (R1).
     let held = |ir: Ir, form: &str| {
         let Err(rejected) = Interpreter::new(Arc::new(ir)) else { panic!("{form}: the design was accepted") };
@@ -695,6 +695,8 @@ fn the_interpreter_refuses_each_analog_operator_by_name() {
         assert!(named.contains(&form), "{form} among {named:?}");
     };
     held(Operators::ir(|b| operators::OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![Operators::delay_site(b, None)], ..operators::OperatorWrites::default() }), "delay");
+    // compiled only, per MD-92 of interpreter-removal: a `convolve` site is refused by name, never run wrong
+    held(Operators::ir(|b| operators::OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], convolutions: vec![Operators::convolution_site(b, None)], ..operators::OperatorWrites::default() }), "convolve");
     held(Operators::ir(|b| operators::OperatorWrites { analog: vec![Operators::contribute_the_noise(b, 0)], noise_sources: vec![Operators::noise_site(b, None)], ..operators::OperatorWrites::default() }), "noise");
     held(Operators::ir(|b| operators::OperatorWrites { analog: vec![Operators::contribute_the_session_parameter(b, 0)], session_parameters: vec![Operators::gmin()], ..operators::OperatorWrites::default() }), "simparam");
     held(Operators::tracing(), "emit in analog");

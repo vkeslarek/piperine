@@ -811,7 +811,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`) | run |
 | `E0457` | `gnd`, `Nature` or `str` redefined by a model (§14 rule 1) | elaboration |
-| `E0458` | a `second_integral` or `response` of `convolve` that captures what is not constant during an analysis (§14.14.1) | elaboration |
+| `E0458` | a `second_integral`, `steady` or `response` of `convolve` that reads what is not constant during an analysis (§14.14.1) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body (`E0350`) | elaboration |
@@ -1100,22 +1100,25 @@ A first-order low-pass of time constant `tau` has `k(t) = exp(−t/tau)/tau`, so
 `K(t) = t − tau·(1 − exp(−t/tau))`, `steady` is 1 and the response is `1/(1 + jω·tau)`:
 
 ```msl
-module Lowpass(in a: Electrical, out b: Electrical, tau: f64 = 1u) {
+module Lowpass(a: Electrical, b: Electrical) {
+    tau: f64 = 1u;
     let y = convolve(v(a),
         |lag| lag - tau * (1.0 - (-lag / tau).exp()),
         1.0,
         |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
-    analog { v(b) +> y; }
 }
+analog for Lowpass { v(b) +> y; }
 ```
 
 **Static semantics**
 
 - **§14.14.1** `x` and `steady` are value inputs: `f64` expressions (§14 rule 5). `second_integral` and `response`
-  are functions or closures that keep no state (§3), as the `f` of `limit` is. What they read besides their argument
-  **MUST** be constant during an analysis (§14.4.1): params, constants and the environment constant during an
-  analysis. A closure that reads a probe, a carrier, a core result or the environment of the solve is `E0458` at the
-  placement; the check is made per instance, after value inputs are substituted (§8.3.9).
+  are functions or closures that keep no state (§3), as the `f` of `limit` is. What they read besides their argument,
+  and what `steady` reads, **MUST** be constant during an analysis (§14.4.1): params, constants and the environment
+  constant during an analysis, since the device describes the kernel once per analysis (ABI §7.3, condition 4). A
+  `steady` or a closure that reads a probe, a carrier, a core result or the environment of the solve is `E0458` at
+  the argument; the check is made per instance, after value inputs are substituted (§8.3.9). A probe written in a
+  closure is refused first, by `E0450` (§14.1).
 - **§14.14.2** `reltol` and `abstol`, when given, **MUST** be constant during an analysis, as `max` of `delay` is
   (§14.6.2).
 - **§14.14.3** `convolve` is allowed where instances go (§8.3.4) and `analog` reads them. Its result is a continuous

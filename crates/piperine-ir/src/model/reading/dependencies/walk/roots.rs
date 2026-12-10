@@ -35,6 +35,16 @@ impl<'a> DependencyWalk<'a> {
         let delay_inputs: Vec<Sources> = data.delays.iter().map(|d| walk.root_sources(data, &owner, Some(d.input))).collect();
         let delay_times: Vec<Sources> = data.delays.iter().map(|d| walk.root_sources(data, &owner, Some(d.time))).collect();
         let delay_maxima: Vec<Sources> = data.delays.iter().map(|d| walk.root_sources(data, &owner, d.maximum)).collect();
+        let convolutions: Vec<[Sources; 6]> = data
+            .convolutions
+            .iter()
+            .map(|c| {
+                let [input, steady, relative, absolute] = [Some(c.input), Some(c.steady), c.relative_tolerance, c.absolute_tolerance].map(|root| walk.root_sources(data, &owner, root));
+                // the closures read the site's own locals
+                let [second_integral, response] = [c.second_integral, c.response].map(|root| walk.closure_sources(&owner, root, c.locals.len()));
+                [input, second_integral, steady, response, relative, absolute]
+            })
+            .collect();
         let noise_densities: Vec<Sources> = data.noise_sources.iter().map(|n| walk.root_sources(data, &owner, Some(n.density))).collect();
         let reactions = walk.reaction_sources(data, &owner);
         walk.limit_conditions(data, &owner);
@@ -60,6 +70,7 @@ impl<'a> DependencyWalk<'a> {
             delay_inputs,
             delay_times,
             delay_maxima,
+            convolutions,
             noise_densities,
             traces: walk.traces,
         }
@@ -100,6 +111,13 @@ impl<'a> DependencyWalk<'a> {
             }
             None => Sources::default(),
         }
+    }
+
+    /// What the closure `root` reads, its locals a table of `locals` of its own (a convolution site's).
+    fn closure_sources(&mut self, owner: &str, root: ExpressionId, locals: usize) -> Sources {
+        self.scopes = vec![WalkScope::new(owner.to_string(), true, locals)];
+        self.run(Task::Expression(root));
+        self.pop().sources
     }
 
     /// What each param's `where` check reads.

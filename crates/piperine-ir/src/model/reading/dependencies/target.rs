@@ -49,6 +49,18 @@ pub enum DependencyTarget {
     DelayTime(u32),
     /// The `max` of a delay site; empty when the site has none.
     DelayMaximum(u32),
+    /// The convolved quantity of a convolution site (`Body::convolutions`).
+    ConvolutionInput(u32),
+    /// The second integral of a convolution site's kernel: what its closure reads besides the lag.
+    ConvolutionSecondIntegral(u32),
+    /// The steady gain of a convolution site.
+    ConvolutionSteady(u32),
+    /// The frequency response of a convolution site: what its closure reads besides the frequency.
+    ConvolutionResponse(u32),
+    /// The relative compaction tolerance of a convolution site; empty when the site has none.
+    ConvolutionRelativeTolerance(u32),
+    /// The absolute compaction tolerance of a convolution site; empty when the site has none.
+    ConvolutionAbsoluteTolerance(u32),
     /// The power density of a noise source (`Body::noise_sources`).
     NoiseDensity(u32),
     /// Everything a trace site (`Body::traces`) writes: the values of its fields.

@@ -2,6 +2,7 @@
 
 
 mod analog;
+mod convolve;
 mod mixed_design;
 mod natures;
 mod operators;

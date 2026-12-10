@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use super::walk::{CodeWalk, Owner, WalkPosition, WalkStep};
 use super::{ClassCheck, TypeCheck};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BodyData, CarrierRole, ChildValue, EventSource, Projection, ValueType};
+use crate::model::{BodyData, CarrierRole, ChildValue, ConvolutionSite, EventSource, Projection, ValueType};
 
 impl TypeCheck<'_> {
     /// Walks the code of every body, then of every function, then checks the recursion `analog`
@@ -157,6 +157,25 @@ impl TypeCheck<'_> {
         }
         for (k, source) in body.noise_sources.iter().enumerate() {
             self.value_input(body, format!("body {} noise source {k}", body.name), &[source.density]);
+        }
+        for (k, site) in body.convolutions.iter().enumerate() {
+            let roots: Vec<ExpressionId> = [site.input, site.steady].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance).collect();
+            let item = format!("body {} convolution {k}", body.name);
+            self.value_input(body, item.clone(), &roots);
+            self.kernel_closures(body, item, site);
+        }
+    }
+
+    /// The two closures of convolution site `site` of `body`, named `item`: walked as one owner's code over the
+    /// site's own locals, with no type of their own required here (their call sites in the backends give the lag
+    /// and the frequency).
+    fn kernel_closures(&mut self, body: &BodyData, item: String, site: &ConvolutionSite) {
+        let mut owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
+        owner.locals = site.locals.iter().map(|l| l.value_type.clone()).collect();
+        owner.mutable = site.locals.iter().map(|l| l.mutable).collect();
+        let mut walk = CodeWalk::new(owner, 0);
+        for root in [site.second_integral, site.response] {
+            self.walk_from(&mut walk, WalkStep::Expression(root, WalkPosition::top()));
         }
     }
 

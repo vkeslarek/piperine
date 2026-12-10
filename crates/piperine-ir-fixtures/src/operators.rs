@@ -1,10 +1,10 @@
 //! The body `Op(a)` the analog-operator tests of `piperine-ir`, `piperine-plan`, `piperine-interpreter` and
 //! `piperine-transpile` build by hand: one flow branch `(a, gnd)`, the param `td`, and the sites a test writes
-//! (delays, noise sources, session parameters, trace sites).
+//! (delays, convolution sites, noise sources, session parameters, trace sites).
 
 use crate::devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
-    Addend, BodyNode, BodySpec, Branch, BranchKind, Carrier, TypeConstant, DelaySite, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal,
+    Addend, BodyNode, BodySpec, Branch, BranchKind, Carrier, ConvolutionSite, Local, TypeConstant, DelaySite, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal,
     SessionParameter, Statement, StatementId, Stream, StreamField, Terminal, TraceSite, ValueType,
 };
 
@@ -15,6 +15,8 @@ pub struct OperatorWrites {
     pub analog: Vec<StatementId>,
     /// The delay sites of the body.
     pub delays: Vec<DelaySite>,
+    /// The convolution sites of the body.
+    pub convolutions: Vec<ConvolutionSite>,
     /// The noise sources of the body.
     pub noise_sources: Vec<NoiseSource>,
     /// The session parameters of the body.
@@ -59,7 +61,7 @@ impl Operators {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
         let origin = IrOrigin { file: Self::FILE.into(), line: 1, column: 1 };
-        let OperatorWrites { analog, delays, noise_sources, session_parameters, streams, traces, carriers, events, reactions } = write(&mut b);
+        let OperatorWrites { analog, delays, convolutions, noise_sources, session_parameters, streams, traces, carriers, events, reactions } = write(&mut b);
         let delay_time = BodyParam { name: "td".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, structural: false, origin: origin.clone() };
         let body = b.body(BodySpec {
             name: "Op".into(),
@@ -75,6 +77,9 @@ impl Operators {
         });
         for site in delays {
             b.delay(body, site).expect("a body this builder handed out");
+        }
+        for site in convolutions {
+            b.convolution(body, site).expect("a body this builder handed out");
         }
         for source in noise_sources {
             b.noise_source(body, source).expect("a body this builder handed out");
@@ -130,6 +135,34 @@ impl Operators {
     }
 }
 
+
+/// Convolution sites.
+impl Operators {
+    /// `i(a, gnd) +> convolution<k>.value;`
+    pub fn contribute_the_convolution(b: &mut IrBuilder, k: u32) -> StatementId {
+        let read = b.expression(Expression::Convolution(k), ValueType::F64, Self::at());
+        Self::contribute(b, read)
+    }
+
+    /// The site `convolve(v(a), |lag| lag * td, 1.0, |f| (1.0, f * td), <relative_tolerance>)` named `c`: its two
+    /// closures bind the site's own locals `lag` (0) and `f` (1).
+    pub fn convolution_site(b: &mut IrBuilder, relative_tolerance: Option<f64>) -> ConvolutionSite {
+        let mut e = Self::expression_builder(b);
+        let input = e.probe(Terminal::Node(0), Terminal::Ground);
+        let (lag, td) = (e.local(0), e.param(0));
+        let kernel = e.binary(piperine_ir::BinaryOp::Mul, lag, td);
+        let second_integral = e.closure(vec![0], kernel);
+        let steady = e.real(1.0);
+        let (one, f, td) = (e.real(1.0), e.local(1), e.param(0));
+        let imaginary = e.binary(piperine_ir::BinaryOp::Mul, f, td);
+        let relative_tolerance = relative_tolerance.map(|r| e.real(r));
+        let pair = ValueType::Tuple(vec![ValueType::F64, ValueType::F64]);
+        let value = b.expression(Expression::Tuple(vec![one, imaginary]), pair.clone(), Self::at());
+        let response = b.expression(Expression::Closure { params: vec![1], body: value }, ValueType::Fn(vec![ValueType::F64], Box::new(pair)), Self::at());
+        let locals = ["lag", "f"].map(|name| Local { name: name.into(), value_type: ValueType::F64, mutable: false }).to_vec();
+        ConvolutionSite { name: "c".into(), input, second_integral, steady, response, relative_tolerance, absolute_tolerance: None, locals, origin: Self::at() }
+    }
+}
 
 /// Noise sources.
 impl Operators {

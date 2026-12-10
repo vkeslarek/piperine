@@ -65,6 +65,7 @@ impl<'a> TypeCheck<'a> {
             Expression::ParamPrevious(p) => self.param_previous(walk, visit, *p),
             Expression::Derivative(k) => self.derivative_read(walk, visit, *k),
             Expression::Delay(k) => self.delay_read(walk, visit, *k),
+            Expression::Convolution(k) => self.convolution_read(walk, visit, *k),
             Expression::Noise(k) => self.noise_read(walk, visit, *k),
             Expression::SessionParameter { parameter } => self.session_parameter_read(walk, visit, *parameter),
             Expression::Fired(e) => self.fired(walk, visit, *e),
@@ -481,6 +482,19 @@ impl<'a> TypeCheck<'a> {
             self.wrong(walk, visit.origin.clone(), "a delay read outside a body".to_string());
         } else if k as usize >= walk.owner.delays {
             self.wrong(walk, visit.origin.clone(), format!("delay read of site {k}, out of range ({} sites)", walk.owner.delays));
+        }
+    }
+
+    /// A read of convolution site `k`: an `f64` of a site of the body.
+    fn convolution_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, k: u32) {
+        if !visit.first {
+            return;
+        }
+        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
+        if !walk.owner.in_body {
+            self.wrong(walk, visit.origin.clone(), "a convolution read outside a body".to_string());
+        } else if k as usize >= walk.owner.convolutions {
+            self.wrong(walk, visit.origin.clone(), format!("convolution read of site {k}, out of range ({} sites)", walk.owner.convolutions));
         }
     }
 

@@ -112,6 +112,9 @@ impl Interpreted {
                 // a delay site's output: no body that has one reaches the interpreter, which
                 // refuses it by name (analog-operators R1, AO-11)
                 PlanSource::Delay(_) => None,
+                // a convolution site's output or its kernel's lag: refused by name likewise (compiled only, per MD-92
+                // of interpreter-removal)
+                PlanSource::Convolution(_) | PlanSource::KernelLag(_) => None,
                 // a noise source's input: refused by name likewise (AO-11)
                 PlanSource::NoiseValue(_) => None,
                 // a session parameter: refused by name likewise (AO-11)
@@ -166,6 +169,10 @@ impl Interpreted {
             // the interpreter refuses a body with a delay site by name (R1, AO-11)
             PlanTerm::DelayOutput(k) | PlanTerm::DelayHistory(k) => {
                 return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{}: delay site {k} is not run by the interpreter", body.name())));
+            }
+            // and a body with a convolution site (compiled only, per MD-92 of interpreter-removal)
+            PlanTerm::ConvolutionOutput(k) | PlanTerm::ConvolutionHistory(k) => {
+                return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{}: convolution site {k} is not run by the interpreter", body.name())));
             }
             PlanTerm::Eq(b) => {
                 let branch = &body.branches()[b as usize];
@@ -327,7 +334,16 @@ impl DeviceFactory for BodyFactory {
                 Err(Fault::new(Interpreted::UNRUN, format!("{name}: function {k} is digital; the interpreter runs none")))
             }
             // `bound_step` and a `cross` tolerance: refused by name (T12).
-            PlanMode::Cap(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise(_) => {
+            PlanMode::Cap(_)
+            | PlanMode::Ttol(_)
+            | PlanMode::Etol(_)
+            | PlanMode::DerivativeAbstol(_)
+            | PlanMode::DelayMaximum(_)
+            | PlanMode::Noise(_)
+            | PlanMode::ConvolutionKernel(_)
+            | PlanMode::ConvolutionSteady(_)
+            | PlanMode::ConvolutionResponse(_)
+            | PlanMode::ConvolutionTolerances(_) => {
                 Err(Fault::new(Interpreted::UNRUN, format!("{name}: function {k} is digital; the interpreter runs none")))
             }
         }

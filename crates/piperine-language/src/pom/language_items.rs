@@ -165,6 +165,8 @@ pub enum LanguageItem {
     Limit,
     /// `std::core::structure::noise`, a noise source (§14.8).
     Noise,
+    /// `std::core::structure::convolve`, a convolution with a kernel over the accepted history (§14.14).
+    Convolve,
     /// `std::sequences::Range`, the type of a range expression (§1.5.11, H.6).
     Range,
     /// `std::option::Option`, the optional value (§1, §3.2, H.4).
@@ -352,7 +354,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 165] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 166] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -427,6 +429,7 @@ impl LanguageItem {
         (LanguageItem::Delay, "core::structure::delay", ItemShape::Module),
         (LanguageItem::Limit, "core::structure::limit", ItemShape::Module),
         (LanguageItem::Noise, "core::structure::noise", ItemShape::Module),
+        (LanguageItem::Convolve, "core::structure::convolve", ItemShape::Module),
         (LanguageItem::Range, "sequences::Range", ItemShape::Struct),
         (LanguageItem::Option, "option::Option", ItemShape::Enum),
         (LanguageItem::OptionNone, "option::Option::None", ItemShape::Variant),
@@ -587,7 +590,7 @@ impl LanguageItem {
     /// Whether the item is one of the core modules `std/core.msl` declares (§14): `extern "intrinsic"` modules whose body
     /// the simulator provides.
     pub fn is_core_module(self) -> bool {
-        matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise)
+        matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise | LanguageItem::Convolve)
     }
 
     /// Whether the item is one of the two types of `std/sequences.msl`, `Range` and `Iterator` (H.6, H.7).

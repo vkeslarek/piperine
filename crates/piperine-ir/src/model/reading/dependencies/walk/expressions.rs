@@ -16,7 +16,7 @@ impl<'a> DependencyWalk<'a> {
         }
         let in_body = self.scope().in_body;
         match &ir.expressions[id.index()].kind {
-            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Local(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Fired(_) | Expression::Carrier(_) | Expression::Others(_) | Expression::Resolve { .. } | Expression::Previous(_) | Expression::Flow { .. } | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::SessionParameter { .. } | Expression::Noise(_) | Expression::Probe { .. } => {
+            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Local(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Fired(_) | Expression::Carrier(_) | Expression::Others(_) | Expression::Resolve { .. } | Expression::Previous(_) | Expression::Flow { .. } | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::SessionParameter { .. } | Expression::Noise(_) | Expression::Probe { .. } => {
                 let value = self.leaf_value(id, in_body);
                 return self.done(id, value);
             }
@@ -157,6 +157,9 @@ impl<'a> DependencyWalk<'a> {
             // The output of a site is one more unknown of the system, as a flow is: it reaches a sum affinely.
             Expression::Delay(k) => self.body_read(id, in_body, "delay read outside a body", Class::Affine, |sources| {
                 sources.delays.insert(*k);
+            }),
+            Expression::Convolution(k) => self.body_read(id, in_body, "convolution read outside a body", Class::Affine, |sources| {
+                sources.convolutions.insert(*k);
             }),
             // constant during an analysis: the sum sees a constant
             Expression::SessionParameter { parameter } => self.body_read(id, in_body, "session parameter read outside a body", Class::Constant, |sources| {

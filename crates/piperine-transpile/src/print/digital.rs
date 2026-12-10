@@ -44,6 +44,7 @@ impl<'a> DigitalPrinter<'a> {
             flows: Vec::new(),
             derivatives: (0..self.body.derivatives().len() as u32).map(AnalogPrinter::derivative_pin).collect(),
             delays: (0..self.body.delays().len() as u32).map(|k| self.names.read_name(PlanSource::Delay(k))).collect(),
+            convolutions: (0..self.body.convolutions().len() as u32).map(|k| self.names.read_name(PlanSource::Convolution(k))).collect(),
             noises: Vec::new(),
             session_parameters: (0..self.body.session_parameters().len() as u32).map(|k| self.names.read_name(PlanSource::SessionParameter(k))).collect(),
             param_previous: (0..self.body.params().len() as u32).map(|p| self.names.read_name(PlanSource::ParamPrevious(p))).collect(),
@@ -77,6 +78,10 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::DerivativeAbstol(k) => format!("derivative{k}_abstol"),
             PlanMode::DelayMaximum(k) => format!("delay{k}_maximum"),
             PlanMode::Noise(k) => format!("noise{k}"),
+            PlanMode::ConvolutionKernel(k) => format!("convolution{k}_kernel"),
+            PlanMode::ConvolutionSteady(k) => format!("convolution{k}_steady"),
+            PlanMode::ConvolutionResponse(k) => format!("convolution{k}_response"),
+            PlanMode::ConvolutionTolerances(k) => format!("convolution{k}_tolerances"),
             PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::Check(_) => "terms".to_string(),
         }
     }
@@ -129,7 +134,16 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Fired(_)
             | PlanSource::Settle
             | PlanSource::ParamChanged(_) => format!("let {name} = {};", FrameAccess::flag(cx, i)),
-            PlanSource::Node(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Temperature | PlanSource::Gmin | PlanSource::SourceScale | PlanSource::Time | PlanSource::Frequency => {
+            PlanSource::Node(_)
+            | PlanSource::Derivative(_)
+            | PlanSource::Delay(_)
+            | PlanSource::Convolution(_)
+            | PlanSource::KernelLag(_)
+            | PlanSource::Temperature
+            | PlanSource::Gmin
+            | PlanSource::SourceScale
+            | PlanSource::Time
+            | PlanSource::Frequency => {
                 format!("let {name} = {};", FrameAccess::real(cx, i))
             }
             // ABI §7.1: `STATIC` is one `BOOL` byte

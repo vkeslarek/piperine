@@ -129,7 +129,7 @@ impl<'a> Contributions<'a> {
     fn operands(kind: &Expression) -> Vec<ExpressionId> {
         match kind {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) => Vec::new(),
-            Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => Vec::new(),
+            Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => Vec::new(),
             Expression::Closure { .. } | Expression::If { .. } | Expression::Block { .. } => Vec::new(),
             Expression::Unwrap { is, value, .. } => vec![*is, *value],
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => vec![*expression],

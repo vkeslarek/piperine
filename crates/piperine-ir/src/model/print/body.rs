@@ -114,6 +114,15 @@ impl<'a> IrPrinter<'a> {
             text.push_str(&self.at(&site.origin));
             self.line(1, &text);
         }
+        for (i, site) in body.convolutions.iter().enumerate() {
+            // the closures read the site's own locals
+            let closures = PrintScope { locals: &site.locals, ..scope };
+            let roots = [(Some(site.input), scope), (Some(site.second_integral), closures), (Some(site.steady), scope), (Some(site.response), closures), (site.relative_tolerance, scope), (site.absolute_tolerance, scope)];
+            let parts: Vec<String> = roots.iter().map(|(root, at)| root.map_or_else(|| "_".to_string(), |id| self.render(*at, PrintPiece::Expression(id)))).collect();
+            let mut text = format!("convolution{i}({}) {:?}", parts.join(", "), site.name);
+            text.push_str(&self.at(&site.origin));
+            self.line(1, &text);
+        }
         for (i, partial) in body.partial_derivatives.iter().enumerate() {
             let at = self.at(&partial.origin);
             self.line(1, &format!("ddx{i} {:?}{at}", partial.name));

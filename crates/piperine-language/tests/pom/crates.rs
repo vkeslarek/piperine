@@ -106,10 +106,12 @@ impl CrateResolutions {
         c.files().iter().map(|f| f.name().to_string()).collect()
     }
 
-    /// Every resolution list of the paths written `text` (segments joined by `::`).
+    /// Every resolution list of the paths written `text` (segments joined by `::`) outside `std`, whose own
+    /// generic params (`convolve`'s `K`) are paths too.
     fn path_resolution(design: &Design, text: &str) -> Vec<Vec<PomResolution>> {
         (0..design.path_count())
             .map(|i| design.path_node(PathId(i as u32)))
+            .filter(|p| design.declaration(p.owner).owning_crate().name() != "std")
             .filter(|p| p.segments.iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::") == text)
             .map(|p| p.segments.iter().map(|s| s.resolution).collect())
             .collect()

@@ -1,0 +1,42 @@
+//! `convolve` run from source (Part IV §14.14): the low-pass of §14.14's example against the RC network it
+//! stands for, and a kernel that is zero before a lag against `delay`. The input is the ramp `1000 * now()`
+//! volts (`1 + 1000 * now()` for the delay bench), piecewise linear, so the convolution with the history
+//! interpolated linearly is exact.
+
+/// The first-order low-pass of §14.14, as written there.
+module Lowpass(a: Electrical, b: Electrical) {
+    tau: f64 = 1u;
+    let y = convolve(v(a),
+        |lag| lag - tau * (1.0 - (-lag / tau).exp()),
+        1.0,
+        |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+analog for Lowpass { v(b) +> y; }
+
+/// The low-pass of `tau = 1 ms` and the RC network of `R = 1 kOhm`, `C = 1 uF` driven by one source: the ramp,
+/// plus a unit stimulus for the sweep.
+module LowpassBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+    signal rc: Electrical;
+    let lowpass = Lowpass { tau: 1m }(src, o);
+}
+analog for LowpassBench {
+    v(src, gnd) +> 1000.0 * now() + ac_stim(1.0);
+    i(src, rc) +> v(src, rc) / 1k;
+    i(rc, gnd) +> ddt(1u * v(rc, gnd));
+}
+
+/// A kernel that is the impulse `T = 0.25 ms` late: `K(lag) = max(lag - T, 0)`, gain 1, response `exp(-j w T)`.
+/// The convolution is `x` as it was `T` ago, what `delay(x, T)` gives.
+module DelayKernelBench() {
+    late: f64 = 0.25m;
+    signal src: Electrical;
+    signal o: Electrical;
+    signal d: Electrical;
+}
+analog for DelayKernelBench {
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    v(o, gnd) +> convolve(v(src, gnd), |lag| (lag - late).max(0.0), 1.0, |f| { let wt = 2.0 * PI * f * late; (wt.cos(), -wt.sin()) });
+    v(d, gnd) +> delay(v(src, gnd), late);
+}

@@ -187,7 +187,11 @@ impl<'a> InterpreterWalk<'a> {
             | PlanMode::Etol(_)
             | PlanMode::DerivativeAbstol(_)
             | PlanMode::DelayMaximum(_)
-            | PlanMode::Noise(_) => {
+            | PlanMode::Noise(_)
+            | PlanMode::ConvolutionKernel(_)
+            | PlanMode::ConvolutionSteady(_)
+            | PlanMode::ConvolutionResponse(_)
+            | PlanMode::ConvolutionTolerances(_) => {
                 Err(Fault::new(Self::UNEXECUTED, format!("{}: the walk of {mode:?} ended without reaching its site", body.name())))
             }
         }

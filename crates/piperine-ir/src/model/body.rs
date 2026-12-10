@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, TypeConstant, DelaySite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, IrOrigin, PartialDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, IrOrigin, PartialDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,6 +55,9 @@ pub struct BodyData {
     /// The delay sites: each `delay(x, td, max)` (§14.6), by index (`Expression::Delay`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) delays: Vec<DelaySite>,
+    /// The convolution sites: each `convolve(..)` (§14.14), by index (`Expression::Convolution`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) convolutions: Vec<ConvolutionSite>,
     /// The noise sources: each `noise(psd, name)` (§14.8), by index (`Expression::Noise`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) noise_sources: Vec<NoiseSource>,

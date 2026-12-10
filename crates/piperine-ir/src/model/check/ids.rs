@@ -136,6 +136,12 @@ impl IdCheck<'_> {
                 self.expression_id(item, &site.origin, id);
             }
         }
+        for site in &body.convolutions {
+            let roots = [site.input, site.second_integral, site.steady, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance);
+            for id in roots {
+                self.expression_id(item, &site.origin, id);
+            }
+        }
         for source in &body.noise_sources {
             self.expression_id(item, &source.origin, source.density);
         }
@@ -368,7 +374,7 @@ impl IdCheck<'_> {
         let mut expressions: Vec<ExpressionId> = Vec::new();
         match kind {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) => {}
-            Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) => {}
+            Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) => {}
             Expression::Resolve { by_count, .. } => {
                 for function in by_count {
                     self.function_id(item, origin, *function);

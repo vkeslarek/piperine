@@ -170,7 +170,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// A placement of a core module of `std::core::structure` read as a value: a `limit`, a `ddt`, a `delay` or a `noise`
-    /// site. Its arguments are read in the order of its ports, as the checker bound them (§3.2). A site is numbered when it
+    /// site, or a `convolve` site. Its arguments are read in the order of its ports, as the checker bound them (§3.2). A site is numbered when it
     /// is met, so numbering follows the source.
     pub(in crate::elaboration) fn lower_core_module(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, written: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
@@ -188,6 +188,15 @@ impl AnalogLowering<'_, '_, '_> {
             LanguageItem::Ddt => self.lower_derivative(scope, expr, &args, origin),
             LanguageItem::Delay => self.lower_delay(scope, expr, &args, origin),
             LanguageItem::Noise => self.lower_noise(scope, expr, &args, origin),
+            // `reltol` may be left out while `abstol` is given: the arguments are read slot by slot
+            LanguageItem::Convolve => {
+                let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
+                    Some(slots) => slots.to_vec(),
+                    None => written.iter().copied().map(Some).collect(),
+                };
+                let args = super::convolutions::ConvolveArguments::of(&slots)?;
+                self.lower_convolve(scope, expr, &args, origin)
+            }
             _ => {
                 let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.declaration_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
                 self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);

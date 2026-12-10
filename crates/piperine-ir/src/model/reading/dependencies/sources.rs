@@ -34,6 +34,8 @@ pub(super) struct Sources {
     pub(super) derivatives: BTreeSet<u32>,
     /// The delay sites whose output is read (`Expression::Delay`).
     pub(super) delays: BTreeSet<u32>,
+    /// The convolution sites whose output is read (`Expression::Convolution`).
+    pub(super) convolutions: BTreeSet<u32>,
     /// The noise sources whose value is read (`Expression::Noise`).
     pub(super) noises: BTreeSet<u32>,
     /// The session parameters whose value is read (`Expression::SessionParameter`).
@@ -66,6 +68,7 @@ impl Sources {
         self.fired.extend(&other.fired);
         self.derivatives.extend(&other.derivatives);
         self.delays.extend(&other.delays);
+        self.convolutions.extend(&other.convolutions);
         self.noises.extend(&other.noises);
         self.session_parameters.extend(&other.session_parameters);
         self.param_previous.extend(&other.param_previous);
@@ -84,6 +87,7 @@ impl Sources {
             limits: self.limits.iter().copied().collect(),
             stimuli: self.stimuli.iter().copied().collect(),
             delays: self.delays.iter().copied().collect(),
+            convolutions: self.convolutions.iter().copied().collect(),
             noise_sources: self.noises.iter().copied().collect(),
             session_parameters: self.session_parameters.iter().copied().collect(),
         }

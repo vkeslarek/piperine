@@ -113,6 +113,7 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 57 | `pub` on body items | `DeclarationData::public`; `Reflect::is_pub` |
 | 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `ReflectedFunction::where_clause`, `ReflectedModule::where_clause` |
 | 59 | `alias` | `AliasData`; `ReflectedAlias`, `ReflectedInstance::head`, `Design::alias_chain` |
+| 60 | `convolve` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `convolve`; `ReflectedInstance::module` |
 
 The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the nature field `resolve` went with `resolved-nets` T16 (the trait `Resolve` replaces it). `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement of these pages that waits for the code and fails when its form leaves the code.
 

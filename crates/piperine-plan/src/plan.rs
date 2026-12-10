@@ -28,11 +28,12 @@ use crate::error::PlanError;
 use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE_ARRAY, aspect, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
-use piperine_abi::shape::index::WritePosition;
+use piperine_abi::shape::index::{TermIndex, WritePosition};
 use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
 
 mod authored;
 mod builder;
+mod convolutions;
 
 pub(crate) use authored::PlanShape;
 
@@ -73,6 +74,13 @@ pub enum PlanTerm {
     /// `TIME` is written by `terms` (`Target::DelayTime`) and its `max` is the pin
     /// `delay<k>.max`.
     DelayHistory(u32),
+    /// A convolution site's `FLOW {u, GROUND}` term, `u` being its output pin `convolution<k>.value` (ABI
+    /// §6.1: the row `u - op(x) = 0`).
+    ConvolutionOutput(u32),
+    /// A convolution site's `CONVOLUTION {u, GROUND}` term of value `-x`, `x` being the site's input; its
+    /// kernel is written by the site's three kernel functions, its compaction tolerances are the pins
+    /// `convolution<k>.reltol` and `convolution<k>.abstol` or the session's (ABI §6.1.1).
+    ConvolutionHistory(u32),
 }
 
 /// What a function computes: one walk of the `analog` block in one mode.
@@ -101,6 +109,14 @@ pub enum PlanMode {
     Noise(u32),
     /// The `max` of delay site `k`: its bound pin (`td` itself when the site gives none).
     DelayMaximum(u32),
+    /// The second integral of the kernel of convolution site `k`, at the lag the solver asks for.
+    ConvolutionKernel(u32),
+    /// The steady gain of the kernel of convolution site `k`.
+    ConvolutionSteady(u32),
+    /// The frequency response of the kernel of convolution site `k`, at the analysis frequency.
+    ConvolutionResponse(u32),
+    /// The compaction tolerances of convolution site `k` that it gives: its tolerance pins.
+    ConvolutionTolerances(u32),
     /// The `ttol` of `cross` event `k`: its tolerance pin.
     Ttol(u32),
     /// The `etol` of `cross` event `k`: its tolerance pin.
@@ -130,6 +146,9 @@ pub enum PlanSource {
     /// A delay site's output pin `delay<k>.value` (ABI §6.1's private pin `u`): a continuous
     /// unknown that is `x` in an equilibrium solve.
     Delay(u32),
+    /// A convolution site's output pin `convolution<k>.value` (ABI §6.1's private pin `u`): a continuous
+    /// unknown that is `steady·x` in an equilibrium solve.
+    Convolution(u32),
     /// A `limit` site's input `VALUE`.
     LimitValue(u32),
     /// An `ac_stim` site's input `VALUE`.
@@ -178,6 +197,9 @@ pub enum PlanSource {
     Static,
     /// The ambient `TIME`: the time of the solve or of the instant (ABI §7.1).
     Time,
+    /// The `KERNEL_LAG` of the `CONVOLUTION` term at this index of the shape: the lag the solver asks the
+    /// kernel at (ABI §7.1).
+    KernelLag(u32),
     /// The ambient `FREQ`: the analysis frequency, 0 outside an AC analysis (ABI §7.1).
     Frequency,
     /// The `GLOBAL` pin of an analysis kind: whether the running analysis is of this kind.
@@ -215,12 +237,12 @@ impl PlanSource {
 
     /// A continuous pin: read as 0 by the affine rule.
     pub fn is_pin(self) -> bool {
-        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_))
+        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Convolution(_))
     }
 
     /// A read the walk carries a tangent for.
     pub fn is_differentiable(self) -> bool {
-        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_))
+        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Convolution(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_))
     }
 }
 
@@ -278,6 +300,16 @@ pub enum PlanTarget {
     DelayTime(u32),
     /// The `max` pin of delay site `k`.
     DelayMaximum(u32),
+    /// The second integral of the kernel of convolution site `k` (`KERNEL_VALUE` of its `CONVOLUTION` term).
+    KernelValue(u32),
+    /// The steady gain of the kernel of convolution site `k` (`STEADY_GAIN` of its `CONVOLUTION` term).
+    SteadyGain(u32),
+    /// The frequency response of the kernel of convolution site `k` (`RESPONSE` of its `CONVOLUTION` term).
+    Response(u32),
+    /// The `reltol` pin of convolution site `k`.
+    ConvolutionRelativeTolerance(u32),
+    /// The `abstol` pin of convolution site `k`.
+    ConvolutionAbsoluteTolerance(u32),
     /// The `RECORD` pin of stream `s` (a statement of a reaction that emits).
     Record(u32),
 }
@@ -355,9 +387,10 @@ impl ReadSet {
         set.0.extend(body.fired_reads(target).into_iter().map(PlanSource::Fired));
         set.0.extend(body.derivative_reads(target).into_iter().map(PlanSource::Derivative));
         set.0.extend(body.delay_reads(target).into_iter().map(PlanSource::Delay));
+        set.0.extend(body.convolution_reads(target).into_iter().map(PlanSource::Convolution));
         // A noise source's input is read by the analog evaluation alone (ABI §7.1): a check, an
         // event, a drive or a reaction reads 0 there, which is the value at every accepted solution.
-        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::NoiseDensity(_) | Query::Trace(_)) {
+        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::NoiseDensity(_) | Query::Trace(_)) {
             set.0.extend(body.noise_reads(target).into_iter().map(PlanSource::NoiseValue));
         }
         set.0.extend(body.session_parameter_reads(target).into_iter().map(PlanSource::SessionParameter));
@@ -428,6 +461,11 @@ pub struct PlanPins {
     pub derivative_abstols: Vec<Option<u32>>,
     /// The private `F64` pin `delay<k>.max` of each delay site, after the derivative abstol pins.
     pub delay_maxima: Vec<u32>,
+    /// The output pin `convolution<k>.value` of each convolution site, after the delay output pins.
+    pub convolutions: Vec<u32>,
+    /// Per convolution site, its private `F64` pins `convolution<k>.reltol` and `convolution<k>.abstol`, after
+    /// the delay `max` pins; `None` for a tolerance the site does not give.
+    pub convolution_tolerances: Vec<(Option<u32>, Option<u32>)>,
     /// The `GLOBAL` `SETTLE` pin, after the delay `max` pins, when the body has a `settle`
     /// event (§13 rule 17): the engine fires it in the settle phase (§15 step 4).
     pub settle: Option<u32>,
@@ -533,6 +571,21 @@ impl PlanPins {
     /// The pin drive `k` of one element writes; `GROUND` for a drive of a whole carrier.
     pub fn element_drive(&self, k: u32) -> u32 {
         self.element_drives.get(k as usize).copied().flatten().unwrap_or(GROUND)
+    }
+
+    /// The output pin of convolution site `k`; `GROUND` out of range.
+    pub fn convolution(&self, k: u32) -> u32 {
+        self.convolutions.get(k as usize).copied().unwrap_or(GROUND)
+    }
+
+    /// The `reltol` pin of convolution site `k`; `SESSION_DEFAULT` when it gives none.
+    pub fn convolution_relative_tolerance(&self, k: u32) -> u32 {
+        self.convolution_tolerances.get(k as usize).and_then(|t| t.0).unwrap_or(SESSION_DEFAULT)
+    }
+
+    /// The `abstol` pin of convolution site `k`; `SESSION_DEFAULT` when it gives none.
+    pub fn convolution_absolute_tolerance(&self, k: u32) -> u32 {
+        self.convolution_tolerances.get(k as usize).and_then(|t| t.1).unwrap_or(SESSION_DEFAULT)
     }
 
     /// The `abstol` pin of derivative site `k`; `SESSION_DEFAULT` when it has none.
@@ -696,8 +749,8 @@ impl BodyPlan {
                 PlanTerm::Flow(b) => body.is_affine(*b),
                 // which kind a switch branch's equation takes is decided per solve (§11 rule 2)
                 PlanTerm::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),
-                PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) => true,
-                PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) => false,
+                PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) | PlanTerm::ConvolutionOutput(_) => true,
+                PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) => false,
             })
             .chain(std::iter::repeat_n(false, times.len() + traced.len()))
             .collect();
@@ -730,6 +783,8 @@ impl BodyPlan {
             PlanTerm::DerivativeState(k) => ReadSet::target(body, Query::Derivative(k)),
             PlanTerm::DelayOutput(k) => ReadSet([PlanSource::Delay(k)].into_iter().collect()),
             PlanTerm::DelayHistory(k) => ReadSet::target(body, Query::DelayInput(k)),
+            PlanTerm::ConvolutionOutput(k) => ReadSet([PlanSource::Convolution(k)].into_iter().collect()),
+            PlanTerm::ConvolutionHistory(k) => ReadSet::target(body, Query::ConvolutionInput(k)),
             PlanTerm::Eq(b) => {
                 let mut set = ReadSet::target(body, Query::Flow(b));
                 let branch = &body.branches()[b as usize];
@@ -824,7 +879,17 @@ impl BodyPlan {
             PlanTarget::NoiseDensity(k) => s.input_write(limits + stims + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
             PlanTarget::DelayTime(k) => s.term_write(terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, aspect::TERM_DELAY),
             PlanTarget::DelayMaximum(k) => s.pin_write(pins.delay_maximum(k), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::KernelValue(k) => s.term_write(Self::convolution_term(terms, k), aspect::TERM_KERNEL_VALUE),
+            PlanTarget::SteadyGain(k) => s.term_write(Self::convolution_term(terms, k), aspect::TERM_STEADY_GAIN),
+            PlanTarget::Response(k) => s.term_write(Self::convolution_term(terms, k), aspect::TERM_RESPONSE),
+            PlanTarget::ConvolutionRelativeTolerance(k) => s.pin_write(pins.convolution_relative_tolerance(k), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::ConvolutionAbsoluteTolerance(k) => s.pin_write(pins.convolution_absolute_tolerance(k), aspect::DISCRETE_PIN_VALUE),
         }
+    }
+
+    /// The index in the shape of the `CONVOLUTION` term of convolution site `k`; out of range when the body has none.
+    pub(crate) fn convolution_term(terms: &[PlanTerm], k: u32) -> u32 {
+        terms.iter().position(|x| *x == PlanTerm::ConvolutionHistory(k)).unwrap_or(usize::MAX) as u32
     }
 
     /// The read a source names, in the authoring surface's terms; `limits` is the body's count of `limit` sites (the
@@ -835,6 +900,8 @@ impl BodyPlan {
             PlanSource::BranchFlow(b) => s.pin_read(pins.branches[b as usize].unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Derivative(k) => s.pin_read(pins.derivative(k), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Delay(k) => s.pin_read(pins.delay(k), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::Convolution(k) => s.pin_read(pins.convolution(k), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::KernelLag(term) => Read::term_kernel_lag(TermIndex::at(term)),
             PlanSource::LimitValue(k) => s.input_read(k, aspect::LIMIT_VALUE),
             PlanSource::StimulusValue(k) => s.input_read(limits + k, aspect::LIMIT_VALUE),
             PlanSource::NoiseValue(k) => s.input_read(limits + stims + k, aspect::LIMIT_VALUE),
@@ -973,6 +1040,16 @@ impl BodyPlan {
             .chain(n(body.noise_sources().len()).map(Query::NoiseDensity))
             .chain(n(body.traces().len()).map(Query::Trace))
             .chain(n(body.delays().len()).flat_map(|k| [Query::DelayInput(k), Query::DelayTime(k), Query::DelayMaximum(k)]))
+            .chain(n(body.convolutions().len()).flat_map(|k| {
+                [
+                    Query::ConvolutionInput(k),
+                    Query::ConvolutionSecondIntegral(k),
+                    Query::ConvolutionSteady(k),
+                    Query::ConvolutionResponse(k),
+                    Query::ConvolutionRelativeTolerance(k),
+                    Query::ConvolutionAbsoluteTolerance(k),
+                ]
+            }))
             .collect()
     }
 

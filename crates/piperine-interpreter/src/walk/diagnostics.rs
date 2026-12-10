@@ -60,6 +60,7 @@ impl<'a> InterpreterWalk<'a> {
             Expression::Flow { .. } => "Flow",
             Expression::Derivative(_) => "Derivative",
             Expression::Delay(_) => "Delay",
+            Expression::Convolution(_) => "Convolution",
             Expression::Noise(_) => "Noise",
             Expression::SessionParameter { .. } => "SessionParameter",
             Expression::ParamPrevious(_) => "ParamPrevious",

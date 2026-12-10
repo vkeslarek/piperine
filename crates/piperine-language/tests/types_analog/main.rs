@@ -3,5 +3,6 @@
 
 mod analog;
 mod analog_operators;
+mod convolve;
 mod events;
 mod natures;

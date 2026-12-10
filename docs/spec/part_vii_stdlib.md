@@ -64,6 +64,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `delay` | §22.8.4 | a body only the simulator has (§14) |
 | `limit` | §22.8.4 | a body only the simulator has (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
+| `convolve` | §22.8.4 | a body only the simulator has (§14) |
 | `emit` | §22.9.2 | writes a record to a stream of the run |
 | `finish` | §22.6.2 | writes the reserved stream `sim` |
 | `check` | §22.6.3 | writes the reserved stream `checks` |
@@ -145,7 +146,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
-| `ddt`, `delay`, `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.5 to §14.8 |
+| `ddt`, `delay`, `limit`, `noise`, `convolve` | core module, result `f64` | §22.8.4 | §14.5 to §14.8, §14.14 |
 | `RecordValue`, `RecordFields` | traits | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
 | `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
@@ -2416,7 +2417,14 @@ pub mod structure {
     /// `x` convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
     /// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
     /// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
-    pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x: f64, second_integral: K, steady: f64, response: R, reltol: Option<f64>, abstol: Option<f64>) -> f64 {}
+    pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
+        x: f64,
+        second_integral: K,
+        steady: f64,
+        response: R,
+        reltol: Option<f64>,
+        abstol: Option<f64>,
+    ) -> f64 {}
 }
 ```
 

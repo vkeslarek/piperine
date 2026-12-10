@@ -11,7 +11,7 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
 
@@ -241,6 +241,7 @@ impl IrBuilder {
             streams: Vec::new(),
             derivatives: Vec::new(),
             delays: Vec::new(),
+            convolutions: Vec::new(),
             noise_sources: Vec::new(),
             session_parameters: Vec::new(),
             traces: Vec::new(),
@@ -357,6 +358,13 @@ impl IrBuilder {
         let derivatives = &mut self.body_data(body)?.derivatives;
         derivatives.push(derivative);
         Ok(derivatives.len() as u32 - 1)
+    }
+
+    /// Adds a convolution site to `body`: returns its index, the identity `Expression::Convolution` reads it by.
+    pub fn convolution(&mut self, body: BodyId, site: ConvolutionSite) -> Result<u32, BuildError> {
+        let convolutions = &mut self.body_data(body)?.convolutions;
+        convolutions.push(site);
+        Ok(convolutions.len() as u32 - 1)
     }
 
     /// Adds a delay site to `body`: returns its index, the identity `Expression::Delay` reads it by.
