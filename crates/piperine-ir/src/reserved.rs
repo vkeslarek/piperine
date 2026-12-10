@@ -34,7 +34,7 @@ impl ReservedStream {
     }
 }
 
-/// A field of a reserved stream a host or a backend reads by meaning: the one place the field names are spelled.
+/// A field of a reserved stream a host or the transpiler reads by meaning: the one place the field names are spelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ReservedField {
     /// `finish` of the `sim` stream: the analysis ends at this record.

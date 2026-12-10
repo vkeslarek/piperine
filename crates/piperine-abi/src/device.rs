@@ -75,7 +75,7 @@ pub trait DeviceImplementation: Sized + Send + 'static {
 }
 
 /// A device whose library carries data: `create` reads a value in place of a type, so one Rust type serves many
-/// device types (an interpreter's bodies, one factory each). `RawDeviceType::made_by` turns a `&'static` factory into
+/// device types (a compiled library's bodies, one factory each). `RawDeviceType::made_by` turns a `&'static` factory into
 /// the C entry points; the factory is the device type's data.
 pub trait DeviceFactory: Sized + Send + Sync + 'static {
     /// What `create` makes; `destroy` drops it.

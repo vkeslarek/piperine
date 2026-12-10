@@ -2,7 +2,7 @@
 name = "piperine-plan"
 version.workspace = true
 edition.workspace = true
-description = "The plan both backends of a Piperine IR share: a body's ABI shape and function table, and a design's circuit"
+description = "The plan the transpiler of a Piperine IR reads: a body's ABI shape and function table, and a design's circuit"
 
 [dependencies]
 piperine-ir = { path = "../piperine-ir" }

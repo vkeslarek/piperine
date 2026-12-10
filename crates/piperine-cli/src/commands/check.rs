@@ -1,4 +1,4 @@
-//! `CheckCommand`: `piperine check`. Every stage before a backend, for every run;
+//! `CheckCommand`: `piperine check`. Every stage before the design is built, for every run;
 //! the `ok` line, or every diagnostic of every run and exit 1.
 
 use std::io::Write;

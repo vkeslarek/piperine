@@ -1,6 +1,6 @@
 //! `ConstEval`: a const expression of the subset evaluated to a [`Constant`] at elaboration.
 //!
-//! A second small evaluator beside the interpreter's, on purpose: this one reads POM
+//! A second small evaluator beside the compiled code's, on purpose: this one reads POM
 //! expressions, has no duals and no solver. `f64` is IEEE 754 throughout (`1.0 / 0.0` is `inf`,
 //! never an error). Integers follow the rules the compiled code follows (`piperine-transpile`
 //! `runtime::integer`): arithmetic wraps modulo `2^N` (§1 rule 6), `as` from `f64` saturates and maps NaN

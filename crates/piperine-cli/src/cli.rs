@@ -127,12 +127,12 @@ struct CommandRow {
 const COMMANDS: &[CommandRow] = &[
     CommandRow {
         name: "check",
-        about: "Parse, resolve, type-check and elaborate the project's runs, without a backend",
+        about: "Parse, resolve, type-check and elaborate the project's runs, without building the design",
         arguments: &[ArgumentRow { id: "target", kind: ArgumentKind::Positional { required: false, many: false }, help: "a lone .msl file to check" }],
     },
     CommandRow {
         name: "build",
-        about: "Compile the top of every run on its backend",
+        about: "Compile the top of every run",
         arguments: &[
             ArgumentRow { id: "runs", kind: ArgumentKind::Positional { required: false, many: true }, help: "the runs to build; all when none is named" },
             ArgumentRow { id: "verbose", kind: ArgumentKind::Switch, help: "print the path of the generated Rust source" },

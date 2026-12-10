@@ -1,7 +1,7 @@
 //! `RuntimeReal` and `RealDual<N>`: the numbers every analog function of generated code is generic over.
 //! `f64` is a `RuntimeReal`; `RealDual<N>` carries a value and its derivatives against the `N`
-//! differentiable reads of one function, a fixed array, with the formulas of the interpreter's
-//! dual numbers component by component, so the two backends compute alike.
+//! differentiable reads of one function, a fixed array, with the formulas of dual numbers
+//! component by component.
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 

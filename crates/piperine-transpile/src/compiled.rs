@@ -111,7 +111,7 @@ impl Compiled {
     }
 
     /// The design as a solver circuit, each instance bound to its body's compiled module
-    /// (`PlanNetlist::circuit`, the loop the interpreter's circuit runs).
+    /// (`PlanNetlist::circuit`, the loop that binds each instance).
     pub fn circuit(&self) -> piperine_solver::prelude::Result<CircuitInstance> {
         PlanNetlist::new(&self.ir).circuit(self)
     }

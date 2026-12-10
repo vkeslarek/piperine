@@ -926,8 +926,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `git grep -nIiwE 'interp|interpreter|interpreters|backends?' -- 'crates/*/src' 'crates/*/Cargo.toml'` prints only: `Failure::Backend` and its docs, the linear solver's `*_with_backend`, the log filter comment of `piperine-solver/src/analyses/context.rs`, the Python interpreter of `piperine-cli/src/commands/py.rs`
-- [ ] No code line changes: `git diff --stat` shows comment and description lines only; the `**Build**` line and `cargo test -p piperine-repository-guards --test documentation --test naming` pass
+- [x] `git grep -nIiwE 'interp|interpreter|interpreters|backends?' -- 'crates/*/src' 'crates/*/Cargo.toml'` prints only: `Failure::Backend` and its docs, the linear solver's `*_with_backend`, the log filter comment of `piperine-solver/src/analyses/context.rs`, the Python interpreter of `piperine-cli/src/commands/py.rs`
+- [x] No code line changes: `git diff --stat` shows comment and description lines only; the `**Build**` line and `cargo test -p piperine-repository-guards --test documentation --test naming` pass
 
 **Tests**: none
 **Gate**: Quick

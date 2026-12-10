@@ -803,7 +803,7 @@ impl ValueLowering<'_, '_, '_> {
                 match self.tree_expression(&tree, &ty, &origin) {
                     Some(built) => built,
                     // the checker's types exclude a composite with no form at its type: reaching here is the elaborator's bug, said
-                    // as one, and the run gives no `Ir` (the stand-in below never reaches a backend)
+                    // as one, and the run gives no `Ir` (the stand-in below never reaches the transpiler)
                     None => {
                         self.internal_error(&format!("the composite constant agg{} has no constant form at its type {ty:?}", id.0));
                         self.emit(Expression::Integer(0), ty, origin)

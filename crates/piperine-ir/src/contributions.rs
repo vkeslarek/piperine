@@ -4,8 +4,8 @@
 //! A contribution may sit in the arms of an `if` (a `match` lowers to a chain of them) and in a
 //! nested block, anywhere inside the `analog` block but in a closure; the *selector* of a
 //! contribution is the conjunction of the conditions of the arms that enclose it (§11). The IR
-//! does not store a selector: this one walk reads it off the structure, and the plan, the
-//! printer and the interpreter share it. The walk is iterative, so nesting depth costs no native
+//! does not store a selector: this one walk reads it off the structure, and the plan and the
+//! printer share it. The walk is iterative, so nesting depth costs no native
 //! stack, and skips an id out of range: `Ir::check` names it. An expression or a statement
 //! shared by two parents is walked once, at its first place (a shared sum can have exponentially
 //! many paths, as `dependencies` knows).

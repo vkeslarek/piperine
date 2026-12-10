@@ -425,7 +425,7 @@ points = 5
         assert_eq!(runs[1].analysis, RequestAnalysis::Dc { sweep: "v1.dc".into(), from: -1.0, to: 0.8, step: 0.05 });
         assert_eq!(runs[2].analysis, RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(10) });
         assert_eq!(runs[3].analysis, RequestAnalysis::Ac { from: 1e3, to: 5e3, grid: RequestGrid::Points(5) });
-        // the nineteen keys of CLI-03 AC 1 but `backend` (interpreter-removal: a design is always compiled), `all_checks`
+        // the nineteen keys of CLI-03 AC 1 but the removed `backend` (a design is always compiled), `all_checks`
         // (CLI-06 AC 7) and the nine session options of HII-01 and `max_steps` (HII-01 amendment), no more
         assert_eq!(RUN_KEYS.len(), 35);
         // a manifest with no run table has no run

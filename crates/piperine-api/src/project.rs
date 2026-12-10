@@ -127,10 +127,10 @@ impl ApiProject {
         }
     }
 
-    /// Every stage before a backend, for the whole project: the run table, then for
+    /// Every stage before the design is built, for the whole project: the run table, then for
     /// each run the request, the design, its top, the type check and the elaboration. A package
     /// with no run is parsed, resolved and type-checked whole (every item of every crate); a lone file is checked as a run of its own
-    /// (an operating point) so that the top rule of a session applies. No backend is invoked.
+    /// (an operating point) so that the top rule of a session applies. No compiler is invoked.
     /// Every failure of every run is collected.
     pub fn check(&self) -> Result<Checked, Vec<Failure>> {
         let done = |runs: usize| Checked { package: self.name.clone(), crates: self.packages.as_ref().map_or(2, |p| p.graph.crates().len() + 1), runs, typed: true };

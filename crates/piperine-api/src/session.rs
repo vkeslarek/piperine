@@ -535,7 +535,7 @@ impl Session {
     }
 
     /// The netlist that binds the design when the run gives a `resolution`, a `maxmicro`, the design reads session
-    /// parameters or the run is fused (`fusion` is `FusionChoice::Units`); `None` leaves the backend's own `circuit()`,
+    /// parameters or the run is fused (`fusion` is `FusionChoice::Units`); `None` leaves the compiled design's own `circuit()`,
     /// which is what a run with none of these has always used.
     fn netlist_of<'a>(ir: &'a Ir, options: &RequestOptions, session_parameters: &[(String, f64)], fusion: FusionChoice) -> Option<PlanNetlist<'a>> {
         if options.resolution.is_none() && options.maxmicro.is_none() && options.time_point_rule.is_none() && session_parameters.is_empty() && fusion == FusionChoice::Members {
@@ -641,7 +641,7 @@ impl Session {
         &self.context
     }
 
-    /// The stages before a backend: the design of `spec` read, every item type-checked, its top
+    /// The stages before the design is built: the design of `spec` read, every item type-checked, its top
     /// chosen, checked and elaborated. `open` and `ApiProject::check` run the same code, so a check
     /// finds what a run would.
     pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String), Failure> {

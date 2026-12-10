@@ -25,13 +25,13 @@ pub enum FusionChoice {
     Units(FusionModeRequest),
 }
 
-/// Who supplies the module of a body: the interpreter, or a compiled library.
+/// Who supplies the module of a body: a compiled library.
 pub trait Modules {
     /// The module of `body`; `None` for a body with nothing to run, or an id out of range.
     fn module(&self, body: BodyId) -> Option<&'static RawDeviceType>;
 
     /// The fused unit of domain `domain` of the design's `FusionPlan` in mode `mode`; `None` (the default) when this
-    /// supplier fuses nothing, as the interpreter does, or past its last unit: the netlist then places the domain's
+    /// supplier fuses nothing, or past its last unit: the netlist then places the domain's
     /// members.
     fn fused(&self, _domain: usize, _mode: FusionMode) -> Option<&'static RawDeviceType> {
         None

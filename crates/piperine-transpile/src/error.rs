@@ -97,7 +97,7 @@ pub enum TranspileError {
         /// The first differing entry and its values.
         entry: String,
     },
-    /// A backend setting is missing or invalid.
+    /// A compiler setting is missing or invalid.
     Setting {
         /// The setting's name.
         name: &'static str,

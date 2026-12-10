@@ -32,7 +32,7 @@ pub struct Transpiler {
 }
 
 impl Transpiler {
-    /// Accepts an `Ir` whose `check()` is empty, by the interpreter's rule; otherwise returns
+    /// Accepts an `Ir` whose `check()` is empty, by `Ir::check`; otherwise returns
     /// `Error::Rejected` with the entries. A body runs when it has an `analog` block, a node
     /// with an initial potential or a digital form.
     pub fn new(ir: Arc<Ir>) -> Result<Transpiler, TranspileError> {
