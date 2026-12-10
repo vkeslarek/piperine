@@ -606,7 +606,7 @@ impl<'a> FusedUnitPrinter<'a> {
         let mut arms: Vec<String> = Vec::new();
         arms.extend(evaluate.map(|(k, _)| format!("{k} => self.evaluate_(cx),")));
         arms.extend(heads.map(|(k, _)| format!("{k} => self.events_(cx),")));
-        let parts = ModuleParts { kernels, items, arms, definitions, events, reactions, reacts: react.is_some(), closed: self.schedule.domain.stability.is_closed(), shape: shapes.prototype(&self.schedule.unit.builder) };
+        let parts = ModuleParts { kernels, items, arms, definitions, events, reactions, reacts: react.is_some(), closed: self.schedule.domain.stability.is_closed(), shape: shapes.prototype(&self.schedule.unit.builder, crate::runtime::tables::TableSection::unit_owner(self.index as u32)) };
         Ok(FusedModule { module: Self::module_name(self.index), name: Self::device_name(self.index, FusionMode::Full), text: self.module_text(&parts) })
     }
 

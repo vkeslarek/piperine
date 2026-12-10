@@ -792,17 +792,19 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_loaded_shape_of_every_golden_body_equals_its_plan`
-- [ ] new test: `the_source_of_two_sizes_differs_by_at_most_sixteen_lines` (`chain` at 100 and 1 000; the fused rows still count until T27: the bound is asserted on a design with fusion off here, and with fusion on in T27)
-- [ ] the five goldens are re-pinned in this commit and in no other; a test that matches the pin statement's text is edited to the new text and to nothing weaker
-- [ ] `cargo test -p piperine --test integrated`, the twins and `Run fusion` pass unedited
-- [ ] `gains.md` gains this task's row (the build stage of `chain10000`: 35.7 s before)
-- [ ] Gate check passes: golden, bench
+- [x] new test: `the_loaded_shape_of_every_golden_body_equals_its_plan`
+- [x] new test: `the_source_of_two_sizes_differs_by_at_most_sixteen_lines` (`chain` at 100 and 1 000; the fused rows still count until T27: the bound is asserted on a design with fusion off here, and with fusion on in T27)
+- [x] the five goldens are re-pinned in this commit and in no other; a test that matches the pin statement's text is edited to the new text and to nothing weaker
+- [x] `cargo test -p piperine --test integrated`, the twins and `Run fusion` pass unedited
+- [x] `gains.md` gains this task's row (the build stage of `chain10000`: 35.7 s before)
+- [x] Gate check passes: golden, bench
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): a body declares its discrete pins from the table`
+
+**Done (T25)**: `ShapePrinter::prototype(builder, owner)` prints the continuous and event pins as calls (each keeps the index it had: a pin's index is its row in its own table) and the discrete pins as one statement under one comment, `library_tables_().pins(owner).unwrap_or_else(|fault| panic!(…)).declare(&mut s);`, nothing when the shape has none; `ShapePrinter::discrete_pin`, `bytes` and the flag table are gone. `LibraryPrinter::tables` writes the pin sections (`TableWriter::shape_pins`, the PINS, LAYOUTS and FIELDS sections T23 wrote) of each running body, owned by its body index, and of each fused unit, owned by `TableSection::unit_owner(k)` (`TableSection::UNIT` = 2^31 plus the unit's index); `FusedUnitPrinter` passes that owner. Params are discrete pins, so every golden body declares its pins from the table: the five goldens are re-pinned in this commit (the discrete-pin calls and the imports they needed, `BIT`, `F64`, `DiscretePinFlag` and `DiscretePinSpecification`, leave; one comment and one statement come in), and `tests/golden/<name>.tables.txt` pins each design's decoded table file (`TableListing`), checked by `the_five_core_bodies_print_as_the_golden_files`. Tests edited to the new text, none weaker: the unit test `every_shape_entry_is_one_call_under_its_comment` takes the pin statement as the one entry of the discrete pins under its comment (first and last pin named) and reads the custom layout of `count` back from the table it writes, where it read the `leaf::U16` literal; `a_keyword_identifier_is_raw_and_the_abi_name_is_not` reads the ABI name `type` (layout `F64`, linkage `Parameter`) from the decoded table where it read the call; `a_design_without_rows_loads_with_an_empty_table` (T24) now builds a resistor of a fixed 1 kΩ, a body with no param, since the resistor's param is a row now. New tests: `the_loaded_shape_of_every_golden_body_equals_its_plan` (`compile`, `compiled.rs`: the five golden bodies and the bodies of `counter64` and `dpwm`, the loaded shape equal to the plan's table by table through `ShapeView`; it sits beside `Entries` and `AllFiveDesign` in the compile target rather than in `golden.rs`, which builds no library) and `the_source_of_two_sizes_differs_by_at_most_sixteen_lines` (`golden.rs`: `chain100` and `chain1000` of `BenchCases`, printed by `LibraryPrinter::design` with fusion off). The fused units' own pins come from the table too, and `every_compiled_unit_has_the_shape_of_its_plan` holds unedited. Ledger rows C24 and C25 are closed. Gate: the build of the workspace with every target clean; `cargo test -p piperine-transpile` (every target), `twins`, `integrated`, `Run fusion`, the guards.
 
 ---
 

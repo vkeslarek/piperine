@@ -1,10 +1,11 @@
 //! The design as one Rust source (the edge cases 1, 2 and 4; checks C2, C3, C6, C10, C100, C101, C103): the five M1 bodies, each the
-//! design alone, print as the pinned files of `tests/golden/` (`PIPERINE_UPDATE_GOLDEN=1` rewrites them); a second transpilation gives the
+//! design alone, print as the pinned files of `tests/golden/`, their decoded table files as `<name>.tables.txt` (`PIPERINE_UPDATE_GOLDEN=1` rewrites them); a second transpilation gives the
 //! same bytes; every module, function, shape entry and function arm sits under a comment with its
 //! IR path and `file:line:col`; each IR function is a generic `fn` and each running body a `mod`
 //! with a `DeviceImplementation` impl; a keyword name is raw in Rust and unchanged as an ABI name; a design
 //! with nothing to run has no module, builds a library of 0 modules and gives a circuit with no
-//! device, and a body with no `analog` block no `terms` function.
+//! device, and a body with no `analog` block no `terms` function; and two sizes of `chain`, printed with fusion off, print
+//! sources whose line counts differ by at most 16 lines.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,7 +14,11 @@ use piperine_ir::{
     Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, InstanceSpec, Ir, IrBuilder, NodeRole, Operator,
     IrOrigin, BodyParam, QuantityRole, Statement, Terminal, ValueType,
 };
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_parity::digital_cases::BenchCases;
+use piperine_parity::table_listing::TableListing;
 use piperine_transpile::Transpiler;
+use piperine_transpile::print::LibraryPrinter;
 
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::circuits;
@@ -92,6 +97,13 @@ impl PrintedSource {
         let t = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{e}"));
         t.source().unwrap_or_else(|e| panic!("{e}"))
     }
+
+    /// The table file of the design, decoded by `TableListing`.
+    fn tables(ir: Ir) -> String {
+        let t = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{e}"));
+        let printed = t.printed().unwrap_or_else(|e| panic!("{e}"));
+        TableListing::text(&printed.tables).unwrap_or_else(|fault| panic!("{}", fault.message))
+    }
 }
 
 /// The path of a pinned golden file.
@@ -100,6 +112,11 @@ struct GoldenFile;
 impl GoldenFile {
     fn golden(name: &str) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(format!("{name}.rs"))
+    }
+
+    /// The path of the pinned listing of a design's table file.
+    fn tables(name: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(format!("{name}.tables.txt"))
     }
 }
 
@@ -151,12 +168,15 @@ impl PrintedLine {
 #[test]
 fn the_five_core_bodies_print_as_the_golden_files() {
     for (name, ir) in GoldenDesigns::core() {
-        let path = GoldenFile::golden(name);
+        let (path, tables_path) = (GoldenFile::golden(name), GoldenFile::tables(name));
         if std::env::var_os("PIPERINE_UPDATE_GOLDEN").is_some() {
             std::fs::write(&path, PrintedSource::source(ir.clone())).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            std::fs::write(&tables_path, PrintedSource::tables(ir.clone())).unwrap_or_else(|e| panic!("{}: {e}", tables_path.display()));
         }
         let pinned = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert_eq!(PrintedSource::source(ir), pinned, "{name}: the source differs from {}", path.display());
+        assert_eq!(PrintedSource::source(ir.clone()), pinned, "{name}: the source differs from {}", path.display());
+        let pinned = std::fs::read_to_string(&tables_path).unwrap_or_else(|e| panic!("{}: {e}", tables_path.display()));
+        assert_eq!(PrintedSource::tables(ir), pinned, "{name}: the decoded tables differ from {}", tables_path.display());
     }
 }
 
@@ -228,7 +248,9 @@ fn a_keyword_identifier_is_raw_and_the_abi_name_is_not() {
     assert!(text.contains("fn terms_block<R: RuntimeReal>(r#fn: R, r#in: R, r#type: R) -> [R; 1] {"), "{text}");
     assert!(text.contains("let b0_flow_ = (r#fn - r#in) / r#type;"), "{text}");
     // in the ABI: the MSL names as written (edge case 4)
-    assert!(text.contains("DiscretePinSpecification::new(\"type\", &F64, Linkage::parameter())"), "{text}");
+    // the param `type` is a discrete pin, a row of the table file, with the layout `F64` (8 bytes, one leaf 11, `f64`)
+    let tables = PrintedSource::tables(GoldenDesigns::keywords());
+    assert!(tables.contains("pin 0 `type` @ loop.msl:2:5 unit `` layout 8/8 [v leaf 11 at 0 x1] linkage Parameter flags 0"), "{tables}");
     assert!(text.contains("ContinuousPinSpecification::new(\"fn\", Linkage::port(0))"), "{text}");
     assert!(text.contains("ContinuousPinSpecification::new(\"in\", Linkage::port(1))"), "{text}");
     assert!(text.contains("Thunk::<r#loop::Loop>::implemented(\"loop\"),"), "{text}");
@@ -295,4 +317,18 @@ fn a_body_without_analog_prints_no_terms_function() {
     assert!(held.contains("// pin 1 `out` @ "), "{held}");
     // the bodies that have one keep their terms function
     assert_eq!(text.matches("fn terms(cx_: &mut FunctionFrameLens<'_>)").count(), 3, "Vsource, Resistor, Capacitor");
+}
+
+// FS-P4 AC 1 (check C24 of front-end-scaling): the line count of a design's source does not depend on its count of
+// instances. `chain` at 100 and at 1 000, printed with fusion off (the fused rows leave the source in T27): the sources
+// differ by at most 16 lines.
+#[test]
+fn the_source_of_two_sizes_differs_by_at_most_sixteen_lines() {
+    let lines = |name: &str| {
+        let case = BenchCases::named(name).unwrap_or_else(|| panic!("no case {name}"));
+        let transpiler = Transpiler::new(Arc::new(SourceElaboration::ir(&case.source, case.top))).unwrap_or_else(|e| panic!("{name}: {e}"));
+        LibraryPrinter::design(transpiler.ir(), transpiler.plans(), None).unwrap_or_else(|e| panic!("{name}: {e}")).lines().count()
+    };
+    let (small, large) = (lines("chain100"), lines("chain1000"));
+    assert!(small.abs_diff(large) <= 16, "chain: {small} lines at 100, {large} lines at 1 000");
 }

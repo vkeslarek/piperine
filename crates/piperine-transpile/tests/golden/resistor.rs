@@ -3,12 +3,12 @@
 pub mod runtime;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
-use piperine_abi::layout::{BIT, F64, HIGH, LOW};
+use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, TermIndex, WritePosition};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::thunk::Thunk;
 use runtime::{RealDual, RuntimeReal};
 use std::sync::OnceLock;
@@ -25,14 +25,12 @@ pub mod resistor {
             static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
-                // pin 0 `r` @ devices.msl:6:5
-                s.discrete_pin(DiscretePinSpecification::new("r", &F64, Linkage::parameter()).origin("devices.msl:6:5"));
                 // pin 1 `p` @ devices.msl:5:21
                 s.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)).origin("devices.msl:5:21").potential_tolerance(1e-6).flow_tolerance(1e-12));
                 // pin 2 `n` @ devices.msl:5:36
                 s.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)).origin("devices.msl:5:36").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // pin 3 `check:r` @ devices.msl:6:5
-                s.discrete_pin(DiscretePinSpecification::new("check:r", &BIT, Linkage::private()).origin("devices.msl:6:5").flag(DiscretePinFlag::WhereCondition));
+                // discrete pins 0 `r` to 1 `check:r` @ the table file, section (owner 0, kind 1)
+                library_tables_().pins(0).unwrap_or_else(|fault| panic!("the discrete pins of the table file are refused: {}", fault.message)).declare(&mut s);
                 // term 0 `b0.flow` @ devices.msl:8:32
                 s.term(TermSpecification::new("b0.flow", TermOperator::Direct, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:8:32"));
                 // function 0 `terms` @ devices.msl:5:1

@@ -49,6 +49,14 @@ impl TableSection {
     /// The fields of those layouts: name, leaf, offset, count.
     pub const FIELDS: u32 = 3;
 
+    /// The owners at and past this are fused units: unit `k` is `UNIT + k`; every owner below is a body's index.
+    pub const UNIT: u32 = 1 << 31;
+
+    /// The owner of fused unit `k`.
+    pub const fn unit_owner(k: u32) -> u32 {
+        TableSection::UNIT + k
+    }
+
     /// The section of `kind` owned by `owner`.
     pub const fn new(owner: u32, kind: u32) -> TableSection {
         TableSection { owner, kind }

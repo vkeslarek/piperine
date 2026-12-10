@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use piperine_abi::raw::{ShapeField, ShapeLayout};
+use piperine_abi::shape::builder::ShapeBuilder;
 use piperine_abi::shape::specification::DiscretePinSpecification;
 
 use crate::runtime::tables::{PinRow, TableFormat, TableSection};
@@ -79,6 +80,15 @@ impl TableWriter {
         }
         self.rows(TableSection::new(owner, TableSection::PINS), PinRow::WIDTH as u32, cells);
         self.layouts(owner, &layouts);
+    }
+
+    /// Writes the discrete pins of the shape `builder` holds, owned by `owner`, when it has any: the rows the statement
+    /// `ShapePrinter` prints for that shape declares.
+    pub fn shape_pins(&mut self, owner: u32, builder: &ShapeBuilder) {
+        let pins = builder.tables().discrete_pins;
+        if !pins.is_empty() {
+            self.pins(owner, &pins);
+        }
     }
 
     /// The words of one pin row.

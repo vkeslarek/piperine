@@ -9,12 +9,12 @@ use std::path::Path;
 use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
-use piperine_ir::IrBuilder;
+use piperine_ir::{Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, IrBuilder, IrOrigin, NodeRole, Operator, QuantityRole, Statement, Terminal};
 use piperine_transpile::{AbiSource, Cache, CacheEntry, TranspileError, Key, Settings, Transpiler};
 
 use piperine_ir_fixtures::devices;
 
-use devices::Devices;
+use devices::{Devices, ExpressionBuilder};
 
 /// A staging directory of the cache, filled and listed.
 struct CacheStaging;
@@ -298,6 +298,34 @@ impl CachedResistor {
         let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
         Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"))
     }
+
+    /// The transpiler of a resistor of a fixed 1 kΩ, `i(p, n) +> v(p, n) / 1000.0`: a body with no param, so no discrete
+    /// pin and no row of the table file.
+    fn fixed() -> Transpiler {
+        let mut b = IrBuilder::new();
+        let electrical = Devices::electrical(&mut b);
+        let mut e = ExpressionBuilder::new(&mut b, "fixed.msl", 2, 5);
+        let voltage = e.probe(Terminal::Node(0), Terminal::Node(1));
+        let resistance = e.real(1000.0);
+        let value = e.binary(BinaryOp::Div, voltage, resistance);
+        let statement = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
+        let at = |column: u32| IrOrigin { file: "fixed.msl".into(), line: 1, column };
+        let port = |name: &str, column| BodyNode { name: name.into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: at(column) };
+        let body = b.body(BodySpec {
+            name: "fixed".into(),
+            origin: at(1),
+            params: vec![],
+            nodes: vec![port("p", 13), port("n", 28)],
+            branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
+            limits: vec![],
+            stimuli: vec![],
+            locals: vec![],
+            analog: Some(vec![statement]),
+            children: vec![],
+        });
+        let top = Devices::alone(&mut b, body, "F", 1, vec![]);
+        Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"))
+    }
 }
 
 // FS-P4 AC 5 (C28): the table bytes are a part of the key. The code of a design unchanged and one byte of its tables
@@ -346,13 +374,13 @@ fn the_manifest_records_the_hash_of_the_table_file() {
     assert!(text.lines().any(|line| line == format!("tables-sha256: {}", manifest.tables_sha256)), "{text}");
 }
 
-// FS-24 (T24): before any row moves, a design writes a table file of a header and no section; its source brings the
-// file in by `include_bytes!` and opens it once, and the library built from both loads and binds.
+// FS-24 (T24): a design with no row (its body has no discrete pin) writes a table file of a header and no section; its
+// source brings the file in by `include_bytes!` and opens it once, and the library built from both loads and binds.
 #[test]
 fn a_design_without_rows_loads_with_an_empty_table() {
     let root = tempfile::tempdir().unwrap();
     let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
-    let transpiler = CachedResistor::transpiler();
+    let transpiler = CachedResistor::fixed();
     let printed = transpiler.printed().expect("the design prints");
     let tables = piperine_transpile::runtime::tables::LibraryTables::open(&printed.tables).unwrap_or_else(|f| panic!("{}", f.message));
     assert!(tables.sections().is_empty(), "no section yet");

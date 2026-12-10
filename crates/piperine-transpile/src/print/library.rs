@@ -20,6 +20,7 @@ use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, Stateme
 use piperine_plan::{BodyPlan, DerivePlan, FusionMode, PlanMode};
 
 use crate::TranspileError;
+use crate::runtime::tables::TableSection;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
 use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter};
 
@@ -55,9 +56,23 @@ impl LibraryPrinter {
     /// The design as its Rust source and the table file the source brings in (`tables.bin`): what a cache entry
     /// holds beside the library.
     pub fn printed(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<PrintedDesign, TranspileError> {
-        let tables = TableWriter::new();
         let source = LibraryPrinter::source(ir, plans, units, derived)?;
-        Ok(PrintedDesign { source, tables: tables.finish() })
+        Ok(PrintedDesign { source, tables: LibraryPrinter::tables(ir, plans, units).finish() })
+    }
+
+    /// The table file of the design: the discrete pins of each body that runs (owned by its body index) and of each
+    /// fused unit (owned by `TableSection::unit_owner`), each in the order of its shape.
+    fn tables(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>) -> TableWriter {
+        let mut tables = TableWriter::new();
+        for body in ir.bodies() {
+            if let Some(plan) = plans.get(body.id().index()).and_then(Option::as_ref) {
+                tables.shape_pins(body.id().index() as u32, plan.builder());
+            }
+        }
+        for (k, unit) in units.map_or(&[][..], |units| &units.shapes).iter().enumerate() {
+            tables.shape_pins(TableSection::unit_owner(k as u32), &unit.builder);
+        }
+        tables
     }
 
     /// The Rust source of the design.
@@ -278,7 +293,7 @@ impl LibraryPrinter {
         if !body.traces().is_empty() {
             uses.insert("runtime::Carried");
         }
-        let shape = shapes.prototype(plan.builder());
+        let shape = shapes.prototype(plan.builder(), body.id().index() as u32);
 
         let mut t = Text::new();
         t.comment(&format!("body {name}"), at);
