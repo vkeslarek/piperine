@@ -1,5 +1,5 @@
-//! Whether a session's run is fused (design.md §8.5, §8.6): fused by default on the Rust backend, and each reason it
-//! is not (the host's choice, the `Declared` time-point rule asked, a `settle` event, the interpreter) a named line of
+//! Whether a session's run is fused (design.md §8.5, §8.6): fused by default, and each reason it is not (the host's
+//! choice, the `Declared` time-point rule asked, a `settle` event) a named line of
 //! `Session::fusion_report`, which also lists the design's domains and each instance left out with its reason.
 //! A host may force the mode of every fused domain (`RequestOptions::fusion_mode`); else each runs its rule's.
 #![cfg(unix)]
@@ -35,15 +35,6 @@ impl FusionSession {
         FusionSession::of(&text)
     }
 
-    /// A source across a resistor: a design the interpreter runs.
-    fn divider() -> FusionSession {
-        FusionSession::of(
-            "module Res(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Res { i(p, n) +> v(p, n) / r; }\n\n\
-             module Vsrc(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsrc { v(p, n) +> dc; }\n\n\
-             module Top() {\n    signal a: Electrical;\n    let v1 = Vsrc(a, gnd) { dc: 1.0 };\n    let r1 = Res(a, gnd) { r: 1k };\n}\n",
-        )
-    }
-
     /// The design `text`, in a file of its own directory.
     fn of(text: &str) -> FusionSession {
         let directory = tempfile::tempdir().expect("tmp");
@@ -55,18 +46,8 @@ impl FusionSession {
 
     /// The `op` run of the design, its options changed by `options`.
     fn open(&self, options: impl FnOnce(&mut RunSpec)) -> Session {
-        self.open_with_backend(None, options)
-    }
-
-    /// The `op` run of the design on the interpreter, kept only while the interpreter is still a backend.
-    fn open_interpreted(&self) -> Session {
-        self.open_with_backend(Some("interp".into()), |_| {})
-    }
-
-    /// The `op` run of the design, on `backend` when one is asked for, its options changed by `options`.
-    fn open_with_backend(&self, backend: Option<String>, options: impl FnOnce(&mut RunSpec)) -> Session {
         let project = ApiProject::file(&self.file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("op".into()), backend, top: Some("Top".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         options(&mut spec);
         Session::open(&project, &spec, &self.settings).unwrap_or_else(|f| panic!("{f}"))
@@ -105,9 +86,6 @@ fn each_reason_a_run_is_not_fused_is_named() {
     let declared = design.open(|spec| spec.options.time_point_rule = Some(TimePointRule::Declared));
     assert_eq!(declared.fusion_report().decision.reasons(), &[FusionOff::DeclaredTimePoints]);
     assert_eq!(declared.fusion_report().text().lines().next(), Some("not fused: the host asked for the `Declared` time-point rule"));
-    let interpreted = FusionSession::divider().open_interpreted();
-    assert_eq!(interpreted.fusion_report().decision.reasons(), &[FusionOff::Interpreter]);
-    assert_eq!(interpreted.fusion_report().text(), "not fused: the interpreter runs the design");
     let settles = FusionSession::counter("    let tap = Tap(clk);\n").open(|_| {});
     assert_eq!(settles.fusion_report().decision.reasons(), &[FusionOff::SettleEvent]);
     assert_eq!(settles.fusion_report().text().lines().next(), Some("not fused: a `settle` event keeps the `Declared` time-point rule in force"));
@@ -117,6 +95,15 @@ fn each_reason_a_run_is_not_fused_is_named() {
         spec.options.time_point_rule = Some(TimePointRule::Declared);
     });
     assert_eq!(both.fusion_report().decision.reasons(), &[FusionOff::Asked, FusionOff::DeclaredTimePoints]);
+    // and there are three reasons, no fourth: the match is exhaustive, so a new one fails to compile here until it is named
+    for reason in [FusionOff::Asked, FusionOff::DeclaredTimePoints, FusionOff::SettleEvent] {
+        let text = match reason {
+            FusionOff::Asked => "the host asked for no fusion",
+            FusionOff::DeclaredTimePoints => "the host asked for the `Declared` time-point rule",
+            FusionOff::SettleEvent => "a `settle` event keeps the `Declared` time-point rule in force",
+        };
+        assert_eq!(reason.text(), text, "{reason:?}");
+    }
 }
 
 #[test]

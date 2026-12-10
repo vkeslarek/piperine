@@ -6,7 +6,6 @@ use piperine_ir::{EventSource, Ir};
 use piperine_plan::{FusionChoice, FusionMode, FusionPlan, FusionReport};
 use piperine_digital_solver::landing::TimePointRule;
 
-use crate::backend::Backend;
 use crate::request::RequestOptions;
 
 /// A reason a run is not fused: each holds every instance as its own device.
@@ -19,8 +18,6 @@ pub enum FusionOff {
     DeclaredTimePoints,
     /// A `settle` event of the design keeps the `Declared` time-point rule in force.
     SettleEvent,
-    /// The interpreter runs the design, and it has no units.
-    Interpreter,
 }
 
 impl FusionOff {
@@ -30,7 +27,6 @@ impl FusionOff {
             FusionOff::Asked => "the host asked for no fusion",
             FusionOff::DeclaredTimePoints => "the host asked for the `Declared` time-point rule",
             FusionOff::SettleEvent => "a `settle` event keeps the `Declared` time-point rule in force",
-            FusionOff::Interpreter => "the interpreter runs the design",
         }
     }
 }
@@ -43,14 +39,13 @@ pub struct FusionDecision {
 }
 
 impl FusionDecision {
-    /// The decision of a run of `ir` on `backend` with `options`.
-    pub fn of(options: &RequestOptions, backend: Backend, ir: &Ir) -> FusionDecision {
+    /// The decision of a run of `ir` with `options`.
+    pub fn of(options: &RequestOptions, ir: &Ir) -> FusionDecision {
         let settles = ir.instances().any(|instance| instance.body().events().iter().any(|event| matches!(event.source, EventSource::Settle)));
         let holds = [
             (options.fusion == Some(FusionChoice::Members), FusionOff::Asked),
             (options.time_point_rule == Some(TimePointRule::Declared), FusionOff::DeclaredTimePoints),
             (settles, FusionOff::SettleEvent),
-            (backend == Backend::Interpreter, FusionOff::Interpreter),
         ];
         FusionDecision { reasons: holds.into_iter().filter(|(held, _)| *held).map(|(_, reason)| reason).collect() }
     }
@@ -81,7 +76,7 @@ impl FusionDecision {
 }
 
 /// What a session says of its fusion: the decision, the mode each fused domain runs in, and the report of the design's
-/// fusion plan when its backend makes one (the interpreter makes none).
+/// fusion plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FusionRunReport {
     /// Whether the run is fused, and why not.
@@ -94,8 +89,8 @@ pub struct FusionRunReport {
 }
 
 impl FusionRunReport {
-    /// The report of a run decided `decision` with `options`, over the design's fusion plan `plan` (`None` on the
-    /// interpreter), whose report is `report`.
+    /// The report of a run decided `decision` with `options`, over the design's fusion plan `plan`, whose report is
+    /// `report`.
     pub fn of(decision: FusionDecision, options: &RequestOptions, plan: Option<&FusionPlan>, report: Option<FusionReport>) -> FusionRunReport {
         let modes = match (decision.choice(options), plan) {
             (FusionChoice::Units(request), Some(plan)) => plan.modes(request),

@@ -772,8 +772,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `each_reason_a_run_is_not_fused_is_named` asserts the three reasons `Asked`, `DeclaredTimePoints`, `SettleEvent` with their texts unchanged, and that `FusionOff` has no fourth (an exhaustive `match` in the test)
-- [ ] Gate passes: `cargo test -p piperine-api --test session --test digital_bench`
+- [x] `each_reason_a_run_is_not_fused_is_named` asserts the three reasons `Asked`, `DeclaredTimePoints`, `SettleEvent` with their texts unchanged, and that `FusionOff` has no fourth (an exhaustive `match` in the test)
+- [x] Gate passes: `cargo test -p piperine-api --test session --test digital_bench`
 
 **Tests**: integration
 **Gate**: Quick

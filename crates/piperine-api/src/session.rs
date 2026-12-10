@@ -416,7 +416,7 @@ impl Session {
             _ => None,
         };
         let session_parameters = crate::parameters::SessionParameters::of(&ir, &spec.options);
-        let decision = FusionDecision::of(&spec.options, backend, &ir);
+        let decision = FusionDecision::of(&spec.options, &ir);
         let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters, decision.choice(&spec.options));
         let (mut circuit, compiled) = Session::bind(backend, &ir, &netlist, settings, &top, compiling)?;
         let fusion = FusionRunReport::of(decision, &spec.options, compiled.as_ref().map(|compiled| compiled.fusion()), compiled.as_ref().map(|compiled| compiled.fusion().report(&ir)));
@@ -737,7 +737,7 @@ impl Session {
     }
 
     /// Whether the run is fused, every reason it is not, and the report of the design's fusion plan: its domains and
-    /// each instance left out with its reason (none on the interpreter).
+    /// each instance left out with its reason.
     pub fn fusion_report(&self) -> &FusionRunReport {
         &self.fusion
     }
