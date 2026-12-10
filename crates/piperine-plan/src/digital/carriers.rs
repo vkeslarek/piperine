@@ -138,7 +138,7 @@ impl PlanDigital {
             };
             let linkage = if Self::is_port(body, i as u32) { s.next_port() } else { Linkage::private() };
             // a drive of a `resolve` is read through the drive layout of its net: the driven type, then `driving`
-            let pin = if drives.contains(&(i as u32)) {
+            let pin = if drives.binary_search(&(i as u32)).is_ok() {
                 let Some(layout) = DriveLayout::of(body.ir(), &c.value_type) else {
                     return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no drive net holds", c.name, c.value_type)));
                 };
@@ -223,15 +223,10 @@ impl PlanDigital {
             // when a definition of one of its elements writes it: that drive's pin is bound to the element of the array
             // net (`PlanPins::element_drives`), so the carrier's own pin, which its readers read, must be that net too
             Some(CarrierRole::Signal | CarrierRole::Internal) => {
-                (0..body.children().len()).any(|k| body.child_carriers(k).contains(&Some(c))) || body.is_reached(c) || Self::has_element_drive(body, c)
+                body.is_bound_by_child(c) || body.is_reached(c) || body.is_element_driven(c)
             }
             None => false,
         }
-    }
-
-    /// Whether an undelayed definition of one element of the array carrier `c` writes it through an element drive pin.
-    pub(super) fn has_element_drive(body: Body<'_>, c: u32) -> bool {
-        body.drives().iter().any(|drive| drive.carrier == c && drive.element.is_some() && drive.after.is_none())
     }
 
     /// `origin` as a shape writes it.

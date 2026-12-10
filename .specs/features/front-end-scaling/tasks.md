@@ -591,16 +591,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_ports_and_pins_of_a_body_are_what_the_scan_answers` (the bodies of `piperine-ir-fixtures`)
-- [ ] new test: `a_reached_body_is_answered_from_one_pass_over_the_bodies`
-- [ ] every existing target of `piperine-plan` and `piperine-ir` passes unedited
-- [ ] `gains.md` gains this task's row
-- [ ] Gate check passes: golden, bench
+- [x] new test: `the_ports_and_pins_of_a_body_are_what_the_scan_answers` (the bodies of `piperine-ir-fixtures`)
+- [x] new test: `a_reached_body_is_answered_from_one_pass_over_the_bodies`
+- [x] every existing target of `piperine-plan` and `piperine-ir` passes unedited
+- [x] `gains.md` gains this task's row
+- [x] Gate check passes: golden, bench
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(plan): the ports, pins and carriers of a body are found by key`
+
+**Done (T17)**: `CarrierUses` (`piperine-ir/src/model/reading/carrier_uses.rs`): per body, the carriers a child binds a carrier port to, the carriers a parent reads as `inst.name` and the carriers an undelayed element definition writes, built in one pass over the bodies on the first question and kept in a memo of the `Ir` outside equality, cloning and serialization (the pattern of `DependenciesMemo`). `Body::is_reached` reads it, and two readers join it: `Body::is_bound_by_child` and `Body::is_element_driven`; `Ir::carrier_use_passes` counts the passes. `PlanDigital::is_port` reads the three (in place of the scan of every child's carriers, of every body's reaches and of the drives), and `carrier_pins` finds a resolved drive by binary search of the sorted `resolve_drive_carriers`. Decision: the port set lives in the IR's memo rather than in the body plan builder, because `PlanNetlist` asks `BodyPlan::carrier_is_port` per instance (T21) and needs the same answer without a plan. Tests (`piperine-plan` `shape`): `the_ports_and_pins_of_a_body_are_what_the_scan_answers` (every carrier of the hand-built circuits, the devices' design and an elaborated design that meets carriers in each way, against the scan; a bound signal, a reached carrier and an element-driven array are ports, a lone signal is not), `a_reached_body_is_answered_from_one_pass_over_the_bodies` (three rounds of every question, one pass). The word `answered` joins the dictionary. Gain: the plan stage at 100 000, flops 129.6 s to 109.6 s, pipeline 385.1 s to 316.2 s; at 10 000, 0.35 s to 0.26 s (flops), 1.0 s to 0.9 s (pipeline). The plan is still quadratic at 100 000 elsewhere (the fused unit's printing, T19 and T20). Gate: build clean, `cargo test -p piperine-ir -p piperine-plan -p piperine-transpile`, `cargo test -p piperine-cli --test twins`, `cargo test -p piperine --test integrated`, the pinned fusion reports, the guards; the census is re-pinned in the next commit.
 
 ---
 

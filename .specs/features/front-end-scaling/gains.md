@@ -30,6 +30,9 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 - 2026-12-10, T16: the before (the T15 binary, `3a9296e3b`) and the after (the T16 binary) alternated twice at 13:58,
   under a load of 10.2 to 6.8 (this lane's gate on the other cores). Stages until `print` (`COMPILE_BENCH_UNTIL=print`).
   The bench has no 30 000 case: the rows are 10 000.
+- 2026-12-10, T17: the before (the T16 binary) and the after (the T17 binary) alternated twice at 14:16 at 10 000 under
+  a load of 1.8 to 1.7, then at 100 000 (`COMPILE_BENCH_HEAVY=1`, budget 400 s) one after the other from 14:17 to
+  14:37 under a load of 1.6 to 2.4 (this lane's builds on the other cores). Stages until `plan`.
 
 ## Rows
 
@@ -72,6 +75,12 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 | T16 | pipeline10000 | print | 0.493 | 0.104 | T16 |
 | T16 | chain10000 | print | 0.319 | 0.104 | T16 |
 | T16 | aliasflops10000 | print | 0.305 | 0.100 | T16 |
+| T17 | flops10000 | plan | 0.351 | 0.258 | T17 |
+| T17 | pipeline10000 | plan | 0.988 | 0.872 | T17 |
+| T17 | chain10000 | plan | 0.293 | 0.190 | T17 |
+| T17 | aliasflops10000 | plan | 0.347 | 0.264 | T17 |
+| T17 | flops100000 | plan | 129.626 | 109.587 | T17 |
+| T17 | pipeline100000 | plan | 385.134 | 316.208 | T17 |
 
 ## The front end at 100 000 (T15)
 

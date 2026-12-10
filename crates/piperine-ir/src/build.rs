@@ -9,6 +9,7 @@ pub use error::BuildError;
 
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
+use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
@@ -733,6 +734,7 @@ impl IrBuilder {
             types: self.types,
             aggregates: self.aggregates,
             wides: self.wides,
+            carrier_uses: CarrierUsesMemo::default(),
         }
     }
 }
