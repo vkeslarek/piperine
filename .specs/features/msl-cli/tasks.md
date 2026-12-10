@@ -1465,8 +1465,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C42** - `Backend::choose` returns the flag, else the variable, else the key, else `Rust`, over all eight presence patterns. (CLI-04, AC 7; T4)
 Proof: run apilib | test backend::tests::the_flag_then_the_variable_then_the_key_then_rust ... ok
 
-**C43** - `--backend x` exits 2; `PIPERINE_BACKEND=x` (set on the child) and `backend = "x"` exit 1; each names `interp` and `rust`. (CLI-04, AC 8; T20)
-Proof: run run | test a_bad_backend_exits_2_for_the_flag_and_1_otherwise ... ok
+**C43** - `--backend x` exits 2; `PIPERINE_BACKEND=x` (set on the child) and `backend = "x"` exit 1; each names `interp` and `rust`. (CLI-04, AC 8; T20) (retired by code-clarity interpreter-removal-T20: the flag is removed)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C44** - Under a compiler wrapper that counts, one `Session::open` plus a transient invokes the design build once, and a second session on the same cache zero times. (CLI-04, AC 9; T10)
 Proof: run session | test a_run_compiles_once_and_never_during_an_analysis ... ok

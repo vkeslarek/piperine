@@ -413,3 +413,4 @@ analog-structure	C76	piperine-cli/twins::the_two_backends_print_the_same_bytes	t
 code-clarity	C12	piperine-cli/twins::the_two_backends_print_the_same_bytes	the interpreter is removed
 msl-cli	C110	piperine-cli/twins::the_two_backends_print_the_same_bytes	the interpreter is removed
 transient-performance	C46	piperine-cli/twins::the_two_backends_print_the_same_bytes	the interpreter is removed
+msl-cli	C43	piperine-cli/commands::run::a_bad_backend_exits_2_for_the_flag_and_1_otherwise	the flag is removed

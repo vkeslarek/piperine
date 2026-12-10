@@ -662,7 +662,7 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-repository-guards` passes
+- [x] `cargo test -p piperine-repository-guards` passes
 
 **Tests**: none
 **Gate**: Guards
