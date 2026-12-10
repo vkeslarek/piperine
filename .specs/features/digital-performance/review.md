@@ -53,7 +53,7 @@ expected value was re-pinned exactly, R2's (`fa495e73a`).
 | R8 | Done: the advance tests scan every reaction through the ABI's view of the shape and hold `Firing::fired` to it, in the landing helper and in a test of two fired nets over four instances | `8e8f57aa1` | `the_reactions_listed_from_the_fired_nets_are_those_a_scan_of_every_reaction_finds` |
 | R9 | Done: the comment of `writer_is_stable` (with R3, `9c6fa71bc`), the design in the corpus, and the two documents corrected (design.md §8.8 T48, simplification.md) | `ed227e417`, and the commit of this file | `an_event_on_a_net_a_definition_of_its_own_domain_drives_sits_in_the_domain` (`event_on_a_defined_net.msl`) |
 | R10 | Fixed: a unit with definitions has a private pin `evaluate_fault`; `evaluate` writes one more than the ordinal of the member whose definition failed into it (`FusedGuard::defining`), and the engine reads it from the failed call's write to name the member | `35e8d2c7e` | `a_fault_in_a_definition_of_a_member_names_the_member` (`fault_in_a_definition.msl`) |
-| R11 | Fixed: the netlist hands the engine each definition of a unit, in the order `evaluate` runs them, with its member and the nets it reads and writes (`FusedDefinitionNets`, resolved at bind into `FusedUnit::definitions`); `evaluate_fault` now names the definition, not the member. When a unit's `evaluate` fails, the engine builds the order unfused with its own `Dag` (`UnfusedOrder`: the functions outside the units at their places, the definitions where each member's `FusedMemberPlace` puts it), calls each dirty function still ahead of the walk that runs before the faulting definition unfused and reads nothing the unit writes, and reports the failure that stands first. Nothing is built or read on a call that does not fail. `GAPS.md` V26 removed | `1e8fa1853` | `two_faults_of_one_evaluation_report_the_function_the_per_instance_order_runs_first` (`two_faults_in_one_evaluation.msl`) |
+| R11 | Fixed: the netlist hands the engine each definition of a unit, in the order `evaluate` runs them, with its member and the nets it reads and writes (`FusedDefinitionNets`, resolved at bind into `FusedUnit::definitions`); `evaluate_fault` now names the definition, not the member. When a unit's `evaluate` fails, the engine builds the order unfused with its own `Dag` (`UnfusedOrder`: the functions outside the units at their places, the definitions where each member's `FusedMemberPlace` puts it), calls each dirty function still ahead of the walk that runs before the faulting definition unfused and reads nothing the unit writes, and reports the failure that stands first. Nothing is built or read on a call that does not fail. `GAPS.md` V26 removed. The two narrower cases it left (`GAPS.md` V27) closed after: the failed evaluation is replayed from the state before the call, on a copy of the store, in the order unfused (`UnfusedReplay`), each definition run alone through the unit's private pin `replay`; R11's partial calls are a case of the replay and are gone | `1e8fa1853`; V27 `d9e8b30d5` | `two_faults_of_one_evaluation_report_the_function_the_per_instance_order_runs_first` (`two_faults_in_one_evaluation.msl`); V27: `a_function_left_out_that_faults_on_an_earlier_definition_of_a_unit_is_reported_first` (`fault_fed_by_an_earlier_definition.msl`), `two_definitions_of_a_unit_that_fault_are_reported_in_the_per_instance_order` (`two_definitions_ordered_by_an_outside_function.msl`) |
 
 ## Gates and the bench after the fixes
 
@@ -107,6 +107,22 @@ once on the last code, 27 passed in 695 s. The release bench, rebuilt and run as
 `/var/tmp/piperine-tmp-digperf/r11-groups.log`), against "After T74": no case slower by more than 3 % (the largest
 move up `chain10000` +1.9 %; `counter64` -2.9 %, `flops10000` 173735, -13.1 %, back under T77's 193896, which
 supports the guess above that its +3 % was the layout of the binary); every process exit 0, no `FAIL`.
+
+**After V27** (`d9e8b30d5`, census `f7aed7c08`). Gates: `cargo build --workspace --all-targets` with no warning and
+the four `--no-run` lines of the buck README; the tests of `piperine-digital-solver`, `piperine-plan`,
+`piperine-solver`, `piperine-transpile` and `piperine-device-fixtures`; `piperine --test integrated` (42 passed); the
+guards `suite`, `worklists`, `naming`, `documentation`, `structure`, `proof_ledger`, `boundaries`, `ownership`;
+`cargo test -p piperine-parity --test fusion`, 29 passed in 884 s. The two new designs failed before the fix (fused
+`Top.b` against unfused `Top.f`; fused `Top.p` against unfused `Top.q`). The call path changed (`evaluate` reads
+`replay` last, one check of four bytes per call), so the release bench was rebuilt. A first run against
+`r11-groups.log` (`v27-groups.log`, `v27b-groups.log`) is void: the machine was not quiet (an `ffmpeg` at about 1100 %
+CPU during the first; in the second, cases with no definition, the `flops`, moved up 17 %, which this change cannot
+reach). So the bench was run as an A/B on the same quiet machine instead: the release bench of `20e35e81d` (the commit
+before the fix, built apart) and of `d9e8b30d5`, alternated group by group, two rounds, `taskset -c 2`,
+`DIGITAL_BENCH_GATE=1` (log `/var/tmp/piperine-tmp-digperf/v27-ab.log`). Best of two, no case moved by more than 3 %
+(`chain10` +2.3 %, `chain1000` +2.1 %, `pipeline10000` -3.3 %, `dpwm` -0.5 %, `counter64` +1.2 %) but `chain10000`,
+20 cycles whose run-to-run spread is about 10 %: six runs each, base 34318 to 40814 (mean 37523), V27 32235 to 40511
+(mean 36868), no difference. No `FAIL`.
 
 **Heap** (`DIGITAL_BENCH_LONG=1 DIGITAL_BENCH_GATE=1`, pinned, the profile as it is): `GATE DP-P3.3` 0.0000 for
 `counter64` and for `dpwm`, `DP-P1.2` and `DP-P1.3` 0.0 MiB, all `PASS`; `DP-P4.1` `PASS` (2210 and 2214).
@@ -183,7 +199,11 @@ supports the guess above that its +3 % was the layout of the binary); every proc
   (the unit's failed call lands nothing, so that value is not there to call the function on); (b) two definitions of
   one unit that both fault, when a function outside that one of them reads orders them otherwise unfused than the
   unit's static order (`FusedOrder` orders the members' definitions among themselves). An exact answer to either needs
-  the unit to run its definitions one by one in the order unfused on a failure; none is written.
+  the unit to run its definitions one by one in the order unfused on a failure. **Closed after (V27, `d9e8b30d5`):**
+  the failed evaluation is replayed in the order unfused on a copy of the store, each definition alone through a new
+  private pin of the unit, `replay`, read last by `evaluate` and zero in every call of a run (ABI-legal as written: a
+  private pin nothing writes in a run, a declared read, a call on a copy of the store, ABI §8.4; no amendment). A
+  successful call pays one check of four bytes; the A/B bench shows no move beyond noise.
 - **R3.** The plan cannot know the tick, so the domain stays `closed` in the plan and its report. The unit is given
   `pass_limit` 1 at bind when the shortest literal delay its closedness rests on rounds to no tick at the session's
   resolution: one pass per call, every later pass at its own microstep through the engine, which is what a domain
