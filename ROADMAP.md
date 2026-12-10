@@ -75,11 +75,11 @@ code (user, 2026-11-18 and 2026-11-21).
 3. `device-abi-simplification` (merged 2026-12-08)
 4. `digital-performance` ("super importante"; verification, then delivered once merged)
 5. `interpreter-removal` (a design is always compiled: the interpreter crate, `--backend` and the choice of a backend leave every layer, MD-92; user, 2026-12-10, right after `digital-performance`)
-6. `spice-models` phase 0 (`alias`) and phase 9 (`convolve`)
+6. `spice-models` phase 0 (the `alias` amendment; **delivered**: `alias` in the language, the library's place in `std::spice`, the parity scaffold and gates, the scale spike T17 and the capability fixtures T18; `GAPS.md` §4.9 lists what is not provided) and phase 9 (**delivered**: `convolve`, capability N3; its three open rows L101 to L103 are tasks T149 to T151, before phase 10) — the parts that touch the language, ABI and solver
 7. `front-end-scaling`: the quadratic compile time of the front end (`Design::impls_of`; 35 s at 10 000 instances, over 72 min at 100 000), so designs up to about 1 million digital elements compile (user, 2026-12-10); its phase 7 is the work named `compact-model-scale`: a compact model of 900 params and an `analog` block of 3 000 `let`s compiles in bounded time and memory (the four rows found by `spice-models` T17; user, 2026-12-10: "junta o compact-model-scale junto com o front-end-scaling, como uma fase dele")
 8. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
 9. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-10. `spice-models`, the rest (library MSL and parity only, no core change); its phases 11 to 16 (BSIM1 to BSIM4, VBIC, HICUM, the SOI models, HiSIM) wait for phase 7 of `front-end-scaling` (the compact model)
+10. `spice-models`, the rest (library MSL and parity only, no core change); its phases 11 to 16 (BSIM1 to BSIM4, VBIC, HICUM, the SOI models, HiSIM) wait for phase 7 of `front-end-scaling` (the compact model; GAPS V27 to V30)
 11. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
 12. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
 13. `foreign-models`

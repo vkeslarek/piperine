@@ -14,6 +14,8 @@ use piperine_language::types::Types;
 use piperine_solver::prelude::CircuitInstance;
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
+use crate::compile_cache::CompileCache;
+
 /// The name the root crate of a project takes in its graph.
 const ROOT: &str = "bench";
 
@@ -22,7 +24,6 @@ const ROOT: &str = "bench";
 pub struct ParityProject {
     root: PathBuf,
     dependencies: Vec<(String, PathBuf)>,
-    cache: Option<PathBuf>,
 }
 
 /// A design a stage refused: the stage (`graph`, `parse`, `typeck`, `elaborate`, `transpile`,
@@ -67,19 +68,12 @@ impl Running {
 impl ParityProject {
     /// A project whose root crate is the file `root`.
     pub fn new(root: &Path) -> ParityProject {
-        ParityProject { root: root.to_path_buf(), dependencies: Vec::new(), cache: None }
+        ParityProject { root: root.to_path_buf(), dependencies: Vec::new() }
     }
 
     /// This project with a dependency crate called `name`, rooted at the file `lib`.
     pub fn dependency(mut self, name: &str, lib: &Path) -> ParityProject {
         self.dependencies.push((name.to_string(), lib.to_path_buf()));
-        self
-    }
-
-    /// This project building its compiled library in `dir` (a test passes a directory under its
-    /// own temporary space, so the user's cache is never written).
-    pub fn cache(mut self, dir: &Path) -> ParityProject {
-        self.cache = Some(dir.to_path_buf());
         self
     }
 
@@ -119,12 +113,12 @@ impl ParityProject {
         Ok(Running { circuit, ir, compiled })
     }
 
-    /// The compiler of the environment, building into this project's cache directory when one
-    /// is given.
+    /// The compiler of the environment, building into the cache the tests share: a test never writes the user's
+    /// own cache.
     fn settings(&self) -> Result<Settings, String> {
-        let cache = self.cache.as_ref().map(|dir| dir.to_string_lossy().into_owned());
-        Settings::resolve(&|name| match (name, &cache) {
-            ("PIPERINE_CACHE_DIR", Some(dir)) => Some(dir.clone()),
+        let cache = CompileCache::shared().path().to_string_lossy().into_owned();
+        Settings::resolve(&|name| match name {
+            "PIPERINE_CACHE_DIR" => Some(cache.clone()),
             _ => std::env::var(name).ok(),
         })
         .map_err(|e| e.to_string())

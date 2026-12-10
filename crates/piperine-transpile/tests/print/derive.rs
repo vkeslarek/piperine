@@ -8,7 +8,8 @@
 use std::sync::Arc;
 
 use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, TypeConstant, Expression, InstanceSpec, Ir, IrBuilder, IrOrigin, BodyParam, IrReal, ValueType};
-use piperine_transpile::{Settings, Transpiler};
+use piperine_transpile::Transpiler;
+use piperine_parity::compile_cache::CompileCache;
 
 /// The chain of instances whose placements derive their params.
 pub struct ChainDesign;
@@ -93,8 +94,7 @@ fn compiled_derive_evaluates_the_placement_expression() {
     // params: `t * 3.0` for the middle instance, `rr * 2.0` for the leaf; a `k` it has no binding
     // for, or a parent's params of another count, is NaN; a design that derives nothing exports
     // no function, so its answer is NaN too
-    let cache = tempfile::tempdir().expect("tmp");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let compiled = Transpiler::new(Arc::new(ChainDesign::chain(true))).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
     let bytes = |value: f64| value.to_le_bytes().to_vec();
     assert_eq!(compiled.derive(0, &bytes(2.0), 8), Some(bytes(6.0)));
@@ -110,8 +110,7 @@ fn one_derive_plan_serves_the_print_the_load_and_the_bind() {
     // FS-P3 AC 5: the transpiler computes the chain's derive plan once; the print reads it (two derive functions), the
     // compile's load check reads it (the library holds the export), and the compiled design keeps it for the bind's
     // param table: the same two bindings, `k` 0 computing `t * 3.0`, and no second plan computed by any of them
-    let cache = tempfile::tempdir().expect("tmp");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let before = piperine_plan::DerivePlan::computed_on_this_thread();
     let transpiler = Transpiler::new(Arc::new(ChainDesign::chain(true))).unwrap_or_else(|e| panic!("{e}"));
     let text = transpiler.source().unwrap_or_else(|e| panic!("{e}"));

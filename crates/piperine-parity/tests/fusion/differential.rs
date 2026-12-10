@@ -4,7 +4,7 @@ use piperine_parity::fused_run::{Comparison, FusedRun};
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_plan::{FusionExclusion, FusionReport};
 
-use crate::cases::{Case, Elaboration, FusionCases};
+use crate::cases::{Case, ParallelCorpus, Elaboration, FusionCases};
 
 /// A design of this directory, compiled once, and the runs made of it.
 pub struct Scenario {
@@ -66,14 +66,18 @@ struct CorpusRun {
 }
 
 impl CorpusRun {
-    /// Runs every design of the target under both choices.
+    /// Runs every design of the target under both choices, the designs on the threads of [`ParallelCorpus`].
     fn of(cases: &[Case]) -> CorpusRun {
         let scratch = tempfile::tempdir().expect("scratch");
+        let outcomes = ParallelCorpus::each(cases, |case| match case.elaborate(scratch.path()) {
+            Elaboration::Refused(reason) => Err(reason),
+            Elaboration::Built(built) => Ok(FusedRun::of(&built).compare(case.stop, case.step)),
+        });
         let mut run = CorpusRun { differences: Vec::new(), refused: Vec::new(), designs: cases.len(), fused_designs: 0 };
-        for case in cases {
-            match case.elaborate(scratch.path()) {
-                Elaboration::Refused(reason) => run.refused.push(format!("{}: {reason}", case.name)),
-                Elaboration::Built(built) => run.compared(case, FusedRun::of(&built).compare(case.stop, case.step)),
+        for (case, outcome) in cases.iter().zip(outcomes) {
+            match outcome {
+                Err(reason) => run.refused.push(format!("{}: {reason}", case.name)),
+                Ok(comparison) => run.compared(case, comparison),
             }
         }
         run

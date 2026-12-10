@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 use piperine_api::{RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_ir::ReservedStream;
-use piperine_transpile::Settings;
 
 use super::stimulus::Stimulus;
+use crate::compile_cache::FreshCache;
 
 /// The `checks` records of a run: how many arrived and how many did not pass (SPEC
 /// `examples/buck/SPEC.md` §10 S10: the monitors check at every clock, so a run that holds none
@@ -95,15 +95,15 @@ impl ScenarioRun {
         ScenarioRun { package: package.to_path_buf(), run: run.to_string(), stimulus }
     }
 
-    /// Opens the run in a build directory of its own, applies the stimulus, runs it with a
+    /// Opens the run in a build directory of its own (it starts with the ABI library the tests share), applies the stimulus, runs it with a
     /// [`CheckTally`] and returns what it left. Every failure becomes a message naming the run.
     pub fn execute(&self) -> Result<CompletedRun, String> {
         let started = Instant::now();
         let fail = |stage: &str, what: &dyn std::fmt::Display| format!("run `{}`: {stage}: {what}", self.run);
-        let build = tempfile::tempdir().map_err(|error| fail("build directory", &error))?;
+        let build = FreshCache::seeded();
         let project = ApiProject::at(&self.package).map_err(|failure| fail("project", &failure))?;
         let spec = project.request(Some(&self.run), &RequestOverrides::default()).map_err(|failure| fail("request", &failure))?;
-        let settings = Settings { rustc: None, cache: build.path().to_path_buf() };
+        let settings = build.settings();
         let mut session = Session::open(&project, &spec, &settings).map_err(|failure| fail("open", &failure))?;
         self.stimulus.apply(&mut session).map_err(|refusal| fail("stimulus", &refusal))?;
         let delivered = Rc::new(RefCell::new(RunRecords::default()));

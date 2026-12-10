@@ -33,6 +33,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run clirun**: `cargo test -p piperine-cli --test commands run::`
 **Run book**: `cargo test -p piperine --test book`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
+**Run floats_exhaustive**: `cargo test -p piperine-numbers --test floats_exhaustive`
 Buck targets: `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_supervisor --test buck_boundary --test buck_closed_loop --test buck_power`
 
 Executors: **every task is Sonnet**. Opus verifies the feature.
@@ -934,7 +935,7 @@ Proof: run half | test every_unary_f16_operation_is_correctly_rounded_over_all_i
 Proof: run half | test binary_f16_operations_are_correctly_rounded ... ok
 
 **C152** - Every `f16` transcendental is correctly rounded over all inputs (pairs for `powf`, `atan2`). (CV-30, AC 1 with H.2 rule 6, QD3; T109)
-Proof: run transcendental | test every_f16_transcendental_is_correctly_rounded_over_all_inputs ... ok
+Proof: run floats_exhaustive | test every_f16_transcendental_is_correctly_rounded_over_all_inputs ... ok
 
 **C153** - `f128` arithmetic, comparisons, `as` conversions and every H.2 method give IEEE 754 binary128 results bit for bit, from source. (CV-31, AC 1; T121)
 Proof: run srcw | test f128_is_ieee_binary128_bit_for_bit_in_every_operation_and_method ... ok

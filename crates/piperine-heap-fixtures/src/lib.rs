@@ -114,17 +114,16 @@ mod tests {
     static COUNTER: HeapCounter = HeapCounter::new();
 
     #[test]
-    fn a_boxed_value_is_one_allocation() {
+    fn the_counter_counts_allocations_and_keeps_the_peak_of_live_bytes() {
+        // one test, so nothing else runs in the process while it counts: the test harness allocates on its own
+        // thread when another test ends, and three tests beside each other counted its allocations now and then
         let _turn = COUNTER.alone();
+        // a boxed value is one allocation
         let mark = COUNTER.mark();
         let boxed = Box::new(std::hint::black_box(7u64));
         assert_eq!(COUNTER.allocations_since(mark), 1);
         drop(boxed);
-    }
-
-    #[test]
-    fn a_reused_vector_is_none() {
-        let _turn = COUNTER.alone();
+        // a reused vector is none
         let mut values: Vec<u64> = Vec::with_capacity(64);
         let mark = COUNTER.mark();
         for round in 0..10 {
@@ -132,11 +131,7 @@ mod tests {
             values.extend((0..64).map(|value| value + round));
         }
         assert_eq!(COUNTER.allocations_since(mark), 0);
-    }
-
-    #[test]
-    fn the_peak_of_live_bytes_is_unchanged_by_the_count() {
-        let _turn = COUNTER.alone();
+        // the peak of live bytes is unchanged by the count
         let base = COUNTER.begin();
         let block = vec![0u8; 4096];
         let held = COUNTER.peak_since(base);

@@ -13,7 +13,7 @@ use std::rc::Rc;
 use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
-use piperine_transpile::Settings;
+use piperine_parity::compile_cache::CompileCache;
 
 const STOP: f64 = 10e-6;
 /// How close to ngspice's time a grid row must lie, as a fraction of the print step.
@@ -31,7 +31,6 @@ struct GridTable;
 impl GridTable {
     /// The rows of `tran_rc` to 10 us on a `print_step` grid, a step cap of a tenth of it.
     fn grid(print_step: f64) -> Table {
-        let cache = tempfile::tempdir().expect("tmp");
         let twin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
         let project = ApiProject::file(&twin).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
@@ -43,7 +42,7 @@ impl GridTable {
             ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("tran_rc: {f}"))
     }
 

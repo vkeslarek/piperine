@@ -9,7 +9,9 @@ use std::sync::Arc;
 use piperine_ir::Ir;
 use piperine_solver::prelude::{AnalysisContext, Solver, TransientAnalysisOptions, TransientAnalysisResult};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
-use piperine_transpile::{Compiled, Settings, Transpiler};
+use piperine_transpile::{Compiled, Transpiler};
+
+use crate::compile_cache::CompileCache;
 
 /// What the sink kept.
 #[derive(Clone, Default)]
@@ -99,7 +101,6 @@ pub struct BuiltDesign {
     pub ir: Arc<Ir>,
     /// The compiled library and its circuit.
     pub compiled: Compiled,
-    _cache: tempfile::TempDir,
 }
 
 impl BuiltDesign {
@@ -109,17 +110,16 @@ impl BuiltDesign {
         BuiltDesign::new(ir)
     }
 
-    /// Compiles `ir` into a cache of its own; a warning in the generated source fails the build.
+    /// Compiles `ir` into the cache the tests share; a warning in the generated source fails the build, whether
+    /// this call built the library or found it (an entry keeps the warnings of its build).
     pub fn new(ir: Ir) -> BuiltDesign {
         let ir = Arc::new(ir);
-        let cache = tempfile::tempdir().expect("a temp dir");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         let compiled = Transpiler::new(ir.clone())
             .unwrap_or_else(|e| panic!("{e}"))
-            .compile(&settings)
+            .compile(&CompileCache::shared().settings())
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(compiled.report().warnings, "", "the generated source compiles with no warning");
-        BuiltDesign { ir, compiled, _cache: cache }
+        BuiltDesign { ir, compiled }
     }
 
     /// Runs a transient to `stop` seconds, at most `step` between points, and returns what the

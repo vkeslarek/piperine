@@ -11,5 +11,11 @@ description = "Numbers of any width: limb integers, exact f16, correctly rounded
 num-bigint = "0.4"
 piperine-numbers-fixtures = { path = "../piperine-numbers-fixtures" }
 
+# Runs by name, not by `cargo test` (test-suite-speed; registered in `suite_hygiene.rs`).
+[[test]]
+name = "floats_exhaustive"
+path = "tests/floats_exhaustive.rs"
+test = false
+
 [lints]
 workspace = true

@@ -12,11 +12,12 @@ use single_body::Alone;
 use devices::{Devices, ExpressionBuilder};
 use digital::{DigitalExpressionBuilder, ValueAliases};
 use piperine_ir::{Addend, Branch, BranchKind, BodyId, BodyNode, BodySpec, InstanceSpec, NodeRef, NodeRole, Operator, QuantityRole, Statement, Terminal};
-use piperine_transpile::{Settings, Transpiler};
+use piperine_transpile::Transpiler;
 use std::sync::Arc;
 use piperine_ir::{Derives, Expression, TypeFieldsForm, BuildFunctionSpec, GenericInstance, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 use piperine_transpile::print::{TypeItems, ExpressionPrinter, Text};
 use probe::Probe;
+use piperine_parity::compile_cache::CompileCache;
 
 const FILE: &str = "generics.msl";
 
@@ -216,8 +217,7 @@ fn module_instance_names_compile_and_list_in_the_library() {
     // compiles with no warning, two instances never share a spelling, and the library lists each by its MSL name
     let ir = ModuleInstances::design();
     assert_eq!(ir.check(), vec![], "{ir}");
-    let cache = tempfile::tempdir().expect("a cache directory");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let compiled = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(compiled.report().warnings, "", "rustc has nothing to say of the generated source");
     assert_eq!(compiled.loaded().names(), vec!["Ladder::<3>", "idt::<State>~r=1k", "idt::<State>~r=2k"]);

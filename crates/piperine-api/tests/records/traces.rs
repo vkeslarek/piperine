@@ -8,7 +8,6 @@ use std::rc::Rc;
 
 use piperine_api::{ApiRecordField, RequestOverrides, ApiProject, Record, Session};
 use piperine_solver::protocol::SideAnalysisKind;
-use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -27,8 +26,7 @@ impl Bench {
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into()], streams: streams.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let cache = CompileCache::shared();
-        let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         let kept = Rc::new(RefCell::new(Kept::default()));
         session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
         let records = kept.borrow().0.clone();

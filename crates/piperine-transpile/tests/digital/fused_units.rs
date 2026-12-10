@@ -13,9 +13,10 @@ use piperine_abi::raw::{RawDeviceType, RawRead, aspect, status};
 use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
 use piperine_ir::{InstanceId, Ir, TypeConstant, ValueType};
 use piperine_plan::{BoundarySource, FusedDomainPlan, FusedNet, FusedUnitPlan, FusionMode, Modules, PinLayout, PlanMode, PlanSource, SlotWriter};
-use piperine_transpile::{Compiled, Settings};
+use piperine_transpile::Compiled;
 
 use crate::fused_source::FusedDesign;
+use piperine_parity::compile_cache::CompileCache;
 
 /// A design compiled with its units, kept for the binary: `rustc` is the cost of every test here.
 pub struct UnitLibrary {
@@ -23,7 +24,6 @@ pub struct UnitLibrary {
     pub design: FusedDesign,
     /// Its library.
     pub compiled: Compiled,
-    _cache: tempfile::TempDir,
 }
 
 impl UnitLibrary {
@@ -45,11 +45,10 @@ impl UnitLibrary {
 
     /// `design` compiled with its units.
     fn compile(design: FusedDesign) -> UnitLibrary {
-        let cache = tempfile::tempdir().expect("a temp dir");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = CompileCache::shared().settings();
         let compiled = design.transpiler.compile(&settings).unwrap_or_else(|e| panic!("{}: {e}", design.name));
         assert_eq!(compiled.report().warnings, "", "{}: the generated source compiles with no warning", design.name);
-        UnitLibrary { design, compiled, _cache: cache }
+        UnitLibrary { design, compiled }
     }
 
     /// The design.

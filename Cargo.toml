@@ -98,6 +98,26 @@ opt-level = 2
 [profile.dev.package.piperine-abi]
 opt-level = 2
 
+# The front end and the host in a dev or test build (test-suite-speed TSS-03): every test that reads MSL parses and
+# checks the standard library, and unoptimized that was a third of the suite's run time (`elab_structure` took
+# 460 CPU seconds unoptimized and 86 optimized). Overflow checks and debug assertions stay on, so a dev build
+# still panics where it did; only the speed changes.
+[profile.dev.package.piperine-language]
+opt-level = 2
+[profile.dev.package.piperine-ir]
+opt-level = 2
+[profile.dev.package.piperine-plan]
+opt-level = 2
+[profile.dev.package.piperine-transpile]
+opt-level = 2
+[profile.dev.package.piperine-project]
+opt-level = 2
+[profile.dev.package.piperine-api]
+opt-level = 2
+[profile.dev.package.piperine-language-fixtures]
+opt-level = 2
+[profile.dev.package.piperine-ir-fixtures]
+opt-level = 2
 # The numeric crate's tests check every f16 input and millions of operand pairs against exact
 # big-integer arithmetic: unoptimized they take minutes. Optimization changes no result (integer
 # and correctly rounded float arithmetic), and overflow checks stay on in a dev build.
@@ -110,6 +130,10 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.piperine-numbers]
+opt-level = 3
+
+# The exact oracle of the number tests (big rationals): the hot path of `floats` (TSS-03).
+[profile.dev.package.piperine-numbers-fixtures]
 opt-level = 3
 
 [profile.dev.package.num-bigint]

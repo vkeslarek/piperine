@@ -10,7 +10,6 @@ use piperine_ir::{Ir, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 use piperine_parity::compile_cache::CompileCache;
-use piperine_transpile::Settings;
 
 /// The designs whose probes are listed: the divider and the mixed one.
 struct ProbeDesign;
@@ -58,7 +57,7 @@ impl ProbeSession {
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        Session::open(&project, &spec, &Settings { rustc: None, cache: dir.path().join("cache") }).unwrap_or_else(|f| panic!("{f}"))
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
 }
 

@@ -14,10 +14,10 @@ use piperine::{TableCell, RequestOverrides, ApiProject, Session};
 use piperine_cli::{Cli, Invocation};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
+use piperine_parity::compile_cache::FreshCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::corpus::{Corpus, Twin};
 use piperine_parity::ngspice::{Ngspice, NgspiceReference};
-use piperine_transpile::Settings;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -47,16 +47,16 @@ struct BuiltFiles {
     /// Every file under the cache, by path.
     files: Vec<PathBuf>,
     /// The cache directory, removed when this value is dropped.
-    _cache: tempfile::TempDir,
+    _cache: FreshCache,
 }
 
 impl BuiltFiles {
     /// Opens a session of `model` building into a new cache directory.
     fn of(model: &Model, overrides: &RequestOverrides) -> BuiltFiles {
-        let cache = tempfile::tempdir().expect("a cache directory");
+        let cache = FreshCache::seeded();
         let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
         let spec = project.request(None, &RequestOverrides { ..overrides.clone() }).unwrap_or_else(|failure| panic!("{failure}"));
-        Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|failure| panic!("{failure}"));
+        Session::open(&project, &spec, &cache.settings()).unwrap_or_else(|failure| panic!("{failure}"));
         let mut files = Vec::new();
         Self::collect(cache.path(), &mut files);
         BuiltFiles { files, _cache: cache }

@@ -9,13 +9,14 @@ use piperine_abi::raw::status;
 use piperine_abi::caller::{DeviceHandle, RequestedCommit};
 use piperine_ir::{BinaryOp, IrOrigin, Carrier, CarrierRole, TypeConstant, ValueEnvironment, Event, EventSource, Expression, Ir, NoiseSource, DigitalReaction, Statement, ValueType};
 use piperine_plan::Modules;
-use piperine_transpile::{Settings, Transpiler};
+use piperine_transpile::Transpiler;
 use std::sync::Arc;
 
 use piperine_ir_fixtures::operators;
 
 use piperine_parity::compiled::{FedBytes, CompiledDevice};
 use operators::{Operators, OperatorWrites};
+use piperine_parity::compile_cache::CompileCache;
 
 
 /// The bodies the tests compile and the bytes they feed them.
@@ -155,8 +156,7 @@ fn a_reaction_reads_noise_as_zero() {
             ..OperatorWrites::default()
         }
     });
-    let cache = tempfile::tempdir().expect("a temp dir");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let ir = Arc::new(ir);
     let body = ir.bodies().find(|b| b.name() == "Op").expect("Op").id();
     let compiled = Transpiler::new(ir).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"));

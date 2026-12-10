@@ -1,8 +1,9 @@
 //! Scope: running the real ngspice binary: batch mode in an empty scratch directory of its
 //! own per run, removal on drop, parallel runs, and a failed run or a missing export naming the
 //! fixture with ngspice's output. Needs ngspice on `PATH`; it fails, as every parity test does,
-//! when it is absent. The compile cache every test target of a run shares is held here too: two processes
-//! building one design into one cache directory leave one complete entry and no staging directory.
+//! when it is absent. The compile cache every test target shares is held here too: its generations kept between
+//! runs, and two processes building one design into one cache directory leaving one complete entry and no staging
+//! directory.
 
 use piperine_parity::panic_message::PanicMessage;
 use std::path::PathBuf;
@@ -125,10 +126,11 @@ impl CacheWriters {
 #[test]
 fn a_process_that_writes_the_cache() {
     // Started by `two_processes_share_one_cache` it builds into the directory the environment names; run on
-    // its own it builds into a directory of its own under the run's cache. Either way one entry results.
+    // its own it builds into a directory of its own, removed when the test ends. Either way one entry results.
+    let own = tempfile::tempdir().expect("a directory of the writer's own");
     let directory = match std::env::var(CacheWriters::DIRECTORY) {
         Ok(directory) => PathBuf::from(directory),
-        Err(_) => CompileCache::shared().path().join(format!("one-writer-{}", std::process::id())),
+        Err(_) => own.path().to_path_buf(),
     };
     CacheWriters::write(&directory);
     let entries = std::fs::read_dir(directory.join("rust")).expect("the cache's rust directory").count();
@@ -136,59 +138,121 @@ fn a_process_that_writes_the_cache() {
 }
 
 #[test]
-fn two_calls_of_the_shared_cache_give_one_directory_of_the_run() {
+fn two_calls_of_the_shared_cache_give_one_generation_under_the_target_directory() {
     let first = CompileCache::shared();
     let second = CompileCache::shared();
     assert!(std::ptr::eq(first, second));
     assert_eq!(first.path(), second.path());
-    assert_eq!(first.path().file_name().and_then(|name| name.to_str()), Some(std::os::unix::process::parent_id().to_string().as_str()));
-    assert_eq!(first.path().parent().and_then(|base| base.file_name()).and_then(|name| name.to_str()), Some("piperine-compile-cache"));
+    let name = first.path().file_name().and_then(|name| name.to_str()).expect("the generation's name");
+    assert!(name.strip_prefix("generation-").is_some_and(|number| number.parse::<u64>().is_ok()), "{name}");
+    let base = first.path().parent().expect("the base directory");
+    assert_eq!(base.file_name().and_then(|name| name.to_str()), Some("piperine-compile-cache"));
+    // the base sits at the root of the target directory, whatever package the executable belongs to
+    assert!(base.parent().expect("the target directory").join("CACHEDIR.TAG").is_file(), "{}", base.display());
 }
 
-/// A base directory that holds one folder per run.
-struct PlantedRuns {
+/// A base directory of the cache, planted for one test.
+struct PlantedCache {
     base: tempfile::TempDir,
 }
 
-impl PlantedRuns {
-    /// A base holding the folders `names`.
-    fn named(names: &[String]) -> PlantedRuns {
-        let base = tempfile::tempdir().expect("a base directory");
-        for name in names {
-            std::fs::create_dir_all(base.path().join(name).join("rust")).expect("a planted run");
+impl PlantedCache {
+    /// An empty base.
+    fn empty() -> PlantedCache {
+        PlantedCache { base: tempfile::tempdir().expect("a base directory") }
+    }
+
+    /// The directory of generation `number`.
+    fn generation(&self, number: u64) -> PathBuf {
+        self.base.path().join(format!("generation-{number}"))
+    }
+
+    /// Plants generation `number` holding one file of `bytes` bytes.
+    fn plant(&self, number: u64, bytes: usize) {
+        std::fs::create_dir_all(self.generation(number).join("rust")).expect("a planted generation");
+        std::fs::write(self.generation(number).join("rust").join("library"), vec![0u8; bytes]).expect("a planted library");
+    }
+
+    /// The cache opened on this base with `limit` bytes to a generation.
+    fn open(&self, limit: u64) -> CompileCache {
+        CompileCache::open(self.base.path(), limit)
+    }
+}
+
+#[test]
+fn a_second_run_finds_the_generation_the_first_left() {
+    let planted = PlantedCache::empty();
+    let first = planted.open(1024);
+    assert_eq!(first.path(), planted.generation(0));
+    std::fs::write(first.path().join("kept"), b"built").expect("an entry");
+    drop(first);
+    let second = planted.open(1024);
+    assert_eq!(second.path(), planted.generation(0));
+    assert_eq!(std::fs::read(second.path().join("kept")).expect("the entry of the first run"), b"built");
+}
+
+#[test]
+fn a_generation_over_the_limit_is_left_for_the_next_one_and_removed() {
+    let planted = PlantedCache::empty();
+    planted.plant(3, 2000);
+    let opened = planted.open(1999);
+    assert_eq!(opened.path(), planted.generation(4));
+    assert!(opened.path().is_dir());
+    assert!(!planted.generation(3).exists(), "no process holds generation 3");
+}
+
+#[test]
+fn a_generation_at_the_limit_is_used() {
+    let planted = PlantedCache::empty();
+    planted.plant(3, 2000);
+    assert_eq!(planted.open(2000).path(), planted.generation(3));
+}
+
+#[test]
+fn a_generation_a_process_holds_stays_when_another_opens_a_new_one() {
+    let planted = PlantedCache::empty();
+    let held = planted.open(1024);
+    std::fs::write(held.path().join("library"), vec![0u8; 2000]).expect("an entry over the limit");
+    let next = planted.open(1024);
+    assert_eq!(next.path(), planted.generation(1));
+    assert!(planted.generation(0).join("library").is_file(), "generation 0 is held and stays");
+    drop(held);
+    // a child another test of this process is starting holds a copy of the lock's descriptor between its fork and
+    // its exec, so the open that removes generation 0 is the first one made once no such child is left
+    for _ in 0..500 {
+        assert_eq!(planted.open(1024).path(), planted.generation(1));
+        if !planted.generation(0).exists() {
+            break;
         }
-        PlantedRuns { base }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
-
-    /// Whether the folder `name` is still in the base after the removal a run does at its start.
-    fn remains(&self, name: &str) -> bool {
-        CompileCache::remove_finished_runs(self.base.path());
-        self.base.path().join(name).exists()
-    }
+    assert!(!planted.generation(0).exists(), "nothing holds generation 0 any more");
 }
 
 #[test]
-fn a_live_process_keeps_its_folder_when_finished_runs_are_removed() {
-    let live = std::process::id().to_string();
-    assert!(PlantedRuns::named(&[live.clone()]).remains(&live));
+fn an_earlier_generation_nothing_holds_is_removed() {
+    let planted = PlantedCache::empty();
+    planted.plant(1, 10);
+    planted.plant(2, 10);
+    assert_eq!(planted.open(1024).path(), planted.generation(2));
+    assert!(!planted.generation(1).exists());
 }
 
 #[test]
-fn the_folder_of_a_finished_process_is_removed() {
-    let finished = "4294967294".to_string();
-    assert!(!PlantedRuns::named(&[finished.clone()]).remains(&finished));
-}
-
-#[test]
-fn a_folder_that_is_no_process_number_is_removed() {
-    let stray = "notapid".to_string();
-    assert!(!PlantedRuns::named(&[stray.clone()]).remains(&stray));
+fn an_entry_of_the_base_that_is_no_generation_is_removed() {
+    let planted = PlantedCache::empty();
+    std::fs::create_dir_all(planted.base.path().join("2648787").join("rust")).expect("a folder of the old layout");
+    std::fs::write(planted.base.path().join("stray"), b"x").expect("a stray file");
+    let opened = planted.open(1024);
+    assert!(!planted.base.path().join("2648787").exists());
+    assert!(!planted.base.path().join("stray").exists());
+    assert!(opened.path().is_dir());
 }
 
 #[test]
 fn two_processes_share_one_cache() {
-    let directory = CompileCache::shared().path().join(format!("two-writers-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory for the two writers");
+    let own = tempfile::tempdir().expect("a directory for the two writers");
+    let directory = own.path().to_path_buf();
     let mut writers = [CacheWriters::start(&directory), CacheWriters::start(&directory)];
     for writer in &mut writers {
         let status = writer.wait().expect("wait for a writer");
@@ -199,5 +263,4 @@ fn two_processes_share_one_cache() {
     let entries = names.iter().filter(|name| name.len() == 32).count();
     let libraries = names.iter().filter(|name| name.starts_with("abi-")).count();
     assert_eq!((entries, libraries), (1, 1), "one design, one entry and one ABI library: {names:?}");
-    std::fs::remove_dir_all(&directory).expect("remove the writers' directory");
 }

@@ -3,9 +3,10 @@
 //! an `analog` block of 3,000 `let`s in chains with `if` on probes and `exp`/`ln`/`sqrt`, four internal nodes, twelve
 //! `ddt` states and fourteen noise sources). The spike's model does not compile in 2.5 GB (GAPS V17), so the kept test
 //! takes the same model with one chain of 100 `let`s through every stage (elaborate, plan, print, compile, bind, an
-//! operating point, a DC sweep, an AC sweep, a short transient), each stage's processor time bounded as a ratio to a
-//! reference workload measured in the same run (a parse of that model), so the bound holds under the machine's load as
-//! the standard library's timing guard does, and its memory by 2.5 GB; `PIPERINE_SCALE_SPIKE_CHAINS=<n>` measures a model of n chains. The
+//! operating point, a DC sweep, an AC sweep, a short transient), each stage bounded as a ratio to the same stage of a
+//! fixed small device on the same bench ([`ReferenceDevice`]) run through the same path in the same run, so the bound
+//! holds under the machine's load and under any build profile (every stage and its reference are built and run the same
+//! way), and its memory by 2.5 GB; `PIPERINE_SCALE_SPIKE_CHAINS=<n>` measures a model of n chains. The
 //! numbers and the findings are `.specs/features/spice-models/spike.md`. The backend is the compiled one only: a design
 //! is always compiled (MD-92 of interpreter-removal), and the interpreter refuses the model's `i32` selectors, its
 //! noise and its `now()` by name (spike.md).
@@ -18,12 +19,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use piperine_ir::Ir;
-use piperine_language::msl::parser::SourceParser;
+use piperine_parity::compile_cache::FreshCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::probe::OutputProbe;
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, CircuitInstance, NodeIdentifier, ParamValue, TransientAnalysisOptions};
-use piperine_transpile::{Compiled, Settings, Transpiler};
+use piperine_transpile::{Compiled, Transpiler};
 
 /// The synthetic compact model and its bench, as MSL text, with its `analog` block of `chains` chains.
 struct ScaleFixture {
@@ -203,6 +204,79 @@ module ScaleBench() {
 ";
 }
 
+/// The fixed small workload every stage of the large model is measured against: a device with the model's ports, its four
+/// internal nodes behind a series resistance each, one channel conductance, one charge and one noise source, on the
+/// model's own bench, so every stage and every analysis of the large model has the same stage of this device to compare
+/// with.
+struct ReferenceDevice;
+
+impl ReferenceDevice {
+    /// The device.
+    const DEVICE: &'static str = "//! The reference device of the compact-model scale spike (`tests/source_execution/scale.rs`).
+
+/// A small device with the ports and the internal nodes of the synthetic compact model.
+module Compact(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
+    /// The series resistance of each terminal.
+    rs: f64 = 10.0;
+    signal di: Electrical;
+    signal si: Electrical;
+    signal gi: Electrical;
+    signal bi: Electrical;
+}
+
+analog for Compact {
+    let vgs = v(gi, si);
+    let vds = v(di, si);
+    i(d, di) +> v(d, di) / rs;
+    i(s, si) +> v(s, si) / rs;
+    i(g, gi) +> v(g, gi) / rs;
+    i(b, bi) +> v(b, bi) / rs;
+    i(di, si) +> 1e-3 * vds * (1.0 + 0.1 / (1.0 + vgs * vgs).sqrt());
+    i(gi, si) +> 1e-9 * vgs;
+    i(bi, si) +> 1e-9 * v(bi, si);
+    i(gi, si) +> ddt(1e-15 * vgs);
+    i(di, si) +> white_noise(1e-22, \"n0\");
+}
+";
+
+    /// The device and the bench of the large model, as MSL text.
+    fn text() -> String {
+        format!("{}{}", Self::DEVICE, ScaleFixture::BENCH)
+    }
+}
+
+/// The kind of a stage, which says what it is measured against: the same kind of work of the reference device, measured
+/// in the same process and run, built by the same profile and run by the same clock.
+#[derive(Debug, Clone, Copy)]
+enum StageKind {
+    /// Elaborate, plan and print: the front end, in this thread, against the reference device's whole front end, in
+    /// processor time.
+    FrontEnd,
+    /// The compile: `rustc` and its linker, other processes, against the reference device's compile through the same
+    /// transpiler, in wall time (a watch every 20 ms reads the compilers' processor time only in part).
+    Compile,
+    /// Bind and the analyses: the solver and the generated library, in this thread, against the reference device's
+    /// whole run, in wall time: a run of the reference device takes a few milliseconds, and this thread's processor
+    /// time (`schedstat`) is brought up to date only at a tick or a switch, so it reads such a stage as a fraction of
+    /// what it took.
+    Run,
+}
+
+impl StageKind {
+    /// The stages of the front end.
+    const FRONT_END: [&'static str; 3] = ["elaborate", "plan", "print"];
+    /// The stages of a run.
+    const RUN: [&'static str; 5] = ["bind", "operating point", "dc sweep", "ac sweep", "transient"];
+
+    /// The time `cost` took by this kind's clock.
+    fn clocked(self, cost: &StageCost) -> Duration {
+        match self {
+            StageKind::FrontEnd => cost.processor(),
+            StageKind::Compile | StageKind::Run => cost.wall,
+        }
+    }
+}
+
 /// What one stage cost: this thread's processor time, the processor time of the compilers it started (`rustc`), the
 /// time on the wall, this process's peak resident memory and its compilers'.
 #[derive(Debug, Clone, Copy)]
@@ -224,6 +298,17 @@ impl StageCost {
     /// The processor time the stage cost: its own and its children's.
     fn processor(&self) -> Duration {
         self.thread + self.children
+    }
+
+    /// This cost and `other`, one stage run twice: the times added, the larger of each peak.
+    fn plus(&self, other: &StageCost) -> StageCost {
+        StageCost {
+            thread: self.thread + other.thread,
+            children: self.children + other.children,
+            wall: self.wall + other.wall,
+            peak: self.peak.max(other.peak),
+            child_peak: self.child_peak.max(other.child_peak),
+        }
     }
 }
 
@@ -305,7 +390,7 @@ impl ChildrenWatch {
                     }
                     kept.1 = kept.1.max(peak.unwrap_or(0));
                 }
-                std::thread::sleep(Duration::from_millis(20));
+                std::thread::park_timeout(Duration::from_millis(20));
             }
         });
         ChildrenWatch { running, seen, thread }
@@ -314,6 +399,8 @@ impl ChildrenWatch {
     /// Stops the watch: the processor time of the children it saw, the last read of each, and the largest peak.
     fn stop(self) -> (Duration, u64) {
         self.running.store(false, Ordering::Relaxed);
+        // woken at once, so a stage of a millisecond does not wait out the watch's 20 ms
+        self.thread.thread().unpark();
         self.thread.join().expect("the watch thread ends");
         let seen = self.seen.lock().expect("the watch's record");
         (seen.0.values().sum(), seen.1)
@@ -324,36 +411,49 @@ impl ChildrenWatch {
 struct StageLedger {
     /// Each stage's name and cost, in the order they ran.
     stages: Vec<(&'static str, StageCost)>,
-    /// What the command line of a compiler of these stages holds: their cache directory.
-    marker: String,
+    /// What the command line of a compiler of these stages holds, their cache directory; none for the ledger of the
+    /// rounds, whose stages start no compiler and whose memory is not bounded, so no watch costs their time.
+    marker: Option<String>,
 }
 
 impl StageLedger {
     /// A ledger whose stages compile into the cache directory `marker`.
     fn new(marker: &Path) -> StageLedger {
-        StageLedger { stages: Vec::new(), marker: marker.to_string_lossy().into_owned() }
+        StageLedger { stages: Vec::new(), marker: Some(marker.to_string_lossy().into_owned()) }
     }
 
-    /// Runs `work` as the stage `name` and keeps its cost.
+    /// A ledger of the rounds: their time only, with no watch over compilers and no peak memory.
+    fn rounds() -> StageLedger {
+        StageLedger { stages: Vec::new(), marker: None }
+    }
+
+    /// Runs `work` as the stage `name` and keeps its cost, added to the stage's cost so far when it ran before.
     fn measure<T>(&mut self, name: &'static str, work: impl FnOnce() -> T) -> T {
-        ProcessCounters::reset_peak();
-        let watch = ChildrenWatch::start(self.marker.clone());
+        let watch = self.marker.clone().map(|marker| {
+            ProcessCounters::reset_peak();
+            ChildrenWatch::start(marker)
+        });
         let (thread, wall) = (ProcessCounters::thread(), Instant::now());
         let value = work();
         let (thread, wall) = (ProcessCounters::thread() - thread, wall.elapsed());
-        let (children, child_peak) = watch.stop();
-        let cost = StageCost { thread, children, wall, peak: ProcessCounters::peak("self").unwrap_or(0), child_peak };
-        self.stages.push((name, cost));
-        // each stage is printed when it ends, so a stage that fails still leaves the ones before it measured
-        println!("measured: {}", StageLedger::row(name, &cost, None));
+        let (children, child_peak) = watch.map_or((Duration::ZERO, 0), ChildrenWatch::stop);
+        let peak = if self.marker.is_some() { ProcessCounters::peak("self").unwrap_or(0) } else { 0 };
+        let cost = StageCost { thread, children, wall, peak, child_peak };
+        match self.stages.iter_mut().find(|(stage, _)| *stage == name) {
+            Some((_, kept)) => *kept = kept.plus(&cost),
+            None => {
+                self.stages.push((name, cost));
+                // each stage is printed when it first ends, so a stage that fails still leaves the ones before it measured
+                println!("measured: {}", StageLedger::row(name, &cost));
+            }
+        }
         value
     }
 
-    /// One stage as a row of the table; its ratio to `reference` when one is given.
-    fn row(name: &str, cost: &StageCost, reference: Option<Duration>) -> String {
-        let ratio = reference.map_or(String::from("-"), |reference| format!("{:.1}", cost.processor().as_secs_f64() / reference.as_secs_f64()));
+    /// One stage as a row of the table.
+    fn row(name: &str, cost: &StageCost) -> String {
         format!(
-            "{name} | {:.2} | {:.2} | {:.2} | {ratio} | {} | {}",
+            "{name} | {:.3} | {:.3} | {:.3} | {} | {}",
             cost.thread.as_secs_f64(),
             cost.children.as_secs_f64(),
             cost.wall.as_secs_f64(),
@@ -367,14 +467,136 @@ impl StageLedger {
         self.stages.iter().find(|(stage, _)| *stage == name).map(|(_, cost)| *cost).unwrap_or_else(|| panic!("no stage `{name}` was measured"))
     }
 
-    /// The table of the stages, with the ratio of each stage's processor time to `reference`.
-    fn table(&self, reference: Duration) -> String {
-        let mut text = format!("reference (a parse of the kept model): {:.3} s; load {:.1}\n", reference.as_secs_f64(), ProcessCounters::load());
-        text.push_str("stage | thread s | children s | wall s | ratio | peak MiB | child peak MiB\n");
+    /// The time the stages `names` took together, by the clock of `kind`.
+    fn clocked(&self, kind: StageKind, names: &[&str]) -> Duration {
+        names.iter().map(|name| kind.clocked(&self.cost(name))).sum()
+    }
+
+    /// The stages as the rows of a table, under the title `title`.
+    fn table(&self, title: &str) -> String {
+        let mut text = format!("{title}\nstage | thread s | children s | wall s | peak MiB | child peak MiB\n");
         for (name, cost) in &self.stages {
-            text.push_str(&StageLedger::row(name, cost, Some(reference)));
+            text.push_str(&StageLedger::row(name, cost));
             text.push('\n');
         }
+        text
+    }
+}
+
+/// A design of the spike run once through every stage, with what the stages built, kept so the rounds can run its front
+/// end and its analyses again.
+struct ScaleDesign {
+    /// The cost of each stage in the run through every stage.
+    pass: StageLedger,
+    /// The compiled design; dropped before the cache that holds its library.
+    compiled: Compiled,
+    /// The elaborated design.
+    ir: Arc<Ir>,
+    /// The project of the design's source.
+    project: ParityProject,
+    /// The directory that holds the design's source.
+    directory: tempfile::TempDir,
+    /// A cache of the design's own that held no design before it (the ABI library the tests share is in it, so only
+    /// the design is built).
+    cache: FreshCache,
+}
+
+impl ScaleDesign {
+    /// The design `ScaleBench` of `text`, run through every stage, each measured.
+    fn new(text: &str) -> ScaleDesign {
+        let cache = FreshCache::seeded();
+        let mut pass = StageLedger::new(cache.path());
+        let directory = tempfile::tempdir().expect("a directory for the fixture");
+        let path = directory.path().join("compact.msl");
+        std::fs::write(&path, text).expect("the fixture is written");
+        let project = ParityProject::new(&path);
+        let (ir, transpiler) = Self::front_end(&project, &mut pass);
+        let settings = cache.settings();
+        let compiled: Compiled = pass.measure("compile", || transpiler.compile(&settings).unwrap_or_else(|error| panic!("{error}")));
+        Self::run(&compiled, &ir, &mut pass);
+        ScaleDesign { pass, compiled, ir, project, directory, cache }
+    }
+
+    /// Elaborates, plans and prints the design of `project` as three stages of `ledger`.
+    fn front_end(project: &ParityProject, ledger: &mut StageLedger) -> (Arc<Ir>, Transpiler) {
+        let ir = Arc::new(ledger.measure("elaborate", || project.elaborate("ScaleBench").unwrap_or_else(|rejection| panic!("{rejection}"))));
+        let transpiler = ledger.measure("plan", || Transpiler::new(ir.clone()).unwrap_or_else(|error| panic!("{error}")));
+        let source = ledger.measure("print", || transpiler.source().unwrap_or_else(|error| panic!("{error}")));
+        assert!(!source.is_empty(), "the design prints");
+        (ir, transpiler)
+    }
+
+    /// Binds the compiled design and runs every analysis, each a stage of `ledger`.
+    fn run(compiled: &Compiled, ir: &Ir, ledger: &mut StageLedger) {
+        let mut circuit = ledger.measure("bind", || compiled.circuit().unwrap_or_else(|error| panic!("{error}")));
+        ledger.measure("operating point", || ScaleRun::operating_point(&mut circuit, ir));
+        ledger.measure("dc sweep", || ScaleRun::dc_sweep(&mut circuit, ir));
+        ledger.measure("ac sweep", || ScaleRun::ac_sweep(&mut circuit, ir));
+        ledger.measure("transient", || ScaleRun::transient(&mut circuit, ir));
+    }
+
+    /// The source file of the design, kept while the design is.
+    fn source(&self) -> PathBuf {
+        self.directory.path().join("compact.msl")
+    }
+}
+
+/// The large model and the reference device, each run through every stage, then their front ends and runs again in
+/// interleaved rounds: what each stage's ratio is taken from.
+struct ScaleMeasurement {
+    /// The large model.
+    model: ScaleDesign,
+    /// The reference device, run through every stage before the model.
+    before: ScaleDesign,
+    /// The reference device, run through every stage after the model.
+    after: ScaleDesign,
+    /// The front end of the model, [`ScaleRun::ROUNDS`] times, and its run, [`ScaleRun::RUNS`] times, each stage's costs
+    /// added.
+    model_rounds: StageLedger,
+    /// The front end and the run of the reference device, in the same rounds, interleaved with the model's.
+    reference_rounds: StageLedger,
+}
+
+impl ScaleMeasurement {
+    /// The model of `text` and the reference device, measured.
+    fn new(text: &str) -> ScaleMeasurement {
+        let before = ScaleDesign::new(&ReferenceDevice::text());
+        let model = ScaleDesign::new(text);
+        let after = ScaleDesign::new(&ReferenceDevice::text());
+        let (mut model_rounds, mut reference_rounds) = (StageLedger::rounds(), StageLedger::rounds());
+        for _ in 0..ScaleRun::ROUNDS {
+            ScaleDesign::front_end(&after.project, &mut reference_rounds);
+            ScaleDesign::front_end(&model.project, &mut model_rounds);
+        }
+        for _ in 0..ScaleRun::RUNS {
+            ScaleDesign::run(&after.compiled, &after.ir, &mut reference_rounds);
+            ScaleDesign::run(&model.compiled, &model.ir, &mut model_rounds);
+        }
+        ScaleMeasurement { model, before, after, model_rounds, reference_rounds }
+    }
+
+    /// The model's cost of the stage `name`, of the kind `kind`, over the reference device's cost of the same kind: the
+    /// sums of the rounds for the front end and the run, the slower of the two reference compiles for the compile.
+    fn ratio(&self, name: &str, kind: StageKind) -> f64 {
+        let (model, reference) = match kind {
+            StageKind::FrontEnd => (kind.clocked(&self.model_rounds.cost(name)), self.reference_rounds.clocked(kind, &StageKind::FRONT_END)),
+            StageKind::Run => (kind.clocked(&self.model_rounds.cost(name)), self.reference_rounds.clocked(kind, &StageKind::RUN)),
+            StageKind::Compile => (kind.clocked(&self.model.pass.cost(name)), kind.clocked(&self.before.pass.cost(name)).max(kind.clocked(&self.after.pass.cost(name)))),
+        };
+        model.as_secs_f64() / reference.as_secs_f64()
+    }
+
+    /// Every stage's ratio and bound, then the tables the ratios come from, and the machine's load.
+    fn table(&self) -> String {
+        let mut text = format!("load {:.1}; {} rounds of the front ends, {} of the runs\nstage | ratio | bound\n", ProcessCounters::load(), ScaleRun::ROUNDS, ScaleRun::RUNS);
+        for (stage, kind, bound) in ScaleRun::BOUNDS {
+            text.push_str(&format!("{stage} | {:.3} | {bound}\n", self.ratio(stage, kind)));
+        }
+        text.push_str(&self.model.pass.table(&format!("the model ({}, compiled into {}), one run through every stage:", self.model.source().display(), self.model.cache.path().display())));
+        text.push_str(&self.before.pass.table("the reference device, before the model:"));
+        text.push_str(&self.after.pass.table("the reference device, after the model:"));
+        text.push_str(&self.model_rounds.table("the model, the rounds added:"));
+        text.push_str(&self.reference_rounds.table("the reference device, the rounds added:"));
         text
     }
 }
@@ -383,43 +605,35 @@ impl StageLedger {
 struct ScaleRun;
 
 impl ScaleRun {
-    /// The bound of each stage: its processor time over the reference's, at most this. Twice the largest ratio of the
-    /// spike's runs of the kept model (spike.md: elaborate 2.4 to 3.7, plan 0.2, print 0.3 to 0.6, compile 25 to 34),
-    /// rounded up, and 0.5 for a stage that cost under a tenth of the reference, below which the ratio is noise: a
-    /// stage that doubles fails.
-    const BOUNDS: [(&'static str, f64); 9] = [
-        ("elaborate", 8.0),
-        ("plan", 1.0),
-        ("print", 2.0),
-        ("compile", 80.0),
-        ("bind", 0.5),
-        ("operating point", 0.5),
-        ("dc sweep", 0.5),
-        ("ac sweep", 0.5),
-        ("transient", 0.5),
+    /// The bound of each stage: its cost over the reference device's cost of the same kind, at most this. Twice the
+    /// largest ratio of eight runs of the test alone (spike.md, fix round 2: elaborate 4.05 to 4.49, plan 0.20 to 0.26,
+    /// print 0.44 to 0.49, compile 3.1 to 8.6, bind 1.44 to 1.51, DC sweep 0.45 to 0.50, AC sweep 0.13 to 0.15,
+    /// transient 2.64 to 2.92), rounded up, and 0.5 for a stage that cost under a tenth of its reference (the operating
+    /// point, 0.06 to 0.09), below which the ratio is noise: a stage that doubles fails.
+    const BOUNDS: [(&'static str, StageKind, f64); 9] = [
+        ("elaborate", StageKind::FrontEnd, 9.0),
+        ("plan", StageKind::FrontEnd, 1.0),
+        ("print", StageKind::FrontEnd, 1.0),
+        ("compile", StageKind::Compile, 18.0),
+        ("bind", StageKind::Run, 4.0),
+        ("operating point", StageKind::Run, 0.5),
+        ("dc sweep", StageKind::Run, 2.0),
+        ("ac sweep", StageKind::Run, 1.0),
+        ("transient", StageKind::Run, 6.0),
     ];
+
+    /// The rounds of the front ends of the model and the reference device, interleaved.
+    const ROUNDS: usize = 5;
+
+    /// The rounds of the runs of the model and the reference device, interleaved: more than of the front end, since a
+    /// run of the reference device takes a few milliseconds.
+    const RUNS: usize = 40;
 
     /// The memory a stage may take, its own peak or its compiler's, in kibibytes: the 2.5 GB under which the spike runs.
     const MEMORY: u64 = 2_500 * 1024;
 
     /// The variable that names a number of chains for the spike to measure, besides the kept size.
     const SPIKE: &'static str = "PIPERINE_SCALE_SPIKE_CHAINS";
-
-    /// The reference workload: the median processor time of three parses of the kept model's text, the same text at
-    /// every size measured.
-    fn reference() -> Duration {
-        let text = ScaleFixture::KEPT.text();
-        let text = text.as_str();
-        let mut runs: Vec<Duration> = (0..3)
-            .map(|_| {
-                let start = ProcessCounters::thread();
-                assert!(SourceParser::parse(text).diagnostics.is_empty(), "the fixture parses");
-                ProcessCounters::thread() - start
-            })
-            .collect();
-        runs.sort();
-        runs[1]
-    }
 
     /// The node `<ScaleBench>.<path>`.
     fn node(ir: &Ir, path: &str) -> NodeIdentifier {
@@ -467,29 +681,6 @@ impl ScaleRun {
         ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("ScaleBench", "v(g)", Coordinate::Time(last.time())), 1.0, last.get_node(&Self::node(ir, "g")).expect("v(g)"));
         assert!((last.time() - 5e-9).abs() < 1e-15, "the transient reaches its stop: {}", last.time());
     }
-
-    /// Every stage of `fixture`, measured, then the table printed.
-    fn measured(fixture: &ScaleFixture, reference: Duration) -> StageLedger {
-        let cache = tempfile::tempdir().expect("a cache of the spike's own");
-        let mut meter = StageLedger::new(cache.path());
-        let directory = tempfile::tempdir().expect("a directory for the fixture");
-        let path = directory.path().join("compact.msl");
-        std::fs::write(&path, fixture.text()).expect("the fixture is written");
-        let project = ParityProject::new(&path);
-        let ir = Arc::new(meter.measure("elaborate", || project.elaborate("ScaleBench").unwrap_or_else(|rejection| panic!("{rejection}"))));
-        let transpiler = meter.measure("plan", || Transpiler::new(ir.clone()).unwrap_or_else(|error| panic!("{error}")));
-        let source = meter.measure("print", || transpiler.source().unwrap_or_else(|error| panic!("{error}")));
-        assert!(!source.is_empty(), "the design prints");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
-        let compiled: Compiled = meter.measure("compile", || transpiler.compile(&settings).unwrap_or_else(|error| panic!("{error}")));
-        let mut circuit = meter.measure("bind", || compiled.circuit().unwrap_or_else(|error| panic!("{error}")));
-        meter.measure("operating point", || Self::operating_point(&mut circuit, &ir));
-        meter.measure("dc sweep", || Self::dc_sweep(&mut circuit, &ir));
-        meter.measure("ac sweep", || Self::ac_sweep(&mut circuit, &ir));
-        meter.measure("transient", || Self::transient(&mut circuit, &ir));
-        println!("{} chains of {} lets:\n{}", fixture.chains, ScaleFixture::CHAIN_LENGTH, meter.table(reference));
-        meter
-    }
 }
 
 #[test]
@@ -526,15 +717,15 @@ fn the_fixture_has_the_size_of_a_large_device_model() {
 fn the_large_model_runs_every_analysis_and_each_stage_stays_within_its_bound() {
     // T17: elaborated, planned, compiled and run through an operating point, a DC sweep, an AC sweep and a transient,
     // each stage within its bound; at the kept size, since the spike's own does not compile (spike.md, GAPS V17)
-    let before = ScaleRun::reference();
-    let meter = ScaleRun::measured(&ScaleFixture::KEPT, before);
-    let reference = before.max(ScaleRun::reference());
-    for (stage, bound) in ScaleRun::BOUNDS {
-        let cost = meter.cost(stage);
-        let ratio = cost.processor().as_secs_f64() / reference.as_secs_f64();
-        assert!(ratio <= bound, "the stage `{stage}` took {ratio:.1} times the reference, above its bound {bound}:\n{}", meter.table(reference));
+    let measurement = ScaleMeasurement::new(&ScaleFixture::KEPT.text());
+    let table = measurement.table();
+    println!("{} chain of {} lets:\n{table}", ScaleFixture::KEPT.chains, ScaleFixture::CHAIN_LENGTH);
+    for (stage, kind, bound) in ScaleRun::BOUNDS {
+        let ratio = measurement.ratio(stage, kind);
+        assert!(ratio <= bound, "the stage `{stage}` took {ratio:.3} times the reference device's {kind:?} work, above its bound {bound}:\n{table}");
         // T17: the memory a stage may take, its own and its compiler's, is the 2.5 GB the task sets
-        assert!(cost.peak.max(cost.child_peak) <= ScaleRun::MEMORY, "the stage `{stage}` took more than {} KiB:\n{}", ScaleRun::MEMORY, meter.table(reference));
+        let cost = measurement.model.pass.cost(stage);
+        assert!(cost.peak.max(cost.child_peak) <= ScaleRun::MEMORY, "the stage `{stage}` took more than {} KiB:\n{table}", ScaleRun::MEMORY);
     }
 }
 
@@ -546,5 +737,5 @@ fn the_size_the_variable_names_prints_the_cost_of_each_stage() {
         println!("SKIP: {} names no number of chains", ScaleRun::SPIKE);
         return;
     };
-    ScaleRun::measured(&ScaleFixture { chains }, ScaleRun::reference());
+    println!("{chains} chains of {} lets:\n{}", ScaleFixture::CHAIN_LENGTH, ScaleMeasurement::new(&ScaleFixture { chains }.text()).table());
 }

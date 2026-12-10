@@ -189,8 +189,7 @@ fn a_top_with_discrete_in_ports_starts_them_at_their_initial_values() {
     // spec edge 5: the port `en` is a net of the top that nothing writes after its initial value
     // `true` (contract "The top")
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let cache = tempfile::tempdir().expect("tmp");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let text = format!(
         "{DEVICES}\nmodule Top(in en: Bit = true) {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n}}\n"
     );
@@ -211,8 +210,7 @@ fn an_undriven_top_port_without_default_refuses_the_analysis() {
     // when the analysis starts refuses it with `E0187` naming the port; a drive at 0 gives it its
     // first value and the analysis runs
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let cache = tempfile::tempdir().expect("tmp");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let text = format!(
         "{DEVICES}\nmodule Top(in en: Bit) {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n}}\n"
     );
@@ -351,18 +349,17 @@ const TYPED_PARAMS: &str = "#[derive(Repr, PartialEq)]\nenum Mode { Fast, Slow }
 struct Typed;
 
 impl Typed {
-    /// A session of `TYPED_PARAMS` in a cache of its own, with the `--param` texts `texts` given before the run.
-    fn session_with(texts: &[(&str, &str)]) -> Result<(Session, tempfile::TempDir), Failure> {
+    /// A session of `TYPED_PARAMS`, with the `--param` texts `texts` given before the run.
+    fn session_with(texts: &[(&str, &str)]) -> Result<Session, Failure> {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let cache = tempfile::tempdir().expect("a cache");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = CompileCache::shared().settings();
         let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
         let overrides = RequestOverrides { param_texts, ..SessionOpening::flags("op", Some("Top")) };
-        SessionOpening::open(TYPED_PARAMS, &overrides, &settings).map(|session| (session, cache))
+        SessionOpening::open(TYPED_PARAMS, &overrides, &settings)
     }
 
     /// A session with no `--param`.
-    fn session() -> (Session, tempfile::TempDir) {
+    fn session() -> Session {
         Typed::session_with(&[]).unwrap_or_else(|f| panic!("{f}"))
     }
 
@@ -386,7 +383,7 @@ impl Typed {
 #[test]
 fn an_integer_param_set_by_text_in_range() {
     // PI-01 AC 4 (D24): a decimal, `0x`, `0b` literal with `_` in the range of `u8` is the value.
-    let (mut session, _cache) = Typed::session();
+    let mut session = Typed::session();
     for (text, wanted) in [("6", 6), ("0x1F", 31), ("0b101", 5), ("2_0", 20), ("255", 255)] {
         session.set_text("Top.l.n", text).unwrap_or_else(|f| panic!("`{text}`: {f}"));
         assert_eq!(Typed::shown(&session, "n"), piperine_api::TableCell::Integer(wanted), "`{text}`");
@@ -397,7 +394,7 @@ fn an_integer_param_set_by_text_in_range() {
 fn an_integer_out_of_range_is_e0802() {
     // PI-01 AC 4: 256 does not fit `u8`, `-1` is no `u8`, and `1.5` is no integer literal: each is E0802 naming
     // the param and the value, and the param keeps its value.
-    let (mut session, _cache) = Typed::session();
+    let mut session = Typed::session();
     for text in ["256", "-1", "1.5", "six"] {
         match session.set_text("Top.l.n", text) {
             Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.l.n") && message.contains(text), "{message}"),
@@ -410,7 +407,7 @@ fn an_integer_out_of_range_is_e0802() {
 #[test]
 fn an_enum_param_set_by_variant_name() {
     // PI-02 AC 3: `Slow` is the variant, bare or as `Mode::Slow`.
-    let (mut session, _cache) = Typed::session();
+    let mut session = Typed::session();
     assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Fast".into()), "the default");
     session.set_text("Top.l.md", "Slow").unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Slow".into()));
@@ -421,7 +418,7 @@ fn an_enum_param_set_by_variant_name() {
 #[test]
 fn an_unknown_variant_is_e0802_listing_the_variants() {
     // PI-02 AC 4: a name `Mode` does not declare is E0802 naming the param and listing the variants.
-    let (mut session, _cache) = Typed::session();
+    let mut session = Typed::session();
     match session.set_text("Top.l.md", "Medium") {
         Err(Failure::Host { code: "E0802", message }) => {
             assert!(message.contains("Top.l.md") && message.contains("`Medium`"), "{message}");
@@ -434,7 +431,7 @@ fn an_unknown_variant_is_e0802_listing_the_variants() {
 #[test]
 fn an_option_param_set_to_a_value_or_none() {
     // PI-03 AC 4: a value of `f64` is `Some` of it, bare or as `Some(..)`, and `None` is `None`.
-    let (mut session, _cache) = Typed::session();
+    let mut session = Typed::session();
     assert_eq!(Typed::literal(Typed::shown(&session, "rs")), "None", "left out: `None`");
     session.set_text("Top.l.rs", "2500").unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(Typed::shown(&session, "rs")), "Some(2500)");
@@ -449,7 +446,7 @@ fn an_option_param_set_to_a_value_or_none() {
 fn a_payload_enum_param_is_set_by_its_leaves_not_by_text() {
     // PI-02, §8.1.15: an enum with fields is a composite param, shown as its variant and set by leaves like any composite (D13):
     // a text for the whole param is E0802 naming the param and pointing at its leaves.
-    let (mut session, _cache) = Typed::session();
+    let mut session = Typed::session();
     assert!(matches!(Typed::shown(&session, "rating"), piperine_api::TableCell::Composite(_)), "{:?}", Typed::shown(&session, "rating"));
     match session.set_text("Top.l.rating", "Resistance") {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.l.rating") && message.contains("leaves"), "{message}"),
@@ -469,7 +466,7 @@ fn a_param_flag_is_read_by_the_params_type_before_the_run() {
             Ok(_) => panic!("{entry}={text}: accepted"),
         }
     }
-    let (session, _cache) = Typed::session_with(&[("Top.l.n", "0x6"), ("Top.l.md", "Slow"), ("Top.l.rs", "10")]).unwrap_or_else(|f| panic!("{f}"));
+    let session = Typed::session_with(&[("Top.l.n", "0x6"), ("Top.l.md", "Slow"), ("Top.l.rs", "10")]).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::shown(&session, "n"), piperine_api::TableCell::Integer(6));
     assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Slow".into()));
     assert_eq!(Typed::literal(Typed::shown(&session, "rs")), "Some(10)", "a number for an `Option<f64>` param is `Some` of it");
@@ -479,7 +476,7 @@ fn a_param_flag_is_read_by_the_params_type_before_the_run() {
 fn an_integer_above_2_pow_53_is_set_exactly() {
     // PI-01 AC 4, D24: a literal of a `u64` is the value: 2^53 + 1 is not rounded to 2^53, and the highest `u64` is accepted.
     for (text, wanted) in [("9007199254740993", 9_007_199_254_740_993_i128), ("18446744073709551615", i128::from(u64::MAX))] {
-        let (session, _cache) = Typed::session_with(&[("Top.l.big", text)]).unwrap_or_else(|f| panic!("{text}: {f}"));
+        let session = Typed::session_with(&[("Top.l.big", text)]).unwrap_or_else(|f| panic!("{text}: {f}"));
         assert_eq!(Typed::shown(&session, "big"), piperine_api::TableCell::Integer(wanted), "{text}");
     }
     // the description of the design (`Session::describe`, built nothing) shows the same exact value
@@ -512,8 +509,7 @@ impl Structural {
     /// The voltage of `node` at the operating point of `top` with the `--param` texts `texts`; the failure when it does not open.
     fn volts(top: &str, node: &str, texts: &[(&str, &str)]) -> Result<f64, Failure> {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let cache = tempfile::tempdir().expect("a cache");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = CompileCache::shared().settings();
         let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
         let overrides = RequestOverrides { param_texts, print: vec![node.to_string()], ..SessionOpening::flags("op", Some(top)) };
         let mut session = SessionOpening::open(STRUCTURAL, &overrides, &settings)?;
@@ -558,8 +554,7 @@ fn a_leaf_text_is_read_by_the_leafs_type() {
     // (`1` is E0802), an integer leaf an integer literal (`0x3`), a real leaf a number.
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let source = "struct Cfg { en: bool, n: u8, g: f64 }\nmodule Top() { cfg: Cfg = Cfg { en: false, n: 1, g: 1.0 }; signal a: Electrical; }\nanalog for Top { v(a, gnd) +> 0.0; }\n";
-    let cache = tempfile::tempdir().expect("a cache");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let with = |entry: &str, text: &str| {
         let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", Some("Top")) };
         SessionOpening::open(source, &overrides, &settings)
@@ -596,8 +591,7 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
     // composite, a scalar a placement scales, and an integer above 2^53
     let (_dir, file) = LoneSource::lone(PASSED);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let cache = tempfile::tempdir().expect("a cache");
-    let settings = || Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = || CompileCache::shared().settings();
     let texts = [("Top.w.n", "6"), ("Top.w.md", "Slow"), ("Top.w.rs", "3000"), ("Top.w.cfg.g", "2.5"), ("Top.w.rt", "2500"), ("Top.w.big", "9007199254740993")];
     let overrides = RequestOverrides { param_texts: texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect(), ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -624,10 +618,9 @@ fn a_described_option_and_leaf_reach_the_child() {
     // F38: `Top.w.rs=3000` shows `Some(3000)` in the child, not `None`; `Top.w.cfg.g=2.5` shows 2.5, not 1.0 (numeric `--param` form too)
     let (_dir, file) = LoneSource::lone(PASSED);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let cache = tempfile::tempdir().expect("a cache");
     let overrides = RequestOverrides { params: vec![("Top.w.cfg.g".into(), 2.5)], param_texts: vec![("Top.w.rs".to_string(), "3000".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: None, cache: cache.path().to_path_buf() })).unwrap_or_else(|f| panic!("{f}"));
+    let (_, metadata) = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}"));
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone()).unwrap_or_else(|| panic!("no `{path}`"));
     assert_eq!(Typed::literal(value("Top.w.i.rs")), "Some(3000)");
     assert!(format!("{:?}", value("Top.w.i.cfg")).contains("2.5"), "{:?}", value("Top.w.i.cfg"));
@@ -639,8 +632,7 @@ fn describing_a_request_shows_the_values_a_run_derives_of_every_param_type() {
     // (an integer, an enum) through the compiled derive, so it shows the values a run uses, not a refusal
     let (_dir, file) = LoneSource::lone(WRAPPED);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let cache = tempfile::tempdir().expect("a cache");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: settings.rustc.clone(), cache: settings.cache.clone() })).unwrap_or_else(|f| panic!("{f}"));
@@ -681,8 +673,7 @@ fn params_passed_through_a_wrappers_placement_run() {
     // `Option`): the child reads the parent's value, and a `set` of the parent's integer or enum reaches the child. The `Option`
     // keeps the value it elaborated to (a composite is not recomputed): setting it is E0802 pointing at the child.
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let cache = tempfile::tempdir().expect("a cache");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let mut session = SessionOpening::open(WRAPPED, &SessionOpening::flags("op", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
     let shown = |session: &Session, param: &str| session.metadata().params.into_iter().find(|p| p.path == format!("Top.w.i.{param}")).unwrap_or_else(|| panic!("no `{param}`")).value;
     assert_eq!(shown(&session, "n"), piperine_api::TableCell::Integer(4));
@@ -750,8 +741,7 @@ fn a_refused_text_is_named_as_the_user_wrote_it() {
     // a write the circuit refuses (the instance runs nothing, so it has no pin for the param) names the param and the text the user
     // gave, `Open` or `Some(0.5)`, never the enum's tag or the `value` leaf of an `Option`.
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let cache = tempfile::tempdir().expect("a cache");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let source = "enum Mode { Short, Open }\nmodule Top() { md: Mode = Mode::Short; vs: Option<f64>; signal a: Electrical; }\n";
     for (entry, text) in [("Top.md", "Open"), ("Top.vs", "Some(0.5)")] {
         let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", Some("Top")) };
@@ -772,8 +762,7 @@ fn a_structural_param_overrides_before_the_run_and_is_refused_during_it() {
     // GN-20 AC 2 and 3 (§8.1.2, MD-71 item 3): `count` is read by a const generic argument, so a `--param` of it elaborates
     // with its value (`Taps::<3>`, not `Taps::<2>`), and a host `set` of it once the session is open is `E0803` naming it
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let cache = tempfile::tempdir().expect("a cache");
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = CompileCache::shared().settings();
     let overrides = RequestOverrides { param_texts: vec![("Top.count".to_string(), "3".to_string())], stop: Some(1e-6), ..SessionOpening::flags("transient", Some("Top")) };
     let mut session = SessionOpening::open(GENERIC_ARGUMENT, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
     let bodies: Vec<String> = session.ir().bodies().map(|body| body.name().to_string()).collect();

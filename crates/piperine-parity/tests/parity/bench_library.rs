@@ -3,11 +3,14 @@
 //! bench solves it to 7.5 V.
 
 use piperine_parity::bench::Bench;
+use piperine_parity::compile_cache::FreshCache;
 use piperine_solver::prelude::AnalysisContext;
 
 #[test]
 fn the_rust_bench_runs_loaded_modules() {
-    let mut bench = Bench::load("divider");
+    // a cache that holds no design, so the build is seen and not a hit of the cache the tests share
+    let cache = FreshCache::seeded();
+    let mut bench = Bench::load_into("divider", &cache.settings());
     let compiled = bench.compiled();
     // the library was built and loaded: its source and its modules exist
     let source = std::fs::read_to_string(compiled.source_path()).expect("the generated source is kept on disk");

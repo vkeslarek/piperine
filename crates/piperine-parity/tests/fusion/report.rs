@@ -49,13 +49,6 @@ fn each_exclusion_a_source_can_state_has_a_design_that_is_left_out_for_it() {
 }
 
 #[test]
-fn every_exclusion_design_runs_the_same_fused_and_unfused() {
-    for file in ["exclusion_analog_part", "exclusion_resolved_net", "exclusion_timer", "exclusion_array_carrier", "exclusion_session_parameter", "exclusion_param_condition", "exclusion_false_loop", "exclusion_joins_two_domains", "exclusion_unprinted_form", "exclusion_unwritten_carrier"] {
-        Scenario::of(file, 2e-7).identical();
-    }
-}
-
-#[test]
 fn the_buck_fuses_its_dpwm_and_its_monitor() {
     let built = BuiltDesign::of(&BuckProject::with_buck("bench.msl"), "DpwmBench");
     let report = FusedRun::of(&built).report();

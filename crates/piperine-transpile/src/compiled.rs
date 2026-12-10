@@ -37,8 +37,8 @@ pub struct CompiledReport {
     pub rustc_invocations: u32,
     /// Whether the entry was already in the cache and loaded as it was.
     pub cache_hit: bool,
-    /// The compiler's standard error for the design's build: its warnings. Empty on a cache
-    /// hit, where nothing was built.
+    /// The compiler's standard error for the design's build: its warnings. On a cache hit, the
+    /// warnings of the build that made the entry, kept beside the library.
     pub warnings: String,
 }
 
