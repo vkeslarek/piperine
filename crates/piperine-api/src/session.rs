@@ -63,7 +63,7 @@ use crate::project::ApiProject;
 use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::statistics::TransientStatistics;
-use crate::compile_timing::{CompileTiming, FrontEndTiming, StageClock};
+use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
 use crate::run_timing::{RunTiming, StepStamps};
 
 /// How the design of a session was built.
@@ -667,11 +667,19 @@ impl Session {
         let mut clock = StageClock::start();
         let design = project.design(spec)?;
         let load = clock.since_last();
+        let (design, top) = Session::checked_design(design, spec)?;
+        let check = clock.since_last();
+        let (ir, top, aliases) = Session::elaborated(design, top, spec)?;
+        Ok((ir, top, aliases, FrontEndTiming { load, check, elaborate: clock.since_last() }))
+    }
+
+    /// A loaded design checked: its diagnostics empty, every item typed (reached from the top or not: a run fails as a
+    /// check does), its top chosen and checked. The design and its top.
+    fn checked_design(design: Design, spec: &RunSpec) -> Result<(Design, String), Failure> {
         if !design.diagnostics().is_empty() {
             let found = design.diagnostics().to_vec();
             return Err(Failure::Diagnostics { stage: "parse", design: Box::new(design), found });
         }
-        // every item is typed, reached from the top or not (S3, GN-09): a run fails as a check does
         if let Err(found) = Types::check_model(&design) {
             return Err(Session::diagnosed("typeck", design, found));
         }
@@ -679,14 +687,56 @@ impl Session {
         if let Err(found) = Types::check(&design, &top) {
             return Err(Session::diagnosed("typeck", design, found));
         }
-        // the before-run bindings of key params are elaboration inputs (analog-structure, AS-15 AC 1):
-        // the elaborator lowers the variant of their values; every other binding is written below
+        Ok((design, top))
+    }
+
+    /// A checked design elaborated at `top`. The before-run bindings of key params are elaboration inputs: the
+    /// elaborator lowers the variant of their values; every other binding is written after.
+    fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>), Failure> {
         let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
-        let check = clock.since_last();
         match Elaborator::new(&design).run_with(&top, &bound) {
-            Ok(ir) => Ok((Arc::new(ir), top, DeclaredAlias::of_design(&design), FrontEndTiming { load, check, elaborate: clock.since_last() })),
+            Ok(ir) => Ok((Arc::new(ir), top, DeclaredAlias::of_design(&design))),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),
         }
+    }
+
+    /// The stages of an open up to `last` and no further: what a bench that times one stage runs at a size whose later
+    /// stages it need not pay. The time of each stage run, the others zero; `Build` and `Library` run the compile
+    /// whole, `Bind` is [`Session::open`] itself.
+    pub fn open_until(project: &ApiProject, spec: &RunSpec, settings: &Settings, last: CompileStage) -> Result<CompileTiming, Failure> {
+        if last == CompileStage::Bind {
+            return Session::open(project, spec, settings).map(|session| session.compile_timing());
+        }
+        let mut timing = CompileTiming::default();
+        let mut clock = StageClock::start();
+        let design = project.design(spec)?;
+        timing.set(CompileStage::Load, clock.since_last());
+        if last == CompileStage::Load {
+            return Ok(timing);
+        }
+        let (design, top) = Session::checked_design(design, spec)?;
+        timing.set(CompileStage::Check, clock.since_last());
+        if last == CompileStage::Check {
+            return Ok(timing);
+        }
+        let (ir, _, _) = Session::elaborated(design, top, spec)?;
+        timing.set(CompileStage::Elaborate, clock.since_last());
+        if last == CompileStage::Elaborate {
+            return Ok(timing);
+        }
+        let transpiler = Transpiler::new(ir).map_err(|e| Failure::Backend(e.to_string()))?;
+        timing.set(CompileStage::Plan, clock.since_last());
+        if last == CompileStage::Plan {
+            return Ok(timing);
+        }
+        if last == CompileStage::Print {
+            transpiler.source().map_err(|e| Failure::Backend(e.to_string()))?;
+            timing.set(CompileStage::Print, clock.since_last());
+            return Ok(timing);
+        }
+        let compiled = transpiler.compile(settings).map_err(|e| Failure::Backend(e.to_string()))?;
+        timing.set_compile(compiled.report());
+        Ok(timing)
     }
 
     /// What a `noise` run measures and refers to, resolved at open; `None` for any other analysis.

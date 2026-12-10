@@ -121,9 +121,46 @@ impl CompileSeries {
         [SeriesKind::Flops, SeriesKind::Pipeline, SeriesKind::Chain, SeriesKind::Grid, SeriesKind::Generated, SeriesKind::Aliased].into_iter().map(|kind| BenchSeries { kind }).collect()
     }
 
-    /// Every case of every series at every compile size, series by series, ascending.
-    pub fn cases() -> Vec<BenchCase> {
-        CompileSeries::all().iter().flat_map(|series| series.compile_sizes().iter().map(|&size| series.case(size))).collect()
+    /// Every case of every series at every compile size, series by series, ascending, each as an id: a case's source
+    /// is not built until it is asked for, since the largest are tens of megabytes.
+    pub fn ids() -> Vec<CompileCaseId> {
+        CompileSeries::all().into_iter().flat_map(|series| series.compile_sizes().iter().map(move |&size| CompileCaseId { series, size })).collect()
+    }
+
+    /// The case named `name`, with its source built; `None` for a name no id has.
+    pub fn named(name: &str) -> Option<BenchCase> {
+        CompileSeries::ids().into_iter().find(|id| id.name() == name).map(|id| id.case())
+    }
+}
+
+/// A series and a size of the compile bench: what names a case before its source is built.
+#[derive(Clone, Copy, Debug)]
+pub struct CompileCaseId {
+    /// The series.
+    pub series: BenchSeries,
+    /// The elements.
+    pub size: usize,
+}
+
+impl CompileCaseId {
+    /// The name of the case: the series' then the size.
+    pub fn name(&self) -> String {
+        format!("{}{}", self.series.name(), self.size)
+    }
+
+    /// Whether the case is heavy (a hundred thousand elements or more).
+    pub fn heavy(&self) -> bool {
+        self.series.is_heavy(self.size)
+    }
+
+    /// Whether the case is a million elements.
+    pub fn million(&self) -> bool {
+        self.series.is_million(self.size)
+    }
+
+    /// The case, its source built.
+    pub fn case(&self) -> BenchCase {
+        self.series.case(self.size)
     }
 }
 

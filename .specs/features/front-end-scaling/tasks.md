@@ -291,16 +291,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_compile_line_names_every_stage_and_size`
-- [ ] new test: `a_case_over_budget_is_skipped_and_not_passed`
-- [ ] `on_demand_targets_are_registered` passes with the new entry
-- [ ] `COMPILE_BENCH=flops1000 cargo test --release -p piperine-api --test compile_bench -- --nocapture` prints one `COMPILE flops1000` line
-- [ ] Gate check passes: bench (`Run compileunit`, `Run suite`)
+- [x] new test: `a_compile_line_names_every_stage_and_size`
+- [x] new test: `a_case_over_budget_is_skipped_and_not_passed`
+- [x] `on_demand_targets_are_registered` passes with the new entry
+- [x] `COMPILE_BENCH=flops1000 cargo test --release -p piperine-api --test compile_bench -- --nocapture` prints one `COMPILE flops1000` line
+- [x] Gate check passes: bench (`Run compileunit`, `Run suite`)
 
 **Tests**: integration
 **Gate**: bench
 
 **Commit**: `test(api): the compile bench and its line per case`
+
+**Done (T5)**: The on-demand target `compile_bench` (`piperine-api/tests/compile_bench/{main,measure,report,outcome,selection}.rs`, `test = false`): each case runs in a process of its own (the parent re-invokes this binary on `the_compile_bench_case`), so `COMPILE_BENCH_BUDGET_S` kills a case and prints `SKIPPED (budget: ...)`, and a case killed by the kernel prints `FAILED`; a skip or a failure is never a pass. Each case opens cold (a temporary cache holding only the ABI crate's build, copied from `COMPILE_BENCH_CACHE`) then warm, and prints `COMPILE <case> n= cold_s= warm_s= load_s= ... bind_s= source_bytes= table_bytes= peak_kb=` (`table_bytes` is 0 until the tables exist; `peak_kb` is the process's `VmHWM`). `COMPILE_BENCH` names cases or series; `_HEAVY` and `_MILLION` admit 100 000 and 1 000 000; `_UNTIL=<stage>` stops after a stage through the new `Session::open_until` (the stage the case reached when killed is not reported: the child prints no progress; the line says how it ended and when). Registered in `ON_DEMAND_TARGETS` and the README's second `--no-run` line (`target_plan.tsv` counts no `test = false` target, so it holds no row). `CompileSeries::ids` builds a case's source only when asked: the million-element sources are tens of megabytes. `COMPILE_BENCH=flops1000 ... the_compile_bench` printed one line: `COMPILE flops1000 n=1000 cold_s=2.884 warm_s=0.821 ... build_s=2.123 ... source_bytes=474277 peak_kb=45592` (indicative, the machine is shared). New words: `aliased` (earlier), `cold`, `kibibytes`. Gate: build clean, `Run compileunit` (3 tests, release) and `Run suite` pass; the census is re-pinned in the next commit.
 
 ---
 

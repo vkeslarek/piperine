@@ -486,6 +486,7 @@ coefficients
 coexist
 coherence
 coincident
+cold
 collapse
 collapses
 collapsible
@@ -1576,6 +1577,7 @@ keyed
 keys
 keyword
 keywords
+kibibytes
 kick
 kids
 kilohertz

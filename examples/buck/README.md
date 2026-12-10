@@ -153,12 +153,12 @@ passed on the last on-demand run). To check that they still compile without runn
 
 ```sh
 cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run
-cargo test -p piperine-api --test buck_long --test digital_bench --test digital_bench_heap --no-run
+cargo test -p piperine-api --test buck_long --test digital_bench --test digital_bench_heap --test compile_bench --no-run
 cargo test -p piperine-cli --test buck --test book_buck --no-run
 cargo test -p piperine --test buck_scenarios --test book_buck --no-run
 ```
 
-Two on-demand targets are not about the buck but follow the same rule: `digital_bench` (the timed bench of
+Three on-demand targets are not about the buck but follow the same rule: `digital_bench` (the timed bench of
 digital-only designs beside its Verilator twins) is compiled by the second `--no-run` line above; it runs
 alone on the machine, by name, as `cargo test --release -p piperine-api --test digital_bench -- --nocapture`
 `digital_bench_heap` (memory and allocation gates under the counting allocator) by the same line and
@@ -168,4 +168,9 @@ alone on the machine, by name, as `cargo test --release -p piperine-api --test d
 and with `DIGITAL_BENCH_GATE=1`: one process for every case inflates the later cases by 30 % to 4x. `DIGITAL_BENCH_LONG=1`
 adds the capped 20 000 000-cycle run, `DIGITAL_BENCH_HEAVY=1` the 100 000-element cases (heavy, alone), and
 `DIGITAL_BENCH_MODES=1` the forced `Full` and `Tracked` modes beside each case. The figures of record are in
-`.specs/features/digital-performance/diagnosis.md`.
+`.specs/features/digital-performance/diagnosis.md`. `compile_bench` (the cold and the warm open of the six series
+of designs, the seconds of each stage of the open, a process per case with a wall budget) is compiled by the same second
+`--no-run` line and runs alone on the machine, by name, as `cargo test --release -p piperine-api --test compile_bench -- --nocapture`;
+`COMPILE_BENCH` selects cases or series, `COMPILE_BENCH_HEAVY=1` the 100 000 cases, `COMPILE_BENCH_MILLION=1` the 1 000 000 ones,
+`COMPILE_BENCH_UNTIL=<stage>` stops each open after a stage and `COMPILE_BENCH_BUDGET_S` bounds a case
+(`.specs/features/front-end-scaling/`).

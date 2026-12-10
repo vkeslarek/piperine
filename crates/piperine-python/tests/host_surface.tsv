@@ -205,6 +205,7 @@ CompileTiming	-	exception	the stages of an open are the Rust compile bench's mea
 CompileTiming::stage	-	exception	the stages of an open are the Rust compile bench's measurement
 CompileTiming::total	-	exception	the stages of an open are the Rust compile bench's measurement
 CompileTiming::compiler_ran	-	exception	the stages of an open are the Rust compile bench's measurement
+Session::open_until	-	exception	the stages of an open are the Rust compile bench's measurement
 Session::compile_timing	-	exception	the stages of an open are the Rust compile bench's measurement
 Session	Session	bound	the session facade
 Session	Session.__enter__	bound	the context manager enter

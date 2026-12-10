@@ -430,7 +430,7 @@ impl OnDemandManifest {
 /// directory, target name, why. `test = false` is a way to say "by name only", never a way to
 /// switch a test off, so every flagged target is named here and in `examples/buck/README.md`'s
 /// "On demand" block (`on_demand_targets_are_registered`).
-const ON_DEMAND_TARGETS: [(&str, &str, &str); 14] = [
+const ON_DEMAND_TARGETS: [(&str, &str, &str); 15] = [
     ("crates/piperine-parity", "buck_whole", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_dpwm", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_control", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
@@ -440,6 +440,7 @@ const ON_DEMAND_TARGETS: [(&str, &str, &str); 14] = [
     ("crates/piperine-parity", "buck_closed_loop", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-api", "buck_long", "the 600 us start of `examples/buck` through the host library; run by name (MD-77)"),
     ("crates/piperine-api", "digital_bench", "the timed bench of digital-only designs beside its Verilator twins, alone on the machine; run by name (digital-performance)"),
+    ("crates/piperine-api", "compile_bench", "the timed cold and warm open of the six series of designs, a process per case, alone on the machine; run by name (front-end-scaling)"),
     ("crates/piperine-api", "digital_bench_heap", "the memory and allocation gates of the digital bench under the counting allocator, alone on the machine; run by name (digital-performance)"),
     ("crates/piperine-cli", "buck", "the binary on `examples/buck`'s `idle` and `startup` runs; run by name (MD-77)"),
     (".", "buck_scenarios", "SPEC S2 to S10 of `examples/buck` under a Rust host; run by name (MD-77)"),
@@ -583,6 +584,7 @@ fn the_on_demand_targets_are_the_buck_set() {
         "crates/piperine-parity:buck_closed_loop",
         "crates/piperine-api:buck_long",
         "crates/piperine-api:digital_bench",
+        "crates/piperine-api:compile_bench",
         "crates/piperine-api:digital_bench_heap",
         "crates/piperine-cli:buck",
         "crates/piperine-cli:book_buck",

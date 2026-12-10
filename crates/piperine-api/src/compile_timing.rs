@@ -78,19 +78,30 @@ impl CompileTiming {
         self.compiler_ran
     }
 
+    /// Notes the time of `stage`.
+    pub(crate) fn set(&mut self, stage: CompileStage, time: Duration) {
+        self.stages[stage as usize] = time;
+    }
+
+    /// Notes the stages of the compile `report` holds: plan, print, build and library, and whether the compiler ran.
+    pub(crate) fn set_compile(&mut self, report: &CompiledReport) {
+        self.set(CompileStage::Plan, report.plan);
+        self.set(CompileStage::Print, report.transpile);
+        self.set(CompileStage::Build, report.build);
+        self.set(CompileStage::Library, report.load + report.shape);
+        self.compiler_ran = report.rustc_invocations > 0;
+    }
+
     /// The timing of an open whose front end took `front` and whose compile was `report`, the whole open having taken
     /// `opened`: the bind stage is what the other seven leave of it.
     pub(crate) fn of(front: &FrontEndTiming, report: &CompiledReport, opened: Duration) -> CompileTiming {
-        let mut timing = CompileTiming { stages: [Duration::ZERO; 8], compiler_ran: report.rustc_invocations > 0 };
-        timing.stages[CompileStage::Load as usize] = front.load;
-        timing.stages[CompileStage::Check as usize] = front.check;
-        timing.stages[CompileStage::Elaborate as usize] = front.elaborate;
-        timing.stages[CompileStage::Plan as usize] = report.plan;
-        timing.stages[CompileStage::Print as usize] = report.transpile;
-        timing.stages[CompileStage::Build as usize] = report.build;
-        timing.stages[CompileStage::Library as usize] = report.load + report.shape;
-        let counted: Duration = timing.stages.iter().sum();
-        timing.stages[CompileStage::Bind as usize] = opened.saturating_sub(counted);
+        let mut timing = CompileTiming::default();
+        timing.set(CompileStage::Load, front.load);
+        timing.set(CompileStage::Check, front.check);
+        timing.set(CompileStage::Elaborate, front.elaborate);
+        timing.set_compile(report);
+        let counted = timing.total();
+        timing.set(CompileStage::Bind, opened.saturating_sub(counted));
         timing
     }
 }
