@@ -35,6 +35,10 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
   14:37 under a load of 1.6 to 2.4 (this lane's builds on the other cores). Stages until `plan`.
 - 2026-12-10, T18: the before (the T17 binary) and the after (the T18 binary) alternated twice at 14:35, at 10 000
   until `plan`, under a load of 2.4 to 2.0.
+- 2026-12-10, T19: the before (the T18 binary) and the after (the T19 binary) alternated twice at 14:48 at 10 000
+  until `print`, under a load of 17.9 to 13.0 (another lane's builds on the other cores; core 2 alone); then the
+  T19 binary at 100 000 at 14:49 (load 11.6) and the T18 binary on `grid100000` at 14:50 (load 7.4). The 100 000
+  rows of flops and pipeline compare with the T17 binary's figures, the T18 binary not being run there.
 
 ## Rows
 
@@ -87,6 +91,14 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 | T18 | pipeline10000 | plan | 0.906 | 0.829 | T18 |
 | T18 | chain10000 | plan | 0.197 | 0.142 | T18 |
 | T18 | aliasflops10000 | plan | 0.264 | 0.212 | T18 |
+| T19 | flops10000 | plan | 0.350 | 0.085 | T19 |
+| T19 | pipeline10000 | plan | 2.303 | 0.233 | T19 |
+| T19 | chain10000 | plan | 0.226 | 0.117 | T19 |
+| T19 | grid10000 | plan | 0.299 | 0.053 | T19 |
+| T19 | aliasflops10000 | plan | 0.381 | 0.134 | T19 |
+| T19 | grid100000 | plan | 121.522 | 0.810 | T19 |
+| T19 | flops100000 | plan | 109.587 | 1.284 | T19 |
+| T19 | pipeline100000 | plan | 316.208 | 14.836 | T19 |
 
 ## The front end at 100 000 (T15)
 

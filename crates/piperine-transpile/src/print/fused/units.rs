@@ -1,7 +1,8 @@
 //! `FusedUnits`: the units of a design, printed once, and the fusion plan they were printed from. A domain whose
 //! unit the printer refuses (a form the kernels or the flat state do not hold) is not printed: each of its members is
 //! left out of fusion as `FusionExclusion::UnprintedForm` with the refusal's text, the domains are grouped again
-//! without them, and the members run on the event engine as their own devices, as before.
+//! without them, and the members run on the event engine as their own devices, as before. Each unit's `PlaceIndex` is
+//! built from the plan it is printed from, so a unit planned again has an index of its own.
 
 use std::collections::BTreeSet;
 
@@ -10,7 +11,7 @@ use piperine_plan::{BodyPlan, FusedUnitPlan, FusionExclusion, FusionPlan};
 
 use crate::TranspileError;
 use crate::print::ShapePrinter;
-use crate::print::fused::{FusedModule, FusedUnitPrinter, WorkLayout};
+use crate::print::fused::{FusedModule, FusedUnitPrinter, PlaceIndex, WorkLayout};
 
 /// The units of a design: the fusion plan, the shape of each unit and its module, by domain.
 #[derive(Clone, Debug)]
@@ -50,7 +51,8 @@ impl FusedUnits {
             let refused = |text: String| (domain.domain.members.clone(), text);
             let unit = plan.unit(ir, plans, index).map_err(|error| refused(error.to_string()))?;
             let layout = WorkLayout::of(ir, plans, domain, &unit);
-            let module = FusedUnitPrinter::new(ir, plans, (index, domain), &unit, &layout).module(&mut shapes_printer, &mut uses).map_err(|error: TranspileError| refused(error.to_string()))?;
+            let places = PlaceIndex::of(domain);
+            let module = FusedUnitPrinter::new(ir, plans, (index, domain), &unit, (&layout, &places)).module(&mut shapes_printer, &mut uses).map_err(|error: TranspileError| refused(error.to_string()))?;
             shapes.push(unit);
             modules.push(module);
         }

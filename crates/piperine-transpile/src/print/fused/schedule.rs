@@ -12,6 +12,7 @@ use crate::TranspileError;
 use crate::print::Text;
 use crate::print::fused::kernel::KernelPrinter;
 use crate::print::fused::layout::{MemberPlaces, WorkLayout};
+use crate::print::fused::place_index::PlaceIndex;
 
 /// The kind of a schedule run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +102,8 @@ pub struct SchedulePrinter<'a> {
     pub unit: &'a FusedUnitPlan,
     /// Its flat state.
     pub layout: &'a WorkLayout,
+    /// The places of its nets, params, members, sites and triggers, by key.
+    pub places: &'a PlaceIndex,
 }
 
 impl<'a> SchedulePrinter<'a> {
@@ -112,7 +115,7 @@ impl<'a> SchedulePrinter<'a> {
 
     /// The places of `member`.
     fn places(&self, member: InstanceId) -> Result<MemberPlaces<'a>, TranspileError> {
-        Ok(MemberPlaces { domain: self.domain, layout: self.layout, unit: self.unit, instance: self.ir.instance(member), plan: self.plan(member)? })
+        Ok(MemberPlaces { domain: self.domain, layout: self.layout, unit: self.unit, instance: self.ir.instance(member), plan: self.plan(member)?, index: self.places })
     }
 
     /// A form of `member` the unit does not hold, refused by name.

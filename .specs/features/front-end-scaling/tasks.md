@@ -642,17 +642,19 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_place_is_found_by_one_lookup_whatever_the_unit_size` (units of 100 and 10 000 members: scanned entries per lookup are equal)
-- [ ] new test: `a_design_printed_twice_is_the_same_bytes`
-- [ ] new test: `a_replanned_unit_has_an_index_of_its_own`
-- [ ] the transpile goldens and `the_fusion_report_of_the_bench_cases_is_pinned` pass unedited
-- [ ] `gains.md` gains this task's row (`grid` at 10 000 and 100 000 until print: 53 s before)
-- [ ] Gate check passes: golden, bench; `Run fusion`
+- [x] new test: `a_place_is_found_by_one_lookup_whatever_the_unit_size` (units of 100 and 10 000 members: scanned entries per lookup are equal)
+- [x] new test: `a_design_printed_twice_is_the_same_bytes`
+- [x] new test: `a_replanned_unit_has_an_index_of_its_own`
+- [x] the transpile goldens and `the_fusion_report_of_the_bench_cases_is_pinned` pass unedited
+- [x] `gains.md` gains this task's row (`grid` at 10 000 and 100 000 until print: 53 s before)
+- [x] Gate check passes: golden, bench; `Run fusion`
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): the places of a fused unit are found by key`
+
+**Done (T19)**: `PlaceIndex` (`print/fused/place_index.rs`, `NetPlace` moved there from `layout.rs`): built once per unit from its `FusedDomainPlan`, it maps a net to its place (register, definition, boundary input, boundary output, the first of each, in that priority), a net to its previous slot and `changed` byte, a param input to its boundary input, a member to its ordinal, (member, reaction, statement) to its site, a member reaction to its trigger, and an output to the registers committed before it. `MemberPlaces` carries the index and reads it for `net_place`, `previous`, `changed`, `param`, `ordinal`, the statement site, the trigger and the output's `committed_before`; `SchedulePrinter` and `FusedUnitPrinter` hand it on. `FusedUnits::of` builds an index per domain of the plan it prints, so a domain planned again after a refusal is printed from an index of the plan made again. Decision: the index counts each keyed lookup as one entry scanned (a hash or ordered-map probe), which is the figure the test compares between the sizes. Tests (`piperine-transpile` `digital`, `fused_places`): `a_place_is_found_by_one_lookup_whatever_the_unit_size` (the unit of `flops100` and of `flops10000`: every place, previous, `changed`, ordinal, trigger, site, param and output asked, each answer the scan's, one entry per lookup at both sizes), `a_design_printed_twice_is_the_same_bytes` (the seven bench cases, twice from one transpiler and once from another), `a_replanned_unit_has_an_index_of_its_own` (a design whose domain is refused for `prev()` of a definition: the index of the plan made again answers as its scan and holds no refused member). The ledger rows C19 and C20 are closed. Gain: the plan stage at 100 000, grid 121.5 s to 0.81 s, flops 109.6 s (T17) to 1.28 s, pipeline 316.2 s (T17) to 14.8 s; the profile of `pipeline100000` puts what is left in `FusedUnitPrinter::tracked_text` (T20). Gate: build of the workspace with every target clean, `cargo test -p piperine-transpile`, `cargo test -p piperine-parity --test fusion`, `twins`, `integrated`, the guards; the census is re-pinned in the next commit.
 
 ---
 

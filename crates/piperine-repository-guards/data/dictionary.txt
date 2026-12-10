@@ -169,6 +169,7 @@ arrow
 arrows
 article
 as
+ask
 asked
 asker
 asks
@@ -2462,6 +2463,7 @@ replace
 replaced
 replacement
 replaces
+replanned
 replay
 replays
 repoint

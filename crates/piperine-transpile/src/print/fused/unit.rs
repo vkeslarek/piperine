@@ -30,6 +30,7 @@ use piperine_plan::{BodyPlan, FusedDomainPlan, FusedSites, FusedUnitPlan, Fusion
 
 use crate::TranspileError;
 use crate::print::fused::layout::{BlockRegion, WorkLayout};
+use crate::print::fused::place_index::PlaceIndex;
 use crate::print::fused::schedule::{RunKind, ScheduleTable, SchedulePrinter};
 use crate::print::{ShapePrinter, Text};
 
@@ -75,10 +76,10 @@ impl<'a> FusedUnitPrinter<'a> {
         Text::generated(&format!("fused{index}"))
     }
 
-    /// The printer of unit `index` of `domain`, whose shape is `unit` and flat state `layout`, in the design `ir` planned
-    /// as `plans`.
-    pub fn new(ir: &'a Ir, plans: &'a [Option<BodyPlan>], (index, domain): (usize, &'a FusedDomainPlan), unit: &'a FusedUnitPlan, layout: &'a WorkLayout) -> FusedUnitPrinter<'a> {
-        FusedUnitPrinter { index, schedule: SchedulePrinter { ir, plans, domain, unit, layout } }
+    /// The printer of unit `index` of `domain`, whose shape is `unit`, flat state `layout` and places by key `places`, in
+    /// the design `ir` planned as `plans`.
+    pub fn new(ir: &'a Ir, plans: &'a [Option<BodyPlan>], (index, domain): (usize, &'a FusedDomainPlan), unit: &'a FusedUnitPlan, (layout, places): (&'a WorkLayout, &'a PlaceIndex)) -> FusedUnitPrinter<'a> {
+        FusedUnitPrinter { index, schedule: SchedulePrinter { ir, plans, domain, unit, layout, places } }
     }
 
     /// The raw shape of the unit.
@@ -175,7 +176,7 @@ impl<'a> FusedUnitPrinter<'a> {
         for byte in &schedule.domain.state.triggers {
             let instance = schedule.ir.instance(byte.about.instance);
             let plan = schedule.plans.get(instance.body().id().index()).and_then(Option::as_ref).ok_or_else(|| self.unsupported("a member with no plan"))?;
-            let places = crate::print::fused::layout::MemberPlaces { domain: schedule.domain, layout: schedule.layout, unit: schedule.unit, instance, plan };
+            let places = crate::print::fused::layout::MemberPlaces { domain: schedule.domain, layout: schedule.layout, unit: schedule.unit, instance, plan, index: schedule.places };
             let fired = places.on(byte.about.reaction).ok_or_else(|| self.unsupported(&format!("the `on` of reaction {} of {}", byte.about.reaction, instance.path())))?;
             let fired = fired.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
             triggers.push(format!("runtime::TriggerPlace {{ trigger: {}, fired: &[{fired}] }}", schedule.layout.derived.value + byte.offset));
