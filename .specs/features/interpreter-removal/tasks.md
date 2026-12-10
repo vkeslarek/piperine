@@ -748,11 +748,11 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Unit test `a_derive_of_a_design_that_was_not_compiled_is_e0802` (a set of `Top.t` with `&Underived`: `E0802`, the message names `Top.m.rr` and "was not compiled", names no backend, nothing written) replaces `the_interpreter_refuses_a_set_others_derive_from`
-- [ ] Integration tests in `tests/session/session.rs`: `describing_a_request_shows_the_values_a_run_derives_of_every_param_type` (the renamed existing test, assertions unchanged) and `describing_a_request_that_sets_no_param_builds_nothing` (the settings closure is never called; also for a set on a design with no binding)
-- [ ] `a_set_derives_its_children`, `a_refused_child_restores_every_param`, `a_derived_param_cannot_be_set_directly` and every test of `tests/host/derived.rs` pass unedited apart from `Some(&Scales)` becoming `&Scales`
-- [ ] `git grep -nE 'Evaluated|InterpreterWalk|Option<&dyn Derive>' -- crates/piperine-api` is empty
-- [ ] Gate passes: `cargo test -p piperine-api`, `cargo test -p piperine-cli --test commands info`
+- [x] Unit test `a_derive_of_a_design_that_was_not_compiled_is_e0802` (a set of `Top.t` with `&Underived`: `E0802`, the message names `Top.m.rr` and "was not compiled", names no backend, nothing written) replaces `the_interpreter_refuses_a_set_others_derive_from`
+- [x] Integration tests in `tests/session/session.rs`: `describing_a_request_shows_the_values_a_run_derives_of_every_param_type` (the renamed existing test, assertions unchanged) and `describing_a_request_that_sets_no_param_builds_nothing` (the settings closure is never called; also for a set on a design with no binding)
+- [x] `a_set_derives_its_children`, `a_refused_child_restores_every_param`, `a_derived_param_cannot_be_set_directly` and every test of `tests/host/derived.rs` pass unedited apart from `Some(&Scales)` becoming `&Scales`
+- [x] `git grep -nE 'Evaluated|InterpreterWalk|Option<&dyn Derive>' -- crates/piperine-api` is empty
+- [x] Gate passes: `cargo test -p piperine-api`, `cargo test -p piperine-cli --test commands info`
 
 **Tests**: unit + integration
 **Gate**: Quick

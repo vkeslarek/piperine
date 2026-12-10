@@ -597,8 +597,8 @@ fn a_described_option_and_leaf_reach_the_child() {
 }
 
 #[test]
-fn describing_a_rust_request_shows_the_values_a_run_derives_of_every_param_type() {
-    // F36, HII-10: `describe` of a Rust request with `Top.w.n = 6` and `Top.w.md = Slow` evaluates what the placement passes to the child
+fn describing_a_request_shows_the_values_a_run_derives_of_every_param_type() {
+    // F36, HII-10, IR-P3 AC 1: `describe` of a request with `Top.w.n = 6` and `Top.w.md = Slow` evaluates what the placement passes to the child
     // (an integer, an enum) through the compiled derive, so it shows the values a run uses, not a refusal
     let (_dir, file) = LoneSource::lone(WRAPPED);
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
@@ -610,6 +610,32 @@ fn describing_a_rust_request_shows_the_values_a_run_derives_of_every_param_type(
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone());
     assert_eq!(value("Top.w.i.n"), Some(piperine_api::TableCell::Integer(6)));
     assert_eq!(value("Top.w.i.md"), Some(piperine_api::TableCell::Text("Slow".into())));
+}
+
+#[test]
+fn describing_a_request_that_sets_no_param_builds_nothing() {
+    // IR-P3 AC 2: a request that sets no param, or that sets one on a design where no placement derives a param, is described
+    // without the settings: nothing is compiled
+    let asked = std::cell::Cell::new(0);
+    let settings = || -> Result<Settings, Failure> {
+        asked.set(asked.get() + 1);
+        Err(Failure::Backend("the settings were asked for".into()))
+    };
+    let (_dir, file) = LoneSource::lone(WRAPPED);
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &SessionOpening::flags("op", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
+    let (top, metadata) = Session::describe(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(top, "Top");
+    let value = |metadata: &piperine_api::Metadata, path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone());
+    assert_eq!(value(&metadata, "Top.w.i.n"), Some(piperine_api::TableCell::Integer(4)), "the elaborated value");
+    let underived = format!("{DEVICES}\nmodule Top() {{ level: f64 = 1.0; signal a: Electrical; let v1 = Vsource(a, gnd) {{ dc: 2.0 }}; let r1 = Resistor(a, gnd) {{ r: 1k }}; }}\n");
+    let (_dir, file) = LoneSource::lone(&underived);
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { params: vec![("Top.level".to_string(), 3.0)], ..SessionOpening::flags("op", Some("Top")) };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let (_, metadata) = Session::describe(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(value(&metadata, "Top.level"), Some(piperine_api::TableCell::Real(3.0)), "the set is shown");
+    assert_eq!(asked.get(), 0, "the settings are never asked for");
 }
 
 #[test]

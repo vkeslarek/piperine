@@ -414,3 +414,4 @@ code-clarity	C12	piperine-cli/twins::the_two_backends_print_the_same_bytes	the i
 msl-cli	C110	piperine-cli/twins::the_two_backends_print_the_same_bytes	the interpreter is removed
 transient-performance	C46	piperine-cli/twins::the_two_backends_print_the_same_bytes	the interpreter is removed
 msl-cli	C43	piperine-cli/commands::run::a_bad_backend_exits_2_for_the_flag_and_1_otherwise	the flag is removed
+host-ii	C81	piperine-api/lib::params::tests::the_interpreter_refuses_a_set_others_derive_from	the interpreter is removed; a derive of a design that was not compiled is E0802 (params::tests::a_derive_of_a_design_that_was_not_compiled_is_e0802)

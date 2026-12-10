@@ -54,7 +54,7 @@ use crate::metadata::Metadata;
 use crate::leaf_input::LeafInput;
 use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
 use crate::pins::{PinPins, Unbound};
-use crate::params::{Changed, Derive, Evaluated, Params};
+use crate::params::{Changed, Derive, Params, Underived};
 use crate::plot::Plot;
 use crate::probe::Probe;
 use crate::record::{Record, RecordDelivery, RecordSink, Streams};
@@ -271,7 +271,7 @@ impl ParamTarget {
 impl Session {
     /// Writes `input` to `leaf` of the composite param `path` names, exactly at any width: the whole value after the write is
     /// checked against the param's `where` (`E0317`) before anything is changed, then written.
-    pub(crate) fn set_leaf(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
+    pub(crate) fn set_leaf(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
         let change = table.leaf_change(&path.instance, &path.param, leaf, input)?;
         Session::write_composite(table, derive, circuit, path, &change.label(), change.bytes, &input.shown())
     }
@@ -279,7 +279,7 @@ impl Session {
     /// Writes `text` to the param `path` names as its type reads it (D24): an integer
     /// literal, a variant name, `None` or a value of `T`. A refusal changes nothing (`E0802`). An integer an
     /// `f64` cannot hold is written as its exact pin bytes.
-    pub(crate) fn set_text_param(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
+    pub(crate) fn set_text_param(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
         Session::write_text(table, derive, circuit, ir, path, text).map_err(|failure| Session::name_text(failure, &path.label(), text))
     }
 
@@ -296,7 +296,7 @@ impl Session {
     }
 
     /// [`Session::set_text_param`] before its refusals are renamed.
-    fn write_text(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
+    fn write_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
         let read = ParamText::read(ir, path, text)?;
         match read {
             ParamText::Exact { bytes } => Session::write_exact(table, derive, circuit, path, bytes, text),
@@ -321,7 +321,7 @@ impl Session {
     }
 
     /// Writes the exact `bytes` of a param of a number width to its pin and into the table (`text` is what the host gave).
-    fn write_exact(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, bytes: Vec<u8>, text: &str) -> Result<(), Failure> {
+    fn write_exact(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, bytes: Vec<u8>, text: &str) -> Result<(), Failure> {
         let changes = table.changes_exact(&path.instance, &path.param, bytes, text, derive)?;
         let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
         let mut write = |change: &Changed| {
@@ -335,7 +335,7 @@ impl Session {
 
     /// Writes an integer no `f64` holds exactly to its pin as the pin's own bytes, and recomputes what a placement derives from it from
     /// those bytes (§8.1.23).
-    fn set_exact_integer(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, scalar: ParamScalar) -> Result<(), Failure> {
+    fn set_exact_integer(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, scalar: ParamScalar) -> Result<(), Failure> {
         let ParamScalar::Integer(value) = scalar else { return Ok(()) };
         let changes = table.changes_integer(&path.instance, &path.param, value, derive)?;
         let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
@@ -350,7 +350,7 @@ impl Session {
 
     /// Writes the `--param` entry `text` of `target`: a leaf of a composite takes a number or a flag, a whole param is read
     /// by its type. A structural param is an elaboration input already used, so the text is only checked against its type.
-    pub(crate) fn set_target_text(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
+    pub(crate) fn set_target_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
         match &target.leaf {
             Some(leaf) => {
                 Session::set_leaf(table, derive, circuit, &target.param, leaf, &LeafInput::Text(text.to_string()))
@@ -363,7 +363,7 @@ impl Session {
     /// Checks the composite param `path` holding `bytes` against its `where` (`E0317`), writes it to `circuit` and takes it into
     /// `table`; `label` is what was written (the param, or one leaf of it) and `shown` the value as the host gave it, for the
     /// refusals.
-    fn write_composite(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, label: &str, bytes: Vec<u8>, shown: &str) -> Result<(), Failure> {
+    fn write_composite(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, label: &str, bytes: Vec<u8>, shown: &str) -> Result<(), Failure> {
         let value = ParamValue::Bytes(bytes.clone());
         let changes = table.changes_composite(&path.instance, &path.param, bytes, shown, derive)?;
         let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
@@ -481,10 +481,19 @@ impl Session {
         })
     }
 
+    /// What gives the derived params of a design: its compiled library, or `Underived` when nothing was compiled, which refuses
+    /// every derive by name (`E0802`).
+    pub(crate) fn derive_of(compiled: Option<&Compiled>) -> &dyn Derive {
+        match compiled {
+            Some(compiled) => compiled,
+            None => &Underived,
+        }
+    }
+
     /// The table of every param with the run's values written: the params, then the flags', in the
     /// order given. The design's own check may refuse a value, and then no analysis runs.
     fn initial_params(ir: &Ir, params: &[(ParamTarget, &String, f64)], texts: &[(ParamTarget, &str)], compiled: Option<&Compiled>, circuit: &mut CircuitInstance) -> Result<Params, Failure> {
-        let derive = compiled.map(|c| c as &dyn Derive);
+        let derive = Session::derive_of(compiled);
         let mut table = Params::of(ir);
         for (path, _, value) in params {
             match &path.leaf {
@@ -505,7 +514,7 @@ impl Session {
     /// instance order (X9). A param no device pin holds is not written when others derive from
     /// it, or when it is itself derived: nothing reads it on a device, and what derives from it
     /// is written. A refusal changes nothing (`E0802`).
-    pub(crate) fn set_param(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, value: f64) -> Result<(), Failure> {
+    pub(crate) fn set_param(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, value: f64) -> Result<(), Failure> {
         let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
         let mut write = |change: &Changed| {
             if Session::unwritten(circuit, change, forwarded) {
@@ -816,7 +825,7 @@ impl Session {
     /// host's changes due in it are derived first, then the runner of the analysis's family runs.
     fn analysis(&mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery>) -> Result<Table, Failure> {
         let design = self.ir.clone();
-        let derive = self.compiled.as_ref().map(|c| c as &dyn Derive);
+        let derive = Session::derive_of(self.compiled.as_ref());
         let changes = Session::timed_changes(&self.params, derive, &circuit, &self.timed_sets)?;
         let held = self.held_params(&circuit, &changes);
         let mut timed = std::mem::take(&mut self.actions);
@@ -906,42 +915,34 @@ impl Session {
         Metadata::of(&self.ir, &self.params)
     }
 
-    /// The top of `spec` and what its design declares, elaborated and nothing else: no backend
-    /// builds it and no analysis runs (`piperine info`). The request's `params` are applied to the
-    /// table, and what a placement derives from them is evaluated as the request's backend would (so the values shown are the ones a run uses): by the interpreter's walk for an
-    /// interpreter request, which holds `f64` and `bool` params only, and by the compiled design's
-    /// derive functions for a Rust request, every param type included. That compile happens only
-    /// when the request sets a param some placement derives from; `settings` is asked for then and
-    /// not otherwise. Diagnostics are the `Failure` of a design that does not elaborate, as
-    /// `Session::open` gives them.
+    /// The top of `spec` and what its design declares, elaborated and nothing else: no analysis
+    /// runs (`piperine info`). The request's `params` are applied to the table, and what a placement derives from them is given by
+    /// the compiled design's derive functions, every param type included, so the values shown are the ones a run uses. The design
+    /// is compiled only when the request sets a param and some placement derives a param; `settings` is asked for then and not
+    /// otherwise, and nothing is built. Diagnostics are the `Failure` of a design that does not elaborate, as `Session::open`
+    /// gives them.
     pub fn describe(project: &ApiProject, spec: &RunSpec, settings: &dyn Fn() -> Result<Settings, Failure>) -> Result<(String, Metadata), Failure> {
         let (ir, top) = Session::elaborate(project, spec)?;
         let mut table = Params::of(&ir);
-        let backend = Backend::choose(None, None, spec.backend.as_deref())?;
         let sets_a_param = !spec.params.is_empty() || !spec.param_texts.is_empty();
-        let compiled = match backend {
-            Backend::Rust if sets_a_param && !table.plan().bindings().is_empty() => {
-                let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
-                Some(transpiler.compile(&settings()?).map_err(|e| Failure::Backend(e.to_string()))?)
-            }
-            _ => None,
+        let compiled = if sets_a_param && !table.plan().bindings().is_empty() {
+            let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
+            Some(transpiler.compile(&settings()?).map_err(|e| Failure::Backend(e.to_string()))?)
+        } else {
+            None
         };
-        let evaluated = Evaluated::new(&ir, table.plan());
-        let derive: &dyn Derive = match &compiled {
-            Some(compiled) => compiled,
-            None => &evaluated,
-        };
+        let derive = Session::derive_of(compiled.as_ref());
         let mut unbound = Unbound;
         for (entry, value) in &spec.params {
             let target = ParamTarget::resolve(&ir, ir.top().path(), entry)?;
             match &target.leaf {
-                Some(leaf) => Session::set_leaf(&mut table, Some(derive), &mut unbound, &target.param, leaf, &LeafInput::Number(*value))?,
-                None => Session::set_param(&mut table, Some(derive), &mut unbound, &target.param, *value)?,
+                Some(leaf) => Session::set_leaf(&mut table, derive, &mut unbound, &target.param, leaf, &LeafInput::Number(*value))?,
+                None => Session::set_param(&mut table, derive, &mut unbound, &target.param, *value)?,
             }
         }
         for (entry, text) in &spec.param_texts {
             let target = ParamTarget::resolve_text(&ir, ir.top().path(), entry)?;
-            Session::set_target_text(&mut table, Some(derive), &mut unbound, &ir, &target, text)?;
+            Session::set_target_text(&mut table, derive, &mut unbound, &ir, &target, text)?;
         }
         Ok((top, Metadata::of(&ir, &table)))
     }

@@ -1363,8 +1363,8 @@ Proof: run apiderived | test a_definition_is_recomputed_at_the_set ... ok
 **C80** - A set of a derived param is `E0802` naming the parent param. (HII-20, AC 1; T36)
 Proof: run apilib | test params::tests::a_derived_param_cannot_be_set_directly ... ok
 
-**C81** - The interpreter refuses a set others derive from, naming `--backend rust`. (HII-20, AC 2; T36)
-Proof: run apilib | test params::tests::the_interpreter_refuses_a_set_others_derive_from ... ok
+**C81** - The interpreter refuses a set others derive from, naming `--backend rust`. (HII-20, AC 2; T36) (retired by code-clarity interpreter-removal-T27: the interpreter is removed; a derive of a design that was not compiled is E0802 (params::tests::a_derive_of_a_design_that_was_not_compiled_is_e0802))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C82** - With no set the values are the folded constants. (HII-20, AC 3; T36)
 Proof: run apilib | test params::tests::no_set_gives_the_folded_constants ... ok
