@@ -441,10 +441,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] The 22 tests that looped keep every assertion; the 23 scenarios of `tests/scenarios.rs` run once each
-- [ ] `contract.rs` diff: the `backend` field, `with_backend`, the panic line; no number
-- [ ] `coverage.tsv`: `backends.rs` `removed: differential`; three tests of `backend.rs` and `a_rejection_names_the_backend` `removed: only subject`; the rest `kept-compiled`; repoint map applied
-- [ ] Gate passes with ngspice: `cargo test -p piperine-parity -- --nocapture`, `cargo test -p piperine --test scenarios -- --nocapture`
+- [x] The 22 tests that looped keep every assertion; the 23 scenarios of `tests/scenarios.rs` run once each
+- [x] `contract.rs` diff: the `backend` field, `with_backend`, the panic line; no number
+- [x] `coverage.tsv`: `backends.rs` `removed: differential`; three tests of `backend.rs` and `a_rejection_names_the_backend` `removed: only subject`; the rest `kept-compiled`; repoint map applied
+- [x] Gate passes with ngspice: `cargo test -p piperine-parity -- --nocapture`, `cargo test -p piperine --test scenarios -- --nocapture`
 
 **Tests**: integration
 **Gate**: Full

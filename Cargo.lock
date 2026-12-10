@@ -1550,7 +1550,6 @@ dependencies = [
  "num-bigint",
  "piperine-abi",
  "piperine-api",
- "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-language",

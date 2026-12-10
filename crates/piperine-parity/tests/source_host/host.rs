@@ -63,10 +63,10 @@ fn a_host_driven_rc_matches_ac_rc_in_ac() {
         // the table's columns are `freq`, `mag(RcTop.out)` and `phase(RcTop.out)` in degrees
         let (grid, magnitude, degrees) = (HostRun::real(&row[0]), HostRun::real(&row[1]), HostRun::real(&row[2]));
         assert!((grid - frequency).abs() <= 1e-6 * frequency, "the grid point {grid} is ngspice's {frequency}");
-        let at = Point::new("rc_top", "|v(out)|", Coordinate::Frequency(*frequency)).with_ngspice(golden.version()).with_backend("rust");
+        let at = Point::new("rc_top", "|v(out)|", Coordinate::Frequency(*frequency)).with_ngspice(golden.version());
         ToleranceContract::AC_MAGNITUDE.assert(&at, wanted.magnitude(), magnitude);
         if ToleranceContract::phase_applies(wanted.magnitude()) {
-            let at = Point::new("rc_top", "arg v(out)", Coordinate::Frequency(*frequency)).with_ngspice(golden.version()).with_backend("rust");
+            let at = Point::new("rc_top", "arg v(out)", Coordinate::Frequency(*frequency)).with_ngspice(golden.version());
             ToleranceContract::AC_PHASE.assert(&at, wanted.phase(), degrees.to_radians());
         }
     }
@@ -94,7 +94,7 @@ fn a_host_driven_rc_step_matches_tran_rc() {
     let waveform = Waveform::new(table.rows.iter().map(|row| HostRun::real(&row[0])).collect(), table.rows.iter().map(|row| HostRun::real(&row[1])).collect());
     for (time, wanted) in rows {
         let actual = waveform.at(time).unwrap_or_else(|| panic!("the time {time:e} s lies outside the result"));
-        let at = Point::new("rc_top", "v(out)", Coordinate::Time(time)).with_ngspice(golden.version()).with_backend("rust");
+        let at = Point::new("rc_top", "v(out)", Coordinate::Time(time)).with_ngspice(golden.version());
         ToleranceContract::TRAN_VOLTAGE.assert(&at, wanted, actual);
     }
 }
@@ -122,7 +122,7 @@ fn a_host_pwl_into_the_rc_matches_tran_pwl_rc() {
     let waveform = Waveform::new(table.rows.iter().map(|row| HostRun::real(&row[0])).collect(), table.rows.iter().map(|row| HostRun::real(&row[1])).collect());
     for (time, wanted) in rows {
         let actual = waveform.at(time).unwrap_or_else(|| panic!("the time {time:e} s lies outside the result"));
-        let at = Point::new("rc_top", "v(out)", Coordinate::Time(time)).with_ngspice(golden.version()).with_backend("rust");
+        let at = Point::new("rc_top", "v(out)", Coordinate::Time(time)).with_ngspice(golden.version());
         ToleranceContract::TRAN_VOLTAGE.assert(&at, wanted, actual);
     }
 }
@@ -171,7 +171,7 @@ fn a_host_square_into_the_rc_matches_tran_square_rc() {
     let waveform = Waveform::new(table.rows.iter().map(|row| HostRun::real(&row[0])).collect(), table.rows.iter().map(|row| HostRun::real(&row[1])).collect());
     for (time, wanted) in rows {
         let actual = waveform.at(time).unwrap_or_else(|| panic!("the time {time:e} s lies outside the result"));
-        let at = Point::new("rc_top", "v(out)", Coordinate::Time(time)).with_ngspice(golden.version()).with_backend("rust");
+        let at = Point::new("rc_top", "v(out)", Coordinate::Time(time)).with_ngspice(golden.version());
         ToleranceContract::TRAN_VOLTAGE.assert(&at, wanted, actual);
     }
 }
