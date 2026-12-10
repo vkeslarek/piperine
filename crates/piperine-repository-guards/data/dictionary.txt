@@ -488,6 +488,7 @@ collections
 collector
 collides
 colliding
+collinear
 collision
 collisions
 colon
@@ -509,6 +510,7 @@ commit
 commits
 committed
 committing
+compaction
 companion
 comparator
 compare
@@ -617,6 +619,8 @@ convert
 converter
 converters
 converts
+convolution
+convolve
 cook
 cooked
 coordinate
@@ -1199,6 +1203,7 @@ frames
 free
 freely
 freeze
+freezes
 frequencies
 frequency
 fresh
@@ -1529,6 +1534,7 @@ keeper
 keeps
 kelvin
 kept
+kernel
 key
 keyed
 keys
