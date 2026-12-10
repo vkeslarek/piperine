@@ -867,14 +867,16 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `gains.md` holds the two sets of lines, side by side
-- [ ] the expected line of C31 is the line this run printed
-- [ ] Gate check passes: bench
+- [x] `gains.md` holds the two sets of lines, side by side
+- [x] the expected line of C31 is the line this run printed
+- [x] Gate check passes: bench
 
 **Tests**: none
 **Gate**: bench
 
 **Commit**: `docs(specs): the fused run keeps its figures with the tables as bytes`
+
+**Done (T28)**: `Run bench` alone, pinned to core 2, one group per process as the run of record of `digital-performance` (T67) ran it, then `Run bench` in one process, `digital_bench_heap` with `DIGITAL_BENCH_LONG=1` and the capped `counter64` run: every gate that passed in the run of record passes (18 of 18), and `DP-P3.3 dpwm`, its one `FAIL`, passes too; the two sets of lines are side by side in `gains.md`. The expected line of C31 is the line `Run bench` printed: `GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 1.06 <= 1.5 PASS` (the figure moves from run to run; 1.00 in the run of record). The first run, at T27's tree, passed every gate but ran the fused series up to 57 % slower than T23 (`flops10000` 334 916 against 213 474 ns/cycle, `DP-P5.11 pipeline10000` at 1.43 of 1.5); the cause was T27's (rows read as slices of unknown length, a bound check per cell; a vector per trigger) and was fixed in T27's code before this task closed, `e49b33540` (see T27's Done note); what is left after it: about 20 % on `flops10000`, 8 % on `pipeline10000`, recorded in `gains.md` for T29's profile. Decision (cheapest consistent): the residual is not a gate failure, so T28 closes on it and records it. Gate: bench.
 
 ---
 
@@ -1554,7 +1556,7 @@ Proof: run compileheavy | GATE FS-P4.6 all build(100000) <= 8 s PASS
 Proof: run fusion | test every_design_runs_the_same_fused_and_unfused ... ok
 
 **C31** - The gates of `digital_bench` that passed in its run of record pass (the line is replaced by T28 with the line its run prints). (FS-16, FS-P4 AC 8)
-Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.30 <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 1.06 <= 1.5 PASS
 
 **C32** - A cold and a warm open add at most 1.5 times more per element in the upper decade, for every series. (FS-17, FS-P5 AC 1)
 Proof: run compileheavy | GATE FS-P5.1 all cold and warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS

@@ -259,3 +259,67 @@ GATE FS-P3.1 aliasflops plan marginal(10000,100000) <= 2 * marginal(1000,10000) 
 FIGURE FS-P3.1 aliasflops print T(1000)=0.006 T(10000)=0.056 T(100000)=0.449 marginal_lower=5.556e-6 marginal_upper=4.367e-6 ratio=0.79
 GATE FS-P3.1 aliasflops print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
 ```
+
+## The fused run with the tables as bytes (T28)
+
+`Run bench` as the run of record of `digital-performance` (T67 of that feature) ran it: one `DIGITAL_BENCH` group per
+process, each pinned with `taskset -c 2` under `DIGITAL_BENCH_GATE=1` and `systemd-run --user --scope -p MemoryMax=4500M`
+(counter64, fsm, dpwm, sparse10000, chain10, flops100, pipeline10, counter64,sparse10000), Verilator 5.032 on `PATH`;
+then `Run bench` itself (every default case in one process, 18:06:32 to 18:07:47 on 2026-12-10, load 7.6 at the start,
+falling from this lane's guard build, and 3.9 at the end), `digital_bench_heap` with `DIGITAL_BENCH_LONG=1`
+(`DP-P1.2`, `DP-P1.3`, `DP-P3.3`) and the capped run of `counter64` (`DP-P1.1`). The release binary is the tree of
+`e49b33540` (the fix below). Every gate that passed in the run of record passes; `DP-P3.3 dpwm`, the one `FAIL` of the
+run of record, fixed later in `digital-performance`, passes too. The two sets of lines, the run of record on the left:
+
+| Run of record (`digital-performance`, T67) | This run (T28) |
+| --- | --- |
+| `DP-P1.1 counter64 20000000 cycles under ulimit -v 2 GiB completes with probe = cycles PASS` | `DP-P1.1 counter64 20000000 cycles under ulimit -v 2 GiB completes with probe = cycles PASS` |
+| `DP-P1.2 counter64 peak(20000000)-peak(2000000) = 0.0 MiB <= 16 MiB PASS` | `DP-P1.2 counter64 peak(20000000)-peak(2000000) = 0.0 MiB <= 16 MiB PASS` |
+| `DP-P1.3 flops1000 peak(10000)-peak(1000) = 0.0 MiB <= 16 MiB PASS` | `DP-P1.3 flops1000 peak(10000)-peak(1000) = 0.0 MiB <= 16 MiB PASS` |
+| `DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS` | `DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS` |
+| `DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS` | `DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS` |
+| `DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 SKIPPED (flops100000 not selected)` | `DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 SKIPPED (flops100000 not selected)` |
+| `DP-P3.3 counter64 allocations/call = 0.0000 < 0.01 PASS` | `DP-P3.3 counter64 allocations/call = 0.0000 < 0.01 PASS` |
+| `DP-P3.3 dpwm allocations/call = 0.1538 < 0.01 FAIL` | `DP-P3.3 dpwm allocations/call = 0.0000 < 0.01 PASS` |
+| `DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS` | `DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS` |
+| `DP-P5.11 flops1000 ratio(N)/ratio(100) = 0.79 <= 1.5 PASS` | `DP-P5.11 flops1000 ratio(N)/ratio(100) = 0.84 <= 1.5 PASS` |
+| `DP-P5.11 flops10000 ratio(N)/ratio(100) = 1.00 <= 1.5 PASS` | `DP-P5.11 flops10000 ratio(N)/ratio(100) = 1.06 <= 1.5 PASS` |
+| `DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (flops100000 not selected)` | `DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (flops100000 not selected)` |
+| `DP-P5.11 pipeline1000 ratio(N)/ratio(100) = 0.78 <= 1.5 PASS` | `DP-P5.11 pipeline1000 ratio(N)/ratio(100) = 0.79 <= 1.5 PASS` |
+| `DP-P5.11 pipeline10000 ratio(N)/ratio(100) = 1.18 <= 1.5 PASS` | `DP-P5.11 pipeline10000 ratio(N)/ratio(100) = 1.16 <= 1.5 PASS` |
+| `DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (pipeline100000 not selected)` | `DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (pipeline100000 not selected)` |
+| `DP-P5.11 chain1000 ratio(N)/ratio(100) = 0.29 <= 1.5 PASS` | `DP-P5.11 chain1000 ratio(N)/ratio(100) = 0.20 <= 1.5 PASS` |
+| `DP-P5.11 chain10000 ratio(N)/ratio(100) = 0.26 <= 1.5 PASS` | `DP-P5.11 chain10000 ratio(N)/ratio(100) = 0.19 <= 1.5 PASS` |
+| `DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (chain100000 not selected)` | `DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (chain100000 not selected)` |
+| `DP-P5.14 dpwm fused Dpwm, Never PASS` | `DP-P5.14 dpwm fused Dpwm, Never PASS` |
+| `DP-P5.14 pipeline100_require fused 100/100 PASS` | `DP-P5.14 pipeline100_require fused 100/100 PASS` |
+| `DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS` | `DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS` |
+| `DP-P6.4 pipeline100 chosen ns/cycle <= 1.1 * min(full, tracked) PASS` | `DP-P6.4 pipeline100 chosen ns/cycle <= 1.1 * min(full, tracked) PASS` |
+| `DP-P6.4 flops1000 chosen ns/cycle <= 1.1 * min(full, tracked) PASS` | `DP-P6.4 flops1000 chosen ns/cycle <= 1.1 * min(full, tracked) PASS` |
+
+The `SKIPPED` lines of `digital_bench` for `DP-P1.1`, `DP-P1.2`, `DP-P1.3` and `DP-P3.3` (`judged by digital_bench_heap`,
+`judged by the capped run`) are left out of the right column: the right column holds the line of the run that judges each.
+
+**The first run of T28 was slower, and the cause was fixed in T27's code.** At `8d4fcd269` (T27) every gate passed, but
+the fused series ran slower than at T23 (`6acb94984`, the tree before the tables): `flops10000` 334 916 ns/cycle against
+213 474, `pipeline10000` 376 370 against 273 411, `DP-P5.11 pipeline10000` at 1.43 of its 1.5. Two costs came with
+reading the rows at run time where they were `static` arrays: a kernel indexed a `&[u32]` row of unknown length, a bound
+check per cell, where it indexed a `[u32; W]` row; and each `TriggerPlace` held its fired bytes in a vector of its own.
+`e49b33540` walks each run table as rows of the constant width the printer knows (`as_chunks::<W>()`, the width checked
+once when the table is read, `ROW_WIDTHS`), and a trigger names a run of one vector of fired bytes, `Copy` again. ns/cycle,
+each figure one process pinned to core 2, load 1.6 to 2.0 (two rounds of each binary, alternated):
+
+| Case | T23 (before the tables) | T27 | T27 + `e49b33540` |
+| --- | --- | --- | --- |
+| counter64 | 2 219 / 2 459 | 2 555 | 2 268 / 2 519 |
+| flops100 | 4 656 / 4 433 | 5 134 | 5 022 / 4 794 |
+| flops1000 | 23 109 / 22 573 | 28 836 | 26 723 / 26 416 |
+| flops10000 | 213 474 / 202 260 | 334 916 | 252 336 / 238 227 |
+| pipeline100 | 5 635 / 5 810 | 6 450 | 5 807 / 5 955 |
+| pipeline1000 | 27 730 / 25 847 | 30 351 | 29 800 / 27 592 |
+| pipeline10000 | 273 411 / 272 726 | 376 370 | 294 962 / 295 277 |
+
+What is left: `flops10000` about 20 % and `pipeline10000` about 8 % over T23, `flops1000` about 15 %; the small cases
+are within the spread of two runs. The gates hold with room (`DP-P5.11` flops10000 1.06, pipeline10000 1.16, against
+1.00 and 1.18 in the run of record). The places still live in vectors behind a `OnceLock`, one indirection more per
+read than a `static`; closing the rest is left to the profile of Phase 5 (T29), which names the sites.
