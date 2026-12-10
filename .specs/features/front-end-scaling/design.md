@@ -285,7 +285,7 @@ Phases 0 and 9 land first. What they add, where the two features edit the same f
 | T7: metadata and host | host items | `piperine-api`, `host_surface.tsv` | `CompileTiming`'s rows are added beside whatever that task added |
 | T11: the standard library loads on demand | a design that grows after its first resolution | `pom/{design.rs,standard_library.rs}`, `pom/resolve/**` | The freeze rule of §2: an index is built after the last load or extended by the loader. T11's own guard holds the fixed cost of the library; this feature's gates are marginal and ignore it |
 | T12, T17: `std::spice`, the scale spike | library text | none | This feature's baseline (its T7) is taken with it |
-| T84 to T88: `convolve` (`std/core.msl`, `types/analog`, `elaboration/analog`, `piperine-ir`, `piperine-plan/src/plan/**`, the interpreter, `piperine-transpile/src/print/**`, `piperine-abi` `Term` 56 to 64 bytes) | an analog operator, its history in the plan and the printer | `piperine-plan/src/plan/**`, `piperine-transpile/src/print/**` (above all `print/shape.rs`) | The pin tables replace the discrete pins alone; analog terms and their history stay printed as code. T1 reads `print/shape.rs` as phase 9 leaves it and corrects T25's entry. The ABI files are part of the cache key already |
+| T84 to T88: `convolve` (`std/core.msl`, `types/analog`, `elaboration/analog`, `piperine-ir`, `piperine-plan/src/plan/**`, `piperine-transpile/src/print/**`, `piperine-abi` `Term` 56 to 64 bytes) | an analog operator, its history in the plan and the printer | `piperine-plan/src/plan/**`, `piperine-transpile/src/print/**` (above all `print/shape.rs`) | The pin tables replace the discrete pins alone; analog terms and their history stay printed as code. T1 reads `print/shape.rs` as phase 9 leaves it and corrects T25's entry. The ABI files are part of the cache key already |
 
 If the order changes and this feature runs first, the adaptation runs the other way: `spice-models` T4 to T6
 add the `Alias` kind to `ImplementationIndex`, and T86 keeps the pin table form. Nothing in this design blocks
@@ -423,7 +423,7 @@ closed part of it: T49 is taken after them.
 - **`opt-level=1` or `0` for a body over a bound**: `rustc` holds a large function at a lower level; every
   run of that device slows. The first fallback if `GATE FS-P7.2` fails after T53; a user decision.
 - **The block as data, run by a small evaluator in the library**: bounded `rustc` whatever the block, and an
-  interpreter's run speed for the largest models. Not taken.
+  an evaluator's run speed for the largest models. Not taken.
 - **One codegen unit per run, by flags**: `rustc` already splits a crate by functions once the block is
   several; T43 measures whether `-C codegen-units` matters and T51 follows it. The flags are part of the cache
   key already.

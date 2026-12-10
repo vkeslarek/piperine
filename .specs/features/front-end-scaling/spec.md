@@ -187,7 +187,7 @@ re-takes every path and figure on the `main` that holds both phases, before any 
 | The time of a run of a compact model | Every analysis of the spike takes under 0.1 s; FS-P7 holds that it stays bounded and judges no speed |
 | A second `opt-level` or another back end for large blocks | It changes what a run costs; the fallback of `design.md` §12.6, a user decision |
 | The Book | It shows no generated table and no compile time; nothing in it changes |
-| The interpreter | It reads the same plan and builds no library; it gains the plan's indexes and nothing else |
+| The interpreter | Gone from `main` (`interpreter-removal`, MD-92): a design is always compiled. Nothing to keep identical |
 
 ---
 

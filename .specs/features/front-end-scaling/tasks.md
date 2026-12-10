@@ -39,7 +39,7 @@ Note on `Run compactmodel`: opt-in and heavy: the scale spike at 300, 1 000 and 
 **Run gaps**: `(! grep -q '^| V19 |' GAPS.md) && echo V19 CLOSED`
 **Run workspace**: `cargo test --workspace 2>&1 | tee /dev/stderr | (! grep -qE '^(test result: FAILED|error)') && echo WORKSPACE PASS`
 
-**This feature executes after `digital-performance` and after `spice-models` phases 0 and 9 are on `main`.** Every path, type and test target below names the tree read at `6a8d37489` (`feature/digital-performance-refine`), before `spice-models`. T1 re-takes them on the merged `main` and corrects this file before any code is written.
+**This feature executes after `digital-performance`, `interpreter-removal` and `spice-models` phases 0 and 9; the last two reached this branch by the merge `chore: merge spice-models phases 0 and 9 into front-end-scaling` (and `main` will hold them before this feature merges).** Every path, type and test target below names the tree read at `6a8d37489` (`feature/digital-performance-refine`), before `spice-models`. T1 re-takes them on the merged `main` and corrects this file before any code is written.
 
 **What was measured to write this file.** The stage table and the thirteen super-linear passes of spec.md were measured on 2026-12-09 with a probe and two experiments that were removed; nothing of them is in the tree. No figure of a result of this feature is stated: an expected `GATE` line states its rule and its verdict, and the figures print on the `FIGURE` line before it.
 
@@ -49,7 +49,7 @@ Note on `Run compactmodel`: opt-in and heavy: the scale spike at 300, 1 000 and 
 
 Executors: Sonnet, except the tasks marked **Opus** (T8, T11, T12, T19, T23, T24, T25, T26, T27, T29, T33, T36): the index over the POM and its freeze rule, the loop search, the three profiles and the memory measurement (they decide what the next tasks are), the layout index, the table format, the cache, and the three moves of generated data into the table. In Phase 7, **Opus**: T43, T47, T48, T49, T50, T51, T52, T53 (the elaborator's lowering of a `let`, the analog printer, the plan and the measurements that decide them); Sonnet: T44, T45, T46, T54. The verifier is Opus; after three verifier failures of a Sonnet task, Opus takes it.
 
-**One lane.** The machine has 7.5 GB and no swap: one worker at a time, one worktree, phases in order.
+**One lane.** One worker at a time, one worktree, phases in order. (The machine has 24 GB and no memory caps since 2026-12-10: the 7.5 GB rule and the `piperine-lowmem.sh` wrapper of the rules below are obsolete; every cargo command runs under `nice -n 10 taskset -c 0,1,3-11`, core 2 reserved for pinned timing.)
 
 Rules every task follows (repeated so a worker needs no other file):
 
@@ -193,15 +193,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `ground.md` lists every name of this file with its state on the merged tree (kept, renamed to, gone)
-- [ ] T4, T8 and T25 hold what this task read
-- [ ] `validate_tasks.py front-end-scaling` exits 0 on the corrected file
-- [ ] Gate check passes: build
+- [x] `ground.md` lists every name of this file with its state on the merged tree (kept, renamed to, gone)
+- [x] T4, T8 and T25 hold what this task read
+- [x] `validate_tasks.py front-end-scaling` exits 0 on the corrected file
+- [x] Gate check passes: build
 
 **Tests**: none
 **Gate**: build
 
 **Commit**: `docs(specs): front-end-scaling re-taken on the merged main`
+
+**Done (T1)**: the tree was re-taken on this branch after the merge of `spice-models` phases 0 and 9 (the interpreter crate is gone with `interpreter-removal`; the gate wrapper and RAM caps are obsolete). `ground.md` lists each name with its state. Corrections: `Design::impls_of` is `pub(crate)` in `pom/resolve/classify.rs`, not `design.rs`; `Design::tables()` is `pub(super)` in `pom/design.rs`; `Session::elaborate` returns `(ir, top, aliases)`; the interpreter rows of spec.md and design.md are removed. T4, T8 and T25 hold what was read. The spice branch's four rows V17 to V20 are `GAPS.md` V27 to V30 on this branch (spec A12 to A14 cite them so). Sub-agent offer: the orchestrator ordered the lane.
 
 ---
 
@@ -253,7 +255,7 @@ T39 → T40 → T41 → T42
 
 #### T4: The series `aliasflops`
 
-**What**: `SeriesKind` gains `Aliased`: the flops of `flops`, each placed through an `alias` of the leaf module, in the form T1 wrote here. `CompileSeries` lists it at 1 000, 10 000 and 100 000.
+**What**: `SeriesKind` gains `Aliased`: the flops of `flops`, each placed through an `alias` of the leaf module. Form (T1, read in Part III §8.6): the source is that of `flops` with `alias Toggle = T;` after the `T` module (a bare alias binds nothing, `alias N = M;`), and each flop is placed `let t{i} = Toggle(clk, q{i});` (a placement through an alias takes connections and an optional param block, §8.6.6); `DeclarationKind::Alias` exists in the POM. `CompileSeries` lists it at 1 000, 10 000 and 100 000.
 **Where**: `crates/piperine-parity/src/digital_cases.rs`
 **Depends on**: T3
 **Requirement**: FS-02, FS-22
@@ -347,7 +349,7 @@ T39 → T40 → T41 → T42
 
 #### T8: `ImplementationIndex`: the impls of a type by key
 
-**What**: Add `ImplementationIndex`: the impls of each resolved type, in declaration order, built by one pass over the declarations after resolution and held by `Design` beside `Design::tables()`. `Design::impls_of` reads it. `pom/resolve/shape.rs`, which asks during resolution, keeps a scan of its own named `impls_while_resolving`. An `alias` resolves to its target once, when the index is built. The index follows the freeze rule T1 wrote here. It counts the declarations it visited.
+**What**: Add `ImplementationIndex`: the impls of each resolved type, in declaration order, built by one pass over the declarations after resolution and held by `Design` beside `Design::tables()`. `Design::impls_of` reads it. `pom/resolve/shape.rs`, which asks during resolution, keeps a scan of its own named `impls_while_resolving`. An `alias` resolves to its target once, when the index is built. The index follows the freeze rule T1 wrote here: `StandardLibraryReach` (`pom/standard_library.rs`, `spice-models` T11) reads every file a design reaches before the lowering and before resolution, so the POM holds all its declarations when resolution ends; the index is built once after resolution (`Design::impls_of` is `pub(crate)` in `pom/resolve/classify.rs`), nothing loads later, and the rule of design.md §2 that applies is "built after the last load"; no loader extension. It counts the declarations it visited.
 **Where**: `crates/piperine-language/src/pom/{design.rs,index.rs}`, `crates/piperine-language/src/pom/resolve/{classify.rs,shape.rs}`, `crates/piperine-language/tests/**`, `crates/piperine-language-fixtures/src/**`
 **Depends on**: T7
 **Reuses**: `Design::tables()` (`OnceLock`), `pom/index.rs`
@@ -738,7 +740,7 @@ T39 → T40 → T41 → T42
 
 #### T25: The discrete pins are declared from the table
 
-**What**: `ShapePrinter::pins` writes one pin row per discrete pin (the fields T1 wrote here) and prints one statement, the `PinRows` reader of the body's section declaring them into the shape. Analog terms and every other part of a shape stay printed as code. Re-pin the five transpile goldens exactly, once; add the golden of their decoded tables (`tests/golden/<name>.tables.txt`, by `TableListing`).
+**What**: `ShapePrinter::pins` writes one pin row per discrete pin (the fields T1 read in `ShapePrinter::discrete_pin` as phase 9 leaves it: name, layout, linkage, origin, unit, flags (`DiscretePinFlag`), `initial_value` bytes, `element_count`; the continuous pins and the convolution pins of phase 9 stay code) and prints one statement, the `PinRows` reader of the body's section declaring them into the shape. Analog terms and every other part of a shape stay printed as code. Re-pin the five transpile goldens exactly, once; add the golden of their decoded tables (`tests/golden/<name>.tables.txt`, by `TableListing`).
 **Where**: `crates/piperine-transpile/src/print/shape.rs`, `crates/piperine-transpile/tests/{golden.rs,call_path.rs,golden/**}`
 **Depends on**: T24
 **Requirement**: FS-15
