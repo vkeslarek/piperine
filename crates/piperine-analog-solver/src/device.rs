@@ -5,6 +5,7 @@
 
 pub mod assembly;
 mod cell;
+mod convolution;
 mod ddt;
 mod delay;
 mod flow;
@@ -15,6 +16,7 @@ mod watch;
 pub mod plan;
 
 pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, Rising};
+pub use convolution::CompactionTolerances;
 pub use ddt::{JumpPosition, DdtStage};
 pub use limit::LimitState;
 pub use small_signal::{ComplexStamps, NoiseColumn, StimulusColumn, TermLinearization};

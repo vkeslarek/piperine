@@ -1,7 +1,8 @@
-//! The discrete slots of an assembly, read-only: what a `DELAY` bound and a `CROSS` tolerance are
-//! read from.
+//! The discrete slots of an assembly, read-only: what a `DELAY` bound, a `CONVOLUTION` term's
+//! compaction tolerances and a `CROSS` tolerance are read from.
 
 use super::cell::RealCell;
+use super::convolution::CompactionTolerances;
 use super::plan::TermPlan;
 
 /// The assembly's discrete slots and which of them the discrete side has written.
@@ -24,5 +25,15 @@ impl SlotView<'_> {
     /// first run) is unbounded too: its zero bytes are no bound.
     pub fn bound_of(&self, term: &TermPlan) -> f64 {
         term.max.and_then(|slot| self.written_real(slot)).unwrap_or(f64::INFINITY)
+    }
+
+    /// The compaction tolerances of a `CONVOLUTION` term: each the `F64` at byte 0 of its slot, or the
+    /// run's (`run`) where the term names none or the slot is not written yet.
+    pub fn compaction_of(&self, term: &TermPlan, run: CompactionTolerances) -> CompactionTolerances {
+        let read = |slot: Option<usize>, default: f64| slot.and_then(|slot| self.written_real(slot)).unwrap_or(default);
+        CompactionTolerances {
+            relative: read(term.kernel.relative_tolerance, run.relative),
+            absolute: read(term.kernel.absolute_tolerance, run.absolute),
+        }
     }
 }

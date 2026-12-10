@@ -73,9 +73,9 @@ impl Default for Tolerances {
     fn default() -> Self {
         Self {
             gmin: 1e-12,
-            reltol: 1e-3,
+            reltol: Self::DEFAULT_RELTOL,
             vntol: 1e-6,
-            abstol: 1e-12,
+            abstol: Self::DEFAULT_ABSTOL,
             min_resistance: 1e-12,
             trtol: 7.0,
             chgtol: 1e-14,
@@ -89,6 +89,11 @@ impl Default for Tolerances {
 }
 
 impl Tolerances {
+    /// The relative tolerance of a run that sets none.
+    pub const DEFAULT_RELTOL: f64 = 1e-3;
+    /// The flow `abstol` of a run that sets none.
+    pub const DEFAULT_ABSTOL: f64 = 1e-12;
+
     /// The run's temperature in kelvin, set by the run: `temperature()` reads `Some(kelvin)`.
     pub fn set_temperature(&mut self, kelvin: f64) {
         self.temperature = kelvin;

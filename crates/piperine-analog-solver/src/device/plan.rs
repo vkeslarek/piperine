@@ -69,6 +69,8 @@ pub(crate) enum DevicePlanSource {
     LimitAge(usize),
     /// A coordinate of the solve.
     Ambient(AmbientRead),
+    /// The lag at which the solver asks a `CONVOLUTION` term's kernel (ABI §6.1.1).
+    KernelLag,
 }
 
 /// A coordinate of the solve a function reads (ABI §7.1, the call's own aspects).
@@ -135,6 +137,12 @@ pub(crate) struct FnPlan {
     pub noise: bool,
     /// Writes a crossing, a step bound or an operating-point variable: needed at an accepted solution.
     pub watch: bool,
+    /// Writes a `CONVOLUTION` term's kernel value: called by a transient solve at each lag it needs.
+    pub second_integral: bool,
+    /// Writes a `CONVOLUTION` term's steady gain: needed by every solve.
+    pub steady_gain: bool,
+    /// Writes a `CONVOLUTION` term's frequency response: needed by a small-signal sweep.
+    pub response: bool,
     /// `(write position, trace index)` of each trace it writes.
     pub traces: Vec<(usize, usize)>,
     /// For each read, the discrete pin it reads, in any aspect; `None` for any other read.
@@ -166,10 +174,29 @@ pub(crate) struct TermPlan {
     pub max: Option<usize>,
     /// The discrete slot of a `DDT` term's own `abstol`; `None`: the run's flow `abstol`.
     pub abstol: Option<usize>,
+    /// What a `CONVOLUTION` term reads besides its value: where its kernel's three descriptions are
+    /// written and its compaction tolerances.
+    pub kernel: KernelPlan,
     /// `(partial, column)`: partials of the value against a continuous pin.
     pub direct: Vec<(usize, AnalogReference)>,
     /// `(partial, held value)`: partials of the value against a limit's or a small-signal source's value.
     pub via: Vec<(usize, HeldRead)>,
+}
+
+/// The kernel of one `CONVOLUTION` term (ABI §6.1.1): the function and write position of each of
+/// its three descriptions, and the discrete slots of its compaction tolerances.
+#[derive(Debug, Default)]
+pub(crate) struct KernelPlan {
+    /// The function and write position of `TERM_KERNEL_VALUE`, the second integral at a lag.
+    pub second_integral: Option<(usize, usize)>,
+    /// The function and write position of `TERM_STEADY_GAIN`.
+    pub steady_gain: Option<(usize, usize)>,
+    /// The function and write position of `TERM_RESPONSE`.
+    pub response: Option<(usize, usize)>,
+    /// The discrete slot of `compaction_relative_tolerance`; `None`: the run's.
+    pub relative_tolerance: Option<usize>,
+    /// The discrete slot of `compaction_absolute_tolerance`; `None`: the run's.
+    pub absolute_tolerance: Option<usize>,
 }
 
 /// One limit (ABI §6.2), by its index in the limit table.
@@ -311,6 +338,28 @@ impl AnalogPlan {
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
         Ok(AnalogPlan { instances: bound, slots, samples, pattern })
+    }
+
+    /// Refuses a function that writes a `CONVOLUTION` term's kernel value, steady gain or response and
+    /// reads a discrete slot that `constant` does not mark (ABI §7.3 condition 4, Annex D "Create and
+    /// bind"): the owner marks the slots of parameters, session nets and nets the parameter cone writes,
+    /// and a kernel is constant during an analysis. The error names the instance and the function.
+    pub fn refuse_kernel_reads(&self, constant: &[bool]) -> Result<(), AnalogError> {
+        for inst in &self.instances {
+            for f in inst.functions.iter().filter(|f| f.second_integral || f.steady_gain || f.response) {
+                for (source, _) in &f.reads {
+                    let (DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot)) = *source else { continue };
+                    if !constant.get(slot).copied().unwrap_or(false) {
+                        let detail = format!(
+                            "describes the kernel of a CONVOLUTION term and reads discrete slot {slot}, which is no parameter, session net or \
+                             net of the parameter cone: a kernel is constant during an analysis (ABI §7.3, condition 4)"
+                        );
+                        return Err(AnalogError::device_entry(&inst.path, "function", &f.name, &f.origin, detail));
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The matrix positions the declared terms and partials can reach, each once.
@@ -461,6 +510,12 @@ impl<'v, 'a> ShapeReading<'v, 'a> {
         ((index as usize) < length).then_some(index as usize).ok_or_else(|| self.outside("small-signal source", index))
     }
 
+    /// The index of a term a read names, checked against the term table.
+    fn term(&self, index: u32) -> Result<usize, AnalogError> {
+        let length = self.view.tables().terms.len();
+        ((index as usize) < length).then_some(index as usize).ok_or_else(|| self.outside("term", index))
+    }
+
     /// The held value a read of a limit's or a small-signal source's value names; `None` for any other read.
     fn held(&self, read: Read) -> Result<Option<HeldRead>, AnalogError> {
         Ok(match read.aspect() {
@@ -494,6 +549,7 @@ impl AnalogPlan {
             Aspect::LimitAge => return Ok(DevicePlanSource::LimitAge(reading.limit(index)?)),
             Aspect::LimitValue | Aspect::LimitProposed => return Ok(DevicePlanSource::LimitValue(reading.limit(index)?)),
             Aspect::SmallSignalSourceValue => return reading.source(index).map(|_| DevicePlanSource::Zero),
+            Aspect::TermKernelLag => return reading.term(index).map(|_| DevicePlanSource::KernelLag),
             other => {
                 let ambient = AmbientRead::of(other).ok_or_else(|| {
                     AnalogError::device_entry(reading.path, "function", specification.name, specification.origin, format!("reads {other:?}, which no solve supplies"))
@@ -572,9 +628,6 @@ impl AnalogPlan {
                     )),
                 }
             };
-            if t.operator == TermOperator::Convolution {
-                return Err(AnalogError::device_entry(reading.path, "term", t.name, t.origin, "the analog solver does not run a CONVOLUTION term yet (GAPS.md N3)".to_string()));
-            }
             let plus = side("plus", t.positive)?;
             let minus = side("minus", t.negative)?;
             terms.push(TermPlan {
@@ -587,6 +640,11 @@ impl AnalogPlan {
                 delay: None,
                 max: reading.slot(t.maximum_delay)?,
                 abstol: reading.slot(t.state_tolerance)?,
+                kernel: KernelPlan {
+                    relative_tolerance: reading.slot(t.compaction_relative_tolerance)?,
+                    absolute_tolerance: reading.slot(t.compaction_absolute_tolerance)?,
+                    ..KernelPlan::default()
+                },
                 direct: Vec::new(),
                 via: Vec::new(),
             });
@@ -775,6 +833,9 @@ impl AnalogPlan {
             stimulus: source_writes(SmallSignalSourceKind::Stimulus),
             noise: source_writes(SmallSignalSourceKind::Noise),
             watch: writes(&[Aspect::CrossingValue, Aspect::OperatingPointVariableValue, Aspect::StepBound]),
+            second_integral: writes(&[Aspect::TermKernelValue]),
+            steady_gain: writes(&[Aspect::TermSteadyGain]),
+            response: writes(&[Aspect::TermResponse]),
             traces,
             discrete_reads,
             partial_reads,
@@ -826,6 +887,9 @@ impl InstanceTables {
                 Aspect::LimitValue => self.limits[reading.limit(index)?].limited = at,
                 Aspect::SmallSignalSourceStrength => self.claim_strength(reading, specification, index, at)?,
                 Aspect::TermDelay => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.delay = at,
+                Aspect::TermKernelValue => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.kernel.second_integral = at,
+                Aspect::TermSteadyGain => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.kernel.steady_gain = at,
+                Aspect::TermResponse => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.kernel.response = at,
                 Aspect::TermValue => {
                     let term = self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?;
                     if term.value.is_some() {

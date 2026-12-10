@@ -8,7 +8,7 @@ use piperine_abi::layout::{BYTE, F64};
 use piperine_abi::lens::FunctionFrameLens;
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::index::{FunctionIndex, WritePosition};
+use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
     ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
 };
@@ -81,6 +81,49 @@ impl BoundValuesProbe {
     }
 }
 
+// ---------------------------------------------------------------------------
+// A kernel that reads a port
+// ---------------------------------------------------------------------------
+
+/// A convolution whose kernel reads a discrete port: what bind refuses, since a net a port
+/// connects is no parameter (ABI §7.3 condition 4, Annex D "Create and bind").
+/// pins: scale=0 (PORT F64); a=1, o=2 (PORT continuous)
+/// terms: T0 CONVOLUTION {o, GROUND} "y" = v(a)
+/// fn 0 "value": reads [a] writes [T0] partials (0←0)=1;  fn 1 "kernel": reads [T0.LAG, scale] writes
+/// [T0.KERNEL];  fn 2 "steady": reads [scale] writes [T0.STEADY];  fn 3 "response": reads [FREQ] writes
+/// [T0.RESPONSE]
+pub struct PortKernel;
+static PORT_KERNEL_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+
+impl DeviceImplementation for PortKernel {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, BindShapes::port_kernel_shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((PortKernel, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        match function.position() {
+            0 => {
+                frame.write(WritePosition::at(0), &frame.read::<f64>(ReadPosition::at(0))?)?;
+                frame.partials(&[1.0])
+            }
+            3 => frame.write(WritePosition::at(0), &[1.0_f64, 0.0]),
+            _ => frame.write(WritePosition::at(0), &0.0_f64),
+        }
+    }
+}
+
+impl PortKernel {
+    /// The module of the device, built once.
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<PortKernel>(&PORT_KERNEL_MODULE, "port_kernel")
+    }
+}
+
 /// The shapes the `bind` devices are built from.
 pub struct BindShapes;
 
@@ -108,6 +151,34 @@ impl BindShapes {
         code_function.write::<f64>(Write::term_value(current));
         builder.function(code_function);
         builder.freeze().expect("the bound-values probe freezes")
+    }
+
+    /// The shape of `PortKernel`, built once and shared by every instance.
+    pub fn port_kernel_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let scale = builder.discrete_pin(DiscretePinSpecification::new("scale", &F64, Linkage::port(0)));
+        let a = builder.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(1)));
+        let o = builder.continuous_pin(ContinuousPinSpecification::new("o", Linkage::port(2)));
+        let y = builder.term(TermSpecification::new("y", TermOperator::Convolution, TermEnd::Pin(o), TermEnd::Ground).origin("bind.rs:port_kernel"));
+        let mut value = FunctionSpecification::new("value");
+        let read = value.read::<f64>(Read::continuous_pin_value(a));
+        let write = value.write::<f64>(Write::term_value(y));
+        value.partial(write, read);
+        builder.function(value);
+        let mut kernel = FunctionSpecification::new("kernel");
+        kernel.read::<f64>(Read::term_kernel_lag(y));
+        kernel.read::<f64>(Read::discrete_pin_value(scale));
+        kernel.write::<f64>(Write::term_kernel_value(y));
+        builder.function(kernel);
+        let mut steady = FunctionSpecification::new("steady");
+        steady.read::<f64>(Read::discrete_pin_value(scale));
+        steady.write::<f64>(Write::term_steady_gain(y));
+        builder.function(steady);
+        let mut response = FunctionSpecification::new("response");
+        response.read::<f64>(Read::frequency());
+        response.write::<[f64; 2]>(Write::term_response(y));
+        builder.function(response);
+        builder.freeze().expect("the port kernel freezes")
     }
 
     /// The shape of `CreateCounter`, built once and shared by every instance.

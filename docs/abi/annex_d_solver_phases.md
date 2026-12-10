@@ -58,7 +58,10 @@ the analog solver calls the term's kernel function at the lag to every sample of
 then adds that sum and *K(h)/h* times the present value, with the partials of the value times
 *K(h)/h* on the pattern built at bind. At acceptance the value is appended to the history and the
 samples that lie on the line through their neighbours within the term's tolerances are dropped; a
-rejection restores the history with the checkpoint. A jump keeps the history.
+rejection restores the history with the checkpoint. A jump keeps the history: a step that reads a jump takes
+the value as constant since the last sample, weighted by `K'(h)`, the response to a unit step *h* ago, and at
+acceptance the history keeps the jump as two samples at the last sample's time; the slope of `K` over such a
+piece of no width is `K'` at its lag, which the solver takes by a central difference of `K` around the lag.
 
 **Crossings.** After an attempt converges, the analog solver evaluates the functions that write
 crossing values at the attempted point and compares each with its crossing reference. A crossing that

@@ -107,6 +107,7 @@ impl EveryDevice {
             ListedDevice::of_implemented::<analog::Cubic>(modules.cubic, Check::Generic),
             ListedDevice::of_implemented::<analog::CurrentSource>(modules.source, Check::Generic),
             ListedDevice::of_implemented::<analog::DelayLine>(modules.delay_line, Check::Generic),
+            ListedDevice::of_implemented::<analog::ExponentialKernel>(modules.exponential_kernel, Check::Generic),
             ListedDevice::of_implemented::<analog::FixedTemperatureNoisyResistor>(modules.noisy, Check::Generic),
             ListedDevice::of_implemented::<analog::Flicker>(modules.flicker, Check::Generic),
             ListedDevice::of_implemented::<analog::LimitReader>(modules.reader, Check::Generic),
@@ -252,6 +253,7 @@ impl EveryDevice {
         vec![
             ListedDevice::of_implemented::<solver_devices::bind::BoundValuesProbe>(solver_devices::bind::BoundValuesProbe::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::bind::CreateCounter>(solver_devices::bind::CreateCounter::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::bind::PortKernel>(solver_devices::bind::PortKernel::module(), Check::Generic),
         ]
     }
 

@@ -204,6 +204,8 @@ pub struct FixtureModules {
     pub charge_diode: &'static RawDeviceType,
     /// The module of the tight capacitor fixture.
     pub tight_capacitor: &'static RawDeviceType,
+    /// The module of the exponential kernel fixture.
+    pub exponential_kernel: &'static RawDeviceType,
 }
 
 /// pins: k=0 (PARAM F64); p=1, n=2 (PORT continuous)
@@ -783,6 +785,111 @@ impl DeviceImplementation for DelayLine {
     }
 }
 
+// ─── Convolution fixture ────────────────────────────────────────────────────
+
+/// The output of a low-pass of order `order` (1 or 2) and time constant `tau`, written as the
+/// convolution of its input with the filter's impulse response `k(t) = tⁿ⁻¹·e^(−t/τ)/(τⁿ·(n − 1)!)`
+/// (ABI §6.1.1): `v(o) = (k ∗ v(a))(t)`.
+/// pins: tau=0, order=1, reltol=2, abstol=3 (PARAM F64); a=4, o=5 (PORT continuous)
+/// terms: T0 DIRECT {o, GROUND} "load" = v(o): a 1 S load;  T1 CONVOLUTION {o, GROUND} "y" = −v(a),
+///        compacted under `reltol` and `abstol`;  origin "fixture:convolution:T1"
+/// fn 0 "value": reads [o, a] writes [T0, T1] partials (0←0)=1 (1←1)=−1
+/// fn 1 "kernel": reads [T1.LAG, tau, order] writes [T1.KERNEL]: `K(lag)`, `K'' = k`, `K(0) = K'(0) = 0`
+/// fn 2 "steady": reads [order] writes [T1.STEADY]: 1
+/// fn 3 "response": reads [FREQ, tau, order] writes [T1.RESPONSE]: `1/(1 + jωτ)ⁿ`
+pub struct ExponentialKernel;
+
+impl ExponentialKernel {
+    /// The shape of `ExponentialKernel`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let [tau, order, reltol, abstol] = ["tau", "order", "reltol", "abstol"].map(|name| AnalogShapes::parameter(&mut builder, name));
+        let (a, o) = AnalogShapes::ports(&mut builder, "a", "o");
+        let load = AnalogShapes::flow_to_ground(&mut builder, "load", o);
+        let convolved = TermSpecification::new("y", TermOperator::Convolution, TermEnd::Pin(o), TermEnd::Ground)
+            .origin("fixture:convolution:T1")
+            .compaction_relative_tolerance(ToleranceSource::Pin(reltol))
+            .compaction_absolute_tolerance(ToleranceSource::Pin(abstol));
+        let y = builder.term(convolved);
+        let mut value = FunctionSpecification::new("value");
+        let (read_o, read_a) = (value.read::<f64>(Read::continuous_pin_value(o)), value.read::<f64>(Read::continuous_pin_value(a)));
+        let (write_load, write_y) = (value.write::<f64>(Write::term_value(load)), value.write::<f64>(Write::term_value(y)));
+        value.partial(write_load, read_o);
+        value.partial(write_y, read_a);
+        builder.function(value);
+        let mut kernel = FunctionSpecification::new("kernel");
+        kernel.read::<f64>(Read::term_kernel_lag(y));
+        kernel.read::<f64>(Read::discrete_pin_value(tau));
+        kernel.read::<f64>(Read::discrete_pin_value(order));
+        kernel.write::<f64>(Write::term_kernel_value(y));
+        builder.function(kernel);
+        let mut steady = FunctionSpecification::new("steady");
+        steady.read::<f64>(Read::discrete_pin_value(order));
+        steady.write::<f64>(Write::term_steady_gain(y));
+        builder.function(steady);
+        let mut response = FunctionSpecification::new("response");
+        response.read::<f64>(Read::frequency());
+        response.read::<f64>(Read::discrete_pin_value(tau));
+        response.read::<f64>(Read::discrete_pin_value(order));
+        response.write::<[f64; 2]>(Write::term_response(y));
+        builder.function(response);
+        builder.freeze().expect("the exponential kernel freezes")
+    }
+
+    /// `K(lag)` of the kernel of `order` and `tau`: `lag − τ·(1 − e^(−s))` for order 1,
+    /// `lag·(1 + e^(−s)) − 2τ·(1 − e^(−s))` for order 2, with `s = lag/τ`.
+    pub fn second_integral(lag: f64, tau: f64, order: f64) -> f64 {
+        let s = lag / tau;
+        if order == 2.0 {
+            lag * (1.0 + (-s).exp()) + 2.0 * tau * (-s).exp_m1()
+        } else {
+            lag + tau * (-s).exp_m1()
+        }
+    }
+
+    /// The frequency response `1/(1 + jωτ)ⁿ` at `frequency` hertz, as `[real, imaginary]`.
+    pub fn response(frequency: f64, tau: f64, order: f64) -> [f64; 2] {
+        let wt = 2.0 * std::f64::consts::PI * frequency * tau;
+        let (mut real, mut imaginary) = (1.0, 0.0);
+        for _ in 0..(order as usize) {
+            let denominator = 1.0 + wt * wt;
+            let (factor_real, factor_imaginary) = (1.0 / denominator, -wt / denominator);
+            (real, imaginary) = (real * factor_real - imaginary * factor_imaginary, real * factor_imaginary + imaginary * factor_real);
+        }
+        [real, imaginary]
+    }
+}
+
+impl DeviceImplementation for ExponentialKernel {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, ExponentialKernel::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((ExponentialKernel, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        match function.position() {
+            0 => {
+                frame.write(WritePosition::at(0), &ShapeParts::real(frame, 0)?)?;
+                frame.write(WritePosition::at(1), &-ShapeParts::real(frame, 1)?)?;
+                frame.partials(&[1.0, -1.0])
+            }
+            1 => {
+                let (lag, tau, order) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?, ShapeParts::real(frame, 2)?);
+                frame.write(WritePosition::at(0), &Self::second_integral(lag, tau, order))
+            }
+            2 => frame.write(WritePosition::at(0), &1.0_f64),
+            _ => {
+                let (frequency, tau, order) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?, ShapeParts::real(frame, 2)?);
+                frame.write(WritePosition::at(0), &Self::response(frequency, tau, order))
+            }
+        }
+    }
+}
+
 // ─── Small-signal fixtures ──────────────────────────────────────────────────
 
 /// One term of each operator, each on its own pin.
@@ -1306,7 +1413,7 @@ impl DeviceImplementation for ChargeDiode {
 
 impl FixtureModules {
     /// Every module, in the order of the fields.
-    pub fn each(&self) -> [&'static RawDeviceType; 29] {
+    pub fn each(&self) -> [&'static RawDeviceType; 30] {
         [
             self.resistor,
             self.diode,
@@ -1337,12 +1444,13 @@ impl FixtureModules {
             self.sample_hold,
             self.charge_diode,
             self.tight_capacitor,
+            self.exponential_kernel,
         ]
     }
 
     /// One module per fixture type, built once.
     pub fn all() -> FixtureModules {
-        static M: [OnceLock<RawDeviceType>; 29] = [const { OnceLock::new() }; 29];
+        static M: [OnceLock<RawDeviceType>; 30] = [const { OnceLock::new() }; 30];
         FixtureModules {
             resistor: Resistor::module(),
             diode: ShapeParts::module_of::<LimitingDiode>(&M[1], "Diode"),
@@ -1373,6 +1481,7 @@ impl FixtureModules {
             sample_hold: ShapeParts::module_of::<SampleHold>(&M[26], "SampleHold"),
             charge_diode: ShapeParts::module_of::<ChargeDiode>(&M[27], "ChargeDiode"),
             tight_capacitor: ShapeParts::module_of::<TightCapacitor>(&M[28], "TightCapacitor"),
+            exponential_kernel: ShapeParts::module_of::<ExponentialKernel>(&M[29], "ExponentialKernel"),
         }
     }
 }
