@@ -18,8 +18,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run booktext**: `(! grep -nE 'Two backends|--backend|PIPERINE_BACKEND|backend=|, backend |data-host-run="interp"|piperine-interpreter|RuntimeSelection|both backends|Both backends' docs/book/content.html) && echo BOOK HAS ONE PATH`
 **Run docs**: `(! grep -nEi 'interpreter|two backends|both backends' CLAUDE.md ARCHITECTURE.md README.md) && grep -q 'always compiled' .specs/STATE.md && (! grep -qE 'interpreter is frozen|on both backends|two backends agree' GAPS.md) && echo DOCUMENTS HAVE ONE PATH`
 **Run coverage**: `python3 .specs/features/interpreter-removal/coverage_check.py && echo COVERAGE LEDGER COMPLETE`
-**Run twins**: `test "$(ls tests/e2e/twins/*.msl | grep -v devices.msl | wc -l)" = 23 && cargo test -p piperine-parity --test parity -- --nocapture 2>&1 | tee /dev/stderr | (! grep -qE '^test result: FAILED|SKIP') && echo TWINS AGREE WITH NGSPICE`
-Note on `Run twins`: with `ngspice` on `PATH`; a `SKIP` line fails it, so the comparison is made, not skipped.
+**Run twins**: `test "$(ls tests/e2e/twins/*.msl | grep -v devices.msl | wc -l)" = 23 && env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test parity -- --nocapture 2>&1 | tee /dev/stderr | (! grep -qE '^test result: FAILED') && echo TWINS AGREE WITH NGSPICE`
+Note on `Run twins`: with `ngspice` on `PATH` and `PIPERINE_NGSPICE` unset, every comparison is made: `Ngspice::from_environment` finds the binary or panics, so a missing ngspice fails the run. A `SKIP` line is not a sign of a skipped comparison here: six tests of the skip path (`Ngspice::new(NgspiceLookup::Skip)`, in `grid.rs`, `noise.rs`, `op.rs`, `tran.rs`) print one by design (verification, finding F1).
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 **Run structure**: `cargo test -p piperine-repository-guards --test structure`
