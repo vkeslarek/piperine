@@ -8,13 +8,14 @@ use crate::measure::CompileMeasurement;
 pub struct CompileLine;
 
 impl CompileLine {
-    /// `COMPILE <case> n=<size> cold_s= warm_s= load_s= check_s= elaborate_s= plan_s= print_s= build_s= library_s= bind_s= source_bytes= table_bytes= peak_kb=`.
+    /// `COMPILE <case> n=<size> cold_s= warm_s= load_s= check_s= elaborate_s= plan_s= print_s= build_s= library_s= bind_s= source_bytes= table_bytes= peak_kb=`, then `resident_kb=` (the process at the end of the cold open) and `probe=` (after a transient of ten cycles, `none` when it did not run).
     pub fn text(measurement: &CompileMeasurement) -> String {
         let mut line = format!("COMPILE {} n={} cold_s={:.3} warm_s={:.3}", measurement.case, measurement.size, measurement.cold_seconds, measurement.warm_seconds);
         for stage in CompileStage::ALL {
             line.push_str(&format!(" {}_s={:.3}", stage.name(), measurement.stage(stage)));
         }
         line.push_str(&format!(" source_bytes={} table_bytes={} peak_kb={}", measurement.source_bytes, measurement.table_bytes, measurement.peak_kibibytes));
+        line.push_str(&format!(" resident_kb={} probe={}", measurement.resident_kibibytes, measurement.probe.map_or("none".to_string(), |value| value.to_string())));
         line
     }
 
@@ -35,7 +36,9 @@ impl CompileLine {
         let source_bytes = value(words.next(), "source_bytes")?.parse().ok()?;
         let table_bytes = value(words.next(), "table_bytes")?.parse().ok()?;
         let peak_kibibytes = value(words.next(), "peak_kb")?.parse().ok()?;
-        Some(CompileMeasurement { case, size, cold_seconds, warm_seconds, stage_seconds, source_bytes, table_bytes, peak_kibibytes })
+        let resident_kibibytes = value(words.next(), "resident_kb")?.parse().ok()?;
+        let probe = value(words.next(), "probe")?.parse().ok();
+        Some(CompileMeasurement { case, size, cold_seconds, warm_seconds, stage_seconds, source_bytes, table_bytes, peak_kibibytes, resident_kibibytes, probe })
     }
 
     /// The line of a case that was not measured: skipped over its budget, or failed.
@@ -62,9 +65,11 @@ mod tests {
             source_bytes: 123_456,
             table_bytes: 0,
             peak_kibibytes: 654_321,
+            resident_kibibytes: 321_000,
+            probe: Some(10),
         };
         let line = CompileLine::text(&measurement);
-        for key in ["COMPILE flops1000", "n=1000", "cold_s=12.500", "warm_s=0.250", "source_bytes=123456", "table_bytes=0", "peak_kb=654321"] {
+        for key in ["COMPILE flops1000", "n=1000", "cold_s=12.500", "warm_s=0.250", "source_bytes=123456", "table_bytes=0", "peak_kb=654321", "resident_kb=321000", "probe=10"] {
             assert!(line.contains(key), "`{key}` is not in {line}");
         }
         for stage in CompileStage::ALL {

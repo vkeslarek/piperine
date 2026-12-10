@@ -16,8 +16,6 @@ front-end-scaling	C25	run transpile names no test the_loaded_shape_of_every_gold
 front-end-scaling	C26	run transpile names no test a_fused_unit_reads_its_rows_from_the_table
 front-end-scaling	C27	run transpile names no test a_short_or_foreign_table_is_a_fault_that_names_the_section
 front-end-scaling	C28	run transpile names no test a_changed_table_is_another_cache_entry
-front-end-scaling	C4	run compileunit names no test a_pair_of_sizes_prints_one_gate_line_per_criterion
-front-end-scaling	C6	run compileunit names no test a_failed_gate_fails_the_target_under_the_gate_flag
 front-end-scaling	C9	run language names no test the_impl_index_answers_what_the_scan_answers
 front-end-scaling	C53	run source names no test a_split_block_runs_bit_for_bit_as_the_unsplit_one
 front-end-scaling	C54	run transpile names no test the_golden_bodies_print_the_same_split_and_unsplit

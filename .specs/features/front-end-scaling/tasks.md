@@ -317,17 +317,19 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_linear_series_passes_and_a_quadratic_one_fails` (fixed figures: `T = a + b n` passes for any `a`; `T = c n^2` fails)
-- [ ] new test: `a_stage_under_the_floor_passes`
-- [ ] new test: `a_pair_of_sizes_prints_one_gate_line_per_criterion`
-- [ ] new test: `a_failed_gate_fails_the_target_under_the_gate_flag`
-- [ ] new test: `outside_a_limited_group_the_memory_gate_is_skipped`
-- [ ] Gate check passes: bench (`Run compileunit`)
+- [x] new test: `a_linear_series_passes_and_a_quadratic_one_fails` (fixed figures: `T = a + b n` passes for any `a`; `T = c n^2` fails)
+- [x] new test: `a_stage_under_the_floor_passes`
+- [x] new test: `a_pair_of_sizes_prints_one_gate_line_per_criterion`
+- [x] new test: `a_failed_gate_fails_the_target_under_the_gate_flag`
+- [x] new test: `outside_a_limited_group_the_memory_gate_is_skipped`
+- [x] Gate check passes: bench (`Run compileunit`)
 
 **Tests**: unit
 **Gate**: bench
 
 **Commit**: `test(api): the marginal-cost gates of the compile bench`
+
+**Done (T6)**: `MarginalCost` (`marginal.rs`: `m(a, b) = (T(b) - T(a)) / (b - a)`, the ratio of the two decades, the 0.1 s floor for stages), `CompileGate`, `CompileGates`, `CaseResults` (`gate.rs`) and `MemoryLimit` (`memory.rs`: `memory.max` and `memory.peak` of the process's control group). `GATE <criterion> <case> <rule> <verdict>` after a `FIGURE` line with the figures, one roll-up per criterion with the case `all` and the worst verdict (fail, then skip, then pass). Criteria: FS-P2.1 and FS-P3.1 (stages, 2.0, with the floor), FS-P4.6, FS-P5.1 (cold and warm), FS-P5.2, FS-P5.3, FS-P6.1, FS-P6.2, FS-P6.3, FS-P6.4, FS-P6.5, FS-NN.3 (the front end, load plus check plus elaborate, of `aliasflops` against `flops`). A figure that is not there skips its gate with the reason (the case was not selected, or stopped over its budget); a case that failed (killed) fails it. `COMPILE_BENCH_GATE=1` makes a `FAIL` fail the target; `COMPILE_BENCH_UNTIL` prints only the stage gates of the stages run. The `COMPILE` line gains `resident_kb=` (the process at the end of the cold open, for FS-P6.5) and `probe=` (after a transient of ten cycles on the warm open, for FS-P6.4). The 1 000 000 cases are named `flops1000000`, `grid1000000`, `genflops1000000` (spec.md writes `grid1000x1000`). Tests: the five of `Done when` and three extras (the floor's wiring, the edges of the ratio, a case that ends without its line). The `C4` and `C6` ledger rows leave. Gate: build clean, `Run compileunit` (10 tests, release) and the guards pass; a `COMPILE_BENCH=flops1000` run prints the line and the gates (mostly skipped: one series, one size).
 
 ---
 

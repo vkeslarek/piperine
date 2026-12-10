@@ -1764,6 +1764,7 @@ mapped
 mapping
 maps
 margin
+marginal
 margins
 mark
 marked
@@ -2319,6 +2320,7 @@ rather
 ratio
 rational
 rationale
+ratios
 raw
 reach
 reachability
@@ -2483,6 +2485,7 @@ reseeds
 reserved
 reset
 reshape
+resident
 residual
 residue
 resistance
@@ -3086,6 +3089,7 @@ transcendental
 transconductance
 transfer
 transient
+transients
 transition
 transitions
 transmission

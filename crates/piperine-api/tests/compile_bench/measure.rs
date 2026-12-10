@@ -20,8 +20,18 @@ impl PeakMemory {
 
     /// The peak resident memory in KiB since the last reset (`VmHWM`), 0 when it cannot be read.
     pub fn kibibytes() -> u64 {
+        PeakMemory::status_field("VmHWM:")
+    }
+
+    /// The resident memory in KiB now (`VmRSS`), 0 when it cannot be read.
+    pub fn resident_kibibytes() -> u64 {
+        PeakMemory::status_field("VmRSS:")
+    }
+
+    /// A field of `/proc/self/status` in KiB.
+    fn status_field(name: &str) -> u64 {
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-        status.lines().find_map(|line| line.strip_prefix("VmHWM:")).and_then(|value| value.trim().trim_end_matches("kB").trim().parse::<u64>().ok()).unwrap_or(0)
+        status.lines().find_map(|line| line.strip_prefix(name)).and_then(|value| value.trim().trim_end_matches("kB").trim().parse::<u64>().ok()).unwrap_or(0)
     }
 }
 
@@ -44,6 +54,10 @@ pub struct CompileMeasurement {
     pub table_bytes: u64,
     /// Peak resident memory of the process over the cold open, in KiB.
     pub peak_kibibytes: u64,
+    /// Resident memory of the process at the end of the cold open, in KiB.
+    pub resident_kibibytes: u64,
+    /// The last value of the probe after a transient of ten cycles on the warm open; `None` when no transient ran.
+    pub probe: Option<i128>,
 }
 
 impl CompileMeasurement {
@@ -65,12 +79,12 @@ impl CompileRun {
         let cold = ColdCache::beside(base_cache);
         let settings = cold.settings();
         PeakMemory::reset();
-        let mut measurement = CompileMeasurement { case: case.name.clone(), size: case.elements, cold_seconds: 0.0, warm_seconds: 0.0, stage_seconds: [0.0; 8], source_bytes: 0, table_bytes: 0, peak_kibibytes: 0 };
+        let mut measurement = CompileMeasurement { case: case.name.clone(), size: case.elements, cold_seconds: 0.0, warm_seconds: 0.0, stage_seconds: [0.0; 8], source_bytes: 0, table_bytes: 0, peak_kibibytes: 0, resident_kibibytes: 0, probe: None };
         match until {
             Some(last) => CompileRun::stopped(case, last, &settings, &mut measurement),
             None => CompileRun::whole(case, &settings, &mut measurement),
         }
-        measurement.peak_kibibytes = PeakMemory::kibibytes();
+        measurement.peak_kibibytes = measurement.peak_kibibytes.max(PeakMemory::kibibytes());
         measurement
     }
 
@@ -85,8 +99,13 @@ impl CompileRun {
         measurement.source_bytes = match cold.built() {
             SessionBuilt::Compiled { source } | SessionBuilt::Cached { source } => std::fs::metadata(source).map(|meta| meta.len()).unwrap_or(0),
         };
+        measurement.resident_kibibytes = PeakMemory::resident_kibibytes();
+        measurement.peak_kibibytes = PeakMemory::kibibytes();
         drop(cold);
-        measurement.warm_seconds = BenchSession::open_with(case, CompileRun::CYCLES, settings).compile_seconds;
+        let mut warm = BenchSession::open_with(case, CompileRun::CYCLES, settings);
+        measurement.warm_seconds = warm.compile_seconds;
+        let (table, _) = warm.run();
+        measurement.probe = Some(warm.probe_value(&table));
     }
 
     /// The open of `case` up to `last`.

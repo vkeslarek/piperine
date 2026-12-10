@@ -12,16 +12,22 @@
 //! `COMPILE_BENCH=<name,...>` selects cases by name or by series; `COMPILE_BENCH_HEAVY=1` admits the 100 000 cases and
 //! `COMPILE_BENCH_MILLION=1` the 1 000 000 ones; `COMPILE_BENCH_UNTIL=<stage>` stops each open after that stage (stage
 //! gates only); `COMPILE_BENCH_BUDGET_S` (default 600) bounds a case, which then prints `SKIPPED (budget: ...)` and is
-//! never counted as passed. Each case runs in a process of its own, so a case the budget stops or the kernel kills
+//! never counted as passed; `COMPILE_BENCH_GATE=1` makes a `FAIL` gate fail the target (the `FIGURE` and `GATE` lines of
+//! `front-end-scaling` print after the cases, under any setting). Each case runs in a process of its own, so a case the budget stops or the kernel kills
 //! takes nothing else with it.
 #![cfg(unix)]
 
+mod gate;
+mod marginal;
 mod measure;
+mod memory;
 mod outcome;
 mod report;
 mod selection;
 
+use gate::{CaseResults, CompileGates};
 use measure::{BaseCache, CompileRun};
+use memory::MemoryLimit;
 use outcome::{CaseOutcome, CaseProcess};
 use piperine_parity::digital_cases::{BenchSeries, CompileSeries, SeriesKind};
 use report::CompileLine;
@@ -52,9 +58,21 @@ fn the_compile_bench() {
     }
     BaseCache::seed(&BenchSeries { kind: SeriesKind::Flops }.case(BenchSeries::ROW_SIZE));
     let outcomes: Vec<CaseOutcome> = cases.iter().map(|id| CaseProcess::new(&id.name(), selection.budget_seconds).run()).collect();
+    let mut results = CaseResults::default();
     for outcome in &outcomes {
         println!("{}", outcome.line());
+        results.record(outcome.case(), outcome.result());
+    }
+    let mut gates = CompileGates::new(&results, MemoryLimit::read()).all();
+    if let Some(last) = selection.until {
+        gates = CompileGates::stage_gates_until(gates, last);
+    }
+    for gate in &gates {
+        gate.figure_line().iter().for_each(|figure| println!("{figure}"));
+        println!("{}", gate.line());
     }
     let failed: Vec<&str> = outcomes.iter().filter(|outcome| outcome.failed()).map(CaseOutcome::case).collect();
     assert!(failed.is_empty(), "cases that failed: {failed:?}");
+    let gate_on = std::env::var("COMPILE_BENCH_GATE").is_ok_and(|text| text == "1");
+    assert!(!CompileGates::exits_non_zero(&gates, gate_on), "a gate failed under COMPILE_BENCH_GATE=1");
 }

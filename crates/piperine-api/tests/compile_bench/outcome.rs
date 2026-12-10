@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use crate::gate::CaseResult;
 use crate::report::CompileLine;
 
 /// What became of a case.
@@ -38,6 +39,15 @@ impl CaseOutcome {
     pub fn case(&self) -> &str {
         match self {
             CaseOutcome::Measured { case, .. } | CaseOutcome::Skipped { case, .. } | CaseOutcome::Failed { case, .. } => case,
+        }
+    }
+
+    /// What the gates read of the outcome.
+    pub fn result(&self) -> CaseResult {
+        match self {
+            CaseOutcome::Measured { line, .. } => CompileLine::read(line).map_or_else(|| CaseResult::Failed(format!("the line does not read: {line}")), CaseResult::Measured),
+            CaseOutcome::Skipped { reason, .. } => CaseResult::Skipped(reason.clone()),
+            CaseOutcome::Failed { reason, .. } => CaseResult::Failed(reason.clone()),
         }
     }
 
