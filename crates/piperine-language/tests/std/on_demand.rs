@@ -1,52 +1,47 @@
 //! Scope: the standard library loads on demand (§3.6.2, §22 rule 6): a file of `std` is read when a file already read
 //! names its namespace, so a namespace no path reaches is not in the POM; the library's own test reaches every
-//! namespace; and the elaboration of an empty design and of the `rc` example stays within the bound the feature's baseline states.
+//! namespace; and the elaboration of an empty design and of the `rc` example stays within the bound the feature's baseline states
+//! (no more than a quarter over the elaboration with the whole library read eagerly, measured in the same process).
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use piperine_language::elaboration::Elaborator;
-use piperine_language::msl::parser::SourceParser;
 use piperine_language::pom::{CrateGraph, Design, Namespace, StandardLibrary};
 
 /// The elaboration the timing guard measures, in this process: the design built from its sources (read, parsed,
-/// resolved) and elaborated from its top (checked, then elaborated), as `piperine check` does for one run.
+/// resolved) and elaborated from its top (checked, then elaborated), as `piperine check` does for one run. Each design is
+/// measured twice, on demand and with the whole embedded library read eagerly (what loading did before it was on demand),
+/// so the bound compares two runs of the same process under the same profile, load and optimization level.
 struct ElaborationTiming;
 
 impl ElaborationTiming {
     /// The runs of each design the median is taken over.
     const RUNS: usize = 5;
 
-    /// The median ratio of the empty design's elaboration to the reference that this guard measured on the commit
-    /// before on-demand loading (commit `fca34d585`, as the baseline of the feature records it).
-    const EMPTY_BEFORE: f64 = 1.92;
-
-    /// The same ratio for `rc`.
-    const RC_BEFORE: f64 = 2.03;
-
-    /// The bound the baseline states: a ratio may grow by a quarter over the one measured before.
+    /// The bound the baseline states: on demand may cost a quarter more than the eager read of the whole library.
     const BOUND: f64 = 1.25;
 
-    /// An empty design: a bench of one empty module and nothing else.
-    fn empty() -> Design {
-        Design::builder().source("bench.msl", "module Bench() {}\n").build()
+    /// An empty design: a bench of one empty module and nothing else; `eager` is the text that reads the whole library.
+    fn empty(eager: &str) -> Design {
+        Design::builder().source("bench.msl", format!("{eager}module Bench() {{}}\n")).build()
     }
 
-    /// The `rc` example: its bench as the root crate over its library.
-    fn rc() -> Design {
+    /// The `rc` example: its bench as the root crate over its library; `eager` is the text that reads the whole library.
+    fn rc(eager: &str) -> Design {
         let example = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/rc");
         let read = |path: &str| std::fs::read_to_string(example.join(path)).unwrap_or_else(|e| panic!("examples/rc/{path}: {e}"));
         let mut graph = CrateGraph::new();
         let bench = graph.add_crate("bench", "bench/step.msl").expect("the bench crate");
         let library = graph.add_crate("rc", "rc/lib.msl").expect("the rc crate");
         graph.add_dependency(bench, "rc", library).expect("the bench depends on rc");
-        Design::builder().source("bench/step.msl", read("benches/step.msl")).source("rc/lib.msl", read("src/lib.msl")).crates(graph).build()
+        Design::builder().source("bench/step.msl", format!("{eager}{}", read("benches/step.msl"))).source("rc/lib.msl", read("src/lib.msl")).crates(graph).build()
     }
 
-    /// The time of one elaboration of `top` of the design `build` makes, which must succeed.
-    fn once(build: fn() -> Design, top: &str) -> Duration {
+    /// The time of one elaboration of `top` of the design `build` makes with `eager` in front of its root, which must succeed.
+    fn once(build: fn(&str) -> Design, eager: &str, top: &str) -> Duration {
         let start = ElaborationTiming::processor_time();
-        let design = build();
+        let design = build(eager);
         let elaborated = Elaborator::new(&design).run(top);
         let elapsed = ElaborationTiming::processor_time() - start;
         assert!(elaborated.is_ok(), "`{top}` elaborates: {:?}", elaborated.err());
@@ -60,46 +55,27 @@ impl ElaborationTiming {
         Duration::from_nanos(nanoseconds)
     }
 
-    /// The library files the prelude reaches, as the reference workload: parsing them measures what the processor gives
-    /// this thread at the moment, so a ratio to it is nearly free of the load of the machine, which a time alone is not
-    /// (the same median moves from 250 ms to 1.4 s with the other tests of this target and the other builds).
-    const REFERENCE_FILES: [&str; 17] = [
-        "std/lib.msl", "std/constants.msl", "std/carriers.msl", "std/values.msl", "std/logic.msl", "std/analog.msl", "std/nets.msl",
-        "std/convert.msl", "std/io.msl", "std/records.msl", "std/monitor.msl", "std/traits.msl", "std/core.msl", "std/sequences.msl",
-        "std/option.msl", "std/numbers.msl", "std/prelude.msl",
-    ];
-
-    /// The time of one parse of every reference file.
-    fn reference() -> Duration {
-        let start = ElaborationTiming::processor_time();
-        for path in ElaborationTiming::REFERENCE_FILES {
-            let text = StandardLibrary::file(path).unwrap_or_else(|| panic!("the library holds `{path}`"));
-            assert!(SourceParser::parse(text).diagnostics.is_empty(), "`{path}` parses");
-        }
-        ElaborationTiming::processor_time() - start
-    }
-
     /// The median of `runs`.
     fn median<T: PartialOrd + Copy>(mut runs: Vec<T>) -> T {
         runs.sort_by(|a, b| a.partial_cmp(b).expect("no time and no ratio is NaN"));
         runs[runs.len() / 2]
     }
 
-    /// The elaboration of `top` of the design `build` makes, taken between two runs of the reference: its time and its
-    /// ratio to the mean of the two, which met the same load.
-    fn paired(build: fn() -> Design, top: &str) -> (Duration, f64) {
-        let before = ElaborationTiming::reference();
-        let elaboration = ElaborationTiming::once(build, top);
-        let after = ElaborationTiming::reference();
-        (elaboration, elaboration.as_secs_f64() * 2.0 / (before + after).as_secs_f64())
+    /// The elaboration of `top` of the design `build` makes, on demand and eagerly, back to back (which met the same
+    /// load): the time on demand and its ratio to the time with the whole library read.
+    fn paired(build: fn(&str) -> Design, top: &str, whole: &str) -> (Duration, f64) {
+        let on_demand = ElaborationTiming::once(build, "", top);
+        let eager = ElaborationTiming::once(build, whole, top);
+        (on_demand, on_demand.as_secs_f64() / eager.as_secs_f64())
     }
 
-    /// The medians over [`Self::RUNS`] rounds, after one round that is not counted: of the time of the empty design and
-    /// of `rc`, and of the ratio of each to the reference around it.
+    /// The medians over [`Self::RUNS`] rounds, after one round that is not counted: of the time on demand of the empty
+    /// design and of `rc`, and of the ratio of each to its eager elaboration.
     fn medians() -> ([Duration; 2], [f64; 2]) {
+        let whole = WholeLibrary::top();
         let (mut times, mut ratios): ([Vec<Duration>; 2], [Vec<f64>; 2]) = Default::default();
         for round in 0..=ElaborationTiming::RUNS {
-            let taken = [ElaborationTiming::paired(ElaborationTiming::empty, "Bench"), ElaborationTiming::paired(ElaborationTiming::rc, "Step")];
+            let taken = [ElaborationTiming::paired(ElaborationTiming::empty, "Bench", &whole), ElaborationTiming::paired(ElaborationTiming::rc, "Step", &whole)];
             for (index, (time, ratio)) in taken.into_iter().enumerate().filter(|_| round > 0) {
                 times[index].push(time);
                 ratios[index].push(ratio);
@@ -230,7 +206,7 @@ fn the_library_test_reaches_every_namespace_of_the_embedded_library() {
 
 #[test]
 fn the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound() {
-    for design in [ElaborationTiming::empty(), ElaborationTiming::rc()] {
+    for design in [ElaborationTiming::empty(""), ElaborationTiming::rc("")] {
         let read = SmallLibrary::read(&design);
         for path in StandardLibrary::paths() {
             let spared = path.starts_with("std/spice/");
@@ -238,7 +214,7 @@ fn the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound() {
         }
     }
     let ([empty, rc], [empty_ratio, rc_ratio]) = ElaborationTiming::medians();
-    eprintln!("median elaboration: empty {} ms, rc {} ms, ratios to the reference {empty_ratio:.3} {rc_ratio:.3}", empty.as_millis(), rc.as_millis());
-    assert!(empty_ratio <= ElaborationTiming::BOUND * ElaborationTiming::EMPTY_BEFORE, "the empty design: {empty_ratio:.3} of the reference, over {} times {}", ElaborationTiming::BOUND, ElaborationTiming::EMPTY_BEFORE);
-    assert!(rc_ratio <= ElaborationTiming::BOUND * ElaborationTiming::RC_BEFORE, "`rc`: {rc_ratio:.3} of the reference, over {} times {}", ElaborationTiming::BOUND, ElaborationTiming::RC_BEFORE);
+    eprintln!("median elaboration on demand: empty {} ms, rc {} ms, ratios to the eager read of the whole library {empty_ratio:.3} {rc_ratio:.3}", empty.as_millis(), rc.as_millis());
+    assert!(empty_ratio <= ElaborationTiming::BOUND, "the empty design: {empty_ratio:.3} of the eager elaboration, over {}", ElaborationTiming::BOUND);
+    assert!(rc_ratio <= ElaborationTiming::BOUND, "`rc`: {rc_ratio:.3} of the eager elaboration, over {}", ElaborationTiming::BOUND);
 }
