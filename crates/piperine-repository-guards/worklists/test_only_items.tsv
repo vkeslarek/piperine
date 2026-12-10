@@ -38,6 +38,7 @@ crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder ho
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
 crates/piperine-ir/src/model/print.rs::Ir::print_structural	kept: an IR printing host
 crates/piperine-ir/src/model/reading/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
+crates/piperine-ir/src/model/reading.rs::Ir::carrier_use_passes	kept: the diagnostic count of the passes that built the table of carrier uses, which proves one pass answers every question (front-end-scaling T17)
 crates/piperine-ir/src/model/reading.rs::Ir::record_at	kept: the IR's decoder of a record's site for a host that reads one record alone; the host library finds every site once, at `Streams::of` (digital-performance T75)
 crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::files_read	-
 crates/piperine-language/src/msl/parser/expression.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
