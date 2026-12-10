@@ -439,7 +439,6 @@ fn the_compiler_chapter_says_the_command_line_exists() {
     // does not list the command line as work to come
     let html = BookHtml::chapter(&BookHtml::content(), "compiler");
     assert!(BookHtml::code_spans(&html).iter().any(|s| s.starts_with("piperine run")), "the chapter names `piperine run`");
-    assert!(BookHtml::code_spans(&html).iter().any(|s| s == "--backend"), "the chapter names `--backend` where a host picks a backend");
     let next = html.split("<h3>What comes next</h3>").nth(1).expect("a part `What comes next`");
     let text = BookHtml::plain(next.split("<h3>").next().unwrap_or(next));
     assert!(!text.to_lowercase().contains("command line"), "what comes next still mentions the command line: {text}");

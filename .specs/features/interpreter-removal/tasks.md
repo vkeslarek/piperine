@@ -969,8 +969,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Claims 749 and 813 keep their ids; every new flagged sentence has a row and a citing test or is prose the detector does not flag
-- [ ] Gate passes: `cargo test -p piperine --test book`, `cargo test -p piperine-cli --test book`, `cargo test -p piperine-language --test spec_structure`
+- [x] Claims 749 and 813 keep their ids; every new flagged sentence has a row and a citing test or is prose the detector does not flag
+- [x] Gate passes: `cargo test -p piperine --test book`, `cargo test -p piperine-cli --test book`, `cargo test -p piperine-language --test spec_structure`
 
 **Tests**: listing and claim tests
 **Gate**: Full

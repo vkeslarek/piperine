@@ -431,7 +431,7 @@ vout ends at 0.9933 V</pre>
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>The specification is complete. The front end that parses MSL and builds the object model (chapter 17) exists and is growing, and it parses and resolves the whole standard library and every complete file of this book. The solver and its device ABI are built (chapters 18 and 20). A first set of analog circuits (resistors, capacitors, sources, a diode with junction limiting) runs on it end to end from source, through an interpreter or as compiled Rust, and is compared with ngspice. Digital and mixed-signal models run from source as compiled Rust: a full-size digitally controlled buck converter starts and regulates with its loop closed (chapter 21). So a file with a <code>digital</code> block, like <code>Monitor</code> above, runs today. The <code>piperine</code> command runs all of it, and every listing of its output in this book is what it prints, checked against the program itself. Parts of the language beyond that are still refused by name with P0001: a param of type <code>str</code>, for one. When a chapter's example needs one of them, its "Run it" box says so and shows the refusal. This book describes the language as specified.</p>
+  <p>The specification is complete. The front end that parses MSL and builds the object model (chapter 17) exists and is growing, and it parses and resolves the whole standard library and every complete file of this book. The solver and its device ABI are built (chapters 18 and 20). A first set of analog circuits (resistors, capacitors, sources, a diode with junction limiting) runs on it end to end from source, as compiled Rust, and is compared with ngspice. Digital and mixed-signal models run from source the same way: a full-size digitally controlled buck converter starts and regulates with its loop closed (chapter 21). So a file with a <code>digital</code> block, like <code>Monitor</code> above, runs today. The <code>piperine</code> command runs all of it, and every listing of its output in this book is what it prints, checked against the program itself. Parts of the language beyond that are still refused by name with P0001: a param of type <code>str</code>, for one. When a chapter's example needs one of them, its "Run it" box says so and shows the refusal. This book describes the language as specified.</p>
 </div>
 
 <div class="callout mistake">
@@ -9623,7 +9623,7 @@ assert_eq!(front.port("q").unwrap().writers().len(), 1); // the commit `q <- d;`
   <p>By the end of this chapter you can read the description of any device, say what each of its entries asks of the solver, and follow a resistor and a flip-flop through every phase of a simulation: which table the solver looks at, and which piece of the device's code it calls.</p>
 </div>
 
-<p>Everything the solver simulates is a <strong>device</strong>: a resistor compiled from MSL, a flip-flop, the interpreter running a model nobody compiled, a simulator of some other kind wrapped to look like a component. The solver meets all of them through one interface, the <strong>device ABI</strong>. The letters stand for <em>application binary interface</em>: an agreement about bytes and calls, written so that the two sides can be built apart, in different languages, and still fit.</p>
+<p>Everything the solver simulates is a <strong>device</strong>: a resistor compiled from MSL, a flip-flop, a simulator of some other kind wrapped to look like a component. The solver meets all of them through one interface, the <strong>device ABI</strong>. The letters stand for <em>application binary interface</em>: an agreement about bytes and calls, written so that the two sides can be built apart, in different languages, and still fit.</p>
 
 <p>You never write against this interface when you write MSL; the compiler does it for you. This chapter is for the day you want to know what your module becomes, or you want to bring a device that was not written in MSL. It explains the ideas and the data. Chapter 19 then writes devices, step by step.</p>
 
@@ -11520,7 +11520,7 @@ fn the_gradient_of_the_current_is_its_derivative() {
 
 <p>When a shape is refused, the refusal is a value with five parts: the rule, the table, the name of the entry, its origin and a detail. Give two ports the position 0, for example, and <code>freeze</code> refuses with the rule <code>LinkageRepeated</code> and the name of the second pin. An entry declared with an attribute carries the file, line and column of its declaration as its origin, so the refusal points into your source.</p>
 
-<p>Last, a technique for the cautious. A device written twice, once by hand and once with the attributes, must give the same shape, entry by entry, and for the same reads the same writes and partials, byte for byte. The attribute crate tests itself this way on six devices: a resistor, a capacitor, a diode, a flip-flop, a comparator and a converter from digital to analog. The same comparison works between any two implementations of one device, such as a compiled model and the interpreter.</p>
+<p>Last, a technique for the cautious. A device written twice, once by hand and once with the attributes, must give the same shape, entry by entry, and for the same reads the same writes and partials, byte for byte. The attribute crate tests itself this way on six devices: a resistor, a capacitor, a diode, a flip-flop, a comparator and a converter from digital to analog. The same comparison works between any two implementations of one device, such as a compiled model and a hand-written device.</p>
 
 <h3>The pieces, in one place</h3>
 
@@ -11980,7 +11980,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>Built for analog circuits, with two backends. Resistors, capacitors, voltage and current sources and a diode with junction limiting run end to end from source, under operating point, DC sweep, AC and transient, through the interpreter and as compiled Rust, and every result is compared with ngspice on both. The Rust backend also runs digital and mixed-signal models from source: type checking and elaboration take definitions, carriers, events, reactions, commits, enums, <code>match</code> and unknown values into the intermediate form, and a full buck converter runs with its loop closed. The interpreter stays analog only. The <code>piperine</code> command line drives all of it: <code>piperine run</code> takes a project or a lone file from source to results in one command (chapter 15).</p>
+  <p>Built for analog circuits, and for digital and mixed-signal ones. Resistors, capacitors, voltage and current sources and a diode with junction limiting run end to end from source, under operating point, DC sweep, AC and transient, as compiled Rust, and every result is compared with ngspice. Digital and mixed-signal models also run from source: type checking and elaboration take definitions, carriers, events, reactions, commits, enums, <code>match</code> and unknown values into the intermediate form, and a full buck converter runs with its loop closed. The <code>piperine</code> command line drives all of it: <code>piperine run</code> takes a project or a lone file from source to results in one command (chapter 15).</p>
 </div>
 
 <h3>The stages</h3>
@@ -11991,10 +11991,8 @@ flowchart LR
   P --> T["Type check"]
   T --> E["Elaborate<br/>one body per variant"]
   E --> I["Intermediate form"]
-  I --> R["Interpreter<br/>reference backend"]
-  I --> X["Rust backend<br/>rustc, cached library"]
-  R --> V["Solver"]
-  X --> V
+  I --> X["Rust<br/>rustc, cached library"]
+  X --> V["Solver"]
 </pre>
 
 <ol>
@@ -12057,16 +12055,15 @@ module Divider() {
 <tr><td><code>P0004</code></td><td>The compiler built an ill-formed intermediate form. This is a bug in Piperine, not in your source.</td></tr>
 </table>
 
-<h3>Two backends</h3>
+<h3>One path: compiled Rust</h3>
 
-<p>The intermediate form runs two ways, and they must agree bit for bit.</p>
+<p>The intermediate form runs one way: it is compiled.</p>
 
 <ul>
-<li><strong>The interpreter</strong> walks a body at every call, computing values and derivatives together with dual numbers. It is simple, needs no compiler, and is the reference: every other backend is checked against it. It covers the analog forms only.</li>
 <li><strong>The Rust backend</strong> prints the whole design as one Rust source file, compiles it with the <code>rustc</code> it finds on the machine, and loads the library through the device ABI. It covers analog, digital and mixed forms. A design is compiled once and cached by a hash of everything that went into it, so a second run starts at once and nothing is compiled while a simulation runs. The cache entry is checked against its recorded hash before it is loaded.</li>
 </ul>
 
-<p>Both backends compute the same function, function by function, to the last bit; the ngspice comparisons run on both. A host picks one: on the command line, <code>--backend</code> (<code>rust</code> by default, chapter 15); the test suite picks with <code>PIPERINE_BACKEND</code> (<code>interp</code> or <code>rust</code>) and runs both when it is unset.</p>
+<p>A host has nothing to pick: on the command line there is no flag for it and in a library there is no key. If the compiler cannot be found or run, the run fails and says why.</p>
 
 <h3>Reading what runs</h3>
 
@@ -12100,16 +12097,14 @@ flowchart TD
   API --> PROJ["piperine-project<br/>manifest, dependencies, lockfile"]
   LANG --> IR["piperine-ir<br/>the elaborated design"]
   IR --> PLAN["piperine-plan<br/>one plan per body"]
-  PLAN --> INTERP["piperine-interpreter<br/>reference interpreter"]
   PLAN --> RUST["piperine-transpile<br/>generated Rust"]
-  INTERP --> ABI["piperine-abi<br/>the device interface"]
-  RUST --> ABI
+  RUST --> ABI["piperine-abi<br/>the device interface"]
   ABI --> SOLVER["piperine-solver<br/>time, events, analyses"]
   SOLVER --> ANALOG["piperine-analog-solver<br/>Newton, TR-BDF2"]
   SOLVER --> DIGITAL["piperine-digital-solver<br/>nets, microsteps"]
 </pre>
 
-<p>Each step has one owner, the type that builds the next step's input. The syntax tree of a file is a <code>File</code> and the object model a <code>Design</code>; <code>Types</code> holds the check, and the <code>Elaborator</code> produces the <code>Ir</code>. A <code>BodyPlan</code> serves both the <code>Interpreter</code> and the <code>Transpiler</code>, and both give the solver a <code>DeviceImplementation</code>. The solver's <code>Protocol</code> owns time, a <code>Session</code> of the api binds a run, and the <code>Cli</code> prints it. <code>ARCHITECTURE.md</code> in the repository lists the same path with the crate of each owner.</p>
+<p>Each step has one owner, the type that builds the next step's input. The syntax tree of a file is a <code>File</code> and the object model a <code>Design</code>; <code>Types</code> holds the check, and the <code>Elaborator</code> produces the <code>Ir</code>. A <code>BodyPlan</code> is what the <code>Transpiler</code> prints, and the compiled library gives the solver a <code>DeviceImplementation</code>. The solver's <code>Protocol</code> owns time, a <code>Session</code> of the api binds a run, and the <code>Cli</code> prints it. <code>ARCHITECTURE.md</code> in the repository lists the same path with the crate of each owner.</p>
 
 <h3>The crates</h3>
 
@@ -12121,9 +12116,8 @@ flowchart TD
 <tr><td><code>piperine-project</code></td><td>Reads <code>Piperine.toml</code>, finds the crates your project depends on and pins them in the lockfile.</td></tr>
 <tr><td><code>piperine-language</code></td><td>The language. It parses your files, builds the object model of chapter 17 with every name resolved, checks types and places, and elaborates the design: parameters folded, instances walked, one body per variant. It also holds the formatter behind <code>piperine fmt</code>, which keeps every comment.</td></tr>
 <tr><td><code>piperine-ir</code></td><td>The elaborated design as an object model of its own: the bodies, the flat table of instances, the nets. It knows neither the language nor the solver, and prints in a stable form for reading.</td></tr>
-<tr><td><code>piperine-plan</code></td><td>Turns each body into the shape the solver expects: its pins, terms, functions and the order of their reads. Both backends use the same plan, so they cannot disagree on it.</td></tr>
-<tr><td><code>piperine-interpreter</code></td><td>The reference backend. It walks a body at every call and computes values with their derivatives. It needs no compiler, and every other backend is checked against it.</td></tr>
-<tr><td><code>piperine-transpile</code></td><td>The compiled backend. It prints the design as Rust, compiles it once with <code>rustc</code>, keeps the result in a cache and loads it. The generated source stays on disk for you to read.</td></tr>
+<tr><td><code>piperine-plan</code></td><td>Turns each body into the shape the solver expects: its pins, terms, functions and the order of their reads. The transpiler prints what the plan holds.</td></tr>
+<tr><td><code>piperine-transpile</code></td><td>It prints the design as Rust, compiles it once with <code>rustc</code>, keeps the result in a cache and loads it. The generated source stays on disk for you to read.</td></tr>
 <tr><td><code>piperine-abi</code></td><td>The device interface of chapter 18: what a device is, how the solver calls it and what it may read and write. It depends on nothing else, so any device, compiled from MSL or not, plugs in the same way. Its specification is <code>docs/abi/</code>, published as the page <a href="https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT">The Piperine device ABI</a>.</td></tr>
 <tr><td><code>piperine-abi-macros</code></td><td>The attributes that write the bookkeeping of a device written in Rust (chapter 19). It is the one crate that defines macros, and no generated code, solver or test fixture uses them.</td></tr>
 <tr><td><code>piperine-solver</code></td><td>Owns time and events, runs the analyses of chapter 20 and alternates between the two sides below.</td></tr>
@@ -12135,7 +12129,7 @@ flowchart TD
 
 <ul>
 <li><strong>Each layer hands the next a finished model.</strong> The object model, the elaborated design, the plan and the device are each built once and not changed by the layer that reads them.</li>
-<li><strong>The device interface is the only door into the solver.</strong> Generated Rust, the interpreter and any device you bring yourself meet the solver through the same calls.</li>
+<li><strong>The device interface is the only door into the solver.</strong> Generated Rust and any device you bring yourself meet the solver through the same calls.</li>
 <li><strong>The two sides of the solver never call each other.</strong> Everything that crosses between analog and digital is an event the owner of time carries.</li>
 </ul>
 </section>
