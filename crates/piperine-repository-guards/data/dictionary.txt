@@ -2292,6 +2292,7 @@ quarter
 quarters
 queries
 question
+questions
 queue
 queued
 quiet
