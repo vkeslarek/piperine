@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/interpreter-removal/design.md`
 **Status**: Approved
-**Approved**: by the orchestrator on 2026-12-10 under the user's delegation ("Pode passar um Fable e deixar pronto para tu engatilhar antes da spice models"); decisions A1 to A13 stay marked for the user's review; T42 holds the merge for the user's Book review. Refined 2026-12-10 by a Fable agent.
+**Approved**: 2026-12-10 - user: "Coloca a interpreter-removal logo depois dessa aqui e aproveita e faz um cleanup na API e remove o backend de todo canto... Vai ser sempre compilado. Pode passar um Fable e deixar pronto para tu engatilhar antes da spice models parte 1" (the user delegated the refine and the start; decisions A1 to A13 stay marked for the user's review; on 2026-12-10 the user also let the merge go ahead before the Book review: "O book eu reviso amanhã... Como é só documentação, não impede o merge ok?").
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run gone**: `(! git grep -nIi -e piperine-interpreter -e piperine_interpreter -- . ':!.specs') && test ! -e crates/piperine-interpreter && echo INTERPRETER CRATE GONE`
 **Run surface**: `(! git grep -nE 'RuntimeSelection|SelectionError|SessionBuilt::Interpreted|FusionOff::Interpreter|enum Backend|BACKEND_VARIABLE|PIPERINE_BACKEND|struct Evaluated|Option<&dyn Derive>' -- crates src tests README.md .github) && echo NO BACKEND SURFACE`
@@ -1076,8 +1076,8 @@ T41 → T42
 
 **Done when**:
 
-- [ ] The artifact's version and link are written in `## Handoff`
-- [ ] The Handoff says: waiting for the user's Book review; decisions A1 to A13 listed for the user's review; nothing is merged or pushed to `main` by the agent
+- [x] The artifact's version and link are written in `## Handoff`
+- [x] The Handoff says: waiting for the user's Book review; decisions A1 to A13 listed for the user's review; nothing is merged or pushed to `main` by the agent
 
 **Tests**: none
 **Gate**: Quick
@@ -1215,6 +1215,12 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Walked:** none
 
 ---
+
+### T42 (2026-12-10)
+
+- The Book artifact is republished: version `1796896103-4b62`, https://claude.ai/artifact/6nvqf1rKtF3TteqjEv6z26. `docs/spec/` and `docs/abi/` did not change, so the Spec and ABI artifacts are not republished.
+- The user let the merge go ahead before the Book review ("O book eu reviso amanhã... Como é só documentação, não impede o merge ok?"); the Book review stays open, and what it finds lands as later docs commits.
+- Decisions A1 to A13 stay listed in the spec for the user's review.
 
 ## Phase Execution Map
 

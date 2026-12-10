@@ -1,13 +1,15 @@
 # Interpreter Removal Specification
 
-**Status**: REFINED 2026-12-10 (Specify, Design, Tasks), not approved. Placed right after `digital-performance`
+**Status**: REFINED 2026-12-10 (Specify, Design, Tasks), approved. Placed right after `digital-performance`
 by the user. Design: `design.md`; tasks: `tasks.md`. The tree read is `feature/digital-performance-refine` at
 `f7aed7c08`; the branch is rebased onto `main` after that feature merges, and T1 re-takes every path first.
 
+**Approved**: 2026-12-10 - user: "Coloca a interpreter-removal logo depois dessa aqui e aproveita e faz um cleanup na API e remove o backend de todo canto... Vai ser sempre compilado. Pode passar um Fable e deixar pronto para tu engatilhar antes da spice models parte 1" (the user delegated the refine and the start; decisions A1 to A13 stay marked for the user's review; on 2026-12-10 the user also let the merge go ahead before the Book review: "O book eu reviso amanhã... Como é só documentação, não impede o merge ok?").
+
 **Refined by an agent while the user was away.** The user's request is quoted below. Every product decision the
 refinement took is in "Assumptions & Open Questions" as a question, its options and the option taken, each marked
-**AFK decision 2026-12-10, approved by the orchestrator, for the user's review**. No approval of the user is
-recorded in this file: the spec and the tasks are approved before Execute.
+**AFK decision 2026-12-10, approved by the orchestrator, for the user's review**. The user's approval is
+recorded above, in the user's words.
 
 ## Goal (user, 2026-12-10)
 
