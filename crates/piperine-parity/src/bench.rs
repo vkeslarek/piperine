@@ -35,9 +35,9 @@ impl Bench {
         Corpus::of_repository().twin(fixture).model()
     }
 
-    /// Loads `tests/e2e/twins/<fixture>.msl` on the interpreter.
+    /// Loads `tests/e2e/twins/<fixture>.msl` as the compiled design.
     pub fn load(fixture: &str) -> Bench {
-        Self::load_on(fixture, Backend::Interpreter)
+        Self::load_on(fixture, Backend::Rust)
     }
 
     /// Loads `tests/e2e/twins/<fixture>.msl` on `backend`.
@@ -45,9 +45,9 @@ impl Bench {
         Self::load_file_on(fixture, Self::twin_path(fixture), backend)
     }
 
-    /// Loads the twin text at `path` on the interpreter, reported under the name `fixture`.
+    /// Loads the twin text at `path` as the compiled design, reported under the name `fixture`.
     pub fn load_file(fixture: &str, path: impl Into<PathBuf>) -> Bench {
-        Self::load_file_on(fixture, path, Backend::Interpreter)
+        Self::load_file_on(fixture, path, Backend::Rust)
     }
 
     /// Loads the twin text at `path` on `backend`, reported under the name `fixture`. The Rust

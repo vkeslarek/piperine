@@ -27,10 +27,10 @@ pub struct OperatingPointOutcome {
 }
 
 impl OperatingPoint {
-    /// Builds and solves the twin on the interpreter, then compares each node under `DC_VOLTAGE`
+    /// Builds and solves the twin as the compiled design, then compares each node under `DC_VOLTAGE`
     /// when `ngspice` gave a golden run. Panics on any failed stage or any disagreement.
     pub fn compare(&self, ngspice: &Ngspice) -> OperatingPointOutcome {
-        self.compare_on(&ngspice.run(self.fixture), Backend::Interpreter)
+        self.compare_on(&ngspice.run(self.fixture), Backend::Rust)
     }
 
     /// The same comparison against a reference run already made, on `backend`: ngspice runs once

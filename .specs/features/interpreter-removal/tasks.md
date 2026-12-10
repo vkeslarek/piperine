@@ -418,10 +418,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `a_twin_loads_into_a_bound_circuit`, `nodes_and_sources_are_reached_by_circuit_names`, `a_skipped_reference_still_solves_the_msl_side`, `a_failing_stage_is_named_with_its_diagnostics` pass with ngspice present and every expected value unchanged
-- [ ] A value outside its contract stops the task and is reported; `contract.rs` is not edited
-- [ ] `coverage.tsv` rows `kept-compiled`
-- [ ] Gate passes: `cargo test -p piperine-parity --test harness -- --nocapture`
+- [x] `a_twin_loads_into_a_bound_circuit`, `nodes_and_sources_are_reached_by_circuit_names`, `a_skipped_reference_still_solves_the_msl_side`, `a_failing_stage_is_named_with_its_diagnostics` pass with ngspice present and every expected value unchanged
+- [x] A value outside its contract stops the task and is reported; `contract.rs` is not edited
+- [x] `coverage.tsv` rows `kept-compiled`
+- [x] Gate passes: `cargo test -p piperine-parity --test harness -- --nocapture`
 
 **Tests**: integration
 **Gate**: Quick
@@ -1201,7 +1201,7 @@ Proof: walk - the Handoff of T42 names the artifact version and the user's revie
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** none
+**Settled mid-build:** T12 - `parity::backend::the_rust_bench_runs_loaded_modules` asserted that `Bench::load` stays the interpreter; with the default compiled that line asserts `Backend::Rust` ("`load` compiles"), its subject being the choice of a backend; T13 deletes `backend()` and the line with it.
 **Dispatched:** none
 **Walked:** none
 

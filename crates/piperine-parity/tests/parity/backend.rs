@@ -58,5 +58,5 @@ fn the_rust_bench_runs_loaded_modules() {
     let reference = Bench::load_on("divider", Backend::Interpreter);
     assert_eq!(reference.backend(), Backend::Interpreter);
     assert!(reference.compiled().is_none());
-    assert_eq!(Bench::load("divider").backend(), Backend::Interpreter, "`load` stays the interpreter");
+    assert_eq!(Bench::load("divider").backend(), Backend::Rust, "`load` compiles");
 }
