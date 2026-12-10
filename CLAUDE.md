@@ -80,14 +80,19 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
 
 - The whole workspace builds: `cargo build --workspace --all-targets`. The full test run is
   `cargo test --workspace`, once per feature (gate policy below).
-- **Gate policy:** per task and per batch, build + the touched crates/targets only. The full
-  suite (all packages, `piperine-parity --nocapture` with ngspice, the buck targets, the twins)
-  runs **once per feature**, at final verification before merge.
+- **Gate policy:** per task and per batch, build + the touched crates/targets only. The full gate
+  runs **once per feature**, at final verification before merge, and has three stages, none run twice:
+  the Build line (with the `--no-run` lines), `cargo test --workspace` once, and the buck stage of
+  `examples/buck/README.md`. `cargo test --workspace` runs every parity target and the twins against
+  ngspice, which must be on `PATH` (a missing ngspice fails them); there is no separate parity stage.
+- The designs the tests compile are kept in `<target dir>/piperine-compile-cache` between runs (bounded,
+  keyed by the hash of the generated source, the runtime, the ABI and the compiler); remove it for a cold run.
 - The buck targets are `test = false`; run them by name (`buck_*`, `book_buck`, `buck_scenarios`)
-  as listed in `examples/buck/README.md`. So are the two bench targets of `digital-performance`, `digital_bench` and
+  as listed in `examples/buck/README.md`. So are `floats_exhaustive` of `piperine-numbers` (every `f16` transcendental
+  over all inputs; run when that crate changes) and the two bench targets of `digital-performance`, `digital_bench` and
   `digital_bench_heap` (`cargo test --release -p piperine-api --test digital_bench -- --nocapture`, alone on the machine, one
-  `DIGITAL_BENCH` group per process, pinned with `taskset -c 2`); they print `GATE` lines and are never part of a gate run. `--all-targets` does not build them, so the Build line also
-  runs that README's four `--no-run` lines (compile only); a guard requires every `test = false`
+  `DIGITAL_BENCH` group per process, pinned with `taskset -c 2`); the benches print `GATE` lines and are never part of a gate run. `--all-targets` does not build them, so the Build line also
+  runs that README's `--no-run` lines (compile only); a guard requires every `test = false`
   target to be named on one.
 - Never retune a tolerance. ngspice parity first; `ToleranceContract` is the only place a
   numeric tolerance is written.

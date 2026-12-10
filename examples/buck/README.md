@@ -147,7 +147,8 @@ cargo test -p piperine-cli --test buck --test book_buck
 cargo test -p piperine --test buck_scenarios --test book_buck
 ```
 
-@BUCKTIMES@ To check that they still compile without running them (`cargo build --workspace --all-targets` skips a
+They take about six minutes in a debug build on a 12-thread machine (`buck_scenarios` alone a little over three;
+all of its 61 tests passed on the last run). To check that they still compile without running them (`cargo build --workspace --all-targets` skips a
 `test = false` target), run these lines; the build gate of a task that renames or removes an item runs them:
 
 ```sh
