@@ -267,14 +267,16 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `an_aliased_case_places_every_flop_through_an_alias_and_parses`
-- [ ] new test: `the_compile_series_are_six_and_their_sizes_reach_a_million`
-- [ ] Gate check passes: quick (`cargo test -p piperine-parity --lib`)
+- [x] new test: `an_aliased_case_places_every_flop_through_an_alias_and_parses`
+- [x] new test: `the_compile_series_are_six_and_their_sizes_reach_a_million`
+- [x] Gate check passes: quick (`cargo test -p piperine-parity --lib`)
 
 **Tests**: unit
 **Gate**: quick
 
 **Commit**: `test(parity): the series placed through an alias`
+
+**Done (T4)**: `SeriesKind::Aliased` (`aliasflops`): the source of `flops` with `alias Toggle = T;` after the leaf module and each flop placed `let t{i} = Toggle(clk, q{i});` (the form T1 read in Part III §8.6, a bare alias placed with connections only); sizes 1 000, 10 000 and 100 000. `CompileSeries` lists six. Tests: `an_aliased_case_places_every_flop_through_an_alias_and_parses`, `the_compile_series_are_six_and_their_sizes_reach_a_million`. The `C7` ledger row leaves. Census re-pinned in the next commit.
 
 ---
 

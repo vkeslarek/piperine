@@ -108,6 +108,8 @@ pub enum SeriesKind {
     Grid,
     /// Toggle flops placed by one `for` loop over an array signal: one source line however many flops.
     Generated,
+    /// The toggle flops of `Flops`, each placed through an `alias` of the leaf module (`alias Toggle = T;`).
+    Aliased,
 }
 
 /// The series the compile bench opens, and the sizes of each.
@@ -116,7 +118,7 @@ pub struct CompileSeries;
 impl CompileSeries {
     /// The series, in the order the report lists them.
     pub fn all() -> Vec<BenchSeries> {
-        [SeriesKind::Flops, SeriesKind::Pipeline, SeriesKind::Chain, SeriesKind::Grid, SeriesKind::Generated].into_iter().map(|kind| BenchSeries { kind }).collect()
+        [SeriesKind::Flops, SeriesKind::Pipeline, SeriesKind::Chain, SeriesKind::Grid, SeriesKind::Generated, SeriesKind::Aliased].into_iter().map(|kind| BenchSeries { kind }).collect()
     }
 
     /// Every case of every series at every compile size, series by series, ascending.
@@ -155,6 +157,7 @@ impl BenchSeries {
             SeriesKind::Chain => "chain",
             SeriesKind::Grid => "grid",
             SeriesKind::Generated => "genflops",
+            SeriesKind::Aliased => "aliasflops",
         }
     }
 
@@ -164,7 +167,7 @@ impl BenchSeries {
         match self.kind {
             SeriesKind::Flops => &[100, 1_000, 10_000, 100_000],
             SeriesKind::Pipeline | SeriesKind::Chain => &[10, 100, 1_000, 10_000, 100_000],
-            SeriesKind::Grid | SeriesKind::Generated => &[],
+            SeriesKind::Grid | SeriesKind::Generated | SeriesKind::Aliased => &[],
         }
     }
 
@@ -173,7 +176,7 @@ impl BenchSeries {
     pub fn compile_sizes(&self) -> &'static [usize] {
         match self.kind {
             SeriesKind::Flops | SeriesKind::Grid | SeriesKind::Generated => &[1_000, 10_000, 100_000, 1_000_000],
-            SeriesKind::Pipeline | SeriesKind::Chain => &[1_000, 10_000, 100_000],
+            SeriesKind::Pipeline | SeriesKind::Chain | SeriesKind::Aliased => &[1_000, 10_000, 100_000],
         }
     }
 
@@ -195,7 +198,7 @@ impl BenchSeries {
             (SeriesKind::Pipeline | SeriesKind::Chain, 10) => 50_000,
             (SeriesKind::Pipeline | SeriesKind::Chain, 100) => 5_000,
             (SeriesKind::Pipeline | SeriesKind::Chain, 1_000) => 500,
-            (SeriesKind::Grid | SeriesKind::Generated, _) => 10,
+            (SeriesKind::Grid | SeriesKind::Generated | SeriesKind::Aliased, _) => 10,
             (_, 10_000) => 20,
             _ => 3,
         }
@@ -210,6 +213,7 @@ impl BenchSeries {
             SeriesKind::Chain => (BenchCases::chain_source(size), (3, 4 + n), "c0"),
             SeriesKind::Grid => (BenchCases::grid_source(size / BenchSeries::ROW_SIZE), (3 + n, 4 + 2 * n), "n"),
             SeriesKind::Generated => (BenchCases::generated_source(size), (3 + n, 4 + 2 * n), "n"),
+            SeriesKind::Aliased => (BenchCases::aliased_source(size), (3 + n, 4 + 2 * n), "n"),
         };
         BenchCase {
             name: format!("{}{size}", self.name()),
@@ -375,6 +379,16 @@ impl BenchCases {
         source
     }
 
+    /// `n` toggle flops, each placed through the alias `Toggle` of the leaf module `T`, beside the counter that serves as the probe.
+    fn aliased_source(n: usize) -> String {
+        let mut source = format!("{CLOCK}{TOGGLE}alias Toggle = T;\n\n{SOURCE}module Top() {{\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n");
+        for index in 0..n {
+            let _ = writeln!(source, "    signal q{index}: Bit;\n    let t{index} = Toggle(clk, q{index});");
+        }
+        source.push_str("}\n");
+        source
+    }
+
     /// `rows` rows of a module of a thousand toggle flops on the one clock, beside the counter that serves as the probe.
     fn grid_source(rows: usize) -> String {
         let mut source = format!("{CLOCK}{TOGGLE}{SOURCE}module Row(in clk: Bit) {{\n");
@@ -413,7 +427,7 @@ impl BenchCases {
 
 #[cfg(test)]
 mod tests {
-    use super::{BenchCases, BenchSeries, SeriesKind};
+    use super::{BenchCases, BenchSeries, CompileSeries, SeriesKind};
     use piperine_api::{ApiProject, Failure};
 
     /// The reading of a case's source the tests share.
@@ -474,5 +488,30 @@ mod tests {
         }
         assert_eq!(names, expected);
         assert_eq!(BenchSeries::all().len(), 3);
+    }
+
+    #[test]
+    fn an_aliased_case_places_every_flop_through_an_alias_and_parses() {
+        // ALIASED: the flops of `flops`, each placed through an `alias` of the leaf module
+        let case = BenchSeries { kind: SeriesKind::Aliased }.case(1_000);
+        assert_eq!(case.name, "aliasflops1000");
+        assert_eq!(case.elements, 1_000);
+        assert_eq!(CaseSource::count(&case.source, "alias Toggle = T;"), 1);
+        assert_eq!(CaseSource::count(&case.source, "= Toggle(clk, q"), 1_000, "every flop is placed through the alias");
+        assert_eq!(CaseSource::count(&case.source, "= T(clk"), 0, "no flop is placed by the module itself");
+        CaseSource::checked(&case.name, &case.source).unwrap_or_else(|failures| panic!("{}: {failures:?}", case.name));
+    }
+
+    #[test]
+    fn the_compile_series_are_six_and_their_sizes_reach_a_million() {
+        // six series; a million for flops, grid and genflops; a hundred thousand for the other three
+        let series = CompileSeries::all();
+        let names: Vec<&str> = series.iter().map(|series| series.name()).collect();
+        assert_eq!(names, ["flops", "pipeline", "chain", "grid", "genflops", "aliasflops"]);
+        for series in &series {
+            let million = matches!(series.kind, SeriesKind::Flops | SeriesKind::Grid | SeriesKind::Generated);
+            assert_eq!(series.compile_sizes().first(), Some(&1_000), "{}", series.name());
+            assert_eq!(series.compile_sizes().last().copied(), Some(if million { 1_000_000 } else { 100_000 }), "{}", series.name());
+        }
     }
 }

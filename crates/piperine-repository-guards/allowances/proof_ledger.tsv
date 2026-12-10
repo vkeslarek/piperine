@@ -20,7 +20,6 @@ front-end-scaling	C3	run compileunit names no test a_compile_line_names_every_st
 front-end-scaling	C4	run compileunit names no test a_pair_of_sizes_prints_one_gate_line_per_criterion
 front-end-scaling	C5	run compileunit names no test a_case_over_budget_is_skipped_and_not_passed
 front-end-scaling	C6	run compileunit names no test a_failed_gate_fails_the_target_under_the_gate_flag
-front-end-scaling	C7	run cases names no test the_compile_series_are_six_and_their_sizes_reach_a_million
 front-end-scaling	C9	run language names no test the_impl_index_answers_what_the_scan_answers
 front-end-scaling	Run compile	no test target piperine-api/compile_bench
 front-end-scaling	Run compileheavy	no test target piperine-api/compile_bench
