@@ -8,7 +8,8 @@
 //! types of ranges and iterators (Appendix H.6, H.7); `option` declares the enum `Option`;
 //! `numbers` declares the methods of the number types and of `bool` (Appendix H.1 to H.3).
 //! `prelude` re-exports every `pub` item of the others, and the variants of `Option`: its items
-//! are visible in every file with no import.
+//! are visible in every file with no import. `spice` is the one namespace the prelude does not re-export: the SPICE model
+//! library (§22.13), whose files a design reads only when it names the path `std::spice` (§3.6.2).
 //!
 //! What the language keeps without a declaration here, each with the reason it stays (code-clarity design.md, CC-11):
 //!
@@ -36,3 +37,4 @@ pub mod sequences;
 pub mod option;
 pub mod numbers;
 pub mod prelude;
+pub mod spice;

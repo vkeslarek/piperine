@@ -278,6 +278,7 @@ traced in [§15.1](part_v_execution.md#151-an-instant-traced).
 | [`appendix_f_gallery_mixed.md`](appendix_f_gallery_mixed.md) | gallery: mixed-signal systems | App. F | — |
 | [`appendix_g_scope.md`](appendix_g_scope.md) | out of scope, and every open item `G.n` | App. G | — |
 | [`appendix_h_library.md`](appendix_h_library.md) | the closed catalogue of the value library, each entry with its semantics | App. H | — |
+| [`appendix_i_spice.md`](appendix_i_spice.md) | the catalogue of the SPICE model library `std::spice`, generated from its sources: every namespace, constant, function and module with its ports and params | App. I | — |
 
 The binary contract between the solver and the code of a device is not part of this specification: it is the device ABI, specified in [`docs/abi/`](../abi/index.md) (published as one page: [The Piperine device ABI](https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT)) and cited as `ABI §n.m`.
 

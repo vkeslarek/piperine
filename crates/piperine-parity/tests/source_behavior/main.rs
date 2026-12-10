@@ -7,5 +7,6 @@ mod environment;
 mod limited_exponential;
 mod partial;
 mod slew;
+mod spice_temperature;
 mod switch;
 mod wraps;

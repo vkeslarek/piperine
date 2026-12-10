@@ -42,6 +42,7 @@ nav:
       - "F. Gallery: mixed-signal": spec/appendix_f_gallery_mixed.md
       - "G. Scope and open questions": spec/appendix_g_scope.md
       - "H. Value library": spec/appendix_h_library.md
+      - "I. SPICE model library": spec/appendix_i_spice.md
   - Object model:
       - Overview: pom/index.md
       - "Model (storage)": pom/model.md

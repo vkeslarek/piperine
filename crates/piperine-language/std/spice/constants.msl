@@ -1,0 +1,57 @@
+// Derived from ngspice-47: src/include/ngspice/const.h, src/main.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! ngspice-47's physical constants (`src/include/ngspice/const.h`, `src/main.c`), with ngspice's digits: they differ from
+//! `std::constants` in the last places, and a thermal voltage computed from these is ngspice's. A model of the library
+//! reads these and never `Q` or `K_B`. The names are not in the prelude: `use std::spice::constants::CHARGE;`.
+
+/// The square root of two (`CONSTsqrt2`, `CONSTroot2`).
+pub const ROOT_TWO: f64 = 1.4142135623730950488016887242097;
+
+/// Pi (`CONSTpi`).
+pub const PI: f64 = 3.1415926535897932384626433832795;
+
+/// The base of the natural logarithm (`CONSTnap`, `CONSTe`).
+pub const EULER_NUMBER: f64 = 2.7182818284590452353602874713527;
+
+/// The base-10 logarithm of `e` (`CONSTlog10e`).
+pub const LOG10_E: f64 = 0.43429448190325182765112891891661;
+
+/// The base-2 logarithm of `e` (`CONSTlog2e`).
+pub const LOG2_E: f64 = 1.4426950408889634073599246810019;
+
+/// The speed of light, m/s (`CONSTc`).
+pub const SPEED_OF_LIGHT: f64 = 299792458.0;
+
+/// The offset from degrees Celsius to kelvin (`CONSTCtoK`).
+pub const CELSIUS_TO_KELVIN: f64 = 273.15;
+
+/// The electron charge, C (`CHARGE`).
+pub const CHARGE: f64 = 1.6021766208e-19;
+
+/// Boltzmann's constant, J/K (`CONSTboltz`).
+pub const BOLTZMANN: f64 = 1.38064852e-23;
+
+/// Planck's constant, J s (`CONSTplanck`).
+pub const PLANCK: f64 = 6.626070040e-34;
+
+/// The permeability of vacuum, H/m (`CONSTmuZero`).
+pub const VACUUM_PERMEABILITY: f64 = 4.0 * PI * 1e-7;
+
+/// The permittivity of vacuum, F/m (`CONSTepsZero`).
+pub const VACUUM_PERMITTIVITY: f64 = 1.0 / (VACUUM_PERMEABILITY * SPEED_OF_LIGHT * SPEED_OF_LIGHT);
+
+/// The relative permittivity of silicon dioxide (`CONSTepsrSiO2`).
+pub const SILICON_DIOXIDE_RELATIVE_PERMITTIVITY: f64 = 3.9;
+
+/// The permittivity of silicon dioxide, F/m (`CONSTepsSiO2`).
+pub const SILICON_DIOXIDE_PERMITTIVITY: f64 = SILICON_DIOXIDE_RELATIVE_PERMITTIVITY * VACUUM_PERMITTIVITY;
+
+/// 27 degrees Celsius in kelvin, ngspice's default temperature (`REFTEMP`).
+pub const REFERENCE_TEMPERATURE: f64 = 27.0 + CELSIUS_TO_KELVIN;
+
+/// Boltzmann's constant over the electron charge, V/K (`CONSTKoverQ`).
+pub const BOLTZMANN_OVER_CHARGE: f64 = BOLTZMANN / CHARGE;
+
+/// The thermal voltage at the reference temperature, V (`CONSTvt0`).
+pub const VT0: f64 = BOLTZMANN * REFERENCE_TEMPERATURE / CHARGE;

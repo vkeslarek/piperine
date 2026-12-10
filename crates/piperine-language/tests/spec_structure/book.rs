@@ -125,9 +125,21 @@ impl EmbeddedPrelude {
         names
     }
 
-    /// The `pub` namespaces of `std`, by name.
+    /// The `pub` namespaces of `std` the Book's chapter on the core and the standard library covers, by name: the prelude and
+    /// the namespaces it re-exports. A namespace the prelude does not re-export (`std::spice`, §22.13) is a library of its own
+    /// with its own part of the Book.
     fn std_namespaces(design: &Design) -> Vec<String> {
-        design.std_crate().root().submodules().into_iter().filter(|n| n.is_pub()).filter_map(|n| n.name().map(String::from)).collect()
+        let prelude = design.std_crate().root().submodules().into_iter().find(|n| n.name() == Some("prelude")).expect("std declares the prelude");
+        let reexported: Vec<String> = prelude.items().into_iter().filter_map(|item| item.as_use()).flat_map(|import| import.imports()).map(|import| import.path.text().trim_start_matches("crate::").to_string()).collect();
+        design
+            .std_crate()
+            .root()
+            .submodules()
+            .into_iter()
+            .filter(|n| n.is_pub())
+            .filter_map(|n| n.name().map(String::from))
+            .filter(|name| name == "prelude" || reexported.contains(name))
+            .collect()
     }
 
     /// The names `std::prelude` exports: the `pub` named items of each namespace it glob-imports.

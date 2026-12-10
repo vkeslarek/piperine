@@ -2671,6 +2671,7 @@ six
 sixty
 size
 sized
+skeleton
 skewed
 skip
 skipped
@@ -2815,6 +2816,7 @@ subscribe
 subscriber
 subscript
 subscripts
+subsection
 subset
 substitute
 substituted
@@ -2900,6 +2902,7 @@ task
 teaches
 temp
 temperature
+temperatures
 template
 templates
 temporary

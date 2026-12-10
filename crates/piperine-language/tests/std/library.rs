@@ -29,6 +29,20 @@ impl StdDesign {
         design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect()
     }
 
+    /// Every `.msl` file under `directory`, at any depth.
+    fn msl_files(directory: &std::path::Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(directory).unwrap_or_else(|error| panic!("{}: {error}", directory.display())) {
+            let path = entry.expect("a directory entry").path();
+            if path.is_dir() {
+                found.extend(StdDesign::msl_files(&path));
+            } else if path.extension().is_some_and(|extension| extension == "msl") {
+                found.push(path);
+            }
+        }
+        found
+    }
+
     fn std_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("std")
     }
@@ -641,6 +655,9 @@ fn monitors_resolve_into_std_monitor() {
 /// The sixteen namespaces of the library, the prelude last.
 const NAMESPACES: [&str; 16] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "prelude"];
 
+/// The namespaces the root declares and the prelude does not re-export: the SPICE model library (§22.13).
+const OUTSIDE_THE_PRELUDE: [&str; 1] = ["spice"];
+
 /// The namespaces declared inside one of [`NAMESPACES`]: the classes of the core functions and modules (§22.8).
 const NESTED_NAMESPACES: [&str; 3] = ["core::solve", "core::analog", "core::structure"];
 
@@ -701,7 +718,7 @@ fn std_root_declares_its_namespaces() {
         declared.push(m.name.name.clone());
     }
     declared.sort();
-    let mut expected: Vec<String> = NAMESPACES.iter().map(|n| n.to_string()).collect();
+    let mut expected: Vec<String> = NAMESPACES.iter().chain(OUTSIDE_THE_PRELUDE.iter()).map(|n| n.to_string()).collect();
     expected.sort();
     assert_eq!(declared, expected);
 }
@@ -745,13 +762,14 @@ fn prelude_reexports_every_namespace() {
 #[test]
 fn embedded_list_names_every_file_once() {
     let design = StdDesign::embedded();
-    let names: Vec<String> = design.std_crate().files().iter().map(|f| f.name().rsplit('/').next().unwrap().to_string()).collect();
-    assert_eq!(names[0], "lib.msl", "the root is first");
-    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_directory()).expect("the std directory exists").map(|e| e.expect("entry").file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".msl")).collect();
+    let names: Vec<String> = design.std_crate().files().iter().map(|f| f.path().map(|path| path.display().to_string()).unwrap_or_default()).collect();
+    assert_eq!(names[0], "std/lib.msl", "the root is first");
+    let directory = StdDesign::std_directory();
+    let mut on_disk: Vec<String> = StdDesign::msl_files(&directory).into_iter().map(|path| format!("std/{}", path.strip_prefix(&directory).expect("under std").display())).collect();
     on_disk.sort();
     let mut sorted = names.clone();
     sorted.sort();
-    assert_eq!(sorted, on_disk, "every file of the directory once, and no other");
+    assert_eq!(sorted, on_disk, "every file of the directory tree once, and no other");
 }
 
 #[test]

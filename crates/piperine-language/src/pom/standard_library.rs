@@ -13,7 +13,7 @@ use crate::msl::parser::{ParseResult, SourceParser};
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
-pub(crate) const EMBEDDED: [(&str, &str); 17] = [
+pub(crate) const EMBEDDED: [(&str, &str); 33] = [
     ("std/lib.msl", include_str!("../../std/lib.msl")),
     ("std/constants.msl", include_str!("../../std/constants.msl")),
     ("std/carriers.msl", include_str!("../../std/carriers.msl")),
@@ -31,6 +31,22 @@ pub(crate) const EMBEDDED: [(&str, &str); 17] = [
     ("std/option.msl", include_str!("../../std/option.msl")),
     ("std/numbers.msl", include_str!("../../std/numbers.msl")),
     ("std/prelude.msl", include_str!("../../std/prelude.msl")),
+    ("std/spice/mod.msl", include_str!("../../std/spice/mod.msl")),
+    ("std/spice/constants.msl", include_str!("../../std/spice/constants.msl")),
+    ("std/spice/temperature.msl", include_str!("../../std/spice/temperature.msl")),
+    ("std/spice/passive/mod.msl", include_str!("../../std/spice/passive/mod.msl")),
+    ("std/spice/source/mod.msl", include_str!("../../std/spice/source/mod.msl")),
+    ("std/spice/controlled/mod.msl", include_str!("../../std/spice/controlled/mod.msl")),
+    ("std/spice/switch/mod.msl", include_str!("../../std/spice/switch/mod.msl")),
+    ("std/spice/line/mod.msl", include_str!("../../std/spice/line/mod.msl")),
+    ("std/spice/diode/mod.msl", include_str!("../../std/spice/diode/mod.msl")),
+    ("std/spice/bipolar/mod.msl", include_str!("../../std/spice/bipolar/mod.msl")),
+    ("std/spice/jfet/mod.msl", include_str!("../../std/spice/jfet/mod.msl")),
+    ("std/spice/mesfet/mod.msl", include_str!("../../std/spice/mesfet/mod.msl")),
+    ("std/spice/mosfet/mod.msl", include_str!("../../std/spice/mosfet/mod.msl")),
+    ("std/spice/bsim/mod.msl", include_str!("../../std/spice/bsim/mod.msl")),
+    ("std/spice/soi/mod.msl", include_str!("../../std/spice/soi/mod.msl")),
+    ("std/spice/hisim/mod.msl", include_str!("../../std/spice/hisim/mod.msl")),
 ];
 
 /// The embedded standard library as a host or a test reads it: a design that builds its own `std` from some of these
