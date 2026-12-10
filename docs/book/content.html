@@ -3090,6 +3090,7 @@ analog for Coupled {
 <tr><td><code>ddt(x)</code></td><td>time derivative</td><td>core module</td></tr>
 <tr><td><code>idt(x, ic, reset)</code>, <code>idtmod</code></td><td>integral, wrapped integral</td><td>stdlib module</td></tr>
 <tr><td><code>delay(x, td)</code></td><td><code>x</code> as it was <code>td</code> ago</td><td>core module</td></tr>
+<tr><td><code>convolve(x, K, steady, response)</code></td><td><code>x</code> convolved with a memory kernel (chapter 13)</td><td>core module</td></tr>
 <tr><td><code>transition</code>, <code>slew</code></td><td>finite edges, rate limiting</td><td>stdlib module</td></tr>
 <tr><td><code>laplace_nd</code> …, <code>zi_nd</code> …</td><td>s-domain and z-domain filters</td><td>stdlib module</td></tr>
 <tr><td><code>noise(psd, name)</code>, <code>white_noise</code>, <code>flicker_noise</code></td><td>noise sources</td><td>core / stdlib</td></tr>
@@ -3109,6 +3110,7 @@ analog for Coupled {
 <tr><td><code>ddt(x)</code></td><td>0</td><td><code>jω·x</code></td></tr>
 <tr><td><code>idt</code> with an <code>ic</code></td><td>held at <code>ic</code></td><td><code>1/jω</code></td></tr>
 <tr><td><code>delay(x, td)</code></td><td><code>x</code></td><td><code>exp(−jω·td)·x</code></td></tr>
+<tr><td><code>convolve(x, K, steady, response)</code></td><td><code>steady·x</code></td><td><code>response(f)·x</code></td></tr>
 <tr><td><code>now()</code></td><td>0</td><td>0</td></tr>
 <tr><td>a digital carrier</td><td>its settled value</td><td>constant: no response</td></tr>
 </tbody></table></div>
@@ -6842,7 +6844,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 <tr><td>Probes</td><td><code>potential</code>, <code>flow</code>, <code>inflow</code></td><td>Read the voltage or current of a branch. Your nature gives them their short names, <code>v</code> and <code>i</code>.</td></tr>
 <tr><td>Solver functions</td><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>A partial derivative, the small-signal stimulus of an AC sweep, and the cap on the next time step.</td></tr>
 <tr><td>Environment</td><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code></td><td>The temperature, a session parameter, which analysis is running, the time, the frequency of a small-signal sweep, the solver's continuation variables (the node shunt and the source scale), and whether the solve is an equilibrium.</td></tr>
-<tr><td>Core modules</td><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>cross</code>, <code>at</code></td><td>Time derivative, a delayed copy of a signal, Newton step limiting, a noise source, and the two ways to schedule an event: located by the solver (<code>cross</code>) or at a known time (<code>at</code>). You place them like any module.</td></tr>
+<tr><td>Core modules</td><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>convolve</code>, <code>cross</code>, <code>at</code></td><td>Time derivative, a delayed copy of a signal, Newton step limiting, a noise source, a signal convolved with a memory kernel, and the two ways to schedule an event: located by the solver (<code>cross</code>) or at a known time (<code>at</code>). You place them like any module.</td></tr>
 <tr><td>Events</td><td><code>settle</code>, <code>changed</code></td><td><code>settle</code> fires when a time point has nothing left to do; <code>s.changed()</code> fires when a carrier changes.</td></tr>
 <tr><td>Carrier methods</td><td><code>prev</code>, <code>others</code>, <code>level</code></td><td>The previous value of a carrier, what the other drivers put on it, and the known flag of one level.</td></tr>
 </tbody></table></div>
@@ -7105,9 +7107,41 @@ digital for Watchdog {
 <tr><td><code>cross</code>, <code>at</code>, <code>settle</code></td><td>In <code>std::core</code>: the located and the scheduled event, two modules with an <code>Event</code> result, and the event of the settle phase, a function you call: <code>on settle() { … }</code>.</td></tr>
 <tr><td><code>potential</code>, <code>flow</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code></td><td>In <code>std::core::solve</code>: the two probes, and the time, the frequency, the continuation variables and the equilibrium test of the solve.</td></tr>
 <tr><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>In <code>std::core::analog</code>: the partial derivative, the small-signal stimulus and the cap on the next time step.</td></tr>
-<tr><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome.</td></tr>
+<tr><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>convolve</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome; <code>convolve</code> takes two closures, the kernel's second integral and its frequency response, described in the next part.</td></tr>
 <tr><td><code>Probe</code></td><td>What the second argument of <code>ddx</code> is: a probe call of a branch of the module.</td></tr>
 </tbody></table></div>
+
+<h3>A memory kernel: <code>convolve</code></h3>
+
+<p>Some devices remember their whole past. The output of a lossy transmission line now depends on what its input did a moment ago, a little more ago, and so on, each moment weighted by how much of it survives the trip. That weight, as a function of how long ago, is the <strong>kernel</strong> <code>k(τ)</code>, and the output is the input convolved with it: <code>y(t) = ∫ k(τ)·x(t − τ) dτ</code> over every lag <code>τ</code> since the run began. An RC low-pass is such a device too, with the kernel <code>exp(−τ/tau)/tau</code>, but it has a cheaper form: one capacitor holds everything it remembers. A kernel with no such finite state, the line's, cannot be written with <code>ddt</code>. <code>convolve</code> writes it.</p>
+
+<p>The simulator keeps the input's accepted history and joins the points with straight lines. The exact integral of a kernel against a straight piece needs only one function of the kernel at the two ends of the piece: its <strong>second integral</strong> <code>K</code>, with <code>K'' = k</code>, <code>K(0) = 0</code> and <code>K'(0) = 0</code>. So the model gives <code>K</code>, which it knows in closed form, and the simulator never integrates a kernel numerically. An equilibrium solve has no history, only a constant input, so it needs the integral of the kernel, the <em>steady gain</em>; a small-signal sweep needs the kernel's frequency response. The model gives all three:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Argument</th><th>What you give</th><th>Used in</th></tr></thead>
+<tbody>
+<tr><td><code>second_integral</code></td><td>a closure of the lag in seconds: <code>K(lag)</code></td><td>transient steps</td></tr>
+<tr><td><code>steady</code></td><td>the integral of the kernel, the gain for a constant input</td><td>the operating point and DC</td></tr>
+<tr><td><code>response</code></td><td>a closure of the frequency in hertz: the response as <code>(real, imaginary)</code></td><td>AC and noise sweeps</td></tr>
+<tr><td><code>reltol</code>, <code>abstol</code></td><td>optional: how far a sample of the history may sit from the line through its neighbours and still be dropped</td><td>keeping the history short</td></tr>
+</tbody></table></div>
+
+<p>Here is the first-order low-pass written as a convolution. Its kernel <code>exp(−t/tau)/tau</code> integrates twice to <code>t − tau·(1 − exp(−t/tau))</code>, its steady gain is 1, and its response is <code>1/(1 + jω·tau)</code>:</p>
+
+<pre data-lang="msl">module Lowpass(a: Electrical, b: Electrical) {
+    tau: f64 = 1u;
+    let y = convolve(v(a),
+        |lag| lag - tau * (1.0 - (-lag / tau).exp()),
+        1.0,
+        |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+analog for Lowpass { v(b) +> y; }</pre>
+
+<p>With <code>tau = 1m</code> and a ramp of 1000&nbsp;V/s at <code>a</code>, <code>b</code> follows the ramp one time constant late and bends in at the start: <code>1000·(t − tau·(1 − exp(−t/tau)))</code>, 0.368&nbsp;V at 1&nbsp;ms. In an AC sweep at <code>1/(2π·tau)</code>, about 159&nbsp;Hz, its gain is <code>1/√2</code> and its phase −45°, as the RC network's.</p>
+
+<p>Both closures, and <code>steady</code>, may read params and constants but nothing that changes during an analysis: the device describes its kernel once per analysis, not per solve. A closure that reads <code>now()</code>, or a <code>steady</code> that reads a voltage, is error E0458. <code>convolve</code> adds no time point of its own: a kernel that is zero until a lag <code>T</code> looks back exactly <code>T</code>, and a model that needs its steps short caps them with <code>bound_step</code>.</p>
+
+<p>Prefer the cheaper tool when there is one. A kernel whose transfer function is a ratio of polynomials in <code>s</code> is a filter with a finite state: write it with <code>laplace_nd</code> and its family, which keep a few states instead of a history. A kernel that is a single late impulse is <code>delay</code>. <code>convolve</code> is for the rest: its cost grows with the history it keeps, and each step evaluates <code>K</code> once per kept sample.</p>
 
 <h3><code>std::records</code>: the traits of a record</h3>
 
@@ -7134,7 +7168,7 @@ digital for Watchdog {
 
 <h3>Implemented by the engine</h3>
 
-<p>Thirty-nine library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do, <code>include_str</code> reads a file, and three write a record to a stream of the run, which only the engine holds: <code>emit</code>, and <code>finish</code> and <code>check</code>, the only writers of the two reserved streams. Twenty are the core primitives of <code>std::core</code>, fourteen functions and six modules, whose values and bodies only the simulator has; two are the types of <code>std::sequences</code>, whose values only the engine holds; and the last eight are <code>impl</code>s whose methods the engine runs: the four of <code>std::numbers</code>, the arithmetic of the format, the three of arrays, ranges and iterators in <code>std::sequences</code>, and the one of <code>Option</code>. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
+<p>Forty library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do, <code>include_str</code> reads a file, and three write a record to a stream of the run, which only the engine holds: <code>emit</code>, and <code>finish</code> and <code>check</code>, the only writers of the two reserved streams. Twenty-one are the core primitives of <code>std::core</code>, fourteen functions and seven modules, whose values and bodies only the simulator has; two are the types of <code>std::sequences</code>, whose values only the engine holds; and the last eight are <code>impl</code>s whose methods the engine runs: the four of <code>std::numbers</code>, the arithmetic of the format, the three of arrays, ranges and iterators in <code>std::sequences</code>, and the one of <code>Option</code>. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Item</th><th>What the engine does for it</th></tr></thead>
@@ -7165,6 +7199,7 @@ digital for Watchdog {
 <tr><td><code>delay</code></td><td>Keeps the history a delayed read needs.</td></tr>
 <tr><td><code>limit</code></td><td>Bounds the Newton step.</td></tr>
 <tr><td><code>noise</code></td><td>A noise source of a noise sweep.</td></tr>
+<tr><td><code>convolve</code></td><td>Keeps the history a convolution reads and weighs it by the kernel.</td></tr>
 <tr><td><code>emit</code></td><td>Writes a record to a stream.</td></tr>
 <tr><td><code>finish</code></td><td>Writes the reserved stream <code>sim</code>.</td></tr>
 <tr><td><code>check</code></td><td>Writes the reserved stream <code>checks</code>.</td></tr>
@@ -7197,6 +7232,7 @@ digital for Watchdog {
   <tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares engine items. Write the function in MSL.</td></tr>
   <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle() { … }</code> or another reaction.</td></tr>
   <tr><td>E0603</td><td><code>emit("checks", name: 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
+  <tr><td>E0458</td><td><code>convolve(x, |lag| lag + now(), 1.0, r)</code></td><td>The kernel, the steady gain and the response describe the device once per analysis. Write them over params and constants.</td></tr>
   <tr><td>E0161</td><td><code>x.cbrt()</code>, or another method the library does not list</td><td>The library of the built-in types is a closed list. Write the expression another way: <code>x.powf(1.0 / 3.0)</code>.</td></tr>
   <tr><td>E0702</td><td><code>logic("10q1")</code></td><td>A pattern holds only <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character per level of the type.</td></tr>
   </tbody></table></div>
@@ -9555,7 +9591,7 @@ let r2 = Kilo(a, mid) { m: 2.0 };      // placed as the module is
 let part = Kilo { m: 4.0 };            // and a template value</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
-<p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>; and, declared in <code>std::core</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
+<p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>; and, declared in <code>std::core</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>convolve</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
 <p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::records</code> <code>std::sequences</code> <code>std::option</code> <code>std::numbers</code>.</p>
 <p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
 
@@ -9896,7 +9932,7 @@ reactions         capture       triggered by   rise
 
 <p>Each analog table is one promise by the solver about what it does with a result.</p>
 
-<p>A <strong>term</strong> is a real value added to the equation of one unknown and subtracted from the equation of another. The equation of a node says that the currents into it sum to zero, so a term on <code>p</code> and <code>n</code> is a current from one to the other: every circuit simulator calls this a contribution. A term has an <em>operator</em> that says how the value enters: <code>DIRECT</code> adds it as it is (a current), <code>TIME_DERIVATIVE</code> adds its derivative in time (the value is a charge), and <code>DELAY</code> adds the value it had some time ago.</p>
+<p>A <strong>term</strong> is a real value added to the equation of one unknown and subtracted from the equation of another. The equation of a node says that the currents into it sum to zero, so a term on <code>p</code> and <code>n</code> is a current from one to the other: every circuit simulator calls this a contribution. A term has an <em>operator</em> that says how the value enters: <code>DIRECT</code> adds it as it is (a current), <code>TIME_DERIVATIVE</code> adds its derivative in time (the value is a charge), <code>DELAY</code> adds the value it had some time ago, and <code>CONVOLUTION</code> adds the value's whole history weighed by a kernel, which three more functions of the device describe: its second integral at a lag, its steady gain and its frequency response.</p>
 
 <p>A <strong>limit</strong> is a value the solver holds still between two iterations of Newton's method, for one strongly nonlinear quantity such as the voltage across a junction. An exponential explodes when a guess overshoots; a limit lets the device say "I propose this voltage, but compute with that gentler one for now", and the solver does not declare the solve finished while the two differ.</p>
 
@@ -9999,7 +10035,7 @@ flowchart TB
 
 <h4>AC and noise</h4>
 
-<p>The small-signal analyses do not run instants. They start from an operating point and ask how the circuit answers a small disturbance at each frequency. The solver already has what it needs from the last <code>evaluate</code>: the partials. Each term contributes its partials multiplied by the response of its operator: 1 for <code>DIRECT</code>, <code>jω</code> for <code>TIME_DERIVATIVE</code>, a phase rotation for <code>DELAY</code>. The resistor is therefore not called again at any frequency, and a capacitor behaves as <code>jω·c</code> although its code only ever computed a charge. A function is called again per frequency only if it reads the aspect <code>FREQUENCY</code>.</p>
+<p>The small-signal analyses do not run instants. They start from an operating point and ask how the circuit answers a small disturbance at each frequency. The solver already has what it needs from the last <code>evaluate</code>: the partials. Each term contributes its partials multiplied by the response of its operator: 1 for <code>DIRECT</code>, <code>jω</code> for <code>TIME_DERIVATIVE</code>, a phase rotation for <code>DELAY</code>, and for <code>CONVOLUTION</code> the response its device's function writes at that frequency. The resistor is therefore not called again at any frequency, and a capacitor behaves as <code>jω·c</code> although its code only ever computed a charge. A function is called again per frequency only if it reads the aspect <code>FREQUENCY</code>.</p>
 
 <p>The disturbance itself comes from the small-signal sources. In an AC analysis each stimulus source injects the phasor that a function wrote as its strength. In a noise analysis each noise source injects the spectral density that a function wrote, and the report lists every source by the name the shape gave it.</p>
 
@@ -10667,7 +10703,7 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 <tr><td>memory; a piece of state; a register</td><td>a private discrete pin, written by commits</td></tr>
 <tr><td>an array; a memory with addresses</td><td>a discrete pin with an <code>element_count</code></td></tr>
 <tr><td>a timer; a breakpoint; "wake me at"</td><td>a commit with a delay to a private event pin</td></tr>
-<tr><td>a current; a charge; a delayed value</td><td>a term with the operator <code>DIRECT</code>; <code>TIME_DERIVATIVE</code>; <code>DELAY</code></td></tr>
+<tr><td>a current; a charge; a delayed value; a convolved value</td><td>a term with the operator <code>DIRECT</code>; <code>TIME_DERIVATIVE</code>; <code>DELAY</code>; <code>CONVOLUTION</code></td></tr>
 <tr><td>junction limiting</td><td>a limit</td></tr>
 <tr><td>a noise source; an AC stimulus</td><td>a small-signal source of kind <code>NOISE</code>; <code>STIMULUS</code></td></tr>
 <tr><td>a threshold to detect</td><td>a crossing, and the event pin it fires</td></tr>
@@ -10689,7 +10725,7 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 <tbody>
 <tr><td>a contribution <code>i(p, n) +> x</code></td><td>a <strong>term</strong> between <code>p</code> and <code>n</code> with the operator <code>DIRECT</code></td></tr>
 <tr><td><code>v(p, n) +> x</code></td><td>two <code>DIRECT</code> terms and a private continuous pin for the current of the branch</td></tr>
-<tr><td><code>ddt(x)</code>, <code>delay(x, td)</code></td><td>a term with the operator <code>TIME_DERIVATIVE</code>, <code>DELAY</code></td></tr>
+<tr><td><code>ddt(x)</code>, <code>delay(x, td)</code>, <code>convolve(x, K, steady, response)</code></td><td>a term with the operator <code>TIME_DERIVATIVE</code>, <code>DELAY</code>, <code>CONVOLUTION</code>; the last with three functions that write its kernel</td></tr>
 <tr><td><code>limit(…)</code></td><td>a <strong>limit</strong></td></tr>
 <tr><td><code>noise(…)</code>, <code>ac_stim(…)</code></td><td>a <strong>small-signal source</strong> of kind <code>NOISE</code>, <code>STIMULUS</code></td></tr>
 <tr><td><code>cross(e)</code>, <code>above(e)</code></td><td>a <strong>crossing</strong> and the private event pin it fires</td></tr>

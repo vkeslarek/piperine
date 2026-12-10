@@ -2680,13 +2680,15 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every listing runs and every stated value is asserted
-- [ ] the cheat sheet and the table of core primitives list it, and the ABI chapter lists `CONVOLUTION`
-- [ ] the phase is merged to `main` and the artifacts are republished
+- [x] every listing runs and every stated value is asserted
+- [x] the cheat sheet and the table of core primitives list it, and the ABI chapter lists `CONVOLUTION`
+- [ ] the phase is merged to `main` and the artifacts are republished (left open: the orchestrator's, after its full gate and the Verifier)
 
 **Tests**: `tests/book/core_std.rs` (`convolve` tests), `tests/book/abi.rs`
 **Gate**: Build; Run book; Run spec
 **Commit**: `docs(book): the convolve primitive`
+
+**Done (T88)**: Chapter 13 ("Core and standard library") gains the part "A memory kernel: `convolve`": what a kernel is and why a lossy line needs one, the second integral and why the model gives it (the exact integral over a linear piece of the history), the table of the arguments (`second_integral`, `steady`, `response`, `reltol`/`abstol`), the worked `Lowpass` (block `core-std#11`; the old `#11` is `#12`) with its ramp response (0.368 V at 1 ms) and its corner (159 Hz, `1/√2`, −45°), the `E0458` rule, the absence of a time point of its own, and when to prefer `laplace_*` or `delay`; `convolve` joins the core primitives (the kinds table, `std::core::structure`'s row, the forty engine items, twenty-one core primitives with seven modules), the mistakes table (`E0458`), chapter 8's operators table and its operating-point/AC table, and the cheat sheet's core line. The ABI chapter names `CONVOLUTION` where it lists the operators (the term paragraph, the small-signal paragraph, both rows of "What your MSL becomes"). `GAPS.md` N3 is closed (what stays open for the lines: L102, L103 and `ltra`/`txl`, phase 10). Tests: `core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response` (block `core-std#11`, claims `core-std~be29c0f5`, `core-std~bf666c08`), `core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag` (claims `core-std~54d7bc1d`, `core-std~8a52b690`), two claim rows `prose`; `abi_msl_rows::each_row_of_the_table_of_what_a_module_becomes_is_run_from_a_listing` reads a `CONVOLUTION` term from the row's listing; `inventory_guard::the_book_reads_every_block` counts 376 blocks, 133 `msl`. Gate: Run book (400: 397 at the full run, then the three re-pinned tests alone) and Run spec (`spec_structure` 31, `documentation` 28) pass; Build clean (zero warnings). Left open, the orchestrator's by the brief: the merge of the phase to `main`, the republishing of the Book, Specification and ABI artifacts, CLAUDE.md (untouched), and the full workspace suite with the Verifier.
 
 ---
 

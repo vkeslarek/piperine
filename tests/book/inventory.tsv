@@ -213,7 +213,8 @@ block	core-std#7	73e0cf5006f6d85d	run	piperine/book::core_std::the_pad_drives_it
 block	core-std#8	5c0cb59d0b639a56	run	piperine/book::core_std::the_register_with_a_setup_check_runs	-	-
 block	core-std#9	8df4b148eabfdf77	run	piperine/book::core_std::the_probe_writes_a_check_and_a_log_record	-	-
 block	core-std#10	249dec2fa9339acb	run	piperine/book::core_std::the_watchdog_builds_with_its_u16_param	-	-
-block	core-std#11	7c1cb6112e994119	run	piperine/book::core_std::a_crates_own_vt_replaces_the_library_one	-	-
+block	core-std#11	d129581b3d52eee0	run	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	-
+block	core-std#12	7c1cb6112e994119	run	piperine/book::core_std::a_crates_own_vt_replaces_the_library_one	-	-
 block	errors#1	1bd5d00e8c8236b6	holds	piperine/book::errors::the_mismatched_type_diagnostic_has_the_parts_the_book_shows	-	-
 block	errors#2	290db49dc81491b3	holds	piperine/book::errors::the_ambiguous_name_diagnostic_has_the_parts_the_book_shows	-	-
 block	errors#3	e4bc76897a516209	refused	piperine/book::errors::the_worked_sample_hold_is_refused_with_its_three_codes	-	-
@@ -978,6 +979,12 @@ claim	core-std~a0661a34	a0661a346cd4b004	prose	-	-	Reads the same levels as anot
 claim	core-std~eb1a03d8	eb1a03d8b42d6c53	prose	-	-	Compares a Logic to a pattern of 0, 1, x and z.
 claim	core-std~36c3bd57	36c3bd579a227695	prose	-	-	The model declares the nature of its net and gives it impl Resolve (chapter 6); this section holds what such a nature needs, and the switch-level parts, each generic over any nature that implements Resolve<Driven>.
 claim	core-std~693b618d	693b618dc750ea22	prose	-	-	A pattern holds only 0, 1, x and z, one character per level of the type.
+claim	core-std~8280f379	8280f379d610274e	prose	-	-	So the model gives K, which it knows in closed form, and the simulator never integrates a kernel numerically.
+claim	core-std~1c9b15cc	1c9b15cc1df6fb8e	prose	-	-	The model gives all three:
+claim	core-std~be29c0f5	be29c0f57d1e311a	holds	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	With tau = 1m and a ramp of 1000 V/s at a, b follows the ramp one time constant late and bends in at the start: 1000·(t − tau·(1 − exp(−t/tau))), 0.368 V at 1 ms.
+claim	core-std~bf666c08	bf666c08ba067cbb	holds	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	In an AC sweep at 1/(2π·tau), about 159 Hz, its gain is 1/√2 and its phase −45°, as the RC network's.
+claim	core-std~8a52b690	8a52b690bbed4d77	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	A closure that reads now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is zero until a lag T looks back exactly T, and a model that needs its steps short caps them with bound_step.
+claim	core-std~54d7bc1d	54d7bc1dcbbfdb79	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	E0458
 claim	errors~cc8e3f8d	cc8e3f8daf5d3ebb	holds	piperine/book::errors::e0210_is_found_on_the_initial_value_of_the_worked_example	-	E0210 on = 0.
 claim	errors~4a35ef2c	4a35ef2c052036a9	prose	-	-	A reaction on q.changed() that emits the inputs of q.
 claim	errors~39ba3a1d	39ba3a1dbc121c32	holds	piperine/book::errors::e0187_names_the_signal_and_default_when_a_real_has_no_first_value	-	E0187

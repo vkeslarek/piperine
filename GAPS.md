@@ -297,7 +297,7 @@ What `spice-models` does not write, each by name, with the statement that it is 
 | `portnum`, `z0`, `pwr`, `freq`, `phase` (id `port-analysis`) | `vsrc` | ports of an S-parameter analysis belong to the host | the host surface (§16.3, §23.1) |
 | `external`, `snd` (id `host-drive`) | `vsrc`, `isrc` | a host drive (§23.1) | the host surface |
 
-**Capability N3 (design §8, risk R5).** The convolution of the accepted history with a kernel that depends on the present step (`convolve`) does not exist in the language, the IR or the device ABI, so the lossy line `ltra` (`LossyTransmissionLine`, and the single lossy line `txl`'s history) cannot be written. Owner: `spice-models` phase 9 (T84 to T88, next after phase 0), which creates `convolve` (design §15) and proves it against an RC filter before any line uses it.
+**Capability N3 (design §8, risk R5), closed by `spice-models` phase 9 (T84 to T88).** `convolve` (Part IV §14.14, the `CONVOLUTION` operator of ABI §6) convolves the accepted history with a kernel the model gives by its second integral, its steady gain and its response, on the compiled backend (the interpreter refuses it by name, MD-92); it equals an RC filter in transient, DC and AC and a pure delay for a kernel zero before a lag. What stays open for the lossy lines is theirs: L102 (a param's derivative through a `CONVOLUTION` term), and `ltra` and `txl` themselves (phase 10).
 
 ---
 
