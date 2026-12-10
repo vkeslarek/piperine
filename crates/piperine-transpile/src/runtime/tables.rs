@@ -61,6 +61,37 @@ impl TableSection {
     /// range of its write, then the range of each read.
     pub const GUARDS: u32 = 7;
 
+    /// The place of each cell a fused unit's `evaluate` reads, but the pin `replay`: one word per row.
+    pub const EVALUATE_READS: u32 = 8;
+    /// The place of each cell a fused unit's `evaluate` writes: one word per row.
+    pub const EVALUATE_WRITES: u32 = 9;
+    /// The place of each cell a fused unit's `events` reads: one word per row.
+    pub const EVENTS_READS: u32 = 10;
+    /// The place of each cell a fused unit's `react` reads: one word per row.
+    pub const REACT_READS: u32 = 11;
+    /// The blocks of a fused unit whose initial write it marks (`BlockPlace`).
+    pub const BLOCKS: u32 = 12;
+    /// The `changed` bytes of the slots of a fused unit (`ChangePlace`).
+    pub const CHANGES: u32 = 13;
+    /// The trigger byte of each member reaction of a fused unit, with its run of `FIRED` (`TriggerPlace`).
+    pub const TRIGGERS: u32 = 14;
+    /// The fired bytes the triggers of a fused unit read, one word per row.
+    pub const FIRED: u32 = 15;
+    /// The register slots of a fused unit (`RegisterSlot`).
+    pub const SLOTS: u32 = 16;
+    /// The register slots a member reads the `PREVIOUS` of (`RegisterSlot`).
+    pub const PREVIOUS_SLOTS: u32 = 17;
+    /// The ranges the tracked form of a fused unit compares (`TrackedRange`).
+    pub const TRACKED_RANGES: u32 = 18;
+    /// The tracked ranges a definition writes, one word per row.
+    pub const WRITTEN_RANGES: u32 = 19;
+    /// What a later pass of a closed domain moves: one row (`LaterPlaces`).
+    pub const LATER: u32 = 20;
+    /// The `CHANGED` byte of each boundary input of a closed domain, one word per row.
+    pub const LATER_INPUTS: u32 = 21;
+    /// Each boundary output of a closed domain (`OutputPlace`).
+    pub const LATER_OUTPUTS: u32 = 22;
+
     /// The kind of the section of the `index`-th run of `kind` (`DEFINITIONS`, `EVENTS`, `REACTIONS` or `GUARDS`):
     /// the kind in the high byte, the run's index below it.
     pub const fn run(kind: u32, index: u32) -> u32 {

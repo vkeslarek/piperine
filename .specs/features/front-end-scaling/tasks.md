@@ -843,15 +843,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `the_source_of_two_sizes_differs_by_at_most_sixteen_lines` holds with fusion on, for `flops`, `pipeline`, `chain` and `grid` at two sizes
-- [ ] `every_design_runs_the_same_fused_and_unfused`, `every_design_runs_the_same_in_the_three_modes` and `the_buck_fuses_its_dpwm_and_its_monitor` pass unedited
-- [ ] `gains.md` gains this task's row
-- [ ] Gate check passes: golden, bench; `Run fusion`; `cargo test -p piperine-parity --test buck_dpwm`
+- [x] `the_source_of_two_sizes_differs_by_at_most_sixteen_lines` holds with fusion on, for `flops`, `pipeline`, `chain` and `grid` at two sizes
+- [x] `every_design_runs_the_same_fused_and_unfused`, `every_design_runs_the_same_in_the_three_modes` and `the_buck_fuses_its_dpwm_and_its_monitor` pass unedited
+- [x] `gains.md` gains this task's row
+- [x] Gate check passes: golden, bench; `Run fusion`; `cargo test -p piperine-parity --test buck_dpwm`
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): a fused unit reads its places from the table`
+
+**Done (T27)**: the places of a fused unit are sections of the table file it owns, read once by a runtime type, `runtime::UnitPlaces` (`runtime/fused.rs`): `EVALUATE_READS`, `EVALUATE_WRITES`, `EVENTS_READS` and `REACT_READS` (one word a row), `BLOCKS` (`BlockPlace`), `CHANGES` (`ChangePlace`, `initial` as 0 or 1), `TRIGGERS` (the trigger byte, its first fired byte and their count) with `FIRED`, `SLOTS` and `PREVIOUS_SLOTS` (`RegisterSlot`), `TRACKED_RANGES` (`TrackedRange`) and `WRITTEN_RANGES`, and for a closed domain `LATER` (one row), `LATER_INPUTS` and `LATER_OUTPUTS` (`OutputPlace`); the kinds are `TableSection::EVALUATE_READS` (8) to `LATER_OUTPUTS` (22), the row widths `UnitPlaces::BLOCK_WIDTH` and its siblings, one place for the printer and the reader. Every unit writes every section, empty when it has no such place, but the later places, which only a closed domain has (`UnitPlaces::later`, a fault for an open one); a section of another width is a fault naming it. The unit prints `places_()`, which reads them once into a `OnceLock` (`ROWS_OWNER` is printed for every unit), and its methods hand the runtime the slices they handed it (`&Self::places_().slots`, `places_.triggers`, `later_`); `TriggerPlace::fired`, `LaterPlaces::inputs` and `LaterPlaces::outputs` are owned vectors where they were `&'static` slices. What stays in the source of a unit: its kernels, its constants (`WORK_SIZE`, `EVALUATE_REPLAY`, `EVALUATE_FAULT`, `REGISTERS`, `REGISTERS_SIZE`, `NEXT`, `MASK`, `PASS_LIMIT`, `ROWS_OWNER`), `ROW_KINDS` (one kind per run table, which follows the bodies) and the `OFFSETS` of a reaction. Tests edited to the new text, none weaker: `the_initial_write_marks_every_slot_that_has_an_initial_value` reads the two `changed` bytes from the units' `CHANGES` sections (`initial` 1) where it read the `runtime::ChangePlace` lines; `a_fused_unit_reads_its_rows_from_the_table` (T26) loses its exemption of `SLOTS` and `TRIGGERS`: `flops` at 100 and 1 000 print the same `static` arrays with the same lengths, every one; `the_source_of_two_sizes_differs_by_at_most_sixteen_lines` (T25) now also holds with fusion on, for `flops`, `pipeline` and `chain` at 100 and 1 000 and `grid` at 1 000 and 10 000 (the `grid` series has no size below 1 000). `every_design_runs_the_same_fused_and_unfused`, `every_design_runs_the_same_in_the_three_modes` and `the_buck_fuses_its_dpwm_and_its_monitor` pass unedited. Gate: the build of the workspace with every target clean; `cargo test -p piperine-transpile` (every target), `twins`, `integrated`, `Run fusion`, `buck_dpwm`, the guards.
 
 ---
 

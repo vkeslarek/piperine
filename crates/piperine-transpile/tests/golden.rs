@@ -4,8 +4,8 @@
 //! IR path and `file:line:col`; each IR function is a generic `fn` and each running body a `mod`
 //! with a `DeviceImplementation` impl; a keyword name is raw in Rust and unchanged as an ABI name; a design
 //! with nothing to run has no module, builds a library of 0 modules and gives a circuit with no
-//! device, and a body with no `analog` block no `terms` function; and two sizes of `chain`, printed with fusion off, print
-//! sources whose line counts differ by at most 16 lines.
+//! device, and a body with no `analog` block no `terms` function; and two sizes of a series, `chain` printed with fusion
+//! off and four series with their fused units, print sources whose line counts differ by at most 16 lines.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use piperine_ir::{
     IrOrigin, BodyParam, QuantityRole, Statement, Terminal, ValueType,
 };
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_parity::digital_cases::BenchCases;
+use piperine_parity::digital_cases::{BenchCases, CompileSeries};
 use piperine_parity::table_listing::TableListing;
 use piperine_transpile::Transpiler;
 use piperine_transpile::print::LibraryPrinter;
@@ -320,15 +320,28 @@ fn a_body_without_analog_prints_no_terms_function() {
 }
 
 // FS-P4 AC 1 (check C24 of front-end-scaling): the line count of a design's source does not depend on its count of
-// instances. `chain` at 100 and at 1 000, printed with fusion off (the fused rows leave the source in T27): the sources
+// instances. `chain` at 100 and at 1 000 printed with fusion off, and `flops`, `pipeline` and `chain` at 100 and 1 000 and
+// `grid` at 1 000 and 10 000 printed as the transpiler prints them, with their fused units: the sources of two sizes
 // differ by at most 16 lines.
 #[test]
 fn the_source_of_two_sizes_differs_by_at_most_sixteen_lines() {
-    let lines = |name: &str| {
-        let case = BenchCases::named(name).unwrap_or_else(|| panic!("no case {name}"));
-        let transpiler = Transpiler::new(Arc::new(SourceElaboration::ir(&case.source, case.top))).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let transpiler = |name: &str| {
+        let case = BenchCases::named(name).or_else(|| CompileSeries::named(name)).unwrap_or_else(|| panic!("no case {name}"));
+        Transpiler::new(Arc::new(SourceElaboration::ir(&case.source, case.top))).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let unfused = |name: &str| {
+        let transpiler = transpiler(name);
         LibraryPrinter::design(transpiler.ir(), transpiler.plans(), None).unwrap_or_else(|e| panic!("{name}: {e}")).lines().count()
     };
-    let (small, large) = (lines("chain100"), lines("chain1000"));
-    assert!(small.abs_diff(large) <= 16, "chain: {small} lines at 100, {large} lines at 1 000");
+    let (small, large) = (unfused("chain100"), unfused("chain1000"));
+    assert!(small.abs_diff(large) <= 16, "chain, fusion off: {small} lines at 100, {large} lines at 1 000");
+    let fused = |name: &str| {
+        let transpiler = transpiler(name);
+        assert!(!transpiler.fusion().domains.is_empty(), "{name}: a fused unit");
+        transpiler.source().unwrap_or_else(|e| panic!("{name}: {e}")).lines().count()
+    };
+    for (series, (smaller, larger)) in [("flops", (100, 1_000)), ("pipeline", (100, 1_000)), ("chain", (100, 1_000)), ("grid", (1_000, 10_000))] {
+        let (small, large) = (fused(&format!("{series}{smaller}")), fused(&format!("{series}{larger}")));
+        assert!(small.abs_diff(large) <= 16, "{series}, fused: {small} lines at {smaller}, {large} lines at {larger}");
+    }
 }

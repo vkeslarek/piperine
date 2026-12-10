@@ -120,9 +120,6 @@ fn a_design_with_no_domain_prints_the_library_of_before() {
 struct StaticArrays;
 
 impl StaticArrays {
-    /// The place arrays of a unit, which leave the source with the other places, after the schedule rows; until then
-    /// the only arrays whose length may follow the member count.
-    const PLACES: [&'static str; 2] = ["SLOTS", "TRIGGERS"];
 
     /// The length of every `static` array of `source`, by module and name.
     fn of(source: &str) -> BTreeMap<String, usize> {
@@ -171,9 +168,7 @@ fn a_fused_unit_reads_its_rows_from_the_table() {
                 assert_eq!(tables, 0, "{name}: {module} holds no `{prefix}<k>`");
             }
         }
-        let mut arrays = StaticArrays::of(&printed.source);
-        arrays.retain(|name, _| !StaticArrays::PLACES.iter().any(|place| name.ends_with(&format!("::{place}"))));
-        lengths.push(arrays);
+        lengths.push(StaticArrays::of(&printed.source));
     }
     assert_eq!(lengths[0], lengths[1], "flops at 100 and at 1 000: the same static arrays, of the same lengths");
 }

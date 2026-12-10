@@ -586,10 +586,15 @@ fn the_initial_write_marks_every_slot_that_has_an_initial_value() {
             let later = Scenario { before: registers.clone(), after: Scenario::moved(library.ir(), domain, &registers, 1, 5), changed: true, inputs: quiet };
             assert!(!UnitRun::fires(&unit, domain, &later), "a later write that moves only the count: `{watched}` did not change");
         }
-        let source = library.design.transpiler.source().unwrap_or_else(|e| panic!("{e}"));
-        let changes: Vec<&str> = source.lines().filter(|line| line.contains("runtime::ChangePlace {")).collect();
+        // the `changed` bytes are the rows of the units' `CHANGES` sections in the table file, `initial` their last word
+        let printed = library.design.transpiler.printed().unwrap_or_else(|e| panic!("{e}"));
+        let file = LibraryTables::open(&printed.tables).unwrap_or_else(|fault| panic!("{}", fault.message));
+        let mut changes: Vec<Vec<u32>> = Vec::new();
+        for section in file.sections().into_iter().filter(|section| section.owner() >= TableSection::UNIT && section.kind() == TableSection::CHANGES) {
+            changes.extend(file.rows(section).unwrap_or_else(|fault| panic!("{}", fault.message)).rows().map(<[u32]>::to_vec));
+        }
         assert_eq!(changes.len(), 2, "one `changed` byte per watched count");
-        assert!(changes.iter().all(|line| line.contains("initial: true")), "{changes:?}");
+        assert!(changes.iter().all(|row| row[5] == 1), "{changes:?}");
     });
 }
 

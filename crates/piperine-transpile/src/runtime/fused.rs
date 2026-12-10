@@ -27,6 +27,7 @@ use piperine_abi::raw::status;
 use piperine_abi::shape::index::{CommitSiteIndex, ReadPosition, WritePosition};
 
 use super::pin::Carried;
+use super::tables::{LibraryTables, RowTable, TableSection};
 
 /// The flat state of a unit: one contiguous block of bytes, read by the kernels at the offsets their rows hold.
 #[derive(Debug)]
@@ -105,10 +106,10 @@ impl FlatState {
             work.copy_within(next..next + length, value);
         }
         work[registers.flags as usize] = u8::from(changed);
-        for at in places.inputs {
+        for at in &places.inputs {
             work[*at as usize] = 0;
         }
-        for output in places.outputs {
+        for output in &places.outputs {
             work.copy_within(output.value as usize..(output.value + output.length) as usize, output.before as usize);
         }
         for (statement, offset, bytes) in groups.last_group() {
@@ -127,7 +128,7 @@ impl FlatState {
         let derived = &places.derived;
         let changed = Self::moved(work, derived.value, places.derived_before, derived.length, derived.previous);
         work[derived.flags as usize] = u8::from(changed);
-        for output in places.outputs {
+        for output in &places.outputs {
             let changed = Self::moved(work, output.value, output.before, output.length, output.previous);
             work[output.changed as usize] = u8::from(changed);
         }
@@ -190,7 +191,7 @@ impl OutputPlace {
 }
 
 /// What a later pass of a closed domain moves before it runs: what the engine holds at the next microstep.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaterPlaces {
     /// `registers`.
     pub registers: BlockPlace,
@@ -203,9 +204,9 @@ pub struct LaterPlaces {
     /// The first byte of the copy of `derived` before the pass.
     pub derived_before: u32,
     /// The `CHANGED` byte of each boundary input.
-    pub inputs: &'static [u32],
+    pub inputs: Vec<u32>,
     /// Each boundary output.
-    pub outputs: &'static [OutputPlace],
+    pub outputs: Vec<OutputPlace>,
 }
 
 /// A state pin as loaded into the flat state: its `VALUE`, its `PREVIOUS`, and two flag bytes, its `CHANGED` byte and
@@ -240,12 +241,12 @@ pub struct ChangePlace {
 }
 
 /// The trigger byte of a member reaction and the fired bytes of the events it listens to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TriggerPlace {
     /// The byte it sets.
     pub trigger: u32,
     /// The fired byte of each event of its `on`.
-    pub fired: &'static [u32],
+    pub fired: Vec<u32>,
 }
 
 /// What a unit keeps between two calls: its flat state, the commits of a pass and the groups of a call, kept only to
@@ -846,5 +847,136 @@ mod tests {
         let mut next = [0u8; 4];
         let fault = commits.apply(&mut next, &SLOTS, &mut |_, _, _| {}).expect_err("a delay is never fused");
         assert!(fault.message.contains("delayed"), "{}", fault.message);
+    }
+}
+
+/// The places of a fused unit, read once from the table file: the sections of the kinds `TableSection::EVALUATE_READS`
+/// to `TableSection::LATER_OUTPUTS` its owner holds, each a row per place, decoded into the values its `evaluate_`,
+/// `heads_`, `events_`, `react_`, `pass_` and `later_` take. A unit holds every section, empty when it has no such place,
+/// but the later places, which only a closed domain has.
+#[derive(Debug)]
+pub struct UnitPlaces {
+    /// The place of each cell `evaluate` reads, but its last, the pin `replay`.
+    pub evaluate_reads: Vec<u32>,
+    /// The place of each cell `evaluate` writes.
+    pub evaluate_writes: Vec<u32>,
+    /// The place of each cell `events` reads.
+    pub events_reads: Vec<u32>,
+    /// The place of each cell `react` reads.
+    pub react_reads: Vec<u32>,
+    /// The blocks whose initial write `heads_` marks.
+    pub blocks: Vec<BlockPlace>,
+    /// The `changed` byte of each slot a member reads the `CHANGED` of.
+    pub changes: Vec<ChangePlace>,
+    /// The trigger byte of each member reaction.
+    pub triggers: Vec<TriggerPlace>,
+    /// The register slots, in register order.
+    pub slots: Vec<RegisterSlot>,
+    /// The register slots a member reads the `PREVIOUS` of.
+    pub previous_slots: Vec<RegisterSlot>,
+    /// Every range a definition reads or writes (the tracked form).
+    pub tracked_ranges: Vec<TrackedRange>,
+    /// The ranges a definition writes.
+    pub written_ranges: Vec<u32>,
+    /// What a later pass moves; a closed domain's only.
+    later: Option<LaterPlaces>,
+}
+
+impl UnitPlaces {
+    /// The words of a block row: value, previous, length, flags.
+    pub const BLOCK_WIDTH: u32 = 4;
+    /// The words of a change row: changed, value, previous, length, flags, initial (0 or 1).
+    pub const CHANGE_WIDTH: u32 = 6;
+    /// The words of a trigger row: the trigger byte, its first fired byte in `TableSection::FIRED`, their count.
+    pub const TRIGGER_WIDTH: u32 = 3;
+    /// The words of a slot row: offset, length, previous, mask byte, mask bit.
+    pub const SLOT_WIDTH: u32 = 5;
+    /// The words of a tracked range: its first byte, its length.
+    pub const RANGE_WIDTH: u32 = 2;
+    /// The words of the later places: `registers` (4), `next`, the mask (2), `derived` (4), `derived_before`.
+    pub const LATER_WIDTH: u32 = 12;
+    /// The words of a later output: value, previous, changed, before, length, statement.
+    pub const OUTPUT_WIDTH: u32 = 6;
+
+    /// The places of the unit `owner`, each section checked for its width.
+    pub fn read(tables: &LibraryTables<'_>, owner: u32) -> Result<UnitPlaces, Fault> {
+        let section = |kind: u32| TableSection::new(owner, kind);
+        let fired = UnitPlaces::rows(tables, section(TableSection::FIRED), 1)?;
+        let later_section = section(TableSection::LATER);
+        let later = if tables.sections().contains(&later_section) { Some(UnitPlaces::later_places(tables, owner)?) } else { None };
+        Ok(UnitPlaces {
+            evaluate_reads: UnitPlaces::rows(tables, section(TableSection::EVALUATE_READS), 1)?.cells().to_vec(),
+            evaluate_writes: UnitPlaces::rows(tables, section(TableSection::EVALUATE_WRITES), 1)?.cells().to_vec(),
+            events_reads: UnitPlaces::rows(tables, section(TableSection::EVENTS_READS), 1)?.cells().to_vec(),
+            react_reads: UnitPlaces::rows(tables, section(TableSection::REACT_READS), 1)?.cells().to_vec(),
+            blocks: UnitPlaces::rows(tables, section(TableSection::BLOCKS), UnitPlaces::BLOCK_WIDTH)?.rows().map(UnitPlaces::block).collect(),
+            changes: UnitPlaces::rows(tables, section(TableSection::CHANGES), UnitPlaces::CHANGE_WIDTH)?
+                .rows()
+                .map(|row| ChangePlace { changed: row[0], value: row[1], previous: row[2], length: row[3], flags: row[4], initial: row[5] != 0 })
+                .collect(),
+            triggers: UnitPlaces::triggers(&UnitPlaces::rows(tables, section(TableSection::TRIGGERS), UnitPlaces::TRIGGER_WIDTH)?, &fired)?,
+            slots: UnitPlaces::rows(tables, section(TableSection::SLOTS), UnitPlaces::SLOT_WIDTH)?.rows().map(UnitPlaces::slot).collect(),
+            previous_slots: UnitPlaces::rows(tables, section(TableSection::PREVIOUS_SLOTS), UnitPlaces::SLOT_WIDTH)?.rows().map(UnitPlaces::slot).collect(),
+            tracked_ranges: UnitPlaces::rows(tables, section(TableSection::TRACKED_RANGES), UnitPlaces::RANGE_WIDTH)?.rows().map(|row| TrackedRange { at: row[0], length: row[1] }).collect(),
+            written_ranges: UnitPlaces::rows(tables, section(TableSection::WRITTEN_RANGES), 1)?.cells().to_vec(),
+            later,
+        })
+    }
+
+    /// What a later pass moves, or the fault of a unit whose domain is not closed.
+    pub fn later(&self) -> Result<&LaterPlaces, Fault> {
+        self.later.as_ref().ok_or_else(|| Fault::new(status::FAULT, "the table file holds no later places of this unit: its domain is not closed".to_string()))
+    }
+
+    /// The rows of `section`, a fault when they are not `width` words wide.
+    fn rows(tables: &LibraryTables<'_>, section: TableSection, width: u32) -> Result<RowTable, Fault> {
+        let rows = tables.rows(section)?;
+        if rows.width() != width as usize && rows.count() > 0 {
+            return Err(Fault::new(status::FAULT, format!("the {section} holds rows of {} words where a unit reads {width}", rows.width())));
+        }
+        Ok(rows)
+    }
+
+    /// A block row.
+    fn block(row: &[u32]) -> BlockPlace {
+        BlockPlace { value: row[0], previous: row[1], length: row[2], flags: row[3] }
+    }
+
+    /// A slot row.
+    fn slot(row: &[u32]) -> RegisterSlot {
+        RegisterSlot { offset: row[0], length: row[1], previous: row[2], mask_byte: row[3], mask_bit: row[4] as u8 }
+    }
+
+    /// The trigger rows, each with its run of `fired`.
+    fn triggers(rows: &RowTable, fired: &RowTable) -> Result<Vec<TriggerPlace>, Fault> {
+        let mut triggers = Vec::with_capacity(rows.count());
+        for (index, row) in rows.rows().enumerate() {
+            let (first, count) = (row[1] as usize, row[2] as usize);
+            let fired = fired.cells().get(first..first + count).ok_or_else(|| {
+                Fault::new(status::FAULT, format!("row {index} of the {} names fired bytes {first} to {} past the {} of {} rows", rows.section(), first + count, fired.section(), fired.count()))
+            })?;
+            triggers.push(TriggerPlace { trigger: row[0], fired: fired.to_vec() });
+        }
+        Ok(triggers)
+    }
+
+    /// The later places of `owner`: the one row of `TableSection::LATER`, its inputs and its outputs.
+    fn later_places(tables: &LibraryTables<'_>, owner: u32) -> Result<LaterPlaces, Fault> {
+        let section = TableSection::new(owner, TableSection::LATER);
+        let rows = UnitPlaces::rows(tables, section, UnitPlaces::LATER_WIDTH)?;
+        let row = rows.row(0)?;
+        let outputs = UnitPlaces::rows(tables, TableSection::new(owner, TableSection::LATER_OUTPUTS), UnitPlaces::OUTPUT_WIDTH)?
+            .rows()
+            .map(|output| OutputPlace { value: output[0], previous: output[1], changed: output[2], before: output[3], length: output[4], statement: output[5] })
+            .collect();
+        Ok(LaterPlaces {
+            registers: UnitPlaces::block(&row[0..4]),
+            next: row[4],
+            mask: (row[5], row[6]),
+            derived: UnitPlaces::block(&row[7..11]),
+            derived_before: row[11],
+            inputs: UnitPlaces::rows(tables, TableSection::new(owner, TableSection::LATER_INPUTS), 1)?.cells().to_vec(),
+            outputs,
+        })
     }
 }
