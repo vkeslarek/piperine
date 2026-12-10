@@ -1,6 +1,6 @@
 //! The two boundaries of a compiled mixed design on the solver (checks C92, C93, C94): analog to digital here, digital to analog in the second
 //! half of this file. The circuits are the compiled bodies of the buck slice placed under
-//! a top and run through `Compiled::circuit`; no interpreter, no bench. Expected values are
+//! a top and run through `Compiled::circuit`; no bench. Expected values are
 //! written from `examples/buck/SPEC.md` §4.1 (the ADC) and from the analytic response of the
 //! RC networks; every voltage comparison goes through `ToleranceContract::TRAN_VOLTAGE`, and no
 //! time tolerance is written anywhere.

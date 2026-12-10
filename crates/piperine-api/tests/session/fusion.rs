@@ -1,5 +1,5 @@
-//! Whether a session's run is fused (design.md §8.5, §8.6): fused by default on the Rust backend, and each reason it
-//! is not (the host's choice, the `Declared` time-point rule asked, a `settle` event, the interpreter) a named line of
+//! Whether a session's run is fused (design.md §8.5, §8.6): fused by default, and each reason it is not (the host's
+//! choice, the `Declared` time-point rule asked, a `settle` event) a named line of
 //! `Session::fusion_report`, which also lists the design's domains and each instance left out with its reason.
 //! A host may force the mode of every fused domain (`RequestOptions::fusion_mode`); else each runs its rule's.
 #![cfg(unix)]
@@ -35,15 +35,6 @@ impl FusionSession {
         FusionSession::of(&text)
     }
 
-    /// A source across a resistor: a design the interpreter runs.
-    fn divider() -> FusionSession {
-        FusionSession::of(
-            "module Res(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Res { i(p, n) +> v(p, n) / r; }\n\n\
-             module Vsrc(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsrc { v(p, n) +> dc; }\n\n\
-             module Top() {\n    signal a: Electrical;\n    let v1 = Vsrc(a, gnd) { dc: 1.0 };\n    let r1 = Res(a, gnd) { r: 1k };\n}\n",
-        )
-    }
-
     /// The design `text`, in a file of its own directory.
     fn of(text: &str) -> FusionSession {
         let directory = tempfile::tempdir().expect("tmp");
@@ -53,10 +44,10 @@ impl FusionSession {
         FusionSession { _directory: directory, file, settings }
     }
 
-    /// The `op` run of the design on `backend`, its options changed by `options`.
-    fn open(&self, backend: &str, options: impl FnOnce(&mut RunSpec)) -> Session {
+    /// The `op` run of the design, its options changed by `options`.
+    fn open(&self, options: impl FnOnce(&mut RunSpec)) -> Session {
         let project = ApiProject::file(&self.file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some(backend.into()), top: Some("Top".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         options(&mut spec);
         Session::open(&project, &spec, &self.settings).unwrap_or_else(|f| panic!("{f}"))
@@ -74,13 +65,13 @@ impl FusionSession {
 #[test]
 fn a_run_is_fused_by_default_and_says_so() {
     let design = FusionSession::counter("");
-    let mut fused = design.open("rust", |_| {});
+    let mut fused = design.open(|_| {});
     let report = fused.fusion_report();
     assert!(report.decision.is_fused(), "{}", report.text());
     assert_eq!(report.decision.reasons(), &[]);
     assert_eq!(report.text().lines().next(), Some("fused"));
     // the fused run holds what the run of every instance as its own device holds
-    let mut members = design.open("rust", |spec| spec.options.fusion = Some(FusionChoice::Members));
+    let mut members = design.open(|spec| spec.options.fusion = Some(FusionChoice::Members));
     for net in ["Top.n", "Top.m"] {
         assert_eq!(FusionSession::after_a_microsecond(&mut fused, net), FusionSession::after_a_microsecond(&mut members, net), "{net}");
     }
@@ -89,30 +80,36 @@ fn a_run_is_fused_by_default_and_says_so() {
 #[test]
 fn each_reason_a_run_is_not_fused_is_named() {
     let design = FusionSession::counter("");
-    let asked = design.open("rust", |spec| spec.options.fusion = Some(FusionChoice::Members));
+    let asked = design.open(|spec| spec.options.fusion = Some(FusionChoice::Members));
     assert_eq!(asked.fusion_report().decision.reasons(), &[FusionOff::Asked]);
     assert_eq!(asked.fusion_report().text().lines().next(), Some("not fused: the host asked for no fusion"));
-    let declared = design.open("rust", |spec| spec.options.time_point_rule = Some(TimePointRule::Declared));
+    let declared = design.open(|spec| spec.options.time_point_rule = Some(TimePointRule::Declared));
     assert_eq!(declared.fusion_report().decision.reasons(), &[FusionOff::DeclaredTimePoints]);
     assert_eq!(declared.fusion_report().text().lines().next(), Some("not fused: the host asked for the `Declared` time-point rule"));
-    let interpreted = FusionSession::divider().open("interp", |_| {});
-    assert_eq!(interpreted.fusion_report().decision.reasons(), &[FusionOff::Interpreter]);
-    assert_eq!(interpreted.fusion_report().text(), "not fused: the interpreter runs the design");
-    let settles = FusionSession::counter("    let tap = Tap(clk);\n").open("rust", |_| {});
+    let settles = FusionSession::counter("    let tap = Tap(clk);\n").open(|_| {});
     assert_eq!(settles.fusion_report().decision.reasons(), &[FusionOff::SettleEvent]);
     assert_eq!(settles.fusion_report().text().lines().next(), Some("not fused: a `settle` event keeps the `Declared` time-point rule in force"));
     // every reason that holds is named, each on its line
-    let both = design.open("rust", |spec| {
+    let both = design.open(|spec| {
         spec.options.fusion = Some(FusionChoice::Members);
         spec.options.time_point_rule = Some(TimePointRule::Declared);
     });
     assert_eq!(both.fusion_report().decision.reasons(), &[FusionOff::Asked, FusionOff::DeclaredTimePoints]);
+    // and there are three reasons, no fourth: the match is exhaustive, so a new one fails to compile here until it is named
+    for reason in [FusionOff::Asked, FusionOff::DeclaredTimePoints, FusionOff::SettleEvent] {
+        let text = match reason {
+            FusionOff::Asked => "the host asked for no fusion",
+            FusionOff::DeclaredTimePoints => "the host asked for the `Declared` time-point rule",
+            FusionOff::SettleEvent => "a `settle` event keeps the `Declared` time-point rule in force",
+        };
+        assert_eq!(reason.text(), text, "{reason:?}");
+    }
 }
 
 #[test]
 fn the_report_of_a_design_lists_its_domains_and_what_was_left_out() {
-    let session = FusionSession::counter("").open("rust", |_| {});
-    let plan = session.fusion_report().plan.as_ref().expect("the Rust backend's fusion plan");
+    let session = FusionSession::counter("").open(|_| {});
+    let plan = &session.fusion_report().plan;
     assert_eq!(plan.domains.len(), 1, "{}", session.fusion_report().text());
     assert_eq!(plan.domains[0].members, ["Top.src", "Top.mix"]);
     assert_eq!(plan.left, [("Top.osc".to_string(), FusionExclusion::DelayedCommit)]);
@@ -126,17 +123,17 @@ fn a_forced_mode_is_the_mode_every_domain_runs() {
     let design = FusionSession::counter("");
     let mut values = Vec::new();
     for (request, mode) in [(FusionModeRequest::Full, FusionMode::Full), (FusionModeRequest::Tracked, FusionMode::Tracked)] {
-        let mut session = design.open("rust", |spec| spec.options.fusion_mode = Some(request));
+        let mut session = design.open(|spec| spec.options.fusion_mode = Some(request));
         let report = session.fusion_report();
         assert!(report.decision.is_fused(), "{}", report.text());
-        let domains = report.plan.as_ref().expect("the Rust backend's fusion plan").domains.len();
+        let domains = report.plan.domains.len();
         assert_eq!(report.modes, vec![mode; domains], "{}", report.text());
         assert_eq!(report.text().lines().nth(1), Some(format!("runs: domain 1 {}", mode.text()).as_str()));
         values.push(["Top.n", "Top.m"].map(|net| FusionSession::after_a_microsecond(&mut session, net)));
     }
     assert_eq!(values[0], values[1], "the two forced modes hold the same values");
     // a run that is not fused runs no domain, whatever mode it asks for
-    let members = design.open("rust", |spec| {
+    let members = design.open(|spec| {
         spec.options.fusion = Some(FusionChoice::Members);
         spec.options.fusion_mode = Some(FusionModeRequest::Tracked);
     });
@@ -147,9 +144,9 @@ fn a_forced_mode_is_the_mode_every_domain_runs() {
 fn the_chosen_mode_is_the_rules() {
     let design = FusionSession::counter("");
     for options in [None, Some(FusionModeRequest::Chosen)] {
-        let session = design.open("rust", |spec| spec.options.fusion_mode = options);
+        let session = design.open(|spec| spec.options.fusion_mode = options);
         let report = session.fusion_report();
-        let plan = report.plan.as_ref().expect("the Rust backend's fusion plan");
+        let plan = &report.plan;
         let chosen: Vec<FusionMode> = plan.domains.iter().map(|domain| domain.mode.mode).collect();
         assert_eq!(report.modes, chosen, "{}", report.text());
         assert_eq!(chosen, [FusionMode::Full], "the counter commits its one register on every edge: {}", report.text());

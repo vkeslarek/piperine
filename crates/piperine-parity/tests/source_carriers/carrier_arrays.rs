@@ -1,6 +1,6 @@
-//! Arrays of carriers run from MSL source on the Rust backend: one
+//! Arrays of carriers run from MSL source: one
 //! test per run-time criterion, each model written in `tests/carrier_arrays/`, elaborated by the front end, compiled
-//! on the transpiled backend and run on the solver. Every expected value is computed by Rust in the test from the rule
+//! and run on the solver. Every expected value is computed by Rust in the test from the rule
 //! it cites (part II §5.1.8, part IV §12.1), never read back from the model.
 #![cfg(unix)]
 

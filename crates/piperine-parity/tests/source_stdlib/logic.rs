@@ -1,5 +1,5 @@
-//! The four-state `Logic<N>` and the operator traits it is built on, run from MSL source on the Rust backend: one test per run-time criterion, each model written in
-//! `tests/logic/`, elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
+//! The four-state `Logic<N>` and the operator traits it is built on, run from MSL source: one test per run-time criterion, each model written in
+//! `tests/logic/`, elaborated by the front end, compiled and run on the solver. Every
 //! expected value is the specification's own table (part VII §22.1) written in the test, never read back from the
 //! model.
 #![cfg(unix)]

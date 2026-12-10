@@ -30,7 +30,7 @@ impl NativeTable {
         PyIndexError::new_err(format!("no column {index}: the table has {columns} columns"))
     }
 
-    /// The kind of `column`; a row without that cell is a backend failure.
+    /// The kind of `column`; a row without that cell is a `Failure::Backend`.
     fn kind_of(py: Python<'_>, table: &Table, column: usize) -> PyResult<ColumnKind> {
         if column >= table.columns.len() {
             return Err(NativeTable::no_column(column, table.columns.len()));
@@ -73,7 +73,7 @@ impl NativeTable {
         Ok(bytes)
     }
 
-    /// The backend failure of a cell that is not the kind its column was classified as.
+    /// The `Failure::Backend` of a cell that is not the kind its column was classified as.
     fn mismatch(py: Python<'_>, table: &Table, column: usize, kind: ColumnKind) -> PyErr {
         FailureMap::raised(py, &Failure::Backend(format!("column `{}` is no `{}` column", table.columns[column], kind.name())))
     }

@@ -33,7 +33,7 @@ impl Coordinate {
 }
 
 /// One compared pair's place: the fixture, the quantity and the coordinate, plus the first line of
-/// `ngspice --version` once the reference run is known and the backend that produced the value.
+/// `ngspice --version` once the reference run is known.
 #[derive(Clone, Copy, Debug)]
 pub struct Point<'a> {
     /// The fixture whose values are compared.
@@ -44,24 +44,17 @@ pub struct Point<'a> {
     pub at: Coordinate,
     /// The reference version line, when recorded.
     pub ngspice: Option<&'a str>,
-    /// The backend producing the actual value, when recorded.
-    pub backend: Option<&'a str>,
 }
 
 impl<'a> Point<'a> {
-    /// Identifies a comparison before its reference version and backend are recorded.
+    /// Identifies a comparison before its reference version is recorded.
     pub fn new(fixture: &'a str, quantity: &'a str, at: Coordinate) -> Self {
-        Point { fixture, quantity, at, ngspice: None, backend: None }
+        Point { fixture, quantity, at, ngspice: None }
     }
 
     /// The same point, recording the `ngspice --version` line the golden came from.
     pub fn with_ngspice(self, version: &'a str) -> Self {
         Point { ngspice: Some(version), ..self }
-    }
-
-    /// The same point, naming the backend (`interp` or `rust`) whose value is compared.
-    pub fn with_backend(self, backend: &'a str) -> Self {
-        Point { backend: Some(backend), ..self }
     }
 }
 
@@ -190,7 +183,7 @@ impl ToleranceContract {
         panic!(
             "parity failure: {fixture} / {quantity} at {place}\n  ngspice: {golden:e}\n  piperine: {actual:e}\n  \
              |difference| = {difference:e} > abstol {abstol:e} + reltol {reltol:e} * max(|values|) = {bound:e}\n  \
-             rationale: {rationale}\n  reference: {version}\n  backend: {backend}",
+             rationale: {rationale}\n  reference: {version}",
             fixture = at.fixture,
             quantity = at.quantity,
             place = at.at.describe(),
@@ -200,7 +193,6 @@ impl ToleranceContract {
             bound = self.abstol + self.reltol * golden.abs().max(actual.abs()),
             rationale = self.rationale,
             version = at.ngspice.unwrap_or("ngspice version not recorded"),
-            backend = at.backend.unwrap_or("not recorded"),
         );
     }
 }

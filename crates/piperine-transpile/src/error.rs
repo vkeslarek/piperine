@@ -97,7 +97,7 @@ pub enum TranspileError {
         /// The first differing entry and its values.
         entry: String,
     },
-    /// A backend setting is missing or invalid.
+    /// A compiler setting is missing or invalid.
     Setting {
         /// The setting's name.
         name: &'static str,
@@ -124,16 +124,16 @@ impl fmt::Display for TranspileError {
             }
             TranspileError::NoCompiler { looked_for } => write!(
                 f,
-                "the compiled backend needs `rustc` and none was found (looked for {looked_for}); install a Rust \
-                 toolchain or set PIPERINE_RUSTC; the interpreter backend needs no compiler"
+                "Piperine needs `rustc` and none was found (looked for {looked_for}); install a Rust toolchain or \
+                 set PIPERINE_RUSTC"
             ),
             TranspileError::CompilerTooOld { found, required } => {
-                write!(f, "`rustc` {found} is too old: the compiled backend needs {required} or newer")
+                write!(f, "`rustc` {found} is too old: Piperine needs {required} or newer")
             }
             TranspileError::NoLinker { looked_for, hint } => write!(
                 f,
-                "the compiled backend needs the system linker and none was found (looked for {looked_for}); install it \
-                 with `{hint}`; the interpreter backend needs no linker"
+                "Piperine needs the system linker and none was found (looked for {looked_for}); install it with \
+                 `{hint}`"
             ),
             TranspileError::Toolchain { directory, cause } => {
                 write!(f, "the Rust toolchain cannot be provisioned in {}: {cause}", directory.display())

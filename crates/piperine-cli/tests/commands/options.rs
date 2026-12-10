@@ -163,7 +163,7 @@ fn csv_and_records_leave_the_header_and_the_wrote_line() {
     let project = ProjectDirectory::rc_copy();
     let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(project.path(), &["run", "step", "--csv", "o.csv", "--records", "r.jsonl"]));
     let lines: Vec<&str> = out.lines().filter(|l| !l.is_empty()).collect();
-    assert_eq!(lines, ["run step: transient, top Step, backend rust", "wrote o.csv (6 rows)"], "{out}");
+    assert_eq!(lines, ["run step: transient, top Step", "wrote o.csv (6 rows)"], "{out}");
     assert!(project.path().join("o.csv").is_file() && project.path().join("r.jsonl").is_file());
 }
 

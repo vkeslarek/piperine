@@ -3,7 +3,7 @@
 //! (`Ir::record_at`) and its stream's layout (contract D1, D2). Each fixture is MSL written by
 //! the test; its expected records are read from that source and from `std/io.msl` (`require`
 //! emits `checks` with `kind`, `name` and `pass`) and `docs/spec/part_vi_io.md`, cited at each
-//! assertion. Every session builds on the Rust backend into a cache directory of this target.
+//! assertion. Every session builds into a cache directory of this target.
 #![cfg(unix)]
 
 use std::cell::RefCell;

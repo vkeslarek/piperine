@@ -20,12 +20,6 @@ ApiVerdict::fatal	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception
 ApiVerdict::passed	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
 ApiVerdict::targets	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
 ApiVerdict::judge	Session.verdict	test_a_passing_run_reports_its_checks	the Rust verdict
-Backend	Backend	test_backend_names_parse_and_session_type	Backend is the selected backend type
-Backend	Backend.INTERPRETER	test_backend_names_parse_and_session_type	interp is the interpreter
-Backend	Backend.RUST	test_backend_names_parse_and_session_type	rust is the compiled backend
-Backend::ALL	Backend.ALL	test_backend_names_parse_and_session_type	ALL is interp, rust
-Backend::name	Backend.name	test_backend_names_parse_and_session_type	name is the Rust name
-Backend::parse	Backend.parse	test_backend_names_parse_and_session_type	parse returns the variant or P0010
 Checked	Checked	test_a_passing_check_reports_what_it_covered	Checked carries package, crates, runs and typed
 Checked	Checked.crates	test_a_passing_check_reports_what_it_covered	the crate count
 Checked	Checked.package	test_a_passing_check_reports_what_it_covered	the package name
@@ -79,7 +73,6 @@ Session	Session.__enter__	test_a_session_is_a_context_manager	the context manage
 Session	Session.__exit__	test_a_session_is_a_context_manager	the context manager closes
 Session	Session.close	test_records_remain_after_close	close is idempotent
 Session	Session.closed	test_records_remain_after_close	closed is true after close
-Session::backend	Session.backend	test_a_named_run_is_selected	the backend name
 Session::built	Session.built	test_built_reports_the_compiled_source	the build provenance
 Session::drive	Session.drive	test_a_drive_and_a_set_at_at_zero_mix_before_the_analysis	a drive at 0 sets the input
 Session::drive_pattern	Session.drive_pattern	test_drive_pattern_drives_a_four_state_port	the pattern is the port value

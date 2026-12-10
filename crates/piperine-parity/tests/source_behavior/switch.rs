@@ -1,6 +1,6 @@
-//! Contributions under control flow, switch branches and guarded sites, run from MSL source on the
-//! Rust backend: each module is written in
-//! `tests/structure/switch.msl`, elaborated by the front end, compiled on the transpiled backend
+//! Contributions under control flow, switch branches and guarded sites, run from MSL source: each
+//! module is written in
+//! `tests/structure/switch.msl`, elaborated by the front end, compiled
 //! and run on the solver. Every expected value is written from the criterion it cites, never read
 //! back from the model.
 #![cfg(unix)]

@@ -1,0 +1,3 @@
+# T17 removed the one test whose subject was the interpreter's refusal.
+retire piperine-api/host::derived::the_interpreter_refuses_a_set_a_method_call_placement_derives_from the interpreter is removed
+retire piperine-api/host::the_interpreter_refuses_a_set_a_method_call_placement_derives_from the interpreter is removed

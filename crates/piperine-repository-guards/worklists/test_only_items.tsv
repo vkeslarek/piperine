@@ -3,6 +3,7 @@ crates/piperine-abi/src/caller.rs::DeviceHandle::locks_taken	kept: the diagnosti
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::implemented_by	kept: the safe constructor of a device type the specification names; the worked examples and the hand-written test devices are made with it
+crates/piperine-abi/src/raw/library.rs::RawDeviceType::made_by	kept: the safe constructor of a device type over a `&'static` factory; the fused-unit and digital test devices of piperine-plan and piperine-digital-solver are made with it
 crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification
 crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
 crates/piperine-abi/src/verify.rs::VerifyVerdict::of_partials	kept: the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`)
@@ -101,6 +102,7 @@ crates/piperine-parity/src/source/widths.rs::ValueBytes::of_bool	kept: test supp
 crates/piperine-parity/src/source/widths.rs::ValueBytes::of_limbs	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/source/widths.rs::ValueBytes::of_pattern	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/source/widths.rs::WidthBench::assert_first_edge	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-plan/src/plan.rs::BodyPlan::shared_shape	kept: the plan's shape behind one reference count; the shape-only devices of the fused-unit tests of piperine-plan are made from it
 crates/piperine-solver/src/analyses/solver.rs::Solver::with_policy	kept: a host that fixes a solver's policy
 crates/piperine-solver/src/analyses/transient.rs::TransientSolver::set_plan	kept: a host setting a convergence plan
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_min_time_step	kept: a host bounding the transient step

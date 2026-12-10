@@ -11,14 +11,13 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/resolved-nets/design.md`
 **Status**: In Progress - B1 and B2 (T1 to T10) done and on `main`; B3 onward (T11 to T39) re-planned 2026-11-22 for the explicit-unknowns model (MD-78) and waiting for the user's approval of this plan and of spec Q2 to Q4
 **Approved**: 2026-11-21 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12" and, 2026-11-21, "pode ir tocando como previsto, parando só depois da revisão no item 13" (B1 and B2 as planned then; the re-plan of B3 onward has no approval yet)
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run typesnatures**: `cargo test -p piperine-language --test types_analog natures::`
 **Run elabnatures**: `cargo test -p piperine-language --test elab_analog natures::`
 **Run sourcenatures**: `cargo test -p piperine-parity --test source_carriers natures::`
 **Run relax**: `cargo test -p piperine-digital-solver --test engine relax::`
 **Run prototran**: `cargo test -p piperine-solver --test protocol protocol_transient::`
 **Run irresolved**: `cargo test -p piperine-ir --test model resolved::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
 **Run transresolve**: `cargo test -p piperine-transpile --test digital resolve::`
 **Run sourceresolved**: `cargo test -p piperine-parity --test source_carriers resolved::`
@@ -1209,8 +1208,8 @@ Proof: run speccodes | test no_owned_code_is_raised ... ok
 **C58** - The IR builds, checks and prints a resolved net, and refuses a `Resolve` missing a count or of another type (RN-03, AC 1, below the language)
 Proof: run irresolved | test a_resolved_net_is_built_checked_and_printed ... ok
 
-**C59** - The interpreter refuses `Others`, `Resolve` and a `Resolved` carrier by name (RN-03, AC 1, codegen context R1)
-Proof: run interp | test resolved_forms_are_refused_by_name ... ok
+**C59** - The interpreter refuses `Others`, `Resolve` and a `Resolved` carrier by name (RN-03, AC 1, codegen context R1) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C60** - A resolved carrier's plan has a value pin of `V`, a `RELAX` drive pin of `X` then a plain `driving` byte, and an others pin of `V` when read (RN-03, AC 1; RN-05, AC 7)
 Proof: run planshape | test a_resolved_carrier_has_value_drive_and_others_pins ... ok

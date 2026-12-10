@@ -1,5 +1,5 @@
-//! Bundles run from MSL source on the Rust backend: each model is written
-//! in `tests/bundles/`, elaborated by the front end, compiled on the transpiled backend and run on the solver. Every
+//! Bundles run from MSL source: each model is written
+//! in `tests/bundles/`, elaborated by the front end, compiled and run on the solver. Every
 //! expected value is written from the rule it cites (§5, §7), never read back from the model.
 #![cfg(unix)]
 

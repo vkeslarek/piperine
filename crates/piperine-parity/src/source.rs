@@ -1,4 +1,4 @@
-//! The readers and runners the `source_*` targets share: a model file run on the transpiled backend (`run`), the bytes of
+//! The readers and runners the `source_*` targets share: a model file compiled and run (`run`), the bytes of
 //! a carrier (`bytes`), the fields of a record (`fields`), the unit-branch oracle (`network`), the place operators (`operators`) and the number-width cases (`widths`).
 
 pub mod bytes;

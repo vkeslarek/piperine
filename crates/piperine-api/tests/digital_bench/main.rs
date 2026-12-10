@@ -1,4 +1,4 @@
-//! Scope: an on-demand benchmark of digital-only designs on the compiled backend (`digital-performance`),
+//! Scope: an on-demand benchmark of digital-only designs, compiled (`digital-performance`),
 //! not a correctness test: no analog unknown anywhere. Each case is MSL generated here, compiled once, then one
 //! transient is timed; every case prints one `CASE` line (ns per cycle and per call beside the baseline of the
 //! feature's first run, the Verilator twin of the same session, the ratio, peak memory), and the run ends with the

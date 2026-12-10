@@ -4057,8 +4057,8 @@ Proof: run structure | test every_crate_states_its_data_path_with_existing_types
 **C11** - `ARCHITECTURE.md` shows the whole path from `.msl` to the cli with the owner type of each step, and each named type exists. (CC-08, AC 2; T150)
 Proof: run structure | test the_architecture_document_names_every_step_and_owner ... ok
 
-**C12** - The twin goldens, the transpile goldens and the Book's rows are what they were, outside design.md "What may move"; no tolerance changed. (CC-09, AC 1; T155)
-Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
+**C12** - The twin goldens, the transpile goldens and the Book's rows are what they were, outside design.md "What may move"; no tolerance changed. (CC-09, AC 1; T155) (retired by code-clarity interpreter-removal-T18: the interpreter is removed)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run golden | test the_five_core_bodies_print_as_the_golden_files ... ok
 Proof: run book | test every_block_of_the_book_has_one_row ... ok
 Proof: `cargo test -p piperine-parity --test parity`

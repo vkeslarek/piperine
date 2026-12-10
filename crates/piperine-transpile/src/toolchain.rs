@@ -159,7 +159,7 @@ impl Toolchain {
             std::fs::create_dir_all(dir).map_err(|e| TranspileError::Toolchain { directory: dir.to_path_buf(), cause: e.to_string() })?;
         }
         eprintln!(
-            "piperine: the compiled backend needs `rustc` and none is usable; downloading Rust {} for {} once into {}",
+            "piperine: Piperine needs `rustc` and none is usable; downloading Rust {} for {} once into {}",
             self.release,
             self.target,
             staging.parent().unwrap_or(staging).display()

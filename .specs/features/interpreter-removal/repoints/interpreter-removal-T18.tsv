@@ -1,0 +1,4 @@
+# T18: two twins tests lose `_on_both_backends`; the byte comparison of the two backends is removed.
+replace piperine-cli/twins::the_three_op_twins_run_on_both_backends piperine-cli/twins::the_three_op_twins_run
+replace piperine-cli/twins::the_sweep_and_transient_twins_run_on_both_backends piperine-cli/twins::the_sweep_and_transient_twins_run
+retire piperine-cli/twins::the_two_backends_print_the_same_bytes the interpreter is removed

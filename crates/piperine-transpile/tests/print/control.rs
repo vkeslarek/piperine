@@ -409,6 +409,38 @@ fn a_known_loop_past_the_bound_panics_naming_it() {
     assert!(out.contains("loop @ control.msl:52:1") && out.contains("16777216"), "{out}");
 }
 
+#[test]
+fn a_decided_left_side_never_runs_the_right_side() {
+    // `&&` and `||` evaluate the right side only when the left does not decide; the right side
+    // here is a division by zero, which panics in the runtime integers, at control.msl:60
+    //   fn both(x: u16) -> bool { x != 0 && 100 / x > 5 }
+    //   fn either(x: u16) -> bool { x == 0 || 100 / x > 5 }
+    let (u16, boolean) = (ValueAliases::unsigned(16), ValueType::Bool);
+    let mut b = IrBuilder::new();
+    for (name, line, compare, join) in [("both", 61, BinaryOp::Ne, BinaryOp::And), ("either", 62, BinaryOp::Eq, BinaryOp::Or)] {
+        let locals = vec![Functions::local("x", u16.clone(), false)];
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, line, 5);
+        let (value, zero) = (x.local(0, u16.clone()), x.integer(0, u16.clone()));
+        let left = x.bin(compare, value, zero, boolean.clone());
+        let (hundred, divisor) = (x.integer(100, u16.clone()), x.local(0, u16.clone()));
+        let quotient = x.bin(BinaryOp::Div, hundred, divisor, u16.clone());
+        let five = x.integer(5, u16.clone());
+        let right = x.bin(BinaryOp::GreaterThan, quotient, five, boolean.clone());
+        let body = x.bin(join, left, right, boolean.clone());
+        Functions::define(&mut b, name, line, locals, 1, boolean.clone(), body);
+    }
+    let ir = Alone::finish(b);
+    let u = |v: u16| format!("runtime::UnsignedInteger::<16>::new({v})");
+    let mut main = String::from("fn main() {\n");
+    for x in [0u16, 4, 50] {
+        main += &format!("    println!(\"both {x} {{}}\", both({}));\n    println!(\"either {x} {{}}\", either({}));\n", u(x), u(x));
+    }
+    main += "}\n";
+    let out = Probe::run(&Functions::printed(&ir), &main);
+    let expected = ["both 0 false", "either 0 true", "both 4 true", "either 4 true", "both 50 false", "either 50 false"];
+    assert_eq!(out.lines().collect::<Vec<_>>(), expected);
+}
+
 // ---- T9: a loop of a reaction (CV-08) ----------------------------------------------------------------
 
 /// The compiled `Looper` design, built once.

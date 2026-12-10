@@ -1,5 +1,5 @@
-//! A design whose reactions sit in a body with no carrier still runs them on the compiled
-//! backend (msl-cli contract.md D12): the Book's RC low-pass, chapter 1, with its `Monitor`, a
+//! A design whose reactions sit in a body with no carrier still runs them when compiled
+//! (msl-cli contract.md D12): the Book's RC low-pass, chapter 1, with its `Monitor`, a
 //! body with one `Electrical` port, a `cross` and an `emit`, and no `signal`. Built by hand from
 //! the MSL text below, compiled once, and run as a transient; the record of the crossing must
 //! reach the sink. Expected values are the analytic step response of the RC, never the printed

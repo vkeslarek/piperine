@@ -1,0 +1,16 @@
+# T3 moved twelve shape tests of piperine-interpreter to the plan crate, where they read BodyPlan::build(body).shape().
+replace piperine-interpreter/interpreter::a_held_node_gives_has_initial_value piperine-plan/shape::body_shape::a_held_node_gives_has_initial_value
+replace piperine-interpreter/interpreter::pins_come_in_the_declared_order piperine-plan/shape::body_shape::pins_come_in_the_declared_order
+replace piperine-interpreter/interpreter::a_flow_branch_declares_flow_and_ddt_terms piperine-plan/shape::body_shape::a_flow_branch_declares_flow_and_ddt_terms
+replace piperine-interpreter/interpreter::a_potential_branch_declares_its_pin_and_two_terms piperine-plan/shape::body_shape::a_potential_branch_declares_its_pin_and_two_terms
+replace piperine-interpreter/interpreter::sites_declare_limit_and_stimulus_inputs piperine-plan/shape::body_shape::sites_declare_limit_and_stimulus_inputs
+replace piperine-interpreter/interpreter::a_block_without_contributions_gives_no_term piperine-plan/shape::body_shape::a_block_without_contributions_gives_no_term
+replace piperine-interpreter/interpreter::a_held_node_without_analog_is_ports_only piperine-plan/shape::body_shape::a_held_node_without_analog_is_ports_only
+replace piperine-interpreter/interpreter::one_function_per_site_and_one_for_terms piperine-plan/shape::body_shape::one_function_per_site_and_one_for_terms
+replace piperine-interpreter/interpreter::reads_and_partials_are_the_dependency_sets piperine-plan/shape::body_shape::reads_and_partials_are_the_dependency_sets
+replace piperine-interpreter/interpreter::every_entry_carries_its_origin piperine-plan/shape::body_shape::every_entry_carries_its_origin
+replace piperine-interpreter/interpreter::every_core_shape_validates piperine-plan/shape::body_shape::every_core_shape_validates
+replace piperine-interpreter/interpreter::no_function_writes_a_limit_and_a_term piperine-plan/shape::body_shape::no_function_writes_a_limit_and_a_term
+replace piperine-interpreter/interpreter::shape::sites_declare_limit_and_stimulus_inputs piperine-plan/shape::body_shape::sites_declare_limit_and_stimulus_inputs
+replace piperine-interpreter/interpreter::shape::every_core_shape_validates piperine-plan/shape::body_shape::every_core_shape_validates
+replace piperine-interpreter/interpreter::shape::a_held_node_gives_has_initial_value piperine-plan/shape::body_shape::a_held_node_gives_has_initial_value

@@ -403,8 +403,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Records the frame `frame` of `module`, placed by `call` under `name`, in `BodyData::hoisted`
-    /// when it adds a node or an `analog` statement to the body (the interpreter refuses it by
-    /// name, and a reader of the IR sees what was placed where).
+    /// when it adds a node or an `analog` statement to the body (a reader of the IR sees what was placed where).
     fn record_hoisted(&mut self, frame: usize, module: DeclarationId, name: &str, call: BodyExpressionId, gained_nodes: usize) {
         let has_analog = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.behaviors.iter().any(|b| matches!(&self.state.design.declaration_data(*b).kind, DeclarationKind::Behavior(bd) if bd.kind == BehaviorKind::Analog)));
         if gained_nodes == 0 && !has_analog {

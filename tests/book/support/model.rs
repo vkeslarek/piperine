@@ -148,7 +148,7 @@ impl Model {
         self
     }
 
-    /// The model run as `overrides` ask, on the default backend, in a build directory shared by the
+    /// The model run as `overrides` ask, in the one way a design runs, in a build directory shared by the
     /// target: the table and the records, or the failure.
     pub fn run(&self, overrides: RequestOverrides) -> Result<Ran, Failure> {
         let project = match &self.opening {
@@ -164,7 +164,7 @@ impl Model {
         Ok(Ran { table, records, metadata })
     }
 
-    /// The settings of every run of this target: the compiled backend builds into the run's one
+    /// The settings of every run of this target: a compiled design builds into the run's one
     /// compile cache, as the host library's own tests do.
     fn settings() -> Settings {
         CompileCache::shared().settings()

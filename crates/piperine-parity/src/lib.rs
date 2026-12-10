@@ -4,7 +4,7 @@
 //!
 //! - Parity: `ngspice` (locating and running it), `golden` (what one run produced), `corpus` (where the twins live), `contract`
 //!   (the tolerance contracts), `deviation`, `operating_point`, `waveform`, `scratch`, `scenario`.
-//! - Running a design: `backend` (the interpreter or the transpiled backend), `bench`, `host` (a twin run as a user runs it),
+//! - Running a design: `bench`, `host` (a twin run as a user runs it),
 //!   `source` (the model-file runners), `digital_cases` and `digital_session` (the digital bench's designs and one run of them), `project`, `buck_fixture`, `probe`, `mixed_design`, `fused_run` (the same design run fused and unfused), `compiled` (one body compiled and
 //!   called through the ABI).
 //! - Shared by other crates' tests: `compile_cache` (the one compile cache of a test run), `panic_message`, `tree_copy`,
@@ -14,7 +14,6 @@
 
 #![deny(missing_docs)]
 
-pub mod backend;
 pub mod bench;
 pub mod buck_fixture;
 pub mod compile_cache;

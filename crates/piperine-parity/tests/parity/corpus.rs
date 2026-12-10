@@ -185,8 +185,8 @@ impl Tree {
     }
 
     /// The modules of the `parity` target that were not `parity_*` targets: this guard, the target's root and the
-    /// modules of the backend and deviation targets, which the literal-tolerance rule never covered.
-    const NOT_COMPARING: [&'static str; 5] = ["corpus.rs", "main.rs", "backend.rs", "backends.rs", "deviation.rs"];
+    /// modules of the bench-library and deviation targets, which the literal-tolerance rule never covered.
+    const NOT_COMPARING: [&'static str; 4] = ["corpus.rs", "main.rs", "bench_library.rs", "deviation.rs"];
 
     /// The modules of the `parity` target that compare against ngspice, as `(file name, text)`: every
     /// `tests/parity/*.rs` the list above leaves in.

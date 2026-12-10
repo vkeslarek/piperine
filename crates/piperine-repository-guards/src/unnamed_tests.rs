@@ -9,13 +9,12 @@ use crate::source_tree::SourceTree;
 
 /// The crates whose uncited tests carry a verdict: every
 /// crate with tests except the guards crate itself, whose tests are the guards.
-const JUDGED_CRATES: [&str; 15] = [
+const JUDGED_CRATES: [&str; 14] = [
     "piperine-abi",
     "piperine-analog-solver",
     "piperine-api",
     "piperine-cli",
     "piperine-digital-solver",
-    "piperine-interpreter",
     "piperine-ir",
     "piperine-language",
     "piperine-numbers",

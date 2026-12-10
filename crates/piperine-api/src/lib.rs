@@ -5,11 +5,10 @@
 //! package `piperine` re-exports it.
 //!
 //! - [`failure`]: every way a request fails, typed, with what a host needs to report it.
-//! - [`backend`]: which backend runs a design, and the order of the places that may name it.
 //! - [`probe`]: what a table column shows.
 //! - [`project`]: the package a command works on, its runs and the crate graph of a run.
 //! - [`plot`]: the geometry of a plot, as numbers.
-//! - [`session`]: a run request from source to a circuit bound on a backend, and its run.
+//! - [`session`]: a run request from source to a bound circuit of the compiled design, and its run.
 //! - [`fusion`]: whether a run is fused, why not, and what a session says of its fusion plan.
 //! - [`statistics`]: how a transient's steps were spent.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
@@ -17,7 +16,7 @@
 //! - [`record`]: an `emit` record, its decoding, and where a session hands it.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
-//! - [`settings`]: the one runtime selection of a backend and the compiler settings.
+//! - [`settings`]: the compiler settings a host reads from its environment.
 //!
 //! - [`composite`], [`number_cell`], [`leaf_input`]: the values a host reads and writes that are not one float: a composite
 //!   cell, the wide numbers, one leaf of a composite param.
@@ -32,7 +31,6 @@
 
 #![deny(missing_docs)]
 
-pub mod backend;
 pub mod composite;
 mod csv_table;
 pub mod failure;
@@ -65,7 +63,6 @@ pub mod table;
 mod table_file;
 pub mod verdict;
 
-pub use backend::Backend;
 pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;
@@ -81,7 +78,7 @@ pub use record::{ApiRecordField, Record, RecordSink, Streams};
 pub use request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
-pub use settings::{RuntimeSelection, SelectionError, Settings};
+pub use settings::Settings;
 pub use source::NodeSource;
 pub use statistics::TransientStatistics;
 pub use leaf_input::LeafInput;

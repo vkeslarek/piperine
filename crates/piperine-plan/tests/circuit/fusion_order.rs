@@ -13,7 +13,7 @@ use piperine_plan::{FusedOrder, FusedSchedule, FusedSites, Modules, PlanNetlist}
 use crate::fusion_source::{CLOCK, FusionSource, MIX, SOURCE, TOGGLE};
 
 /// A device that serves a body plan's shape and runs nothing: what binding a design needs to build the engine's order,
-/// with no backend.
+/// with no compiled library.
 pub(crate) struct ShapeOnly {
     pub(crate) shape: SharedShape,
 }

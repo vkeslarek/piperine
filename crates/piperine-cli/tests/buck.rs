@@ -22,7 +22,7 @@ impl BuckRun {
 
     /// `piperine run <name>` in `examples/buck`, its standard output; the run must have completed.
     fn run(name: &str) -> String {
-        let out: Output = Command::new(env!("CARGO_BIN_EXE_piperine")).args(["run", name]).current_dir(BuckRun::buck()).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).env_remove("PIPERINE_BACKEND").output().expect("run piperine");
+        let out: Output = Command::new(env!("CARGO_BIN_EXE_piperine")).args(["run", name]).current_dir(BuckRun::buck()).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).output().expect("run piperine");
         assert_eq!(out.status.code(), Some(0), "{name}: stderr:\n{}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8(out.stdout).expect("text")
     }
@@ -65,11 +65,11 @@ fn the_buck_has_its_bench_and_two_runs() {
 
 #[test]
 fn startup_ends_with_the_reference_at_128() {
-    // CLI-08 AC 2: the run completes on the Rust backend and the last row of its table gives 128
+    // CLI-08 AC 2: the run completes and the last row of its table gives 128
     // for the controller's reference (SPEC §7.2: 0.8 V is code 0, reference 128), and SPEC §2's
     // DC regulation, 1 % or 10 mV whichever is larger, holds for `vout` in that row
     let out = BuckRun::startup();
-    assert_eq!(out.lines().next(), Some("run startup: transient, top Startup, backend rust"));
+    assert_eq!(out.lines().next(), Some("run startup: transient, top Startup"));
     let (header, rows) = RunTable::table(out);
     let reference = RunTable::column(&header, &rows, "Startup.buck.ctl.reference");
     assert_eq!(reference.last(), Some(&"128"), "{header:?} {:?}", rows.last());
@@ -121,7 +121,6 @@ fn startup_prints_no_failed_check() {
         .arg(&file)
         .current_dir(BuckRun::buck())
         .env("PIPERINE_CACHE_DIR", CompileCache::shared().path())
-        .env_remove("PIPERINE_BACKEND")
         .output()
         .expect("run piperine");
     assert_eq!(out.status.code(), Some(0), "stderr:\n{}", String::from_utf8_lossy(&out.stderr));
@@ -145,7 +144,7 @@ fn the_buck_runs_print_at_most_16_lines() {
 fn idle_keeps_the_mode_off() {
     // CLI-08 AC 4: with `en` low the supervisor stays `Off`, printed by its name in every row (SPEC §8; CV-22)
     let out = BuckRun::run("idle");
-    assert_eq!(out.lines().next(), Some("run idle: transient, top Idle, backend rust"));
+    assert_eq!(out.lines().next(), Some("run idle: transient, top Idle"));
     let (header, rows) = RunTable::table(&out);
     assert!(!rows.is_empty());
     let mode = RunTable::column(&header, &rows, "Idle.mode");
@@ -156,7 +155,7 @@ fn idle_keeps_the_mode_off() {
 fn piperine_test_passes_on_the_buck() {
     // CLI-08 AC 5: `piperine test` in `examples/buck` exits 0, both runs judged by the DPWM's
     // monitor (the passing checks are hidden on a terminal, but they are counted)
-    let out: Output = Command::new(env!("CARGO_BIN_EXE_piperine")).arg("test").current_dir(BuckRun::buck()).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).env_remove("PIPERINE_BACKEND").output().expect("run piperine");
+    let out: Output = Command::new(env!("CARGO_BIN_EXE_piperine")).arg("test").current_dir(BuckRun::buck()).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).output().expect("run piperine");
     let stdout = String::from_utf8(out.stdout).expect("text");
     assert_eq!(out.status.code(), Some(0), "stdout:\n{stdout}\nstderr:\n{}", String::from_utf8_lossy(&out.stderr));
     let lines: Vec<&str> = stdout.lines().collect();

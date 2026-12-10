@@ -1,6 +1,6 @@
-//! Correctness fixes run from MSL source on the Rust backend (feature `msl-fixes`): one test per
-//! criterion, each module written in `tests/fixes/`, elaborated by the front end, compiled on the
-//! transpiled backend and run on the solver. Every expected value is written from the criterion
+//! Correctness fixes run from MSL source (feature `msl-fixes`): one test per
+//! criterion, each module written in `tests/fixes/`, elaborated by the front end, compiled
+//! and run on the solver. Every expected value is written from the criterion
 //! it cites, never read back from the model.
 #![cfg(unix)]
 
@@ -131,7 +131,7 @@ fn none_and_some_pass_positionally() {
 
 #[test]
 fn a_literal_flow_source_builds_and_runs() {
-    // FIX-04 AC 1: `i(gnd, a) +> 1m;` into 1 kΩ is 1.0 V on the Rust backend.
+    // FIX-04 AC 1: `i(gnd, a) +> 1m;` into 1 kΩ is 1.0 V.
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("literal flow source", "v(a)", Coordinate::OperatingPoint), 1.0, FixesReadings::literal_source_op("FlowBench"));
 }
 
@@ -165,7 +165,7 @@ fn a_carrier_driven_current_builds_and_runs() {
 #[test]
 fn a_cross_over_a_maybe_unknown_carrier_builds() {
     // FIX-05 AC 1: a `cross` argument that reads a carrier that may be unknown (`absdelta`'s
-    // `last`, unknown until its first commit) builds on the Rust backend: `build` compiles the
+    // `last`, unknown until its first commit) builds: `build` compiles the
     // generated source and fails on any rustc error or warning.
     let built = BuiltDesign::of(&FixesModels::project("absdelta.msl"), "AbsdeltaBench");
     assert!(built.compiled.circuit().is_ok(), "the compiled design makes a circuit");

@@ -38,7 +38,6 @@ FACADE_CLASSES = (
     "StreamInfo",
     "NodeSource",
     "NoiseReport",
-    "Backend",
     "Built",
     "Failure",
     "PackageError",
@@ -65,7 +64,6 @@ NATIVE_CLASSES = {
     "_StreamInfo": "StreamInfo",
     "_NodeSource": "NodeSource",
     "_NoiseReport": "NoiseReport",
-    "_Backend": "Backend",
 }
 
 FACADE_TO_NATIVE = {facade: native_name for native_name, facade in NATIVE_CLASSES.items()}
@@ -75,10 +73,6 @@ FACADE_TO_NATIVE = {facade: native_name for native_name, facade in NATIVE_CLASSE
 # bound member that is not here must be backed by a native member of the same name, so a removed
 # native binding fails the gate even when the facade still resolves.
 FACADE_ONLY = {
-    ("Backend", "INTERPRETER"),  # the Rust variants as their names; `Backend.ALL` reads `_Backend.names`
-    ("Backend", "RUST"),
-    ("Backend", "ALL"),
-    ("Backend", "name"),  # a property of the `str` subclass
     ("NodeSource", "__init__"),  # `NodeSource::dc`: the Python constructor builds the native source at the call
     ("NodeSource", "with_ac"),  # builders that return a new Python source
     ("NodeSource", "with_corners"),
@@ -102,7 +96,6 @@ NATIVE_ONLY = {
     ("_Table", "kind"),
     ("_Table", "cell"),
     ("_Table", "expanded"),
-    ("_Backend", "names"),
 }
 
 MANUAL_RUST_ITEMS = {
@@ -140,7 +133,7 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
     },
     **{
         f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")
-        for variant in ("Compiled", "Cached", "Interpreted")
+        for variant in ("Compiled", "Cached")
     },
     "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
 }
@@ -513,12 +506,12 @@ def test_a_changed_default_or_shape_fails_the_gate(monkeypatch: pytest.MonkeyPat
     optional = RustHostInventory.optional_parameters()
     optional["Session::drive"] = optional["Session::drive"] | {"at"}
     monkeypatch.setattr(RustHostInventory, "optional_parameters", staticmethod(lambda: optional))
-    shapes = RustHostInventory.shapes() | {"Metadata.warnings", "Backend::Future"}
+    shapes = RustHostInventory.shapes() | {"Metadata.warnings", "Failure::Future"}
     monkeypatch.setattr(RustHostInventory, "shapes", staticmethod(lambda: shapes))
     problems = HostSurface.installed().problems()
     assert any("`Session.drive` defaults" in problem for problem in problems), problems
     assert any("Metadata.warnings" in problem for problem in problems), problems
-    assert any("Backend::Future" in problem for problem in problems), problems
+    assert any("Failure::Future" in problem for problem in problems), problems
 
 
 def test_a_reordered_parameter_list_fails_the_gate(monkeypatch: pytest.MonkeyPatch) -> None:

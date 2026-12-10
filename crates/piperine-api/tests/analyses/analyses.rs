@@ -1,8 +1,8 @@
 //! `Session::run` and the tables it gives: the operating point as
 //! signal and value in print order, the divider of `tests/e2e/twins/divider.msl` and the RC of
-//! `tests/e2e/twins/tran_rc.msl` on both backends. Expected values are computed here from the
+//! `tests/e2e/twins/tran_rc.msl` as the compiled design. Expected values are computed here from the
 //! circuit each source writes; the tolerances are the spec's (1e-9 for exact arithmetic, 1e-3
-//! for the RC step). Rust-backend sessions build into a cache directory of this target.
+//! for the RC step). Sessions build into a cache directory of this target.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Ta
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
-/// A design of the analysis tests run on a backend: a twin file, a source text or the PSS file.
+/// A design of the analysis tests run as the compiled design: a twin file, a source text or the PSS file.
 struct AnalysisRun;
 
 impl AnalysisRun {
@@ -20,10 +20,10 @@ impl AnalysisRun {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins").join(name)
     }
 
-    /// The run of the lone file `path` with `overrides`, on `backend`.
-    fn run(path: &Path, backend: &str, overrides: RequestOverrides) -> Result<Table, Failure> {
+    /// The run of the lone file `path` with `overrides`.
+    fn run(path: &Path, overrides: RequestOverrides) -> Result<Table, Failure> {
         let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &RequestOverrides { backend: Some(backend.into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
         session.run(Rc::new(RefCell::new(Ignore)))
     }
@@ -33,7 +33,7 @@ impl AnalysisRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        AnalysisRun::run(&file, "interp", overrides)
+        AnalysisRun::run(&file, overrides)
     }
 
     fn message(failure: &Failure) -> String {
@@ -49,7 +49,7 @@ impl AnalysisRun {
 
     fn pss_run(overrides: RequestOverrides) -> Result<Table, Failure> {
         let (_dir, file) = AnalysisRun::pss_file();
-        AnalysisRun::run(&file, "rust", overrides)
+        AnalysisRun::run(&file, overrides)
     }
 }
 
@@ -94,7 +94,7 @@ impl AnalysisOverrides {
     }
 
     fn small_signal(analysis: &str) -> RequestOverrides {
-        RequestOverrides { analysis: Some(analysis.into()), top: Some("Top".into()), backend: Some("interp".into()), ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some(analysis.into()), top: Some("Top".into()), ..RequestOverrides::default() }
     }
 
     /// The RC of `PSS_RC`: period 4 us, RC 1 us, high for the first half.
@@ -142,7 +142,7 @@ impl TableReading {
 #[test]
 fn an_operating_point_is_signal_and_value_in_print_order() {
     // CLI-05 AC 1: divider.msl, 10 V over 1 kOhm then 3 kOhm
-    let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), "interp", AnalysisOverrides::op(&["mid", "vin", "i(v1)"])).unwrap_or_else(|f| panic!("{f}"));
+    let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::op(&["mid", "vin", "i(v1)"])).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns, ["signal", "value"]);
     let names: Vec<&TableCell> = table.rows.iter().map(|r| &r[0]).collect();
     assert_eq!(names, [&TableCell::Text("Divider.mid".into()), &TableCell::Text("Divider.vin".into()), &TableCell::Text("i(Divider.v1)".into())]);
@@ -157,7 +157,7 @@ fn an_operating_point_is_signal_and_value_in_print_order() {
     let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule Top(in en: Bit = false) {\n    signal a: Electrical;\n    signal flag: Bit = false;\n    let v1 = Vsource(a, gnd) { dc: 2.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\n";
     std::fs::write(&file, text).expect("write");
     let overrides = RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::op(&["flag", "a", "en"]) };
-    let table = AnalysisRun::run(&file, "rust", overrides).unwrap_or_else(|f| panic!("{f}"));
+    let table = AnalysisRun::run(&file, overrides).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows, [
         vec![TableCell::Text("Top.flag".into()), TableCell::Bool(false)],
         vec![TableCell::Text("Top.a".into()), table.rows[1][1].clone()],
@@ -167,19 +167,17 @@ fn an_operating_point_is_signal_and_value_in_print_order() {
 }
 
 #[test]
-fn the_divider_mid_is_7_5_on_both_backends() {
+fn the_divider_mid_is_7_5() {
     // CLI-05 AC 7: 10 * 3k / (1k + 3k) = 7.5, within 1e-9 (exact arithmetic)
-    for backend in ["interp", "rust"] {
-        let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), backend, AnalysisOverrides::op(&[])).unwrap_or_else(|f| panic!("{backend}: {f}"));
-        let mid = TableReading::real(TableReading::value(&table, "Divider.mid"));
-        assert!((mid - 7.5).abs() <= 1e-9, "{backend}: Divider.mid = {mid}");
-    }
+    let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::op(&[])).unwrap_or_else(|f| panic!("{f}"));
+    let mid = TableReading::real(TableReading::value(&table, "Divider.mid"));
+    assert!((mid - 7.5).abs() <= 1e-9, "Divider.mid = {mid}");
 }
 
 #[test]
 fn a_transient_has_one_row_per_accepted_step() {
     // CLI-05 AC 2: tran_rc.msl to 10 us, two printed signals
-    let table = AnalysisRun::run(&AnalysisRun::twin("tran_rc.msl"), "interp", AnalysisOverrides::transient(10e-6, &["vin", "out"])).unwrap_or_else(|f| panic!("{f}"));
+    let table = AnalysisRun::run(&AnalysisRun::twin("tran_rc.msl"), AnalysisOverrides::transient(10e-6, &["vin", "out"])).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns, ["time", "TranRc.vin", "TranRc.out"]);
     assert!(table.rows.iter().all(|r| r.len() == 3), "one cell per column");
     let t = TableReading::times(&table);
@@ -192,38 +190,34 @@ fn a_transient_has_one_row_per_accepted_step() {
 }
 
 #[test]
-fn the_rc_step_follows_one_minus_exp_on_both_backends() {
+fn the_rc_step_follows_one_minus_exp() {
     // CLI-05 AC 8: R = 1 kOhm, C = 1.5915494309189535 nF; at the first row at or after RC,
     // `out` is within 1e-3 of 1 - exp(-t / RC)
     let rc = 1000.0 * 1.5915494309189535e-9;
-    for backend in ["interp", "rust"] {
-        let table = AnalysisRun::run(&AnalysisRun::twin("tran_rc.msl"), backend, AnalysisOverrides::transient(10e-6, &["out"])).unwrap_or_else(|f| panic!("{backend}: {f}"));
-        let row = table.rows.iter().find(|r| TableReading::real(&r[0]) >= rc).unwrap_or_else(|| panic!("{backend}: no row at or after RC"));
-        let (t, out) = (TableReading::real(&row[0]), TableReading::real(&row[1]));
-        let expected = 1.0 - (-t / rc).exp();
-        assert!((out - expected).abs() <= 1e-3, "{backend}: out({t}) = {out}, expected {expected}");
-    }
+    let table = AnalysisRun::run(&AnalysisRun::twin("tran_rc.msl"), AnalysisOverrides::transient(10e-6, &["out"])).unwrap_or_else(|f| panic!("{f}"));
+    let row = table.rows.iter().find(|r| TableReading::real(&r[0]) >= rc).unwrap_or_else(|| panic!("no row at or after RC"));
+    let (t, out) = (TableReading::real(&row[0]), TableReading::real(&row[1]));
+    let expected = 1.0 - (-t / rc).exp();
+    assert!((out - expected).abs() <= 1e-3, "out({t}) = {out}, expected {expected}");
 }
 
 #[test]
 fn a_dc_sweep_has_one_row_per_point() {
     // CLI-09 AC 1: the first column is the swept param's full path, one row per `from + k*step`
     // while not past `to`: 0, 2.5, 5, 7.5, 10 on divider.msl; `mid` is 3k / (1k + 3k) of the source
-    for backend in ["interp", "rust"] {
-        let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), backend, AnalysisOverrides::dc("v1.dc", 0.0, 10.0, 2.5, &["mid"])).unwrap_or_else(|f| panic!("{backend}: {f}"));
-        assert_eq!(table.columns, ["Divider.v1.dc", "Divider.mid"], "{backend}");
-        let swept: Vec<f64> = table.rows.iter().map(|r| TableReading::real(&r[0])).collect();
-        assert_eq!(swept, [0.0, 2.5, 5.0, 7.5, 10.0], "{backend}");
-        for row in &table.rows {
-            let (v, mid) = (TableReading::real(&row[0]), TableReading::real(&row[1]));
-            assert!((mid - 0.75 * v).abs() <= 1e-9, "{backend}: mid({v}) = {mid}");
-        }
+    let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::dc("v1.dc", 0.0, 10.0, 2.5, &["mid"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns, ["Divider.v1.dc", "Divider.mid"]);
+    let swept: Vec<f64> = table.rows.iter().map(|r| TableReading::real(&r[0])).collect();
+    assert_eq!(swept, [0.0, 2.5, 5.0, 7.5, 10.0]);
+    for row in &table.rows {
+        let (v, mid) = (TableReading::real(&row[0]), TableReading::real(&row[1]));
+        assert!((mid - 0.75 * v).abs() <= 1e-9, "mid({v}) = {mid}");
     }
     // a step that does not divide the range stops before `to`: 0, 3, 6, 9
-    let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), "interp", AnalysisOverrides::dc("v1.dc", 0.0, 10.0, 3.0, &["mid"])).unwrap_or_else(|f| panic!("{f}"));
+    let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::dc("v1.dc", 0.0, 10.0, 3.0, &["mid"])).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 4);
     // a downward sweep: 10, 5, 0
-    let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), "interp", AnalysisOverrides::dc("v1.dc", 10.0, 0.0, -5.0, &["mid"])).unwrap_or_else(|f| panic!("{f}"));
+    let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::dc("v1.dc", 10.0, 0.0, -5.0, &["mid"])).unwrap_or_else(|f| panic!("{f}"));
     let swept: Vec<f64> = table.rows.iter().map(|r| TableReading::real(&r[0])).collect();
     assert_eq!(swept, [10.0, 5.0, 0.0]);
 }
@@ -231,19 +225,17 @@ fn a_dc_sweep_has_one_row_per_point() {
 #[test]
 fn the_diode_sweep_has_37_rows() {
     // CLI-09 AC 8: diode_iv.msl sweeps v1.dc from -1 to 0.8 by 0.05: (0.8 + 1) / 0.05 + 1 = 37
-    for backend in ["interp", "rust"] {
-        let table = AnalysisRun::run(&AnalysisRun::twin("diode_iv.msl"), backend, AnalysisOverrides::dc("v1.dc", -1.0, 0.8, 0.05, &["a"])).unwrap_or_else(|f| panic!("{backend}: {f}"));
-        assert_eq!(table.rows.len(), 37, "{backend}");
-        assert_eq!(TableReading::real(&table.rows[0][0]), -1.0);
-        assert!((TableReading::real(&table.rows[36][0]) - 0.8).abs() <= 1e-9);
-    }
+    let table = AnalysisRun::run(&AnalysisRun::twin("diode_iv.msl"), AnalysisOverrides::dc("v1.dc", -1.0, 0.8, 0.05, &["a"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 37);
+    assert_eq!(TableReading::real(&table.rows[0][0]), -1.0);
+    assert!((TableReading::real(&table.rows[36][0]) - 0.8).abs() <= 1e-9);
 }
 
 #[test]
 fn a_sweep_of_no_param_is_e0801() {
     // CLI-09 AC 9: a path that names no param is E0801 naming it, at open: no analysis ran
     for sweep in ["v1.nothing", "nobody.dc", "dc"] {
-        match AnalysisRun::run(&AnalysisRun::twin("divider.msl"), "interp", AnalysisOverrides::dc(sweep, 0.0, 1.0, 0.5, &[])) {
+        match AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::dc(sweep, 0.0, 1.0, 0.5, &[])) {
             Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(sweep), "{message}"),
             other => panic!("`{sweep}`: expected E0801, found {other:?}"),
         }
@@ -256,28 +248,26 @@ fn an_ac_sweep_has_magnitude_and_phase_in_degrees() {
     // from 1e3 to 1e7 at 10 per decade is 41 rows, the first at 1e3 and the last at 1e7; far
     // below the corner the RC passes everything (mag 1, phase near 0), far above it the phase
     // heads for -90 degrees
-    for backend in ["interp", "rust"] {
-        let table = AnalysisRun::run(&AnalysisRun::twin("ac_rc.msl"), backend, AnalysisOverrides::ac(1e3, 1e7, Some(10), None, &["out", "vin"])).unwrap_or_else(|f| panic!("{backend}: {f}"));
-        assert_eq!(table.columns, ["freq", "mag(AcRc.out)", "phase(AcRc.out)", "mag(AcRc.vin)", "phase(AcRc.vin)"], "{backend}");
-        assert_eq!(table.rows.len(), 41, "{backend}");
-        assert!((TableReading::real(&table.rows[0][0]) - 1e3).abs() <= 1e-6 && (TableReading::real(&table.rows[40][0]) - 1e7).abs() <= 1.0, "{backend}");
-        let (mag, phase) = (TableReading::real(&table.rows[0][1]), TableReading::real(&table.rows[0][2]));
-        assert!((mag - 1.0).abs() <= 1e-3, "{backend}: |out| at 1 kHz = {mag}");
-        // the RC of ac_rc.msl (1 kOhm, 1.5915494309189535 nF): phase -atan(2 pi f R C), in degrees,
-        // -0.5729 at 1 kHz; the spec's tolerance, 1e-2 degrees
-        let expected = -(2.0 * std::f64::consts::PI * TableReading::real(&table.rows[0][0]) * 1000.0 * 1.5915494309189535e-9).atan().to_degrees();
-        assert!((expected + 0.5729).abs() <= 1e-4, "the analytic phase at 1 kHz is {expected}");
-        assert!((phase - expected).abs() <= 1e-2, "{backend}: phase {phase} degrees at 1 kHz, expected {expected}");
-        assert!(TableReading::real(&table.rows[40][2]) < -85.0, "{backend}: phase at 10 MHz");
-        // the source is the 1 V stimulus: magnitude 1, phase 0
-        assert!((TableReading::real(&table.rows[10][3]) - 1.0).abs() <= 1e-9 && TableReading::real(&table.rows[10][4]).abs() <= 1e-9, "{backend}");
-    }
+    let table = AnalysisRun::run(&AnalysisRun::twin("ac_rc.msl"), AnalysisOverrides::ac(1e3, 1e7, Some(10), None, &["out", "vin"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns, ["freq", "mag(AcRc.out)", "phase(AcRc.out)", "mag(AcRc.vin)", "phase(AcRc.vin)"]);
+    assert_eq!(table.rows.len(), 41);
+    assert!((TableReading::real(&table.rows[0][0]) - 1e3).abs() <= 1e-6 && (TableReading::real(&table.rows[40][0]) - 1e7).abs() <= 1.0);
+    let (mag, phase) = (TableReading::real(&table.rows[0][1]), TableReading::real(&table.rows[0][2]));
+    assert!((mag - 1.0).abs() <= 1e-3, "|out| at 1 kHz = {mag}");
+    // the RC of ac_rc.msl (1 kOhm, 1.5915494309189535 nF): phase -atan(2 pi f R C), in degrees,
+    // -0.5729 at 1 kHz; the spec's tolerance, 1e-2 degrees
+    let expected = -(2.0 * std::f64::consts::PI * TableReading::real(&table.rows[0][0]) * 1000.0 * 1.5915494309189535e-9).atan().to_degrees();
+    assert!((expected + 0.5729).abs() <= 1e-4, "the analytic phase at 1 kHz is {expected}");
+    assert!((phase - expected).abs() <= 1e-2, "phase {phase} degrees at 1 kHz, expected {expected}");
+    assert!(TableReading::real(&table.rows[40][2]) < -85.0, "phase at 10 MHz");
+    // the source is the 1 V stimulus: magnitude 1, phase 0
+    assert!((TableReading::real(&table.rows[10][3]) - 1.0).abs() <= 1e-9 && TableReading::real(&table.rows[10][4]).abs() <= 1e-9);
 }
 
 #[test]
 fn points_sweeps_linearly() {
     // CLI-09 AC 6: `points = 5` from 1e3 to 5e3 is 1e3, 2e3, 3e3, 4e3, 5e3
-    let table = AnalysisRun::run(&AnalysisRun::twin("ac_rc.msl"), "interp", AnalysisOverrides::ac(1e3, 5e3, None, Some(5), &["out"])).unwrap_or_else(|f| panic!("{f}"));
+    let table = AnalysisRun::run(&AnalysisRun::twin("ac_rc.msl"), AnalysisOverrides::ac(1e3, 5e3, None, Some(5), &["out"])).unwrap_or_else(|f| panic!("{f}"));
     let freqs: Vec<f64> = table.rows.iter().map(|r| TableReading::real(&r[0])).collect();
     for (got, want) in freqs.iter().zip([1e3, 2e3, 3e3, 4e3, 5e3]) {
         assert!((got - want).abs() <= 1e-6, "{freqs:?}");
@@ -289,13 +279,11 @@ fn points_sweeps_linearly() {
 fn the_rc_corner_is_minus_3_db_and_minus_45_degrees() {
     // CLI-09 AC 7: ac_rc.msl, 1e3 to 1e7 at 10 per decade, at 1e5 the magnitude is within 1e-3 of
     // 0.7071067811865476 and the phase within 1e-2 degrees of -45 (the corner is exactly 100 kHz)
-    for backend in ["interp", "rust"] {
-        let table = AnalysisRun::run(&AnalysisRun::twin("ac_rc.msl"), backend, AnalysisOverrides::ac(1e3, 1e7, Some(10), None, &["out"])).unwrap_or_else(|f| panic!("{backend}: {f}"));
-        let row = table.rows.iter().find(|r| (TableReading::real(&r[0]) / 1e5 - 1.0).abs() <= 1e-9).unwrap_or_else(|| panic!("{backend}: no row at 1e5"));
-        let (mag, phase) = (TableReading::real(&row[1]), TableReading::real(&row[2]));
-        assert!((mag - 0.7071067811865476).abs() <= 1e-3, "{backend}: mag {mag}");
-        assert!((phase + 45.0).abs() <= 1e-2, "{backend}: phase {phase}");
-    }
+    let table = AnalysisRun::run(&AnalysisRun::twin("ac_rc.msl"), AnalysisOverrides::ac(1e3, 1e7, Some(10), None, &["out"])).unwrap_or_else(|f| panic!("{f}"));
+    let row = table.rows.iter().find(|r| (TableReading::real(&r[0]) / 1e5 - 1.0).abs() <= 1e-9).unwrap_or_else(|| panic!("no row at 1e5"));
+    let (mag, phase) = (TableReading::real(&row[1]), TableReading::real(&row[2]));
+    assert!((mag - 0.7071067811865476).abs() <= 1e-3, "mag {mag}");
+    assert!((phase + 45.0).abs() <= 1e-2, "phase {phase}");
 }
 
 #[test]
@@ -303,17 +291,15 @@ fn params_are_set_in_order_table_then_flags() {
     // CLI-10 AC 1 and 4: divider.msl is 10 V over r1 = 1k then r2 = 3k; r2.r = 1000 gives
     // 10 * 1000 / (1000 + 1000) = 5 for `mid`; the entries apply in order, so a later write of
     // the same param wins: r2.r = 9000 then r2.r = 1000 is 5, and 1000 then 9000 is 10 * 9/10 = 9
-    for backend in ["interp", "rust"] {
-        let mid = |params: &[(&str, f64)]| {
-            let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), backend, AnalysisOverrides::with_params(AnalysisOverrides::op(&["mid"]), params)).unwrap_or_else(|f| panic!("{backend}: {f}"));
-            TableReading::real(TableReading::value(&table, "Divider.mid"))
-        };
-        assert!((mid(&[("r2.r", 1000.0)]) - 5.0).abs() <= 1e-9, "{backend}");
-        assert!((mid(&[("r2.r", 9000.0), ("r2.r", 1000.0)]) - 5.0).abs() <= 1e-9, "{backend}");
-        assert!((mid(&[("r2.r", 1000.0), ("r2.r", 9000.0)]) - 9.0).abs() <= 1e-9, "{backend}");
-        // the full path names the same param
-        assert!((mid(&[("Divider.r2.r", 1000.0)]) - 5.0).abs() <= 1e-9, "{backend}");
-    }
+    let mid = |params: &[(&str, f64)]| {
+        let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::with_params(AnalysisOverrides::op(&["mid"]), params)).unwrap_or_else(|f| panic!("{f}"));
+        TableReading::real(TableReading::value(&table, "Divider.mid"))
+    };
+    assert!((mid(&[("r2.r", 1000.0)]) - 5.0).abs() <= 1e-9);
+    assert!((mid(&[("r2.r", 9000.0), ("r2.r", 1000.0)]) - 5.0).abs() <= 1e-9);
+    assert!((mid(&[("r2.r", 1000.0), ("r2.r", 9000.0)]) - 9.0).abs() <= 1e-9);
+    // the full path names the same param
+    assert!((mid(&[("Divider.r2.r", 1000.0)]) - 5.0).abs() <= 1e-9);
 }
 
 #[test]
@@ -321,7 +307,7 @@ fn a_param_path_that_names_nothing_is_e0801() {
     // CLI-10 AC 2: E0801 naming the path, for a missing instance, a missing param and a path
     // with no instance; a typo is found before anything compiles
     for path in ["r9.r", "r2.nothing", "r"] {
-        match AnalysisRun::run(&AnalysisRun::twin("divider.msl"), "rust", AnalysisOverrides::with_params(AnalysisOverrides::op(&[]), &[(path, 1.0)])) {
+        match AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::with_params(AnalysisOverrides::op(&[]), &[(path, 1.0)])) {
             Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(path), "{message}"),
             other => panic!("`{path}`: expected E0801, found {other:?}"),
         }
@@ -332,11 +318,9 @@ fn a_param_path_that_names_nothing_is_e0801() {
 fn a_refused_value_is_e0802_and_nothing_runs() {
     // CLI-10 AC 3: `Resistor`'s `r: f64 where r > 0.0` refuses -5: E0802 naming the path and the
     // value, and no table
-    for backend in ["interp", "rust"] {
-        match AnalysisRun::run(&AnalysisRun::twin("divider.msl"), backend, AnalysisOverrides::with_params(AnalysisOverrides::op(&[]), &[("r2.r", -5.0)])) {
-            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("r2.r") && message.contains("-5"), "{backend}: {message}"),
-            other => panic!("{backend}: expected E0802, found {other:?}"),
-        }
+    match AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::with_params(AnalysisOverrides::op(&[]), &[("r2.r", -5.0)])) {
+        Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("r2.r") && message.contains("-5"), "{message}"),
+        other => panic!("expected E0802, found {other:?}"),
     }
 }
 
@@ -493,7 +477,7 @@ fn a_pss_plot_draws_its_rows() {
     // HII-07 AC 7: the plot of a pss run is drawn from its table, as a transient's
     let (_dir, file) = AnalysisRun::pss_file();
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { backend: Some("rust".into()), plot: Some("p.svg".into()), ..AnalysisOverrides::pss(4e-6, 8e-6, Some(4e-8)) };
+    let overrides = RequestOverrides { plot: Some("p.svg".into()), ..AnalysisOverrides::pss(4e-6, 8e-6, Some(4e-8)) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
@@ -523,15 +507,13 @@ fn a_where_holds_at_equality_and_reads_the_other_params() {
     // (`x >= 0.0`) and one bounded by another param (`v_release < v_pick`); the CLI tests share it
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bounded_params.msl");
     let overrides = |params: &[(&str, f64)]| AnalysisOverrides::with_params(RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::op(&["a"]) }, params);
-    for backend in ["interp", "rust"] {
-        for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)]] {
-            AnalysisRun::run(&file, backend, overrides(accepted)).unwrap_or_else(|f| panic!("{backend} {accepted:?}: {f}"));
-        }
-        for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 0.5)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)]] {
-            match AnalysisRun::run(&file, backend, overrides(refused)) {
-                Err(Failure::Host { code: "E0802", .. }) => {}
-                other => panic!("{backend} {refused:?}: expected E0802, found {other:?}"),
-            }
+    for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)]] {
+        AnalysisRun::run(&file, overrides(accepted)).unwrap_or_else(|f| panic!("{accepted:?}: {f}"));
+    }
+    for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 0.5)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)]] {
+        match AnalysisRun::run(&file, overrides(refused)) {
+            Err(Failure::Host { code: "E0802", .. }) => {}
+            other => panic!("{refused:?}: expected E0802, found {other:?}"),
         }
     }
 }

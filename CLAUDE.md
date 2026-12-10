@@ -15,7 +15,6 @@ Ir                  piperine-ir     arenas + typed ids, check, printer/parser
   │                 piperine-plan   BodyPlan (ABI shape + function table), FusionPlan (which instances run as one fused unit), Netlist::circuit
   ▼
 device library      piperine-transpile  IR ─► Rust ─► rustc ─► cdylib exporting piperine_abi_1 (cached)
-                    piperine-interpreter     reference interpreter over the same plan (differential oracle)
   ▼
 piperine-abi        the device ABI (#[repr(C)] contract, DeviceImplementation trait) — the only device contract,
                     specified in docs/abi/ and cited ABI §n.m; piperine-abi-macros writes a device's bookkeeping
@@ -27,7 +26,7 @@ piperine-api        ApiProject, Session, params, probes, records ◄── piper
 ```
 
 The owner type of each step (`ARCHITECTURE.md` has the table): `File` (the `.msl` syntax tree), `Design` (the POM), `Types`
-(the check), `Elaborator`, `Ir`, `BodyPlan`, `Transpiler` and `Interpreter`, the ABI's `DeviceImplementation`, the solver's `Protocol`,
+(the check), `Elaborator`, `Ir`, `BodyPlan`, `Transpiler`, the ABI's `DeviceImplementation`, the solver's `Protocol`,
 `Session` in the api and `Cli`.
 
 Dependency arrows are part of the design — breaking one is a regression:
@@ -50,9 +49,8 @@ in the IR or in a separate side table, never in the authored module/instance tre
 |---|---|
 | `piperine-language` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL). |
 | `piperine-ir` | The IR object model, builder, `Ir::check`, printer and parser. |
-| `piperine-plan` | What both backends share: a body's ABI shape and function table; the fusion plan (the domains of a design that run as one unit, a side table beside the `Ir`); the design's circuit. |
-| `piperine-transpile` | Compiled backend: IR printed as Rust, built by `rustc`, cached by hash, loaded. |
-| `piperine-interpreter` | Reference interpreter over the same plan; a differential oracle for the transpiler. |
+| `piperine-plan` | What the transpiler reads: a body's ABI shape and function table; the fusion plan (the domains of a design that run as one unit, a side table beside the `Ir`); the design's circuit. |
+| `piperine-transpile` | IR printed as Rust, built by `rustc`, cached by hash, loaded. |
 | `piperine-abi` | Device ABI: raw layout, shapes, `DeviceImplementation` and `DeviceFactory` traits, thunks, `caller::DeviceHandle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
 | `piperine-abi-macros` | The device-authoring attributes (`shape_tables`, `device_code`, `function`, `reaction`): the one crate that may define macros; a proc-macro crate, used only by its own tests and the Book's listings. |
 | `piperine-numbers` | Integers of any width, exact `f16`, correctly rounded `f128`; also embedded as runtime source. |
@@ -67,7 +65,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-device-fixtures` | Test-only: the hand-written ABI devices the back-end test suites share, one type per device, `PartialsCheck`, and `View` (an ABI shape read as plain values). Depends on the ABI and the sub-solvers. |
 | `piperine-numbers-fixtures` | Test-only: `ExactRational`/`ExactOracle` (the exact oracle) and `ShiftGenerator` (the deterministic operand generator) the number tests of `piperine-numbers` and `piperine-parity` share. Depends on `piperine-numbers` alone. |
 | `piperine-heap-fixtures` | Test-only: `HeapCounter`, the counting allocator the two memory-bound `piperine-api` targets share. No in-tree dependency. |
-| `piperine-ir-fixtures` | Test-only: the hand-built IR bodies the tests of ir, plan, interp, transpile and parity share (`Buck`, `Devices`, the expression builders, `TopDesign`). Depends on `piperine-ir` alone. |
+| `piperine-ir-fixtures` | Test-only: the hand-built IR bodies the tests of ir, plan, transpile and parity share (`Buck`, `Devices`, the expression builders, `TopDesign`). Depends on `piperine-ir` alone. |
 | `piperine-language-fixtures` | Test-only: the source texts, designs and readers the tests of `piperine-language` share (`PomSource`, `CheckedSource`, `LoweringCodes`, `SourceElaboration`, `ElaborationForms`, `IrReading`, `BuckSource`, `GenericSources`, `SpecCorpus`, `SpecTables`). Depends on `piperine-language` and `piperine-ir`. |
 | `piperine-repository-guards` | Test-only: the guards over the repository itself (workspace boundaries, suite hygiene, the proof ledger) and the source scan they share. |
 

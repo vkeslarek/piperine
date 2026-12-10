@@ -3,11 +3,9 @@ a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it	kept: each Boo
 a_let_bound_to_a_node_is_a_contribution_target	kept: the parity definition runs the operating point of the placed design, the lang definition checks the source types
 a_let_bound_to_a_node_probes_the_node	kept: the parity definition runs the values the probes read, the lang definition checks the lowering of the probe
 a_limited_diode_reaches_the_unlimited_operating_point	kept: the solver definition solves through the circuit builder, the analog-solver definition assembles the plan directly; two layers
-a_non_finite_value_is_written_as_is	kept: transpile checks both backends against each other, interp checks the reference interpreter alone
 a_panic_in_compiled_code_is_a_fault_and_the_instance_survives	kept: reaction.rs drives an integer divide by zero, compiled.rs injects a panic through a wrapped rustc
 a_param_declared_as_an_array_of_templates_runs_by_default_and_by_override	kept: the parity definition runs the placed design, the lang definition checks the elaborated placement
 a_simparam_entry_naming_an_option_is_p0010	kept: the cli definition drives the --simparam flag, the api definition drives the manifest table
-abs_has_the_derivative_of_sign	kept: the transpile runtime dual and the interp dual are two implementations, each held to the rule
 ac_rc	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 an_array_of_carriers_as_a_field_is_driven_and_read_by_index	kept: the parity definition runs the bench and reads its records, the lang definition type-checks the source
 an_unbound_option_param_is_none	kept: the parity definition runs the placement, the lang definition reads the elaborated instance params

@@ -1,5 +1,5 @@
-//! Handle functions run from MSL source on the Rust backend: each model is written in
-//! `tests/handles/`, elaborated by the front end, compiled on the transpiled backend and run on the solver. Every expected
+//! Handle functions run from MSL source: each model is written in
+//! `tests/handles/`, elaborated by the front end, compiled and run on the solver. Every expected
 //! value is computed here by Rust from the rule the test cites, never read back from the model.
 #![cfg(unix)]
 

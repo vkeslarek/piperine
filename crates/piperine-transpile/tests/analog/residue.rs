@@ -8,9 +8,9 @@
 
 use piperine_abi::raw::RawShape;
 
-use crate::backend_pair;
+use crate::compiled_bodies;
 
-use backend_pair::{Both, RandomNumberGenerator, Written};
+use compiled_bodies::{CompiledBodies, RandomNumberGenerator, Written};
 
 /// The bytes of real pins.
 struct RealPins;
@@ -34,8 +34,8 @@ impl TermCount {
 // RS-06 AC 3: Resistor `terms` reads [p, n, r].
 #[test]
 fn the_compiled_resistor_matches_the_hand_written_products_bit_for_bit() {
-    let both = Both::five();
-    let (_, handle) = both.instances("Resistor");
+    let bodies = CompiledBodies::five();
+    let handle = bodies.instance("Resistor");
     let k = TermCount::terms(handle.shape());
     let mut rng = RandomNumberGenerator(0x0123_4567_89ab_cdef);
     for _ in 0..1000 {
@@ -57,8 +57,8 @@ fn the_compiled_resistor_matches_the_hand_written_products_bit_for_bit() {
 // Vsource `terms` reads [p, n, b0.flow, stim VALUE, dc, ac, SOURCE_SCALE].
 #[test]
 fn a_compiled_affine_constant_leaves_at_most_one_ulp() {
-    let both = Both::five();
-    let (_, handle) = both.instances("Vsource");
+    let bodies = CompiledBodies::five();
+    let handle = bodies.instance("Vsource");
     let shape = handle.shape();
     let k = TermCount::terms(shape);
     let f = shape.functions.get(k as usize).expect("terms");

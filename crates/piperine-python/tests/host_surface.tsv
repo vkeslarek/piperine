@@ -31,13 +31,6 @@ ApiVerdict::judge	Session.verdict	bound	the verdict of the completed run
 ApiVerdict::new	-	exception	verdict construction is internal to ApiVerdict::judge
 ApiVerdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
 ApiVerdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
-Backend	Backend	bound	the backend name type
-Backend	Backend.INTERPRETER	bound	the `interp` variant as its name
-Backend	Backend.RUST	bound	the `rust` variant as its name
-Backend::ALL	Backend.ALL	bound	the backend names in Rust order
-Backend::choose	-	exception	the session applies the flag, variable, key and default precedence
-Backend::name	Backend.name	bound	the name property
-Backend::parse	Backend.parse	bound	the Rust P0010 on an unknown name
 CellShape	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::can_hold_leaf	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::decode	-	exception	composite layout decoding is internal to the typed value adapter
@@ -196,18 +189,11 @@ RunTiming	-	exception	the timing of a run's phases is the Rust bench's measureme
 RunTiming::setup	-	exception	the timing of a run's phases is the Rust bench's measurement
 RunTiming::steps	-	exception	the timing of a run's phases is the Rust bench's measurement
 RunTiming::teardown	-	exception	the timing of a run's phases is the Rust bench's measurement
-RuntimeSelection	-	exception	environment and settings selection is applied by the session
-RuntimeSelection::backend_from_environment	-	exception	the session applies the backend selection
-RuntimeSelection::backend_resolve	-	exception	the session applies the backend precedence
-RuntimeSelection::from_environment	-	exception	the session applies the runtime selection
-RuntimeSelection::resolve	-	exception	the session applies the runtime selection
-SelectionError	-	exception	selection failures arrive as BackendError or RequestError
 Session	Session	bound	the session facade
 Session	Session.__enter__	bound	the context manager enter
 Session	Session.__exit__	bound	the context manager exit closes
 Session	Session.close	bound	the idempotent close
 Session	Session.closed	bound	the idempotent lifecycle property
-Session::backend	Session.backend	bound	a property of type Backend
 Session::built	Session.built	bound	a property of type Built
 Session::circuit	-	exception	the bound circuit is internal
 Session::context	-	exception	the solver analysis context is internal
@@ -236,7 +222,7 @@ Session::table_file_rows	-	exception	the table of a run that wrote its rows to t
 Session::subscribe	Session.subscribe	bound	the stream subscription
 Session::top	Session.top	bound	a property
 SessionBuilt	Built	bound	the build-provenance dataclass
-SessionBuilt	Built.kind	bound	compiled, cached or interpreted
+SessionBuilt	Built.kind	bound	compiled or cached
 SessionBuilt	Built.source	bound	the generated source, when there is one
 Settings	-	exception	compiler and cache settings are read from the environment by the session
 StreamInfo	StreamInfo	bound	the record stream

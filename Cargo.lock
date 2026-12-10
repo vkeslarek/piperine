@@ -1421,7 +1421,6 @@ dependencies = [
  "piperine-abi",
  "piperine-digital-solver",
  "piperine-heap-fixtures",
- "piperine-interpreter",
  "piperine-ir",
  "piperine-language",
  "piperine-numbers",
@@ -1470,18 +1469,6 @@ dependencies = [
 [[package]]
 name = "piperine-heap-fixtures"
 version = "0.4.0"
-
-[[package]]
-name = "piperine-interpreter"
-version = "0.4.0"
-dependencies = [
- "piperine-abi",
- "piperine-device-fixtures",
- "piperine-ir",
- "piperine-ir-fixtures",
- "piperine-plan",
- "piperine-solver",
-]
 
 [[package]]
 name = "piperine-ir"
@@ -1550,7 +1537,6 @@ dependencies = [
  "num-bigint",
  "piperine-abi",
  "piperine-api",
- "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-language",
@@ -1569,7 +1555,6 @@ dependencies = [
  "piperine-abi",
  "piperine-device-fixtures",
  "piperine-digital-solver",
- "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-language-fixtures",
@@ -1634,9 +1619,9 @@ dependencies = [
  "flate2",
  "libloading",
  "piperine-abi",
+ "piperine-device-fixtures",
  "piperine-digital-solver",
  "piperine-heap-fixtures",
- "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-language-fixtures",

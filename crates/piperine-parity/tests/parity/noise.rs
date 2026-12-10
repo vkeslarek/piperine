@@ -1,11 +1,9 @@
 //! Scope: noise parity (design D9): the output density `onoise`
 //! at every frequency, and the band total `onoise_total`, of the noise twins against ngspice's
-//! `.noise` (`onoise_spectrum`, `onoise_total`) under `NOISE`, on the compiled backend only (the
-//! interpreter refuses the noise sources). The sweep is read from ngspice's export, so both sides
+//! `.noise` (`onoise_spectrum`, `onoise_total`) under `NOISE`. The sweep is read from ngspice's export, so both sides
 //! stand on one grid. Without ngspice (`PIPERINE_NGSPICE=skip`) each twin still solves its sweep
 //! and compares nothing.
 
-use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::golden::Golden;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -35,13 +33,8 @@ struct NoiseTwin {
 }
 
 impl NoiseTwin {
-    /// The compiled backends that run a noise twin among the selected ones.
-    fn backends() -> Vec<Backend> {
-        BackendSelection::selected().into_iter().filter(|backend| *backend == Backend::Rust).collect()
-    }
-
-    /// The run of the twin on `backend`: its sweep solved, held to `reference` when ngspice ran.
-    fn compare(&self, reference: &NgspiceReference, backend: Backend) {
+    /// The run of the twin: its sweep solved, held to `reference` when ngspice ran.
+    fn compare(&self, reference: &NgspiceReference) {
         let density = format!("{}_psd", self.export);
         let rows = match reference {
             NgspiceReference::Golden(golden) => {
@@ -55,44 +48,44 @@ impl NoiseTwin {
             (Some((start, _)), Some((stop, _))) => AcSweepAnalysisOptions { start_frequency: *start, stop_frequency: *stop, steps: rows.len(), logarithmic: true },
             _ => AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e6, steps: self.rows, logarithmic: true },
         };
-        let result = self.solve(backend, sweep.clone());
+        let result = self.solve(sweep.clone());
         let NgspiceReference::Golden(golden) = reference else { return };
         golden.same_grid(&density, &result.frequencies);
         let band = Coordinate::Band(sweep.start_frequency, sweep.stop_frequency);
         for ((frequency, wanted), actual_squared) in rows.iter().zip(&result.out_noise_squared) {
-            let at = Point::new(self.name, "onoise", Coordinate::Frequency(*frequency)).with_ngspice(golden.version()).with_backend(backend.name());
+            let at = Point::new(self.name, "onoise", Coordinate::Frequency(*frequency)).with_ngspice(golden.version());
             ToleranceContract::NOISE.assert(&at, *wanted, actual_squared.sqrt());
         }
         if self.totals {
             let wanted = golden.real(&format!("{}_total", self.export))[0].1;
-            let at = Point::new(self.name, "onoise_total", band).with_ngspice(golden.version()).with_backend(backend.name());
+            let at = Point::new(self.name, "onoise_total", band).with_ngspice(golden.version());
             ToleranceContract::NOISE.assert(&at, wanted, result.output_total);
         }
         if self.referred {
-            self.compare_referred(golden, &result, band, backend);
+            self.compare_referred(golden, &result, band);
         }
     }
 
     /// The input-referred density at every frequency and its band total against ngspice's
     /// `inoise_spectrum` and `inoise_total`.
-    fn compare_referred(&self, golden: &Golden, result: &NoiseAnalysisResult, band: Coordinate, backend: Backend) {
+    fn compare_referred(&self, golden: &Golden, result: &NoiseAnalysisResult, band: Coordinate) {
         let export = format!("{}_ipsd", self.export);
         let rows = golden.real(&export);
         golden.expect_rows(&export, &rows, self.rows);
         let squared = result.input_noise_squared.as_ref().unwrap_or_else(|| panic!("{}: the run has an input and reports no input-referred density", self.name));
         for ((frequency, wanted), actual_squared) in rows.iter().zip(squared) {
-            let at = Point::new(self.name, "inoise", Coordinate::Frequency(*frequency)).with_ngspice(golden.version()).with_backend(backend.name());
+            let at = Point::new(self.name, "inoise", Coordinate::Frequency(*frequency)).with_ngspice(golden.version());
             ToleranceContract::NOISE.assert(&at, *wanted, actual_squared.sqrt());
         }
         let wanted = golden.real(&format!("{}_itotal", self.export))[0].1;
         let total = result.input_total.unwrap_or_else(|| panic!("{}: the run has an input and reports no input-referred total", self.name));
-        let at = Point::new(self.name, "inoise_total", band).with_ngspice(golden.version()).with_backend(backend.name());
+        let at = Point::new(self.name, "inoise_total", band).with_ngspice(golden.version());
         ToleranceContract::NOISE.assert(&at, wanted, total);
     }
 
-    /// The noise analysis of the twin on `backend` over `sweep`.
-    fn solve(&self, backend: Backend, sweep: AcSweepAnalysisOptions) -> NoiseAnalysisResult {
-        let mut bench = Bench::load_on(self.name, backend);
+    /// The noise analysis of the twin over `sweep`.
+    fn solve(&self, sweep: AcSweepAnalysisOptions) -> NoiseAnalysisResult {
+        let mut bench = Bench::load(self.name);
         for (instance, param, value) in self.settings {
             bench.set(instance, param, *value);
         }
@@ -103,8 +96,8 @@ impl NoiseTwin {
             input_source_name: self.input.map(|input| bench.path(input)),
             output_flow: None,
         };
-        let mut noise = bench.circuit().noise(options, AnalysisContext::default()).unwrap_or_else(|error| panic!("{}: the noise analysis does not start on {}: {error}", self.name, backend.name()));
-        noise.solve().unwrap_or_else(|error| panic!("{}: the noise sweep does not solve on {}: {error}", self.name, backend.name()))
+        let mut noise = bench.circuit().noise(options, AnalysisContext::default()).unwrap_or_else(|error| panic!("{}: the noise analysis does not start: {error}", self.name));
+        noise.solve().unwrap_or_else(|error| panic!("{}: the noise sweep does not solve: {error}", self.name))
     }
 }
 
@@ -112,12 +105,12 @@ impl NoiseTwin {
     /// The twin's output density at every point of a sweep of `rows` points from `start` to `stop`
     /// is the flat `density` (V per root hertz) of a closed form, held under `NOISE` whether or not
     /// ngspice ran: the form needs no reference.
-    fn compare_flat(&self, density: f64, start: f64, stop: f64, backend: Backend) {
+    fn compare_flat(&self, density: f64, start: f64, stop: f64) {
         let sweep = AcSweepAnalysisOptions { start_frequency: start, stop_frequency: stop, steps: self.rows, logarithmic: true };
-        let result = self.solve(backend, sweep);
+        let result = self.solve(sweep);
         assert_eq!(result.frequencies.len(), self.rows, "{}: one point per step", self.name);
         for (frequency, actual_squared) in result.frequencies.iter().zip(&result.out_noise_squared) {
-            let at = Point::new(self.name, "onoise", Coordinate::Frequency(*frequency)).with_backend(backend.name());
+            let at = Point::new(self.name, "onoise", Coordinate::Frequency(*frequency));
             ToleranceContract::NOISE.assert(&at, density, actual_squared.sqrt());
         }
     }
@@ -136,23 +129,19 @@ const NOISE_RC: NoiseTwin = NoiseTwin { name: "noise_rc", export: "noise_rc", se
 #[test]
 fn noise_rc() {
     let reference = Ngspice::from_environment().run("noise_rc");
-    for backend in NoiseTwin::backends() {
-        NOISE_RC.compare(&reference, backend);
-    }
+    NOISE_RC.compare(&reference);
 }
 
 #[test]
 fn noise_twins_run_and_print_the_skip_line_without_ngspice() {
     // AO-12, AO-06 AC 4: with the comparison disabled `Ngspice::run` prints its skip line and returns
     // `Skipped`, and each of the three twins (`noise_rc`, `noise_switch`, `noise_diode`) still solves its
-    // sweep on the compiled backend and compares nothing
+    // sweep and compares nothing
     for twin in [&NOISE_RC, &NOISE_SWITCH, &NOISE_DIODE] {
         let reference = Ngspice::new(NgspiceLookup::Skip).run(twin.name);
         assert!(matches!(reference, NgspiceReference::Skipped), "{}", twin.name);
         assert_eq!(Ngspice::skip_line(twin.name), format!("SKIP {}: ngspice comparison disabled by PIPERINE_NGSPICE=skip", twin.name));
-        for backend in NoiseTwin::backends() {
-            twin.compare(&reference, backend);
-        }
+        twin.compare(&reference);
     }
 }
 
@@ -173,9 +162,7 @@ fn noise_switch() {
     // `1 / (1/1k + 1/ron)`, so `v^2 = 4 k T (1k || ron)`: 1.286838e-10 V/sqrt(Hz) at 27 C.
     let parallel = 1000.0 * 1.0 / (1000.0 + 1.0);
     let density = (4.0 * BOLTZMANN * ROOM * parallel).sqrt();
-    for backend in NoiseTwin::backends() {
-        NOISE_SWITCH.compare_flat(density, 1e3, 1e4, backend);
-    }
+    NOISE_SWITCH.compare_flat(density, 1e3, 1e4);
 }
 
 #[test]
@@ -183,9 +170,7 @@ fn noise_switch_open_agrees_with_ngspice() {
     // the same twin with the control below the threshold is `noise_switch_off.cir`, which ngspice
     // computes correctly: `roff` = 10k across the 1k source resistance
     let reference = Ngspice::from_environment().run("noise_switch_off");
-    for backend in NoiseTwin::backends() {
-        NOISE_SWITCH_OPEN.compare(&reference, backend);
-    }
+    NOISE_SWITCH_OPEN.compare(&reference);
 }
 
 /// The junction twin: shot and flicker noise at 1 mA, 41 points of `dec 10 10 100k`, densities and
@@ -195,9 +180,7 @@ const NOISE_DIODE: NoiseTwin = NoiseTwin { name: "noise_diode", export: "noise_d
 #[test]
 fn noise_diode() {
     let reference = Ngspice::from_environment().run("noise_diode");
-    for backend in NoiseTwin::backends() {
-        NOISE_DIODE.compare(&reference, backend);
-    }
+    NOISE_DIODE.compare(&reference);
 }
 
 #[test]
@@ -214,15 +197,13 @@ fn noise_diode_at_one_kilohertz_is_the_hand_derived_density() {
     let flicker = 1e-15 * current.powf(1.2) / 1e3;
     let resistance = thermal_voltage / current;
     let sweep = AcSweepAnalysisOptions { start_frequency: 10.0, stop_frequency: 1e5, steps: 41, logarithmic: true };
-    for backend in NoiseTwin::backends() {
-        let result = NOISE_DIODE.solve(backend, sweep.clone());
-        let at_one_kilohertz = 20;
-        assert!(ToleranceContract::NOISE.holds(1e3, result.frequencies[at_one_kilohertz]), "1 kHz is the twenty-first point of dec 10 from 10 Hz");
-        let onoise = result.out_noise_squared[at_one_kilohertz].sqrt();
-        let inoise = result.input_noise_squared.as_ref().expect("an input run")[at_one_kilohertz].sqrt();
-        let point = Point::new("noise_diode", "onoise", Coordinate::Frequency(1e3)).with_backend(backend.name());
-        ToleranceContract::NOISE.assert(&point, ((shot + flicker).sqrt()) * resistance, onoise);
-        let point = Point::new("noise_diode", "inoise", Coordinate::Frequency(1e3)).with_backend(backend.name());
-        ToleranceContract::NOISE.assert(&point, (shot + flicker).sqrt(), inoise);
-    }
+    let result = NOISE_DIODE.solve(sweep.clone());
+    let at_one_kilohertz = 20;
+    assert!(ToleranceContract::NOISE.holds(1e3, result.frequencies[at_one_kilohertz]), "1 kHz is the twenty-first point of dec 10 from 10 Hz");
+    let onoise = result.out_noise_squared[at_one_kilohertz].sqrt();
+    let inoise = result.input_noise_squared.as_ref().expect("an input run")[at_one_kilohertz].sqrt();
+    let point = Point::new("noise_diode", "onoise", Coordinate::Frequency(1e3));
+    ToleranceContract::NOISE.assert(&point, ((shot + flicker).sqrt()) * resistance, onoise);
+    let point = Point::new("noise_diode", "inoise", Coordinate::Frequency(1e3));
+    ToleranceContract::NOISE.assert(&point, (shot + flicker).sqrt(), inoise);
 }

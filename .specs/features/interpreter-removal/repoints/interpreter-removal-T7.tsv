@@ -1,0 +1,3 @@
+# T7 moved the stimulus-site test of piperine-interpreter onto the compiled source in piperine-transpile.
+replace piperine-interpreter/interpreter::a_stimulus_writes_its_phasor piperine-transpile/analog::stimulus_site::a_stimulus_writes_its_phasor
+replace piperine-interpreter/interpreter::stimulus::a_stimulus_writes_its_phasor piperine-transpile/analog::stimulus_site::a_stimulus_writes_its_phasor

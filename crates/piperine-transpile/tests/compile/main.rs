@@ -3,6 +3,7 @@
 mod abi_source;
 mod cache;
 mod compile;
+mod circuits;
 mod compiled;
 mod load;
 mod reject;

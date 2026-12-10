@@ -9,6 +9,7 @@ use piperine_api::{Column, Failure, RequestOverrides, Probe, ApiProject, Session
 use piperine_ir::{Ir, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
+use piperine_parity::compile_cache::CompileCache;
 use piperine_transpile::Settings;
 
 /// The designs whose probes are listed: the divider and the mixed one.
@@ -39,24 +40,23 @@ impl ProbeDesign {
 struct ProbeSession;
 
 impl ProbeSession {
-    /// A session of the divider on the interpreter, printing `print`.
+    /// A session of the divider, compiled, printing `print`.
     fn divider_session(print: &[&str]) -> Result<Session, Failure> {
         let project = ApiProject::file(&ProbeDesign::divider()).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             analysis: Some("op".into()),
-            backend: Some("interp".into()),
             print: print.iter().map(|s| s.to_string()).collect(),
             ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        Session::open(&project, &spec, &Settings { rustc: None, cache: PathBuf::from("/nonexistent/cache") })
+        Session::open(&project, &spec, &CompileCache::shared().settings())
     }
 
     fn bench_session(dir: &tempfile::TempDir) -> Session {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, BENCH).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: dir.path().join("cache") }).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -132,8 +132,7 @@ fn a_signal_printed_twice_is_two_columns() {
     assert_eq!(ProbeLabels::labels(session.probes()), ["Divider.mid", "Divider.mid"]);
 }
 
-/// A top with a node, a source's flow and a discrete net, as a session on the compiled backend
-/// (the interpreter runs no discrete net).
+/// A top with a node, a source's flow and a discrete net, as a compiled session.
 const BENCH: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule Top(in en: Bit) {\n    signal a: Electrical;\n    signal flag: Bit = false;\n    let v1 = Vsource(a, gnd) { dc: 2.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\n";
 
 #[test]

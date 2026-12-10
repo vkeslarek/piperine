@@ -1333,8 +1333,8 @@ backends give the solver the same pins, read order, partial order and affine fla
 1. **Generated code links `piperine-abi` and nothing else.** Besides that crate it uses
    only the embedded runtime source `rt.rs`; it holds no `unsafe` and no macro.
 2. **`rustc` is invoked directly and only at build.** Never `cargo`; never during an
-   analysis or a `set` (C7, MD-18). A missing compiler fails the build and leaves the
-   interpreter usable.
+   analysis or a `set` (C7, MD-18). A missing compiler fails the build (the sentence "and leaves the
+   interpreter usable" is superseded by MD-92).
 
 **Scope:** `crates/piperine-plan`, `crates/piperine-transpile`, `crates/piperine-interpreter`,
 `CLAUDE.md`, `AGENTS.md`.
@@ -1516,9 +1516,9 @@ deviation tables of their commits.
    the writes on a refusal (§23.1 rule 6). A timed `set` derives when it is scheduled, one write
    per changed pin at the same time. This closes S2 of `GAPS.md`.
 2. **MD-18 stands unchanged.** Elaboration fixes the devices and the circuit compiles once; a
-   `set` restamps the compiled circuit and neither re-elaborates nor recompiles. The interpreter
-   backend has no derive function, so a param with readers is refused there naming
-   `--backend rust`.
+   `set` restamps the compiled circuit and neither re-elaborates nor recompiles. (Superseded by MD-92: the interpreter
+   backend, which had no derive function and refused a param with readers naming
+   `--backend rust`, is removed.)
 3. **The host drive and the timed `set` are a library surface** (X8, Q2): `Session::drive`,
    `Session::set_at` and `Session::subscribe` of `piperine-api`; the command line has neither a
    key nor a flag, and a bench in MSL stays its stimulus. A session's options are run keys with
@@ -2103,7 +2103,40 @@ Questions D1 to D7, as answered on 2026-12-07:
 **Scope:** `.specs/features/digital-performance/`.
 **Status:** Approved by the user, 2026-12-07.
 
+### MD-92: a design is always compiled; the interpreter and the choice of a backend are removed
+
+`interpreter-removal` (2026-12-10). The user's words: "Coloca a interpreter-removal logo depois dessa aqui e
+aproveita e faz um cleanup na API e remove o backend de todo canto... Vai ser sempre compilado."
+
+Rules:
+
+1. The crate `piperine-interpreter` leaves the repository; a design is always compiled (IR, Rust, `rustc`,
+   device library). There is no `--backend`, no `PIPERINE_BACKEND`, no `backend` run key, no `backend=` keyword.
+2. Derived params come from the compiled design (`Compiled::derive`) and from nothing else; no second evaluator
+   of expressions exists (A1 of the spec).
+3. The differential tests are removed; a test that asserts a closed form or a rule of the spec keeps its
+   assertion on the plan or on the compiled modules. The hole left (no second implementation to compare bit for
+   bit) is named in `GAPS.md` U9.
+
+It supersedes R1 of `.specs/features/codegen/context.md` (the interpreter frozen at its M1 subset, "stays the
+differential oracle" in R2), the sentence of MD-63 that a missing compiler "leaves the interpreter usable", and
+the sentence of MD-69 that the interpreter backend has no derive function and refuses a param with readers;
+each is marked "superseded by MD-92" in place.
+
+**Scope:** `.specs/features/interpreter-removal/`, `crates/piperine-interpreter` (deleted), `piperine-api`,
+`piperine-cli`, `piperine-python`, `piperine-parity`, the Book, `CLAUDE.md`, `ARCHITECTURE.md`, `GAPS.md`.
+**Status:** AFK decision 2026-12-10, approved by the orchestrator, for the user's review. Delivered on
+`feature/interpreter-removal-exec` by T1 to T40 (the crate deleted by T33; sources, tests, Book, `CLAUDE.md`,
+`ARCHITECTURE.md`, `GAPS.md` and `ROADMAP.md` say one compiled path); the full gate (T41) and the Book review (T42)
+stand before the merge.
+
 ## Handoff Snapshot
+
+### Feature - `interpreter-removal` (2026-12-10)
+
+T1 to T40 are committed on `feature/interpreter-removal-exec`; T41 (the full gate, Opus) and T42 (the Book
+republished and handed to the user) are next, then `check_proofs.py`, the Verifier and the merge (MD-92).
+State: see `.specs/features/interpreter-removal/tasks.md` `## Handoff`.
 
 ### Feature - `code-clarity` (2026-12-05)
 

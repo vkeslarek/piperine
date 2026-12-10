@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Backend, CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, RuntimeSelection, SelectionError, Session, Settings, Table, ApiVerdict};
+use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
@@ -127,8 +127,7 @@ impl RunCommand {
     }
 
     /// Runs the command: exit 0 when the run completed, 1 for a failed design or run or a
-    /// `fatal` of the model, 2 for a run that cannot be chosen or a backend the flag does not
-    /// name.
+    /// `fatal` of the model, 2 for a run that cannot be chosen.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out, err) {
             Ok(None) => CliExit::Done,
@@ -176,7 +175,7 @@ impl RunCommand {
         let to = Self::destination(&spec, &base, out)?;
         {
             let mut out = out.borrow_mut();
-            writeln!(out, "run {}: {}, top {}, backend {}", spec.name, spec.analysis.name(), session.top(), session.backend().name())?;
+            writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
             out.flush()?;
         }
         let live = Rc::new(RefCell::new(LiveRecords { to, closed: None, fatal: None }));
@@ -229,25 +228,11 @@ impl RunCommand {
         Ok(())
     }
 
-    /// The run's request and the selected settings: the flag, then `PIPERINE_BACKEND`, then the
-    /// run's `backend` key, then `rust`; the API selects both.
+    /// The run's request and the settings of this process's environment.
     fn selected(&self, project: &ApiProject, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
-        let mut spec = project.request(name, &RequestOverrides { backend: None, ..self.overrides.clone() })?;
-        let selection = RuntimeSelection::from_environment(self.overrides.backend.as_deref(), spec.backend.as_deref()).map_err(|error| match error {
-            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
-            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
-        })?;
-        spec.backend = Some(selection.backend.name().into());
-        Ok((spec, selection.settings))
-    }
-
-    /// For a command that already holds its settings: the flag, then
-    /// `PIPERINE_BACKEND`, then the run's `backend` key, then `rust`; the API selects it.
-    pub(crate) fn backend(flag: Option<&str>, spec: &RunSpec) -> Result<Backend, CommandRunStop> {
-        RuntimeSelection::backend_from_environment(flag, spec.backend.as_deref()).map_err(|error| match error {
-            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
-            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
-        })
+        let spec = project.request(name, &self.overrides)?;
+        let settings = Settings::from_environment().map_err(|error| CommandRunStop::Failed(Failure::Backend(error.to_string())))?;
+        Ok((spec, settings))
     }
 
     /// The line on standard error that says the run's design is being compiled, flushed before

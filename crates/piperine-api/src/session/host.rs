@@ -126,7 +126,7 @@ impl Session {
                 return Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s: a leaf of a composite param is set before the run (at = 0)") });
             }
             let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
-            return Session::set_leaf(&mut self.params, self.compiled.as_ref().map(|c| c as &dyn Derive), circuit, &param, leaf, &LeafInput::Number(value));
+            return Session::set_leaf(&mut self.params, &self.compiled, circuit, &param, leaf, &LeafInput::Number(value));
         }
         if at > 0.0 {
             // the values a timed set derives depend on every other set due before it, whatever the
@@ -134,7 +134,7 @@ impl Session {
             // and the call is refused when any of it is
             self.timed_sets.push(TimedSet { path: param, value, at });
             let circuit = self.circuit.as_ref().ok_or_else(Session::ran)?;
-            let derive = self.compiled.as_ref().map(|c| c as &dyn Derive);
+            let derive = &self.compiled;
             let checked = Session::timed_changes(&self.params, derive, circuit, &self.timed_sets);
             if let Err(refused) = checked {
                 self.timed_sets.pop();
@@ -142,7 +142,7 @@ impl Session {
             }
             return Ok(());
         }
-        let derive = self.compiled.as_ref().map(|c| c as &dyn Derive);
+        let derive = &self.compiled;
         let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
         Session::set_param(&mut self.params, derive, circuit, &param, value)
     }
@@ -158,7 +158,7 @@ impl Session {
         param.refuse_structural(self.ir())?;
         self.ready_for(0.0, &action)?;
         let ir = self.ir.clone();
-        let derive = self.compiled.as_ref().map(|c| c as &dyn Derive);
+        let derive = &self.compiled;
         let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
         Session::set_text_param(&mut self.params, derive, circuit, &ir, &param, text)
     }
@@ -167,7 +167,7 @@ impl Session {
     /// times): each is derived against `table` as it is at its time, the sets due before it
     /// applied, and each changed param is checked against the param's `where` on `circuit`
     /// (`E0802`). The first set's own param comes first among its changes.
-    pub(crate) fn timed_changes(table: &Params, derive: Option<&dyn Derive>, circuit: &CircuitInstance, sets: &[TimedSet]) -> Result<Vec<TimedChange>, Failure> {
+    pub(crate) fn timed_changes(table: &Params, derive: &dyn Derive, circuit: &CircuitInstance, sets: &[TimedSet]) -> Result<Vec<TimedChange>, Failure> {
         let mut ordered: Vec<&TimedSet> = sets.iter().collect();
         ordered.sort_by(|a, b| a.at.total_cmp(&b.at));
         let mut working = table.clone();

@@ -315,10 +315,10 @@ impl FeatureRewriter {
         }
     }
 
-    /// The name of a run that targets `package/target`, creating one when the file has none.
-    fn run_for(&mut self, package: &str, target: &str) -> String {
+    /// The name of a run that targets `package/target` and whose filters let `test` run, creating one when the file has none.
+    fn run_for(&mut self, package: &str, target: &str, test: &str) -> String {
         let runs = self.runs();
-        let existing = runs.iter().find(|(_, command)| CargoTestCommand::parse(command).is_some_and(|c| c.package() == Some(package) && c.targets() == [target]));
+        let existing = runs.iter().find(|(_, command)| CargoTestCommand::parse(command).is_some_and(|c| c.package() == Some(package) && c.targets() == [target] && c.lets_run(test)));
         if let Some((name, _)) = existing {
             return name.clone();
         }
@@ -359,7 +359,7 @@ impl FeatureRewriter {
         }
         while let Some((index, run_name, _)) = self.proofs_of(from).into_iter().next() {
             let before = self.lines.len();
-            let new_run = self.run_for(&to.package, &to.target);
+            let new_run = self.run_for(&to.package, &to.target, &to.test);
             // a run line inserted above the proof shifts its index
             let at = index + (self.lines.len() - before);
             // the whole test path the proof writes gives way to the survivor's, so a module the
@@ -549,6 +549,16 @@ mod tests {
         fixture.apply("T12", "replace alpha/old_target::a_copy alpha/other_target::it_holds_too\n");
         assert_eq!(fixture.read(".specs/features/demo/tasks.md"), Fixture::TASKS.replace("run old | test a_copy", "run other | test it_holds_too"));
         assert_eq!(fixture.read("tests/book/inventory.tsv"), Fixture::INVENTORY.replace("alpha/old_target::a_copy", "alpha/other_target::it_holds_too"));
+    }
+
+    #[test]
+    fn a_replace_keeps_to_a_run_whose_filter_selects_the_survivor() {
+        // two runs share the target; the first by name filters another module, so the proof stays on the run that runs it
+        let text = "**Run abi**: `cargo test -p alpha --test compile abi::`\n**Run rustc**: `cargo test -p alpha --test compile rustc::`\n\n**C1** - It holds.\nProof: run rustc | test rustc::old_name ... ok\n";
+        let file = FeatureFile::new(PathBuf::from("tasks.md"), "demo", text.to_string());
+        let map = RepointMap::parse("T9", "replace alpha/compile::rustc::old_name alpha/compile::rustc::new_name\n").expect("a map");
+        let (rewritten, _) = FeatureRewriter::rewrite(&file, &map).expect("a rewrite");
+        assert_eq!(rewritten, text.replace("test rustc::old_name", "test rustc::new_name"));
     }
 
     #[test]

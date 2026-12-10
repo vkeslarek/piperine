@@ -29,7 +29,7 @@ struct BuckStart {
 }
 
 impl BuckStart {
-    /// The session of `examples/buck`'s bench `name` as `overrides` ask, on the default backend, not yet run.
+    /// The session of `examples/buck`'s bench `name` as `overrides` ask, in the one way a design runs, not yet run.
     fn open(name: &str, overrides: RequestOverrides) -> BuckStart {
         let directory = tempfile::Builder::new().prefix("piperine-book-").tempdir().expect("a model directory");
         let root = directory.path().join("buck");

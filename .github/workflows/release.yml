@@ -110,7 +110,7 @@ jobs:
           piperine run step 2> stderr.txt | tee stdout.txt || { cat stderr.txt; exit 1; }
           cat stderr.txt
           grep -q "downloading Rust" stderr.txt || { echo "::error::the first run did not provision the compiler"; exit 1; }
-          grep -q "backend rust" stdout.txt
+          grep -q "run step: transient, top Step" stdout.txt
           grep -q "Step.vout" stdout.txt
           # the second run finds the toolchain and the compiled design in the cache
           piperine run step 2> again.txt > /dev/null

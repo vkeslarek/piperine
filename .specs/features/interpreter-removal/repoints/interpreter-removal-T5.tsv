@@ -1,0 +1,5 @@
+# T5: the analog function tests run on the compiled bodies alone; the differential test is removed, the other three stay on the compiled module.
+retire piperine-transpile/analog::differential::every_core_function_gives_the_interpreters_bytes differential: the interpreter is removed; the compiled functions are held by every_compiled_function_passes_verify_partials, the five goldens, residue.rs and the ngspice twins
+replace piperine-transpile/analog::differential::every_compiled_function_passes_verify_partials piperine-transpile/analog::compiled_functions::every_compiled_function_passes_verify_partials
+replace piperine-transpile/analog::differential::a_non_finite_value_is_written_as_is piperine-transpile/analog::compiled_functions::a_non_finite_value_is_written_as_is
+replace piperine-transpile/analog::differential::msl_names_that_equal_generated_names_give_the_interpreters_bytes piperine-transpile/analog::compiled_functions::msl_names_that_equal_generated_names_compile_and_pass_verify_partials

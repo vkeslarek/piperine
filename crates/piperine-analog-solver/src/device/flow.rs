@@ -70,7 +70,7 @@ impl<'a> Linear<'a> {
         })
     }
 
-    /// `Σ g_j·x_j` over the iterate. `piperine-interpreter`'s affine rule writes a linear row as `c + this fold`; its test `an_affine_term_is_constant_plus_folded_products` fails if the fold order changes.
+    /// `Σ g_j·x_j` over the iterate. The compiled affine term writes a linear row as `c + this fold`; its test `an_affine_term_is_constant_plus_folded_products` (`piperine-transpile`) fails if the fold order changes.
     pub fn dot(&self, x: &[f64]) -> f64 {
         self.cols().fold(0.0, |s, (c, g)| c.index().map_or(s, |unknown| s + g * x[unknown]))
     }

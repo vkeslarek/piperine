@@ -56,7 +56,7 @@ class Reading:
         """The operating point of node `a`, seeded by `keywords`."""
         bench = tmp_path / "bistable.msl"
         bench.write_text(BISTABLE)
-        table = piperine.Session(bench, top="Top", analysis="op", print=["a"], reltol=1e-12, vntol=1e-12, backend="interp", **keywords).run()
+        table = piperine.Session(bench, top="Top", analysis="op", print=["a"], reltol=1e-12, vntol=1e-12, **keywords).run()
         return dict(zip(table["signal"].tolist(), table["value"].tolist()))["Top.a"]
 
 

@@ -2,7 +2,7 @@
 
 Every test runs against the installed package. Compiled designs share one cache under
 ``/var/tmp`` named for the checkout (two worktrees never share one) so a run does not rebuild a design another test already built; the process
-environment that selects a backend is cleared before each test.
+environment that selects a compiler is cleared before each test.
 """
 
 from __future__ import annotations
@@ -19,9 +19,8 @@ COMPILE_CACHE = Path("/var/tmp") / f"piperine-python-cache-{hashlib.sha1(str(REP
 
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Clear the runtime selection and share one compile cache."""
-    for name in ("PIPERINE_BACKEND", "PIPERINE_RUSTC"):
-        monkeypatch.delenv(name, raising=False)
+    """Clear the compiler selection and share one compile cache."""
+    monkeypatch.delenv("PIPERINE_RUSTC", raising=False)
     COMPILE_CACHE.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("PIPERINE_CACHE_DIR", str(COMPILE_CACHE))
 

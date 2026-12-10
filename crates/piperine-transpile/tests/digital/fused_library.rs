@@ -1,13 +1,12 @@
 //! The device library holds the units (design.md §8.3, §8.5): every domain of the design's fusion plan is one module
 //! of the library, named `fused:<domain>`, after the bodies' own, whose default shape is its plan's and which
 //! `Modules::fused` supplies; a design with no domain prints the library it printed before, byte for byte; a design
-//! with domains keeps the text of every body's module; and the interpreter (the analog subset) supplies no unit.
+//! with domains keeps the text of every body's module.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use piperine_abi::shape::view::ShapeView;
-use piperine_interpreter::Interpreter;
 use piperine_ir::IrBuilder;
 use piperine_ir_fixtures::devices::Devices;
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -108,27 +107,6 @@ fn a_design_with_no_domain_prints_the_library_of_before() {
         }
         for k in 0..units {
             assert!(printed.contains_key(&format!("fused{k}_")), "{case}: the module of unit {k}");
-        }
-    }
-}
-
-#[test]
-fn the_interpreter_has_no_unit() {
-    // the interpreter runs the analog subset: it refuses every design with a domain, and over a design it runs,
-    // `Modules::fused` keeps its default and supplies no unit, so the netlist places every member
-    for case in ["counter64", "dpwm", "flops100"] {
-        let bench = BenchCases::named(case).unwrap_or_else(|| panic!("no bench case {case}"));
-        let ir = Arc::new(SourceElaboration::ir(&bench.source, bench.top));
-        assert!(!Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{case}: {e}")).fusion().domains.is_empty(), "{case}: a domain");
-        assert!(Interpreter::new(ir).is_err(), "{case}: the interpreter does not run a design with a domain");
-    }
-    let mut b = IrBuilder::new();
-    let body = Devices::resistor(&mut b);
-    let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
-    let interpreter = Interpreter::new(Arc::new(b.finish(top))).unwrap_or_else(|r| panic!("{:?}", r.entries));
-    for k in 0..4 {
-        for mode in [FusionMode::Full, FusionMode::Tracked] {
-            assert!(Modules::fused(&interpreter, k, mode).is_none(), "the interpreter supplies no unit {k}");
         }
     }
 }

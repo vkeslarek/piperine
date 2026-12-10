@@ -1,8 +1,7 @@
 //! Twin of `tests/e2e/twins/noise_switch.cir`: the ON-state thermal noise of a closed
 //! voltage-controlled switch (analog-operators AO-06). The control sits at 5 V above the 1 V
 //! threshold, so the switch is 1 ohm, which dominates the output impedance at `a` (1 kohm in
-//! parallel with 1 ohm); its thermal source follows its own resistance. The interpreter refuses
-//! `white_noise`, so the twin runs on the compiled backend only.
+//! parallel with 1 ohm); its thermal source follows its own resistance.
 mod devices;
 use devices::*;
 

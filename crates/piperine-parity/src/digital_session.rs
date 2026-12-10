@@ -28,7 +28,7 @@ impl BenchSession {
         self.session.fusion_report()
     }
 
-    /// Compiles a case for `cycles` clock cycles on the compiled backend, a digital-only transient that prints its probe once, at the end.
+    /// Compiles a case for `cycles` clock cycles as compiled Rust, a digital-only transient that prints its probe once, at the end.
     pub fn open(case: &BenchCase, cycles: u64) -> BenchSession {
         BenchSession::open_naming(case, cycles, false, FusionModeRequest::Chosen)
     }
@@ -57,7 +57,6 @@ impl BenchSession {
         // the stop is a quarter period past the last rising edge's fall, so `cycles` rising edges land
         let stop = cycles as f64 * 10e-9 + 2.5e-9;
         let overrides = RequestOverrides {
-            backend: Some("rust".into()),
             analysis: Some("transient".into()),
             top: Some(case.top.into()),
             stop: Some(stop),

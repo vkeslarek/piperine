@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/params-and-io/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-project -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-project -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run speccodes**: `cargo test -p piperine-language --test spec_structure codes::`
 **Run typesvalues**: `cargo test -p piperine-language --test types_values values::`
 **Run typesmodules**: `cargo test -p piperine-language --test types_modules modules::`
@@ -30,7 +30,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run msformat**: `cargo test -p piperine-language --test msl format::`
 **Run stdgalleries**: `cargo test -p piperine-language --test std galleries::`
 **Run irchecks**: `cargo test -p piperine-ir --test model check::`
-**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run apisources**: `cargo test -p piperine-api --test host host_sources::`
 **Run apisession**: `cargo test -p piperine-api --test session session::`
 **Run runerrors**: `cargo test -p piperine-parity --test boundary run_errors::`
@@ -1260,8 +1259,8 @@ Proof: run typesmodules | test a_template_of_another_module_is_e0180_naming_both
 **C20** - The POM keeps `cell(c)` as written and the IR holds the concrete module. (PI-04, AC 6; T22)
 Proof: run elabinstances | test the_pom_keeps_the_placement_through_the_param_and_the_ir_the_module ... ok
 
-**C21** - The interpreter refuses a param that is not `f64` or `bool`, naming it and the transpiled backend. (PI-05, AC 1; T34)
-Proof: run interp | test a_param_of_another_type_is_refused_naming_the_transpiled_backend ... ok
+**C21** - The interpreter refuses a param that is not `f64` or `bool`, naming it and the transpiled backend. (PI-05, AC 1; T34) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C22** - A mismatch no other row names is `E0180` naming the expected and found types. (PI-06, AC 1; T5)
 Proof: run typesvalues | test a_mismatch_no_row_names_is_e0180_naming_both_types ... ok
@@ -1521,8 +1520,8 @@ Proof: run elabfiles | test too_few_points_for_the_degree_is_e0704 ... ok
 **C107** - The IR builds, checks and prints `Table` and `TableSlope`. (PI-10, AC 8; T40)
 Proof: run irchecks | test a_table_expression_is_built_checked_and_printed ... ok
 
-**C108** - The interpreter refuses `Table` by name. (PI-10, AC 8; T40)
-Proof: run interp | test a_table_expression_is_refused_by_name ... ok
+**C108** - The interpreter refuses `Table` by name. (PI-10, AC 8; T40) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C109** - The Book's `include_str!` table (packages#12) runs. (PI-09, AC 1; T43)
 Proof: run bookpackages | test the_include_str_table_runs ... ok

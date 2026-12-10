@@ -1,8 +1,7 @@
 //! Python keyword overrides to the Rust request: the same keys, values and validation as a
 //! `RequestOverrides`, with `time_resolution` as the documented alias of `resolution`. An unknown
 //! key or a value of the wrong shape is the host's `P0010`, raised as `RequestError` before any
-//! analysis starts; the backend keyword is returned separately so the host's own precedence reads
-//! it first.
+//! analysis starts.
 
 use std::path::PathBuf;
 
@@ -24,8 +23,6 @@ enum ParamReading {
 /// What reading a request keeps besides the overrides themselves.
 #[derive(Default)]
 struct KeywordState {
-    /// The explicitly selected backend.
-    backend: Option<String>,
     /// The exact integers of `params`, as parameter texts.
     exact: Vec<(String, String)>,
     /// Whether `resolution` was given.
@@ -35,19 +32,17 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 36] = [
+const KEYS: [&str; 35] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
-    "params", "param_texts", "backend", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
+    "params", "param_texts", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
     "time_resolution", "maxrounds", "maxmicro", "max_steps", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
     "table_file", "record_file",
 ];
 
-/// The request a Python keyword mapping describes and the backend keyword it named.
+/// The request a Python keyword mapping describes.
 pub(crate) struct KeywordOverrides {
-    /// The overrides, with `backend` removed.
+    /// The overrides the keywords name.
     pub(crate) overrides: RequestOverrides,
-    /// The explicitly selected backend, read before the environment and the run table.
-    pub(crate) backend: Option<String>,
 }
 
 impl KeywordOverrides {
@@ -64,7 +59,7 @@ impl KeywordOverrides {
             state.exact.append(&mut request.param_texts);
             request.param_texts = state.exact;
         }
-        Ok(KeywordOverrides { overrides: request, backend: state.backend })
+        Ok(KeywordOverrides { overrides: request })
     }
 
     /// Stores the keyword `key` into `request` (or `state`), refusing an unknown key or a wrong shape.
@@ -79,7 +74,6 @@ impl KeywordOverrides {
             "wrt" => request.with_respect_to = KeywordOverrides::strings(py, key, value)?,
             "input" => request.input = Some(KeywordOverrides::string(py, key, value)?),
             "output" => request.output = Some(KeywordOverrides::string(py, key, value)?),
-            "backend" => state.backend = Some(KeywordOverrides::string(py, key, value)?),
             "params" => {
                 let (numbers, texts) = KeywordOverrides::params(py, key, value)?;
                 request.params = numbers;

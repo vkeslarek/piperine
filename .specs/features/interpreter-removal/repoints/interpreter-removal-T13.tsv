@@ -1,0 +1,7 @@
+# T13 moved the compiled half of the bench-library test; the three tests of the choice and the differential test of two backends are retired with their subject.
+replace piperine-parity/parity::backend::the_rust_bench_runs_loaded_modules piperine-parity/parity::bench_library::the_rust_bench_runs_loaded_modules
+replace piperine-parity/parity::the_rust_bench_runs_loaded_modules piperine-parity/parity::bench_library::the_rust_bench_runs_loaded_modules
+retire piperine-parity/parity::backend::a_rejection_names_the_backend the choice of a backend is gone
+retire piperine-parity/parity::backend::an_unknown_backend_is_refused_naming_both the choice of a backend is gone
+retire piperine-parity/parity::backend::the_variable_selects_one_backend the choice of a backend is gone
+retire piperine-parity/parity::backends::both_backends_agree_on_the_core_circuits two backends no longer exist; the twins are held by ngspice

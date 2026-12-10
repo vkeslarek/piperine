@@ -1,6 +1,6 @@
 //! Scope: the ngspice twins through the user's entry point. Each twin of
 //! `tests/e2e/twins/` runs the command its `<name>.command` holds, parsed with the binary's own
-//! parser, through `piperine::` (`ApiProject`, `Session`) on every backend that runs it, and the table
+//! parser, through `piperine::` (`ApiProject`, `Session`) as the compiled design, and the table
 //! it gives is held to what ngspice computes for the twin's `.cir` under the `ToleranceContract`.
 //! `piperine-parity` stays the harness (corpus, ngspice, contract); the `parity_*` targets there keep
 //! their own comparisons. One test per twin, named after it; ngspice runs once per twin.
@@ -11,7 +11,6 @@ use std::rc::Rc;
 
 use piperine::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_cli::{Cli, Invocation};
-use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::corpus::{Corpus, Twin};
 use piperine_parity::golden::{Complex, Golden};
@@ -19,10 +18,6 @@ use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_parity::waveform::Waveform;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, TransientAnalysisOptions};
 use piperine_transpile::Settings;
-
-/// The twins only the Rust backend runs: their source reads `now()`, which the interpreter refuses
-/// (the same list `piperine-cli/tests/twins.rs` holds the binary to); `uic_rc` and `diode_rs` read `analysis(..)`.
-const COMPILED_ONLY: [&str; 10] = ["pss_rc", "tran_jump", "tran_corner", "tran_floor", "uic_rc", "diode_rs", "delay_tline", "noise_rc", "noise_switch", "noise_diode"];
 
 /// A sink that keeps nothing: a scenario reads the table.
 struct Ignore;
@@ -66,31 +61,24 @@ impl Scenario {
         self.twin.name()
     }
 
-    /// The backends that run this scenario among the selected ones.
-    fn backends(&self) -> Vec<Backend> {
-        let compiled_only = COMPILED_ONLY.contains(&self.name());
-        BackendSelection::selected().into_iter().filter(|backend| !compiled_only || *backend == Backend::Rust).collect()
-    }
-
-    /// The run on `backend`, in a build directory of its own: the table, or the failure.
-    fn try_run(&self, backend: Backend) -> Result<Ran, Failure> {
-        let (mut session, build) = self.open(backend)?;
+    /// The run, in a build directory of its own: the table, or the failure.
+    fn try_run(&self) -> Result<Ran, Failure> {
+        let (mut session, build) = self.open()?;
         let table = session.run(Rc::new(RefCell::new(Ignore)))?;
         Ok(Ran { table, build })
     }
 
-    /// The run on `backend`; a failure panics naming the scenario, the backend and the failure.
-    fn run(&self, backend: Backend) -> Ran {
-        self.try_run(backend).unwrap_or_else(|failure| panic!("{}: the run fails on {}: {failure}", self.name(), backend.name()))
+    /// The run; a failure panics naming the scenario and the failure.
+    fn run(&self) -> Ran {
+        self.try_run().unwrap_or_else(|failure| panic!("{}: the run fails: {failure}", self.name()))
     }
 
-    /// A session of the command on `backend`, building into a new directory (returned: it must
+    /// A session of the command, building into a new directory (returned: it must
     /// outlive the session).
-    fn open(&self, backend: Backend) -> Result<(Session, tempfile::TempDir), Failure> {
+    fn open(&self) -> Result<(Session, tempfile::TempDir), Failure> {
         let build = tempfile::Builder::new().prefix(&format!("piperine-scenario-{}-", self.name())).tempdir().unwrap_or_else(|error| panic!("{}: no build directory: {error}", self.name()));
         let project = ApiProject::file(&self.twin.model())?;
-        let overrides = RequestOverrides { backend: Some(backend.name().to_string()), ..self.overrides.clone() };
-        let spec = project.request(None, &overrides)?;
+        let spec = project.request(None, &self.overrides)?;
         let session = Session::open(&project, &spec, &Settings { rustc: None, cache: build.path().to_path_buf() })?;
         Ok((session, build))
     }
@@ -141,31 +129,30 @@ impl Ran {
     }
 }
 
-/// The comparisons of one scenario on one backend against the ngspice run, when there is one: it
+/// The comparisons of one scenario against the ngspice run, when there is one: it
 /// builds each [`Point`], asserts under a contract and keeps what the run did for its report. With
 /// the comparison disabled it holds no golden and compares nothing.
 struct Check<'a> {
     scenario: &'a str,
     golden: Option<&'a Golden>,
-    backend: Backend,
     compared: Counter<usize>,
     worst: Counter<f64>,
 }
 
 impl<'a> Check<'a> {
-    /// The check of `scenario` on `backend` against `reference`: a golden to compare with, or none when ngspice is skipped.
-    fn new(scenario: &'a str, reference: &'a NgspiceReference, backend: Backend) -> Check<'a> {
+    /// The check of `scenario` against `reference`: a golden to compare with, or none when ngspice is skipped.
+    fn new(scenario: &'a str, reference: &'a NgspiceReference) -> Check<'a> {
         let golden = match reference {
             NgspiceReference::Golden(golden) => Some(golden),
             NgspiceReference::Skipped => None,
         };
-        Check { scenario, golden, backend, compared: Counter::new(0), worst: Counter::new(0.0) }
+        Check { scenario, golden, compared: Counter::new(0), worst: Counter::new(0.0) }
     }
 
     /// Holds `actual` to ngspice's `wanted` of `quantity` at `at` under `contract`.
     fn assert(&self, contract: &ToleranceContract, quantity: &str, at: Coordinate, wanted: f64, actual: f64) {
         let Some(golden) = self.golden else { return };
-        let point = Point::new(self.scenario, quantity, at).with_ngspice(golden.version()).with_backend(self.backend.name());
+        let point = Point::new(self.scenario, quantity, at).with_ngspice(golden.version());
         contract.assert(&point, wanted, actual);
         self.compared.set(self.compared.get() + 1);
         self.worst.set(self.worst.get().max((wanted - actual).abs()));
@@ -177,8 +164,8 @@ impl<'a> Check<'a> {
         if self.golden.is_none() {
             return;
         }
-        assert!(self.compared.get() > 0, "{}: nothing was compared on {}", self.scenario, self.backend.name());
-        println!("{} on {}: {} points through piperine::, largest deviation from ngspice {:e}", self.scenario, self.backend.name(), self.compared.get(), self.worst.get());
+        assert!(self.compared.get() > 0, "{}: nothing was compared", self.scenario);
+        println!("{}: {} points through piperine::, largest deviation from ngspice {:e}", self.scenario, self.compared.get(), self.worst.get());
     }
 }
 
@@ -245,20 +232,20 @@ enum Comparison {
 }
 
 impl Comparison {
-    /// Runs `scenario` on `check`'s backend and holds what it gives to `check`'s ngspice run.
+    /// Runs `scenario` and holds what it gives to `check`'s ngspice run.
     fn hold(&self, scenario: &Scenario, check: &Check) {
         match self {
-            Comparison::OperatingPoint { nodes } => Self::hold_operating_point(nodes, &scenario.run(check.backend), check),
-            Comparison::DcSweep { export, rows } => Self::hold_dc_sweep(export, *rows, scenario, &scenario.run(check.backend), check),
-            Comparison::AcResponse { export, rows } => Self::hold_ac_response(export, *rows, &scenario.run(check.backend), check),
-            Comparison::Transient { export, rows, node } => Self::hold_transient(export, *rows, node, scenario, &scenario.run(check.backend), check),
+            Comparison::OperatingPoint { nodes } => Self::hold_operating_point(nodes, &scenario.run(), check),
+            Comparison::DcSweep { export, rows } => Self::hold_dc_sweep(export, *rows, scenario, &scenario.run(), check),
+            Comparison::AcResponse { export, rows } => Self::hold_ac_response(export, *rows, &scenario.run(), check),
+            Comparison::Transient { export, rows, node } => Self::hold_transient(export, *rows, node, scenario, &scenario.run(), check),
             Comparison::FlooredTransient { export, rows, node, min_time_step: dt_min } => Self::hold_floored_transient(export, *rows, node, *dt_min, scenario, check),
-            Comparison::Transfer { rows } => Self::hold_transfer(rows, &scenario.run(check.backend), check),
-            Comparison::PoleZero => Self::hold_pole_zero(&scenario.run(check.backend), check),
-            Comparison::Sensitivity { derivatives } => Self::hold_sensitivity(derivatives, &scenario.run(check.backend), check),
-            Comparison::PeriodicOrbit { export, rows, node, tau, periods } => Self::hold_periodic_orbit(export, *rows, node, *tau, *periods, scenario, &scenario.run(check.backend), check),
+            Comparison::Transfer { rows } => Self::hold_transfer(rows, &scenario.run(), check),
+            Comparison::PoleZero => Self::hold_pole_zero(&scenario.run(), check),
+            Comparison::Sensitivity { derivatives } => Self::hold_sensitivity(derivatives, &scenario.run(), check),
+            Comparison::PeriodicOrbit { export, rows, node, tau, periods } => Self::hold_periodic_orbit(export, *rows, node, *tau, *periods, scenario, &scenario.run(), check),
             Comparison::StepFloor => Self::hold_step_floor(scenario, check),
-            Comparison::FlatNoise { density } => Self::hold_flat_noise(*density, &scenario.run(check.backend), check),
+            Comparison::FlatNoise { density } => Self::hold_flat_noise(*density, &scenario.run(), check),
             Comparison::Noise { export, total, input, rows } => Self::hold_noise(export, total, *input, *rows, scenario, check),
         }
     }
@@ -273,8 +260,8 @@ impl Comparison {
     /// The run's grid is ngspice's; each density of the table and each band total of the report agree
     /// with ngspice's under `NOISE`.
     fn hold_noise(export: &str, total: &str, input: Option<(&str, &str)>, rows: usize, scenario: &Scenario, check: &Check) {
-        let (mut session, build) = scenario.open(check.backend).unwrap_or_else(|failure| panic!("{}: the session does not open on {}: {failure}", scenario.name(), check.backend.name()));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{}: the run fails on {}: {failure}", scenario.name(), check.backend.name()));
+        let (mut session, build) = scenario.open().unwrap_or_else(|failure| panic!("{}: the session does not open: {failure}", scenario.name()));
+        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{}: the run fails: {failure}", scenario.name()));
         let ran = Ran { table, build };
         let Some(golden) = check.golden else { return };
         let report = session.noise_report().expect("a noise run keeps its report");
@@ -343,7 +330,7 @@ impl Comparison {
         golden.expect_rows(export, &wanted, rows);
         let step = scenario.overrides.print_step.expect("a transient command names its print step");
         for (time, voltage) in wanted {
-            let row = ran.row_at(time, step).unwrap_or_else(|| panic!("{}: no table row at {time:e} s on {}", check.scenario, check.backend.name()));
+            let row = ran.row_at(time, step).unwrap_or_else(|| panic!("{}: no table row at {time:e} s", check.scenario));
             check.assert(&ToleranceContract::TRAN_VOLTAGE, &format!("v({node})"), Coordinate::Time(time), voltage, ran.real(row, 1));
         }
     }
@@ -351,7 +338,7 @@ impl Comparison {
     /// The compiled circuit of the scenario's session, run with the floor `dt_min`, read at the
     /// export's times.
     fn hold_floored_transient(export: &str, rows: usize, node: &str, dt_min: f64, scenario: &Scenario, check: &Check) {
-        let (mut session, _build) = scenario.open(check.backend).unwrap_or_else(|failure| panic!("{}: the session does not open on {}: {failure}", scenario.name(), check.backend.name()));
+        let (mut session, _build) = scenario.open().unwrap_or_else(|failure| panic!("{}: the session does not open: {failure}", scenario.name()));
         let path = format!("{}.{node}", session.top());
         let id = NodeIdentifier::Anonymous(session.ir().node_at(&path).unwrap_or_else(|| panic!("{}: no node `{path}`", scenario.name())).id().index());
         let context: AnalysisContext = session.context().clone();
@@ -360,14 +347,14 @@ impl Comparison {
         options.max_time_step = options.time_step;
         options.min_time_step = dt_min;
         let circuit = session.circuit().expect("a session holds its circuit until it runs");
-        let result = circuit.transient(options, context).and_then(|mut solver| solver.solve()).unwrap_or_else(|error| panic!("{}: the transient does not solve on {}: {error}", scenario.name(), check.backend.name()));
+        let result = circuit.transient(options, context).and_then(|mut solver| solver.solve()).unwrap_or_else(|error| panic!("{}: the transient does not solve: {error}", scenario.name()));
         let steps: Vec<_> = result.iter().collect();
         let waveform = Waveform::new(steps.iter().map(|step| step.time()).collect(), steps.iter().map(|step| step.get_node(&id).unwrap_or_else(|| panic!("{}: no v({node})", scenario.name()))).collect());
         let Some(golden) = check.golden else { return };
         let wanted = golden.real(export);
         golden.expect_rows(export, &wanted, rows);
         for (time, voltage) in wanted {
-            let actual = waveform.at(time).unwrap_or_else(|| panic!("{}: {time:e} s lies outside the result on {}", scenario.name(), check.backend.name()));
+            let actual = waveform.at(time).unwrap_or_else(|| panic!("{}: {time:e} s lies outside the result", scenario.name()));
             check.assert(&ToleranceContract::TRAN_VOLTAGE, &format!("v({node})"), Coordinate::Time(time), voltage, actual);
         }
     }
@@ -387,7 +374,7 @@ impl Comparison {
         for kind in ["pole", "zero"] {
             let actual = ran.roots_of(kind);
             let wanted = Roots::printed(golden, kind);
-            assert_eq!(wanted.len(), actual.len(), "{}: ngspice lists {} {kind}s, the table gives {} on {}: {actual:?}", check.scenario, wanted.len(), actual.len(), check.backend.name());
+            assert_eq!(wanted.len(), actual.len(), "{}: ngspice lists {} {kind}s, the table gives {}: {actual:?}", check.scenario, wanted.len(), actual.len());
             for (index, (wanted, actual)) in wanted.iter().zip(&actual).enumerate() {
                 for (part, wanted, actual) in [("re", wanted.real, actual.real), ("im", wanted.imaginary, actual.imaginary)] {
                     check.assert(&ToleranceContract::PZ_ROOT, &format!("{kind}({}) {part}", index + 1), Coordinate::OperatingPoint, wanted, actual);
@@ -414,7 +401,7 @@ impl Comparison {
         let half = stabilize + period / 2.0;
         let closed = 1.0 / (1.0 + (-period / (2.0 * tau)).exp());
         let at_half = ran.row_at(half, step).unwrap_or_else(|| panic!("{}: the orbit holds no row at the end of the high half", scenario.name()));
-        let point = Point::new(scenario.name(), "v(vout), end of the high half", Coordinate::Time(half)).with_backend(check.backend.name());
+        let point = Point::new(scenario.name(), "v(vout), end of the high half", Coordinate::Time(half));
         ToleranceContract::TRAN_VOLTAGE.assert(&point, closed, ran.real(at_half, 1));
         let Some(golden) = check.golden else { return };
         let wanted = golden.real(export);
@@ -432,11 +419,11 @@ impl Comparison {
 
     /// The run fails `E0508` at the step after 1 us, and ngspice said it stopped at its floor.
     fn hold_step_floor(scenario: &Scenario, check: &Check) {
-        let failure = scenario.try_run(check.backend).err().unwrap_or_else(|| panic!("{}: the step no Newton iteration settles must fail on {}", scenario.name(), check.backend.name()));
+        let failure = scenario.try_run().err().unwrap_or_else(|| panic!("{}: the step no Newton iteration settles must fail", scenario.name()));
         let text = failure.to_string();
-        assert!(text.contains("E0508"), "{}: {text}", check.backend.name());
+        assert!(text.contains("E0508"), "{text}");
         let time = text.split("at t = ").nth(1).and_then(|rest| rest.split(' ').next()).and_then(|time| time.parse::<f64>().ok()).unwrap_or_else(|| panic!("{}: the time of the failing step is in `{text}`", scenario.name()));
-        assert!((1e-6..1e-6 + 1e-8).contains(&time), "{}: the failing step follows ngspice's 1 us: {text}", check.backend.name());
+        assert!((1e-6..1e-6 + 1e-8).contains(&time), "the failing step follows ngspice's 1 us: {text}");
         let Some(golden) = check.golden else { return };
         assert!(golden.said("Timestep too small"), "ngspice stops at the floor:\n{}", golden.captured());
         check.compared.set(check.compared.get() + 1);
@@ -444,8 +431,7 @@ impl Comparison {
 }
 
 impl Scenario {
-    /// Runs the scenario on every backend that runs it and holds each run to `comparison`
-    /// against ngspice.
+    /// Runs the scenario and holds the run to `comparison` against ngspice.
     fn hold(&self, comparison: &Comparison) {
         self.hold_against(comparison, &Ngspice::from_environment().run(self.name()));
     }
@@ -453,11 +439,9 @@ impl Scenario {
     /// [`hold`](Self::hold) against an ngspice run already made. With the comparison disabled
     /// (`NgspiceReference::Skipped`) the run is still made and nothing is compared.
     fn hold_against(&self, comparison: &Comparison, reference: &NgspiceReference) {
-        for backend in self.backends() {
-            let check = Check::new(self.name(), reference, backend);
-            comparison.hold(self, &check);
-            check.report();
-        }
+        let check = Check::new(self.name(), reference);
+        comparison.hold(self, &check);
+        check.report();
     }
 }
 
@@ -597,25 +581,23 @@ fn every_twin_has_a_scenario_test() {
 
 #[test]
 fn a_disabled_ngspice_still_runs_the_scenario() {
-    // the harness's skip line is printed and the scenario still gives its table on every backend
+    // the harness's skip line is printed and the scenario still gives its table
     let reference = Ngspice::new(NgspiceLookup::Skip).run("divider");
     assert!(matches!(reference, NgspiceReference::Skipped), "a disabled ngspice gives no golden");
     assert_eq!(Ngspice::skip_line("divider"), "SKIP divider: ngspice comparison disabled by PIPERINE_NGSPICE=skip");
     let scenario = Scenario::of("divider");
     scenario.hold_against(&Comparison::OperatingPoint { nodes: &["vin", "mid"] }, &reference);
-    for backend in scenario.backends() {
-        let ran = scenario.run(backend);
-        assert_eq!(ran.table.rows.len(), 2, "the divider's table holds vin and mid on {}", backend.name());
-        assert_eq!(ran.signal_ending(".mid"), 7.5, "the divider's mid on {} with nothing to compare against", backend.name());
-    }
+    let ran = scenario.run();
+    assert_eq!(ran.table.rows.len(), 2, "the divider's table holds vin and mid");
+    assert_eq!(ran.signal_ending(".mid"), 7.5, "the divider's mid with nothing to compare against");
 }
 
 #[test]
 fn each_scenario_runs_in_a_directory_of_its_own() {
-    // two scenarios on the compiled backend: each builds only its own design, in a directory of its own
-    let first = Scenario::of("divider").run(Backend::Rust);
-    let second = Scenario::of("isrc_r").run(Backend::Rust);
-    // the compiled backend keeps `rust/abi-<hash>` (the shared runtime) and one `rust/<hash>` per design
+    // two scenarios: each builds only its own design, in a directory of its own
+    let first = Scenario::of("divider").run();
+    let second = Scenario::of("isrc_r").run();
+    // a compiled run keeps `rust/abi-<hash>` (the shared runtime) and one `rust/<hash>` per design
     let designs = |ran: &Ran| -> Vec<String> {
         let found = std::fs::read_dir(ran.build_directory().join("rust")).expect("a compiled run builds into its directory");
         let mut names: Vec<String> = found.map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).filter(|name| !name.starts_with("abi-")).collect();

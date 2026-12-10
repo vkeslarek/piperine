@@ -147,7 +147,6 @@ impl BuiltListings {
         let output = Command::new(self.built.join(BuiltListings::binary(name)))
             .current_dir(directory)
             .env("PIPERINE_CACHE_DIR", CompileCache::shared().path())
-            .env_remove("PIPERINE_BACKEND")
             .output()
             .expect("the listing's binary runs");
         assert!(output.status.success(), "the Rust listing `{name}` fails:\n{}", String::from_utf8_lossy(&output.stderr));
@@ -156,7 +155,7 @@ impl BuiltListings {
 }
 
 /// The scenarios the Book shows, in its order: the chapter each is taught in is the one that holds its blocks.
-const SCENARIOS: [&str; 12] = ["first", "records", "frame", "verdict", "period", "sweep", "project", "diagnostics", "csv", "metadata", "actions", "interp"];
+const SCENARIOS: [&str; 11] = ["first", "records", "frame", "verdict", "period", "sweep", "project", "diagnostics", "csv", "metadata", "actions"];
 
 #[test]
 fn the_rust_listings_build_and_print_what_the_book_shows() {
@@ -261,12 +260,12 @@ fn the_python_only_claims_are_held_by_the_installed_package_test() {
 
 #[test]
 fn the_python_outcome_claims_are_held_by_the_installed_package_test() {
-    // host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~a88812e8, host~af78276c, host~fde46ee9 and
+    // host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~a88812e8, host~af78276c, host~fd0455cc and
     // host~44f20c77 (test_book.py), host~a05cecec (test_project.py) and host~cf9dc36f (test_verdict.py): the outcomes
     // chapter 23 states of the Python host are asserted by the installed-package tests, which name each claim
     let tests = ListingDirectory::repository().join("crates/piperine-python/tests");
     let held = [
-        ("test_book.py", vec!["host~c3ca6aa0", "host~2e9b18dd", "host~cf031d09", "host~a88812e8", "host~af78276c", "host~fde46ee9", "host~44f20c77"]),
+        ("test_book.py", vec!["host~c3ca6aa0", "host~2e9b18dd", "host~cf031d09", "host~a88812e8", "host~af78276c", "host~fd0455cc", "host~44f20c77"]),
         ("test_plot.py", vec!["host~e526b25f"]),
         ("test_project.py", vec!["host~a05cecec"]),
         ("test_verdict.py", vec!["host~cf9dc36f"]),

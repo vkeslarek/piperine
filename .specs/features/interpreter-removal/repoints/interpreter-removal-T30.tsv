@@ -1,0 +1,6 @@
+# T30 removed Backend, RuntimeSelection and SelectionError: the tests of the choice of a backend leave with their subject.
+retire piperine-api/lib::backend::tests::the_flag_then_the_variable_then_the_key_then_rust the choice of a backend is removed
+retire piperine-api/lib::settings::tests::the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust the choice of a backend is removed
+retire piperine-api/lib::the_selected_backend_is_the_flag_then_the_variable_then_the_key_then_rust the choice of a backend is removed
+retire piperine-api/lib::settings::tests::the_backend_alone_reads_the_same_three_places the choice of a backend is removed
+retire piperine-api/lib::settings::tests::a_bad_flag_is_the_flags_error_and_a_bad_variable_or_key_is_the_hosts the choice of a backend is removed

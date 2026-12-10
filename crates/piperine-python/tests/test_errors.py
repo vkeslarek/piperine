@@ -59,7 +59,7 @@ def host_failure(tmp_path: Path) -> piperine.Failure:
 
 
 def backend_failure(repository: Path, monkeypatch: pytest.MonkeyPatch) -> piperine.Failure:
-    """The compiled backend with a compiler that does not exist."""
+    """A compiler that does not exist."""
     with monkeypatch.context() as patch:
         patch.setenv("PIPERINE_RUSTC", "/no/such/rustc")
         with pytest.raises(piperine.Failure) as caught:

@@ -22,14 +22,14 @@ const PARAMS: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64
 struct Host;
 
 impl Host {
-    /// A Rust-backend operating-point session of `PARAMS`, in a cache of its own.
+    /// An operating-point session of `PARAMS`, in a cache of its own.
     fn session() -> (Session, tempfile::TempDir) {
         let cache = tempfile::tempdir().expect("a cache");
         let dir = tempfile::tempdir().expect("a source directory");
         let file: PathBuf = dir.path().join("top.msl");
         fs::write(&file, PARAMS).expect("the source");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         let session = Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));

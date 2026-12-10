@@ -1,4 +1,4 @@
-//! The body `Op(a)` the analog-operator tests of `piperine-ir`, `piperine-plan`, `piperine-interpreter` and
+//! The body `Op(a)` the analog-operator tests of `piperine-ir`, `piperine-plan` and
 //! `piperine-transpile` build by hand: one flow branch `(a, gnd)`, the param `td`, and the sites a test writes
 //! (delays, noise sources, session parameters, trace sites).
 

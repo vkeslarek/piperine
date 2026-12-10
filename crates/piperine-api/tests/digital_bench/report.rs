@@ -77,10 +77,10 @@ impl<'a> BenchReport<'a> {
     fn fusion_lines(&self, measurement: &BenchMeasurement) -> Vec<String> {
         let Some(report) = &measurement.fusion else { return Vec::new() };
         let name = &measurement.name;
-        let (domains, members, left) = report.plan.as_ref().map_or((0, 0, &[][..]), |plan| (plan.domains.len(), plan.domains.iter().map(|domain| domain.members.len()).sum::<usize>(), plan.left.as_slice()));
+        let (domains, members, left) = (report.plan.domains.len(), report.plan.domains.iter().map(|domain| domain.members.len()).sum::<usize>(), report.plan.left.as_slice());
         let mut lines = vec![format!("FUSION {name} {} domains={domains} fused_members={members}", report.decision.text().replace('\n', " "))];
         lines.extend(left.iter().map(|(path, exclusion)| format!("LEFT {name} {path}: {}", exclusion.text())));
-        if let Some(first) = report.plan.as_ref().and_then(|plan| plan.domains.first()) {
+        if let Some(first) = report.plan.domains.first() {
             let tracked = report.modes.iter().filter(|mode| **mode == piperine_plan::FusionMode::Tracked).count();
             lines.push(format!("MODE {name} runs full={} tracked={tracked}; domain 1 {}", report.modes.len() - tracked, first.mode.text()));
         }
@@ -144,7 +144,7 @@ mod tests {
         fn fused_measurement(name: &str, members: &[&str]) -> BenchMeasurement {
             let domain = piperine_plan::DomainReport { members: members.iter().map(|member| member.to_string()).collect(), closed: false, unstable: vec!["Top.clk".to_string()], mode: piperine_plan::DomainMode { mode: piperine_plan::FusionMode::Full, committed: 0, registers: 0 } };
             let plan = piperine_plan::FusionReport { domains: vec![domain], left: Vec::new() };
-            BenchMeasurement { fusion: Some(piperine_api::fusion::FusionRunReport { decision: Default::default(), modes: Vec::new(), plan: Some(plan) }), ..Fixture::measurement(name) }
+            BenchMeasurement { fusion: Some(piperine_api::fusion::FusionRunReport { decision: Default::default(), modes: Vec::new(), plan }), ..Fixture::measurement(name) }
         }
     }
 

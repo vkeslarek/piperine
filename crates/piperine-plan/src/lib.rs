@@ -1,8 +1,7 @@
-//! What the two backends of an `Ir` share (feature `ir-rust`, MD-63): the plan of a body (its ABI
+//! What the transpiler of an `Ir` reads (feature `ir-rust`, MD-63): the plan of a body (its ABI
 //! shape and what each function of that shape computes) and the circuit of a design, built over
-//! whatever supplies the module of each body. The interpreter (`piperine-interpreter`) and the
-//! transpiler (`piperine-transpile`) read one plan, so pins, read order, partial order and affine
-//! flags cannot drift between them. `error` holds the error of planning a body `Ir::check` refuses.
+//! whatever supplies the module of each body. The transpiler (`piperine-transpile`) prints one
+//! plan, so pins, read order, partial order and affine flags have one source. `error` holds the error of planning a body `Ir::check` refuses.
 //!
 //! - `plan`, `pin`, `resolved`, `array`: the plan of one body and the layouts of its pins, of a resolved net and of an array
 //!   of carriers; `digital`, `composite`, `widths`: the digital half of a plan and the layouts of aggregates and number widths;

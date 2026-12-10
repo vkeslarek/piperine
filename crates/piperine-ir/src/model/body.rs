@@ -66,8 +66,8 @@ pub struct BodyData {
     /// (`Statement::Trace`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) traces: Vec<TraceSite>,
-    /// The `ddx` calls the elaborator differentiated (§14.2), by index, kept so a reader and the
-    /// interpreter see where one was.
+    /// The `ddx` calls the elaborator differentiated (§14.2), by index, kept so a reader
+    /// sees where one was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) partial_derivatives: Vec<PartialDerivative>,
     /// The modules placed in an expression whose nodes or `analog` statements joined this body.

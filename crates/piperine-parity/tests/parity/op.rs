@@ -1,25 +1,22 @@
 //! Scope: operating-point parity: the node voltages
-//! of a `Dc` solve of each twin, on each selected backend, agree with the values ngspice prints for
+//! of a `Dc` solve of each twin, as the compiled design, agree with the values ngspice prints for
 //! its `.cir`, under `DC_VOLTAGE`. One test per fixture, named after it; ngspice runs once per twin.
 
 use piperine_language::elaboration::StructuralOverrides;
-use piperine_parity::backend::BackendSelection;
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_parity::operating_point::OperatingPoint;
 use piperine_solver::prelude::AnalysisContext;
 
-/// An operating-point twin held to the ngspice reference on every selected backend.
+/// An operating-point twin held to the ngspice reference.
 struct OperatingPointComparison;
 
 impl OperatingPointComparison {
-    /// Runs ngspice once for the twin and holds every selected backend to it.
+    /// Runs ngspice once for the twin and holds the compiled design to it.
     fn compare(twin: OperatingPoint) {
         let reference = Ngspice::from_environment().run(twin.fixture);
-        for backend in BackendSelection::selected() {
-            twin.compare_on(&reference, backend);
-        }
+        twin.compare_against(&reference);
     }
 }
 
@@ -42,9 +39,7 @@ fn isrc_r() {
 fn diode_rs() {
     // `DiodeRs` with rs = 100 (`i(a, ai) +> v(a, ai) / rs`) against ngspice's diode with `rs=100`.
     let reference = Ngspice::from_environment().run("diode_rs");
-    for backend in BackendSelection::compiled() {
-        OperatingPoint { fixture: "diode_rs", nodes: &["vin", "a"] }.compare_on(&reference, backend);
-    }
+    OperatingPoint { fixture: "diode_rs", nodes: &["vin", "a"] }.compare_against(&reference);
 }
 
 #[test]
@@ -54,17 +49,15 @@ fn diode_series_resistance_with_series_resistance_zero_merges_and_matches_resist
     // (one node fewer than the rs = 100 circuit) and the solve is `rdiode.cir`'s clamp: `v(a)` equals
     // ngspice's `v(out)` under `DC_VOLTAGE`.
     let reference = Ngspice::from_environment().run("rdiode");
-    for backend in BackendSelection::compiled() {
-        let series = Bench::load_on("diode_rs", backend);
-        let mut merged = Bench::load_file_with_on("diode_rs", Bench::twin_path("diode_rs"), backend, &StructuralOverrides::new(&[("d1.rs".to_string(), 0.0)]));
-        assert_eq!(merged.ir().nodes().count() + 1, series.ir().nodes().count(), "{}: rs = 0 merges a and ai", backend.name());
-        let a = merged.node("a");
-        let solved = merged.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("rs = 0 does not solve on {}: {error}", backend.name()));
-        let actual = solved.get_node(&a).expect("v(a)");
-        let NgspiceReference::Golden(golden) = &reference else { continue };
-        let at = Point::new("diode_rs rs=0", "v(a)", Coordinate::OperatingPoint).with_ngspice(golden.version()).with_backend(backend.name());
-        ToleranceContract::DC_VOLTAGE.assert(&at, golden.printed("v(out)"), actual);
-    }
+    let series = Bench::load("diode_rs");
+    let mut merged = Bench::load_file_with("diode_rs", Bench::twin_path("diode_rs"), &StructuralOverrides::new(&[("d1.rs".to_string(), 0.0)]));
+    assert_eq!(merged.ir().nodes().count() + 1, series.ir().nodes().count(), "rs = 0 merges a and ai");
+    let a = merged.node("a");
+    let solved = merged.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("rs = 0 does not solve: {error}"));
+    let actual = solved.get_node(&a).expect("v(a)");
+    let NgspiceReference::Golden(golden) = &reference else { return };
+    let at = Point::new("diode_rs rs=0", "v(a)", Coordinate::OperatingPoint).with_ngspice(golden.version());
+    ToleranceContract::DC_VOLTAGE.assert(&at, golden.printed("v(out)"), actual);
 }
 
 #[test]
@@ -73,10 +66,8 @@ fn diode_series_resistance_runs_and_prints_the_skip_line_without_ngspice() {
     // `Ngspice::run`) and the twin is still built and solved: both nodes are read, none is compared.
     let reference = Ngspice::new(NgspiceLookup::Skip).run("diode_rs");
     assert!(matches!(reference, NgspiceReference::Skipped));
-    for backend in BackendSelection::compiled() {
-        let outcome = OperatingPoint { fixture: "diode_rs", nodes: &["vin", "a"] }.compare_on(&reference, backend);
-        assert_eq!((outcome.solved, outcome.compared), (2, 0), "{}", backend.name());
-    }
+    let outcome = OperatingPoint { fixture: "diode_rs", nodes: &["vin", "a"] }.compare_against(&reference);
+    assert_eq!((outcome.solved, outcome.compared), (2, 0));
 }
 
 #[test]

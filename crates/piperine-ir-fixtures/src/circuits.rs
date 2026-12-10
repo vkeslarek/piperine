@@ -3,11 +3,11 @@
 //! at 0. Each is a top body with signal nodes and child placements, as the `.msl` twins read.
 
 use piperine_ir::{
-    BodyId, BodyNode, BodySpec, Branch, Child, TypeConstant, InstanceSpec, Ir, IrBuilder, NodeRef,
-    NodeRole, NodeSpec, IrOrigin, IrReal, Terminal,
+    Addend, AnalogSite, BodyId, BodyNode, BodySpec, Branch, BranchKind, Child, TypeConstant, InstanceSpec, Ir, IrBuilder, Local, NodeRef,
+    NodeRole, NodeSpec, IrOrigin, IrReal, Operator, QuantityRole, Statement, Terminal, ValueType,
 };
 
-use crate::devices::Devices;
+use crate::devices::{Devices, ExpressionBuilder};
 
 /// One child placement: its name, body, terminals (`None` is ground) and bound params.
 pub struct ChildPlacement {
@@ -127,6 +127,76 @@ impl HandCircuits {
     /// `RcLowpass`: a source with `ac = 1`, 1 k, 1.59 nF to ground.
     pub fn rc_lowpass() -> Ir {
         Self::rc("RcLowpass", None, vec![0.0, 1.0])
+    }
+
+    /// `Quiet`: a top body with one held signal `s = 0.25` and an `analog` block holding one `let` and no contribution.
+    pub fn quiet() -> Ir {
+        let at = |line: u32| IrOrigin { file: "odd.msl".into(), line, column: 3 };
+        let mut b = IrBuilder::new();
+        let el = Devices::electrical(&mut b);
+        let mut e = ExpressionBuilder::new(&mut b, "odd.msl", 4, 9);
+        let one = e.real(1.0);
+        let let_x = b.statement(Statement::Let { local: 0, initial_value: one });
+        let body = b.body(BodySpec {
+            name: "Quiet".into(),
+            origin: at(1),
+            params: vec![],
+            nodes: vec![BodyNode { name: "s".into(), nature: el, role: NodeRole::Signal, initial_value: Some(IrReal::new(0.25)), origin: at(2) }],
+            branches: vec![],
+            limits: vec![],
+            stimuli: vec![],
+            locals: vec![piperine_ir::Local { name: "x".into(), value_type: piperine_ir::ValueType::F64, mutable: false }],
+            analog: Some(vec![let_x]),
+            children: vec![],
+        });
+        let top = b.next_instance_id();
+        let s = b.node(NodeSpec { path: "Quiet.s".into(), nature: el, declared_by: top, initial_value: Some(IrReal::new(0.25)), origin: at(2) });
+        let top = b.instance(InstanceSpec {
+            path: "Quiet".into(),
+            name: "Quiet".into(),
+            body,
+            parent: None,
+            nodes: vec![NodeRef::Node(s)],
+            params: vec![],
+            origin: at(1),
+        });
+        b.finish(top)
+    }
+
+    /// `Hold(p, n)`: `i(p, n) +> limit(x, |new, old| old, seed)`, the closure returning `old` so the limited value shows
+    /// which `old` was taken. `x` is `v(p, n)`. Locals: new 0, old 1.
+    pub fn hold(seed: Option<f64>) -> Ir {
+        let mut b = IrBuilder::new();
+        let el = Devices::electrical(&mut b);
+        let mut e = ExpressionBuilder::new(&mut b, "hold.msl", 3, 9);
+        let x = e.probe(Terminal::Node(0), Terminal::Node(1));
+        e.at(3, 30);
+        let old = e.local(1);
+        let f = e.closure(vec![0, 1], old);
+        let seed = seed.map(|s| e.real(s));
+        let limited = e.limit(0, x, f, seed);
+        let contribute = b.statement(Statement::Contribute {
+            branch: 0,
+            quantity: QuantityRole::Flow,
+            addends: vec![Addend { operator: Operator::Direct, negated: false, value: limited }],
+        });
+        let at = |line: u32| IrOrigin { file: "hold.msl".into(), line, column: 1 };
+        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1) };
+        let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: false };
+        let body = b.body(BodySpec {
+            name: "Hold".into(),
+            origin: at(1),
+            params: vec![],
+            nodes: vec![port("p"), port("n")],
+            branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
+            limits: vec![AnalogSite { name: "y".into(), origin: at(3), enabled: None }],
+            stimuli: vec![],
+            locals: vec![local("new"), local("old")],
+            analog: Some(vec![contribute]),
+            children: vec![],
+        });
+        let top = Devices::alone(&mut b, body, "H", 1, vec![]);
+        b.finish(top)
     }
 
     /// `RcHeld`: a 1 V source, 1 k, 1.59 nF, with `out` held at 0 V.

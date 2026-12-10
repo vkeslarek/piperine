@@ -736,7 +736,7 @@ Proof: run apilib | test recorder::tests::a_row_past_the_last_step_fails ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C24** - `tran_rc` on the grid through a session is bit-equal to `Table::on_grid` over the per-step table, on both backends. (LR-06, AC 1; T10)
-Proof: run grid | test the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends ... ok
+Proof: run grid | test grid::the_gridded_tran_rc_is_bit_equal_to_on_grid ... ok
 
 **C25** - A discrete column that changes only at accepted steps equals `Table::on_grid`'s. (LR-06, AC 2; T9)
 Proof: run apilib | test recorder::tests::a_discrete_column_that_changes_only_at_steps_equals_on_grid ... ok

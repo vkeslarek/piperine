@@ -1,5 +1,5 @@
 //! Locating and running `rustc` (checks C14, C15, C17): a
-//! compiler that is not there is named and the interpreter is offered; one below 1.85 is refused
+//! compiler that is not there is named with how to provide one, and so is a missing linker; one below 1.85 is refused
 //! with both versions; `rustc` runs directly and no `cargo` is ever called. The compilers here
 //! are shell wrappers written into a temp dir.
 #![cfg(unix)]
@@ -28,10 +28,10 @@ impl CompilerScript {
     }
 }
 
-// RS-03 AC 2: no compiler -> an error that names `rustc` as missing and says the interpreter
-// needs none.
+// RS-03 AC 2, IR-P2 AC 9: no compiler -> an error that names `rustc` as missing and how to provide
+// it, and names no fallback.
 #[test]
-fn a_missing_compiler_is_named_and_the_interpreter_is_offered() {
+fn a_missing_compiler_is_named_with_how_to_provide_one() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("no-such-rustc");
     let err = Rustc::locate(&CompilerScript::settings(&missing)).expect_err("no compiler there");
@@ -39,7 +39,21 @@ fn a_missing_compiler_is_named_and_the_interpreter_is_offered() {
     let text = err.to_string();
     assert!(text.contains("rustc"), "{text}");
     assert!(text.contains("no-such-rustc"), "names where it looked: {text}");
-    assert!(text.contains("interpreter backend needs no compiler"), "{text}");
+    assert!(text.contains("install a Rust toolchain or set PIPERINE_RUSTC"), "how to provide one: {text}");
+    // the path looked at is the test's own directory, whatever its name: the rest of the text names no fallback
+    assert!(!text.replace(&missing.display().to_string(), "").contains("interp"), "{text}");
+}
+
+// IR-P2 AC 9: no system linker -> an error that names the linker, where it looked and the command
+// that installs it, and names no fallback.
+#[test]
+fn a_missing_linker_is_named_with_its_install_hint() {
+    let err = TranspileError::NoLinker { looked_for: "`cc` on PATH".to_string(), hint: "sudo apt install build-essential" };
+    let text = err.to_string();
+    assert!(text.contains("system linker"), "{text}");
+    assert!(text.contains("`cc` on PATH"), "names where it looked: {text}");
+    assert!(text.contains("install it with `sudo apt install build-essential`"), "the install hint: {text}");
+    assert!(!text.contains("interp"), "{text}");
 }
 
 // RS-03 AC 4: below 1.85 -> an error naming the version found and the version required.

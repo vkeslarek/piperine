@@ -91,7 +91,7 @@ impl NativeProject {
         crate::session::NativeSession::open(py, self.project.clone(), run, keywords)
     }
 
-    /// Every stage before a backend; a single failure is raised as its mapped exception, several
+    /// Every stage before the design is built; a single failure is raised as its mapped exception, several
     /// as a Python `ExceptionGroup` preserving their order and individual codes.
     fn check(&self, py: Python<'_>) -> PyResult<NativeChecked> {
         match self.project.check() {

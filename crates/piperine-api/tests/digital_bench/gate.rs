@@ -115,7 +115,7 @@ impl GateDeclaration {
     /// The verdict of a case whose fusion report must list `count` members under `prefix` in its domains, skipped when the case did not run.
     fn fused(results: &BenchResults, case: &str, prefix: &str, count: usize) -> BenchVerdict {
         let Some(measurement) = results.measurement(case) else { return BenchVerdict::Skipped(results.reason_missing(&[case])) };
-        let Some(plan) = measurement.fusion.as_ref().and_then(|report| report.plan.as_ref()) else {
+        let Some(plan) = measurement.fusion.as_ref().map(|report| &report.plan) else {
             return BenchVerdict::Skipped("the run fused nothing and reports no plan".to_string());
         };
         let fused = plan.domains.iter().flat_map(|domain| domain.members.iter()).filter(|member| member.starts_with(prefix)).count();

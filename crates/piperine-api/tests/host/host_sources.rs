@@ -11,7 +11,7 @@ use piperine_api::{TableCell, Failure, NodeSource, RequestOverrides, ApiProject,
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
-/// The runs of these tests: a design written by the test, opened on the Rust backend.
+/// The runs of these tests: a design written by the test, opened.
 struct Bench;
 
 impl Bench {
@@ -29,14 +29,14 @@ impl Bench {
         Self::open(top, RequestOverrides { analysis: Some("transient".into()), stop: Some(stop), max_step: Some(max_step), print_step: Some(print_step), print: vec!["a".into()], ..RequestOverrides::default() })
     }
 
-    /// A session of `Top`, the text of `top` after `DEVICES`, with `extra` on top of the backend
+    /// A session of `Top`, the text of `top` after `DEVICES`, with `extra` on top of the compiler
     /// and the top.
     fn open(top: &str, extra: RequestOverrides) -> Session {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, format!("{}\n{top}", Self::DEVICES)).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), ..extra };
+        let overrides = RequestOverrides { top: Some("Top".into()), ..extra };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
