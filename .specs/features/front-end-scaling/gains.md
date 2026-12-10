@@ -52,6 +52,22 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
   0.3 s to 1.8 s on `chain10000`, a cost the rows of T25 pay back. T25 moves every discrete pin (the params among
   them) into the table: the source of `flops10000` from 4.64 MB to 2.79 MB, of `chain10000` from 4.39 MB to
   1.17 MB, the table to 786 kB and 770 kB. Each row is the mean of the two rounds.
+- 2026-12-10, T26 and T27: the T25 binary (`a65fd9bf0`), the T26 binary (`bb337195c`) and the T27 binary
+  (`00a372742`), whole opens, each library built by `rustc` on core 2 with nothing else running (load 1.8 to 3.0):
+  `grid100000` once per binary from 17:15 to 17:21, then `flops10000`, `pipeline10000`, `chain10000` and `grid10000`
+  alternated twice from 17:21 to 17:23 (the 10 000 rows are the means of the two rounds). An earlier run of the T26
+  binary on `grid100000` at 17:01, beside this lane's build (load 2 to 12), built in 248.9 s; it is not a row, the
+  quiet run is. The sources: `grid100000` 28.8 MB (T25), 20.7 MB (T26), 33 kB (T27), its table 190 kB, 3.39 MB,
+  6.99 MB; at 10 000 every series prints 31 kB to 37 kB of source after T27 (`flops10000` 2.79 MB at T25, 2.06 MB at
+  T26). `rustc`'s peak resident memory on `grid100000` (`/usr/bin/time` around it, through a `rustc` on `PATH` that
+  wraps the toolchain's): 2.08 GB (T25), 1.99 GB (T26), 0.33 GB (T27). `chain10000` builds 0.25 s slower at T27 than
+  at T26: the place readers are code every unit carries.
+- 2026-12-10, T26, what `rustc` holds per table byte: the same entry built twice by the same wrapper, once with its
+  table and once with a table of a header alone (16 bytes), the difference of `rustc`'s peak resident memory over the
+  difference of the bytes. `grid100000` at T26: 1 988 444 kB against 1 984 900 kB for 3 389 884 bytes, 1.07 bytes
+  per table byte (the peak is the code's: the table is held before it). At T27, where the table is most of what
+  `rustc` reads: 334 668 kB against 227 136 kB for 6 990 324 bytes, 15.8 bytes per table byte, under the 19 of
+  design.md §6.4; the build 2.30 s against 2.14 s.
 
 ## Rows
 
@@ -132,6 +148,17 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 | T25 | chain10000 | build | 33.734 | 3.080 | T25 |
 | T25 | flops10000 | cold | 15.718 | 4.155 | T25 |
 | T25 | chain10000 | cold | 34.584 | 3.905 | T25 |
+| T26 | grid100000 | build | 178.012 | 174.931 | T26 |
+| T26 | flops10000 | build | 3.402 | 3.261 | T26 |
+| T26 | pipeline10000 | build | 4.754 | 3.570 | T26 |
+| T26 | chain10000 | build | 3.129 | 2.042 | T26 |
+| T26 | grid10000 | build | 3.520 | 3.397 | T26 |
+| T27 | grid100000 | build | 174.931 | 2.361 | T27 |
+| T27 | grid100000 | cold | 176.216 | 3.557 | T27 |
+| T27 | flops10000 | build | 3.261 | 2.155 | T27 |
+| T27 | pipeline10000 | build | 3.570 | 2.352 | T27 |
+| T27 | chain10000 | build | 2.042 | 2.289 | T27 |
+| T27 | grid10000 | build | 3.397 | 2.243 | T27 |
 
 ## The front end at 100 000 (T15)
 
