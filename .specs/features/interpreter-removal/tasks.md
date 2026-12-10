@@ -531,9 +531,9 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Every kept assertion is unchanged, the step counts of `a_smaller_trtol_takes_more_steps` and `a_run_past_max_steps_fails_and_succeeds_when_raised` included; a count that differs stops the task
-- [ ] `coverage.tsv` and repoint map updated; run time before and after in the commit message
-- [ ] Gate passes: `cargo test -p piperine-api --test params --test host`
+- [x] Every kept assertion is unchanged, the step counts of `a_smaller_trtol_takes_more_steps` and `a_run_past_max_steps_fails_and_succeeds_when_raised` included; a count that differs stops the task
+- [x] `coverage.tsv` and repoint map updated; run time before and after in the commit message
+- [x] Gate passes: `cargo test -p piperine-api --test params --test host`
 
 **Tests**: integration
 **Gate**: Quick

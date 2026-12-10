@@ -190,3 +190,4 @@ crates/piperine-api/src/session.rs::set_at_refuses_a_structural_param_after_the_
 crates/piperine-api/tests/session/session.rs::the_interpreter_refusal_names_the_body_and_the_rust_backend	removed: only subject		the interpreter and its refusal are removed
 crates/piperine-api/tests/session/session.rs::a_top_with_a_node_port_is_refused_by_the_interpreter_naming_the_host_source	removed: only subject		the interpreter and its refusal are removed
 crates/piperine-api/tests/session/session.rs::describing_a_set_the_interpreter_cannot_derive_names_the_interpreter_not_the_plan	removed: only subject		the interpreter walk that could not derive is removed
+crates/piperine-api/tests/host/derived.rs::the_interpreter_refuses_a_set_a_method_call_placement_derives_from	removed: only subject		the interpreter and its refusal are removed

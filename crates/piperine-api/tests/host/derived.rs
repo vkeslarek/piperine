@@ -268,17 +268,6 @@ fn a_method_call_placement_derives_in_a_timed_set() {
 }
 
 #[test]
-fn the_interpreter_refuses_a_set_a_method_call_placement_derives_from() {
-    // HII-20 AC 2 (F1): the interpreter does not recompute, so it refuses and names the child
-    // param and `--backend rust` (it accepted the set and printed the stale 0.5)
-    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), RequestOverrides { backend: Some("interp".into()), ..DerivedSession::op() });
-    match session.set_at("Top.m.rr", 3000.0, 0.0) {
-        Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.m.res.r") && message.contains("--backend rust"), "{message}"),
-        other => panic!("expected E0802, found {other:?}"),
-    }
-}
-
-#[test]
 fn a_timed_set_derives_against_the_sets_due_before_it() {
     // HII-18 AC 3 and HII-13 (F2): `q = 1500` at 2 us given BEFORE `k = 3` at 0. At the time of `q`
     // the table holds k = 3, so rr = 1500 * 3 = 4500 after 2 us: 0.6 (q * k = 500 * 3) at the rows
