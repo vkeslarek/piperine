@@ -382,9 +382,9 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every `Run` line of this file names a target `cargo test --no-run` builds
-- [ ] every path of design §2 and §12.7 exists or is marked "to be created"
-- [ ] baseline.md has the commit, the timings, the bound and the green targets
+- [x] every `Run` line of this file names a target `cargo test --no-run` builds
+- [x] every path of design §2 and §12.7 exists or is marked "to be created"
+- [x] baseline.md has the commit, the timings, the bound and the green targets
 
 **Tests**: none
 **Gate**: Build
