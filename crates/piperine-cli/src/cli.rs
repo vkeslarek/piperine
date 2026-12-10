@@ -158,7 +158,6 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "print", kind: ArgumentKind::Texts { value: "SIGNAL" }, help: "a signal to print (repeatable)" },
             ArgumentRow { id: "stream", kind: ArgumentKind::Texts { value: "STREAM" }, help: "a record stream to print (repeatable)" },
             ArgumentRow { id: "param", kind: ArgumentKind::Given, help: "set a parameter before the run: <path>=<value> (repeatable)" },
-            ArgumentRow { id: "backend", kind: ArgumentKind::Text { value: "BACKEND" }, help: "the backend: rust or interp" },
             ArgumentRow { id: "csv", kind: ArgumentKind::Path { value: "FILE" }, help: "write the table as CSV to this file" },
             ArgumentRow { id: "records", kind: ArgumentKind::Path { value: "FILE" }, help: "write the records as JSON Lines to this file" },
             ArgumentRow { id: "plot", kind: ArgumentKind::Path { value: "FILE" }, help: "write the plot as SVG to this file" },
@@ -403,7 +402,7 @@ impl Cli {
             streams: texts("stream"),
             params: Vec::new(),
             param_texts: Cli::given_params(m),
-            backend: text("backend"),
+            backend: None,
             csv: path("csv"),
             records: path("records"),
             plot: path("plot"),
@@ -551,7 +550,7 @@ mod tests {
         // (`--print` and `--stream`, `--param` for the three list keys), and no flag besides
         // those and `--project` exists (`--help` is clap's, added when the command is built)
         let flags = [
-            "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "backend", "csv", "records", "plot", "all-checks",
+            "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "csv", "records", "plot", "all-checks",
             "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
         ];
         let command = Cli::command();
@@ -564,7 +563,7 @@ mod tests {
         // each flag reaches its field, as the spelled-out value (repeatable flags in order)
         let args = [
             "piperine", "run", "x", "--bench", "b.msl", "--top", "Top", "--analysis", "transient", "--stop", "1e-3", "--max-step", "1e-6", "--print-step", "1e-5", "--sweep", "v1.dc", "--from", "-1", "--to", "5",
-            "--step", "0.5", "--per-decade", "10", "--points", "20", "--print", "a", "--print", "b", "--stream", "s1", "--stream", "s2", "--param", "r1.r=2000", "--param", "c1.c=1e-9", "--backend", "interp",
+            "--step", "0.5", "--per-decade", "10", "--points", "20", "--print", "a", "--print", "b", "--stream", "s1", "--stream", "s2", "--param", "r1.r=2000", "--param", "c1.c=1e-9",
             "--csv", "o.csv", "--records", "r.jsonl", "--plot", "p.svg", "--all-checks",
             "--reltol", "1e-4", "--abstol", "1e-13", "--vntol", "2e-6", "--trtol", "5", "--temp", "-40", "--resolution", "1e-12", "--maxrounds", "30", "--maxmicro", "500", "--max-steps", "4000000", "--nodeset", "Top.a=1.5",
             "--nodeset", "Top.b=0", "--input", "v1", "--output", "Top.out", "--wrt", "r1.r", "--wrt", "r2.r", "--period", "1e-3", "--tstab", "5e-3",
@@ -589,7 +588,7 @@ mod tests {
             streams: vec!["s1".into(), "s2".into()],
             params: vec![],
             param_texts: vec![("r1.r".into(), "2000".into()), ("c1.c".into(), "1e-9".into())],
-            backend: Some("interp".into()),
+            backend: None,
             csv: Some("o.csv".into()),
             records: Some("r.jsonl".into()),
             plot: Some("p.svg".into()),

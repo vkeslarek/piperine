@@ -596,10 +596,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `piperine run --help` lists no `--backend`; `every_run_key_has_its_flag` passes without it
-- [ ] The two new tests pass and their rows leave `allowances/proof_ledger.tsv`
-- [ ] `coverage.tsv` holds the removed test (`removed: only subject`)
-- [ ] Gate passes: `cargo test -p piperine-cli`
+- [x] `piperine run --help` lists no `--backend`; `every_run_key_has_its_flag` passes without it
+- [x] The two new tests pass and their rows leave `allowances/proof_ledger.tsv`
+- [x] `coverage.tsv` holds the removed test (`removed: only subject`)
+- [x] Gate passes: `cargo test -p piperine-cli`
 
 **Tests**: integration
 **Gate**: Quick

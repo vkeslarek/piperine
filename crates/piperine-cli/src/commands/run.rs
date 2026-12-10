@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Backend, CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, RuntimeSelection, SelectionError, Session, Settings, Table, ApiVerdict};
+use piperine_api::{Backend, CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
@@ -229,25 +229,17 @@ impl RunCommand {
         Ok(())
     }
 
-    /// The run's request and the selected settings: the flag, then `PIPERINE_BACKEND`, then the
-    /// run's `backend` key, then `rust`; the API selects both.
+    /// The run's request and the settings of this process's environment.
     fn selected(&self, project: &ApiProject, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
         let mut spec = project.request(name, &RequestOverrides { backend: None, ..self.overrides.clone() })?;
-        let selection = RuntimeSelection::from_environment(self.overrides.backend.as_deref(), spec.backend.as_deref()).map_err(|error| match error {
-            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
-            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
-        })?;
-        spec.backend = Some(selection.backend.name().into());
-        Ok((spec, selection.settings))
+        let settings = Settings::from_environment().map_err(|error| CommandRunStop::Failed(Failure::Backend(error.to_string())))?;
+        spec.backend = Some(RunCommand::backend(&spec)?.name().into());
+        Ok((spec, settings))
     }
 
-    /// For a command that already holds its settings: the flag, then
-    /// `PIPERINE_BACKEND`, then the run's `backend` key, then `rust`; the API selects it.
-    pub(crate) fn backend(flag: Option<&str>, spec: &RunSpec) -> Result<Backend, CommandRunStop> {
-        RuntimeSelection::backend_from_environment(flag, spec.backend.as_deref()).map_err(|error| match error {
-            SelectionError::Flag(failure) => CommandRunStop::Usage(failure),
-            SelectionError::Other(failure) => CommandRunStop::Failed(failure),
-        })
+    /// The backend of a request that already holds its settings: the run's own key, `rust` when it has none.
+    pub(crate) fn backend(spec: &RunSpec) -> Result<Backend, CommandRunStop> {
+        Backend::choose(None, None, spec.backend.as_deref()).map_err(CommandRunStop::Failed)
     }
 
     /// The line on standard error that says the run's design is being compiled, flushed before

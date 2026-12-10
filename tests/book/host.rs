@@ -147,7 +147,6 @@ impl BuiltListings {
         let output = Command::new(self.built.join(BuiltListings::binary(name)))
             .current_dir(directory)
             .env("PIPERINE_CACHE_DIR", CompileCache::shared().path())
-            .env_remove("PIPERINE_BACKEND")
             .output()
             .expect("the listing's binary runs");
         assert!(output.status.success(), "the Rust listing `{name}` fails:\n{}", String::from_utf8_lossy(&output.stderr));

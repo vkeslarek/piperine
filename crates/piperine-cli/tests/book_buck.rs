@@ -72,7 +72,6 @@ mod book_listing {
                 .args(&words[1..])
                 .current_dir(Self::repository().join("examples").join(project))
                 .env("PIPERINE_CACHE_DIR", cache)
-                .env_remove("PIPERINE_BACKEND")
                 .output()
                 .expect("run piperine");
             assert_eq!(out.status.code(), Some(0), "`{}`: stderr:\n{}", self.command, String::from_utf8_lossy(&out.stderr));

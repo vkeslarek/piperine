@@ -103,7 +103,7 @@ impl TestCommand {
         spec.records = None;
         spec.plot = None;
         spec.streams = Vec::new();
-        let backend = match RunCommand::backend(None, &spec) {
+        let backend = match RunCommand::backend(&spec) {
             Ok(backend) => backend,
             Err(CommandRunStop::Failed(failure) | CommandRunStop::Usage(failure)) => return Err(failure),
             Err(CommandRunStop::Closed(error)) => return Err(Failure::Backend(error.to_string())),

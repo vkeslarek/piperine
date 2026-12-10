@@ -69,7 +69,7 @@ impl BuildCommand {
     /// source after a compiled or cached line.
     fn build(&self, project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<String, Failure> {
         let mut spec = spec.clone();
-        let backend = match RunCommand::backend(None, &spec) {
+        let backend = match RunCommand::backend(&spec) {
             Ok(backend) => backend,
             Err(CommandRunStop::Failed(failure) | CommandRunStop::Usage(failure)) => return Err(failure),
             Err(CommandRunStop::Closed(error)) => return Err(Failure::Backend(error.to_string())),

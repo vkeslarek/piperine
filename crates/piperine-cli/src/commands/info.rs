@@ -57,7 +57,7 @@ impl InfoCommand {
         let first = project.runs().first().map(|run| run.name.clone());
         let name = if lone.is_some() { None } else { self.target.clone().or(first) };
         let spec = project.request(name.as_deref(), &overrides)?;
-        let backend = RunCommand::backend(None, &spec)?;
+        let backend = RunCommand::backend(&spec)?;
         let (top, metadata) = Session::describe(&project, &spec, &|| Settings::from_environment().map_err(|error| Failure::Backend(error.to_string())))?;
         let mut out = out.borrow_mut();
         writeln!(out, "info {}: top {top}, backend {}", spec.name, backend.name())?;

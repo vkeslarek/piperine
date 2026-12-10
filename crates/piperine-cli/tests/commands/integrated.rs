@@ -25,7 +25,7 @@ impl IntegratedPackage {
 
     /// `piperine <args>` in the package, with the shared cache.
     fn run(args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_piperine")).args(args).current_dir(IntegratedPackage::directory()).env("PIPERINE_CACHE_DIR", IntegratedPackage::cache()).env_remove("PIPERINE_BACKEND").output().expect("run piperine")
+        Command::new(env!("CARGO_BIN_EXE_piperine")).args(args).current_dir(IntegratedPackage::directory()).env("PIPERINE_CACHE_DIR", IntegratedPackage::cache()).output().expect("run piperine")
     }
 
     /// The standard output of `piperine run pi_loop`, run once; the run must have completed.

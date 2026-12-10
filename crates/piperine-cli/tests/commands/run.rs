@@ -139,7 +139,7 @@ fn a_first_compile_is_announced_on_stderr() {
     let store = cache.path().join("store");
     let run = |args: &[&str]| {
         let file = std::fs::File::create(&err).expect("a stderr file");
-        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(args).current_dir(ProjectDirectory::rc()).env("PIPERINE_CACHE_DIR", &store).env("PIPERINE_RUSTC", &wrapper).env_remove("PIPERINE_BACKEND").stderr(file).output().expect("run piperine")
+        Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(args).current_dir(ProjectDirectory::rc()).env("PIPERINE_CACHE_DIR", &store).env("PIPERINE_RUSTC", &wrapper).stderr(file).output().expect("run piperine")
     };
     let first = run(&["run", "op"]);
     let stderr = std::fs::read_to_string(&err).expect("stderr");
@@ -270,25 +270,35 @@ fn a_type_error_is_rendered_with_its_stage_and_exits_1() {
 }
 
 #[test]
-fn a_bad_backend_exits_2_for_the_flag_and_1_otherwise() {
-    // CLI-04 AC 8: a value that is no backend names the two valid ones; exit 2 for the flag, 1
-    // for `PIPERINE_BACKEND` and for the run's `backend` key
-    let flag = PiperineProcess::piperine_on_example(&["run", "op", "--backend", "spice"]);
-    let err = PiperineProcess::failed(&flag, 2);
-    assert!(err.contains("interp") && err.contains("rust"), "{err}");
-    let variable = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["run", "op"]).current_dir(ProjectDirectory::rc()).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).env("PIPERINE_BACKEND", "spice").output().expect("run");
-    let err = PiperineProcess::failed(&variable, 1);
-    assert!(err.contains("interp") && err.contains("rust"), "{err}");
-    let key = ProjectDirectory::written(&[
-        ("Piperine.toml", "[package]\nname = \"keyed\"\nversion = \"0.1.0\"\n\n[run.main]\nanalysis = \"op\"\nbackend = \"spice\"\n"),
-        ("src/lib.msl", "module Top() { signal a: Electrical; }\n"),
-    ]);
-    let out = PiperineProcess::piperine_cached(key.path(), CompileCache::shared().path(), &["run", "main"]);
-    let err = PiperineProcess::failed(&out, 1);
-    assert!(err.contains("interp") && err.contains("rust"), "{err}");
-    for out in [flag, variable, out] {
-        assert!(out.stdout.is_empty(), "{}", PiperineProcess::text(&out.stdout));
+fn the_backend_flag_is_an_unknown_argument() {
+    // CLI-04 AC 3, 4: the command line offers no choice of how a design runs: `--backend` is an
+    // argument no command defines, a usage error with nothing on standard output
+    for command in ["run", "build", "test", "info"] {
+        let out = PiperineProcess::piperine_on_example(&[command, "--backend", "rust"]);
+        let err = PiperineProcess::failed(&out, 2);
+        assert!(err.starts_with("error:") && err.contains("--backend") && err.contains("Usage:"), "{command}: {err}");
+        assert!(out.stdout.is_empty(), "{command}: {}", PiperineProcess::text(&out.stdout));
     }
+}
+
+#[test]
+fn the_backend_variable_changes_nothing() {
+    // CLI-04 AC 2: the retired backend variable is read by nothing (its name is spelled in parts so
+    // no live use of it is left in the sources), so a run prints the same bytes whatever it holds, a value that names no backend included
+    let stdout_with = |variable: Option<&str>| {
+        let mut command = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")));
+        command.args(["run", "op"]).current_dir(ProjectDirectory::rc()).env("PIPERINE_CACHE_DIR", CompileCache::shared().path());
+        if let Some(value) = variable {
+            command.env(["PIPERINE", "BACKEND"].join("_"), value);
+        }
+        let out = command.output().expect("run");
+        assert_eq!(out.status.code(), Some(0), "{variable:?}: {}", PiperineProcess::text(&out.stderr));
+        PiperineProcess::text(&out.stdout)
+    };
+    let unset = stdout_with(None);
+    assert!(unset.starts_with("run op: "), "{unset}");
+    assert_eq!(stdout_with(Some("interp")), unset, "the variable set to interp");
+    assert_eq!(stdout_with(Some("spice")), unset, "the variable set to spice");
 }
 
 #[test]

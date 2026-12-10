@@ -193,3 +193,4 @@ crates/piperine-api/tests/session/session.rs::describing_a_set_the_interpreter_c
 crates/piperine-api/tests/host/derived.rs::the_interpreter_refuses_a_set_a_method_call_placement_derives_from	removed: only subject		the interpreter and its refusal are removed
 crates/piperine-cli/tests/twins.rs::the_three_op_twins_run_on_both_backends	kept-compiled	crates/piperine-cli/tests/twins.rs::the_three_op_twins_run	renamed
 crates/piperine-cli/tests/twins.rs::the_sweep_and_transient_twins_run_on_both_backends	kept-compiled	crates/piperine-cli/tests/twins.rs::the_sweep_and_transient_twins_run	renamed
+crates/piperine-cli/tests/commands/run.rs::a_bad_backend_exits_2_for_the_flag_and_1_otherwise	removed: only subject		the flag, the variable and the key choosing a backend are removed; replaced by the_backend_flag_is_an_unknown_argument and the_backend_variable_changes_nothing
