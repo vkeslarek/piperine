@@ -8,7 +8,7 @@ Tokens are defined in Appendix A. B.3.2 holds the productions of the mixed-signa
 ## B.1 The mixed-signal constructs
 
 Every name and form of the language that is not part of the value language of Part I (§1.1 to §1.8, §3.7 to §3.9) or of the value library (Appendix H): what the language has for hardware, time and analysis.
-The language has **59** such constructs. Everything else a model uses is the standard library (§22), written in the language.
+The language has **60** such constructs. Everything else a model uses is the standard library (§22), written in the language.
 
 ### B.1.1 Count
 
@@ -22,12 +22,12 @@ The language has **59** such constructs. Everything else a model uses is the sta
 | types and traits | `Event`, `Analysis`, `uN`/`iN`/`fN`, `Repr`, `Nature` | 5 |
 | carrier and value methods | `changed` `prev` `others` `inflow` | 4 |
 | events | `at` `cross` `settle` | 3 |
-| analog | `ddt` `delay` `ddx` `limit` `noise` `ac_stim` `bound_step` | 7 |
+| analog | `ddt` `delay` `ddx` `limit` `noise` `ac_stim` `bound_step` `convolve` | 8 |
 | environment | `now` `freq` `temperature` `simparam` `analysis` | 5 |
 | attributes | `#[derivative]`, `#[derive(Repr)]`, `#[link]` on an extern module | 3 |
 | names | `gnd`; ABI strings `"osdi"`, `"cosim"`; reserved streams `sim`, `checks` | 5 |
 | forms | carrier fields in a `struct` (bundle); a module's name as a type and `Name { … }` as a value (template); the `Fn(P)` bound on modules; value inputs and a result on a module; `impl` on a nature or bundle, with a handle as `self`; `pub` on body items; `where` over const generics, on a module or a `fn` | 7 |
-| **total** |  | **59** |
+| **total** |  | **60** |
 
 ### B.1.2 The constructs, one by one
 
@@ -92,6 +92,7 @@ The language has **59** such constructs. Everything else a model uses is the sta
 | 57 | `pub` on body items | form | visible to the parent as `inst.name` | §8.2 |
 | 58 | `where` over const generics | form | a boolean constraint on a module or a `fn` | §8.1, §3 |
 | 59 | `alias` | contextual keyword | names a module with some of its params bound | §8.6 |
+| 60 | `convolve` | core module | its argument convolved with a kernel over its accepted history | §14.14 |
 
 > **Resolution.** Names that occur only inside a counted construct are counted with it. The quantity keys `access`, `units` and `abstol` belong to `nature` (2). The variants of `Analysis` belong to `Analysis` (21). `UInt`, `Int` and `Float` belong to row 22. `#[repr(uN)]` (§2) and `extern "C" fn` (§3) are counted with the value language, not here.
 
@@ -134,7 +135,7 @@ Positions, left to right: a body `let` or a value-input argument; a definition o
 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | yes | no | yes | yes | yes | yes ¹ | no |
 | `temperature()`, `simparam`, `analysis` of a kind | yes | yes | yes | yes | yes | yes | no |
 | `ddx`, `ac_stim` | yes ² | no | no | no | yes | yes ¹ | no |
-| placing `ddt`, `delay`, `limit`, `noise` | yes | no ³ | yes | no | yes | no | no |
+| placing `ddt`, `delay`, `limit`, `noise`, `convolve` | yes | no ³ | yes | no | yes | no | no |
 | placing any other module with a result | yes | yes ³ | yes | no | yes | no | no |
 | placing `cross`, `at` | as an `Event` | no | yes | no | no | no | no |
 | reading a named instance's result | yes | yes ³ | yes | yes | yes | no | no |

@@ -2398,7 +2398,7 @@ pub mod analog {
 #### 22.8.4 `std::core::structure`
 
 ```rust
-/// The core modules with state the solver reads (§14.5 to §14.8): placed where instances go and an `analog` block reads
+/// The core modules with state the solver reads (§14.5 to §14.8, §14.14): placed where instances go and an `analog` block reads
 /// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
     /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
@@ -2412,6 +2412,11 @@ pub mod structure {
 
     /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
     pub extern "intrinsic" module noise(psd: f64, name: Option<str>) -> f64 {}
+
+    /// `x` convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
+    /// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
+    /// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
+    pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x: f64, second_integral: K, steady: f64, response: R, reltol: Option<f64>, abstol: Option<f64>) -> f64 {}
 }
 ```
 

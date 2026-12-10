@@ -2598,15 +2598,17 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 **Executor**: Opus
 
 **Done when**:
-- [ ] `convolve` has its signature, its static rules and one row per kind of solve
-- [ ] `docs/abi/` states the operator's contract in one sentence, its fields with offsets (`Term` 64 bytes), its aspects 25 to 28 in ABI §7.1 and the access table, the V8 rule of one writer per term, and the bind check of the parameter cone
-- [ ] every `ABI §` cited by the design and this phase names a section that exists (the `documentation` target's citation guard)
-- [ ] both documents' guards pass (`spec_structure`, `documentation`)
-- [ ] the exported symbol and `MAJOR`/`MINOR` are unchanged
+- [x] `convolve` has its signature, its static rules and one row per kind of solve
+- [x] `docs/abi/` states the operator's contract in one sentence, its fields with offsets (`Term` 64 bytes), its aspects 25 to 28 in ABI §7.1 and the access table, the V8 rule of one writer per term, and the bind check of the parameter cone
+- [x] every `ABI §` cited by the design and this phase names a section that exists (the `documentation` target's citation guard)
+- [x] both documents' guards pass (`spec_structure`, `documentation`)
+- [x] the exported symbol and `MAJOR`/`MINOR` are unchanged
 
 **Tests**: `crates/piperine-language/tests/spec_structure/`, `crates/piperine-repository-guards/tests/documentation/`
 **Gate**: Build; Run spec
 **Commit**: `docs(spec): the convolve primitive`
+
+**Done (T84)**: Language: §14's table has the `convolve` row, §14 rule 5, §8.3.6, the §14 preamble and B.2's placing row name it with the others, and a new §14.14 holds the signature, the three descriptions of the kernel (a table), the low-pass as its example, static rules §14.14.1 to §14.14.4 (`E0458` for a capture that is not constant during an analysis, checked per instance; `reltol`/`abstol` constant during an analysis) and dynamic rules §14.14.5 to §14.14.11; §16.2's first table has its row in each kind of solve; §22.8.4's listing declares it; B.1 counts 60 (analog row 8, row 60 of B.1.2); the glossary has "convolution, kernel, second integral". `E0458` is free and is a row of `code_owners.tsv` and of `GAPS.md` §10 (10 of 193). ABI: `Term` gains `compaction_relative_tolerance` (@52) and `compaction_absolute_tolerance` (@56), 64 bytes; `CONVOLUTION` (4) is in §6 and §6.1's equation and table, and a new §6.1.1 states the contract (the history, the weights, `K(h)/h` as the partial, equilibrium, sweep, compaction); §7.1 gains aspects 25 to 28 and states its grouping by name; §7.3 gains two rows and conditions 4 (each kernel function writes one term's aspect only, reads only what decision 4 allows, declares no partial; the parameter cone at bind) and 5 (one writer of each kernel aspect per `CONVOLUTION` term, none for another operator); §10 V7 b and V8 name them and the bind check; §9.5 names the kernel values; `index.md` counts 28 aspects; Annexes A (the row of the merges by judgement, the term, the aspects, two rows of "where does X go?"), B, C, D (bind check, DC, a transient step, AC and noise) and E (the `TermSpecification` methods, `TermOperator::Convolution`, the reads and writes, the `#[term]` keys) follow. Symbol and `MAJOR`/`MINOR` unchanged. Design §15.4 records the names fixed. Decision (cheapest consistent): the Index row and the engine-table row of Part VII §22 are written with the declaration in `core.msl` by T87, since the `std` target holds them against what `std` declares. Red by design until T85: the layout and constant tests of `piperine-abi` and the Annex E key table of `piperine-abi-macros`. `spec_structure` (31) and `documentation` (28) pass.
 
 #### T85: `CONVOLUTION` in the device ABI
 

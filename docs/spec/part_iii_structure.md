@@ -524,7 +524,7 @@ value (§8.4), called with connections.
   result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A cycle of
   named expressions, value inputs and results in which every result has a direct dependence on the
   input it is entered by closes a loop with no unknown in it: an elaboration error.
-- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `cross` and `at` are
+- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross` and `at` are
   modules with a result implemented by the simulator (§14). They follow §8.3.1–§8.3.5 and no others.
   The result of each has a direct dependence on its value inputs.
 - **§8.3.7** Arguments follow §3.2. Connections and value inputs are positional, in port-list

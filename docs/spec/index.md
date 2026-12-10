@@ -313,6 +313,7 @@ Each term has one defining occurrence. The table points at it.
 | copy | [§1.4.6](part_i_values.md#14-typing-inference-and-conversion) |
 | converged | [§17.1](part_v_execution.md#171-convergence) |
 | converter | [§22.4](part_vii_stdlib.md#224-converters) |
+| convolution, kernel, second integral (of a kernel) | [§14.14](part_iv_behavior.md#1414-convolve) |
 | core primitive | [§14](part_iv_behavior.md#14-core-primitives) |
 | crate, crate root | [§3.5](part_i_values.md#35-crates) |
 | definition, delayed definition, anonymous definition | [§8.2](part_iii_structure.md#82-the-body) |

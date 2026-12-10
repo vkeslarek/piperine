@@ -730,7 +730,7 @@ Checked first against the design of `device-abi-simplification` (proposal v6, Pa
 | Authoring surface | `TermOperator::Convolution`, the `TermSpecification` and `ShapeBuilder` entries, the reading view, and the keys of `#[term(…)]` in `piperine-abi-macros` (ABI Annex E) |
 | Language | the core name `convolve`, its typing, rule 1's capture check |
 
-The names of the aspects and fields are this design's proposal; T84 fixes them in `docs/abi/` in that document's vocabulary before any code.
+The names of the aspects and fields are this design's proposal; T84 fixes them in `docs/abi/` in that document's vocabulary before any code. T84 fixed them: the operator `CONVOLUTION` (4), the `Term` fields `compaction_relative_tolerance` (@52) and `compaction_absolute_tolerance` (@56), the aspects `TERM_KERNEL_LAG` (25), `TERM_KERNEL_VALUE` (26), `TERM_STEADY_GAIN` (27) and `TERM_RESPONSE` (28), the semantics in ABI §6.1.1 and conditions 4 and 5 of ABI §7.3. Each of the three kernel functions writes one term's aspect and nothing else, and declares no partial.
 
 **Reconciled with `docs/abi/` (refinement 2026-12-08).** Four points of the table above meet rules `docs/abi/` now states. **Decided by the user on 2026-12-08, each as recommended below** (spec.md, "Decisions of 2026-12-08"); T84 writes them. The rows of the table above that say otherwise (a `Term` with function references) are superseded by these points.
 
