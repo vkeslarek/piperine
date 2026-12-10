@@ -35,7 +35,7 @@ Note on `Run twins`: with `ngspice` on `PATH`; a `SKIP` line fails it, so the co
 **Run py**: `rm -f /var/tmp/piperine-interp-wheels/*.whl && CARGO_TARGET_DIR=/var/tmp/piperine-target-interp CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/maturin build --manifest-path /home/keslarek/Git/piperine-interp/crates/piperine-python/Cargo.toml --features python -o /var/tmp/piperine-interp-wheels && /var/tmp/piperine-python-venv/bin/pip install --force-reinstall --no-deps /var/tmp/piperine-interp-wheels/*.whl && cd /var/tmp && CARGO_TARGET_DIR=/var/tmp/piperine-target-interp CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 /var/tmp/piperine-python-venv/bin/pytest -v -p no:cacheprovider --ignore=/home/keslarek/Git/piperine-interp/crates/piperine-python/tests/test_setup.py /home/keslarek/Git/piperine-interp/crates/piperine-python/tests`
 Note on `Run py`: the venv `/var/tmp/piperine-python-venv` holds `maturin` and `pytest`; T1 creates it if this machine has none.
 
-**This feature executes after `digital-performance` is on `main`.** Every path, type, line and test name below names the tree read at `f7aed7c08` (`feature/digital-performance-refine`). T1 rebases, re-takes them and corrects this file before any code is written.
+**This feature executes on `main` after `digital-performance`.** The branch `feature/interpreter-removal-exec` is rebased onto `a8d764f45` (done, pushed). T1 re-took the paths of this file and of design.md at that tree: every named existing file exists; the files the tasks create are the only ones missing. Corrections made by T1: `src/walk.rs` of the interpreter holds 6 tests (the design said 5), 72 in all; `coverage.tsv` lists them and the 43 tests the design's Oracle coverage names outside the crate; the uses of the interpreter outside the crate are the ones of the design's table plus `piperine-transpile/tests/digital/fused_library.rs` (T-listed under the oracle table) and four comments naming the crate (`piperine-analog-solver/src/device/flow.rs:73`, `piperine-ir-fixtures/src/operators.rs:1`, `piperine-plan/src/lib.rs:3`, `piperine-api/src/backend.rs:10`, deleted or reworded with their tasks).
 
 **Decisions A1 to A13** (spec.md, "Assumptions & Open Questions") are AFK decisions of 2026-12-10, approved by the orchestrator, for the user's review. If the user changes one: A2 (b) adds a rename task before T40; A3 (b) removes T21 and the header part of T37; A4 (b) adds an accepted-and-ignored arm to T30; A6 (b) stops the feature before T33.
 
@@ -171,10 +171,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `git grep -n piperine_interpreter -- crates` matches the uses table of design.md; a use the table lacks is added to it and to a task
-- [ ] `coverage.tsv` lists every test of `piperine-interpreter` and every test named in design.md; `coverage_check.py` (standard library, one class, no free function beyond `main`) fails on a row with an empty fate, on a `moved`/`kept-compiled` row whose new test no source file defines, and on a `#[test]` of `git show <base>:crates/piperine-interpreter` with no row
-- [ ] The venv of `Run py` exists and `maturin --version` answers
-- [ ] `validate_tasks.py interpreter-removal` exits 0
+- [x] `git grep -n piperine_interpreter -- crates` matches the uses table of design.md; a use the table lacks is added to it and to a task
+- [x] `coverage.tsv` lists every test of `piperine-interpreter` and every test named in design.md; `coverage_check.py` (standard library, one class, no free function beyond `main`) fails on a row with an empty fate, on a `moved`/`kept-compiled` row whose new test no source file defines, and on a `#[test]` of `git show <base>:crates/piperine-interpreter` with no row
+- [x] The venv of `Run py` exists and `maturin --version` answers
+- [x] `validate_tasks.py interpreter-removal` exits 0
 
 **Tests**: none
 **Gate**: Quick
