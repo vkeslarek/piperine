@@ -26,6 +26,8 @@ pub(in crate::types) struct DriveBook {
     /// The carriers handed to an `out` port of an instance, in source order, with where and in
     /// which file.
     pub(super) handed: Vec<(DeclarationId, Element, Span, crate::pom::FileId)>,
+    /// The list `handed` by carrier: what the coverage of one carrier reads.
+    pub(super) handed_carriers: super::book::HandedCarriers,
     /// The undelayed definitions in source order: the target, where, and the carriers its value
     /// reads (directly or through a `let`).
     loops: Vec<(DeclarationId, Span, BTreeSet<DeclarationId>)>,
@@ -33,9 +35,9 @@ pub(in crate::types) struct DriveBook {
     pub(super) elements: Vec<(DeclarationId, Element, DriveKind, Span)>,
     /// The carriers an undelayed definition drives: the definition gives the carrier its value from `(0, 0)`.
     pub(super) undelayed: BTreeSet<DeclarationId>,
-    /// The elements of arrays of carriers an undelayed definition drives, with where: those elements have a value from
-    /// `(0, 0)` on (`coverage.rs`).
-    pub(super) undelayed_elements: Vec<(DeclarationId, Element, Span)>,
+    /// The elements of arrays of carriers an undelayed definition drives, by carrier, with where in source order: those
+    /// elements have a value from `(0, 0)` on (`coverage.rs`).
+    pub(super) defined_elements: super::book::DefinedElements,
     /// The carriers a drive of which was refused as unsupported (a whole array, a sub-array): the refusal is the one
     /// diagnostic, so the carrier counts as driven and is not also reported as one nothing drives.
     pub(super) refused: BTreeSet<DeclarationId>,
@@ -210,7 +212,7 @@ impl CarrierTyping<'_, '_> {
         }
         // an initial value under a definition of some elements is the value of the others (§8.2.21, "on the levels defined"): `E0338` is raised once every element is defined (`coverage.rs`)
         if undelayed {
-            self.state.carriers.book.undelayed_elements.push((carrier, element, span));
+            self.state.carriers.book.defined_elements.define(carrier, element, span);
         }
         self.state.carriers.book.elements.push((carrier, element, DriveKind::Definition, span));
     }

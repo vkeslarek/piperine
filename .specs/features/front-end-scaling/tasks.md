@@ -420,15 +420,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_handed_carriers_are_visited_once_for_a_module`
-- [ ] the coverage tests (`E0338` and the driver diagnostics) pass unedited
-- [ ] `gains.md` gains this task's row (`COMPILE_BENCH_UNTIL=elaborate`, 10 000 and 30 000)
-- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+- [x] new test: `the_handed_carriers_are_visited_once_for_a_module`
+- [x] the coverage tests (`E0338` and the driver diagnostics) pass unedited
+- [x] `gains.md` gains this task's row (`COMPILE_BENCH_UNTIL=elaborate`, 10 000 and 30 000)
+- [x] Gate check passes: quick (`cargo test -p piperine-language`), bench
 
 **Tests**: integration
 **Gate**: bench
 
 **Commit**: `perf(language): the coverage of a carrier reads the carriers handed by key`
+
+**Done (T10)**: `HandedCarriers` and `DefinedElements` (`types/carrier/book.rs`): the elements handed to children per carrier, filled where the book's list `handed` is (`CarrierTables::hand_over`) and emptied where it is taken; the elements an undelayed definition names per carrier, with where, in source order. `driven_coverage` and `undelayed_coverage` read the tables, `initial_values_under_element_definitions` reads `DefinedElements` for which carriers to judge and the span of the first definition (the set it built per call is gone). The list `handed` and its order stay for `handed_drives`; the list `undelayed_elements` had no other reader and is replaced by its table. `HandedCarriers` counts the entries its questions read (`entries_visited`); `take_handed` holds the claim as a debug assertion (at most one read per hand-over, the counter's product reader). Test (unit, `book.rs`): `the_handed_carriers_are_visited_once_for_a_module` (10, 1 000 and 10 000 carriers, each handed once, each asked once: as many entries read as hand-overs). Sizes: the bench has no 30 000 case, so the row is read at 100 000 (heavy) beside 10 000. Gain: flops100000 check 37.4 s to 6.2 s, elaborate 36.3 s to 5.8 s; pipeline100000 check 73.4 s to 14.1 s. Gate: build clean, `cargo test -p piperine-language` (the `E0338`, `E0187`, `E0220`, `E0223` tests of `types_carriers` unedited) and the guards pass; the census is re-pinned in the next commit.
 
 ---
 

@@ -25,6 +25,7 @@ impl CarrierTables {
     /// Record that `element` of the carrier `decl`, written at `span` of `file`, is handed to an `out` port of an instance.
     pub(in crate::types) fn hand_over(&mut self, decl: DeclarationId, element: Element, span: Span, file: FileId) {
         self.book.handed.push((decl, element, span, file));
+        self.book.handed_carriers.hand(decl, element);
     }
 
     /// Whether the carrier `decl` is already handed over at `span`.
@@ -34,6 +35,9 @@ impl CarrierTables {
 
     /// Take the carriers handed to an `out` port, in source order.
     pub(in crate::types) fn take_handed(&mut self) -> Vec<(DeclarationId, Element, Span, FileId)> {
+        // the coverage of each carrier reads its own hand-overs: the module's are read once in total
+        debug_assert!(self.book.handed_carriers.entries_visited() <= self.book.handed.len(), "a hand-over was read twice");
+        self.book.handed_carriers = Default::default();
         std::mem::take(&mut self.book.handed)
     }
 

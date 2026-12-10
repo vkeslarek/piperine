@@ -17,6 +17,9 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
   average of 16 (the suite lane busy); each later before is the after of the task before it. Stages until
   `elaborate` (`COMPILE_BENCH_UNTIL=elaborate`), one open per case. The after of T8 ran at 12:10 under a load of 5.5,
   the after of T9 at 12:19 under 5.8.
+- 2026-12-10, T10: before and after at 100 000 (`COMPILE_BENCH_HEAVY=1`), each from a copy of the release binary of
+  its tree, the before at 12:20 (load 5 to 21: a release build of the next tree ran beside it on the other cores),
+  the after at 12:30 (load 7 to 14, the same build beside it).
 
 ## Rows
 
@@ -34,3 +37,10 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 | T9 | chain10000 | elaborate | 5.274 | 2.746 | T9 |
 | T9 | pipeline10000 | elaborate | 2.460 | 0.183 | T9 |
 | T9 | aliasflops10000 | elaborate | 2.170 | 0.160 | T9 |
+| T10 | flops100000 | check | 37.447 | 6.199 | T10 |
+| T10 | flops100000 | elaborate | 36.312 | 5.838 | T10 |
+| T10 | pipeline100000 | check | 73.399 | 14.122 | T10 |
+| T10 | pipeline100000 | elaborate | 40.951 | 12.049 | T10 |
+| T10 | aliasflops100000 | check | 55.989 | 18.996 | T10 |
+| T10 | aliasflops100000 | elaborate | 36.126 | 7.174 | T10 |
+| T10 | flops10000 | check | 0.184 | 0.127 | T10 |
