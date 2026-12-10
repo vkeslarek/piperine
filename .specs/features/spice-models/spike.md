@@ -6,7 +6,7 @@ Taken by T17 on 2026-12-10, on `feature/spice-models` at `1687a2691` plus T17's 
 
 **The spike's model does not compile.** `rustc` takes more than 2.5 GB, then more than 8 GB at a third of the model's size, and more than 17 GB after five minutes at its full size: the stage fails the bound of the task (2.5 GB; baseline.md sets no time bound for the spike, so the memory bound of the task is the bound). Three front-end stages grow quadratically or worse on the way there, and a body `let` read twice by the next grows exponentially. The runs themselves cost nothing: an operating point, a DC sweep, an AC sweep and a transient of the model that compiles take under 0.1 s together.
 
-So R1 (design §10) holds: **the compact models of phases 11 to 16 (BSIM1 to BSIM4, VBIC, HICUM, the SOI models, HiSIM) cannot be written until V17 is closed**, and V18 to V20 decide how long such a model takes to open. The four findings are `GAPS.md` V17 to V20, owner `compact-model-scale` (a new feature on the transpiler and the front end, listed in `ROADMAP.md` for the user to place), to be done before phase 10 as the task says. The smaller models of phases 1 to 10 are expected to fit: a block of 100 `let`s compiles in 20 s and 400 MB and one of 300 in 150 s and 1.4 GB, so a family whose model passes a few hundred `let`s measures its compile in its first task.
+So R1 (design §10) holds: **the compact models of phases 11 to 16 (BSIM1 to BSIM4, VBIC, HICUM, the SOI models, HiSIM) cannot be written until V27 is closed**, and V28 to V30 decide how long such a model takes to open. The four findings are `GAPS.md` V27 to V30, owner `front-end-scaling` phase 7 (the feature that holds the front end's scaling work, `ROADMAP.md` item 7), which the compact models of phases 11 to 16 wait for. The smaller models of phases 1 to 10 are expected to fit: a block of 100 `let`s compiles in 20 s and 400 MB and one of 300 in 150 s and 1.4 GB, so a family whose model passes a few hundred `let`s measures its compile in its first task.
 
 ## The model
 
@@ -21,7 +21,7 @@ So R1 (design §10) holds: **the compact models of phases 11 to 16 (BSIM1 to BSI
 | `ddt` states | 12 | a charge across each of six terminal pairs, twice, scaled by the end of a chain |
 | noise sources | 14 | white and flicker, across the six pairs and the two series resistances |
 
-"60 body `let`s per selector" is read as a chain of 60 per selector whose links branch on it, the shape of BSIM's size- and temperature-dependent parameters. Each link reads the one before it once: a link that reads it twice is finding V18, which would stop the measurement before any other stage.
+"60 body `let`s per selector" is read as a chain of 60 per selector whose links branch on it, the shape of BSIM's size- and temperature-dependent parameters. Each link reads the one before it once: a link that reads it twice is finding V28, which would stop the measurement before any other stage.
 
 The bench places it between a drain supply at 1 V and a gate supply at 0.8 V, each stepped by 0.2 V over 1 ns in a transient and each with a unit AC stimulus. The analyses: an operating point; a DC sweep of the drain supply from 0 to 1.2 V in 13 points; an AC sweep of 31 points from 1 kHz to 1 GHz; a transient of 5 ns with steps of at most 50 ps.
 
@@ -61,9 +61,9 @@ The interpreter refuses the model by name: `i32` params ("the interpreter runs `
 
 | GAPS | Stage | What grows | Evidence |
 | --- | --- | --- | --- |
-| V17 | compile | `rustc` on one generic function of the whole `analog` block: time and memory faster than the block | the table; 108,074 lines in one function |
-| V18 | elaborate, and every evaluation | a body `let` is lowered again at each read (Appendix C.1.1), so a chain whose links read the one before twice doubles at each link; the generated code evaluates the inlined param-only expressions at every load, as dual numbers | `piperine info` (debug) of a resistor whose body `let`s `x_k = x_{k-1} * 0.5 + x_{k-1} * b`: 16 links 6.3 s and 199 MB, 18 links 16 s and 667 MB, 20 links 49 s and 2.5 GB; the same chain as `let`s of the `analog` block: 200 links in 0.4 s |
-| V19 | elaborate | `Locator::origin` counts the lines from the start of the file for every expression it lowers: quadratic in the file | about 80 % of the stack samples of the elaboration of the full model |
-| V20 | print | `ExpressionPrinter::names` spells every local of a body again for each local, to find a name two locals share: quadratic in the locals | every stack sample of the print of the full model; 192 s at 3,000 `let`s |
+| V27 | compile | `rustc` on one generic function of the whole `analog` block: time and memory faster than the block | the table; 108,074 lines in one function |
+| V28 | elaborate, and every evaluation | a body `let` is lowered again at each read (Appendix C.1.1), so a chain whose links read the one before twice doubles at each link; the generated code evaluates the inlined param-only expressions at every load, as dual numbers | `piperine info` (debug) of a resistor whose body `let`s `x_k = x_{k-1} * 0.5 + x_{k-1} * b`: 16 links 6.3 s and 199 MB, 18 links 16 s and 667 MB, 20 links 49 s and 2.5 GB; the same chain as `let`s of the `analog` block: 200 links in 0.4 s |
+| V29 | elaborate | `Locator::origin` counts the lines from the start of the file for every expression it lowers: quadratic in the file | about 80 % of the stack samples of the elaboration of the full model |
+| V30 | print | `ExpressionPrinter::names` spells every local of a body again for each local, to find a name two locals share: quadratic in the locals | every stack sample of the print of the full model; 192 s at 3,000 `let`s |
 
-The plan's growth (32 s and 1.1 GB at 3,000 `let`s, debug) is the fourth super-linear stage; it is recorded here and left to the owner of V17 to profile, since a block it plans cannot yet be compiled.
+The plan's growth (32 s and 1.1 GB at 3,000 `let`s, debug) is the fourth super-linear stage; it is recorded here and left to the owner of V27 to profile, since a block it plans cannot yet be compiled.

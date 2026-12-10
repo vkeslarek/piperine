@@ -91,7 +91,7 @@ Phases run in the order of the lanes above: 0, then 9 (V1 order, item 5); the re
 | 6 | The bipolar transistor | T62–T66 | 5 | after `spec-closure` + `conformance` (V1 item 8) |
 | 7 | MOS levels 1, 2, 3, 6 and 9 | T67–T76 | 10 | after `spec-closure` + `conformance` (V1 item 8) |
 | 8 | The power MOSFET, MESA and HFET | T77–T83 | 7 | after `spec-closure` + `conformance` (V1 item 8) |
-| 9 | The history convolution primitive | T84–T88 | 5 | after phase 0 (V1 item 5) |
+| 9 | The history convolution primitive | T84–T88, T149–T151 | 8 | after phase 0 (V1 item 5) |
 | 10 | Lossy and coupled lines | T89–T94 | 6 | after `spec-closure` + `conformance` (V1 item 8) |
 | 11 | BSIM1 and BSIM2 | T95–T99 | 5 | after `spec-closure` + `conformance` (V1 item 8) |
 | 12 | BSIM3 | T100–T108 | 9 | after `spec-closure` + `conformance` (V1 item 8) |
@@ -101,7 +101,7 @@ Phases run in the order of the lanes above: 0, then 9 (V1 order, item 5); the re
 | 16 | HiSIM | T137–T144 | 8 | after `spec-closure` + `conformance` (V1 item 8) |
 | 17 | Close | T145–T148 | 4 | after `spec-closure` + `conformance` (V1 item 8) |
 
-**148 tasks.**
+**151 tasks.**
 
 ### Phase 0: Ground
 
@@ -262,6 +262,9 @@ T84 -> T85
 T85 -> T86
 T86 -> T87
 T87 -> T88
+T88 -> T149
+T88 -> T150
+T88 -> T151
 ```
 
 ### Phase 10: Lossy and coupled lines
@@ -704,597 +707,7 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Gate**: Build; `cargo test -p piperine-parity --test source_execution scale`
 **Commit**: `test(parity): the compact-model scale spike`
 
-**Done (T17)**: **the stage fails: the spike's model does not compile.** `ScaleFixture` (`tests/source_execution/scale.rs`) writes the model (900 params, four `i32` selectors with a chain of 60 body `let`s each, 30 chains of 100 `let`s in the `analog` block with `if` on `vds` and `exp`/`ln`/`sqrt`, four internal nodes, twelve `ddt` charges, fourteen noise sources) into `tests/scale/compact.msl`, held fresh by `PIPERINE_WRITE_SCALE_FIXTURE=1`. Measured (processor time, debug, load 15 to 40): at 3,000 `let`s elaborate 125 s, plan 32 s and 1.1 GB, print 192 s, then `rustc` above 2.5 GB (killed by the task's cap) and above 17 GB after five minutes uncapped; at 1,000 `let`s above 8 GB; at 300, 147 s and 1.4 GB; at 100, 20 s and 400 MB; every analysis under 0.1 s where the model compiles. The causes, each a `GAPS.md` row owned by `compact-model-scale` (a new feature in `ROADMAP.md` for the user to place, before phase 10): V17 the whole block printed as one generic function of 108,074 lines that `rustc` cannot build; V18 a body `let` lowered again at each read, exponential in a chain read twice per link; V19 `Locator::origin` quadratic in the file; V20 `ExpressionPrinter::names` quadratic in the locals. Phases 11 to 16 are marked blocked on it. The kept test runs the same model with one chain of 100 `let`s through every stage (elaborate, plan, print, compile, bind, operating point, a 13-point DC sweep, a 31-point AC sweep, a 5 ns transient), each stage bounded as a ratio of its processor time to a parse of that model (T11's method, since time alone moved with the load) and by 2.5 GB; `PIPERINE_SCALE_SPIKE_CHAINS=<n>` measures n chains (a `SKIP` line without it, as T13 does). Compiled only, per MD-92: the interpreter refuses the model's `i32` params, noise and `now()` by name (GAPS §4.7); a variant without them ran on it in 147 s and 1.2 GB per analysis through the CLI, recorded in `spike.md`. Decisions: "60 body `let`s per selector" read as a chain per selector branching on it; each link reads the one before once, since two reads make V18 stop the measurement first; baseline.md sets no time bound for the spike, so the task's 2.5 GB is the bound that fails. The tests are the_committed_fixture_is_the_one_the_generator_writes, the_fixture_has_the_size_of_a_large_device_model, the_large_model_runs_every_analysis_and_each_stage_stays_within_its_bound and the_size_the_variable_names_prints_the_cost_of_each_stage.
-
-#### T18: The capabilities the first families assume
-
-**What**: A fixture for each assumption of design §8 that the specification allows and no test proves: N16 (a `pub` node of an instance connected to a sibling), N11 (a `laplace_*` filter whose coefficients are body `let`s over params), N14 (a function returning a template through an alias, under `Fn(P)`), a result module with a param block placed inside a value input (`VoltageSource(p, n, pulse() { … })`), an `at` whose argument is a param of a result module. A fixture that is refused gets a `GAPS.md` row with an owner and stops the task.
-**Where**: `crates/piperine-parity/tests/capabilities/` (the fixtures, to be created), `crates/piperine-parity/tests/source_structure/capabilities.rs` (a module of the `source_structure` target)
-**Depends on**: T6
-**Requirement**: SPM-26, SPM-44
-**Executor**: Sonnet
-
-**Done when**:
-- [x] each of the five runs on both backends, or is a named `GAPS.md` row reported to the user
-
-**Tests**: `crates/piperine-parity/tests/source_structure/capabilities.rs`
-**Gate**: Build; `cargo test -p piperine-parity --test source_structure capabilities`
-**Commit**: `test(parity): capabilities std::spice relies on`
-
-**Done (T18)**: four of the five run, one is a named refusal. `tests/capabilities/` holds `sibling_node.msl` (N16: `source.tap`, a `pub` node of an instance, connected to a sibling load; 1 mA through 0.5 mS gives 2 V), `template_function.msl` (N14: `pick(heavy, m)` returns `Strong { m }` or `Weak { m }`, aliases, handed to `Divider<C: Fn(Electrical, Electrical)>`; both bins match the divider closed form), `value_input_result.msl` (a `Pulse { delay: 2u, high: 5.0 }()` result module placed inside the value input of `Source(o, …)`, its `at(delay)` reading its own param: 0 V before 2 us and 5 V after) and `laplace_coefficients.msl` (N11). **N11 is refused**: a `laplace_nd` whose `den` or `num` array reads a param, directly, through a body `let`, or as `[r * c]`, is `P0001` "a param value of a placed module that reads a param is not supported yet" (`ConstFault::UnboundParam`); `GAPS.md` L101, owner `spice-models` (a task before phase 10, where `txl` and `cpl` need it), reported to the user. The kept test holds the refusal by name and is rewritten as the AC check (`1 / (1 + s tau)`, `tau = r * c`) when L101 closes. Decisions: "on both backends" is the compiled one only (MD-92); the task says "stops the task" on a refusal, read as: the other four fixtures are kept and the refusal is recorded, not fixed here. The tests are a_pub_node_of_an_instance_connects_to_a_sibling, a_laplace_filter_with_coefficients_over_params_is_refused_by_name, a_function_returns_a_template_through_an_alias_under_fn and a_result_module_with_a_param_block_sits_inside_a_value_input_and_its_at_reads_a_param, in the module `capabilities` of the `source_structure` target.
-
-
-
-**Done (T19)**: the commit closes the text of phase 0; three points are left open, by the orchestrator's instruction. `models/excluded.md` (and `tools/render.py`, which writes it) lists the six devices and, in a section of its own, the 81 code models by library (names from the `Spice_Model_Name` of each `ifspec.ifs` of ngspice-47: analog 24, digital 32, spice2poly 1, table 2, tlines 5, xtradev 13, xtraevt 4); `GAPS.md` §4.9 has one row per name saying "not provided" (D6, D7), the refused parameters of design §3.9 (`distortion`, `port-analysis`, `host-drive`) and capability N3 with its owner (phase 9 of this feature); `ROADMAP.md` says phase 0 delivered and phase 9 next. `spice::excluded` (two tests, in `tests/documentation/spice.rs`) reads the page and holds every name against a `GAPS.md` row that says "not provided"; its tests are a_name_without_a_row_that_says_not_provided_is_found and every_excluded_device_and_code_model_is_a_row_of_the_gaps_file_that_says_not_provided. **Left open**: (1) `CLAUDE.md` is not edited (`alias`, `std::spice`): the orchestrator forbade it for this run; (2) the Book, Specification and ABI artifacts are not republished: the orchestrator runs them; (3) the merge to `main` and the push to `main` are the orchestrator's, after one full gate and the Verifier at the end of phases 0 and 9; "every gate runs in the suite" is that full gate's. The ledger `allowances/proof_ledger.tsv` had no planned-proof row for T18 or T19 to delete.
-
-### Phase 1: Resistors, capacitors, DC and AC sources, controlled sources
-
-```
-starts: T20
-T20 -> T21
-T21 -> T22
-T20 -> T23
-T23 -> T24
-T20 -> T25
-T25 -> T26
-T26 -> T27
-T22 -> T28
-T24 -> T28
-T27 -> T28
-T28 -> T29
-```
-
-### Phase 2: Inductors, waveforms, behavioural sources
-
-```
-starts: T30
-T30 -> T31
-T31 -> T32
-T30 -> T33
-T33 -> T34
-T34 -> T35
-T35 -> T36
-T30 -> T37
-T37 -> T38
-T32 -> T39
-T36 -> T39
-T38 -> T39
-```
-
-### Phase 3: Switches and the lossless line
-
-```
-starts: T40
-T40 -> T41
-T41 -> T42
-T40 -> T43
-T43 -> T44
-T42 -> T45
-T44 -> T45
-```
-
-### Phase 4: Diodes and the uniform RC line
-
-```
-starts: T46
-T46 -> T47
-T47 -> T48
-T48 -> T49
-T49 -> T50
-T50 -> T51
-T49 -> T52
-T52 -> T53
-T51 -> T54
-T53 -> T54
-```
-
-### Phase 5: JFETs and the Statz MESFET
-
-```
-starts: T55
-T55 -> T56
-T55 -> T57
-T55 -> T58
-T56 -> T59
-T57 -> T59
-T58 -> T60
-T59 -> T61
-T60 -> T61
-```
-
-### Phase 6: The bipolar transistor
-
-```
-starts: T62
-T62 -> T63
-T63 -> T64
-T64 -> T65
-T65 -> T66
-```
-
-### Phase 7: MOS levels 1, 2, 3, 6 and 9
-
-```
-starts: T67
-T67 -> T68
-T68 -> T69
-T69 -> T70
-T69 -> T71
-T69 -> T72
-T71 -> T73
-T70 -> T74
-T71 -> T74
-T72 -> T75
-T73 -> T75
-T74 -> T76
-T75 -> T76
-```
-
-### Phase 8: The power MOSFET, MESA and HFET
-
-```
-starts: T77
-T77 -> T78
-T77 -> T79
-T77 -> T80
-T80 -> T81
-T78 -> T82
-T79 -> T82
-T81 -> T82
-T82 -> T83
-```
-
-### Phase 9: The history convolution primitive
-
-```
-starts: T84
-T84 -> T85
-T85 -> T86
-T86 -> T87
-T87 -> T88
-```
-
-### Phase 10: Lossy and coupled lines
-
-```
-starts: T89
-T89 -> T90
-T90 -> T91
-T89 -> T92
-T91 -> T93
-T92 -> T93
-T93 -> T94
-```
-
-### Phase 11: BSIM1 and BSIM2
-
-```
-starts: T95
-T95 -> T96
-T96 -> T97
-T97 -> T98
-T98 -> T99
-```
-
-### Phase 12: BSIM3
-
-```
-starts: T100
-T100 -> T101
-T101 -> T102
-T102 -> T103
-T103 -> T104
-T104 -> T105
-T105 -> T106
-T106 -> T107
-T107 -> T108
-```
-
-### Phase 13: VBIC and HICUM
-
-```
-starts: T109, T113
-T109 -> T110
-T110 -> T111
-T111 -> T112
-T113 -> T114
-T114 -> T115
-T115 -> T116
-T112 -> T117
-T116 -> T117
-```
-
-### Phase 14: BSIM4
-
-```
-starts: T118
-T118 -> T119
-T119 -> T120
-T120 -> T121
-T121 -> T122
-T122 -> T123
-T123 -> T124
-T124 -> T125
-T125 -> T126
-T126 -> T127
-```
-
-### Phase 15: Silicon-on-insulator
-
-```
-starts: T128
-T128 -> T129
-T129 -> T130
-T130 -> T131
-T131 -> T132
-T132 -> T133
-T133 -> T134
-T134 -> T135
-T135 -> T136
-```
-
-### Phase 16: HiSIM
-
-```
-starts: T137
-T137 -> T138
-T138 -> T139
-T139 -> T140
-T140 -> T141
-T141 -> T142
-T142 -> T143
-T143 -> T144
-```
-
-### Phase 17: Close
-
-```
-starts: T145
-T145 -> T146
-T146 -> T147
-T147 -> T148
-```
-
----
-
-## Task Breakdown
-
-### Phase 0: Ground
-
-The language amendment, the library's place in `std`, the proof machinery, the spike and the licence gate. Tasks T2 to T9 (the `alias` amendment) and T10 to T18 are independent of each other after T1 except where a dependency is named; phase 9 starts when phase 0 is merged, and the model phases (1 to 8, 10 to 17) after `spec-closure` and `conformance` (ROADMAP, V1 order).
-
-#### T1: Re-take the ground
-
-**What**: The paths, targets and `Run` lines of this file and of design.md were re-taken on `main` at `87f131f42` (refinement of 2026-12-08, recorded in spec.md). At the start of execution, check them again on the `main` the phase branches from: every `Run` line resolves to a target that exists, every path of design §2 and §12.7 exists or is marked "to be created", and nothing moved since `87f131f42`; correct what did. Record the baseline: the commit, the build clean, the green targets (`parity`, `source_structure`, `source_behavior`, `std`, `book`), the time an empty design and the `rc` example take to elaborate (median of five), and the bound of T11's timing guard.
-**Where**: `.specs/features/spice-models/baseline.md` (to be created); `.specs/features/spice-models/{tasks,design}.md` where something moved
-**Depends on**: none
-**Requirement**: SPM-44
-**Executor**: Sonnet
-
-**Done when**:
-- [x] every `Run` line of this file names a target `cargo test --no-run` builds
-- [x] every path of design §2 and §12.7 exists or is marked "to be created"
-- [x] baseline.md has the commit, the timings, the bound and the green targets
-
-**Tests**: none
-**Gate**: Build
-**Commit**: `docs(specs): spice-models baseline on the merged main`
-
-#### T2: `alias` in the language specification
-
-**What**: Write design §12 into `docs/spec/`: the new §8.6 "Aliases" (rules 1 to 15, the error table, three examples), the syntax block and the forms table of §8, §8.1.18, §8.4.4, Appendix A (the row of contextual keywords), Appendix B (B.1.1 and B.1.2: one construct more, the count 58 becomes 59; B.2.1; `alias_decl` beside `module_decl` in `item` of B.3.2; B.3.6 keeps type aliases out and points at §8.6), §21 (the origin of a param, the list of aliases), Appendix G (`G.53` annotated, the closed row with the user's words), the index (concept 6, the glossary). `E0380` to `E0383` were free on 2026-12-08; confirm, and take the next free numbers if not and correct design §12.5. The codes are written before the code that raises them: add each to `crates/piperine-language/tests/support/code_owners.tsv` with owner `spice-models` and its rule, and the construct-count test of `spec_structure` moves to 59.
-**Where**: `docs/spec/{part_iii_structure,part_vi_io,appendix_a_lexical,appendix_b_grammar,appendix_g_scope,index}.md`, `crates/piperine-language/tests/support/code_owners.tsv`, `crates/piperine-language/tests/spec_structure/structure.rs`
-**Depends on**: T1
-**Requirement**: SPM-45 to SPM-54
-**Executor**: Opus
-
-**Done when**:
-- [x] every rule of design §12.3 and §12.4 is a numbered rule of §8.6
-- [x] the grammar of B.3 derives every example of §8.6 and of interface-review.md
-- [x] each new code is in §8.6's table, defined once, and owned in `code_owners.tsv`
-- [x] B.1 counts 59 constructs and the `spec_structure` target passes
-
-**Done (T2)**: §8.6.1 to §8.6.15, the error table (`E0380` to `E0383`, free on 2026-12-09) and three examples. Also edited, as the guards and the text require: §3.4.4 (an alias is an item), §8.1.3 ("param name aliases", so the word has one meaning in Part III), `GAPS.md` §10 (the list of unraised codes equals `code_owners.tsv`: 13 of 192). Rule 1 puts an alias in both tables of its namespace, as a module is (§3.4.5): it is a callable and a template, and is reached by `use` through the type table; §8.6.11 keeps it out of type positions (design §12.3 said "type namespace"; this is the reading consistent with rules 6 and 9). The three examples are fenced `text` until T4, when the parser and the object model take them and they become `rust` fences of the corpus (the `msl` and `pom` corpus tests parse and lower every `rust` fence).
-
-**Tests**: `crates/piperine-language/tests/spec_structure/` (the specification's guards)
-**Gate**: Build; Run spec
-**Commit**: `docs(spec): the alias item (§8.6)`
-
-#### T3: `alias`: lexer, parser, syntax tree, printer
-
-**What**: Parse `alias_decl` at item position; `alias` is a contextual keyword (an identifier elsewhere, `use a as alias;` included). Add the item to the syntax tree with its span, docs, visibility, generics, target path and bindings as written. The printer and the formatter write it back. `E0383` for an alias in a module body, a block or a function; its row leaves `code_owners.tsv`.
-**Where**: `crates/piperine-language/src/msl/{lexer.rs,ast.rs,parser/**,print/**,format.rs}`, `crates/piperine-language/tests/msl/alias.rs` (a module of the `msl` target)
-**Depends on**: T2
-**Requirement**: SPM-45, SPM-53
-**Executor**: Sonnet
-
-**Done when**:
-- [x] every form of §8.6 parses and prints back to the same text, and `piperine fmt` leaves a formatted alias unchanged
-- [x] `alias` used as a param, a signal, a local name and a `use … as` name still parses
-- [x] `E0383` is raised with the item's span in each of the three places
-- [x] an alias with a missing `;`, `=` or target has a parse error that names what is expected
-
-**Done (T3)**: the tests are every_alias_of_the_specification_and_the_design_parses_and_prints_back, the_tree_keeps_the_alias_as_written, the_formatter_leaves_a_formatted_alias_unchanged, alias_stays_an_identifier_where_no_identifier_follows_it, an_alias_out_of_namespace_scope_is_e0383_at_the_alias and a_broken_alias_names_what_it_expected; two `E0383` rows join the parse-phase fixtures of `msl/errors.rs`, and T2's count test is construct_counts_59_constructs (the count of the `pom` docs guard moves to 59 with it). The object model does not carry the item yet: it lowers to `DeclarationKind::Error` and is refused by name (`P0001` "an `alias` item", `GAPS.md` L99, owner `spice-models`, closed by T6; L98 was taken), and `docs/pom/mapping.md` says so in its `alias_decl` and construct-59 rows. `ExpressionGrammar::field_values` is `pub(crate)` so the alias's block reuses the param-block grammar. Item recovery stops before an `alias` head.
-
-**Tests**: `crates/piperine-language/tests/msl/alias.rs`
-**Gate**: Build; Run language; Run spec
-**Commit**: `feat(lang): parse the alias item`
-
-#### T4: `alias` in the object model
-
-**What**: Add the item kind `Alias` to the POM (name, visibility, docs, generics, target as written, bindings as written, span), lowered from the syntax tree and reflected, and record on each instance the head as written (alias or module path). The POM shows what the source says: nothing replaces an alias by its expansion. The serialized form (`Design::from_json`), the reflection's way back to the syntax tree and the POM guide follow.
-**Where**: `crates/piperine-language/src/pom/{declaration.rs,lower/**,reflect/**}`, `docs/pom/{model,reflection}.md`, `crates/piperine-language/tests/pom/alias.rs` (a module of the `pom` target)
-**Depends on**: T3
-**Requirement**: SPM-52
-**Executor**: Sonnet
-
-**Done when**:
-- [x] an alias of an alias of a module is three items, each walkable to the next
-- [x] an instance placed through an alias names that alias; one placed by the module name names the module
-- [x] the POM's own round-trip and navigability tests pass with aliases present
-
-**Done (T4)**: `DeclarationKind::Alias(AliasData { target, bindings })`, its generics as children, in both tables of its namespace as a module is; `ReflectedAlias` (`target_path`, `target`, `chain`, `module`, `bindings`), `ReflectedInstance::head` and `ReflectedInstance::alias`, and the derived walk `Design::alias_chain`, `alias_module`, `alias_bindings` (nothing stored). Name resolution links the target path and the binding values (the walk to the next item needs the link; T5 adds the codes, visibility and generics), and classification makes a placement through an alias an instance of its module with the alias as its head, `Alias { .. }` and the bare name templates of that module. The refusal L99 moves to the name scopes and stays until T6. The tests are an_alias_of_an_alias_of_a_module_is_three_items_each_walkable_to_the_next, an_alias_keeps_its_own_bindings_docs_and_visibility_as_written, a_generic_alias_holds_its_generics_and_its_target_arguments_as_written, an_instance_placed_through_an_alias_names_that_alias and a_design_with_aliases_rebuilds_its_tree_and_its_json. The three examples of §8.6 are `rust` fences now, in the corpus of the `msl` and `pom` targets.
-
-**Tests**: `crates/piperine-language/tests/pom/alias.rs`
-**Gate**: Build; Run language; Run alias
-**Commit**: `feat(lang): the alias item in the object model`
-
-#### T5: `alias`: names and visibility
-
-**What**: Resolve an alias in the type namespace of its file: `use`, `pub use`, `pub`, paths across crates, uniqueness. `E0380` (target not a module or an alias), `E0381` (an alias that depends on itself, through any chain), `E0382` (an alias in a type position). An alias with generics passes them to its target and its bounds are checked. The three rows leave `code_owners.tsv`.
-**Where**: `crates/piperine-language/src/pom/resolve/**` (name resolution), `crates/piperine-language/src/types/{module,generics}/**` (type positions, bounds), `crates/piperine-language/tests/types_modules/alias.rs` (a module of the `types_modules` target)
-**Depends on**: T4
-**Requirement**: SPM-45, SPM-50, SPM-53
-**Executor**: Opus
-
-**Done when**:
-- [x] an alias is imported, re-exported and reached by path as a module is
-- [x] a private alias is invisible from another crate
-- [x] each of the three codes is raised with the span of the offending path
-- [x] a generic alias `Fifo8<T>` places `AsyncFifo<T, 3>` and a wrong argument is the existing bound error
-
-**Done (T5)**: `E0380` and `E0382` are raised by name resolution (stage 5) at the target path and at the type's path, `E0381` right after it (`resolve/alias_cycles.rs`) at the target path of each alias of the cycle, the chain named; `docs/pom/resolution.md` lists the three, `code_owners.tsv` loses their rows and `GAPS.md` §10 counts 9 of 192. Imports, re-exports, paths and privacy needed no new code: an alias sits in the tables as a module does. The checker takes a head that names an alias as a placement of its module (`callee_is`), and `explicit_arguments` passes a generic alias's arguments through each target of the chain to the module (`alias_arguments`), the alias's own bounds checked first; an alias's parameter is given by `::<..>` or its default, never inferred from the connections (`E0181` otherwise: the connections give the module's parameters). The refusal L99 moves to the elaborator, after the type check, until T6. The tests are an_alias_is_imported_published_again_and_reached_by_path_as_a_module_is, a_private_alias_is_invisible_from_another_crate, a_target_that_is_no_module_or_alias_is_e0380_at_the_target, an_alias_that_depends_on_itself_is_e0381_at_its_target, an_alias_in_a_type_position_is_e0382_at_the_path and a_generic_alias_gives_its_module_the_arguments_its_target_writes.
-
-**Tests**: `crates/piperine-language/tests/types_modules/alias.rs`
-**Gate**: Build; Run language; Run alias; Run spec
-**Commit**: `feat(lang): resolve alias names`
-
-#### T6: `alias`: binding and placement
-
-**What**: Elaborate the binding chain (design §12.3 rules 5 to 9): defaults, then each alias from the innermost target outwards, then the placement's block; a later binding replaces an earlier one. A placement whose head is an alias takes a param block. `Alias { … }` and the bare name are template expressions of the module's type, complete under §8.4.2. Alias values are const expressions over constants and the alias's const generics (`E0321`); a name that is no param or repeats in one block is `E0320`; a required param still unbound is `E0319` naming param, module and alias; every `where` is checked per instance with the final values (`E0317`). A template *value* still takes no block (`E0361`). The origin of each param of an instance (`default`, `alias <path>`, `placement`) is a derived result: the elaborator writes it into the IR beside the instance (printed and parsed back by the IR's text form), never into the POM; the plan and both backends ignore it.
-**Where**: `crates/piperine-language/src/elaboration/structure/{placement,children,templates}.rs` and their neighbours, `crates/piperine-language/src/types/module/templates.rs`, `crates/piperine-ir/src/**` (the origin beside the instance), `crates/piperine-language/tests/elab_structure/alias.rs` (a module of the `elab_structure` target)
-**Depends on**: T5
-**Requirement**: SPM-46 to SPM-49
-**Executor**: Opus
-
-**Done when**:
-- [x] `CMim(a, b) { l, w }` and `CMim(a, b) { l, w, cj: 3m }` elaborate to `SemiconductorCapacitor` instances with the alias's and the placement's `cj`
-- [x] an alias of an alias replaces and adds
-- [x] `Option` params: left out is `None`; `name: None` un-binds what an alias bound
-- [x] a function returning `NCH { w, l }` places through `C: Fn(P)`
-- [x] each refusal has its code, its span and the names the rule lists
-- [x] the instance is identical, in the elaborated IR, to the one written out in full, but for the origins
-- [x] the IR's text form round-trips a design with origins
-
-**Done (T6)**: classification reads an alias's block as a param block of its module (`E0320`, the names linked); `Design::fields_through_alias` gives every reader the fields of a placement or template through an alias (the chain's bindings innermost first, then the block, a later name replacing an earlier one), and the checker (placement, `Alias { .. }`, the bare name, `E0319` naming the alias) and the elaborator (placement, hoisted placement, template fold, bare name) read it; nothing is written into the POM's tree. The origins: `piperine-ir` gains `ParamOrigin` (`default`, `alias <path>`, `placement`) in `InstanceData::param_origins`, set by `IrBuilder::set_param_origins`, checked against the param count, printed as `origins (..)` after the params and serialized only when recorded. They are recorded for an instance placed through an alias and for no other, so the frozen elaboration goldens print as before (an instance placed by the module's name has its origins in its placement's block, which the POM shows). The IR has no text parser (`no_parser_of_the_text_exists` holds it), so the round trip is the serialized IR: decided as the cheapest reading consistent with the IR's one-way printer. The interpreter is not touched: compiled only, per MD-92 of interpreter-removal; the plan and both backends do not read the origins. L99 and its refusal row are gone; the checker passes over an alias declaration (it is checked where it is placed). The tests are a_placement_through_an_alias_binds_the_alias_then_its_own_block, an_alias_of_an_alias_replaces_and_adds, an_option_left_out_is_none_and_none_removes_what_an_alias_bound, a_function_returning_an_alias_template_places_through_a_callable_param, each_refusal_has_its_code_its_span_and_the_names_the_rule_lists, the_instance_is_the_one_written_out_in_full_but_for_its_origins, the_origins_round_trip_through_the_serialized_ir, and param_origins_print_beside_the_params_and_read_back_from_the_serialized_ir in the IR's `text` target.
-
-**Tests**: `crates/piperine-language/tests/elab_structure/alias.rs`; the IR's `text` target
-**Gate**: Build; Run language; Run alias; `cargo test -p piperine-ir`
-**Commit**: `feat(lang): alias bindings and placements`
-
-#### T7: `alias` for the host
-
-**What**: Metadata (§21): `ParamInfo` gains the origin of the param (`default`, `alias <path>`, `placement`, `host` after a `set`), read from the IR; `Metadata` gains the list of aliases with target, bindings and the paths of their instances; `piperine info` prints both. Prove that `set` and a `dc` sweep of a param bound by an alias behave as for any param, `where` included, and that its DC sensitivity (`sens`) equals that of the design written out. Gradients (`∂(record)/∂p`) are not reachable today (`GAPS.md` H8, owner `gradients`): add to H8 that an alias-bound param is an ordinary param, so `gradients` proves it with the others. The Python host follows the Rust host: each new public item and field is bound in the facade and has its row in `host_surface.tsv`.
-**Where**: `crates/piperine-api/src/metadata.rs`, `crates/piperine-cli/src/commands/info.rs`, `crates/piperine-python/**`, `crates/piperine-python/tests/host_surface.tsv`, `crates/piperine-api/tests/session/aliases.rs` (a module of the `session` target), `GAPS.md` (H8)
-**Depends on**: T6
-**Requirement**: SPM-51
-**Executor**: Sonnet
-
-**Done when**:
-- [x] `Metadata` shows the origin of every param of an instance placed through a two-level alias, and `piperine info` prints it
-- [x] the alias list names every instance, in generation loops too
-- [x] a `set` that breaks a `where` is refused (`E0802`); an accepted one moves the origin to `host`
-- [x] a `dc` sweep and a `sens` of an alias-bound param equal those of the same design written out in full
-- [x] the Python host reads the origin and the alias list, and `host_surface.tsv` has their rows
-
-**Done (T7)**: `ParamInfo::origin` (`ParamSource`: `default`, `alias <path>`, `placement`, `host`), `Metadata::aliases` (`AliasInfo`: path, target and bindings as written, instance paths) and a fourth table and an `origin` column of `piperine info`. Decisions: the IR gained `InstanceData::alias` (the head as written, set by `IrBuilder::set_alias`, read by `InstanceHandle::alias`) because the origin of a param names the alias that bound it, not the one the placement was written through, and a generation loop's instances have no other link to their alias; the elaborator now records `param_origins` for every instance (a placement's own block and the defaults too), which the printed and serialized IR show only when an alias bound a param (`ParamOrigin::is_shown`), so every IR printed or serialized before is unchanged; the metadata of the live session therefore needs no read of the POM for the placement and default origins. The declared aliases (target, bindings, chain) are read from the POM at elaboration (`AliasDeclaration`) and kept by the session; an instance is listed under its alias and each alias its chain reaches. `host` is set by an accepted `set` of the param itself (`Params::is_host_set`), not by a param a placement derives from it. The `origin` column sits before `structural` so the table's last column stays `structural`. The Book's `piperine info` listing and its two sentences on the metadata follow the binary (T9 writes the alias section). GAPS H8 says an alias-bound param is an ordinary param. The Python host: `ParamInfo.origin`, `Metadata.aliases`, `AliasInfo`, rows in `host_surface.tsv` and `api_cases.tsv`. The tests are the_metadata_shows_the_origin_of_every_param_of_an_instance_placed_through_a_two_level_alias, the_alias_list_names_every_instance_in_generation_loops_too, a_set_of_an_alias_bound_param_is_checked_and_moves_its_origin_to_the_host, a_dc_sweep_and_a_sensitivity_of_an_alias_bound_param_equal_those_of_the_design_written_out and, in Python, test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances.
-
-**Tests**: `crates/piperine-api/tests/session/aliases.rs`; the Python package's tests
-**Gate**: Build; Run host; `cargo test -p piperine-cli`; Run py
-**Commit**: `feat(api): alias origins in the metadata`
-
-#### T8: `alias` on both backends
-
-**What**: Parity fixtures `aliases/*.msl` run the same design written with aliases and written out, on `interp` and `rust`, with equal records. The language server and the editor syntax files were removed by `code-clarity` (`GAPS.md` B3); add to B3 that the `lang-server` feature covers `alias` (parse, completion of param names in its block, go-to-definition on an alias head).
-**Where**: `crates/piperine-parity/tests/aliases/` (fixtures, to be created), `crates/piperine-parity/tests/source_structure/aliases.rs` (a module of the `source_structure` target), `GAPS.md` (B3)
-**Depends on**: T6
-**Requirement**: SPM-48, SPM-53
-**Executor**: Sonnet
-
-**Done when**:
-- [x] the fixtures give identical records on both backends and against the written-out form
-- [x] B3 names `alias` as part of what `lang-server` delivers
-
-**Done (T8)**: compiled only, per MD-92 of interpreter-removal: a design is always compiled, so the fixtures run on the Rust backend and no interpreter code is written (the interpreter's own tests are untouched). `tests/aliases/lowpass.msl` holds three pairs of benches, each placed through aliases and written out in full: an RC low-pass (`Kilo`, `Micro`), the same with an alias of an alias that replaces the resistance (`TwoKilo`), and a three-section ladder generated by a `for` over the aliases. The tests are the_operating_point_through_an_alias_is_the_one_written_out, the_ac_response_through_an_alias_is_the_one_written_out and the_transient_through_an_alias_is_the_one_written_out: each pair is equal point for point, and each is held to its closed form (`TRAN_VOLTAGE`, `AC_MAGNITUDE`, `DC_VOLTAGE`). GAPS B3 says `lang-server` covers `alias` (parse, completion of the param names of its block, go-to-definition on an alias head).
-
-**Tests**: `crates/piperine-parity/tests/source_structure/aliases.rs`
-**Gate**: Build; `cargo test -p piperine-parity --test source_structure aliases`
-**Commit**: `test(parity): alias on both backends`
-
-#### T9: `alias` in the Book
-
-**What**: "Modules and hierarchy" gains the section "Naming a configured module: `alias`": why (the same params at every placement), the item, binding what is left, replacing, an alias of an alias, an alias as a template value and in a binning function, what the host sees. Three run listings at least, each with its row in `tests/book/inventory.tsv`. The cheat sheet gains its row. The Book was approved wholesale until `book-excellence` (user, 2026-12-07): the section is written didactically, checked by the Verifier, and needs no separate review by the user.
-**Where**: `docs/book/content.html`, `tests/book/{modules,cheat_sheet}.rs`, `tests/book/inventory.tsv`
-**Depends on**: T7
-**Requirement**: SPM-54
-**Executor**: Sonnet
-
-**Done when**:
-- [x] every listing runs and every stated value is asserted
-- [x] the section is self-contained and says nothing by reference to another language
-- [x] the Book's guards pass (`inventory_guard`, `listing_guard`, `claims_guard`) and every `msl` block parses (`spec_structure`)
-
-**Tests**: `tests/book/modules.rs` (the `alias` tests of the chapter's module)
-**Gate**: Build; Run book; Run spec
-**Commit**: `docs(book): the alias item`
-
-**Done (T9)**: three listings of the one file `aliases.msl` in "Modules and hierarchy" (the item and its binding, an alias of an alias that replaces a value, an alias as a template value) plus an alias card in the cheat sheet; `the_alias_file_runs_at_each_of_its_tops`, `the_refusals_of_an_alias_name_what_the_section_says`, `the_host_reads_the_origin_of_a_param_and_the_instances_of_an_alias` and `the_alias_card_runs` hold every value; the Book has 375 blocks.
-
-#### T10: The notice of `std::spice`
-
-**What**: The user approved the licence handling (2026-11-27): ngspice's Modified BSD notice goes at the root of the spice module of the standard library, and each model's description refers to it and to its ngspice source. Write `std/spice/NOTICE` (the notice of ngspice-47's `COPYING`, and the list of derived files, which each model task extends). Fix the header every model file starts with and the sentence every model's `///` ends with ("From ngspice-47 `<files>`; see `std/spice/NOTICE`."). A guard requires both on every file and module of `std/spice/` that restates an ngspice source. The guard reads text only, as the guards crate does (it has no in-tree dependency): it is the module `spice::notice` of the `documentation` target, which becomes a directory (`tests/documentation/main.rs` beside `spice.rs`), so the crate's count of targets in `data/target_plan.tsv` does not change.
-**Where**: `crates/piperine-language/std/spice/NOTICE` (to be created), `crates/piperine-repository-guards/tests/documentation/{main,spice}.rs`
-**Depends on**: T1
-**Requirement**: SPM-25
-**Executor**: Sonnet
-
-**Done when**:
-- [x] `NOTICE` holds ngspice's notice verbatim
-- [x] the guard fails on a model file without the header and on a module whose `///` does not name its source and the notice, each on an input of its own
-- [x] design §2.1 shows the header text
-
-**Done (T10)**: `std/spice/NOTICE` holds the 'Modified BSD' section of ngspice-47's `COPYING` verbatim (the guard's test carries the same text) and the heading `Files this library derives from:`, under which each model task adds `- <ngspice path>` lines. The header is two lines (`// Derived from ngspice-47: <files>.` and the fixed licence line); the sentence ends the description of every `module` (`/// From ngspice-47 `<files>`; see `std/spice/NOTICE`.`); design §2.1 shows both. A `mod.msl` needs no header (it restates no source). The guard goes one step past the task text: each file a header or a sentence names must be on the notice's list. The rules are `SpiceNoticeRules` and `SpiceSource` (`src/spice_notice.rs`), the module `spice::notice` of the `documentation` target, which is a directory now. The tests are the_notice_of_ngspice_and_the_library_files_pass_the_rules, a_notice_without_the_terms_or_the_list_is_refused, a_model_file_without_the_header_is_refused, a_module_whose_description_does_not_name_its_source_and_the_notice_is_refused, a_file_the_notice_does_not_list_is_refused_in_the_header_and_in_the_sentence, a_namespace_file_needs_no_header_but_a_module_in_it_needs_the_sentence and the_standard_librarys_spice_namespace_carries_the_notice.
-
-**Tests**: `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::notice`)
-**Gate**: Build; Run gates
-**Commit**: `docs(std): the notice of std::spice`
-
-#### T11: The standard library loads on demand
-
-**What**: Today `Design::add_std` lowers every file of `EMBEDDED` (`pom/standard_library.rs`) for every design. Make a namespace file of `std` read, parsed and checked when a path first resolves into it (design §13); the prelude's `pub use` of a namespace is such a path, so every namespace the prelude re-exports still loads, and what is spared is what the prelude does not reach (`spice`, T12). Before T12 the counter test proves it with a `std` given through `DesignBuilder::std_source` that holds a namespace no path reaches. The library's own test (the `std` target) reaches every namespace, so an error in an unreached file is still found. A guard measures the elaboration of an empty design and of the `rc` example and holds the difference to baseline.md's numbers under the bound baseline.md states. The POM of a design holds the files it read, as written; a file not read is not in it.
-**Where**: `crates/piperine-language/src/pom/{design.rs,standard_library.rs,resolve/**}`, `crates/piperine-language/tests/std/on_demand.rs` (a module of the `std` target), `docs/spec/{part_i_values,part_vii_stdlib}.md`
-**Depends on**: T1
-**Requirement**: SPM-07
-**Executor**: Opus
-
-**Done when**:
-- [x] a design that names no item of a `std` namespace the prelude does not reach does not parse that namespace's file (a counter in the test proves it)
-- [x] every existing target passes unchanged
-- [x] the timing guard passes
-- [x] §3.6.2 and §22 say when a file of `std` is read
-
-**Done (T11)**: `StandardLibraryReach` (`pom/standard_library.rs`) reads the library before it is lowered: the root, then the file of each `mod` item whose name a file already read writes as an identifier (the names `mod` items declare aside) or that is a segment of a language item's path; each file is parsed once there and the lowering takes it when its `mod` item is lowered, so files and declarations keep the order they always had, and a `mod` item not reached stays in the POM as written, with no file (`NamespaceOrigin::External { file: None }`). The rule is by name, not by resolution: a sound over-approximation (every path into a namespace writes its name), decided as the cheapest reading of "when a path first resolves into it" that keeps the lowering order; §3.6.2 states it as such and §22 rule 6 says the prelude's namespaces are read in every design. `StandardLibrary::paths()` lists the embedded files; the library's own test (`StdDesign::embedded`, and `WholeLibrary` of the `std` target) imports every namespace, so every file is read and checked. The timing guard bounds a ratio to a reference parse, not a time: a time moved fivefold with the machine's load (baseline.md records why and both sets of numbers). The tests are a_design_that_names_no_item_of_a_namespace_does_not_read_its_file, a_path_into_a_namespace_reads_its_file_and_not_the_files_of_its_own_namespaces, an_error_in_a_file_is_reported_when_a_path_reaches_the_file_and_only_then, the_library_test_reaches_every_namespace_of_the_embedded_library and the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound. The interpreter is not touched.
-
-**Tests**: `crates/piperine-language/tests/std/on_demand.rs`
-**Gate**: Build; Run language; Run stdlib; Run spec
-**Commit**: `feat(lang): std namespaces load on demand`
-
-#### T12: The `std::spice` skeleton
-
-**What**: `pub mod spice;` in `std/lib.msl`, outside the prelude (the header of `lib.msl` and §22's index say so); `spice/mod.msl` with the namespaces of interface-review §1 (empty), `NGSPICE_VERSION`, `constants.msl` (ngspice's values from `const.h`), `temperature.msl` (`device_kelvin`); each file a row of `EMBEDDED` in `pom/standard_library.rs`. The specification gains §22.13 "The SPICE model library" (§22.7 is now "Traits"; §22.13 is the next free section) and Appendix I, in `index.md`'s file map and in `mkdocs.yml`'s navigation; the generator of Appendix I and its freshness test. A test: no item of `std::spice` is reachable without its path.
-**Where**: `crates/piperine-language/std/{lib.msl,spice/**}`, `crates/piperine-language/src/pom/standard_library.rs`, `docs/spec/{part_vii_stdlib,appendix_i_spice,index}.md`, `mkdocs.yml`, `crates/piperine-language/tests/std/spice.rs` (a module of the `std` target)
-**Depends on**: T11, T10
-**Requirement**: SPM-05, SPM-07, SPM-08, SPM-18, SPM-20
-**Executor**: Sonnet
-
-**Done when**:
-- [x] `use std::spice::constants::CHARGE;` resolves; `CHARGE` alone does not
-- [x] the constants equal ngspice-47's to the last digit (a test reads the values from this file's table)
-- [x] `device_kelvin` gives ngspice's instance temperature for the four cases of interface-review §2.7
-- [x] Appendix I is generated and fresh, and is in the file map and the navigation
-- [x] a design that uses no `std::spice` item reads no file of `spice/` (T11's counter)
-
-**Done (T12)**: `pub mod spice;` ends `std/lib.msl`, after the prelude, and the prelude re-exports nothing of it. `std/spice/mod.msl` holds `NGSPICE_VERSION` and the fifteen namespaces; `constants.msl` holds every constant of `const.h` (and `main.c`'s three derived ones) with ngspice's digits and `temperature.msl` holds `device_kelvin`, each under the header of T10 with its ngspice files added to `NOTICE`. The thirteen empty namespaces are directories (`passive/mod.msl`, …), not the flat files design §2.1 draws: a flat file holding a model must carry the header of T10, an empty namespace restates no source, and a `mod.msl` is the file the guard of T10 knows to need none, so the model files of a phase are added beside it. §22.13 of the specification states the library (thirteen rules), §22 rule 1 and rule 6 and its source table say the prelude does not reach it, and Appendix I (`appendix_i_spice.md`, in `index.md`'s file map and in `mkdocs.yml`'s navigation; `mkdocs-spec.yml` lists no Appendix H either and is left) is generated by `AppendixI` of `tests/std/spice.rs` from the POM of the whole library (constants, functions, and each module with its ports and params); `PIPERINE_WRITE_APPENDIX_I=1` writes it. Four existing tests state the library's namespaces and were amended for the one namespace outside the prelude, none weakened: the root's list (`OUTSIDE_THE_PRELUDE`), the embedded list (now by path, over the tree), and the Book's two (`std_namespaces` is the prelude's namespaces); `std/lib.msl.pre`, the pre-format text of the frozen formatter corpus, takes the same two additions. The four cases of `device_kelvin` run on the compiled backend (`tests/spice/temperature/device_kelvin.msl`, module `spice_temperature` of the `source_behavior` target), since the language crate cannot run a solve. The tests are a_constant_resolves_by_its_path_and_not_by_its_bare_name, no_item_of_the_library_is_visible_without_its_path, the_constants_equal_ngspice_47_to_the_last_digit, the_version_is_the_release_the_library_is_written_from, appendix_i_is_fresh, appendix_i_is_in_the_file_map_and_the_navigation, the_page_lists_every_constant_with_its_value, a_module_has_a_subsection_with_its_ports_and_its_params, device_kelvin_is_a_function_of_the_temperature_namespace, a_given_temp_is_the_temperature_and_dtemp_is_not_used, without_temp_the_device_takes_the_runs_default_of_27_degrees_celsius and dtemp_is_added_to_the_runs_temperature. "A design that uses no `std::spice` item reads no file of `spice/`" is the timing guard of T11, whose assertion now bites. The interpreter is not touched.
-
-**Tests**: `crates/piperine-language/tests/std/spice.rs` (`spice::skeleton`)
-**Gate**: Build; Run stdlib; Run spec
-**Commit**: `feat(std): the std::spice skeleton`
-
-#### T13: The map is reproducible
-
-**What**: Move `tools/extract.py` and `tools/render.py` under test: a test renders `models/*.md` from an ngspice-47 checkout named by `NGSPICE_SOURCE` and compares with the committed files; without the variable it prints that it did not run and does not report a pass. `render.py` also writes `models/parameters.tsv` (device, table, ngspice name, MSL name, type, exclusion row) for the gates. The test runs Python as the `documentation` target already does for `docs/abi/build.py`.
-**Where**: `.specs/features/spice-models/{tools,models}/`, `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::map`)
-**Depends on**: T10
-**Requirement**: SPM-01, SPM-36
-**Executor**: Sonnet
-
-**Done when**:
-- [x] a fresh rendering is byte-identical
-- [x] `parameters.tsv` has one row per settable parameter of the 52 in-scope devices
-- [x] the closed list of design §3.9 is a column of it, with no parameter in neither
-
-**Done (T13)**: Rendering again from a checkout of the tag `ngspice-47` did not reproduce the committed `models/*.md`: `extract.py` read the files of a device in the order the file system listed them, and the default it keeps is the first it meets, so about twenty heuristic default cells of `mosfet.md`, `bsim.md` and `soi.md` (the `ic…` initial voltages, `gamma`, `phi`, `kp` of levels 1 to 3 and of the SOI model) depended on the machine. The extractor now reads the files in sorted path order and the three files are the rendering of that order (the counts, 757 instance and 10,270 model parameters, did not move; each such cell is a "given-ness read" or "computed default" row that the family's mapping task decides by hand anyway). `render.py` also writes `models/parameters.tsv`: `device`, `table`, `ngspice name`, `MSL name`, `type` and `exclusion`, one row for each of the 11,027 settable parameters (the instance table, the model table and any other table of the device: the mutual inductor's makes the 52nd device in 51 directories); a row has an MSL name or an `exclusion`, the `Id` of a row of design §3.9, whose table gained that column; the `sens_*` rows and the type keywords are dropped before the count, so `sens` and `model-keyword` are the two ids no row carries. The test renders from the checkout `NGSPICE_SOURCE` names and compares every file byte for byte; without the variable it prints a `SKIP` line and compares nothing (a Rust test has no state between pass and skip: the line is the notice, as `PIPERINE_NGSPICE=skip` does for ngspice itself). The other three tests need no checkout. The tests are a_fresh_rendering_is_byte_identical, the_extractor_reads_the_files_in_a_fixed_order, parameters_has_one_row_per_settable_parameter_of_the_in_scope_devices and every_row_is_a_param_or_a_row_of_the_closed_list_and_never_neither.
-
-**Tests**: `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::map`)
-**Gate**: Build; Run gates
-**Commit**: `test(guards): the spice model map is reproducible`
-
-#### T14: The parity scaffold
-
-**What**: The layout of design §6.3 in `piperine-parity`: the `matrix.toml` reader (case, analysis, quantities, contract by the name of a `ToleranceContract` constant, or a reason), one module per family under the existing `parity` target that walks its matrices on both backends, and the oracle-version gate: built on `Ngspice` (`src/ngspice.rs`), which already fails loud without ngspice and prints a SKIP line under `PIPERINE_NGSPICE=skip`; it adds that an installed version other than `std::spice::NGSPICE_VERSION` fails naming both. No new test target: `data/target_plan.tsv` allows none. No model yet: the scaffold is proven with a matrix over a module of the test's own.
-**Where**: `crates/piperine-parity/src/spice/**` (to be created), `crates/piperine-parity/tests/parity/{main,spice}.rs`, `crates/piperine-parity/tests/parity/spice/scaffold.rs`, `crates/piperine-parity/tests/spice/` (the matrices and twins, to be created)
-**Depends on**: T12
-**Requirement**: SPM-27, SPM-28, SPM-35, SPM-36
-**Executor**: Sonnet
-
-**Done when**:
-- [x] a matrix cell with no twin and no reason fails naming the cell
-- [x] a cell names a contract by its constant; a number in `matrix.toml` is refused
-- [x] with another ngspice version installed the targets say so and do not pass
-- [x] the existing parity tests are unchanged
-
-**Tests**: `crates/piperine-parity/tests/parity/spice/scaffold.rs` (`spice::scaffold`)
-**Gate**: Build; `cargo test -p piperine-parity --lib`; `cargo test -p piperine-parity --test parity`
-**Commit**: `test(parity): the spice matrix scaffold`
-
-**Done (T14)**: `crates/piperine-parity/src/spice/{matrix,oracle,walker}.rs` (`Matrix` reads `matrix.toml`, `ContractName` resolves a constant, `SpiceOracle` gates on `std::spice::NGSPICE_VERSION`, `MatrixWalker` walks a matrix on each backend); `Ngspice::run_file` and `reported_version` added; the scaffold's own divider under `tests/spice/scaffold/divider/`. Tests `a_matrix_cell_with_no_twin_and_no_reason_fails_naming_the_cell`, `a_cell_with_a_twin_or_a_reason_is_complete_and_a_twin_with_a_file_missing_is_not`, `a_cell_names_a_contract_by_its_constant`, `a_number_in_a_matrix_is_refused`, `the_reference_version_is_the_one_the_library_names`, `with_another_ngspice_installed_the_target_says_so_and_does_not_pass`, `a_matrix_over_a_module_of_the_test_walks_each_backend_against_the_oracle`, `a_quantity_that_differs_from_the_oracle_fails_under_the_cells_contract` (module `spice::scaffold`, stand-in oracle script, no ngspice needed). The walker runs `op` and `v(<node>)` only; the rest is refused by name, GAPS.md L100.
-
-#### T15: The gates
-
-**What**: The gates of design §6.4, each where what it reads lives, each with a violating and a clean input of its own. In the `std` target of `piperine-language` (it reflects the POM, so it reads the params a module declares): parameter completeness (each row of `parameters.tsv` is a param of its module or an exclusion), name fidelity (a param name is the ngspice name or in the rename table), the names that are no param (full words, or an acronym of design §3.2), a `///` on every module and param, and no `extern` module or intrinsic in `std::spice`. In the `parity` target: matrix completeness, and parameter coverage (a param no twin sets to a non-default value is listed; a ceiling per model that only goes down). In the `documentation` target of the guards crate (text only): each family of `std::spice` has its interface page, with a row per param of its modules. The contract-only gate is the existing rule of `contract.rs`.
-**Where**: `crates/piperine-language/tests/std/spice.rs` (`spice::gates`), `crates/piperine-parity/tests/parity/spice/gates.rs`, `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::interface`)
-**Depends on**: T13, T14
-**Requirement**: SPM-02, SPM-06, SPM-08, SPM-09, SPM-10, SPM-27, SPM-33
-**Executor**: Sonnet
-
-**Done when**:
-- [x] each gate fails on its violating input with the model and the parameter named
-- [x] the gates pass on the empty library
-- [x] a model absent from `std::spice` is reported as "not yet delivered", by phase
-
-**Tests**: the three modules of the `Where`
-**Gate**: Build; Run gates
-**Commit**: `test(guards): the spice gates`
-
-**Done (T15)**: three modules. `spice::gates` in `crates/piperine-language/tests/std/spice.rs` (data: `tests/std/spice_devices.tsv`, device, family, phase and the modules that deliver it, filled by the phase that delivers): `a_parameter_missing_from_a_module_is_reported_with_the_model_and_the_parameter`, `a_parameter_with_a_name_ngspice_does_not_have_is_reported`, `a_name_that_abbreviates_a_word_is_reported_and_full_words_and_acronyms_are_not`, `a_module_or_a_param_without_a_doc_comment_is_reported`, `an_extern_module_or_an_intrinsic_is_reported`, `a_model_absent_from_the_library_is_not_yet_delivered_by_phase`, `the_library_as_it_is_passes_every_gate_and_reports_what_is_not_yet_delivered`, `the_device_table_has_a_row_for_every_device_of_the_map`. `spice::gates` in `crates/piperine-parity/tests/parity/spice/gates.rs`: `a_cell_with_neither_a_twin_nor_a_reason_fails_the_gate_naming_the_model_and_the_cell`, `every_matrix_of_the_tree_is_complete`, `a_param_no_twin_sets_is_listed_and_a_model_over_its_ceiling_fails`, `a_model_with_a_twin_that_sets_every_param_has_no_uncovered_param`. `spice::interface` in the guards `documentation` target: `a_family_with_a_module_and_no_page_is_refused_naming_the_family`, `a_page_without_a_row_for_a_param_is_refused_naming_the_module_and_the_param`, `the_params_of_a_module_are_the_lines_of_its_own_level`, `the_standard_library_as_it_is_has_a_page_for_each_family_with_a_module`. Decision: the per-model coverage ceiling is a value the gate takes (`Coverage::exceeds`); the ceiling file starts with the first model of phase 1, which has the first card to count.
-
-#### T16: The twin generator
-
-**What**: Test support in `piperine-parity`: from one table (module, ports, a card of `name = value` pairs, the analysis and its probes) write the `.cir` and the `.msl` of a twin, the card as an `alias` in MSL and a `.model` in ngspice, the names mapped by the rename table.
-**Where**: `crates/piperine-parity/src/spice/generate.rs`
-**Depends on**: T14, T6
-**Requirement**: SPM-27, SPM-33
-**Executor**: Sonnet
-
-**Done when**:
-- [x] a generated pair for a module of the test's own runs in both simulators
-- [x] a renamed param (`as_`, `mj`) is spelled each way on each side
-- [x] generated files are committed, and regenerating them changes nothing
-
-**Tests**: unit, in `src/spice/generate.rs` (`spice::generate`)
-**Gate**: Build; `cargo test -p piperine-parity --lib spice::generate`
-**Commit**: `test(parity): generate spice twins from one card`
-
-**Done (T16)**: `crates/piperine-parity/src/spice/generate.rs` (`TwinTable`, `TwinGenerator`, `RenameTable`): the card is an `alias` in MSL and a `.model` in ngspice, the names pass through the closed rename table of design 3.2 by device; the pair of the tests' own sheet resistor is committed under `tests/spice/scaffold/generated/` and regenerated with `PIPERINE_WRITE_SPICE_TWINS=1`. Tests (unit, `spice::generate`): `the_generated_twin_is_committed_and_a_fresh_generation_is_identical`, `a_generated_pair_for_a_module_of_the_tests_own_runs_in_ngspice_and_in_the_backends_and_agrees`, `a_renamed_param_is_spelled_each_way_on_each_side`. A value is written as the table gives it, and MSL wants a float literal where a param is `f64`, so a table writes `500.0`.
-
-#### T17: The scale spike
-
-**What**: Measure N18 before any compact model is planned. A synthetic module with 900 params, 60 body `let`s per selector, an `analog` block of 3,000 `let`s in BSIM's shape (chains, `if` on probes, `exp`/`ln`/`sqrt`), four internal nodes, twelve `ddt` states and fourteen noise sources: elaborate, plan and run an operating point, a DC sweep, an AC sweep and a short transient on `interp` and on `rust`. Report times and peak memory per stage; name what does not scale. The machine has 7.5 GB and no swap: the run goes through `/var/tmp/piperine-lowmem.sh 2500M`, and a stage that needs more is a finding. **If a stage fails or exceeds the bound baseline.md sets, stop and report: the finding becomes a solver item with its own owner before phase 10.**
-**Where**: `crates/piperine-parity/tests/scale/` (the fixture, to be created), `crates/piperine-parity/tests/source_execution/scale.rs` (a module of the `source_execution` target), `.specs/features/spice-models/spike.md`
-**Depends on**: T6
-**Requirement**: SPM-26, SPM-44
-**Executor**: Opus
-
-**Done when**:
-- [x] spike.md has the numbers for each stage and backend
-- [x] the fixture is a kept test with a time bound
-- [x] each failure or excess has a `GAPS.md` row and is reported to the user
-
-**Tests**: `crates/piperine-parity/tests/source_execution/scale.rs`
-**Gate**: Build; `cargo test -p piperine-parity --test source_execution scale`
-**Commit**: `test(parity): the compact-model scale spike`
-
-**Done (T17)**: **the stage fails: the spike's model does not compile.** `ScaleFixture` (`tests/source_execution/scale.rs`) writes the model (900 params, four `i32` selectors with a chain of 60 body `let`s each, 30 chains of 100 `let`s in the `analog` block with `if` on `vds` and `exp`/`ln`/`sqrt`, four internal nodes, twelve `ddt` charges, fourteen noise sources) into `tests/scale/compact.msl`, held fresh by `PIPERINE_WRITE_SCALE_FIXTURE=1`. Measured (processor time, debug, load 15 to 40): at 3,000 `let`s elaborate 125 s, plan 32 s and 1.1 GB, print 192 s, then `rustc` above 2.5 GB (killed by the task's cap) and above 17 GB after five minutes uncapped; at 1,000 `let`s above 8 GB; at 300, 147 s and 1.4 GB; at 100, 20 s and 400 MB; every analysis under 0.1 s where the model compiles. The causes, each a `GAPS.md` row owned by `compact-model-scale` (a new feature in `ROADMAP.md` for the user to place, before phase 10): V17 the whole block printed as one generic function of 108,074 lines that `rustc` cannot build; V18 a body `let` lowered again at each read, exponential in a chain read twice per link; V19 `Locator::origin` quadratic in the file; V20 `ExpressionPrinter::names` quadratic in the locals. Phases 11 to 16 are marked blocked on it. The kept test runs the same model with one chain of 100 `let`s through every stage (elaborate, plan, print, compile, bind, operating point, a 13-point DC sweep, a 31-point AC sweep, a 5 ns transient), each stage bounded as a ratio of its processor time to a parse of that model (T11's method, since time alone moved with the load) and by 2.5 GB; `PIPERINE_SCALE_SPIKE_CHAINS=<n>` measures n chains (a `SKIP` line without it, as T13 does). Compiled only, per MD-92: the interpreter refuses the model's `i32` params, noise and `now()` by name (GAPS §4.7); a variant without them ran on it in 147 s and 1.2 GB per analysis through the CLI, recorded in `spike.md`. Decisions: "60 body `let`s per selector" read as a chain per selector branching on it; each link reads the one before once, since two reads make V18 stop the measurement first; baseline.md sets no time bound for the spike, so the task's 2.5 GB is the bound that fails. The tests are the_committed_fixture_is_the_one_the_generator_writes, the_fixture_has_the_size_of_a_large_device_model, the_large_model_runs_every_analysis_and_each_stage_stays_within_its_bound and the_size_the_variable_names_prints_the_cost_of_each_stage.
+**Done (T17)**: **the stage fails: the spike's model does not compile.** `ScaleFixture` (`tests/source_execution/scale.rs`) writes the model (900 params, four `i32` selectors with a chain of 60 body `let`s each, 30 chains of 100 `let`s in the `analog` block with `if` on `vds` and `exp`/`ln`/`sqrt`, four internal nodes, twelve `ddt` charges, fourteen noise sources) into `tests/scale/compact.msl`, held fresh by `PIPERINE_WRITE_SCALE_FIXTURE=1`. Measured (processor time, debug, load 15 to 40): at 3,000 `let`s elaborate 125 s, plan 32 s and 1.1 GB, print 192 s, then `rustc` above 2.5 GB (killed by the task's cap) and above 17 GB after five minutes uncapped; at 1,000 `let`s above 8 GB; at 300, 147 s and 1.4 GB; at 100, 20 s and 400 MB; every analysis under 0.1 s where the model compiles. The causes, each a `GAPS.md` row owned by `front-end-scaling` phase 7: V27 the whole block printed as one generic function of 108,074 lines that `rustc` cannot build; V28 a body `let` lowered again at each read, exponential in a chain read twice per link; V29 `Locator::origin` quadratic in the file; V30 `ExpressionPrinter::names` quadratic in the locals. Phases 11 to 16 are marked blocked on it. The kept test runs the same model with one chain of 100 `let`s through every stage (elaborate, plan, print, compile, bind, operating point, a 13-point DC sweep, a 31-point AC sweep, a 5 ns transient), each stage bounded as a ratio of its processor time to a parse of that model (T11's method, since time alone moved with the load) and by 2.5 GB; `PIPERINE_SCALE_SPIKE_CHAINS=<n>` measures n chains (a `SKIP` line without it, as T13 does). Compiled only, per MD-92: the interpreter refuses the model's `i32` params, noise and `now()` by name (GAPS §4.7); a variant without them ran on it in 147 s and 1.2 GB per analysis through the CLI, recorded in `spike.md`. Decisions: "60 body `let`s per selector" read as a chain per selector branching on it; each link reads the one before once, since two reads make V28 stop the measurement first; baseline.md sets no time bound for the spike, so the task's 2.5 GB is the bound that fails. The tests are the_committed_fixture_is_the_one_the_generator_writes, the_fixture_has_the_size_of_a_large_device_model, the_large_model_runs_every_analysis_and_each_stage_stays_within_its_bound and the_size_the_variable_names_prints_the_cost_of_each_stage.
 
 #### T18: The capabilities the first families assume
 
@@ -1322,13 +735,15 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] the six devices and 81 code models are listed by name as not provided, and `spice::excluded` passes
+- [x] the six devices and 81 code models are listed by name as not provided, and `spice::excluded` passes
 - [ ] every gate runs in the suite
 - [ ] phase 0 is merged to `main` and the artifacts are republished
 
 **Tests**: `crates/piperine-repository-guards/tests/documentation/spice.rs` (`spice::excluded`)
 **Gate**: Build; Run gates; Run book; Run spec
 **Commit**: `docs: spice-models phase 0 closes`
+
+**Done (T19)**: the commit closes the text of phase 0; three points are left open, by the orchestrator's instruction. `models/excluded.md` (and `tools/render.py`, which writes it) lists the six devices and, in a section of its own, the 81 code models by library (names from the `Spice_Model_Name` of each `ifspec.ifs` of ngspice-47: analog 24, digital 32, spice2poly 1, table 2, tlines 5, xtradev 13, xtraevt 4); `GAPS.md` §4.9 has one row per name saying "not provided" (D6, D7), the refused parameters of design §3.9 (`distortion`, `port-analysis`, `host-drive`) and capability N3 with its owner (phase 9 of this feature); `ROADMAP.md` says phase 0 delivered and phase 9 next. `spice::excluded` (two tests, in `tests/documentation/spice.rs`) reads the page and holds every name against a `GAPS.md` row that says "not provided"; its tests are a_name_without_a_row_that_says_not_provided_is_found and every_excluded_device_and_code_model_is_a_row_of_the_gaps_file_that_says_not_provided. **Left open**: (1) `CLAUDE.md` is not edited (`alias`, `std::spice`): the orchestrator forbade it for this run; (2) the Book, Specification and ABI artifacts are not republished: the orchestrator runs them; (3) the merge to `main` and the push to `main` are the orchestrator's, after one full gate and the Verifier at the end of phases 0 and 9; "every gate runs in the suite" is that full gate's. The ledger `allowances/proof_ledger.tsv` had no planned-proof row for T18 or T19 to delete.
 
 ---
 
@@ -2692,13 +2107,69 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 
 ---
 
+#### T149: A param value that reads a param, in a placed module (GAPS L101)
+
+**What**: Close GAPS L101 so the lossy lines of phase 10 can compute their filter coefficients from their params: an array param whose value reads a param (`laplace_nd::<1, 2>(x) { num: [1.0], den: [1.0, r * c] }`, a `den` through a body `let`, a `num: [r]`) is resolved as a scalar param value that reads a param is, instead of `P0001` (`ConstFault::UnboundParam`). The fixture `laplace_coefficients.msl` of `tests/capabilities/` changes from a refusal to a run, with its expected values asserted on both backends, and the L101 row leaves `GAPS.md`.
+**Where**: `crates/piperine-language/src/elaboration/**` (the placed module's param values), `crates/piperine-parity/tests/capabilities/laplace_coefficients.msl`, `crates/piperine-parity/tests/source_structure/capabilities.rs`, `GAPS.md`
+**Depends on**: T88
+**Requirement**: SPM-44
+**Executor**: Opus
+
+**Done when**:
+- [ ] `laplace_coefficients.msl` runs on both backends and its filter equals the analytic response of the coefficients it names
+- [ ] a scalar param value that reads a param and a literal array still run unchanged
+- [ ] the L101 row is removed from `GAPS.md` (and from the count in section 2)
+
+**Tests**: `crates/piperine-parity/tests/source_structure/capabilities.rs`; `crates/piperine-language/tests/elab_analog/`
+**Gate**: Build; `cargo test -p piperine-language`; `cargo test -p piperine-parity --test source_structure capabilities`; Run gates
+**Commit**: `feat(language): an array param value that reads a param`
+
+---
+
+#### T150: The derivative against a param through a convolution (GAPS L102)
+
+**What**: Close GAPS L102: a `sensitivity` (and every analysis that differentiates against a param) through an instance with a `CONVOLUTION` term returns the derivative of the steady gain and of the convolved history against the param, so the solver no longer refuses it by name. Either the kernel function declares its partials (ABI §7.3, condition 4, amended with the user's approval if the ABI must change) or the derivative is taken through the kernel's own dual numbers; the choice and its reason are recorded in the task's Done note. The refusal text "a parameter's derivative through a CONVOLUTION term is not computed yet (GAPS.md L102)" and the L102 row go.
+**Where**: `crates/piperine-analog-solver/src/device/convolution.rs`, `crates/piperine-analog-solver/src/error.rs`, `crates/piperine-solver/src/analyses/**` (sensitivity), `crates/piperine-analog-solver/tests/boundary/convolution.rs`, `GAPS.md`
+**Depends on**: T88
+**Requirement**: SPM-56, SPM-57
+**Executor**: Opus
+
+**Done when**:
+- [ ] the derivative of an RC `convolve` filter's DC and transient result against its resistance equals the analytic one
+- [ ] the refusal and the L102 row are gone, and a test shows no other analysis refuses a `CONVOLUTION` term by that text
+
+**Tests**: `crates/piperine-analog-solver/tests/boundary/convolution.rs`; `crates/piperine-parity/tests/source_behavior/convolve.rs`
+**Gate**: Build; `cargo test -p piperine-analog-solver`; `cargo test -p piperine-solver`; `cargo test -p piperine-parity --test source_behavior convolve`
+**Commit**: `feat(solver): sensitivity through a convolution term`
+
+---
+
+#### T151: Closures and `Option` bindings inside a `convolve` input (GAPS L103)
+
+**What**: Close GAPS L103: the input `x` and the `steady` of a `convolve` are lowered with a place for locals, as the kernel closures `second_integral` and `response` already are, so a closure or an `Option` binding (`if let`, a binding `match`) written inside them runs and the `P0001` "a closure or an `Option` binding inside a `convolve` input" goes with the L103 row. The refusal tests of `crates/piperine-language/tests/elab_analog/convolve.rs` become run tests with their values asserted.
+**Where**: `crates/piperine-language/src/elaboration/**` (the lowering of a `convolve`'s input and `steady`), `crates/piperine-language/tests/elab_analog/convolve.rs`, `crates/piperine-parity/tests/source_behavior/convolve.rs`, `GAPS.md`
+**Depends on**: T88
+**Requirement**: SPM-58
+**Executor**: Sonnet
+
+**Done when**:
+- [ ] an `Option` binding and a closure inside `x` and inside `steady` run on both backends and give the value written by hand
+- [ ] the refusal and the L103 row are gone
+
+**Tests**: `crates/piperine-language/tests/elab_analog/convolve.rs`; `crates/piperine-parity/tests/source_behavior/convolve.rs`
+**Gate**: Build; `cargo test -p piperine-language --test elab_analog`; `cargo test -p piperine-parity --test source_behavior convolve`
+**Commit**: `feat(language): locals inside a convolve input`
+
+---
+
+
 ### Phase 10: Lossy and coupled lines
 
 #### T89: Interface page: `SingleLossyTransmissionLine`, `CoupledTransmissionLines`, `LossyTransmissionLine`
 
 **What**: Write `interface/lines.md` for `SingleLossyTransmissionLine`, `CoupledTransmissionLines`, `LossyTransmissionLine`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page. For the LTRA model: which of its kernels (`h1'`, `h2`, `h3'`) each line case (RLC, RC, RG, LC) uses, and the closed forms of their second integrals in `ltramisc.c`.
 **Where**: `.specs/features/spice-models/interface/lines.md`
-**Depends on**: T88, T54
+**Depends on**: T88, T54, T149, T150, T151
 **Requirement**: SPM-06, SPM-11, SPM-12, SPM-42
 **Executor**: Opus
 
@@ -2815,7 +2286,7 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 
 The rehearsal for BSIM3: the first models whose parameters carry length and width sensitivities.
 
-> **Blocked by the scale spike (T17, 2026-12-10).** A synthetic model of 900 params and 3,000 `let`s does not compile (`rustc` above 17 GB) and its elaboration, plan and print grow quadratically or worse (`spike.md`; `GAPS.md` V17 to V20). Phases 11 to 16 start when `compact-model-scale`, which owns those rows, is merged; it is planned before phase 10. Its first task measures again with `PIPERINE_SCALE_SPIKE_CHAINS=30` and raises `ScaleFixture::KEPT` of `tests/source_execution/scale.rs` to the spike's size.
+> **Blocked by the scale spike (T17, 2026-12-10).** A synthetic model of 900 params and 3,000 `let`s does not compile (`rustc` above 17 GB) and its elaboration, plan and print grow quadratically or worse (`spike.md`; `GAPS.md` V27 to V30). Phases 11 to 16 start when phase 7 of `front-end-scaling`, which owns those rows, is merged (it reaches `main` after `spice-models`). Its first task measures again with `PIPERINE_SCALE_SPIKE_CHAINS=30` and raises `ScaleFixture::KEPT` of `tests/source_execution/scale.rs` to the spike's size.
 
 #### T95: Interface page: `Bsim1`, `Bsim2`
 
