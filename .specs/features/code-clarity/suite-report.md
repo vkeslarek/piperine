@@ -62,7 +62,7 @@ has no before run time ("n/a"). The `piperine-lang` and `piperine-interp` rows o
 | `piperine-interpreter` | 1 | 57 | 15 | 0 | 2755 | 0 |
 | `piperine-ir` | 2 | 162 | 1 | 0 | 8107 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 1428 | 2 | 0 | 34765 | 249 |
+| `piperine-language` | 17 | 1434 | 2 | 0 | 34976 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 2105 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -93,7 +93,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-interpreter` | -6 | +0 | +0 |
 | `piperine-ir` | -13 | +0 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | -92 | -39 |
+| `piperine-language` | -64 | -86 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +0 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
