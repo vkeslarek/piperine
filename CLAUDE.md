@@ -41,13 +41,14 @@ Dependency arrows are part of the design — breaking one is a regression:
 The POM (`piperine-language/src/pom/`) is what the author wrote, every name resolved. Resolution and
 elaboration only *add* links or *validate*; they never rewrite authored structure. The elaborator
 reads the POM and never writes it. Anything collapsed, flattened, hoisted or monomorphized lives
-in the IR or in a separate side table, never in the authored module/instance tree.
+in the IR or in a separate side table, never in the authored module/instance tree. An `alias` is
+stored as written (its own bindings); the chain to its module is a derived walk, never stored.
 
 ## Crates
 
 | Crate | Role |
 |---|---|
-| `piperine-language` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL). |
+| `piperine-language` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL; a namespace such as `std::spice` is read only when a path reaches it). |
 | `piperine-ir` | The IR object model, builder, `Ir::check`, printer and parser. |
 | `piperine-plan` | What the transpiler reads: a body's ABI shape and function table; the fusion plan (the domains of a design that run as one unit, a side table beside the `Ir`); the design's circuit. |
 | `piperine-transpile` | IR printed as Rust, built by `rustc`, cached by hash, loaded. |
