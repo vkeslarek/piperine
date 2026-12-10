@@ -243,15 +243,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_grid_case_holds_rows_of_a_thousand_flops_and_parses`
-- [ ] new test: `a_generated_case_places_its_flops_by_one_loop_and_parses`
-- [ ] new test: `the_cases_of_digital_bench_are_what_they_were` (the names and sizes `BenchCases::all` returned before)
-- [ ] Gate check passes: quick (`cargo test -p piperine-parity --lib`)
+- [x] new test: `a_grid_case_holds_rows_of_a_thousand_flops_and_parses`
+- [x] new test: `a_generated_case_places_its_flops_by_one_loop_and_parses`
+- [x] new test: `the_cases_of_digital_bench_are_what_they_were` (the names and sizes `BenchCases::all` returned before)
+- [x] Gate check passes: quick (`cargo test -p piperine-parity --lib`)
 
 **Tests**: unit
 **Gate**: quick
 
 **Commit**: `test(parity): the hierarchical and the generated series of the compile bench`
+
+**Done (T3)**: `SeriesKind::Grid` and `Generated`, `BenchCase::million`, `BenchSeries::compile_sizes` (1 000 to 100 000 for every series, a million for `flops`, `grid`, `genflops`) and `CompileSeries` (the five series the compile bench opens so far; T4 adds the sixth and its test). `digital_bench` is untouched: `BenchSeries::all` and `sizes` are what they were, held by `the_cases_of_digital_bench_are_what_they_were`. Grid sizes are rows times 1 000 (`grid1000` is one row, `grid2000` two). The parse tests run `ApiProject::check` on one row and on the generated case at 1 000 (the grid at two rows is counted, not checked, to keep the test short). Gate: `cargo test -p piperine-parity --lib` (the series tests run in 45 s, mostly the checker over 2 000 instances).
 
 ---
 
