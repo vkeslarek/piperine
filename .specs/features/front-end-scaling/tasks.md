@@ -717,14 +717,16 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `GATE FS-P3.1 <series> plan` and `print` print `PASS` for the six series
-- [ ] `gains.md` holds the run's lines and the commit
-- [ ] Gate check passes: bench-heavy
+- [x] `GATE FS-P3.1 <series> plan` and `print` print `PASS` for the six series
+- [x] `gains.md` holds the run's lines and the commit
+- [x] Gate check passes: bench-heavy
 
 **Tests**: none
 **Gate**: bench-heavy
 
 **Commit**: `docs(specs): the plan and the print are linear to 100 000, measured`
+
+**Done (T22)**: one run of the six series to `print` at 1 000, 10 000 and 100 000 (`COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1`), the release bench of the tree of T21, `taskset -c 2` alone on that core, 15:37 to 15:38, load 1.5 to 3.0: every `GATE FS-P3.1 <series> plan` and `print` prints `PASS`, the highest ratio 1.82 (`chain print`); at 100 000 the plan takes 0.2 s to 1.3 s and the print 0.01 s to 0.7 s, where the plan took 53 s to 385 s before this phase. No `FAIL`, so no new task. The lines are in `gains.md` (§ The plan and the print at 100 000).
 
 ---
 

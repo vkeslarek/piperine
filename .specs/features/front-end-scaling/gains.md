@@ -183,3 +183,38 @@ GATE FS-P2.1 aliasflops check marginal(10000,100000) <= 2 * marginal(1000,10000)
 FIGURE FS-P2.1 aliasflops elaborate T(1000)=0.011 T(10000)=0.123 T(100000)=1.648 marginal_lower=1.244e-5 marginal_upper=1.694e-5 ratio=1.36
 GATE FS-P2.1 aliasflops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
 ```
+
+## The plan and the print at 100 000 (T22)
+
+`COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_UNTIL=print COMPILE_BENCH=flops,pipeline,chain,grid,genflops,aliasflops`,
+the release bench binary of the tree of T21 (`9c00fcd30`; the census commit after it changes no code), pinned with
+`taskset -c 2`, alone on that core, from 15:37:34 to 15:38:25 on 2026-12-10, load 1.5 at the start and 3.0 at the end
+(this lane's guards building on the other cores); 21 GB of memory available. 1 000, 10 000 and 100 000 of each series.
+Every `GATE FS-P3.1` prints `PASS` (the FS-P2.1 lines of the same run pass too). The FS-P3.1 lines:
+
+```text
+FIGURE FS-P3.1 flops plan T(1000)=0.004 T(10000)=0.046 T(100000)=0.688 marginal_lower=4.667e-6 marginal_upper=7.133e-6 ratio=1.53
+GATE FS-P3.1 flops plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 flops print T(1000)=0.003 T(10000)=0.031 T(100000)=0.508 marginal_lower=3.111e-6 marginal_upper=5.300e-6 ratio=1.70
+GATE FS-P3.1 flops print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 pipeline plan T(1000)=0.009 T(10000)=0.138 T(100000)=1.319 marginal_lower=1.433e-5 marginal_upper=1.312e-5 ratio=0.92
+GATE FS-P3.1 pipeline plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 pipeline print T(1000)=0.005 T(10000)=0.058 T(100000)=0.419 marginal_lower=5.889e-6 marginal_upper=4.011e-6 ratio=0.68
+GATE FS-P3.1 pipeline print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 chain plan T(1000)=0.004 T(10000)=0.058 T(100000)=0.987 marginal_lower=6.000e-6 marginal_upper=1.032e-5 ratio=1.72
+GATE FS-P3.1 chain plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 chain print T(1000)=0.003 T(10000)=0.039 T(100000)=0.693 marginal_lower=4.000e-6 marginal_upper=7.267e-6 ratio=1.82
+GATE FS-P3.1 chain print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 grid plan T(1000)=0.007 T(10000)=0.060 T(100000)=0.609 marginal_lower=5.889e-6 marginal_upper=6.100e-6 ratio=1.04
+GATE FS-P3.1 grid plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 grid print T(1000)=0.005 T(10000)=0.009 T(100000)=0.024 marginal_lower=4.444e-7 marginal_upper=1.667e-7 ratio=0.38
+GATE FS-P3.1 grid print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 genflops plan T(1000)=0.002 T(10000)=0.014 T(100000)=0.213 marginal_lower=1.333e-6 marginal_upper=2.211e-6 ratio=1.66
+GATE FS-P3.1 genflops plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 genflops print T(1000)=0.000 T(10000)=0.001 T(100000)=0.013 marginal_lower=1.111e-7 marginal_upper=1.333e-7 ratio=1.20
+GATE FS-P3.1 genflops print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 aliasflops plan T(1000)=0.008 T(10000)=0.081 T(100000)=0.684 marginal_lower=8.111e-6 marginal_upper=6.700e-6 ratio=0.83
+GATE FS-P3.1 aliasflops plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 aliasflops print T(1000)=0.006 T(10000)=0.056 T(100000)=0.449 marginal_lower=5.556e-6 marginal_upper=4.367e-6 ratio=0.79
+GATE FS-P3.1 aliasflops print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+```
