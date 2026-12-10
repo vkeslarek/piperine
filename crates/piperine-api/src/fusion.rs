@@ -85,16 +85,16 @@ pub struct FusionRunReport {
     /// (`RequestOptions::fusion_mode`); empty for a run that is not fused.
     pub modes: Vec<FusionMode>,
     /// The domains of the design's fusion plan and the instances it left out.
-    pub plan: Option<FusionReport>,
+    pub plan: FusionReport,
 }
 
 impl FusionRunReport {
     /// The report of a run decided `decision` with `options`, over the design's fusion plan `plan`, whose report is
     /// `report`.
-    pub fn of(decision: FusionDecision, options: &RequestOptions, plan: Option<&FusionPlan>, report: Option<FusionReport>) -> FusionRunReport {
-        let modes = match (decision.choice(options), plan) {
-            (FusionChoice::Units(request), Some(plan)) => plan.modes(request),
-            _ => Vec::new(),
+    pub fn of(decision: FusionDecision, options: &RequestOptions, plan: &FusionPlan, report: FusionReport) -> FusionRunReport {
+        let modes = match decision.choice(options) {
+            FusionChoice::Units(request) => plan.modes(request),
+            FusionChoice::Members => Vec::new(),
         };
         FusionRunReport { decision, modes, plan: report }
     }
@@ -105,7 +105,8 @@ impl FusionRunReport {
         if !self.modes.is_empty() {
             lines.push(format!("runs: {}", self.modes.iter().enumerate().map(|(k, mode)| format!("domain {} {}", k + 1, mode.text())).collect::<Vec<_>>().join(", ")));
         }
-        if let Some(plan) = self.plan.as_ref().map(FusionReport::text).filter(|text| !text.is_empty()) {
+        let plan = self.plan.text();
+        if !plan.is_empty() {
             lines.push(plan);
         }
         lines.join("\n")

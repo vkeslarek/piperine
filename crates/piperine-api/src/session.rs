@@ -1,7 +1,7 @@
-//! `Session`: one run request taken from source to a circuit bound on a backend. The
+//! `Session`: one run request taken from source to a bound circuit of the compiled design. The
 //! top is chosen (the `top` key, else the one module without ports of the root crate), the
-//! design is type-checked and elaborated, and the backend builds it once: the interpreter, or
-//! the transpiler, which may call `rustc`. Every failure before an analysis happens here, each
+//! design is type-checked and elaborated, and the transpiler builds it once, calling `rustc`
+//! unless the cache holds it. Every failure before an analysis happens here, each
 //! naming its stage, and the run's `print` entries are resolved. No analysis ever compiles.
 
 pub(crate) mod host;
@@ -13,7 +13,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_interpreter::Interpreter;
 use piperine_ir::{BranchKind, CarrierRole, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
@@ -44,7 +43,6 @@ use small_signal::SmallSignalRunner;
 use sweep::DcSweepRunner;
 use transient::TransientRunner;
 
-use crate::backend::Backend;
 use crate::failure::Failure;
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::{NoiseProbe, NoiseReport};
@@ -80,18 +78,15 @@ pub enum SessionBuilt {
         /// Path to the generated Rust source.
         source: PathBuf,
     },
-    /// The interpreter runs it; nothing was compiled.
-    Interpreted,
 }
 
-/// A design compiled onto a backend, ready to run one request. The fields drop in order: the
+/// A compiled design, ready to run one request. The fields drop in order: the
 /// circuit, which holds the loaded library's modules, before the library.
 pub struct Session {
     pub(crate) circuit: Option<CircuitInstance>,
     pub(crate) ir: Arc<Ir>,
-    pub(crate) compiled: Option<Compiled>,
+    pub(crate) compiled: Compiled,
     top: String,
-    backend: Backend,
     spec: RunSpec,
     probes: Vec<Probe>,
     /// The param a `dc` run sweeps, resolved against the design.
@@ -388,17 +383,15 @@ impl Session {
 }
 
 impl Session {
-    /// `spec` of `project`, from source to a bound circuit on the backend `spec.backend` names
-    /// (`rust` when it names none); `settings` locate `rustc` and the cache.
+    /// `spec` of `project`, from source to a bound circuit of the compiled design; `settings` locate `rustc` and the cache.
     pub fn open(project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<Session, Failure> {
         Session::open_announced(project, spec, settings, &mut |_| {})
     }
 
     /// [`Session::open`], calling `compiling` with the top's name once, before `rustc` runs, when
-    /// the Rust backend builds a design the cache does not hold: a host says so
+    /// the transpiler builds a design the cache does not hold: a host says so
     /// while the build runs, not after.
     pub fn open_announced(project: &ApiProject, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
-        let backend = Backend::choose(None, None, spec.backend.as_deref())?;
         let (ir, top) = Session::elaborate(project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
         let mut streams = Streams::of(ir.clone());
@@ -418,13 +411,13 @@ impl Session {
         let session_parameters = crate::parameters::SessionParameters::of(&ir, &spec.options);
         let decision = FusionDecision::of(&spec.options, &ir);
         let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters, decision.choice(&spec.options));
-        let (mut circuit, compiled) = Session::bind(backend, &ir, &netlist, settings, &top, compiling)?;
-        let fusion = FusionRunReport::of(decision, &spec.options, compiled.as_ref().map(|compiled| compiled.fusion()), compiled.as_ref().map(|compiled| compiled.fusion().report(&ir)));
+        let (mut circuit, compiled) = Session::bind(&ir, &netlist, settings, &top, compiling)?;
+        let fusion = FusionRunReport::of(decision, &spec.options, compiled.fusion(), compiled.fusion().report(&ir));
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
-        let table = Session::initial_params(&ir, &params, &texts, compiled.as_ref(), &mut circuit)?;
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, table_rows: None, fusion })
+        let table = Session::initial_params(&ir, &params, &texts, &compiled, &mut circuit)?;
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, table_rows: None, fusion })
     }
 
     /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
@@ -454,36 +447,21 @@ impl Session {
         })
     }
 
-    /// The design bound to a circuit on `backend`, with the compiled library when the backend has one.
-    fn bind(backend: Backend, ir: &Arc<Ir>, netlist: &Option<PlanNetlist<'_>>, settings: &Settings, top: &str, compiling: &mut dyn FnMut(&str)) -> Result<(CircuitInstance, Option<Compiled>), Failure> {
-        Ok(match backend {
-            Backend::Interpreter => {
-                let interpreter = Interpreter::new(ir.clone()).map_err(|rejected| {
-                    let entries: Vec<String> = rejected.entries.iter().map(|e| format!("  {}: {}", e.item, e.what)).collect();
-                    Failure::Backend(format!("the interpreter cannot run this design (use --backend rust):\n{}", entries.join("\n")))
-                })?;
-                let circuit = match netlist {
-                    Some(netlist) => netlist.circuit(&interpreter),
-                    None => interpreter.circuit(),
-                };
-                (circuit.map_err(|e| Failure::Backend(format!("the interpreter cannot bind the design: {e}")))?, None)
-            }
-            Backend::Rust => {
-                let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
-                let compiled = transpiler.compile_announced(settings, &mut || compiling(top)).map_err(|e| Failure::Backend(e.to_string()))?;
-                let circuit = match netlist {
-                    Some(netlist) => netlist.circuit(&compiled),
-                    None => compiled.circuit(),
-                };
-                let circuit = circuit.map_err(|e| Failure::Backend(format!("the compiled design cannot bind: {e}")))?;
-                (circuit, Some(compiled))
-            }
-        })
+    /// The design compiled (or found in the cache) and bound to a circuit, with its library.
+    fn bind(ir: &Arc<Ir>, netlist: &Option<PlanNetlist<'_>>, settings: &Settings, top: &str, compiling: &mut dyn FnMut(&str)) -> Result<(CircuitInstance, Compiled), Failure> {
+        let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
+        let compiled = transpiler.compile_announced(settings, &mut || compiling(top)).map_err(|e| Failure::Backend(e.to_string()))?;
+        let circuit = match netlist {
+            Some(netlist) => netlist.circuit(&compiled),
+            None => compiled.circuit(),
+        };
+        let circuit = circuit.map_err(|e| Failure::Backend(format!("the compiled design cannot bind: {e}")))?;
+        Ok((circuit, compiled))
     }
 
     /// What gives the derived params of a design: its compiled library, or `Underived` when nothing was compiled, which refuses
     /// every derive by name (`E0802`).
-    pub(crate) fn derive_of(compiled: Option<&Compiled>) -> &dyn Derive {
+    fn derive_of(compiled: Option<&Compiled>) -> &dyn Derive {
         match compiled {
             Some(compiled) => compiled,
             None => &Underived,
@@ -492,8 +470,8 @@ impl Session {
 
     /// The table of every param with the run's values written: the params, then the flags', in the
     /// order given. The design's own check may refuse a value, and then no analysis runs.
-    fn initial_params(ir: &Ir, params: &[(ParamTarget, &String, f64)], texts: &[(ParamTarget, &str)], compiled: Option<&Compiled>, circuit: &mut CircuitInstance) -> Result<Params, Failure> {
-        let derive = Session::derive_of(compiled);
+    fn initial_params(ir: &Ir, params: &[(ParamTarget, &String, f64)], texts: &[(ParamTarget, &str)], compiled: &Compiled, circuit: &mut CircuitInstance) -> Result<Params, Failure> {
+        let derive: &dyn Derive = compiled;
         let mut table = Params::of(ir);
         for (path, _, value) in params {
             match &path.leaf {
@@ -706,11 +684,6 @@ impl Session {
         &self.top
     }
 
-    /// The backend the design runs on.
-    pub fn backend(&self) -> Backend {
-        self.backend
-    }
-
     /// The elaborated design.
     pub fn ir(&self) -> &Ir {
         &self.ir
@@ -727,13 +700,9 @@ impl Session {
         &self.probes
     }
 
-    /// How the design was built: compiled now, found in the cache, or interpreted.
+    /// How the design was built: compiled now, or found in the cache.
     pub fn built(&self) -> SessionBuilt {
-        match &self.compiled {
-            Some(c) if c.report().cache_hit => SessionBuilt::Cached { source: c.source_path() },
-            Some(c) => SessionBuilt::Compiled { source: c.source_path() },
-            None => SessionBuilt::Interpreted,
-        }
+        if self.compiled.report().cache_hit { SessionBuilt::Cached { source: self.compiled.source_path() } } else { SessionBuilt::Compiled { source: self.compiled.source_path() } }
     }
 
     /// Whether the run is fused, every reason it is not, and the report of the design's fusion plan: its domains and
@@ -825,7 +794,7 @@ impl Session {
     /// host's changes due in it are derived first, then the runner of the analysis's family runs.
     fn analysis(&mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery>) -> Result<Table, Failure> {
         let design = self.ir.clone();
-        let derive = Session::derive_of(self.compiled.as_ref());
+        let derive = &self.compiled;
         let changes = Session::timed_changes(&self.params, derive, &circuit, &self.timed_sets)?;
         let held = self.held_params(&circuit, &changes);
         let mut timed = std::mem::take(&mut self.actions);

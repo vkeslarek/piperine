@@ -1421,7 +1421,6 @@ dependencies = [
  "piperine-abi",
  "piperine-digital-solver",
  "piperine-heap-fixtures",
- "piperine-interpreter",
  "piperine-ir",
  "piperine-language",
  "piperine-numbers",

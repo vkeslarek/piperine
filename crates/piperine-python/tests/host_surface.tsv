@@ -205,7 +205,6 @@ Session	Session.__enter__	bound	the context manager enter
 Session	Session.__exit__	bound	the context manager exit closes
 Session	Session.close	bound	the idempotent close
 Session	Session.closed	bound	the idempotent lifecycle property
-Session::backend	-	exception	the host has one way to run; the Rust item leaves in interpreter-removal T29/T30
 Session::built	Session.built	bound	a property of type Built
 Session::circuit	-	exception	the bound circuit is internal
 Session::context	-	exception	the solver analysis context is internal

@@ -156,12 +156,13 @@ fn check_takes_a_lone_file() {
 #[test]
 fn build_prints_one_line_per_run() {
     // Book claims held here: cli~00319f47
-    // CLI-15 AC 1: one line per run, in manifest order, `built <name>: compiled | cached`. On an empty cache the first Rust run of `rc` compiles; the
-    // second run has the same design (both name the bench's `Step`), so it is found cached.
+    // CLI-15 AC 1, IR-P2 AC 8: one line per run, in manifest order, `built <name>: compiled | cached`, and never an `interp` line. On an empty
+    // cache the first run of `rc` compiles; the second run has the same design (both name the bench's `Step`), so it is found cached.
     let cache = tempfile::tempdir().expect("tmp");
     let out = PiperineProcess::piperine_with(&ProjectDirectory::rc(), cache.path(), None, &["build"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
     assert_eq!(PiperineProcess::text(&out.stdout), "built op: compiled\nbuilt step: cached\n");
+    assert!(PiperineProcess::text(&out.stdout).lines().all(|line| !line.contains("interp")), "no line is an interpreter's");
     // two runs of one design: the first compiles it, the second finds it cached
     let cache = tempfile::tempdir().expect("tmp");
     let out = PiperineProcess::piperine_with(&ProjectDirectory::fixture("two_runs"), cache.path(), None, &["build"]);

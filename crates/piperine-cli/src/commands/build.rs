@@ -79,7 +79,6 @@ impl BuildCommand {
         Ok(match session.built() {
             SessionBuilt::Compiled { source } => self.listed(&spec, "compiled", Some(source)),
             SessionBuilt::Cached { source } => self.listed(&spec, "cached", Some(source)),
-            SessionBuilt::Interpreted => self.listed(&spec, "interp, nothing to compile", None),
         })
     }
 

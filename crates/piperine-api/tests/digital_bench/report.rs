@@ -77,10 +77,10 @@ impl<'a> BenchReport<'a> {
     fn fusion_lines(&self, measurement: &BenchMeasurement) -> Vec<String> {
         let Some(report) = &measurement.fusion else { return Vec::new() };
         let name = &measurement.name;
-        let (domains, members, left) = report.plan.as_ref().map_or((0, 0, &[][..]), |plan| (plan.domains.len(), plan.domains.iter().map(|domain| domain.members.len()).sum::<usize>(), plan.left.as_slice()));
+        let (domains, members, left) = (report.plan.domains.len(), report.plan.domains.iter().map(|domain| domain.members.len()).sum::<usize>(), report.plan.left.as_slice());
         let mut lines = vec![format!("FUSION {name} {} domains={domains} fused_members={members}", report.decision.text().replace('\n', " "))];
         lines.extend(left.iter().map(|(path, exclusion)| format!("LEFT {name} {path}: {}", exclusion.text())));
-        if let Some(first) = report.plan.as_ref().and_then(|plan| plan.domains.first()) {
+        if let Some(first) = report.plan.domains.first() {
             let tracked = report.modes.iter().filter(|mode| **mode == piperine_plan::FusionMode::Tracked).count();
             lines.push(format!("MODE {name} runs full={} tracked={tracked}; domain 1 {}", report.modes.len() - tracked, first.mode.text()));
         }

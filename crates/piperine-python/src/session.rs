@@ -244,7 +244,6 @@ impl SessionThread {
         let (built_kind, built_source) = match session.built() {
             SessionBuilt::Compiled { source } => ("compiled".to_string(), Some(source)),
             SessionBuilt::Cached { source } => ("cached".to_string(), Some(source)),
-            SessionBuilt::Interpreted => return Err(MappedFailure::of(&Failure::Backend("the design was not compiled".into()))),
         };
         let opened = OpenedSession { top: session.top().to_string(), built_kind, built_source };
         self.session = Some(session);

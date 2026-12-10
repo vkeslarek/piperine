@@ -27,7 +27,7 @@ impl<'s> DcSweepRunner<'s> {
         let mut points = Vec::with_capacity(count);
         for k in 0..count {
             let value = from + k as f64 * step;
-            Session::set_param(&mut session.params, Session::derive_of(session.compiled.as_ref()), &mut circuit, swept, value)?;
+            Session::set_param(&mut session.params, &session.compiled, &mut circuit, swept, value)?;
             let result = circuit
                 .dc(session.context.clone())
                 // the settle commits of a point land at the next one (§15 S6)

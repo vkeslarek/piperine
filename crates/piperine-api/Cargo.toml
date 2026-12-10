@@ -10,7 +10,6 @@ piperine-ir = { path = "../piperine-ir" }
 piperine-numbers = { path = "../piperine-numbers" }
 piperine-abi = { path = "../piperine-abi" }
 piperine-plan = { path = "../piperine-plan" }
-piperine-interpreter = { path = "../piperine-interpreter" }
 piperine-transpile = { path = "../piperine-transpile" }
 piperine-solver = { path = "../piperine-solver" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }

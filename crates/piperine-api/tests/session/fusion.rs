@@ -109,7 +109,7 @@ fn each_reason_a_run_is_not_fused_is_named() {
 #[test]
 fn the_report_of_a_design_lists_its_domains_and_what_was_left_out() {
     let session = FusionSession::counter("").open(|_| {});
-    let plan = session.fusion_report().plan.as_ref().expect("the Rust backend's fusion plan");
+    let plan = &session.fusion_report().plan;
     assert_eq!(plan.domains.len(), 1, "{}", session.fusion_report().text());
     assert_eq!(plan.domains[0].members, ["Top.src", "Top.mix"]);
     assert_eq!(plan.left, [("Top.osc".to_string(), FusionExclusion::DelayedCommit)]);
@@ -126,7 +126,7 @@ fn a_forced_mode_is_the_mode_every_domain_runs() {
         let mut session = design.open(|spec| spec.options.fusion_mode = Some(request));
         let report = session.fusion_report();
         assert!(report.decision.is_fused(), "{}", report.text());
-        let domains = report.plan.as_ref().expect("the Rust backend's fusion plan").domains.len();
+        let domains = report.plan.domains.len();
         assert_eq!(report.modes, vec![mode; domains], "{}", report.text());
         assert_eq!(report.text().lines().nth(1), Some(format!("runs: domain 1 {}", mode.text()).as_str()));
         values.push(["Top.n", "Top.m"].map(|net| FusionSession::after_a_microsecond(&mut session, net)));
@@ -146,7 +146,7 @@ fn the_chosen_mode_is_the_rules() {
     for options in [None, Some(FusionModeRequest::Chosen)] {
         let session = design.open(|spec| spec.options.fusion_mode = options);
         let report = session.fusion_report();
-        let plan = report.plan.as_ref().expect("the Rust backend's fusion plan");
+        let plan = &report.plan;
         let chosen: Vec<FusionMode> = plan.domains.iter().map(|domain| domain.mode.mode).collect();
         assert_eq!(report.modes, chosen, "{}", report.text());
         assert_eq!(chosen, [FusionMode::Full], "the counter commits its one register on every edge: {}", report.text());

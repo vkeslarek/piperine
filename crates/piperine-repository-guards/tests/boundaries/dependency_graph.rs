@@ -12,7 +12,7 @@ const DOCUMENTED_ARROWS: [(&str, &[&str]); 23] = [
     ("piperine-abi", &[]),
     ("piperine-abi-macros", &[]),
     ("piperine-analog-solver", &["piperine-abi"]),
-    ("piperine-api", &["piperine-abi", "piperine-digital-solver", "piperine-interpreter", "piperine-ir", "piperine-language", "piperine-numbers", "piperine-plan", "piperine-project", "piperine-solver", "piperine-transpile"]),
+    ("piperine-api", &["piperine-abi", "piperine-digital-solver", "piperine-ir", "piperine-language", "piperine-numbers", "piperine-plan", "piperine-project", "piperine-solver", "piperine-transpile"]),
     ("piperine-cli", &["piperine-api", "piperine-language", "piperine-transpile"]),
     ("piperine-device-fixtures", &["piperine-abi", "piperine-analog-solver", "piperine-digital-solver", "piperine-solver"]),
     ("piperine-digital-solver", &["piperine-abi"]),

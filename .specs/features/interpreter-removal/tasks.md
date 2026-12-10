@@ -793,10 +793,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `built()` has two arms; `initial_params` takes `&Compiled`; no `Option<Compiled>` is left in `session.rs`, `session/host.rs`, `session/sweep.rs`
-- [ ] `build_prints_one_line_per_run` asserts `built <name>: compiled` then `cached` on a second build and that no line holds `interp`
-- [ ] `git grep piperine_interpreter -- crates/piperine-api` is empty; the api row of `dependency_graph.rs` does not name it
-- [ ] Gate passes: `cargo test -p piperine-api`, `cargo test -p piperine-cli`, `Run py`
+- [x] `built()` has two arms; `initial_params` takes `&Compiled`; no `Option<Compiled>` is left in `session.rs`, `session/host.rs`, `session/sweep.rs`
+- [x] `build_prints_one_line_per_run` asserts `built <name>: compiled` then `cached` on a second build and that no line holds `interp`
+- [x] `git grep piperine_interpreter -- crates/piperine-api` is empty; the api row of `dependency_graph.rs` does not name it
+- [x] Gate passes: `cargo test -p piperine-api`, `cargo test -p piperine-cli`, `Run py`
 
 **Tests**: unit + integration
 **Gate**: Full

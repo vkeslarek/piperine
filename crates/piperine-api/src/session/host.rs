@@ -126,7 +126,7 @@ impl Session {
                 return Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s: a leaf of a composite param is set before the run (at = 0)") });
             }
             let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
-            return Session::set_leaf(&mut self.params, Session::derive_of(self.compiled.as_ref()), circuit, &param, leaf, &LeafInput::Number(value));
+            return Session::set_leaf(&mut self.params, &self.compiled, circuit, &param, leaf, &LeafInput::Number(value));
         }
         if at > 0.0 {
             // the values a timed set derives depend on every other set due before it, whatever the
@@ -134,7 +134,7 @@ impl Session {
             // and the call is refused when any of it is
             self.timed_sets.push(TimedSet { path: param, value, at });
             let circuit = self.circuit.as_ref().ok_or_else(Session::ran)?;
-            let derive = Session::derive_of(self.compiled.as_ref());
+            let derive = &self.compiled;
             let checked = Session::timed_changes(&self.params, derive, circuit, &self.timed_sets);
             if let Err(refused) = checked {
                 self.timed_sets.pop();
@@ -142,7 +142,7 @@ impl Session {
             }
             return Ok(());
         }
-        let derive = Session::derive_of(self.compiled.as_ref());
+        let derive = &self.compiled;
         let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
         Session::set_param(&mut self.params, derive, circuit, &param, value)
     }
@@ -158,7 +158,7 @@ impl Session {
         param.refuse_structural(self.ir())?;
         self.ready_for(0.0, &action)?;
         let ir = self.ir.clone();
-        let derive = Session::derive_of(self.compiled.as_ref());
+        let derive = &self.compiled;
         let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
         Session::set_text_param(&mut self.params, derive, circuit, &ir, &param, text)
     }

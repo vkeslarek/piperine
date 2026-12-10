@@ -133,7 +133,7 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
     },
     **{
         f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")
-        for variant in ("Compiled", "Cached", "Interpreted")
+        for variant in ("Compiled", "Cached")
     },
     "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
 }
