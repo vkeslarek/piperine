@@ -1438,8 +1438,8 @@ Proof: run irdigital | test digital::the_core_prints_are_unchanged ... ok
 **C61** - The ten buck-slice bodies pass `check()` and print as their golden texts. (RS-09, AC 3; T29)
 Proof: run irdigital | test the_buck_slice_bodies_pass_check_and_print_as_their_golden_texts ... ok
 
-**C62** - `Interpreter::new` returns `Rejected` naming a body with a carrier, a drive or a reaction. (RS-09, AC 6; T30)
-Proof: run frozen | test a_digital_body_is_rejected_by_name ... ok
+**C62** - `Interpreter::new` returns `Rejected` naming a body with a carrier, a drive or a reaction. (RS-09, AC 6; T30) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C63** - `+ - * / %` and unary `-` equal `i128` arithmetic modulo `2^N` at ten widths. (RS-10, AC 1; T35)
 Proof: run lib | test runtime::integer::tests::arithmetic_wraps_at_every_width ... ok

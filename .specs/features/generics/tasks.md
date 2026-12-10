@@ -1400,8 +1400,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C37** - A probe of a handle in a function body is not `E0450`. (GN-12, AC 3; T44)
 Proof: run typeshandles | test a_probe_of_a_handle_in_a_function_is_not_e0450 ... ok
 
-**C38** - The interpreter refuses a generic instance and a hand-written `Repr` by name; a handle call lowers to the IR of its written-out body (D11). (GN-29, AC 1; T8, T9, T49)
-Proof: run interp | test each_generics_form_is_refused_by_name ... ok
+**C38** - The interpreter refuses a generic instance and a hand-written `Repr` by name; a handle call lowers to the IR of its written-out body (D11). (GN-29, AC 1; T8, T9, T49) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run elabhandles | test a_handle_call_lowers_to_its_written_out_body ... ok
 
 **C39** - The forms of phases C, D and E stay `P0001` naming the form. (GN-29, AC 2; T42) (retired by code-clarity T155: the interim gate (UnfinishedForms) that kept later-phase forms P0001 was deleted when the phases landed (commit 52e5b1d14))

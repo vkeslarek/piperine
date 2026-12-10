@@ -2370,8 +2370,8 @@ Proof: run eres | test a_result_module_is_hoisted_once_per_body ... ok
 **C167** - A param block on a result placement binds the hoisted items' params as constants. (edge case 5; T33)
 Proof: run eres | test a_param_block_binds_the_hoisted_params ... ok
 
-**C168** - A body holding a time or static read, an `At` event, an emit site, a flow read or a previous-value read is `Rejected` by the interpreter, naming the body. (edge case 6; T22)
-Proof: run frozen | test a_body_with_an_amended_form_is_rejected_by_name ... ok
+**C168** - A body holding a time or static read, an `At` event, an emit site, a flow read or a previous-value read is `Rejected` by the interpreter, naming the body. (edge case 6; T22) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C169** - Every M1 and T29 golden print of `piperine-ir` is byte-identical after the amendments. (DIG-07, AC 2; T21)
 Proof: run iramend | test the_earlier_prints_are_unchanged ... ok

@@ -935,8 +935,8 @@ Proof: run apisession | test a_structural_param_overrides_before_the_run_and_is_
 Proof: run typesmods | test a_generic_module_body_is_checked_once_at_its_definition ... ok
 Proof: run typesmodel | test an_unreached_generic_module_with_an_error_fails_the_model_check ... ok
 
-**C77** - The interpreter refuses a generic module instance by name. (GN-29, AC 1; T66)
-Proof: run interp | test each_generics_form_is_refused_by_name ... ok
+**C77** - The interpreter refuses a generic module instance by name. (GN-29, AC 1; T66) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C78** - The forms of phases D and E stay `P0001` naming the form. (GN-29, AC 2; T81)
 Proof: run typesgen | test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok

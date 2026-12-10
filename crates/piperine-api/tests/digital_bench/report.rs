@@ -144,7 +144,7 @@ mod tests {
         fn fused_measurement(name: &str, members: &[&str]) -> BenchMeasurement {
             let domain = piperine_plan::DomainReport { members: members.iter().map(|member| member.to_string()).collect(), closed: false, unstable: vec!["Top.clk".to_string()], mode: piperine_plan::DomainMode { mode: piperine_plan::FusionMode::Full, committed: 0, registers: 0 } };
             let plan = piperine_plan::FusionReport { domains: vec![domain], left: Vec::new() };
-            BenchMeasurement { fusion: Some(piperine_api::fusion::FusionRunReport { decision: Default::default(), modes: Vec::new(), plan: Some(plan) }), ..Fixture::measurement(name) }
+            BenchMeasurement { fusion: Some(piperine_api::fusion::FusionRunReport { decision: Default::default(), modes: Vec::new(), plan }), ..Fixture::measurement(name) }
         }
     }
 

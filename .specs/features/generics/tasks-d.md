@@ -645,8 +645,8 @@ Proof: run srcimplicit | test the_run_settings_hold_for_the_whole_run ... ok
 **C104** - The Book's multiplicity listing runs as four in parallel and its row leaves `GAPS.md` §11. (GN-26, AC 3; T101)
 Proof: run bookmodules | test the_multiplicity_listing_runs_as_four_in_parallel ... ok
 
-**C105** - The interpreter reads the temperature-given flag (it is no ambient special case); a template leaves no IR form; the device reads whether the run set its temperature. (GN-29, AC 1; T95, T96, T87)
-Proof: run interp | test each_generics_form_is_refused_by_name ... ok
+**C105** - The interpreter reads the temperature-given flag (it is no ambient special case); a template leaves no IR form; the device reads whether the run set its temperature. (GN-29, AC 1; T95, T96, T87) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run irgen | test run_setting_reads_are_built_checked_and_printed ... ok
 Proof: run tgen | test a_device_reads_whether_the_run_set_its_temperature ... ok
 

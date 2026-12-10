@@ -1200,8 +1200,8 @@ Proof: run sfix | test above_true_from_the_start_writes_one_record_at_zero ... o
 **C50** - Two disjuncts firing in one microstep run the body once. (FIX-13, AC 3; T28)
 Proof: run sfix | test two_disjuncts_of_one_microstep_run_the_body_once ... ok
 
-**C51** - The interpreter refuses each new form, naming it. (FIX-14, AC 1; T12)
-Proof: run frozen | test the_interpreter_refuses_each_new_form_by_name ... ok
+**C51** - The interpreter refuses each new form, naming it. (FIX-14, AC 1; T12) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C52** - Each H.2 row types with its signature. (CAT-01, AC 1; T15)
 Proof: run tvalues | test values::every_value_method_row_types_with_its_signature ... ok

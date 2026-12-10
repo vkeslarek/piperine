@@ -1355,8 +1355,8 @@ Proof: run apinatures | test compatible_natures_take_the_smaller_abstol_and_the_
 **C59** - Natures whose flow names differ meeting at a port are `E0251`. (AO-10, AC 4; T10)
 Proof: run apinatures | test natures_with_different_flow_names_at_a_port_are_e0251 ... ok
 
-**C60** - The interpreter refuses a design holding `ddx`, `delay`, `noise`, `simparam` or `emit!` in `analog`, naming the form. (AO-11, AC 1; T31)
-Proof: run frozen | test the_interpreter_refuses_each_analog_operator_by_name ... ok
+**C60** - The interpreter refuses a design holding `ddx`, `delay`, `noise`, `simparam` or `emit!` in `analog`, naming the form. (AO-11, AC 1; T31) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C61** - Each of the existing twins prints, on each backend, the bytes it printed before this feature, and the generated goldens are the ones of before except one sanctioned line: `vsource.rs` prints `abstol: [1e-6, 1e-12]` on the private flow pin `b0.flow` (T10, D18, verification Finding 2). (AO-12, AC 1; every task)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok

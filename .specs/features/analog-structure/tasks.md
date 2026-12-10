@@ -1221,8 +1221,8 @@ Proof: run irstruct | test an_own_terminal_prints_and_round_trips ... ok
 **C74** - A design whose children have own signals passes `Ir::check`. (AS-16, AC 3; T35)
 Proof: run elabstruct | test a_design_with_own_terminals_passes_check ... ok
 
-**C75** - The interpreter refuses each form this feature adds, naming it, and runs none. (AS-17, AC 1; T15)
-Proof: run frozen | test the_interpreter_refuses_each_analog_structure_form_by_name ... ok
+**C75** - The interpreter refuses each form this feature adds, naming it, and runs none. (AS-17, AC 1; T15) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C76** - Each of the 7 twins prints, on each backend, the bytes it printed before this feature; the generated goldens are unchanged. (AS-18, AC 1; every task) (retired by code-clarity interpreter-removal-T18: the interpreter is removed)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok

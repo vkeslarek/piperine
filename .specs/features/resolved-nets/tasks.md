@@ -1209,8 +1209,8 @@ Proof: run speccodes | test no_owned_code_is_raised ... ok
 **C58** - The IR builds, checks and prints a resolved net, and refuses a `Resolve` missing a count or of another type (RN-03, AC 1, below the language)
 Proof: run irresolved | test a_resolved_net_is_built_checked_and_printed ... ok
 
-**C59** - The interpreter refuses `Others`, `Resolve` and a `Resolved` carrier by name (RN-03, AC 1, codegen context R1)
-Proof: run interp | test resolved_forms_are_refused_by_name ... ok
+**C59** - The interpreter refuses `Others`, `Resolve` and a `Resolved` carrier by name (RN-03, AC 1, codegen context R1) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C60** - A resolved carrier's plan has a value pin of `V`, a `RELAX` drive pin of `X` then a plain `driving` byte, and an others pin of `V` when read (RN-03, AC 1; RN-05, AC 7)
 Proof: run planshape | test a_resolved_carrier_has_value_drive_and_others_pins ... ok

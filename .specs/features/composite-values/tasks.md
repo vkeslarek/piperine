@@ -1783,8 +1783,8 @@ Proof: run apicomp | test a_carried_enum_reads_as_its_variant_name ... ok
 **C90** - Enum variant and field names live in the IR's type arena and the net's bytes do not change. (CV-22, AC 2; T61)
 Proof: run apicomp | test enum_names_live_in_the_ir_not_in_the_net_bytes ... ok
 
-**C91** - The interpreter refuses every form of this feature by its name. (CV-34, AC 1; T2 to T33)
-Proof: run interp | test each_composite_values_form_is_refused_by_name ... ok
+**C91** - The interpreter refuses every form of this feature by its name. (CV-34, AC 1; T2 to T33) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C92** - The forms of phases C and D stay `P0001` naming the form. (CV-34, AC 2; T47) (retired by code-clarity T155: f16, f32, f128 and integers of any width type-check (composite-values phase D, commit 80461e8f1), the refused forms of this claim now run)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

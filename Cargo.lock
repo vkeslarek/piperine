@@ -1471,18 +1471,6 @@ name = "piperine-heap-fixtures"
 version = "0.4.0"
 
 [[package]]
-name = "piperine-interpreter"
-version = "0.4.0"
-dependencies = [
- "piperine-abi",
- "piperine-device-fixtures",
- "piperine-ir",
- "piperine-ir-fixtures",
- "piperine-plan",
- "piperine-solver",
-]
-
-[[package]]
 name = "piperine-ir"
 version = "0.4.0"
 dependencies = [

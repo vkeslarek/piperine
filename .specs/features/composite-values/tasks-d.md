@@ -994,8 +994,8 @@ Proof: run typesw | test a_width_outside_the_rules_is_e0103 ... ok
 **C171** - `f16`, `f32`, `f128` and integers of any width (a const-expression width included) type-check. (CV-33 AC 1 accepted side, VD1; T115)
 Proof: run typesw | test every_float_and_integer_width_type_checks ... ok
 
-**C172** - The interpreter refuses each new width by name. (CV-34, AC 1; T111)
-Proof: run interp | test each_number_width_is_refused_by_name ... ok
+**C172** - The interpreter refuses each new width by name. (CV-34, AC 1; T111) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C173** - Const contexts compute every width as the run does. (CV-36, AC 1; T118)
 Proof: run elabw | test const_contexts_compute_every_width_as_the_run_does ... ok

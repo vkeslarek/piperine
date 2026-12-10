@@ -193,8 +193,8 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C37** - A probe of a handle in a function body is not `E0450`. (GN-12, AC 3; T44)
 Proof: run typeshandles | test a_probe_of_a_handle_in_a_function_is_not_e0450 ... ok
 
-**C38** - The interpreter refuses a generic instance and a hand-written `Repr` by name; a handle call lowers to the IR of its written-out body (D11). (GN-29, AC 1; T8, T9, T49)
-Proof: run interp | test each_generics_form_is_refused_by_name ... ok
+**C38** - The interpreter refuses a generic instance and a hand-written `Repr` by name; a handle call lowers to the IR of its written-out body (D11). (GN-29, AC 1; T8, T9, T49) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run elabhandles | test a_handle_call_lowers_to_its_written_out_body ... ok
 
 **C39** - The forms of phases C, D and E stay `P0001` naming the form. (GN-29, AC 2; T42) (retired by code-clarity T155: the interim gate (UnfinishedForms) that kept later-phase forms P0001 was deleted when the phases landed (commit 52e5b1d14))
@@ -327,8 +327,8 @@ Proof: run apisession | test a_structural_param_overrides_before_the_run_and_is_
 Proof: run typesmods | test a_generic_module_body_is_checked_once_at_its_definition ... ok
 Proof: run typesmodel | test an_unreached_generic_module_with_an_error_fails_the_model_check ... ok
 
-**C77** - The interpreter refuses a generic module instance by name. (GN-29, AC 1; T66)
-Proof: run interp | test each_generics_form_is_refused_by_name ... ok
+**C77** - The interpreter refuses a generic module instance by name. (GN-29, AC 1; T66) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C78** - The forms of phases D and E stay `P0001` naming the form. (GN-29, AC 2; T81)
 Proof: run typesgen | test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok
@@ -558,8 +558,8 @@ Proof: run srcimplicit | test the_run_settings_hold_for_the_whole_run ... ok
 **C104** - The Book's multiplicity listing runs as four in parallel and its row leaves `GAPS.md` §11. (GN-26, AC 3; T101)
 Proof: run bookmodules | test the_multiplicity_listing_runs_as_four_in_parallel ... ok
 
-**C105** - The interpreter reads the temperature-given flag (it is no ambient special case); a template leaves no IR form; the device reads whether the run set its temperature. (GN-29, AC 1; T95, T96, T87)
-Proof: run interp | test each_generics_form_is_refused_by_name ... ok
+**C105** - The interpreter reads the temperature-given flag (it is no ambient special case); a template leaves no IR form; the device reads whether the run set its temperature. (GN-29, AC 1; T95, T96, T87) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run irgen | test run_setting_reads_are_built_checked_and_printed ... ok
 Proof: run tgen | test a_device_reads_whether_the_run_set_its_temperature ... ok
 

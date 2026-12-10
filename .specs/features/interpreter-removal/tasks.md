@@ -882,10 +882,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `coverage.tsv` holds every remaining test of the crate: `frozen.rs` (15) `removed: only subject`, `partials.rs` `removed: differential` naming `every_compiled_function_passes_verify_partials`, the rest as decided by T3 to T10; `Run coverage` prints `COVERAGE LEDGER COMPLETE`
-- [ ] The repoint map retires or replaces every proof that names the crate's target (about 62 in 17 files); `retired.tsv` is written by the tool
-- [ ] `cargo build --workspace --all-targets` passes with zero warnings; no other crate changed
-- [ ] The commit message says the tests of `frozen.rs` are removed because their only subject is the interpreter
+- [x] `coverage.tsv` holds every remaining test of the crate: `frozen.rs` (15) `removed: only subject`, `partials.rs` `removed: differential` naming `every_compiled_function_passes_verify_partials`, the rest as decided by T3 to T10; `Run coverage` prints `COVERAGE LEDGER COMPLETE`
+- [x] The repoint map retires or replaces every proof that names the crate's target (about 62 in 17 files); `retired.tsv` is written by the tool
+- [x] `cargo build --workspace --all-targets` passes with zero warnings; no other crate changed
+- [x] The commit message says the tests of `frozen.rs` are removed because their only subject is the interpreter
 
 **Tests**: none
 **Gate**: Quick

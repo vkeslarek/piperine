@@ -774,8 +774,8 @@ Proof: run clirun | test an_array_of_carriers_prints_by_element_and_whole_in_eve
 **C128** - The host library reads one element and the whole array of an array net and of a node array. (CV-28, AC 1; T87)
 Proof: run apiarr | test array_probes_read_an_element_and_the_whole_array ... ok
 
-**C129** - The interpreter refuses each new IR form of phase C by its name. (CV-34, AC 1; T70, T71)
-Proof: run interp | test each_composite_values_form_is_refused_by_name ... ok
+**C129** - The interpreter refuses each new IR form of phase C by its name. (CV-34, AC 1; T70, T71) (retired by code-clarity interpreter-removal-T33: the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C130** - An array of carriers as a function parameter is refused by name (`P0001`), the one form of the area the spec leaves open (QC3). (CV-34, AC 2; T74)
 Proof: run typesarr | test an_array_of_carriers_as_a_function_parameter_is_refused_by_name ... ok
