@@ -44,6 +44,14 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
   at 100 000 from 15:06 to 15:09 under a load of 25.5 to 19.1.
 - 2026-12-10, T21: the before (the T20 binary) and the after (the T21 binary) alternated twice from 15:30 to 15:37,
   at 10 000 through `bind` (each open built by `rustc` on core 2), under a load of 2.1 to 6.7.
+- 2026-12-10, T24 and T25: the T23 binary (`6acb94984`), the T24 binary (`e76d3a958`) and the T25 binary
+  (`a65fd9bf0`) alternated twice from 16:41 to 16:45, whole opens (cold, warm and a run) of `flops10000` and
+  `chain10000`, each library built by `rustc` on core 2, under a load of 1.0 to 2.0 (nothing else running). The
+  T23 binary leaves `table_bytes` at 0: the bench filled it from T24 on. T24 adds the table file and its readers
+  (inlined into the runtime): the source grows by 422 bytes and the build by 1.4 s to 1.6 s on `flops10000` and
+  0.3 s to 1.8 s on `chain10000`, a cost the rows of T25 pay back. T25 moves every discrete pin (the params among
+  them) into the table: the source of `flops10000` from 4.64 MB to 2.79 MB, of `chain10000` from 4.39 MB to
+  1.17 MB, the table to 786 kB and 770 kB. Each row is the mean of the two rounds.
 
 ## Rows
 
@@ -118,6 +126,12 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 | T21 | pipeline10000 | bind | 0.930 | 0.106 | T21 |
 | T21 | chain10000 | bind | 0.082 | 0.085 | T21 |
 | T21 | grid10000 | bind | 0.061 | 0.059 | T21 |
+| T24 | flops10000 | build | 13.327 | 14.896 | T24 |
+| T24 | chain10000 | build | 32.686 | 33.734 | T24 |
+| T25 | flops10000 | build | 14.896 | 3.405 | T25 |
+| T25 | chain10000 | build | 33.734 | 3.080 | T25 |
+| T25 | flops10000 | cold | 15.718 | 4.155 | T25 |
+| T25 | chain10000 | cold | 34.584 | 3.905 | T25 |
 
 ## The front end at 100 000 (T15)
 
