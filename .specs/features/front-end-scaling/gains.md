@@ -20,6 +20,9 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 - 2026-12-10, T10: before and after at 100 000 (`COMPILE_BENCH_HEAVY=1`), each from a copy of the release binary of
   its tree, the before at 12:20 (load 5 to 21: a release build of the next tree ran beside it on the other cores),
   the after at 12:30 (load 7 to 14, the same build beside it).
+- 2026-12-10, T11: the before (the T10 binary) at 12:36 to 12:46, the after (the T11 binary) at 12:46 to 12:49, under
+  a load of 5 to 29 (other lanes); the T11 run's 100 000 cases of the other series are slower than the T10 run's
+  (flops100000 check 6.2 s then 19.9 s): that is the load, the T11 change does not touch the checker.
 
 ## Rows
 
@@ -44,3 +47,6 @@ cases of `CompileSeries`, so the rows read 10 000 (and 100 000 where the gate ne
 | T10 | aliasflops100000 | check | 55.989 | 18.996 | T10 |
 | T10 | aliasflops100000 | elaborate | 36.126 | 7.174 | T10 |
 | T10 | flops10000 | check | 0.184 | 0.127 | T10 |
+| T11 | chain10000 | elaborate | 4.180 | 0.489 | T11 |
+| T11 | chain100000 | cold (until elaborate) | over 600 (budget) | 40.578 | T11 |
+| T11 | chain100000 | elaborate | over 600 (budget) | 14.452 | T11 |

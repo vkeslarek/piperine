@@ -10,6 +10,7 @@ mod element_coverage;
 pub(super) mod elements;
 mod event_reads;
 pub(super) mod events;
+pub(super) mod components;
 pub(super) mod loops;
 mod reactions;
 mod records;

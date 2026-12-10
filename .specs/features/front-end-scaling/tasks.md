@@ -444,16 +444,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_components_name_the_loops_the_closure_names` (chains, rings, a ring with a tail, two rings sharing a net, a self-loop; the closure is a reader of the test)
-- [ ] new test: `a_chain_is_searched_in_linear_net_visits` (at most 4 N visits for N = 1 000 and 10 000)
-- [ ] `a_loop_through_a_one_driver_carrier_across_instances_is_e0339`, `a_loop_of_resolved_drives_across_instances_is_accepted` and `a_loop_of_definitions_through_elements_is_e0339_naming_the_elements` pass unedited
-- [ ] `gains.md` gains this task's row (`chain10000`, `chain30000` until elaborate)
-- [ ] Gate check passes: quick (`cargo test -p piperine-language`), bench
+- [x] new test: `the_components_name_the_loops_the_closure_names` (chains, rings, a ring with a tail, two rings sharing a net, a self-loop; the closure is a reader of the test)
+- [x] new test: `a_chain_is_searched_in_linear_net_visits` (at most 4 N visits for N = 1 000 and 10 000)
+- [x] `a_loop_through_a_one_driver_carrier_across_instances_is_e0339`, `a_loop_of_resolved_drives_across_instances_is_accepted` and `a_loop_of_definitions_through_elements_is_e0339_naming_the_elements` pass unedited
+- [x] `gains.md` gains this task's row (`chain10000`, `chain30000` until elaborate)
+- [x] Gate check passes: quick (`cargo test -p piperine-language`), bench
 
 **Tests**: integration
 **Gate**: bench
 
 **Commit**: `perf(language): a loop of drives is found by components, once per design`
+
+**Done (T11)**: `ReadGraph` (`elaboration/digital/components.rs`): the reads of the undelayed drives per net, with their labels, and its strongly connected components by an iterative Tarjan (a stack of frames, no recursion: a chain of 1 000 000 nets is searched in the test). A component is a loop when it holds more than one net or its net reads itself; the loops come back with their nets sorted, in the order of their first net, which is the order the closure search met them (the first written net of each cyclic component). `DriveLoops::faults` keeps its rule: a loop through a one-driver net is one fault naming the sorted, deduplicated labels of the reads inside the component (membership now a set). `ReadGraph::net_visits` counts the nets entered and closed; `loops` holds the linear claim as a debug assertion (at most two visits per net, the counter's product reader). Tests (unit, `components.rs`): `the_components_name_the_loops_the_closure_names` (a chain, a ring, a ring with a tail, two rings sharing a net, self-loops beside a chain, two rings and a reader of both; the closure search is the test's reader), `a_chain_is_searched_in_linear_net_visits` (1 000 and 10 000 nets in at most 4 N visits; a million-net chain without recursion). `a_loop_through_a_one_driver_carrier_across_instances_is_e0339`, `a_loop_of_resolved_drives_across_instances_is_accepted` and `a_loop_of_definitions_through_elements_is_e0339_naming_the_elements` pass unedited. New word: `searched`. Gain: chain10000 elaborate 4.18 s to 0.49 s; chain100000 (until elaborate) over the 600 s budget to 40.6 s, elaborate 14.5 s. Gate: build clean, `cargo test -p piperine-language` and the guards pass; the census is re-pinned in the next commit.
 
 ---
 

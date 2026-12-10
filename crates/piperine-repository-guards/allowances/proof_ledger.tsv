@@ -1,6 +1,5 @@
 
 # front-end-scaling (approved 2026-12-10, not started): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-front-end-scaling	C13	run language names no test a_chain_is_searched_in_linear_net_visits
 front-end-scaling	C19	run transpile names no test a_place_is_found_by_one_lookup_whatever_the_unit_size
 front-end-scaling	C20	run transpile names no test a_design_printed_twice_is_the_same_bytes
 front-end-scaling	C21	run fusion names no test the_fusion_report_of_the_bench_cases_is_pinned

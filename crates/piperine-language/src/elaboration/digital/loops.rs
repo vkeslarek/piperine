@@ -4,9 +4,11 @@
 //! carrier writes its holder's drive net, and the resolver of a net reads its drive nets). A loop that passes through a
 //! one-driver net is `E0339` naming its drives; a loop among resolved nets is left to relaxation (§8.2.3).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use piperine_ir::{CarrierRole, Holder, InstanceHandle, Ir, IrNetId, DependencyTarget};
+
+use super::components::ReadGraph;
 
 /// One loop of undelayed drives through a one-driver net: the paths of the instances that hold its drives and the carriers
 /// they write, in net order.
@@ -19,13 +21,13 @@ pub(in crate::elaboration) struct LoopFault {
 pub(in crate::elaboration) struct DriveLoops<'ir> {
     ir: &'ir Ir,
     /// For each net, the nets whose value its undelayed drives read, with a label for the drive that reads.
-    reads: BTreeMap<IrNetId, Vec<(IrNetId, String)>>,
+    reads: ReadGraph,
 }
 
 impl<'ir> DriveLoops<'ir> {
     /// Every loop through a one-driver net of `ir`, in net order.
     pub(in crate::elaboration) fn run(ir: &'ir Ir) -> Vec<LoopFault> {
-        let mut graph = DriveLoops { ir, reads: BTreeMap::new() };
+        let mut graph = DriveLoops { ir, reads: ReadGraph::default() };
         graph.collect();
         graph.faults()
     }
@@ -51,7 +53,7 @@ impl<'ir> DriveLoops<'ir> {
                 for carrier in body.others_reads(DependencyTarget::Drive(index as u32)) {
                     sources.extend(self.other_drives(instance, carrier));
                 }
-                self.reads.entry(target).or_default().extend(sources.into_iter().map(|source| (source, label.clone())));
+                self.reads.add(target, sources, &label);
             }
         }
     }
@@ -76,43 +78,22 @@ impl<'ir> DriveLoops<'ir> {
         resolution.drives.iter().enumerate().filter(|(position, _)| Some(*position) != own).map(|(_, drive)| *drive).collect()
     }
 
-    /// The strongly connected components with a cycle, those through a one-driver net as faults.
+    /// The strongly connected components with a cycle, those through a one-driver net as faults, in net order.
     fn faults(&self) -> Vec<LoopFault> {
         let internal = self.internal_nets();
         let one_driver = |net: IrNetId| !internal.contains(&net) && self.ir.net(net).resolution().is_none();
         let mut faults = Vec::new();
-        let mut seen = BTreeSet::new();
-        for start in self.reads.keys().copied() {
-            if seen.contains(&start) {
-                continue;
-            }
-            let reachable = self.closure(start);
-            if !reachable.contains(&start) {
-                continue;
-            }
-            let component: Vec<IrNetId> = reachable.iter().copied().filter(|net| self.closure(*net).contains(&start)).collect();
-            seen.extend(component.iter().copied());
+        for component in self.reads.loops() {
             if !component.iter().any(|net| one_driver(*net)) {
                 continue;
             }
+            let members: BTreeSet<IrNetId> = component.iter().copied().collect();
             let mut drives: BTreeSet<String> = BTreeSet::new();
             for net in &component {
-                drives.extend(self.reads.get(net).into_iter().flatten().filter(|(source, _)| component.contains(source)).map(|(_, label)| label.clone()));
+                drives.extend(self.reads.reads_of(*net).iter().filter(|(source, _)| members.contains(source)).map(|(_, label)| label.clone()));
             }
             faults.push(LoopFault { drives: drives.into_iter().collect() });
         }
         faults
-    }
-
-    /// The nets `start` is reached from through the drives that read them, `start` included only when a cycle returns to it.
-    fn closure(&self, start: IrNetId) -> BTreeSet<IrNetId> {
-        let mut found = BTreeSet::new();
-        let mut stack: Vec<IrNetId> = self.reads.get(&start).into_iter().flatten().map(|(source, _)| *source).collect();
-        while let Some(net) = stack.pop() {
-            if found.insert(net) {
-                stack.extend(self.reads.get(&net).into_iter().flatten().map(|(source, _)| *source));
-            }
-        }
-        found
     }
 }

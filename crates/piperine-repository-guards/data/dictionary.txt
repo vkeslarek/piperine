@@ -2626,6 +2626,7 @@ scripted
 scrutinee
 seam
 search
+searched
 searches
 second
 secondary
