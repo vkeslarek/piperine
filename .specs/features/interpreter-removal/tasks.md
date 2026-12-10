@@ -238,10 +238,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] The moved test asserts the three bound instances, 7.5 V within 1e-9 and the one instance left when `Resistor` is withheld
-- [ ] `crates/piperine-plan/Cargo.toml` and the plan's row of `dependency_graph.rs` do not name the interpreter
-- [ ] `coverage.tsv` and the repoint map hold the two tests
-- [ ] Gate passes: `cargo test -p piperine-plan`, `cargo test -p piperine-transpile --test compile`
+- [x] The moved test asserts the three bound instances, 7.5 V within 1e-9 and the one instance left when `Resistor` is withheld
+- [x] `crates/piperine-plan/Cargo.toml` and the plan's row of `dependency_graph.rs` do not name the interpreter
+- [x] `coverage.tsv` and the repoint map hold the two tests
+- [x] Gate passes: `cargo test -p piperine-plan`, `cargo test -p piperine-transpile --test compile`
 
 **Tests**: integration
 **Gate**: Quick

@@ -1335,8 +1335,8 @@ Proof: run compiled | test modules_come_through_the_symbol_and_bind_like_the_int
 **C27** - Every loaded shape equals the plan's shape entry by entry, for the five M1 bodies. (RS-05, AC 2; T17)
 Proof: run compiled | test loaded_shapes_equal_the_plans_entry_by_entry ... ok
 
-**C28** - One `BodyPlan` type serves both backends. (RS-05, AC 2; T1)
-Proof: run plan | test the_interpreter_and_the_plan_crate_share_one_body_plan ... ok
+**C28** - One `BodyPlan` type serves both backends. (RS-05, AC 2; T1) (retired by code-clarity interpreter-removal-T4: differential: the interpreter is removed; the plan's shape against the served shape is held by piperine-transpile/compile::compiled::loaded_shapes_equal_the_plans_entry_by_entry)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C29** - A file that is not a library: an error naming the file. (RS-05, AC 3; T15)
 Proof: run load | test a_file_that_is_no_library_is_named ... ok

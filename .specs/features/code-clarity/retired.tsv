@@ -400,3 +400,4 @@ transient-performance	C48	command-proof	branch-relative command (git merge-base 
 retire-vams-frontend	C1	command-proof	history-bound: asserts the old VAMS front-end paths absent under crates/piperine-language, which later features recreated (src/pom, src/elab, then src/elaboration); red at base 93c831ffc
 retire-vams-frontend	C2	command-proof	history-bound: asserts every test file of piperine-language is named msl_*, which later features outgrew; red at base 93c831ffc
 retire-vams-frontend	C4	command-proof	exact count that grew: the 49 tests of the MSL front end became the merged msl target of 114 tests as later features added tests; the claim said 49; red at base 93c831ffc
+ir-rust	C28	piperine-plan/circuit::shared::the_interpreter_and_the_plan_crate_share_one_body_plan	differential: the interpreter is removed; the plan's shape against the served shape is held by piperine-transpile/compile::compiled::loaded_shapes_equal_the_plans_entry_by_entry

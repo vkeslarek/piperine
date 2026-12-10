@@ -162,7 +162,7 @@ pub struct IrBuilder {
     nets: Vec<NetData>,
     /// The paths of the merged nodes, set when `finish` applies the merges.
     aliases: Vec<NodeAlias>,
-    /// The source structs and enums, by `TypeId`.
+    /// The source structs and enums, by `IrTypeId`.
     types: Vec<TypeData>,
     /// The composite constants, by `AggregateId`.
     aggregates: Vec<AggregateData>,

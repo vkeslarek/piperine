@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{List, RawDeviceType, RawRead, RawShape, RawWrite, status};
 use piperine_interpreter::Interpreter;
-use piperine_ir::{Ir, IrBuilder, NodeRef};
-use piperine_plan::{BodyPlan, Modules};
+use piperine_ir::{BodyId, Ir, IrBuilder, NodeRef};
+use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_transpile::{Compiled, TranspileError, Settings, Transpiler};
 
@@ -272,4 +272,53 @@ fn the_compiled_divider_solves() {
     let mut reference = Interpreter::new(Arc::new(ir)).unwrap().circuit().unwrap();
     let r = reference.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
     assert!((v - r).abs() <= 1e-12 * r.abs(), "compiled {v} vs interpreted {r}");
+}
+
+/// A supplier of modules other than `Compiled` itself: the modules of a compiled design, withholding the bodies named
+/// in `withheld`.
+struct Supplier {
+    from: Compiled,
+    withheld: &'static [&'static str],
+}
+
+impl Modules for Supplier {
+    fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
+        let name = self.from.ir().body(body).name();
+        if self.withheld.contains(&name) { None } else { Modules::module(&self.from, body) }
+    }
+}
+
+/// The instance paths of a circuit the netlist built from a supplier.
+struct CircuitInstances;
+
+impl CircuitInstances {
+    /// The sorted instance paths bound by `PlanNetlist::circuit` over `supplier`, and the circuit.
+    fn bound(ir: &Ir, supplier: &Supplier) -> (Vec<String>, piperine_solver::prelude::CircuitInstance) {
+        let circuit = PlanNetlist::new(ir).circuit(supplier).unwrap_or_else(|e| panic!("circuit: {e}"));
+        let mut paths = circuit.bound().names.instances.clone();
+        paths.sort();
+        (paths, circuit)
+    }
+}
+
+// `PlanNetlist::circuit` binds each instance to the module of its body as whatever implements `Modules` supplies it,
+// and nothing else: here a compiled design that withholds bodies.
+#[test]
+fn the_netlist_binds_whatever_supplies_the_modules() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let (_cache, settings) = CompileTarget::fresh();
+    let ir = HandCircuits::divider();
+    let supplier = |withheld| Supplier { from: CompileTarget::compile(&ir, &settings), withheld };
+
+    // every module supplied: the three instances are bound and the divider reads 7.5 V
+    // (10 V across 1 k and 3 k)
+    let (paths, mut circuit) = CircuitInstances::bound(&ir, &supplier(&[]));
+    assert_eq!(paths, ["Divider.r1", "Divider.r2", "Divider.v1"]);
+    let mid = NodeIdentifier::Anonymous(ir.node_at("Divider.mid").expect("mid").id().index());
+    let v = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
+    assert!((v - 7.5).abs() < 1e-9, "v(mid) = {v}");
+
+    // a body the supplier does not supply gets no device: only the source is bound
+    let (paths, _) = CircuitInstances::bound(&ir, &supplier(&["Resistor"]));
+    assert_eq!(paths, ["Divider.v1"]);
 }
