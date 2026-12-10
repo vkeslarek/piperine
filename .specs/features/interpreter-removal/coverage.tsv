@@ -22,10 +22,10 @@ crates/piperine-api/tests/records/grid.rs::a_gridded_run_with_from_starts_at_the
 crates/piperine-api/tests/records/grid.rs::a_gridless_transient_equals_the_table_of_a_run_that_kept_every_step	kept-compiled	crates/piperine-api/tests/records/grid.rs::a_gridless_transient_equals_the_table_of_a_run_that_kept_every_step	the interp leg is gone and the compiled leg keeps every assertion
 crates/piperine-api/tests/records/grid.rs::a_printed_signal_with_no_value_fails_before_the_first_step	kept-compiled	crates/piperine-api/tests/records/grid.rs::a_printed_signal_with_no_value_fails_before_the_first_step	the interp leg is gone and the compiled leg keeps every assertion
 crates/piperine-api/tests/records/grid.rs::the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends	kept-compiled	crates/piperine-api/tests/records/grid.rs::the_gridded_tran_rc_is_bit_equal_to_on_grid	the interp leg is gone and the compiled leg keeps every assertion; renamed
-crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_before_the_long_run			
-crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_before_the_move			
-crates/piperine-cli/tests/twins.rs::the_two_backends_print_the_same_bytes			
-crates/piperine-cli/tests/twins.rs::tran_rc_prints_the_bytes_it_printed_before_the_long_run			
+crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_before_the_long_run	kept-compiled	crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_before_the_long_run	each twin runs once on the compiled design; the golden comparison is byte for byte
+crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_before_the_move	kept-compiled	crates/piperine-cli/tests/twins.rs::every_twin_prints_the_bytes_it_printed_before_the_move	each twin runs once on the compiled design; the golden comparison is byte for byte
+crates/piperine-cli/tests/twins.rs::the_two_backends_print_the_same_bytes	removed: differential		compared the interpreter with the compiled design; the goldens stay
+crates/piperine-cli/tests/twins.rs::tran_rc_prints_the_bytes_it_printed_before_the_long_run	kept-compiled	crates/piperine-cli/tests/twins.rs::tran_rc_prints_the_bytes_it_printed_before_the_long_run	each twin runs once on the compiled design; the golden comparison is byte for byte
 crates/piperine-interpreter/src/dual.rs::a_constant_among_seeded_keeps_the_tangent_of_the_seeded	moved	crates/piperine-transpile/src/runtime/real.rs::a_constant_among_seeded_keeps_the_tangent_of_the_seeded	the tangent of the seeded slot is [0, 2] on RealDual<2>; the out-of-range `tangent(5)` accessor has no RealDual counterpart (fixed array)
 crates/piperine-interpreter/src/dual.rs::abs_has_the_derivative_of_sign	moved	crates/piperine-transpile/src/runtime/real.rs::abs_has_the_derivative_of_sign	held once: the existing RealDual test has the same three points and the zero point
 crates/piperine-interpreter/src/dual.rs::add_and_sub_follow_the_sum_rule	moved	crates/piperine-transpile/src/runtime/real.rs::add_and_sub_follow_the_sum_rule	closed forms unchanged, on RealDual<2>
@@ -191,3 +191,5 @@ crates/piperine-api/tests/session/session.rs::the_interpreter_refusal_names_the_
 crates/piperine-api/tests/session/session.rs::a_top_with_a_node_port_is_refused_by_the_interpreter_naming_the_host_source	removed: only subject		the interpreter and its refusal are removed
 crates/piperine-api/tests/session/session.rs::describing_a_set_the_interpreter_cannot_derive_names_the_interpreter_not_the_plan	removed: only subject		the interpreter walk that could not derive is removed
 crates/piperine-api/tests/host/derived.rs::the_interpreter_refuses_a_set_a_method_call_placement_derives_from	removed: only subject		the interpreter and its refusal are removed
+crates/piperine-cli/tests/twins.rs::the_three_op_twins_run_on_both_backends	kept-compiled	crates/piperine-cli/tests/twins.rs::the_three_op_twins_run	renamed
+crates/piperine-cli/tests/twins.rs::the_sweep_and_transient_twins_run_on_both_backends	kept-compiled	crates/piperine-cli/tests/twins.rs::the_sweep_and_transient_twins_run	renamed

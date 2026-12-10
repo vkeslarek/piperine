@@ -553,10 +553,10 @@ T41 → T42
 
 **Done when**:
 
-- [ ] Every golden comparison passes byte for byte on the compiled design
-- [ ] `build_prints_one_line_per_run`, `verbose_prints_a_source_path_that_exists`, `build_goes_on_after_a_failing_run_and_exits_1`, `build_and_run_fail_with_the_check_diagnostic` keep their assertions with the compiled lines
-- [ ] `coverage.tsv` and repoint map updated
-- [ ] Gate passes: `cargo test -p piperine-cli --test twins --test commands`
+- [x] Every golden comparison passes byte for byte on the compiled design
+- [x] `build_prints_one_line_per_run`, `verbose_prints_a_source_path_that_exists`, `build_goes_on_after_a_failing_run_and_exits_1`, `build_and_run_fail_with_the_check_diagnostic` keep their assertions with the compiled lines
+- [x] `coverage.tsv` and repoint map updated
+- [x] Gate passes: `cargo test -p piperine-cli --test twins --test commands`
 
 **Tests**: integration
 **Gate**: Quick
