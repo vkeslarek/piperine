@@ -155,9 +155,10 @@ pub enum NamespaceOrigin {
     Root,
     /// `mod a { ... }`
     Inline,
-    /// `mod a;`: `file` is the loaded file, none when no file was loaded.
+    /// `mod a;`: `file` is the loaded file, none when no file was loaded (a `mod` item of `std` no
+    /// file read names is not loaded, §3.6.2).
     External {
-        /// Loaded file, if one was found.
+        /// Loaded file, if one was found and read.
         file: Option<FileId>,
     },
 }

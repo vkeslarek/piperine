@@ -15,6 +15,7 @@ use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
 use super::resolution::PomResolution;
 use super::lower::Lowerer;
 use super::source::{DiskSources, MemorySources, SourceProvider};
+use super::standard_library::StandardLibraryReach;
 use crate::msl::Span;
 use super::meta::PomMetadata;
 use crate::msl::{self, Diagnostic, ast};
@@ -650,7 +651,9 @@ impl Design {
     }
 
     /// Lower the standard library after every project file: `given` when not empty, else the
-    /// embedded tree. Its own provider keeps its `mod` lookups apart from the project's.
+    /// embedded tree. Its own provider keeps its `mod` lookups apart from the project's. A file of
+    /// it is read only when a file already read names its namespace (§3.6.2): the root, and the
+    /// files [`StandardLibraryReach`] reaches from the project's files and the language items.
     fn add_std(&mut self, given: &[(String, String)]) {
         let files: Vec<(&str, &str)> =
             if given.is_empty() { super::standard_library::EMBEDDED.to_vec() } else { given.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect() };
@@ -659,14 +662,20 @@ impl Design {
             memory.insert(path, *text);
         }
         let (path, text) = files[0];
-        self.std_crate = self.add_crate("std", path, PathBuf::from(path), Some(text.as_bytes().to_vec()), &memory, Vec::new());
+        let mut reach = StandardLibraryReach::new(self.files.iter().map(|file| (&file.ast, file.text.as_str())));
+        reach.open(Path::new(path), text.as_bytes(), &memory);
+        let id = CrateId(self.crates.len() as u32);
+        let file = self.add_file(path, PathBuf::from(path), text.as_bytes(), id, &memory, Some(&mut reach));
+        let root = self.file_root(file);
+        self.crates.push(CrateData { name: "std".to_string(), root_file: file, root, dependencies: Vec::new() });
+        self.std_crate = id;
     }
 
     /// Lower the crate whose root file is `path`, registered as `file_name` (`bytes` is none when it cannot be read: the
     /// crate is then empty, with one `E0161`) and store it. Returns its id.
     fn add_crate(&mut self, name: &str, file_name: &str, path: PathBuf, bytes: Option<Vec<u8>>, provider: &dyn SourceProvider, dependencies: Vec<DependencyData>) -> CrateId {
         let id = CrateId(self.crates.len() as u32);
-        let file = self.add_file(file_name, path.clone(), bytes.as_deref().unwrap_or_default(), id, provider);
+        let file = self.add_file(file_name, path.clone(), bytes.as_deref().unwrap_or_default(), id, provider, None);
         if bytes.is_none() {
             let message = format!("cannot read the root file `{}`", path.display());
             self.push_diagnostic(file, Diagnostic::new("E0161", message, Span::new(0, 0), "unreadable file"));
@@ -676,10 +685,12 @@ impl Design {
         id
     }
 
-    /// Parses and lowers a source file, records diagnostics and returns its id.
-    fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], crate_id: CrateId, provider: &dyn SourceProvider) -> FileId {
+    /// Parses and lowers a source file, records diagnostics and returns its id. A root of `std`
+    /// is taken as `standard_library` parsed it when it read it.
+    fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], crate_id: CrateId, provider: &dyn SourceProvider, mut standard_library: Option<&mut StandardLibraryReach>) -> FileId {
         let id = FileId(self.files.len() as u32);
-        let parsed = msl::parser::SourceParser::parse_bytes(bytes);
+        let read = standard_library.as_mut().and_then(|reach| reach.take_parsed(&path, provider));
+        let parsed = read.unwrap_or_else(|| msl::parser::SourceParser::parse_bytes(bytes));
         for diagnostic in parsed.diagnostics {
             self.diagnostics.push(DesignDiagnostic { file: id, diagnostic });
         }
@@ -702,7 +713,7 @@ impl Design {
             ast: parsed.file.clone(),
             root,
         });
-        Lowerer::lower_file(self, id, root, &parsed.file, provider, path);
+        Lowerer::lower_file(self, id, root, &parsed.file, provider, path, standard_library);
         id
     }
 }

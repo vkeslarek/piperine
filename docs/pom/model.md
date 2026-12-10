@@ -399,7 +399,7 @@ Where a namespace comes from.
 | --- | --- | --- |
 | `Root` | — | The top of a file. |
 | `Inline` | — | `mod a { ... }` |
-| `External` | `{ file: Option<FileId> }` | `mod a;`: `file` is the loaded file, none when no file was loaded. |
+| `External` | `{ file: Option<FileId> }` | `mod a;`: `file` is the loaded file, none when no file was loaded, which is also a `mod` item of `std` no file read names (§3.6.2: such a file is not read, and its items are not in the design). |
 
 ### `NamespaceData`
 
@@ -1413,7 +1413,7 @@ Where a core function of `std/core.msl` may be called (§14 table, "Allowed in")
 
 *struct* in `src/pom/standard_library.rs`.
 
-The embedded standard library as a host or a test reads it. `StandardLibrary::file("std/traits.msl")` is the text of one embedded file, for a design that builds its own `std` from some of them.
+The embedded standard library as a host or a test reads it. `StandardLibrary::file("std/traits.msl")` is the text of one embedded file, for a design that builds its own `std` from some of them; `StandardLibrary::paths()` is the path of every embedded file, the root first. A design reads a file of `std` only when a file it has read names its namespace (§3.6.2), so a namespace no path reaches is not in its POM.
 
 ## The built-in table
 

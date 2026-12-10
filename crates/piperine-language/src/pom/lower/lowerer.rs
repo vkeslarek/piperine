@@ -5,6 +5,7 @@ use crate::pom::declaration::{ConstData, DeclarationData, DeclarationKind, Names
 use crate::pom::Design;
 use crate::pom::meta::PomMetadata;
 use crate::pom::source::SourceProvider;
+use crate::pom::standard_library::StandardLibraryReach;
 use std::path::PathBuf;
 use crate::pom::ids::{DeclarationId, FileId};
 use crate::msl::Span;
@@ -109,9 +110,17 @@ impl Lowerer<'_> {
     }
 
     /// Lower every item of `ast` as a child of the namespace `ns`.
-    pub(crate) fn lower_file(design: &mut Design, file: FileId, ns: DeclarationId, ast: &ast::File, provider: &dyn SourceProvider, path: PathBuf) {
+    pub(crate) fn lower_file(
+        design: &mut Design,
+        file: FileId,
+        ns: DeclarationId,
+        ast: &ast::File,
+        provider: &dyn SourceProvider,
+        path: PathBuf,
+        standard_library: Option<&mut StandardLibraryReach>,
+    ) {
         let chain = vec![provider.canonical(&path)];
-        let mut lw = Lowerer { design, file, owner: ns, provider, path, is_root: true, inline: Vec::new(), chain };
+        let mut lw = Lowerer { design, file, owner: ns, provider, path, is_root: true, inline: Vec::new(), chain, standard_library };
         // The `//!` comments at the top of a file are the file namespace's docs.
         lw.design.declaration_mut(ns).meta.docs = ast.inner_docs.iter().map(|d| Self::doc(d, true, file)).collect();
         for item in &ast.items {

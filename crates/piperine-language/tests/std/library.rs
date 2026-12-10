@@ -10,6 +10,8 @@ use piperine_language::pom::{BUILTINS, BuiltinKind, Design, BodyExpressionKind, 
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::spec_tables::SpecTables;
 
+use crate::on_demand::WholeLibrary;
+
 
 
 
@@ -18,8 +20,9 @@ use piperine_language_fixtures::spec_tables::SpecTables;
 struct StdDesign;
 
 impl StdDesign {
+    /// The embedded library under a root file that reaches every namespace of it, so every file is read.
     fn embedded() -> Design {
-        Design::builder().source("top.msl", "").build()
+        Design::builder().source("top.msl", WholeLibrary::top()).build()
     }
 
     fn codes(design: &Design) -> Vec<String> {

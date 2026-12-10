@@ -1738,6 +1738,8 @@ means
 measure
 measured
 measurement
+median
+medians
 meet
 meeting
 meets
@@ -2011,6 +2013,7 @@ pad
 padded
 page
 pair
+paired
 pairs
 panel
 panels
@@ -2167,6 +2170,7 @@ proc
 procedure
 process
 processes
+processor
 produce
 producer
 producers
@@ -2710,6 +2714,7 @@ spaces
 span
 spanning
 spans
+spared
 sparse
 spawns
 special
@@ -3202,6 +3207,7 @@ wait
 waited
 waiter
 waiters
+waiting
 waits
 walk
 walkable

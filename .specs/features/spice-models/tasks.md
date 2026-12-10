@@ -578,10 +578,12 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Opus
 
 **Done when**:
-- [ ] a design that names no item of a `std` namespace the prelude does not reach does not parse that namespace's file (a counter in the test proves it)
-- [ ] every existing target passes unchanged
-- [ ] the timing guard passes
-- [ ] §3.6.2 and §22 say when a file of `std` is read
+- [x] a design that names no item of a `std` namespace the prelude does not reach does not parse that namespace's file (a counter in the test proves it)
+- [x] every existing target passes unchanged
+- [x] the timing guard passes
+- [x] §3.6.2 and §22 say when a file of `std` is read
+
+**Done (T11)**: `StandardLibraryReach` (`pom/standard_library.rs`) reads the library before it is lowered: the root, then the file of each `mod` item whose name a file already read writes as an identifier (the names `mod` items declare aside) or that is a segment of a language item's path; each file is parsed once there and the lowering takes it when its `mod` item is lowered, so files and declarations keep the order they always had, and a `mod` item not reached stays in the POM as written, with no file (`NamespaceOrigin::External { file: None }`). The rule is by name, not by resolution: a sound over-approximation (every path into a namespace writes its name), decided as the cheapest reading of "when a path first resolves into it" that keeps the lowering order; §3.6.2 states it as such and §22 rule 6 says the prelude's namespaces are read in every design. `StandardLibrary::paths()` lists the embedded files; the library's own test (`StdDesign::embedded`, and `WholeLibrary` of the `std` target) imports every namespace, so every file is read and checked. The timing guard bounds a ratio to a reference parse, not a time: a time moved fivefold with the machine's load (baseline.md records why and both sets of numbers). The tests are a_design_that_names_no_item_of_a_namespace_does_not_read_its_file, a_path_into_a_namespace_reads_its_file_and_not_the_files_of_its_own_namespaces, an_error_in_a_file_is_reported_when_a_path_reaches_the_file_and_only_then, the_library_test_reaches_every_namespace_of_the_embedded_library and the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound. The interpreter is not touched.
 
 **Tests**: `crates/piperine-language/tests/std/on_demand.rs`
 **Gate**: Build; Run language; Run stdlib; Run spec
