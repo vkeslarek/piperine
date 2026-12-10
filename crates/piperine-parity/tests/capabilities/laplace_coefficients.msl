@@ -1,0 +1,29 @@
+//! N11 (design §8, part VII §22.2.14): a `laplace_nd` filter whose coefficients are body `let`s over params. The elaborator refuses it by name (GAPS L101);
+//! the test holds the refusal, and is rewritten as the AC check of `1 / (1 + s tau)`, `tau = r * c`, when L101 closes.
+
+/// A unit AC stimulus on a node.
+module Stimulus(p: Electrical) {}
+analog for Stimulus { v(p, gnd) +> ac_stim(1.0); }
+
+/// A load that does not disturb the driven node.
+module Load(p: Electrical, n: Electrical) { g: f64 = 1.0; }
+analog for Load { i(p, n) +> v(p, n) * g; }
+
+/// The low-pass of time constant `r * c`, its denominator coefficient a body `let`.
+module Filter(inp: Electrical, o: Electrical) {
+    r: f64 = 1k;
+    c: f64 = 1u;
+    let tau = r * c;
+    let numerator = [1.0];
+    let denominator = [1.0, tau];
+    let response = laplace_nd::<1, 2>(v(inp)) { num: numerator, den: denominator };
+}
+analog for Filter { v(o) +> response; }
+
+module Rig() {
+    signal inp: Electrical;
+    signal o: Electrical;
+    let stimulus = Stimulus(inp);
+    let filter = Filter(inp, o);
+    let load = Load { g: 1u }(o, gnd);
+}

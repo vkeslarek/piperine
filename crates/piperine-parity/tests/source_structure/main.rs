@@ -2,6 +2,7 @@
 
 
 mod aliases;
+mod capabilities;
 mod generation;
 mod generic_modules;
 mod generics;

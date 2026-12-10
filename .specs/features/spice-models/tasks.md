@@ -715,11 +715,13 @@ The language amendment, the library's place in `std`, the proof machinery, the s
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] each of the five runs on both backends, or is a named `GAPS.md` row reported to the user
+- [x] each of the five runs on both backends, or is a named `GAPS.md` row reported to the user
 
 **Tests**: `crates/piperine-parity/tests/source_structure/capabilities.rs`
 **Gate**: Build; `cargo test -p piperine-parity --test source_structure capabilities`
 **Commit**: `test(parity): capabilities std::spice relies on`
+
+**Done (T18)**: four of the five run, one is a named refusal. `tests/capabilities/` holds `sibling_node.msl` (N16: `source.tap`, a `pub` node of an instance, connected to a sibling load; 1 mA through 0.5 mS gives 2 V), `template_function.msl` (N14: `pick(heavy, m)` returns `Strong { m }` or `Weak { m }`, aliases, handed to `Divider<C: Fn(Electrical, Electrical)>`; both bins match the divider closed form), `value_input_result.msl` (a `Pulse { delay: 2u, high: 5.0 }()` result module placed inside the value input of `Source(o, …)`, its `at(delay)` reading its own param: 0 V before 2 us and 5 V after) and `laplace_coefficients.msl` (N11). **N11 is refused**: a `laplace_nd` whose `den` or `num` array reads a param, directly, through a body `let`, or as `[r * c]`, is `P0001` "a param value of a placed module that reads a param is not supported yet" (`ConstFault::UnboundParam`); `GAPS.md` L101, owner `spice-models` (a task before phase 10, where `txl` and `cpl` need it), reported to the user. The kept test holds the refusal by name and is rewritten as the AC check (`1 / (1 + s tau)`, `tau = r * c`) when L101 closes. Decisions: "on both backends" is the compiled one only (MD-92); the task says "stops the task" on a refusal, read as: the other four fixtures are kept and the refusal is recorded, not fixed here. The tests are the module `capabilities` of the `source_structure` target.
 
 #### T19: Close phase 0
 
