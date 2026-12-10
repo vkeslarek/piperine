@@ -2,7 +2,7 @@
 
 **Verdict**: PASS
 **Proofs**: `proofs.md` at the commit that follows this report (check_proofs.py run once, after the fix of V1)
-**Verifier**: independent sub-agent (author != verifier), diff range `8d1e3b9ae..01b2f464a`, fix `888f44940`
+**Verifier**: independent sub-agent (author != verifier), diff range `8d1e3b9ae..01b2f464a`, fix `888f44940` and its census re-pin `e3558537f`
 
 ## The gate, run once by the Verifier (2026-12-10)
 
@@ -82,7 +82,7 @@ held one generation and its lock file after it.
 
 | Finding | Evidence | Fix | Closed |
 | --- | --- | --- | --- |
-| V1. The new test `a_hit_reports_the_warnings_of_the_build_that_made_the_entry` writes and execs a compiler wrapper without the turn its five neighbours take against ETXTBSY (not merge-blocking: a rare flake) | `crates/piperine-transpile/tests/compile/compile.rs` - `ONE_AT_A_TIME` "Writing an executable and exec'ing it races ... the tests here take turns"; the new test did not lock it | take `ONE_AT_A_TIME` first | `888f44940`; C11 proves it (`Run compile` green: 53 passed) |
+| V1. The new test `a_hit_reports_the_warnings_of_the_build_that_made_the_entry` writes and execs a compiler wrapper without the turn its five neighbours take against ETXTBSY (not merge-blocking: a rare flake) | `crates/piperine-transpile/tests/compile/compile.rs` - `ONE_AT_A_TIME` "Writing an executable and exec'ing it races ... the tests here take turns"; the new test did not lock it | take `ONE_AT_A_TIME` first | `888f44940`, census re-pinned in `e3558537f` (the first check_proofs after the fix failed C21 on the one added line: `piperine-transpile` 11275 -> 11276); C11 and C21 prove it |
 
 Observed and not findings: the README's "bounded at 16 GiB" is the threshold at which a generation is left; a
 generation grows past it during the run that crosses it and two can coexist while one is held, so the disk bound is
