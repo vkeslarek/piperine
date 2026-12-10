@@ -616,16 +616,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `an_array_net_is_excluded_as_the_scan_excludes_it`
-- [ ] every exclusion and grouping test of `piperine-plan` passes unedited
-- [ ] `the_fusion_report_of_the_bench_cases_is_pinned` passes
-- [ ] `gains.md` gains this task's row (`pipeline10000`, `pipeline30000` until print)
-- [ ] Gate check passes: golden, bench
+- [x] new test: `an_array_net_is_excluded_as_the_scan_excludes_it`
+- [x] every exclusion and grouping test of `piperine-plan` passes unedited
+- [x] `the_fusion_report_of_the_bench_cases_is_pinned` passes
+- [x] `gains.md` gains this task's row (`pipeline10000`, `pipeline30000` until print)
+- [x] Gate check passes: golden, bench
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(plan): the fusion candidates read array nets and offenders by set`
+
+**Done (T18)**: `FusionCandidates::array_nets`: the array nets of the design (each net an array carrier of its declaring instance holds), found in one pass over the instances' array carriers; `binds_an_array_net` asks the set in place of scanning the declarer's carriers per net. `DomainGrouping::group` keeps its offenders' indices in a `BTreeSet` for the filter of the members (the offenders' list, its order and its reasons are unchanged). Test (`piperine-plan` `circuit`): `an_array_net_is_excluded_as_the_scan_excludes_it` (flops on two elements of an array signal and one on a plain signal, and the array design of the exclusion table: every candidate's standing against the scan of each net's declarer; the two element flops are `ArrayCarrier`, the plain one a candidate). Gain: the plan stage at 10 000, flops 0.26 s to 0.20 s, chain 0.19 s to 0.14 s, pipeline 0.91 s to 0.83 s. The profile of `pipeline100000` until plan on this tree (700 gdb samples) puts 92 % of the plan in `MemberPlaces::net_place` (T19). Gate: build clean, `cargo test -p piperine-plan` (every exclusion and grouping test unedited), `the_fusion_report_of_the_bench_cases_is_pinned`, the golden stage (`golden`, `twins`, `integrated`) on the tree of this commit, the guards; the census is re-pinned in the next commit.
 
 ---
 

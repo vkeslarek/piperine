@@ -1030,6 +1030,7 @@ excerpt
 excerpts
 exchange
 excluded
+excludes
 exclusion
 exclusive
 exclusivity
