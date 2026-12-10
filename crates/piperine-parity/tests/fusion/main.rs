@@ -5,4 +5,5 @@ mod cases;
 mod differential;
 mod mixed;
 mod modes;
+mod pinned;
 mod report;
