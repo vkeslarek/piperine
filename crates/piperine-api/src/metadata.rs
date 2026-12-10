@@ -2,7 +2,7 @@
 //! structural; the top's ports with their direction and type; every record stream with its
 //! fields. The value of a param is the one the run uses (a `set` of the request is applied).
 
-use piperine_ir::{CarrierRole, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
+use piperine_ir::{CarrierRole, InstanceHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
 
 use crate::composite::CellShape;
@@ -46,7 +46,7 @@ impl ParamSource {
 
 /// An alias of the design as its source declares it (§8.6), read from the object model at elaboration.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AliasDeclaration {
+pub struct DeclaredAlias {
     /// The alias's path: `CMim`, `lib::CMim`.
     pub path: String,
     /// The target as written, generic arguments included.
@@ -57,14 +57,14 @@ pub struct AliasDeclaration {
     pub bindings: Vec<(String, String)>,
 }
 
-impl AliasDeclaration {
+impl DeclaredAlias {
     /// Every alias of `design`, in source order.
-    pub(crate) fn of_design(design: &Design) -> Vec<AliasDeclaration> {
+    pub(crate) fn of_design(design: &Design) -> Vec<DeclaredAlias> {
         design
             .declarations()
             .into_iter()
             .filter_map(|declaration| declaration.as_alias())
-            .map(|alias| AliasDeclaration {
+            .map(|alias| DeclaredAlias {
                 path: alias.qualified_name(),
                 target: alias.target_path().text().to_string(),
                 target_alias: alias.target().and_then(|target| target.as_alias()).map(|target| target.qualified_name()),
@@ -152,51 +152,60 @@ impl Metadata {
 
     /// The metadata of `ir`, each param shown with its value in `held`, the table a run starts
     /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param.
-    pub(crate) fn of(ir: &Ir, held: &Params, declared_aliases: &[AliasDeclaration]) -> Metadata {
+    pub(crate) fn of(ir: &Ir, held: &Params, declared_aliases: &[DeclaredAlias]) -> Metadata {
+        Metadata { params: Self::params_of(ir, held), ports: Self::ports_of(ir), streams: Self::streams_of(ir), aliases: Self::aliases(ir, declared_aliases) }
+    }
+
+    /// Every param of every instance, in instance and declaration order.
+    fn params_of(ir: &Ir, held: &Params) -> Vec<ParamInfo> {
         let mut params = Vec::new();
         for instance in ir.instances() {
-            let body = instance.body();
-            for (i, param) in body.params().iter().enumerate() {
-                let path = format!("{}.{}", instance.path(), param.name);
-                let current = held.get(instance.path(), &param.name);
-                let composite = if ir.is_composite_value(&param.value_type) {
-                    CellShape::of(ir, &param.value_type).zip(held.composite_bytes(instance.path(), &param.name)).and_then(|(shape, bytes)| shape.decode(bytes).ok())
-                } else if let (ValueType::Enum(_), Some(tag)) = (&param.value_type, current) {
-                    // a unit enum param is its tag (PI-02), shown as the variant's name
-                    CellShape::of(ir, &param.value_type).and_then(|shape| match &shape {
-                        CellShape::Enum { tag_width, .. } => shape.decode(&(tag as i128).to_le_bytes()[..*tag_width]).ok(),
-                        _ => None,
-                    })
-                } else {
-                    None
-                };
-                let exact = Self::exact_cell(held, instance.path(), param);
-                let value = match (composite, exact, instance.param(i), current) {
-                    (Some(value), _, _, _) | (None, Some(value), _, _) => value,
-                    (None, None, Some(TypeConstant::Bool(_)), Some(now)) => TableCell::Bool(now != 0.0),
-                    (None, None, Some(TypeConstant::Integer(_)), Some(now)) => TableCell::Integer(held.exact_integer(instance.path(), &param.name).unwrap_or(now as i128)),
-                    (None, None, Some(_), Some(now)) => TableCell::Real(now),
-                    // a param with no default holds no value until a placement gives it one: the absent cell
-                    (None, None, _, _) => TableCell::Absent,
-                };
-                let origin = match (held.is_host_set(instance.path(), &param.name), instance.param_origins().get(i)) {
-                    (true, _) => ParamSource::Host,
-                    (false, Some(recorded)) => ParamSource::recorded(recorded),
-                    (false, None) => ParamSource::Default,
-                };
-                params.push(ParamInfo {
-                    origin,
-                    name: param.name.clone(),
-                    value_type: ir.written(&param.value_type),
-                    value,
-                    check: body.param_check_text(i),
-                    structural: param.structural,
-                    path,
-                });
+            for (i, param) in instance.body().params().iter().enumerate() {
+                params.push(Self::param_info(ir, held, &instance, i, param));
             }
         }
-        let top = ir.top();
-        let body = top.body();
+        params
+    }
+
+    /// The cell of a composite or enum param as the table holds it; `None` for any other type.
+    fn structured_cell(ir: &Ir, held: &Params, instance: &InstanceHandle<'_>, param: &piperine_ir::BodyParam, current: Option<f64>) -> Option<TableCell> {
+        if ir.is_composite_value(&param.value_type) {
+            CellShape::of(ir, &param.value_type).zip(held.composite_bytes(instance.path(), &param.name)).and_then(|(shape, bytes)| shape.decode(bytes).ok())
+        } else if let (ValueType::Enum(_), Some(tag)) = (&param.value_type, current) {
+            // a unit enum param is its tag (PI-02), shown as the variant's name
+            CellShape::of(ir, &param.value_type).and_then(|shape| match &shape {
+                CellShape::Enum { tag_width, .. } => shape.decode(&(tag as i128).to_le_bytes()[..*tag_width]).ok(),
+                _ => None,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// Param `i` of `instance`: its type, its value as the run uses it, its `where` text and its origin.
+    fn param_info(ir: &Ir, held: &Params, instance: &InstanceHandle<'_>, i: usize, param: &piperine_ir::BodyParam) -> ParamInfo {
+        let current = held.get(instance.path(), &param.name);
+        let composite = Self::structured_cell(ir, held, instance, param, current);
+        let exact = Self::exact_cell(held, instance.path(), param);
+        let value = match (composite, exact, instance.param(i), current) {
+            (Some(value), _, _, _) | (None, Some(value), _, _) => value,
+            (None, None, Some(TypeConstant::Bool(_)), Some(now)) => TableCell::Bool(now != 0.0),
+            (None, None, Some(TypeConstant::Integer(_)), Some(now)) => TableCell::Integer(held.exact_integer(instance.path(), &param.name).unwrap_or(now as i128)),
+            (None, None, Some(_), Some(now)) => TableCell::Real(now),
+            // a param with no default holds no value until a placement gives it one: the absent cell
+            (None, None, _, _) => TableCell::Absent,
+        };
+        let origin = match (held.is_host_set(instance.path(), &param.name), instance.param_origins().get(i)) {
+            (true, _) => ParamSource::Host,
+            (false, Some(recorded)) => ParamSource::recorded(recorded),
+            (false, None) => ParamSource::Default,
+        };
+        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structural: param.structural, origin }
+    }
+
+    /// The top's ports in source order.
+    fn ports_of(ir: &Ir) -> Vec<PortInfo> {
+        let body = ir.top().body();
         let mut declared: Vec<(&piperine_ir::IrOrigin, PortInfo)> = Vec::new();
         for node in body.nodes().iter().filter(|n| n.role == NodeRole::Port) {
             declared.push((&node.origin, PortInfo { name: node.name.clone(), direction: "inout", value_type: ir.nature(node.nature).name().to_string() }));
@@ -208,7 +217,11 @@ impl Metadata {
             declared.push((&carrier.origin, PortInfo { name: carrier.name.clone(), direction, value_type: ty }));
         }
         declared.sort_by_key(|(origin, _)| (origin.file.clone(), origin.line, origin.column));
-        let ports = declared.into_iter().map(|(_, port)| port).collect();
+        declared.into_iter().map(|(_, port)| port).collect()
+    }
+
+    /// Every record stream of every instance.
+    fn streams_of(ir: &Ir) -> Vec<StreamInfo> {
         let mut streams = Vec::new();
         for instance in ir.instances() {
             for stream in instance.body().streams() {
@@ -216,11 +229,11 @@ impl Metadata {
                 streams.push(StreamInfo { path: format!("{}.{}", instance.path(), stream.name), fields });
             }
         }
-        Metadata { params, ports, streams, aliases: Self::aliases(ir, declared_aliases) }
+        streams
     }
 
     /// Each declared alias with the instances placed through it: through its own name, or through an alias whose chain reaches it.
-    fn aliases(ir: &Ir, declared: &[AliasDeclaration]) -> Vec<AliasInfo> {
+    fn aliases(ir: &Ir, declared: &[DeclaredAlias]) -> Vec<AliasInfo> {
         declared
             .iter()
             .map(|alias| AliasInfo {
@@ -233,7 +246,7 @@ impl Metadata {
     }
 
     /// The paths from the alias `head` to the end of its chain, `head` first; stops before a path met twice.
-    fn chain<'a>(declared: &'a [AliasDeclaration], head: &'a str) -> Vec<&'a str> {
+    fn chain<'a>(declared: &'a [DeclaredAlias], head: &'a str) -> Vec<&'a str> {
         let mut chain = vec![head];
         while let Some(next) = declared.iter().find(|a| Some(a.path.as_str()) == chain.last().copied()).and_then(|a| a.target_alias.as_deref()) {
             if chain.contains(&next) {

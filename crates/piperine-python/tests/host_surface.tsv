@@ -1,6 +1,6 @@
 # Rust host item	Python member	kind	reason
 # Every current public host item is either bound or an exact reviewed exception.
-AliasDeclaration	-	exception	the declared aliases are the session's own input to the metadata; Python reads `Metadata.aliases`
+DeclaredAlias	-	exception	the declared aliases are the session's own input to the metadata; Python reads `Metadata.aliases`
 AliasInfo	AliasInfo	bound	the alias with its instances
 AliasInfo	AliasInfo.bindings	bound	a field of the alias
 AliasInfo	AliasInfo.instances	bound	a field of the alias

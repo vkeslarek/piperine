@@ -59,7 +59,7 @@ pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use failure::Failure;
 pub use held::ApiHeld;
 pub use piperine_language::types::LogicPattern;
-pub use metadata::{AliasDeclaration, AliasInfo, Metadata, ParamInfo, ParamSource, PortInfo, StreamInfo};
+pub use metadata::{DeclaredAlias, AliasInfo, Metadata, ParamInfo, ParamSource, PortInfo, StreamInfo};
 pub use plot::Plot;
 pub use probe::{Column, Probe};
 pub use project::{Checked, ApiProject};

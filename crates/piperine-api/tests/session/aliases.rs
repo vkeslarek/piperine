@@ -121,7 +121,7 @@ fn a_set_of_an_alias_bound_param_is_checked_and_moves_its_origin_to_the_host() {
 }
 
 #[test]
-fn a_dc_sweep_and_a_sens_of_an_alias_bound_param_equal_those_of_the_design_written_out() {
+fn a_dc_sweep_and_a_sensitivity_of_an_alias_bound_param_equal_those_of_the_design_written_out() {
     // SPM-51 AC 4: a param bound by an alias is an ordinary param of its instance
     let (through, written) = (AliasSession::design(ALIASES, THROUGH_ALIASES), AliasSession::design("", WRITTEN_OUT));
     let sweep = || RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.r1.r".into()), from: Some(1000.0), to: Some(3000.0), step: Some(1000.0), print: vec!["mid".into()], ..RequestOverrides::default() };

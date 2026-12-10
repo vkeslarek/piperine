@@ -49,7 +49,7 @@ use crate::failure::Failure;
 use crate::noise::{NoiseProbe, NoiseReport};
 use crate::held::ApiHeld;
 use crate::host::{HostAction, TimedChange, TimedSet};
-use crate::metadata::{AliasDeclaration, Metadata};
+use crate::metadata::{DeclaredAlias, Metadata};
 use crate::leaf_input::LeafInput;
 use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
 use crate::pins::{PinPins, Unbound};
@@ -119,7 +119,7 @@ pub struct Session {
     /// The counts of the transient this session took, `None` before it and for any other analysis.
     statistics: Option<TransientStatistics>,
     /// Every alias of the design as its source declares it, for the metadata's list of aliases.
-    aliases: Vec<AliasDeclaration>,
+    aliases: Vec<DeclaredAlias>,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -638,7 +638,7 @@ impl Session {
     /// The stages before a backend: the design of `spec` read, every item type-checked, its top
     /// chosen, checked and elaborated. `open` and `ApiProject::check` run the same code, so a check
     /// finds what a run would.
-    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<AliasDeclaration>), Failure> {
+    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>), Failure> {
         let design = project.design(spec)?;
         if !design.diagnostics().is_empty() {
             let found = design.diagnostics().to_vec();
@@ -656,7 +656,7 @@ impl Session {
         // the elaborator lowers the variant of their values; every other binding is written below
         let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
         match Elaborator::new(&design).run_with(&top, &bound) {
-            Ok(ir) => Ok((Arc::new(ir), top, AliasDeclaration::of_design(&design))),
+            Ok(ir) => Ok((Arc::new(ir), top, DeclaredAlias::of_design(&design))),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),
         }
     }
