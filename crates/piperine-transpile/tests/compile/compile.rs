@@ -16,6 +16,7 @@ use piperine_transpile::{Compiled, TranspileError, Settings, Transpiler};
 use piperine_ir_fixtures::devices;
 
 use devices::Devices;
+use piperine_parity::compile_cache::FreshCache;
 
 /// Writing an executable and exec'ing it races with another thread's `fork` holding the write
 /// descriptor (ETXTBSY); the tests here take turns.
@@ -106,8 +107,8 @@ impl Wrapper {
 // has nothing to say (a fresh build, so its standard error is the build's).
 #[test]
 fn the_core_design_compiles_with_no_error_and_no_warning() {
-    let cache = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let cache = FreshCache::seeded();
+    let settings = cache.settings();
     let bodies = [
         ("Resistor", DeviceDesigns::resistor()),
         ("Capacitor", DeviceDesigns::capacitor()),
@@ -278,4 +279,26 @@ fn a_build_reports_its_cost() {
     assert_eq!(r.rustc_invocations, 0);
     assert_eq!(r.compile, Duration::ZERO);
     assert!(r.load > Duration::ZERO && r.transpile > Duration::ZERO, "{r:?}");
+}
+
+// test-suite-speed TSS-02 AC 7: the warnings of a build are kept with its entry, so a hit reports what the
+// compiler said when the entry was built and a test that reads them on a warm cache reads the build's own.
+#[test]
+fn a_hit_reports_the_warnings_of_the_build_that_made_the_entry() {
+    let work = tempfile::tempdir().unwrap();
+    let program = work.path().join("warning-rustc");
+    let text = "#!/bin/sh\nREAL=$(command -v rustc)\ncase \"$*\" in *cdylib*) echo \"warning: said by the wrapper\" >&2;; esac\nexec \"$REAL\" \"$@\"\n";
+    std::fs::write(&program, text).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let settings = Settings { rustc: Some(program), cache: work.path().join("cache") };
+    let t = Compilation::transpiler(DeviceDesigns::resistor());
+
+    let built = Compilation::compile(&t, &settings);
+    assert!(!built.report().cache_hit);
+    assert!(built.report().warnings.contains("warning: said by the wrapper"), "{:?}", built.report().warnings);
+
+    let hit = Compilation::compile(&t, &settings);
+    assert!(hit.report().cache_hit);
+    assert_eq!(hit.report().rustc_invocations, 0);
+    assert_eq!(hit.report().warnings, built.report().warnings);
 }

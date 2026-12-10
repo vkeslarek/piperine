@@ -185,6 +185,7 @@ impl Transpiler {
         let (entry, loaded) = match hit {
             Some(found) => {
                 report.cache_hit = true;
+                report.warnings = found.0.warnings();
                 found
             }
             None => {
@@ -247,7 +248,7 @@ impl Transpiler {
                 Self::write(&file, text)?;
             }
             warnings = rustc.cdylib(&entry.source(), &abi, &entry.library())?;
-            Ok(())
+            Self::write(&entry.warnings_path(), &warnings)
         })?;
         report.compile += at.elapsed();
         report.warnings = warnings;
