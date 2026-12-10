@@ -10628,7 +10628,7 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>Every listing of this chapter is a piece of a file that the test suite compiles and runs, or lines of a file that a test holds to the text, and the values the chapter states are asserted by those tests. The examples are in Rust, the language the solver and the compiled backend are written in. The interface itself is bytes and calls, so a device can be written in any language that can produce them.</p>
+  <p>Every listing of this chapter is a piece of a file that the test suite compiles and runs, or lines of a file that a test holds to the text, and the values the chapter states are asserted by those tests. The examples are in Rust, the language the solver and the compiler are written in. The interface itself is bytes and calls, so a device can be written in any language that can produce them.</p>
 </div>
 
 <h3>Three ideas before any code</h3>
@@ -12172,7 +12172,7 @@ flowchart TD
 <tr><td><code>ApiProject::at</code>, <code>ApiProject::file</code></td><td><code>Project.open(path)</code></td><td>Python decides by the path: a directory is a project, a <code>.msl</code> file a lone file.</td></tr>
 <tr><td><code>project.request(name, &amp;overrides)</code>, then <code>Session::open</code></td><td><code>project.session(name, **keywords)</code>, or <code>Session(path, name, **keywords)</code></td><td>Python selects the run and opens the session in one call.</td></tr>
 <tr><td><code>RequestOverrides { … }</code></td><td>keyword arguments</td><td>The same keys; three spellings differ (below).</td></tr>
-<tr><td><code>Settings</code>, <code>RuntimeSelection</code></td><td>none</td><td>Python reads the environment itself when a session opens.</td></tr>
+<tr><td><code>Settings</code></td><td>none</td><td>Python reads the environment itself when a session opens.</td></tr>
 <tr><td><code>session.run(sink)</code></td><td><code>session.run()</code>, <code>session.records</code></td><td>In Rust the records go to your sink while the run goes on; Python keeps them for you.</td></tr>
 <tr><td><code>Table</code>, <code>TableCell</code></td><td><code>Table</code>, NumPy arrays</td><td>Rows of cells in Rust, columns in Python.</td></tr>
 <tr><td><code>ApiVerdict</code></td><td><code>session.verdict()</code>, <code>Verdict</code></td><td>A sink in Rust, a value asked for after the run in Python.</td></tr>
@@ -12198,7 +12198,7 @@ flowchart TD
 
 <p>The command installs the package and <code>pytest</code> into the environment and writes the first test. It does not touch <code>Piperine.toml</code>, and it does not run the test: <code>pytest</code> is the test runner, <code>.venv/bin/python -m pytest</code>. A step that cannot be done ends the command with an error naming the step; it never falls back to another interpreter or environment.</p>
 
-<p><strong>In Rust.</strong> A host is a package that depends on the crate <code>piperine</code>. It needs what the command needs to run a design: a Rust compiler for the compiled backend, and a place for the cache. <code>Settings::from_environment()</code> reads both the way the command does, and a program that wants the environment's choice of backend as well asks <code>RuntimeSelection::from_environment(flag, key)</code>, which answers with the backend and the settings together.</p>
+<p><strong>In Rust.</strong> A host is a package that depends on the crate <code>piperine</code>. It needs what the command needs to run a design: a Rust compiler and a place for the cache. <code>Settings::from_environment()</code> reads both the way the command does.</p>
 
 <h3>The project</h3>
 
@@ -12210,7 +12210,7 @@ flowchart TD
 <tr><td><code>ApiProject::discover(start)</code></td><td>none</td><td>The project found upward from <code>start</code>, as the command finds it. Python opens the path it is given.</td></tr>
 <tr><td><code>name()</code>, <code>directory()</code></td><td><code>name</code>, <code>directory</code></td><td>The package's name, or the stem of a lone file; the directory.</td></tr>
 <tr><td><code>runs()</code></td><td><code>runs</code></td><td>The runs of the manifest in its order: each a <code>RunSpec</code> in Rust, its name in Python. Empty for a lone file.</td></tr>
-<tr><td><code>check()</code></td><td><code>check()</code></td><td>Every stage before a backend, as <code>piperine check</code>. On success a <code>Checked</code>: the package, the number of crates and of runs, and whether a top was type-checked.</td></tr>
+<tr><td><code>check()</code></td><td><code>check()</code></td><td>Every stage before the design is built, as <code>piperine check</code>. On success a <code>Checked</code>: the package, the number of crates and of runs, and whether a top was type-checked.</td></tr>
 </tbody></table></div>
 
 <p>A check that finds faults gives all of them. In Rust that is the <code>Err</code> of a <code>Vec&lt;Failure&gt;</code>. In Python one fault is raised as its own exception, and several as an <code>ExceptionGroup</code> that holds them in order.</p>
@@ -12223,7 +12223,7 @@ flowchart TD
 <thead><tr><th>Keys</th><th>Keyword in Python</th><th>Field in Rust</th></tr></thead>
 <tbody>
 <tr><td><code>bench</code>, <code>csv</code>, <code>records</code>, <code>plot</code></td><td>a path</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
-<tr><td><code>top</code>, <code>analysis</code>, <code>sweep</code>, <code>backend</code>, <code>input</code>, <code>output</code></td><td>a string</td><td><code>Option&lt;String&gt;</code></td></tr>
+<tr><td><code>top</code>, <code>analysis</code>, <code>sweep</code>, <code>input</code>, <code>output</code></td><td>a string</td><td><code>Option&lt;String&gt;</code></td></tr>
 <tr><td><code>stop</code>, <code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>to</code>, <code>step</code>, <code>reltol</code>, <code>abstol</code>, <code>vntol</code>, <code>trtol</code>, <code>temp</code>, <code>resolution</code>, <code>period</code>, <code>tstab</code></td><td>a number</td><td><code>Option&lt;f64&gt;</code></td></tr>
 <tr><td><code>per_decade</code>, <code>points</code>, <code>maxrounds</code>, <code>maxmicro</code>, <code>max_steps</code></td><td>a whole number, zero or more</td><td><code>Option&lt;u32&gt;</code></td></tr>
 <tr><td><code>all_checks</code></td><td><code>True</code> or <code>False</code></td><td><code>Option&lt;bool&gt;</code></td></tr>
@@ -12242,14 +12242,14 @@ flowchart TD
 <li><strong><code>csv</code>, <code>records</code> and <code>plot</code></strong> name files the command writes. They are part of a request, so a program may pass them, and the library writes no file for them: a host writes what it wants from the table and the records.</li>
 </ul>
 
-<p>In Python a keyword the library does not know, or a value of the wrong kind, is refused with P0010 before anything is read; in Rust the compiler has already said so. The backend is chosen by the first of these that is present: the <code>backend</code> key given by the program, the environment variable <code>PIPERINE_BACKEND</code>, the <code>backend</code> key of the run table; otherwise <code>rust</code>. Python applies that order by itself. In Rust <code>Session::open</code> reads the request alone, and <code>RuntimeSelection</code> is how a program brings the environment in.</p>
+<p>In Python a keyword the library does not know, or a value of the wrong kind, is refused with P0010 before anything is read; in Rust the compiler has already said so.</p>
 
 <h3>The life of a session</h3>
 
 <p>A session is one run of one design, and it goes one way:</p>
 
 <ol class="steps">
-<li><strong>Open.</strong> The sources are read, checked and elaborated with the request's params bound, and the design is built on the backend. A fault at any of these stages is the failure of opening; no half-open session exists.</li>
+<li><strong>Open.</strong> The sources are read, checked and elaborated with the request's params bound, and the design is built. A fault at any of these stages is the failure of opening; no half-open session exists.</li>
 <li><strong>Prepare.</strong> Before the run, a program may read the metadata and schedule the actions of the table below.</li>
 <li><strong>Run, once.</strong> <code>run</code> executes the request's analysis and gives its table. A second <code>run</code> is refused with a <code>BackendError</code> (<code>Failure::Backend</code> in Rust): open another session, which costs no second compilation.</li>
 <li><strong>Read.</strong> The table, the records and the verdict of the completed run.</li>
@@ -12428,7 +12428,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <p>A session says how its design was built. <code>session.built</code> is one of two: <code>compiled</code> just now, or found <code>cached</code>; each comes with the path of the generated Rust source, the file <code>piperine build --verbose</code> names.</p>
 
-<p>The library never changes how a design runs behind your back. If it cannot find or run a compiler, the failure is a <code>BackendError</code> with the compiler's own cause.</p>
+<p>The library never falls back: if the compiler cannot be found or run, the failure is a <code>BackendError</code> with the compiler's own cause.</p>
 
 <p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver, and a call that has started cannot be interrupted: it ends when the analysis ends. A session does one thing at a time.</p>
 

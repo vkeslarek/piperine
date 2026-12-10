@@ -990,9 +990,9 @@ T41 → T42
 
 **Done when**:
 
-- [ ] `Run booktext` prints `BOOK HAS ONE PATH`; `grep -ci backend docs/book/content.html` counts only lines of `BackendError`, `Failure::Backend` and the stage `backend`
-- [ ] `python3 docs/book/build.py` builds the Book with no error
-- [ ] Gate passes: `cargo test -p piperine --test book`, `cargo test -p piperine-cli --test book`, `Run py`
+- [x] `Run booktext` prints `BOOK HAS ONE PATH`; `grep -ci backend docs/book/content.html` counts only lines of `BackendError`, `Failure::Backend` and the stage `backend`
+- [x] `python3 docs/book/build.py` builds the Book with no error
+- [x] Gate passes: `cargo test -p piperine --test book`, `cargo test -p piperine-cli --test book`, `Run py`
 
 **Tests**: listing and claim tests
 **Gate**: Full

@@ -990,7 +990,6 @@ claim	host~cbdcd614	cbdcd61464ac5675	prose	-	-	By the end of this chapter you kn
 claim	host~7cfd2eb2	7cfd2eb2a86dcf9c	prose	-	-	It repeats none of them; it gives the whole of each part, and the differences between the two languages.
 claim	host~ced697a7	ced697a7988e886c	prose	-	-	A Rust program reaches it as the crate piperine.
 claim	host~20e8cce8	20e8cce89699a412	prose	-	-	The table gives the pairs once; the sections below use both.
-claim	host~4e546992	4e5469927826b4d0	prose	-	-	Settings::from_environment() reads both the way the command does, and a program that wants the environment's choice of backend as well asks RuntimeSelection::from_environment(flag, key), which answers with the backend and the settings together.
 claim	host~a05cecec	a05cecec27a21858	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	A check that finds faults gives all of them.
 claim	host~9820f291	9820f2911c3000f6	holds	piperine/book::host::the_python_only_claims_are_held_by_the_installed_package_test	-	In Python a keyword the library does not know, or a value of the wrong kind, is refused with P0010 before anything is read; in Rust the compiler has already said so.
 claim	host~c3ca6aa0	c3ca6aa00dd158b1	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	Run, once. run executes the request's analysis and gives its table.
