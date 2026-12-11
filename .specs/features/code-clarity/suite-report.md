@@ -66,14 +66,14 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 1967 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 675 | 60 | 0 | 18926 | 472 |
+| `piperine-parity` | 12 | 675 | 60 | 0 | 18978 | 472 |
 | `piperine-plan` | 2 | 115 | 7 | 0 | 5051 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 126 | 93 | 1 | 3841 | 27 |
 | `piperine-solver` | 7 | 315 | 40 | 1 | 10331 | 1 |
-| `piperine-transpile` | 6 | 193 | 78 | 1 | 12292 | 60 |
+| `piperine-transpile` | 6 | 193 | 78 | 1 | 12310 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **83** | **4402** | **625** | **6** | **145852** | **1377** |
+| **total** | **83** | **4402** | **625** | **6** | **145922** | **1377** |
 
 ## Difference
 

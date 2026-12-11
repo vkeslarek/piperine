@@ -1418,16 +1418,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `no_function_of_a_split_block_is_longer_than_the_bound` gains a block that is one `if` with arms of 400 `let`s
-- [ ] `a_split_block_runs_bit_for_bit_as_the_unsplit_one` gains that body
-- [ ] the longest function of the compact model at 1 000 and 3 000 `let`s is 2 000 lines at most (FS-P7.5)
-- [ ] `gains.md` gains this task's row (the compile stage at 3, 10 and 30 chains)
-- [ ] Gate check passes: golden (`Run source`), compact (3, 10, 30)
+- [x] `no_function_of_a_split_block_is_longer_than_the_bound` gains a block that is one `if` with arms of 400 `let`s
+- [x] `a_split_block_runs_bit_for_bit_as_the_unsplit_one` gains that body
+- [x] the longest function of the compact model at 1 000 and 3 000 `let`s is 2 000 lines at most (FS-P7.5)
+- [x] `gains.md` gains this task's row (the compile stage at 3, 10 and 30 chains)
+- [x] Gate check passes: golden (`Run source`), compact (3, 10, 30)
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): an arm over the bound is split inside its if`
+
+**Done (T53)**: a statement of the block is a `BlockUnit`: its lines, or a top-level unit `if` whose statements are over the bound (`Branches`, its arms in order, each arm's statements units again). Such an `if` stays in the caller and each arm is split inside it. A variable an arm's run returns that was declared outside the arm is assigned (`#[allow(unused_assignments)] { x = given_; }`), and any other is bound, so a mutable local leaves the arm with its value. The amended part: the param-only `let`s of `terms` are split into `#[inline(never)] fn terms_params_<k>` runs, measured in lines (one `let` may print a selector chain of 140 lines) at the same `BlockChunks::BOUND`. Under the bound `terms` prints them as before. `no_function_of_a_split_block_is_longer_than_the_bound` gains `LongBlock::conditional(400)`. `a_split_block_runs_bit_for_bit_as_the_unsplit_one` gains `ConditionalBlock` (two arms of 20 links at a bound of 6, `acc += …` in each arm, read after the `if`) and `ParamOnlyChain` at a bound of 2 lines (asserts `terms_params_1`). The one-chain model's single param-only `let` is 7 lines, under its bound of 8. Compile, 300 / 1 000 / 3 000: 3.9 s 259 MiB / 11.7 s 427 MiB / 27.1 s 604 MiB; longest function 757 / 1 192 / 1 196 (the shape table now, then `terms`). Gate: golden, `Run source`, `source_behavior`, transpile, guards; compact 3, 10, 30.
 
 ---
 

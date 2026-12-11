@@ -1,23 +1,48 @@
-//! [`BlockChunks`]: a `terms_block` of more statements than the bound, printed as runs of at most the bound, each a
+//! [`BlockChunks`]: a function of more statements than the bound, printed as runs of at most the bound, each a
 //! function of its own (design §12.1 of `front-end-scaling`). `rustc` grows faster than the function it builds; runs
-//! of a bounded size keep each function the size of today's small devices. The statements of the block keep their
-//! text and their order: a run holds the statements of today in sequence, so no expression is reordered and the
-//! records are equal bit for bit.
+//! of a bounded size keep each function the size of today's small devices. The statements keep their text and their
+//! order: a run holds the statements of today in sequence, so no expression is reordered and the records are equal bit
+//! for bit.
 //!
-//! `terms_block` keeps its signature and its prelude (the states of the `ddt` and delay sites) and its tail (the
-//! terms array). Between them it calls the runs in order. A run takes the block's reads it names and the variables
-//! an earlier run or the prelude defined that it names, and returns, as a tuple, the variables it defines that a
-//! later run or the tail names; `terms_block` binds them again under their own names, so the next run reads the
-//! newest value of each. A mutable local a run names is taken and returned whole. The names a run uses are found by
-//! the identifiers of its text: a name another form happens to spell is passed although unread, which costs an
-//! argument and changes no value.
+//! Two functions of `terms` are split so. `terms_block` keeps its signature, its prelude (the states of the `ddt` and
+//! delay sites, the sums and flags of the structured form) and its tail (the `E0418` checks and the terms array), and
+//! calls the runs of its statements between them, counted in statements. `terms` keeps its reads and calls the runs
+//! of the param-only `let`s it computes in `f64`, counted in lines (one such `let` may print a long chain).
+//!
+//! A run takes the reads it names and the variables an earlier run or the prelude defined that it names, and returns,
+//! as a tuple, the variables it defines that a later run or the tail names; the caller binds them again under their
+//! own names, so the next run reads the newest value of each. A mutable variable a run names is taken and returned
+//! whole. A top-level `if` with an arm over the bound stays in the caller, and each arm is split the same way inside
+//! it: there a returned variable declared outside the arm is assigned, not bound, so the value leaves the arm. The
+//! names a run uses are found by the identifiers of its text: a name another form happens to spell is passed although
+//! unread, which costs an argument and changes no value.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use piperine_ir::ValueType;
+use piperine_plan::PlanSource;
+
 use crate::TranspileError;
-use crate::print::Text;
+use crate::print::{ExpressionPrinter, Text};
 
 use super::AnalogPrinter;
+use super::param_only::ParamOnlyLets;
+
+/// One statement of a function that may be split: its lines, or a top-level `if` whose arms are split inside it.
+pub enum BlockUnit {
+    /// A statement as its lines.
+    Lines(Vec<String>),
+    /// An `if` printed in the caller, its arms in order (`if c {`, `} else if c {`, `} else {`), closed by `}`.
+    Branches(Vec<BlockArm>),
+}
+
+/// One arm of a [`BlockUnit::Branches`].
+pub struct BlockArm {
+    /// The line that opens it: `if c {`, `} else if c {` or `} else {`.
+    pub opening: String,
+    /// Its statements.
+    pub units: Vec<BlockUnit>,
+}
 
 /// What `terms_block` prints, in the parts a split keeps apart.
 pub struct BlockParts<'p> {
@@ -28,23 +53,33 @@ pub struct BlockParts<'p> {
     pub declared: &'p [(String, String)],
     /// The lines before the statements: the states of the derivative and delay sites, the declarations.
     pub prelude: &'p [String],
-    /// The statements, each as its lines.
-    pub units: &'p [Vec<String>],
+    /// The statements.
+    pub units: &'p [BlockUnit],
     /// The lines after the statements: the `E0418` checks and the terms array.
     pub tail: &'p [String],
 }
 
-/// The runs of a `terms_block` over the bound, and what each takes and gives.
-pub struct BlockChunks {
-    /// The lines before the runs: the states of the derivative and delay sites.
-    prelude: Vec<String>,
-    /// The runs, in order.
-    runs: Vec<BlockRun>,
-    /// The lines after the runs: the terms array.
-    tail: Vec<String>,
+/// The functions one split prints its runs as: their name and how a run is measured.
+struct RunFamily {
+    /// The name of each run before its index: `terms_block` or `terms_params`.
+    prefix: &'static str,
+    /// The generic parameters of a run (`<R: RuntimeReal>`) or nothing.
+    generics: &'static str,
+    /// The generic arguments of a call (`::<R>`) or nothing.
+    call_generics: &'static str,
 }
 
-/// One run of statements, printed as `terms_block_<k>`.
+/// A split function: the lines its caller prints and the runs it calls.
+pub struct BlockChunks {
+    /// The family of the runs.
+    family: RunFamily,
+    /// The lines of the caller: the prelude, the calls of the runs and the `if`s that hold some, the tail.
+    caller: Vec<String>,
+    /// The runs, in order of their index.
+    runs: Vec<BlockRun>,
+}
+
+/// One run of statements, printed as `<prefix>_<k>`.
 struct BlockRun {
     /// The lines of its statements, in order.
     lines: Vec<String>,
@@ -75,18 +110,90 @@ struct RunVariable {
     mutable: bool,
 }
 
-/// What the block knows of a name: its Rust type and whether it is mutable.
+/// What the split knows of a name: its Rust type and whether it is mutable.
 #[derive(Clone)]
 struct KnownName {
     /// Its Rust type.
     rust_type: String,
-    /// Whether it is a mutable local.
+    /// Whether it is a mutable variable.
     mutable: bool,
+}
+
+/// One item of a sequence the splitter prints: a run of statements, or an `if` over the bound kept in the caller.
+enum SequenceItem<'u> {
+    /// The lines of a run.
+    Run(Vec<String>),
+    /// The arms of an `if` split inside it.
+    Inline(&'u [BlockArm]),
+}
+
+/// The scope a sequence is printed in.
+struct SequenceScope<'s> {
+    /// The variables defined before the sequence, in the caller.
+    outer: &'s BTreeSet<String>,
+    /// The names read after the sequence ends.
+    later: &'s BTreeSet<String>,
+    /// Whether the sequence is the arm of an `if` (a returned outer variable is assigned there).
+    in_arm: bool,
+}
+
+/// The state of one split: what it knows and the runs it has made.
+struct RunPartition {
+    /// The names the split may pass between runs.
+    known: BTreeMap<String, KnownName>,
+    /// The parameters of the caller, which every run may take.
+    parameters: BTreeSet<String>,
+    /// The most a run holds.
+    bound: usize,
+    /// Whether a run is measured in lines.
+    by_lines: bool,
+    /// The runs made so far.
+    runs: Vec<BlockRun>,
+}
+
+impl BlockUnit {
+    /// Its lines, an `if` written whole.
+    fn text(&self) -> Vec<String> {
+        match self {
+            BlockUnit::Lines(lines) => lines.clone(),
+            BlockUnit::Branches(arms) => {
+                let mut lines = Vec::new();
+                for arm in arms {
+                    lines.push(arm.opening.clone());
+                    lines.extend(arm.units.iter().flat_map(BlockUnit::text).map(|line| ExpressionPrinter::indent(&line)));
+                }
+                lines.push("}".to_string());
+                lines
+            }
+        }
+    }
+
+    /// Its statements: one, or those of every arm.
+    fn statements(&self) -> usize {
+        match self {
+            BlockUnit::Lines(_) => 1,
+            BlockUnit::Branches(arms) => arms.iter().flat_map(|arm| &arm.units).map(BlockUnit::statements).sum(),
+        }
+    }
+
+    /// Its size in the measure of a split: statements, or lines.
+    fn size(&self, by_lines: bool) -> usize {
+        match by_lines {
+            true => self.text().iter().map(|line| line.lines().count().max(1)).sum(),
+            false => self.statements(),
+        }
+    }
+
+    /// Whether it is an `if` with an arm over `bound` statements, kept in the caller.
+    fn is_split_if(&self, bound: usize) -> bool {
+        matches!(self, BlockUnit::Branches(arms) if arms.iter().any(|arm| arm.units.iter().map(BlockUnit::statements).sum::<usize>() > bound))
+    }
 }
 
 impl BlockChunks {
     /// The most statements of one function of a `terms` block: a block of more is printed in runs of this many
     /// (measured on the compact model of the scale spike: 50, 200 and 800 statements, the cheapest that moves no small device).
+    /// The param-only `let`s of `terms` are printed in runs of this many lines.
     pub const BOUND: usize = 200;
 
     /// The runs of the block of `printer` printed as `parts`, at `printer`'s bound.
@@ -96,50 +203,79 @@ impl BlockChunks {
         for (name, rust_type) in declared {
             known.insert(name.clone(), KnownName { rust_type: rust_type.clone(), mutable: true });
         }
-        let bound = printer.block_bound.max(1);
-        let groups: Vec<Vec<String>> = units.chunks(bound).map(|run| run.iter().flatten().cloned().collect()).collect();
-        let named: Vec<BTreeSet<String>> = groups.iter().map(|lines| Self::names_in(lines, &known)).collect();
-        let defined: Vec<BTreeSet<String>> = groups.iter().zip(&named).map(|(lines, names)| Self::defined_in(lines, names, &known)).collect();
-        let after_tail = Self::names_in(tail, &known);
-        let parameters: BTreeSet<&str> = params.iter().map(|(name, _)| name.as_str()).collect();
-        let mut available: BTreeSet<String> = Self::let_names(prelude).into_iter().collect();
-        let mut runs = Vec::with_capacity(groups.len());
-        for (k, lines) in groups.into_iter().enumerate() {
-            let takes = named[k].iter().filter(|name| parameters.contains(name.as_str()) || available.contains(*name)).map(|name| Self::variable(name, &known)).collect();
-            let later: BTreeSet<&String> = named[k + 1..].iter().flatten().chain(&after_tail).collect();
-            let gives = defined[k].iter().filter(|name| later.contains(name) && !parameters.contains(name.as_str())).map(|name| Self::variable(name, &known)).collect();
-            available.extend(defined[k].iter().cloned());
-            runs.push(BlockRun { lines, takes, gives });
-        }
-        Ok(BlockChunks { prelude: prelude.to_vec(), runs, tail: tail.to_vec() })
+        let family = RunFamily { prefix: "terms_block", generics: "<R: RuntimeReal>", call_generics: "::<R>" };
+        let parameters = params.iter().map(|(name, _)| name.clone()).collect();
+        Ok(Self::split(family, RunPartition { known, parameters, bound: printer.block_bound.max(1), by_lines: false, runs: Vec::new() }, prelude, units, tail, BTreeSet::new()))
     }
 
-    /// Prints the body of `terms_block` (its first line is printed) and the runs after it.
+    /// The runs of the param-only `let`s `lets` of `terms`, over its reads `reads`, when their lines are over
+    /// `printer`'s bound; `None` under it (they print in `terms` as before).
+    pub fn of_param_lets(printer: &AnalogPrinter<'_>, reads: &[(usize, PlanSource)], lets: &ParamOnlyLets, lines: &[String]) -> Result<Option<BlockChunks>, TranspileError> {
+        let units: Vec<BlockUnit> = lines.iter().map(|line| BlockUnit::Lines(vec![line.clone()])).collect();
+        let bound = printer.block_bound.max(1);
+        if units.iter().map(|unit| unit.size(true)).sum::<usize>() <= bound {
+            return Ok(None);
+        }
+        let mut known = BTreeMap::new();
+        for (_, source) in reads {
+            let rust_type = match printer.block_type(*source)?.as_str() {
+                "R" => "f64".to_string(),
+                other if other.contains("<R>") => return Err(printer.unsupported(&format!("a param-only `let` over a read of type {other}, split into runs"))),
+                other => other.to_string(),
+            };
+            known.insert(printer.read_name(*source), KnownName { rust_type, mutable: false });
+        }
+        let plain = ExpressionPrinter::of_digital(printer.ir, printer.body);
+        let path = format!("body {}", printer.body.name());
+        for local in &lets.locals {
+            let value_type = printer.body.locals().get(*local as usize).map_or(ValueType::F64, |declared| declared.value_type.clone());
+            if let Some(name) = printer.values.local(*local) {
+                known.insert(name.to_string(), KnownName { rust_type: plain.rust_type(&value_type, &path)?, mutable: false });
+            }
+        }
+        let family = RunFamily { prefix: "terms_params", generics: "", call_generics: "" };
+        let parameters = reads.iter().map(|(_, source)| printer.read_name(*source)).collect();
+        let read_after = printer.param_only_names(lets).into_iter().collect();
+        Ok(Some(Self::split(family, RunPartition { known, parameters, bound, by_lines: true, runs: Vec::new() }, &[], &units, &[], read_after)))
+    }
+
+    /// Whether a block of `units` is split at `bound`: more statements than the bound, or an `if` with an arm over it.
+    pub fn splits(units: &[BlockUnit], bound: usize) -> bool {
+        units.len() > bound || units.iter().any(|unit| unit.is_split_if(bound))
+    }
+
+    /// Every line of `units`, each `if` written whole: the block as one function prints it.
+    pub fn whole(units: Vec<BlockUnit>) -> Vec<String> {
+        units.iter().flat_map(BlockUnit::text).collect()
+    }
+
+    /// The lines the caller prints in place of the statements: the calls of the runs, and the `if`s that hold some.
+    pub fn caller_lines(&self) -> &[String] {
+        &self.caller
+    }
+
+    /// Prints the body of `terms_block` (its first line is printed), its closing brace and the runs after it.
     pub fn print(&self, t: &mut Text) -> Result<(), TranspileError> {
         t.indented(|t| {
-            for line in &self.prelude {
-                t.line(line);
-            }
-            for (k, run) in self.runs.iter().enumerate() {
-                let arguments: Vec<&str> = run.takes.iter().map(|variable| variable.name.as_str()).collect();
-                let call = format!("Self::terms_block_{k}::<R>({})", arguments.join(", "));
-                t.line(&match run.gives.len() {
-                    0 => format!("{call};"),
-                    _ => format!("let ({},) = {call};", run.gives.iter().map(|variable| if variable.mutable { format!("mut {}", variable.name) } else { variable.name.clone() }).collect::<Vec<_>>().join(", ")),
-                });
-            }
-            for line in &self.tail {
+            for line in &self.caller {
                 t.line(line);
             }
         });
         t.line("}");
+        self.print_runs(t);
+        Ok(())
+    }
+
+    /// Prints the function of each run, in order.
+    pub fn print_runs(&self, t: &mut Text) {
+        let family = &self.family;
         for (k, run) in self.runs.iter().enumerate() {
             let takes: Vec<String> = run.takes.iter().map(|variable| format!("{}{}: {}", if variable.mutable { "mut " } else { "" }, variable.name, variable.rust_type)).collect();
             t.line("");
-            t.line(&format!("// run {k} of the {} runs of `terms_block`", self.runs.len()));
+            t.line(&format!("// run {k} of the {} runs `{}_<k>`", self.runs.len(), family.prefix));
             t.line("#[inline(never)]");
             t.line("#[allow(unused_variables, unused_mut)]");
-            t.line(&format!("fn terms_block_{k}<R: RuntimeReal>({}){} {{", takes.join(", "), run.returns()));
+            t.line(&format!("fn {}_{k}{}({}){} {{", family.prefix, family.generics, takes.join(", "), run.returns()));
             t.indented(|t| {
                 for line in &run.lines {
                     t.line(line);
@@ -150,7 +286,18 @@ impl BlockChunks {
             });
             t.line("}");
         }
-        Ok(())
+    }
+
+    /// The split of `units` between `prelude` and `tail` by `splitter`; `read_after` holds the names the caller reads
+    /// after the tail too.
+    fn split(family: RunFamily, mut splitter: RunPartition, prelude: &[String], units: &[BlockUnit], tail: &[String], read_after: BTreeSet<String>) -> BlockChunks {
+        let outer: BTreeSet<String> = Self::let_names(prelude).into_iter().collect();
+        let mut later = Self::names_in(tail, &splitter.known);
+        later.extend(read_after);
+        let mut caller = prelude.to_vec();
+        caller.extend(splitter.sequence(&family, units, &SequenceScope { outer: &outer, later: &later, in_arm: false }));
+        caller.extend(tail.iter().cloned());
+        BlockChunks { family, caller, runs: splitter.runs }
     }
 
     /// The names the block may pass between runs: its parameters, the prelude's `let`s (reals), the body's locals,
@@ -177,67 +324,46 @@ impl BlockChunks {
         Ok(known)
     }
 
-    /// The variable `name` as a run takes or gives it.
-    fn variable(name: &str, known: &BTreeMap<String, KnownName>) -> RunVariable {
-        let entry = known.get(name).cloned().unwrap_or(KnownName { rust_type: "R".to_string(), mutable: false });
-        RunVariable { name: name.to_string(), rust_type: entry.rust_type, mutable: entry.mutable }
-    }
-
     /// The known names `lines` spell as identifiers: not a field or a method after `.`, not a path segment around `::`,
-    /// nothing inside a string literal.
+    /// nothing inside a string literal or a comment.
     fn names_in(lines: &[String], known: &BTreeMap<String, KnownName>) -> BTreeSet<String> {
         let mut names = BTreeSet::new();
         for line in lines {
             let characters: Vec<char> = line.chars().collect();
             let mut at = 0;
-            let mut quoted = false;
             while at < characters.len() {
-                let c = characters[at];
-                if quoted {
-                    if c == '\\' {
-                        at += 1;
-                    } else if c == '"' {
-                        quoted = false;
-                    }
-                    at += 1;
-                    continue;
-                }
-                if c == '"' {
-                    quoted = true;
-                    at += 1;
-                    continue;
-                }
-                if c == '/' && characters.get(at + 1) == Some(&'/') {
-                    while at < characters.len() && characters[at] != '\n' {
-                        at += 1;
-                    }
-                    continue;
-                }
-                if c.is_alphabetic() || c == '_' {
-                    let start = at;
-                    while at < characters.len() && (characters[at].is_alphanumeric() || characters[at] == '_') {
-                        at += 1;
-                    }
-                    let word: String = characters[start..at].iter().collect();
-                    let after_dot = start > 0 && characters[start - 1] == '.';
-                    let after_path = start > 1 && characters[start - 1] == ':' && characters[start - 2] == ':';
-                    let before_path = characters.get(at) == Some(&':') && characters.get(at + 1) == Some(&':');
-                    if !after_dot && !after_path && !before_path && known.contains_key(&word) {
-                        names.insert(word);
-                    }
-                    continue;
-                }
-                at += 1;
+                at = Self::next_name(&characters, at, known, &mut names);
             }
         }
         names
     }
 
-    /// The names a run defines: each top-level `let` of its lines, and each mutable local it names.
-    fn defined_in(lines: &[String], named: &BTreeSet<String>, known: &BTreeMap<String, KnownName>) -> BTreeSet<String> {
-        let mut defined: BTreeSet<String> = Self::let_names(lines).into_iter().filter(|name| known.contains_key(name)).collect();
-        defined.extend(named.iter().filter(|name| known.get(*name).is_some_and(|entry| entry.mutable)).cloned());
-        defined
+    /// Reads the token of `characters` at `at`, adds it to `names` when it is a known name read as a variable, and
+    /// returns where the next token starts.
+    fn next_name(characters: &[char], at: usize, known: &BTreeMap<String, KnownName>, names: &mut BTreeSet<String>) -> usize {
+        let c = characters[at];
+        if c == '"' {
+            let mut end = at + 1;
+            while end < characters.len() && characters[end] != '"' {
+                end += if characters[end] == '\\' { 2 } else { 1 };
+            }
+            return end + 1;
+        }
+        if c == '/' && characters.get(at + 1) == Some(&'/') {
+            return characters[at..].iter().position(|c| *c == '\n').map_or(characters.len(), |offset| at + offset);
+        }
+        if !(c.is_alphabetic() || c == '_') {
+            return at + 1;
+        }
+        let end = characters[at..].iter().position(|c| !(c.is_alphanumeric() || *c == '_')).map_or(characters.len(), |offset| at + offset);
+        let word: String = characters[at..end].iter().collect();
+        let after_dot = at > 0 && characters[at - 1] == '.';
+        let after_path = at > 1 && characters[at - 1] == ':' && characters[at - 2] == ':';
+        let before_path = characters.get(end) == Some(&':') && characters.get(end + 1) == Some(&':');
+        if !after_dot && !after_path && !before_path && known.contains_key(&word) {
+            names.insert(word);
+        }
+        end
     }
 
     /// The names the top-level `let`s of `lines` bind: a line that starts with `let`, `let mut` or an attribute
@@ -254,5 +380,125 @@ impl BlockChunks {
                 (!name.is_empty()).then_some(name)
             })
             .collect()
+    }
+}
+
+impl RunPartition {
+    /// The lines the caller prints for `units` in `scope`: a call per run, an `if` over the bound with its arms split
+    /// inside it. The runs are added to this splitter.
+    fn sequence(&mut self, family: &RunFamily, units: &[BlockUnit], scope: &SequenceScope<'_>) -> Vec<String> {
+        let items = self.items(units);
+        let named: Vec<BTreeSet<String>> = items.iter().map(|item| BlockChunks::names_in(&Self::item_text(item), &self.known)).collect();
+        let mut available = scope.outer.clone();
+        let mut lines = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            let later: BTreeSet<String> = named[index + 1..].iter().flatten().chain(scope.later).cloned().collect();
+            match item {
+                SequenceItem::Run(run) => lines.extend(self.run(family, run.clone(), &named[index], &later, &available, scope)),
+                SequenceItem::Inline(arms) => lines.extend(self.inline(family, arms, &later, &available)),
+            }
+            available.extend(self.defined(item, &named[index]));
+        }
+        lines
+    }
+
+    /// `units` as runs of at most the bound, an `if` over the bound an item of its own.
+    fn items<'u>(&self, units: &'u [BlockUnit]) -> Vec<SequenceItem<'u>> {
+        let mut items = Vec::new();
+        let (mut run, mut size) = (Vec::new(), 0);
+        for unit in units {
+            if unit.is_split_if(self.bound) {
+                if !run.is_empty() {
+                    items.push(SequenceItem::Run(std::mem::take(&mut run)));
+                }
+                size = 0;
+                if let BlockUnit::Branches(arms) = unit {
+                    items.push(SequenceItem::Inline(arms));
+                }
+                continue;
+            }
+            let unit_size = unit.size(self.by_lines);
+            if !run.is_empty() && size + unit_size > self.bound {
+                items.push(SequenceItem::Run(std::mem::take(&mut run)));
+                size = 0;
+            }
+            run.extend(unit.text());
+            size += unit_size;
+        }
+        if !run.is_empty() {
+            items.push(SequenceItem::Run(run));
+        }
+        items
+    }
+
+    /// The text of `item`, an `if` written whole.
+    fn item_text(item: &SequenceItem<'_>) -> Vec<String> {
+        match item {
+            SequenceItem::Run(lines) => lines.clone(),
+            SequenceItem::Inline(arms) => arms.iter().flat_map(|arm| std::iter::once(arm.opening.clone()).chain(arm.units.iter().flat_map(BlockUnit::text))).collect(),
+        }
+    }
+
+    /// The names `item` defines for what follows it: a run's `let`s and the mutable variables it names; for an `if`,
+    /// the mutable variables it names alone (its arms' `let`s stay in the arms).
+    fn defined(&self, item: &SequenceItem<'_>, named: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut defined: BTreeSet<String> = match item {
+            SequenceItem::Run(lines) => BlockChunks::let_names(lines).into_iter().filter(|name| self.known.contains_key(name)).collect(),
+            SequenceItem::Inline(_) => BTreeSet::new(),
+        };
+        defined.extend(named.iter().filter(|name| self.known.get(*name).is_some_and(|entry| entry.mutable)).cloned());
+        defined
+    }
+
+    /// The variable `name` as a run takes or gives it.
+    fn variable(&self, name: &str) -> RunVariable {
+        let entry = self.known.get(name).cloned().unwrap_or(KnownName { rust_type: "R".to_string(), mutable: false });
+        RunVariable { name: name.to_string(), rust_type: entry.rust_type, mutable: entry.mutable }
+    }
+
+    /// Adds the run of `lines` and returns the caller's lines that call it and bind what it gives.
+    fn run(&mut self, family: &RunFamily, lines: Vec<String>, named: &BTreeSet<String>, later: &BTreeSet<String>, available: &BTreeSet<String>, scope: &SequenceScope<'_>) -> Vec<String> {
+        let defined = self.defined(&SequenceItem::Run(lines.clone()), named);
+        let takes: Vec<RunVariable> = named.iter().filter(|name| self.parameters.contains(*name) || available.contains(*name)).map(|name| self.variable(name)).collect();
+        let gives: Vec<RunVariable> = defined.iter().filter(|name| later.contains(*name) && !self.parameters.contains(*name)).map(|name| self.variable(name)).collect();
+        let k = self.runs.len();
+        let call = format!("Self::{}_{k}{}({})", family.prefix, family.call_generics, takes.iter().map(|variable| variable.name.as_str()).collect::<Vec<_>>().join(", "));
+        let bound = Self::bound_lines(k, &call, &gives, scope);
+        self.runs.push(BlockRun { lines, takes, gives });
+        bound
+    }
+
+    /// The lines that call run `k` by `call` and bind what it gives: one `let` of the tuple; in an arm, each variable
+    /// declared outside the arm assigned and each other bound.
+    fn bound_lines(k: usize, call: &str, gives: &[RunVariable], scope: &SequenceScope<'_>) -> Vec<String> {
+        let binding = |variable: &RunVariable| if variable.mutable { format!("mut {}", variable.name) } else { variable.name.clone() };
+        if gives.is_empty() {
+            return vec![format!("{call};")];
+        }
+        if !scope.in_arm {
+            return vec![format!("let ({},) = {call};", gives.iter().map(binding).collect::<Vec<_>>().join(", "))];
+        }
+        let given = Text::generated(&format!("given{k}"));
+        let mut lines = vec![format!("let {given} = {call};")];
+        for (index, variable) in gives.iter().enumerate() {
+            lines.push(match scope.outer.contains(&variable.name) {
+                true => format!("#[allow(unused_assignments)] {{ {} = {given}.{index}; }}", variable.name),
+                false => format!("let {} = {given}.{index};", binding(variable)),
+            });
+        }
+        lines
+    }
+
+    /// The caller's lines of an `if` kept in the caller: each arm's opening line, its statements split inside it, and
+    /// the closing brace.
+    fn inline(&mut self, family: &RunFamily, arms: &[BlockArm], later: &BTreeSet<String>, available: &BTreeSet<String>) -> Vec<String> {
+        let mut lines = Vec::new();
+        for arm in arms {
+            lines.push(arm.opening.clone());
+            let scope = SequenceScope { outer: available, later, in_arm: true };
+            lines.extend(self.sequence(family, &arm.units, &scope).iter().map(|line| ExpressionPrinter::indent(line)));
+        }
+        lines.push("}".to_string());
+        lines
     }
 }

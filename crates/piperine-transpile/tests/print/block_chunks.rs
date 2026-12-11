@@ -29,6 +29,22 @@ impl LongBlock {
         SourceElaboration::ir(&text, "Top")
     }
 
+    /// The design of a block that is one `if`, each arm a chain of `links` `let`s and a contribution.
+    fn conditional(links: usize) -> Ir {
+        let arm = |prefix: &str, scale: &str| {
+            let mut lines = vec![format!("let {prefix}0 = v(a) * {scale};")];
+            lines.extend((1..links).map(|link| format!("let {prefix}{link} = {prefix}{previous} * 0.999 + v(a) * 1.0e-3;", previous = link - 1)));
+            lines.push(format!("i(a, gnd) +> {prefix}{} * 1.0e-3;", links - 1));
+            lines.join(" ")
+        };
+        let text = format!(
+            "module Long(a: Electrical) {{}}\nanalog for Long {{ if v(a) > 0.5 {{ {} }} else {{ {} }} }}\nmodule Top() {{ signal a: Electrical; let long = Long(a); }}",
+            arm("x", "0.5"),
+            arm("y", "0.25")
+        );
+        SourceElaboration::ir(&text, "Top")
+    }
+
     /// The printed `terms` function of the body `Long` of `ir`, with the block printed at `bound`.
     fn terms(ir: &Ir, bound: usize) -> String {
         let body = ir.bodies().find(|body| body.name() == "Long").expect("a body named Long");
@@ -94,12 +110,14 @@ fn the_runs_of_a_block_hold_every_statement_once_in_order() {
 fn no_function_of_a_split_block_is_longer_than_the_bound() {
     // FS-24: a block of 400 `let`s is printed in runs; no function of the block holds more lines than the bound and the
     // return line of a run, a comment not counted
-    let ir = LongBlock::design(400);
-    let text = LongBlock::terms(&ir, BlockChunks::BOUND);
-    let functions = LongBlock::functions(&text);
-    assert!(functions.len() >= 3, "the block of 400 is printed in runs:\n{text}");
-    for (name, lines) in &functions {
-        let code = lines.iter().filter(|line| !line.starts_with("//")).count();
-        assert!(code <= BlockChunks::BOUND + 1, "{name} holds {code} lines, over the bound {}", BlockChunks::BOUND);
+    // and a block that is one `if` with arms of 400 `let`s each: the arms are split inside the `if`
+    for (ir, form) in [(LongBlock::design(400), "a block of 400"), (LongBlock::conditional(400), "an `if` with arms of 400")] {
+        let text = LongBlock::terms(&ir, BlockChunks::BOUND);
+        let functions = LongBlock::functions(&text);
+        assert!(functions.len() >= 3, "{form} is printed in runs:\n{text}");
+        for (name, lines) in &functions {
+            let code = lines.iter().filter(|line| !line.starts_with("//")).count();
+            assert!(code <= BlockChunks::BOUND + 1, "{form}: {name} holds {code} lines, over the bound {}", BlockChunks::BOUND);
+        }
     }
 }

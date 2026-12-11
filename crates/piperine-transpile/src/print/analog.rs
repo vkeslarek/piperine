@@ -32,7 +32,7 @@ use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
-use chunks::{BlockChunks, BlockParts};
+use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use param_only::ParamOnlyLets;
 use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
@@ -638,13 +638,13 @@ impl<'a> AnalogPrinter<'a> {
         let outputs = self.outputs(f, &defined, &mut tail)?;
         tail.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
         // a block over the bound is printed in runs, each a function of its own (`chunks.rs`)
-        if units.len() > self.block_bound {
+        if BlockChunks::splits(&units, self.block_bound) {
             let named: Vec<(String, String)> = params.iter().filter_map(|param| param.split_once(": ").map(|(name, ty)| (name.to_string(), ty.to_string()))).collect();
             let block = BlockChunks::new(self, &BlockParts { params: &named, declared: &declared, prelude: &lines, units: &units, tail: &tail })?;
             t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
             return block.print(t);
         }
-        lines.extend(units.into_iter().flatten());
+        lines.extend(BlockChunks::whole(units));
         lines.extend(tail);
         t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
         t.indented(|t| {
@@ -664,8 +664,8 @@ impl<'a> AnalogPrinter<'a> {
     /// The statements of a block whose contributions are all top-level statements, each as its lines: the slice in
     /// source order, each branch's first contribution defining its sum and each later one shadowing it with the sum
     /// plus its value (one statement per addend, its comment with the first). Returns the sums defined.
-    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<Vec<String>>, BTreeSet<String>), TranspileError> {
-        let mut lines: Vec<Vec<String>> = Vec::new();
+    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<BlockUnit>, BTreeSet<String>), TranspileError> {
+        let mut lines: Vec<BlockUnit> = Vec::new();
         let mut defined: BTreeSet<String> = BTreeSet::new();
         for id in &slice.statements {
             match self.ir.statement(*id) {
@@ -688,14 +688,14 @@ impl<'a> AnalogPrinter<'a> {
                         };
                         if defined.insert(sum.clone()) {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.expression(a.value)? };
-                            lines.push(comment.take().into_iter().chain([format!("let {sum} = {value};")]).collect());
+                            lines.push(BlockUnit::Lines(comment.take().into_iter().chain([format!("let {sum} = {value};")]).collect()));
                         } else {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.right_of_add(a.value)? };
-                            lines.push(comment.take().into_iter().chain([format!("let {sum} = {sum} + {value};")]).collect());
+                            lines.push(BlockUnit::Lines(comment.take().into_iter().chain([format!("let {sum} = {sum} + {value};")]).collect()));
                         }
                     }
                 }
-                _ => lines.push(vec![self.values.statement(*id)?]),
+                _ => lines.push(self.block_unit(*id)?),
             }
         }
         Ok((lines, defined))
@@ -704,8 +704,67 @@ impl<'a> AnalogPrinter<'a> {
     /// The statements of a block with a nested contribution or a switch branch (`ContributionSums`), each as its
     /// lines: the slice as written, every contribution an addition to its sum where it stands. The accumulators before
     /// them and the `E0418` checks after them are printed by `terms_block`.
-    fn structured_lines(&self, slice: &Slice) -> Result<Vec<Vec<String>>, TranspileError> {
-        slice.statements.iter().map(|id| Ok(vec![self.values.statement(*id)?])).collect()
+    fn structured_lines(&self, slice: &Slice) -> Result<Vec<BlockUnit>, TranspileError> {
+        slice.statements.iter().map(|id| self.block_unit(*id)).collect()
+    }
+
+    /// Statement `id` as a unit of a block that may be split: an `if` of more statements than the bound as its arms,
+    /// each statement of an arm a unit again; any other statement as its lines.
+    fn block_unit(&self, id: StatementId) -> Result<BlockUnit, TranspileError> {
+        if let Statement::Expression(e) = self.ir.statement(id)
+            && let Expression::If { condition, then, otherwise } = self.ir.expression(*e)
+            && *self.ir.expression_type(*e) == ValueType::Unit
+            && self.statements_within(*e) > self.block_bound
+        {
+            let mut arms = Vec::new();
+            self.arms(&mut arms, format!("if {} {{", self.values.if_condition(*condition)?), *then, *otherwise)?;
+            return Ok(BlockUnit::Branches(arms));
+        }
+        Ok(BlockUnit::Lines(vec![self.values.statement(id)?]))
+    }
+
+    /// Adds to `arms` the arm opened by `opening` that runs `then`, and the arms of `otherwise`: an `if` chains as
+    /// `} else if`, an empty unit arm adds none.
+    fn arms(&self, arms: &mut Vec<BlockArm>, opening: String, then: ExpressionId, otherwise: ExpressionId) -> Result<(), TranspileError> {
+        arms.push(BlockArm { opening, units: self.arm_units(then)? });
+        match self.ir.expression(otherwise) {
+            Expression::Unit => Ok(()),
+            Expression::Block { statements, value: None } if statements.is_empty() => Ok(()),
+            Expression::If { condition, then, otherwise: next } => self.arms(arms, format!("}} else if {} {{", self.values.if_condition(*condition)?), *then, *next),
+            _ => {
+                arms.push(BlockArm { opening: "} else {".to_string(), units: self.arm_units(otherwise)? });
+                Ok(())
+            }
+        }
+    }
+
+    /// The units of arm `e`: each statement of a block, then its value; any other expression as its line.
+    fn arm_units(&self, e: ExpressionId) -> Result<Vec<BlockUnit>, TranspileError> {
+        match self.ir.expression(e) {
+            Expression::Block { statements, value } => {
+                let mut units = statements.iter().map(|id| self.block_unit(*id)).collect::<Result<Vec<_>, _>>()?;
+                if let Some(value) = value {
+                    units.push(BlockUnit::Lines(vec![self.values.expression(*value)?]));
+                }
+                Ok(units)
+            }
+            _ => Ok(vec![BlockUnit::Lines(vec![self.values.arm(e)?])]),
+        }
+    }
+
+    /// The statements under `e`, in every block it holds, counted once each.
+    fn statements_within(&self, e: ExpressionId) -> usize {
+        match self.ir.expression(e) {
+            Expression::If { then, otherwise, .. } => self.statements_within(*then) + self.statements_within(*otherwise),
+            Expression::Block { statements, .. } => statements
+                .iter()
+                .map(|id| match self.ir.statement(*id) {
+                    Statement::Expression(inner) => self.statements_within(*inner).max(1),
+                    _ => 1,
+                })
+                .sum(),
+            _ => 0,
+        }
     }
 
     /// The value of each term `f` writes, in the plan's write order. `defined` holds the sums the
@@ -786,7 +845,13 @@ impl<'a> AnalogPrinter<'a> {
         for (i, s) in reads {
             binds.push(self.decode("cx_", *i, *s)?);
         }
-        binds.extend(self.param_only_lines(terms.hoisted)?);
+        // the param-only `let`s over the bound of lines are computed in runs, printed after `terms` (`chunks.rs`)
+        let param_lines = self.param_only_lines(terms.hoisted)?;
+        let param_runs = BlockChunks::of_param_lets(self, reads, terms.hoisted, &param_lines)?;
+        match &param_runs {
+            Some(runs) => binds.extend(runs.caller_lines().iter().cloned()),
+            None => binds.extend(param_lines),
+        }
         let hoisted = self.param_only_names(terms.hoisted);
         t.indented(|t| {
             for line in &binds {
@@ -877,6 +942,9 @@ impl<'a> AnalogPrinter<'a> {
             t.line("Ok(())");
         });
         t.line("}");
+        if let Some(runs) = &param_runs {
+            runs.print_runs(t);
+        }
         Ok(())
     }
 

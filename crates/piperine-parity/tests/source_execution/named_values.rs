@@ -173,14 +173,14 @@ impl FaultingRead {
 
 /// The bench whose device reads a chain of `let`s over its params alone, through the functions a model computes its
 /// constants with (`sqrt`, `exp`, `ln`, `powf`, a division), each link read twice.
-struct ParamOnlyChain;
+pub(super) struct ParamOnlyChain;
 
 impl ParamOnlyChain {
     /// The expressions of the links, each over the params and the link before it (`{}`).
     const LINKS: [&'static str; 4] = ["g.sqrt() + r / 1000.0", "{} * {} + ({}).exp() * 0.25", "({} + 1.0).ln() * {} - g.powf(1.5)", "{} / ({} * 3.0 + 1.0) + {}"];
 
     /// The design, with the `let`s (`bound`) or with each read written as its expression.
-    fn text(bound: bool) -> String {
+    pub(super) fn text(bound: bool) -> String {
         let mut lets = Vec::new();
         let mut previous = String::new();
         for (index, link) in Self::LINKS.iter().enumerate() {

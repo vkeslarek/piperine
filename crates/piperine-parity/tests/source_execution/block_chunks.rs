@@ -5,7 +5,7 @@
 use piperine_solver::prelude::AnalysisContext;
 use piperine_transpile::Transpiler;
 
-use super::named_values::{TwinDesign, TwinRun};
+use super::named_values::{ParamOnlyChain, TwinDesign, TwinRun};
 
 /// The bench whose device has a block of a chain of `let`s with contributions between its links: a contribution under
 /// an `if`, a trace, a `ddt` and a switch branch whose kind a bit input selects.
@@ -61,17 +61,69 @@ impl StructuredBlock {
     }
 }
 
+/// The bench whose device's block holds an `if` whose arms each hold more statements than the bound: a chain of `let`s,
+/// a contribution and an update of a mutable local the block reads after the `if`.
+struct ConditionalBlock;
+
+impl ConditionalBlock {
+    /// The links of the chain of each arm.
+    const LINKS: usize = 20;
+
+    /// The chain of the arm whose names start with `prefix`, its update of `acc` reading link `read` scaled by `scale`.
+    fn arm(prefix: &str, read: usize, scale: &str) -> String {
+        let mut lines = vec![format!("let {prefix}0 = v(a) * {scale};")];
+        lines.extend((1..Self::LINKS).map(|link| format!("let {prefix}{link} = {prefix}{previous} * 0.9 + v(a) * 1.0e-3;", previous = link - 1)));
+        lines.push(format!("acc += {prefix}{read} * {scale};"));
+        lines.push(format!("i(a, gnd) +> {prefix}{} * 1.0e-4;", Self::LINKS - 1));
+        lines.join(" ")
+    }
+
+    /// The design.
+    fn text() -> String {
+        format!(
+            "module Device(a: Electrical, b: Electrical) {{}}
+            analog for Device {{
+                let acc = v(a) * 0.1;
+                if v(a) > 0.5 {{ {} }} else {{ {} }}
+                i(a, gnd) +> acc * 1.0e-4;
+                i(b, gnd) +> v(b) * 1.0e-3;
+            }}
+            module Bench() {{
+                signal s: Electrical;
+                signal o: Electrical;
+                signal q: Electrical;
+                let source = AcLevel {{ volts: 1.0 }}(s);
+                let series = Resistor {{ r: 1000.0 }}(s, o);
+                let device = Device(o, q);
+                let load = Resistor {{ r: 1000.0 }}(q, gnd);
+            }}",
+            Self::arm("x", 10, "0.5"),
+            Self::arm("y", 7, "0.25")
+        )
+    }
+}
+
 impl StructuredBlock {
     /// Asserts that a block with a contribution under an `if`, a trace, a `ddt` and a switch
     /// branch, printed in runs of 6 and printed whole, runs an operating point, a DC sweep, an AC sweep and a transient
     /// to the same bits, with the switch branch a potential and a flow.
     pub(super) fn runs_bit_for_bit() {
-        for en in [true, false] {
-            let design = TwinDesign::new(&StructuredBlock::text(en, false));
-            let running = design.running_at(StructuredBlock::BOUND).unwrap_or_else(|rejection| panic!("{rejection}"));
-            let source = Transpiler::new(running.ir.clone()).and_then(|transpiler| transpiler.with_block_bound(StructuredBlock::BOUND).source()).unwrap_or_else(|error| panic!("{error}"));
+        // and a block whose `if` has arms over the bound, split inside the `if`; a mutable local leaves the arm
+        let conditional = ConditionalBlock::text();
+        let structured: &[&str] = &["fn terms_block_5<", "_on_ = false;", "E0418"];
+        // and the param-only `let`s `terms` computes in `f64`, in runs of 2 lines
+        let cases = [
+            (true, StructuredBlock::text(true, false), structured, StructuredBlock::BOUND),
+            (false, StructuredBlock::text(false, false), structured, StructuredBlock::BOUND),
+            (true, conditional, &["fn terms_block_3<", "} else {", "{ acc = "][..], StructuredBlock::BOUND),
+            (true, ParamOnlyChain::text(true), &["fn terms_params_1("][..], 2),
+        ];
+        for (en, text, markers, bound) in cases {
+            let design = TwinDesign::new(&text);
+            let running = design.running_at(bound).unwrap_or_else(|rejection| panic!("{rejection}"));
+            let source = Transpiler::new(running.ir.clone()).and_then(|transpiler| transpiler.with_block_bound(bound).source()).unwrap_or_else(|error| panic!("{error}"));
             let device = &source[source.find("analog for Device").or_else(|| source.find("Device.analog")).unwrap_or(0)..];
-            assert!(device.contains("fn terms_block_5<") && device.contains("_on_ = false;") && device.contains("E0418"), "the structured block of the device is printed in runs:\n{device}");
+            assert!(markers.iter().all(|marker| device.contains(marker)), "the structured block of the device is printed in runs:\n{device}");
             let split = TwinRun::bits(running);
             let unsplit = TwinRun::bits(design.running_at(usize::MAX).unwrap_or_else(|rejection| panic!("{rejection}")));
             assert_eq!(split.len(), unsplit.len(), "en {en}: the same points");

@@ -914,3 +914,6 @@ the 24 GB machine alone; processor seconds (`rustc`'s for the compile) and peaks
 | T51 | 300 | compile, `rustc` processor (s) / peak (MiB), back to back | 5.3 / 364 | 4.0 / 261 | T51 |
 | T51 | 1 000 | compile, `rustc` processor (s) / peak (MiB), back to back | 55.0 / 1 889 | 20.0 / 457 | T51 |
 | T51 | 1 000 | longest function (lines): `terms`, not the block (its runs: 363 lines at most) | 2 307 | 2 307 | T51 |
+| T53 | 300 | compile, `rustc` processor (s) / peak (MiB) / longest function (lines) | 4.0 / 261 / 757 (T51) | 3.9 / 259 / 757 | T53 |
+| T53 | 1 000 | compile, `rustc` processor (s) / peak (MiB) / longest function (lines) | 20.0 / 457 / 2 307 (T51) | 11.7 / 427 / 1 192 | T53 |
+| T53 | 3 000 | compile, `rustc` processor (s) / peak (MiB) / longest function (lines), back to back | 27.3 / 603 / 2 475 (T51 binary) | 27.1 / 604 / 1 196 | T53 |
