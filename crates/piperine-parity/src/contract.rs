@@ -175,15 +175,21 @@ impl ToleranceContract {
                     decided by the orchestrator, pending user confirmation",
     };
 
-    /// Agreement bound of the bank of first-order sections of the 1/f noise with Kasdin's closed form, evaluated without noise.
+    /// Agreement bound of the bank of first-order sections of the 1/f noise with Kasdin's closed form, evaluated without noise,
+    /// from the angle of `nfmin` to pi. Derived, not measured: the bank is the trapezoid rule, in the logarithm of the width,
+    /// of the integral that is the closed form, with the widths past both ends lumped into the end sections.
     pub const FLICKER_BANK: Self = Self {
-        reltol: 0.04,
+        reltol: 1e-3,
         abstol: 0.0,
         class: ContractClass::Point,
-        rationale: "24 sections spread evenly in the logarithm of their widths sum to the closed form up to the spacing of \
-                    the widths and the ends of their range; the worst of that at exponents 0.6 to 1.5 and angles from 0.1 \
-                    to pi is 3.3 percent (the bank's own derivation, `flicker_deviation`); decided by the orchestrator's \
-                    class of a derived bound, pending user confirmation",
+        rationale: "derived bound of the bank (std::spice::source::waveform, `flicker_deviation`, `flicker_end_factor`), \
+                    relative to Kasdin's density at every angle from that of nfmin to pi, the sum of three terms: the spacing \
+                    of the widths, by the Poisson summation formula 2 sin(pi a/2) / sinh(pi^2/h) / (1 - e^(-pi^2/h)), at most \
+                    3.4e-4 at the widest step h = 1.05 the `where` of nfmin allows (nfmin nt >= 1e-7); the mass under the \
+                    lowest width, lumped into it, at most FLICKER_MARGIN^-(4-a) <= 50^-2 = 4e-4; the mass over the highest, \
+                    lumped into it, at most (2/FLICKER_TOP)^(2+a) <= 2.5e-5; together at most 7.7e-4 for every exponent a \
+                    in (0, 2), rounded up to 1e-3; decided by the orchestrator's class of a derived bound, pending user \
+                    confirmation",
     };
 
     /// The number of standard errors two runs of one distribution may differ by under `STATISTICAL`.

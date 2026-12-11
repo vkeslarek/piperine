@@ -73,9 +73,12 @@ fn the_flicker_params_out_of_range_are_refused() {
         let others: Vec<String> = [("nalpha", "1.0"), ("namp", "1.0"), ("nfmin", "30.0")].iter().filter(|(name, _)| *name != param).map(|(name, other)| format!("{name}: Some({other})")).collect();
         format!("{}module Top() {{\n    signal a: Electrical;\n    let v1 = VoltageSource {{ }}(a, gnd, Some(transient_noise {{ na: 1.0, nt: 1u, {}, {param}: Some({value}) }}()));\n}}\n", RefusedValues::USES, others.join(", "))
     };
-    for (param, value) in [("nalpha", "0.0"), ("nalpha", "2.0"), ("namp", "-1.0"), ("nfmin", "0.0")] {
+    // at `nt` 1u, `nfmin` from 0.1 Hz (a run of 10^7 samples, the widest spacing the bank's bound holds) to under 500 kHz (Nyquist)
+    for (param, value) in [("nalpha", "0.0"), ("nalpha", "2.0"), ("namp", "-1.0"), ("nfmin", "0.0"), ("nfmin", "0.05"), ("nfmin", "500k")] {
         let error = SourceElaboration::run(&source(param, value), "Top").expect_err("a value out of range is refused");
         assert_eq!(SourceElaboration::codes(&error), ["E0317"], "{param} = {value}");
     }
-    assert!(SourceElaboration::run(&source("nfmin", "30.0"), "Top").is_ok(), "the 1/f part elaborates in range");
+    for value in ["30.0", "0.1", "499k"] {
+        assert!(SourceElaboration::run(&source("nfmin", value), "Top").is_ok(), "the 1/f part elaborates with nfmin {value}");
+    }
 }

@@ -144,27 +144,73 @@ fn the_telegraph_samples_have_the_statistics_of_ngspice() {
     assert!(SourceMatrix::statistics("stat_telegraph") > 0);
 }
 
-/// The bank of 24 sections of the 1/f noise against Kasdin's closed form: its density read at five angles from the library's own
-/// deviations and poles, and the spectrum of a run of 2^15 samples.
+/// The bank of 24 sections of the 1/f noise against Kasdin's closed form: its density read from the library's own deviations
+/// and poles over the whole band it claims, and the spectrum of a run of 2^15 samples.
 struct FlickerRun;
 
-impl FlickerRun {
-    /// The angles `tests/spice/source/flicker/density_*.msl` reads the density at.
-    const ANGLES: [f64; 5] = [0.1, 0.5, 1.0, 2.0, std::f64::consts::PI];
+/// One reading of the bank's density: at `angle` per sample, the density held from the angle `floor` up, at `exponent`.
+struct DensityReading {
+    angle: f64,
+    floor: f64,
+    exponent: f64,
+}
 
-    /// The density of the twin of exponent `exponent` (the file suffix `name`), the five values.
-    fn density(name: &str) -> Vec<f64> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/source/flicker").join(format!("density_{name}.msl"));
-        let mut trace = TwinTrace::load(name, path);
-        (0..Self::ANGLES.len()).map(|index| trace.waveform(&format!("n{index}"), 2e-9, 1e-9).at(1e-9).expect("inside the run")).collect()
+impl FlickerRun {
+    /// The samples of a run of the statistics matrix.
+    const LENGTH: usize = 1 << 15;
+
+    /// The angles of `nfmin` the bank is read from: that of the runs (30 Hz at a step of 1 microsecond) and the lowest the `where`
+    /// of `nfmin` allows (`nfmin nt = 1e-7`), where the widths are spread widest.
+    const FLOORS: [f64; 2] = [2.0 * std::f64::consts::PI * 30e-6, 2.0 * std::f64::consts::PI * 1e-7];
+
+    /// The exponents read: those of the runs and two near the ends of (0, 2).
+    const EXPONENTS: [f64; 5] = [0.1, 0.6, 1.0, 1.5, 1.9];
+
+    /// The angles from `floor` to pi the density is read at: two per octave, both ends, and the lowest eight bins of a run.
+    fn angles(floor: f64) -> Vec<f64> {
+        let octaves = (std::f64::consts::PI / floor).log2();
+        let steps = (2.0 * octaves).ceil() as usize;
+        let mut angles: Vec<f64> = (0..=steps).map(|step| floor * 2f64.powf(octaves * step as f64 / steps as f64)).collect();
+        angles.extend((1..=8).map(|bin| 2.0 * std::f64::consts::PI * bin as f64 / Self::LENGTH as f64).filter(|angle| *angle >= floor));
+        angles
     }
 
-    /// Holds the density to the closed form at every angle under `FLICKER_BANK`.
-    fn assert_density(name: &str, exponent: f64) {
-        for (angle, found) in Self::ANGLES.iter().zip(Self::density(name)) {
-            let wanted = (2.0 * (angle / 2.0).sin()).powf(-exponent);
-            ToleranceContract::FLICKER_BANK.assert(&Point::new(&format!("flicker_density_{name}"), "density", Coordinate::Frequency(*angle)), wanted, found);
+    /// Every reading: each floor, exponent and angle.
+    fn readings() -> Vec<DensityReading> {
+        let mut readings = Vec::new();
+        for floor in Self::FLOORS {
+            for exponent in Self::EXPONENTS {
+                readings.extend(Self::angles(floor).into_iter().map(|angle| DensityReading { angle, floor, exponent }));
+            }
         }
+        readings
+    }
+
+    /// The twin that holds one node at the bank's density of each reading.
+    fn density_source(readings: &[DensityReading]) -> String {
+        let mut source = String::from("//! The density of the 1/f bank at each reading, one node each.\nuse std::spice::source::waveform::flicker_density;\n\n/// A node held at the density of the bank at one angle.\npub module Reading(r#out: Electrical) {\n    angle: f64;\n    floor: f64;\n    exponent: f64;\n}\n\nanalog for Reading {\n    v(r#out, gnd) +> flicker_density(angle, floor, exponent, 1.0);\n}\n\nmodule Density() {\n");
+        for (index, reading) in readings.iter().enumerate() {
+            source.push_str(&format!("    signal n{index}: Electrical;\n    let r{index} = Reading {{ angle: {:e}, floor: {:e}, exponent: {:e} }}(n{index});\n", reading.angle, reading.floor, reading.exponent));
+        }
+        source.push_str("}\n");
+        source
+    }
+
+    /// Holds the bank's density to Kasdin's `1 / |2 sin(w/2)|^exponent` at every reading under `FLICKER_BANK`.
+    fn assert_density() -> usize {
+        let readings = Self::readings();
+        let directory = tempfile::tempdir().expect("a scratch directory");
+        let path = directory.path().join("density.msl");
+        std::fs::write(&path, Self::density_source(&readings)).expect("write the twin of the density");
+        let nodes: Vec<String> = (0..readings.len()).map(|index| format!("n{index}")).collect();
+        let waveforms = TwinTrace::load("flicker_density", path).waveforms(&nodes, 2e-9, 1e-9);
+        for (reading, waveform) in readings.iter().zip(waveforms) {
+            let found = waveform.at(1e-9).expect("inside the run");
+            let wanted = (2.0 * (reading.angle / 2.0).sin()).powf(-reading.exponent);
+            let fixture = format!("flicker_density at exponent {} from the angle {:e}", reading.exponent, reading.floor);
+            ToleranceContract::FLICKER_BANK.assert(&Point::new(&fixture, "density", Coordinate::Frequency(reading.angle)), wanted, found);
+        }
+        readings.len()
     }
 
     /// Holds the six bands of the run of a twin of the statistics matrix to the closed form.
@@ -172,7 +218,7 @@ impl FlickerRun {
         let _alone = LongRun::hold();
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/source/statistics").join(format!("{case}.msl"));
         let step = 1e-6;
-        let count = 1 << 15;
+        let count = Self::LENGTH;
         let waveform = TwinTrace::load(case, path).waveform("out", step * count as f64, step);
         let statistics = RandomStatistics::of(&TwinTrace::samples(&waveform, step, count, 0.0)).expect("statistics");
         assert!(statistics.assert_closed_form(1e-3, exponent, case) > 0);
@@ -180,10 +226,8 @@ impl FlickerRun {
 }
 
 #[test]
-fn the_flicker_bank_has_the_closed_form_density() {
-    FlickerRun::assert_density("0_6", 0.6);
-    FlickerRun::assert_density("1_0", 1.0);
-    FlickerRun::assert_density("1_5", 1.5);
+fn the_flicker_bank_has_the_closed_form_density_from_the_angle_of_nfmin_to_pi() {
+    assert!(FlickerRun::assert_density() > 0);
 }
 
 #[test]

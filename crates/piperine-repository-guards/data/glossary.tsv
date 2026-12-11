@@ -274,3 +274,4 @@ telegraph	a random two-level signal
 steps	scales by the source-stepping factor
 stepped	scaled by the source-stepping factor
 hann	the Hann window, a raised cosine a sample sequence is weighted by before its transform
+nfmin	the lowest frequency the 1/f noise of transient_noise follows (its param)
