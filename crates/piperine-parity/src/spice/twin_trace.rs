@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, Reentry, TransientAnalysisOptions};
 
 use crate::bench::Bench;
 use crate::waveform::Waveform;
@@ -19,9 +19,10 @@ impl TwinTrace {
         TwinTrace { bench: Bench::load_file(label, path.as_ref()) }
     }
 
-    /// The waveform of the node `node` of the top module over a transient to `stop` whose step is capped at `step`.
+    /// The waveform of the node `node` of the top module over a transient to `stop` whose step is capped at `step`. No step but
+    /// the last carries a re-entry state: the run is read once, so a long one holds its values and not a circuit state per step.
     pub fn waveform(&mut self, node: &str, stop: f64, step: f64) -> Waveform {
-        let mut options = TransientAnalysisOptions::new(stop, step / 4.0);
+        let mut options = TransientAnalysisOptions::new(stop, step / 4.0).with_reentry(Reentry::LastStep);
         options.max_time_step = step / 2.0;
         let result = self.bench.circuit().transient(options, AnalysisContext::default()).expect("transient").solve().expect("the transient of the twin solves");
         let identifier = self.bench.node(node);

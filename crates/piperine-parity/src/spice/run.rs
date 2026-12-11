@@ -3,7 +3,7 @@
 //! and compares every quantity under the cell's contract; no number is written here, a bound is the contract's.
 
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, PoleZeroOptions, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransientAnalysisOptions,
+    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, PoleZeroOptions, Reentry, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransientAnalysisOptions,
 };
 
 use crate::bench::Bench;
@@ -388,12 +388,13 @@ pub struct TransientComparison<'a> {
 
 impl TransientComparison<'_> {
     /// The options the card writes: the stop time and a step cap of a tenth of the print step, which keeps the
-    /// interpolation error a decade under the contract (half of it for a statistical cell, which has no point contract).
+    /// interpolation error a decade under the contract (half of it for a statistical cell, which has no point contract). No
+    /// step but the last carries a re-entry state: the steps are read once, so a long run holds no circuit state per step.
     fn options(&self) -> Result<TransientAnalysisOptions, String> {
         let print_step = AnalysisCard::number(self.run.card.argument(0)?)?;
         let stop = AnalysisCard::number(self.run.card.argument(1)?)?;
         let cap = if self.run.is_statistical() { print_step / 2.0 } else { print_step / 10.0 };
-        let mut options = TransientAnalysisOptions::new(stop, cap);
+        let mut options = TransientAnalysisOptions::new(stop, cap).with_reentry(Reentry::LastStep);
         options.max_time_step = cap;
         Ok(options)
     }

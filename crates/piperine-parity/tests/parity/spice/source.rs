@@ -2,6 +2,7 @@
 //! walked against the real oracle, every cell compared under its contract.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::Ngspice;
@@ -12,10 +13,25 @@ use piperine_parity::spice::twin_trace::TwinTrace;
 /// The matrices of the independent sources: `tests/spice/source/<device>`.
 struct SourceMatrix;
 
+/// The one run of 32768 samples alive at a time: each holds 1.5 to 2.3 GB, so the tests that make one take this lock and
+/// the `spice::` group stays inside its memory at any thread count.
+static LONG_RUN: Mutex<()> = Mutex::new(());
+
+/// The lock of [`LONG_RUN`].
+struct LongRun;
+
+impl LongRun {
+    /// Waits until no other long run is alive; a test that failed while holding it leaves it usable.
+    fn hold() -> MutexGuard<'static, ()> {
+        LONG_RUN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
 impl SourceMatrix {
-    /// Walks the one cell of the matrix `statistics` whose case is `case`: a run of 32768 samples, in a test of its own, so
-    /// the memory of a test is that of one run.
+    /// Walks the one cell of the matrix `statistics` whose case is `case`: a run of 32768 samples, in a test of its own and
+    /// one at a time ([`LongRun`]), so the memory of the group is that of one run.
     fn statistics(case: &str) -> usize {
+        let _alone = LongRun::hold();
         let walker = MatrixWalker::new(&Self::directory("statistics"), Ngspice::from_environment()).expect("the matrix is complete");
         let walked = walker.walk_case(case).unwrap_or_else(|failure| panic!("{failure}"));
         walked.iter().map(|cell| cell.comparisons).sum()
@@ -153,6 +169,7 @@ impl FlickerRun {
 
     /// Holds the six bands of the run of a twin of the statistics matrix to the closed form.
     fn assert_spectrum(case: &str, exponent: f64) {
+        let _alone = LongRun::hold();
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/source/statistics").join(format!("{case}.msl"));
         let step = 1e-6;
         let count = 1 << 15;
