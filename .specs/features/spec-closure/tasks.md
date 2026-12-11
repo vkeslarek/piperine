@@ -2575,8 +2575,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `every_cited_abi_section_exists` passes (`guards-documentation`)
-- [ ] `every_link_of_the_abi_specification_resolves` passes (`guards-documentation`)
+- [x] `every_cited_abi_section_exists` passes (`guards-documentation`)
+- [x] `every_link_of_the_abi_specification_resolves` passes (`guards-documentation`)
 
 **Tests**: the ABI document's guards: `crates/piperine-repository-guards/tests/documentation/`
 **Gate**: Build; Run guards-documentation
@@ -2595,8 +2595,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `every_cited_abi_section_exists` passes (`guards-documentation`)
-- [ ] `the_abi_specification_builds_to_one_page` passes (`guards-documentation`)
+- [x] `every_cited_abi_section_exists` passes (`guards-documentation`)
+- [x] `the_abi_specification_builds_to_one_page` passes (`guards-documentation`)
 
 **Tests**: the ABI document's guards: `crates/piperine-repository-guards/tests/documentation/`
 **Gate**: Build; Run guards-documentation
@@ -2615,8 +2615,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `every_file_of_the_abi_specification_is_in_its_index` passes (`guards-documentation`)
-- [ ] `every_cited_abi_section_exists` passes (`guards-documentation`)
+- [x] `every_file_of_the_abi_specification_is_in_its_index` passes (`guards-documentation`)
+- [x] `every_cited_abi_section_exists` passes (`guards-documentation`)
 
 **Tests**: the ABI document's guards: `crates/piperine-repository-guards/tests/documentation/`
 **Gate**: Build; Run guards-documentation
