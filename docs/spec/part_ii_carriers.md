@@ -523,7 +523,7 @@ bundle has no behavior with time, and may have functions ([§3.1](part_i_values.
 **Syntax**
 
 ```
-struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype )               // carrier fields make a bundle
+struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype ) ( '=' expr )?   // carrier fields make a bundle; `= expr` on an `in` or `out` carrier field only (rule 10)
 dir            ::= 'in' | 'out'
 sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 ```
