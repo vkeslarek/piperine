@@ -192,6 +192,15 @@ impl ToleranceContract {
                     confirmation",
     };
 
+    /// Agreement bound of a function of the library with its C original in ngspice, compared on the same arguments.
+    pub const FUNCTION_GRID: Self = Self {
+        reltol: 1e-12,
+        abstol: 0.0,
+        class: ContractClass::Point,
+        rationale: "a transcription compared with its C original on the same inputs: the same operations in MSL, so only the \
+                    order of floating-point operations differs; decided by the orchestrator, pending user confirmation",
+    };
+
     /// The number of standard errors two runs of one distribution may differ by under `STATISTICAL`.
     pub const STATISTICAL_STANDARD_ERRORS: f64 = 6.0;
 
@@ -327,7 +336,7 @@ mod tests {
     fn the_class_is_a_field_and_statistical_alone_is_of_the_statistical_class() {
         assert_eq!(ToleranceContract::STATISTICAL.class(), ContractClass::Statistical);
         assert!(ToleranceContract::STATISTICAL.is_statistical());
-        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK];
+        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID];
         assert!(points.iter().all(|contract| contract.class() == ContractClass::Point && !contract.is_statistical()));
         let same_prose = ToleranceContract { class: ContractClass::Point, ..ToleranceContract::STATISTICAL };
         assert!(!same_prose.is_statistical(), "the class, not the rationale, says what a contract compares");

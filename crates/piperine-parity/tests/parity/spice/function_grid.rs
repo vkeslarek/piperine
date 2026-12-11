@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use piperine_parity::contract::ToleranceContract;
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 
@@ -36,9 +37,6 @@ pub struct FunctionGrid {
 }
 
 impl FunctionGrid {
-    /// The relative bound of the criterion of the shared functions: each function equals its C original to 1e-12 relative.
-    const RELATIVE_BOUND: f64 = 1e-12;
-
     /// The grid `tests/spice/<family>/functions/grid.tsv` holds, for the functions of `namespace`.
     pub fn read(family: &str, namespace: &str) -> FunctionGrid {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice").join(family).join("functions/grid.tsv");
@@ -93,7 +91,7 @@ impl FunctionGrid {
         self.rows
             .iter()
             .zip(values)
-            .filter(|(row, value)| (row.expected - **value).abs() > Self::RELATIVE_BOUND * row.expected.abs().max(value.abs()))
+            .filter(|(row, value)| !ToleranceContract::FUNCTION_GRID.holds(row.expected, **value))
             .map(|(row, value)| format!("{}({:?}) = {value:e}, the reference program gives {:e}", row.function, row.arguments, row.expected))
             .collect()
     }
