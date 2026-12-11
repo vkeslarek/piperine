@@ -538,9 +538,9 @@ The second table is what happens at instants. A sweep over frequency has none.
 
 ### 16.3 Analyses the host builds
 
-`Analysis` has five variants (§11.1): four kinds of run and one kind of solve a model can
-tell apart. Every other analysis is a host procedure over them and adds no column to §16.2.
-A host **MUST NOT** expose to a model an analysis kind outside the table's last column.
+`Analysis` has four variants (§11.1); the equilibrium solve is `is_static()`. Every other
+analysis is a host procedure over them and adds no column to §16.2. A host **MUST NOT** expose
+to a model an analysis kind outside the table's last column.
 
 | Host analysis | Built from | The model sees |
 | --- | --- | --- |

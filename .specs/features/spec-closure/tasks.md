@@ -2637,7 +2637,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C355 (TEXT-01 AC 1): `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`)
+- [x] C355 (TEXT-01 AC 1): `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/text_decisions.rs`
 **Gate**: Build; Run lang-spec

@@ -1,0 +1,38 @@
+# decision	file	heading	sentence	forbidden (`;;` between): the sentence is under the heading in docs/spec/<file>; no forbidden sentence is anywhere in the file
+SC-5	appendix_g_scope.md	## Summary	| G.21 | Lossy lines and measured responses | Closed |	| G.21 | Lossy lines and measured responses | Open |
+SC-5	appendix_g_scope.md	### Closed in this specification	`Tran`, a module of `std::nets`, written as its argument is a type error, `E0180`	
+SC-5	appendix_g_scope.md	## Summary	the implementation meets it in every layer	which `resolved-nets` brings
+SC-5	appendix_g_scope.md	### G.38 What runs: the library, the galleries and the conformance set	**Per item, what runs.**	nothing is type-checked, elaborated or executed
+SC-6	index.md	### 0.2 Notation	Appendices are lettered A–I;	Appendices are lettered A–H
+SC-6	index.md	### 0.2 Notation	**A gap in a sequence means nothing.**	a gap in a sequence is a retired code
+SC-7	part_vi_io.md	## 19. Streams and checks	**`finish`.** A record on `sim` with `finish = true` ends the analysis at its instant,	> **Resolution.** A `finish` record ends the analysis when its `finish` field is true;
+SC-8	appendix_c_implementation.md	### C.1.2 The lowering table	The six rows that said "gap (G.6)" run, and each is held by a test:	| gap (G.6) |
+SC-11	part_iii_structure.md	## 8. Modules	The behavior blocks of a module are not an `impl`; what they share is a named expression of the body (§8.2).	A module has no `impl`.
+SC-14	appendix_b_grammar.md	### B.3.6 Forms that are not part of the language	references and borrows (`&T`, `&mut T`, `&x`, `&&x`, `*x`, a `&p` pattern, `&self`, `&mut self`), and `unsafe`, `async`, `await` and `dyn` | `E0101`	
+SC-14	appendix_a_lexical.md	## A.6 Errors	A raw-pointer type (`*const T`, `*mut T`) is `E0900`, as [B.3.6]	
+SC-15	part_vii_stdlib.md	#### 22.1.1 `Logic` and `LogicState`	A `k` outside `0..N` gives `LogicState::X`, as the definition above does	An out-of-range `k` is a panic (§1 rule 11).
+SC-16	part_vii_stdlib.md	#### 22.1.7 `every`	| `period == 0` | fires once at `t0`, then never, as `period < 0` does |	the instant never goes quiet, which is the error of §15
+SC-17	part_vii_stdlib.md	#### 22.2.11 `transition`	`xd` starts at `0.0` and takes the first value of `x` after `td`.	with a ramp from `0.0`
+SC-19	appendix_a_lexical.md	## A.2 SI-suffixed reals	`0b1a` it is an SI suffix on a non-decimal literal (`E0902`, A.6)	`0b1a` it is an unknown suffix (`E0900`)
+SC-20	appendix_a_lexical.md	## A.1 Source text and tokens	signal r#out: Bit = false;	signal r#out: Bit;
+SC-21	appendix_b_grammar.md	### B.3.2 Productions	file ::= INNER_DOC* item*	struct_expr ::= path generic_args? '{';;impl_block ::= 'impl' generics? path generic_args?
+SC-22	appendix_f_gallery_mixed.md	## F.5 Charge sharing through an ideal switch	**The first step after `t` reads `close`** (§15.2).	At that instant the step that arrives at `t` reads `close` (§15.2).
+SC-24	appendix_d_gallery_analog.md	## D.1 Piecewise-linear source	Equal times in the **first** pair, `points[0].0 == points[1].0`	Two equal times make `t1 − t0` zero.
+SC-25	appendix_e_gallery_digital.md	## E.1 Flip-flop with asynchronous reset	with an active-low asynchronous reset. The model needs no `Default`.	
+SC-27	appendix_a_lexical.md	## A.2 SI-suffixed reals	the position's type is known: `let a: u8 = 300;` is `E0909`.	
+SC-27	appendix_a_lexical.md	## A.6 Errors	an integer literal that exceeds the type its position gives it (elaboration)	
+SC-28	appendix_c_implementation.md	## C.2 Reference implementation	| temperature | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE`	| temperature | `temperature` 300.15 K | |
+SC-29	part_v_execution.md	### 16.3 Analyses the host builds	`Analysis` has four variants (§11.1); the equilibrium solve is `is_static()`.	`Analysis` has five variants
+SC-30	part_iv_behavior.md	### 14.4 Environment	This specification names one session parameter of `simparam`, `multiplicity` (§8.5.2);	names no session parameter
+CD-95	appendix_h_library.md	## H.8 Traits	When `B` has no `impl From` at all, `from` is not a name of `B` and does not resolve (`E0161`	
+CD-96	appendix_a_lexical.md	## A.6 Errors	more than 4096 chain links summed over the tokens of one statement	
+CD-96	appendix_g_scope.md	### Closed in this specification	4096 chain links summed over the tokens of one statement, the links of the conditions of `else if` arms included (CD-96)	flat chains of binary operators, methods and `else if` arms have a separate bound of 4096 links
+CD-105	part_viii_host.md	### 23.1 Testbenches	| `E0806` | A host action scheduled for a time already past or later than the end of the analysis, or a scheduled write of a leaf of a composite param. | host |	| `E0806` | A host action scheduled for a time already past. | host |
+CD-105	part_viii_host.md	### 23.1 Testbenches	or a `set` of a param the instantiation derives (a param with no `set` of its own)	or one that fails the param's `where`. Refused. | host |
+CD-106	part_vii_stdlib.md	#### 22.6.4 `include_str`, `parse_table`, `parse_hex`	A word that does not fit the element type (`1FF` in a `[u8; 4]`) is `E0706`	
+CD-107	part_vii_stdlib.md	#### 22.1.4 `same`, `matches_bits`, `logic`	`x` matches any state, and `0`, `1`, `z` match that state	is the state the corresponding character of `p` names
+CD-107	part_vii_stdlib.md	#### 22.1.4 `same`, `matches_bits`, `logic`	In `matches_bits` the character `x` is a wildcard that matches any state	
+CD-108	part_vii_stdlib.md	### Errors	naming the instance and the `file:line:column` of the call	a panic (§1 rule 11) with its own code | run |
+CD-109	part_vii_stdlib.md	#### 22.6.4 `include_str`, `parse_table`, `parse_hex`	So `1`, `-1`, `+1.0`, `.5` and `1.` are numbers	Numbers are the language's real literals, SI suffixes included.
+CD-110	part_vii_stdlib.md	#### 22.5.1 Rules common to all monitors	No monitor reports a violation at `(0, 0)`.	No monitor fires at `(0, 0)`.
+CD-119	appendix_c_implementation.md	## C.2 Reference implementation	the host may change those that have a run key	Every number is a default the host may change.

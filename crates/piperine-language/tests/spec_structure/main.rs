@@ -5,3 +5,4 @@ mod book;
 mod codes;
 mod compatibility;
 mod structure;
+mod text_decisions;
