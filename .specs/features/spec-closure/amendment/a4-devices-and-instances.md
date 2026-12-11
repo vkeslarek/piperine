@@ -5,6 +5,10 @@ under the user's delegation ("Tu está no comando"); each is recorded in section
 of section 7 is at 85 or more. Nothing here is applied yet: `spec.md`, `design.md`, `tasks.md` and `docs/spec/` are
 unchanged, and the orchestrator applies this file after the lane that is rewriting `tasks.md` has merged.
 
+**Section 9 was added after the decisions** (natures as types, probes by bound, carriers passed to closures). It is
+a recommendation, not yet decided; its first table is the summary to decide on. It replaces the B-source form of
+section 1.5 and leaves every decision of section 8 as it is.
+
 The user's words, in order:
 
 1. "Eu não consigo pensar que ele seja um f64, talvez seja mais interessante ser uma expression. Aliás, mais
@@ -161,6 +165,9 @@ What each part of the brief becomes under this model:
   added (`E0324`).
 
 ### 1.5 (d) worked through, the nine points
+
+> Section 9.4 replaces the B-source signatures and call sites below: the closure receives the control nets and
+> probes them, where here it receives their values. The rest of this section stands.
 
 **1. Flow probes.** A module probes its own branches only (§11 rule 9), so a closure fed from ports cannot read
 `i(vin)` of another instance. The answer is the one `std::spice` already uses for `F` and `H`: the device owns a
@@ -707,3 +714,417 @@ of one is a loud error whose help names `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT
 
 **4. The three declarations stay.** No trait gives a module params: `temp`, `dtemp` and `m` are declared in each
 model. *Decided 2026-12-11 by the orchestrator under the user's delegation.*
+
+---
+
+## 9. Natures as types, probes by bound, and carriers passed to closures
+
+Added 2026-12-11, after the decisions of section 8, which stand. The user's words:
+
+4. "Eu acho que podemos afrouxar algumas regras. Onde eu posso aplicar v(a) ou ddt(a)? Em sinais que tem time que não
+   são discretos correto? Pq não ter o tipo Electrical e poder aplicar apenas em impl AnalogNature ou algo assim?"
+5. "Aí eu passo o Electrical para dentro do closure, ele usa o ddt(a). A mesma coisa para as funções, não pode usar
+   ddt no f64 mas pode em natures".
+6. The criterion: "Avalia a elegância e simplicidade das coisas e sempre estime o que vai mudar nas outras tasks. Se
+   for elegante o suficiente, englobe em todos os lugares ok? Eliminar casos de exceção é maravilhoso."
+
+### 9.0 Decision-ready summary
+
+| # | Proposal | Recommendation | Elegance: added / removed | Exceptions | Score |
+| --- | --- | --- | --- | --- | --- |
+| N1 | A nature's capabilities are `impl`s of `std` traits, not fields of the declaration | **Adopt, everywhere** | +3 traits (`Potential<Q>`, `Flow<Q>`, `Continuous`); −1 field grammar, −5 rules of §4, −2 error codes, −1 closed key set | exception 6 loses two of its six traits | 88 |
+| N2 | `v`, `i`, `temp`, `pwr` are ordinary `std` functions with a bound; `access:` is gone | **Adopt, everywhere** | +0 concepts (4 one-line functions); −1 special form that declared a name without a declaration (it broke P1) | none listed, one P1 hole closed | 92 |
+| N3 | The generic probes carry bounds, so a generic over a nature is checked in its definition | **Adopt, everywhere.** It reverses CD-2, which the user's sentence 4 asks for | +0; −1 rule | **exception 10 dies: 13 → 12** | 88 |
+| N4 | `nature` stays a declaration kind, with no body: `pub nature Electrical;` | **Adopt** (a struct that implements `Nature` is not adopted) | −2 grammar productions | none | 86 |
+| N5 | A closure or function takes carriers as parameters and probes them inside; such a closure is a legal param | **Adopt, everywhere** (the B-sources take this form) | +1 sentence in P2.6; −0 | none | 88 |
+| N6 | `ddt`, `idt` and the other operators take a nature and no `f64` | **Do not adopt.** Decision 1 of section 8 stands | would add one node per nonlinear charge and remove nothing | none | 90 that "no" is right |
+| N7 | Where a probe or `ddt` may stand is said by bounds on nets | **Probes: yes, by N2 and N3. `ddt`: no**, its place is T1, a rule of positions that already exists | +0 | none | 87 |
+| N8 | `analog for M` read as `impl Analog for M` | **Do not adopt** | would add a trait with no function and remove nothing | none (exception 12 is a user decision and stays) | 88 |
+| N9 | Placement: inside A4, same feature, same phases | **A4, not an A5** | | | 86 |
+
+Net effect of the adopted rows: **the exceptions go from 13 to 12**, exception 6 shrinks, five rules of §4 and two
+error codes are deleted, one name that no declaration made (`v` from `access: v`) becomes a declared function, and
+the grammar loses `nature_field`. Three traits and four one-line functions are added to `std`. No IR, plan, ABI or
+solver change: a quantity's name, units and `abstol` reach the IR with the same values, so **no parity risk** in N1
+to N5. The cost is the migration: about 127 nature declarations and 162 `access:` lines in some 45 files (section
+9.7).
+
+**One point for the user's review, with my recommendation.** Sentence 5 asks for "ddt on natures, not on f64". I
+recommend no (N6): it costs one extra unknown per nonlinear charge, or it is `Analog<T>` again. What the sentence
+wants is already true in another form, and section 9.5 shows it: a function over `f64` cannot hold a `ddt` today
+(`E0350`), and what can is a module, which is the thing that has carriers.
+
+### 9.1 What exists today, and what in it is a special form
+
+```rust
+pub nature Electrical {
+    potential: Voltage { access: v, units: "V", abstol: 1u },
+    flow: Current { access: i, units: "A", abstol: 1p },
+}
+```
+
+- `nature` is a declaration kind with its own field grammar: three field names (`potential`, `flow`, `value`) and
+  three closed quantity keys (`access`, `units`, `abstol`), listed as a closed set in Appendix A.4.
+- `access: v` puts the name `v` in scope. No declaration of `v` exists. P1 says a name is a keyword or a
+  declaration; this is the one name that is neither. §4 rule 10 then resolves `v(a, b)` "by the nature of `a`",
+  a lookup no other call has.
+- `Voltage` is a label, not a type (§4 rule 5): two natures connect when the labels are spelt alike.
+- The engine derives `Nature`, `Discrete<V>` and `Conservative` from the fields (exception 6).
+- `potential<N: Nature>` and `flow<N: Nature>` have a bound that is too wide, so a generic module is checked again
+  at each instantiation (exception 10, CD-2).
+
+### 9.2 The model (N1 to N4)
+
+A nature is a carrier type. What its carriers can do is what the type implements. All of it is text in `std`.
+
+```rust
+// std::core
+pub trait Nature {}                                   // intrinsic: given by a `nature` declaration, and by nothing else
+pub trait Discrete<V: Repr>: Nature {}                // a carrier that holds a V, level by level
+pub trait Potential<Q>: Nature { const UNITS: str = ""; const ABSTOL: f64 = DEFAULT_POTENTIAL_ABSTOL; }
+pub trait Flow<Q>: Nature      { const UNITS: str = ""; const ABSTOL: f64 = DEFAULT_FLOW_ABSTOL; }
+pub trait Continuous: Nature {}
+pub trait Conservative: Continuous {}
+impl<Q, N: Potential<Q>> Continuous for N {}
+impl<Q, N: Flow<Q>> Conservative for N {}
+
+pub mod solve {
+    pub extern "intrinsic" fn potential<N: Continuous>(a: N, b: N?) -> f64;
+    pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: N?) -> f64;
+}
+
+// std::carriers
+pub struct Voltage;  pub struct Current;  pub struct Temperature;  pub struct Power;
+
+pub nature Bit<T: Repr = bool>;
+impl<T: Repr> Discrete<T> for Bit<T> {}
+
+pub nature Electrical;
+impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Electrical      { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
+
+pub nature Thermal;
+impl Potential<Temperature> for Thermal { const UNITS: str = "K"; const ABSTOL: f64 = 1m; }
+impl Flow<Power> for Thermal            { const UNITS: str = "W"; const ABSTOL: f64 = 1n; }
+
+pub nature VSignal;
+impl Potential<Voltage> for VSignal { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+
+pub fn v<N: Potential<Voltage>>(a: N, b: N?) -> f64 { potential(a, b) }
+pub fn i<N: Flow<Current>>(a: N, b: N?) -> f64 { flow(a, b) }
+pub fn temp<N: Potential<Temperature>>(a: N, b: N?) -> f64 { potential(a, b) }
+pub fn pwr<N: Flow<Power>>(a: N, b: N?) -> f64 { flow(a, b) }
+
+pub module Short<N: Continuous>(a: N, b: N) {}
+```
+
+The rules, each one a sentence of the amended §4:
+
+1. `nature N<generics>;` declares a carrier type and implements `Nature`. It has no fields. (N4)
+2. A nature is **discrete** when it implements `Discrete<V>`, **continuous** when it implements `Potential<Q>`,
+   and conservative when it also implements `Flow<Q>`. A nature implements `Discrete` for one `V` or `Potential` for
+   one `Q`, never both and never neither, and `Flow` for at most one `Q` and only with `Potential` (`E0201`, its row
+   reworded; the supertraits above already refuse a `Flow` on a discrete nature). `Resolve` is unchanged (`E0203`).
+3. A quantity is a type, by convention a unit struct. `UNITS` and `ABSTOL` are associated constants of the impl with
+   the defaults of Appendix C.2; an `ABSTOL` that is not positive keeps `E0204`, whose row loses its other two
+   cases.
+4. A probe is a function. `v` is one function for every nature whose potential is `Voltage`: `Electrical`, `VSignal`
+   and any nature a user writes. Thermal's `temp` and `pwr` are the same mechanism, with nothing special.
+5. Two natures connect when they are the same type, or when both are continuous with the same `Q` of `Potential`
+   and, where both have one, the same `Q` of `Flow`. This is exception 2, restated on the traits. It stays one
+   exception: a trait cannot make two types equal.
+
+What this deletes: the productions `nature_field` and the quantity block; §4 rules 3, 6, 7, 9 and 10 (rule 6 becomes
+rule 2 above, rule 7 is the bound `V: Repr` of `Discrete`); the closed key set of A.4; `E0205`; `E0206` (a probe on a
+nature without the capability is an unsatisfied bound, the code every other bound has); the lookup "resolved by the
+nature of `a`"; the engine impls of `Discrete<V>` and `Conservative` (exception 6 keeps `Nature` alone of the
+three); exception 10.
+
+**What gets looser** (the user's "afrouxar"):
+
+- A function or module written for `N: Potential<Voltage>` works on every voltage nature, the user's included, and
+  is checked once, in its definition.
+- A user declares probe functions of any name, several for one quantity, or methods in an `impl` of the nature in its
+  own crate. Today one `access` name per quantity is all there is.
+- A nature with no `access` name was readable only through `potential`; now any function reads it.
+- Carriers go into closures and functions, which probe them (section 9.4).
+
+**What gets stricter, stated plainly.** A quantity is a declared type, so two crates that each declare their own
+`Voltage` no longer connect by spelling. They share the quantity by importing it. This is P1 applied to the last
+label of the language. In the census every fixture declares its quantities in the file that uses them, so no test
+depends on the spelling across crates.
+
+**N4, why `nature` stays a keyword.** The alternative is `struct Electrical;` with `impl Nature for Electrical`.
+It was tried on paper against three cases and fails each: (1) a struct has values, a literal and maybe `Repr`, so
+`let e = Electrical;` would be a legal value of a type that also types nets, and `Bit<T>` would need a phantom
+parameter or a field `value: T` that is a struct field and a carrier's content at once; (2) `Nature` would take
+impls outside `std`, against P1.4, and every "is this a carrier port" question would depend on an impl that may sit
+in another file; (3) exception 3 and the rule "a parameter of a nature type is a handle" (§3 rule 7) name the kind.
+A bodiless `nature` declaration is one keyword that says "this type has carriers and no values". That is a type
+kind, as `struct`, `enum` and `trait` are, and not a special case. A user type cannot become a carrier by an impl;
+a user declares a nature in one line and gives it capabilities by impls.
+
+### 9.3 Where a probe, a contribution and `ddt` may stand (N7, N8)
+
+Two different questions were in one sentence.
+
+**On what.** A probe applies to a carrier whose nature has the capability: `potential` to `N: Continuous`, `flow`
+to `N: Conservative`, `v` to `N: Potential<Voltage>`. A contribution `potential(a, b) +> e` and `flow(a, b) +> e`
+has the same bounds, because its target is a probe call. A discrete carrier is read by its name and by `Changes<V>`
+(P1.5), bound `N: Discrete<V>`. `in` and `out` (§8.1.5) are written on a port whose nature is `Discrete<V>`; the
+half "and does not implement `Resolve`" stays prose, because MSL has no negative bound. §8.1.4 becomes "a port whose
+type implements `Nature` is a carrier port", which with M1 of section 1.4 is the whole rule for a device.
+
+**Where.** This is not a property of a net. `ddt(c * v(p, n))` reads two nets and a param; `ddt(x)` with `x` a
+`let` reads none by name. What limits it is the position: a `ddt` is a placement, and T1 says where a module is
+placed (`analog`, a module body; not a reaction, not a `fn`). What limits a probe is its stage, `continuous`, and T1
+says which positions admit it. Both rules exist and are single tables. A bound on "the nets the expression reads"
+would be a second way to say what T1 says, so it is not added.
+
+**`analog for M` as `impl Analog for M`: not adopted.** A behaviour block holds statements, not items; a trait
+`Analog` would have no function to implement, and the block would still need its own row in T1. Exception 12
+(`ddx`, `ac_stim`, `bound_step` only in `analog`) is a user decision and would not die: the functions would still be
+tied to a block. Cost without gain.
+
+### 9.4 Carriers passed to closures and functions (N5)
+
+A function has always taken carriers: "a parameter of a nature or bundle type is a handle" (§3 rule 7). On main,
+`fn drop(a: Electrical, b: Electrical) -> f64 { 2.0 * v(a, b) }` checks; a closure with the same body is `E0450`
+today, and T1 row 24 of this feature already makes the two alike.
+
+What blocked a probing closure as a **param** was P2.6 with P2.10: the content stage of a closure counts its body,
+a probe is `continuous`, and a bound param admits `param` (`E0321`). My earlier objection applied this to
+`|lag| k * v(a)`, where `a` is captured, and there it is right: a captured node is a reference passed around the
+port list. It does not apply to a probe of a **parameter**. P2.6 already says the body is staged "with its
+parameters taken as `const`"; it only never said what a probe of a parameter is. One sentence is added:
+
+> A read through a parameter is not content. A probe or a carrier read whose handle is a parameter of the closure
+> has the stage of that parameter, so it is `const` in the content stage and takes the stage of the argument at each
+> call.
+
+So `|a: Electrical, b: Electrical| k * v(a, b)` has content stage `param` (it encloses `k`) and is a legal param
+value. Called in an `analog` block with two nodes, its result is `continuous`. The rule is checked in the
+definition of the device: a call through `F: Fn(Electrical, Electrical) -> f64` with node arguments is
+`continuous`. The host still cannot `set` it (P2.10). Digital is the same sentence: `|d: Bit, en: Bit| d && en` as
+the param of a module with a `digital` block has content stage `const` and reads at `discrete` when called.
+
+Reading `now()` or `temperature()` in the body is still content (`E0323`): it is not a read through a parameter. So
+the environment stays an argument.
+
+**The B-sources, final form.** It replaces the form of section 1.5, point 7:
+
+```rust
+pub struct BehavioralEnvironment { pub time: f64, pub temper: f64, pub hertz: f64 }
+
+pub module BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(
+    p: Electrical, n: Electrical, controls: [Electrical; V]) { value: F; /* tc1, tc2, reciproctc, m, reciprocm, temp, dtemp */ }
+
+pub module SensingBehavioralVoltageSource<const V: usize, const I: usize,
+    F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64>(
+    p: Electrical, n: Electrical, controls: [Electrical; V], sense_p: [Electrical; I], sense_n: [Electrical; I]) { value: F; }
+
+analog<const V: usize, F> for BehavioralVoltageSource<V, F> {
+    v(p, n) +> value(controls, BehavioralEnvironment { time: now(), temper: temperature(), hertz: freq() });
+}
+
+let b2 = BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) };
+let b1 = SensingBehavioralVoltageSource(y, gnd, [a], [vin_p], [vin_n]) { value: |[a], [sp], [sn], _| 2.0 * v(a) * i(sp, sn) };
+```
+
+Against the form of section 1.5: the closure writes `v(a, b)` as the netlist's `v(a, b)` does, where before the
+device chose a reference and passed two numbers; the device's body loses the loop that probed each control. The
+sensing module stays a second module, because a flow is read only on a branch the module owns (§6 rules 3 and 13):
+it must contribute `v(sense_p[k], sense_n[k]) +> 0.0` for the closure's `i(sp, sn)` to read a branch unknown. The
+closure runs in the callee, so `i(sp, sn)` there is the callee's branch, which is the correct one. `ddx` and the
+partials are unchanged: the closure is a residual function of the one evaluator (P3).
+
+**A closure with memory.** Sentence 5 says the closure "usa o ddt(a)". A closure body places nothing (`E0350`,
+T1 row 24) and that stays. What carries memory is a module, and P1.4 already says a module implements `Fn` "by its
+port list". So `value:` takes a module with a result wherever it takes a closure:
+
+```rust
+pub module lead(nets: [Electrical; 1], _env: BehavioralEnvironment) -> f64 {
+    tau: f64 = 1n;
+    v(nets[0]) + tau * ddt(v(nets[0]))
+}
+
+let b3 = BehavioralVoltageSource(y, gnd, [a]) { value: lead { tau: 2n } };
+```
+
+The device's call `value(controls, env)` is then a placement in its `analog` block, legal by T1. No new rule.
+
+### 9.5 `ddt` on natures, not on `f64` (N6): worked out
+
+Three forms were written for the three cases of section 1.3.
+
+**Form A, a node per charge.** `ddt(a, b)` takes a branch.
+
+```rust
+// capacitor, linear: no node
+i(p, n) +> capacitance * ddt(p, n);
+
+// diode junction charge (nonlinear q(v)): one node
+signal q: ChargeState;                       // nature ChargeState; impl Potential<Charge>
+potential(q) +> junction_charge(v(ai, k));
+i(ai, k) +> ddt(q);
+
+// idt with windup: one node for the integrand
+signal u: State;
+potential(u) +> ki * v(e) + kt * windup(kp * v(e) + xi, lo, hi);
+let xi = idt(u);
+```
+
+Cost. Each nonlinear charge and each integrand that is not a bare branch is one more unknown and one more row. The
+Gummel-Poon BJT has five charges and four to seven nodes, so its matrix about doubles; MOS1 with Meyer has five
+charges on four to six nodes. The linear capacitor form `C * dv/dt` is not what ngspice integrates (it integrates
+the state `q = C v`), and for a `C` that depends on `v` the capacitance form does not conserve charge, so the node
+is not optional for the semiconductor models. The equations with the node are the same DAE, so results stay inside
+the `ToleranceContract` in principle, but the convergence test and the LTE gain unknowns with their own `abstol`,
+so step sequences move and every charge-bearing twin is re-judged. `std::spice` has four `ddt` sites today
+(capacitor and inductor, both linear); the charge models that the spice-models feature still adds would each pay
+the node. An elaborator pass could remove the nodes again, which would be machinery whose only purpose is to undo
+the rule.
+
+**Form B, a continuous quantity.** `v(a)` returns a type that stays "continuous" through arithmetic, and `ddt`
+takes that type. This is `Analog<T>` (option (a), scored 70 in section 1.2, not chosen in section 1.6): every
+arithmetic trait impl twice, `let` types that are not `f64`, and the question "which inputs does it read" that the
+user raised in sentence 2.
+
+**Form C, today's.** `ddt(e)` takes a value; the evaluator carries the value with its partials.
+
+| | Concepts added | Concepts removed | Nodes | Parity | Call sites touched |
+| --- | --- | --- | --- | --- | --- |
+| A | a state nature per charge kind | none: `limit`, `noise`, `cross`, `slew`, `delay` still take values, so M3 stays | +1 per nonlinear charge or integrand | every charge twin re-judged | 11 in `std` now, every future charge |
+| B | one type and its impls | none | 0 | none | about 1 100 |
+| C | none | none | 0 | none | 0 |
+
+Form A removes nothing: M3 (a called module takes operands) is still needed for the twenty other operators. So N6
+fails the user's own criterion: it adds, removes no exception, and costs unknowns.
+
+**What the sentence asks for is already the rule.** "Não pode usar ddt no f64 mas pode em natures", read for
+functions: a `fn` over `f64` cannot contain `ddt` (a function places nothing, `E0350`). What can is a module, and a
+module is the thing with carriers. A user who wants "the derivative of this net" as a named thing writes it once:
+
+```rust
+pub module rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }
+```
+
+and calls `rate(p, n)`. It is a library module over the existing `ddt`, with no change to `ddt` and no node.
+`ddt(k)` of a param is legal and is zero; that is harmless and is the same as `ddx` of a constant.
+
+### 9.6 Spec changes, requirements
+
+| Part | Section | Change |
+| --- | --- | --- |
+| II | §4 | Rewritten around section 9.2: the declaration, the capability traits, rule 2 (one kind), quantities as types, connection by `Q`. Rules 3, 6, 7, 9, 10 deleted; rule 11 becomes "the bounds `Continuous`, `Conservative`, `Potential<Q>`, `Flow<Q>`, `Discrete<V>`"; rule 13 reworded. `E0205`, `E0206` retired; `E0201`, `E0204` reworded |
+| II | §6 | The probe table lists functions with their bounds; rule 4 gives the two signatures; rule 10 is the bound |
+| I | §3 rule 7 | Gains "a closure parameter likewise" |
+| III | §8.1.4, §8.1.5 | "A port whose type implements `Nature` is a carrier port"; direction on a `Discrete<V>` nature |
+| III | §8.3, App. I | The B-sources of section 9.4 |
+| IV | §11 (`Short`) | `Short<N: Continuous>` |
+| VII | §22 | `std::carriers` as in section 9.2 |
+| App. A, B | A.4, B.1 | The quantity keys leave A.4; `nature_decl ::= attrs 'pub'? 'nature' IDENT generics? ';'`; `nature_field` deleted |
+| design | P1.4, P1.5, P2.6, exceptions | P1.4: a `nature` declaration implements `Nature` only. P1.5: its last sentence (per instantiation) deleted. P2.6: the sentence of section 9.4. Exceptions: 10 deleted, 6 and 2 reworded, the count is 12 |
+
+**NAME-14a (amends NAME-03 and NAME-04).** Capabilities of a nature are impls.
+1. The system SHALL accept `nature N;` and refuse a nature with a body, naming the `impl` to write in its place.
+2. WHEN a nature implements both `Discrete<V>` and `Potential<Q>`, neither, two `Potential`, or two `Flow` THEN the
+   system SHALL refuse it with `E0201`.
+3. WHEN two continuous natures with the same `Q` of `Potential` are connected THEN the system SHALL accept it, and
+   SHALL refuse two whose `Q` are different types of the same spelling.
+4. The `abstol` and units of every unknown in the IR SHALL equal, bit for bit, those of the same design before the
+   change (the whole `std` and every twin).
+
+**NAME-15.** Probes are functions with bounds.
+1. `v`, `i`, `temp`, `pwr` SHALL be functions declared in `std::carriers`; no name SHALL come from an attribute.
+2. WHEN `v(a)` is written with `a` of a nature that does not implement `Potential<Voltage>` THEN the system SHALL
+   refuse it as an unsatisfied bound, in a generic definition as well as at a use.
+3. WHEN a module generic over `N: Nature` calls `potential` on an `N` THEN the system SHALL refuse it in the
+   definition; with `N: Continuous` it SHALL check once and instantiate for every continuous nature (NAME-04 AC 4 is
+   reversed; exception 10 is deleted).
+4. A user function `fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a, None) }` SHALL read `Electrical`,
+   `VSignal` and a user's voltage nature with one definition.
+
+**ELAB-13 (amends ELAB-09).** Carriers as parameters of a closure.
+1. WHEN a closure whose body probes only its own parameters and reads only params and constants is bound to a param
+   THEN the system SHALL accept it, and a call of it in `analog` with nodes SHALL have stage `continuous`.
+2. WHEN such a closure probes a captured node, or reads `now()`, THEN the system SHALL refuse it (`E0321`, `E0323`).
+3. WHEN a module with a result is bound where `F: Fn(..) -> R` is asked THEN the device's call SHALL be a placement,
+   and the placed module's `ddt` SHALL integrate as it does placed by hand.
+4. The same SHALL hold for a discrete carrier parameter in a `digital` block, with stage `discrete`.
+
+**SM-20 (amended).** The B-sources have the signatures of section 9.4; AC 2 of the earlier SM-20 reads
+`value: |[], [sp], [sn], _| 2000.0 * i(sp, sn)`; the closed-form and twin results are unchanged.
+
+### 9.7 Tasks, and what changes in the other tasks
+
+New tasks, continuing section 6:
+
+| Task | Phase, lane | What | Requirement |
+| --- | --- | --- | --- |
+| A4-15 | 0 addendum, text | The amended §4, §6, A.4, B.1, P1.4, P1.5, P2.6 and the exception list (12) as the sections will read | NAME-14a, NAME-15, ELAB-13 |
+| A4-16 | 4c, parser and POM | `nature N;`; a body is refused by name with the impl to write; the POM's nature has no fields; printer, formatter, `docs/pom` | NAME-14a AC 1 |
+| A4-17 | 4c, `std` | `core.msl`: `Potential`, `Flow`, `Continuous`, the two blanket impls, the bounds of `potential` and `flow`. `carriers.msl` as in section 9.2 | NAME-15 AC 1 |
+| A4-18 | 4c, checker | A nature's kind from its impls (`E0201`); identity by `Q`; the access-alias table and its lookup deleted; `E0205`, `E0206` retired | NAME-14a AC 2, 3; NAME-15 AC 2 |
+| A4-19 | 4c, elaboration | `UNITS` and `ABSTOL` read from the impls; the bit-for-bit check of NAME-14a AC 4 over `std` and the twins' IR | NAME-14a AC 4 |
+| A4-20 | 4c, migration | Every nature declaration and `access:` line outside `std`: compatibility-ledger row, one commit per directory | COMPAT-01 |
+| A4-21 | 6f, checker | P2.6's sentence: a read through a parameter; closures and functions over carriers; the refusals | ELAB-13 |
+| A4-22 | 11b, Book | The Book's one nature listing and its probe text; under the Book review gate | TEXT-01 |
+
+Existing tasks:
+
+| Task | Change |
+| --- | --- |
+| T162 (a generic over `N: Nature` checked per instantiation, `nature_instantiation.rs`) | **Removed.** Replaced by NAME-15 AC 3 inside A4-18; its check C56 is rewritten to the definition-time refusal |
+| T164 (natures connect by name or by quantity names) | Reworded to "by type, or by the `Q` of `Potential` and `Flow`"; same file, same size |
+| T147 (no probe by simple name) | Smaller: `v` and `i` are now declared functions, so the task only deletes `CallClass::Probe` |
+| T159 (a probe call against `P: Probe`) | Unchanged in substance; "a probe call" is a call of `potential`, `flow` or a function whose body is one (`v`), which the task must say |
+| The task that declares the intrinsic traits in `core.msl` (tasks.md line 4404) | The engine impl list loses `Discrete<V>` and `Conservative`; it keeps `Nature` |
+| The task of `E0187` for impls of intrinsic traits outside `std` (line 4912) | `Nature` stays in its list; `Potential`, `Flow`, `Discrete` are ordinary traits a user implements for its own nature |
+| The stage declarations of the intrinsics (line 5929) | Unchanged; `v`, `i` take the stage of their body |
+| A4-11 to A4-13 (the B-sources and their twins) | Written with the signatures of section 9.4; they now depend on A4-21 |
+| T313, T56, T57, T66 to T68 | As section 6 says; T66's example becomes `i(sp, sn)` inside the closure |
+| EXC-01 and its checks | The count 13 becomes 12; the check of exception 10 is deleted, C313 is reworded |
+
+Phases and lanes: A4-15 joins the phase-0 addendum with A4-1 and A4-2. A4-16 to A4-20 are phase 4c, beside A4-3 to
+A4-5, and need phase 4's associated constants and trait defaults (the task group "every operator a trait call …
+associated constants"). A4-21 is phase 6f with A4-6 and A4-7, after ELAB-09. Nothing in phases 0a to 0d or in lane X
+(T48 to T54) changes.
+
+The migration, counted on main `620d86fa5` over `docs crates tests examples`:
+
+| Where | Nature declarations (lines) | Files |
+| --- | --- | --- |
+| `std` | 4 | 1 (`carriers.msl`); `std::spice` declares none and its probe calls do not change |
+| `docs/spec` | about 15 | 6 |
+| `docs/pom`, Book | about 6 | 4 |
+| `crates/*/tests`, `tests/` | about 100 | about 35 |
+| Total | 127, with 162 `access:` lines | about 45 |
+
+Of the 141 quantity lines the scan could classify (the rest are split over lines), 99 are a voltage read as `v` or
+a current read as `i` and become an impl with no new function when the file uses `std`'s `Voltage` and `Current`;
+the other 42 keep a probe name of their own (`te`, `pos`, `joules`, `lvl`, …) and gain a one-line function each. Probe **call** sites do not change anywhere. Parity
+risk: none expected, and NAME-14a AC 4 is the gate that proves it before any twin runs.
+
+### 9.8 Confidence
+
+Continuing the table of section 7.
+
+| # | Decision | Score | What raised it, or what is open |
+| --- | --- | --- | --- |
+| 25 | N1: capabilities are impls of `Potential<Q>`, `Flow<Q>`, `Discrete<V>` | 88 | Written out for the four `std` natures and the HV variant of §4 rule 5; needs trait constants with defaults, which §3.7 has |
+| 26 | N2: probes are bounded functions, `access` is gone | 92 | Census: 26 distinct quantity and name pairs, none needs more than one function; Thermal is the same mechanism |
+| 27 | N3: bounds on `potential` and `flow`; exception 10 deleted | 88 | Reverses CD-2, on the user's sentence 4. `Short` is the only generic over a nature in `std` and takes `N: Continuous` |
+| 28 | N4: `nature` stays a keyword, bodiless | 86 | Three counter-cases against the struct form (section 9.2) |
+| 29 | Quantities are types, so identity is by declaration | 85 | Stricter than a label across crates; no fixture depends on it |
+| 30 | N5: a read through a parameter is not content (P2.6) | 88 | The sentence is consistent with "parameters taken as `const`"; checked against `|lag| k * v(a)`, which stays `E0321` |
+| 31 | The B-sources take carriers in the closure | 87 | Flow read on the callee's own sensing branch; needs arrays of nodes, as the earlier form did |
+| 32 | A closure with memory is a module bound to the `Fn` param | 85 | P1.4 as written; no std model needs it, so it is proved by one test, ELAB-13 AC 3 |
+| 33 | N6: `ddt` keeps a value operand | 90 | Forms A and B written for the three cases; A adds unknowns and removes no rule |
+| 34 | N7: positions stay T1, no bound on nets read | 87 | A bound would restate T1 |
+| 35 | N8: no `impl Analog for M` | 88 | Removes nothing |
+| 36 | N9: inside A4, phases 0 addendum, 4c, 6f, 11b | 86 | It shares the B-source tasks and the exception count with A4; an A5 would split one std rewrite in two |
+
+Not run, stated as such: no prototype of the bodiless nature or of the bounded probes exists, because main has
+neither trait constants in impls of a nature nor closure params (`P0001`, section 1.5). The scores rest on the
+written forms and on the spec text, and A4-19's bit-for-bit check is what turns 25 to 29 into evidence.
