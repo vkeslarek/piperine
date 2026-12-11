@@ -59,3 +59,28 @@ fn convolve_in_a_fn_is_e0350() {
     let codes = CheckedSource::codes(&CheckedSource::diagnostics(&src));
     assert!(codes.iter().any(|c| c == "E0350"), "{codes:?}");
 }
+
+#[test]
+fn sm08_ac2_second_integral_steady_response_convolve_has_content() {
+    // SM-08 AC 2 (§14.14.1): the `second_integral`, the `steady` and the `response` are judged by what they read: `now()`,
+    // a probe in `steady`, a captured `let` that reads a probe, and a `fn` that reads one are `E0458` at the argument;
+    // what reads params, constants and the closure's own argument is accepted.
+    let varying = [
+        (ConvolveSource::call("|lag| lag + now()", "1.0", RESPONSE, ""), "|lag| lag + now()"),
+        (ConvolveSource::call(KERNEL, "1.0", "|f| (now(), f)", ""), "|f| (now(), f)"),
+        (ConvolveSource::call(KERNEL, "v(a)", RESPONSE, ""), "v(a)"),
+        (format!("let g = v(a); {}", ConvolveSource::call("|lag| lag * g", "1.0", RESPONSE, "")), "|lag| lag * g"),
+    ];
+    for (body, at) in varying {
+        let src = ConvolveSource::source(&body);
+        let d = CheckedSource::diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&d), ["E0458"], "{body}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{body}");
+        assert!(d[0].diagnostic.message.contains("module `Top`") && d[0].diagnostic.message.contains("§14.14.1"), "{}", d[0].diagnostic.message);
+    }
+    let constant = ConvolveSource::source(&ConvolveSource::call("|lag| lag * tau", "tau * 2.0", "|f| (tau * f, 0.0)", ""));
+    assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&constant)), Vec::<String>::new(), "constant content is accepted");
+    // a probe written in a closure is `E0450` alone: it is no content to judge twice
+    let probe = ConvolveSource::source(&ConvolveSource::call("|lag| lag * v(a)", "1.0", RESPONSE, ""));
+    assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&probe)), ["E0450"], "a probe in a closure");
+}

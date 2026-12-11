@@ -3187,7 +3187,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C18 (SM-08 AC 2): `convolve::sm08_ac2_second_integral_steady_response_convolve_has_content` passes (`lang-types-analog`)
+- [x] C18 (SM-08 AC 2): `convolve::sm08_ac2_second_integral_steady_response_convolve_has_content` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/convolve.rs`
 **Gate**: Build; Run lang-types-analog

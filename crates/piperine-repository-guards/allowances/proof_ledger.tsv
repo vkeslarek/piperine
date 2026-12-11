@@ -120,7 +120,6 @@ spec-closure	C176	run ir-model names no test tangents::eval08_ac1_compute_ddx_e_
 spec-closure	C177	run ir-model names no test tangents::eval08_ac2_e_reads_struct_tuple_array_enum_option
 spec-closure	C178	run ir-model names no test tangents::eval08_ac3_function_called_under_ddx_call_tangent_function
 spec-closure	C179	run ir-model names no test tangents::eval08_ac4_ddx_applied_name_holds_ddx_give_second
-spec-closure	C18	run lang-types-analog names no test convolve::sm08_ac2_second_integral_steady_response_convolve_has_content
 spec-closure	C180	run lang-types-analog names no test derivatives::eval08_ac5_argument_tangent_not_identically_zero_passes_through
 spec-closure	C181	run lang-elab-analog names no test branch_flows::eval08_ac6_flow_branch_no_potential_contribution_read_give
 spec-closure	C182	run lang-elab-analog names no test branch_flows::eval08_ac7_i_b_reads_flow_potential_branch_declared
