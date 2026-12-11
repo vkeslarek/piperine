@@ -5,8 +5,8 @@ under the user's delegation ("Tu está no comando"); each is recorded in section
 of section 7 is at 85 or more. Nothing here is applied yet: `spec.md`, `design.md`, `tasks.md` and `docs/spec/` are
 unchanged, and the orchestrator applies this file after the lane that is rewriting `tasks.md` has merged.
 
-**Section 9 was added after the decisions** (natures as types, probes by bound, carriers passed to closures). It is
-a recommendation, not yet decided; its first table is the summary to decide on. It replaces the B-source form of
+**Section 9 was added after the decisions** (natures as types, probes by bound, carriers passed to closures). It was
+decided on 2026-12-11 by the orchestrator under the user's delegation; the decisions are in section 9.9. It replaces the B-source form of
 section 1.5 and leaves every decision of section 8 as it is.
 
 The user's words, in order:
@@ -1064,7 +1064,7 @@ New tasks, continuing section 6:
 | --- | --- | --- | --- |
 | A4-15 | 0 addendum, text | The amended §4, §6, A.4, B.1, P1.4, P1.5, P2.6 and the exception list (12) as the sections will read | NAME-14a, NAME-15, ELAB-13 |
 | A4-16 | 4c, parser and POM | `nature N;`; a body is refused by name with the impl to write; the POM's nature has no fields; printer, formatter, `docs/pom` | NAME-14a AC 1 |
-| A4-17 | 4c, `std` | `core.msl`: `Potential`, `Flow`, `Continuous`, the two blanket impls, the bounds of `potential` and `flow`. `carriers.msl` as in section 9.2 | NAME-15 AC 1 |
+| A4-17 | 4c, `std` | `core.msl`: `Potential`, `Flow`, `Continuous`, the two blanket impls, the bounds of `potential` and `flow`. `carriers.msl` as in section 9.2. `analog.msl`: the helper `rate<N: Continuous>(a, b)` of section 9.5 | NAME-15 AC 1 |
 | A4-18 | 4c, checker | A nature's kind from its impls (`E0201`); identity by `Q`; the access-alias table and its lookup deleted; `E0205`, `E0206` retired | NAME-14a AC 2, 3; NAME-15 AC 2 |
 | A4-19 | 4c, elaboration | `UNITS` and `ABSTOL` read from the impls; the bit-for-bit check of NAME-14a AC 4 over `std` and the twins' IR | NAME-14a AC 4 |
 | A4-20 | 4c, migration | Every nature declaration and `access:` line outside `std`: compatibility-ledger row, one commit per directory | COMPAT-01 |
@@ -1128,3 +1128,38 @@ Continuing the table of section 7.
 Not run, stated as such: no prototype of the bodiless nature or of the bounded probes exists, because main has
 neither trait constants in impls of a nature nor closure params (`P0001`, section 1.5). The scores rest on the
 written forms and on the spec text, and A4-19's bit-for-bit check is what turns 25 to 29 into evidence.
+
+### 9.9 Decisions
+
+**Decided 2026-12-11 by the orchestrator under the user's delegation**, for the user to review.
+
+| # | Decision |
+| --- | --- |
+| N1 | **Adopted, everywhere.** A nature's capabilities are impls of `Potential<Q>`, `Flow<Q>` and `Discrete<V>` |
+| N2 | **Adopted, everywhere.** `v`, `i`, `temp`, `pwr` are bounded `std` functions; `access:` is removed |
+| N3 | **Adopted, everywhere.** `potential<N: Continuous>`, `flow<N: Conservative>`; a generic over a nature is checked in its definition; exception 10 is deleted and the count is 12 |
+| N4 | **Adopted.** `nature` stays a keyword with no body; a struct that implements `Nature` is not a carrier type |
+| N5 | **Adopted, everywhere.** Closures and functions take carriers and probe them; P2.6 gains its sentence; the B-sources take the form of section 9.4 |
+| N6 | **Not adopted.** `ddt`, `idt` and the other operators keep a value operand; decision 1 of section 8 stands |
+| N7 | Follows from N2, N3 and N6: probes are limited by bounds, `ddt` by its position in T1 |
+| N8 | **Not adopted.** No `impl Analog for M` |
+| N9 | **Adopted.** Section 9 is part of A4, in this feature; there is no A5 |
+
+**N3 reverses CD-2.** CD-2 was a user decision: a generic over `N: Nature` is checked at each instantiation, and the
+bound `N: Conservative` was offered in open question 2 and declined. The user's sentence of 2026-12-11 is later and
+explicit: "Pq não ter o tipo Electrical e poder aplicar apenas em impl AnalogNature ou algo assim?". The later
+sentence wins. CD-2 is reversed, and `.specs/STATE.md` records it when this file is applied.
+
+**N6 is the one point for the user to review on return, against their literal sentence 5** ("não pode usar ddt no
+f64 mas pode em natures"). The reason it is not adopted, from section 9.5: a `ddt` that takes only a nature costs
+one more unknown for each nonlinear charge and each integrand that is not a bare branch (the matrix of a
+Gummel-Poon BJT about doubles) and every charge-bearing twin is judged again, or else it is the type `Analog<T>`
+that sections 1.2 and 1.6 did not choose. It removes no rule, because `limit`, `noise`, `cross`, `slew` and `delay`
+still take values. What the sentence asks for is given in two ways. A `fn` over `f64` cannot hold a `ddt` (`E0350`);
+only a module can, and a module is what has carriers. And `std::analog` gains the helper
+
+```rust
+pub module rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }
+```
+
+so "the derivative of this net" is written `rate(p, n)`, on carriers, with no change to `ddt` and no extra node.
