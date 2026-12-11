@@ -98,3 +98,16 @@ Minor, no finding: `junction.msl` fixes `RELATIVE_TOLERANCE = 1e-3` for the brea
 | SC18 fix | FAIL (F5) |
 | T92 stop | FAIL, doc (F8) |
 | `cbae78878`, `9e1e792b5` | PASS |
+
+## Implementer's fixes after round 1 (not a verdict; the verifier closes the table)
+
+| Finding | Fix | Proof now |
+| --- | --- | --- |
+| F1 | `ToleranceContract::FUNCTION_GRID` (reltol 1e-12, abstol 0, `ContractClass::Point`, pending user confirmation like `STATISTICAL` and `FLICKER_BANK`; listed in the SPM-28 amendment of spec.md and design.md); `FunctionGrid::differences` compares through `holds`; the literal is gone | the grids pass (`spice::diode`, `spice::mosfet` grid tests); `--lib` 66 passed |
+| F2 | four cells read `i(v1)` under `DC_CURRENT` for `reverse`, `tunnel_reverse`, `tunnel_band_gap`, `sidewall_shared` | `reverse_current` times 2 fails `currents-reverse / i(v1)`; the sidewall tunnel times 1.2 fails `currents-tunnel_reverse / i(v1)`; the bottom tunnel times 1.2 fails `currents-tunnel_band_gap / v(out)` |
+| F3 | lateral pnp substrate forward against the base (`vs` -0.2), vertical pnp against the collector (`vs` -5.5), both read as `i(v2)`, `i(v3)`; new cell `collector_leakage` (saturated npn, `isc` 2000, `nc` 1.4) read as `i(v1)`, `i(v2)` | lateral sign flipped fails `substrate_lateral / i(v2)` (7.25e-7 against 1.097e-6); `cbcn` times 1.5 fails `collector_leakage / i(v1)` (1.709e-4 against 1.540e-4); the vertical sign flipped fails `gummel_npn / i(v2)` first (the vertical-pnp cell is held by the same sign through `substrate_sign`, not separately mutated) |
+| F5 | `an_option_param_read_by_a_cross_watch_is_read_at_both_reals` | with the `lifted` branch of `cross.rs` removed: `rustc` E0308 "expected `Option<RealDual<1>>`, found `Option<f64>`", the test fails |
+| F6, F7 | `tools/interface.py` reads the defaults of each setup file from the C (`setup_defaults`), has per-row overrides and per-family decisions; the four pages regenerated | the guards pass (219 tests) |
+| F8 | SC19 withdrawn: probed `if is_static() { v(b) +> 2.0 * v(a); } else { v(b) +> y; }` with `y = convolve(..)`: op reads 2.0, the transient starts at 2.0 then reads the convolution; SC20 rewritten (cost, recorded-deviation alternative, six columns); phase 10 row and "39 of 128" | text only |
+| F4 | **not done**: see the report. ngspice's charge form needs the value of an analog expression at the previous accepted time point (`CKTstate1`); the language has none (`delay` is by time, a carrier read by `analog` is a jump of §15.2) | the window of `gate_charging` and R4 are as they were |
+| minor | `rsw` with `jsw = 0` accepted (a cell compares it with ngspice; the sidewall's critical voltage is 0 at no saturation current); `junction.msl` keeps `RELATIVE_TOLERANCE = 1e-3`: no form of `std::core` reads the run's `reltol` (§14.4.6 names no session parameter) | `spice::diode` matrix passes |
