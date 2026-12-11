@@ -1074,3 +1074,70 @@ PEAK 10541248512
 | A18 | flops1000000 | group peak (bytes), 13 GiB scope | killed at 5 GiB | 10 541 248 512 | amendment |
 | A18 | flops1000000 | resident (bytes per element) | - | 6 845 | amendment |
 | A18 | grid1000000 | resident (bytes per element) | 4 227 | 4 227 | amendment |
+
+
+## The costs the feature leaves (T40)
+
+Two series the bench measures and no gate judges (`CompileSeries::measured_only`: `modules`, `ladder`, run only
+when `COMPILE_BENCH` names them), and the residual of the fused run T31 left. 2026-12-11, the release bench binary
+of the T40 tree, one case per process, pinned to core 2, each in
+`systemd-run --user --scope -p MemoryMax=13G -p MemorySwapMax=0 -p OOMPolicy=continue`, while the `spice-models`
+lane built and tested on cores 4 to 11 (load 3 to 7): the seconds carry that noise; the shape of the costs does
+not depend on it. A first run of the four cases in one scope without `OOMPolicy=continue` (04:06 to 04:12) was
+stopped whole when `modules10000` reached 13 GiB.
+
+### The cost per module definition (`modules`: N leaf modules, each defined once and placed once)
+
+```text
+COMPILE modules1000 n=1000 cold_s=321.805 warm_s=1.002 load_s=0.223 check_s=0.045 elaborate_s=0.386 plan_s=0.066 print_s=0.058 build_s=320.852 library_s=0.149 bind_s=0.026 source_bytes=6818555 table_bytes=491696 peak_kb=163652 resident_kb=60704 probe=10
+COMPILE modules10000 FAILED (exit status: 101 after 61 s)
+```
+
+`modules1000`: the front end, plan and print take 0.78 s; `rustc` takes 320.9 s on 6.8 MB of source (one core):
+0.32 s per module definition, against 0.0005 s per instance of one definition (`flops`). `modules10000` (about
+68 MB of source) is killed at 13 GiB in the build (the group peaked at 13 GiB; the case process panics when its
+compiler is killed). The cost per definition is `rustc`'s, linear in the code it is given at best and over 13 GiB
+at 10 000 definitions: a row of `GAPS.md` (T41).
+
+### The analog compile (`ladder`: N resistors, half in series and half shunt, driven by a 1 V source)
+
+```text
+COMPILE ladder1000 n=1000 cold_s=4.369 warm_s=0.213 load_s=0.107 check_s=0.015 elaborate_s=0.017 plan_s=0.001 print_s=0.002 build_s=4.161 library_s=0.013 bind_s=0.052 source_bytes=147427 table_bytes=2448 peak_kb=46052 resident_kb=40880 probe=10
+COMPILE ladder10000 n=10000 cold_s=16.375 warm_s=1.672 load_s=0.688 check_s=0.201 elaborate_s=0.251 plan_s=0.008 print_s=0.028 build_s=14.184 library_s=0.031 bind_s=0.984 source_bytes=1170287 table_bytes=2448 peak_kb=195548 resident_kb=176016 probe=10
+```
+
+| Stage | ladder1000 (s) | ladder10000 (s) | per element, 1 000 (us) | added per element, 1 000 to 10 000 (us) |
+| ----- | -------------- | --------------- | ----------------------- | ---------------------------------------- |
+| load | 0.107 | 0.688 | 107 | 65 |
+| check | 0.015 | 0.201 | 15 | 21 |
+| elaborate | 0.017 | 0.251 | 17 | 26 |
+| plan | 0.001 | 0.008 | 1 | 1 |
+| print | 0.002 | 0.028 | 2 | 3 |
+| build | 4.161 | 14.184 | 4 161 | 1 114 |
+| bind | 0.052 | 0.984 | 52 | 104 |
+
+The printed source grows with the resistors (147 kB to 1.17 MB, about 113 bytes per resistor, where a digital series prints one source for any size), so
+`rustc` is linear in it (1.1 ms per resistor added). The bind adds twice per element in the upper decade what it
+costs per element at 1 000 (0.052 s to 0.984 s for ten times the resistors): the analog bind is super-linear on
+this evidence. Check and elaborate add 1.4 to 1.5 times more per element in the upper decade, inside the bench's
+stage rule of 2.0. A row of `GAPS.md` (T41) for the bind and for the analog source growing with the instances.
+
+### The residual of the fused run (`flops10000`, `DIGITAL_BENCH_CYCLES=1000`, T23 against the T40 tree)
+
+The `digital_bench` binaries of T23 (`6acb94984`, built in a detached worktree, removed after) and of this tree,
+alternated three rounds, pinned to core 2 (04:30 to 04:33, load 5.7 to 6.5):
+
+```text
+ROUND 1 t23  CASE flops10000 cycles=1000 ns/cycle=320827
+ROUND 1 head CASE flops10000 cycles=1000 ns/cycle=432451
+ROUND 2 t23  CASE flops10000 cycles=1000 ns/cycle=265868
+ROUND 2 head CASE flops10000 cycles=1000 ns/cycle=349643
+ROUND 3 t23  CASE flops10000 cycles=1000 ns/cycle=297253
+ROUND 3 head CASE flops10000 cycles=1000 ns/cycle=251442
+```
+
+Medians 297 253 (T23) against 349 643 (this tree), 18 % over; the best runs 265 868 against 251 442, 5 % under.
+Under the concurrent build the spread of either binary (21 % for T23, 72 % for this tree) is larger than the
+residual T31 measured alone (7 %), so this run neither confirms nor clears it. It is kept as a row of `GAPS.md`
+(T41) with T31's figure (196 130 against 211 573 ns per cycle, alone) and this run's, owner `fusion-widening`
+(the fused run's costs, V24 and V25).

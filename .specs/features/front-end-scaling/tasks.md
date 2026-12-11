@@ -1492,14 +1492,16 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_measured_only_cases_print_and_gate_nothing`
-- [ ] `gains.md` holds the cost per module definition and the analog stage table
-- [ ] Gate check passes: bench
+- [x] new test: `the_measured_only_cases_print_and_gate_nothing`
+- [x] `gains.md` holds the cost per module definition and the analog stage table
+- [x] Gate check passes: bench
 
 **Tests**: unit
 **Gate**: bench
 
 **Commit**: `test(api): the cost per module definition and the analog compile, measured`
+
+**Done (T40)**: `SeriesKind::Definitions` (`modules`) and `SeriesKind::Ladder` (`ladder`), `CompileSeries::measured_only` at 1 000 and 10 000, run only when `COMPILE_BENCH` names them (`CompileSelection::admits`), print `COMPILE` lines and no gate; new test `the_measured_only_cases_print_and_gate_nothing`. Measured (`gains.md` § The costs the feature leaves (T40)): `modules1000` 321.8 s cold, 320.9 s of it `rustc` on 6.8 MB of source (0.32 s per definition), `modules10000` killed at 13 GiB in the build; `ladder1000` 4.37 s and `ladder10000` 16.38 s cold, the source 113 bytes per resistor, the bind super-linear (0.052 s to 0.984 s); the residual of `flops10000` against T23 neither confirmed nor cleared under the concurrent build (medians 297 253 and 349 643 ns/cycle, spreads 21 % and 72 %). T41 writes the three as `GAPS.md` rows. Gate: the `**Build**` line clean; `Run compileunit` (8 pass), `Run cases` (61 pass), the guards (the census re-pinned: `piperine-api` 9 695 lines).
 
 ---
 

@@ -41,9 +41,11 @@ impl CompileSelection {
         CompileSelection { names, heavy, million, until, budget_seconds }
     }
 
-    /// Whether the selection admits a case: named by itself or by its series, and not heavy or a million unless asked.
+    /// Whether the selection admits a case: named by itself or by its series (an empty selection names every case but
+    /// the measured-only ones), and not heavy or a million unless asked.
     pub fn admits(&self, id: &CompileCaseId) -> bool {
-        let named = self.names.is_empty() || self.names.iter().any(|name| name == &id.name() || name == id.series.name());
+        let named_explicitly = self.names.iter().any(|name| name == &id.name() || name == id.series.name());
+        let named = named_explicitly || (self.names.is_empty() && !id.measured_only());
         named && (self.heavy || !id.heavy()) && (self.million || !id.million())
     }
 }

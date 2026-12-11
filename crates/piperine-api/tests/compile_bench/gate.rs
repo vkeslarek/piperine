@@ -406,9 +406,13 @@ impl<'a> CompileGates<'a> {
 mod tests {
     use piperine_api::CompileStage;
 
+    use piperine_parity::digital_cases::{CompileCaseId, CompileSeries};
+
     use super::{CaseResult, CaseResults, CompileGate, CompileGates, GateVerdict};
     use crate::measure::CompileMeasurement;
     use crate::memory::MemoryLimit;
+    use crate::report::CompileLine;
+    use crate::selection::CompileSelection;
 
     /// The results the tests of this file judge.
     struct Results;
@@ -495,6 +499,29 @@ mod tests {
         assert_eq!(Results::of(&judged, "FS-P6.2", "flops1000000")[0].verdict, GateVerdict::Pass);
         assert_eq!(Results::of(&judged, "FS-P6.2", "grid1000000")[0].verdict, GateVerdict::Fail, "a case killed for memory is a failure with its size");
         assert!(Results::of(&judged, "FS-P6.2", "flops1000000")[0].figure.as_deref().is_some_and(|figure| figure.contains("peak_bytes=4000000000")), "the peak prints");
+    }
+
+    #[test]
+    fn the_measured_only_cases_print_and_gate_nothing() {
+        // `modules` and `ladder` at 1 000 and 10 000: each prints its COMPILE line, no GATE or FIGURE line names it, and
+        // an empty selection runs neither (they run when COMPILE_BENCH names them)
+        let ids: Vec<CompileCaseId> = CompileSeries::ids().into_iter().filter(CompileCaseId::measured_only).collect();
+        let names: Vec<String> = ids.iter().map(CompileCaseId::name).collect();
+        assert_eq!(names, ["modules1000", "modules10000", "ladder1000", "ladder10000"]);
+        let mut results = CaseResults::default();
+        for id in &ids {
+            let measurement = Results::measurement(id.series.name(), id.size as u64, 1.0, 0.1);
+            assert!(CompileLine::text(&measurement).starts_with(&format!("COMPILE {} n={} ", id.name(), id.size)), "{}", CompileLine::text(&measurement));
+            results.record(&id.name(), CaseResult::Measured(measurement));
+        }
+        for gate in Results::gates(&results) {
+            let text = format!("{} {}", gate.line(), gate.figure_line().unwrap_or_default());
+            assert!(!text.contains("modules") && !text.contains("ladder"), "{text}");
+        }
+        let everything = CompileSelection::from_text(None, (true, true), None, None);
+        assert!(ids.iter().all(|id| !everything.admits(id)), "an empty selection runs no measured-only case");
+        let named = CompileSelection::from_text(Some("modules,ladder10000"), (false, false), None, None);
+        assert_eq!(ids.iter().filter(|id| named.admits(id)).map(CompileCaseId::name).collect::<Vec<_>>(), ["modules1000", "modules10000", "ladder10000"]);
     }
 
     #[test]

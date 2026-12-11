@@ -110,6 +110,12 @@ pub enum SeriesKind {
     Generated,
     /// The toggle flops of `Flops`, each placed through an `alias` of the leaf module (`alias Toggle = T;`).
     Aliased,
+    /// Leaf modules each defined once and placed once, each adding its own step to a counter: the cost of a module
+    /// definition. Measured only: no gate judges it.
+    Definitions,
+    /// A resistor ladder driven by a voltage source, a series and a shunt resistor per section: the cost of an analog
+    /// element. Measured only: no gate judges it.
+    Ladder,
 }
 
 /// The series the compile bench opens, and the sizes of each.
@@ -121,10 +127,15 @@ impl CompileSeries {
         [SeriesKind::Flops, SeriesKind::Pipeline, SeriesKind::Chain, SeriesKind::Grid, SeriesKind::Generated, SeriesKind::Aliased].into_iter().map(|kind| BenchSeries { kind }).collect()
     }
 
-    /// Every case of every series at every compile size, series by series, ascending, each as an id: a case's source
-    /// is not built until it is asked for, since the largest are tens of megabytes.
+    /// The two series the bench measures and no gate judges: a module definition per element, and an analog ladder.
+    pub fn measured_only() -> Vec<BenchSeries> {
+        [SeriesKind::Definitions, SeriesKind::Ladder].into_iter().map(|kind| BenchSeries { kind }).collect()
+    }
+
+    /// Every case of every series at every compile size, series by series, ascending, the measured-only series last,
+    /// each as an id: a case's source is not built until it is asked for, since the largest are tens of megabytes.
     pub fn ids() -> Vec<CompileCaseId> {
-        CompileSeries::all().into_iter().flat_map(|series| series.compile_sizes().iter().map(move |&size| CompileCaseId { series, size })).collect()
+        CompileSeries::all().into_iter().chain(CompileSeries::measured_only()).flat_map(|series| series.compile_sizes().iter().map(move |&size| CompileCaseId { series, size })).collect()
     }
 
     /// The case named `name`, with its source built; `None` for a name no id has.
@@ -156,6 +167,11 @@ impl CompileCaseId {
     /// Whether the case is a million elements.
     pub fn million(&self) -> bool {
         self.series.is_million(self.size)
+    }
+
+    /// Whether the case is measured only: it runs when it or its series is named, and no gate judges it.
+    pub fn measured_only(&self) -> bool {
+        self.series.is_measured_only()
     }
 
     /// The case, its source built.
@@ -195,7 +211,14 @@ impl BenchSeries {
             SeriesKind::Grid => "grid",
             SeriesKind::Generated => "genflops",
             SeriesKind::Aliased => "aliasflops",
+            SeriesKind::Definitions => "modules",
+            SeriesKind::Ladder => "ladder",
         }
+    }
+
+    /// Whether the series is measured only (`Definitions`, `Ladder`).
+    pub fn is_measured_only(&self) -> bool {
+        matches!(self.kind, SeriesKind::Definitions | SeriesKind::Ladder)
     }
 
     /// The sizes of the series of the digital bench, ascending; the series the compile bench adds (`Grid`, `Generated`)
@@ -204,16 +227,18 @@ impl BenchSeries {
         match self.kind {
             SeriesKind::Flops => &[100, 1_000, 10_000, 100_000],
             SeriesKind::Pipeline | SeriesKind::Chain => &[10, 100, 1_000, 10_000, 100_000],
-            SeriesKind::Grid | SeriesKind::Generated | SeriesKind::Aliased => &[],
+            SeriesKind::Grid | SeriesKind::Generated | SeriesKind::Aliased | SeriesKind::Definitions | SeriesKind::Ladder => &[],
         }
     }
 
     /// The sizes of the series the compile bench opens, ascending: a thousand to a hundred thousand, and a million for
-    /// the three series that reach it (`flops`, `grid`, `genflops`).
+    /// the three series that reach it (`flops`, `grid`, `genflops`); a thousand and ten thousand for the measured-only
+    /// series.
     pub fn compile_sizes(&self) -> &'static [usize] {
         match self.kind {
             SeriesKind::Flops | SeriesKind::Grid | SeriesKind::Generated => &[1_000, 10_000, 100_000, 1_000_000],
             SeriesKind::Pipeline | SeriesKind::Chain | SeriesKind::Aliased => &[1_000, 10_000, 100_000],
+            SeriesKind::Definitions | SeriesKind::Ladder => &[1_000, 10_000],
         }
     }
 
@@ -235,7 +260,7 @@ impl BenchSeries {
             (SeriesKind::Pipeline | SeriesKind::Chain, 10) => 50_000,
             (SeriesKind::Pipeline | SeriesKind::Chain, 100) => 5_000,
             (SeriesKind::Pipeline | SeriesKind::Chain, 1_000) => 500,
-            (SeriesKind::Grid | SeriesKind::Generated | SeriesKind::Aliased, _) => 10,
+            (SeriesKind::Grid | SeriesKind::Generated | SeriesKind::Aliased | SeriesKind::Definitions | SeriesKind::Ladder, _) => 10,
             (_, 10_000) => 20,
             _ => 3,
         }
@@ -251,6 +276,8 @@ impl BenchSeries {
             SeriesKind::Grid => (BenchCases::grid_source(size / BenchSeries::ROW_SIZE), (3 + n, 4 + 2 * n), "n"),
             SeriesKind::Generated => (BenchCases::generated_source(size), (3 + n, 4 + 2 * n), "n"),
             SeriesKind::Aliased => (BenchCases::aliased_source(size), (3 + n, 4 + 2 * n), "n"),
+            SeriesKind::Definitions => (BenchCases::definitions_source(size), (3 + n, 4 + 2 * n), "n"),
+            SeriesKind::Ladder => (BenchCases::ladder_source(size), (3, 4), "n"),
         };
         BenchCase {
             name: format!("{}{size}", self.name()),
@@ -445,6 +472,36 @@ impl BenchCases {
         format!(
             "{CLOCK}{TOGGLE}{SOURCE}module Top() {{\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    signal q: [Bit; {n}];\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n    for k in 0..{n} {{\n        let t = T(clk, q[k]);\n    }}\n}}\n"
         )
+    }
+
+    /// `n` leaf modules `L0` to `L<n-1>`, each defined once and placed once, each adding its own step to its own
+    /// counter at every rising edge, beside the counter that serves as the probe.
+    fn definitions_source(n: usize) -> String {
+        let mut source = format!("{CLOCK}{SOURCE}");
+        for index in 0..n {
+            let _ = writeln!(source, "module L{index}(in clk: Bit, out q: Bit<u32> = 0) {{}}\ndigital for L{index} {{\n    on clk.rise() {{\n        q <- q + {};\n    }}\n}}\n", index + 1);
+        }
+        source.push_str("module Top() {\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n");
+        for index in 0..n {
+            let _ = writeln!(source, "    signal q{index}: Bit<u32>;\n    let l{index} = L{index}(clk, q{index});");
+        }
+        source.push_str("}\n");
+        source
+    }
+
+    /// A ladder of `resistors` resistors (half in series, half shunt to ground) driven by a 1 V source, beside the
+    /// clock and the counter that serves as the probe.
+    fn ladder_source(resistors: usize) -> String {
+        let mut source = format!(
+            "{CLOCK}{SOURCE}module Res(p: Electrical, n: Electrical) {{\n    r: f64 where r > 0.0;\n}}\nanalog for Res {{ i(p, n) +> v(p, n) / r; }}\n\n\
+             module Vdc(p: Electrical, n: Electrical) {{\n    dc: f64 = 0.0;\n}}\nanalog for Vdc {{ v(p, n) +> dc * source_scale(); }}\n\n\
+             module Top() {{\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    signal a0: Electrical;\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n    let v = Vdc {{ dc: 1.0 }}(a0, gnd);\n"
+        );
+        for section in 1..=resistors / 2 {
+            let _ = writeln!(source, "    signal a{section}: Electrical;\n    let s{section} = Res {{ r: 1000.0 }}(a{}, a{section});\n    let h{section} = Res {{ r: 10000.0 }}(a{section}, gnd);", section - 1);
+        }
+        source.push_str("}\n");
+        source
     }
 
     /// A combinational chain `depth` definitions deep, re-evaluated at every clock by its counter.
