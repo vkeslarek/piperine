@@ -1791,9 +1791,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every `Run` line builds with `--no-run` (listed in baseline.md)
-- [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`) and baseline.md records 496
-- [ ] baseline.md lists the test count of every target named by a `Run` line
+- [x] every `Run` line builds with `--no-run` (listed in baseline.md)
+- [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`) and baseline.md records 496
+- [x] baseline.md lists the test count of every target named by a `Run` line
 
 **Tests**: the existing guards: `crates/piperine-language/tests/refusals.rs`
 **Gate**: Build; Run lang-refusals
