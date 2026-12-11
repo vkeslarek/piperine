@@ -1531,14 +1531,16 @@ The first nonlinear device, and the functions every junction of every later mode
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every settable ngspice parameter of these devices is a row or a named exclusion, in the page of its family (`spice::interface` reads `interface/<family>.md` and a row `| \`param\` |` per param)
-- [ ] every `unresolved` and `given-ness read` row of the map has a decided declaration
-- [ ] every row has a unit, or `—` for a pure number
-- [ ] a point design §3 does not decide is decided here by the phase's planner, written under "Decisions taken" with its reason, and listed in the phase's report to the user (the user is informed, not asked)
+- [x] every settable ngspice parameter of these devices is a row or a named exclusion, in the page of its family (`spice::interface` reads `interface/<family>.md` and a row `| \`param\` |` per param)
+- [x] every `unresolved` and `given-ness read` row of the map has a decided declaration
+- [x] every row has a unit, or `—` for a pure number
+- [x] a point design §3 does not decide is decided here by the phase's planner, written under "Decisions taken" with its reason, and listed in the phase's report to the user (the user is informed, not asked)
 
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface pages, diode, urc`
+
+**Done (T46)**: `interface/diode.md` (`Diode`, `GeometricDiode`, `DiodeSelfHeating`, `GeometricDiodeSelfHeating`: every one of the 68 model and 14 instance params is a row or a named exclusion; `level`, `thermal`, `d` and `sens_*` are exclusions) and `UniformRcLine` in `interface/line.md`. Eight decisions are under "Decisions taken" of the diode page: `area`/`pj` one param, given-ness that changes no value is a default (`jsw`, `jtun`, `jtunsw`, `isr`), `tlev` 0 to 2 and `tlevc` 0 and 1 only (ngspice-47 has no branch for 2 and 3), the compatibility-mode variables not modelled, `scale` taken as 1.
 
 #### T47: `std::spice::junction`
 
