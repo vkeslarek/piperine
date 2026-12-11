@@ -42,7 +42,6 @@ crates/piperine-language/src/pom/resolve/name_resolution.rs::NameResolution::run
 crates/piperine-language/src/pom/resolve/names.rs::Names::declaration	-
 crates/piperine-language/src/pom/resolve/names.rs::Names::expression_inner	-
 crates/piperine-language/src/pom/reflect/body/to_ast.rs::Rebuild::expression_inner	-
-crates/piperine-language/src/types/analog/analog.rs::AnalogTyping::probe	kept: the rules of one probe in the order of their diagnostics (the access it names, the place, the arity, the natures of its nodes, then the role it reads); each rule is a guard and an early return, and the access lookup is already its own method
 crates/piperine-language/src/types/value/expression.rs::ExpressionTyping::binary	kept: one match over the binary operators, an arm per rule of §1.5; each arm names the operand rule of its operators
 crates/piperine-language/src/types/value/expression.rs::ExpressionTyping::expected_flow	kept: an exhaustive match over the expression kinds, one arm per form that hands the expected type to the part it flows into; the arms that took more than a line are the methods `if_as` and `negated_integer_as`
 crates/piperine-language/src/types/value/expression.rs::ExpressionTyping::infer_kind	kept: an exhaustive match over the expression kinds, each arm dispatching to the method of its form

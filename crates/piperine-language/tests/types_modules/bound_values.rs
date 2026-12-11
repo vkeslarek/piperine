@@ -1,0 +1,26 @@
+//! The stage of the value a placement binds to a param (part III §8.1.19): an expression over the parent's params, constants and
+//! const generics; anything later than `param` is `E0321`, and an `analysis`-stage function is `E0323`.
+
+use piperine_language_fixtures::checked::CheckedSource;
+
+/// The module every source places: one param, `gain`.
+const SCALER: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\nmodule Scaler(p: E, n: E) { gain: f64 = 1.0; }\nanalog for Scaler { i(p, n) +> v(p, n) * gain; }\n";
+
+#[test]
+fn sm04_ac2_bound_param_value_reads_anything_later_than() {
+    // SM-04 AC 2: a bound value that reads a probe or a carrier is later than `param`: `E0321`; one that reads an `analysis`-stage
+    // function (`temperature()`) is `E0323`
+    let cases = [
+        ("v(a)", "E0321"),
+        ("c", "E0321"),
+        ("temperature()", "E0323"),
+    ];
+    for (value, code) in cases {
+        let src = format!("{SCALER}module Top(a: E, in c: Bit<f64>) {{ let s = Scaler(a, gnd) {{ gain: {value} }}; }}");
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        let codes: Vec<&str> = found.iter().map(|d| &*d.diagnostic.code).collect();
+        assert_eq!(codes, [code], "{value}: {:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    }
+    // the same value over a param of the parent is clean
+    CheckedSource::assert_clean(&format!("{SCALER}module Top(a: E) {{ k: f64 = 2.0; let s = Scaler(a, gnd) {{ gain: k * 3.0 }}; }}"));
+}

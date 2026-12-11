@@ -3207,7 +3207,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C9 (SM-04 AC 1): `bound_params::sm04_ac1_placement_binds_array_param_value_reads_param` passes (`lang-elab-structure`)
+- [x] C9 (SM-04 AC 1): `bound_params::sm04_ac1_placement_binds_array_param_value_reads_param` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/bound_params.rs`
 **Gate**: Build; Run lang-elab-structure
@@ -3227,7 +3227,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C10 (SM-04 AC 2): `bound_values::sm04_ac2_bound_param_value_reads_anything_later_than` passes (`lang-types-modules`)
+- [x] C10 (SM-04 AC 2): `bound_values::sm04_ac2_bound_param_value_reads_anything_later_than` passes (`lang-types-modules`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_modules/bound_values.rs`
 **Gate**: Build; Run lang-types-modules
@@ -3247,7 +3247,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C19 (SM-09 AC 1): `initial_values::sm09_ac1_initial_value_carrier_match_over_enum_param` passes (`lang-elab-digital`)
+- [x] C19 (SM-09 AC 1): `initial_values::sm09_ac1_initial_value_carrier_match_over_enum_param` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/initial_values.rs`
 **Gate**: Build; Run lang-elab-digital
@@ -3267,7 +3267,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C20 (SM-09 AC 2): `generation::sm09_ac2_initial_value_written_generation_reads_both_loop` passes (`lang-elab-structure`)
+- [x] C20 (SM-09 AC 2): `generation::sm09_ac2_initial_value_written_generation_reads_both_loop` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/generation.rs`
 **Gate**: Build; Run lang-elab-structure
@@ -3286,8 +3286,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `value_inputs::a_flow_probe_in_a_value_input_checks` passes (`lang-types-analog`)
-- [ ] `every_refused_form_has_a_row` passes (`lang-refusals`)
+- [x] `value_inputs::a_flow_probe_in_a_value_input_checks` passes (`lang-types-analog`)
+- [x] `every_refused_form_has_a_row` passes (`lang-refusals`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/value_inputs.rs`
 **Gate**: Build; Run lang-types-analog
@@ -3307,7 +3307,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C21 (SM-10 AC 1): `flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavioralvoltagesource` passes (`parity-behavior`)
+- [x] C21 (SM-10 AC 1): `flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavior_voltage_source` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/flow_inputs.rs`
 **Gate**: Build; Run parity-behavior
@@ -3327,7 +3327,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C22 (SM-10 AC 2): `flow_inputs::sm10_ac2_ac_runs_such_design_source_linearized_sensed` passes (`parity-behavior`)
+- [x] C22 (SM-10 AC 2): `flow_inputs::sm10_ac2_ac_runs_the_design_source_linearized_in_the_flow` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/flow_inputs.rs`
 **Gate**: Build; Run parity-behavior
@@ -3445,7 +3445,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C30 (SM-15 AC 1): `at_arguments::sm15_ac1_argument_holds_let_match_over_discrete_values` passes (`lang-elab-digital`)
+- [x] C30 (SM-15 AC 1): `at_arguments::sm15_ac1_argument_holds_let_match_over_discrete_values` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/at_arguments.rs`
 **Gate**: Build; Run lang-elab-digital
@@ -11994,10 +11994,10 @@ Proof: run lang-elab-digital | test initial_values::sm09_ac1_initial_value_carri
 Proof: run lang-elab-structure | test generation::sm09_ac2_initial_value_written_generation_reads_both_loop ... ok
 
 **C21** - WHEN an operand of a module with a result reads a flow probe of a branch of the placer (`ddt(l * i(p, n))`, a user operator `scaled(2000.0 * i(vin, mid))`) THEN the system SHALL check, elaborate and run it, and `op`, `dc` and a transient SHALL give the closed-form values the test states. (SM-10, AC 1)
-Proof: run parity-behavior | test flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavioralvoltagesource ... ok
+Proof: run parity-behavior | test flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavior_voltage_source ... ok
 
 **C22** - WHEN `ac` runs such a design THEN the expression SHALL be linearized in the sensed flow, its small-signal gain equal to the closed form. (SM-10, AC 2)
-Proof: run parity-behavior | test flow_inputs::sm10_ac2_ac_runs_such_design_source_linearized_sensed ... ok
+Proof: run parity-behavior | test flow_inputs::sm10_ac2_ac_runs_the_design_source_linearized_in_the_flow ... ok
 
 **C23** - WHEN `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);` is placed THEN the host SHALL read `i(v1)`, sweep `v1.dc` in a `dc` analysis and name `v1` as the input of a transfer, as for any other module (SM-20 AC 2 restates this for the source's final signature). (SM-11, AC 1)
 Proof: run api-session | test value_input_instances::sm11_ac1_let_voltage_source_dc_some_1_0 ... ok

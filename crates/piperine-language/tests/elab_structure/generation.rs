@@ -289,3 +289,27 @@ fn generation_in_a_hoisted_module_unrolls_under_its_frame() {
     }
     assert!(!counts.iter().any(|(name, _)| name == "low.extra"), "the frame of `n = 2` does not take the `if`: {counts:?}");
 }
+
+#[test]
+fn sm09_ac2_initial_value_written_generation_reads_both_loop() {
+    // SM-09 AC 2 (§5.1.5, §8.2.23): an initial value written in generation that reads the loop variable and a param starts each
+    // element at its own value: `k * base` with `base = 10` is 0, 10 and 20
+    let src = "module Top(in clk: Bit) {\n  base: u8 = 10;\n  for k in 0..3 { signal s: Bit<u8> = (k as u8) * base; }\n  signal z: Bit<u8>;\n  z = s[0] + s[2];\n}\n";
+    let ir = GenerationSources::ir(src);
+    let body = ir.bodies().find(|b| b.name().starts_with("Top")).expect("a body Top");
+    let carrier = body.carriers().iter().find(|c| c.name == "s").expect("the array carrier s");
+    assert_eq!(carrier.count, Some(3), "one carrier per iteration");
+    let Some(piperine_ir::TypeConstant::Aggregate(init)) = carrier.initial_value else { panic!("an array initial value: {:?}", carrier.initial_value) };
+    let parts: Vec<String> = ir.aggregate(init).parts.iter().map(|p| format!("{p:?}")).collect();
+    assert_eq!(parts, ["Integer(0)", "Integer(10)", "Integer(20)"], "element k starts at k * base");
+
+    // §5.1.5: an initial value is of stage at most `param`: a probe is `E0210`, an `analysis`-stage read is `E0323`
+    let probe = "module Top(a: Electrical) { signal x: Bit<f64> = v(a); }\n";
+    let environment = "module Top() { signal x: Bit<f64> = temperature(); }\n";
+    for (src, code) in [(probe, "E0210"), (environment, "E0323")] {
+        let design = SourceElaboration::design(src);
+        let found = SourceElaboration::codes(design.diagnostics());
+        let found = if found.is_empty() { SourceElaboration::run(src, "Top").err().map(|d| SourceElaboration::codes(&d)).unwrap_or_default() } else { found };
+        assert!(found.iter().any(|c| c == code), "{src}: {found:?}");
+    }
+}

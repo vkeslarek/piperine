@@ -5,6 +5,7 @@ mod convolve;
 mod delay;
 mod derivative;
 mod environment;
+mod flow_inputs;
 mod limited_exponential;
 mod noise_density;
 mod partial;

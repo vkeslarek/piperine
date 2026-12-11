@@ -1,0 +1,29 @@
+//! Scope: the params a placement binds, elaborated (part III §8.1.16): an array param bound from a value that reads a param or a
+//! body `let` of the placer is fixed at stage `param`. Each test states the rule it proves.
+
+use piperine_language_fixtures::elaboration::SourceElaboration;
+
+/// Sources whose placer binds an array param with a value that reads its own params.
+struct BoundParamSources;
+
+impl BoundParamSources {
+    /// The natures and the module every source places: `den` is an array param read by the analog block.
+    const HEAD: &'static str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\nmodule Filter(p: E, n: E) { den: [f64; 2]; }\nanalog for Filter { i(p, n) +> v(p, n) * den[1] + den[0]; }\n";
+
+    /// `top` after the head.
+    fn source(top: &str) -> String {
+        format!("{}{top}", Self::HEAD)
+    }
+}
+
+#[test]
+fn sm04_ac1_placement_binds_array_param_value_reads_param() {
+    // SM-04 AC 1: `den: [1.0, r * c]` reads two params of the placer; the value is fixed at stage `param`, folded per placement
+    let from_params = BoundParamSources::source("module Top() { r: f64 = 2.0; c: f64 = 3.0; signal a: E; let f = Filter(a, gnd) { den: [1.0, r * c] }; }");
+    let printed = SourceElaboration::ir(&from_params, "Top").print_structural();
+    assert!(printed.contains("[1.0, 6.0]"), "the array holds r * c folded:\n{printed}");
+    // a body `let` of the placer is read the same way
+    let from_let = BoundParamSources::source("module Top() { r: f64 = 2.0; signal a: E; let c = r * 4.0; let f = Filter(a, gnd) { den: [1.0, c] }; }");
+    let printed = SourceElaboration::ir(&from_let, "Top").print_structural();
+    assert!(printed.contains("[1.0, 8.0]"), "the array holds the body let folded:\n{printed}");
+}

@@ -156,6 +156,8 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             BodyExpressionKind::Range { low: lo, high: hi, .. } => lo.iter().chain(hi.iter()).all(|bound| self.collect(*bound, depth, params)),
             BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.collect(*inner, depth, params),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.collect(*lhs, depth, params) && self.collect(*rhs, depth, params),
+            // a `match` over params and constants: the scrutinee, each guard and each arm read params only (SM-09)
+            BodyExpressionKind::Match { scrutinee, arms } => self.collect(*scrutinee, depth, params) && arms.iter().all(|arm| arm.guard.is_none_or(|guard| self.collect(guard, depth, params)) && self.collect(arm.body, depth, params)),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.types.method(expr).is_some() => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
@@ -623,10 +625,17 @@ impl StructureLowering<'_, '_, '_> {
     /// Electrical = v0`, a port's default).
     fn params_read_by_initial_values(&self, module: DeclarationId) -> Vec<DeclarationId> {
         let mut found = Vec::new();
-        for child in &self.state.design.declaration_data(module).children {
-            let init = match &self.state.design.declaration_data(*child).kind {
+        // the items of the body, and the ones its generation declares (SM-09: `signal s = k * base` inside a `for`)
+        let mut pending: Vec<DeclarationId> = self.state.design.declaration_data(module).children.clone();
+        while let Some(child) = pending.pop() {
+            let item = self.state.design.declaration_data(child);
+            let init = match &item.kind {
                 DeclarationKind::Signal(s) => s.initial_value,
-                DeclarationKind::Port(p) if self.state.types.carrier(*child).is_some() => p.default,
+                DeclarationKind::Port(p) if self.state.types.carrier(child).is_some() => p.default,
+                DeclarationKind::Generation(_) => {
+                    pending.extend(item.children.iter().copied());
+                    None
+                }
                 _ => None,
             };
             if let Some(params) = init.and_then(|expr| StructuralParamReads::new(self.state.design, self.state.types).of(expr)) {

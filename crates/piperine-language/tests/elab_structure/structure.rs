@@ -495,7 +495,7 @@ fn the_water_model_places_idt_and_waits_for_the_flow_probe() {
         Ok(_) => Vec::new(),
         Err(found) => found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect(),
     };
-    assert_eq!(given, [("P0001".to_string(), "flow probe read as a value is not supported yet".to_string())], "the one refusal left");
+    assert_eq!(given, [("P0001".to_string(), "a flow probe of a branch without a potential contribution is not supported yet".to_string())], "the one refusal left");
 }
 
 #[test]

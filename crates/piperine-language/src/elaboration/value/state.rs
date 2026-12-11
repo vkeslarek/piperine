@@ -67,6 +67,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The initializer of each local a plain `let` bound: a condition that reads the local reads
     /// what it holds (`selectors.rs`).
     pub(in crate::elaboration) local_initializers: BTreeMap<u32, LoweredExpr>,
+    /// Whether a plain `let` binds no local and stands for its source expression at each read: the argument of an event is an
+    /// expression of its own, which has no local to bind one to (§13 rule 4).
+    pub(in crate::elaboration) inline_lets: bool,
     /// The loops the code being lowered sits in, innermost last (`control.rs`).
     pub(in crate::elaboration) loops: Vec<ValueLoopFrame>,
     /// What a `return` of the function being lowered gives (`returns.rs`); `None` outside a function
@@ -98,6 +101,7 @@ impl ValueScope {
             unreadable: BTreeMap::new(),
             pattern_values: BTreeMap::new(),
             local_initializers: BTreeMap::new(),
+            inline_lets: false,
             loops: Vec::new(),
             result: None,
             decisions: 0,

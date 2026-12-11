@@ -13,7 +13,7 @@ impl ModuleTyping<'_, '_> {
     /// inferred, `Name<G>` (§8.4.3), so a template of another module, or of the same module with other arguments, where a module
     /// type is expected is a mismatch (`E0180`) naming both. An argument left out is taken from the `expected` type first.
     pub(in crate::types) fn template_value(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], expected: Option<&CheckedType>) -> Option<CheckedType> {
-        self.param_block(fields, None);
+        self.param_block(fields, None, false);
         self.require_bound_params(expr, module, fields);
         self.require_const_params(fields);
         // a template of a generic module names its arguments or lets them be inferred (§8.4.3); they travel with the template

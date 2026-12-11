@@ -323,7 +323,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// The argument of `cross` or `at`, which belongs to the event: it may bind no local.
     fn event_argument(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
         let before = scope.values.locals.len();
-        let lowered = self.values().lower_expression(scope, arg)?;
+        // a `let` of the argument is its source expression at each read; a `match` reads its scrutinee at each test (§13 rule 4)
+        let outer = (std::mem::replace(&mut scope.values.inline_lets, true), std::mem::replace(&mut scope.digital.no_locals, true));
+        let lowered = self.values().lower_expression(scope, arg);
+        (scope.values.inline_lets, scope.digital.no_locals) = outer;
+        let lowered = lowered?;
         if scope.values.locals.len() > before {
             let span = self.state.design.expression_node(arg).span;
             self.refuse(scope.values.file, span, AnalogForm::LetInArgumentOfEvent);

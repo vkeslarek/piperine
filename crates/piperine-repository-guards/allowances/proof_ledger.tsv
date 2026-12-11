@@ -33,7 +33,6 @@ front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-spec-closure	C10	run lang-types-modules names no test bound_values::sm04_ac2_bound_param_value_reads_anything_later_than
 spec-closure	C100	run lang-std names no test library::name13_ac1_declare_option_t_std_enum_derive_appendix
 spec-closure	C101	run plan-shape names no test composite_shape::name13_ac2_lay_option_t_out_derived_enum_rule
 spec-closure	C102	run lang-types-values names no test options::name13_ac3_t_written_type_position_type_let_field
@@ -129,7 +128,6 @@ spec-closure	C186	run lang-spec names no test text_decisions::eval09_ac2_name_th
 spec-closure	C187	run lang-types-analog names no test stages::stage01_ac1_give_expression_stage_list_const_param_analysis
 spec-closure	C188	run lang-types-analog names no test stages::stage01_ac2_classify_temperature_simparam_analysis_multiplicity_analysis_read
 spec-closure	C189	run lang-types-analog names no test stages::stage02_ac1_track_one_effect_through_calls_expression_emits
-spec-closure	C19	run lang-elab-digital names no test initial_values::sm09_ac1_initial_value_carrier_match_over_enum_param
 spec-closure	C190	run lang-types-analog names no test stages::stage02_ac2_emit_written_reached_through_function_outside_reaction
 spec-closure	C191	run lang-types-analog names no test positions::stage03_ac1_expression_exceeds_stage_position_admits_report_code
 spec-closure	C192	run lang-types-analog names no test positions::stage03_ac2_not_raise_e0122_cases_carry_code_position
@@ -140,7 +138,6 @@ spec-closure	C196	run lang-types-analog names no test stages::stage04_ac3_not_de
 spec-closure	C197	run lang-types-modules names no test structural_params::stage05_ac1_param_read_position_admits_only_const_row
 spec-closure	C198	run lang-types-modules names no test structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params
 spec-closure	C199	run lang-types-analog names no test positions::stage06_ac1_ddx_ac_stim_bound_step_written_body
-spec-closure	C20	run lang-elab-structure names no test generation::sm09_ac2_initial_value_written_generation_reads_both_loop
 spec-closure	C200	run lang-types-analog names no test positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement
 spec-closure	C201	run lang-types-analog names no test positions::pos01_ac1_initializer_const_array_length_bound_range_index
 spec-closure	C202	run lang-types-analog names no test positions::pos01_ac2_integer_float_width_later_than_const_report
@@ -151,7 +148,6 @@ spec-closure	C206	run lang-types-analog names no test positions::pos01_ac6_modul
 spec-closure	C207	run lang-types-analog names no test positions::pos02_ac1_bound_param_value_placement_s_block_alias
 spec-closure	C208	run lang-types-analog names no test positions::pos02_ac2_where_param_reads_later_param_carrier_probe
 spec-closure	C209	run lang-types-modules names no test modules::pos02_ac3_module_where_reads_const_generics_params_check
-spec-closure	C21	run parity-behavior names no test flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavioralvoltagesource
 spec-closure	C210	run lang-types-analog names no test positions::pos02_ac4_initial_value_signal_port_bundle_field_node
 spec-closure	C211	run lang-types-carriers names no test signal_where::pos02_ac5_where_signal_reads_anything_but_committed_value
 spec-closure	C212	run lang-types-analog names no test positions::pos03_ac1_definition_anonymous_definition_delay_after_later_than
@@ -162,7 +158,6 @@ spec-closure	C216	run lang-types-analog names no test positions::pos03_ac5_selec
 spec-closure	C217	run lang-types-analog names no test positions::pos04_ac1_body_let_argument_value_input_result_expression
 spec-closure	C218	run lang-types-analog names no test positions::pos04_ac2_module_placed_reaction_body_body_fn_method
 spec-closure	C219	run lang-types-analog names no test positions::pos04_ac3_expression_stands_out_port_report_e0314_carrier
-spec-closure	C22	run parity-behavior names no test flow_inputs::sm10_ac2_ac_runs_such_design_source_linearized_sensed
 spec-closure	C220	run lang-types-analog names no test positions::pos04_ac4_site_reached_analog_writes_sim_checks_report
 spec-closure	C221	run lang-types-analog names no test positions::pos04_ac5_written_block_wrong_kind_report_e0404_fn
 spec-closure	C222	run lang-types-analog names no test positions::pos04_ac6_function_called_body_admit_what_call_site
@@ -243,7 +238,6 @@ spec-closure	C296	run lang-elab-structure names no test generation::gen01_ac1_it
 spec-closure	C297	run lang-elab-structure names no test generation::gen01_ac2_inner_elaborates_item_some_iterations_only_array
 spec-closure	C298	run lang-elab-structure names no test generation::gen01_ac3_element_was_not_elaborated_index_out_range
 spec-closure	C299	run lang-elab-structure names no test nested_reach::gen02_ac1_path_b_i_c_goes_through_named
-spec-closure	C30	run lang-elab-digital names no test at_arguments::sm15_ac1_argument_holds_let_match_over_discrete_values
 spec-closure	C300	run lang-elab-structure names no test nested_reach::gen02_ac2_path_names_item_not_pub_report_e0343
 spec-closure	C301	run api-session names no test metadata::gen02_ac3_let_host_reach_item_metadata_pub_not
 spec-closure	C302	run lang-elab-structure names no test anonymous::gen03_ac1_placement_has_no_let_own_path_component
@@ -386,7 +380,6 @@ spec-closure	C86	run lang-types-values names no test casts::name10_ac2_x_t_has_n
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
 spec-closure	C88	run lang-std names no test library::name11_ac1_declare_logicalor_rhs_self_out_self_logicaland
 spec-closure	C89	run lang-elab-values names no test control::name11_ac2_b_b_evaluated_b_type_bool_evaluate
-spec-closure	C9	run lang-elab-structure names no test bound_params::sm04_ac1_placement_binds_array_param_value_reads_param
 spec-closure	C90	run lang-elab-digital names no test digital::name11_ac3_e1_e2_written_two_event_values_give
 spec-closure	C91	run lang-elab-digital names no test digital::name11_ac4_e_c_written_e_event_c_bool
 spec-closure	C92	run lang-types-analog names no test events::name11_ac5_event_guard_reaction_body_receiver_operand_function

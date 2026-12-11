@@ -204,8 +204,9 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 - **§5.1.4** `signal x: N;` declares one carrier of nature `N`. `signal x: [N; K];` declares
   `K` carriers; `K` is a const expression.
 - **§5.1.5** The initial value `= expr` has the nature's `value` type, or for an array an
-  array of it. It is an expression over params and constants; it reads no carrier and no
-  probe. A carrier with no initial value starts at `Default::default()` of its value type
+  array of it. It is an expression of stage at most `param`: it reads params and constants, no
+  carrier and no probe (`E0210`), and an `analysis`-stage read (`temperature()`, `simparam(..)`) is
+  `E0323`. A carrier with no initial value starts at `Default::default()` of its value type
   ([§3.3.4](part_i_values.md#33-uncertainty-and-absence)); a type without `Default` requires
   the initial value (`E0187`).
 - **§5.1.6** Where a discrete carrier may be read is the placement matrix
