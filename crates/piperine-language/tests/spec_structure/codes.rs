@@ -172,6 +172,16 @@ fn every_spec_code_is_raised_or_owned() {
 }
 
 #[test]
+fn every_code_a_source_raises_is_a_code_of_the_spec() {
+    // The converse of the guard above: a code a source raises is a code of an error table of `docs/spec`. A source never spells an
+    // `E` code the specification does not define (a retired code is spelled in no source, Appendix G lists it for the reader).
+    let table = CodeTable::from_spec();
+    let spellings = SourceSpellings::from_crates();
+    let unknown: Vec<String> = spellings.sites.iter().filter(|(code, _)| SourceSpellings::is_code(code) && !table.codes.contains(*code)).map(|(code, sites)| format!("{code} at {sites:?}")).collect();
+    assert!(unknown.is_empty(), "codes a source spells that no error table of docs/spec defines: {unknown:?}");
+}
+
+#[test]
 fn no_owned_code_is_raised() {
     // PI-13 AC 3: an entry whose code a source now raises is stale.
     let spellings = SourceSpellings::from_crates();
