@@ -162,14 +162,19 @@ impl CaseResults {
     }
 }
 
-/// The series of the compile bench, and the three that reach a million.
+/// The series of the compile bench, and the two FS-P6 judges at a million.
 pub struct GateSeries;
 
 impl GateSeries {
     /// The six series.
     pub const ALL: [&'static str; 6] = ["flops", "pipeline", "chain", "grid", "genflops", "aliasflops"];
-    /// The three that reach a million elements.
-    pub const MILLION: [&'static str; 3] = ["flops", "grid", "genflops"];
+    /// The two FS-P6 judges at a million elements. `genflops1000000` is a case of the bench, judged by
+    /// `fusion-widening` (`GAPS.md` V20: the array of carriers fusion leaves out, bound one device per flop).
+    pub const MILLION: [&'static str; 2] = ["flops", "grid"];
+    /// The resident bytes per element FS-P6.5 allows at the end of a million open: the worst of the measured opens of
+    /// `flops1000000` and `grid1000000`, rounded up to the next 512 bytes (`front-end-scaling` `gains.md`, § The FS-P6
+    /// amendment).
+    pub const RESIDENT_BYTES_PER_ELEMENT: f64 = 7168.0;
     /// The sizes of the marginal gates up to a hundred thousand.
     pub const DECADES: [usize; 3] = [1_000, 10_000, 100_000];
     /// The sizes of the marginal gates of the million.
@@ -217,14 +222,15 @@ impl<'a> CompileGates<'a> {
     }
 
     /// The gate over three sizes of a series whose seconds `read` takes: the marginal cost of the upper decade at most `bound`
-    /// times the lower one; `floor` lets a figure under 0.1 s at the largest size pass.
-    fn ratio_gate(&self, criterion: &str, label: String, spec: (&str, [usize; 3]), read: &dyn Fn(&CompileMeasurement) -> f64, (bound, floor): (f64, bool)) -> CompileGate {
+    /// times the lower one; `floor` lets a figure under 0.1 s at the largest size pass; the lower decade is resolved to
+    /// `resolution` of the time at its upper size (0: the clock alone).
+    fn ratio_gate(&self, criterion: &str, label: String, spec: (&str, [usize; 3]), read: &dyn Fn(&CompileMeasurement) -> f64, (bound, floor, resolution): (f64, bool, f64)) -> CompileGate {
         let sizes = spec.1;
         let statement = format!("marginal({},{}) <= {bound} * marginal({},{})", sizes[1], sizes[2], sizes[0], sizes[1]);
         match self.results.points(spec.0, sizes, read) {
             Ok([low, mid, high]) => {
-                let marginal = MarginalCost::over(low, mid, high);
-                let figure = format!("T({})={:.3} T({})={:.3} T({})={:.3} marginal_lower={:.3e} marginal_upper={:.3e} ratio={:.2}", sizes[0], low.seconds, sizes[1], mid.seconds, sizes[2], high.seconds, marginal.lower(), marginal.upper(), marginal.ratio());
+                let marginal = MarginalCost::over(low, mid, high).resolved_to(resolution);
+                let figure = marginal.figure();
                 let verdict = if marginal.holds(bound, floor) { GateVerdict::Pass } else { GateVerdict::Fail };
                 CompileGate { criterion: criterion.to_string(), case: label, statement, figure: Some(figure), verdict }
             }
@@ -250,19 +256,20 @@ impl<'a> CompileGates<'a> {
         for series in GateSeries::ALL {
             for &stage in stages {
                 let read = move |measurement: &CompileMeasurement| measurement.stage(stage);
-                gates.push(self.ratio_gate(criterion, format!("{series} {}", stage.name()), (series, GateSeries::DECADES), &read, (2.0, true)));
+                gates.push(self.ratio_gate(criterion, format!("{series} {}", stage.name()), (series, GateSeries::DECADES), &read, (2.0, true, 0.0)));
             }
         }
         gates
     }
 
-    /// The marginal-cost gates of the cold and of the warm open of each series in `series`: at most 1.5.
+    /// The marginal-cost gates of the cold and of the warm open of each series in `series`: at most 1.5, the lower decade
+    /// resolved to [`MarginalCost::OPEN_RELATIVE_RESOLUTION`] of the open at its upper size.
     fn open_ratios(&self, criterion: &str, series: &[&str], sizes: [usize; 3]) -> Vec<CompileGate> {
         let readings: [(&str, Reading); 2] = [("cold", Box::new(|measurement| measurement.cold_seconds)), ("warm", Box::new(|measurement| measurement.warm_seconds))];
         let mut gates = Vec::new();
         for name in series {
             for (which, read) in &readings {
-                gates.push(self.ratio_gate(criterion, format!("{name} {which}"), (name, sizes), read.as_ref(), (1.5, false)));
+                gates.push(self.ratio_gate(criterion, format!("{name} {which}"), (name, sizes), read.as_ref(), (1.5, false, MarginalCost::OPEN_RELATIVE_RESOLUTION)));
             }
         }
         gates
@@ -292,7 +299,7 @@ impl<'a> CompileGates<'a> {
         gates
     }
 
-    /// FS-P6.1: the cold open of a million at most 300 s and the warm one at most 200 s, for the three series.
+    /// FS-P6.1: the cold open of a million at most 300 s and the warm one at most 200 s, for the two series.
     fn million_bounds(&self) -> Vec<CompileGate> {
         let cold = |measurement: &CompileMeasurement| measurement.cold_seconds;
         let warm = |measurement: &CompileMeasurement| measurement.warm_seconds;
@@ -304,10 +311,10 @@ impl<'a> CompileGates<'a> {
         gates
     }
 
-    /// FS-P6.2: each million case completes in a control group whose memory limit is at most 5 GiB; the limit and the peak print.
+    /// FS-P6.2: each million case completes in a control group whose memory limit is at most 16 GiB; the limit and the peak print.
     /// Outside such a group the gate is skipped.
     fn memory_gates(&self) -> Vec<CompileGate> {
-        let statement = "completes within a memory limit of 5 GiB".to_string();
+        let statement = format!("completes within a memory limit of {} GiB", MemoryLimit::GATE_BYTES >> 30);
         GateSeries::MILLION
             .iter()
             .map(|series| {
@@ -315,7 +322,7 @@ impl<'a> CompileGates<'a> {
                 let figure = format!("limit_bytes={} peak_bytes={}", self.memory.limit_bytes.map_or("none".to_string(), |v| v.to_string()), self.memory.peak_bytes.map_or("none".to_string(), |v| v.to_string()));
                 let verdict = match (self.memory.limit_bytes, self.memory.is_gate_group(), self.results.measured(&case)) {
                     (None, ..) => GateVerdict::Skipped("no memory limit".to_string()),
-                    (Some(_), false, _) => GateVerdict::Skipped("the memory limit is over 5 GiB".to_string()),
+                    (Some(_), false, _) => GateVerdict::Skipped(format!("the memory limit is over {} GiB", MemoryLimit::GATE_BYTES >> 30)),
                     (Some(_), true, Ok(_)) => GateVerdict::Pass,
                     (Some(_), true, Err(missing)) => missing.verdict(),
                 };
@@ -343,17 +350,18 @@ impl<'a> CompileGates<'a> {
             .collect()
     }
 
-    /// FS-P6.5: the resident bytes of the process at the end of the open of a million case, per element, at most 3 072.
+    /// FS-P6.5: the resident bytes of the process at the end of the open of a million case, per element, at most
+    /// [`GateSeries::RESIDENT_BYTES_PER_ELEMENT`].
     fn resident_bounds(&self) -> Vec<CompileGate> {
         GateSeries::MILLION
             .iter()
             .map(|series| {
                 let case = format!("{series}1000000");
-                let statement = "resident bytes per element <= 3072".to_string();
+                let statement = format!("resident bytes per element <= {}", GateSeries::RESIDENT_BYTES_PER_ELEMENT);
                 let (figure, verdict) = match self.results.measured(&case) {
                     Ok(measurement) => {
                         let per_element = measurement.resident_kibibytes as f64 * 1024.0 / measurement.size.max(1) as f64;
-                        (format!("bytes_per_element={per_element:.0}"), GateVerdict::at_most(per_element, 3072.0))
+                        (format!("bytes_per_element={per_element:.0}"), GateVerdict::at_most(per_element, GateSeries::RESIDENT_BYTES_PER_ELEMENT))
                     }
                     Err(missing) => (missing.reason().to_string(), missing.verdict()),
                 };
@@ -474,7 +482,7 @@ mod tests {
 
     #[test]
     fn outside_a_limited_group_the_memory_gate_is_skipped() {
-        // FS-P6.2: no memory limit skips the gate with that reason; a limit of 5 GiB passes a case that completed; a case that did not fails
+        // FS-P6.2: no memory limit skips the gate with that reason; a limit of 16 GiB passes a case that completed; a case that did not fails
         let mut results = CaseResults::default();
         results.record("flops1000000", CaseResult::Measured(Results::measurement("flops", 1_000_000, 100.0, 1.0)));
         results.record("grid1000000", CaseResult::Failed("killed by signal 9 after 90 s".to_string()));

@@ -27,7 +27,9 @@ The pass numbers are those of the spec's table. Three kinds of change close them
 2. **Data out of the Rust source** (passes 12, 13). What grows with the design leaves the text `rustc` parses,
    type-checks and optimizes, and becomes bytes the library reads. The generated code changes form; what it
    computes does not.
-3. **Bytes per element** (FS-P6). What the host holds per element comes down to 3 KiB.
+3. **Bytes per element** (FS-P6). What the host holds per element comes down to 3 KiB. Amended 2026-12-11
+   (spec A18): FS-P6 holds the measured bound under 16 GiB on the 24 GB laptop; 3 KiB and 5 GiB are
+   `front-end-memory`'s (§7.1).
 
 The order is: measure (Phase 1), the front end (Phase 2), the plan and the bind (Phase 3), the generated code
 (Phase 4), then two rounds of profile-and-close at 100 000 and 1 000 000 (Phases 5 and 6). The rounds exist
@@ -245,6 +247,24 @@ with a row width when the tables are written as bytes (T23 does this for the wri
 one `String`. The POM itself is not thinned: it mirrors the source, and a tool reads it. What a stage needs
 only while it runs is dropped when it ends; what the POM guide (`docs/pom/`) documents stays.
 
+### 7.1 The FS-P6 amendment (2026-12-11, spec A18)
+
+T38 measured what Phase 6 left: at 5 GiB `flops1000000` is killed in the load and `genflops1000000` in the bind;
+`grid1000x1000` completes and keeps 4 227 bytes per element. The user's decision ("Ajustar ao laptop de 24 GB")
+moves FS-P6 to the 24 GB laptop, under a 16 GiB limit, and splits what is left:
+
+| What | Measured (`profile-1m.md`, `gains.md` § The FS-P6 amendment) | Where it goes |
+| ---- | ------------------------------------------------------------ | ------------- |
+| `flops1000000`, `grid1000x1000` under 16 GiB | completes; the gate run is made in a 13 GiB scope, inside 16 GiB | FS-P6.2, this feature |
+| The resident bytes per element at the end of the open | re-measured on the two cases, pinned as the worst rounded up to 512 bytes | FS-P6.5, `GateSeries::RESIDENT_BYTES_PER_ELEMENT` |
+| `genflops1000000` (13.6 GB group peak, 9.2 kB per element at the bind: one device per flop of an array of carriers) | the unfused path | `fusion-widening` (`GAPS.md` V20) |
+| Back to 5 GiB and 3 KiB per element: M4 (the syntax tree and the arenas the POM keeps, 5.6 kB per element of `flops` at 1 000 000), M5 (the bound circuit, 1.8 kB per element of `grid`), `rustc` on the table (3 GB on the 150 MB table of `flops`), the pages glibc keeps | measured, not closed | `front-end-memory` (`ROADMAP.md`) |
+
+The marginal rule of an open (FS-P5.1, FS-P6.3) is resolved: a lower decade that added less than 15 % of the open
+at its upper size (the worst spread of an open over the runs of record) is taken as that resolution over the
+decade, and the `FIGURE` line says so (`MarginalCost::resolved_to`, `OPEN_RELATIVE_RESOLUTION`). The stage
+gates keep the clock's resolution: a quadratic stage is still judged by FS-P2.1 and FS-P3.1, unresolved.
+
 ## 8. The bench (`compile_bench`, FS-01 to FS-03)
 
 - **`CompileTiming`** (`piperine-api/src/compile_timing.rs`): the duration of each stage of the open that made
@@ -266,11 +286,12 @@ only while it runs is dropped when it ends; what the POM guide (`docs/pom/`) doc
   `m(10k, 100k) / m(1k, 10k)`, the floor of 0.1 s under which a stage passes. Unit-tested on fixed figures:
   a linear series passes, `T = c n²` fails, a fixed cost is ignored.
 - **Memory**: the gate reads `memory.max` and `memory.peak` of the control group the process runs in
-  (`/proc/self/cgroup`, cgroup v2). `Run compilemillion` starts the target in a scope with a 5 GiB limit and
-  no swap; outside a limited group the gate prints `SKIPPED (no memory limit)`.
+  (`/proc/self/cgroup`, cgroup v2). `Run compilemillion` starts the target in a scope with a 13 GiB limit and
+  no swap (inside the 16 GiB of FS-P6.2, amended 2026-12-11; 5 GiB before); outside a limited group the gate
+  prints `SKIPPED (no memory limit)`.
 
 The bench binary is built by a `--no-run` line before a measured run: a release build of `piperine-api` with
-LTO needs its own memory scope and must not run inside the 5 GiB one.
+LTO needs its own memory scope and must not run inside the scope of the run.
 
 ## 9. Overlap with `spice-models`
 
@@ -298,7 +319,7 @@ either order.
 | An index answers differently from its scan in a case no fixture has | The differential test over the specification corpus and the standard library (§2); the full suite at the end |
 | A diagnostic changes order (the loop faults, the checker merged) | Existing fixtures unedited; the checker is merged only on a measured need |
 | The table form slows a run | The rows are decoded once into the slices the kernels read today; `Run bench` before the phase closes |
-| The flat 1 000 000 case does not fit 5 GiB | Measured first (T33), then closed by holder; a `FAIL` goes to the user with the figures, the gate stays |
+| The flat 1 000 000 case does not fit 5 GiB | Measured first (T33), then closed by holder; a `FAIL` goes to the user with the figures, the gate stays. It failed (T38); the user moved FS-P6 to 16 GiB on the 24 GB laptop (§7.1) |
 | `rustc` holds more than 19 bytes per table byte on real tables | T26 measures it at 100 000; §6.5's side file is the next step, a user decision |
 | A later wall appears at 1 000 000 that no smaller size shows | Phase 6 is a profile round of its own |
 | The bench is noisy on a laptop | One core pinned, the rule of spec A8, the 0.1 s floor |

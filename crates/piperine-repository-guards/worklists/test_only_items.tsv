@@ -128,3 +128,5 @@ crates/piperine-parity/src/digital_session.rs::BenchSession::open_with	kept: the
 crates/piperine-parity/src/digital_session.rs::BenchSession::time_until	kept: the compile bench target opens a case up to one stage and no further
 crates/piperine-parity/src/bench.rs::Bench::load_into	kept: the bench test that must see a build (`the_rust_bench_runs_loaded_modules`) hands the settings of a cache that holds no design (test-suite-speed T4)
 crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	kept: the diagnostic count of the type item tables a printer built, which proves a body of real params builds none and a composite param one (front-end-scaling T55)
+crates/piperine-parity/src/marginal_cost.rs::MarginalCost::figure	kept: the FIGURE text of a marginal gate, read by the compile bench and the scale spike (front-end-scaling A18): the base it was judged over is printed with the ratio
+crates/piperine-parity/src/marginal_cost.rs::MarginalCost::resolved_to	kept: the open gates of the compile bench resolve their lower decade to an open's spread (front-end-scaling A18, FS-P5.1 and FS-P6.3)

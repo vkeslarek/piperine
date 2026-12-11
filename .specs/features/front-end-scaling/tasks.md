@@ -24,8 +24,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 Note on `Run compile`: 1 000 and 10 000 of the six series; alone on the machine, one core pinned (`taskset -c 2`).
 **Run compileheavy**: `COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
 Note on `Run compileheavy`: heavy: alone, nothing else running, after `free -m` shows 5 GB available; 1 000, 10 000 and 100 000 of the six series.
-**Run compilemillion**: `systemd-run --user --scope --quiet -p MemoryMax=5G -p MemorySwapMax=0 env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_MILLION=1 COMPILE_BENCH=flops,grid,genflops cargo test --release -p piperine-api --test compile_bench -- --nocapture`
-Note on `Run compilemillion`: heavy: alone; the bench binary is built before it by `cargo test --release -p piperine-api --test compile_bench --no-run` in its own build scope, so the 5 GiB scope holds the run alone; 1 000 to 1 000 000 of the three series.
+**Run compilemillion**: `systemd-run --user --scope --quiet -p MemoryMax=13G -p MemorySwapMax=0 -p OOMPolicy=continue env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_MILLION=1 COMPILE_BENCH=flops,grid taskset -c 2 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
+Note on `Run compilemillion`: heavy: alone; the bench binary is built before it by `cargo test --release -p piperine-api --test compile_bench --no-run` in its own build scope, so the scope holds the run alone; 1 000 to 1 000 000 of `flops` and `grid`. Amended 2026-12-11 (spec A18): FS-P6.2 asks a limit of at most 16 GiB; the run is made in a 13 GiB scope (the laptop's rule for a heavy run since 2026-12-10), which is inside it; `OOMPolicy=continue` keeps the parent alive to judge a killed case (T38); `genflops1000000` is `fusion-widening`'s and is not run here.
 **Run bench**: `DIGITAL_BENCH_GATE=1 cargo test --release -p piperine-api --test digital_bench -- --nocapture`
 Note on `Run bench`: alone on the machine, with `verilator` on `PATH`; the gates that print `FAIL` in the run of record of `digital-performance` print `FAIL` here too and are not this feature's: T28 compares line by line.
 **Run benchheavy**: `DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100000,pipeline100000,chain100000 cargo test --release -p piperine-api --test digital_bench -- --nocapture 2>&1 | tee /dev/stderr | (! grep -q 'SKIPPED (budget') && echo NO BUDGET SKIP`
@@ -154,7 +154,7 @@ T29 → T30 → T31 → T32
 
 ### Phase 6: FS-P6: 1 000 000
 
-Memory first, then one profile at 1 000 000, what it names, and the gate run. T33, T36 and T38 are heavy runs, alone, in the 5 GiB scope.
+Memory first, then one profile at 1 000 000, what it names, and the gate run. T33, T36 and T38 are heavy runs, alone, in the 5 GiB scope. Amended 2026-12-11 (spec A18): FS-P6 is judged under 16 GiB on the 24 GB laptop, on `flops` and `grid`; T42 runs it.
 
 ```
 T33 → T34 → T35 → T36 → T37 → T38
@@ -1124,6 +1124,8 @@ T39 → T40 → T41 → T42
 
 **Done (T38), with FAIL for the user**: `Run compilemillion` at `6e599f888` (`gains.md`, § The gates at 1 000 000). `grid1000000` passes FS-P6.1 (cold 15.051 s, warm 10.227 s), FS-P6.2, FS-P6.3 (1.06 cold, 1.16 warm) and FS-P6.4, and fails FS-P6.5 (4 227 bytes per element resident). `flops1000000` (killed in the load at 17 s) and `genflops1000000` (killed in the bind at 22 s) fail every FS-P6 gate. Every `GATE FS-P6.* all` line prints `FAIL`. Not worked around; the bounds stay. The figures and the holders are in `profile-1m.md` (§ What fails at 1 000 000): the front end's memory of `flops` (`memory.md` M4, and `rustc`'s 3 GB on the 150 MB table: the side file of `design.md` §6.5 is the user's decision), the unfused bind of `genflops` (M5, `GAPS.md` V20, `fusion-widening`), what `grid` keeps (M5, glibc's freed pages). Decision: the scope runs with `OOMPolicy=continue`, because systemd's default stops the whole scope at the first OOM kill and the run then prints nothing. Also for the user: `GATE FS-P5.1 grid cold` printed `FAIL` in this run on a negative 1 000 to 10 000 marginal (2.092 s against 2.088 s, the flat `rustc` build); it passed at T32.
 
+**Amended 2026-12-11 (spec A18; user: "Ajustar ao laptop de 24 GB")**: FS-P6 moves to the 24 GB laptop under a 16 GiB limit, on `flops1000000` and `grid1000000`; the resident bound is re-measured and pinned (`GateSeries::RESIDENT_BYTES_PER_ELEMENT`, `gains.md` § The FS-P6 amendment); `genflops1000000` goes to `fusion-widening` (V20); the memory work left is `front-end-memory` (`ROADMAP.md`); the ratio over a lower decade under the resolution of an open is stated (`MarginalCost::resolved_to`), so the `FS-P5.1 grid cold` edge above is judged over the resolution. The gates run again in T42 (`Run compilemillion`, as amended).
+
 ---
 
 ### Phase 7: FS-P7: the compact model
@@ -1546,7 +1548,7 @@ T39 → T40 → T41 → T42
 
 ## Checks
 
-One check per acceptance criterion of spec.md, in its order (FS-P1 to FS-P6, FS-NN), then FS-P7 and FS-NN AC 5 from C48 (amended 2026-12-10). An expected `GATE` line states the rule and the verdict; the figures print on the `FIGURE` line before it. The expected line of C31 is a line of the run of record of `digital-performance` and is replaced by T28 with the line its run prints.
+One check per acceptance criterion of spec.md, in its order (FS-P1 to FS-P6, FS-NN), then FS-P7 and FS-NN AC 5 from C48 (amended 2026-12-10). An expected `GATE` line states the rule and the verdict; the figures print on the `FIGURE` line before it. Corrected 2026-12-11 (before T42): the expected line of a criterion over every series is the roll-up the bench prints, `GATE <criterion> all worst of <count> PASS` (the worst of every gate of the criterion), and a bound prints as the bench prints it (`2`, not `2.0`); the rule of each gate is on its own line beside it. The expected line of C31 is a line of the run of record of `digital-performance` and is replaced by T28 with the line its run prints.
 
 **C1** - Each stage of an open is timed and the stages sum to the open. (FS-01, FS-P1 AC 1)
 Proof: run api | test the_stages_of_an_open_sum_to_the_open ... ok
@@ -1570,7 +1572,7 @@ Proof: run compileunit | test a_failed_gate_fails_the_target_under_the_gate_flag
 Proof: run cases | test the_compile_series_are_six_and_their_sizes_reach_a_million ... ok
 
 **C8** - Load, check and elaborate add at most 2.0 times more per element in the upper decade, for every series. (FS-08, FS-P2 AC 1)
-Proof: run compileheavy | GATE FS-P2.1 all stage marginal(10000,100000) <= 2.0 * marginal(1000,10000) PASS
+Proof: run compileheavy | GATE FS-P2.1 all worst of 18 PASS
 
 **C9** - The impl index answers what the scan answers, in declaration order. (FS-04, FS-P2 AC 2)
 Proof: run language | test the_impl_index_answers_what_the_scan_answers ... ok
@@ -1591,7 +1593,7 @@ Proof: run language | test a_chain_is_searched_in_linear_net_visits ... ok
 Proof: run language | test the_handed_carriers_are_visited_once_for_a_module ... ok
 
 **C15** - A generation `for` elaborates in linear time. (FS-08, FS-P2 AC 8)
-Proof: run compileheavy | GATE FS-P2.1 genflops elaborate marginal(10000,100000) <= 2.0 * marginal(1000,10000) PASS
+Proof: run compileheavy | GATE FS-P2.1 genflops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
 
 **C16** - Building the indexes leaves the printed POM unchanged. (FS-04, FS-P2 AC 9)
 Proof: run language | test the_printed_pom_is_the_same_before_and_after_the_indexes ... ok
@@ -1600,7 +1602,7 @@ Proof: run language | test the_printed_pom_is_the_same_before_and_after_the_inde
 Proof: run language | test a_module_loaded_on_demand_is_in_the_index ... ok
 
 **C18** - Plan, print and bind add at most 2.0 times more per element in the upper decade, for every series. (FS-10, FS-P3 AC 1)
-Proof: run compileheavy | GATE FS-P3.1 all stage marginal(10000,100000) <= 2.0 * marginal(1000,10000) PASS
+Proof: run compileheavy | GATE FS-P3.1 all worst of 18 PASS
 
 **C19** - A place of a fused unit is found by one lookup whatever the unit's size. (FS-11, FS-P3 AC 2)
 Proof: run transpile | test a_place_is_found_by_one_lookup_whatever_the_unit_size ... ok
@@ -1633,7 +1635,7 @@ Proof: run transpile | test a_short_or_foreign_table_is_a_fault_that_names_the_s
 Proof: run transpile | test a_changed_table_is_another_cache_entry ... ok
 
 **C29** - The build stage of a cold open is at most 8 s at 100 000, for every series. (FS-14, FS-P4 AC 6)
-Proof: run compileheavy | GATE FS-P4.6 all build(100000) <= 8 s PASS
+Proof: run compileheavy | GATE FS-P4.6 all worst of 6 PASS
 
 **C30** - Every design runs the same fused and unfused with the tables as bytes. (FS-14, FS-P4 AC 7)
 Proof: run fusion | test every_design_runs_the_same_fused_and_unfused ... ok
@@ -1642,13 +1644,13 @@ Proof: run fusion | test every_design_runs_the_same_fused_and_unfused ... ok
 Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 1.06 <= 1.5 PASS
 
 **C32** - A cold and a warm open add at most 1.5 times more per element in the upper decade, for every series. (FS-17, FS-P5 AC 1)
-Proof: run compileheavy | GATE FS-P5.1 all cold and warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+Proof: run compileheavy | GATE FS-P5.1 all worst of 12 PASS
 
 **C33** - A cold open of 10 000 takes at most 5 s, for every series. (FS-17, FS-P5 AC 2)
-Proof: run compile | GATE FS-P5.2 all cold(10000) <= 5 s PASS
+Proof: run compile | GATE FS-P5.2 all worst of 6 PASS
 
 **C34** - A cold open of 100 000 takes at most 30 s and a warm one at most 20 s, for every series. (FS-17, FS-P5 AC 3)
-Proof: run compileheavy | GATE FS-P5.3 all cold(100000) <= 30 s and warm(100000) <= 20 s PASS
+Proof: run compileheavy | GATE FS-P5.3 all worst of 12 PASS
 
 **C35** - No site the 100 000 profile names is left open. (FS-17, FS-P5 AC 4)
 Proof: run profileclosed | PROFILE CLOSED
@@ -1656,20 +1658,20 @@ Proof: run profileclosed | PROFILE CLOSED
 **C36** - The 100 000 cases of `digital_bench` are not skipped for the compile. (FS-18, FS-P5 AC 5)
 Proof: run benchheavy | NO BUDGET SKIP
 
-**C37** - A cold open of 1 000 000 takes at most 300 s and a warm one at most 200 s, for the three cases. (FS-20, FS-P6 AC 1)
-Proof: run compilemillion | GATE FS-P6.1 all cold(1000000) <= 300 s and warm(1000000) <= 200 s PASS
+**C37** - A cold open of 1 000 000 takes at most 300 s and a warm one at most 200 s, for `flops1000000` and `grid1000000` (amended 2026-12-11, spec A18). (FS-20, FS-P6 AC 1)
+Proof: run compilemillion | GATE FS-P6.1 all worst of 4 PASS
 
-**C38** - The three 1 000 000 cases open under a 5 GiB memory limit. (FS-19, FS-P6 AC 2)
-Proof: run compilemillion | GATE FS-P6.2 all open completes under memory.max <= 5 GiB PASS
+**C38** - The two 1 000 000 cases open under a memory limit of at most 16 GiB (amended 2026-12-11, spec A18: 5 GiB before). (FS-19, FS-P6 AC 2)
+Proof: run compilemillion | GATE FS-P6.2 all worst of 2 PASS
 
 **C39** - A cold and a warm open add at most 1.5 times more per element from 100 000 to 1 000 000. (FS-20, FS-P6 AC 3)
-Proof: run compilemillion | GATE FS-P6.3 all cold and warm marginal(100000,1000000) <= 1.5 * marginal(10000,100000) PASS
+Proof: run compilemillion | GATE FS-P6.3 all worst of 4 PASS
 
 **C40** - A 1 000 000 case runs 10 cycles and its probe equals the count. (FS-20, FS-P6 AC 4)
-Proof: run compilemillion | GATE FS-P6.4 all probe(10 cycles) = 10 PASS
+Proof: run compilemillion | GATE FS-P6.4 all worst of 2 PASS
 
-**C41** - The host holds at most 3 KiB per element at the end of a 1 000 000 open. (FS-19, FS-P6 AC 5)
-Proof: run compilemillion | GATE FS-P6.5 all resident bytes per element <= 3072 PASS
+**C41** - The host holds at most the measured bound per element at the end of a 1 000 000 open (amended 2026-12-11, spec A18: 3 KiB before; the bound is `GateSeries::RESIDENT_BYTES_PER_ELEMENT`, `gains.md` § The FS-P6 amendment). (FS-19, FS-P6 AC 5)
+Proof: run compilemillion | GATE FS-P6.5 all worst of 2 PASS
 
 **C42** - The full suite passes. (FS-21, FS-NN AC 1)
 Proof: run workspace | WORKSPACE PASS
@@ -1678,7 +1680,7 @@ Proof: run workspace | WORKSPACE PASS
 Proof: run suite | test on_demand_targets_are_registered ... ok
 
 **C44** - A placement through an `alias` costs the front end at most 1.5 times a direct one. (FS-22, FS-NN AC 3)
-Proof: run compileheavy | GATE FS-NN.3 aliasflops front end marginal(10000,100000) <= 1.5 * flops PASS
+Proof: run compileheavy | GATE FS-NN.3 aliasflops front_end_marginal(10000,100000) <= 1.5 * flops PASS
 
 **C45** - `GAPS.md` V19 is closed. (FS-23, FS-NN AC 4)
 Proof: run gaps | V19 CLOSED

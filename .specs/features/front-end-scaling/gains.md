@@ -950,3 +950,127 @@ GATE FS-P7.4 all analysis(3000) <= 5 s PASS
 FIGURE FS-P7.5 longest longest_function=1196
 GATE FS-P7.5 longest function(3000) <= 2000 lines PASS
 ```
+
+## The FS-P6 amendment (2026-12-11, spec A18)
+
+The user's decision after T38 ("Ajustar ao laptop de 24 GB"): FS-P6 on the 24 GB laptop under a 16 GiB limit, on
+`flops1000000` and `grid1000000`; the resident bound re-measured and pinned; `genflops1000000` to `fusion-widening`
+(V20); the memory left to `front-end-memory`; the ratio over an unresolved base stated. Two measurements stand
+behind the two figures the amendment pins.
+
+### The resolution of an open (FS-P5.1, FS-P6.3)
+
+How much two opens of the same case differ, run to run, decides when a lower decade's added time is noise. The runs
+of record, each alone on the machine and pinned to core 2: T29 (`gains.md` § The open at 100 000, before Phase 5's
+sites), T32 (§ The gates at 100 000) and T38 (§ The gates at 1 000 000, `grid` only, from its `FIGURE` line). The
+worst spread of a cold open at 1 000 or 10 000, `(max - min) / max`:
+
+| Case | Cold opens of record (s) | Spread |
+| ---- | ------------------------ | ------ |
+| `pipeline1000` | 2.127 (T29), 2.440 (T32) | 12.8 % |
+| `grid10000` | 2.338 (T29), 2.344 (T32), 2.088 (T38) | 10.9 % |
+| `genflops10000` | 2.611 (T29), 2.413 (T32) | 7.6 % |
+| `grid1000` | 2.247 (T29), 2.225 (T32), 2.092 (T38) | 6.9 % |
+
+(`genflops10000` warm moved 0.510 to 0.376 between T29 and T32 by T31's change to the bind, a gain, not a spread.)
+The worst, 12.8 %, rounded up to the next 5 %: `MarginalCost::OPEN_RELATIVE_RESOLUTION = 0.15`. A lower decade that
+added less than 15 % of the open at its upper size is taken as that time over the decade, and the `FIGURE` line
+prints `base=... (the lower decade added ... s, under the resolution of ... s)`. On T38's `grid cold`
+(`T(1000)=2.092 T(10000)=2.088 T(100000)=3.206`) the base is `3.480e-5` and the ratio 0.36 (it was `inf`).
+The stage gates (FS-P2.1, FS-P3.1) and the spike (FS-P7.1) keep the clock's nanosecond alone: a ratio is finite,
+and a quadratic stage is still judged by its own gate.
+
+The same cases measured again on 2026-12-11, 02:10 to 02:12, three rounds pinned to core 2, while the
+`spice-models` lane built on cores 4 to 11 (load 3.9 to 4.9): the spreads reach 54 % (`genflops1000` warm
+0.155/0.087/0.071, `aliasflops10000` cold 3.183/5.032/2.500). Under a concurrent build the bench resolves nothing
+at 1 000 and 10 000; that is why its timed gates are judged alone (spec A7), and why this figure is not the one
+pinned. The lines (`COMPILE` lines cut after the build stage; the first case of each round, `flops1000`, printed
+on libtest's `test ... ` line and was not kept by the filter):
+
+```text
+ROUND 1 02:10:06 load 3.95
+COMPILE flops10000 n=10000 cold_s=3.070 warm_s=0.755 load_s=0.345 check_s=0.126 elaborate_s=0.136 plan_s=0.032 print_s=0.035 build_s=2.302
+COMPILE pipeline1000 n=1000 cold_s=2.725 warm_s=0.172 load_s=0.077 check_s=0.015 elaborate_s=0.017 plan_s=0.005 print_s=0.003 build_s=2.586
+COMPILE pipeline10000 n=10000 cold_s=4.389 warm_s=1.471 load_s=0.559 check_s=0.191 elaborate_s=0.227 plan_s=0.081 print_s=0.044 build_s=3.105
+COMPILE chain1000 n=1000 cold_s=3.411 warm_s=0.151 load_s=0.099 check_s=0.018 elaborate_s=0.020 plan_s=0.005 print_s=0.005 build_s=3.244
+COMPILE chain10000 n=10000 cold_s=3.339 warm_s=0.878 load_s=0.452 check_s=0.136 elaborate_s=0.156 plan_s=0.039 print_s=0.037 build_s=2.409
+COMPILE grid1000 n=1000 cold_s=2.490 warm_s=0.153 load_s=0.065 check_s=0.012 elaborate_s=0.014 plan_s=0.003 print_s=0.003 build_s=2.372
+COMPILE grid10000 n=10000 cold_s=3.607 warm_s=0.283 load_s=0.088 check_s=0.017 elaborate_s=0.041 plan_s=0.035 print_s=0.005 build_s=3.324
+COMPILE genflops1000 n=1000 cold_s=3.764 warm_s=0.155 load_s=0.046 check_s=0.003 elaborate_s=0.006 plan_s=0.001 print_s=0.000 build_s=3.615
+COMPILE genflops10000 n=10000 cold_s=4.223 warm_s=0.472 load_s=0.063 check_s=0.005 elaborate_s=0.068 plan_s=0.011 print_s=0.001 build_s=3.618
+COMPILE aliasflops1000 n=1000 cold_s=2.648 warm_s=0.125 load_s=0.067 check_s=0.013 elaborate_s=0.013 plan_s=0.003 print_s=0.003 build_s=2.532
+COMPILE aliasflops10000 n=10000 cold_s=3.183 warm_s=0.877 load_s=0.349 check_s=0.128 elaborate_s=0.139 plan_s=0.032 print_s=0.034 build_s=2.403
+ROUND 2 02:10:58 load 4.58
+COMPILE flops10000 n=10000 cold_s=2.600 warm_s=0.623 load_s=0.336 check_s=0.113 elaborate_s=0.122 plan_s=0.028 print_s=0.030 build_s=1.897
+COMPILE pipeline1000 n=1000 cold_s=2.073 warm_s=0.112 load_s=0.062 check_s=0.012 elaborate_s=0.013 plan_s=0.004 print_s=0.003 build_s=1.964
+COMPILE pipeline10000 n=10000 cold_s=3.298 warm_s=1.043 load_s=0.382 check_s=0.127 elaborate_s=0.155 plan_s=0.061 print_s=0.031 build_s=2.413
+COMPILE chain1000 n=1000 cold_s=2.732 warm_s=0.157 load_s=0.071 check_s=0.013 elaborate_s=0.015 plan_s=0.003 print_s=0.003 build_s=2.607
+COMPILE chain10000 n=10000 cold_s=4.096 warm_s=1.246 load_s=0.502 check_s=0.163 elaborate_s=0.188 plan_s=0.048 print_s=0.044 build_s=3.005
+COMPILE grid1000 n=1000 cold_s=3.399 warm_s=0.144 load_s=0.093 check_s=0.018 elaborate_s=0.019 plan_s=0.004 print_s=0.005 build_s=3.240
+COMPILE grid10000 n=10000 cold_s=2.703 warm_s=0.208 load_s=0.078 check_s=0.015 elaborate_s=0.037 plan_s=0.032 print_s=0.005 build_s=2.468
+COMPILE genflops1000 n=1000 cold_s=2.269 warm_s=0.087 load_s=0.037 check_s=0.003 elaborate_s=0.005 plan_s=0.001 print_s=0.000 build_s=2.189
+COMPILE genflops10000 n=10000 cold_s=2.931 warm_s=0.566 load_s=0.037 check_s=0.003 elaborate_s=0.043 plan_s=0.008 print_s=0.001 build_s=2.382
+COMPILE aliasflops1000 n=1000 cold_s=3.141 warm_s=0.156 load_s=0.095 check_s=0.019 elaborate_s=0.019 plan_s=0.004 print_s=0.005 build_s=2.979
+COMPILE aliasflops10000 n=10000 cold_s=5.032 warm_s=1.167 load_s=0.505 check_s=0.198 elaborate_s=0.212 plan_s=0.050 print_s=0.055 build_s=3.861
+ROUND 3 02:11:42 load 4.91
+COMPILE flops10000 n=10000 cold_s=3.281 warm_s=0.742 load_s=0.382 check_s=0.139 elaborate_s=0.155 plan_s=0.036 print_s=0.039 build_s=2.435
+COMPILE pipeline1000 n=1000 cold_s=2.090 warm_s=0.112 load_s=0.066 check_s=0.013 elaborate_s=0.015 plan_s=0.005 print_s=0.003 build_s=1.973
+COMPILE pipeline10000 n=10000 cold_s=2.858 warm_s=0.867 load_s=0.376 check_s=0.125 elaborate_s=0.159 plan_s=0.055 print_s=0.028 build_s=2.008
+COMPILE chain1000 n=1000 cold_s=2.030 warm_s=0.100 load_s=0.056 check_s=0.010 elaborate_s=0.011 plan_s=0.003 print_s=0.003 build_s=1.934
+COMPILE chain10000 n=10000 cold_s=2.667 warm_s=0.741 load_s=0.330 check_s=0.105 elaborate_s=0.131 plan_s=0.032 print_s=0.028 build_s=1.951
+COMPILE grid1000 n=1000 cold_s=1.976 warm_s=0.097 load_s=0.054 check_s=0.010 elaborate_s=0.011 plan_s=0.003 print_s=0.003 build_s=1.883
+COMPILE grid10000 n=10000 cold_s=2.085 warm_s=0.167 load_s=0.054 check_s=0.010 elaborate_s=0.025 plan_s=0.023 print_s=0.003 build_s=1.913
+COMPILE genflops1000 n=1000 cold_s=1.882 warm_s=0.071 load_s=0.031 check_s=0.002 elaborate_s=0.004 plan_s=0.001 print_s=0.000 build_s=1.816
+COMPILE genflops10000 n=10000 cold_s=2.170 warm_s=0.327 load_s=0.031 check_s=0.002 elaborate_s=0.035 plan_s=0.006 print_s=0.000 build_s=1.820
+COMPILE aliasflops1000 n=1000 cold_s=1.940 warm_s=0.095 load_s=0.054 check_s=0.010 elaborate_s=0.011 plan_s=0.003 print_s=0.003 build_s=1.847
+COMPILE aliasflops10000 n=10000 cold_s=2.500 warm_s=0.643 load_s=0.280 check_s=0.100 elaborate_s=0.114 plan_s=0.025 print_s=0.027 build_s=1.878
+```
+
+### The resident bytes per element at the end of a 1 000 000 open (FS-P6.5)
+
+`flops1000000` and `grid1000000`, two rounds, one process per case, pinned to core 2, in
+`systemd-run --user --scope -p MemoryMax=13G -p MemorySwapMax=0 -p OOMPolicy=continue` (the release bench binary of
+`df7c5ff4b`), 02:13 to 02:21, 19.4 GB available at the start; the `spice-models` lane built on cores 4 to 11 (the
+seconds are not of record; the bytes are). Both cases complete; the group peaked at 10 541 248 512 bytes
+(`flops1000000`, inside 13 GiB and so inside 16 GiB). The bench still judged the 5 GiB form of FS-P6 (this run is
+the measure, not the gate). The resident bytes per element at the end of the cold open (`FIGURE FS-P6.5`):
+
+| Case | Round 1 | Round 2 | T36 (14 GiB scope) |
+| ---- | ------- | ------- | ------------------ |
+| `flops1000000` | 6 844 | 6 845 | 6 853 |
+| `grid1000000` | 4 227 | 4 227 | 4 227 |
+
+The worst, 6 853, rounded up to the next 512 bytes: `GateSeries::RESIDENT_BYTES_PER_ELEMENT = 7168` (4.6 % above
+it). What holds it is `profile-1m.md` § What fails at 1 000 000 (M4, M5, glibc's freed pages), now
+`front-end-memory`'s.
+
+```text
+ROUND 1 02:13:15 load 2.28 available_mb 19439
+COMPILE grid1000000 n=1000000 cold_s=16.917 warm_s=13.731 ... peak_kb=4467180 resident_kb=4128184 probe=10
+FIGURE FS-P6.1 flops1000000 cold seconds=89.962
+FIGURE FS-P6.1 flops1000000 warm seconds=99.556
+FIGURE FS-P6.1 grid1000000 cold seconds=16.917
+FIGURE FS-P6.1 grid1000000 warm seconds=13.731
+FIGURE FS-P6.2 flops1000000 limit_bytes=13958643712 peak_bytes=10540343296
+FIGURE FS-P6.2 grid1000000 limit_bytes=13958643712 peak_bytes=10540343296
+FIGURE FS-P6.5 flops1000000 bytes_per_element=6844
+FIGURE FS-P6.5 grid1000000 bytes_per_element=4227
+PEAK 10540343296
+ROUND 2 02:17:07 load 3.18 available_mb 18572
+COMPILE grid1000000 n=1000000 cold_s=19.128 warm_s=13.458 ... peak_kb=4553460 resident_kb=4127760 probe=10
+FIGURE FS-P6.1 flops1000000 cold seconds=115.877
+FIGURE FS-P6.1 flops1000000 warm seconds=92.737
+FIGURE FS-P6.1 grid1000000 cold seconds=19.128
+FIGURE FS-P6.1 grid1000000 warm seconds=13.458
+FIGURE FS-P6.2 flops1000000 limit_bytes=13958643712 peak_bytes=10541248512
+FIGURE FS-P6.2 grid1000000 limit_bytes=13958643712 peak_bytes=10541248512
+FIGURE FS-P6.5 flops1000000 bytes_per_element=6845
+FIGURE FS-P6.5 grid1000000 bytes_per_element=4227
+PEAK 10541248512
+```
+
+| Task | Case | Measure | Before | After | Commit |
+| ---- | ---- | ------- | ------ | ----- | ------ |
+| A18 | flops1000000 | group peak (bytes), 13 GiB scope | killed at 5 GiB | 10 541 248 512 | amendment |
+| A18 | flops1000000 | resident (bytes per element) | - | 6 845 | amendment |
+| A18 | grid1000000 | resident (bytes per element) | 4 227 | 4 227 | amendment |

@@ -890,8 +890,7 @@ impl SpikeGates<'_> {
         match (point(low), point(mid), point(high)) {
             (Ok(a), Ok(b), Ok(c)) => {
                 let marginal = MarginalCost::over(a, b, c);
-                let figure = format!("T({})={:.3} T({})={:.3} T({})={:.3} marginal_lower={:.3e} marginal_upper={:.3e} ratio={:.2}", a.size, a.seconds, b.size, b.seconds, c.size, c.seconds, marginal.lower(), marginal.upper(), marginal.ratio());
-                gate(figure, marginal.holds_over_floor(Self::MARGINAL_BOUND, Self::MARGINAL_FLOOR_SECONDS))
+                gate(marginal.figure(), marginal.holds_over_floor(Self::MARGINAL_BOUND, Self::MARGINAL_FLOOR_SECONDS))
             }
             (Err(missing), _, _) | (_, Err(missing), _) | (_, _, Err(missing)) => gate(missing, false),
         }

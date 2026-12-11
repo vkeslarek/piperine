@@ -4,7 +4,11 @@
 `GAPS.md` V19. Design: `design.md`; tasks: `tasks.md`. Executes after `digital-performance` and after
 `spice-models` phases 0 and 9 are on `main` ("Dependencies"). **Amended 2026-12-10**: the work named
 `compact-model-scale` (the four rows the `spice-models` scale spike found) is a phase of this feature, story
-FS-P7; user: "junta o compact-model-scale junto com o front-end-scaling, como uma fase dele".
+FS-P7; user: "junta o compact-model-scale junto com o front-end-scaling, como uma fase dele". **Amended
+2026-12-11** (FS-P6, after the gates at 1 000 000 failed on memory at 5 GiB): user: "Ajustar ao laptop de 24 GB".
+FS-P6 is judged on the 24 GB laptop under a 16 GiB limit, on `flops1000000` and `grid1000x1000`; the resident
+bound per element is the measured one; `genflops1000000` moves to `fusion-widening` (`GAPS.md` V20); the memory
+work left (back to 5 GiB and 3 KiB per element) is the roadmap feature `front-end-memory` (A18).
 
 **Refined by an agent while the user was away.** The user's goal is quoted below. Every product decision the
 refinement had to take is in "Assumptions & Open Questions" as a question, its options and the option taken, each
@@ -131,8 +135,8 @@ does not finish. Every analysis of the sizes that compile takes under 0.1 s. The
 
 - [ ] The time of a compile grows in proportion to the size of the design, from 1 000 to 1 000 000 elements,
       for a flat module, a hierarchy and a generated structure.
-- [ ] A design of 1 000 000 digital elements compiles on the 7.5 GB machine: cold in 300 s, opened again in
-      200 s, under a 5 GiB memory limit.
+- [ ] A design of 1 000 000 digital elements (a flat module, a hierarchy) compiles on the 24 GB laptop: cold in
+      300 s, opened again in 200 s, under a 16 GiB memory limit (amended 2026-12-11, A18).
 - [ ] A design of 100 000 elements compiles cold in 30 s (today: not within 72 minutes) and 10 000 in 5 s
       (today: 53 s to 92 s).
 - [ ] A compact model of 900 params and 3 000 `let`s compiles on the 24 GB machine: `rustc` under 6 GiB and
@@ -181,7 +185,8 @@ re-takes every path and figure on the `main` that holds both phases, before any 
 | The count of analog elements (1 million resistors) | The goal is 1 million digital elements. The analog path (MNA, the analog printer) is measured by the close on one case and written in `GAPS.md` if it is super-linear |
 | A cache of the front end's result between runs, incremental compile | A second open still parses, checks and elaborates; it must be linear, not skipped. A cache is a later feature if the user wants one |
 | Threads in the front end or in the plan | One core is the measure. Parallel work is a later choice and changes no criterion here |
-| Fusion of what `GAPS.md` V20 leaves on the event engine (arrays of carriers) | `fusion-widening`. The generated series of this feature runs on the event engine for that reason |
+| Fusion of what `GAPS.md` V20 leaves on the event engine (arrays of carriers) | `fusion-widening`. The generated series of this feature runs on the event engine for that reason; its 1 000 000 case (`genflops1000000`, 13.6 GB at the bind) is that feature's gate (A18) |
+| The memory of an open back to 5 GiB and 3 KiB per element at 1 000 000 | `front-end-memory` (`ROADMAP.md`, A18): the syntax tree and the arenas the POM keeps, the bound circuit, `rustc` on the table, the pages glibc keeps |
 | A change to the MSL language or to the normative parts of `docs/spec/` | Nothing in the language changes. Two rows of the informative Appendix C change their wording (A14) |
 | The compact models themselves (BSIM1 to BSIM4, VBIC, HICUM, the SOI models, HiSIM) | `spice-models` phases 11 to 16, which wait for FS-P7 |
 | The time of a run of a compact model | Every analysis of the spike takes under 0.1 s; FS-P7 holds that it stays bounded and judges no speed |
@@ -199,12 +204,12 @@ recommendation, **AFK decision 2026-12-10, approved by the orchestrator, for the
 | # | Assumption / decision | Chosen default | Rationale |
 | - | --------------------- | -------------- | --------- |
 | A1 | **AFK. What "near-linear" is held to.** (a) A bound on the marginal cost: the time added per element between 10 000 and 100 000 is at most 1.5 times the time added per element between 1 000 and 10 000, and the same from 100 000 to 1 000 000. (b) A fitted exponent under 1.2. (c) Absolute budgets only | (a), with absolute budgets beside it (A2). AFK decision 2026-12-10, approved by the orchestrator, for the user's review | A marginal cost ignores the fixed cost of a compile (1.4 s of `rustc`, the standard library); a quadratic term of any size fails it one decade later; a reader checks it with two subtractions. An exponent needs a fit and hides a small quadratic term |
-| A2 | **AFK. The budgets.** Cold open: 5 s at 10 000, 30 s at 100 000, 300 s at 1 000 000. Warm open: 20 s at 100 000, 200 s at 1 000 000. Memory at 1 000 000: the open completes under a 5 GiB limit on the process and its children. Options were these figures, twice these figures, or no absolute figure | These figures. AFK decision 2026-12-10, approved by the orchestrator, for the user's review | The linear part measured today is about 110 µs per element with the cache warm (parse 34, check 19, elaborate 18, plan, print and bind about 40): 110 s at 1 000 000, so 200 s holds with margin and 300 s adds `rustc`. 5 GiB leaves 2.5 GB of the 7.5 GB machine to the system |
-| A3 | **AFK. Which shapes the 1 000 000 budget is judged on.** (a) A hierarchy only (`grid 1000 x 1000`). (b) A hierarchy, a generated structure and one flat module of 1 000 000 instances | (b): `grid1000x1000`, `genflops1000000`, `flops1000000`. AFK decision 2026-12-10, approved by the orchestrator, for the user's review | A netlist exported by a synthesis tool is flat: one module, every gate an instance. The flat shape is the hard one for memory (12 kB per element today); if its 5 GiB gate fails after the memory tasks, the figures go to the user and the gate stays |
+| A2 | **AFK. The budgets.** Cold open: 5 s at 10 000, 30 s at 100 000, 300 s at 1 000 000. Warm open: 20 s at 100 000, 200 s at 1 000 000. Memory at 1 000 000: the open completes under a 5 GiB limit on the process and its children. Options were these figures, twice these figures, or no absolute figure | These figures. AFK decision 2026-12-10, approved by the orchestrator, for the user's review | The linear part measured today is about 110 µs per element with the cache warm (parse 34, check 19, elaborate 18, plan, print and bind about 40): 110 s at 1 000 000, so 200 s holds with margin and 300 s adds `rustc`. 5 GiB leaves 2.5 GB of the 7.5 GB machine to the system. Amended 2026-12-11 (A18): the memory at 1 000 000 is judged under 16 GiB on the 24 GB laptop |
+| A3 | **AFK. Which shapes the 1 000 000 budget is judged on.** (a) A hierarchy only (`grid 1000 x 1000`). (b) A hierarchy, a generated structure and one flat module of 1 000 000 instances | (b): `grid1000x1000`, `genflops1000000`, `flops1000000`. AFK decision 2026-12-10, approved by the orchestrator, for the user's review | A netlist exported by a synthesis tool is flat: one module, every gate an instance. The flat shape is the hard one for memory (12 kB per element today); if its 5 GiB gate fails after the memory tasks, the figures go to the user and the gate stays. Amended 2026-12-11 (A18): `genflops1000000` leaves FS-P6 for `fusion-widening` |
 | A4 | **AFK. Where the per-instance tables of the generated code go.** (a) A binary file in the cache entry, brought into the library by `include_bytes!` and read by safe code; the library stays one self-contained file. (b) A side file the host hands to the library after the load, through a private export beside `piperine_derive_3`; `rustc` never sees the tables. (c) Rust `static` arrays as today, split into many | (a). AFK decision 2026-12-10, approved by the orchestrator, for the user's review | (c) cannot reach the goal: 221 s of type check at 100 000. (b) is the cheapest for `rustc` and makes the library depend on a second file and on the host to be a valid device: a change to what a library is (`docs/abi` part I), for a cost (a) already bounds: about 64 bytes per fused member, so 64 MB and about 1.3 GB of `rustc` memory at 1 000 000. (b) is recorded in `design.md` as the alternative if the 5 GiB gate fails on `rustc` |
 | A5 | **AFK. The pins of a body in the generated code.** (a) One form: every body declares its discrete pins from the table; the five transpile goldens are re-pinned once, exactly. (b) Two forms: a statement per pin up to a bound, the table above it; no golden moves | (a). AFK decision 2026-12-10, approved by the orchestrator, for the user's review | One form is one path to test and no tuning constant in a printer. The pins stay verified: `Compiled::bind` compares every loaded shape with its plan on every load. `CLAUDE.md` allows an exact re-pin; (b) is the fallback if the user wants the goldens untouched |
 | A6 | An element is an instance of a digital module or a signal. A case of size N holds N instances of a leaf module and about N signals | As stated | It is what `digital-performance` counts, and what `GAPS.md` V19 reports |
-| A7 | The machine of record is the user's laptop (7.5 GB, no swap), one core pinned, release build, nothing else running | As stated | Same rule as `digital_bench` |
+| A7 | The machine of record is the user's laptop (7.5 GB, no swap), one core pinned, release build, nothing else running; since 2026-12-10 the laptop has 24 GB (A15, and for FS-P6 A18) | As stated | Same rule as `digital_bench` |
 | A8 | A figure is one run. A gate that fails within 10 % of its bound is run twice more and judged on the median; the three figures are reported | As stated | A 100 000 or 1 000 000 compile is too long to repeat by default; the rule is written so a rerun is never a choice of the best |
 | A9 | The checker running twice (pass 5) is closed only if the profile at 100 000 names it over the 3 % rule of FS-P5 | As stated | Each pass is linear once 1 and 3 close; merging the two is a risk for the order of diagnostics, taken only for a measured gain |
 | A10 | After `spice-models` phase 0, a series whose instances are placed through an `alias` joins the bench | `aliasflops` at 1 000, 10 000, 100 000 | An alias chain walked per placement is the one new per-instance cost phase 0 adds to the front end |
@@ -212,9 +217,10 @@ recommendation, **AFK decision 2026-12-10, approved by the orchestrator, for the
 | A12 | **AFK. The budgets of the compact model**, the spike at its full size (3 000 `let`s). `rustc`: largest peak of one compiler at most 6 GiB, processor time of the compilers at most 600 s. Elaborate, plan and print together: at most 15 s of processor time and 512 MiB of peak in the process, release build. Each analysis of the spike: at most 5 s. Options were these figures, twice these figures, or the marginal rule alone | These figures, beside the marginal rule of A1 over 300, 1 000 and 3 000 `let`s. Approved by the user 2026-12-10 (the recommended option) | 600 s is the 100-`let` point (20 s) taken linearly; 6 GiB is a quarter of the machine and fifteen times the 100-`let` peak; 15 s is the release figures of today (84.5 s) without their quadratic part. No figure is measured for the fixed tree: a `FAIL` goes to the user with the figures, the gate stays |
 | A13 | **AFK. The form of a large `analog` function.** (a) A block over a bound of statements is printed as several functions over a frame; a block under it is printed as today, the same bytes. (b) One form: every block through the frame; every transpile golden and every device's code moves | (a). Approved by the user 2026-12-10 (the recommended option) | No existing device changes its generated code, so no run changes its speed and no golden moves. The cost is one constant in the printer, measured by T43. A5 chose one form for the pins because the pin text carried no run cost; here the frame does |
 | A14 | **AFK. A body `let` is computed once per function that reads it.** §8.2 (normative) says the expression is evaluated wherever the name is read; the expression writes nothing, so one evaluation per function gives the same value. Appendix C (informative) says "inlining at each read" in C.1.1 and "inlined at each read" in C.1.2. (a) Bind once per function, amend the two informative rows, re-pin exactly the IR and Rust texts that move. (b) Keep the inlining and refuse a body whose inlined size passes a bound | (a). Approved by the user 2026-12-10 (the recommended option) | (b) leaves the compact models unwritable in their natural form. No normative sentence changes; the appendix describes the implementation and follows it |
-| A15 | The machine of record of FS-P7 is the user's laptop as it is since 2026-12-10 (12 cores, 24 GB), alone; the figures are processor time and peak resident memory, as the spike measures them. FS-P6 keeps its 5 GiB limit | As stated | `rustc` uses the cores it has; processor time is what the spike's ledger reads |
+| A15 | The machine of record of FS-P7 is the user's laptop as it is since 2026-12-10 (12 cores, 24 GB), alone; the figures are processor time and peak resident memory, as the spike measures them. FS-P6 keeps its 5 GiB limit (amended 2026-12-11 by A18: 16 GiB) | As stated | `rustc` uses the cores it has; processor time is what the spike's ledger reads |
 | A16 | The full-size run is opt-in (`Run compactmodel`), never part of `cargo test --workspace`. The kept test stays at one chain; the note of `spice-models` phase 11 ("raises `ScaleFixture::KEPT` to the spike's size") is not followed | As stated | `test-suite-speed` is moving heavy tests out of the gate; a compile of minutes does not enter it |
 | A17 | FS-P7 runs after FS-P6 and before the close | As stated | It stands on FS-05 (phase 2) and on the printer as phase 4 leaves it; `spice-models` phases 11 to 16 are item 10 of the v1 order and lose nothing by the wait |
+| A18 | **Amended 2026-12-11. FS-P6 on the 24 GB laptop.** T38 measured FS-P6 at 5 GiB: `flops1000000` killed in the load (10.5 GB group peak in a 14 GiB scope), `genflops1000000` killed in the bind (13.6 GB), `grid1000x1000` 4 227 resident bytes per element against 3 072. (a) The machine of record of FS-P6 is the 24 GB laptop (A15), and the group limit of FS-P6.2 is 16 GiB. (b) The resident bound of FS-P6.5 is re-measured on `flops1000000` and `grid1000x1000` and pinned from the measurement (the worst, rounded up to the next 512 bytes). (c) `genflops1000000` leaves FS-P6: its memory is the unfused bind of an array of carriers, one device per flop (`GAPS.md` V20); `fusion-widening` gates it. (d) What is left of the memory (back to 5 GiB and 3 KiB per element: the syntax tree and the arenas the POM keeps, the bound circuit, `rustc` on the table, the pages glibc keeps) is the roadmap feature `front-end-memory`. (e) A ratio of FS-P5.1 and FS-P6.3 whose lower decade added less than the bench resolves is taken over the resolution and says so, never infinite | user: "Ajustar ao laptop de 24 GB" (2026-12-11, through the orchestrator); (b), (c), (d) and (e) as the orchestrator stated them | The bounds of time and of the marginal rule do not move. 16 GiB holds `flops1000000` (10.5 GB) with the system's share of the 24 GB; the bench is run inside a 13 GiB scope on the laptop (the rule of the machine since 2026-12-10, after a run froze it), which is inside 16 GiB. The measurements are in `gains.md`, § The FS-P6 amendment |
 
 **Open questions:** none. A1 to A5 are decisions for the user's review; A12 to A14 were approved by the user on 2026-12-10; the feature is not
 approved until the user accepts or changes them.
@@ -368,7 +374,11 @@ sip, and to know the next decade costs ten times more, not a hundred.
 
 1. WHEN `compile_bench` has run 1 000, 10 000 and 100 000 of a series THEN the time of a cold open added per
    element between 10 000 and 100 000 SHALL be at most 1.5 times the time added per element between 1 000 and
-   10 000 (`GATE FS-P5.1 <series> cold`), and the same for a warm open (`GATE FS-P5.1 <series> warm`).
+   10 000 (`GATE FS-P5.1 <series> cold`), and the same for a warm open (`GATE FS-P5.1 <series> warm`). WHEN the
+   lower decade added less than the resolution of an open (15 % of the open at 10 000, the worst spread of an open
+   over the runs of record, amended 2026-12-11, A18 (e)) THEN its time added per element SHALL be taken as the
+   resolution over the decade, and the `FIGURE` line SHALL print that base, what the decade added and the
+   resolution; no ratio is infinite. The stage gates of FS-P2.1 and FS-P3.1 resolve to the clock alone.
 2. WHEN `compile_bench` runs a 10 000 case THEN its cold open SHALL take at most 5 s (`GATE FS-P5.2`).
 3. WHEN `compile_bench` runs a 100 000 case THEN its cold open SHALL take at most 30 s and its warm open at
    most 20 s (`GATE FS-P5.3`).
@@ -383,29 +393,36 @@ series.
 
 ---
 
-### P2: 1 000 000 elements compile on the 7.5 GB machine (FS-P6)
+### P2: 1 000 000 elements compile on the 24 GB laptop (FS-P6)
 
 **User Story**: As the author of the largest design Piperine targets, I want it to compile on my laptop.
 
 **Why P2**: It is the stated limit of the product. It stands on FS-P2 to FS-P5 and adds memory.
 
+**Amended 2026-12-11 (A18)**: the machine is the 24 GB laptop, the limit 16 GiB, the cases `flops1000000` and
+`grid1000x1000`; `genflops1000000` is `fusion-widening`'s (`GAPS.md` V20); the bound of AC 5 is the measured one;
+the memory work left is `front-end-memory`'s (`ROADMAP.md`).
+
 **Acceptance Criteria**:
 
-1. WHEN `compile_bench` runs `flops1000000`, `grid1000x1000` and `genflops1000000` THEN each cold open SHALL
-   take at most 300 s and each warm open at most 200 s (`GATE FS-P6.1 <case>`).
-2. WHEN the same cases run in a control group whose memory limit is 5 GiB with no swap THEN each open SHALL
-   complete, and `compile_bench` SHALL print the limit it read and the peak the group reports
+1. WHEN `compile_bench` runs `flops1000000` and `grid1000x1000` THEN each cold open SHALL take at most 300 s and
+   each warm open at most 200 s (`GATE FS-P6.1 <case>`).
+2. WHEN the same cases run in a control group whose memory limit is at most 16 GiB with no swap THEN each open
+   SHALL complete, and `compile_bench` SHALL print the limit it read and the peak the group reports
    (`GATE FS-P6.2 <case>`); outside such a group the gate prints `SKIPPED (no memory limit)`.
-3. WHEN `compile_bench` has run 100 000 and 1 000 000 of `flops`, `grid` and `genflops` THEN the time added per
+3. WHEN `compile_bench` has run 10 000, 100 000 and 1 000 000 of `flops` and `grid` THEN the time added per
    element between 100 000 and 1 000 000 SHALL be at most 1.5 times the time added per element between 10 000
-   and 100 000, cold and warm (`GATE FS-P6.3 <series>`).
+   and 100 000, cold and warm, the lower decade resolved as in FS-P5 AC 1 (`GATE FS-P6.3 <series>`).
 4. WHEN a 1 000 000 case has been opened THEN a transient of 10 clock cycles SHALL complete and its probe SHALL
    equal the cycle count (`GATE FS-P6.4 <case>`).
 5. WHEN the memory of a 100 000 open is measured per stage THEN `memory.md` SHALL list the bytes per element
-   each stage adds and what holds them, and the host process SHALL hold at most 3 KiB per element at the end of
-   the open of each 1 000 000 case.
+   each stage adds and what holds them, and the host process SHALL hold at most 7 168 bytes per element at the
+   end of the open of each 1 000 000 case (`GATE FS-P6.5 <case>`): the worst of the measured opens, rounded up to
+   the next 512 bytes (`gains.md`, § The FS-P6 amendment).
+6. WHEN `genflops1000000` is opened THEN no gate of FS-P6 SHALL judge it: the case stays in the bench, and its
+   gates are `fusion-widening`'s (`GAPS.md` V20).
 
-**Independent Test**: `Run compilemillion` prints `GATE FS-P6.1` to `FS-P6.4` `PASS` for the three cases.
+**Independent Test**: `Run compilemillion` prints `GATE FS-P6.1` to `FS-P6.5` `PASS` for the two cases.
 
 ---
 

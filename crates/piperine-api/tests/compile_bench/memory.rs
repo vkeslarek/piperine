@@ -10,8 +10,8 @@ pub struct MemoryLimit {
 }
 
 impl MemoryLimit {
-    /// The bytes of the limit the memory gate asks of a group: 5 GiB.
-    pub const GATE_BYTES: u64 = 5 * 1024 * 1024 * 1024;
+    /// The bytes of the limit the memory gate asks of a group: 16 GiB, on the 24 GB laptop of record.
+    pub const GATE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 
     /// No group and no limit.
     pub fn none() -> MemoryLimit {
@@ -38,7 +38,7 @@ impl MemoryLimit {
         MemoryLimit { limit_bytes: number(maximum), peak_bytes: number(peak) }
     }
 
-    /// Whether the group is the one the gate asks for: a limit of 5 GiB or less.
+    /// Whether the group is the one the gate asks for: a limit of 16 GiB or less.
     pub fn is_gate_group(&self) -> bool {
         self.limit_bytes.is_some_and(|limit| limit <= MemoryLimit::GATE_BYTES)
     }
