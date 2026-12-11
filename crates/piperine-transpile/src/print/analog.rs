@@ -229,6 +229,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::DerivativeAbstol(k) => format!("d{k}.abstol"),
             PlanTarget::NoiseDensity(k) => format!("noise:{k}.PSD"),
             PlanTarget::Trace(k) => format!("trace:{k}"),
+            PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.name.clone()),
             PlanTarget::DelayTime(k) => format!("delay{k}.history.TIME"),
             PlanTarget::DelayMaximum(k) => format!("delay{k}.max"),
             PlanTarget::KernelValue(k) => format!("convolution{k}.history.KERNEL_VALUE"),
@@ -498,7 +499,10 @@ impl<'a> AnalogPrinter<'a> {
         let mut holders = ContributionSums::holders(self.body);
         // a trace is kept as a contribution is: it writes what the block's conditions let it
         holders.extend(TracePrinter::holders(self.body));
-        let slice = self.slice(PlanMode::Terms, |id| holders.contains(&id));
+        // the operating-point variables read where the block ends: the `let`s their values reach are kept
+        let observed = self.observed_values(f);
+        let block_length = self.body.analog().map_or(0, <[StatementId]>::len);
+        let slice = self.slice_before(PlanMode::Terms, &observed, block_length, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
         let mut delays = DelayPrinter::new(self).states()?;
         // a convolution's input is bound where a delay's is, outside every condition (§14 rule 9)
@@ -547,6 +551,18 @@ impl<'a> AnalogPrinter<'a> {
         let mut text = t.finish();
         text.pop();
         Ok(text)
+    }
+
+    /// The value expression of each operating-point variable function `f` writes, in write order.
+    fn observed_values(&self, f: &FunctionPlan) -> Vec<ExpressionId> {
+        let observables = self.body.observables();
+        f.writes
+            .iter()
+            .filter_map(|w| match w {
+                PlanTarget::OperatingPointVariable(k) => observables.get(*k as usize).map(|observable| observable.expression),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Whether `terms_block` returns a `Result`: a switch branch that receives both quantities
@@ -665,6 +681,14 @@ impl<'a> AnalogPrinter<'a> {
                 // a trace writes bytes, not a number: its record is in the buffer `terms` copies
                 PlanTarget::Trace(_) => {
                     outputs.push("R::default()".to_string());
+                    continue;
+                }
+                // an operating-point variable: the value of its `let` where the block ends
+                PlanTarget::OperatingPointVariable(k) => {
+                    let Some(observable) = self.body.observables().get(k as usize) else {
+                        return Err(self.unsupported(&format!("the operating-point variable of observable {k}")));
+                    };
+                    outputs.push(self.values.expression(observable.expression)?);
                     continue;
                 }
                 _ => return Err(self.unsupported(&format!("the write {w:?} of the terms function"))),
