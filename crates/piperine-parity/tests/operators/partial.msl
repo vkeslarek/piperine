@@ -399,6 +399,34 @@ module FnStructMethodBench() {
 }
 analog for FnStructMethodBench { v(a, gnd) +> 0.4; }
 
+/// A `let` assigned after its declaration: `ddx` differentiates the value as assigned, `y * 3`, so 3; `+=` reads the value held, `y * 3 + y * 3`, so 6.
+module ReassignedLet(a: Electrical, o: Electrical, p: Electrical) {}
+analog for ReassignedLet {
+    let y = v(a, gnd);
+    y = y * 3.0;
+    v(o, gnd) +> ddx(y, v(a, gnd));
+    y += y;
+    v(p, gnd) +> ddx(y, v(a, gnd));
+}
+module ReassignedLetBench() {
+    signal a: Electrical; signal o: Electrical; signal p: Electrical;
+    let r = ReassignedLet(a, o, p);
+}
+analog for ReassignedLetBench { v(a, gnd) +> 0.7; }
+
+/// The same with the `let` bound to a `limit`: the limited result reassigned is read as its argument times 3.
+module ReassignedLimit(a: Electrical, o: Electrical) {}
+analog for ReassignedLimit {
+    let y = limit(v(a, gnd), |n, o| n);
+    y = y * 3.0;
+    v(o, gnd) +> ddx(y, v(a, gnd));
+}
+module ReassignedLimitBench() {
+    signal a: Electrical; signal o: Electrical;
+    let r = ReassignedLimit(a, o);
+}
+analog for ReassignedLimitBench { v(a, gnd) +> 0.7; }
+
 /// A `limit` whose argument reads another `let`: `z = 2 v(a)` is read by the `ddx` as the one site, `d(z z)/dv = 2 z 2 = 8 v(a)`.
 module LimitOfLocal(a: Electrical, o: Electrical) {}
 analog for LimitOfLocal {
