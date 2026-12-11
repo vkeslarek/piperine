@@ -1,0 +1,6 @@
+* capacitance by value: an RC low-pass at 1 kOhm read at five frequencies per decade
+V1 vin 0 DC 0 AC 1
+R1 vin out 1000
+C1 out 0 2.2n
+.ac dec 5 1k 10Meg
+.end

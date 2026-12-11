@@ -1,0 +1,6 @@
+* a DC voltage source across a divider
+V1 vin 0 DC 2
+R1 vin out 1000
+R2 out 0 1000
+.op
+.end

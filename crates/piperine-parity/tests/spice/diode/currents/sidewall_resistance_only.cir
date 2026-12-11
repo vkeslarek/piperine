@@ -1,0 +1,7 @@
+* a sidewall resistance given with no sidewall current: ngspice builds the node and the diode carries nothing
+V1 vin 0 DC 3.0
+R1 vin out 100
+D1 out 0 dm pj=4
+.model dm D is=1e-14 rsw=3 rs=2
+.op
+.end

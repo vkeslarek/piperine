@@ -1,0 +1,7 @@
+* a delayed damped sine with a phase; ngspice has no breakpoint at the delay of a SIN or EXP, so a step of 0.5 ns keeps its interpolation of that kink inside the contract
+V1 vin 0 SIN(0.5 1 100k 2u 50k 30)
+R1 vin out 1000
+R2 out 0 1000
+.options interp
+.tran 0.05u 12u 0 0.5n
+.end

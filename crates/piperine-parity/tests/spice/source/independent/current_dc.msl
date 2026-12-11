@@ -1,0 +1,10 @@
+//! Twin of `current_dc.cir`.
+mod devices;
+use devices::*;
+use std::spice::source::CurrentSource;
+
+module CurrentDc() {
+    signal r#out: Electrical;
+    let i1 = CurrentSource { dc: Some(1m), m: Some(2.0) }(gnd, r#out);
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

@@ -1,0 +1,132 @@
+# Interface page: line (`std::spice::line`)
+
+The lossless transmission line. Written by T40 from design §3, `interface-review.md`, `models/line.md`, and the ngspice-47 files `tra/*`. Columns as in `passive.md`. The uniform RC line is T46's, the lossy lines (`ltra`, `txl`, `cpl`) are phase 10's.
+
+## `LosslessTransmissionLine(p1, n1, p2, n2)`
+
+ngspice: element `T`. The method of characteristics: each end is a source of `z0 · i + v_other + z0 · i_other` seen through a delay `td`, so a wave sent into one end arrives at the other after `td`. In AC the transfer is `exp(−jω·td)`; in DC the line is a through connection (the two ends equal, the currents opposite).
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `z0` | `z0`, `zo` | `f64`, required | Ω | Characteristic impedance. | required | `z0 > 0.0` |
+| `td` | `td` | `Option<f64>` | s | Transmission delay; left out, `nl / f`. | computed default | `td > 0.0` |
+| `f` | `f` | `f64 = 1e9` | Hz | Frequency at which `nl` is given. | default | `f > 0.0` |
+| `nl` | `nl` | `f64 = 0.25` | — | Normalized length (wavelengths) at `f`. | default | `nl > 0.0` |
+| `v1` | `v1` | `Option<f64>` | V | Initial voltage at end 1. | option | none |
+| `i1` | `i1` | `Option<f64>` | A | Initial current at end 1. | option | none |
+| `v2` | `v2` | `Option<f64>` | V | Initial voltage at end 2. | option | none |
+| `i2` | `i2` | `Option<f64>` | A | Initial current at end 2. | option | none |
+
+## `UniformRcLine(p1, p2, reference)`
+
+ngspice: element `U`, `.model … urc` (`urc/`). A uniform distributed RC line expanded at elaboration into `n` lumps with ngspice's geometric progression of ratio `k`: lump `i` has the resistance `prop_i · r1` between the low rails and between the high rails, and `prop_i · c1` (or a reverse diode of area `prop_i`) from each rail node to the reference, `prop_i = k^(i - 1)`. `p1` and `p2` are the two ends; `reference` is ngspice's `Ref` (ground in most circuits; a port, design §3.1 rule 5). `l` and `n` are structural: they set the number of lumps and so the circuit (§8.2.7).
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `l` | `l` | `f64`, required | m | Length of the line. ngspice leaves it unchecked and a zero length makes zero resistances; it is refused. | required | `l > 0.0` |
+| `n` | `n` | `Option<u32>` | — | Number of lumps; left out, from `fmax`: `max(3, floor(ln(wnorm·((k − 1)/k)²) / ln k))`, and 3 when `wnorm = fmax·r0·c0·2π` is below 35 (`urcsetup.c`). | computed default | `n.is_none() \|\| n.unwrap_or(1) >= 1` |
+| `k` | `k` | `f64 = 1.5` | — | Propagation constant: the ratio of the geometric progression of the lumps. | default | `k > 1.0` |
+| `fmax` | `fmax` | `f64 = 1e9` | Hz | Maximum frequency of interest, which sets the number of lumps when `n` is left out. | default | `fmax > 0.0` |
+| `rperl` | `rperl` | `f64 = 1000.0` | Ω/m | Resistance per unit length. | default | `rperl > 0.0` |
+| `cperl` | `cperl` | `f64 = 1e-12` | F/m | Capacitance per unit length. | default | `cperl > 0.0` |
+| `isperl` | `isperl` | `Option<f64>` | A/m | Saturation current per unit length; given, each capacitor is a diode with `cjo` the lump's capacitance, `rs` the lump's series resistance and `is` this current times the length share, and left out the lumps are plain capacitors. | option (structural) | none |
+| `rsperl` | `rsperl` | `f64 = 0.0` | Ω/m | Diode resistance per unit length (`rd = l · n · rsperl`, the `rs` of the diode of each lump); used only with `isperl`. | default | `rsperl >= 0.0` |
+
+The lump count of ngspice and the resistances are written in the order of `urcsetup.c`: `r0 = l·rperl`, `c0 = l·cperl`, `i0 = l·isperl`, `r1 = r0(k − 1)/(2k^n − 2)`, `c1 = c0(k − 1)/(k^(n−1)(k + 1) − 2)`, `i1 = i0(k − 1)/(k^(n−1)(k + 1) − 2)`.
+
+## Ngspice parameters with no param
+
+| ngspice | Device | Row of design §3.9 |
+| --- | --- | --- |
+| `ic` (the vector `v1, i1, v2, i2`) | tra | `ic-vector`: the four params `v1`, `i1`, `v2`, `i2` |
+| `rel`, `abs` (breakpoint tolerances of the derivative) | tra | `read-only`: what the solver's own step control does |
+| `urc` (the model keyword) | urc | `model-keyword` |
+| `pos_node`, `neg_node`, `gnd` (read-only node numbers) | urc | ports |
+
+## Decisions taken (T40, 2026-12-11)
+
+1. **`td` and `f` with `nl` are one choice under the `where`s**: `td` given is the delay; else it is `nl / f`, as `tratemp.c`. `f` and `nl` keep ngspice's defaults (1 GHz and a quarter wave), so a line with only `z0` has a delay of 0.25 ns.
+2. **The four initial conditions are `Option`**: given, they seed the history in a transient that starts from them (`uic`); left out, the operating point gives them (`traload.c`, `MODEINITTRAN`).
+3. **`z0` positive**: ngspice refuses a missing `z0`; a non-positive one is refused by `where` as well, since the conductance `1 / z0` of the model is read.
+
+## `LossyTransmissionLine(p1, n1, p2, n2)`
+
+ngspice: element `O`, `.model ... ltra` (`ltra/`). The lossy line of Lee and Rohrer's transient model: each port quantity is a present term, a term of the far port one delay earlier, and convolutions of the port quantities with the impulse responses `h1'`, `h2`, `h3'`. The module is the one `convolve` (design 15) is built for.
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `r` | `r` | `f64 = 0.0` | Ω/m | Resistance per metre. | default (ngspice warns and assumes zero) | `r >= 0.0` |
+| `l` | `l` | `f64 = 0.0` | H/m | Inductance per metre. | default (ngspice warns and assumes zero) | `l >= 0.0` |
+| `g` | `g` | `f64 = 0.0` | S/m | Conductance per metre. | default | `g == 0.0 \|\| (r != 0.0 && c == 0.0 && l == 0.0)` |
+| `c` | `c` | `f64 = 0.0` | F/m | Capacitance per metre. | default | `c >= 0.0` |
+| `len` | `len` | `f64`, required | m | Length of the line. | required | `len > 0.0` |
+| `interpolation` | `lininterp`, `quadinterp`, `mixedinterp` | `LineInterpolation = LineInterpolation::Quadratic` | — | How the history is interpolated between accepted points: `Linear`, `Quadratic`, `Mixed` (linear where the quadratic result looks unacceptable). | default (ngspice: quadratic) | none |
+| `step_control` | `steplimit`, `nosteplimit` | `LineStepControl = LineStepControl::StepLimit` | — | `StepLimit` limits the step to 0.8 of the delay of the line; `NoStepLimit` does not. | default (ngspice: step limit) | none |
+| `nocontrol` | `nocontrol` | `bool = false` | — | No truncation-error step control. | flag | none |
+| `truncnr` | `truncnr` | `bool = false` | — | Use Newton-Raphson iterations for the step calculation of the truncation error. | flag | none |
+| `truncdontcut` | `truncdontcut` | `bool = false` | — | Do not limit the step to keep the errors of the impulse-response calculation low. | flag | none |
+| `compactrel` | `compactrel` | `Option<f64>` | — | Relative tolerance of the straight-line check that drops history; left out, the run's relative tolerance (ngspice: zero means `reltol`). | computed default | `compactrel > 0.0` |
+| `compactabs` | `compactabs` | `Option<f64>` | V or A | Absolute tolerance of the same check; left out, the run's absolute tolerance. | computed default | `compactabs > 0.0` |
+| `v1` | `v1` | `Option<f64>` | V | Initial voltage at end 1. | option | none |
+| `v2` | `v2` | `Option<f64>` | V | Initial voltage at end 2. | option | none |
+| `i1` | `i1` | `Option<f64>` | A | Initial current at end 1. | option | none |
+| `i2` | `i2` | `Option<f64>` | A | Initial current at end 2. | option | none |
+
+### The four cases and their kernels
+
+`ltraset.c` classifies the line by which of `r`, `l`, `g`, `c` are nonzero; the module does the same in its body by `if`, and each case passes its own kernels to `convolve` (`second_integral`, `steady`, `response`):
+
+| Case | Nonzero | Kernels convolved | Notes |
+| --- | --- | --- | --- |
+| LC (lossless) | `l`, `c` | none | `td = len sqrt(l c)`, `z0 = sqrt(l / c)`; only the delayed far-port term, as `LosslessTransmissionLine`. |
+| RLC | `r`, `l`, `c` | `h1'`, `h2`, `h3'` | `alpha = beta = r / (2 l)`; `h1'(t) = alpha e^{-beta t} (I1(alpha t) - I0(alpha t))`; `h2(t) = alpha^2 T e^{-beta t} I1(x)/x` and `h3'(t) = alpha e^{-beta t} (alpha t I1(x)/x - I0(x))`, with `x = alpha sqrt(t^2 - T^2)`, both zero before the delay `T`. The second integrals are the closed forms `LTRArlcH1dashTwiceIntFunc` and `LTRArlcH3dashIntFunc` of `ltramisc.c` (`h2` is integrated against the interpolated history by the model). Steady values: `h1' -> -1`, `h2 -> 1 - e^{-beta T}`, `h3' -> -e^{-beta T}`. |
+| RC | `r`, `c` | `h1'`, `h2`, `h3'` of the RC forms | `cbyr = c / r`, `rclsqr = r c len^2`; second integrals `sqrt(4 cbyr t / pi)` (`h1'`), `(t + rclsqr / 2) erfc(sqrt(rclsqr / 4t)) - sqrt(t rclsqr / pi) e^{-rclsqr / 4t}` (`h2`), `sqrt(cbyr) (2 sqrt(t / pi) e^{-rclsqr / 4t} - sqrt(rclsqr) erfc(sqrt(rclsqr / 4t)))` (`h3'`); steady values 0, 1, 0. |
+| RG | `r`, `g` | none | A resistive two-port: no history, no convolution. |
+
+Refused as ngspice refuses them (`ltraset.c`, fatal): the RL case (`r`, `l` only: "RL line not supported yet"), any `g` nonzero with `c` or `l` nonzero ("Nonzero G (except RG) line not supported yet"), and fewer than two of `r`, `l`, `g`, `c` nonzero. The module refuses these by `where` on the params and by a refused case in the body, never by a silent fallback.
+
+## `SingleLossyTransmissionLine(p1, p2)`
+
+ngspice: element `Y`, `.model ... txl` (`txl/`). A lossy line with each end referred to ground (as ngspice): a rational (Pade) approximation of the propagation function and of the characteristic admittance, a delay, and the residual currents.
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `r` | `r` | `f64`, required | Ω/m | Resistance per length. | required (ngspice: fatal if not given) | `r > 0.0` |
+| `l` | `l` | `f64`, required | H/m | Inductance per length. | required | `l > 0.0` |
+| `c` | `c` | `f64`, required | F/m | Capacitance per length. | required | `c > 0.0` |
+| `g` | `g` | `f64`, required | S/m | Conductance per length. | required (ngspice: fatal if not given; zero is allowed) | `g >= 0.0` |
+| `length` | `length` | `f64`, required | m | Length of the line. | required: the model's `length`; ngspice lets the instance's override it, one param here | `length > 0.0` |
+
+## `CoupledTransmissionLines<const N: usize>(near, far)`
+
+ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end referred to ground; `near: [Electrical; N]`, `far: [Electrical; N]`. The same rational approximation per mode, after the diagonalization of the `N` by `N` matrices.
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `r` | `r` | `[[f64; N]; N]`, required | Ω/m | Resistance per length matrix. | required (ngspice: fatal if not given) | `r[i][j] == r[j][i]` |
+| `l` | `l` | `[[f64; N]; N]`, required | H/m | Inductance per length matrix. | required | `l[i][j] == l[j][i]` |
+| `c` | `c` | `[[f64; N]; N]`, required | F/m | Capacitance per length matrix. | required | `c[i][j] == c[j][i]` |
+| `g` | `g` | `[[f64; N]; N]`, required | S/m | Conductance per length matrix. | required | `g[i][j] == g[j][i]` |
+| `length` | `length` | `f64`, required | m | Length of the lines. | required: the model's `length`; the instance's overrides it in ngspice, one param here | `length > 0.0` |
+
+## Ngspice parameters with no param (lossy lines)
+
+| ngspice | Device | Row of design 3.9 |
+| --- | --- | --- |
+| `ic` (the vector `v1, i1, v2, i2`) | ltra | `ic-vector`: the four params `v1`, `i1`, `v2`, `i2` |
+| `lininterp`, `quadinterp`, `mixedinterp`, `steplimit`, `nosteplimit` | ltra | `ltra-flags`: the enum params `interpolation` and `step_control` |
+| `rel`, `abs` (read-only breakpoint tolerances) | ltra | `read-only` |
+| `pos_node1`, `neg_node1`, `pos_node2`, `neg_node2` | ltra | ports |
+| `ltra`, `txl`, `cpl` (model keywords) | all | `model-keyword`: the module |
+| `pos_node`, `neg_node` | txl | ports |
+| `pos_nodes`, `neg_nodes`, `dimension` | cpl | ports `near`, `far`, and the const generic `N` |
+| `sens_*` | all | `sens` |
+
+## Decisions taken (lossy lines)
+
+1. **The type of `r`, `l`, `g`, `c` of `CoupledTransmissionLines` is the full `[[f64; N]; N]`**, not ngspice's triangular list: a param whose array length is an expression of a const generic (`N * (N + 1) / 2`) is refused today (SC6), and the full matrix runs now. Symmetry is held by `where`. The netlist translation of the Book expands ngspice's triangle into the matrix. SC6 is therefore not needed by this page.
+2. **The eight option flags of `ltra` become two enums and three flags**: interpolation (`lininterp`, `quadinterp`, `mixedinterp`) is `LineInterpolation`; `steplimit` and `nosteplimit` are exclusive, `LineStepControl`; `nocontrol`, `truncnr`, `truncdontcut` are independent and stay `bool`. ngspice's default (quadratic interpolation, step limit, `trytocompact` not modelled: the compaction is the `reltol` and `abstol` of `convolve`, §14.14.7, and has no param of the page) is the default.
+3. **`len` is `required` and `r`, `l`, `c` default to zero** rather than required, because ngspice only warns for them and picks the case from which are nonzero; the refused cases are listed above. The `Y` and `P` lines require all four, as ngspice's setup does.
+4. **`length` is one param** for `txl` and `cpl` (ngspice has it on the model and on the instance, the instance's winning); the instance value is the netlist's per-element override and the translation writes it to the one param.
+5. **`compactrel` and `compactabs` are `Option`**: ngspice treats zero as "use the run's `reltol` and `abstol`", and zero is a legal value of nothing else, so `Option` states it.
+6. **The LTRA kernels are chosen by case in the body** (table above); the closed forms of `ltramisc.c` are the `second_integral` of each kernel that has one (`h1'` twice integrated, `h3'` once; the RLC case's `h2` and `h3'` have none: SC20 in `tasks.md`), the steady values the `steady`, and the Laplace-domain forms of the same kernels the `response` read by AC.

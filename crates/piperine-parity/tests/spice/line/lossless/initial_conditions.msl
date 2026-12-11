@@ -1,0 +1,15 @@
+//! Twin of `initial_conditions.cir`: the initial conditions are the operating point's own, so a held start and a solved one agree (ngspice reads them in a start that `uic` skips the solve of; there is no `uic` in MSL, §16 H6).
+mod devices;
+use devices::*;
+use std::spice::line::LosslessTransmissionLine;
+use std::spice::source::{VoltageSource, sine};
+
+module InitialConditions() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource { }(s, gnd, Some(sine { vo: 1.0, va: 0.5, freq: 2M, phase: 90.0 }()));
+    let rs = Resistor { r: 50.0 }(s, a);
+    let t1 = LosslessTransmissionLine { z0: 50.0, td: Some(100.07n), v1: Some(0.75), i1: Some(0.015), v2: Some(0.75), i2: Some(-0.015) }(a, gnd, b, gnd);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}

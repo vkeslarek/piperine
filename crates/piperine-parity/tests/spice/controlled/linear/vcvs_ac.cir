@@ -1,0 +1,8 @@
+* VoltageControlledVoltageSource with an AC input, read through an RC load
+V1 vin 0 DC 1 AC 1
+R1 vin 0 1000
+E1 out 0 vin 0 3
+RL out 0 1000
+CL out 0 1n
+.ac dec 5 1k 10Meg
+.end

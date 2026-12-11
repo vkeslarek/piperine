@@ -1,0 +1,12 @@
+//! Twin of `temperature_band_gap.cir`: the band-gap law at a hot instance, with a breakdown that moves with temperature.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module TemperatureBandGap() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 10000.0 }(vin, r#out);
+    let d1 = Diode { is: 3e-14, n: 1.2, tnom: 30.0, tlev: 2, eg: Some(1.2), xti: 2.0, bv: Some(5.0), tcv: 1e-3, temp: Some(90.0) }(r#out, gnd);
+}

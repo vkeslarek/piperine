@@ -62,18 +62,18 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 167 | 1 | 0 | 8333 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 1491 | 8 | 0 | 36674 | 249 |
+| `piperine-language` | 17 | 1499 | 8 | 0 | 36850 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 1967 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 675 | 61 | 0 | 18977 | 472 |
+| `piperine-parity` | 12 | 719 | 75 | 0 | 20005 | 472 |
 | `piperine-plan` | 2 | 115 | 7 | 0 | 5051 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 126 | 93 | 1 | 3841 | 27 |
 | `piperine-solver` | 7 | 315 | 40 | 1 | 10331 | 1 |
-| `piperine-transpile` | 6 | 193 | 78 | 1 | 12312 | 60 |
+| `piperine-transpile` | 6 | 195 | 78 | 1 | 12374 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **83** | **4402** | **626** | **6** | **145958** | **1377** |
+| **total** | **83** | **4456** | **640** | **6** | **147523** | **1377** |
 
 ## Difference
 
@@ -93,18 +93,18 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +5 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | -29 | -39 |
+| `piperine-language` | -64 | -21 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +0 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +79 | -152 |
+| `piperine-parity` | -50 | +123 | -152 |
 | `piperine-plan` | -7 | +54 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
-| `piperine-repository-guards` | +1 | +57 | +27 |
+| `piperine-repository-guards` | +9 | +126 | +27 |
 | `piperine-solver` | -49 | -29 | -2 |
-| `piperine-transpile` | -23 | +76 | -85 |
+| `piperine-transpile` | -23 | +78 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-299** | **+274** | **-825** |
+| **total** | **-299** | **+328** | **-825** |
 
 The suite is 80 targets, not 382, with 3 958 integration tests, not 4 128, the unit tests rising from 339 to 400 (tests that
 moved into `src/`), and 6 targets of three tests or fewer, not 92. The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

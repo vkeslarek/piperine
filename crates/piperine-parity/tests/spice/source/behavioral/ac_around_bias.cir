@@ -1,0 +1,8 @@
+* the small-signal gain of a product around a bias
+V1 a 0 DC 2
+V2 b 0 DC 3 AC 1
+B1 out 0 V=v(a)*v(b)
+R1 out 0 1000
+C1 out 0 1n
+.ac dec 5 1k 10Meg
+.end

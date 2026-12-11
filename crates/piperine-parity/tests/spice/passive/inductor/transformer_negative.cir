@@ -1,0 +1,9 @@
+* a transformer of coupling -0.7
+V1 vin 0 DC 0 AC 1
+R1 vin a 100
+L1 a 0 1m
+L2 b 0 4m
+K1 L1 L2 -0.7
+RL b 0 1000
+.ac dec 5 1k 10Meg
+.end

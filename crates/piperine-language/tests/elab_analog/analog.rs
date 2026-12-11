@@ -118,6 +118,26 @@ module Top() { let d = D { }(gnd, gnd); }";
 }
 
 #[test]
+fn two_sites_written_with_one_name_are_named_apart() {
+    let src = "
+module D(a: Electrical, k: Electrical) { sel: bool = true; }
+analog for D {
+    if sel {
+        let vd = limit(v(a, k), |new, old| pnjlim(new, old, 0.026, 0.6), 0.6);
+        i(a, k) +> vd;
+    } else {
+        let vd = limit(v(a, k), |new, old| pnjlim(new, old, 0.026, 0.7), 0.7);
+        i(a, k) +> vd;
+    }
+}
+module Top() { let d = D { }(gnd, gnd); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let body = ir.bodies().find(|b| b.name() == "D").expect("body D");
+    let names: Vec<&str> = body.limits().iter().map(|site| site.name.as_str()).collect();
+    assert_eq!(names, ["vd", "vd1"], "the first keeps the name, the later one is numbered");
+}
+
+#[test]
 fn a_site_under_an_if_is_refused_not_incorrectly_lowered() {
     // analog-structure T21 lifted this refusal (AS-06 AC 1): a `limit` under an `if` is lowered with
     // the `enabled` of its condition, never as an unconditional site. Kept under its name; it

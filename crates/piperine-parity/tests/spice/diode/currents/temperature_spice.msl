@@ -1,0 +1,12 @@
+//! Twin of `temperature_spice.cir`: the SPICE law at a cold instance with the linear potential law.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module TemperatureSpice() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.9 }(vin, gnd);
+    let r1 = Resistor { r: 10000.0 }(vin, r#out);
+    let d1 = Diode { is: 1e-13, n: 1.1, eg: Some(1.05), xti: 3.5, tlevc: 1, tpb: 1e-3, isr: 1e-12, temp: Some(-20.0) }(r#out, gnd);
+}

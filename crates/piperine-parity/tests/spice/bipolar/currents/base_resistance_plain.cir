@@ -1,0 +1,9 @@
+* the base resistance without a half-resistance current, rbm left out
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 1.0
+R1 vcc c 1000.0
+R2 vb b 2000.0
+Q1 c b 0 0 qm
+.model qm NPN (is=2e-16 bf=150.0 rb=60.0 ikr=0.005 var=30.0 br=3.0)
+.op
+.end

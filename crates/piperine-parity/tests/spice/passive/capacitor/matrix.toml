@@ -1,0 +1,92 @@
+# The parity matrix of the capacitors (design §6.2): the library's Capacitor and SemiconductorCapacitor against ngspice-47.
+
+[[cell]]
+condition = "capacitance by value"
+analysis = "ac"
+case = "value"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capacitance by geometry"
+analysis = "ac"
+case = "geometry"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "geometry with the default width and no correction"
+analysis = "ac"
+case = "geometry_default_width"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the correction del gives narrow and short"
+analysis = "ac"
+case = "delta"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the insulator by di and thick"
+analysis = "ac"
+case = "insulator_dielectric"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the insulator by thick alone is the oxide"
+analysis = "ac"
+case = "insulator_oxide"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a model that gives the value, with tnom and coefficients"
+analysis = "ac"
+case = "model_value"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the instance temperature and its coefficients"
+analysis = "ac"
+case = "instance_temperature"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "dtemp over the run temperature"
+analysis = "ac"
+case = "delta_temperature"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "m and scale"
+analysis = "ac"
+case = "multiplier"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a capacitor charged from 0.4 V"
+analysis = "tran"
+case = "charge"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a capacitor discharged from 1 V"
+analysis = "tran"
+case = "discharge"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a safe-operating-area limit the run stays below"
+analysis = "ac"
+case = "soa_limit"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"

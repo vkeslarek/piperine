@@ -58,12 +58,22 @@ impl<'a> Point<'a> {
     }
 }
 
+/// What a contract compares: a value against a value, or two independent random runs by their statistics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContractClass {
+    /// A point quantity, held by its relative and absolute bounds.
+    Point,
+    /// The statistics of two independent random runs, held by `STATISTICAL_STANDARD_ERRORS` standard errors.
+    Statistical,
+}
+
 /// The agreement bound of one comparison domain: a pair `(golden, actual)` is accepted when
 /// `|golden - actual| <= abstol + reltol * max(|golden|, |actual|)`.
 #[derive(Clone, Copy, Debug)]
 pub struct ToleranceContract {
     reltol: f64,
     abstol: f64,
+    class: ContractClass,
     rationale: &'static str,
 }
 
@@ -72,6 +82,7 @@ impl ToleranceContract {
     pub const DC_VOLTAGE: Self = Self {
         reltol: 1e-3,
         abstol: 1e-6,
+        class: ContractClass::Point,
         rationale: "both solvers stop Newton at reltol 1e-3 and 1 uV",
     };
 
@@ -79,6 +90,7 @@ impl ToleranceContract {
     pub const DC_CURRENT: Self = Self {
         reltol: 1e-3,
         abstol: 1e-12,
+        class: ContractClass::Point,
         rationale: "the same reltol; the floor is both solvers' 1 pA flow tolerance, so a reverse-biased \
                     junction is not compared relatively against about zero",
     };
@@ -87,6 +99,7 @@ impl ToleranceContract {
     pub const AC_MAGNITUDE: Self = Self {
         reltol: 1e-3,
         abstol: 1e-12,
+        class: ContractClass::Point,
         rationale: "a linear solve at a frozen operating point; the floor governs the deep stopband",
     };
 
@@ -94,6 +107,7 @@ impl ToleranceContract {
     pub const AC_PHASE: Self = Self {
         reltol: 0.0,
         abstol: 1e-4,
+        class: ContractClass::Point,
         rationale: "radians, absolute; compared only where the magnitude clears its floor, never widened",
     };
 
@@ -101,6 +115,7 @@ impl ToleranceContract {
     pub const TRAN_VOLTAGE: Self = Self {
         reltol: 1e-3,
         abstol: 1e-6,
+        class: ContractClass::Point,
         rationale: "two integrators under the same reltol; the interpolation onto ngspice's grid is kept \
                     a decade below by the harness's step cap",
     };
@@ -109,6 +124,7 @@ impl ToleranceContract {
     pub const TF_RATIO: Self = Self {
         reltol: 1e-6,
         abstol: 1e-12,
+        class: ContractClass::Point,
         rationale: "a linear solve at a frozen operating point, compared with what ngspice's `.tf` prints: \
                     seven significant digits (e.g. 7.500000e-01), so half a unit of the last digit is under 1e-6 \
                     of the value; the floor is far under every gain and resistance of a twin",
@@ -118,6 +134,7 @@ impl ToleranceContract {
     pub const PZ_ROOT: Self = Self {
         reltol: 1e-9,
         abstol: 1e-8,
+        class: ContractClass::Point,
         rationale: "a generalized eigenvalue of the (G, C) pencil, compared with ngspice's `.pz`, which the twin \
                     asks for with `set numdgt=10`: it prints ten significant digits (e.g. -8.888888889e+02), so half \
                     a unit of the last digit is at most 5e-10 of the value and 1e-9 holds every printed root with a \
@@ -130,6 +147,7 @@ impl ToleranceContract {
     pub const SENSITIVITY: Self = Self {
         reltol: 1e-5,
         abstol: 1e-12,
+        class: ContractClass::Point,
         rationale: "both solvers difference the operating point under a relative parameter step of about 1e-6 \
                     (ngspice's `.sens` prints 6.249994e-04 for an exact 6.25e-04), so each carries a truncation \
                     error of that order; the bound is a decade above it, never tuned to a result",
@@ -139,9 +157,62 @@ impl ToleranceContract {
     pub const NOISE: Self = Self {
         reltol: 1e-3,
         abstol: 1e-20,
+        class: ContractClass::Point,
         rationale: "a linear solve per frequency at a frozen operating point, with the band totals integrated by ngspice's \
                     own power-law rule; the floor (V or A per root hertz) is far under every density a twin prints",
     };
+
+    /// The class of two independent random runs of one distribution (a seeded twin against ngspice's own generator). No
+    /// relative tolerance holds them: two draws differ by the standard error of the statistic they estimate. Its number is
+    /// `STATISTICAL_STANDARD_ERRORS` and the cell compares as `RandomStatistics` states; the pair bounds are zero, so
+    /// `holds` accepts only equal values and a point quantity under this class fails loud.
+    pub const STATISTICAL: Self = Self {
+        reltol: 0.0,
+        abstol: 0.0,
+        class: ContractClass::Statistical,
+        rationale: "two independent seeded runs of one distribution differ by the standard errors of their estimators; the \
+                    bound is a number of them, a false-alarm rate (about 1e-9 per statistic at six), not an accuracy; \
+                    decided by the orchestrator, approved 2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
+    };
+
+    /// Agreement bound of the bank of first-order sections of the 1/f noise with Kasdin's closed form, evaluated without noise,
+    /// from the angle of `nfmin` to pi. Derived, not measured: the bank is the trapezoid rule, in the logarithm of the width,
+    /// of the integral that is the closed form, with the widths past both ends lumped into the end sections.
+    pub const FLICKER_BANK: Self = Self {
+        reltol: 1e-3,
+        abstol: 0.0,
+        class: ContractClass::Point,
+        rationale: "derived bound of the bank (std::spice::source::waveform, `flicker_deviation`, `flicker_end_factor`), \
+                    relative to Kasdin's density at every angle from that of nfmin to pi, the sum of three terms: the spacing \
+                    of the widths, by the Poisson summation formula 2 sin(pi a/2) / sinh(pi^2/h) / (1 - e^(-pi^2/h)), at most \
+                    3.4e-4 at the widest step h = 1.05 the `where` of nfmin allows (nfmin nt >= 1e-7); the mass under the \
+                    lowest width, lumped into it, at most FLICKER_MARGIN^-(4-a) <= 50^-2 = 4e-4; the mass over the highest, \
+                    lumped into it, at most (2/FLICKER_TOP)^(2+a) <= 2.5e-5; together at most 7.7e-4 for every exponent a \
+                    in (0, 2), rounded up to 1e-3; decided by the orchestrator's class of a derived bound, approved \
+                    2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
+    };
+
+    /// Agreement bound of a function of the library with its C original in ngspice, compared on the same arguments.
+    pub const FUNCTION_GRID: Self = Self {
+        reltol: 1e-12,
+        abstol: 0.0,
+        class: ContractClass::Point,
+        rationale: "a transcription compared with its C original on the same inputs: the same operations in MSL, so only the \
+                    order of floating-point operations differs; decided by the orchestrator, approved 2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
+    };
+
+    /// The number of standard errors two runs of one distribution may differ by under `STATISTICAL`.
+    pub const STATISTICAL_STANDARD_ERRORS: f64 = 6.0;
+
+    /// Whether the contract is of the class `Statistical`: it compares the statistics of two random runs, never a point.
+    pub fn is_statistical(&self) -> bool {
+        self.class == ContractClass::Statistical
+    }
+
+    /// What the contract compares.
+    pub fn class(&self) -> ContractClass {
+        self.class
+    }
 
     /// The relative factor applied to the larger compared magnitude.
     pub fn reltol(&self) -> f64 {
@@ -259,6 +330,16 @@ mod tests {
         let text = ContractRejection::rejection(&contract, &at, 1.5e-6, 2.5e-6);
         assert!(text.contains("band 1e3 to 1e6 Hz") && text.contains(contract.rationale()), "{text}");
         assert!(contract.holds(0.0, 0.0));
+    }
+
+    #[test]
+    fn the_class_is_a_field_and_statistical_alone_is_of_the_statistical_class() {
+        assert_eq!(ToleranceContract::STATISTICAL.class(), ContractClass::Statistical);
+        assert!(ToleranceContract::STATISTICAL.is_statistical());
+        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID];
+        assert!(points.iter().all(|contract| contract.class() == ContractClass::Point && !contract.is_statistical()));
+        let same_prose = ToleranceContract { class: ContractClass::Point, ..ToleranceContract::STATISTICAL };
+        assert!(!same_prose.is_statistical(), "the class, not the rationale, says what a contract compares");
     }
 
     #[test]

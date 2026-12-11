@@ -275,10 +275,15 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let enabled = self.standalone_guard(scope, span, "a `limit`")?;
         let site = scope.analog.limits.len() as u32;
-        let name = match scope.analog.limit_name.take() {
+        let named = match scope.analog.limit_name.take() {
             Some((at, name)) if at == expr => name,
             _ => format!("limit{site}"),
         };
+        // two sites written with one name (the same `let` in two branches) are two functions: a later one is numbered, as a later `ac_stim` is, since the transpiler prints a site by its name
+        let mut name = named.clone();
+        while scope.analog.limits.iter().any(|earlier| earlier.name == name) {
+            name = if name == named { format!("{named}{site}") } else { format!("{name}_") };
+        }
         scope.analog.limits.push(AnalogSite { name, origin: origin.clone(), enabled });
         let (x, f, seed) = match enabled {
             None => {

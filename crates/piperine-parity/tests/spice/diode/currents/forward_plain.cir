@@ -1,0 +1,7 @@
+* forward below the knee with the defaults
+V1 vin 0 DC 0.8
+R1 vin out 100000
+D1 out 0 dm
+.model dm D is=1e-14
+.op
+.end

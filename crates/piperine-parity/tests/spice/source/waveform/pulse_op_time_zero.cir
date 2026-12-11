@@ -1,0 +1,6 @@
+* a pulse alone: the operating point is its value at time 0
+V1 vin 0 PULSE(0.5 3 1u 1u 1u 3u 8u)
+R1 vin out 1000
+R2 out 0 1000
+.op
+.end

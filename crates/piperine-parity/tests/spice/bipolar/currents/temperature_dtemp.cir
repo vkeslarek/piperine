@@ -1,0 +1,9 @@
+* a transistor whose temperature is the run's plus dtemp
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 0.7
+R1 vcc c 1000.0
+R2 vb b 10000.0
+Q1 c b 0 0 qm dtemp=20.0
+.model qm NPN (is=1e-16 bf=100.0)
+.op
+.end

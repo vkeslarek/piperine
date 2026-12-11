@@ -25,6 +25,17 @@
 >
 > T84 is ready to execute.
 
+> **Refinement 2026-12-10 (the model phases, 1 to 8 and 10 to 17, against `main` at `c4cb78069`).** Asked by the user (relayed by the coordinator) with phases 0 and 9 delivered and merged. No requirement and no acceptance criterion changed, and the scope is the approved one: 52 devices in MSL, 6 excluded by name. What the refinement settles, with the tasks and the design that carry it:
+>
+> - **Nothing is deferred (user, 2026-12-10).** Every model is developed in this feature; no part of a model goes to `GAPS.md` or to a later feature. A form of the language or of the core a model needs and `main` lacks is not built here and not worked around: it is a row of `tasks.md`, "Needs from spec-closure" (nine rows, SC1 to SC9, each with the refusal the binary gives today, measured on `main`), and of design §17. This supersedes the remedy SPM-26 names (a refusal with a `GAPS.md` row) for the parts of a model; the criterion's text is left as approved, and check C44 says how it is met. The closed list of design §3.9 and the exclusions D6 and D7 are the spec's own and stand.
+> - **No core change in the model phases.** T149, T150 and T151 (`GAPS.md` L101, L102, L103) were language and solver changes planned inside this feature; they are handed to `spec-closure`.
+> - **One implementation.** `interpreter-removal` (MD-92) deleted the interpreter: SPM-35's "both backends (`interp` and `rust`)" is met by the compiled design alone, and `GAPS.md` U9 records the hole. The criterion's text is left as approved.
+> - **The oracle.** D9 stands: ngspice-47. The assumption "the installed oracle reports `ngspice-47`" was true of the machine the spec was written on and is not of this one, which has the distribution's ngspice-44.2. T153 builds ngspice-47 from the official tag (`~/Git/ngspice-47`, commit `a80f6e3`) into a user prefix. Decision OD-1, recommended and taken as the default while the user is away: every parity target of the repository moves to ngspice-47 (design §6.1 weighs it against keeping two oracles).
+> - **The compact models stand on `front-end-scaling` phase 7** (`compact-model-scale`): phases 11 to 16 start when it is merged with its gates passed, and V28 alone already reaches the models of phases 4 to 8 and 10 (tasks.md, needs F1 and F2).
+> - **Paths.** The library's files are a directory per family with one ngspice device per file; an interface page is one per family (`interface/<family>.md`), as the guard `spice::interface` reads it; the walkers and gates are the modules phase 0 built. `Dependency`, below, names the tree of 2026-11-27 and is history.
+>
+> What the user is asked: the five questions at the end of "Needs from spec-closure" in `tasks.md`.
+
 **Status**: Approved
 **Approved**: 2026-11-27 - user: "The package I meant is in the stdlib… Let's ship the standard spice models as part of the language. Together with this feature, add a language variation that could be called alias or template. It makes a lot of sense that cmim(l, w) could actually be `alias CMim = SemiconductorCapacitor { cj: 2m, ... };` and that at instantiation it requires only the necessary params, with replace allowed… It makes sense for all models. This would be a language amendment worth doing. I accept the recommended options, except what I told you (no CIDER and no XSPICE). Delivery order can go from simplest to most complex, so we get fast deliveries. Please write the design and break it into tasks!" (translated from Portuguese, relayed by the coordinator)
 
@@ -296,7 +307,7 @@ ngspice-47 registers 57 devices (`src/spicelib/devices/dev.c`), one per director
 **Acceptance Criteria** (SPM-27 to SPM-36):
 
 1. Each in-scope model SHALL have twins (`.cir` and `.msl`) for every cell of its parity matrix in `design.md` §6, and a guard SHALL fail when a cell has no twin and no recorded refusal (SPM-27)
-2. WHEN a twin is compared THEN the comparison SHALL use one of the existing `ToleranceContract` constants and no other bound (SPM-28)
+2. WHEN a twin is compared THEN the comparison SHALL use one of the `ToleranceContract` constants and no other bound; the constants of 2026-11-28 are unchanged, and the class `STATISTICAL` (a number of standard errors, for two independent seeded runs of one distribution) `FLICKER_BANK` (the bank of the 1/f noise against its closed form, a derived bound) and `FUNCTION_GRID` (a function of the library against its C original of ngspice on the same arguments, reltol 1e-12) are added: decided by orchestrator, approved 2026-12-11 - user: "Caraca, tu pode aprovar sim, ta de boa" (delegated to the orchestrator) (SPM-28)
 3. IF a model does not meet a contract THEN the model SHALL be corrected, or the difference SHALL be recorded in the deviation ledger with the ngspice source lines that cause it, and the user SHALL be informed of it in the phase report (decision of 2026-11-28: informed, not asked); no contract SHALL be widened (SPM-28)
 4. Each model's twins SHALL cover each operating region of the device, each polarity, and DC sweeps on each terminal pair that the device's characteristic curves use (SPM-29)
 5. Each model with charge storage SHALL have AC twins at three bias points at least, and transient twins that switch the device through its regions (SPM-30)

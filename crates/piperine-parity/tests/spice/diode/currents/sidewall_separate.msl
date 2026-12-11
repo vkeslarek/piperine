@@ -1,0 +1,12 @@
+//! Twin of `sidewall_separate.cir`: a separate sidewall with its own emission, resistance, tunnelling and area.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module SidewallSeparate() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 3.0 }(vin, gnd);
+    let r1 = Resistor { r: 100.0 }(vin, r#out);
+    let d1 = Diode { is: 1e-14, jsw: 5e-15, pj: 4.0, ns: Some(1.3), rsw: Some(3.0), rs: 2.0, area: 2.0, jtun: 1e-10 }(r#out, gnd);
+}

@@ -1,0 +1,10 @@
+* the three resistances, the base crowding by irb and the knee exponent nkf
+V1 vcc 0 DC 10.0
+V2 vb 0 DC 2.0
+R1 vcc c 500.0
+R2 vb b 100.0
+R3 e 0 50.0
+Q1 c b e 0 qm
+.model qm NPN (is=1e-15 bf=80.0 vaf=50.0 ikf=0.02 nkf=0.6 rb=100.0 rbm=20.0 irb=0.001 re=2.0 rc=5.0)
+.op
+.end

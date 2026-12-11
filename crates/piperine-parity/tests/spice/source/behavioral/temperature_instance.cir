@@ -1,0 +1,7 @@
+* coefficients under an instance temperature of 80 C
+V1 a 0 DC 2
+V2 b 0 DC 3
+B1 out 0 V=v(a)*v(b) tc1=0.002 tc2=0.00003 temp=80
+R1 out 0 1000
+.op
+.end

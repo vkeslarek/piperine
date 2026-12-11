@@ -1,0 +1,10 @@
+//! A random waveform as the value of a voltage source across a resistor, read by the statistics test: exponential.
+mod devices;
+use devices::*;
+use std::spice::source::{RandomKind, VoltageSource, transient_noise, transient_random};
+
+module Exponential() {
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(r#out, gnd, Some(transient_random { kind: RandomKind::Exponential, ts: 1u, param1: 2.0, param2: 1.0, seed: 9 }()));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

@@ -264,6 +264,7 @@ binding
 bindings
 binds
 binning
+bipolar
 bistable
 bit
 bits
@@ -359,6 +360,7 @@ capabilities
 capability
 capable
 capacitance
+capacitances
 capacitor
 capacitors
 capacity
@@ -1822,6 +1824,7 @@ metadata
 metas
 method
 methods
+meyer
 microsecond
 microseconds
 microstep
@@ -1875,6 +1878,7 @@ monitor
 monitors
 monodromy
 more
+mos
 mosfet
 mosfets
 most
@@ -3098,6 +3102,7 @@ transcendental
 transconductance
 transfer
 transient
+transistor
 transients
 transition
 transitions
@@ -3469,6 +3474,9 @@ subsequence
 interest
 fuses
 were
+bins
+squares
+steep
 spike
 compilers
 figures

@@ -1,0 +1,7 @@
+* the correction del gives narrow and short: an RC low-pass at 1 kOhm read at five frequencies per decade
+V1 vin 0 DC 0 AC 1
+R1 vin out 1000
+C1 out 0 cm l=40u w=30u
+.model cm C cj=1m cjsw=0.2n del=1u
+.ac dec 5 1k 10Meg
+.end

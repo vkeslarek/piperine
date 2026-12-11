@@ -1,0 +1,12 @@
+//! Twin of `gate_charging.cir`: a gate charged through 100 Ohm from 0 V past its threshold by a pulse.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, pulse};
+
+module GateCharging() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    let v1 = VoltageSource { }(vin, gnd, Some(pulse { v1: 0.0, v2: 5.0, td: 0.0, tr: 200n, tf: 1.0, pw: Some(1.0), per: Some(2.0) }()));
+    let r1 = Resistor { r: 100.0 }(vin, g);
+    let m1 = MeyerGate { cox: 3.9 * 8.854214871e-12 / 1e-7, cgso: 3e-9, cgdo: 2e-9, cgbo: 1e-9, w: 1e-3, l: 1e-4 }(g, gnd, gnd, gnd);
+}

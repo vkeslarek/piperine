@@ -1,0 +1,7 @@
+* VoltageControlledCurrentSource with a negative gain
+V1 vin 0 DC 1
+R1 vin 0 1000
+G1 0 out vin 0 -2m m=2
+RL out 0 1000
+.op
+.end

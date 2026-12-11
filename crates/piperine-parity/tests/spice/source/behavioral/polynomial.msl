@@ -1,0 +1,14 @@
+//! Twin of `polynomial.cir`: a polynomial of two voltages, the form a POLY source translates to.
+mod devices;
+use devices::*;
+use std::spice::source::{BehavioralVoltageSource, VoltageSource};
+
+module Polynomial() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 2.0 }(a, gnd);
+    let v2 = Source { dc: 3.0 }(b, gnd);
+    let b1 = BehavioralVoltageSource { }(r#out, gnd, 0.5 + 1.0 * v(a, gnd) + 2.0 * v(b, gnd) + 0.25 * v(a, gnd) * v(b, gnd) + 0.1 * v(a, gnd) * v(a, gnd));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

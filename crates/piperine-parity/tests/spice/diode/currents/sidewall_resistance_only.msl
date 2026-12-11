@@ -1,0 +1,12 @@
+//! Twin of `sidewall_resistance_only.cir`: a sidewall resistance given with no sidewall current.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module SidewallResistanceOnly() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 3.0 }(vin, gnd);
+    let r1 = Resistor { r: 100.0 }(vin, r#out);
+    let d1 = Diode { is: 1e-14, pj: 4.0, rsw: Some(3.0), rs: 2.0 }(r#out, gnd);
+}

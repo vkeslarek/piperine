@@ -1,1 +1,17 @@
-//! The SPICE source: independent and behavioural sources and their waveforms (V, I, B). No module is delivered yet.
+//! The SPICE source: independent and behavioural sources and their waveforms (V, I, B). The independent sources are delivered.
+
+pub mod voltage_source;
+
+pub mod current_source;
+
+pub use voltage_source::VoltageSource;
+
+pub use current_source::CurrentSource;
+
+pub mod waveform;
+
+pub use waveform::{RandomKind, amplitude_modulated, exponential, frequency_modulated, piecewise_linear, pulse, sine, transient_noise, transient_random};
+
+pub mod behavioral;
+
+pub use behavioral::{BehavioralCurrentSource, BehavioralVoltageSource};

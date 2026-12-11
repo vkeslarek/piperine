@@ -35,7 +35,7 @@ pub struct ContractName {
 
 impl ContractName {
     /// Every contract of `contract.rs`, by the name of its constant.
-    const ALL: [ContractName; 9] = [
+    const ALL: [ContractName; 11] = [
         ContractName { name: "DC_VOLTAGE", contract: ToleranceContract::DC_VOLTAGE },
         ContractName { name: "DC_CURRENT", contract: ToleranceContract::DC_CURRENT },
         ContractName { name: "AC_MAGNITUDE", contract: ToleranceContract::AC_MAGNITUDE },
@@ -45,6 +45,8 @@ impl ContractName {
         ContractName { name: "PZ_ROOT", contract: ToleranceContract::PZ_ROOT },
         ContractName { name: "SENSITIVITY", contract: ToleranceContract::SENSITIVITY },
         ContractName { name: "NOISE", contract: ToleranceContract::NOISE },
+        ContractName { name: "STATISTICAL", contract: ToleranceContract::STATISTICAL },
+        ContractName { name: "FLICKER_BANK", contract: ToleranceContract::FLICKER_BANK },
     ];
 
     /// The contract whose constant is called `name`; a name that is no constant is refused, listing the constants.
@@ -77,6 +79,8 @@ pub enum CellBody {
         quantities: Vec<String>,
         /// The contract that judges the comparison.
         contract: ContractName,
+        /// The instance of the twin whose stimulus is the input of a pole-zero run, when the cell has one.
+        input: Option<String>,
     },
     /// No twin, and the reason there is none.
     Refused {
@@ -116,7 +120,7 @@ impl Matrix {
     const ANALYSES: [&'static str; 9] = ["op", "dc", "ac", "tran", "noise", "tf", "pz", "sens", "distortion"];
 
     /// The keys a cell may hold; any other key, a number among them, is refused.
-    const KEYS: [&'static str; 6] = ["condition", "analysis", "case", "quantities", "contract", "reason"];
+    const KEYS: [&'static str; 7] = ["condition", "analysis", "case", "quantities", "contract", "reason", "input"];
 
     /// The matrix `matrix.toml` of `directory` holds.
     pub fn read(directory: &Path) -> Result<Matrix, MatrixRefusal> {
@@ -177,7 +181,8 @@ impl Matrix {
                 let contract = Matrix::text(number, table, "contract")?.ok_or_else(|| MatrixRefusal::new(format!("cell {number}: the twin `{case}` names no `contract`")))?;
                 let quantities = table.get("quantities").and_then(toml::Value::as_array).ok_or_else(|| MatrixRefusal::new(format!("cell {number}: the twin `{case}` lists no `quantities`")))?;
                 let quantities: Result<Vec<String>, MatrixRefusal> = quantities.iter().map(|quantity| quantity.as_str().map(str::to_string).ok_or_else(|| MatrixRefusal::new(format!("cell {number}: a quantity is not a string")))).collect();
-                Ok(CellBody::Twin { case, quantities: quantities?, contract: ContractName::resolve(&contract).map_err(|refusal| MatrixRefusal::new(format!("cell {number}: {refusal}")))? })
+                let contract = ContractName::resolve(&contract).map_err(|refusal| MatrixRefusal::new(format!("cell {number}: {refusal}")))?;
+                Ok(CellBody::Twin { case, quantities: quantities?, contract, input: Matrix::text(number, table, "input")? })
             }
         }
     }

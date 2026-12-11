@@ -1,1 +1,5 @@
-//! The SPICE bipolar: the bipolar transistors (Q). No module is delivered yet.
+//! The SPICE bipolar transistor (Q). The currents and the temperature update of the junction transistor are delivered.
+
+pub mod bjt;
+
+pub use bjt::{Bjt, BjtPolarity};

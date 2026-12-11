@@ -1,0 +1,6 @@
+* a negative DC value
+V1 vin 0 DC -2.5
+R1 vin out 1000
+R2 out 0 3000
+.op
+.end

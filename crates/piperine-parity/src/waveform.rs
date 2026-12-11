@@ -17,6 +17,11 @@ impl Waveform {
         Waveform { times, values }
     }
 
+    /// The first and the last time of the result.
+    pub fn span(&self) -> (f64, f64) {
+        (self.times[0], self.times[self.times.len() - 1])
+    }
+
     /// The value at `t`, linear between the two bracketing steps; `None` outside the first and
     /// last time of the result (nothing is extrapolated).
     pub fn at(&self, t: f64) -> Option<f64> {

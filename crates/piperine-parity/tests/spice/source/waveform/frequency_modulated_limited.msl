@@ -1,0 +1,12 @@
+//! Twin of `frequency_modulated_limited.cir`: a modulation index above fc/fm is limited to it.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, amplitude_modulated, frequency_modulated, piecewise_linear};
+
+module FrequencyModulatedLimited() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(vin, gnd, Some(frequency_modulated { vo: 0.0, va: 1.0, fc: 100k, mdi: 50.0, fm: 20k }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

@@ -1,0 +1,113 @@
+# The parity matrix of the linear controlled sources (design §6.2): the library's four against ngspice-47.
+
+[[cell]]
+condition = "a voltage-controlled voltage source"
+analysis = "op"
+case = "vcvs"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a voltage-controlled current source with a multiplier"
+analysis = "op"
+case = "vccs"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a current-controlled current source"
+analysis = "op"
+case = "cccs"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a current-controlled voltage source"
+analysis = "op"
+case = "ccvs"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "VoltageControlledVoltageSource read in AC"
+analysis = "ac"
+case = "vcvs_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "VoltageControlledVoltageSource transfer function"
+analysis = "tf"
+case = "vcvs_tf"
+quantities = ["gain", "output_resistance", "input_resistance"]
+contract = "TF_RATIO"
+
+[[cell]]
+condition = "VoltageControlledVoltageSource with a negative gain"
+analysis = "op"
+case = "vcvs_negative"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "VoltageControlledCurrentSource read in AC"
+analysis = "ac"
+case = "vccs_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "VoltageControlledCurrentSource transfer function"
+analysis = "tf"
+case = "vccs_tf"
+quantities = ["gain", "output_resistance", "input_resistance"]
+contract = "TF_RATIO"
+
+[[cell]]
+condition = "VoltageControlledCurrentSource with a negative gain"
+analysis = "op"
+case = "vccs_negative"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "CurrentControlledCurrentSource read in AC"
+analysis = "ac"
+case = "cccs_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "CurrentControlledCurrentSource transfer function"
+analysis = "tf"
+case = "cccs_tf"
+quantities = ["gain", "output_resistance", "input_resistance"]
+contract = "TF_RATIO"
+
+[[cell]]
+condition = "CurrentControlledCurrentSource with a negative gain"
+analysis = "op"
+case = "cccs_negative"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "CurrentControlledVoltageSource read in AC"
+analysis = "ac"
+case = "ccvs_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "CurrentControlledVoltageSource transfer function"
+analysis = "tf"
+case = "ccvs_tf"
+quantities = ["gain", "output_resistance", "input_resistance"]
+contract = "TF_RATIO"
+
+[[cell]]
+condition = "CurrentControlledVoltageSource with a negative gain"
+analysis = "op"
+case = "ccvs_negative"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"

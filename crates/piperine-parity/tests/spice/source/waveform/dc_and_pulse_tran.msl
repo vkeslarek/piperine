@@ -1,0 +1,12 @@
+//! Twin of `dc_and_pulse_tran.cir`: a DC value beside a pulse: the transient follows the waveform.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, pulse, sine, piecewise_linear};
+
+module DcAndPulseTran() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { dc: Some(2.0) }(vin, gnd, Some(pulse { v1: 0.5, v2: 3.0, td: 1u, tr: 1u, tf: 1u, pw: Some(3u), per: Some(8u) }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

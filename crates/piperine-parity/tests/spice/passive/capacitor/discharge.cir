@@ -1,0 +1,7 @@
+* a capacitor discharged from 1 V: an RC at 1 kOhm and 1.59 nF from the initial voltage 1.0 The run stops after 2.5 time constants: past that the tail is below the relative band of the contract, and the two integrators differ by their own truncation error there.
+V1 vin 0 DC 0
+R1 vin out 1000
+C1 out 0 1.5915494309189535e-9 ic=1.0
+.options interp
+.tran 0.1u 4u uic
+.end

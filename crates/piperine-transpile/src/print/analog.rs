@@ -425,7 +425,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The read `s` named `name` at the real `RealDual<slots>`, when it is a composite param that holds
     /// a real: it decodes at `f64` and the block takes it at its own real (`lift.rs`).
-    fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
+    pub(crate) fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
         let (PlanSource::Param(p) | PlanSource::ParamPrevious(p)) = s else { return None };
         let ty = &self.body.params().get(p as usize)?.value_type;
         if !self.body.ir().is_composite_value(ty) {

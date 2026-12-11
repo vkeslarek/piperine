@@ -1,0 +1,8 @@
+* the network behind the input: a capacitor across the series resistor gives one finite zero and one finite pole
+* ngspice shorts a node a voltage source pins, so the source of the twin is left out here
+R1 in out 1k
+C2 in out 0.5u
+R2 out 0 3k
+C1 out 0 1u
+.pz in 0 out 0 vol pz
+.end

@@ -1,0 +1,60 @@
+# The parity matrix of the independent sources (design §6.2): the library's VoltageSource and CurrentSource against ngspice-47.
+
+[[cell]]
+condition = "a DC voltage source"
+analysis = "op"
+case = "voltage_dc"
+quantities = ["v(vin)", "v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a DC current source with a multiplier"
+analysis = "op"
+case = "current_dc"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an AC source of magnitude and phase"
+analysis = "ac"
+case = "voltage_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "an AC source given only its phase"
+analysis = "ac"
+case = "voltage_ac_phase_only"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a DC value and an AC value together"
+analysis = "ac"
+case = "voltage_dc_and_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "an AC current source with a multiplier"
+analysis = "ac"
+case = "current_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a negative DC value"
+analysis = "op"
+case = "voltage_negative_dc"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "source stepping"
+analysis = "op"
+reason = "the circuit that needs source stepping is a junction circuit (the first one that fails plain Newton is a diode with its series resistor, whose currents are T48); until the diode is in the library there is no twin of it that does not use a device of the cell's own"
+
+[[cell]]
+condition = "a swept source"
+analysis = "dc"
+reason = "the walker sweeps an instance of the twin by its name, and a module with a value input (VoltageSource, CurrentSource) is not an instance of the IR: E0801 'no instance of that path' (need SC11 of tasks.md, first task T25)"

@@ -1,0 +1,134 @@
+# The parity matrix of the inductors (design §6.2): the library's Inductor, GeometricInductor and MutualInductor against ngspice-47.
+
+[[cell]]
+condition = "an inductor by value"
+analysis = "ac"
+case = "value"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a coupled pair"
+analysis = "ac"
+case = "transformer"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "an inductor by geometry"
+analysis = "ac"
+case = "geometry"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the instance temperature and its coefficients"
+analysis = "ac"
+case = "instance_temperature"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "dtemp over the run temperature"
+analysis = "ac"
+case = "delta_temperature"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a model that gives the value, with tnom and coefficients"
+analysis = "ac"
+case = "model_value"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "m and scale"
+analysis = "ac"
+case = "multiplier"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a solenoid given its cross section"
+analysis = "ac"
+case = "geometry_section"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a coil under 1 um: no correction factor"
+analysis = "ac"
+case = "geometry_small"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a long solenoid, where the diameter is below the length"
+analysis = "ac"
+case = "geometry_long"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a stout coil, where the diameter exceeds the length"
+analysis = "ac"
+case = "geometry_stout"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the turns given on the instance"
+analysis = "ac"
+case = "instance_turns"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a series RLC around its resonance"
+analysis = "ac"
+case = "rlc"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a coupled pair at k 0.1"
+analysis = "ac"
+case = "transformer_weak"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a coupled pair at k 1"
+analysis = "ac"
+case = "transformer_tight"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a coupled pair at k -0.7"
+analysis = "ac"
+case = "transformer_negative"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "three windings coupled pairwise"
+analysis = "ac"
+case = "three_windings"
+quantities = ["v(b)", "v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "an inductor from an initial current"
+analysis = "tran"
+case = "ic"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a coupled pair in a transient"
+analysis = "tran"
+case = "transformer_tran"
+quantities = ["v(b)"]
+contract = "TRAN_VOLTAGE"

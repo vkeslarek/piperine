@@ -1,0 +1,184 @@
+// Derived from ngspice-47: src/spicelib/devices/bjt/bjttemp.c, src/spicelib/devices/devsup.c, src/spicelib/devices/dio/diotemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The functions every junction of `std::spice` shares: the temperature laws of the junction potential, the capacitance and
+//! the saturation current, the depletion charge with its linearization above `fc`, the critical voltage, the breakdown
+//! matching and `limitlog`. Each is a pure function that restates lines of ngspice's `diotemp.c`, `bjttemp.c` or `devsup.c`
+//! in their order; a device passes its own parameters. The one `limit` form of a junction, `pnjlim`, is `std`'s.
+
+use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE, REFERENCE_TEMPERATURE, ROOT_TWO};
+
+/// ngspice's default relative tolerance of the simulator (`RELTOL`, 1e-3): the tolerance of the breakdown matching of
+/// `diotemp.c` is `ckt->CKTreltol` times the breakdown current.
+pub const RELATIVE_TOLERANCE: f64 = 1e-3;
+
+/// The thermal voltage `k T / q` at `kelvin` [V] (`CONSTKoverQ * Temp`).
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub fn thermal_voltage(kelvin: f64) -> f64 {
+    BOLTZMANN_OVER_CHARGE * kelvin
+}
+
+/// The band-gap energy at `kelvin` [eV]: `activation - first * T^2 / (T + second)`. ngspice's silicon law (`tlev` 0 and 1 of
+/// a diode, every temperature law of the bipolar transistor) is `activation = 1.16`, `first = 7.02e-4`, `second = 1108`; the
+/// law `tlev` 2 of a diode takes the model's `eg`, `gap1` and `gap2`.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/bjt/bjttemp.c`; see `std/spice/NOTICE`.
+pub fn band_gap_energy(activation: f64, first: f64, second: f64, kelvin: f64) -> f64 {
+    activation - (first * kelvin * kelvin) / (kelvin + second)
+}
+
+/// The shift of the built-in potential at `kelvin` for a band gap of `band_gap` [V]: `pbfact` of `diotemp.c`, with the
+/// constant 1.1150877 of ngspice (the band gap of silicon at 300 K in its law).
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/bjt/bjttemp.c`; see `std/spice/NOTICE`.
+pub fn built_in_potential_shift(kelvin: f64, band_gap: f64) -> f64 {
+    let arg = -band_gap / (2.0 * BOLTZMANN * kelvin) + 1.1150877 / (BOLTZMANN * (REFERENCE_TEMPERATURE + REFERENCE_TEMPERATURE));
+    -2.0 * thermal_voltage(kelvin) * (1.5 * (kelvin / REFERENCE_TEMPERATURE).ln() + CHARGE * arg)
+}
+
+/// The potential of the junction at the reference temperature, from the one given at `nominal` kelvin: `pbo` of `diotemp.c`.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub fn reference_potential(potential: f64, nominal: f64, nominal_gap: f64) -> f64 {
+    (potential - built_in_potential_shift(nominal, nominal_gap)) / (nominal / REFERENCE_TEMPERATURE)
+}
+
+/// The junction potential at `kelvin` by the law of `tlevc` 0 (`tJctPot`): `pbfact + fact2 * pbo`.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub fn potential_at_temperature(potential: f64, nominal: f64, kelvin: f64, nominal_gap: f64, gap: f64) -> f64 {
+    built_in_potential_shift(kelvin, gap) + (kelvin / REFERENCE_TEMPERATURE) * reference_potential(potential, nominal, nominal_gap)
+}
+
+/// The zero-bias capacitance at `kelvin` by the law of `tlevc` 0 (`tJctCap`): the value at `nominal` is first brought to the
+/// reference temperature through the grading coefficient and the potential, then to `kelvin`. The factor 400e-6 is ngspice's
+/// (4e-4 in `bjttemp.c`).
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/bjt/bjttemp.c`; see `std/spice/NOTICE`.
+pub fn capacitance_at_temperature(
+    capacitance: f64,
+    grading: f64,
+    potential: f64,
+    nominal: f64,
+    kelvin: f64,
+    nominal_gap: f64,
+    gap: f64,
+) -> f64 {
+    let base = reference_potential(potential, nominal, nominal_gap);
+    let old = (potential - base) / base;
+    let new = (potential_at_temperature(potential, nominal, kelvin, nominal_gap, gap) - base) / base;
+    capacitance / (1.0 + grading * (400e-6 * (nominal - REFERENCE_TEMPERATURE) - old)) * (1.0 + grading * (400e-6 * (kelvin - REFERENCE_TEMPERATURE) - new))
+}
+
+/// The junction potential at `kelvin` by the law of `tlevc` 1: linear in the distance from the reference temperature.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub fn linear_potential(potential: f64, coefficient: f64, kelvin: f64) -> f64 {
+    potential - coefficient * (kelvin - REFERENCE_TEMPERATURE)
+}
+
+/// The zero-bias capacitance at `kelvin` by the law of `tlevc` 1.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub fn linear_capacitance(capacitance: f64, coefficient: f64, kelvin: f64) -> f64 {
+    capacitance * (1.0 + coefficient * (kelvin - REFERENCE_TEMPERATURE))
+}
+
+/// The factor of a saturation current from `nominal` to `kelvin` by the law of `tlev` 0 and 1: `exp(arg1 + arg2)` with
+/// `arg1 = (T / Tn - 1) * activation / (emission * vt)` and `arg2 = exponent / emission * ln(T / Tn)`.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub fn saturation_factor_linear(kelvin: f64, nominal: f64, activation: f64, emission: f64, exponent: f64) -> f64 {
+    let arg1 = ((kelvin / nominal) - 1.0) * activation / (emission * thermal_voltage(kelvin));
+    let arg2 = exponent / emission * (kelvin / nominal).ln();
+    (arg1 + arg2).exp()
+}
+
+/// The factor of a saturation current from `nominal` to `kelvin` by the law of `tlev` 2: `exp(arg0 - arg1 + arg2)` with the
+/// band gaps `nominal_gap` and `gap` in place of the activation energy. The tunnelling currents pass their gaps multiplied
+/// by `keg`.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub fn saturation_factor_band_gap(
+    kelvin: f64,
+    nominal: f64,
+    nominal_gap: f64,
+    gap: f64,
+    emission: f64,
+    exponent: f64,
+) -> f64 {
+    let arg0 = nominal_gap / (emission * thermal_voltage(nominal));
+    let arg1 = gap / (emission * thermal_voltage(kelvin));
+    let arg2 = exponent / emission * (kelvin / nominal).ln();
+    (arg0 - arg1 + arg2).exp()
+}
+
+/// The critical voltage of a junction, from its emission voltage `emission_voltage` (`n * vt`) and its saturation current:
+/// `vte * ln(vte / (sqrt(2) * is))`, the first iterate of the limiting and the seed of `limit`.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub fn critical_voltage(emission_voltage: f64, saturation_current: f64) -> f64 {
+    emission_voltage * (emission_voltage / (ROOT_TWO * saturation_current)).ln()
+}
+
+/// The depletion charge of a junction at `voltage`: `czero * pot * (1 - arg^(1 - m)) / (1 - m)` below `coefficient * pot`,
+/// and its linearization above it, `czero * f1 + czero / f2 * (f3 * (v - fc pot) + m / (2 pot) * (v^2 - (fc pot)^2))`.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/dio/dioload.c`; see `std/spice/NOTICE`.
+pub fn depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64, coefficient: f64) -> f64 {
+    let boundary = coefficient * potential;
+    if voltage < boundary {
+        let arg = 1.0 - voltage / potential;
+        let sarg = (-grading * arg.ln()).exp();
+        potential * capacitance * (1.0 - arg * sarg) / (1.0 - grading)
+    } else {
+        let xfc = (1.0 - coefficient).ln();
+        let f1 = potential * (1.0 - ((1.0 - grading) * xfc).exp()) / (1.0 - grading);
+        let f2 = ((1.0 + grading) * xfc).exp();
+        let f3 = 1.0 - coefficient * (1.0 + grading);
+        capacitance * f1 + (capacitance / f2) * (f3 * (voltage - boundary) + (grading / (potential + potential)) * (voltage * voltage - boundary * boundary))
+    }
+}
+
+/// The depletion capacitance at `voltage`: `czero * arg^(-m)` below `coefficient * pot`, and `czero / f2 * (f3 + m v / pot)` above.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/dio/dioload.c`; see `std/spice/NOTICE`.
+pub fn depletion_capacitance(voltage: f64, capacitance: f64, potential: f64, grading: f64, coefficient: f64) -> f64 {
+    let boundary = coefficient * potential;
+    if voltage < boundary {
+        capacitance * (-grading * (1.0 - voltage / potential).ln()).exp()
+    } else {
+        let xfc = (1.0 - coefficient).ln();
+        let f2 = ((1.0 + grading) * xfc).exp();
+        let f3 = 1.0 - coefficient * (1.0 + grading);
+        (capacitance / f2) * (f3 + grading * voltage / potential)
+    }
+}
+
+/// The breakdown voltage a diode's reverse exponential must have for its current to meet the forward one at `current`
+/// (`ibv`): the 25-step fixed-point iteration of `diotemp.c`, stopped when the current is within `RELATIVE_TOLERANCE` of
+/// `current`. `breakdown` is the breakdown voltage at the device's temperature, `saturation` the total saturation current,
+/// `thermal` the thermal voltage and `emission` the breakdown emission coefficient. When `current` is below
+/// `saturation * breakdown / thermal` the two regions cannot be matched and `breakdown` itself is returned, as ngspice does.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub fn matched_breakdown_voltage(breakdown: f64, current: f64, saturation: f64, thermal: f64, emission: f64) -> f64 {
+    if current < saturation * breakdown / thermal {
+        breakdown
+    } else {
+        let tolerance = RELATIVE_TOLERANCE * current;
+        let matched = breakdown - emission * thermal * (1.0 + current / saturation).ln();
+        let iteration = 0;
+        while iteration < 25 {
+            matched = breakdown - emission * thermal * (current / saturation + 1.0 - matched / thermal).ln();
+            let reached = saturation * (((breakdown - matched) / (emission * thermal)).exp() - 1.0 + matched / thermal);
+            if (reached - current).abs() <= tolerance {
+                break;
+            }
+            iteration += 1;
+        }
+        matched
+    }
+}
+
+/// The logarithmic damping of a temperature rise: beyond `tolerance` from `old`, `new` is brought back by the base-10
+/// logarithm of how far it went (`DEVlimitlog`); a NaN on either side gives 0. `limitlog(x, x, t) == x`, as `limit` asks.
+/// From ngspice-47 `src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
+pub fn limitlog(new: f64, old: f64, tolerance: f64) -> f64 {
+    if new.is_nan() || old.is_nan() {
+        0.0
+    } else if new > old + tolerance {
+        old + tolerance + ((new - old) / tolerance).log10()
+    } else if new < old - tolerance {
+        old - tolerance - ((old - new) / tolerance).log10()
+    } else {
+        new
+    }
+}

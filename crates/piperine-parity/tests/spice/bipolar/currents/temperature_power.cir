@@ -1,0 +1,9 @@
+* the power law of the currents
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 0.4
+R1 vcc c 1000.0
+R2 vb b 10000.0
+Q1 c b 0 0 qm temp=70.0
+.model qm NPN (is=1e-16 bf=100.0 tlev=3 tis1=0.001 tis2=1e-05 ise=1e-14 tise1=0.002 tise2=1e-06 isc=2e-14 tisc1=0.001 tisc2=2e-06 iss=1e-14 tiss1=0.002 tiss2=1e-06 tnom=30.0 ibe=2e-16 ibc=3e-16)
+.op
+.end

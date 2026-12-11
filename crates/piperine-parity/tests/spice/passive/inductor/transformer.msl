@@ -1,0 +1,16 @@
+//! Twin of `transformer.cir`: the coupling connects the `link` nodes of the two windings.
+mod devices;
+use devices::*;
+use std::spice::passive::{Inductor, MutualInductor};
+
+module Transformer() {
+    signal vin: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 100.0 }(vin, a);
+    let l1 = Inductor { l: 1m }(a, gnd);
+    let l2 = Inductor { l: 4m }(b, gnd);
+    let k1 = MutualInductor { k: 0.9 }(l1.link, l2.link);
+    let rl = Resistor { r: 1000.0 }(b, gnd);
+}

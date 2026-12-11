@@ -1,0 +1,12 @@
+//! Twin of `geometry.cir`: capacitance by geometry.
+mod devices;
+use devices::*;
+use std::spice::passive::{Capacitor, SemiconductorCapacitor};
+
+module Geometry() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let c1 = SemiconductorCapacitor { cj: Some(1.2m), cjsw: 0.3n, l: 20u, w: 15u, narrow: Some(0.5u), short: Some(0.7u) }(r#out, gnd);
+}

@@ -244,3 +244,34 @@ i	the current of a term, as the Book's listings of "Writing a device" name it
 d	the data pin of a flip-flop, as the Book's listings of "Writing a device" name it
 q	the stored output of a flip-flop, as the Book's listings of "Writing a device" name it
 g	the number of a group of a fused unit's call, counted from 1 (design.md §8.4: group g of a call made at microstep n lands at n + g)
+deck	the text of one SPICE circuit with its analysis card
+fourier	the Fourier analysis of ngspice (`.four`)
+harmonic	a multiple of the fundamental frequency in a Fourier table
+harmonics	the harmonic table of a Fourier analysis
+distortion	the harmonic distortion analysis (a transient and a Fourier table)
+variance	the second central moment of a random waveform
+bands	the frequency bands of a power spectrum
+fundamental	the first harmonic of a Fourier table
+clipped	cut off by a limiter: a clipped sine
+controlled	the family of controlled sources of ngspice (E, G, F, H), std::spice::controlled
+moments	the mean and the variance of a distribution
+behavioral	the family of expression sources of ngspice (B), std::spice::source
+ceilings	the number of params a matrix may leave unset, a ratchet
+kurtosis	the fourth moment over the squared variance, the weight of the tails
+periodogram	the squared magnitude of the transform of a sample sequence at each bin
+butterflies	the paired additions of one stage of a radix-2 transform
+smoothed	made by a moving average, a sequence of a coloured spectrum
+transform	the Fourier transform of a sample sequence
+peaks	is largest
+spectrum	the power of a signal by frequency
+flicker	the 1/f noise, power falling with frequency
+statistical	of independent random runs compared by standard errors
+stepping	the ramp of source values used to find an operating point
+defaulted	set to its default value
+gaussian	normally distributed
+poisson	of the Poisson distribution
+telegraph	a random two-level signal
+steps	scales by the source-stepping factor
+stepped	scaled by the source-stepping factor
+hann	the Hann window, a raised cosine a sample sequence is weighted by before its transform
+nfmin	the lowest frequency the 1/f noise of transient_noise follows (its param)

@@ -1,0 +1,12 @@
+//! Twin of `amplitude_modulated.cir`: an amplitude-modulated carrier.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, amplitude_modulated, frequency_modulated, piecewise_linear};
+
+module AmplitudeModulated() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(vin, gnd, Some(amplitude_modulated { vo: 0.1, vmo: 1.0, vma: 0.5, fm: 10k, fc: 100k, td: 1.013u, phasem: 30.0, phasec: 10.0 }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

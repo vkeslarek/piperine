@@ -1,0 +1,7 @@
+* AC magnitude and phase of a matched line (the transfer is exp(-j w td))
+V1 s 0 DC 0 AC 1
+Rs s a 50
+T1 a 0 b 0 Z0=50 TD=10.07n
+Rl b 0 50
+.ac dec 10 1Meg 100Meg
+.end

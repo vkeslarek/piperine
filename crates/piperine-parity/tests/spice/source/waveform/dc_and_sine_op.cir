@@ -1,0 +1,6 @@
+* a DC value beside a sine: the operating point is the DC value
+V1 vin 0 DC 2 SIN(0.5 1 1k 0 0 30)
+R1 vin out 1000
+R2 out 0 1000
+.op
+.end

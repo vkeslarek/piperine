@@ -1,0 +1,14 @@
+//! Twin of `cccs_tf.cir`.
+mod devices;
+use devices::*;
+use std::spice::controlled::CurrentControlledCurrentSource;
+
+module CccsTf() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(mid, gnd);
+    let rl = Resistor { r: 1000.0 }(r#out, gnd);
+    let f1 = CurrentControlledCurrentSource { gain: 3.0 }(gnd, r#out, vin, mid);
+}

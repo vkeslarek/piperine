@@ -1,0 +1,12 @@
+//! Twin of `tunnel_band_gap.cir`: tunnelling by the band-gap law with its own gap coefficients, exponent and activation factor.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module TunnelBandGap() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: -0.8 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let d1 = Diode { is: 1e-9, jtun: 2e-9, ntun: 4.0, tlev: 2, gap1: 5e-4, gap2: 900.0, keg: 1.1, xtitun: 2.5, tnom: 30.0, temp: Some(60.0) }(r#out, gnd);
+}

@@ -1,0 +1,6 @@
+* a 10 V divider, 1k over 3k: the derivatives of the middle node
+V1 vin 0 DC 10
+R1 vin mid 1k
+R2 mid 0 3k
+.sens v(mid)
+.end

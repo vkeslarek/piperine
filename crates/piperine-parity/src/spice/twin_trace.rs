@@ -1,0 +1,48 @@
+//! A twin run alone, with no oracle: its transient read as a waveform of one node. The tests that hold a value of the
+//! twin against an exact answer, where ngspice-47 is itself inaccurate (design §6.5), and the statistics tests read it.
+
+use std::path::Path;
+
+use piperine_solver::prelude::{AnalysisContext, Reentry, TransientAnalysisOptions};
+
+use crate::bench::Bench;
+use crate::waveform::Waveform;
+
+/// The transient of one twin file.
+pub struct TwinTrace {
+    bench: Bench,
+}
+
+impl TwinTrace {
+    /// The twin at `path`, elaborated and compiled, labelled `label` in a failure.
+    pub fn load(label: &str, path: impl AsRef<Path>) -> TwinTrace {
+        TwinTrace { bench: Bench::load_file(label, path.as_ref()) }
+    }
+
+    /// The waveform of the node `node` of the top module over a transient to `stop` whose step is capped at `step`. No step but
+    /// the last carries a re-entry state: the run is read once, so a long one holds its values and not a circuit state per step.
+    pub fn waveform(&mut self, node: &str, stop: f64, step: f64) -> Waveform {
+        self.waveforms(&[node.to_string()], stop, step).remove(0)
+    }
+
+    /// The waveforms of the nodes `nodes` of the top module over one transient, as [`waveform`](Self::waveform) runs it.
+    pub fn waveforms(&mut self, nodes: &[String], stop: f64, step: f64) -> Vec<Waveform> {
+        let mut options = TransientAnalysisOptions::new(stop, step / 4.0).with_reentry(Reentry::LastStep);
+        options.max_time_step = step / 2.0;
+        let result = self.bench.circuit().transient(options, AnalysisContext::default()).expect("transient").solve().expect("the transient of the twin solves");
+        let times: Vec<f64> = result.iter().map(|moment| moment.time()).collect();
+        nodes
+            .iter()
+            .map(|node| {
+                let identifier = self.bench.node(node);
+                let values: Vec<f64> = result.iter().map(|moment| moment.get_node(&identifier).expect("the node has a value in every step")).collect();
+                Waveform::new(times.clone(), values)
+            })
+            .collect()
+    }
+
+    /// The values of `waveform` at `count` points `(index + offset) * step`.
+    pub fn samples(waveform: &Waveform, step: f64, count: usize, offset: f64) -> Vec<f64> {
+        (0..count).map(|index| waveform.at((index as f64 + offset) * step).expect("inside the run")).collect()
+    }
+}

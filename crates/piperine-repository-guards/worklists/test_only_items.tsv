@@ -70,7 +70,6 @@ crates/piperine-numbers/src/wide.rs::WideInteger::minimum_of	-
 crates/piperine-numbers/src/wide.rs::WideUnsignedInteger::low_u128	-
 crates/piperine-parity/src/buck_fixture.rs::BuckProject::with_buck	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/compiled.rs::CompiledDevice::run_with_partials	kept: the transpile analog target reads a function's writes and partials through it
-crates/piperine-parity/src/contract.rs::ToleranceContract::phase_applies	-
 crates/piperine-parity/src/corpus.rs::Twin::command_arguments	-
 crates/piperine-parity/src/corpus.rs::Twin::expected_stdout	-
 crates/piperine-parity/src/digital_cases.rs::BenchCase::calls_per_cycle	kept: the bench targets of `piperine-api` read the device calls of a cycle; the library holds the case table
@@ -80,11 +79,8 @@ crates/piperine-parity/src/digital_session.rs::BenchSession::open_in	kept: the b
 crates/piperine-parity/src/digital_session.rs::BenchSession::open_with_files	kept: the bench targets (`digital_bench_heap`, test = false) open a case with both files named
 crates/piperine-parity/src/digital_session.rs::BenchSession::probe_value	kept: the bench targets of `piperine-api` read the last value of a case's probe
 crates/piperine-parity/src/digital_session.rs::BenchSession::table_file_text	kept: the bench target reads the probe back from the table file
-crates/piperine-parity/src/golden.rs::Golden::complex	-
 crates/piperine-parity/src/golden.rs::Golden::expect_rows	-
-crates/piperine-parity/src/golden.rs::Golden::printed_complex	-
 crates/piperine-parity/src/golden.rs::Golden::said	-
-crates/piperine-parity/src/golden.rs::Golden::same_grid	-
 crates/piperine-parity/src/golden.rs::Golden::scratch_path	-
 crates/piperine-parity/src/probe.rs::NodeVoltages::at_operating_point	kept: the parity targets read node voltages of an operating point through it
 crates/piperine-parity/src/probe.rs::OutputProbe::ac_magnitudes	kept: test support the structure tests of this crate share (P12-2, the one reading of the output node over an AC sweep)
@@ -111,7 +107,6 @@ crates/piperine-solver/src/analyses/transient.rs::TransientSolver::set_plan	kept
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_min_time_step	kept: a host bounding the transient step
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_probe_selection	kept: a host selecting probes
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_record_from	kept: the Rust host of `piperine-api`
-crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_reentry	kept: a host re-entering a transient
 crates/piperine-solver/src/circuit/builder.rs::CircuitBuilder::param_net	kept: a host naming param nets
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
 crates/piperine-solver/src/circuit/introspect.rs::IntrospectValue::as_real	kept: the parity host
@@ -127,6 +122,8 @@ crates/piperine-transpile/src/print/text.rs::Text::characters_walked	kept: the d
 crates/piperine-parity/src/digital_session.rs::BenchSession::open_with	kept: the compile bench target (`compile_bench`, test = false) opens a case against a cache of its own
 crates/piperine-parity/src/digital_session.rs::BenchSession::time_until	kept: the compile bench target opens a case up to one stage and no further
 crates/piperine-parity/src/bench.rs::Bench::load_into	kept: the bench test that must see a build (`the_rust_bench_runs_loaded_modules`) hands the settings of a cache that holds no design (test-suite-speed T4)
+crates/piperine-parity/src/spice/harmonics.rs::RandomStatistics::assert_closed_form	kept: the 1/f tests of `tests/parity/spice/source.rs` hold a run to the closed form; no other target does
+crates/piperine-parity/src/spice/walker.rs::MatrixWalker::walk_case	kept: the statistics tests of `tests/parity/spice/source.rs` run one cell of a matrix each, so a test holds one run in memory
 crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	kept: the diagnostic count of the type item tables a printer built, which proves a body of real params builds none and a composite param one (front-end-scaling T55)
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::figure	kept: the FIGURE text of a marginal gate, read by the compile bench and the scale spike (front-end-scaling A18): the base it was judged over is printed with the ratio
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::resolved_to	kept: the open gates of the compile bench resolve their lower decade to an open's spread (front-end-scaling A18, FS-P5.1 and FS-P6.3)

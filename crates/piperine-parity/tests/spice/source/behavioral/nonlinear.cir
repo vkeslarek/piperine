@@ -1,0 +1,7 @@
+* a nonlinear function of two voltages
+V1 a 0 DC 2
+V2 b 0 DC 3
+B1 out 0 V=3*tanh(v(a))+sin(v(b))*exp(-v(a)/4)
+R1 out 0 1000
+.op
+.end

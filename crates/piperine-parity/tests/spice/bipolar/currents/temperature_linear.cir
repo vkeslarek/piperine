@@ -1,0 +1,9 @@
+* the linear law of the current gain at a cold instance
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 0.8
+R1 vcc c 1000.0
+R2 vb b 10000.0
+Q1 c b 0 0 qm temp=-10.0
+.model qm NPN (is=1e-16 bf=100.0 tlev=1 tlevc=1 xtb=0.004 ise=1e-14 isc=1e-14 tnom=25.0 rc=10.0)
+.op
+.end

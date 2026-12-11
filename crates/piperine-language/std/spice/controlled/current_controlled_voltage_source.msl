@@ -1,0 +1,16 @@
+// Derived from ngspice-47: src/spicelib/devices/ccvs/ccvsload.c, src/spicelib/devices/ccvs/ccvspar.c, src/spicelib/devices/ccvs/ccvsset.c, src/spicelib/devices/ccvs/ccvssacl.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The current-controlled voltage source of ngspice (`H`).
+
+/// A current-controlled voltage source: the device owns its sensing branch `(sp, sn)`, a short (0 V) whose flow is the control; `v(p, n) = gain * i(sp, sn)`.
+/// From ngspice-47 `src/spicelib/devices/ccvs/ccvsload.c, src/spicelib/devices/ccvs/ccvspar.c, src/spicelib/devices/ccvs/ccvsset.c, src/spicelib/devices/ccvs/ccvssacl.c`; see `std/spice/NOTICE`.
+pub module CurrentControlledVoltageSource(p: Electrical, n: Electrical, sp: Electrical, sn: Electrical) {
+    /// Transresistance [ohm].
+    gain: f64;
+}
+
+analog for CurrentControlledVoltageSource {
+    v(sp, sn) +> 0.0;
+    v(p, n) +> gain * i(sp, sn);
+}

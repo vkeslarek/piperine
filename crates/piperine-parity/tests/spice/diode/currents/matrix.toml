@@ -1,0 +1,134 @@
+# The parity matrix of the diode currents and temperature (design §6.2): the library's Diode against ngspice-47, one operating point per region.
+
+[[cell]]
+condition = "forward with series resistance, the high-injection knee and recombination"
+analysis = "op"
+case = "forward_knees"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "forward below the knee with the defaults"
+analysis = "op"
+case = "forward_plain"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "reverse between -3 vte and the breakdown, with the knee and recombination"
+analysis = "op"
+case = "reverse"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "breakdown, matched to ibv, with the reverse knee"
+analysis = "op"
+case = "breakdown"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "breakdown with its own emission coefficient and a small ibv"
+analysis = "op"
+case = "breakdown_nbv"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a separate sidewall with its own emission, resistance, tunnelling and area"
+analysis = "op"
+case = "sidewall_separate"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a sidewall in the regions of the bottom junction, with its knee"
+analysis = "op"
+case = "sidewall_shared"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "tunnelling of the bottom junction and of the sidewall in reverse"
+analysis = "op"
+case = "tunnel_reverse"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the band-gap law at a hot instance, with a breakdown that moves with temperature"
+analysis = "op"
+case = "temperature_band_gap"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the SPICE law at a cold instance with the linear potential law"
+analysis = "op"
+case = "temperature_spice"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the temperature of the run raised by dtemp, resistance by its coefficients"
+analysis = "op"
+case = "temperature_rise"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "recombination with its junction potential and a grading that moves with temperature, off at the first iterate, with an initial condition that an operating point ignores"
+analysis = "op"
+case = "recombination_grading"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "tunnelling by the band-gap law with its own gap coefficients, exponent and activation factor"
+analysis = "op"
+case = "tunnel_band_gap"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the reverse current between -3 vte and the breakdown, read as the source current, which a resistor hides from the voltage"
+analysis = "op"
+case = "reverse"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the tunnelling currents of the bottom junction and of the sidewall in reverse, read as the source current, which a resistor hides from the voltage"
+analysis = "op"
+case = "tunnel_reverse"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the tunnelling current by the band-gap law, read as the source current, which a resistor hides from the voltage"
+analysis = "op"
+case = "tunnel_band_gap"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the currents of a sidewall in the regions of the bottom junction, read as the source current, which a resistor hides from the voltage"
+analysis = "op"
+case = "sidewall_shared"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a sidewall resistance given with no sidewall current (jsw 0), which ngspice accepts"
+analysis = "op"
+case = "sidewall_resistance_only"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a sidewall resistance given with no sidewall current, read as the source current"
+analysis = "op"
+case = "sidewall_resistance_only"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"

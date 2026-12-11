@@ -1,0 +1,6 @@
+* an AC source given only its phase has magnitude 1
+V1 vin 0 DC 0 acphase=90
+R1 vin out 1000
+C1 out 0 1n
+.ac dec 5 1k 10Meg
+.end
