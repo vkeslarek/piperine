@@ -25,9 +25,18 @@ impl SteppingSources {
         assert!(calls.iter().any(|line| line.contains("dc.unwrap_or(0.0) * source_scale()")), "the DC value steps outside a transient: {calls:?}");
     }
 
-    /// The lines of `text` that call `source_scale()`, code only.
-    fn calls(text: &str) -> Vec<&str> {
-        text.lines().filter(|line| !line.trim_start().starts_with("//") && line.contains("source_scale()")).collect()
+    /// The statements of `text` that call `source_scale()`, code only, one entry for each call. The formatter breaks a
+    /// statement over lines, so a statement is the text between two `;`, its whitespace collapsed to single spaces.
+    fn calls(text: &str) -> Vec<String> {
+        let code: Vec<&str> = text.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
+        let collapsed = code.join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut calls = Vec::new();
+        for statement in collapsed.split(';').filter(|statement| statement.contains("source_scale()")) {
+            for _ in statement.matches("source_scale()") {
+                calls.push(statement.trim().to_string());
+            }
+        }
+        calls
     }
 
     /// The guard every use of the factor in a transient's waveform or expression is written under.
