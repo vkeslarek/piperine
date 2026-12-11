@@ -31,7 +31,7 @@ language: it sets params, drives the top ports and reads everything.
 ### 0.2 Notation
 
 **Section numbers.** Sections are numbered §1 … §23 across Parts I–VIII. Numbers are stable
-across files. Appendices are lettered A–H; their items are cited as `A.2`, `B.3`, `G.6`.
+across files. Appendices are lettered A–I; their items are cited as `A.2`, `B.3`, `G.6`.
 
 **Rule numbers.** One convention holds in every file.
 
@@ -81,7 +81,9 @@ fixes a behavior that the design left vague or silent. Such a note is normative.
 `nn` a number inside it. Each error table gives the code, the condition and the phase.
 A code names one condition, and a condition has one code, owned by the part that states the
 rule. Another part's table lists that condition as a row keyed by the owning section, with
-the code in parentheses. Numbers are not reused: a gap in a sequence is a retired code.
+the code in parentheses. **A gap in a sequence means nothing.** A code that was used and
+retired is listed in [Appendix G](appendix_g_scope.md) under the section that retired it, and
+only there; a number is not reused, whether it was retired or never assigned.
 
 | Prefix | Owner |
 | --- | --- |
@@ -95,6 +97,17 @@ the code in parentheses. Numbers are not reused: a gap in a sequence is a retire
 | `E08xx` | [Part VIII](part_viii_host.md) |
 | `E09xx` | [Appendix A](appendix_a_lexical.md) |
 
+**Warning codes.** A warning has a code `Wppnn`, with the same `pp` as an error of the same
+part, and is listed in the error table of the part that states it (the tables carry a row of
+kind *warning*): `W0101` (`x as T` with `x: T`), `W0301` (a connected `in` port discards its
+`= value`), `W0501` (a non-finite value of a `cross` expression). A warning changes no result
+and no exit status; with `--deny-warnings` the implementation treats each as an error.
+
+**The `E0511` row.** `E0511` has the prefix of [Part V](part_v_execution.md) and belongs to its
+table. Part III's table ([§8.2](part_iii_structure.md#82-the-body)) carries it as a row keyed by
+the owning section of Part V, with the code in parentheses, as the rule above says; the row
+with its text and phase *run* is written once, in Part V.
+
 ### 0.3 Conformance
 
 The words **MUST**, **MUST NOT**, **SHALL**, **SHOULD** and **MAY** are used as in RFC 2119.
@@ -106,13 +119,29 @@ The words **MUST**, **MUST NOT**, **SHALL**, **SHOULD** and **MAY** are used as 
 3. An implementation **MUST** reject a model that meets an error condition of phase *package*,
    *parse* or *elaboration*. It **MUST** fail the analysis when a condition of phase *run* is met. A
    condition of phase *host* refuses one host operation, or answers it with a diagnostic; the
-   analysis continues.
+   analysis continues. A check of the design that fails stops the run: elaboration does not
+   begin on a design whose check has failed.
 4. A diagnostic **MUST** identify the source location or the hierarchical path the condition
    names. It **SHOULD** carry the error code.
 5. A statement without a normative word that describes the language is normative. Examples,
    and text labelled as a note or as guidance, are informative.
 6. Numeric defaults of the reference implementation ([Appendix C.2](appendix_c_implementation.md))
    are informative. The guarantees of [Part V](part_v_execution.md) are normative.
+7. A diagnostic whose code begins with `P` is **not an error of the specification**: it is a
+   statement about the implementation that raised it. A conforming model never meets one, and a
+   conforming implementation never raises one for a model the specification accepts, except as
+   these two codes say.
+
+   | Code | Means |
+   | --- | --- |
+   | `P0001` | the form is **valid by this specification and not implemented**: the implementation refuses it by name. It is raised for no form the specification forbids (a forbidden form has its own `Eppnn`, never `P0001`) |
+   | `P0004` | an **invariant of the implementation failed**: the program it was given is not at fault, and the message names the invariant |
+
+   An implementation that raises `P0001` for a conforming model is non-conforming for that form
+   until the form is implemented; the implementation lists each such refusal with its owner (in
+   this repository, `GAPS.md`). A `P` code is never a phase of the table below: it is raised in
+   the phase where the implementation met the form. Other `P` numbers are the implementation's
+   own.
 
 An error is raised in one of five phases.
 
@@ -201,7 +230,7 @@ decides. Nothing with a rule of its own is left out of the table.
 | 8 | `analog for M` | `probe +> x` adds `x` to the flow or to the potential of a branch, a pair of nodes, at every Newton iteration | switch branches, small-signal, noise | [11](part_iv_behavior.md#11-analog) |
 | 9 | `digital for M` | a reaction `on ev { q <- x; }` runs once when `ev` fires; its commits apply at the next microstep | `after` | [12](part_iv_behavior.md#12-digital) |
 | 10 | event | a value of type `Event`: it fires at instants | `changed`, `at`, `cross`, `settle()`, `\|\|`, guards | [13](part_iv_behavior.md#13-events) |
-| 11 | instant | `(t, n)`: at one time, microsteps run until nothing is pending; `analog` is solved before the first, and again after each one that changes what it reads | the operating point, the jump, time points, what a `settle` commit is | [15](part_v_execution.md#15-time-and-the-instant), [16](part_v_execution.md#16-the-operating-point), [17](part_v_execution.md#17-transient) |
+| 11 | instant | `(t, n)`: at one time, `analog` is solved **once**, before the first microstep; microsteps then run until nothing is pending, and a change a microstep makes is read by the step that follows, not by a solve inside the instant (a jump has no solve of its own, [§15.2](part_v_execution.md#152-the-jump)); only the operating point solves again, in rounds ([§16](part_v_execution.md#16-the-operating-point) step 4) | the operating point, the jump, time points, what a `settle` commit is | [15](part_v_execution.md#15-time-and-the-instant), [16](part_v_execution.md#16-the-operating-point), [17](part_v_execution.md#17-transient) |
 
 **State is structure, and there are two kinds of callable.** A `fn` keeps no state. What keeps
 state is a signal declared in a module. Anything with state is therefore a module: every
@@ -328,17 +357,17 @@ Each term has one defining occurrence. The table points at it.
 | due, pending | [§15](part_v_execution.md#15-time-and-the-instant) |
 | effective multiplicity | [§8.5.3](part_iii_structure.md#85-run-settings-and-extern-modules) |
 | equilibrium solve, transient step, jump solve, small-signal sweep | [§15](part_v_execution.md#15-time-and-the-instant), "Solves" |
-| event position, guard | [§13](part_iv_behavior.md#13-events) |
+| guard | [§13](part_iv_behavior.md#13-events) |
 | event time | [§15](part_v_execution.md#15-time-and-the-instant) |
 | event, `Event` | [§13](part_iv_behavior.md#13-events) |
 | extern module, implicit param | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
 | `force`, `release` | [§23.1](part_viii_host.md#231-testbenches) |
-| function class | [§3](part_i_values.md#3-functions) |
+| stage, position (the class table) | [§3](part_i_values.md#3-functions) |
 | generation | [§8.2.7](part_iii_structure.md#82-the-body) |
 | `gnd` | [§6](part_ii_carriers.md#6-continuous-carriers) rule 1 |
 | gradient param | [§21](part_vi_io.md#21-metadata) rule 7 |
 | gradient, sensitivity, saltation correction, grazing crossing | [§23.3](part_viii_host.md#233-gradients-across-events) |
-| handle | [§3.1](part_i_values.md#31-impl) |
+| reference | [§3](part_i_values.md#3-functions) rule 7 |
 | held node, hold | [§16](part_v_execution.md#16-the-operating-point) H1 |
 | high impedance, strength | [§22.3.1](part_vii_stdlib.md#2231-strength-driven) |
 | host action, host drive, `set` | [§23.1](part_viii_host.md#231-testbenches) |
@@ -437,9 +466,9 @@ row marked *same* writes down what Rust does; a row marked *differs* does not, a
 | 25 | `for` over what | an integer range, an array by value, an iterator of H.7 | [§1.8.9](part_i_values.md#18-control-flow) | narrower: there is no `for x in &a`; `for x in a` reads the elements |
 | 26 | Strings | `str` is a value type, the text of a literal; compared with `==` and `!=`; no other operation outside intrinsics | [§1.2.9](part_i_values.md#12-composite-types) | narrower, and a value where Rust has a reference |
 | 27 | Traits | functions and constants, defaults, supertraits; no associated type; one `impl` per trait and type; an `impl` lives in the crate of the trait or of the type | [§3.7](part_i_values.md#37-traits) | same rules of coherence, stated without the exceptions Rust has |
-| 28 | Method lookup on a value | the type's own `impl`s, then Appendix H, then the traits in scope | [§1.5.10](part_i_values.md#15-expressions), [§3.7.8](part_i_values.md#37-traits) | same; two traits with one method stay [G.67](appendix_g_scope.md) |
+| 28 | Method lookup on a value | the inherent `impl`s of the type, then the traits implemented for it that the calling crate can see, the first rank with a candidate deciding; two candidates in one rank are `E0164` | [§3.7.8](part_i_values.md#37-traits) | differs: a nature's inherent function hides a carrier method; two candidates in one rank are an error, not a choice |
 | 29 | When a generic body is checked | at each instantiation; a bound is checked against each argument | [§3.8.7](part_i_values.md#38-generics-and-bounds), [§3.8.9](part_i_values.md#38-generics-and-bounds) | differs: Rust checks the body once, against the bounds; follows §3 rule 9 and §4 rule 11 |
-| 30 | What a const expression is | defined; only a `const fn` is callable in one | [§3.9.2](part_i_values.md#39-constants) to [§3.9.4](part_i_values.md#39-constants) | same, with a wider set of forms (loops, closures, floats) |
+| 30 | What a const expression is | the whole value language: any function whose call the evaluator finishes is callable (`const fn` leaves) | [§3.9.2](part_i_values.md#39-constants) to [§3.9.4](part_i_values.md#39-constants) | same, with a wider set of forms (loops, closures, floats) |
 | 31 | Visibility | private to the declaring namespace and those nested in it, or `pub`; fields one by one; items visible whatever their order | [§3.4.13](part_i_values.md#34-files-and-imports), [§3.4.14](part_i_values.md#34-files-and-imports) | same, less `pub(…)` |
 | 32 | Where `mod name;` finds its file | beside the root or a `mod.msl`; otherwise in the directory named after the declaring file | [§3.6.2](part_i_values.md#36-packages) | same |
 | 33 | Identifiers | Unicode `XID_START`/`XID_CONTINUE`; compared by code points, no normalization | [A.7](appendix_a_lexical.md#a7-identifiers) rule 4 | differs: Rust normalizes to NFC |
