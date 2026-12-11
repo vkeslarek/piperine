@@ -6,6 +6,7 @@ mod compiled_bodies;
 mod compiled_functions;
 mod limit_site;
 mod operators;
+mod option_unwrap;
 mod residue;
 mod stimulus_site;
 mod structure;
