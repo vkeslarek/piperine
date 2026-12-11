@@ -9,12 +9,13 @@ use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::raw::{GROUND, SESSION_DEFAULT, aspect};
 use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
 use piperine_abi::shape::index::{
-    ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, LimitIndex, SmallSignalSourceIndex, TermIndex, TraceIndex,
+    ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, LimitIndex, OperatingPointVariableIndex, SmallSignalSourceIndex, TermIndex,
+    TraceIndex,
 };
 use piperine_abi::shape::specification::{
     Aspect, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage,
-    LimitSpecification, Read, ReactionSpecification, SmallSignalSourceSpecification, TermEnd, TermSpecification, ToleranceSource, TraceSpecification,
-    Write,
+    LimitSpecification, OperatingPointVariableSpecification, Read, ReactionSpecification, SmallSignalSourceSpecification, TermEnd, TermSpecification,
+    ToleranceSource, TraceSpecification, Write,
 };
 
 /// The row a present pin index names.
@@ -47,6 +48,8 @@ pub(crate) struct PlanShape {
     ports: u32,
     watches: Vec<PlanWatch>,
     limits: u32,
+    /// The operating-point variable of each observable the shape carries, by the observable's index in its body.
+    variables: Vec<(u32, OperatingPointVariableIndex)>,
     refusals: Vec<String>,
 }
 
@@ -160,6 +163,19 @@ impl PlanShape {
         let index = self.builder.trace(trace);
         self.watches.push(PlanWatch::Trace(index));
         self.watches.len() as u32 - 1
+    }
+
+    /// Adds the operating-point variable of observable `observable` of the body.
+    pub(crate) fn operating_point_variable(&mut self, observable: u32, variable: OperatingPointVariableSpecification<'_>) {
+        let index = self.builder.operating_point_variable(variable);
+        self.variables.push((observable, index));
+    }
+
+    /// The write of the value of observable `observable`; a variable past the table when the shape carries none for it,
+    /// which `freeze` refuses naming the function.
+    pub(crate) fn variable_write(&self, observable: u32) -> Write {
+        let index = self.variables.iter().find(|(k, _)| *k == observable).map_or(OperatingPointVariableIndex::at(Self::MISSING), |(_, index)| *index);
+        Write::operating_point_variable_value(index)
     }
 
     /// The row of present watch `present`.

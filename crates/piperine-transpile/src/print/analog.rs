@@ -229,6 +229,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::DerivativeAbstol(k) => format!("d{k}.abstol"),
             PlanTarget::NoiseDensity(k) => format!("noise:{k}.PSD"),
             PlanTarget::Trace(k) => format!("trace:{k}"),
+            PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.name.clone()),
             PlanTarget::DelayTime(k) => format!("delay{k}.history.TIME"),
             PlanTarget::DelayMaximum(k) => format!("delay{k}.max"),
             PlanTarget::KernelValue(k) => format!("convolution{k}.history.KERNEL_VALUE"),
@@ -498,7 +499,10 @@ impl<'a> AnalogPrinter<'a> {
         let mut holders = ContributionSums::holders(self.body);
         // a trace is kept as a contribution is: it writes what the block's conditions let it
         holders.extend(TracePrinter::holders(self.body));
-        let slice = self.slice(PlanMode::Terms, |id| holders.contains(&id));
+        // the operating-point variables read where the block ends: the `let`s their values reach are kept
+        let observed = self.observed_values(f);
+        let block_length = self.body.analog().map_or(0, <[StatementId]>::len);
+        let slice = self.slice_before(PlanMode::Terms, &observed, block_length, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
         let mut delays = DelayPrinter::new(self).states()?;
         // a convolution's input is bound where a delay's is, outside every condition (§14 rule 9)
@@ -547,6 +551,18 @@ impl<'a> AnalogPrinter<'a> {
         let mut text = t.finish();
         text.pop();
         Ok(text)
+    }
+
+    /// The value expression of each operating-point variable function `f` writes, in write order.
+    fn observed_values(&self, f: &FunctionPlan) -> Vec<ExpressionId> {
+        let observables = self.body.observables();
+        f.writes
+            .iter()
+            .filter_map(|w| match w {
+                PlanTarget::OperatingPointVariable(k) => observables.get(*k as usize).map(|observable| observable.expression),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Whether `terms_block` returns a `Result`: a switch branch that receives both quantities
@@ -657,17 +673,10 @@ impl<'a> AnalogPrinter<'a> {
         for w in &f.writes {
             let term = match *w {
                 PlanTarget::Term(term) => term,
-                // the `TIME` of a delay's history term: the delay held to its bound (§14.6.4)
-                PlanTarget::DelayTime(k) => {
-                    outputs.push(DelayPrinter::time_value(k));
+                other => {
+                    outputs.push(self.other_output(other)?);
                     continue;
                 }
-                // a trace writes bytes, not a number: its record is in the buffer `terms` copies
-                PlanTarget::Trace(_) => {
-                    outputs.push("R::default()".to_string());
-                    continue;
-                }
-                _ => return Err(self.unsupported(&format!("the write {w:?} of the terms function"))),
             };
             outputs.push(match term {
                 PlanTerm::Flow(b) => match &self.sums {
@@ -705,6 +714,23 @@ impl<'a> AnalogPrinter<'a> {
             });
         }
         Ok(outputs)
+    }
+
+    /// The value of a write of the terms function that is no term: a delay's `TIME`, a trace's placeholder, an
+    /// operating-point variable's value.
+    fn other_output(&self, w: PlanTarget) -> Result<String, TranspileError> {
+        match w {
+            // the `TIME` of a delay's history term: the delay held to its bound (§14.6.4)
+            PlanTarget::DelayTime(k) => Ok(DelayPrinter::time_value(k)),
+            // a trace writes bytes, not a number: its record is in the buffer `terms` copies
+            PlanTarget::Trace(_) => Ok("R::default()".to_string()),
+            // an operating-point variable: the value of its `let` where the block ends
+            PlanTarget::OperatingPointVariable(k) => match self.body.observables().get(k as usize) {
+                Some(observable) => self.values.expression(observable.expression),
+                None => Err(self.unsupported(&format!("the operating-point variable of observable {k}"))),
+            },
+            _ => Err(self.unsupported(&format!("the write {w:?} of the terms function"))),
+        }
     }
 
     /// Writes the ABI terms function, evaluating the block and its required partials.

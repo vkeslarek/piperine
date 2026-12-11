@@ -766,3 +766,46 @@ fn number_widths_print_exactly_in_every_format() {
         assert!(svg.contains(&format!("data-signal=\"{series}\"")), "the plot has `{series}`: {svg}");
     }
 }
+
+/// A device `G` whose `analog` block binds `id = k·v(d, s)²` (`k = 2e-3`) at its top level, on a node `a` a source ramps
+/// from 0 at 1 V per microsecond.
+const OPERATING_POINT_LET: &str = "pub module Ramp(p: Electrical, n: Electrical) { slope: f64 = 1e6; }
+analog for Ramp { v(p, n) +> slope * now(); }
+pub module G(d: Electrical, s: Electrical) { k: f64 = 2e-3; }
+analog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }
+module Top() {
+    signal a: Electrical;
+    let v1 = Ramp(a, gnd);
+    let g = G(a, gnd);
+}
+";
+
+#[test]
+fn print_names_an_operating_point_let() {
+    // SM-03 AC 1: `--print Top.g.id` names the `let` `id` of the `analog` block of `g`; the table has its column, and each
+    // row, one per accepted step, holds `k·v(a)²` at that step, as the table `--csv` writes does
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("lets.msl"), OPERATING_POINT_LET).expect("lets.msl");
+    let args = ["run", "lets.msl", "--top", "Top", "--analysis", "transient", "--stop", "1e-6", "--print", "a", "--print", "Top.g.id"];
+    let stdout = PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &args));
+    let lines: Vec<&str> = stdout.lines().skip_while(|l| !l.starts_with("time")).collect();
+    assert_eq!(PiperineProcess::cells(lines[0]), ["time", "Top.a", "Top.g.id"], "{stdout}");
+    let rows: Vec<Vec<f64>> = lines[1..].iter().map(|l| PiperineProcess::cells(l).iter().map(|c| c.parse().expect("a number")).collect()).collect();
+    assert!(rows.len() > 2, "{stdout}");
+    assert!(rows.iter().any(|row| row[1] > 0.5), "the ramp moves `a`: {stdout}");
+    // the text table writes seven significant digits: `a` and `id` each to half a unit of the last one
+    for row in &rows {
+        let expected = 2e-3 * row[1] * row[1];
+        assert!((row[2] - expected).abs() <= 3e-6 * expected.abs() + 1e-15, "id at {}: {} against {expected}", row[0], row[2]);
+    }
+    let with_csv: Vec<&str> = args.iter().copied().chain(["--csv", "out.csv"]).collect();
+    PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &with_csv));
+    let csv = std::fs::read_to_string(dir.path().join("out.csv")).expect("out.csv");
+    assert_eq!(csv.lines().next(), Some("time,Top.a,Top.g.id"), "{csv}");
+    assert_eq!(csv.lines().count(), rows.len() + 1, "one CSV row per row of the table: {csv}");
+    for line in csv.lines().skip(1) {
+        let cells: Vec<f64> = line.split(',').map(|c| c.parse().expect("a number")).collect();
+        let expected = 2e-3 * cells[1] * cells[1];
+        assert!((cells[2] - expected).abs() <= 3e-6 * expected.abs() + 1e-15, "the CSV row {line}");
+    }
+}

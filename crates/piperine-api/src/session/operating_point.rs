@@ -29,6 +29,7 @@ impl<'s> OperatingPointRunner<'s> {
         let circuit = solver.circuit();
         let net = |path: &str| Session::discrete(circuit, path).or_else(|| Session::held_bytes(&held, path));
         let term = |instance: &str, name: &str| circuit.bound().analog.term_value(instance, name);
-        Table::operating_point(&session.probes, &result, &net, &term)
+        let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
+        Table::operating_point(&session.probes, &result, &net, &term, &variable)
     }
 }

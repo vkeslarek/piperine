@@ -1,4 +1,4 @@
-//! Scope: SM-03, the named `let`s of a body in the IR the elaborator builds: a top-level `let` of an
+//! Scope: the named `let`s of a body in the IR the elaborator builds: a top-level `let` of an
 //! `analog` block is listed, one of a nested block is not, an `analog` `let` that shadows a param is
 //! left out, and a name bound twice is listed once. Each source is a module `M` placed by `Top`.
 

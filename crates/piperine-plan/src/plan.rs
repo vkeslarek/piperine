@@ -34,6 +34,7 @@ use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, Val
 mod authored;
 mod builder;
 mod convolutions;
+mod observables;
 
 pub(crate) use authored::PlanShape;
 
@@ -320,6 +321,8 @@ pub enum PlanTarget {
     ConvolutionAbsoluteTolerance(u32),
     /// The `RECORD` pin of stream `s` (a statement of a reaction that emits).
     Record(u32),
+    /// The operating-point variable of observable `k` of the body (`Body::observables`; a write of `terms`).
+    OperatingPointVariable(u32),
 }
 
 /// What one function of the shape computes, entry by entry parallel to the shape.
@@ -398,7 +401,7 @@ impl ReadSet {
         set.0.extend(body.convolution_reads(target).into_iter().map(PlanSource::Convolution));
         // A noise source's input is read by the analog evaluation alone (ABI §7.1): a check, an
         // event, a drive or a reaction reads 0 there, which is the value at every accepted solution.
-        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::NoiseDensity(_) | Query::Trace(_)) {
+        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::NoiseDensity(_) | Query::Trace(_) | Query::Observable(_)) {
             set.0.extend(body.noise_reads(target).into_iter().map(PlanSource::NoiseValue));
         }
         set.0.extend(body.session_parameter_reads(target).into_iter().map(PlanSource::SessionParameter));
@@ -722,7 +725,8 @@ impl BodyPlan {
 
     /// The one function that writes every term, the delay times and the trace records, when the body has any.
     fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
-        if terms.is_empty() && body.traces().is_empty() {
+        let observed = Self::observable_sets(body);
+        if terms.is_empty() && body.traces().is_empty() && observed.is_empty() {
             return;
         }
         let sets: Vec<ReadSet> = terms.iter().map(|t| Self::term_set(body, *t)).collect();
@@ -747,9 +751,14 @@ impl BodyPlan {
         for set in &traced {
             all.union(set);
         }
+        // and the operating-point variable of each observable, which reads what its value reads
+        for (_, set) in &observed {
+            all.union(set);
+        }
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
         writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
+        writes.extend(observed.iter().map(|(k, _)| (PlanTarget::OperatingPointVariable(*k), None)));
         let mut plan = Self::function(PlanMode::Terms, &all, writes);
         plan.affine = terms
             .iter()
@@ -760,7 +769,7 @@ impl BodyPlan {
                 PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) | PlanTerm::ConvolutionOutput(_) => true,
                 PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) => false,
             })
-            .chain(std::iter::repeat_n(false, times.len() + traced.len()))
+            .chain(std::iter::repeat_n(false, times.len() + traced.len() + observed.len()))
             .collect();
         Self::declare(s, pins, terms, body, "terms", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);
@@ -884,6 +893,7 @@ impl BodyPlan {
             PlanTarget::Etol(k) => s.pin_write(pins.etol(k), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::DerivativeAbstol(k) => s.pin_write(pins.derivative_abstol(k), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Trace(k) => s.watch_write(pins.trace(k)),
+            PlanTarget::OperatingPointVariable(k) => s.variable_write(k),
             PlanTarget::NoiseDensity(k) => s.input_write(limits + stims + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
             PlanTarget::DelayTime(k) => s.term_write(terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, aspect::TERM_DELAY),
             PlanTarget::DelayMaximum(k) => s.pin_write(pins.delay_maximum(k), aspect::DISCRETE_PIN_VALUE),
@@ -1032,7 +1042,8 @@ impl BodyPlan {
     }
 
     /// Every dependency query of a body: each branch's two parts, each site, each param, and
-    /// each drive, delay, guard, crossed expression, tolerance, `bound_step` site and reaction.
+    /// each drive, delay, guard, crossed expression, tolerance, `bound_step` site and reaction, and each observable the
+    /// shape carries.
     fn queries(body: Body<'_>) -> Vec<Query> {
         let n = |len: usize| 0..len as u32;
         n(body.branches().len())
@@ -1047,6 +1058,7 @@ impl BodyPlan {
             .chain(n(body.derivatives().len()).flat_map(|k| [Query::Derivative(k), Query::DerivativeAbstol(k)]))
             .chain(n(body.noise_sources().len()).map(Query::NoiseDensity))
             .chain(n(body.traces().len()).map(Query::Trace))
+            .chain(Self::carried_observables(body).into_iter().map(Query::Observable))
             .chain(n(body.delays().len()).flat_map(|k| [Query::DelayInput(k), Query::DelayTime(k), Query::DelayMaximum(k)]))
             .chain(n(body.convolutions().len()).flat_map(|k| {
                 [

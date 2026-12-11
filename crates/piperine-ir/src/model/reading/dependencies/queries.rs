@@ -200,6 +200,7 @@ impl<'a> Body<'a> {
             DependencyTarget::DelayMaximum(i) => (&dependencies.delay_maxima, i, "delay site"),
             DependencyTarget::NoiseDensity(i) => (&dependencies.noise_densities, i, "noise source"),
             DependencyTarget::Trace(i) => (&dependencies.traces, i, "trace site"),
+            DependencyTarget::Observable(i) => (&dependencies.observables, i, "observable"),
         };
         match list.get(i as usize) {
             Some(sources) => sources,

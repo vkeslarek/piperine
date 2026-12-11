@@ -48,7 +48,8 @@ impl<'a> DependencyWalk<'a> {
         let noise_densities: Vec<Sources> = data.noise_sources.iter().map(|n| walk.root_sources(data, &owner, Some(n.density))).collect();
         let reactions = walk.reaction_sources(data, &owner);
         walk.limit_conditions(data, &owner);
-        walk.analog_block(data, owner);
+        walk.analog_block(data, owner.clone());
+        let observables = walk.observable_sources(data, &owner);
         BodyDependencies {
             flow: walk.flow,
             charge: walk.charge,
@@ -73,6 +74,7 @@ impl<'a> DependencyWalk<'a> {
             convolutions,
             noise_densities,
             traces: walk.traces,
+            observables,
         }
     }
 
@@ -186,6 +188,21 @@ impl<'a> DependencyWalk<'a> {
             let sources = self.root_sources(data, owner, Some(enabled));
             self.limits[i].join(&sources);
         }
+    }
+
+    /// What each observable `let` reads: its expression walked where the `analog` block ended, so a read of a local of
+    /// the block is what the block last bound it to; in a fresh scope when the body has no block.
+    fn observable_sources(&mut self, data: &BodyData, owner: &str) -> Vec<Sources> {
+        if data.analog.is_none() {
+            self.scopes = vec![WalkScope::new(owner.to_string(), true, data.locals.len())];
+        }
+        data.observables
+            .iter()
+            .map(|observable| {
+                self.run(Task::Expression(observable.expression));
+                self.pop().sources
+            })
+            .collect()
     }
 
     /// The statements of the `analog` block, walked in one scope.

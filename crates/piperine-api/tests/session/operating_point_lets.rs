@@ -1,0 +1,112 @@
+//! Operating-point variables by path (§21 rules 5 and 6): the host names `Top.g.id`, a named `let` at the top
+//! level of the `analog` block of `g` or of its body, and a table column of `op`, `dc` and `transient` gives its value at
+//! each accepted solution; a path to a `let` of a nested block or of a type with no `Repr` is `E0801`. The device `G`
+//! draws `id = k·v(d, s)²` from the node `a` a source holds at `dc`, so every value has a closed form.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Ignore;
+
+/// `G` with `k = 2e-3`: its `analog` block binds the closure `half` (an elaboration value) and `id` at its top level and
+/// `inner` in a nested block, and its body binds `gain = k·1k`; `Top` holds `a` at 1.5 V.
+const SOURCE: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+pub module G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let gain = k * 1k; }
+analog for G {
+    let half = |x: f64| x * 0.5;
+    let id = k * v(d, s) * v(d, s);
+    if k > 0.0 { let inner = id * 2.0; i(d, s) +> half(inner); } else { i(d, s) +> id; }
+}
+module Top() {
+    signal a: Electrical;
+    let v1 = Vsource(a, gnd) { dc: 1.5 };
+    let g = G(a, gnd);
+}
+";
+
+/// A session of `SOURCE` and the table of its run.
+struct LetSession;
+
+impl LetSession {
+    /// The session of `SOURCE` under `overrides`, its top `Top`.
+    fn open(overrides: RequestOverrides) -> Result<Session, Failure> {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("bench.msl");
+        std::fs::write(&file, SOURCE).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings())
+    }
+
+    /// The table of a run of `analysis` printing `print`.
+    fn table(overrides: RequestOverrides) -> Table {
+        let mut session = LetSession::open(overrides).unwrap_or_else(|f| panic!("{f}"));
+        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// The real of `cell`.
+    fn real(cell: &TableCell) -> f64 {
+        match cell {
+            TableCell::Real(value) => *value,
+            other => panic!("not a real: {other:?}"),
+        }
+    }
+
+    /// `id` of `G` at the potential `v`: `k·v²`.
+    fn id_at(v: f64) -> f64 {
+        2e-3 * v * v
+    }
+
+    /// `a` and `b` agree to the last few bits.
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() <= 1e-12 * b.abs()
+    }
+}
+
+#[test]
+fn sm03_ac1_host_names_top_g_id_id_named() {
+    // `op`: the rows are the signals named; `Top.g.id` is `k·1.5²`, the body's `Top.g.gain` is `k·1k`
+    let print = vec!["a".to_string(), "Top.g.id".to_string(), "g.gain".to_string()];
+    let table = LetSession::table(RequestOverrides { analysis: Some("op".into()), print: print.clone(), ..RequestOverrides::default() });
+    let labels: Vec<&TableCell> = table.rows.iter().map(|row| &row[0]).collect();
+    assert_eq!(labels, [&TableCell::Text("Top.a".into()), &TableCell::Text("Top.g.id".into()), &TableCell::Text("Top.g.gain".into())]);
+    assert_eq!(table.rows[0][1], TableCell::Real(1.5));
+    assert!(LetSession::close(LetSession::real(&table.rows[1][1]), LetSession::id_at(1.5)), "{:?}", table.rows[1]);
+    assert!(LetSession::close(LetSession::real(&table.rows[2][1]), 2.0), "{:?}", table.rows[2]);
+
+    // `dc`: one row per point of `v1.dc`, the column `Top.g.id` the value at that point
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("v1.dc".into()), from: Some(0.5), to: Some(2.0), step: Some(0.5), print: print.clone(), ..RequestOverrides::default() };
+    let table = LetSession::table(sweep);
+    assert_eq!(table.columns, ["Top.v1.dc", "Top.a", "Top.g.id", "Top.g.gain"]);
+    assert_eq!(table.rows.len(), 4);
+    for row in &table.rows {
+        let v = LetSession::real(&row[0]);
+        assert!(LetSession::close(LetSession::real(&row[2]), LetSession::id_at(v)), "{row:?}");
+    }
+
+    // `transient`: the column holds the value at every accepted step
+    let run = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print, ..RequestOverrides::default() };
+    let table = LetSession::table(run);
+    assert_eq!(table.columns, ["time", "Top.a", "Top.g.id", "Top.g.gain"]);
+    assert!(table.rows.len() > 1, "{table:?}");
+    for row in &table.rows {
+        assert!(LetSession::close(LetSession::real(&row[2]), LetSession::id_at(LetSession::real(&row[1]))), "{row:?}");
+    }
+}
+
+#[test]
+fn sm03_ac2_path_names_let_nested_block_let_elaboration() {
+    // `inner` is a `let` of a nested block and `half` a `let` of a closure, a type with no `Repr`; `Top.g.nope` names no
+    // `let`: none is listed, and the session refuses each before anything compiles
+    for entry in ["Top.g.inner", "g.inner", "Top.g.half", "Top.g.nope"] {
+        let overrides = RequestOverrides { analysis: Some("op".into()), print: vec![entry.to_string()], ..RequestOverrides::default() };
+        match LetSession::open(overrides) {
+            Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(&format!("`{entry}`")), "{message}"),
+            Err(other) => panic!("E0801 for `{entry}`, found {other}"),
+            Ok(_) => panic!("`{entry}` names no operating-point variable"),
+        }
+    }
+}

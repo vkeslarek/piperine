@@ -2841,8 +2841,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C5 (SM-03 AC 1): `operating_point_lets::sm03_ac1_host_names_top_g_id_id_named` passes (`api-session`)
-- [ ] C6 (SM-03 AC 2): `operating_point_lets::sm03_ac2_path_names_let_nested_block_let_elaboration` passes (`api-session`)
+- [x] C5 (SM-03 AC 1): `operating_point_lets::sm03_ac1_host_names_top_g_id_id_named` passes (`api-session`)
+- [x] C6 (SM-03 AC 2): `operating_point_lets::sm03_ac2_path_names_let_nested_block_let_elaboration` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/operating_point_lets.rs`
 **Gate**: Build; Run api-session
@@ -2861,7 +2861,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `run::print_names_an_operating_point_let` passes (`cli-commands`)
+- [x] `run::print_names_an_operating_point_let` passes (`cli-commands`)
 
 **Tests**: integration: `crates/piperine-cli/tests/commands/run.rs`
 **Gate**: Build; Run cli-commands

@@ -515,6 +515,11 @@ pub trait AnalogSide {
     fn solution(&self) -> &[f64] {
         &[]
     }
+    /// The bytes of operating-point variable `name` of instance `instance` at the last accepted solution (ABI §6.5),
+    /// which the host's step observer reads by path; `None`: the side keeps no such variable.
+    fn operating_point_variable(&self, _instance: &str, _name: &str) -> Option<&[u8]> {
+        None
+    }
     /// Moves the origin of the side's clock: every time it holds, and every time it is given from
     /// now on, is seconds since `origin`. Called between steps and only past 2^52 ticks, so no run
     /// shorter than that sees it. A side that keeps no clock needs nothing.

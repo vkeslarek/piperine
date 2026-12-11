@@ -37,11 +37,37 @@ impl<D: DigitalSide> NetRead for StepNets<'_, D> {
     }
 }
 
+/// A reader of the operating-point variables of an analog side, by instance path and name. Kept: it erases the side's
+/// type behind `StepView`, as `NetRead` does; `AnalogSide` has an associated `Mark` and is not object safe.
+pub(super) trait VariableRead {
+    /// The bytes of the variable at the last accepted solution, if the side keeps it.
+    fn variable(&self, instance: &str, name: &str) -> Option<&[u8]>;
+}
+
+/// Adapts an analog side to the type-erased step variable reader.
+pub(super) struct StepVariables<'a, A: AnalogSide>(pub(super) &'a A);
+
+impl<A: AnalogSide> VariableRead for StepVariables<'_, A> {
+    fn variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
+        self.0.operating_point_variable(instance, name)
+    }
+}
+
+/// The reader of a step that has no analog side to read: no variable.
+pub(super) struct NoVariables;
+
+impl VariableRead for NoVariables {
+    fn variable(&self, _instance: &str, _name: &str) -> Option<&[u8]> {
+        None
+    }
+}
+
 /// One accepted step, by reference: valid for the call of `StepObserver::step` only.
 pub struct StepView<'a> {
     time: f64,
     solution: &'a [f64],
     nets: &'a dyn NetRead,
+    variables: &'a dyn VariableRead,
 }
 
 impl<'a> StepView<'a> {
@@ -54,13 +80,19 @@ impl<'a> StepView<'a> {
     ) {
         if let Some(observer) = observer {
             let nets = StepNets(discrete);
-            observer.step(&StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets));
+            let variables = StepVariables(analog);
+            observer.step(&StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets).with_variables(&variables));
         }
     }
 
     /// Borrows the analog solution and discrete nets at an accepted time.
     pub(super) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
-        StepView { time, solution, nets }
+        StepView { time, solution, nets, variables: &NoVariables }
+    }
+
+    /// The same view, reading operating-point variables through `variables`.
+    pub(super) fn with_variables(self, variables: &'a dyn VariableRead) -> StepView<'a> {
+        StepView { variables, ..self }
     }
 
     /// The step's time in seconds: the analog side's own time of the step when it keeps one (the
@@ -83,5 +115,11 @@ impl<'a> StepView<'a> {
     /// element one after another, built per call.
     pub fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.nets.net_bytes(id)
+    }
+
+    /// The bytes of operating-point variable `name` of instance `instance` at this step (ABI §6.5); `None` for a
+    /// variable the analog side does not keep.
+    pub fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
+        self.variables.variable(instance, name)
     }
 }

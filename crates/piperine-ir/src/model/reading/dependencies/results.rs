@@ -49,4 +49,6 @@ pub(crate) struct BodyDependencies {
     pub(super) convolutions: Vec<[Sources; 6]>,
     pub(super) noise_densities: Vec<Sources>,
     pub(super) traces: Vec<Sources>,
+    /// Per observable `let` (`Body::observables`): what its value reads.
+    pub(super) observables: Vec<Sources>,
 }
