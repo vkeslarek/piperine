@@ -10,6 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/front-end-scaling/design.md`
 **Status**: Approved
+**Approved**: 2026-12-11 - user (delegated): "Caraca, tu pode aprovar sim, ta de boa"
 **Amended 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build")**: the giant tiers leave the gate: `Run benchheavy` (100 000-element bench cases, C36, C46, C47) and `Run compilemillion` (1 000 000-element FS-P6 cases, C37 to C41) are read by no check; the criteria are held at the largest tier that runs, 10 000 (C31, C33) beside the 100 000 compile gates of C32 and C34. The tests and their `--no-run` lines stay.
 **Approval history**: by the orchestrator on 2026-12-10 under the user's delegation ("a feature atual até o front-end scaling tu pode fazer autonomamente"); decisions A1 to A5 of spec.md stay marked for the user's review. Refined 2026-12-10 by a Fable agent; amended 2026-12-10 - user: "junta o compact-model-scale junto com o front-end-scaling, como uma fase dele" (Phase 7, T43 to T54, checks C48 to C63; decisions A12 to A14 of spec.md marked for the user's review).
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`

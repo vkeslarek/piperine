@@ -1,5 +1,6 @@
 # Front End Scaling Specification
 
+**Approved**: 2026-12-11 - user (delegated): "Caraca, tu pode aprovar sim, ta de boa"
 **Status**: IMPLEMENTED 2026-12-11 on `feature/front-end-scaling` (T1 to T41, Phases 1 to 8 but the final verification); T42, the full gate, and the independent Verifier stand before the merge. REFINED 2026-12-10 (Specify, Design, Tasks); A1 to A5 stay for the user's review. V1 order item 6 of `ROADMAP.md`; owner of
 `GAPS.md` V19. Design: `design.md`; tasks: `tasks.md`. Executes after `digital-performance` and after
 `spice-models` phases 0 and 9 are on `main` ("Dependencies"). **Amended 2026-12-10**: the work named
