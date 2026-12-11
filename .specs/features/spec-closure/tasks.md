@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/spec-closure/design.md`
 **Spec**: `.specs/features/spec-closure/spec.md`
-**Status**: Draft — awaiting the user's approval of this breakdown (the coordinator relayed on 2026-12-11 that the user approved the spec and the design; no approval line is written here or in spec.md until the user's own words are recorded)
+**Status**: Approved by the user on 2026-12-11 ("Ok, estou de acordo e aprovo. Assim que terminar, pode pausar o spice models, começar essa e tocar ela", after the review doc "spec-closure — o que muda na linguagem" and this task breakdown; the answers to the 27 questions and the amendments of 2026-12-11 are applied). Implementation in progress on `feature/spec-closure`.
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run abi-contract**: `cargo test -p piperine-abi --test contract`
 **Run abi-thunks**: `cargo test -p piperine-abi --test thunks`

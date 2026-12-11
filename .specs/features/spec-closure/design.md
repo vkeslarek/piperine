@@ -1,9 +1,7 @@
 # Spec Closure Design
 
 **Spec**: `.specs/features/spec-closure/spec.md`
-**Status**: Draft — awaiting user approval (with the spec; no `tasks.md` is written before both are approved). The user's
-answers of 2026-12-11 to the 27 open questions, his amendments A1 to A3 of the same day (spec, "The user's amendments
-of 2026-12-11") and the `spice-models` needs SC10 to SC17 and SC21 (SM-10 to SM-18) are applied.
+**Status**: Approved by the user on 2026-12-11 ("Ok, estou de acordo e aprovo. Assim que terminar, pode pausar o spice models, começar essa e tocar ela", after the review doc "spec-closure — o que muda na linguagem" and this task breakdown; the answers to the 27 questions and the amendments of 2026-12-11 are applied). Implementation in progress on `feature/spec-closure`.
 
 Written from `/var/tmp/spec-closure/rounds/model-v9.md` with the edits of `critique-v9.md` applied. Section numbers
 written `model §n` point into that file; `P1.5` is statement 5 of principle P1. Paths: `src/` is

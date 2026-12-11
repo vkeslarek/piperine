@@ -1,8 +1,6 @@
 # Spec Closure Specification
 
-**Status: Draft — awaiting user approval** (written 2026-12-11 while the user was away; the user's answers to the 27
-open questions and his amendments of 2026-12-11 are applied; nothing here is approved yet, no `tasks.md` exists, and
-`docs/spec/`, the code, `GAPS.md` and the Book are untouched).
+**Status: Approved by the user on 2026-12-11** ("Ok, estou de acordo e aprovo. Assim que terminar, pode pausar o spice models, começar essa e tocar ela", after the review doc "spec-closure — o que muda na linguagem" and this task breakdown; the answers to the 27 questions and the amendments of 2026-12-11 are applied). Implementation in progress on `feature/spec-closure`.
 
 This text **replaces** the spec of this feature approved on 2026-11-18 (four questions Q1 to Q4, thirteen requirements
 SC-01 to SC-13). What that approval covered and what becomes of each item is in "The spec this one replaces", below.
