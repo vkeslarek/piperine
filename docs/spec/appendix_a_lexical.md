@@ -66,7 +66,9 @@ constructs. The value keywords are the keywords of the value language ([Part I](
 > **Resolution.** The reserved words name constructs the language does not have (`unsafe`,
 > `async`, `await`, `dyn`, `static`, `type`) or are kept free for later use. Using one where no
 > production accepts it is a parse error (`E0903`); so is a value keyword outside its
-> productions. `mut`, `ref` and `move` are reserved words because the language has no
+> productions. Four reserved words are the forms that [§1](part_i_values.md#1-value-types)
+> rule 2 leaves out and are reported under that rule's code instead: `unsafe`, `async`, `await`
+> and `dyn` are `E0101`. `mut`, `ref` and `move` are reserved words because the language has no
 > reference and no binding that cannot be assigned ([§1](part_i_values.md#1-value-types)
 > rule 2): `let mut x`, `ref x` and `move |x| …` are each `E0903` at the word, and
 > [B.3.6](appendix_b_grammar.md#b36-forms-that-are-not-part-of-the-language) says what to
@@ -84,7 +86,7 @@ constructs. The value keywords are the keywords of the value language ([Part I](
 ```rust
 nature Bit { value: bool }
 module Gate() {
-    signal r#out: Bit;
+    signal r#out: Bit = false;
     let y = r#out;
 }
 ```
@@ -147,14 +149,16 @@ SI_SUFFIX  ::= 'T' | 'G' | 'M' | 'k' | 'm' | 'u' | 'n' | 'p' | 'f' | 'a'
 4. A literal with an SI suffix has no exponent and no type suffix. `1e3k` and `1k_f32` are
    errors.
 5. Only decimal literals take an SI suffix. In `0xf` the letter is a hexadecimal digit, and in
-   `0b1a` it is an unknown suffix (`E0900`).
+   `0b1a` it is an SI suffix on a non-decimal literal (`E0902`, A.6).
 6. The value is the nearest `f64` to the exact decimal product. `2.2u` equals the literal
    `2.2e-6`. It is not the rounded product `2.2 * 1e-6`.
 7. A leading `-` is the negation operator, not part of the literal.
 8. A literal out of range is `E0909`: an SI-suffixed float whose nearest `f64` is infinite (a
    310-digit number followed by `T`; an unsuffixed float is read in the format of its position, so
    `1e999` is `E0909` as an `f64` and is the finite value it names as an `f128`, A.8 rule 8), and an integer that exceeds `2^N - 1` with a suffix `uN`,
-   `2^(N-1)` with a suffix `iN`, or `2^128 - 1` without a suffix. The token is still produced.
+   `2^(N-1)` with a suffix `iN`, `2^128 - 1` without a suffix, or the integer type its position gives it
+   ([§1.4.2](part_i_values.md#14-typing-inference-and-conversion)), which is found at elaboration, when
+   the position's type is known: `let a: u8 = 300;` is `E0909`. The token is still produced.
 
 > **Resolution.** An `iN` literal admits `2^(N-1)`, so `128i8` lexes: the minus sign is an
 > operator (rule 7), and `-128i8` is the negation of `128i8`.
@@ -226,13 +230,17 @@ longer has: what a type may hold is what its declaration says
 | --- | --- | --- |
 | `E0900` | a syntax error no other row names: an unexpected token (the message names the token found and the constructs expected), an unterminated block comment or string literal, an unexpected character, an unknown literal suffix, an unmatched closing delimiter, or source that is not valid UTF-8 | parse |
 | `E0901` | a macro invocation (`emit!` and `include_str!` included: write the function), or a macro definition | parse |
-| `E0902` | a malformed SI literal: a suffix with an exponent, with a type suffix, or on a non-decimal literal | parse |
+| `E0902` | a malformed SI literal: a suffix with an exponent, with a type suffix, or on a non-decimal literal (`0b1a`) | parse |
 | `E0903` | a keyword used as an identifier, or a keyword or reserved word where no production accepts it | parse |
 | `E0904` | an attribute that A.1 does not list, or a listed attribute on the wrong kind of item | elaboration |
 | `E0905` | a token of a dropped class: a character or byte literal, a byte string, a lifetime | parse |
 | `E0907` | `+>` or `<-` inside an expression, where no statement form accepts it. A well-formed `contribution` or `commit` in a block of the wrong kind is `E0404` | parse |
-| `E0909` | a float literal whose nearest `f64` is infinite, or an integer literal that exceeds its suffix type or, without a suffix, 128 bits | parse |
-| `E0910` | nesting deeper than 256 levels (delimiters, blocks, prefix operators, closures, `return` and `break` operands, type arguments), or more than 4096 chain links (binary operators, postfix `.`, call, index, `as` and `?`, `else if` arms) on one path of an expression | parse |
+| `E0909` | a float literal whose nearest `f64` is infinite, or an integer literal that exceeds its suffix type or, without a suffix, 128 bits (parse); an integer literal that exceeds the type its position gives it (elaboration) | parse; elaboration |
+| `E0910` | nesting deeper than 256 levels (delimiters, blocks, prefix operators, closures, `return` and `break` operands, type arguments), or more than 4096 chain links summed over the tokens of one statement (binary operators, postfix `.`, call, index, `as` and `?`, and `else if` arms, the links of each arm's condition included) | parse |
+
+The nesting bound protects the parser; it is not a promise to the user. It counts the links of a whole statement, so the practical limit of an `else if` chain is about 2048 arms with one comparison each.
+
+A raw-pointer type (`*const T`, `*mut T`) is `E0900`, as [B.3.6](appendix_b_grammar.md#b36-forms-that-are-not-part-of-the-language) says. The `E0101` row of [§1](part_i_values.md#1-value-types) carries the matching words, and it names `await` among the reserved words of the Resolution of A.1.
 
 > **Resolution.** `E0906` is retired and `E0908` is retired (§0.2: numbers are not reused). They reported the literal that the language no longer has ([Appendix G.72](appendix_g_scope.md)); a word that names nothing is `E0161`.
 
