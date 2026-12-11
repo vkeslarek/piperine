@@ -100,7 +100,6 @@ spec-closure	C156	run lang-elab-values names no test evaluation::eval03_ac5_f64_
 spec-closure	C157	run lang-elab-values names no test recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f
 spec-closure	C158	run lang-elab-values names no test constants::eval04_ac1_form_appendix_h_method_legal_reaction_written
 spec-closure	C159	run lang-msl names no test errors::eval04_ac2_keyword_const_written_before_fn_report_parse
-spec-closure	C16	run parity-behavior names no test convolve::sm07_ac1_sens_asks_derivative_param_through_instance_convolution
 spec-closure	C160	run lang-types-generics names no test generics::eval04_ac3_path_resolves_const_item_const_generic_argument
 spec-closure	C161	run lang-types-values names no test values::eval04_ac4_enum_has_explicit_discriminants_accept_sparse_negative
 spec-closure	C162	run lang-elab-digital names no test definitions::eval05_ac1_let_pattern_let_guard_match_loop_break
@@ -255,7 +254,6 @@ spec-closure	C296	run lang-elab-structure names no test generation::gen01_ac1_it
 spec-closure	C297	run lang-elab-structure names no test generation::gen01_ac2_inner_elaborates_item_some_iterations_only_array
 spec-closure	C298	run lang-elab-structure names no test generation::gen01_ac3_element_was_not_elaborated_index_out_range
 spec-closure	C299	run lang-elab-structure names no test nested_reach::gen02_ac1_path_b_i_c_goes_through_named
-spec-closure	C3	run lang-elab-analog names no test named_results::sm02_ac1_ddx_e_p_taken_e_reads_result
 spec-closure	C30	run lang-elab-digital names no test at_arguments::sm15_ac1_argument_holds_let_match_over_discrete_values
 spec-closure	C300	run lang-elab-structure names no test nested_reach::gen02_ac2_path_names_item_not_pub_report_e0343
 spec-closure	C301	run api-session names no test metadata::gen02_ac3_let_host_reach_item_metadata_pub_not
@@ -349,7 +347,6 @@ spec-closure	C388	run lang-elab-digital names no test digital::edge12_guard_read
 spec-closure	C389	run lang-types-values names no test operators::edge13_user_nature_implements_add_b_written_two
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_input_last_accepted_linearized_report_e0450_placed
 spec-closure	C390	run lang-types-generics names no test lookup::edge14_library_implements_trait_function_changed_bit_u8
-spec-closure	C4	run lang-elab-analog names no test named_results::sm02_ac2_result_one_instance_read_two_expressions_placer
 spec-closure	C40	run parity-behavior names no test last_accepted::sm18_ac8_mos1_s_meyer_charge_written_q_q
 spec-closure	C41	run lang-pom names no test resolve::name01_ac1_resolve_name_model_keyword_appendix_declaration_crate
 spec-closure	C42	run lang-pom names no test resolve::name01_ac2_item_provided_engine_std_declare_extern_intrinsic
@@ -360,7 +357,6 @@ spec-closure	C46	run lang-std names no test library::name02_ac1_declare_bool_str
 spec-closure	C47	run lang-pom names no test resolve::name02_ac2_model_writes_un_fn_usize_isize_resolve
 spec-closure	C48	run lang-types-generics names no test traits::name03_ac1_crate_other_than_std_writes_impl_intrinsic
 spec-closure	C49	run lang-types-generics names no test traits::name03_ac2_give_engine_impl_exactly_six_traits_fn
-spec-closure	C5	run api-session names no test operating_point_lets::sm03_ac1_host_names_top_g_id_id_named
 spec-closure	C50	run lang-types-values names no test records::name03_ac3_tuple_array_struct_enum_has_part_implementing
 spec-closure	C51	run lang-types-generics names no test generics::name03_ac4_generic_parameter_list_repeats_name_report_e0162
 spec-closure	C52	run lang-types-analog names no test analog::name03_ac5_probe_call_checked_against_p_probe_bound
@@ -371,7 +367,6 @@ spec-closure	C56	run lang-types-generics names no test generic_modules::name04_a
 spec-closure	C57	run lang-types-carriers names no test carriers::name04_ac5_nature_has_several_impl_resolve_x_v
 spec-closure	C58	run lang-elab-analog names no test ground::name05_ac1_gnd_read_where_value_name_read_fn
 spec-closure	C59	run lang-pom names no test resolve::name05_ac2_item_any_kind_port_signal_let_param
-spec-closure	C6	run api-session names no test operating_point_lets::sm03_ac2_path_names_let_nested_block_let_elaboration
 spec-closure	C60	run lang-msl names no test parser::name05_ac3_struct_field_enum_variant_named_gnd_accept
 spec-closure	C61	run lang-elab-analog names no test ground::name05_ac4_model_writes_v_gnd_give_negated_potential
 spec-closure	C62	run api-analyses names no test ground::name05_ac5_analog_design_has_node_no_path_gnd
@@ -382,7 +377,6 @@ spec-closure	C66	run lang-types-generics names no test lookup::name06_ac4_two_in
 spec-closure	C67	run lang-types-carriers names no test carrier_methods::name06_ac5_function_named_changed_prev_others_inflow_declared
 spec-closure	C68	run lang-types-generics names no test lookup::name06_ac6_encode_decode_width_used_concrete_type_implements
 spec-closure	C69	run lang-types-generics names no test lookup::name06_ac7_trait_impl_exists_crate_calling_crate_does
-spec-closure	C7	run ir-model names no test observables::sm03_ac3_analog_let_has_name_param_port_signal
 spec-closure	C70	run lang-types-values names no test operators::name07_ac1_declare_add_sub_mul_div_rem_neg
 spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
 spec-closure	C72	run lang-types-values names no test operators::name07_ac3_operator_applied_operands_no_impl_report_e0180
@@ -393,7 +387,6 @@ spec-closure	C76	run transpile-print names no test generics::name07_ac7_two_trai
 spec-closure	C77	run lang-types-values names no test operators::name07_ac8_two_impls_one_operator_differ_only_out
 spec-closure	C78	run lang-types-generics names no test traits::name08_ac1_part_tuple_array_implements_derivable_trait_partialeq
 spec-closure	C79	run lang-types-generics names no test traits::name08_ac2_give_derivable_trait_repr_width_0_so
-spec-closure	C8	run ir-model names no test observables::sm03_ac4_one_block_binds_name_twice_metadata_list
 spec-closure	C80	run lang-elab-digital names no test zero_width::name08_ac3_type_whose_repr_has_width_0_unit
 spec-closure	C81	run lang-types-generics names no test traits::name08_ac4_recordvalue_written_derive_report_e0904
 spec-closure	C82	run lang-elab-values names no test values::name09_ac1_resolve_min_max_bits_integer_types_epsilon

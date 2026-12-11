@@ -245,3 +245,7 @@ d	the data pin of a flip-flop, as the Book's listings of "Writing a device" name
 q	the stored output of a flip-flop, as the Book's listings of "Writing a device" name it
 g	the number of a group of a fused unit's call, counted from 1 (design.md §8.4: group g of a call made at microstep n lands at n + g)
 cd	a numbered decision of the spec-closure review (CD-112), the way the names of its checks cite it
+sm	a need of spice-models that spec-closure meets (SM-02), the way the names of its checks cite it, as `cd` cites a decision
+sens	the sensitivity analysis, ngspice's `.sens`, as the acceptance criteria of SM-07 name it
+e	the expression `ddx(e, p)` differentiates, as SM-02 AC 1 writes it
+placer	the module whose body places an instance and reads its result (Part III §8.3)
