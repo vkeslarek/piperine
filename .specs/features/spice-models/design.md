@@ -8,6 +8,8 @@ The design has six parts, in the order the request gives them: the parameter and
 
 The feature executes after `code-clarity` and `device-abi-simplification`, both merged to `main` (`87f131f42`). Phases 0 and 9 were re-taken against that tree on 2026-12-08 (spec.md, "Refinement 2026-12-08"): §2.1, §6.3, §6.4, §9, §12.5 to §12.8, §13, §15.2 and §15.4 say what moved. The device ABI's specification of record is `docs/abi/`, cited `ABI §n.m`.
 
+**Refinement 2026-12-10 (the model phases).** Phases 1 to 8 and 10 to 17 were re-taken on `main` at `c4cb78069`, with phases 0 and 9 delivered. §2.1, §6.1, §6.3, §8, §9 and §10 say what moved; §17 is new and holds the forms the models need and this feature does not build. Where a sentence of this design says "both backends" or `interp`, read the compiled design: the interpreter is removed (MD-92).
+
 ---
 
 ## 1. Overview
@@ -19,7 +21,7 @@ flowchart LR
     S["ngspice-47 sources\n<dev>.c, *set.c, *temp.c, *load.c, *noi.c"] --> M["Map\nmodels/<family>.md\n(generated + the mapping task)"]
     M --> I["Interface\nthe family's page,\ndecided by the phase's planner"]
     I --> C["MSL module\nstd/spice/<family>"]
-    C --> P["Parity twins\nthe model's matrix,\nboth backends"]
+    C --> P["Parity twins\nthe model's matrix,\nthe compiled design"]
     P --> B["Book chapter\nlistings run, tables generated"]
 ```
 
@@ -37,27 +39,29 @@ The models are a namespace of the standard library (decision D5; §13 gives the 
 
 ```
 crates/piperine-language/std/
-    lib.msl                       gains `pub mod spice;` (not re-exported by `prelude`)
+    lib.msl                       `pub mod spice;` (not re-exported by `prelude`)
     spice/
         mod.msl                   the namespaces, pub; `pub const NGSPICE_VERSION: str = "ngspice-47";`
         NOTICE                    ngspice's Modified BSD notice and the list of the ngspice files the library derives from
         constants.msl             ngspice's physical constants
-        temperature.msl           the instance-temperature rule of interface-review §2.7
-        junction.msl              what the junction devices share: depletion charge, the temperature laws, critical voltage
-        passive.msl
-        source.msl
-        controlled.msl
-        switch.msl
-        line.msl
-        diode.msl
+        temperature.msl           the instance-temperature rule of interface-review §2.7 (`device_kelvin`)
+        junction.msl              what the junction devices share (phase 4 adds it and its `pub mod junction;`)
+        passive/{mod,resistor,capacitor,inductor}.msl
+        source/{mod,voltage_source,current_source,waveform,behavioral}.msl
+        controlled/{mod,voltage_controlled_voltage_source,voltage_controlled_current_source,current_controlled_current_source,current_controlled_voltage_source}.msl
+        switch/{mod,voltage_controlled_switch,current_controlled_switch}.msl
+        line/{mod,lossless,uniform_rc,single_lossy,coupled,lossy}.msl
+        diode/{mod,diode}.msl
         bipolar/{mod,bjt,vbic,hicum2}.msl
-        jfet.msl
+        jfet/{mod,jfet,jfet2}.msl
         mesfet/{mod,mesfet,mesa,hfet1,hfet2}.msl
         mosfet/{mod,mos1,mos2,mos3,mos6,mos9,vdmos,meyer}.msl
         bsim/{mod,bsim1,bsim2,bsim3,bsim3_v32,bsim3_v1,bsim3_v0,bsim4,bsim4_v7,bsim4_v6,bsim4_v5}.msl
         soi/{mod,bsim3_soi_fd,bsim3_soi_dd,bsim3_soi_pd,bsim4_soi,soi3}.msl
         hisim/{mod,hisim2,hisim_hv1,hisim_hv2}.msl
 ```
+
+**The tree as phase 0 built it (refinement 2026-12-10).** Every family is a directory whose `mod.msl` exists and holds no module yet (T12); `constants.msl` and `temperature.msl` are delivered; `junction.msl` is not. A device is one file `std/spice/<family>/<device>.msl` (one ngspice device directory per file, so `diode.msl` holds the four modules of `dio` and `inductor.msl` the inductors and the mutual inductor). The family's `mod.msl` declares it (`mod resistor;`) and re-exports its modules (`pub use resistor::{Resistor, SemiconductorResistor};`), so the path a design writes is §22.13's, `std::spice::passive::Resistor`; `std::spice` itself still re-exports nothing. The guards already read this shape: `spice::interface` takes a family to be the directory below `std/spice/` and reads every `.msl` in it, and `spice::notice` requires the header on every file but a `mod.msl`. On-demand loading reads a file when a file already read writes the name its `mod` item declares (`pom/standard_library.rs`), so the first path into a family reads the family's `mod.msl` and, through its `pub use` lines, the family's device files: the unit a design pays for is the family, not the device. T152 measures that on the skeleton, and the first task of phases 11, 14, 15 and 16 measures it on the real files (§17, question Q3).
 
 **The header and the sentence.** Every file of `std/spice/` but a `mod.msl` starts with these two lines, over the ngspice files it derives from (comma-separated, each a line `- <path>` of `NOTICE`'s list, which each model task extends):
 
@@ -68,7 +72,7 @@ crates/piperine-language/std/
 
 and the description of every `module` ends with the line ``/// From ngspice-47 `<files>`; see `std/spice/NOTICE`.`` over the same kind of list. The guard is `spice::notice` of the `documentation` target of `piperine-repository-guards`; it reads text only.
 
-A module and its behavior blocks are in one file (§8 rule 5), so one device is one file, and a large one (BSIM4) is a large file. What devices share is in functions of `junction.msl`, `temperature.msl` and `mosfet/meyer.msl`; a `fn` keeps no state (§3), so sharing costs nothing at run time. Every file is added to the embedded table of the standard library (`EMBEDDED` in `crates/piperine-language/src/pom/standard_library.rs`) in the commit that adds it.
+A module and its behavior blocks are in one file (§8 rule 5), so one device is one file, and a large one (BSIM4) is a large file. What devices share is in functions of `junction.msl`, `temperature.msl` and `mosfet/meyer.msl`; a `fn` keeps no state (§3), so sharing costs nothing at run time. Every file is added to the embedded table of the standard library (`EMBEDDED` in `crates/piperine-language/src/pom/standard_library.rs`) in the commit that adds it: that data row is the only line of `piperine-language/src` a model phase writes.
 
 ### 2.2 Namespaces
 
@@ -78,7 +82,7 @@ A module and its behavior blocks are in one file (§8 rule 5), so one device is 
 
 ### 2.3 What the library does not hold
 
-No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no model card. It is MSL source that the ordinary pipeline elaborates, plans and runs on both backends, written under the rules a user's package is written under.
+No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no model card. It is MSL source that the ordinary pipeline elaborates, plans, compiles and runs, written under the rules a user's package is written under.
 
 ---
 
@@ -322,7 +326,9 @@ One row per in-scope device, generated from the sources (the same extraction as 
 
 ### 6.1 What is compared
 
-The oracle is ngspice-47, run at test time by `piperine-parity` on a `.cir`; the MSL twin is run by `piperine` on both backends; each printed quantity is compared under one `ToleranceContract`. This is the harness of today (`crates/piperine-parity`), with more fixtures and three new gates.
+The oracle is ngspice-47, run at test time by `piperine-parity` on a `.cir`; the MSL twin is run by `piperine`, compiled (the one implementation since MD-92); each printed quantity is compared under one `ToleranceContract`. This is the harness of today (`crates/piperine-parity`), with more fixtures and three new gates.
+
+**The oracle on this machine (refinement 2026-12-10, decision OD-1).** The machine has the distribution's ngspice-44.2 at `/usr/bin/ngspice`; D9 names ngspice-47, and `SpiceOracle::gate` fails a walker on any other release. T153 builds ngspice-47 from the official tag (the checkout `~/Git/ngspice-47`, commit `a80f6e3`; never `~/Git/ngspice`, whose files are empty) out of tree into `~/.local/opt/ngspice-47`, with no `sudo`. The harness takes `PIPERINE_NGSPICE` if set and the `ngspice` of `PATH` otherwise (`crates/piperine-parity/src/ngspice.rs`). Two ways to select it were weighed. (a) Two oracles: 44.2 stays on `PATH` for the existing targets and the walkers of `std::spice` read 47 from a variable. It disturbs nothing on the first day, but one `cargo test --workspace` then needs two binaries, any lane that does not set the variable fails at the first model's walker (SPM-36 forbids a pass on another release), the harness would need a second selection rule (Rust in the test support), and two releases could answer one fixture differently with nobody seeing it. (b) One oracle: every parity target moves to 47, by a link `~/.local/bin/ngspice` (ahead of `/usr/bin` on `PATH`), after the existing targets are proven green on both releases. No `Run` line, no variable and no Rust changes; `/usr/bin/ngspice` is untouched and removing the link undoes it. **Recommended and taken as the default while the user is away: (b).** Its risk is a fixture of today that passes on 44.2 and fails on 47: T153 runs both before the link is made, and a difference is reported with its fixture, never met by a tolerance; in that case the link is not made and the user decides. `oracle.md` records the build.
 
 | Analysis | Compared | Contract |
 | --- | --- | --- |
@@ -369,6 +375,8 @@ crates/piperine-parity/tests/parity/spice/<family>.rs               one module p
 The walkers are modules of the existing `parity` target, not targets of their own: `crates/piperine-repository-guards/data/target_plan.tsv` caps each crate's integration-test targets and nothing raises it (refinement 2026-12-08). `tests/spice/` holds data only and has no `main.rs`, so it is no target.
 
 The `.cir` and the `.msl` of a twin are written by hand for the first families. From the MOSFETs on, a card has hundreds of parameters, and a twin's two files must carry the same card: a small generator in `piperine-parity` writes both from one table of `name = value` pairs (the ngspice spelling and the MSL spelling come from the rename table). The generator is test support; it is the seed of the netlist importer that the spec leaves out.
+
+**The walker as phase 0 left it (refinement 2026-12-10).** `MatrixWalker` runs `op` and reads `v(<node>)`; every other analysis of a cell is refused by name (`GAPS.md` L100). T154 makes it run every analysis of §6.1 on the readers the parity targets already have, before the first matrix is filled, and T155 adds the harmonics of a transient and the statistics of a random source. A family's walker is `tests/parity/spice/<family>.rs`, where the family is the directory of `std/spice/` (thirteen, with `controlled` beside `source`).
 
 ### 6.4 The gates
 
@@ -441,22 +449,22 @@ Checked against the language specification, `GAPS.md` at `7d4d544e0` and the cap
 | --- | --- | --- | --- | --- | --- |
 | N1 | flow and potential contributions, param-selected shorts | every device | §11 rules 1 to 3 | C1, C4, C23 | there |
 | N2 | charges under `ddt` with a per-state tolerance | every dynamic device | §14.5 | C2 | there |
-| N3 | **a convolution over the accepted history with a kernel that depends on the present step** | `ltra` | none | none (C3 is a fixed delay) | **missing.** Created in this feature: the core primitive `convolve` (§15, phase 9, T84 to T88). |
+| N3 | **a convolution over the accepted history with a kernel that depends on the present step** | `ltra` | none | none (C3 is a fixed delay) | **delivered** (phase 9, merged): the core primitive `convolve` (§15, T84 to T88). Its three open rows (`GAPS.md` L101 to L103) are needs SC4, SC7 and SC8 of §17 |
 | N4 | Newton limiting with a seed and a veto | every junction and FET | §18 | C9, C10, C95 | there |
-| N5 | noise sources, named, correlated through shared instances, frequency-dependent | every noisy device | §14.8, §11.1.8 | C12, C96 | there |
+| N5 | noise sources, named, correlated through shared instances, frequency-dependent | every noisy device | §14.8, §11.1.8 | C12, C96 | there for a density written from params, constants and probes; **a density that calls a function, reads a `let` that does, or binds an `Option` is refused (measured 2026-12-10): need SC1 of §17**, which every noisy model meets through `device_kelvin` and the multiplicity |
 | N6 | AC stimulus | sources | §14.3 | C13 | there |
-| N7 | operating-point variables, `ddx` | every device | §11 rule 6, §14.2 | C14 | there; `ddx` through the long `let` chains of BSIM is the first thing the BSIM spike measures |
+| N7 | operating-point variables, `ddx` | every device | §11 rule 6, §14.2 | C14 | the variables are named and computed; **`ddx` through a `limit` is refused (need SC2), the host does not read a variable by its path yet (need SC3, `GAPS.md` H4), `ddx` through an iterating `fn` is refused (need SC5, L74)**; §17 |
 | N8 | `gmin()`, `source_scale()`, `temperature()`, `analysis(…)` | every device | §14.4 | C18, C56, C76 | there |
 | N9 | scheduled events and located crossings | waveforms, switches | §13 | C15, C46 | there |
 | N10 | `delay` | `tra`, `txl`, `cpl` | §14.6 | C3 | there |
-| N11 | `laplace_*` filters with coefficients from params | `txl`, `cpl` | §22.2 | C24 | there for constant coefficients; coefficients computed in a body `let` to be verified |
+| N11 | `laplace_*` filters with coefficients from params | `txl`, `cpl` | §22.2 | C24 | there for constant coefficients; **coefficients that read a param are refused (`GAPS.md` L101): need SC4 of §17** |
 | N12 | generation over a structural param, arrays of nodes | `urc`, `cpl` | §8.2.7 | C32 | there |
 | N13 | a `Thermal` port | self-heating variants | §4 | C27 | there |
-| N14 | templates, functions returning templates | binning | §8.4 | C73 | specified; verified in phase 0 |
+| N14 | templates, functions returning templates | binning | §8.4 | C73 | there (verified by T18, phase 0) |
 | N15 | the `alias` item | every card | amendment, §12 | none: an alias is gone before a shape is built | this feature, phase 0 |
-| N16 | a `pub` node of an instance passed as a sibling's connection | `MutualInductor` (D10) | §8.2.8, §8.1.10 | C28 | specified; to be verified in phase 0 |
+| N16 | a `pub` node of an instance passed as a sibling's connection | `MutualInductor` (D10) | §8.2.8, §8.1.10 | C28 | there (verified by T18, and again on 2026-12-10 with an inductor's `pub signal`) |
 | N17 | enum, `bool`, `i32` and array params read in `analog`; a param that selects a branch kind | every transistor | §8.1.15, §11 rule 3 | C30 `STRUCTURAL` | there (`GAPS.md` L93 refuses `str` params, which the package does not use) |
-| N18 | modules of 900 params and analog blocks of several thousand `let`s, on both backends, in acceptable compile time | BSIM4, BSIMSOI, HiSIM | no limit stated | no limit stated | **missing.** Measured by the phase-0 spike (T17, `spike.md`): a block of 3,000 `let`s does not compile (`rustc` above 17 GB), and elaboration, plan and print grow quadratically; `GAPS.md` V27 to V30, owner `front-end-scaling` phase 7, which phases 11 to 16 wait for; risk R1 |
+| N18 | modules of 900 params and analog blocks of several thousand `let`s, in acceptable compile time | BSIM4, BSIMSOI, HiSIM | no limit stated | no limit stated | **missing.** Measured by the phase-0 spike (T17, `spike.md`): a block of 3,000 `let`s does not compile (`rustc` above 17 GB), and elaboration, plan and print grow quadratically; `GAPS.md` V27 to V30, owner `front-end-scaling` phase 7, which phases 11 to 16 wait for (need F2 of §17); V28 alone reaches the body-`let` chains of phases 4 to 8 and 10 (need F1); risk R1 |
 | N19 | a record written at accepted solutions (`on settle` with a probe) | safe-operating-area limits | §12.1.5, §19 | C44, C47 | there |
 | N20 | host `set`, sweep and gradient of any model param | fitting, corners, `.sens` parity | §21, §23 | C26, C64 | there; `GAPS.md` L61 (a param folded at elaboration cannot be swept after `open`) bites structural params only |
 | N21 | a namespace of `std` that costs nothing when unused | every design that uses no SPICE model | §13 | none | this feature, phase 0 |
@@ -467,7 +475,7 @@ Nothing here asks the device ABI for a new capability except N3, which this feat
 
 ## 9. Phases
 
-Decision D12: from the simplest model to the most complex, each phase shippable by itself. A phase delivers its modules in `std::spice`, their filled parity matrices on both backends, and their Book sections, and merges to `main` when its last task is committed. The order follows the size and the number of mechanisms of each model: a linear element; then state; then events; then a junction; then a transistor; then the compact models by size.
+Decision D12: from the simplest model to the most complex, each phase shippable by itself. A phase delivers its modules in `std::spice`, their filled parity matrices, and their Book sections, and merges to `main` when its last task is committed and its verification (by Opus, an agent that wrote none of it) has no open finding. Since the refinement of 2026-12-10 nothing a phase's models need is deferred: a phase stays open until the rows of §17 its tasks name are on `main`, and a task that names none runs at once. The order follows the size and the number of mechanisms of each model: a linear element; then state; then events; then a junction; then a transistor; then the compact models by size.
 
 | Phase | Ships | Models | New mechanism it exercises |
 | --- | --- | --- | --- |
@@ -500,7 +508,7 @@ Phases 1 to 4 are one lane, in order: each uses the devices of the one before in
 
 | # | Risk | What it would cost | Mitigation |
 | --- | --- | --- | --- |
-| R1 | **Scale of the compact models.** A module with 900 params and a block of thousands of `let`s, differentiated symbolically, may exceed what the planner, the interpreter or the generated Rust handle in reasonable time or memory (the earlier Cranelift path overran on `mos2`/`mos3` distortion kernels) | phases 5, 8, 9, 10 blocked | the phase-0 spike measures it with a synthetic module before any large model is planned; a finding becomes a solver feature with its own owner, not a workaround in the model. **Measured (T17, `spike.md`): the risk holds.** The generated block does not compile (`GAPS.md` V27) and three passes grow quadratically or worse (V28 to V30); `front-end-scaling` phase 7 owns them, and phases 11 to 16 wait for it |
+| R1 | **Scale of the compact models.** A module with 900 params and a block of thousands of `let`s, differentiated symbolically, may exceed what the planner, the interpreter or the generated Rust handle in reasonable time or memory (the earlier Cranelift path overran on `mos2`/`mos3` distortion kernels) | phases 5, 8, 9, 10 blocked | the phase-0 spike measures it with a synthetic module before any large model is planned; a finding becomes a solver feature with its own owner, not a workaround in the model. **Measured (T17, `spike.md`): the risk holds.** The generated block does not compile (`GAPS.md` V27) and three passes grow quadratically or worse (V28 to V30); `front-end-scaling` phase 7 owns them, and phases 11 to 16 wait for it. **Measured again 2026-12-10 on `main`: V28 is met much earlier than the compact models**, by a chain of body `let`s each read twice (14 links: 7 s and 1.8 GB; 16 links do not finish inside 6 GB), which is the shape of a temperature update; the models of phases 4 to 8 and 10 open their module inside a memory scope first, and one the scope stops waits for need F1 |
 | R2 | **Transliteration errors** in the equations of 52 devices | wrong models that look right | the parity matrix with a geometry grid and every selector; ngspice's own regression decks; the parameter-coverage gate, which makes an unused parameter visible |
 | R3 | **ngspice's derivative is not the derivative of its current** in some model | AC or noise outside the contract with a correct model | found per model by the AC twins; recorded as a deviation with the source lines; never a wider contract |
 | R4 | **Meyer capacitances** (`mos1` to `mos9`): ngspice integrates the average of the capacitance at two time points, which is not `ddt` of a charge | transient gate currents differ slightly; charge is not conserved in either simulator | `c * ddt(v)` with the present capacitance; twins that charge a gate through a resistor; if the contract fails, the exact averaging needs the previous value of `c`, a signal updated `on settle`, which is exact for ngspice's rule at accepted steps |
@@ -509,8 +517,8 @@ Phases 1 to 4 are one lane, in order: each uses the devices of the one before in
 | R7 | **Licence.** The device sources are Modified BSD (`COPYING` lists no device as an exception); a transliteration is a derived work | a standard library that cannot be redistributed as it is | `std/spice/NOTICE` carries ngspice's notice and each file names its sources (SPM-25); the repository's own licence is MIT, which the notice is compatible with. Approved by the user on 2026-11-27 (§13, T10) |
 | R8 | **Units and meanings of 10,000 parameters** written by hand per family | a slow mapping task, or wrong units in the Book | the unit is metadata, never read by a model, so an error there cannot change a result; the reference manuals are cited per parameter group; the tables are generated from one place |
 | R9 | **The interface freezes too early.** A rule approved on small devices may not fit BSIMSOI's terminals or HiSIM's options | a late change of names users already wrote | the rules of §3 are the user's and the same for all; a family's page applies them and its planner decides what they leave open (§14), so a late finding changes a page and not a rule; the known open point (SOI and HiSIM_HV terminal variants) is named now |
-| R10 | **Two ports of the same model disagree across backends** (`interp` and `rust`) on a large model | a twin green on one backend | SPM-35: each twin runs on both |
-| R11 | **The oracle moves.** A machine with another ngspice version gives other values for the newer models | false failures or false passes | the oracle-version gate (SPM-36); the version is recorded with every compared point, as today |
+| R10 | **Two ports of the same model disagree across backends** (`interp` and `rust`) on a large model | a twin green on one backend | **superseded**: the interpreter is removed (MD-92), there is one implementation and nothing to disagree with; `GAPS.md` U9 records that SPM-35's second backend is gone |
+| R11 | **The oracle moves.** A machine with another ngspice version gives other values for the newer models | false failures or false passes | the oracle-version gate (SPM-36); the version is recorded with every compared point, as today. **It did move: this machine has ngspice-44.2.** T153 builds ngspice-47 and decision OD-1 (§6.1) makes it the one oracle |
 | R12 | **`code-clarity` and the ABI refactor move the ground** under this feature | rebases | the feature starts after both merge; T1 re-takes every path |
 | R13 | **The standard library grows by tens of thousands of lines** and every run parses `std` | every design pays for BSIM4 | SPM-07: a namespace file of `std` is read when a path first reaches it (§13); a guard measures the time of an empty design before and after |
 | R14 | **`alias` touches the parser, the name resolver, the elaborator, the object model, the printer and the host metadata** (the language server was removed by `code-clarity`; `GAPS.md` B3) | a language change larger than its grammar | §12 keeps it to one item kind and one binding rule; the instance an alias places is an ordinary instance, so nothing after elaboration changes |
@@ -651,7 +659,7 @@ The project's rule is that builtins follow the rules of user items, with no spec
 
 ## 14. The per-family interface pages
 
-The user does not review a family's page (2026-11-27). The planner of each phase writes `interface/<family>.md` under the rules of §3, decides what the rules leave open, records each such decision in the page under "Decisions taken" with its reason, and the phase's report tells the user. The rules themselves (§3, and the rename table) change only by the user.
+The user does not review a family's page (2026-11-27). The planner of each phase writes `interface/<family>.md` under the rules of §3 (one page per directory of `std/spice/`, a section per module, a row `| \`param\` |` per param: the guard `spice::interface` reads exactly that, so a phase that adds devices to a family extends the family's page), decides what the rules leave open, records each such decision in the page under "Decisions taken" with its reason, and the phase's report tells the user. The rules themselves (§3, and the rename table) change only by the user.
 
 ---
 
@@ -747,4 +755,28 @@ It does not integrate a kernel numerically, find a kernel's response, or control
 
 ## 16. Open questions
 
-None is the user's at this point. The decisions of 2026-11-27 are in `spec.md`. What each phase's planner decides (a family's page, the SOI and HiSIM_HV terminal variants, the form chosen for the Meyer capacitances) is recorded where it is decided and reported.
+Since the refinement of 2026-12-10 five are the user's: the oracle decision OD-1 (§6.1), `bison` for the oracle's build, the unit of on-demand loading (§17, Q3), the wording of SPM-26 and SPM-35, and the owner of need SC3. They are written out at the end of "Needs from spec-closure" in `tasks.md`; none stops a task that runs now. The decisions of 2026-11-27 are in `spec.md`. What each phase's planner decides (a family's page, the SOI and HiSIM_HV terminal variants, the form chosen for the Meyer capacitances) is recorded where it is decided and reported.
+
+---
+
+## 17. What the models need and this feature does not build (refinement 2026-12-10)
+
+The user's rule of 2026-12-10: every model of the spec is developed in this feature, nothing goes to `GAPS.md` or to a later feature, and no core or language change is planned here. So a form a model needs and `main` lacks is neither built nor worked around by a model task: it is a need, with an owner outside this feature, and the task that meets it waits for it. The list of record, with the text of each refusal as the binary of `main` at `c4cb78069` gives it, the models, and the first task, is `tasks.md`, "Needs from spec-closure". In short:
+
+| Id | The form | Who meets it first |
+| --- | --- | --- |
+| SC1 | a `noise` density that calls a function, reads a `let` that does, binds an `Option` or reads the multiplicity | the resistor, and every noisy model after it |
+| SC2 | `ddx` of a value that passes through a `limit` | the diode's reported conductance, and every limited device |
+| SC3 | the host reads an operating-point variable by its path (`GAPS.md` H4) | the comparison of reported quantities by value; "Reading it back" in the Book |
+| SC4 | an array param of a placed module whose value reads a param (L101) | `txl`, `cpl` |
+| SC5 | `ddx` through a `fn` that iterates (L74) | the reported quantities of HICUM and the HiSIM models |
+| SC6 | an array param whose length is an expression of a const generic | `cpl`, only if its page keeps ngspice's triangular lists |
+| SC7 | a param's derivative through a `CONVOLUTION` term (L102) | no parity cell; the host's `sens` over a lossy line |
+| SC8 | a closure or an `Option` binding inside a `convolve` input (L103) | no model as designed |
+| SC9 | a carrier's initial value by a pattern over an enum param | not blocking: the switches write `initial == SwitchInitial::On` |
+| F1 | a body `let` bound once (V28), from `front-end-scaling` phase 7 | the temperature updates from phase 4 on |
+| F2 | a module of 900 params and 3,000 `let`s compiles and runs (V27 to V30), from `front-end-scaling` phase 7 | phases 11 to 16 |
+
+What was verified to run on `main` the same day, so no row is needed for it: selector params of every scalar type with `where`; `device_kelvin` in a body `let` read by a contribution or a `ddt`; an internal node shorted by a param; `limit` with `pnjlim`, `fetlim`, `limvds` and a function of the file, seeded by `off`; white, flicker and tabulated noise with `freq()`, one instance in two contributions, in a noise run; a `Thermal` port; a generated ladder over a node array; const-generic modules with array and matrix params; the result modules of the waveforms with events at params, periodic rescheduling and a seeded random source; a `Bit` state changed at located crossings; a sensing branch; the inductor's `pub` link and a mutual coupling; `delay`; `ic` as a switch branch on an `Option`; `on settle()` records; a Newton iteration in a `fn` in the operating point and in AC.
+
+**Q3, the unit of on-demand loading.** Loading is by name: a `mod` file is read when a file already read writes its name (§13). A family's `mod.msl` re-exports its modules (`pub use diode::Diode;`), so naming any device of a family reads the family's files, and no other family's. For the passive devices that is three small files; for `bsim` it is every BSIM release. The alternative, a path per device (`std::spice::bsim::bsim4::Bsim4`), reads one file and changes §22.13 rule 1; it is the user's to approve, and T96 measures the cost that decides it.
