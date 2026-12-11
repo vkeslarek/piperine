@@ -53,6 +53,24 @@ impl AnalysesModel {
         copy
     }
 
+    /// A copy of the model in a scratch directory whose matrix is one transient cell of `case` that compares `quantity` under
+    /// the contract named `contract`.
+    fn with_cell(case: &str, quantity: &str, contract: &str) -> tempfile::TempDir {
+        let copy = tempfile::tempdir().expect("a scratch directory");
+        for entry in std::fs::read_dir(Self::directory()).expect("the model directory").flatten() {
+            std::fs::copy(entry.path(), copy.path().join(entry.file_name())).expect("copy a file of the model");
+        }
+        let cell = format!("[[cell]]\ncondition = \"charging\"\nanalysis = \"tran\"\ncase = \"{case}\"\nquantities = [\"{quantity}\"]\ncontract = \"{contract}\"\n");
+        std::fs::write(copy.path().join("matrix.toml"), cell).expect("write the matrix of one cell");
+        copy
+    }
+
+    /// The error a walk of `directory` against the real oracle returns, which the walker reports without a comparison.
+    fn refusal(directory: &Path) -> String {
+        let walker = MatrixWalker::new(directory, Ngspice::from_environment()).expect("the matrix is complete");
+        walker.walk().expect_err("the walk refuses the cell")
+    }
+
     /// The text of the panic a walk of `directory` against the real oracle ends in; none when it passes.
     fn failure(directory: &Path) -> Option<String> {
         let walker = MatrixWalker::new(directory, Ngspice::from_environment()).expect("the matrix is complete");
@@ -238,6 +256,22 @@ fn a_cell_at_another_temperature_runs_both_sides_at_that_temperature() {
 #[test]
 fn a_changed_clipper_fails_naming_the_harmonic() {
     AnalysesModel::assert_fails("distortion", "tanh(v(in))", "tanh(0.5*v(in))", "harmonic 1", "operating point");
+}
+
+#[test]
+fn a_statistics_quantity_under_a_point_contract_is_refused() {
+    let copy = AnalysesModel::with_cell("tran", "statistics(v(out))", "NOISE");
+    let refused = AnalysesModel::refusal(copy.path());
+    assert!(refused.contains("-tran: `v(out)` is compared under the class STATISTICAL if and only if"), "{refused}");
+}
+
+#[test]
+fn a_point_quantity_under_the_statistical_contract_is_refused() {
+    let copy = AnalysesModel::with_cell("tran", "v(out)", "STATISTICAL");
+    let refused = AnalysesModel::refusal(copy.path());
+    assert!(refused.contains("-tran: `v(out)` is compared under the class STATISTICAL if and only if"), "{refused}");
+    let spectrum = AnalysesModel::with_cell("tran", "spectrum(v(out))", "TRAN_VOLTAGE");
+    assert!(AnalysesModel::refusal(spectrum.path()).contains("STATISTICAL if and only if"), "a spectrum under a point contract is refused too");
 }
 
 /// A seeded sequence of samples, standing in for the waveform of a random source.
