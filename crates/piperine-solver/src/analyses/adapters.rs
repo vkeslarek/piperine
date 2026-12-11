@@ -589,6 +589,10 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_solution()
     }
 
+    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
+        self.tran.device_variable(instance, name)
+    }
+
     fn step_time(&self) -> Option<f64> {
         self.has_unknowns().then(|| self.run.accepted_time())
     }

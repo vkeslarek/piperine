@@ -178,6 +178,11 @@ impl TransientSolver<'_> {
         self.solver.current_guess().and_then(|guess| guess.to_slice()).unwrap_or(&[])
     }
 
+    /// The bytes of operating-point variable `name` of instance `instance` at the last accepted solution (ABI §6.5).
+    pub(crate) fn device_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
+        self.system.circuit.abi.analog.var(instance, name)
+    }
+
     /// Whether the circuit has an analog unknown (a circuit of devices may have none).
     pub(crate) fn device_has_unknowns(&self) -> bool {
         self.system.circuit.netlist().max_index().is_some()
