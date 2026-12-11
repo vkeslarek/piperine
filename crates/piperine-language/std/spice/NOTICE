@@ -34,8 +34,11 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
 Files this library derives from:
+- src/frontend/trannoise/1-f-code.c
+- src/include/ngspice/1-f-code.h
 - src/include/ngspice/const.h
 - src/main.c
+- src/maths/misc/randnumb.c
 - src/spicelib/devices/cap/capload.c
 - src/spicelib/devices/cap/capparam.c
 - src/spicelib/devices/cap/capsetup.c

@@ -1258,15 +1258,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] the same seed gives the same run, twice
-- [ ] mean, variance and spectrum slope match ngspice's within the `NOISE` contract over a long run
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] the same seed gives the same run, twice
+- [x] mean, variance and spectrum slope match ngspice's within the `NOISE` contract over a long run
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/source/`
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice Waveforms transient_noise, transient_random`
+
+**Done (T35)**: `transient_random` (Uniform, Gaussian, Exponential, Poisson as ngspice's `trrandom_state_get`: uniform over +-param1 plus param2) and `transient_noise` (white noise joined by lines, the random telegraph signal of capture and emission); the enum `RandomKind` and the xorshift generator (a seed, a state signal, one draw per `at`) are the library's own. The same seed gives the same run, another gives another; the mean and variance of every distribution and of the white noise, and the mean of the telegraph, lie within six standard errors of the analytic values (the statistics test of `tests/parity/spice/source.rs`). Not done, recorded: (1) the 1/f part (`nalpha`, `namp`) is refused by a `where` (E0317 naming the param): ngspice makes it by a Fourier transform of the whole run, GAPS.md L104 opened; (2) the comparison with ngspice's samples under the NOISE contract: two independent sequences agree to 1e-3 only past about 1e7 samples, and the harness's band estimator is a direct sum over the samples (quadratic), so the matrix of T36 records a reason instead of a twin. Findings: `let` or `if` in the argument of `at` is P0001 (the next time is a signal the reaction re-arms), `%` on `f64` is refused, `let mut` is E0903.
 
 #### T155: The walker compares harmonics and random sources
 

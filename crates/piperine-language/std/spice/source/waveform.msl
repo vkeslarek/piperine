@@ -1,4 +1,4 @@
-// Derived from ngspice-47: src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c.
+// Derived from ngspice-47: src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL`, `SFFM`, `AM`, `TRNOISE`, `TRRANDOM`):
@@ -9,7 +9,7 @@ use std::spice::constants::PI;
 /// A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `tr`, `v2` for `pw`, a linear fall over
 /// `tf`, repeating every `per`, `np` times. `pw` left out, the pulse does not fall; `per` left out, it does not repeat.
 /// Every corner is a time point: `corner` counts the corners passed and the next is scheduled with `at`.
-/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 pub module pulse() -> f64 {
     /// Initial value [V or A] (ngspice: `v1`).
     v1: f64;
@@ -56,7 +56,7 @@ analog for pulse {
 
 /// A damped sine: `vo + va sin(2 pi freq (t - td) + phase) exp(-(t - td) theta)` after `td`, `vo + va sin(phase)` before.
 /// `td` is a time point.
-/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 pub module sine() -> f64 {
     /// Offset [V or A] (ngspice: `vo`).
     vo: f64;
@@ -89,7 +89,7 @@ analog for sine {
 
 /// A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t - td1)/tau1))` until `td2`, then that
 /// plus `(v1 - v2)(1 - e^(-(t - td2)/tau2))`. `td1` and `td2` are time points.
-/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 pub module exponential() -> f64 {
     /// Initial value [V or A] (ngspice: `v1`).
     v1: f64;
@@ -186,7 +186,7 @@ fn corner_time<const N: usize>(points: [(f64, f64); N], head: usize, c: usize) -
 /// A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value
 /// after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is
 /// a time point.
-/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 pub module piecewise_linear<const N: usize>() -> f64 where N >= 2 {
     /// The corners, time and value (ngspice: the list), the times increasing.
     points: [(f64, f64); N] where corners_increase(points);
@@ -222,7 +222,7 @@ analog<N> for piecewise_linear<N> {
 
 /// A carrier modulated in frequency: `vo + va sin(2 pi fc (t - td) + phasec + mdi sin(2 pi fm (t - td) + phasem))` after
 /// `td`, 0 before it. `mdi` is limited to `fc / fm` and not below 0. `td` is a time point.
-/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 pub module frequency_modulated() -> f64 {
     /// Offset [V or A] (ngspice: `vo`).
     vo: f64;
@@ -261,7 +261,7 @@ analog for frequency_modulated {
 
 /// A carrier modulated in amplitude: `vo + (vmo + vma sin(2 pi fm (t - td) + phasem)) sin(2 pi fc (t - td) + phasec)`
 /// after `td`, 0 before it. `td` is a time point.
-/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 pub module amplitude_modulated() -> f64 {
     /// Offset [V or A] (ngspice: `vo`).
     vo: f64;
@@ -294,4 +294,158 @@ analog for amplitude_modulated {
     let elapsed = now() - td;
     let modulation = vmo + vma * (2.0 * PI * fm * elapsed + phasem * PI / 180.0).sin();
     potential(y) +> if begun && elapsed > 0.0 { vo + modulation * (2.0 * PI * fc * elapsed + phasec * PI / 180.0).sin() } else { 0.0 };
+}
+
+/// The next state of the xorshift generator the random waveforms draw from (Marsaglia's 13, 7, 17 triple).
+fn next_state(x: u64) -> u64 {
+    let a = x ^ (x << 13);
+    let b = a ^ (a >> 7);
+    b ^ (b << 17)
+}
+
+/// A uniform value of [0, 1) from a generator state.
+fn unit_interval(x: u64) -> f64 {
+    (x >> 11) as f64 / 9007199254740992.0
+}
+
+/// The first state of a generator of the given seed: never zero, which xorshift does not leave.
+fn first_state(seed: u64) -> u64 {
+    next_state(next_state(seed | 1))
+}
+
+/// A normal value of mean 0 and deviation 1 from two generator states (Box and Muller).
+fn normal_value(first: u64, second: u64) -> f64 {
+    (-2.0 * (1.0 - unit_interval(first)).ln()).sqrt() * (2.0 * PI * unit_interval(second)).cos()
+}
+
+/// A Poisson count of mean `lambda` from one uniform value, by the cumulative sum of `randnumb.c`, up to 1000.
+fn poisson_value(lambda: f64, uniform: f64) -> f64 {
+    let probability = (-lambda).exp();
+    let found = if probability >= uniform { 0.0 } else { -1.0 };
+    let total = probability;
+    let term = probability;
+    for k in 1..1000 {
+        let next = term * lambda / k as f64;
+        let cumulative = total + next;
+        if found < 0.0 && cumulative >= uniform {
+            found = k as f64;
+        }
+        term = next;
+        total = cumulative;
+    }
+    if found < 0.0 { 1000.0 } else { found }
+}
+
+/// The distributions of `transient_random`.
+pub enum RandomKind {
+    /// Uniform over `[-param1, param1)`, plus `param2`.
+    Uniform,
+    /// Normal of deviation `param1` and mean `param2`.
+    Gaussian,
+    /// Exponential of mean `param1`, plus `param2`.
+    Exponential,
+    /// Poisson of mean `param1`, plus `param2`.
+    Poisson,
+}
+
+/// A value held for `ts` and redrawn from a distribution at each step of `ts`, after the delay `td`; before the first draw
+/// it is `param2`. A run is reproducible: the generator starts from `seed` (ngspice seeds from the clock). Every draw is a
+/// time point.
+/// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+pub module transient_random() -> f64 {
+    /// The distribution (ngspice: `type`).
+    kind: RandomKind;
+    /// Time step of the draws [s] (ngspice: `ts`).
+    ts: f64 where ts > 0.0;
+    /// Delay [s] (ngspice: `td`).
+    td: f64 = 0.0;
+    /// First parameter: the range, the deviation, the mean or the mean count (ngspice: `param1`).
+    param1: f64 = 1.0;
+    /// Second parameter: the offset, or the mean of the normal (ngspice: `param2`).
+    param2: f64 = 0.0;
+    /// Seed of the generator (not an ngspice parameter: ngspice seeds from the clock).
+    seed: u64 = 1;
+    signal generator: Bit<u64> = first_state(seed);
+    signal due: Bit<f64> = td;
+    signal held: Bit<f64> = param2;
+    signal y: State;
+    potential(y)
+}
+
+digital for transient_random {
+    on at(due) {
+        let second = next_state(generator);
+        let third = next_state(second);
+        let uniform = unit_interval(second);
+        let drawn = match kind {
+            RandomKind::Uniform => param1 * (2.0 * uniform - 1.0) + param2,
+            RandomKind::Gaussian => param1 * normal_value(second, third) + param2,
+            RandomKind::Exponential => -(1.0 - uniform).ln() * param1 + param2,
+            RandomKind::Poisson => poisson_value(param1, uniform) + param2,
+        };
+        generator <- third;
+        held <- drawn;
+        due <- due + ts;
+    }
+}
+
+analog for transient_random {
+    potential(y) +> held;
+}
+
+/// A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by straight lines, and a random telegraph
+/// signal of amplitude `rtsam`, high from a capture to an emission, the waiting times exponential of mean `rtscapt` and
+/// `rtsemt`. The value at time 0 is 0. The 1/f part (`nalpha`, `namp`) is refused: it is made by a Fourier transform of
+/// the whole run (GAPS.md L104). A run is reproducible: the generator starts from `seed`.
+/// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+pub module transient_noise() -> f64 {
+    /// Deviation of the white noise [V or A] (ngspice: `na`).
+    na: f64;
+    /// Time step of the noise samples [s] (ngspice: `nt`).
+    nt: f64 where nt > 0.0;
+    /// Exponent of the 1/f noise (ngspice: `nalpha`): refused, the noise is not made yet.
+    nalpha: Option<f64> where nalpha.is_none();
+    /// Amplitude of the 1/f noise [V or A] (ngspice: `namp`): refused, the noise is not made yet.
+    namp: Option<f64> where namp.is_none();
+    /// Amplitude of the random telegraph signal [V or A] (ngspice: `rtsam`); left out or not positive, none.
+    rtsam: Option<f64>;
+    /// Mean capture time [s] (ngspice: `rtscapt`).
+    rtscapt: f64 = 0.0;
+    /// Mean emission time [s] (ngspice: `rtsemt`).
+    rtsemt: f64 = 0.0;
+    /// Seed of the generator (not an ngspice parameter: ngspice seeds from the clock).
+    seed: u64 = 1;
+    signal generator: Bit<u64> = first_state(seed);
+    signal due: Bit<f64> = 0.0;
+    signal low: Bit<f64> = 0.0;
+    signal high: Bit<f64> = 0.0;
+    signal edge: Bit<f64> = 0.0;
+    signal telegraph_due: Bit<f64> = -(1.0 - unit_interval(first_state(seed ^ 6364136223846793005))).ln() * rtscapt;
+    signal telegraph_generator: Bit<u64> = first_state(seed ^ 6364136223846793005);
+    signal captured: Bit = false;
+    signal y: State;
+    potential(y)
+}
+
+digital for transient_noise {
+    on at(due) {
+        let second = next_state(generator);
+        let third = next_state(second);
+        generator <- third;
+        low <- high;
+        high <- na * normal_value(second, third);
+        edge <- due;
+        due <- due + nt;
+    }
+    on at(telegraph_due) && rtsam.unwrap_or(0.0) > 0.0 {
+        let second = next_state(telegraph_generator);
+        telegraph_generator <- second;
+        captured <- !captured;
+        telegraph_due <- telegraph_due - (1.0 - unit_interval(second)).ln() * if captured { rtscapt } else { rtsemt };
+    }
+}
+
+analog for transient_noise {
+    let fraction = ((now() - edge) / nt).clamp(0.0, 1.0);
+    potential(y) +> low + (high - low) * fraction + if captured { rtsam.unwrap_or(0.0) } else { 0.0 };
 }

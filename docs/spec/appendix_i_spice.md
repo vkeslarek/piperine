@@ -218,7 +218,7 @@ The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL
 
 ### `pulse`
 
-A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `tr`, `v2` for `pw`, a linear fall over `tf`, repeating every `per`, `np` times. `pw` left out, the pulse does not fall; `per` left out, it does not repeat. Every corner is a time point: `corner` counts the corners passed and the next is scheduled with `at`. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `tr`, `v2` for `pw`, a linear fall over `tf`, repeating every `per`, `np` times. `pw` left out, the pulse does not fall; `per` left out, it does not repeat. Every corner is a time point: `corner` counts the corners passed and the next is scheduled with `at`. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -236,7 +236,7 @@ A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `
 
 ### `sine`
 
-A damped sine: `vo + va sin(2 pi freq (t - td) + phase) exp(-(t - td) theta)` after `td`, `vo + va sin(phase)` before. `td` is a time point. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A damped sine: `vo + va sin(2 pi freq (t - td) + phase) exp(-(t - td) theta)` after `td`, `vo + va sin(phase)` before. `td` is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -252,7 +252,7 @@ A damped sine: `vo + va sin(2 pi freq (t - td) + phase) exp(-(t - td) theta)` af
 
 ### `exponential`
 
-A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t - td1)/tau1))` until `td2`, then that plus `(v1 - v2)(1 - e^(-(t - td2)/tau2))`. `td1` and `td2` are time points. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t - td1)/tau1))` until `td2`, then that plus `(v1 - v2)(1 - e^(-(t - td2)/tau2))`. `td1` and `td2` are time points. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -268,7 +268,7 @@ A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t 
 
 ### `piecewise_linear`
 
-A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is a time point. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -281,7 +281,7 @@ A piecewise-linear waveform: the first value up to the first time, straight line
 
 ### `frequency_modulated`
 
-A carrier modulated in frequency: `vo + va sin(2 pi fc (t - td) + phasec + mdi sin(2 pi fm (t - td) + phasem))` after `td`, 0 before it. `mdi` is limited to `fc / fm` and not below 0. `td` is a time point. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A carrier modulated in frequency: `vo + va sin(2 pi fc (t - td) + phasec + mdi sin(2 pi fm (t - td) + phasem))` after `td`, 0 before it. `mdi` is limited to `fc / fm` and not below 0. `td` is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -299,7 +299,7 @@ A carrier modulated in frequency: `vo + va sin(2 pi fc (t - td) + phasec + mdi s
 
 ### `amplitude_modulated`
 
-A carrier modulated in amplitude: `vo + (vmo + vma sin(2 pi fm (t - td) + phasem)) sin(2 pi fc (t - td) + phasec)` after `td`, 0 before it. `td` is a time point. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A carrier modulated in amplitude: `vo + (vmo + vma sin(2 pi fm (t - td) + phasem)) sin(2 pi fc (t - td) + phasec)` after `td`, 0 before it. `td` is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -314,6 +314,40 @@ A carrier modulated in amplitude: `vo + (vmo + vma sin(2 pi fm (t - td) + phasem
 | `td` | `f64` | `0.0` | — | Delay [s] (ngspice: `td`). |
 | `phasem` | `f64` | `0.0` | — | Phase of the signal [degrees] (ngspice: `phasem`). |
 | `phasec` | `f64` | `0.0` | — | Phase of the carrier [degrees] (ngspice: `phasec`). |
+
+### `transient_random`
+
+A value held for `ts` and redrawn from a distribution at each step of `ts`, after the delay `td`; before the first draw it is `param2`. A run is reproducible: the generator starts from `seed` (ngspice seeds from the clock). Every draw is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `kind` | `RandomKind` | required | — | The distribution (ngspice: `type`). |
+| `ts` | `f64` | required | `ts > 0.0` | Time step of the draws [s] (ngspice: `ts`). |
+| `td` | `f64` | `0.0` | — | Delay [s] (ngspice: `td`). |
+| `param1` | `f64` | `1.0` | — | First parameter: the range, the deviation, the mean or the mean count (ngspice: `param1`). |
+| `param2` | `f64` | `0.0` | — | Second parameter: the offset, or the mean of the normal (ngspice: `param2`). |
+| `seed` | `u64` | `1` | — | Seed of the generator (not an ngspice parameter: ngspice seeds from the clock). |
+
+### `transient_noise`
+
+A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by straight lines, and a random telegraph signal of amplitude `rtsam`, high from a capture to an emission, the waiting times exponential of mean `rtscapt` and `rtsemt`. The value at time 0 is 0. The 1/f part (`nalpha`, `namp`) is refused: it is made by a Fourier transform of the whole run (GAPS.md L104). A run is reproducible: the generator starts from `seed`. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `na` | `f64` | required | — | Deviation of the white noise [V or A] (ngspice: `na`). |
+| `nt` | `f64` | required | `nt > 0.0` | Time step of the noise samples [s] (ngspice: `nt`). |
+| `nalpha` | `Option<f64>` | required | `nalpha.is_none()` | Exponent of the 1/f noise (ngspice: `nalpha`): refused, the noise is not made yet. |
+| `namp` | `Option<f64>` | required | `namp.is_none()` | Amplitude of the 1/f noise [V or A] (ngspice: `namp`): refused, the noise is not made yet. |
+| `rtsam` | `Option<f64>` | required | — | Amplitude of the random telegraph signal [V or A] (ngspice: `rtsam`); left out or not positive, none. |
+| `rtscapt` | `f64` | `0.0` | — | Mean capture time [s] (ngspice: `rtscapt`). |
+| `rtsemt` | `f64` | `0.0` | — | Mean emission time [s] (ngspice: `rtsemt`). |
+| `seed` | `u64` | `1` | — | Seed of the generator (not an ngspice parameter: ngspice seeds from the clock). |
 
 ## I.11 `std::spice::controlled`
 

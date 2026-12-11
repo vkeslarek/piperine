@@ -254,3 +254,4 @@ bands	the frequency bands of a power spectrum
 fundamental	the first harmonic of a Fourier table
 clipped	cut off by a limiter: a clipped sine
 controlled	the family of controlled sources of ngspice (E, G, F, H), std::spice::controlled
+moments	the mean and the variance of a distribution
