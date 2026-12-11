@@ -156,6 +156,8 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             BodyExpressionKind::Range { low: lo, high: hi, .. } => lo.iter().chain(hi.iter()).all(|bound| self.collect(*bound, depth, params)),
             BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.collect(*inner, depth, params),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.collect(*lhs, depth, params) && self.collect(*rhs, depth, params),
+            // a `match` over params and constants: the scrutinee, each guard and each arm read params only (SM-09)
+            BodyExpressionKind::Match { scrutinee, arms } => self.collect(*scrutinee, depth, params) && arms.iter().all(|arm| arm.guard.is_none_or(|guard| self.collect(guard, depth, params)) && self.collect(arm.body, depth, params)),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.types.method(expr).is_some() => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {

@@ -3247,7 +3247,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C19 (SM-09 AC 1): `initial_values::sm09_ac1_initial_value_carrier_match_over_enum_param` passes (`lang-elab-digital`)
+- [x] C19 (SM-09 AC 1): `initial_values::sm09_ac1_initial_value_carrier_match_over_enum_param` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/initial_values.rs`
 **Gate**: Build; Run lang-elab-digital
