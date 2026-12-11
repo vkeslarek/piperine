@@ -149,7 +149,8 @@ impl CaseResults {
     pub fn measured(&self, case: &str) -> Result<&CompileMeasurement, Missing> {
         match self.by_name.get(case) {
             Some(CaseResult::Measured(measurement)) => Ok(measurement),
-            Some(CaseResult::Skipped(reason)) => Err(Missing::Skipped(format!("{case}: {reason}"))),
+            // the reason leads, so the line reads `SKIPPED (budget: ..., <case>)` as FS-P1 AC 5 words it
+            Some(CaseResult::Skipped(reason)) => Err(Missing::Skipped(format!("{reason}, {case}"))),
             Some(CaseResult::Failed(reason)) => Err(Missing::Failed(format!("{case}: {reason}"))),
             None => Err(Missing::Absent(format!("no {case} in this run"))),
         }
@@ -482,6 +483,22 @@ mod tests {
         assert!(CompileGates::exits_non_zero(&gates, true));
         assert!(!CompileGates::exits_non_zero(&gates, false));
         assert!(!CompileGates::exits_non_zero(&Results::gates(&Results::linear(0.5, 0.00001)), true), "a skip is no failure");
+    }
+
+    #[test]
+    fn a_case_over_its_budget_skips_the_gates_that_need_it_and_is_never_passed() {
+        // FS-P1 AC 5: a case the budget stopped prints `SKIPPED (budget: ...)` for every gate that needs it
+        let mut results = CaseResults::default();
+        results.record("flops1000", CaseResult::Measured(Results::measurement("flops", 1_000, 0.1, 0.0)));
+        results.record("flops10000", CaseResult::Skipped("budget: over 600 s".to_string()));
+        results.record("flops100000", CaseResult::Measured(Results::measurement("flops", 100_000, 10.0, 0.0)));
+        let gates = Results::gates(&results);
+        let cold = Results::of(&gates, "FS-P5.1", "flops cold");
+        assert_eq!(cold[0].verdict, GateVerdict::Skipped("budget: over 600 s, flops10000".to_string()));
+        assert!(cold[0].line().ends_with("SKIPPED (budget: over 600 s, flops10000)"), "{}", cold[0].line());
+        assert!(!cold[0].failed(), "a skip is not a failure");
+        assert_eq!(Results::of(&gates, "FS-P5.1", "all")[0].verdict.severity(), 1, "the roll-up is a skip, never a pass");
+        assert!(!CompileGates::exits_non_zero(&gates, true), "a skip does not fail the target");
     }
 
     #[test]
