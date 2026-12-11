@@ -256,3 +256,4 @@ clipped	cut off by a limiter: a clipped sine
 controlled	the family of controlled sources of ngspice (E, G, F, H), std::spice::controlled
 moments	the mean and the variance of a distribution
 behavioral	the family of expression sources of ngspice (B), std::spice::source
+ceilings	the number of params a matrix may leave unset, a ratchet
