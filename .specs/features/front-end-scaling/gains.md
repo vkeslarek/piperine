@@ -788,3 +788,5 @@ pinned to core 2, alone on it.
 | T35 | flops100000 | cold (s) | 9.947 | 9.953 | T35 |
 | T35 | grid100000 | cold (s) | 3.208 | 3.277 | T35 |
 | T35 | genflops100000 | cold (s) | 5.085 | 5.093 | T35 |
+
+- T36 and T37: no row. T36 measures (`profile-1m.md`) and T37 changes no code (no time site at 1 000 000).

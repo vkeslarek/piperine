@@ -1089,15 +1089,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] one new test per site: the table answers what the scan answers
-- [ ] every existing target of the touched crates passes unedited
-- [ ] `gains.md` gains this task's row
-- [ ] Gate check passes: golden, bench
+- [x] one new test per site: the table answers what the scan answers (no site: none)
+- [x] every existing target of the touched crates passes unedited (no crate touched)
+- [x] `gains.md` gains this task's row (no row: no code changed; said in `gains.md`)
+- [x] Gate check passes: golden, bench (nothing to gate: no code changed)
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf: the lookups the 1 000 000 profile names`
+
+**Done (T37)**: closed by a marking commit, `docs(specs): the 1 000 000 profile names no lookup`: `profile-1m.md` names no time site (rows 1 to 6 marked `closed by T37`), so no code changes; the memory it names is the user's (`profile-1m.md`, § What fails at 1 000 000).
 
 ---
 
