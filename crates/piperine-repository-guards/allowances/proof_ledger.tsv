@@ -445,7 +445,7 @@ spec-closure	C427	run lang-elab-digital names no test ports::call06_ac3_in_port_
 spec-closure	C428	run lang-elab-structure names no test instances::call07_ac1_operator_placed_operand_elaborated_placer
 spec-closure	C429	run api-params names no test operands::call07_ac2_operand_reads_param_placer_host_sets_it
 spec-closure	C430	run lang-elab-structure names no test instances::call07_ac3_operator_body_places_ddt_idt_operand_history
-spec-closure	C431	run parity-behavior names no test operands::call07_ac4_ddt_idt_any_f64_expression_no_unknown_rate
+spec-closure	C431	run parity-behavior names no test operands::call07_ac4_ddt_idt_any_f64_expression_no_unknown_potential_rate
 spec-closure	C432	run lang-elab-analog names no test multiplicity::inst01_ac1_module_implements_instancemultiplicity_multiply_m_flow_noise
 spec-closure	C433	run lang-elab-analog names no test multiplicity::inst01_ac2_instance_probes_flow_own_potential_branch_one
 spec-closure	C434	run api-session names no test multiplicity::inst01_ac3_host_reads_flow_port_instance_total
