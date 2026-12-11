@@ -63,3 +63,18 @@ All 41 `Run` lines of `tasks.md` build with `--no-run` and list their tests (the
 | transpile-analog | `cargo test -p piperine-transpile --test analog` | 39 |
 | transpile-digital | `cargo test -p piperine-transpile --test digital` | 52 |
 | transpile-print | `cargo test -p piperine-transpile --test print` | 19 |
+
+## Guard targets at the head of the phase 0 fix (`sc-0-fix`)
+
+Run by the fixer of the phase 0 verification (V-6c); every target of `piperine-repository-guards` and the front-end guard targets, one at a time, `cargo build --workspace --all-targets` clean (0 warnings). At the original baseline commit these were not run (only `lang-refusals` was), which is how the red `proof_ledger` guard (V-1) went unseen: it was red from the commit of the plan.
+
+| Target | Result |
+| --- | --- |
+| `piperine-repository-guards` lib | 93 passed |
+| `authoring`, `boundaries`, `documentation`, `naming`, `ownership`, `proof_ledger`, `structure`, `suite`, `worklists` | 2, 27, 29, 5, 5, 4, 5, 41, 9 passed |
+| `piperine-language` `spec_structure` | 38 passed |
+| `piperine-language` `refusals` | 10 passed |
+| `piperine-language` `msl`, `std`, `pom` | 120, 93, 300 passed |
+| `piperine-language`, the whole crate | every target green |
+
+The 382 proofs of spec-closure that name tests its tasks write are listed in `crates/piperine-repository-guards/allowances/proof_ledger.tsv`; each task that writes its test deletes its rows.
