@@ -10,8 +10,8 @@ pub use error::BuildError;
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
+use crate::model::{ObservableNames, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
 
@@ -246,6 +246,7 @@ impl IrBuilder {
             session_parameters: Vec::new(),
             traces: Vec::new(),
             partial_derivatives: Vec::new(),
+            observables: Vec::new(),
             hoisted: Vec::new(),
             merges: Vec::new(),
             reaches: Vec::new(),
@@ -418,6 +419,20 @@ impl IrBuilder {
         let list = &mut self.body_data(body)?.inflows;
         list.push(inflow);
         Ok(list.len() as u32 - 1)
+    }
+
+    /// Lists the named `let` `observable` of `body` for the host (§21 rule 5; SM-03). A name listed again in its scope takes
+    /// the new expression, the last binding; an `analog` `let` named as a param, a port, a signal, an array or a body `let`
+    /// of the module is not listed (D-14). Returns whether the name is listed.
+    pub fn observable(&mut self, body: BodyId, observable: Observable) -> Result<bool, BuildError> {
+        let data = self.body_data(body)?;
+        let mut reserved: Vec<&str> = data.params.iter().map(|param| param.name.as_str()).collect();
+        reserved.extend(data.nodes.iter().map(|node| node.name.as_str()));
+        reserved.extend(data.carriers.iter().map(|carrier| carrier.name.as_str()));
+        reserved.extend(data.node_arrays.iter().map(|array| array.name.as_str()));
+        reserved.extend(data.empty_arrays.iter().map(|array| array.name.as_str()));
+        let mut names = ObservableNames { reserved, listed: &mut data.observables };
+        Ok(names.list(observable))
     }
 
     /// Records a `ddx` of `body`: returns its index.

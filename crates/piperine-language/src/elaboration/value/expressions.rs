@@ -468,6 +468,8 @@ impl ValueLowering<'_, '_, '_> {
                 self.structure().lower_body_let(scope, value)
             }
             // A block-local `let` in a standalone scope is its source expression (`derivatives.rs`).
+            // The result of a `limit` is a named value: a read reads the expression the `let` bound, one site (SM-02).
+            None if scope.digital.no_locals && scope.analog.limit_results.contains_key(&decl) => scope.analog.limit_results.get(&decl).copied(),
             None if scope.digital.no_locals && scope.values.let_sources.contains_key(&decl) => {
                 let source = scope.values.let_sources[&decl];
                 self.lower_expression(scope, source)
@@ -712,10 +714,15 @@ impl ValueLowering<'_, '_, '_> {
                 scope.values.let_sources.insert(binding, init);
                 let name = self.state.design.declaration_data(binding).name.as_ref().map(|n| n.text.clone());
                 scope.analog.limit_name = name.map(|n| (self.peel_parentheses(init), n));
+                let init_expression = init;
                 let init = self.lower_expression(scope, init);
                 scope.analog.limit_name = None;
                 match (local, init) {
                     (Some(local), Some(init)) => {
+                        self.analog().note_observable(scope, binding, local, init_expression);
+                        if matches!(self.state.builder.expression_kind(init), Some(Expression::Limit { .. })) {
+                            scope.analog.limit_results.insert(binding, init);
+                        }
                         // A local is what its initializer is.
                         let mutable = scope.values.locals[local as usize].mutable;
                         let ty = self.type_of(init);

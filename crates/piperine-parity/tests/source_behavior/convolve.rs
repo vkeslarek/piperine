@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, ParamValue, SensitivityAnalysisOptions};
 
 /// The project of `tests/operators/convolve.msl`, and the runs the tests make of it.
 struct Convolved;
@@ -31,6 +31,14 @@ impl Convolved {
         let [first, second] = nodes.map(|n| Self::node(&built.ir, top, n));
         let (_, result) = built.run_with(stop, step);
         result.iter().map(|point| (point.time(), point.get_node(&first).expect("first"), point.get_node(&second).expect("second"))).collect()
+    }
+
+    /// The operating-point `v(o)` of `GainBench` with its low-pass's `gain` set to `gain`.
+    fn gained_output(gain: f64) -> f64 {
+        let mut running = Self::project().compile("GainBench").unwrap_or_else(|r| panic!("{r}"));
+        let output = Self::node(&running.ir, "GainBench", "o");
+        running.circuit.set("GainBench.low", "gain", ParamValue::Real(gain)).expect("the gain is a param of the low-pass");
+        running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves").get_node(&output).expect("v(o)")
     }
 
     /// `(frequency, v(first), v(second))` of the AC sweep of `top` at each of `frequencies`, as `(re, im)`.
@@ -110,4 +118,22 @@ fn a_design_with_a_convolution_round_trips_through_the_serialized_ir() {
     assert_eq!(read.to_string(), ir.to_string());
     assert!(read.check().is_empty(), "{:?}", read.check());
     assert!(ir.bodies().any(|b| b.convolutions().len() == 1));
+}
+
+#[test]
+fn sm07_ac1_sens_asks_derivative_param_through_instance_convolution() {
+    // SM-07 AC 1: `v(o) = 3 gain²` at the operating point, so d v(o) / d gain = 6 gain = 12 at 2; `sens` asks it
+    // through the `CONVOLUTION` term and the solver returns it, equal to the finite difference of two operating points
+    let mut running = Convolved::project().compile("GainBench").unwrap_or_else(|r| panic!("{r}"));
+    let node = AnalogVariable::Node(Convolved::node(&running.ir, "GainBench", "o"));
+    let output = running.circuit.nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(o)");
+    let label = output.label().to_string();
+    let options = SensitivityAnalysisOptions::new(vec![output], vec![("GainBench.low".to_string(), "gain".to_string())]);
+    let result = running.circuit.sensitivity(options, AnalysisContext::default()).and_then(|solver| solver.solve()).unwrap_or_else(|error| panic!("the sensitivity does not solve: {error}"));
+    let actual = result.get(&label, "GainBench.low", "gain").expect("d v(o) / d gain");
+    let step = 1e-3;
+    let difference = (Convolved::gained_output(2.0 + step) - Convolved::gained_output(2.0 - step)) / (2.0 * step);
+    let at = Point::new("convolve gained low-pass", "d v(o) / d gain", Coordinate::OperatingPoint);
+    ToleranceContract::SENSITIVITY.assert(&at, difference, actual);
+    ToleranceContract::SENSITIVITY.assert(&at, 12.0, actual);
 }

@@ -63,3 +63,4 @@ not-a-change	6b		No `Option<T>` in `std`, the Book, the tests or `std::spice` ha
 not-a-change	6b		`delay(x, td, max: m)` with a varying `td` stays legal.
 not-a-change	6b		A param that alone selects a branch kind is structural and stays so.
 not-a-change	6b		Which params are structural stays as today, with the one relaxation listed above.
+not-a-change	1a		The IR check that a `limit` or `ac_stim` site is used by one expression is removed (SM-02); it is an internal IR invariant and no program accepted or refused today changes.

@@ -138,6 +138,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.values.let_sources = scope.values.let_sources.clone();
         // the names of a `fn` being expanded are read in a value nested in it
         standalone.analog.values = scope.analog.values.clone();
+        standalone.analog.limit_results = scope.analog.limit_results.clone();
         standalone.analog.option_values = scope.analog.option_values.clone();
         standalone.digital.texts = scope.digital.texts.clone();
         standalone.digital.handles = scope.digital.handles.clone();

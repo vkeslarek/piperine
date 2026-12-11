@@ -10,6 +10,7 @@ pub(super) mod host_sources;
 mod inflow;
 mod nature;
 mod node_choice;
+mod observables;
 mod noise;
 mod partial;
 pub(super) mod selectors;

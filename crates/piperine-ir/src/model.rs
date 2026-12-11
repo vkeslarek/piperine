@@ -18,12 +18,15 @@ mod analog;
 mod body;
 mod digital;
 mod function;
+mod observables;
 mod types;
 mod value;
 
 pub use analog::{ConvolutionSite, DelaySite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite};
 pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, Inflow, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
+pub(crate) use observables::ObservableNames;
+pub use observables::{Observable, ObservableScope};
 pub use function::{FunctionData, GenericInstance};
 pub use types::{AggregateData, TypeConstant, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, ValueType, TypeVariantData, WideData};
 pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expression, ExpressionData, ValueExtrapolation, LevelPart, MathFn, ValueMethod, Operator, Place, Projection, QuantityRole, Statement, TableControl, TableDegree, UnaryOp};

@@ -392,6 +392,7 @@ T52 -> T53
 T53 -> T54
 T47 -> T55
 T47 -> T56
+T52 -> T56
 T56 -> T57
 ```
 
@@ -2742,8 +2743,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `check::a_result_read_by_two_expressions_checks` passes (`ir-model`)
-- [ ] `cargo test -p piperine-transpile` passes (R-6: no other code leaned on the check)
+- [x] `check::a_result_read_by_two_expressions_checks` passes (`ir-model`)
+- [x] `cargo test -p piperine-transpile` passes (R-6: no other code leaned on the check)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/check.rs`
 **Gate**: Build; Run ir-model
@@ -2762,7 +2763,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C4 (SM-02 AC 2): `named_results::sm02_ac2_result_one_instance_read_two_expressions_placer` passes (`lang-elab-analog`)
+- [x] C4 (SM-02 AC 2): `named_results::sm02_ac2_result_one_instance_read_two_expressions_placer` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/named_results.rs`
 **Gate**: Build; Run lang-elab-analog
@@ -2782,7 +2783,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C3 (SM-02 AC 1): `named_results::sm02_ac1_ddx_e_p_taken_e_reads_result` passes (`lang-elab-analog`)
+- [x] C3 (SM-02 AC 1): `named_results::sm02_ac1_ddx_e_p_taken_e_reads_result` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/named_results.rs`
 **Gate**: Build; Run lang-elab-analog
@@ -2801,8 +2802,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C7 (SM-03 AC 3): `observables::sm03_ac3_analog_let_has_name_param_port_signal` passes (`ir-model`)
-- [ ] C8 (SM-03 AC 4): `observables::sm03_ac4_one_block_binds_name_twice_metadata_list` passes (`ir-model`)
+- [x] C7 (SM-03 AC 3): `observables::sm03_ac3_analog_let_has_name_param_port_signal` passes (`ir-model`)
+- [x] C8 (SM-03 AC 4): `observables::sm03_ac4_one_block_binds_name_twice_metadata_list` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/observables.rs`
 **Gate**: Build; Run ir-model
@@ -2821,7 +2822,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `observables::a_top_level_let_of_the_analog_block_is_listed` passes (`lang-elab-analog`)
+- [x] `observables::a_top_level_let_of_the_analog_block_is_listed` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/observables.rs`
 **Gate**: Build; Run lang-elab-analog
@@ -2831,12 +2832,12 @@ T461 -> T462
 
 #### T53: SM-03: the host reads an operating-point variable by path
 
-**What**: `Session` resolves `Top.g.id` to an observable `let` and gives its value at the accepted solution as a table column and in a record; a nested or elaboration-value `let` is `E0801`. Lands the text of Part VI §21 rule 5 (the named `let`s the host observes; a nested one is `E0801`) and the row "operating-point variables" of its table (SM-03, D-14; draft `amendment/part_vi_io.md`), held back from phase 0.
-**Where**: `crates/piperine-api/src/session/observables.rs`
+**What**: `Session` resolves `Top.g.id` to an observable `let` and gives its value at the accepted solution as a table column and in a record; a nested or elaboration-value `let` is `E0801`. (Amended 2026-12-11 by the orchestrator: lane X found no chain carries a named `let` past the IR, so this task builds the whole path: `piperine-plan` declares one operating-point variable per `Observable`; `piperine-transpile` prints the function that writes the let's value at an accepted solution; `piperine-solver` exposes the stored bytes to the host; `piperine-api` resolves the path.) Lands the text of Part VI §21 rule 5 (the named `let`s the host observes; a nested one is `E0801`) and the row "operating-point variables" of its table (SM-03, D-14; draft `amendment/part_vi_io.md`), held back from phase 0.
+**Where**: `crates/piperine-plan/src/plan/authored.rs`, `crates/piperine-transpile/src/` (the observable writer), `crates/piperine-solver/src/` (`watch.rs`), `crates/piperine-api/src/session/observables.rs`
 **Depends on**: T52
 **Requirement**: SM-03
-**Touches**: host (api)
-**Executor**: Sonnet
+**Touches**: plan, transpile, solver, host (api)
+**Executor**: Opus
 
 **Done when**:
 
@@ -2879,7 +2880,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C16 (SM-07 AC 1): `convolve::sm07_ac1_sens_asks_derivative_param_through_instance_convolution` passes (`parity-behavior`)
+- [x] C16 (SM-07 AC 1): `convolve::sm07_ac1_sens_asks_derivative_param_through_instance_convolution` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/convolve.rs` (finite difference under `ToleranceContract`)
 **Gate**: Build; Run parity-behavior
@@ -2889,12 +2890,12 @@ T461 -> T462
 
 #### T56: SM-11: an instance with a value input keeps its path when fused
 
-**What**: `FusionPlan` keeps the path and the branch currents of an instance with a value input in the metadata whatever it fuses (D-20); no `E0801` for them.
-**Where**: `crates/piperine-plan/src/fusion/metadata.rs`
-**Depends on**: T47
+**What**: A placement of a module with a value input gets an instance with its own path in the IR (today elaboration hoists it with no body and no instance, `elaboration/structure/hoist.rs`, so `i(v1)` is `E0801`), and `FusionPlan` keeps that path and the instance's branch currents in the metadata whatever it fuses (D-20); no `E0801` for them. (Amended 2026-12-11 by the orchestrator: T56 as first written assumed the instance existed at fusion; lane Y's probe showed it is hoisted away, so the elaboration change is part of this task. Phase 7's hoisting rules build on it.)
+**Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`, `crates/piperine-plan/src/fusion/` (the metadata the plan keeps)
+**Depends on**: T47, T52
 **Requirement**: SM-11
 **Touches**: plan
-**Executor**: Sonnet
+**Executor**: Opus
 
 **Done when**:
 

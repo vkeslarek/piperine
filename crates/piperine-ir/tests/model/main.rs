@@ -9,6 +9,7 @@ mod dependencies;
 mod digital;
 mod generics;
 mod model;
+mod observables;
 mod number_widths;
 mod operators;
 mod printed;

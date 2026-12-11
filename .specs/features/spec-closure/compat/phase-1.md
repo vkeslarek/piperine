@@ -20,3 +20,12 @@ The `ac_stim` finding text appears in no other test, ledger or guard (`grep "is 
 
 The user is asked to rule on the one test above before T48 starts: either add a row to "Changes to programs accepted
 today" (the IR check that a result is read by one expression is removed), or amend T48.
+
+## Ruling (orchestrator, before T48)
+
+The IR check removed by T48 (`site_uses`, "ac_stim site 0 is used by 2") is an internal IR invariant. No program that is
+accepted or refused today changes. T48's commit adds a not-a-change row for it to
+`crates/piperine-language/tests/support/compat_ledger.tsv` and updates
+`crates/piperine-ir/tests/model/check.rs::a_misplaced_or_duplicated_site_is_named`: every assertion about a misplaced or
+duplicated site stays; only the single-use assertion that SM-02 retires is removed (the new test
+`a_result_read_by_two_expressions_checks` pins the new rule). The table above is therefore resolved.

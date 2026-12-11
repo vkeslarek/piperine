@@ -25,6 +25,7 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             // After a diagnostic the block is empty: no `Ir` is built anyway.
+            scope.analog.top_level_initializers = self.top_level_initializers(&behavior.body);
             scope.analog.in_analog_code = true;
             scope.analog.in_analog_block = true;
             let (mut lowered, value) = self.values().lower_statements(scope, &behavior.body).unwrap_or_default();
