@@ -1266,7 +1266,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 
 **Done when**:
 - [x] the same seed gives the same run, twice
-- [x] mean, variance and spectrum slope match ngspice's within the `NOISE` contract over a long run
+- [ ] mean, variance and spectrum slope match ngspice's within the `NOISE` contract over a long run (open: two independent sequences differ by the standard error of the estimators, sqrt(2/N) for a variance, so the contract of 1e-3 cannot hold; the cells hold them within 6 standard errors, `RandomStatistics::assert_consistent`; the 1/f cells hold the lowest four octave bands, the top two differ by 10 to 30 percent)
 - [x] every param has its `///` (meaning, unit, ngspice name where it differs)
 - [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
 - [x] one smoke twin per polarity or variant passes
@@ -1287,7 +1287,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 
 **Done when**:
 - [x] a clipped sine of the scaffold's own has its first five harmonics equal to ngspice's `.four` under the contract
-- [x] two seeded noise waveforms of equal statistics pass, and one of twice the variance fails
+- [x] two independent seeded noise sequences pass `assert_consistent`, and one of twice the variance and one smoothed (a different spectrum) fail (`two_independent_seeded_waveforms_agree_and_a_louder_or_a_smoothed_one_fails`)
 - [x] `contract.rs` is not edited
 
 **Tests**: `crates/piperine-parity/tests/parity/spice/scaffold.rs` (`spice::scaffold`); unit tests in `src/spice/harmonics.rs`
@@ -1306,7 +1306,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 
 **Done when**:
 - [x] every cell of the matrix has a twin or a recorded reason
-- [x] the parameter-coverage gate lists no param of these modules
+- [ ] the parameter-coverage gate lists no param of these modules (open: `rtsam`, `rtscapt`, `rtsemt` of `transient_noise` are set by no twin; the telegraph has no spectral or moment test against ngspice yet; ceiling 3 in `tests/spice/coverage.tsv`)
 - [x] three temperatures and one `tnom` other than 27 °C are covered
 - [x] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
 - [x] `contract.rs` is unchanged
