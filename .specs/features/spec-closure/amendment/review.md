@@ -126,3 +126,83 @@ a regeneration must carry the T443 sentence of row 32.
 - Float `%` in H.2 rule 11, the attribute table in A.1, the labels G1 and G2, B.2 note 3 in B.2.3, and `E0904`/`E0125` for `#[stage]` are
   all accepted.
 - The ABI draft's CD folds stay in §10 (finding 41 adds the "Lands in").
+
+---
+
+# T464: Review of amendment A4's text
+
+**Reviewer**: lane `p0e-review` (Opus). It wrote none of section 11 of `a4-devices-and-instances.md`.
+**Read**: section 11 (entries 11.1 to 11.40) against `spec.md` (CALL-06, CALL-07, ELAB-12, ELAB-13, NAME-14 to NAME-16, SM-19 to
+SM-22, INST-01), `design.md` ("Amendment A4", T1 to T3, the code map, the exceptions), `principles.md` and every other draft of this
+folder; and, where an entry says how `docs/` will read, the sections of `docs/spec/` and `docs/abi/` it changes.
+**Rule checked**: no entry contradicts a draft phase 0 reviewed; each "value input" the drafts still say is named by the A4 entry
+that rewords it; the exception list reads twelve.
+**Result**: 24 findings, each closed by the edit named below, none open. One ruling of the orchestrator is recorded (section 3).
+
+## 1. Findings
+
+| # | Draft | Finding | Edit that closed it |
+|---|---|---|---|
+| 1 | a4 11.38, spec CALL-07 AC 4 and A4.7, design, tasks T472, T313, C431 | The helper `rate<N: Continuous>` takes the name of `State`'s flow probe (`access: rate`, §22.2.1 rule 1), which ships today; both cannot stand in `std::analog` (T463's open note) | Ruling R-20: the helper is `potential_rate`. Renamed in spec.md (A4.7, CALL-07 AC 4), design.md, a4 sections 9.5, 9.7, 9.9, 10 and 11.38, T472, T313 and C431 (the test name and the check text). `principles.md` names no helper, so it needed no edit. 11.38's open note is replaced by the ruling |
+| 2 | a4 11.38, 9.7; tasks T472 | `State` (`std/analog.msl`) is the fifth nature of `std`. No task rewrote it, the census of 9.7 counted four in one file, and 11.38 said it is "written by the same two lines". T474 refuses a nature with a body, so `std` would stop parsing | 11.38 gives `State` in full (`nature State;`, `Value`, `Rate`, two impls, `pos` and `rate` as bounded functions; rules 1 to 4 of §22.2.1 stand). The census reads 5 in 2 files (128 in total). T472's What writes `State` by capability and lands §22.2.1 |
+| 3 | a4 11.25, principles T1 row 20 | Row 20 read "argument of an operand", but design.md T1 and the receiver row read "operand of a module with a result". An operand is the argument; "argument of an operand" names nothing | Both read "operand of a module with a result" |
+| 4 | a4 11.16 (§14 rule 5) | The entry replaced the Part IV draft's rule 5. That dropped `last_accepted` (SM-18), the bound "at most `continuous` (T1 row 20; `E0450`)" and the P3.6 sentence | The rule is the Part IV draft's text, with "operands" and with the CALL-07 AC 4 sentence added |
+| 5 | a4 11.16 (§14.8.1) | The entry restored today's "`name` is a string literal" and dropped the Part IV draft's sentences: any expression, `multiplicity()`, lowering through a function, and `name` as `#[stage(const)]` | The section is the Part IV draft's text, with "operand" |
+| 6 | a4 11.8 (§8.3.7) | It claimed to be the Part III draft's text, but it dropped "(those whose type implements `Omittable`)" and the `Lift` clause (A3) | Both clauses restored |
+| 7 | a4 11.8 (the instance paragraph); tasks T313 | It dropped "the path and the branch currents are kept whatever the plan fuses; never `E0801`" (SM-11 AC 2). Also, the row SM-11 of `text_decisions.tsv` pins "An instance with a value input is named like any other", which the new sentence removes | The clause is restored. 11.8 and T313's What say that T313 rewords the SM-11 row in its commit |
+| 8 | a4 11.5 | "A top module has no result" is false: a module with a result named as the top is `E0811` | "A top module with no result takes no operand (`E0324`)", and `E0811` is said of an operator whose operands the host cannot drive |
+| 9 | a4 11.9 | `analog for Scaled<F>` binds no `F`. A behavior block repeats its module's generics (grammar item 4), as 9.4 writes `analog<const V: usize, F>` | `analog<F> for Scaled<F>` |
+| 10 | a4 11.10 | It cited §22.13 rule 14 for the waveform; rule 14 is the closure param (11.23) and the waveform is rule 15 (11.24) | It cites rule 15 |
+| 11 | a4 11.11, receivers row 11 | §8.5.6 is new but was named in neither the heading nor the receiver row. `p.inflow()`, which 11.17 says the simulator scales, had no row in its table | The heading and the row name §8.5.6 (a free number). The table gains "`p.inflow()` at a port of the instance: the flow into one copy, the total over `M`" (the "`M` copies" reading of INST-01) |
+| 12 | a4 11.20, part_vii entry 12 | The new rule was numbered 7, but the Part VII draft replaces §22.8's six rules with five. The draft's own pointer "rule 7" (the namespaces) names rule 2 | The new rule is 6; the Part VII draft's pointer reads rule 2 |
+| 13 | a4 11.34 (rule 5, the `E0204` row) | `E0204` gained "not a const `f64`" and "a `UNITS` that is not a `str`". The design's code map, 9.2 rule 3 and T471 keep one case only, the `ABSTOL` that is not positive; a wrong type is the type error of any associated constant | Rule 5 and the row keep the one case |
+| 14 | a4 11.34 | "The whole of §4" left out the Resolution on rules 6–10 and the Resolution on rule 11 without saying so. The second ("misuse surfaces when the generic is instantiated") contradicts the new rule 11 | Both are stated as deleted |
+| 15 | part_ii §4 rule 11, receivers, tasks T120 | Phase 0 reviewed the Part II draft's rule 11, which states exception 10, `E0206` and the check per instantiation, and T120 still landed it in phase 4. A4 deleted all three, and the code would never hold that text, because T162 was removed | The Part II draft marks rule 11 as superseded and not landed (rule 13 is rewritten by 11.34). The receiver row reads "superseded … T475", T120's What drops §4 rule 11, and 11.34 says what it supersedes |
+| 16 | spec NAME-16 AC 2, tasks C413 | 11.34 rule 1 and its `E0201` row refuse `Discrete` for two `V`; the requirement did not list it | NAME-16 AC 2 and C413 add "`Discrete` for two `V`" |
+| 17 | a4 11.39, receivers row 39, tasks T474, design phase plan | (a) It sent the closed quantity keys to "A.4". A.4 is Doc comments; the key set was Part II §4 rule 9 (deleted by 11.34). (b) "B.1" is B.3.2. (c) No entry covered A.1's keyword row `potential`, `flow`, `value` and rule 6's sentence, A.4 rules 1 and 2 (a nature field, a quantity's doc), or the B.1.1 and B.1.2 counts (the contextual keywords, rows 12 to 14, the Resolution on quantity keys) | 11.39 is rewritten: the A.1 row and the rule 6 sentence go; A.4 rules 1 and 2; B.3.2; rows 12 and 13 become functions; row 14 is retired; rows 61 to 65 are the five capability traits; the counts are 4, 10 and 10, total 64. The receiver row, T474's What and the design's phase plan name A.1, A.4, B.3.2, B.1.1 and B.1.2 |
+| 18 | principles T3 and grammar item 9; design T3 and the grammar list | They still listed the quantity keys as a closed table, which A4 deletes (11.39) | T3 keeps the attributes, with a note that A4 removed the keys. Item 9 reads "the attribute table is closed"; there are still 11 grammar items. 11.40 records it |
+| 19 | principles P4.4, P4.7; every draft; `docs/` | "Value input" remained in places no entry named: the P4 statements; the Part II, III and IV drafts (§8.2.10, §8.2.14, the `E0311` row, §13 rules 11 and 21, the `E0442` and `E0450` rows, §14.2.3, §14.6.2, §14.15.1); the drafts of Appendix B (B.2.2 item 2) and Appendix C (C.1.1, C.1.2, the note); and `docs/` itself (Part III terms, §8.2.25, §8.3.16, §9, Part V §16.2, six rules of Part VII, Part VIII, Appendices B, D, G, `index.md`, ABI Annex B) | P4.4 and P4.7 read "operand". New entry 11.41 (row 41, T484) names every other sentence by section and gives a text where more than the word changes. T484's What lands it, so no "value input" is left |
+| 20 | `docs` §8.5.7, the `E0370` row | "Extern module … with a value input" (`E0370`) overlaps `E0324`: an extern module has no result | 11.41: §8.5.7 reads "no operands: a value type is `E0324`", and `E0370` loses the clause; §8.5.17 says "operands" |
+| 21 | part_viii, the `E0811` row; `docs` §23.1 rule 1 | 11.5 narrowed `E0811` in Part III, but Part VIII's rule and row still said "the top has a value input" | 11.41 gives §23.1 rule 1, the paragraph on error codes and the `E0811` row, all said of an operator named as the top |
+| 22 | a4 section 11; part_vii entry 12 | No entry carried the capability traits and the bounded probes to §22.8.1 and §22.8.2. The Part VII draft still declares `Discrete` and `Conservative` intrinsic, and `potential` and `flow` over `N: Nature`. §14.1's signature, §11's contribution target ("an `access` alias"), §14's sentence "an `access` alias is declared by its nature" and the index row of §22 were not covered either | New entry 11.42 (row 42, T475) gives each text; T475's What lands it |
+| 23 | spec.md (Success Criteria), a4 §1.4, receivers | The exception count read thirteen in three places: "listed as one of the thirteen" in spec.md, "the thirteen exceptions stay thirteen" and "nothing is added to the thirteen" in A4 section 1, and "the thirteen exceptions" at the head of the receivers file | spec.md reads "one of the twelve". A4 section 1 and the receivers file now say "thirteen then, twelve after section 9". principles.md, design.md, 11.34 and 11.40 already read twelve |
+| 24 | design code map | "The nine new codes" was stale once `E0324` joined the map | "The new codes of this map (nine before amendment A4 added `E0324`)" |
+
+## 2. "Value input" in the other drafts, and the entry that rewords each
+
+| Draft | Where | Entry |
+|---|---|---|
+| principles | P4.4, P4.7 | edited in place (11.40) |
+| principles, appendix_b | T1 row 20 | 11.25 (finding 3) |
+| appendix_b | B.2.2 item 2 | 11.41 |
+| appendix_c | C.1.1 row, the informative note, C.1.2 row | 11.41; the *Lands in* line keeps the row's old name |
+| appendix_g | entry 2, the G.6 row titles | quotations of removed rows, kept as written (11.41) |
+| part_i | §3 rule 0 | 11.13 |
+| part_ii | the `E0311` pointer | 11.41 |
+| part_iii | §8.1.7 | 11.4 |
+| part_iii | `E0311` row, §8.2.10, §8.2.14 | 11.41 |
+| part_iii | the head (instance paragraph), §8.3.1, §8.3.4 to §8.3.7, §8.3.12 | 11.8 |
+| part_iii | *Lands in* (T57) | a receiver's history, kept |
+| part_iv | §11 rules 3 and 5; §14.2.1; §14.6.1; §14.14.1; §14 rule 9 | 11.15, 11.16 |
+| part_iv | §14 rule 5, §14.8.1 | 11.16 (findings 4, 5) |
+| part_iv | §13 rules 11 and 21, `E0442`, `E0450`, §14.2.3, §14.6.2, §14.15.1 | 11.41 |
+| part_iv | note on §8.3.6 | 11.8 |
+| part_viii | `E0811` row | 11.41 (finding 21) |
+
+## 3. Ruling
+
+- **R-20, the name of the helper** (the orchestrator, under the user's delegation, on T463's open note). `rate` is taken: it is
+  `State`'s flow probe in `std/analog.msl` and §22.2.1, and it ships today. The new helper is **`potential_rate`**: it returns
+  `ddt` of the potential across a net pair, `potential_rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }`.
+  Applied to spec.md (CALL-07 AC 4, A4.7), design.md, the A4 draft, T472, T313 and C431. `principles.md` has no line that
+  names it (finding 1).
+
+## 4. Read and accepted as drafted
+
+- 11.1 to 11.4, 11.6, 11.7, 11.12 to 11.15, 11.17 to 11.19, 11.21 to 11.24, 11.26 to 11.33, 11.35 to 11.37. Their counts were
+  checked: twelve prelude constants, ten `std::spice` constants (SM-21 AC 1), nine float constants (NAME-14 AC 1). Their codes
+  were checked against the code map: `E0324`, `E0201`, `E0204`, `E0205`/`E0206` retired, `E0187` for an unsatisfied bound. Their
+  sources are SM-19 and 9.4, and SM-20 and 1.5 point 6.
+- The exception list reads twelve in principles.md, design.md, 11.34 and 11.40, with row 10 kept as "deleted" so the numbers hold.
+
+The validators pass after these edits: `validate_spec.py spec.md` and `validate_tasks.py tasks.md` report 0 errors and 0 warnings.

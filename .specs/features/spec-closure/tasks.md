@@ -2784,7 +2784,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every row of the A4 table of `compat/draft-receivers.md` has its entry in section 11, and section 11 has no entry without a row
+- [x] every row of the A4 table of `compat/draft-receivers.md` has its entry in section 11, and section 11 has no entry without a row
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T464 judges the text
 **Gate**: Build
@@ -2803,7 +2803,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] review.md lists every finding on amendment A4 with the edit that closed it and no finding open
+- [x] review.md lists every finding on amendment A4 with the edit that closed it and no finding open
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T464 judges the text against the design
 **Gate**: Build
@@ -3747,7 +3747,7 @@ T461 -> T462
 
 #### T94: SM-16: the derivative of float `%`
 
-**What**: The derivative rows of `%` and `rem_euclid`: `∂a − ∂b · trunc(a / b)`; SM-16's three positions agree. Lands the text of Part IV §14.2.3 (the tangent rule of the leaves, the shapes, the statements, the function, the unit and the one refusal, with the tangent of `a % b`, without the parenthesis on `last_accepted`, which lands with T103) and of Appendix H.6 rule 11 (float `%`; drafts `amendment/part_iv_behavior.md`, `amendment/appendix_h_library.md`), held back from phase 0.
+**What**: The derivative rows of `%` and `rem_euclid`: `∂a − ∂b · trunc(a / b)`; SM-16's three positions agree. Lands the text of Part IV §14.2.3 (the tangent rule of the leaves, the shapes, the statements, the function, the unit and the one refusal, with the tangent of `a % b`, without the parenthesis on `last_accepted`, which lands with T103) and of Appendix H.2 rule 11 (float `%`; drafts `amendment/part_iv_behavior.md`, `amendment/appendix_h_library.md`), held back from phase 0.
 **Where**: `crates/piperine-ir/src/differentiate/remainder.rs`
 **Depends on**: T93, T84, T85, T88, T89, T91
 **Requirement**: SM-16
@@ -3807,7 +3807,7 @@ T461 -> T462
 
 #### T97: Declare `last_accepted`
 
-**What**: `std/core.msl` declares the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` on its result; its input admits at most `continuous`. Lands the text of Part VII §22.8's declaration of `last_accepted` in the listing of the core and of §22.8.5 from the reviewed amendment (draft `amendment/part_vii_stdlib.md`).
+**What**: `std/core.msl` declares the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` on its result; its input admits at most `continuous`. Lands the text of Part VII §22.8's declaration of `last_accepted` in the listing of the core and of §22.8.5, and the two `last_accepted` rows that T123 leaves to it: the row of Entry 1 (the tables of sources and of the engine) and the row of Entry 2 (the Index), from the reviewed amendment (draft `amendment/part_vii_stdlib.md`).
 **Where**: `crates/piperine-language/std/core.msl`
 **Depends on**: T96
 **Requirement**: SM-18
@@ -4261,7 +4261,7 @@ T461 -> T462
 
 #### T120: Phase 4's sections of `part_ii_carriers.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_ii_carriers.md` the sections phase 4 implements: §4 rule 11, §5.2.7, the per-method "applies to" lists, `gnd`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. It also lands (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`): §5.1.7, §5.3.1, §5.3.2, §5.3.8 (EX-S-55), §6 rules 1, 10 and 11, the Resolution of §6 on `gnd`, `Nature` and `str`, the `E0230` row (draft `amendment/part_ii_carriers.md`); and the `Logic<N>` and `Resolve` sentence of Appendix G.72 (draft `amendment/appendix_g_scope.md`).
+**What**: Move from the reviewed amendment into `docs/spec/part_ii_carriers.md` the sections phase 4 implements: §5.2.7, the per-method "applies to" lists, `gnd`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. It also lands (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`): §5.1.7, §5.3.1, §5.3.2, §5.3.8 (EX-S-55), §6 rules 1, 10 and 11, the Resolution of §6 on `gnd`, `Nature` and `str`, the `E0230` row (draft `amendment/part_ii_carriers.md`); and the `Logic<N>` and `Resolve` sentence of Appendix G.72 (draft `amendment/appendix_g_scope.md`).
 **Where**: `docs/spec/part_ii_carriers.md`
 **Depends on**: T118
 **Requirement**: TEXT-01
@@ -4882,7 +4882,7 @@ T461 -> T462
 
 #### T472: `std::carriers` by capability
 
-**What**: `std/carriers.msl`: `nature Bit<T: Repr = bool>;`, `Electrical`, `Thermal`, `VSignal` with no body; the quantities `Voltage`, `Current`, `Temperature`, `Power` as unit structs; the impls of `Discrete<T>`, `Potential<Q>`, `Flow<Q>` with the units and tolerances the fields had; `v`, `i`, `temp`, `pwr` as functions bounded by their quantity; `Short<N: Continuous>`. `std/analog.msl` gains `pub module rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }`. The blanket impls of the carrier traits (T133) apply unchanged. No probe call site in `std` or `std::spice` changes. Lands the text of Part VII §22's `std::carriers` and its row of `rate`, and of Part IV §11's `Short<N: Continuous>` (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**What**: `std/carriers.msl`: `nature Bit<T: Repr = bool>;`, `Electrical`, `Thermal`, `VSignal` with no body; the quantities `Voltage`, `Current`, `Temperature`, `Power` as unit structs; the impls of `Discrete<T>`, `Potential<Q>`, `Flow<Q>` with the units and tolerances the fields had; `v`, `i`, `temp`, `pwr` as functions bounded by their quantity; `Short<N: Continuous>`. `std/analog.msl` writes `State` by capability (`nature State;`, the quantities `Value` and `Rate`, the impls of `Potential<Value>` and `Flow<Rate>` with the tolerances its fields had, and `pos` and `rate` as functions bounded by them) and gains `pub module potential_rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }` (not `rate`, which stays `State`'s flow probe; T464). The blanket impls of the carrier traits (T133) apply unchanged. No probe call site in `std` or `std::spice` changes. Lands the text of Part VII §22's `std::carriers`, §22.2.1's `State` and the row of `potential_rate`, and of Part IV §11's `Short<N: Continuous>` (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
 **Where**: `crates/piperine-language/std/carriers.msl`
 **Depends on**: T471, T133
 **Requirement**: NAME-15
@@ -4922,7 +4922,7 @@ T461 -> T462
 
 #### T474: A nature with a body is refused
 
-**What**: The parser refuses a `nature` with a body, the help naming the `impl` that replaces each field (`potential: Voltage { .. }` is `impl Potential<Voltage> for N`); `nature_field`, the quantity block and the keys `access`, `units`, `abstol` leave the grammar and the POM; the reading of fields as impls (T470) and the engine impls of `Discrete<V>` and `Conservative` go, so the engine gives an impl for `Fn`, `RecordFields`, `Probe` and `Nature` and for no other trait; `E0205` is retired. Every nature of `docs/spec/` is rewritten in this commit. Lands the text of Part II §4 (the declaration, the capability traits, one kind per nature, quantities as types, connection by `Q`; rules 3, 6, 7, 9 and 10 deleted), of Appendix A.4 (the quantity keys leave), of B.1 (`nature_decl`), and the rows `E0201`, `E0204` (reworded) and `E0205` (retired) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**What**: The parser refuses a `nature` with a body, the help naming the `impl` that replaces each field (`potential: Voltage { .. }` is `impl Potential<Voltage> for N`); `nature_field`, the quantity block and the keys `access`, `units`, `abstol` leave the grammar and the POM; the reading of fields as impls (T470) and the engine impls of `Discrete<V>` and `Conservative` go, so the engine gives an impl for `Fn`, `RecordFields`, `Probe` and `Nature` and for no other trait; `E0205` is retired. Every nature of `docs/spec/` is rewritten in this commit. Lands the text of Part II §4 (the declaration, the capability traits, one kind per nature, quantities as types, connection by `Q`; rules 3, 6, 7, 9 and 10 deleted), of Appendix A.1 and A.4 (the words of a nature field leave), of B.3.2 (`nature_decl`) and B.1.1 and B.1.2 (the counts), and the rows `E0201`, `E0204` (reworded) and `E0205` (retired) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/msl/parser/msl.rs`
 **Depends on**: T473
 **Requirement**: NAME-16, NAME-03
@@ -5299,7 +5299,7 @@ T461 -> T462
 
 #### T475: Probes carry bounds; a generic over a nature is checked in its definition
 
-**What**: `potential` asks `N: Continuous` and `flow` asks `N: Conservative` (`std/core.msl`); the access-alias table and the lookup "by the nature of `a`" are deleted, a probe being the `std` function its path resolves to (T147); a probe or a carrier method on a value of type `N` in a generic module is checked once, in the definition, against the bounds of `N`, and a use no bound gives is `E0187`; `E0206` is retired. This replaces the removed T162 (a check per instantiation, exception 10, CD-2), which amendment A4 reversed. Lands the text of Part II §4 rule 11 (the bounds), of §6's probe table and rules 4 and 10, and the row `E0206` (retired) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**What**: `potential` asks `N: Continuous` and `flow` asks `N: Conservative` (`std/core.msl`); the access-alias table and the lookup "by the nature of `a`" are deleted, a probe being the `std` function its path resolves to (T147); a probe or a carrier method on a value of type `N` in a generic module is checked once, in the definition, against the bounds of `N`, and a use no bound gives is `E0187`; `E0206` is retired. This replaces the removed T162 (a check per instantiation, exception 10, CD-2), which amendment A4 reversed. Lands the text of Part II §4 rule 11 (the bounds; the Part II draft's rule 11 is superseded and not landed), of §6's probe table and rules 4 and 10, the row `E0206` (retired), and of §22.8.1's capability traits, §22.8.2's and §14.1's bounded `potential` and `flow`, the index of §22, §11's contribution target and §14's sentence on probe functions (11.42) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/types/generics/nature_bounds.rs`
 **Depends on**: T161, T473
 **Requirement**: NAME-15, NAME-04
@@ -8398,7 +8398,7 @@ T461 -> T462
 
 #### T313: An operand is an argument of a call
 
-**What**: An instance with an operand (amendment A4: what was a "value input", in a module with a result) reads the argument expression in the placer at the stage T1 gives it: the operand is elaborated in the placer, a placement inside it an instance of the placer; a param it reads stays settable; the history of a `ddt` or an `idt` of an operand belongs to the operator's instance, one per instance; `ddt(e)` and `idt(e)` take any `f64` expression at most `continuous` and add no unknown for it, and `rate(p, n)` equals `ddt(potential(p, n))`. Lands the text of Part III §8.3's intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13 and §8.3.18 ("operand"; the expression is elaborated in the placer) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0. Every read of a result is one value; feedback whose result depends on its input within one solve or microstep is `E0353`; `core_module_call`, `core_function_call` (`types/analog/analog.rs:262-327`) go.
+**What**: An instance with an operand (amendment A4: what was a "value input", in a module with a result) reads the argument expression in the placer at the stage T1 gives it: the operand is elaborated in the placer, a placement inside it an instance of the placer; a param it reads stays settable; the history of a `ddt` or an `idt` of an operand belongs to the operator's instance, one per instance; `ddt(e)` and `idt(e)` take any `f64` expression at most `continuous` and add no unknown for it, and `potential_rate(p, n)` equals `ddt(potential(p, n))`. Lands the text of Part III §8.3's intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13 and §8.3.18 ("operand"; the expression is elaborated in the placer) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0, and rewords the row SM-11 of `text_decisions.tsv` to the sentence "An instance of an operator is named like any other" in the same commit. Every read of a result is one value; feedback whose result depends on its input within one solve or microstep is `E0353`; `core_module_call`, `core_function_call` (`types/analog/analog.rs:262-327`) go.
 **Where**: `crates/piperine-language/src/elaboration/structure/value_inputs.rs`
 **Depends on**: T310
 **Requirement**: CALL-04, CALL-07
@@ -8413,7 +8413,7 @@ T461 -> T462
 - [ ] C428 (CALL-07 AC 1): `instances::call07_ac1_operator_placed_operand_elaborated_placer` passes (`lang-elab-structure`)
 - [ ] C429 (CALL-07 AC 2): `operands::call07_ac2_operand_reads_param_placer_host_sets_it` passes (`api-params`)
 - [ ] C430 (CALL-07 AC 3): `instances::call07_ac3_operator_body_places_ddt_idt_operand_history` passes (`lang-elab-structure`)
-- [ ] C431 (CALL-07 AC 4): `operands::call07_ac4_ddt_idt_any_f64_expression_no_unknown_rate` passes (`parity-behavior`)
+- [ ] C431 (CALL-07 AC 4): `operands::call07_ac4_ddt_idt_any_f64_expression_no_unknown_potential_rate` passes (`parity-behavior`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/instances.rs`, `crates/piperine-api/tests/params/operands.rs`; parity: `crates/piperine-parity/tests/source_behavior/operands.rs`
 **Gate**: Build; Run lang-elab-structure; Run api-params; Run parity-behavior
@@ -8801,7 +8801,7 @@ T461 -> T462
 
 #### T484: A device's port list holds carriers (`E0324`)
 
-**What**: A parameter of a value type in the port list of a module with no result is `E0324`, the message naming the parameter and the two forms that replace it (a param; a result); a module with a result takes operands after its carrier ports, bound by the one binder (CALL-01); `in a: Bit<T>` given a discrete expression makes its anonymous definition as before. The census of the 57 device declarations with a value type (`main` 620d86fa5: 4 in `std::spice`, 5 in `docs/pom`, 1 Book test, the rest fixtures) is rewritten here but for the sources of `std::spice`, which T481 and T482 rewrite and which this task therefore lands after: each fixture becomes a param or is pinned as refused; the row of `compat_ledger.tsv` gets its test. Lands the text of Part III §8's port comment, §8.1's intro and table (the row "operand"), §8.1.4 (placed or called; a port whose type implements `Nature` is a carrier port), §8.1.5 (direction on a `Discrete<V>` nature) and the word "operand" in §8.1.7 to §8.1.25, §8.1.14 (`E0811`), the row `E0324`; Part I §3 rule 13 and §3.3; Part IV §11 rules 3, 5, 13, §14's table and rule 5, §14.4.6, §14.8; Appendix B.2.1 row 20; and the Appendix G entry on why no type for a continuous value was added (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**What**: A parameter of a value type in the port list of a module with no result is `E0324`, the message naming the parameter and the two forms that replace it (a param; a result); a module with a result takes operands after its carrier ports, bound by the one binder (CALL-01); `in a: Bit<T>` given a discrete expression makes its anonymous definition as before. The census of the 57 device declarations with a value type (`main` 620d86fa5: 4 in `std::spice`, 5 in `docs/pom`, 1 Book test, the rest fixtures) is rewritten here but for the sources of `std::spice`, which T481 and T482 rewrite and which this task therefore lands after: each fixture becomes a param or is pinned as refused; the row of `compat_ledger.tsv` gets its test. Lands the text of Part III §8's port comment, §8.1's intro and table (the row "operand"), §8.1.4 (placed or called; a port whose type implements `Nature` is a carrier port), §8.1.5 (direction on a `Discrete<V>` nature) and the word "operand" in §8.1.7 to §8.1.25, §8.1.14 (`E0811`), the row `E0324`; Part I §3 rule 13 and §3.3; Part IV §11 rules 3, 5, 13, §14's table and rule 5, §14.4.6, §14.8; Appendix B.2.1 row 20; "operand" in every other sentence of `docs/spec/` and `docs/abi/` that says "value input", with §8.5.7, the row `E0370`, §23.1 rule 1 and the row `E0811` (11.41), so that neither holds "value input" after it; and the Appendix G entry on why no type for a continuous value was added (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/types/module/port_list.rs`
 **Depends on**: T313, T481, T482
 **Requirement**: CALL-06
@@ -9253,7 +9253,7 @@ T461 -> T462
 
 #### T348: `E0802`: a `set` re-checks every `where` it reaches
 
-**What**: `piperine-api` re-checks at every `set` the param's `where` and the `where` of each module that reads it, for a scalar param and a leaf of a composite one, with or without a device pin, in the derivation plan. Lands the row `E0802` of the error table of Part VIII (a `set` that fails a `where`; draft `amendment/part_viii_host.md`), with no row of `code_owners.tsv`, because the code is raised in the same commit, held back from phase 0. It also lands (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) Part VIII's sentence that one condition has one code (`E0802` at a `set`, `E0317` at elaboration, CD-86) and the `E0802` clause of the Resolution of a composite param (draft `amendment/part_viii_host.md`).
+**What**: `piperine-api` re-checks at every `set` the param's `where` and the `where` of each module that reads it, for a scalar param and a leaf of a composite one, with or without a device pin, in the derivation plan. Lands the row `E0802` of the error table of Part VIII (a `set` that fails a `where`; draft `amendment/part_viii_host.md`), with no row of `code_owners.tsv`, because the code is raised in the same commit, held back from phase 0. It also lands (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) Part VIII §23.1's sentence that one condition has one code (`E0802` at a `set`, `E0317` at elaboration, CD-86) and the `E0802` clause of the Resolution of a composite param (draft `amendment/part_viii_host.md`).
 **Where**: `crates/piperine-api/src/params/where_checks.rs`
 **Depends on**: T347
 **Requirement**: CHK-01
@@ -12803,7 +12803,7 @@ Proof: run lang-elab-analog | test probes::name15_ac4_user_fn_volts_reads_electr
 **C412** - WHEN `nature N;` is written, with or without generics THEN the system SHALL accept it as a carrier type that implements `Nature`, and IF a nature is written with a body THEN the system SHALL refuse it at the parse, the help naming the `impl` that replaces each field. (NAME-16, AC 1)
 Proof: run lang-msl | test parser::name16_ac1_nature_n_written_accept_body_refused_parse ... ok
 
-**C413** - IF a nature implements both `Discrete<V>` and `Potential<Q>`, neither of them, `Potential` for two `Q`, `Flow` for two `Q`, or `Flow` without `Potential` THEN the system SHALL report `E0201`. (NAME-16, AC 2)
+**C413** - IF a nature implements both `Discrete<V>` and `Potential<Q>`, neither of them, `Discrete` for two `V`, `Potential` for two `Q`, `Flow` for two `Q`, or `Flow` without `Potential` THEN the system SHALL report `E0201`. (NAME-16, AC 2)
 Proof: run lang-types-carriers | test carriers::name16_ac2_nature_implements_both_neither_two_e0201 ... ok
 
 **C414** - WHEN two continuous natures that implement `Potential<Q>` for one `Q` (and `Flow` for one `Q` where both implement it) are connected THEN the system SHALL accept the connection, and IF their `Q` are two declared types of the same spelling THEN the system SHALL refuse it as it refuses two different natures. (NAME-16, AC 3)
@@ -12857,8 +12857,8 @@ Proof: run api-params | test operands::call07_ac2_operand_reads_param_placer_hos
 **C430** - WHEN an operator's body places a `ddt` or an `idt` of an operand THEN the history SHALL belong to the operator's instance, under its path, one per instance. (CALL-07, AC 3)
 Proof: run lang-elab-structure | test instances::call07_ac3_operator_body_places_ddt_idt_operand_history ... ok
 
-**C431** - WHEN `ddt(e)` or `idt(e)` is called with `e` any `f64` expression at most `continuous` THEN the system SHALL accept it and SHALL add no unknown for `e`, and `rate(p, n)` of `std::analog` SHALL equal `ddt(potential(p, n))`. (CALL-07, AC 4)
-Proof: run parity-behavior | test operands::call07_ac4_ddt_idt_any_f64_expression_no_unknown_rate ... ok
+**C431** - WHEN `ddt(e)` or `idt(e)` is called with `e` any `f64` expression at most `continuous` THEN the system SHALL accept it and SHALL add no unknown for `e`, and `potential_rate(p, n)` of `std::analog` SHALL equal `ddt(potential(p, n))`. (CALL-07, AC 4)
+Proof: run parity-behavior | test operands::call07_ac4_ddt_idt_any_f64_expression_no_unknown_potential_rate ... ok
 
 **C432** - WHEN a module implements `InstanceMultiplicity` THEN the system SHALL multiply by `M`, the product of `count` over the instance and its ancestors that implement it, every flow contribution and every noise density of the instance and of everything under it. (INST-01, AC 1)
 Proof: run lang-elab-analog | test multiplicity::inst01_ac1_module_implements_instancemultiplicity_multiply_m_flow_noise ... ok

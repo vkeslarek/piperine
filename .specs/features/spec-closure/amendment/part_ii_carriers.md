@@ -19,6 +19,10 @@ there (`E0206`), and `changed`, `prev`, `others` and `inflow` are looked up on a
 the generic definition. This is **exception** 10: every other generic is checked in its definition. [NAME-04, NAME-01; CD-2, CD-66,
 CD-74, exception 10]
 
+> **Superseded by amendment A4** (T464): this rule 11 states exception 10, which A4 deleted, and `E0206`, which A4 retired. It is
+> not landed: T120 leaves today's rule 11 in place, and T475 lands the rule of `a4-devices-and-instances.md` 11.34 and 11.35 (a
+> generic over a nature is checked in its definition, by its bounds). Rule 13 below, landed by T25, is rewritten by 11.34 (T474).
+
 **§4 rule 13** (adds, the statement of exception 2) The two notions of "the same nature" are the two halves of this rule: discrete
 natures connect by name, continuous natures by the names of their quantities. This is **exception** 2; no principle absorbs it,
 because it is a definition of which carriers connect. [EXC-01; exception 2]

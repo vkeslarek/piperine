@@ -23,7 +23,7 @@ them. `spice-models` is blocked on eighteen of these forms today.
 
 ## Goals
 
-- [ ] The language is stated by five principles, three tables and twelve listed exceptions; the 96 spec and 68 code special cases of the census are each subsumed, kept as grammar or a definition, listed as one of the thirteen, or outside (design, "Exceptions").
+- [ ] The language is stated by five principles, three tables and twelve listed exceptions; the 96 spec and 68 code special cases of the census are each subsumed, kept as grammar or a definition, listed as one of the twelve, or outside (design, "Exceptions").
 - [ ] Each of the 179 decisions is implemented as decided, made a spec error with a code, or removed from the language by amendment; none is deferred (Coverage).
 - [ ] The 48 `GAPS.md` rows in scope are closed; the 35 outside rows each carry the roadmap feature that owns them.
 - [ ] `refusal/forms.rs` ends with no `Unswept` row and no row owned by this feature; four rows stay, owned by `foreign-models`; `unswept_count.txt` reads 0.
@@ -177,7 +177,7 @@ orchestrator on 2026-12-11 and is for the user to review**. The user's sentences
 | A4.4 | Multiplicity is the `std` trait `InstanceMultiplicity` a module implements; the simulator applies it. No trait for temperature, and no trait gives a module params | INST-01, SM-22 |
 | A4.5 | A nature is declared `nature N;` and its capabilities are impls of `Discrete<V>`, `Potential<Q>` and `Flow<Q>`; `v`, `i`, `temp`, `pwr` are bounded `std` functions and `access:` is gone; `potential` and `flow` carry bounds | NAME-16, NAME-15, NAME-03, NAME-04, EXC-01 |
 | A4.6 | **CD-2 is reversed.** A generic over a nature is checked in its definition, by its bounds; exception 10 is deleted and twelve remain. The user's sentence of 2026-12-11 ("aplicar apenas em impl AnalogNature") is later than CD-2 and explicit, so it wins | NAME-04, NAME-15, EXC-01 |
-| A4.7 | **Not adopted, and the one point for the user to review on return, against their literal sentence:** `ddt`, `idt` and the other operators keep a value operand. A `ddt` on natures only costs one unknown per nonlinear charge and removes no rule. `std::analog` gains `rate<N: Continuous>(a, b)` for "the derivative of this net" | CALL-07 |
+| A4.7 | **Not adopted, and the one point for the user to review on return, against their literal sentence:** `ddt`, `idt` and the other operators keep a value operand. A `ddt` on natures only costs one unknown per nonlinear charge and removes no rule. `std::analog` gains `potential_rate<N: Continuous>(a, b)` for "the derivative of this net" (not `rate`, which is `State`'s flow probe; T464) | CALL-07 |
 | A4.8 | Not adopted: a type `Analog<T>`, the trait form `impl Analog<Output = T>`, `analog for M` as `impl Analog for M`, a struct as a carrier type | none |
 
 ---
@@ -508,7 +508,7 @@ other four principles are stated over.
 
 **Acceptance Criteria**:
 1. WHEN `nature N;` is written, with or without generics THEN the system SHALL accept it as a carrier type that implements `Nature`, and IF a nature is written with a body THEN the system SHALL refuse it at the parse, the help naming the `impl` that replaces each field.
-2. IF a nature implements both `Discrete<V>` and `Potential<Q>`, neither of them, `Potential` for two `Q`, `Flow` for two `Q`, or `Flow` without `Potential` THEN the system SHALL report `E0201`.
+2. IF a nature implements both `Discrete<V>` and `Potential<Q>`, neither of them, `Discrete` for two `V`, `Potential` for two `Q`, `Flow` for two `Q`, or `Flow` without `Potential` THEN the system SHALL report `E0201`.
 3. WHEN two continuous natures that implement `Potential<Q>` for one `Q` (and `Flow` for one `Q` where both implement it) are connected THEN the system SHALL accept the connection, and IF their `Q` are two declared types of the same spelling THEN the system SHALL refuse it as it refuses two different natures.
 4. WHEN a design is elaborated with its natures written as impls THEN the quantity name, the units and the `abstol` of every unknown in the IR SHALL equal, bit for bit, those of the same design with its natures written with fields on `main`.
 
@@ -877,7 +877,7 @@ bind their arguments the same way, and every placement to be an instance with a 
 1. WHEN an operator is placed THEN the system SHALL elaborate each operand in the placer, a placement inside the operand being an instance of the placer.
 2. WHEN an operand reads a param of the placer and the host `set`s that param THEN the next solve SHALL read the new value, and the param SHALL stay settable.
 3. WHEN an operator's body places a `ddt` or an `idt` of an operand THEN the history SHALL belong to the operator's instance, under its path, one per instance.
-4. WHEN `ddt(e)` or `idt(e)` is called with `e` any `f64` expression at most `continuous` THEN the system SHALL accept it and SHALL add no unknown for `e`, and `rate(p, n)` of `std::analog` SHALL equal `ddt(potential(p, n))`.
+4. WHEN `ddt(e)` or `idt(e)` is called with `e` any `f64` expression at most `continuous` THEN the system SHALL accept it and SHALL add no unknown for `e`, and `potential_rate(p, n)` of `std::analog` SHALL equal `ddt(potential(p, n))`.
 
 **INST-01. Multiplicity is applied by the simulator (amendment A4).**
 

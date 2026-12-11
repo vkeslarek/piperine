@@ -2,7 +2,7 @@
 
 **Status: decided 2026-12-11.** The four open decisions of the draft were decided on 2026-12-11 by the orchestrator
 under the user's delegation ("Tu está no comando"); each is recorded in section 8 with its reasoning. Every decision
-of section 7 is at 85 or more. **Applied to `spec.md`, `design.md` and `tasks.md` on 2026-12-11** (section 10 gives the ids); `docs/spec/` is
+of section 7 is at 85 or more. **Applied to `spec.md`, `design.md` and `tasks.md` on 2026-12-11** (section 10 gives the ids), and **written out as spec text in section 11 by T463** (reviewed by T464); `docs/spec/` is
 unchanged, and each of its sections lands with the task `compat/draft-receivers.md` names.
 
 **Section 9 was added after the decisions** (natures as types, probes by bound, carriers passed to closures). It was
@@ -127,8 +127,8 @@ The sentence the spec gets, in §8.1.4, so that this does not read as an excepti
 Checked against the principles. P5.1 already binds "a function, a method, a constructor, a core primitive and a
 placement" by one rule, so an operand is an argument under the rule that exists. P5.3 still makes the call an
 instance with a path. P5.4's first sentence becomes "an operand is a connection"; its content does not change. P4
-is untouched: the operand's row of T1 keeps its stage. P1 to P3 are not involved. The thirteen exceptions stay
-thirteen: `E0324` is the error of the sentence above (a value type in a port list), as `E0302` is the error of "a
+is untouched: the operand's row of T1 keeps its stage. P1 to P3 are not involved. Nothing is added to the
+exceptions (thirteen then; twelve since section 9 deleted exception 10): `E0324` is the error of the sentence above (a value type in a port list), as `E0302` is the error of "a
 module without `-> T` ends with no expression"; neither is a rule for one form. "Value input" as a kind of port is
 gone, and the T1 row is renamed "operand of a module with a result".
 
@@ -161,7 +161,7 @@ What each part of the brief becomes under this model:
 - `E0811` (the top has a value input) narrows: a top with no result cannot have one, by `E0324`.
 - The fusion of a device because it has a value input (what SM-11 guards against) has no subject after phase 7: a
   device is a self-contained instance whose only coupling is through its ports.
-- Nothing is added to the thirteen exceptions, the eleven grammar items or the fourteen definitions. One code is
+- Nothing is added to the exceptions (thirteen then, twelve after section 9), the eleven grammar items or the fourteen definitions. One code is
   added (`E0324`).
 
 ### 1.5 (d) worked through, the nine points
@@ -1006,10 +1006,10 @@ functions: a `fn` over `f64` cannot contain `ddt` (a function places nothing, `E
 module is the thing with carriers. A user who wants "the derivative of this net" as a named thing writes it once:
 
 ```rust
-pub module rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }
+pub module potential_rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }
 ```
 
-and calls `rate(p, n)`. It is a library module over the existing `ddt`, with no change to `ddt` and no node.
+and calls `potential_rate(p, n)`. It is a library module over the existing `ddt`, with no change to `ddt` and no node.
 `ddt(k)` of a param is legal and is zero; that is harmless and is the same as `ddx` of a constant.
 
 ### 9.6 Spec changes, requirements
@@ -1064,7 +1064,7 @@ New tasks, continuing section 6:
 | --- | --- | --- | --- |
 | A4-15 | 0 addendum, text | The amended §4, §6, A.4, B.1, P1.4, P1.5, P2.6 and the exception list (12) as the sections will read | NAME-14a, NAME-15, ELAB-13 |
 | A4-16 | 4c, parser and POM | `nature N;`; a body is refused by name with the impl to write; the POM's nature has no fields; printer, formatter, `docs/pom` | NAME-14a AC 1 |
-| A4-17 | 4c, `std` | `core.msl`: `Potential`, `Flow`, `Continuous`, the two blanket impls, the bounds of `potential` and `flow`. `carriers.msl` as in section 9.2. `analog.msl`: the helper `rate<N: Continuous>(a, b)` of section 9.5 | NAME-15 AC 1 |
+| A4-17 | 4c, `std` | `core.msl`: `Potential`, `Flow`, `Continuous`, the two blanket impls, the bounds of `potential` and `flow`. `carriers.msl` as in section 9.2. `analog.msl`: the helper `potential_rate<N: Continuous>(a, b)` of section 9.5 (named `rate` until T464: `rate` is `State`'s flow probe), and `State` by capability | NAME-15 AC 1 |
 | A4-18 | 4c, checker | A nature's kind from its impls (`E0201`); identity by `Q`; the access-alias table and its lookup deleted; `E0205`, `E0206` retired | NAME-14a AC 2, 3; NAME-15 AC 2 |
 | A4-19 | 4c, elaboration | `UNITS` and `ABSTOL` read from the impls; the bit-for-bit check of NAME-14a AC 4 over `std` and the twins' IR | NAME-14a AC 4 |
 | A4-20 | 4c, migration | Every nature declaration and `access:` line outside `std`: compatibility-ledger row, one commit per directory | COMPAT-01 |
@@ -1095,11 +1095,11 @@ The migration, counted on main `620d86fa5` over `docs crates tests examples`:
 
 | Where | Nature declarations (lines) | Files |
 | --- | --- | --- |
-| `std` | 4 | 1 (`carriers.msl`); `std::spice` declares none and its probe calls do not change |
+| `std` | 5 | 2 (`carriers.msl`; `State` in `analog.msl`, missed by the first count and found by T464); `std::spice` declares none and its probe calls do not change |
 | `docs/spec` | about 15 | 6 |
 | `docs/pom`, Book | about 6 | 4 |
 | `crates/*/tests`, `tests/` | about 100 | about 35 |
-| Total | 127, with 162 `access:` lines | about 45 |
+| Total | 128 (127 before T464 counted `State`), with 164 `access:` lines | about 46 |
 
 Of the 141 quantity lines the scan could classify (the rest are split over lines), 99 are a voltage read as `v` or
 a current read as `i` and become an impl with no new function when the file uses `std`'s `Voltage` and `Current`;
@@ -1159,10 +1159,10 @@ still take values. What the sentence asks for is given in two ways. A `fn` over 
 only a module can, and a module is what has carriers. And `std::analog` gains the helper
 
 ```rust
-pub module rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }
+pub module potential_rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }
 ```
 
-so "the derivative of this net" is written `rate(p, n)`, on carriers, with no change to `ddt` and no extra node.
+so "the derivative of this net" is written `potential_rate(p, n)`, on carriers, with no change to `ddt` and no extra node.
 
 ---
 
@@ -1178,7 +1178,7 @@ is written as section 11 by T463 and reviewed by T464.
   signatures of section 9.4. SM-20 is the independent sources, unchanged from section 5.
 - ELAB-12 AC 4 is narrowed by ELAB-13: a closure that probes its own parameters is legal; one that probes a node it
   captured, or reads `now()` or `temperature()`, is refused. CALL-07 AC 4 states decision N6 (`ddt(e)` takes any
-  `f64` expression and adds no unknown) and the helper `rate`; the flow-probe operand it drafted is SM-10 AC 1.
+  `f64` expression and adds no unknown) and the helper `potential_rate`; the flow-probe operand it drafted is SM-10 AC 1.
 
 The checks are C391 to C437. C49 (NAME-03 AC 2, four engine traits) moved from T132 to T474, and C56 (NAME-04 AC 4,
 now the check in the definition) from the removed T162 to T475.
@@ -1191,7 +1191,7 @@ now the check in the definition) from the removed T162 to T475.
 | A4-2 (compatibility rows) | no task: written with the application (`spec.md`, `compat_ledger.tsv`, `compat/draft-receivers.md`) | |
 | A4-3, A4-4, A4-5 (constants) | T465, T466, T467 | 4c |
 | A4-16 (parser and POM) | T468 (`nature N;` parses), T474 (a body is refused, after the migration) | 4c |
-| A4-17 (`std`) | T469 (`core.msl`), T472 (`carriers.msl`, `rate`) | 4c |
+| A4-17 (`std`) | T469 (`core.msl`), T472 (`carriers.msl`, `potential_rate`, `State`) | 4c |
 | A4-18 (checker) | T470 (the kind from the impls), T475 (bounds, the definition-time check; replaces T162), T164 amended (identity by `Q`) | 4c, 4e |
 | A4-19 (elaboration) | T471 | 4c |
 | A4-20 (migration) | T473 | 4c |
@@ -1206,3 +1206,931 @@ is an argument of a call", with CALL-07), T327, T450. Removed: T162. The tasks a
 
 **Exceptions.** Twelve. The design keeps the numbers of the list and marks row 10 deleted, so "exception 12" and the
 others still name what they named.
+
+---
+
+## 11. The text as the sections will read it
+
+Written by T463 (phase 0e), for T464 to review. One entry per row of the A4 table of `compat/draft-receivers.md`, in its
+order: `11.n` is row *n*, 42 rows (41 and 42 added by T464), and each opens with the row's **Lands in** (the receiving task) and the section it
+changes. An entry gives the sentence, table row or error row as `docs/spec/` will read it; "replaces" names what goes. A
+section the entry does not mention keeps its text, or the text its own phase-0 draft gives it. Where a phase-0 draft already
+rewrites the sentence (`part_iii_structure.md`, `part_ii_carriers.md`, `part_iv_behavior.md`), the entry says "on top of
+the Part III draft" and gives the final text. Nothing here is in `docs/`. One decision stands
+for every entry: "value input" is **operand** only for a module with a result; for a device it is gone (`E0324`).
+Citations: `[CALL-06; M3]` is a requirement of `spec.md` and the model line of section 1.4.
+
+### 11.1 Part III, the `port` production (row 1; lands with T484)
+
+Replaces the comment of the production, in §8 and in Appendix B.1:
+
+```
+port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: an operand, in a module with a result (§8.1.4)
+```
+
+[CALL-06; M3]
+
+### 11.2 §8.1 intro and table (row 2; lands with T484)
+
+Replaces the first paragraph and the last row of the table:
+
+> A **port** is a name in a module's port list. It is a carrier, a bundle of carriers, or, in a module with a result, an
+> operand. A **param** is a value fixed during a solve: the model reads it, the host sets it.
+
+| Port | Written | Connected to |
+| --- | --- | --- |
+| operand, in a module with `-> T` only | `x: f64` | an expression (§8.3) |
+
+Replaces the paragraph after the table:
+
+> An **operand** is a port of a value type in the list of a module with a result. At each instance it names the expression
+> the caller wrote in that position (§8.3.1). A module with no result has none: a value type in its list is `E0324`
+> (§8.1.4).
+
+### 11.3 §8.1.4 (row 3; lands with T484)
+
+Replaces §8.1.4 (and the sentence of M3 of section 1.4 is its last paragraph):
+
+> - **§8.1.4** The type of a port decides its kind. A nature or an array of natures makes a carrier port: a port whose
+>   type implements `Nature` is a carrier port (§4). A bundle type makes a bundle port. A value type makes an operand,
+>   and only in a module with a result; a value type in the port list of a module with no result is `E0324`, and the
+>   message names what to write instead: a param (a number, or a closure over control ports), or a result. **A module
+>   with no result is placed: its list is a port list, and names the carriers it is wired to. A module with a result is
+>   called: its list is an argument list, and after its carrier ports it takes operands, bound and typed as the arguments
+>   of a function are ([§3.2](part_i_values.md#32-parameters-and-calls)).** [CALL-06; M1, M3]
+
+### 11.4 §8.1.5, §8.1.7, §8.1.8, §8.1.9, §8.1.13, §8.1.25 (row 4; lands with T484)
+
+Each sentence as it reads on top of the Part III draft (the draft's §8.1.7 keeps its other changes):
+
+> - **§8.1.5** A carrier port of a discrete nature, that is, one whose type implements `Discrete<V>` (§4), and that does not
+>   implement `Resolve` (rule 8 of §4), **MUST** have a direction, `in` or `out`. A carrier port of any other nature
+>   **MUST NOT** have one. A bundle port takes no direction, `flip` in its type, or `in` (§7). An operand **MUST NOT** have a
+>   direction. The half "does not implement `Resolve`" is prose: the language has no negative bound.
+> - **§8.1.7** (the Part III draft's text, with its last sentence) `= expr` on a port of a continuous nature or on an
+>   operand is `E0311`; on a bundle port, `E0264`.
+> - **§8.1.8** Every port **MUST** be connected at every instance, except a trailing operand whose type implements
+>   `Omittable`, which reads `Omittable::omitted()` when left out (§3.2). A carrier port is never optional.
+> - **§8.1.9** Connections are positional. After them, optional operands **MAY** be passed by name (§3.2).
+> - **§8.1.13** An operand takes any expression of its type, discrete or continuous. It **MAY** probe: `slew(v(a), …)` is
+>   accepted.
+> - **§8.1.25** An operand is evaluated as §8.3.1 states. It has no storage and no events.
+
+[CALL-06, CALL-07; A4 rows of §4 and §9.6, M3]
+
+### 11.5 §8.1.14 (row 5; lands with T484)
+
+Replaces the last sentence of §8.1.14:
+
+> … and a piecewise-linear waveform (`E0810` when a run has none). A top module with no result takes no operand
+> (`E0324`); `E0811` is said of an **operator** named as the top, that is, a module with a result, whose operands the host
+> cannot drive as a source.
+
+[CALL-06; M1; the decision "narrow" of section 1.4, "Special cases that die"]
+
+### 11.6 §8.1.19 (row 6; lands with T477)
+
+Adds, after the Part III draft's text of §8.1.19:
+
+> A bound closure's **environment** is what it captured: params, constants and const generics of the parent. When the host
+> `set`s a param it captured, the environment is recomputed (§8.1.23) and the captured param stays settable. The **leaf**,
+> which body the closure is, is fixed at elaboration, and the host cannot `set` the closure itself (`E0803`).
+
+[ELAB-12 AC 3; P2.10]
+
+### 11.7 §8.1 errors, `E0324` (row 7; lands with T484)
+
+Adds one row to the table of errors of §8.1:
+
+| Code | Condition | Phase |
+| --- | --- | --- |
+| `E0324` | a parameter of a value type in the port list of a module with no result (§8.1.4) | elaboration |
+
+[CALL-06 AC 1]
+
+### 11.8 §8.3 intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13, §8.3.18 (row 8; lands with T313)
+
+On top of the Part III draft:
+
+> **§8.3, the first paragraph** (replaces) A module with a result can be placed inside an expression. It takes operands
+> after its carrier ports (§8.1.4). Every operator with state is written this way: derivatives, integrators, filters,
+> crossings.
+>
+> **§8.3.1** (replaces the Part III draft's text) An operand is a connection. **The instance reads the placer's
+> expression**, elaborated in the placer: a name in it is the placer's name, read as a closure over the body would read it
+> (P2.2), and its stage is its content stage (P2.6), the stage T1 gives it (row 20). The expression is read where the
+> instance reads it and differentiated as written. A flow probe is a legal operand (`ddt(l * i(p, n))`), and `ac`
+> linearizes the operator in the sensed flow. A placement inside an operand is an instance of the placer. [CALL-07 AC 1]
+>
+> **§8.3, the paragraph of the instance** (on top of the draft of "The head") **An instance of an operator is named like
+> any other** (SM-11): bound by a `let` it has the `let`'s name, and the host reads its path, its params and its branch
+> currents; whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are
+> kept in the metadata, and the host is never answered `E0801` for them.
+>
+> **§8.3.7** (the Part III draft's text, "value inputs" read "operands") Arguments follow the one rule of §3.2:
+> connections and operands are positional, in port-list order, and trailing optional operands (those whose type implements
+> `Omittable`) **MAY** be left out or passed by name; a value that does not unify and has a `Lift` is lifted.
+>
+> **§8.3.8** is unchanged: a name in an argument expression resolves in the caller's scope.
+>
+> **§8.3.9** An operand **MAY** be read in the callee's body `let`s, result, `analog` blocks, event expressions and
+> reaction bodies. Each read is checked as if the caller's expression were written there: a continuous argument read by a
+> definition of the callee is `E0336` at the call.
+>
+> **§8.3.13** **Evaluation of an operand elsewhere.** A read of an operand in the callee's `analog` block evaluates the
+> caller's expression at the current iterate and differentiates it (§11 rule 5). A read in a reaction of the callee
+> evaluates it at the reaction's instant. A read in a located event is evaluated by the solver. A `ddt` or an `idt` of an
+> operand that the operator's body places keeps its history in the operator's instance, under its path, one per instance.
+> [CALL-07 AC 3]
+>
+> **§8.3.18** An operand or result is a value of its type (§3.3.1). An `analog` read through either is an ordinary read
+> (§3.3.6).
+
+The rest of the Part III draft's §8.3 entries read "operand" where they read "value input" (§8.3.4's table row, §8.3.5, §8.3.6,
+§8.3.12, §8.3.16). The row SM-11 of `crates/piperine-language/tests/support/text_decisions.tsv` holds the sentence "An
+instance with a value input is named like any other"; T313 rewords it to "An instance of an operator is named like any
+other" in the commit that lands this entry. [CALL-07; SM-11, SM-02]
+
+### 11.9 §8.4, the device that takes an expression (row 9; lands with T476)
+
+Adds to the examples of §8.4, after the binning example:
+
+```rust,fragment
+/// A device takes an expression as a closure param, and calls it with the probes of its own ports.
+pub module Scaled<F: Fn(Electrical, Electrical) -> f64>(p: Electrical, n: Electrical, control: Electrical) {
+    law: F;
+}
+analog<F> for Scaled<F> { i(p, n) +> law(control, gnd); }
+
+let s = Scaled(a, b, c) { law: |x, y| 2.0 * v(x, y) };
+```
+
+> A port list names carriers only (§8.1.4), so an expression enters a device as a param of closure type. The device calls
+> it in its `analog` block with its own ports. The closure's parameters are carriers, and a probe of a parameter is not
+> content ([§3](part_i_values.md#3-functions) rule 7), so the closure is a legal param value whose content stage is
+> `param`; the call is `continuous`. A closure that probes a node it captured is `E0321`, and one that reads `now()` or
+> `temperature()` is `E0323`; the device passes such values as arguments. A closure body places nothing (`E0350`).
+
+[ELAB-12, ELAB-13; section 9.4]
+
+### 11.10 §8.4, the device that takes a thing with memory (row 10; lands with T481)
+
+Adds to the same examples, after 11.9:
+
+```rust,fragment
+/// A module with a result is a template that satisfies `Fn` by its port list (§8.4.5): the device's call places it.
+pub module lead(nets: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
+    tau: f64 = 1n;
+    v(nets[0]) + tau * ddt(v(nets[0]))
+}
+let b3 = BehavioralVoltageSource(y, gnd, [a]) { value: lead { tau: 2n } };
+```
+
+> A closure has no memory (`E0350`). What has memory is a module, and a module with a result implements `Fn` by its port
+> list (§8.4.5). A param of type `F: Fn(..) -> R` accepts either, and the device's call of it is a placement, so a `ddt`
+> in the placed module integrates as it does placed by hand. A thing with state and events, such as a waveform, is a
+> template param likewise (§22.13 rule 15).
+
+[ELAB-13 AC 3, SM-19; section 9.4]
+
+### 11.11 §8.5.3, §8.5.5 and §8.5.6 (row 11; lands with T479)
+
+Replaces §8.5.3; adds a sentence to §8.5.5; adds §8.5.6 (the number is free: §8.5 goes from §8.5.5 to §8.5.7). The paragraph that opens §8.5 reads: "An instance has no implicit params: `m`
+and `dtemp` are ordinary names. The run sets a temperature and a multiplicity, and a model reads them. A module that
+implements `InstanceMultiplicity` is scaled by the simulator."
+
+> - **§8.5.3** A module that implements `InstanceMultiplicity` ([§22.8](part_vii_stdlib.md#228-core-primitives)) stands
+>   for `count` copies of itself side by side, with matching nodes joined; the simulator applies it (§8.5.6), and the model
+>   does not. A module that does not implement it is not scaled: nothing scales or offsets it, and the model decides
+>   whether to use `temperature()` as its temperature all along, as an initial temperature, or to ignore it. The
+>   recommended fallbacks are `temperature().unwrap_or(AMBIENT_TEMPERATURE)` and
+>   `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)`. The temperature has no trait: `temperature()` is the run's in every
+>   instance (§8.5.2).
+> - **§8.5.5** (adds, after the first sentence) A model that implements the trait says so beside the `let`:
+>   `impl InstanceMultiplicity for Bjt { fn count(self) -> f64 { parallel_count(self.m) } }` (§22.13 rule 11).
+> - **§8.5.6** (new) **Applied by the simulator.** The effective multiplicity `M` of an instance is the product of `count`
+>   over itself and every ancestor that implements the trait. It is an `analysis`-stage value, and a param it reads stays
+>   settable. The instance then behaves as `M` copies with matching nodes joined:
+>
+> | On | The simulator |
+> | --- | --- |
+> | a flow contribution `i(a, b) +> x` of the instance or of anything under it | contributes `M · x` |
+> | a charge | does nothing of its own: `ddt(q)` in a flow contribution is scaled with the contribution |
+> | a `noise(psd, …)` | takes the density `M · psd` (uncorrelated copies add in power) |
+> | a potential contribution `v(a, b) +> x` | leaves it: the branch's flow unknown is the total |
+> | a flow probe of the instance's own potential branch | reads the flow of one copy, the unknown over `M` |
+> | `p.inflow()` at a port of the instance | reads the flow into one copy, the total over `M` |
+> | a named `let` | is per copy, as written |
+> | what the host reads at a port (`i(d1)`) | is the total |
+>
+> `count` that is not finite or not positive in a run fails the analysis with `E0105`, naming the instance.
+
+§8.5.1, §8.5.2 and §8.5.4 stay. The Resolution that withdrew the automatic scaling (G.54) gains: "A4 (2026-12-11) brings the
+scaling back as a trait a module implements; the implicit params stay withdrawn." [INST-01; section 3.2]
+
+### 11.12 Part I §1, the constants table (row 12; lands with T466)
+
+Replaces the sentence above the table and the table:
+
+> The prelude constants are `pub const` items of `std::constants` ([§22](part_vii_stdlib.md#22-standard-library)),
+> re-exported by the prelude. The math constants beyond `PI` are associated constants of the float types (H.2).
+
+| Name | Type | Value | Meaning |
+| --- | --- | --- | --- |
+| `PI` | `f64` | `f64::PI` | π, to the nearest `f64` |
+| `EULER_NUMBER` | `f64` | `f64::E` | Euler's number, to the nearest `f64` |
+| `ELEMENTARY_CHARGE` | `f64` | `1.602176634e-19` | elementary charge, C (exact, SI 2019) |
+| `BOLTZMANN_CONSTANT` | `f64` | `1.380649e-23` | Boltzmann constant, J/K (exact) |
+| `PLANCK_CONSTANT` | `f64` | `6.62607015e-34` | Planck constant, J s (exact) |
+| `SPEED_OF_LIGHT` | `f64` | `299792458.0` | speed of light in vacuum, m/s (exact) |
+| `ELECTRIC_CONSTANT` | `f64` | `8.8541878128e-12` | vacuum permittivity, F/m (CODATA 2018) |
+| `MAGNETIC_CONSTANT` | `f64` | `1.25663706212e-6` | vacuum permeability, H/m (CODATA 2018) |
+| `CELSIUS_TO_KELVIN` | `f64` | `273.15` | the offset from degrees Celsius to kelvin (exact) |
+| `AMBIENT_TEMPERATURE` | `f64` | `300.15` | 27 °C in kelvin, ngspice's default temperature: the recommended fallback, `temperature().unwrap_or(AMBIENT_TEMPERATURE)` ([§8.5](part_iii_structure.md#85-run-settings-and-extern-modules)) |
+| `DEFAULT_MULTIPLICITY` | `f64` | `1.0` | ngspice's default multiplicity `m`: the recommended fallback, `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)` |
+| `inf` | `f64` | `1.0 / 0.0` | positive infinity |
+
+```rust,complete
+pub const PI: f64 = f64::PI;
+pub const EULER_NUMBER: f64 = f64::E;
+pub const ELEMENTARY_CHARGE: f64 = 1.602176634e-19;
+pub const BOLTZMANN_CONSTANT: f64 = 1.380649e-23;
+pub const PLANCK_CONSTANT: f64 = 6.62607015e-34;
+pub const SPEED_OF_LIGHT: f64 = 299792458.0;
+pub const ELECTRIC_CONSTANT: f64 = 8.8541878128e-12;
+pub const MAGNETIC_CONSTANT: f64 = 1.25663706212e-6;
+pub const CELSIUS_TO_KELVIN: f64 = 273.15;
+/// 27 °C in kelvin, ngspice's default temperature: the recommended fallback of `temperature()`.
+pub const AMBIENT_TEMPERATURE: f64 = 300.15;
+/// ngspice's default multiplicity: the recommended fallback of `multiplicity()`.
+pub const DEFAULT_MULTIPLICITY: f64 = 1.0;
+pub const inf: f64 = 1.0 / 0.0;
+```
+
+> `Q`, `K_B`, `EPS0` and `E` are not names of the prelude: one constant has one name. A model that writes one gets the
+> unresolved-name error, and its help names `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT` or
+> `EULER_NUMBER`. No name of this table is a name of `std::spice::constants` (§22.13 rule 5), so a model that forgot its
+> `use` gets an error, never ngspice's digits by accident.
+
+The count in the heading ("The eight constants") becomes "The constants". [NAME-14]
+
+### 11.13 Part I §3 rule 13 and the function-class table (row 13; lands with T484)
+
+Replaces §3 rule 13, and one cell of the table of §3.3's function classes (the `solve-reading` row, which names the
+positions a solve-reading function may be called in):
+
+> - **§3 rule 13.** A call evaluates its arguments left to right, then the body. An operand of a module is not an
+>   argument in this sense: it is the placer's expression, read where the instance reads it
+>   ([§8.3.1](part_iii_structure.md#83-instances-inside-expressions)).
+
+| Class | The body… | Callable in |
+| --- | --- | --- |
+| solve-reading | probes (`v(a)`, `i(a, b)`) or reads the environment of the solve (`now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`) | `analog`, event expressions, reaction bodies, body `let`s, operands of instances |
+
+The sentence of §3 rule 0 (the Part I draft) reads "reached through a function, a `let` or an operand". [CALL-07]
+
+### 11.14 Part II §6 rule 17 (row 14; lands with T479)
+
+Replaces §6 rule 17:
+
+> - **§6 rule 17.** A probe reads what the simulator holds, and the simulator scales it where the instance has a
+>   multiplicity (§8.5.6): the flow probe of a branch the instance owns (a potential contribution) reads the flow of one
+>   copy, the unknown over `M`, and what the host reads at a port is the total. No other probe is scaled: the run's
+>   multiplicity is otherwise read by the model (§8.5).
+
+[INST-01 AC 2, AC 3]
+
+### 11.15 Part IV §11 rules 3, 5, 13 (row 15; lands with T484)
+
+> - **§11 rule 3** (the last sentence of the first paragraph) The check is made per instance, after operands are
+>   substituted (§8.3.9).
+> - **§11 rule 5** Everything is differentiated automatically with respect to every probe, through function calls,
+>   operands and results. An `if` on a probe chooses between expressions, never between kinds (§11 rule 3). How smooth the
+>   model is there is the author's business.
+> - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of `bool`, an integer, a
+>   float or an enum is read directly, and a `Logic` through a function that returns an `f64` or a `bool`. The same holds
+>   for the operands of `ddt`, `delay`, `limit` and `noise`, wherever they are placed.
+>
+> **Resolution** (replaces the last of the group) §11 rule 13 applies §3.3.6 to the operands of the four solver-evaluated
+> core modules even when the placement is in a body `let`.
+
+The Part IV draft's other entries that read "value input" (§14.2.1, §14.5.1, §14.6.1, §14.14.1) read "operand". [CALL-07]
+
+### 11.16 §14 table, §14 rule 5, §14.4.6, §14.8 (row 16; lands with T484)
+
+> - **§14, the row of the probes** | `potential`, `flow`, `v`, `i`, `temp`, `pwr` and every function of `std::carriers` over
+>   them; `p.inflow()` | `fn` | probes (§6) | `analog`, events, reactions, body `let`s, operands | 14.1 |
+> - **§14 rule 5** (the Part IV draft's text, "value inputs" read "operands", and one sentence added) The operands of `ddt`,
+>   `delay`, `limit`, `noise`, `convolve` and `last_accepted` are `f64` expressions read by the solver, with stage at most
+>   `continuous` (T1 row 20; `E0450` for `linearized`). A position takes any expression of its type and stage: `let`, `if let`,
+>   `match`, loops, a call of any function and an `Option` binding are legal wherever a block is (P3.6). A `Logic` reaches one
+>   through a function (§11 rule 13). `ddt(e)` and `idt(e)` take any `f64` expression of that stage and add no unknown for
+>   it (CALL-07 AC 4).
+> - **§14.4.6** (the first sentence) This specification names one session parameter of `simparam`, `multiplicity` (§8.5.2),
+>   which an `InstanceMultiplicity` `count` MAY read (§8.5.6); the other names are the host's (G.66).
+> - **§14.8.1** (the Part IV draft's text, "value input" read "operand") `psd` is an operand and **MAY** read `freq()`. Any
+>   expression of its type and stage is legal there: a call of a `fn`, a `let` that calls one, an `if let` that binds an
+>   `Option`, and `multiplicity()` (stage `analysis`). It is lowered in the block's scope like every operand, so a noise
+>   density written through a function gives the same density as the expression written inline. `name` is a `str` known at
+>   elaboration (a `#[stage(const)]` parameter, T1 row 1); it only groups sources in reports.
+
+Likewise "value input" reads "operand" in §14.5.1, §14.6.1, §14.14.1 and §14 rule 9. [CALL-07]
+
+### 11.17 §14.1.6 and the noise rule (row 17; lands with T479)
+
+> - **§14.1.6** A flow probe and `p.inflow()` are scaled by the simulator, not by a model, wherever an instance has a
+>   multiplicity: §8.5.6 says how. Nothing in the core reads a multiplicity.
+> - **§14.8.4** `psd` is a one-sided density in the squared unit of the contribution per hertz. The core scales it by the
+>   instance's multiplicity (§8.5.6), and nothing else does.
+
+The noise rule of Part VII (§22.2's `white_noise` rule stating that a model scales its noise by `m`) cites §8.5 for the
+scaling in the same way: "scaled by the multiplicity of the instance (§8.5.6)". [INST-01 AC 1]
+
+### 11.18 Part VI §21 rule 8 (row 18; lands with T479)
+
+Replaces the sentence of §21 rule 8 that says what the settings are (`part_vi_io.md:260`):
+
+> The settings of a run (`temperature`, `multiplicity`) are no params of any instance and are not listed with them: a
+> model reads them through `temperature()` and `multiplicity()` (§8.5.2). `m` is a param where a model declares it
+> (§8.5.1), and a model that implements `InstanceMultiplicity` makes the simulator apply its `count` (§8.5.6); the metadata
+> lists `m` as any other param.
+
+[INST-01; G.54]
+
+### 11.19 Part VII §22 constants and §22.2.2 (row 19; lands with T466)
+
+> - **§22, the sources table** (row 1) `| §1 | std::constants | constants.msl |` is unchanged; the namespace holds the
+>   twelve names of 11.12.
+> - **§22.2.2** replaces the body of `vt`:
+
+```rust
+/// The thermal voltage at the temperature `t`, in kelvin: a model passes the temperature it chose.
+pub fn vt(t: f64) -> f64 {
+    BOLTZMANN_CONSTANT * t / ELEMENTARY_CHARGE
+}
+```
+
+> and rule 1 of §22.2.2 reads: "`vt(t)` is the thermal voltage at the temperature `t`, in kelvin. A model passes the
+> temperature it chose, `vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))` (§8.5.3). Its value does not move."
+
+[NAME-14 AC 2]
+
+### 11.20 §22.8, the trait `InstanceMultiplicity` (row 20; lands with T479)
+
+Adds to §22.8.1 `std::core`, and rule 6 to the list of §22.8 (the Part VII draft replaces today's six rules by five):
+
+```rust
+/// A module whose instance stands for `count` identical copies side by side, their matching nodes joined.
+pub trait InstanceMultiplicity {
+    /// The number of copies: finite and positive in a run (`E0105`). It reads the module's params and `simparam`.
+    fn count(self) -> f64;
+}
+```
+
+> 6. `InstanceMultiplicity` is an ordinary trait of `std::core` (P1.1): a module implements it with `impl`, and the
+>    simulator consults it at the instance boundary by the identity of its declaration (P1.7), as the binder consults
+>    `Omittable`. `self` is the template of the module (§3.1.4). `count` is judged at stage `analysis`. §8.5.6 says what
+>    the simulator does with it.
+
+[INST-01; section 3.2]
+
+### 11.21 §22.13 rule 5 (row 21; lands with T467)
+
+Replaces rule 5:
+
+> 5. **Constants.** `std::spice::constants` holds the physical constants that have ngspice-47's digits, because they differ
+>    from `std::constants` in the last places and a thermal voltage computed from them is ngspice's: `CHARGE`
+>    (`1.6021766208e-19`), `BOLTZMANN` (`1.38064852e-23`), `PLANCK` (`6.626070040e-34`), `VACUUM_PERMEABILITY`
+>    (`4.0 * PI * 1e-7`, the formula of the pre-2019 definition), `VACUUM_PERMITTIVITY` (derived from it),
+>    `SILICON_DIOXIDE_RELATIVE_PERMITTIVITY`, `SILICON_DIOXIDE_PERMITTIVITY`, `REFERENCE_TEMPERATURE`
+>    (`27.0 + CELSIUS_TO_KELVIN`), `BOLTZMANN_OVER_CHARGE` and `VT0`. Every other constant a model uses is `std`'s
+>    (`PI`, `EULER_NUMBER`, `f64::SQRT_2`, `f64::LOG10_E`, `f64::LOG2_E`, `SPEED_OF_LIGHT`, `CELSIUS_TO_KELVIN`), each equal
+>    bit for bit to ngspice's literal. No name is in both `std::constants` and this namespace. A model reads these and never
+>    `ELEMENTARY_CHARGE` or `BOLTZMANN_CONSTANT`.
+
+[SM-21]
+
+### 11.22 §22.13 rules 10 and 11 (row 22; lands with T483)
+
+> 10. **Temperature.** (unchanged) A device has the params `temp`, `dtemp` and `tnom`; `device_kelvin(temp, dtemp)` is its
+>     temperature. Temperature has no trait: `temperature()` is the run's in every instance (§8.5.2).
+> 11. **Multiplicity.** The effective multiplicity of a device is its `m` param, else `multiplicity()`, else
+>     `DEFAULT_MULTIPLICITY` (`std::spice::multiplicity::parallel_count`, §8.5.5). A device where ngspice's rule is the
+>     parallel rule (`m` devices side by side) implements `InstanceMultiplicity` with that count, and the simulator scales
+>     its currents, charges and noise (§8.5.6); the model does not. A device with another rule keeps ngspice's rule as
+>     written, for the reason in the table:
+>
+> | Device | Implements `InstanceMultiplicity` | Why |
+> | --- | --- | --- |
+> | `Bjt`, `Capacitor`, `SemiconductorCapacitor`, `VoltageControlledCurrentSource`, `CurrentSource`, the resistors | yes | ngspice's code is the parallel rule |
+> | `Diode`, the MOSFETs | no; they keep `area * m` as written | ngspice folds `m` into the saturation current, the area and the width; the answers agree but for `gmin` and the Newton path, and rule 4 asks for ngspice's equations in ngspice's order |
+> | `Inductor`, `GeometricInductor` | no | `L / m` with the mutual term unscaled is ngspice's own rule |
+> | `BehavioralVoltageSource`, `BehavioralCurrentSource` and their sensing forms | no | `m` scales the expression, a voltage too, and `reciprocm` divides |
+> | `CurrentControlledCurrentSource` | no | its sensing branch is its own, and the parallel rule would read one copy's share of the control |
+>
+> A device adopts the trait only if its parity twin at `m = 3` stays inside the `ToleranceContract`; a device that fails it
+> keeps ngspice's rule by hand and the table gains its reason. [SM-22]
+
+### 11.23 §22.13 new rule, an expression as a closure param (row 23; lands with T481)
+
+Adds as rule 14 of §22.13 (the rules after 13 shift by none: it is the last):
+
+> 14. **An expression is a closure param over the control ports.** A device that takes an expression takes a param of
+>     closure type, `F: Fn(..) -> f64`, and calls it in its `analog` block with its own ports (§8.4). The behavioural sources
+>     are `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p, n, controls)`
+>     and `BehavioralCurrentSource`, written `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) }`;
+>     `BehavioralEnvironment { time, temper, hertz }` carries what ngspice's expression reads besides the controls, as an
+>     argument, because a closure may not read `now()` or `temperature()` (`E0323`). A device that reads a current owns a
+>     sensing branch, a short between two ports, and is a module of its own, `SensingBehavioralVoltageSource` and
+>     `SensingBehavioralCurrentSource` with `sense_p` and `sense_n` (rule 7: a port is never optional), whose closure
+>     takes `[Electrical; I], [Electrical; I]` and reads `i(sp, sn)`.
+
+[SM-19; section 9.4]
+
+### 11.24 §22.13 new rule, a waveform as a template param (row 24; lands with T482)
+
+Adds as rule 15 of §22.13:
+
+> 15. **A waveform is a template param.** A thing with state and events is not a closure: the independent sources
+>     `VoltageSource` and `CurrentSource` take a template param `waveform: W` with `W: Waveform + Fn() -> f64`, defaulting to
+>     `no_waveform`, placed in the `analog` block. `Waveform` is a trait of `std::spice::source` with the constant
+>     `GIVEN: bool`, so the source knows whether to fall back to `dc`. The waveform is written
+>     `VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } }`, and a source with no waveform is
+>     written `VoltageSource(a, gnd) { dc: Some(1.0) }`; `dc`, `acmag` and `acphase` are params as before.
+
+[SM-20; section 1.5 point 6]
+
+### 11.25 Appendix B.2.1, T1 row 20 (row 25; lands with T484)
+
+T1's row 20 reads, in the column of its positions: "body `let`; **operand of a module with a result**; result expression; event head of `on`; the other operands of the core modules, the operand of `last_accepted`
+included". The positions of Appendix B.2.1's table: the cell "in `let`s and value inputs" reads "in `let`s and operands";
+the row "an instance inside an expression (every module with a result, core or not)" is unchanged; and B.2.2's headings
+"`let`, value input" read "`let`, operand". No stage moves. [CALL-07; P4]
+
+### 11.26 Appendix G, the line of G.54 (row 26; lands with T479)
+
+Replaces the row of G.54:
+
+| G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return. **2026-12-11, A4: the scaling returns as a trait a module implements (`InstanceMultiplicity`, §8.5.6); the implicit params stay withdrawn and the temperature stays the run's** | the design had implicit params |
+
+[INST-01]
+
+### 11.27 Appendix G, the new entry (row 27; lands with T484)
+
+Adds to the table of the G entries and to the list at its head:
+
+| G.74 | §8.1.4, §22.13 | Closed (A4, 2026-12-11): no type `Analog<T>` for a continuous value, no trait form `impl Analog<Output = T>`, and no `ddt` on natures only. A device takes an expression as a closure param over its control ports; an operator keeps operands. | `Analog<T>` is a closure under another name, and a lifted type would need every control form lifted over it (P3); the trait form needs `impl Trait` and associated types, which MSL does not have; `ddt` on natures would add one unknown per nonlinear charge and remove no rule |
+
+[Section 1.2, 9.0]
+
+### 11.28 Appendix H.2, the math constants (row 28; lands with T465)
+
+Adds to H.2, after the table of methods, a table of associated constants, and one rule:
+
+| Name | Value |
+| --- | --- |
+| `PI` | π |
+| `TAU` | 2π |
+| `E` | Euler's number |
+| `SQRT_2` | √2 |
+| `LN_2` | ln 2 |
+| `LN_10` | ln 10 |
+| `LOG2_E` | log₂ e |
+| `LOG10_E` | log₁₀ e |
+| `FRAC_1_SQRT_2` | 1/√2 |
+
+> 11. The constants are associated constants of each of `f16`, `f32`, `f64` and `f128`, written `f64::PI`, and each is the
+>     mathematical value correctly rounded to the width of its type, to nearest, ties to even. They join `EPSILON`,
+>     `INFINITY` and the others (§1.1).
+
+[NAME-14 AC 1]
+
+### 11.29 Appendix H.8, the trait `InstanceMultiplicity` (row 29; lands with T479)
+
+Adds a row to H.8's table and a sentence to its intro:
+
+| Trait | Written as | Note |
+| --- | --- | --- |
+| `InstanceMultiplicity` | `impl InstanceMultiplicity for M { fn count(self) -> f64 { … } }` | the instance of `M` stands for `count` copies side by side (§8.5.6); a module opts in |
+
+The intro's list of traits "beside `Repr` and `Resolve`, which are not listed here" gains `InstanceMultiplicity` among those
+listed. [INST-01]
+
+### 11.30 Appendix I.2, the constants (row 30; lands with T467)
+
+I.2 is regenerated: its introduction reads "ngspice-47's physical constants … with ngspice's digits; the other constants a
+model uses are `std`'s", and the table lists ten rows, no more:
+
+| Constant | Type | Value | Meaning |
+| --- | --- | --- | --- |
+| `CHARGE` | `f64` | `1.6021766208e-19` | The electron charge, C (`CHARGE`). |
+| `BOLTZMANN` | `f64` | `1.38064852e-23` | Boltzmann's constant, J/K (`CONSTboltz`). |
+| `PLANCK` | `f64` | `6.626070040e-34` | Planck's constant, J s (`CONSTplanck`). |
+| `VACUUM_PERMEABILITY` | `f64` | `4.0 * PI * 1e-7` | The permeability of vacuum, H/m (`CONSTmuZero`). |
+| `VACUUM_PERMITTIVITY` | `f64` | `1.0 / (VACUUM_PERMEABILITY * SPEED_OF_LIGHT * SPEED_OF_LIGHT)` | The permittivity of vacuum, F/m (`CONSTepsZero`). |
+| `SILICON_DIOXIDE_RELATIVE_PERMITTIVITY` | `f64` | `3.9` | The relative permittivity of silicon dioxide (`CONSTepsrSiO2`). |
+| `SILICON_DIOXIDE_PERMITTIVITY` | `f64` | `SILICON_DIOXIDE_RELATIVE_PERMITTIVITY * VACUUM_PERMITTIVITY` | The permittivity of silicon dioxide, F/m (`CONSTepsSiO2`). |
+| `REFERENCE_TEMPERATURE` | `f64` | `27.0 + CELSIUS_TO_KELVIN` | 27 degrees Celsius in kelvin, ngspice's default temperature (`REFTEMP`). |
+| `BOLTZMANN_OVER_CHARGE` | `f64` | `BOLTZMANN / CHARGE` | Boltzmann's constant over the electron charge, V/K (`CONSTKoverQ`). |
+| `VT0` | `f64` | `BOLTZMANN * REFERENCE_TEMPERATURE / CHARGE` | The thermal voltage at the reference temperature, V (`CONSTvt0`). |
+
+`PI`, `EULER_NUMBER`, `ROOT_TWO`, `LOG10_E`, `LOG2_E`, `SPEED_OF_LIGHT` and `CELSIUS_TO_KELVIN` leave this table: each is the
+`std` value, bit for bit, and the models read it from `std` (`f64::SQRT_2`, `f64::LOG10_E`, `f64::LOG2_E`). In the formulas
+above, `PI`, `SPEED_OF_LIGHT` and `CELSIUS_TO_KELVIN` are the prelude's. [SM-21 AC 1, AC 2]
+
+### 11.31 Appendix I, `std::spice::multiplicity` (row 31; lands with T483)
+
+A new section of Appendix I, in the order of the sources, regenerated:
+
+> **I.n `std::spice::multiplicity`** The multiplicity of a device of `std::spice` (§22.13 rule 11). Every device that
+> implements `InstanceMultiplicity` computes its `count` with `parallel_count`.
+>
+> | Function | Meaning |
+> | --- | --- |
+> | `fn parallel_count(m: Option<f64>) -> f64` | The number of copies of a device: its `m` when given, else the run's `multiplicity()`, else `DEFAULT_MULTIPLICITY`. |
+
+[SM-22]
+
+### 11.32 Appendix I.5, the behavioural sources (row 32; lands with T481)
+
+I.5 is regenerated; its behavioural part reads, with each module's ports and params as the source prints them:
+
+> `pub struct BehavioralEnvironment { time: f64, temper: f64, hertz: f64 }` - what a behavioural source's expression may
+> read besides its controls: the time of the solve [s], the device's temperature [°C] and the frequency of the sweep point
+> [Hz] (ngspice's `time`, `temper`, `hertz`).
+>
+> | Module | Ports | Params |
+> | --- | --- | --- |
+> | `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>` | `p`, `n`, `controls: [Electrical; V]` | `value: F` (`v=`), `tc1`, `tc2`, `reciproctc`, `m`, `reciprocm`, `temp`, `dtemp` |
+> | `BehavioralCurrentSource<…>` | the same | `value: F` (`i=`), the same |
+> | `SensingBehavioralVoltageSource<const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64>` | `p`, `n`, `controls`, `sense_p: [Electrical; I]`, `sense_n: [Electrical; I]` | `value: F`, the same |
+> | `SensingBehavioralCurrentSource<…>` | the same | `value: F`, the same |
+
+[SM-19 AC 1]
+
+### 11.33 Appendix I.5, the independent sources (row 33; lands with T482)
+
+The same section, the independent part:
+
+> | Module | Ports | Params |
+> | --- | --- | --- |
+> | `VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>` | `p`, `n` | `waveform: W = no_waveform {}` (the transient waveform: a template of `pulse`, `sine`, …), `dc`, `acmag`, `acphase` |
+> | `CurrentSource<W: Waveform + Fn() -> f64 = no_waveform>` | `p`, `n` | the same |
+>
+> `Waveform` is a trait of this namespace with `const GIVEN: bool`; `no_waveform` has `GIVEN = false`. The paragraph "No
+> module is delivered yet" leaves I.5.
+
+[SM-20 AC 1]
+
+### 11.34 Part II §4, rewritten (row 34; lands with T474)
+
+The whole of §4, as it reads after the amendment. The rules keep their numbers where a rule survives, so the citations of
+other parts hold (§4 rule 2, rule 4, rule 8, rule 13); rules 3, 6, 7, 9 and 10 are retired and their numbers are not reused
+(rule 6's "one kind" moves into rule 1, rule 7's bound `V: Repr` into rule 1, rule 3, 9 and 10 into rules 4, 5 and the probe functions of §6).
+
+> ## 4. Natures
+>
+> **A nature is a carrier type: what its carriers can do is what the type implements.**
+>
+> **Syntax**
+>
+> ```
+> nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? ';'
+> ```
+>
+> A nature declaration has no body and no field. It declares a type whose carriers a module owns and connects, and which
+> has no values (a `nature` is a type kind, as `struct`, `enum` and `trait` are). A nature takes trait `impl`s
+> ([§3.1.9](part_i_values.md#31-impl)); the capability traits below are the ones that say what its carriers
+> hold and how they combine. A nature written with a body is a parse error whose help names the `impl` that replaces each
+> field.
+>
+> **Static semantics**
+>
+> The capabilities are traits of `std::core`, all text in `std`:
+>
+> ```rust,fragment
+> pub trait Nature {}                                  // intrinsic: given by a `nature` declaration, and by nothing else
+> pub trait Discrete<V: Repr>: Nature {}               // a carrier that holds a V, level by level
+> pub trait Potential<Q>: Nature { const UNITS: str = ""; const ABSTOL: f64 = DEFAULT_POTENTIAL_ABSTOL; }
+> pub trait Flow<Q>: Nature      { const UNITS: str = ""; const ABSTOL: f64 = DEFAULT_FLOW_ABSTOL; }
+> pub trait Continuous: Nature {}
+> pub trait Conservative: Continuous {}
+> impl<Q, N: Potential<Q>> Continuous for N {}
+> impl<Q, N: Flow<Q>> Conservative for N {}
+> ```
+>
+> |  | discrete | discrete that implements `Resolve` | continuous, with `Flow` | continuous, no `Flow` |
+> | --- | --- | --- | --- | --- |
+> | declared | `nature N;` and `impl Discrete<T> for N {}` | the same and `impl Resolve<X> for N` | `nature N;`, `impl Potential<Q> for N`, `impl Flow<R> for N` | `nature N;` and `impl Potential<Q> for N` |
+> | holds | a `T: Repr`, level by level | the same | a real potential and flow; complex in small-signal analyses | a real potential |
+> | drivers combine | one driver | `resolve([X; N]) -> T` over all `N` drives | flows sum to zero (KCL) | one driver |
+> | port direction | `in` or `out` | none | none | none |
+> | computed by | the event engine | the event engine | the analog solver | the analog solver |
+> | written by | `=`, `<-` | `=`, `<-` | `+>` | `+>` |
+> | past | `prev()` ([§5.3](#53-history)) | the same | located events, modules with state | the same |
+>
+> - **§4 rule 1.** A nature is **discrete** when it implements `Discrete<V>`, and **continuous** when it implements
+>   `Potential<Q>`. A continuous nature that also implements `Flow<R>` is **conservative**. **One kind:** a nature
+>   implements `Discrete<V>` for one `V`, or `Potential<Q>` for one `Q`, never both and never neither, and `Flow<R>` for at
+>   most one `R` and only with `Potential<Q>` (`E0201`). The type `V` **MUST** implement `Repr`
+>   ([§2](part_i_values.md#2-repr)): it is the bound of `Discrete`. A discrete nature may implement `Resolve` (rule 8).
+>   Discrete and continuous carriers never connect ([§6.1](#61-crossing-between-kinds)). A nature has no inheritance from
+>   another.
+> - **§4 rule 2.** `resolve` is a function of the drives, which it receives as an array of plain values in the order of
+>   their instance paths. The result is a function of the source even when the function is not exactly associative, as a
+>   floating-point sum is not. It is called with an empty array for a carrier nobody drives. High impedance, strengths,
+>   wired logic and summing nets are value types and `impl Resolve` of natures that a model declares, never language
+>   features and never library natures ([§22.3](part_vii_stdlib.md#223-strengths-and-ready-made-net-modules)).
+> - **§4 rule 4.** Each `ABSTOL` **SHOULD** be chosen below the smallest difference that matters. A user state is best
+>   normalized to order one (stdlib nature `State`, [§22.2](part_vii_stdlib.md#222-analog-functions-and-modules)).
+> - **§4 rule 5.** A **quantity** is a type, by convention a unit struct: `Voltage`, `Current`, `Temperature`, `Power` of
+>   `std::carriers`, or one a model declares. `UNITS` (metadata, never checked) and `ABSTOL` (the tolerance of the
+>   quantity's unknowns and residuals, [§17.1](part_v_execution.md#171-convergence), and the default `etol` of crossings,
+>   [§17.3](part_v_execution.md#173-locating-crossings)) are associated constants of the `impl`, with the defaults of
+>   [Appendix C.2](appendix_c_implementation.md). An `ABSTOL` that is not positive is `E0204`; a constant of the wrong type is
+>   the type error of any associated constant. Two crates
+>   that each declare their own `Voltage` declare two quantities: a quantity is shared by importing it.
+> - **§4 rule 8.** `Resolve` is the capability of taking several drives ([§3.7.13](part_i_values.md#37-traits)): *(unchanged:
+>   the trait, `X`, `V` which **MUST** be the `V` of the nature's `impl Discrete<V>` (`E0203`), the pure function and the
+>   example, with `pub nature AndWire;` and `impl Discrete<bool> for AndWire {}` before the `impl Resolve<bool>`.)*
+> - **§4 rule 11.** The bounds a generic over a nature asks are `Nature`, `Continuous`, `Conservative`, `Potential<Q>`,
+>   `Flow<Q>` and `Discrete<V>`. A module or function generic over `N: Continuous` is checked **once, in its definition**:
+>   a call of `potential` on an `N` is legal there, `flow` needs `N: Conservative`, `v` needs `N: Potential<Voltage>`, and
+>   `changed`, `prev`, `others` and `inflow` are the methods of their traits (P1.5). Instantiated, it is the same check for
+>   every continuous nature. A probe on a nature without the capability is an unsatisfied bound, `E0187`, in a definition
+>   and at a use alike.
+> - **§4 rule 12.** A nature may have generic parameters with defaults: `nature Bit<T: Repr = bool>;`. `Bit` alone is
+>   `Bit<bool>`.
+> - **§4 rule 13.** Two discrete natures connect only when they are the same nature with the same arguments. Two
+>   continuous natures are **compatible natures** when both implement `Potential<Q>` for the same type `Q`, and, if both
+>   implement `Flow<R>`, for the same type `R`; two quantity types of the same spelling that are two declarations are two
+>   types, and the natures do not connect. The two notions of "the same nature" are the two halves of this rule: discrete
+>   natures connect by identity, continuous natures by the identity of their quantities. This is **exception** 2: a trait
+>   cannot make two types equal, and no principle absorbs it, because it is a definition of which carriers connect.
+>
+> *(The Resolution on rules 6–10 and the Resolution on rule 11, "misuse surfaces when the generic is instantiated", are
+> deleted: the rules they explain are gone.)*
+>
+> **Resolution.** Rule 13 adds the flow condition to rule 5. Without it, KCL at one node would sum flows of different
+> quantities. A nature with `Flow` and one without connect on the potential alone; the node is then conservative
+> ([§6](#6-continuous-carriers) rule 2). ([G.49](appendix_g_scope.md)). *(The Resolution on the order of drives stays as
+> written.)*
+>
+> **Dynamic semantics.** §4 rules 14, 15 and 16 are unchanged.
+>
+> **Errors**
+>
+> | Code | Condition | Phase |
+> | --- | --- | --- |
+> | `E0201` | a nature that implements both `Discrete<V>` and `Potential<Q>`, neither, `Discrete` for two `V`, `Potential` for two `Q`, `Flow` for two `Q`, or `Flow` without `Potential` | elaboration |
+> | [§2](part_i_values.md#2-repr) | a `V` of `Discrete<V>` that does not implement `Repr` (`E0112`) | elaboration |
+> | `E0203` | an `impl Resolve<X, V>` whose `V` is not the `V` of the nature's `Discrete<V>`, one for a continuous nature, or one whose `resolve` is not a pure function with one const parameter `N: usize` and the signature `fn([X; N]) -> V` | elaboration |
+> | `E0204` | an `ABSTOL` that is not positive | elaboration |
+> | `E0205`, `E0206` | retired: a probe name is a declared function (§6), and a probe on a nature without the capability is an unsatisfied bound, `E0187` | |
+>
+> **Examples**
+>
+> ```rust
+> pub nature Bit<T: Repr = bool>;                                          // prelude; Bit is Bit<bool>
+> impl<T: Repr> Discrete<T> for Bit<T> {}
+> pub nature Sda;                                                          // a model's own net (§22.3, Appendix F.4)
+> impl Discrete<Driven> for Sda {}
+> impl Resolve<Driven> for Sda {
+>     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
+> }
+>
+> pub struct Voltage;  pub struct Current;  pub struct Temperature;  pub struct Power;
+>
+> pub nature Electrical;
+> impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+> impl Flow<Current> for Electrical      { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
+>
+> pub nature Thermal;
+> impl Potential<Temperature> for Thermal { const UNITS: str = "K"; const ABSTOL: f64 = 1m; }
+> impl Flow<Power> for Thermal            { const UNITS: str = "W"; const ABSTOL: f64 = 1n; }
+>
+> pub nature VSignal;                                                      // signal-flow
+> impl Potential<Voltage> for VSignal { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+> ```
+
+This entry supersedes the Part II draft's §4 rule 11 (exception 10, `E0206`, the check per instantiation) and its §4 rule 13
+("by the names of their quantities"): the draft's rule 11 is not landed by T120, and rule 11 lands here with T475 (11.35).
+
+The **exceptions** read: 2 reworded as in rule 13 (by the identity of the quantities); 6 now lists four traits whose impls are
+not MSL text, `Fn`, `RecordFields`, `Probe` and `Nature` (the engine gives no impl of `Discrete<V>` or `Conservative`; a nature's
+declaration gives `Nature` alone, and what else it implements is written in `std` or by the model); 10 is deleted, and the
+list reads twelve. [NAME-16; P1.4, P1.5]
+
+### 11.35 Part II §4 rule 11, §6 probe table, rules 4 and 10, the row of `E0206` (row 35; lands with T475)
+
+The probe table of §6 reads:
+
+| Probe | Reads | Bound |
+| --- | --- | --- |
+| `potential(a, b)` | the potential of any continuous nature | `N: Continuous` |
+| `flow(a, b)` | the flow of a conservative nature | `N: Conservative` |
+| `v(a, b)`, `v(a)` | the voltage; `b` is an `Option`, `gnd` when left out | `N: Potential<Voltage>` |
+| `i(a, b)`, `i(a)` | the current, from `a` to `b` through the module | `N: Flow<Current>` |
+| `temp(a, b)` | the temperature of a thermal node | `N: Potential<Temperature>` |
+| `pwr(a, b)` | the power flow | `N: Flow<Power>` |
+| `p.inflow()` | flow entering the module at its port `p` (Verilog-AMS `I(<p>)`) | `N: Conservative`, a port (`E0243`) |
+
+> - **§6 rule 4.** Every probe is a function with a bound, and no name comes from an attribute. The two generic probes are
+>   `fn potential<N: Continuous>(a: N, b: N?) -> f64` and `fn flow<N: Conservative>(a: N, b: N?) -> f64`, declared
+>   `extern "intrinsic"` in `std::core`; `v`, `i`, `temp` and `pwr` are one-line functions of `std::carriers` over them,
+>   `fn v<N: Potential<Voltage>>(a: N, b: N?) -> f64 { potential(a, b) }`. A model declares its own probe function of any
+>   name by the same form, and one function reads every nature whose quantity is the bound's `Q`: `Electrical`, `VSignal`
+>   and a voltage nature the model declares.
+> - **§6 rule 10.** The bound is the capability: `potential` and its functions apply to `N: Continuous` and a function
+>   over `Potential<Q>`, `flow` and its functions to `N: Conservative`. `inflow()` applies to a port of a conservative
+>   nature (rule 5). A probe on a carrier whose nature lacks the capability is an unsatisfied bound, `E0187`.
+
+The row of `E0206` leaves the errors table of §6 (the code is retired, 11.34). [NAME-15; N2, N3, N7]
+
+### 11.36 Part I §3 rule 7 and the sentence of P2.6 (row 36; lands with T478)
+
+> - **§3 rule 7.** A parameter of a nature or bundle type is a handle ([§3.1](#31-impl)); a closure parameter likewise. A
+>   function or a closure reads a carrier only through a handle.
+
+P2.6 gains, after the sentence on the content stage of a closure:
+
+> **A read through a parameter is not content.** A probe or a carrier read whose handle is a parameter of the closure has
+> the stage of that parameter, so it is `const` in the content stage and takes the stage of the argument at each call.
+
+So `|a: Electrical, b: Electrical| k * v(a, b)` has content stage `param` and is a legal param value, and called in `analog`
+with nodes its result is `continuous`; `|x| k * v(a)`, which captures `a`, is `E0321`, and a read of `now()` or
+`temperature()` stays content (`E0323`). Digital is the same sentence: `|d: Bit, en: Bit| d && en` has content stage `const`,
+and a call in a `digital` block reads at `discrete`. The sentence is stated in §3.2 (closures) of the Part I draft and is
+the one T478 lands. [ELAB-13; P2.6, P2.10]
+
+### 11.37 Part IV §11, `Short<N: Continuous>` (row 37; lands with T472)
+
+§11's description of `Short` reads: "`module Short<N: Continuous>(a: N, b: N) {}` is a branch with the potential
+contribution 0 between `a` and `b`; with no contribution of its own it merges the two nodes (§11 rule 3). It takes any
+continuous nature." The bound `N: Nature` in the Part IV text and its examples is replaced by `N: Continuous`. [NAME-15 AC 3]
+
+### 11.38 Part VII §22, `std::carriers`, `State` and `potential_rate` (row 38; lands with T472)
+
+The Sources table keeps `| §4, §11 | std::carriers | carriers.msl |`. §22 gains the listing of `std::carriers`, in full;
+§22.2.1 gives `State` by capability; and §22.2 gains a row for `potential_rate`:
+
+```rust
+// std::carriers
+pub struct Voltage;  pub struct Current;  pub struct Temperature;  pub struct Power;
+
+pub nature Bit<T: Repr = bool>;
+impl<T: Repr> Discrete<T> for Bit<T> {}
+
+pub nature Electrical;
+impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Electrical      { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
+
+pub nature Thermal;
+impl Potential<Temperature> for Thermal { const UNITS: str = "K"; const ABSTOL: f64 = 1m; }
+impl Flow<Power> for Thermal            { const UNITS: str = "W"; const ABSTOL: f64 = 1n; }
+
+pub nature VSignal;
+impl Potential<Voltage> for VSignal { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+
+pub fn v<N: Potential<Voltage>>(a: N, b: N?) -> f64 { potential(a, b) }
+pub fn i<N: Flow<Current>>(a: N, b: N?) -> f64 { flow(a, b) }
+pub fn temp<N: Potential<Temperature>>(a: N, b: N?) -> f64 { potential(a, b) }
+pub fn pwr<N: Flow<Power>>(a: N, b: N?) -> f64 { flow(a, b) }
+
+pub module Short<N: Continuous>(a: N, b: N) {}
+```
+
+> A nature of the standard library has no privilege over a model's (§22 rule 3): a model declares its own natures, quantities
+> and probe functions the same way.
+
+§22.2.1 replaces the declaration of `State` (the fifth nature of `std`, in `std/analog.msl`), and its rules 1 to 4 stand as
+written, `pos` and `rate` now being functions:
+
+```rust
+/// A unitless nature for states of order one.
+pub nature State;
+/// The quantity of a `State` node's potential, and of its flow.
+pub struct Value;  pub struct Rate;
+impl Potential<Value> for State { const ABSTOL: f64 = 1u; }
+impl Flow<Rate> for State       { const ABSTOL: f64 = 1n; }
+
+/// The potential probe of a `State` node.
+pub fn pos<N: Potential<Value>>(a: N, b: N?) -> f64 { potential(a, b) }
+/// The flow probe of a `State` node: `rate(y) +> residual` is a row (§22.2.1 rule 2).
+pub fn rate<N: Flow<Rate>>(a: N, b: N?) -> f64 { flow(a, b) }
+```
+
+```rust
+/// The rate of change of the potential of a branch: `ddt(potential(a, b))`. A library module over `ddt`: it adds no unknown.
+pub module potential_rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }
+```
+
+**The name, ruled at T464.** T463 found that `rate` is `State`'s flow probe (`access: rate` in `std/analog.msl`, §22.2.1
+rule 1, some ten rows `rate(y) +> residual` of `std`), a probe that ships today, so the new module cannot take the name. The
+orchestrator ruled (under the user's delegation) that the module is **`potential_rate`**, the derivative of the potential across
+a net pair; `State` keeps `rate`. `spec.md` (A4.7, CALL-07 AC 4), `design.md`, this draft and T472, T313 and C431 of
+`tasks.md` read `potential_rate` (`review.md`, section 3). [NAME-15, CALL-07 AC 4; section 9.5]
+
+### 11.39 Appendix A.1, A.4 and B.1 (row 39; lands with T474)
+
+The closed key set of the nature quantity was Part II §4 rule 9, which 11.34 deletes; T3's line "the quantity keys of a nature"
+goes with it, and grammar item 9 reads "the attribute table is closed" (11.40). Appendix A and B change as follows.
+
+- **A.1**, the keyword table: the row "contextual keywords | `potential`, `flow`, `value` | only as a field name inside a `nature`
+  declaration" is deleted: a nature has no field, and `potential` and `flow` are functions of `std::core` (§6 rule 4). Rule 6
+  loses the sentence "`potential` and `flow` are also the names of the generic probes".
+- **A.4** rule 1: "a nature field" leaves the list of what an attribute may precede. Rule 2: "the doc comments of a quantity"
+  reads "the doc comments of a quantity (its unit struct, §4 rule 5)".
+- **B.3.2** (and the syntax of §4), the production (`nature_field` is deleted):
+
+```
+nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? ';'
+```
+
+- **B.1.1 and B.1.2**, the counts. Rows 12 and 13 read "`potential` | function | the generic potential probe, `N: Continuous`
+  | §6" and "`flow` | function | the generic flow probe, `N: Conservative` | §6"; row 14 (`value`) is retired, its number not
+  reused. Rows 61 to 65 are added: `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | trait | the capabilities
+  of a nature | §4. B.1.1: "contextual keywords" counts 4 (`analog`, `digital`; `alias`; `gnd`); "analog" counts 10 (it gains
+  `potential` and `flow`); "types and traits" counts 10; the total is **64**. The Resolution's sentence "The quantity keys
+  `access`, `units` and `abstol` belong to `nature` (2)" is deleted. [NAME-16 AC 1; N4]
+
+### 11.40 `amendment/principles.md` and `design.md` (row 40; applied)
+
+No text of its own: applied on 2026-12-11 to `design.md` and `spec.md`, and folded into `principles.md` by the commit that
+records T463 (the note at its head is gone; its eleven edits stand in the statements they name). The statements read:
+
+- **P5.4** "An operand is a connection; a result is a named value." Its content does not change.
+- **P2.6** gains the sentence of 11.36; **P2.10** the sentence of 11.6.
+- **P1.4**: a `nature` declaration implements `Nature` alone; `Discrete<V>` and `Conservative` are no longer engine impls.
+- **P1.5**: its last sentence (the check per instantiation) is deleted.
+- **T1 row 20** and **B.2.1**: "operand" (11.25).
+- **The exceptions**: twelve; 10 deleted, 6 and 2 reworded (11.34).
+- **The code map**: `E0324` is added (11.7); `E0205` and `E0206` are retired and `E0201` is reworded (11.34, 11.35).
+- **P4.4, P4.7** (found by T464): "a value input" reads "an operand".
+- **T3** loses "the quantity keys of a nature"; **grammar item 9** reads "the attribute table is closed" (11.39). The design's T3
+  and its list of grammar items read the same.
+
+### 11.41 "Operand" in every other sentence that says "value input" (row 41; lands with T484)
+
+Found by T464. The entries above follow the tables of sections 4 and 9.6; these sentences, in `docs/` or in a phase-0 draft
+that lands before T484, still say "value input". Each reads "operand" ("value inputs": "operands") with no other change,
+except where a text is given. Where a phase-0 draft rewrites the sentence, this is on top of that draft.
+
+- **Part III**: the "Terms defined here" line; the comment of §8.1's example (`// operand: may probe`); the last row of §8.2.10's
+  table, "a node, a param, an operand, a `let` name" (Part III draft); §8.2.14 (Part III draft) reads "whether the module has a
+  result or not and whether it takes operands or not (§8.3.3, SM-11): `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };` names
+  the instance `v1`" (the source's signature of SM-20, landed by T482 before this task); §8.2.25 "Read by another `let`, an
+  operand or a result"; §8.3.16 "whatever the operands probe in the caller"; the sentence after the table of §9, "A named
+  expression and an operand are not quantities"; the row `E0311` of §8.1's errors (Part III draft) "on an operand".
+- **Part III §8.5.7**: "It has no operands: a value type in its port list is `E0324` (§8.1.4)." The row `E0370` loses "or with a
+  value input": an extern module has no result, so `E0324` is the one code of a value type in its list. **§8.5.17**:
+  "`extern "intrinsic" module name(operands) -> T {}`: its ports are operands".
+- **Part II draft**, "The rows T2 states that sit in Part III's tables": "a port of a continuous nature or an operand".
+- **Part IV**: §13 rule 11 and §13 rule 21 (Part IV draft) "a function, a `let` or an operand", and "after operands are
+  substituted"; the rows `E0442` and `E0450` (Part IV draft); §14.1's sentence of the positions of a probe ("body `let`s and
+  operands"); §14.2.3, the unit (Part IV draft), "An operand is the placer's expression"; §14.6.2 (Part IV draft); §14.14.1's
+  "after operands are substituted"; §14.15.1 (Part IV draft) "`x` is an operand", "a body `let`, an operand or an `analog`
+  statement".
+- **Part V** §16.2 rule 1: "because an operand is evaluated where".
+- **Part VII**: §22.1.7 rule 3, §22.2.8 rule 4, §22.2.10's table row of `x`, the Resolution of §22.2.12, §22.2.14 rule 6, §22.5.8
+  rule 3.
+- **Part VIII**: the paragraph on error codes, "(the top is an operator, whose operands no run can drive)"; §23.1 rule 1, "A top
+  that is a module with a result has operands with no host source and is refused at elaboration (`E0811`); a top with no result
+  has none (`E0324`)"; the row `E0811` (Part VIII draft), "The top module is a module with a result, whose operands the host
+  cannot drive as a source (rule 1)".
+- **Appendix B**: B.1.1's "forms" cell and B.1.2 row 55, "operands and a result on a module"; B.2.2 item 2 (Appendix B draft);
+  B.3.3's shape table, "an operand | `T` is a value type, in a module with a result".
+- **Appendix C** (draft): C.1.1's row "operands, results, named expressions"; the informative note, "a call, an operand or an
+  instance"; C.1.2's row "`let` and operands". The *Lands in* line of the draft keeps its words: it names a row as it read.
+- **Appendix D** D.4: "`td`, `tr`, `tf` are operands of type `Option<f64>`".
+- **Appendix G** G.56: "every core result has a direct dependence on its operands". Entry 2 of the Appendix G draft quotes the
+  titles of rows it removes and keeps them as written.
+- **index.md**: row 7 of §0.5, "operands and results"; the glossary row "port, operand".
+- **`docs/abi/` Annex B**, the row `port`: "a carrier, a bundle of carriers or an operand".
+- **Part I §3 rule 0** is 11.13's; `principles.md` P4.4 and P4.7 are edited in place (11.40).
+
+After this entry, `docs/spec/` and `docs/abi/` hold no "value input". [CALL-06, CALL-07]
+
+### 11.42 The capability traits in `std::core`, and the probes in Parts IV and VII (row 42; lands with T475)
+
+Found by T464: 11.34 and 11.35 state the traits and the bounds in Part II, and no entry carried them to the sections that declare
+`std::core` and that describe the probes.
+
+- **§22.8.1**, the traits of natures and carriers (on top of the Part VII draft's entry 12): `Nature` stays
+  `pub extern "intrinsic" trait Nature {}` ("given by a `nature` declaration, and by nothing else"); `Discrete` and
+  `Conservative` lose `extern "intrinsic"` and read, with `Potential`, `Flow` and `Continuous`, as the listing of 11.34 (the two
+  blanket impls included).
+- **§22.8.2** (the Part VII draft's declarations): `#[stage(continuous)] pub extern "intrinsic" fn potential<N: Continuous>(a: N,
+  b: N?) -> f64;` and `#[stage(continuous)] pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: N?) -> f64;`.
+- **§22**, the index of items (Part VII draft, entry 2): the row reads "`Nature` | intrinsic trait | §22.8.1 | §4", and a row is
+  added: "`Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative`, `Changes`, `Shared`, `Conserved` | trait | §22.8.1 | §4,
+  §5".
+- **§14.1**: "`fn potential<N: Continuous>(a: N, b: Option<N>) -> f64` and `fn flow<N: Conservative>(a: N, b: Option<N>) -> f64`
+  read a branch (§6). `v`, `i`, `temp`, `pwr` and a model's own probe functions are functions over them (§6 rule 4)." The
+  sentence "A nature's `access` names are aliases" is deleted.
+- **§11**, the target of a contribution: "a call of `potential` or `flow`, or of a probe function over them (§6 rule 4), with one
+  or two node arguments", for "or an `access` alias (§6)".
+- **§14**, the sentence on shadowing: "A probe function is declared like any function (§6 rule 4)", for "An `access` alias is
+  declared by its nature (§4)".
+
+[NAME-15 AC 1 to AC 3, NAME-16; N2, N3]
