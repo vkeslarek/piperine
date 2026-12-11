@@ -75,9 +75,10 @@ impl<'a> FusedPlacement<'a> {
             UnitPinBinding::Param { .. } | UnitPinBinding::Record { .. } => None,
         }));
         let names = |nets: &[FusedNet]| nets.iter().map(|net| net.path(self.ir)).filter(|name| held.contains(name)).collect();
+        let ordinals = MemberOrdinals::of(self.members());
         let mut definitions = Vec::with_capacity(self.domain.order.definitions.len());
         for (member, function) in &self.domain.order.definitions {
-            let ordinal = self.members().iter().position(|held| held == member);
+            let ordinal = ordinals.of_member(*member);
             let nets = self.usage.instance(*member).functions.iter().find(|nets| nets.function == *function);
             let (Some(ordinal), Some(nets)) = (ordinal, nets) else {
                 return Err(self.error(format!("the definition {function} of `{}` is no function of a member", self.ir.instance(*member).path())));
@@ -165,5 +166,55 @@ impl<'a> FusedPlacement<'a> {
     fn error(&self, what: String) -> AnalogError {
         let first = self.members().first().map_or_else(String::new, |member| format!(" of `{}`", self.ir.instance(*member).path()));
         AnalogError::simple(SolverDomain::Digital, format!("the fused unit{first}: {what}"))
+    }
+}
+
+/// The ordinal of each member of a fused domain among its members, built once: what a definition names its member by.
+#[derive(Debug)]
+pub(crate) struct MemberOrdinals {
+    /// Each member's first position among the members.
+    ordinals: BTreeMap<InstanceId, usize>,
+}
+
+impl MemberOrdinals {
+    /// The ordinals of `members`: each one's first position, what a search of `members` for it returns.
+    pub(crate) fn of(members: &[InstanceId]) -> MemberOrdinals {
+        let mut ordinals = BTreeMap::new();
+        for (ordinal, member) in members.iter().enumerate() {
+            ordinals.entry(*member).or_insert(ordinal);
+        }
+        MemberOrdinals { ordinals }
+    }
+
+    /// The ordinal of `member`, or `None` when it is no member.
+    pub(crate) fn of_member(&self, member: InstanceId) -> Option<usize> {
+        self.ordinals.get(&member).copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use piperine_ir::InstanceId;
+
+    use super::MemberOrdinals;
+
+    /// The search `FusedPlacement::definitions` ran before the map: the first position of `member` in `members`.
+    struct MemberSearch;
+
+    impl MemberSearch {
+        /// The first position of `member` in `members`.
+        fn position(members: &[InstanceId], member: InstanceId) -> Option<usize> {
+            members.iter().position(|held| *held == member)
+        }
+    }
+
+    #[test]
+    fn the_ordinal_of_a_member_is_its_first_position_as_the_search_found_it() {
+        let members: Vec<InstanceId> = [7, 3, 9, 3, 0, 12, 7, 5].into_iter().map(InstanceId).collect();
+        let ordinals = MemberOrdinals::of(&members);
+        for asked in (0..16).map(InstanceId) {
+            assert_eq!(ordinals.of_member(asked), MemberSearch::position(&members, asked), "member {asked:?}");
+        }
+        assert_eq!(MemberOrdinals::of(&[]).of_member(InstanceId(0)), None);
     }
 }

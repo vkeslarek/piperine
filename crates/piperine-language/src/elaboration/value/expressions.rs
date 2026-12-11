@@ -462,10 +462,11 @@ impl ValueLowering<'_, '_, '_> {
             }
             // a `let` written in generation: the iteration's value inside its loops, the array of them outside (§8.2.23)
             None if self.body_let_value(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
-            // A module-body `let`: inlined at each read (Appendix C.1.1, `hoist.rs`).
+            // A module-body `let`: bound once by the function that reads it twice, else lowered at its read (Appendix
+            // C.1.1, `bound_lets.rs`, `hoist.rs`).
             None if self.body_let_value(decl).is_some() => {
                 let value = self.body_let_value(decl)?;
-                self.structure().lower_body_let(scope, value)
+                self.lower_named_value(scope, decl, value, origin)
             }
             // A block-local `let` in a standalone scope is its source expression (`derivatives.rs`).
             None if scope.digital.no_locals && scope.values.let_sources.contains_key(&decl) => {
@@ -643,6 +644,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut value = None;
         let mut ok = true;
         let outer = std::mem::take(&mut scope.values.pending);
+        let root = scope.values.named.enter();
         for (i, stmt) in stmts.iter().enumerate() {
             let start = out.len();
             let node = self.state.design.statement_node(*stmt).clone();
@@ -684,9 +686,14 @@ impl ValueLowering<'_, '_, '_> {
                 let origin = self.state.locator.origin(file, node.span);
                 out.push(self.leave_if_inlined_return_ran(scope, origin));
             }
-            let declared = std::mem::take(&mut scope.values.pending);
+            let mut declared = std::mem::take(&mut scope.values.pending);
+            // the body `let`s the statement bound go first, at the top of the function (`bound_lets.rs`)
+            if root {
+                declared.splice(0..0, scope.values.named.take_pending());
+            }
             out.splice(start..start, declared);
         }
+        scope.values.named.leave();
         scope.values.pending = outer;
         ok.then_some((out, value))
     }

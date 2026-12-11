@@ -38,6 +38,7 @@ crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder ho
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
 crates/piperine-ir/src/model/print.rs::Ir::print_structural	kept: an IR printing host
 crates/piperine-ir/src/model/reading/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
+crates/piperine-ir/src/model/reading.rs::Ir::carrier_use_passes	kept: the diagnostic count of the passes that built the table of carrier uses, which proves one pass answers every question (front-end-scaling T17)
 crates/piperine-ir/src/model/reading.rs::Ir::record_at	kept: the IR's decoder of a record's site for a host that reads one record alone; the host library finds every site once, at `Streams::of` (digital-performance T75)
 crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::files_read	-
 crates/piperine-language/src/msl/parser/expression.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
@@ -103,6 +104,7 @@ crates/piperine-parity/src/source/widths.rs::ValueBytes::of_bool	kept: test supp
 crates/piperine-parity/src/source/widths.rs::ValueBytes::of_limbs	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/source/widths.rs::ValueBytes::of_pattern	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/source/widths.rs::WidthBench::assert_first_edge	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-plan/src/derive.rs::DerivePlan::computed_on_this_thread	kept: the diagnostic count of the derive plans computed, which proves an open computes one (front-end-scaling T16)
 crates/piperine-plan/src/plan.rs::BodyPlan::shared_shape	kept: the plan's shape behind one reference count; the shape-only devices of the fused-unit tests of piperine-plan are made from it
 crates/piperine-solver/src/analyses/solver.rs::Solver::with_policy	kept: a host that fixes a solver's policy
 crates/piperine-solver/src/analyses/transient.rs::TransientSolver::set_plan	kept: a host setting a convergence plan
@@ -120,4 +122,11 @@ crates/piperine-solver/src/circuit/result.rs::TransientStep::with_digital	kept: 
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
+crates/piperine-transpile/src/print/text.rs::Text::characters_walked	kept: the diagnostic count of the characters the speller walked, which proves each name is walked once (front-end-scaling T20)
+
+crates/piperine-parity/src/digital_session.rs::BenchSession::open_with	kept: the compile bench target (`compile_bench`, test = false) opens a case against a cache of its own
+crates/piperine-parity/src/digital_session.rs::BenchSession::time_until	kept: the compile bench target opens a case up to one stage and no further
 crates/piperine-parity/src/bench.rs::Bench::load_into	kept: the bench test that must see a build (`the_rust_bench_runs_loaded_modules`) hands the settings of a cache that holds no design (test-suite-speed T4)
+crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	kept: the diagnostic count of the type item tables a printer built, which proves a body of real params builds none and a composite param one (front-end-scaling T55)
+crates/piperine-parity/src/marginal_cost.rs::MarginalCost::figure	kept: the FIGURE text of a marginal gate, read by the compile bench and the scale spike (front-end-scaling A18): the base it was judged over is printed with the ratio
+crates/piperine-parity/src/marginal_cost.rs::MarginalCost::resolved_to	kept: the open gates of the compile bench resolve their lower decade to an open's spread (front-end-scaling A18, FS-P5.1 and FS-P6.3)

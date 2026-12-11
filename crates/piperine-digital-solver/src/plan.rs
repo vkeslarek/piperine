@@ -23,6 +23,7 @@ use crate::error::DigitalError;
 use crate::fused::{FusedPasses, FusedTable, FusedUnit, NetSlice};
 use crate::pin_tables::{PinPlace, PinTables};
 use crate::reading::{CellReading, InstanceReading, PinKind};
+use crate::writers::NetWriters;
 
 /// What one pin of an instance is bound to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,7 +116,7 @@ impl BoundShape<'_> {
 }
 
 /// Who writes a net (P1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NetWriter {
     /// Nobody in the design: the host (also `START` and `SETTLE`, written by the owner).
     Host,
@@ -448,38 +449,6 @@ impl Reachability<'_> {
             if !changed {
                 return out;
             }
-        }
-    }
-}
-
-/// One writer of a net, with the elements it writes when the net is an array and the pin is a window of it.
-struct WriterEntry {
-    writer: NetWriter,
-    who: String,
-    /// `(first, length)` of the elements the writing pin covers; `None` is the whole net.
-    elements: Option<(u64, u64)>,
-}
-
-impl WriterEntry {
-    /// Whether `first` and `second`, writers of an array net of `count` elements (0 for a scalar net), break P1. On an array
-    /// net a reaction's statement names its element at run time, so it is never proved to share one with a function's window:
-    /// the checker refuses that pair statically (a drive and a commit of one element, or of any element, are `E0221`,
-    /// `E0220`) and the engine faults a commit that lands in a function's run (`Analysis::function_writes`); two
-    /// functions, or two reactions, collide where their runs overlap.
-    fn clash(count: u64, first: &WriterEntry, second: &WriterEntry) -> bool {
-        if count == 0 {
-            return true;
-        }
-        let mixed = matches!((first.writer, second.writer), (NetWriter::Function { .. }, NetWriter::Statements { .. }) | (NetWriter::Statements { .. }, NetWriter::Function { .. }));
-        !mixed && first.collides(second)
-    }
-
-    /// Whether the two writers can write one element: always for a scalar net or a whole pin, and for windows when
-    /// their runs overlap.
-    fn collides(&self, other: &WriterEntry) -> bool {
-        match (self.elements, other.elements) {
-            (Some((first, length)), Some((other_first, other_length))) => first < other_first + other_length && other_first < first + length,
-            _ => true,
         }
     }
 }
@@ -1062,50 +1031,43 @@ impl DigitalPlan {
 
     /// P1: one writer per net (per element of an array net), derived from the shapes; the host when none.
     fn find_writers(nets: &[DigitalNetSpec], inputs: &[BoundShape<'_>]) -> Result<(Vec<NetWriter>, Vec<Vec<(u64, u64)>>), DigitalError> {
-        let mut found: Vec<Vec<WriterEntry>> = (0..nets.len()).map(|_| Vec::new()).collect();
-        let mut note = |binding: DigitalBinding, writer: NetWriter, who: String| {
+        let mut found: Vec<NetWriters> = (0..nets.len()).map(|_| NetWriters::default()).collect();
+        let mut note = |binding: DigitalBinding, writer: NetWriter, who: &dyn Fn() -> String| {
             let Some(net) = binding.net() else { return };
-            let list = &mut found[net.0 as usize];
-            let elements = binding.elements();
-            if !list.iter().any(|e| e.writer == writer && e.elements == elements) {
-                list.push(WriterEntry { writer, who, elements });
-            }
+            found[net.0 as usize].note(writer, who, binding.elements());
         };
         for (n, input) in inputs.iter().enumerate() {
             let instance = n as u32;
             for (k, f) in input.reading.functions.iter().enumerate() {
                 for pin in f.writes.iter().filter_map(CellReading::pin) {
                     if let Some(binding) = input.pins.get(pin) {
-                        let who = format!("{} (function {})", input.pin_name(pin), f.name);
-                        note(*binding, NetWriter::Function { instance, function_index: k as u32 }, who);
+                        note(*binding, NetWriter::Function { instance, function_index: k as u32 }, &|| format!("{} (function {})", input.pin_name(pin), f.name));
                     }
                 }
             }
             for r in input.reading.reactions.iter() {
                 for s in r.statements.iter() {
                     if let Some(binding) = input.pins.get(s.pin) {
-                        let who = format!("{} (statement of reaction {})", input.pin_name(s.pin), r.name);
-                        note(*binding, NetWriter::Statements { instance }, who);
+                        note(*binding, NetWriter::Statements { instance }, &|| format!("{} (statement of reaction {})", input.pin_name(s.pin), r.name));
                     }
                 }
             }
         }
         let mut writers = Vec::with_capacity(nets.len());
         let mut function_runs = Vec::with_capacity(nets.len());
-        for (i, list) in found.into_iter().enumerate() {
+        for (i, list) in found.iter().enumerate() {
+            let entries = list.entries();
             function_runs.push(
-                list.iter()
+                entries
+                    .iter()
                     .filter(|entry| matches!(entry.writer, NetWriter::Function { .. }))
                     .map(|entry| entry.elements.unwrap_or((0, nets[i].count)))
                     .collect(),
             );
-            for (a, first) in list.iter().enumerate() {
-                let clash = list[a + 1..].iter().find(|second| first.writer != second.writer && WriterEntry::clash(nets[i].count, first, second));
-                if let Some(second) = clash {
-                    return Err(Self::bind_error("P1", vec![format!("net `{}` has two writers: {} and {}", nets[i].name, first.who, second.who)]));
-                }
+            if let Some((first, second)) = list.first_clash(nets[i].count) {
+                return Err(Self::bind_error("P1", vec![format!("net `{}` has two writers: {} and {}", nets[i].name, first.who, second.who)]));
             }
-            writers.push(list.first().map_or(NetWriter::Host, |e| e.writer));
+            writers.push(entries.first().map_or(NetWriter::Host, |e| e.writer));
         }
         Ok((writers, function_runs))
     }

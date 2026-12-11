@@ -3,12 +3,12 @@
 pub mod runtime;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
-use piperine_abi::layout::{BIT, F64, HIGH, LOW};
+use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, TermIndex, WritePosition};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::thunk::Thunk;
 use runtime::{RealDual, RuntimeReal};
 use std::sync::OnceLock;
@@ -25,14 +25,12 @@ pub mod capacitor {
             static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
-                // pin 0 `c` @ devices.msl:12:5
-                s.discrete_pin(DiscretePinSpecification::new("c", &F64, Linkage::parameter()).origin("devices.msl:12:5"));
                 // pin 1 `p` @ devices.msl:11:22
                 s.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)).origin("devices.msl:11:22").potential_tolerance(1e-6).flow_tolerance(1e-12));
                 // pin 2 `n` @ devices.msl:11:37
                 s.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)).origin("devices.msl:11:37").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // pin 3 `check:c` @ devices.msl:12:5
-                s.discrete_pin(DiscretePinSpecification::new("check:c", &BIT, Linkage::private()).origin("devices.msl:12:5").flag(DiscretePinFlag::WhereCondition));
+                // discrete pins 0 `c` to 1 `check:c` @ the table file, section (owner 0, kind 1)
+                library_tables_().pins(0).unwrap_or_else(|fault| panic!("the discrete pins of the table file are refused: {}", fault.message)).declare(&mut s);
                 // term 0 `b0.charge` @ devices.msl:14:40
                 s.term(TermSpecification::new("b0.charge", TermOperator::TimeDerivative, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:14:40"));
                 // function 0 `terms` @ devices.msl:11:1
@@ -125,6 +123,12 @@ pub mod capacitor {
             Err(Fault::new(2, format!("Capacitor: reaction {} does not exist", reaction.position())))
         }
     }
+}
+
+// design Capacitor: the table file of the library (tables.bin), opened once @ devices.msl:11:1
+pub fn library_tables_() -> &'static runtime::LibraryTables<'static> {
+    static TABLES: OnceLock<runtime::LibraryTables<'static>> = OnceLock::new();
+    TABLES.get_or_init(|| runtime::LibraryTables::open(include_bytes!("tables.bin")).unwrap_or_else(|fault| panic!("the table file of the library is refused: {}", fault.message)))
 }
 
 // design Capacitor: the library, one module per body that runs, in body order @ devices.msl:11:1

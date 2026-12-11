@@ -48,8 +48,41 @@ impl BenchSession {
         self.table_file.as_ref().map(|path| std::fs::read_to_string(path).expect("the table file"))
     }
 
+    /// As `open`, the compiler settings given: a compile bench opens a case against a cache of its own.
+    pub fn open_with(case: &BenchCase, cycles: u64, settings: &Settings) -> BenchSession {
+        BenchSession::open_settled(case, cycles, (false, FusionModeRequest::Chosen), settings)
+    }
+
+    /// The stages of an open of `case` up to `last` and no further, against `settings`: what a size too large to open
+    /// whole is timed by (`Session::open_until`).
+    pub fn time_until(case: &BenchCase, cycles: u64, settings: &Settings, last: piperine_api::CompileStage) -> piperine_api::CompileTiming {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let file = directory.path().join("bench.msl");
+        std::fs::write(&file, &case.source).expect("the case's source is written");
+        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let stop = cycles as f64 * 10e-9 + 2.5e-9;
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some(case.top.into()), stop: Some(stop), print_step: Some(stop), print: vec![case.probe.into()], ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        Session::open_until(&project, &spec, settings, last).unwrap_or_else(|failure| panic!("{}: {failure}", case.name))
+    }
+
+    /// The time of each stage of this session's open.
+    pub fn compile_timing(&self) -> piperine_api::CompileTiming {
+        self.session.compile_timing()
+    }
+
+    /// How the case was built: compiled now, or found in the cache, with the path of its generated source.
+    pub fn built(&self) -> piperine_api::SessionBuilt {
+        self.session.built()
+    }
+
     /// Opens the case, naming the two files when `files` is set, its fused domains in the mode `mode` asks for.
     fn open_naming(case: &BenchCase, cycles: u64, files: bool, mode: FusionModeRequest) -> BenchSession {
+        BenchSession::open_settled(case, cycles, (files, mode), &BenchSession::settings())
+    }
+
+    /// Opens the case against `settings`: `(files, mode)` says whether the two files are named and the mode of the fused domains.
+    fn open_settled(case: &BenchCase, cycles: u64, (files, mode): (bool, FusionModeRequest), settings: &Settings) -> BenchSession {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, &case.source).expect("the case's source is written");
@@ -70,13 +103,13 @@ impl BenchSession {
         let mut spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         spec.options.fusion_mode = Some(mode);
         let started = Instant::now();
-        let session = Session::open(&project, &spec, &BenchSession::settings()).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let session = Session::open(&project, &spec, settings).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         let compile_seconds = started.elapsed().as_secs_f64();
         BenchSession { _directory: directory, table_file, session, compile_seconds, case_name: case.name.clone(), probe: case.probe }
     }
 
     /// The compiler settings: the cache is shared by every run of the bench, so a case compiles once per source.
-    fn settings() -> Settings {
+    pub fn settings() -> Settings {
         let cache = std::env::var_os("PIPERINE_BENCH_CACHE").map(std::path::PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("piperine-digital-bench-cache"));
         std::fs::create_dir_all(&cache).expect("the compile cache");
         Settings { rustc: None, cache }

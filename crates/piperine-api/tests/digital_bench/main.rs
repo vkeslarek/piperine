@@ -28,7 +28,7 @@ mod results;
 mod verilator;
 
 use baseline::BenchBaseline;
-use gate::BenchGates;
+use gate::{BenchGate, BenchGates};
 use piperine_plan::FusionModeRequest;
 use capped::BenchCappedRun;
 use piperine_parity::digital_cases::{BenchCase, BenchCases, BenchSelection, BenchSeries};
@@ -88,6 +88,7 @@ fn digital_throughput() {
         gates.insert(0, BenchCappedRun::gate());
     }
     gates.iter().for_each(|gate| println!("{}", gate.line()));
+    println!("{}", BenchGate::roll_up(&gates).line());
     let gate_on = std::env::var("DIGITAL_BENCH_GATE").is_ok_and(|text| text == "1");
     assert!(!BenchReport::exits_non_zero(&gates, gate_on), "a gate failed under DIGITAL_BENCH_GATE=1");
 }

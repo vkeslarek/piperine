@@ -1,11 +1,13 @@
 //! The design as one Rust source (the edge cases 1, 2 and 4; checks C2, C3, C6, C10, C100, C101, C103): the five M1 bodies, each the
-//! design alone, print as the pinned files of `tests/golden/` (`PIPERINE_UPDATE_GOLDEN=1` rewrites them); a second transpilation gives the
+//! design alone, print as the pinned files of `tests/golden/`, their decoded table files as `<name>.tables.txt` (`PIPERINE_UPDATE_GOLDEN=1` rewrites them); a second transpilation gives the
 //! same bytes; every module, function, shape entry and function arm sits under a comment with its
 //! IR path and `file:line:col`; each IR function is a generic `fn` and each running body a `mod`
 //! with a `DeviceImplementation` impl; a keyword name is raw in Rust and unchanged as an ABI name; a design
 //! with nothing to run has no module, builds a library of 0 modules and gives a circuit with no
-//! device, and a body with no `analog` block no `terms` function.
+//! device, and a body with no `analog` block no `terms` function; and two sizes of a series, `chain` printed with fusion
+//! off and four series with their fused units, print sources whose line counts differ by at most 16 lines.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -13,7 +15,11 @@ use piperine_ir::{
     Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, InstanceSpec, Ir, IrBuilder, NodeRole, Operator,
     IrOrigin, BodyParam, QuantityRole, Statement, Terminal, ValueType,
 };
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_parity::digital_cases::{BenchCases, CompileSeries};
+use piperine_parity::table_listing::TableListing;
 use piperine_transpile::Transpiler;
+use piperine_transpile::print::{ExpressionPrinter, LibraryPrinter, Text};
 
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::circuits;
@@ -92,6 +98,13 @@ impl PrintedSource {
         let t = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{e}"));
         t.source().unwrap_or_else(|e| panic!("{e}"))
     }
+
+    /// The table file of the design, decoded by `TableListing`.
+    fn tables(ir: Ir) -> String {
+        let t = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{e}"));
+        let printed = t.printed().unwrap_or_else(|e| panic!("{e}"));
+        TableListing::text(&printed.tables).unwrap_or_else(|fault| panic!("{}", fault.message))
+    }
 }
 
 /// The path of a pinned golden file.
@@ -100,6 +113,11 @@ struct GoldenFile;
 impl GoldenFile {
     fn golden(name: &str) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(format!("{name}.rs"))
+    }
+
+    /// The path of the pinned listing of a design's table file.
+    fn tables(name: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(format!("{name}.tables.txt"))
     }
 }
 
@@ -148,15 +166,88 @@ impl PrintedLine {
     }
 }
 
+/// The rule the names of a body's locals follow, as the printer applied it before it counted the names once: each local compared with every
+/// other local of its owner, and with the names it must not hide.
+struct PairwiseNames;
+
+impl PairwiseNames {
+    /// The names of `locals`: `Text::identifier` of the MSL name, or `<name>_<index>_` when another local prints the
+    /// same or `reserved` holds it.
+    fn names(locals: &[piperine_ir::Local], reserved: &BTreeSet<String>) -> Vec<String> {
+        let printed: Vec<String> = locals.iter().map(|local| Text::identifier(&local.name)).collect();
+        (0..locals.len())
+            .map(|i| {
+                let shared = printed.iter().filter(|other| **other == printed[i]).count() > 1;
+                if shared || reserved.contains(&printed[i]) { Text::generated(&format!("{}_{i}", locals[i].name)) } else { printed[i].clone() }
+            })
+            .collect()
+    }
+
+    /// The names a local of `body` must not print as: its params, nodes and carriers, as the printer spells them.
+    fn reserved(body: &piperine_ir::Body<'_>) -> BTreeSet<String> {
+        let params = body.params().iter().map(|param| Text::identifier(&param.name));
+        let nodes = body.nodes().iter().map(|node| Text::identifier(&node.name));
+        params.chain(nodes).chain(body.carriers().iter().map(|carrier| Text::identifier(&carrier.name))).collect()
+    }
+
+    /// 10 000 locals: a name of its own, a name every seventh shares, a param's name, a keyword and a name that differs
+    /// from another only where the printer spells both the same.
+    fn many() -> (Vec<piperine_ir::Local>, BTreeSet<String>) {
+        let name = |i: usize| match i % 11 {
+            0 => "shared".to_string(),
+            3 => "p".to_string(),
+            5 => "type".to_string(),
+            7 if i % 7 == 0 => "x".to_string(),
+            _ => format!("v{i}"),
+        };
+        let locals = (0..10_000).map(|i| piperine_ir::Local { name: name(i), value_type: ValueType::F64, mutable: false }).collect();
+        (locals, ["p", "n", "r#type"].into_iter().map(str::to_string).collect())
+    }
+}
+
+#[test]
+fn the_names_of_the_locals_are_what_the_pairwise_rule_gives() {
+    // FS-P7 AC 12 (T45): the names of one count are the pairwise rule's, for every body of the goldens and for a body of
+    // 10 000 locals with shared and reserved names
+    let mut bodies = 0;
+    for (name, ir) in GoldenDesigns::core() {
+        for body in ir.bodies() {
+            let reserved = PairwiseNames::reserved(&body);
+            assert_eq!(ExpressionPrinter::names(body.locals(), &reserved), PairwiseNames::names(body.locals(), &reserved), "{name}: body {}", body.name());
+            bodies += 1;
+        }
+    }
+    assert!(bodies >= 5, "every body of the goldens: {bodies}");
+    let (locals, reserved) = PairwiseNames::many();
+    let names = ExpressionPrinter::names(&locals, &reserved);
+    assert_eq!(names, PairwiseNames::names(&locals, &reserved));
+    assert!(names.contains(&"shared_0_".to_string()) && names.contains(&"v1".to_string()), "a shared name is generated, an own name kept");
+}
+
 #[test]
 fn the_five_core_bodies_print_as_the_golden_files() {
     for (name, ir) in GoldenDesigns::core() {
-        let path = GoldenFile::golden(name);
+        let (path, tables_path) = (GoldenFile::golden(name), GoldenFile::tables(name));
         if std::env::var_os("PIPERINE_UPDATE_GOLDEN").is_some() {
             std::fs::write(&path, PrintedSource::source(ir.clone())).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            std::fs::write(&tables_path, PrintedSource::tables(ir.clone())).unwrap_or_else(|e| panic!("{}: {e}", tables_path.display()));
         }
         let pinned = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert_eq!(PrintedSource::source(ir), pinned, "{name}: the source differs from {}", path.display());
+        assert_eq!(PrintedSource::source(ir.clone()), pinned, "{name}: the source differs from {}", path.display());
+        let pinned = std::fs::read_to_string(&tables_path).unwrap_or_else(|e| panic!("{}: {e}", tables_path.display()));
+        assert_eq!(PrintedSource::tables(ir), pinned, "{name}: the decoded tables differ from {}", tables_path.display());
+    }
+}
+
+#[test]
+fn the_golden_bodies_print_the_same_split_and_unsplit() {
+    // FS-24 (spec A13): under the bound a block is one function; the five goldens print the same at the default bound
+    // as with no bound at all (and as their pinned files, by `the_five_core_bodies_print_as_the_golden_files`)
+    for (name, ir) in GoldenDesigns::core() {
+        let bounded = Transpiler::new(Arc::new(ir.clone())).expect("checked").source().expect("source");
+        let unbounded = Transpiler::new(Arc::new(ir)).expect("checked").with_block_bound(usize::MAX).source().expect("source");
+        assert_eq!(bounded, unbounded, "{name}: the default bound splits nothing");
+        assert!(!bounded.contains("fn terms_block_0"), "{name}: no run");
     }
 }
 
@@ -228,7 +319,9 @@ fn a_keyword_identifier_is_raw_and_the_abi_name_is_not() {
     assert!(text.contains("fn terms_block<R: RuntimeReal>(r#fn: R, r#in: R, r#type: R) -> [R; 1] {"), "{text}");
     assert!(text.contains("let b0_flow_ = (r#fn - r#in) / r#type;"), "{text}");
     // in the ABI: the MSL names as written (edge case 4)
-    assert!(text.contains("DiscretePinSpecification::new(\"type\", &F64, Linkage::parameter())"), "{text}");
+    // the param `type` is a discrete pin, a row of the table file, with the layout `F64` (8 bytes, one leaf 11, `f64`)
+    let tables = PrintedSource::tables(GoldenDesigns::keywords());
+    assert!(tables.contains("pin 0 `type` @ loop.msl:2:5 unit `` layout 8/8 [v leaf 11 at 0 x1] linkage Parameter flags 0"), "{tables}");
     assert!(text.contains("ContinuousPinSpecification::new(\"fn\", Linkage::port(0))"), "{text}");
     assert!(text.contains("ContinuousPinSpecification::new(\"in\", Linkage::port(1))"), "{text}");
     assert!(text.contains("Thunk::<r#loop::Loop>::implemented(\"loop\"),"), "{text}");
@@ -295,4 +388,31 @@ fn a_body_without_analog_prints_no_terms_function() {
     assert!(held.contains("// pin 1 `out` @ "), "{held}");
     // the bodies that have one keep their terms function
     assert_eq!(text.matches("fn terms(cx_: &mut FunctionFrameLens<'_>)").count(), 3, "Vsource, Resistor, Capacitor");
+}
+
+// FS-P4 AC 1 (check C24 of front-end-scaling): the line count of a design's source does not depend on its count of
+// instances. `chain` at 100 and at 1 000 printed with fusion off, and `flops`, `pipeline` and `chain` at 100 and 1 000 and
+// `grid` at 1 000 and 10 000 printed as the transpiler prints them, with their fused units: the sources of two sizes
+// differ by at most 16 lines.
+#[test]
+fn the_source_of_two_sizes_differs_by_at_most_sixteen_lines() {
+    let transpiler = |name: &str| {
+        let case = BenchCases::named(name).or_else(|| CompileSeries::named(name)).unwrap_or_else(|| panic!("no case {name}"));
+        Transpiler::new(Arc::new(SourceElaboration::ir(&case.source, case.top))).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let unfused = |name: &str| {
+        let transpiler = transpiler(name);
+        LibraryPrinter::design(transpiler.ir(), transpiler.plans(), None).unwrap_or_else(|e| panic!("{name}: {e}")).lines().count()
+    };
+    let (small, large) = (unfused("chain100"), unfused("chain1000"));
+    assert!(small.abs_diff(large) <= 16, "chain, fusion off: {small} lines at 100, {large} lines at 1 000");
+    let fused = |name: &str| {
+        let transpiler = transpiler(name);
+        assert!(!transpiler.fusion().domains.is_empty(), "{name}: a fused unit");
+        transpiler.source().unwrap_or_else(|e| panic!("{name}: {e}")).lines().count()
+    };
+    for (series, (smaller, larger)) in [("flops", (100, 1_000)), ("pipeline", (100, 1_000)), ("chain", (100, 1_000)), ("grid", (1_000, 10_000))] {
+        let (small, large) = (fused(&format!("{series}{smaller}")), fused(&format!("{series}{larger}")));
+        assert!(small.abs_diff(large) <= 16, "{series}, fused: {small} lines at {smaller}, {large} lines at {larger}");
+    }
 }

@@ -11,6 +11,7 @@
 //! - [`session`]: a run request from source to a bound circuit of the compiled design, and its run.
 //! - [`fusion`]: whether a run is fused, why not, and what a session says of its fusion plan.
 //! - [`statistics`]: how a transient's steps were spent.
+//! - [`compile_timing`]: how long each stage of an open took: load, check, elaborate, plan, print, build, library, bind.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
 //! - [`table`]: the result of an analysis as columns of typed cells.
 //! - [`record`]: an `emit` record, its decoding, and where a session hands it.
@@ -54,6 +55,7 @@ mod recorder;
 mod record_file;
 mod render_number;
 pub mod request;
+pub mod compile_timing;
 pub mod run_timing;
 pub mod session;
 pub mod settings;
@@ -76,6 +78,7 @@ pub use probe::{Column, Probe};
 pub use project::{Checked, ApiProject};
 pub use record::{ApiRecordField, Record, RecordSink, Streams};
 pub use request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
+pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
 pub use settings::Settings;

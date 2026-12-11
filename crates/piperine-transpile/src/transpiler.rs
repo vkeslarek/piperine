@@ -4,11 +4,12 @@
 //! design is compiled once, before the first one.
 
 use std::path::Path;
-use std::sync::Arc;
-use std::time::Instant;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
-use piperine_plan::{BodyPlan, FusionPlan};
+use piperine_plan::{BodyPlan, DerivePlan, FusionPlan};
 
 use crate::abi_source::AbiSource;
 use crate::cache::{Cache, CacheEntry, Key};
@@ -16,7 +17,8 @@ use crate::compiled::{Compiled, CompiledReport};
 use crate::error::TranspileError;
 use crate::load::Loaded;
 use crate::print::fused::FusedUnits;
-use crate::print::{self, LibraryPrinter};
+use crate::print::analog::chunks::BlockChunks;
+use crate::print::{self, LibraryPrinter, PrintedDesign};
 use crate::runtime::{Runtime, RuntimeForms};
 use crate::rustc::Rustc;
 use crate::settings::Settings;
@@ -29,6 +31,16 @@ pub struct Transpiler {
     pub(crate) plans: Vec<Option<BodyPlan>>,
     /// The design's fused units and the fusion plan they were printed from.
     pub(crate) units: FusedUnits,
+    /// The params the design derives from others: computed once, read by the print, the load and the bind.
+    pub(crate) derived: DerivePlan,
+    /// How long planning the bodies took, carried into every `CompiledReport` this transpiler makes.
+    planned: Duration,
+    /// The design as printed by the first print that succeeded: the text the cache is keyed by and `rustc` builds.
+    printed: OnceLock<PrintedDesign>,
+    /// How many times the design was printed (`Transpiler::prints`).
+    prints: AtomicUsize,
+    /// The most statements one function of a `terms` block holds (`BlockChunks::BOUND`; a test sets another).
+    block_bound: usize,
 }
 
 impl Transpiler {
@@ -40,6 +52,7 @@ impl Transpiler {
         if !entries.is_empty() {
             return Err(TranspileError::Rejected(entries));
         }
+        let planning = Instant::now();
         let mut plans = Vec::new();
         for body in ir.bodies() {
             let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body);
@@ -53,7 +66,8 @@ impl Transpiler {
             plans.push(Some(plan));
         }
         let units = FusedUnits::of(&ir, &plans);
-        Ok(Transpiler { ir, plans, units })
+        let derived = DerivePlan::of(&ir);
+        Ok(Transpiler { ir, plans, units, derived, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0), block_bound: BlockChunks::BOUND })
     }
 
     /// The design's fusion plan: the domains whose units the library holds, after the bodies' own modules, and where
@@ -65,6 +79,11 @@ impl Transpiler {
     /// The design this transpiler prints.
     pub fn ir(&self) -> &Ir {
         &self.ir
+    }
+
+    /// The params the design derives from others, computed once when the transpiler was made.
+    pub fn derive_plan(&self) -> &DerivePlan {
+        &self.derived
     }
 
     /// The plan of every body, by body index; `None` for a body with nothing to run.
@@ -124,7 +143,7 @@ impl Transpiler {
 
     /// Whether the design derives a param from another: its derive functions read pins through `runtime::Carried`.
     pub fn derives(&self) -> bool {
-        !piperine_plan::DerivePlan::of(&self.ir).bindings().is_empty()
+        !self.derived.is_empty()
     }
 
     /// Whether the design uses a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits), whose
@@ -142,7 +161,31 @@ impl Transpiler {
     /// The design as one Rust source text (`design.rs`); a form with no lowering is
     /// `Error::Unsupported` and gives no text. The same `Ir` always gives the same bytes.
     pub fn source(&self) -> Result<String, TranspileError> {
-        LibraryPrinter::design(&self.ir, &self.plans, Some(&self.units))
+        self.printed().map(|printed| printed.source)
+    }
+
+    /// The design as its Rust source and the table file the source brings in (`tables.bin`); the same `Ir` always
+    /// gives the same bytes of both. The design is printed once: a later call, and the compile, take the text the first
+    /// one printed.
+    pub fn printed(&self) -> Result<PrintedDesign, TranspileError> {
+        if let Some(printed) = self.printed.get() {
+            return Ok(printed.clone());
+        }
+        self.prints.fetch_add(1, Ordering::Relaxed);
+        let printed = LibraryPrinter::printed_with_block_bound(&self.ir, &self.plans, Some(&self.units), &self.derived, self.block_bound)?;
+        Ok(self.printed.get_or_init(|| printed).clone())
+    }
+
+    /// This transpiler with a `terms` block over `bound` statements printed in runs of `bound`: what a test compares a
+    /// split body with its unsplit print by. A design is printed at `BlockChunks::BOUND`.
+    pub fn with_block_bound(self, bound: usize) -> Transpiler {
+        Transpiler { block_bound: bound, printed: OnceLock::new(), ..self }
+    }
+
+    /// How many times this transpiler has printed the design: one after the first [`Transpiler::source`],
+    /// [`Transpiler::printed`] or compile, whatever follows.
+    pub fn prints(&self) -> usize {
+        self.prints.load(Ordering::Relaxed)
     }
 
     /// Compiles the design with the compiler `settings` names, through the cache at
@@ -162,14 +205,14 @@ impl Transpiler {
     /// when the cache does not hold the design: a host announces a compile while it runs.
     pub fn compile_announced(&self, settings: &Settings, building: &mut dyn FnMut()) -> Result<Compiled, TranspileError> {
         let started = Instant::now();
-        let source = self.source()?;
-        let mut report = CompiledReport { transpile: started.elapsed(), ..CompiledReport::default() };
+        let printed = self.printed()?;
+        let mut report = CompiledReport { plan: self.planned, transpile: started.elapsed(), ..CompiledReport::default() };
 
         let rustc = Rustc::locate(settings)?;
         let cache = Cache::at(&settings.cache)?;
         let numbers = self.number_widths();
         let runtime = Runtime::files_for(RuntimeForms { digital: numbers || self.digital() || self.loops() || self.integers() || self.carried_params() || self.carried_sites() || self.tables() || self.derives(), numbers, fused: self.units.any() });
-        let (key, abi_key) = Self::cache_keys(&source, &runtime, rustc.version_text(), AbiSource::FILES);
+        let (key, abi_key) = Self::cache_keys(&printed.source, &printed.tables, &runtime, rustc.version_text(), AbiSource::FILES);
 
         // RS-04 AC 5: an entry that is incomplete or fails to open is not what it recorded; it
         // is removed and rebuilt. Only what was there at this look is removed: an entry is placed
@@ -193,26 +236,28 @@ impl Transpiler {
                     cache.remove(&key)?;
                 }
                 building();
-                self.build_and_open(&cache, &key, &abi_key, &rustc, &source, &runtime, &mut report)?
+                self.build_and_open(&cache, (&key, &abi_key), &rustc, &printed, &runtime, &mut report)?
             }
         };
         report.rustc_invocations = rustc.invocations();
-        Compiled::bind(self.ir.clone(), (&self.plans, &self.units), entry, loaded, report)
+        report.build = started.elapsed().saturating_sub(report.transpile + report.load);
+        Compiled::bind(self.ir.clone(), (&self.plans, &self.units, &self.derived), entry, loaded, report)
     }
 
     /// The cache keys of a design: its own, then the ABI library's. A design's key is the SHA-256 of
-    /// the generated `source`, the `runtime` files, the compiler's `version_text`, the flags and the `abi_files`
-    /// (the name and text of each file of the ABI crate); the library's own key leaves out the first two. The ABI
+    /// the generated `source`, its table file `tables`, the `runtime` files, the compiler's `version_text`, the flags and
+    /// the `abi_files` (the name and text of each file of the ABI crate); the library's own key leaves out the first
+    /// three. The ABI
     /// contract is edited in place and stays major 1, so its text is in the key: an entry built against an earlier
     /// contract is never found by the current key.
-    pub fn cache_keys(source: &str, runtime: &[(&str, &str)], version_text: &str, abi_files: &[(&str, &str)]) -> (Key, Key) {
+    pub fn cache_keys(source: &str, tables: &[u8], runtime: &[(&str, &str)], version_text: &str, abi_files: &[(&str, &str)]) -> (Key, Key) {
         let flags = Rustc::FLAGS.join(" ");
         let mut abi_parts: Vec<&[u8]> = vec![version_text.as_bytes(), flags.as_bytes()];
         for (name, text) in abi_files {
             abi_parts.push(name.as_bytes());
             abi_parts.push(text.as_bytes());
         }
-        let mut parts: Vec<&[u8]> = vec![source.as_bytes()];
+        let mut parts: Vec<&[u8]> = vec![source.as_bytes(), tables];
         parts.extend(runtime.iter().map(|(_, text)| text.as_bytes()));
         parts.extend(abi_parts.iter().copied());
         (Key::of(&parts), Key::of(&abi_parts))
@@ -222,10 +267,9 @@ impl Transpiler {
     fn build_and_open(
         &self,
         cache: &Cache,
-        key: &Key,
-        abi_key: &Key,
+        (key, abi_key): (&Key, &Key),
         rustc: &Rustc,
-        source: &str,
+        printed: &PrintedDesign,
         runtime: &[(&str, &str)],
         report: &mut CompiledReport,
     ) -> Result<(CacheEntry, Loaded), TranspileError> {
@@ -238,7 +282,9 @@ impl Transpiler {
         let mut warnings = String::new();
         let entry = cache.build(key, rustc.version_text(), Rustc::FLAGS, |staging| {
             let entry = CacheEntry::at(staging);
-            Self::write(&entry.source(), source)?;
+            Self::write(&entry.source(), &printed.source)?;
+            std::fs::write(entry.tables(), &printed.tables)
+                .map_err(|e| TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() })?;
             for (path, text) in runtime {
                 let file = staging.join(path);
                 if let Some(dir) = file.parent() {

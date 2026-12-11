@@ -124,17 +124,22 @@ endmodule
 
 
 def chain(d):
+    """A chain of `d` definitions: one wire per stage (`g[i].y`), not one array, so the chain is `d` signals that
+    a flattening pass can order and not one circular array."""
     return SRC + MIX + """module top(input clk, output [31:0] last, output [31:0] first);
-  wire [31:0] c [0:%d];
-  src u0(clk, c[0]);
+  src u0(clk, first);
   genvar i;
   generate for (i = 1; i <= %d; i = i + 1) begin : g
-    mix m(c[i-1], c[i]);
+    wire [31:0] y;
+    if (i == 1) begin : head
+      mix m(first, y);
+    end else begin : link
+      mix m(g[i-1].y, y);
+    end
   end endgenerate
-  assign last = c[%d];
-  assign first = c[0];
+  assign last = g[%d].y;
 endmodule
-""" % (d, d, d)
+""" % (d, d)
 
 
 def dpwm():

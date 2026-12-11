@@ -9,6 +9,7 @@ pub use error::BuildError;
 
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
+use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
@@ -716,9 +717,30 @@ impl IrBuilder {
         }
     }
 
+    /// Releases the capacity the arenas grew past their length while the design was built: an arena grows by doubling
+    /// as it is written and is read, never written, once the builder finishes, so the spare capacity would be held for
+    /// the whole run (about a quarter of the bytes of a large design).
+    fn release_spare_capacity(&mut self) {
+        self.natures.shrink_to_fit();
+        self.bodies.iter_mut().for_each(BodyData::release_spare_capacity);
+        self.bodies.shrink_to_fit();
+        self.functions.shrink_to_fit();
+        self.expressions.shrink_to_fit();
+        self.statements.shrink_to_fit();
+        self.instances.iter_mut().for_each(InstanceData::release_spare_capacity);
+        self.instances.shrink_to_fit();
+        self.nodes.iter_mut().for_each(NodeData::release_spare_capacity);
+        self.nodes.shrink_to_fit();
+        self.nets.iter_mut().for_each(NetData::release_spare_capacity);
+        self.nets.shrink_to_fit();
+        self.aliases.iter_mut().for_each(NodeAlias::release_spare_capacity);
+        self.aliases.shrink_to_fit();
+    }
+
     /// Consumes the builder: the `Ir` has no writer left.
     pub fn finish(mut self, top: InstanceId) -> Ir {
         self.apply_merges();
+        self.release_spare_capacity();
         Ir {
             natures: self.natures,
             bodies: self.bodies,
@@ -733,6 +755,7 @@ impl IrBuilder {
             types: self.types,
             aggregates: self.aggregates,
             wides: self.wides,
+            carrier_uses: CarrierUsesMemo::default(),
         }
     }
 }

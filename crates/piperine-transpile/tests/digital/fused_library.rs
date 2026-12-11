@@ -1,7 +1,8 @@
 //! The device library holds the units (design.md §8.3, §8.5): every domain of the design's fusion plan is one module
 //! of the library, named `fused:<domain>`, after the bodies' own, whose default shape is its plan's and which
 //! `Modules::fused` supplies; a design with no domain prints the library it printed before, byte for byte; a design
-//! with domains keeps the text of every body's module.
+//! with domains keeps the text of every body's module; a unit reads the rows of its schedule from the table file, and
+//! no `static` array of the source follows the member count.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -15,6 +16,9 @@ use piperine_plan::{FusionMode, Modules};
 use piperine_transpile::Transpiler;
 use piperine_transpile::print::LibraryPrinter;
 
+use piperine_transpile::runtime::tables::{LibraryTables, TableSection};
+
+use crate::fused_source::FusedDesign;
 use crate::fused_units::UnitLibrary;
 
 /// The `pub mod` items of a printed library, by module name: each from its `pub mod` line to the line `}` that
@@ -109,4 +113,62 @@ fn a_design_with_no_domain_prints_the_library_of_before() {
             assert!(printed.contains_key(&format!("fused{k}_")), "{case}: the module of unit {k}");
         }
     }
+}
+
+/// The `static` arrays of a printed library: each `static <NAME>: [<item>; <length>]` line, by name, the name made
+/// unique by the module it is in.
+struct StaticArrays;
+
+impl StaticArrays {
+
+    /// The length of every `static` array of `source`, by module and name.
+    fn of(source: &str) -> BTreeMap<String, usize> {
+        let mut arrays = BTreeMap::new();
+        let mut module = String::new();
+        for line in source.lines() {
+            if let Some(name) = line.strip_prefix("pub mod ").and_then(|rest| rest.strip_suffix(" {")) {
+                module = name.to_string();
+            }
+            let Some(rest) = line.trim_start().strip_prefix("static ") else { continue };
+            let Some((name, array)) = rest.split_once(": [") else { continue };
+            let Some(length) = array.split_once("] =").and_then(|(array, _)| array.rsplit_once("; ")).and_then(|(_, length)| length.parse::<usize>().ok()) else { continue };
+            arrays.insert(format!("{module}::{name}"), length);
+        }
+        arrays
+    }
+}
+
+// FS-P4 AC 3 (check C26 of front-end-scaling): a fused unit reads the rows of its schedule from the table file. Its
+// source holds no row: each run is a section the unit owns (`DEFINITIONS`, `EVENTS`, `REACTIONS`, `GUARDS`), one row per
+// member, and the unit's loops walk the tables `runtime::UnitRows` read; the unit built from both runs as before (the
+// fusion tests). And no `static` array of the source has a length that follows the member count: `flops` at 100 and at
+// 1 000 print the same arrays with the same lengths.
+#[test]
+fn a_fused_unit_reads_its_rows_from_the_table() {
+    let mut lengths = Vec::new();
+    for name in ["flops100", "flops1000"] {
+        let design = FusedDesign::bench(name);
+        let printed = design.transpiler.printed().unwrap_or_else(|e| panic!("{name}: {e}"));
+        let tables = LibraryTables::open(&printed.tables).unwrap_or_else(|fault| panic!("{name}: {}", fault.message));
+        let members: usize = design.fusion.domains.iter().map(|domain| domain.domain.members.len()).sum();
+        let mut rows = 0;
+        for section in tables.sections().into_iter().filter(|section| section.owner() >= TableSection::UNIT) {
+            let kind = section.kind() >> 24;
+            if [TableSection::DEFINITIONS, TableSection::EVENTS, TableSection::REACTIONS].contains(&kind) {
+                rows += tables.rows(section).unwrap_or_else(|fault| panic!("{name}: {}", fault.message)).count();
+            }
+        }
+        assert!(rows >= members, "{name}: every member has its rows in the table file ({rows} rows, {members} members)");
+        for module in ModuleTexts::of(&printed.source).into_iter().filter(|(module, _)| module.starts_with("fused")) {
+            let (module, text) = module;
+            assert!(text.contains("runtime::UnitRows::read(library_tables_(), ROWS_OWNER, &ROW_KINDS, &ROW_WIDTHS)"), "{name}: {module} reads its rows once");
+            assert!(text.contains("Self::rows_().table(0).cells().as_chunks::<"), "{name}: {module} walks a table it read");
+            for prefix in ["static DEFINITIONS", "static EVENTS", "static REACTIONS", "static GUARDS"] {
+                let tables = text.lines().filter(|line| line.trim_start().strip_prefix(prefix).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))).count();
+                assert_eq!(tables, 0, "{name}: {module} holds no `{prefix}<k>`");
+            }
+        }
+        lengths.push(StaticArrays::of(&printed.source));
+    }
+    assert_eq!(lengths[0], lengths[1], "flops at 100 and at 1 000: the same static arrays, of the same lengths");
 }

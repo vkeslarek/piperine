@@ -9,6 +9,7 @@ mod environment;
 mod fused_kernels;
 mod fused_library;
 mod fused_passes;
+mod fused_places;
 mod fused_reactions;
 mod fused_units;
 mod fused_source;

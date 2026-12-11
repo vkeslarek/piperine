@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! <cache>/rust/abi-<key>/libpiperine_abi.rlib
-//! <cache>/rust/<key>/{design.rs, runtime.rs, <dll prefix>design<dll suffix>, manifest, warnings}
+//! <cache>/rust/<key>/{design.rs, tables.bin, runtime.rs, <dll prefix>design<dll suffix>, manifest, warnings}
 //! ```
 //!
 //! The cache directory is created private (`0700` on Unix): the library hash the manifest
@@ -41,12 +41,14 @@ impl Key {
     }
 }
 
-/// What an entry records about its library: the library's hash, and the compiler
-/// and flags that built it.
+/// What an entry records about its library: the library's hash, the hash of the table file it embeds, and the
+/// compiler and flags that built it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CacheManifest {
     /// The SHA-256 of the library's bytes, 64 hex characters.
     pub library_sha256: String,
+    /// The SHA-256 of the table file (`tables.bin`) the library was built with, 64 hex characters.
+    pub tables_sha256: String,
     /// The flags, joined by single spaces.
     pub flags: String,
     /// The output of `rustc -vV`.
@@ -61,22 +63,24 @@ impl CacheManifest {
 
     /// Serializes the manifest in the cache's line-oriented format.
     fn render(&self) -> String {
-        format!("library-sha256: {}\nflags: {}\nrustc:\n{}", self.library_sha256, self.flags, self.rustc)
+        format!("library-sha256: {}\ntables-sha256: {}\nflags: {}\nrustc:\n{}", self.library_sha256, self.tables_sha256, self.flags, self.rustc)
     }
 
     /// Parses a manifest, returning `None` if its required headers are missing.
     fn parse(text: &str) -> Option<CacheManifest> {
-        let mut lines = text.splitn(4, '\n');
+        let mut lines = text.splitn(5, '\n');
         let library_sha256 = lines.next()?.strip_prefix("library-sha256: ")?.to_string();
+        let tables_sha256 = lines.next()?.strip_prefix("tables-sha256: ")?.to_string();
         let flags = lines.next()?.strip_prefix("flags: ")?.to_string();
         if lines.next()? != "rustc:" {
             return None;
         }
-        Some(CacheManifest { library_sha256, flags, rustc: lines.next().unwrap_or("").to_string() })
+        Some(CacheManifest { library_sha256, tables_sha256, flags, rustc: lines.next().unwrap_or("").to_string() })
     }
 }
 
-/// One built design: a directory holding its source, runtime source, library, manifest and the warnings of its build.
+/// One built design: a directory holding its source, its table file, runtime source, library, manifest and the warnings
+/// of its build.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CacheEntry {
     directory: PathBuf,
@@ -97,6 +101,12 @@ impl CacheEntry {
     /// `design.rs`, the generated source (kept beside the library).
     pub fn source(&self) -> PathBuf {
         self.directory.join("design.rs")
+    }
+
+    /// `tables.bin`, the table file `design.rs` brings in by `include_bytes!`: written before the build, kept after it
+    /// as the record of what the library embeds.
+    pub fn tables(&self) -> PathBuf {
+        self.directory.join("tables.bin")
     }
 
     /// `runtime.rs`, the runtime source `design.rs` declares as `mod runtime`.
@@ -133,9 +143,9 @@ impl CacheEntry {
         CacheManifest::parse(&text).ok_or_else(|| fail(format!("{} is malformed", path.display())))
     }
 
-    /// Whether all four files are there.
+    /// Whether all five files are there.
     fn complete(&self) -> bool {
-        [self.source(), self.runtime(), self.library(), self.manifest_path()].iter().all(|p| p.is_file())
+        [self.source(), self.tables(), self.runtime(), self.library(), self.manifest_path()].iter().all(|p| p.is_file())
     }
 }
 
@@ -192,8 +202,8 @@ impl Cache {
     }
 
     /// Builds the entry of `key`: `make` fills a staging directory (laid out by [`CacheEntry::at`])
-    /// with `design.rs`, `runtime.rs` and the library; the manifest is written here from the
-    /// library's hash, `rustc` (the output of `-vV`) and `flags`; the staging directory is
+    /// with `design.rs`, `tables.bin`, `runtime.rs` and the library; the manifest is written here from the
+    /// hashes of the library and of the table file, `rustc` (the output of `-vV`) and `flags`; the staging directory is
     /// renamed into place. When another build of the key finishes first, this one's copy is
     /// removed and the winner's entry is returned. When `make` fails, the staging directory
     /// stays on disk, for the error's source path to name.
@@ -211,7 +221,9 @@ impl Cache {
         make(&staging)?;
         let library = std::fs::read(aside.library())
             .map_err(|e| TranspileError::Cache { directory: staging.clone(), cause: format!("no library was built: {e}") })?;
-        let manifest = CacheManifest { library_sha256: CacheManifest::hash(&library), flags: flags.join(" "), rustc: rustc.into() };
+        let tables = std::fs::read(aside.tables())
+            .map_err(|e| TranspileError::Cache { directory: staging.clone(), cause: format!("no table file was written: {e}") })?;
+        let manifest = CacheManifest { library_sha256: CacheManifest::hash(&library), tables_sha256: CacheManifest::hash(&tables), flags: flags.join(" "), rustc: rustc.into() };
         std::fs::write(aside.manifest_path(), manifest.render()).map_err(fail)?;
         let entry = CacheEntry::at(&self.rust.join(key.as_str()));
         self.place(&staging, entry.directory(), |d| CacheEntry::at(d).complete())?;

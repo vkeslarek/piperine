@@ -10,6 +10,7 @@ use super::control::ValueLoopFrame;
 use super::exits::Divergences;
 use super::returns::{FunctionResult, InlineExit};
 use super::types::TypeArena;
+use super::bound_lets::NamedValues;
 use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 
 /// What one run learns of the value code it adds to the IR: the type, continuity and origin of every expression, the
@@ -70,6 +71,8 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) pending: Vec<LoweredStmt>,
     /// The inlined `Option` functions being lowered that leave early, innermost last (`returns.rs`).
     pub(super) inline_exits: Vec<InlineExit>,
+    /// The body `let`s the function being lowered binds once (`bound_lets.rs`); inactive outside an `analog` block.
+    pub(in crate::elaboration) named: NamedValues,
 }
 
 impl ValueScope {
@@ -91,6 +94,7 @@ impl ValueScope {
             decisions: 0,
             pending: Vec::new(),
             inline_exits: Vec::new(),
+            named: NamedValues::default(),
         }
     }
 }

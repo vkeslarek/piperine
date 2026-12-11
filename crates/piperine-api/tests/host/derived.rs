@@ -361,3 +361,17 @@ fn a_timed_set_whose_derived_child_fails_where_is_refused() {
         DerivedReading::close(got, 0.375, "a row of the run the refused set did not touch");
     }
 }
+
+#[test]
+fn an_open_computes_one_derive_plan_for_its_print_its_load_and_its_bind() {
+    // FS-P3 AC 5: an open of a design that derives two params (`rr: q * k` of `Mid`, `r: rr` of its resistor) computes
+    // the derive plan once: the print reads it for the derive functions, the load for the check that the library has
+    // them, the bind for the param table; a `--param Top.q` is recomputed through it, so the middle node is
+    // `q k / (q k + 1k)` = 2000 / 3000 with `q = 2000`, `k = 1`
+    let before = piperine_plan::DerivePlan::computed_on_this_thread();
+    let overrides = RequestOverrides { params: vec![("Top.q".into(), 2000.0)], ..DerivedSession::op() };
+    let mut session = DerivedSession::open(&DerivedSource::product_source(), overrides);
+    assert_eq!(piperine_plan::DerivePlan::computed_on_this_thread() - before, 1, "an open computes one derive plan");
+    let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
+    DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 2000.0 / 3000.0, "q = 2000");
+}

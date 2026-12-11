@@ -1,0 +1,5 @@
+section (owner 0, kind 1): 2 rows of 12 words
+  pin 0 `dc` @ devices.msl:25:5 unit `` layout 8/8 [v leaf 11 at 0 x1] linkage Parameter flags 0 initial Some([0, 0, 0, 0, 0, 0, 0, 0]) elements None
+  pin 1 `ac` @ devices.msl:26:5 unit `` layout 8/8 [v leaf 11 at 0 x1] linkage Parameter flags 0 initial Some([0, 0, 0, 0, 0, 0, 0, 0]) elements None
+section (owner 0, kind 2): 1 rows of 4 words
+section (owner 0, kind 3): 1 rows of 4 words

@@ -1,18 +1,25 @@
 //! Reading: `Copy` handles that pair a borrow of the [`Ir`] with an id.
 
+pub(crate) mod carrier_uses;
 pub(crate) mod dependencies;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, 
     CarrierWindow, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach, ReachedItem,
+    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach,
     IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
 use crate::statements::Statements;
 
 impl Ir {
+    /// How many passes over the bodies built the design's table of carrier uses (`Body::is_reached`,
+    /// `Body::is_bound_by_child`, `Body::is_element_driven`): 0 before the first question, 1 after any number of them.
+    pub fn carrier_use_passes(&self) -> u64 {
+        self.carrier_uses.passes()
+    }
+
     /// A source struct or enum of the type arena.
     pub fn type_data(&self, id: IrTypeId) -> &TypeData {
         &self.types[id.index()]
@@ -419,11 +426,22 @@ impl<'a> Body<'a> {
     }
 
     /// Whether a parent body reads carrier `c` of this body as `inst.name` (a `Reach` into a child
-    /// that places this body): the carrier is then met on a net, as a port is.
+    /// that places this body): the carrier is then met on a net, as a port is. Answered from the design's table of
+    /// carrier uses, built in one pass over the bodies on the first question.
     pub fn is_reached(&self, c: u32) -> bool {
-        self.ir.bodies.iter().any(|parent| {
-            parent.reaches.iter().any(|r| matches!(r.item, ReachedItem::Carrier { child_carrier, .. } if child_carrier == c) && parent.children.get(r.child as usize).is_some_and(|child| child.body == self.id))
-        })
+        self.ir.carrier_uses.of(&self.ir.bodies).is_reached(self.id.index(), c)
+    }
+
+    /// Whether a child of this body binds one of its carrier ports to carrier `c`: what a scan of every child's
+    /// `child_carriers` finds, answered from the design's table of carrier uses.
+    pub fn is_bound_by_child(&self, c: u32) -> bool {
+        self.ir.carrier_uses.of(&self.ir.bodies).is_bound_by_child(self.id.index(), c)
+    }
+
+    /// Whether an undelayed definition of one element of the array carrier `c` writes it (a drive of `c` with an
+    /// element and no `after`), answered from the design's table of carrier uses.
+    pub fn is_element_driven(&self, c: u32) -> bool {
+        self.ir.carrier_uses.of(&self.ir.bodies).is_element_driven(self.id.index(), c)
     }
 
     /// The discrete carriers, ports first, then signals.

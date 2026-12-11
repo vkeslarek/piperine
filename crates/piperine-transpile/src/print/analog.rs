@@ -15,9 +15,12 @@
 //! written over mutable sums, and for a switch branch that can receive both quantities a
 //! `Result` that returns `E0418` (checked at the iterate only, by the `exclusive_` argument).
 
+pub mod chunks;
 pub mod limit;
+pub mod param_only;
 pub mod site;
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
@@ -29,6 +32,8 @@ use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
+use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
+use param_only::ParamOnlyLets;
 use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
 /// Prints the analog functions of one body from its plan.
@@ -41,6 +46,12 @@ pub struct AnalogPrinter<'a> {
     /// The accumulators of the structured form of `terms_block`; `None` for a body whose
     /// contributions are all top-level statements and that has no switch branch.
     pub(crate) sums: Option<ContributionSums>,
+    /// The type items of the design, built at the first composite param the printer reads and
+    /// kept for the rest: a real param never builds them.
+    type_items: OnceCell<TypeItems<'a>>,
+    /// The most statements one function of the `terms` block holds before the block is split into runs
+    /// (`chunks.rs`); `BlockChunks::BOUND` unless a test sets another.
+    block_bound: usize,
 }
 
 /// What a slice of the `analog` block holds: its top-level statements in source order, and the
@@ -63,7 +74,7 @@ impl<'a> AnalogPrinter<'a> {
             Some(sums) => values.with_contribution_sums(sums.clone()),
             None => values,
         };
-        AnalogPrinter { ir: body.ir(), body, plan, values, sums }
+        AnalogPrinter { ir: body.ir(), body, plan, values, sums, type_items: OnceCell::new(), block_bound: BlockChunks::BOUND }
     }
 
     /// The names of the analog read forms of `body`'s expression printers: each site's output, pin or input variable.
@@ -407,13 +418,32 @@ impl<'a> AnalogPrinter<'a> {
         })
     }
 
+    /// This printer with `bound` statements at most in one function of the `terms` block.
+    pub fn with_block_bound(self, bound: usize) -> AnalogPrinter<'a> {
+        AnalogPrinter { block_bound: bound, ..self }
+    }
+
     /// The read `s` named `name` at the real `RealDual<slots>`, when it is a composite param that holds
     /// a real: it decodes at `f64` and the block takes it at its own real (`lift.rs`).
     fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
         let (PlanSource::Param(p) | PlanSource::ParamPrevious(p)) = s else { return None };
         let ty = &self.body.params().get(p as usize)?.value_type;
-        let items = TypeItems::new(self.body.ir());
-        (self.body.ir().is_composite_value(ty) && items.holds_real(ty)).then(|| RealLift::new(self.body.ir(), &items).expression(ty, name, &format!("RealDual<{slots}>"), 0))
+        if !self.body.ir().is_composite_value(ty) {
+            return None;
+        }
+        let items = self.type_items();
+        items.holds_real(ty).then(|| RealLift::new(self.body.ir(), items).expression(ty, name, &format!("RealDual<{slots}>"), 0))
+    }
+
+    /// The type items of the design, built once per printer at the first read that needs them.
+    fn type_items(&self) -> &TypeItems<'a> {
+        self.type_items.get_or_init(|| TypeItems::new(self.body.ir()))
+    }
+
+    /// How many tables of type items the printer has built: none until a composite param or a unit
+    /// enum param is read, then one.
+    pub fn type_item_tables(&self) -> usize {
+        usize::from(self.type_items.get().is_some())
     }
 
     /// Whether a generic block takes read `s` as it is rather than as a `RuntimeReal` (so it is no
@@ -459,7 +489,7 @@ impl<'a> AnalogPrinter<'a> {
                 Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(ty)?, cx, i)),
                 // a composite param is the bytes of a composite pin, and a unit enum param its tag's
                 Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => {
-                    let concrete = RealLift::new(self.body.ir(), &TypeItems::new(self.body.ir())).concrete_type(ty);
+                    let concrete = RealLift::new(self.body.ir(), self.type_items()).concrete_type(ty);
                     format!("let {name} = {};", FrameAccess::pin(&concrete, cx, i))
                 }
                 _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
@@ -505,48 +535,64 @@ impl<'a> AnalogPrinter<'a> {
         let convolutions = ConvolutionPrinter::new(self).states()?;
         delays.lines.extend(convolutions.lines);
         delays.sources.extend(convolutions.sources);
-        let mut used = slice.sources.clone();
+        // the `let`s over params alone are computed once in `terms`, in `f64`; the block reads them (`param_only.rs`)
+        let hoisted = self.param_only_lets(&slice);
+        let block_slice = self.without_param_only(&slice, &hoisted);
+        let mut used: BTreeSet<PlanSource> = BTreeSet::new();
         used.extend(states.sources.iter().copied());
         used.extend(delays.sources.iter().copied());
+        used.extend(self.written_reads(f));
+        // The reads the slice uses, in the plan's order, each with its index in the plan: all of them are decoded, the
+        // block takes those its own statements use.
+        let block_used: BTreeSet<PlanSource> = used.iter().chain(&block_slice.sources).copied().collect();
+        used.extend(slice.sources.iter().copied());
+        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
+        let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| block_used.contains(s)).collect();
+        let call = TermsCall { reads: &reads, block_reads: &block_reads, hoisted: &hoisted };
+        let mut t = Text::new();
+        self.terms_block(&mut t, f, &block_slice, &states, &delays, &call)?;
+        t.line("");
+        self.terms_function(&mut t, k, f, &call)?;
+        let mut text = t.finish();
+        text.pop();
+        Ok(text)
+    }
+
+    /// The reads the writes of `f` ask for besides the slice's: the flow a current term passes on, the pins a
+    /// derivative, delay or convolution term passes on, and the nodes (and a switch branch's own flow) an equation reads.
+    fn written_reads(&self, f: &FunctionPlan) -> BTreeSet<PlanSource> {
+        let mut reads = BTreeSet::new();
         for w in &f.writes {
             match w {
                 PlanTarget::Term(PlanTerm::Current(b)) => {
-                    used.insert(PlanSource::BranchFlow(*b));
+                    reads.insert(PlanSource::BranchFlow(*b));
                 }
                 PlanTarget::Term(PlanTerm::DerivativeRate(k)) => {
-                    used.insert(PlanSource::Derivative(*k));
+                    reads.insert(PlanSource::Derivative(*k));
                 }
                 PlanTarget::Term(PlanTerm::DelayOutput(k)) => {
-                    used.insert(PlanSource::Delay(*k));
+                    reads.insert(PlanSource::Delay(*k));
                 }
                 PlanTarget::Term(PlanTerm::ConvolutionOutput(k)) => {
-                    used.insert(PlanSource::Convolution(*k));
+                    reads.insert(PlanSource::Convolution(*k));
                 }
                 PlanTarget::Term(PlanTerm::Eq(b)) => {
                     if let Some(branch) = self.body.branches().get(*b as usize) {
                         for t in [branch.plus, branch.minus] {
                             if let Terminal::Node(i) = t {
-                                used.insert(PlanSource::Node(i));
+                                reads.insert(PlanSource::Node(i));
                             }
                         }
                         // a switch branch's equations read its own flow pin (design mechanism 2)
                         if branch.kind == BranchKind::Switch {
-                            used.insert(PlanSource::BranchFlow(*b));
+                            reads.insert(PlanSource::BranchFlow(*b));
                         }
                     }
                 }
                 _ => {}
             }
         }
-        // The reads the slice uses, in the plan's order, each with its index in the plan.
-        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
-        let mut t = Text::new();
-        self.terms_block(&mut t, f, &slice, &states, &delays, &reads)?;
-        t.line("");
-        self.terms_function(&mut t, k, f, &reads)?;
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        reads
     }
 
     /// Whether `terms_block` returns a `Result`: a switch branch that receives both quantities
@@ -556,11 +602,12 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// Writes the generic terms block, including state, delay and contribution calculations.
-    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
-        let mut params: Vec<String> = Vec::with_capacity(reads.len());
-        for (_, s) in reads {
+    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, call: &TermsCall<'_>) -> Result<(), TranspileError> {
+        let mut params: Vec<String> = Vec::with_capacity(call.block_reads.len());
+        for (_, s) in call.block_reads {
             params.push(format!("{}: {}", self.read_name(*s), self.block_type(*s)?));
         }
+        params.extend(self.param_only_names(call.hoisted).iter().map(|name| format!("{name}: R")));
         // E0418 is a fault of the solve at the iterate: the evaluation at 0 that gives an affine
         // term its constant and slopes reads every pin as 0 and must not raise it
         if self.block_faults() {
@@ -572,18 +619,34 @@ impl<'a> AnalogPrinter<'a> {
         }
         t.comment(&format!("{}.analog", self.body.name()), self.body.origin());
         let returns = if self.block_faults() { format!("Result<[R; {}], Fault>", f.writes.len()) } else { format!("[R; {}]", f.writes.len()) };
-        t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
         // the states of the derivative sites come first, outside every condition (§14 rule 9)
         let mut lines = states.lines.clone();
         // the input, time and bound of every delay site, outside every condition too (§14 rule 9)
         lines.extend(delays.lines.iter().cloned());
-        let (block, defined) = match &self.sums {
-            Some(sums) => (self.structured_lines(sums, slice)?, BTreeSet::new()),
-            None => self.shadowed_lines(slice)?,
+        // the structured form declares its sums and flags before the statements and checks `E0418` after them
+        let (units, defined, declared, mut tail) = match &self.sums {
+            Some(sums) => {
+                lines.extend(sums.declarations());
+                let declared = sums.declared().into_iter().map(|(name, rust_type)| (name, rust_type.to_string())).collect();
+                (self.structured_lines(slice)?, BTreeSet::new(), declared, sums.exclusivity_checks(&Self::exclusive()))
+            }
+            None => {
+                let (units, defined) = self.shadowed_lines(slice)?;
+                (units, defined, Vec::new(), Vec::new())
+            }
         };
-        lines.extend(block);
-        let outputs = self.outputs(f, &defined, &mut lines)?;
-        lines.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
+        let outputs = self.outputs(f, &defined, &mut tail)?;
+        tail.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
+        // a block over the bound is printed in runs, each a function of its own (`chunks.rs`)
+        if BlockChunks::splits(&units, self.block_bound) {
+            let named: Vec<(String, String)> = params.iter().filter_map(|param| param.split_once(": ").map(|(name, ty)| (name.to_string(), ty.to_string()))).collect();
+            let block = BlockChunks::new(self, &BlockParts { params: &named, declared: &declared, prelude: &lines, units: &units, tail: &tail })?;
+            t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
+            return block.print(t);
+        }
+        lines.extend(BlockChunks::whole(units));
+        lines.extend(tail);
+        t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
         t.indented(|t| {
             for l in &lines {
                 t.line(l);
@@ -598,18 +661,19 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated("exclusive")
     }
 
-    /// The lines of a block whose contributions are all top-level statements: the slice in
-    /// source order, each branch's first contribution defining its sum and each later one
-    /// shadowing it with the sum plus its value. Returns the sums defined.
-    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<String>, BTreeSet<String>), TranspileError> {
-        let mut lines = Vec::new();
+    /// The statements of a block whose contributions are all top-level statements, each as its lines: the slice in
+    /// source order, each branch's first contribution defining its sum and each later one shadowing it with the sum
+    /// plus its value (one statement per addend, its comment with the first). Returns the sums defined.
+    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<BlockUnit>, BTreeSet<String>), TranspileError> {
+        let mut lines: Vec<BlockUnit> = Vec::new();
         let mut defined: BTreeSet<String> = BTreeSet::new();
         for id in &slice.statements {
             match self.ir.statement(*id) {
                 Statement::Contribute { branch, quantity, addends } => {
+                    let mut comment = None;
                     if let Some(first) = addends.first() {
                         let at = self.ir.expression_origin(first.value);
-                        lines.push(format!(
+                        comment = Some(format!(
                             "// contribution to {}, branch b{branch} @ {}:{}:{}",
                             ContributionSums::branch_text(self.body, *branch, *quantity),
                             at.file,
@@ -624,29 +688,83 @@ impl<'a> AnalogPrinter<'a> {
                         };
                         if defined.insert(sum.clone()) {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.expression(a.value)? };
-                            lines.push(format!("let {sum} = {value};"));
+                            lines.push(BlockUnit::Lines(comment.take().into_iter().chain([format!("let {sum} = {value};")]).collect()));
                         } else {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.right_of_add(a.value)? };
-                            lines.push(format!("let {sum} = {sum} + {value};"));
+                            lines.push(BlockUnit::Lines(comment.take().into_iter().chain([format!("let {sum} = {sum} + {value};")]).collect()));
                         }
                     }
                 }
-                _ => lines.push(self.values.statement(*id)?),
+                _ => lines.push(self.block_unit(*id)?),
             }
         }
         Ok((lines, defined))
     }
 
-    /// The lines of a block with a nested contribution or a switch branch (`ContributionSums`):
-    /// the accumulators, the slice as written (every contribution an addition to its sum where it
-    /// stands), and the `E0418` checks.
-    fn structured_lines(&self, sums: &ContributionSums, slice: &Slice) -> Result<Vec<String>, TranspileError> {
-        let mut lines = sums.declarations();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
+    /// The statements of a block with a nested contribution or a switch branch (`ContributionSums`), each as its
+    /// lines: the slice as written, every contribution an addition to its sum where it stands. The accumulators before
+    /// them and the `E0418` checks after them are printed by `terms_block`.
+    fn structured_lines(&self, slice: &Slice) -> Result<Vec<BlockUnit>, TranspileError> {
+        slice.statements.iter().map(|id| self.block_unit(*id)).collect()
+    }
+
+    /// Statement `id` as a unit of a block that may be split: an `if` of more statements than the bound as its arms,
+    /// each statement of an arm a unit again; any other statement as its lines.
+    fn block_unit(&self, id: StatementId) -> Result<BlockUnit, TranspileError> {
+        if let Statement::Expression(e) = self.ir.statement(id)
+            && let Expression::If { condition, then, otherwise } = self.ir.expression(*e)
+            && *self.ir.expression_type(*e) == ValueType::Unit
+            && self.statements_within(*e) > self.block_bound
+        {
+            let mut arms = Vec::new();
+            self.arms(&mut arms, format!("if {} {{", self.values.if_condition(*condition)?), *then, *otherwise)?;
+            return Ok(BlockUnit::Branches(arms));
         }
-        lines.extend(sums.exclusivity_checks(&Self::exclusive()));
-        Ok(lines)
+        Ok(BlockUnit::Lines(vec![self.values.statement(id)?]))
+    }
+
+    /// Adds to `arms` the arm opened by `opening` that runs `then`, and the arms of `otherwise`: an `if` chains as
+    /// `} else if`, an empty unit arm adds none.
+    fn arms(&self, arms: &mut Vec<BlockArm>, opening: String, then: ExpressionId, otherwise: ExpressionId) -> Result<(), TranspileError> {
+        arms.push(BlockArm { opening, units: self.arm_units(then)? });
+        match self.ir.expression(otherwise) {
+            Expression::Unit => Ok(()),
+            Expression::Block { statements, value: None } if statements.is_empty() => Ok(()),
+            Expression::If { condition, then, otherwise: next } => self.arms(arms, format!("}} else if {} {{", self.values.if_condition(*condition)?), *then, *next),
+            _ => {
+                arms.push(BlockArm { opening: "} else {".to_string(), units: self.arm_units(otherwise)? });
+                Ok(())
+            }
+        }
+    }
+
+    /// The units of arm `e`: each statement of a block, then its value; any other expression as its line.
+    fn arm_units(&self, e: ExpressionId) -> Result<Vec<BlockUnit>, TranspileError> {
+        match self.ir.expression(e) {
+            Expression::Block { statements, value } => {
+                let mut units = statements.iter().map(|id| self.block_unit(*id)).collect::<Result<Vec<_>, _>>()?;
+                if let Some(value) = value {
+                    units.push(BlockUnit::Lines(vec![self.values.expression(*value)?]));
+                }
+                Ok(units)
+            }
+            _ => Ok(vec![BlockUnit::Lines(vec![self.values.arm(e)?])]),
+        }
+    }
+
+    /// The statements under `e`, in every block it holds, counted once each.
+    fn statements_within(&self, e: ExpressionId) -> usize {
+        match self.ir.expression(e) {
+            Expression::If { then, otherwise, .. } => self.statements_within(*then) + self.statements_within(*otherwise),
+            Expression::Block { statements, .. } => statements
+                .iter()
+                .map(|id| match self.ir.statement(*id) {
+                    Statement::Expression(inner) => self.statements_within(*inner).max(1),
+                    _ => 1,
+                })
+                .sum(),
+            _ => 0,
+        }
     }
 
     /// The value of each term `f` writes, in the plan's write order. `defined` holds the sums the
@@ -708,7 +826,8 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// Writes the ABI terms function, evaluating the block and its required partials.
-    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
+    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, terms: &TermsCall<'_>) -> Result<(), TranspileError> {
+        let reads = terms.reads;
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
         let affine = |w: usize| f.affine.get(w).copied().unwrap_or(false);
         let at_iterate = (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
@@ -726,12 +845,21 @@ impl<'a> AnalogPrinter<'a> {
         for (i, s) in reads {
             binds.push(self.decode("cx_", *i, *s)?);
         }
+        // the param-only `let`s over the bound of lines are computed in runs, printed after `terms` (`chunks.rs`)
+        let param_lines = self.param_only_lines(terms.hoisted)?;
+        let param_runs = BlockChunks::of_param_lets(self, reads, terms.hoisted, &param_lines)?;
+        match &param_runs {
+            Some(runs) => binds.extend(runs.caller_lines().iter().cloned()),
+            None => binds.extend(param_lines),
+        }
+        let hoisted = self.param_only_names(terms.hoisted);
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
             }
             let call = |zero: bool| {
-                let mut args: Vec<String> = reads
+                let mut args: Vec<String> = terms
+                    .block_reads
                     .iter()
                     .map(|(i, s)| {
                         let name = &names[*i];
@@ -746,6 +874,7 @@ impl<'a> AnalogPrinter<'a> {
                             format!("RealDual::<{}>::constant({name})", f.slots)
                         }
                     })
+                    .chain(hoisted.iter().map(|name| format!("RealDual::<{}>::constant({name})", f.slots)))
                     .collect();
                 let named = !args.iter().any(|a| a.starts_with("RealDual::"));
                 // E0418 is checked at the iterate, not in the evaluation at 0 (see `terms_block`)
@@ -813,6 +942,9 @@ impl<'a> AnalogPrinter<'a> {
             t.line("Ok(())");
         });
         t.line("}");
+        if let Some(runs) = &param_runs {
+            runs.print_runs(t);
+        }
         Ok(())
     }
 
@@ -820,6 +952,17 @@ impl<'a> AnalogPrinter<'a> {
     pub(crate) fn unsupported(&self, form: &str) -> TranspileError {
         TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
+}
+
+/// What `terms` and `terms_block` are printed over: the reads `terms` decodes, those the block takes, and the
+/// param-only `let`s `terms` computes and hands to the block after its reads.
+pub struct TermsCall<'c> {
+    /// The reads the slice uses, with the param-only `let`s, each with its index in the plan.
+    pub reads: &'c [(usize, PlanSource)],
+    /// The reads the block's own statements use.
+    pub block_reads: &'c [(usize, PlanSource)],
+    /// The param-only `let`s.
+    pub hoisted: &'c ParamOnlyLets,
 }
 
 #[cfg(test)]

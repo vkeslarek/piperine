@@ -1,4 +1,4 @@
-//! Scope: the printer's names of generic instances (D8) and of a hand-written `Repr`: IR built by hand with instance names (`swap::<u8>`, `Pair<u8>`) is compiled with the
+//! Scope: the printer's names of generic instances (D8) and of a hand-written `Repr`, and the one walk that spells a front-end name: IR built by hand with instance names (`swap::<u8>`, `Pair<u8>`) is compiled with the
 //! runtime by `rustc` and run; nested argument lists spell apart.
 #![cfg(unix)]
 
@@ -15,7 +15,7 @@ use piperine_ir::{Addend, Branch, BranchKind, BodyId, BodyNode, BodySpec, Instan
 use piperine_transpile::Transpiler;
 use std::sync::Arc;
 use piperine_ir::{Derives, Expression, TypeFieldsForm, BuildFunctionSpec, GenericInstance, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
-use piperine_transpile::print::{TypeItems, ExpressionPrinter};
+use piperine_transpile::print::{TypeItems, ExpressionPrinter, Text};
 use probe::Probe;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -272,4 +272,52 @@ fn a_device_reads_whether_the_run_set_its_temperature() {
     let mut context = piperine_solver::prelude::AnalysisContext::default();
     context.tolerances.set_temperature(RunTemperature::KELVIN);
     assert_eq!(RunTemperature::run(context), [1.0, RunTemperature::KELVIN], "`temp` set: given, the run's kelvin");
+}
+
+/// The spelling `Text::spelled_cased` gave before it walked a name once: one replacement of the whole name per mark,
+/// in the order the marks were spelled. The one walk is held to it.
+struct ChainedSpelling;
+
+impl ChainedSpelling {
+    /// `name` spelled one mark at a time.
+    fn of(name: &str) -> String {
+        let marks = [("module `", "_n"), ("`", ""), ("::<", "_g"), ("<", "_g"), (", ", "_c"), (">", "_e"), ("~", "_v"), (".", "_d"), ("$", "_s"), ("=", "_q"), (",", "_c"), ("-", "_m"), ("+", "_p"), ("; ", "_l"), ("(", "_t"), (")", "_z"), ("[", "_i"), ("]", "_j")];
+        marks.iter().fold(name.to_string(), |name, (mark, spelling)| name.replace(mark, spelling))
+    }
+
+    /// Names of every kind the front end makes: plain, variants, hoisted items, placements, generic instances at
+    /// tuples, arrays and modules, resolvers and array elements.
+    fn names() -> Vec<&'static str> {
+        vec![
+            "counter",
+            "StartedBench~v0=0.6",
+            "rev3~1",
+            "gate.x",
+            "require.pass",
+            "above$0.init$0.up",
+            "match$0",
+            "swap::<f64>",
+            "widen::<3, u8>",
+            "Pair<f64>",
+            "Pair<Pair<u8>>",
+            "swap::<(u8, bool)>",
+            "fill::<[u8; 4]>",
+            "DiffPair::<module `Square`>~fet=0",
+            "Sw~short=1,gain=-0.5",
+            "Total<f64>$resolve~2+others0",
+            "bl[2]",
+            "g[1][0]",
+            "ünicode~1",
+        ]
+    }
+}
+
+#[test]
+fn a_cased_name_is_spelled_once() {
+    for name in ChainedSpelling::names() {
+        let before = Text::characters_walked();
+        let spelled = Text::spelled_cased(name);
+        assert_eq!(Text::characters_walked() - before, name.chars().count() as u64, "`{name}` is walked once, one character at a time");
+        assert_eq!(spelled, ChainedSpelling::of(name), "`{name}` is spelled as one replacement per mark spells it");
+    }
 }

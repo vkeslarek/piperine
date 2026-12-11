@@ -100,6 +100,29 @@ pub struct BodyData {
     pub(crate) dependencies: DependenciesMemo,
 }
 
+impl Child {
+    /// Releases the spare capacity of the child's name, terminals and params once the body is built.
+    pub(crate) fn release_spare_capacity(&mut self) {
+        self.name.shrink_to_fit();
+        self.nodes.shrink_to_fit();
+        self.params.shrink_to_fit();
+    }
+}
+
+impl BodyData {
+    /// Releases the spare capacity of the lists that grow with the size of the body (its params, nodes, children and
+    /// each child's own lists, carriers, windows and drives) once the body is built.
+    pub(crate) fn release_spare_capacity(&mut self) {
+        self.params.shrink_to_fit();
+        self.nodes.shrink_to_fit();
+        self.children.iter_mut().for_each(Child::release_spare_capacity);
+        self.children.shrink_to_fit();
+        self.carriers.shrink_to_fit();
+        self.child_windows.shrink_to_fit();
+        self.drives.shrink_to_fit();
+    }
+}
+
 /// A body parameter, its type, default and constraints.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BodyParam {

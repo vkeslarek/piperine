@@ -60,7 +60,7 @@ crates/piperine-transpile/src/print/digital/cross.rs::DigitalPrinter::cross	-
 crates/piperine-transpile/src/print/digital.rs::DigitalPrinter::bind	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::body	-
 crates/piperine-transpile/src/print/library.rs::LibraryPrinter::closure	-
-crates/piperine-transpile/src/print/library.rs::LibraryPrinter::design	-
+crates/piperine-transpile/src/print/library.rs::LibraryPrinter::source	-
 crates/piperine-transpile/src/print/analog/limit.rs::AnalogPrinter::limit	-
 crates/piperine-transpile/src/print/analog/site.rs::AnalogPrinter::cap	-
 crates/piperine-transpile/src/print/analog/site.rs::AnalogPrinter::stimulus	-
