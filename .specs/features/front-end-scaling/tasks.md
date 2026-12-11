@@ -1656,6 +1656,7 @@ Proof: run fusion | test every_design_runs_the_same_fused_and_unfused ... ok
 
 **C31** - The gates of `digital_bench` that passed in its run of record pass (the line is replaced by T28 with the line its run prints). (FS-16, FS-P4 AC 8)
 Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run bench | GATE DP all worst of 22: 0 FAIL,
 Proof: run bench | QUIET bench
 Corrected 2026-12-11 (T42): the expected line pinned the figure of one run (`= 1.06`), which moves from run to run (T28's note); the proof is the rule and its verdict, every word of the line the bench prints, the figure between them.
 

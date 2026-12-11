@@ -57,14 +57,18 @@ impl BenchGate {
         self.verdict == BenchVerdict::Fail
     }
 
-    /// The roll-up of a run: `GATE DP all worst of <n> <verdict>`, the verdict of the worst gate (a fail, else a skip,
-    /// else a pass), so one line speaks for every gate the run printed.
+    /// The roll-up of a run: `GATE DP all worst of <n>: <f> FAIL, <p> PASS, <s> SKIPPED <verdict>`, the verdict of the
+    /// worst gate (a fail, else a skip, else a pass) and the count of each, so one line speaks for every gate the run
+    /// printed.
     pub fn roll_up(gates: &[BenchGate]) -> BenchGate {
+        let failed = gates.iter().filter(|gate| gate.failed()).count();
+        let passed = gates.iter().filter(|gate| gate.verdict == BenchVerdict::Pass).count();
+        let skipped = gates.len() - failed - passed;
         let verdict = match gates.iter().find(|gate| gate.failed()) {
             Some(_) => BenchVerdict::Fail,
             None => gates.iter().find_map(|gate| if let BenchVerdict::Skipped(reason) = &gate.verdict { Some(BenchVerdict::Skipped(reason.clone())) } else { None }).unwrap_or(BenchVerdict::Pass),
         };
-        BenchGate { criterion: "DP".into(), case: "all".into(), statement: format!("worst of {}", gates.len()), verdict }
+        BenchGate { criterion: "DP".into(), case: "all".into(), statement: format!("worst of {}: {failed} FAIL, {passed} PASS, {skipped} SKIPPED", gates.len()), verdict }
     }
 }
 

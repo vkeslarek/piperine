@@ -168,9 +168,9 @@ mod tests {
         let pass = Fixture::gate(BenchVerdict::Pass);
         let skip = Fixture::gate(BenchVerdict::Skipped("flops100 not selected".into()));
         let fail = Fixture::gate(BenchVerdict::Fail);
-        assert_eq!(BenchGate::roll_up(&[pass.clone(), pass.clone()]).line(), "GATE DP all worst of 2 PASS");
-        assert_eq!(BenchGate::roll_up(&[pass.clone(), skip.clone()]).line(), "GATE DP all worst of 2 SKIPPED (flops100 not selected)");
-        assert_eq!(BenchGate::roll_up(&[skip, fail, pass]).line(), "GATE DP all worst of 3 FAIL");
+        assert_eq!(BenchGate::roll_up(&[pass.clone(), pass.clone()]).line(), "GATE DP all worst of 2: 0 FAIL, 2 PASS, 0 SKIPPED PASS");
+        assert_eq!(BenchGate::roll_up(&[pass.clone(), skip.clone()]).line(), "GATE DP all worst of 2: 0 FAIL, 1 PASS, 1 SKIPPED SKIPPED (flops100 not selected)");
+        assert_eq!(BenchGate::roll_up(&[skip, fail, pass]).line(), "GATE DP all worst of 3: 1 FAIL, 1 PASS, 1 SKIPPED FAIL");
     }
 
     #[test]
