@@ -431,6 +431,7 @@ impl IdCheck<'_> {
     /// types, and it agrees with its parent and its children (stored in pre-order).
     fn instances(&mut self) {
         let ir = self.reader.ir;
+        let listed = IdCheck::listed_by_parent(ir);
         for (i, instance) in ir.instances.iter().enumerate() {
             let Some(body) = ir.bodies.get(instance.body.index()) else { continue };
             let item = format!("instance {}", instance.path);
@@ -453,18 +454,18 @@ impl IdCheck<'_> {
                     }
                 }
             }
-            self.instance_family(i, &item);
+            self.instance_family(i, &item, &listed);
         }
     }
 
     /// Instance `i` (named `item`) is listed by its parent, stored after it, the top when it has no
     /// parent, and named as parent by each of its children.
-    fn instance_family(&mut self, i: usize, item: &str) {
+    fn instance_family(&mut self, i: usize, item: &str, listed: &[bool]) {
         let ir = self.reader.ir;
         let instance = &ir.instances[i];
         match instance.parent.and_then(|p| ir.instances.get(p.index())) {
             Some(parent) => {
-                if !parent.children.iter().any(|c| c.index() == i) {
+                if !listed[i] {
                     self.findings.report(item.to_string(), instance.origin.clone(), format!("parent {} does not list it as a child", parent.path));
                 }
                 if instance.parent.is_some_and(|p| p.index() >= i) {
@@ -484,6 +485,21 @@ impl IdCheck<'_> {
                 }
             }
         }
+    }
+
+    /// For each instance, whether the instance it names as its parent lists it among its children: one pass over the
+    /// children of every instance, so an instance is not searched among its parent's children (a top of 100 000).
+    fn listed_by_parent(ir: &crate::model::Ir) -> Vec<bool> {
+        let mut listed = vec![false; ir.instances.len()];
+        for (at, instance) in ir.instances.iter().enumerate() {
+            for child in &instance.children {
+                let names_this_parent = ir.instances.get(child.index()).is_some_and(|c| c.parent.is_some_and(|p| p.index() == at));
+                if names_this_parent {
+                    listed[child.index()] = true;
+                }
+            }
+        }
+        listed
     }
 
     /// The records of structure a body keeps (analog-structure): its merges, its reaches and its

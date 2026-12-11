@@ -1,19 +1,20 @@
 //! The cache (checks C18, C19, C22): racing
 //! builds of one key leave one complete entry and no staging, through `Cache::build` and through
 //! `Transpiler::compile` itself; a directory that cannot be used is named; the key changes with
-//! any part; a new cache directory is private. Entries here hold stand-in files and no compiler
-//! runs, except in the race of `Transpiler::compile`, which builds the resistor with `rustc`.
+//! any part; a new cache directory is private; the table file is a part of the key and its hash is in the manifest
+//! (C28). Entries here hold stand-in files and no compiler runs, except in the race of `Transpiler::compile` and the
+//! tests of the table file, which build the resistor with `rustc`.
 
 use std::path::Path;
 use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
-use piperine_ir::IrBuilder;
+use piperine_ir::{Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, IrBuilder, IrOrigin, NodeRole, Operator, QuantityRole, Statement, Terminal};
 use piperine_transpile::{AbiSource, Cache, CacheEntry, TranspileError, Key, Settings, Transpiler};
 
 use piperine_ir_fixtures::devices;
 
-use devices::Devices;
+use devices::{Devices, ExpressionBuilder};
 
 /// A staging directory of the cache, filled and listed.
 struct CacheStaging;
@@ -24,6 +25,7 @@ impl CacheStaging {
         let entry = CacheEntry::at(staging);
         for (path, text) in [
             (entry.source(), "// design"),
+            (entry.tables(), "PIPT"),
             (entry.runtime(), "// rt"),
             (entry.library(), tag),
         ] {
@@ -64,7 +66,7 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
 
     assert_eq!(CacheStaging::names(cache.rust_directory()), vec![key.as_str().to_string()], "one entry, no staging directory");
     let entry = cache.entry(&key).expect("the entry is complete");
-    assert_eq!(CacheStaging::names(entry.directory()).len(), 4, "design.rs, runtime.rs, library, manifest");
+    assert_eq!(CacheStaging::names(entry.directory()).len(), 5, "design.rs, tables.bin, runtime.rs, library, manifest");
     // the manifest belongs to the library that stayed (RS-04 AC 5)
     let library = std::fs::read(entry.library()).unwrap();
     let manifest = entry.manifest().unwrap();
@@ -170,6 +172,7 @@ fn an_entry_of_the_earlier_contract_is_rebuilt() {
     assert!(!compiled.report().cache_hit, "the first compile builds");
 
     let source = transpiler.source().expect("the design prints");
+    let tables = transpiler.printed().expect("the design prints").tables;
     let runtime = piperine_transpile::runtime::Runtime::files(transpiler.digital() || transpiler.loops());
     let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
     let current: Vec<(&str, &str)> = AbiSource::FILES.to_vec();
@@ -181,8 +184,8 @@ fn an_entry_of_the_earlier_contract_is_rebuilt() {
     assert_ne!(current, earlier, "the earlier contract's `Field` is found in `raw/shape.rs` to be replaced");
 
     let cache = Cache::at(root.path()).unwrap();
-    let (current_key, _) = Transpiler::cache_keys(&source, &runtime, &version, &current);
-    let (earlier_key, _) = Transpiler::cache_keys(&source, &runtime, &version, &earlier);
+    let (current_key, _) = Transpiler::cache_keys(&source, &tables, &runtime, &version, &current);
+    let (earlier_key, _) = Transpiler::cache_keys(&source, &tables, &runtime, &version, &earlier);
     assert_ne!(current_key, earlier_key, "a changed contract is a changed key");
     assert!(cache.entry(&current_key).is_some(), "`compile` placed its entry under the key that holds the ABI source");
     assert!(cache.entry(&earlier_key).is_none(), "an entry of the earlier contract is not there: the library is rebuilt, never loaded");
@@ -230,6 +233,7 @@ fn a_library_compiled_before_the_layout_changed_has_another_key() {
     let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
     let transpiler = Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"));
     let source = transpiler.source().expect("the design prints");
+    let tables = transpiler.printed().expect("the design prints").tables;
     let runtime = piperine_transpile::runtime::Runtime::files(transpiler.digital() || transpiler.loops());
     let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
 
@@ -237,8 +241,8 @@ fn a_library_compiled_before_the_layout_changed_has_another_key() {
     assert!(base.iter().any(|(_, text)| text.contains("CallModule")), "the base tag holds the previous layout");
     assert!(AbiSource::FILES.iter().all(|(_, text)| !text.contains("CallModule")), "the present sources hold the layout of the specification");
     let before: Vec<(&str, &str)> = base.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
-    let (present_key, present_abi_key) = Transpiler::cache_keys(&source, &runtime, &version, AbiSource::FILES);
-    let (before_key, before_abi_key) = Transpiler::cache_keys(&source, &runtime, &version, &before);
+    let (present_key, present_abi_key) = Transpiler::cache_keys(&source, &tables, &runtime, &version, AbiSource::FILES);
+    let (before_key, before_abi_key) = Transpiler::cache_keys(&source, &tables, &runtime, &version, &before);
     assert_ne!(before_key, present_key, "a library of the previous layout is keyed apart");
     assert_ne!(before_abi_key, present_abi_key, "and so is the ABI rlib it linked");
     let cache = Cache::at(root.path()).unwrap();
@@ -281,4 +285,131 @@ fn concurrent_opens_of_one_directory_both_succeed() {
     }
     let left: Vec<_> = std::fs::read_dir(dir.path().join("rust")).expect("rust dir").map(|e| e.expect("entry").file_name()).collect();
     assert!(left.is_empty(), "no probe stays behind: {left:?}");
+}
+
+/// The resistor alone, compiled into a cache of its own.
+struct CachedResistor;
+
+impl CachedResistor {
+    /// The transpiler of the resistor alone at 1 kΩ.
+    fn transpiler() -> Transpiler {
+        let mut b = IrBuilder::new();
+        let body = Devices::resistor(&mut b);
+        let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
+        Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// The transpiler of a resistor of a fixed 1 kΩ, `i(p, n) +> v(p, n) / 1000.0`: a body with no param, so no discrete
+    /// pin and no row of the table file.
+    fn fixed() -> Transpiler {
+        let mut b = IrBuilder::new();
+        let electrical = Devices::electrical(&mut b);
+        let mut e = ExpressionBuilder::new(&mut b, "fixed.msl", 2, 5);
+        let voltage = e.probe(Terminal::Node(0), Terminal::Node(1));
+        let resistance = e.real(1000.0);
+        let value = e.binary(BinaryOp::Div, voltage, resistance);
+        let statement = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
+        let at = |column: u32| IrOrigin { file: "fixed.msl".into(), line: 1, column };
+        let port = |name: &str, column| BodyNode { name: name.into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: at(column) };
+        let body = b.body(BodySpec {
+            name: "fixed".into(),
+            origin: at(1),
+            params: vec![],
+            nodes: vec![port("p", 13), port("n", 28)],
+            branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
+            limits: vec![],
+            stimuli: vec![],
+            locals: vec![],
+            analog: Some(vec![statement]),
+            children: vec![],
+        });
+        let top = Devices::alone(&mut b, body, "F", 1, vec![]);
+        Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"))
+    }
+}
+
+// FS-P4 AC 5 (C28): the table bytes are a part of the key. The code of a design unchanged and one byte of its tables
+// changed is another key, for the design and not for the ABI library; the entry `compile` placed is found under the key
+// of the tables it printed and under no other.
+#[test]
+fn a_changed_table_is_another_cache_entry() {
+    let root = tempfile::tempdir().unwrap();
+    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let transpiler = CachedResistor::transpiler();
+    let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!compiled.report().cache_hit, "the first compile builds");
+    let printed = transpiler.printed().expect("the design prints");
+    let runtime = piperine_transpile::runtime::Runtime::files(transpiler.digital() || transpiler.loops());
+    let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
+    let mut changed = printed.tables.clone();
+    let last = changed.len() - 1;
+    changed[last] ^= 1;
+    let (key, abi_key) = Transpiler::cache_keys(&printed.source, &printed.tables, &runtime, &version, AbiSource::FILES);
+    let (changed_key, changed_abi_key) = Transpiler::cache_keys(&printed.source, &changed, &runtime, &version, AbiSource::FILES);
+    let (shorter_key, _) = Transpiler::cache_keys(&printed.source, &printed.tables[..last], &runtime, &version, AbiSource::FILES);
+    assert_ne!(key, changed_key, "a changed table is a changed key");
+    assert_ne!(key, shorter_key, "a shorter table is a changed key");
+    assert_eq!(abi_key, changed_abi_key, "the ABI library does not depend on a design's tables");
+    let cache = Cache::at(root.path()).unwrap();
+    assert_eq!(cache.entry(&key).map(|entry| entry.directory().to_path_buf()), Some(compiled.entry().directory().to_path_buf()), "`compile` placed its entry under the key of its tables");
+    assert!(cache.entry(&changed_key).is_none(), "no entry answers for the changed tables: they are built, never loaded");
+}
+
+// FS-P4 AC 5 (C28): the entry holds the table file the library was built with, and its manifest records that file's
+// hash beside the library's.
+#[test]
+fn the_manifest_records_the_hash_of_the_table_file() {
+    let root = tempfile::tempdir().unwrap();
+    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let transpiler = CachedResistor::transpiler();
+    let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    let entry = compiled.entry();
+    let written = std::fs::read(entry.tables()).expect("the entry holds tables.bin");
+    assert_eq!(written, transpiler.printed().expect("the design prints").tables, "the entry's file is the printed table");
+    let manifest = entry.manifest().unwrap();
+    assert_eq!(manifest.tables_sha256, piperine_transpile::CacheManifest::hash(&written));
+    assert_eq!(manifest.tables_sha256.len(), 64);
+    assert_ne!(manifest.tables_sha256, manifest.library_sha256);
+    let text = std::fs::read_to_string(entry.manifest_path()).unwrap();
+    assert!(text.lines().any(|line| line == format!("tables-sha256: {}", manifest.tables_sha256)), "{text}");
+}
+
+// FS-24 (T24): a design with no row (its body has no discrete pin) writes a table file of a header and no section; its
+// source brings the file in by `include_bytes!` and opens it once, and the library built from both loads and binds.
+#[test]
+fn a_design_without_rows_loads_with_an_empty_table() {
+    let root = tempfile::tempdir().unwrap();
+    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let transpiler = CachedResistor::fixed();
+    let printed = transpiler.printed().expect("the design prints");
+    let tables = piperine_transpile::runtime::tables::LibraryTables::open(&printed.tables).unwrap_or_else(|f| panic!("{}", f.message));
+    assert!(tables.sections().is_empty(), "no section yet");
+    assert_eq!(&printed.tables[..4], b"PIPT");
+    assert!(printed.source.contains("include_bytes!(\"tables.bin\")"), "the source brings the file in");
+    assert_eq!(printed.source.matches("runtime::LibraryTables::open(").count(), 1, "the source opens the file once");
+    let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    assert!(compiled.circuit().is_ok(), "the library built with the empty table loads and binds");
+}
+
+// FS-P7 AC 13 (T46): a cold open prints the design once: the print that keys the cache is the text `rustc` builds, and
+// the compile prints nothing again; the text the build wrote is the text the first print gave
+#[test]
+fn a_cold_open_prints_the_design_once() {
+    let root = tempfile::tempdir().unwrap();
+    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let mut b = IrBuilder::new();
+    let body = Devices::resistor(&mut b);
+    let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
+    let transpiler = Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(transpiler.prints(), 0, "planning prints nothing");
+    let source = transpiler.source().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(transpiler.prints(), 1, "the print of an open");
+    let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!compiled.report().cache_hit, "a cold open builds");
+    assert_eq!(transpiler.prints(), 1, "the build takes the text the open printed");
+    assert_eq!(std::fs::read_to_string(compiled.source_path()).unwrap(), source, "rustc built the printed text");
+    // a transpiler whose first act is the compile prints once too
+    let fresh = Transpiler::new(Arc::new(transpiler.ir().clone())).unwrap_or_else(|e| panic!("{e}"));
+    fresh.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(fresh.prints(), 1, "the compile's own print");
 }

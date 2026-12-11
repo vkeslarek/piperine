@@ -5,9 +5,10 @@ use super::AnalogLowering;
 use piperine_ir::{ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::bound_lets::NamedValues;
 use crate::refusal::forms::AnalogForm;
 use crate::types::Callee;
-use crate::pom::{BehaviorKind, BuiltinKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind};
+use crate::pom::{BehaviorKind, BuiltinKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
@@ -17,6 +18,12 @@ impl AnalogLowering<'_, '_, '_> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         let blocks = data.behaviors.clone();
         let mut stmts = None;
+        // the body `let`s the `analog` blocks read twice or more are bound once, at the top (`bound_lets.rs`)
+        let bodies: Vec<BodyStatementId> = blocks.iter().filter_map(|block| match &self.state.design.declaration_data(*block).kind {
+            DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog => Some(behavior.body.clone()),
+            _ => None,
+        }).flatten().collect();
+        scope.values.named = NamedValues::of_function(self.values().count_named_reads(&bodies));
         for block in blocks {
             let decl = self.state.design.declaration_data(block).clone();
             let DeclarationKind::Behavior(behavior) = &decl.kind else { continue };
@@ -36,6 +43,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             stmts.get_or_insert_with(Vec::new).extend(lowered);
         }
+        scope.values.named = NamedValues::default();
         // The `bound_step` calls met under a condition or in a nested block go last, at the top.
         let steps = std::mem::take(&mut scope.analog.hoisted_steps);
         if !steps.is_empty() {

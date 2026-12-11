@@ -164,3 +164,46 @@ fn the_oscillator_is_left_out_for_its_delay() {
     // the top declares the carriers its children meet on and runs nothing of its own
     assert_eq!(candidates.standing(design.instance("Top")), &InstanceStanding::Inert);
 }
+
+/// The scan the candidates made of an array net before the set of array nets: whether a carrier of `instance` is bound
+/// to a net that an array carrier of the net's declarer holds.
+struct ArrayNetScan;
+
+impl ArrayNetScan {
+    /// Whether `instance` binds a carrier to an array net, by the scan of each net's declarer.
+    fn binds(instance: piperine_ir::InstanceHandle<'_>) -> bool {
+        (0..instance.body().carriers().len()).filter_map(|c| instance.net(c)).any(|net| {
+            let declarer = net.declared_by();
+            declarer.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.count.is_some() && declarer.net(c).is_some_and(|held| held.id() == net.id()))
+        })
+    }
+
+    /// Flops on two elements of an array signal of the top, one on a plain signal, and the array design of the
+    /// exclusion table.
+    fn designs() -> Vec<String> {
+        let elements = format!(
+            "{CLOCK}{TOGGLE}module Top() {{\n    signal clk: Bit;\n    signal xs: [Bit; 4] = [false; 4];\n    signal q: Bit;\n    let osc = Osc(clk);\n    let first = T(clk, xs[0]);\n    let second = T(clk, xs[2]);\n    let plain = T(clk, q);\n}}\n"
+        );
+        vec![elements, ExclusionDesigns::array_carrier()]
+    }
+}
+
+#[test]
+fn an_array_net_is_excluded_as_the_scan_excludes_it() {
+    for source in ArrayNetScan::designs() {
+        let design = FusionSource::of(&source, "Top");
+        let candidates = design.candidates();
+        for instance in design.ir.instances() {
+            let standing = candidates.standing(instance.id());
+            if matches!(standing, InstanceStanding::Candidate | InstanceStanding::Left(FusionExclusion::ArrayCarrier)) {
+                assert_eq!(standing == &InstanceStanding::Left(FusionExclusion::ArrayCarrier), ArrayNetScan::binds(instance), "{}", instance.path());
+            }
+        }
+    }
+    let design = FusionSource::of(&ArrayNetScan::designs()[0], "Top");
+    let candidates = design.candidates();
+    for path in ["Top.first", "Top.second"] {
+        assert_eq!(candidates.standing(design.instance(path)), &InstanceStanding::Left(FusionExclusion::ArrayCarrier), "{path} is on an element of `xs`");
+    }
+    assert_eq!(candidates.standing(design.instance("Top.plain")), &InstanceStanding::Candidate);
+}

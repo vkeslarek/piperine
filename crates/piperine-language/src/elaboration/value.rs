@@ -13,6 +13,7 @@ mod intrinsics;
 mod iterators;
 mod levels;
 mod methods;
+pub(super) mod bound_lets;
 pub(super) mod patterns;
 mod repr;
 mod returns;

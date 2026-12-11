@@ -3,12 +3,11 @@
 pub mod runtime;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
-use piperine_abi::layout::F64;
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, SmallSignalSourceIndex, TermIndex, WritePosition};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::thunk::Thunk;
 use runtime::{RealDual, RuntimeReal};
 use std::sync::OnceLock;
@@ -25,14 +24,12 @@ pub mod isource {
             static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
-                // pin 0 `dc` @ devices.msl:25:5
-                s.discrete_pin(DiscretePinSpecification::new("dc", &F64, Linkage::parameter()).origin("devices.msl:25:5").initial_value(&f64::to_le_bytes(0.0)));
-                // pin 1 `ac` @ devices.msl:26:5
-                s.discrete_pin(DiscretePinSpecification::new("ac", &F64, Linkage::parameter()).origin("devices.msl:26:5").initial_value(&f64::to_le_bytes(0.0)));
                 // pin 2 `p` @ devices.msl:24:20
                 s.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)).origin("devices.msl:24:20").potential_tolerance(1e-6).flow_tolerance(1e-12));
                 // pin 3 `n` @ devices.msl:24:35
                 s.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)).origin("devices.msl:24:35").potential_tolerance(1e-6).flow_tolerance(1e-12));
+                // discrete pins 0 `dc` to 1 `ac` @ the table file, section (owner 0, kind 1)
+                library_tables_().pins(0).unwrap_or_else(|fault| panic!("the discrete pins of the table file are refused: {}", fault.message)).declare(&mut s);
                 // term 0 `b0.flow` @ devices.msl:28:30
                 s.term(TermSpecification::new("b0.flow", TermOperator::Direct, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:28:30"));
                 // small-signal source 0 `ac` @ devices.msl:28:62
@@ -126,6 +123,12 @@ pub mod isource {
             Err(Fault::new(2, format!("Isource: reaction {} does not exist", reaction.position())))
         }
     }
+}
+
+// design Isource: the table file of the library (tables.bin), opened once @ devices.msl:24:1
+pub fn library_tables_() -> &'static runtime::LibraryTables<'static> {
+    static TABLES: OnceLock<runtime::LibraryTables<'static>> = OnceLock::new();
+    TABLES.get_or_init(|| runtime::LibraryTables::open(include_bytes!("tables.bin")).unwrap_or_else(|fault| panic!("the table file of the library is refused: {}", fault.message)))
 }
 
 // design Isource: the library, one module per body that runs, in body order @ devices.msl:24:1

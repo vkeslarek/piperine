@@ -7,6 +7,7 @@ mod diagnose;
 mod emitted;
 mod imports;
 mod naming;
+mod line_table;
 mod origin;
 mod queries;
 mod scope;

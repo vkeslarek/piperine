@@ -11,6 +11,7 @@ use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, Literal, Lit
 use super::declaration::{DeclarationData, DeclarationKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use super::index::ImplementationIndex;
 use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
 use super::resolution::PomResolution;
 use super::lower::Lowerer;
@@ -53,6 +54,15 @@ pub struct SourceFileRepr {
     pub text: String,
     /// The file's namespace declaration.
     pub root: DeclarationId,
+}
+
+impl SourceFileData {
+    /// The tree the parser returned, as a copy whose lists are as long as their contents: the parser's own tree holds
+    /// the capacity its lists grew by (a list of one path segment holds four), about twice the bytes of the copy for a
+    /// module of many short items. The parser's tree is dropped here, before the file is lowered.
+    pub(crate) fn compact(parsed: ast::File) -> ast::File {
+        parsed.clone()
+    }
 }
 
 impl From<SourceFileRepr> for SourceFileData {
@@ -104,6 +114,29 @@ impl std::fmt::Debug for LanguageItemCell {
 }
 
 impl PartialEq for LanguageItemCell {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// The [`ImplementationIndex`] of a resolved design, built on first use after resolution: a side table, not part of the
+/// serialized form or of equality, as it follows from the declarations.
+#[derive(Default)]
+pub(super) struct ImplementationCell(OnceLock<ImplementationIndex>);
+
+impl Clone for ImplementationCell {
+    fn clone(&self) -> Self {
+        ImplementationCell::default()
+    }
+}
+
+impl std::fmt::Debug for ImplementationCell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ImplementationCell")
+    }
+}
+
+impl PartialEq for ImplementationCell {
     fn eq(&self, _: &Self) -> bool {
         true
     }
@@ -189,6 +222,18 @@ impl Design {
         }
     }
 
+    /// The `impl` blocks of each type, found by one pass over the declarations the first time a resolved design is
+    /// asked. Resolution, which writes the self types, asks [`Design::impls_while_resolving`] instead.
+    pub fn implementations(&self) -> &ImplementationIndex {
+        self.implementations.0.get_or_init(|| ImplementationIndex::of_design(self))
+    }
+
+    /// Forgets the index of the impls, so the next question builds it over the design as it stands: name resolution
+    /// calls it once it has written the last resolution.
+    pub(super) fn forget_implementations(&mut self) {
+        self.implementations = ImplementationCell::default();
+    }
+
     /// The by-name tables, built on first use.
     pub(super) fn tables(&self) -> &Tables {
         self.names.0.get_or_init(|| {
@@ -260,6 +305,13 @@ impl Design {
     pub(crate) fn push_file(&mut self, data: SourceFileData) -> FileId {
         self.files.push(data);
         FileId(self.files.len() as u32 - 1)
+    }
+
+    /// Stores the syntax tree of `file` once the file is lowered. A file is pushed with an empty tree and lowered from
+    /// its compact tree (`SourceFileData::compact`), which is then moved here: one tree of a file lives while the file
+    /// is lowered (the lowering reads nothing of a file's stored tree).
+    pub(crate) fn keep_syntax_tree(&mut self, file: FileId, tree: ast::File) {
+        self.files[file.index()].ast = tree;
     }
 
     /// Records a diagnostic together with the file containing its spans.
@@ -600,6 +652,7 @@ impl DesignBuilder {
             bundle_leaves: Default::default(),
             names: NameTables::default(),
             language_items: LanguageItemCell::default(),
+            implementations: ImplementationCell::default(),
         };
         if !self.graph.crates().is_empty() {
             let mut memory = MemorySources::new();
@@ -694,13 +747,14 @@ impl Design {
         for diagnostic in parsed.diagnostics {
             self.diagnostics.push(DesignDiagnostic { file: id, diagnostic });
         }
+        let tree = SourceFileData::compact(parsed.file);
         let root = self.push_declaration(DeclarationData {
             kind: DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::Root }),
             name: None,
             parent: None,
             children: Vec::new(),
             file: id,
-            span: parsed.file.span.0,
+            span: tree.span.0,
             generics_span: None,
             public: true,
             meta: PomMetadata::default(),
@@ -710,10 +764,11 @@ impl Design {
             path: Some(path.clone()),
             crate_id,
             text: String::from_utf8_lossy(bytes).into_owned(),
-            ast: parsed.file.clone(),
+            ast: ast::File { inner_docs: Vec::new(), items: Vec::new(), span: tree.span },
             root,
         });
-        Lowerer::lower_file(self, id, root, &parsed.file, provider, path, standard_library);
+        Lowerer::lower_file(self, id, root, &tree, provider, path, standard_library);
+        self.keep_syntax_tree(id, tree);
         id
     }
 }

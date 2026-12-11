@@ -1,0 +1,74 @@
+//! Scope: the module-body `let`s an `analog` block reads (§8.2, Appendix C.1.1): a `let` the block reads twice or more
+//! and whose value cannot fault is lowered once, so a chain of them elaborates in a number of expressions linear in its
+//! length; a `let` read once lowers as its inlined twin does.
+
+use piperine_ir::Ir;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+
+/// The designs of the tests: a chain of body `let`s each read twice by the next, and a module of `let`s each read once
+/// beside its twin that writes the expressions where the reads are.
+struct NamedValueSources;
+
+impl NamedValueSources {
+    /// The expressions a link of the chain may cost: the chain is linear when the design stays under this times its
+    /// length.
+    const EXPRESSIONS_PER_LINK: usize = 16;
+
+    /// A module of `links` body `let`s, each reading the one before it twice, the last read twice by the `analog` block.
+    fn chain(links: usize) -> String {
+        let mut lets = vec!["let c0 = g * 0.5;".to_string()];
+        lets.extend((1..links).map(|link| format!("let c{link} = c{previous} + c{previous} * 0.5;", previous = link - 1)));
+        let last = links - 1;
+        format!(
+            "module Chain(a: Electrical) {{ g: f64 = 1.0; {} }}\nanalog for Chain {{ i(a, gnd) +> v(a) * c{last} * 1.0e-3 + c{last} * 1.0e-6; }}\nmodule Top() {{ signal a: Electrical; let chain = Chain(a); }}",
+            lets.join(" ")
+        )
+    }
+
+    /// The expressions of the `let`s each read once: one over params, one over a probe and one under a condition.
+    const READ_ONCE: [(&'static str, &'static str); 3] = [("k", "g * 2.0 + r / 1000.0"), ("p", "v(a) * g"), ("q", "r * 3.0")];
+
+    /// A module whose `analog` block reads each `let` of [`NamedValueSources::READ_ONCE`] once, or, for the twin, the
+    /// same block with each read written as the `let`'s expression.
+    fn read_once(twin: bool) -> String {
+        let read = |name: &str| match NamedValueSources::READ_ONCE.iter().find(|(own, _)| *own == name) {
+            Some((_, value)) if twin => format!("({value})"),
+            _ => name.to_string(),
+        };
+        let lets: Vec<String> = if twin { Vec::new() } else { NamedValueSources::READ_ONCE.iter().map(|(name, value)| format!("let {name} = {value};")).collect() };
+        format!(
+            "module Once(a: Electrical) {{ g: f64 = 2.0; r: f64 = 1000.0; {} }}\nanalog for Once {{ i(a, gnd) +> v(a) / ({} * r) + {} * 1.0e-6; if v(a) > 0.5 {{ i(a, gnd) +> v(a) * {} * 1.0e-9; }} }}\nmodule Top() {{ signal a: Electrical; let once = Once(a); }}",
+            lets.join(" "),
+            read("k"),
+            read("p"),
+            read("q")
+        )
+    }
+
+    /// The number of expressions of an elaborated design.
+    fn expressions(ir: &Ir) -> usize {
+        ir.expressions().count()
+    }
+}
+
+#[test]
+fn a_chain_of_body_lets_read_twice_elaborates_in_linear_expressions() {
+    // FS-25: each link of the chain reads the one before it twice; inlined at each read the design is 2^N expressions,
+    // bound once it is at most 16 N, for N = 20, 200 and 2 000
+    for links in [20, 200, 2_000] {
+        let ir = SourceElaboration::ir(&NamedValueSources::chain(links), "Top");
+        let expressions = NamedValueSources::expressions(&ir);
+        assert!(expressions <= NamedValueSources::EXPRESSIONS_PER_LINK * links, "a chain of {links} links elaborates in {expressions} expressions, over {} per link", NamedValueSources::EXPRESSIONS_PER_LINK);
+        let printed = ir.print_structural();
+        assert_eq!(printed.matches("let ").count() - printed.matches("let chain").count(), links, "each link is bound once, at the top of the block");
+    }
+}
+
+#[test]
+fn a_body_let_read_once_lowers_as_before() {
+    // FS-25: a body `let` the block reads once (over params, over a probe, under a condition) is lowered where it is
+    // read: the design prints the IR of its twin that writes each expression at its read
+    let named = SourceElaboration::ir(&NamedValueSources::read_once(false), "Top");
+    let twin = SourceElaboration::ir(&NamedValueSources::read_once(true), "Top");
+    assert_eq!(named.print_structural(), twin.print_structural(), "a `let` read once lowers as its inlined twin");
+}

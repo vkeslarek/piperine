@@ -1,0 +1,11 @@
+section (owner 0, kind 1): 8 rows of 12 words
+  pin 0 `is` @ devices.msl:32:5 unit `` layout 8/8 [v leaf 11 at 0 x1] linkage Parameter flags 0 initial Some([155, 43, 161, 134, 155, 132, 6, 61]) elements None
+  pin 1 `n` @ devices.msl:33:5 unit `` layout 8/8 [v leaf 11 at 0 x1] linkage Parameter flags 0 initial Some([0, 0, 0, 0, 0, 0, 240, 63]) elements None
+  pin 2 `cj0` @ devices.msl:34:5 unit `` layout 8/8 [v leaf 11 at 0 x1] linkage Parameter flags 0 initial Some([0, 0, 0, 0, 0, 0, 0, 0]) elements None
+  pin 3 `temperature` @ devices.msl:31:1 unit `` layout 8/8 [v leaf 11 at 0 x1] linkage Temperature flags 0 initial None elements None
+  pin 4 `temperature_given` @ devices.msl:31:1 unit `` layout 1/1 [v leaf 1 at 0 x1] linkage TemperatureGiven flags 0 initial None elements None
+  pin 5 `check:is` @ devices.msl:32:5 unit `` layout 1/1 [v leaf 1 at 0 x1] linkage Private flags 16 initial None elements None
+  pin 6 `check:n` @ devices.msl:33:5 unit `` layout 1/1 [v leaf 1 at 0 x1] linkage Private flags 16 initial None elements None
+  pin 7 `check:cj0` @ devices.msl:34:5 unit `` layout 1/1 [v leaf 1 at 0 x1] linkage Private flags 16 initial None elements None
+section (owner 0, kind 2): 2 rows of 4 words
+section (owner 0, kind 3): 2 rows of 4 words

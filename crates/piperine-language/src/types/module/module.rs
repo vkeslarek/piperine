@@ -1,7 +1,7 @@
 //! Modules: params, ports and signals as typed nodes, module-body `let`s, and the placement of
 //! one module in another (§8.1): node arguments by nature and count, param block by type.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::refusal::RefusedForm;
 use crate::refusal::forms::StructureForm;
@@ -600,7 +600,7 @@ impl ModuleTyping<'_, '_> {
     /// holds (§5.2.6, §8.2.21), so it is `E0223` only once every element is handed (`handed_initial_values`).
     pub(in crate::types) fn handed_drives(&mut self) {
         let handed = self.state.carriers.take_handed();
-        let mut given: Vec<(DeclarationId, crate::types::carrier::element_target::Element)> = Vec::new();
+        let mut given = crate::types::carrier::book::GivenElements::default();
         let mut clean: Vec<(DeclarationId, crate::types::carrier::element_target::Element, Span, FileId)> = Vec::new();
         for (decl, element, span, file) in handed {
             // the element as the source names it: `mem[2]`, `lanes[1].a` for a field of an array of bundles
@@ -609,8 +609,7 @@ impl ModuleTyping<'_, '_> {
             if matches!(self.state.result.carriers.get(&decl).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, .. }) if NatureRules::of(self.state.design, *nature).resolved) {
                 continue;
             }
-            let twice = given.iter().any(|(d, e)| *d == decl && e.overlaps(element));
-            given.push((decl, element));
+            let twice = given.give(decl, element);
             // an element only the elaborator folds is judged there against the whole-carrier drives too (`elab/drive_overlaps.rs`)
             let whole_drive = element != crate::types::carrier::element_target::Element::Unfolded && self.state.carriers.drives_whole(decl);
             let driven_here = whole_drive || self.state.carriers.drives_element(decl, element);
@@ -634,6 +633,10 @@ impl ModuleTyping<'_, '_> {
     /// that element's. A length not known yet leaves the judgement to the elaborator of each instance.
     fn handed_initial_values(&mut self, handed: &[(DeclarationId, crate::types::carrier::element_target::Element, Span, FileId)]) {
         let mut judged = BTreeSet::new();
+        let mut handed_of: BTreeMap<DeclarationId, Vec<crate::types::carrier::element_target::Element>> = BTreeMap::new();
+        for (decl, element, _, _) in handed {
+            handed_of.entry(*decl).or_default().push(*element);
+        }
         for (decl, _, span, file) in handed {
             // a leaf of a bundle starts at the default of its field, which the instance that holds the drive repeats: no second initial value
             if !judged.insert(*decl) || !self.carriers().has_initial(*decl) || self.state.design.leaf_owner(*decl).is_some() {
@@ -641,7 +644,7 @@ impl ModuleTyping<'_, '_> {
             }
             let Some(held) = self.state.result.carriers.get(decl).cloned() else { continue };
             let mut coverage = ElementCoverage::of(&held);
-            for (_, element, _, _) in handed.iter().filter(|(carrier, ..)| carrier == decl) {
+            for element in handed_of.get(decl).into_iter().flatten() {
                 coverage.cover(*element);
             }
             if coverage.is_deferred() {

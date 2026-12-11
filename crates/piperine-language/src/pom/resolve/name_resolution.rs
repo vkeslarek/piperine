@@ -97,5 +97,6 @@ impl<'design> NameResolution<'design> {
         }
         design.sort_diagnostics();
         design.index = super::super::index::IndexBuilder::new(design).build();
+        design.forget_implementations();
     }
 }

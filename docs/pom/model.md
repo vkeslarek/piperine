@@ -185,6 +185,7 @@ The owning, immutable object model of one set of sources. Build it with `Design:
 | `diagnostics` | `Vec<DesignDiagnostic>` | Parse, loading and resolution diagnostics, in file then source order. Read with `diagnostics()`. |
 | `index` | `PomIndex` | The reverse tables. |
 | `names` | by-name tables | Sorted maps (name to declaration ids in source order; module and name to ports, params and signals) behind `Design::module`, `nature`, `struct_named`, `function` and `ReflectedModule::port`, `param`, `signal`. Built on first use from the finished arenas, never serialized, never part of equality, so a design read from JSON has them too. |
+| `implementations` | `ImplementationIndex` | The `impl` blocks of each type, by the declaration their self type resolved to, in declaration order. Built by one pass over the declarations on first use after resolution, never serialized, never part of equality. Read with `Design::implementations()`. |
 | `expression_parent / expression_statement` | `Vec<Option<BodyExpressionId>>`, `Vec<Option<BodyStatementId>>` | Side tables by `BodyExpressionId`, filled once after lowering from the one child enumeration: the expression that contains each one, and the statement that holds it directly. Read with `ReflectedExpression::parent` and `ReflectedExpression::statement`; `check()` verifies them against `ReflectedExpression::children`. |
 
 ### `DesignBuilder`
@@ -1286,6 +1287,21 @@ The three reverse tables, each indexed by `DeclarationId`. Read them through `Re
 | `references` | `Vec<Vec<ReferenceId>>` | Per declaration: the paths and members that name it, in source order. |
 | `writers` | `Vec<Vec<WriterId>>` | Per declaration: the definitions and commits whose place is rooted at it or ends in it as a member of an instance (`c.w`; the instance's own name is then not written), in source order. |
 | `instantiated_by` | `Vec<Vec<BodyExpressionId>>` | Per module: the instance calls that place it. |
+
+### `ImplementationIndex`
+
+*struct* in `src/pom/index.rs`.
+
+The `impl` blocks of each type: a side table of a resolved design, derived from its declarations and never written into
+the authored tree. `of(target)` answers what a scan of every declaration answers (the impls whose self type, under
+arrays and `flip`, is a path that resolved to `target`), in declaration order; `declarations_visited()` counts the
+declarations the one pass that built it visited. Read it through `Design::implementations()`; resolution, which still
+writes the self types, never builds it.
+
+| Storage (private) | Type | Meaning |
+| --- | --- | --- |
+| `by_target` | `BTreeMap<DeclarationId, Vec<DeclarationId>>` | Per type that has one: its impls, in declaration order. |
+| `declarations_visited` | `usize` | The declarations the pass visited. |
 
 ## Language items
 

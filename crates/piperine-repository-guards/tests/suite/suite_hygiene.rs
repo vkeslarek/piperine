@@ -430,7 +430,7 @@ impl OnDemandManifest {
 /// directory, target name, why. `test = false` is a way to say "by name only", never a way to
 /// switch a test off, so every flagged target is named here and in `examples/buck/README.md`'s
 /// "On demand" block (`on_demand_targets_are_registered`).
-const ON_DEMAND_TARGETS: [(&str, &str, &str); 16] = [
+const ON_DEMAND_TARGETS: [(&str, &str, &str); 18] = [
     ("crates/piperine-parity", "buck_whole", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_dpwm", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_control", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
@@ -441,7 +441,9 @@ const ON_DEMAND_TARGETS: [(&str, &str, &str); 16] = [
     ("crates/piperine-api", "buck_long", "the 600 us start of `examples/buck` through the host library; run by name (MD-77)"),
     ("crates/piperine-api", "buck_accuracy", "the first 100 us of `examples/buck` against a reference a hundred times finer, and its power stage timed beside ngspice; run by name (MD-77, test-suite-speed)"),
     ("crates/piperine-api", "digital_bench", "the timed bench of digital-only designs beside its Verilator twins, alone on the machine; run by name (digital-performance)"),
+    ("crates/piperine-api", "compile_bench", "the timed cold and warm open of the six series of designs, a process per case, alone on the machine; run by name (front-end-scaling)"),
     ("crates/piperine-api", "digital_bench_heap", "the memory and allocation gates of the digital bench under the counting allocator, alone on the machine; run by name (digital-performance)"),
+    ("crates/piperine-api", "compile_bench_heap", "the bytes the host holds after each stage of an open under the counting allocator, alone on the machine; run by name (front-end-scaling)"),
     ("crates/piperine-numbers", "floats_exhaustive", "every `f16` transcendental over all inputs, 27 minutes of processor time; run by name when `piperine-numbers` changes (test-suite-speed)"),
     ("crates/piperine-cli", "buck", "the binary on `examples/buck`'s `idle` and `startup` runs; run by name (MD-77)"),
     (".", "buck_scenarios", "SPEC S2 to S10 of `examples/buck` under a Rust host; run by name (MD-77)"),
@@ -586,7 +588,9 @@ fn the_on_demand_targets_are_the_buck_set() {
         "crates/piperine-api:buck_long",
         "crates/piperine-api:buck_accuracy",
         "crates/piperine-api:digital_bench",
+        "crates/piperine-api:compile_bench",
         "crates/piperine-api:digital_bench_heap",
+        "crates/piperine-api:compile_bench_heap",
         "crates/piperine-numbers:floats_exhaustive",
         "crates/piperine-cli:buck",
         "crates/piperine-cli:book_buck",

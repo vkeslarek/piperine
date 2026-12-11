@@ -20,17 +20,74 @@ use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, Stateme
 use piperine_plan::{BodyPlan, DerivePlan, FusionMode, PlanMode};
 
 use crate::TranspileError;
+use crate::print::analog::chunks::BlockChunks;
+use crate::runtime::tables::TableSection;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
-use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, Text, TypeItems, ExpressionPrinter};
+use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter};
 
 /// Prints a design.
 #[derive(Debug)]
 pub struct LibraryPrinter;
 
+/// A printed design: its Rust source (`design.rs`) and its table file (`tables.bin`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrintedDesign {
+    /// The Rust source.
+    pub source: String,
+    /// The bytes of the table file the source brings in by `include_bytes!`.
+    pub tables: Vec<u8>,
+}
+
 impl LibraryPrinter {
+    /// The word of the function the library opens its table file with (`library_tables_`).
+    pub const TABLES: &'static str = "library_tables";
+
     /// `ir` as one Rust source text; `plans` holds one entry per body, `None` for a body with
-    /// nothing to run; `units`, when given, adds the module of each domain's unit after the bodies' own.
+    /// nothing to run; `units`, when given, adds the module of each domain's unit after the bodies' own. The design's
+    /// derive plan is computed here: a caller that holds one prints with `design_with_derive_plan`.
     pub fn design(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>) -> Result<String, TranspileError> {
+        LibraryPrinter::design_with_derive_plan(ir, plans, units, &DerivePlan::of(ir))
+    }
+
+    /// `LibraryPrinter::design`, the derive functions printed from `derived`, the design's derive plan.
+    pub fn design_with_derive_plan(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<String, TranspileError> {
+        LibraryPrinter::printed(ir, plans, units, derived).map(|printed| printed.source)
+    }
+
+    /// The design as its Rust source and the table file the source brings in (`tables.bin`): what a cache entry
+    /// holds beside the library.
+    pub fn printed(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<PrintedDesign, TranspileError> {
+        LibraryPrinter::printed_with_block_bound(ir, plans, units, derived, BlockChunks::BOUND)
+    }
+
+    /// `LibraryPrinter::printed` with a `terms` block over `bound` statements printed in runs of `bound`
+    /// (`BlockChunks`): the tests compare a body split and unsplit by it; a design is printed at `BlockChunks::BOUND`.
+    pub fn printed_with_block_bound(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, bound: usize) -> Result<PrintedDesign, TranspileError> {
+        let source = LibraryPrinter::source(ir, plans, units, derived, bound)?;
+        Ok(PrintedDesign { source, tables: LibraryPrinter::tables(ir, plans, units).finish() })
+    }
+
+    /// The table file of the design: the discrete pins of each body that runs (owned by its body index) and of each
+    /// fused unit (owned by `TableSection::unit_owner`), each in the order of its shape, and the run tables of each
+    /// fused unit.
+    fn tables(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>) -> TableWriter {
+        let mut tables = TableWriter::new();
+        for body in ir.bodies() {
+            if let Some(plan) = plans.get(body.id().index()).and_then(Option::as_ref) {
+                tables.shape_pins(body.id().index() as u32, plan.builder());
+            }
+        }
+        for (k, unit) in units.map_or(&[][..], |units| &units.shapes).iter().enumerate() {
+            tables.shape_pins(TableSection::unit_owner(k as u32), &unit.builder);
+        }
+        for module in units.map_or(&[][..], |units| &units.modules) {
+            tables.sections(&module.rows);
+        }
+        tables
+    }
+
+    /// The Rust source of the design.
+    fn source(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, bound: usize) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -41,8 +98,7 @@ impl LibraryPrinter {
         let mut shapes = ShapePrinter::new();
 
         // The IR functions the running bodies reach, in arena order.
-        let derived = DerivePlan::of(ir);
-        let functions = Self::reached(ir, &running, &derived);
+        let functions = Self::reached(ir, &running, derived);
         let mut printed_names = BTreeSet::new();
         for f in &functions {
             let name = Text::identifier(ir.function(*f).name());
@@ -73,7 +129,7 @@ impl LibraryPrinter {
                 taken.insert(module.clone());
             }
             let strukt = Text::identifier(&Self::camel(&Text::spelled_cased(body.name())));
-            let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses)?;
+            let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses, bound)?;
             modules.push((body.name().to_string(), module, strukt, text));
         }
         for (index, unit) in units.map_or(&[][..], |units| &units.modules).iter().enumerate() {
@@ -115,6 +171,8 @@ impl LibraryPrinter {
             t.line(text);
         }
         t.line("");
+        Self::tables_item(&mut t, design, &at);
+        t.line("");
         t.comment(&format!("design {design}: the library, one module per body that runs, in body order"), &at);
         t.line("#[unsafe(no_mangle)]");
         t.line("pub extern \"C\" fn piperine_abi_1() -> *const RawLibrary {");
@@ -139,11 +197,24 @@ impl LibraryPrinter {
             t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::of({design:?}, \"piperine-transpile\", modules))"));
         });
         t.line("}");
-        if let Some(derive) = DerivePrinter::text(ir, &derived)? {
+        if let Some(derive) = DerivePrinter::text(ir, derived)? {
             t.line("");
             t.line(&derive);
         }
         Ok(t.finish())
+    }
+
+    /// The table file of the library: `tables.bin`, brought in by `include_bytes!` and opened once, its header checked
+    /// (design.md §6.3). A table the runtime refuses is a panic naming its fault, as a shape the plan froze is.
+    fn tables_item(t: &mut Text, design: &str, at: &piperine_ir::IrOrigin) {
+        let name = Text::generated(LibraryPrinter::TABLES);
+        t.comment(&format!("design {design}: the table file of the library (tables.bin), opened once"), at);
+        t.line(&format!("pub fn {name}() -> &'static runtime::LibraryTables<'static> {{"));
+        t.indented(|t| {
+            t.line("static TABLES: OnceLock<runtime::LibraryTables<'static>> = OnceLock::new();");
+            t.line("TABLES.get_or_init(|| runtime::LibraryTables::open(include_bytes!(\"tables.bin\")).unwrap_or_else(|fault| panic!(\"the table file of the library is refused: {}\", fault.message)))");
+        });
+        t.line("}");
     }
 
     /// The `pub mod` of one body.
@@ -154,11 +225,12 @@ impl LibraryPrinter {
         strukt: &str,
         shapes: &mut ShapePrinter,
         uses: &mut BTreeSet<&'static str>,
+        bound: usize,
     ) -> Result<String, TranspileError> {
         let name = body.name();
         let at = body.origin();
         Self::distinct_names(body)?;
-        let analog = AnalogPrinter::new(*body, plan);
+        let analog = AnalogPrinter::new(*body, plan).with_block_bound(bound);
         let digital = DigitalPrinter::new(*body, plan);
         let mut functions = Vec::new();
         let mut arms = Vec::new();
@@ -233,7 +305,7 @@ impl LibraryPrinter {
         if !body.traces().is_empty() {
             uses.insert("runtime::Carried");
         }
-        let shape = shapes.prototype(plan.builder());
+        let shape = shapes.prototype(plan.builder(), body.id().index() as u32);
 
         let mut t = Text::new();
         t.comment(&format!("body {name}"), at);

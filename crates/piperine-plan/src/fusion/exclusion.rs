@@ -1,8 +1,10 @@
 //! `FusionExclusion` and `FusionCandidates` (design.md §8.1 step 1): per placed instance, fusable, or the first
 //! exclusion of the table that holds for its body. A reaction that emits a record is no exclusion (OQ4).
 
+use std::collections::BTreeSet;
+
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, CarrierRole, EventSource, Expression, ExpressionId, InstanceHandle, InstanceId, Ir, Statement};
+use piperine_ir::{Body, CarrierRole, EventSource, Expression, ExpressionId, InstanceHandle, InstanceId, Ir, IrNetId, Statement};
 
 use crate::plan::{BodyPlan, PlanMode, PlanSource};
 
@@ -154,24 +156,37 @@ impl FusionCandidates {
     /// instances.
     pub fn of(ir: &Ir, plans: &[Option<BodyPlan>]) -> FusionCandidates {
         let by_body: Vec<Option<InstanceStanding>> = ir.bodies().map(|body| plans.get(body.id().index()).and_then(Option::as_ref).map(|plan| Self::standing_of(body, plan))).collect();
+        let array_nets = Self::array_nets(ir);
         let standings = ir
             .instances()
             .map(|instance| match by_body[instance.body().id().index()].clone() {
                 // a carrier on an element or a window of an array net is an array carrier of the placement
-                Some(InstanceStanding::Candidate) if Self::binds_an_array_net(instance) => InstanceStanding::Left(FusionExclusion::ArrayCarrier),
+                Some(InstanceStanding::Candidate) if Self::binds_an_array_net(instance, &array_nets) => InstanceStanding::Left(FusionExclusion::ArrayCarrier),
                 standing => standing.unwrap_or(InstanceStanding::Inert),
             })
             .collect();
         FusionCandidates { standings }
     }
 
-    /// Whether a carrier of `instance` is bound to an array net (an element or a window of it): the unit's port of that
-    /// net would be the whole array.
-    fn binds_an_array_net(instance: InstanceHandle<'_>) -> bool {
-        (0..instance.body().carriers().len()).filter_map(|c| instance.net(c)).any(|net| {
-            let declarer = net.declared_by();
-            declarer.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.count.is_some() && declarer.net(c).is_some_and(|held| held.id() == net.id()))
-        })
+    /// The array nets of `ir`: each net an array carrier of the instance that declares it is bound to, found in one pass
+    /// over the instances' array carriers.
+    fn array_nets(ir: &Ir) -> BTreeSet<IrNetId> {
+        let mut nets = BTreeSet::new();
+        for instance in ir.instances() {
+            for (c, _) in instance.body().carriers().iter().enumerate().filter(|(_, carrier)| carrier.count.is_some()) {
+                let Some(net) = instance.net(c) else { continue };
+                if net.declared_by().id() == instance.id() {
+                    nets.insert(net.id());
+                }
+            }
+        }
+        nets
+    }
+
+    /// Whether a carrier of `instance` is bound to an array net (an element or a window of it), one of `array_nets`: the
+    /// unit's port of that net would be the whole array.
+    fn binds_an_array_net(instance: InstanceHandle<'_>, array_nets: &BTreeSet<IrNetId>) -> bool {
+        (0..instance.body().carriers().len()).filter_map(|c| instance.net(c)).any(|net| array_nets.contains(&net.id()))
     }
 
     /// The standing of an instance of body `body`, planned as `plan`.

@@ -3,12 +3,12 @@
 pub mod runtime;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
-use piperine_abi::layout::{BIT, F64, HIGH, LOW};
+use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, LimitIndex, ReactionIndex, ReadPosition, TermIndex, WritePosition};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::thunk::Thunk;
 use runtime::{RealDual, RuntimeReal};
 use std::sync::OnceLock;
@@ -59,26 +59,12 @@ pub mod diode {
             static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
-                // pin 0 `is` @ devices.msl:32:5
-                s.discrete_pin(DiscretePinSpecification::new("is", &F64, Linkage::parameter()).origin("devices.msl:32:5").initial_value(&f64::to_le_bytes(1e-14)));
-                // pin 1 `n` @ devices.msl:33:5
-                s.discrete_pin(DiscretePinSpecification::new("n", &F64, Linkage::parameter()).origin("devices.msl:33:5").initial_value(&f64::to_le_bytes(1.0)));
-                // pin 2 `cj0` @ devices.msl:34:5
-                s.discrete_pin(DiscretePinSpecification::new("cj0", &F64, Linkage::parameter()).origin("devices.msl:34:5").initial_value(&f64::to_le_bytes(0.0)));
                 // pin 3 `a` @ devices.msl:31:18
                 s.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(0)).origin("devices.msl:31:18").potential_tolerance(1e-6).flow_tolerance(1e-12));
                 // pin 4 `k` @ devices.msl:31:33
                 s.continuous_pin(ContinuousPinSpecification::new("k", Linkage::port(1)).origin("devices.msl:31:33").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // pin 5 `temperature` @ devices.msl:31:1
-                s.discrete_pin(DiscretePinSpecification::new("temperature", &F64, Linkage::temperature()).origin("devices.msl:31:1"));
-                // pin 6 `temperature_given` @ devices.msl:31:1
-                s.discrete_pin(DiscretePinSpecification::new("temperature_given", &BIT, Linkage::temperature_given()).origin("devices.msl:31:1"));
-                // pin 7 `check:is` @ devices.msl:32:5
-                s.discrete_pin(DiscretePinSpecification::new("check:is", &BIT, Linkage::private()).origin("devices.msl:32:5").flag(DiscretePinFlag::WhereCondition));
-                // pin 8 `check:n` @ devices.msl:33:5
-                s.discrete_pin(DiscretePinSpecification::new("check:n", &BIT, Linkage::private()).origin("devices.msl:33:5").flag(DiscretePinFlag::WhereCondition));
-                // pin 9 `check:cj0` @ devices.msl:34:5
-                s.discrete_pin(DiscretePinSpecification::new("check:cj0", &BIT, Linkage::private()).origin("devices.msl:34:5").flag(DiscretePinFlag::WhereCondition));
+                // discrete pins 0 `is` to 7 `check:cj0` @ the table file, section (owner 0, kind 1)
+                library_tables_().pins(0).unwrap_or_else(|fault| panic!("the discrete pins of the table file are refused: {}", fault.message)).declare(&mut s);
                 // term 0 `b0.flow` @ devices.msl:41:17
                 s.term(TermSpecification::new("b0.flow", TermOperator::Direct, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:41:17"));
                 // term 1 `b0.charge` @ devices.msl:41:17
@@ -304,6 +290,12 @@ pub mod diode {
             Err(Fault::new(2, format!("Diode: reaction {} does not exist", reaction.position())))
         }
     }
+}
+
+// design Diode: the table file of the library (tables.bin), opened once @ devices.msl:31:1
+pub fn library_tables_() -> &'static runtime::LibraryTables<'static> {
+    static TABLES: OnceLock<runtime::LibraryTables<'static>> = OnceLock::new();
+    TABLES.get_or_init(|| runtime::LibraryTables::open(include_bytes!("tables.bin")).unwrap_or_else(|fault| panic!("the table file of the library is refused: {}", fault.message)))
 }
 
 // design Diode: the library, one module per body that runs, in body order @ devices.msl:31:1

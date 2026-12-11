@@ -52,6 +52,8 @@ pub struct BenchCase {
     pub elements: u64,
     /// Whether the case runs only under `DIGITAL_BENCH_HEAVY=1`.
     pub heavy: bool,
+    /// Whether the case is a million elements, which the compile bench runs only under `COMPILE_BENCH_MILLION=1`.
+    pub million: bool,
 }
 
 impl BenchCase {
@@ -88,6 +90,7 @@ impl BenchCase {
             rule,
             elements: 0,
             heavy: false,
+            million: false,
         }
     }
 }
@@ -101,6 +104,80 @@ pub enum SeriesKind {
     Pipeline,
     /// A combinational chain of definitions.
     Chain,
+    /// Rows of one module of a thousand toggle flops on the shared clock: the size is the rows times a thousand.
+    Grid,
+    /// Toggle flops placed by one `for` loop over an array signal: one source line however many flops.
+    Generated,
+    /// The toggle flops of `Flops`, each placed through an `alias` of the leaf module (`alias Toggle = T;`).
+    Aliased,
+    /// Leaf modules each defined once and placed once, each adding its own step to a counter: the cost of a module
+    /// definition. Measured only: no gate judges it.
+    Definitions,
+    /// A resistor ladder driven by a voltage source, a series and a shunt resistor per section: the cost of an analog
+    /// element. Measured only: no gate judges it.
+    Ladder,
+}
+
+/// The series the compile bench opens, and the sizes of each.
+pub struct CompileSeries;
+
+impl CompileSeries {
+    /// The series, in the order the report lists them.
+    pub fn all() -> Vec<BenchSeries> {
+        [SeriesKind::Flops, SeriesKind::Pipeline, SeriesKind::Chain, SeriesKind::Grid, SeriesKind::Generated, SeriesKind::Aliased].into_iter().map(|kind| BenchSeries { kind }).collect()
+    }
+
+    /// The two series the bench measures and no gate judges: a module definition per element, and an analog ladder.
+    pub fn measured_only() -> Vec<BenchSeries> {
+        [SeriesKind::Definitions, SeriesKind::Ladder].into_iter().map(|kind| BenchSeries { kind }).collect()
+    }
+
+    /// Every case of every series at every compile size, series by series, ascending, the measured-only series last,
+    /// each as an id: a case's source is not built until it is asked for, since the largest are tens of megabytes.
+    pub fn ids() -> Vec<CompileCaseId> {
+        CompileSeries::all().into_iter().chain(CompileSeries::measured_only()).flat_map(|series| series.compile_sizes().iter().map(move |&size| CompileCaseId { series, size })).collect()
+    }
+
+    /// The case named `name`, with its source built; `None` for a name no id has.
+    pub fn named(name: &str) -> Option<BenchCase> {
+        CompileSeries::ids().into_iter().find(|id| id.name() == name).map(|id| id.case())
+    }
+}
+
+/// A series and a size of the compile bench: what names a case before its source is built.
+#[derive(Clone, Copy, Debug)]
+pub struct CompileCaseId {
+    /// The series.
+    pub series: BenchSeries,
+    /// The elements.
+    pub size: usize,
+}
+
+impl CompileCaseId {
+    /// The name of the case: the series' then the size.
+    pub fn name(&self) -> String {
+        format!("{}{}", self.series.name(), self.size)
+    }
+
+    /// Whether the case is heavy (a hundred thousand elements or more).
+    pub fn heavy(&self) -> bool {
+        self.series.is_heavy(self.size)
+    }
+
+    /// Whether the case is a million elements.
+    pub fn million(&self) -> bool {
+        self.series.is_million(self.size)
+    }
+
+    /// Whether the case is measured only: it runs when it or its series is named, and no gate judges it.
+    pub fn measured_only(&self) -> bool {
+        self.series.is_measured_only()
+    }
+
+    /// The case, its source built.
+    pub fn case(&self) -> BenchCase {
+        self.series.case(self.size)
+    }
 }
 
 /// One scaling series: the same design at growing sizes.
@@ -114,6 +191,12 @@ impl BenchSeries {
     /// The size from which a case is heavy.
     pub const HEAVY_SIZE: usize = 100_000;
 
+    /// The size from which a case is a million.
+    pub const MILLION_SIZE: usize = 1_000_000;
+
+    /// The flops one row of a `Grid` case holds.
+    pub const ROW_SIZE: usize = 1_000;
+
     /// The three series.
     pub fn all() -> [BenchSeries; 3] {
         [BenchSeries { kind: SeriesKind::Flops }, BenchSeries { kind: SeriesKind::Pipeline }, BenchSeries { kind: SeriesKind::Chain }]
@@ -125,15 +208,43 @@ impl BenchSeries {
             SeriesKind::Flops => "flops",
             SeriesKind::Pipeline => "pipeline",
             SeriesKind::Chain => "chain",
+            SeriesKind::Grid => "grid",
+            SeriesKind::Generated => "genflops",
+            SeriesKind::Aliased => "aliasflops",
+            SeriesKind::Definitions => "modules",
+            SeriesKind::Ladder => "ladder",
         }
     }
 
-    /// The sizes of the series, ascending.
+    /// Whether the series is measured only (`Definitions`, `Ladder`).
+    pub fn is_measured_only(&self) -> bool {
+        matches!(self.kind, SeriesKind::Definitions | SeriesKind::Ladder)
+    }
+
+    /// The sizes of the series of the digital bench, ascending; the series the compile bench adds (`Grid`, `Generated`)
+    /// have none here: they are `compile_sizes` alone.
     pub fn sizes(&self) -> &'static [usize] {
         match self.kind {
             SeriesKind::Flops => &[100, 1_000, 10_000, 100_000],
             SeriesKind::Pipeline | SeriesKind::Chain => &[10, 100, 1_000, 10_000, 100_000],
+            SeriesKind::Grid | SeriesKind::Generated | SeriesKind::Aliased | SeriesKind::Definitions | SeriesKind::Ladder => &[],
         }
+    }
+
+    /// The sizes of the series the compile bench opens, ascending: a thousand to a hundred thousand, and a million for
+    /// the three series that reach it (`flops`, `grid`, `genflops`); a thousand and ten thousand for the measured-only
+    /// series.
+    pub fn compile_sizes(&self) -> &'static [usize] {
+        match self.kind {
+            SeriesKind::Flops | SeriesKind::Grid | SeriesKind::Generated => &[1_000, 10_000, 100_000, 1_000_000],
+            SeriesKind::Pipeline | SeriesKind::Chain | SeriesKind::Aliased => &[1_000, 10_000, 100_000],
+            SeriesKind::Definitions | SeriesKind::Ladder => &[1_000, 10_000],
+        }
+    }
+
+    /// Whether a size is a million case.
+    pub fn is_million(&self, size: usize) -> bool {
+        size >= BenchSeries::MILLION_SIZE
     }
 
     /// Whether a size is a heavy case.
@@ -149,6 +260,7 @@ impl BenchSeries {
             (SeriesKind::Pipeline | SeriesKind::Chain, 10) => 50_000,
             (SeriesKind::Pipeline | SeriesKind::Chain, 100) => 5_000,
             (SeriesKind::Pipeline | SeriesKind::Chain, 1_000) => 500,
+            (SeriesKind::Grid | SeriesKind::Generated | SeriesKind::Aliased | SeriesKind::Definitions | SeriesKind::Ladder, _) => 10,
             (_, 10_000) => 20,
             _ => 3,
         }
@@ -161,11 +273,17 @@ impl BenchSeries {
             SeriesKind::Flops => (BenchCases::flops_source(size), (3 + n, 4 + 2 * n), "n"),
             SeriesKind::Pipeline => (BenchCases::pipeline_source(size, false), (3 + n, 4 + 3 * n), "s0"),
             SeriesKind::Chain => (BenchCases::chain_source(size), (3, 4 + n), "c0"),
+            SeriesKind::Grid => (BenchCases::grid_source(size / BenchSeries::ROW_SIZE), (3 + n, 4 + 2 * n), "n"),
+            SeriesKind::Generated => (BenchCases::generated_source(size), (3 + n, 4 + 2 * n), "n"),
+            SeriesKind::Aliased => (BenchCases::aliased_source(size), (3 + n, 4 + 2 * n), "n"),
+            SeriesKind::Definitions => (BenchCases::definitions_source(size), (3 + n, 4 + 2 * n), "n"),
+            SeriesKind::Ladder => (BenchCases::ladder_source(size), (3, 4), "n"),
         };
         BenchCase {
             name: format!("{}{size}", self.name()),
             elements: n,
             heavy: self.is_heavy(size),
+            million: self.is_million(size),
             ..BenchCase::single("", source, self.cycles_for(size), calls, probe, ProbeRule::Cycles)
         }
     }
@@ -325,6 +443,67 @@ impl BenchCases {
         source
     }
 
+    /// `n` toggle flops, each placed through the alias `Toggle` of the leaf module `T`, beside the counter that serves as the probe.
+    fn aliased_source(n: usize) -> String {
+        let mut source = format!("{CLOCK}{TOGGLE}alias Toggle = T;\n\n{SOURCE}module Top() {{\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n");
+        for index in 0..n {
+            let _ = writeln!(source, "    signal q{index}: Bit;\n    let t{index} = Toggle(clk, q{index});");
+        }
+        source.push_str("}\n");
+        source
+    }
+
+    /// `rows` rows of a module of a thousand toggle flops on the one clock, beside the counter that serves as the probe.
+    fn grid_source(rows: usize) -> String {
+        let mut source = format!("{CLOCK}{TOGGLE}{SOURCE}module Row(in clk: Bit) {{\n");
+        for index in 0..BenchSeries::ROW_SIZE {
+            let _ = writeln!(source, "    signal q{index}: Bit;\n    let t{index} = T(clk, q{index});");
+        }
+        source.push_str("}\n\nmodule Top() {\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n");
+        for row in 0..rows {
+            let _ = writeln!(source, "    let row{row} = Row(clk);");
+        }
+        source.push_str("}\n");
+        source
+    }
+
+    /// `n` toggle flops placed by one `for` loop over an array signal, beside the counter that serves as the probe.
+    fn generated_source(n: usize) -> String {
+        format!(
+            "{CLOCK}{TOGGLE}{SOURCE}module Top() {{\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    signal q: [Bit; {n}];\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n    for k in 0..{n} {{\n        let t = T(clk, q[k]);\n    }}\n}}\n"
+        )
+    }
+
+    /// `n` leaf modules `L0` to `L<n-1>`, each defined once and placed once, each adding its own step to its own
+    /// counter at every rising edge, beside the counter that serves as the probe.
+    fn definitions_source(n: usize) -> String {
+        let mut source = format!("{CLOCK}{SOURCE}");
+        for index in 0..n {
+            let _ = writeln!(source, "module L{index}(in clk: Bit, out q: Bit<u32> = 0) {{}}\ndigital for L{index} {{\n    on clk.rise() {{\n        q <- q + {};\n    }}\n}}\n", index + 1);
+        }
+        source.push_str("module Top() {\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n");
+        for index in 0..n {
+            let _ = writeln!(source, "    signal q{index}: Bit<u32>;\n    let l{index} = L{index}(clk, q{index});");
+        }
+        source.push_str("}\n");
+        source
+    }
+
+    /// A ladder of `resistors` resistors (half in series, half shunt to ground) driven by a 1 V source, beside the
+    /// clock and the counter that serves as the probe.
+    fn ladder_source(resistors: usize) -> String {
+        let mut source = format!(
+            "{CLOCK}{SOURCE}module Res(p: Electrical, n: Electrical) {{\n    r: f64 where r > 0.0;\n}}\nanalog for Res {{ i(p, n) +> v(p, n) / r; }}\n\n\
+             module Vdc(p: Electrical, n: Electrical) {{\n    dc: f64 = 0.0;\n}}\nanalog for Vdc {{ v(p, n) +> dc * source_scale(); }}\n\n\
+             module Top() {{\n    signal clk: Bit;\n    pub signal n: Bit<u32>;\n    signal a0: Electrical;\n    let osc = Osc(clk);\n    let src = Src(clk, n);\n    let v = Vdc {{ dc: 1.0 }}(a0, gnd);\n"
+        );
+        for section in 1..=resistors / 2 {
+            let _ = writeln!(source, "    signal a{section}: Electrical;\n    let s{section} = Res {{ r: 1000.0 }}(a{}, a{section});\n    let h{section} = Res {{ r: 10000.0 }}(a{section}, gnd);", section - 1);
+        }
+        source.push_str("}\n");
+        source
+    }
+
     /// A combinational chain `depth` definitions deep, re-evaluated at every clock by its counter.
     fn chain_source(depth: usize) -> String {
         let mut source = format!("{CLOCK}{SOURCE}{MIX}module Top() {{\n    signal clk: Bit;\n");
@@ -337,5 +516,96 @@ impl BenchCases {
         }
         source.push_str("}\n");
         source
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BenchCases, BenchSeries, CompileSeries, SeriesKind};
+    use piperine_api::{ApiProject, Failure};
+
+    /// The reading of a case's source the tests share.
+    struct CaseSource;
+
+    impl CaseSource {
+        /// Writes `source` as a project file and checks it as `piperine check` does; the failures of the check otherwise.
+        fn checked(name: &str, source: &str) -> Result<(), Vec<Failure>> {
+            let directory = tempfile::tempdir().expect("a temporary directory");
+            let file = directory.path().join(format!("{name}.msl"));
+            std::fs::write(&file, source).expect("the source is written");
+            let project = ApiProject::file(&file).map_err(|failure| vec![failure])?;
+            project.check().map(|_| ())
+        }
+
+        /// The number of non-overlapping occurrences of `needle` in `source`.
+        fn count(source: &str, needle: &str) -> usize {
+            source.matches(needle).count()
+        }
+    }
+
+    #[test]
+    fn a_grid_case_holds_rows_of_a_thousand_flops_and_parses() {
+        // GRID: R rows of a module `Row` of 1 000 T flops on the shared clock; the size is R x 1 000
+        let series = BenchSeries { kind: SeriesKind::Grid };
+        for rows in [1usize, 2] {
+            let case = series.case(rows * BenchSeries::ROW_SIZE);
+            assert_eq!(case.name, format!("grid{}", rows * 1000));
+            assert_eq!(case.elements as usize, rows * 1000);
+            assert_eq!(CaseSource::count(&case.source, "= T(clk, q"), 1000, "one row holds a thousand flops");
+            assert_eq!(CaseSource::count(&case.source, "= Row(clk);"), rows, "the top places {rows} rows");
+            if rows == 1 {
+                CaseSource::checked(&case.name, &case.source).unwrap_or_else(|failures| panic!("{}: {failures:?}", case.name));
+            }
+        }
+    }
+
+    #[test]
+    fn a_generated_case_places_its_flops_by_one_loop_and_parses() {
+        // GENERATED: one `for k in 0..N` places a T flop on `q[k]` of an array signal
+        let series = BenchSeries { kind: SeriesKind::Generated };
+        let case = series.case(1_000);
+        assert_eq!(case.name, "genflops1000");
+        assert_eq!(case.elements, 1_000);
+        assert_eq!(CaseSource::count(&case.source, "for k in 0..1000"), 1);
+        assert_eq!(CaseSource::count(&case.source, "T(clk, q[k])"), 1);
+        assert_eq!(CaseSource::count(&case.source, "signal q: [Bit; 1000];"), 1);
+        CaseSource::checked(&case.name, &case.source).unwrap_or_else(|failures| panic!("{}: {failures:?}", case.name));
+    }
+
+    #[test]
+    fn the_cases_of_digital_bench_are_what_they_were() {
+        // the digital bench keeps its three series and its sizes: nothing of the compile bench enters its table
+        let names: Vec<String> = BenchCases::all().into_iter().map(|case| case.name).collect();
+        let mut expected: Vec<String> = ["counter64", "fsm", "dpwm", "sparse10000", "pipeline100_require"].iter().map(|name| name.to_string()).collect();
+        for (series, sizes) in [("flops", vec![100, 1_000, 10_000, 100_000]), ("pipeline", vec![10, 100, 1_000, 10_000, 100_000]), ("chain", vec![10, 100, 1_000, 10_000, 100_000])] {
+            expected.extend(sizes.into_iter().map(|size| format!("{series}{size}")));
+        }
+        assert_eq!(names, expected);
+        assert_eq!(BenchSeries::all().len(), 3);
+    }
+
+    #[test]
+    fn an_aliased_case_places_every_flop_through_an_alias_and_parses() {
+        // ALIASED: the flops of `flops`, each placed through an `alias` of the leaf module
+        let case = BenchSeries { kind: SeriesKind::Aliased }.case(1_000);
+        assert_eq!(case.name, "aliasflops1000");
+        assert_eq!(case.elements, 1_000);
+        assert_eq!(CaseSource::count(&case.source, "alias Toggle = T;"), 1);
+        assert_eq!(CaseSource::count(&case.source, "= Toggle(clk, q"), 1_000, "every flop is placed through the alias");
+        assert_eq!(CaseSource::count(&case.source, "= T(clk"), 0, "no flop is placed by the module itself");
+        CaseSource::checked(&case.name, &case.source).unwrap_or_else(|failures| panic!("{}: {failures:?}", case.name));
+    }
+
+    #[test]
+    fn the_compile_series_are_six_and_their_sizes_reach_a_million() {
+        // six series; a million for flops, grid and genflops; a hundred thousand for the other three
+        let series = CompileSeries::all();
+        let names: Vec<&str> = series.iter().map(|series| series.name()).collect();
+        assert_eq!(names, ["flops", "pipeline", "chain", "grid", "genflops", "aliasflops"]);
+        for series in &series {
+            let million = matches!(series.kind, SeriesKind::Flops | SeriesKind::Grid | SeriesKind::Generated);
+            assert_eq!(series.compile_sizes().first(), Some(&1_000), "{}", series.name());
+            assert_eq!(series.compile_sizes().last().copied(), Some(if million { 1_000_000 } else { 100_000 }), "{}", series.name());
+        }
     }
 }
