@@ -8,8 +8,7 @@ CD-119, SC-8 and X2 (`GAPS.md` row X2, old `spec-closure` SC-09).
 it will read. A tag at the end of a sentence names the requirement or decision it states. Appendix C is informative; the three
 limits and the three exposures are stated here because Part I and Part V cite them (P3.8, P3.10), and they are the only
 numbers of C that a model can meet as an error code.
-**Lands in**: C.1.1 and C.2's limits in phase 6 (the evaluator), the corrections of C.1.2, C.2 and G.6 (SC-8) in phase 0, C.2.3
-per item in phase 11 (T441, T444).
+**Lands in** (rewritten by the fix of phase 0, round 3, R3-4: each section lands with the task that changes the code it states; the one list, row by row, is `compat/draft-receivers.md`): phase 0, T34 (SC-8, X2, the C.2.1 rows of CD-119, the temperature rows of SC-28); the C.1.2 row of `let` and value inputs with T56; C.1.1, the sentence that opens C.1 and C.2's limits and exposures with T238 (phase 6); the run keys `ttol` and `dt_min` with T407; C.2.3 per item, and its `source_nets` row, with T444.
 
 ---
 
@@ -27,8 +26,8 @@ and G.6 now lists only what `GAPS.md` lists (SC-8, below). The sentence that ope
 > ## C.2 Reference implementation
 >
 > How the Piperine solver meets Part V. Every number is a default; **the host may change those that have a run key** (the run keys of
-> §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`), and a transient
-> request's `max_step`; the other
+> §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`, and a transient
+> request's `max_step`, which is a run key too); the other
 > numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise. [CD-119]
 
 (The old sentence read "Every number is a default the host may change", which the Book's two immutable numbers contradicted.)
@@ -111,7 +110,7 @@ Seven rows are added, and the existing rows stay.
 | instance depth | 1 024; the next nesting is `E0341` | §8.2, P3.8 |
 | iterations of Newton's method in one solve | 500; the run key is none. The next iteration ends the solve with `E0505` at an operating point and `E0508` in a step | §16 step 4, §17.1 |
 | minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
-| maximum time step | the stop time divided by 100; a transient request's `max_step` changes it (no run key) | §17.2 |
+| maximum time step | the stop time divided by 100; the run key is `max_step`, read by a transient request | §17.2 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
 
 The row "default `ttol` of `cross`" gains its run key (`ttol`). The four rows from "Newton" to "budget" are the numbers the Book

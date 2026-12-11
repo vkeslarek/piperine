@@ -6,8 +6,7 @@ plan rows "0", "8" and "11"), `spec.md` (TEXT-01, PROOF-03, PROOF-04, FIX-01, CH
 decisions SC-5, SC-8, CD-96 and X2 (`GAPS.md`).
 **How to read it**: each block names the section of `docs/spec/appendix_g_scope.md` it rewrites and gives the text as it will
 read. A tag at the end of a sentence names the requirement or decision it states.
-**Lands in**: SC-5, G.67, G.68 and the citations in phase 0; G1 and G2 recorded and `Option::expect` leaving H in phase 8; G.38
-per item in phase 11 (T441, T444).
+**Lands in** (rewritten by the fix of phase 0, round 3, R3-4: each section lands with the task that changes the code it states; the one list, row by row, is `compat/draft-receivers.md`): phase 0, T35 (SC-5 without the items below, the Verilog-AMS citations); G.67 closed with T154, G.68 closed with T303; D3 with T124; the G.72 sentence on `Logic<N>` and `Resolve` with T120; G.73 and D13 with T206; D9 with T361; G1 and G2 recorded with T333 (phase 8); the list of retired codes with T442 (phase 11); G.38 per item with T444.
 
 **What the decisions leave open, settled here.** The entry SC-5 says "ten points" and lists none; `GAPS.md` names two of them
 (item 9: G.6 and G.38; and the user-visible note on item 7, `P0001` becomes `E0180`). The ten below are this draft's reading,

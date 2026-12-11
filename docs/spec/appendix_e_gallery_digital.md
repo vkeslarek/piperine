@@ -84,7 +84,7 @@ module SrLatch(in s: Bit, in r: Bit, out q: Bit = false, out qn: Bit = true) {
 | Transparent | Each change of `d` while `en` is high reaches `q` one microstep later. |
 | Closing | `en` falling runs the reaction with `en` low: no commit. `q` keeps the last value committed. |
 | `en` falls as `d` changes | Both are applied before the reaction reads (§12.1.1). `en` reads low, so the new `d` is not taken. The outcome is defined, not a race. |
-| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `Z`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
+| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `X`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
 
 **Semantics walkthrough: `SrLatch`.**
 
@@ -171,7 +171,7 @@ digital<T, N> for Delay<T, N> {
 | The loop | The `for` in the reaction is a value-level loop with a constant bound. Every `r[k − 1]` is the old value, so the array shifts by one. |
 | Output | `q` settles in the microstep where `r[N − 1]` applies, before that microstep's reactions (§8.2.1). |
 | Start | `q` holds `Default::default()` of `T` until `N` edges have passed. |
-| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `Z`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
+| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `X`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
 
 ## E.4 State machine with an enum
 
@@ -309,7 +309,7 @@ digital<T> for Slice<T> {
 | Stalled | `full` and not `tx.ready`: `rx.ready` is false, no reaction fires. |
 | Exclusive guards | The two reactions never fire together, so no level of `full` is written twice. If they did, source order would decide (§12.1.2). |
 | Chains | `rx.ready` depends on `tx.ready`. A chain of slices is a chain of definitions that settles in one microstep, in dependency order (§8.2.1). |
-| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `Z`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
+| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `X`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
 
 ## E.7 Open-drain interrupt line
 

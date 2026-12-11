@@ -12,9 +12,7 @@ crossing.
 **Error codes.** This part owns `E08xx`. Their phase is *host* (§0.3): they are reported to
 the host program, not written to a stream, and the analysis continues. Two exceptions: `E0811` is
 of the *elaboration* phase (the top has a value input, which no run can start from), and `E0810`
-refuses the analysis (a run needs a host source for every node port of the top, rule 1). One
-condition has one code: a `where` that a host `set` makes false is `E0802` in every path, and
-`E0317` remains the code of a `where` false at elaboration alone (§8.1.1).
+refuses the analysis (a run needs a host source for every node port of the top, rule 1).
 
 ---
 
@@ -133,8 +131,7 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
 > `Top.v[2]`) prints that leaf alone. A composite param is set by the path of one leaf
 > (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled
 > write of a leaf is refused with `E0806`; the `where` of the param is checked on the whole value
-> after the write and a false one is `E0802`, as a `set` of a scalar is; a path that names no leaf is
-> `E0801`. `E0317` is the code of a `where` false at elaboration alone.
+> after the write and a false one is `E0317`, a path that names no leaf `E0801`.
 
 > **Resolution.** A cell of a table is a value of its type, and a host that cannot read one fails
 > with the cause: a row with no cell for a column, a plain value in a column of composite values,
@@ -173,7 +170,7 @@ Nodesets and Monte Carlo distributions are given by path in the same way:
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0801` | A host operation names a path that is not in the metadata (§21). | host |
-| `E0802` | A `set` or a host drive gives a value of the wrong type, or one that fails a `where` the `set` reaches: the param's own, that of a param that reads it, that of a module that reads it; or a `set` of a param the instantiation derives (a param with no `set` of its own). Refused; nothing changes. | host |
+| `E0802` | A `set` gives a value of the wrong type, or one that fails the param's `where`. Refused. | host |
 | `E0803` | A `set` of a structural param during a run, or one that would change the structure of an extern module. Refused. | host |
 | `E0804` | A host drive of a carrier of which the host holds no drive (rule 1). | host |
 | `E0805` | A subscription to a stream after the run has started (§21). | host |

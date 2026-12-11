@@ -35,7 +35,7 @@ Structure is resolved at elaboration, and every function is inlined. AIR v2 ther
 | node, `= v` | internal node; Newton's starting value, and a hold during a transient's operating point | |
 | `=` defining a discrete carrier | a combinational cell, evaluated in topological order; a loop among resolved drives is one strongly connected component, relaxed from empty | |
 | `=` with `after`, `<-` with `after` | a delayed commit in a transport queue per statement and level | |
-| `let` and value inputs | an instance with its own path whose result is a named value, read any number of times with the same value; fused or not by the plan | |
+| `let` and value inputs | inlined at each read; their instances hoisted to the module | gap (G.6) |
 | `analog for M` | `iter` region | |
 | `+>` | `+=` contribution, split into resistive and reactive parts | |
 | switch branch | a branch whose kind is chosen per solve | |
@@ -50,7 +50,7 @@ Structure is resolved at elaboration, and every function is inlined. AIR v2 ther
 | `extern "osdi" module` | foreign (OSDI) instance | |
 | `extern "cosim" module` | a digital region that calls the foreign step function | |
 
-A row carries a status only when `GAPS.md` lists the refusal. The six rows that said "gap (G.6)" run, and each is held by a test: `Tran` on nets of a `Resolve<Driven>` nature by `source_carriers` of `piperine-parity` (the resolved drives); a switch branch by the `switch` target of `source_behavior` (`a_switch_changes_kind_at_the_step_after_the_instant`); a landing that is located again by `source_execution`'s `landings` target (`a_crossing_whose_landing_does_not_cross_is_located_again_and_fires`); event times as integer ticks by `buck_closed_loop`, which counts them.
+A row carries a status only when `GAPS.md` lists the refusal. Five of the six rows that said "gap (G.6)" run, and each is held by a test: `Tran` on nets of a `Resolve<Driven>` nature by `source_carriers` of `piperine-parity` (the resolved drives); a switch branch by the `switch` target of `source_behavior` (`a_switch_changes_kind_at_the_step_after_the_instant`); a landing that is located again by `source_execution`'s `landings` target (`a_crossing_whose_landing_does_not_cross_is_located_again_and_fires`); event times as integer ticks by `buck_closed_loop`, which counts them.
 
 Notes on single rows:
 
@@ -63,7 +63,7 @@ Notes on single rows:
 
 ## C.2 Reference implementation
 
-How the Piperine solver meets Part V. Every number is a default; the host may change those that have a run key (the run keys of §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`), and a transient request's `max_step`; the other numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise.
+How the Piperine solver meets Part V. Every number is a default; the host may change those that have a run key (the run keys of §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `max_step`); the other numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise.
 
 The device contract the solver runs against is the device ABI of [`docs/abi/`](../abi/index.md).
 
@@ -101,7 +101,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | `gmin` | 1e-12 S | §16 step 3 |
 | hold conductance | 10¹² S | §16 |
 | `trtol` | 7 | §17.2.1 |
-| default `ttol` of `cross` | 1 ps; the run key is `ttol` | §17.3 rule 2 |
+| default `ttol` of `cross` | 1 ps | §17.3 rule 2 |
 | default `etol` of `cross` | the potential `abstol`, 1 µV | §17.3 rule 2 |
 | step controller | `kp` 0.7, `ki` 0.4, growth in \[0.2, 1.5\], rejection ÷ 8 | §17.2 |
 | restart step after a delivered change or a host `set` | at most 0.1 of the smaller of the last step and the gap to the next scheduled time point; after a host `set` also a tenth of the last step, floored at the minimum step; the step is tested with the first-order estimate, retaken at an eighth | §15.2.6 |
@@ -110,8 +110,8 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | step at the floor | one retake at `min_time_step` after a larger attempt failed; Newton failing at the floor, `E0508`; the error test failing at the floor, accepted and counted | §17.2 |
 | limiting activity | `abs(x̂ − x) > 1e-6 + 1e-4 · abs(x)` | §18 rule 5 |
 | iterations of Newton's method in one solve | 500; the run key is none. The next iteration ends the solve with `E0505` at an operating point and `E0508` in a step | §16 step 4, §17.1 |
-| minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
-| maximum time step | the stop time divided by 100; a transient request's `max_step` changes it (no run key) | §17.2 |
+| minimum time step | 1 fs; no run key | §17.2 |
+| maximum time step | the stop time divided by 100; the run key is `max_step`, read by a transient request | §17.2 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
 | `temperature` | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` | §14 |
 
@@ -122,16 +122,15 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 3. A rejected step leaves carriers, pending events, instance state and the analog history unchanged (§17.2.3).
 4. The step floor follows ngspice's `dctran.c` exactly ("Timestep too small"): a failed attempt whose smaller step would be at or under `min_time_step` is retaken at `min_time_step` once; an attempt already at `min_time_step` that fails Newton ends the run with `E0508` (`E0504` when the step reads a delivery), with no retry when the controller's proposal reached the floor by itself. An attempt at `min_time_step` that converges but fails the truncation error is accepted and counted (`floor_accepts`): nothing smaller is allowed, and ngspice's own estimator, which does not rise as the step falls, accepts the discontinuities this one cannot lower (a source computed from the time, a hard step across a capacitor), so failing them would fail circuits ngspice completes. The floor is the only place §17.2.1 is relaxed, and it is reported.
 
-### C.2.3 Conformance set, per item what runs
+### C.2.3 Conformance set
 
-The standard library and the galleries are parsed and resolved by the POM front end, type-checked and elaborated; each item below says what runs and names the test that holds it. The ledger `per_item.tsv` of `piperine-language`'s `spec_structure` target lists one row per item and a guard checks that the test exists.
+The standard library and the galleries are parsed and resolved by the POM front end, and nothing is executed: no module is type-checked, elaborated or run (Appendix G.38).
+The first compiler pass **SHOULD** run the following as its conformance set:
 
-| Item | Exercises | What runs | Held by |
-| --- | --- | --- | --- |
-| `transition` (§22.2.11) | `after` in a definition, `at` re-arming, `is_static()` seeding, tie order (§12.1.2) | **Runs**: the stdlib module is hoisted into the buck's switch and the gate driver | `buck_power` of `piperine-parity` (`the_gate_driver_delays_and_interlocks`, `the_power_switch_ramps_its_conductance_in_switching_time`) |
-| `zi_nd` (§22.2.12) | `settle` commits, a switch branch selected by the environment, `delay` in small-signal | **Runs** the transient form (`zi_nd::<1, 1>` over a difference equation) and refuses an unpaired pole | `source_stdlib` of `piperine-parity` (`the_zi_family_follows_its_difference_equation`, `an_unpaired_zi_pole_is_refused`) |
-| `inertial` (§22.5.8) | `at` re-armed by a carrier, generic results | **Runs**, and refuses a type with no `Default` (`E0187`) | `source_stdlib` (`inertial_delays_and_swallows_short_pulses`, `inertial_at_a_type_without_default_is_refused`) |
-| `Tran` on nets of a `Resolve<Driven>` nature (§22.3.7) | relaxation of loops among resolved drives (§8.2.3) | **Runs**: the compiler elaborates and runs it | `source_carriers` of `piperine-parity` (`nets.rs`: `tran_drives_each_side_with_the_others_of_the_other`; `resolved.rs` for the drives) |
-| the trace of §15.1 | microstep order: the instants, the applied values, the reactions, in the solve-then-react order of §15.1 and `index.md` §0.5 | **Runs from source** | `trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list` of `piperine-solver`'s `protocol` target (T440) |
-
-The row for `zi_nd` states what the test holds and no more: the small-signal `delay` form is held by the periodic small-signal row of "analyses the host builds" (C.2), which `GAPS.md` lists as not implemented (G.6, G.37), so it is not a claim of this table.
+| Item | Exercises |
+| --- | --- |
+| `transition` (§22.2.11) | `after` in a definition, `at` re-arming, `is_static()` seeding, tie order (§12.1.2) |
+| `zi_nd` (§22.2.12) | `settle` commits, a switch branch selected by the environment, `delay` in small-signal |
+| `inertial` (§22.5.8) | `at` re-armed by a carrier, generic results |
+| `Tran` on nets of a `Resolve<Driven>` nature (§22.3.7) | relaxation of loops among resolved drives (§8.2.3). **Runs:** the compiler elaborates and runs it, and `piperine-parity`'s `source_nets` holds it |
+| the trace of §15.1 | microstep order: commits, definitions, reactions |

@@ -43,9 +43,7 @@ names at most one table: eight aspects name none, the seven of the call environm
 
 `Read.element` chooses an element of an array and is taken only by the three aspects of a discrete pin;
 it MUST be 0 elsewhere. It is 0 for a single value. For an array it is a constant element below the
-element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `ArrayView` (8.6). `WHOLE_ARRAY` is valid for
-`DISCRETE_PIN_VALUE` and `DISCRETE_PIN_PREVIOUS` alone: the view answers `CHANGED` for each element, so a
-whole-array read of `DISCRETE_PIN_CHANGED` adds nothing and is refused (V4(e), section 10).
+element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `ArrayView` (8.6).
 
 | `aspect::` | Value | Table | Bytes | Read | Written |
 | --- | --- | --- | --- | --- | --- |
@@ -99,9 +97,8 @@ fault names the function.
 stored: it is this definition, and `piperine-abi` implements it once for every consumer.
 
 Two sorts of function are never called. One that writes nothing is neither kind; its reads are checked
-for known constants, indices in range, and what must be zero (V1 to V4) and for nothing else; this costs
-nothing, because neither solver calls a function that writes nothing. Checking more is harmless: the function is
-never called. One whose only writes are traces is analog, and no
+for known constants and indices in range (V2, V3) and for nothing else; this costs nothing, because
+neither solver calls a function that writes nothing. One whose only writes are traces is analog, and no
 solve needs it (6.6).
 
 | | Analog function | Digital function |
@@ -167,7 +164,7 @@ as a `Write` does, and gives the byte range that commits through it MAY write; t
 the target's bytes, so it is empty for an event pin. `REPLACES_PENDING`: each commit through the site
 removes every pending commit of the site. `minimum_delay` is a promise that every commit through the
 site has a delay of at least that many seconds. A promise under one tick of the session, zero included,
-promises nothing and is ignored at bind; a commit that breaks a kept promise is a fault. A site's index is its position in the reaction's `commit_sites`; the producer numbers them in the source order of the commits (9.2).
+promises nothing and is ignored at bind; a commit that breaks a kept promise is a fault.
 
 ## 8. Entry points
 
@@ -329,10 +326,8 @@ nets flagged `RELAXED_LOOP_ALLOWED`. The order of the reactions of one microstep
 be observable.
 
 **9.2 Commits.** Commits to the same bytes that apply in one microstep are ordered by (the instant
-each was made, the index of its commit site, the order of the calls); the last is the value. The index of a commit site is its
-position in `commit_sites` of the reaction, and a producer lists the sites of the reactions of a body **in the
-order of the commits in the source of the body**: two reactions that commit to one signal at one instant give
-the value of the last reaction in source order. A commit removes the pending commits of its own site, to overlapping bytes of the same element, that are due at
+each was made, the index of its commit site, the order of the calls); the last is the value. A commit
+removes the pending commits of its own site, to overlapping bytes of the same element, that are due at
 or after its own due instant. One writer is allowed per net, and per element of an array net: the
 digital function that writes it, or the instance whose commit sites name it, or else the host.
 

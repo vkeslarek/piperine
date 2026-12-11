@@ -111,7 +111,10 @@ nature** declares `potential`.
 - **§4 rule 13.** Two discrete natures connect only when they are the same nature with the
   same arguments. Two continuous natures are **compatible natures** when their potential
   quantities have the same name and, if both declare `flow`, their flow quantities have the
-  same name.
+  same name. The two notions of "the same nature" are the two halves of this
+  rule: discrete natures connect by name, continuous natures by the names of their quantities.
+  This is **exception** 2; no principle absorbs it, because it is a definition of which carriers
+  connect.
 
 > **Resolution.** Rules 6–10 complete the declaration: required fields, the closed attribute
 > set and its defaults, and how an `access` alias shared by several natures (`v` on
@@ -403,7 +406,7 @@ the flow of a branch.
 | `potential(a, b)`, `flow(a, b)` | the generic probes, for code generic over a nature |
 | `v(a, b)`, `v(a)` | the nature's alias of `potential`; `b` is an `Option`, `gnd` when left out |
 | `i(a, b)`, `i(a)` | the alias of `flow`, from `a` to `b` through the module |
-| `p.inflow()` | flow entering the module at its port `p` (VAMS `I(<p>)`) |
+| `p.inflow()` | flow entering the module at its port `p` (Verilog-AMS `I(<p>)`) |
 
 **Static semantics**
 
@@ -417,7 +420,8 @@ the flow of a branch.
 - **§6 rule 4.** Every probe has the signature
   `fn potential<N: Nature>(a: N, b: Option<N>) -> f64`.
 - **§6 rule 5.** `i(p)` is the flow of this module's branch `(p, gnd)`. `p.inflow()` is the
-  total flow of all this module's branches at `p`.
+  total flow of all this module's branches at `p`; it needs a port (`E0243`): this is
+  **exception** 9.
 - **§6 rule 6.** The initial value `= expr` of a node is an `f64` expression over params and
   constants. Its meaning is [§16](part_v_execution.md#16-the-operating-point). A port of a
   continuous nature takes no `= expr` ([§8.1.7](part_iii_structure.md#81-ports-and-params)).
@@ -448,7 +452,7 @@ the flow of a branch.
 
 > **Resolution.** "This module's branches" in rule 5 includes the branches of the module's
 > instances that end on `p`. This makes `p.inflow()` the flow entering the module, as the
-> table and VAMS `I(<p>)` state ([G.59](appendix_g_scope.md)).
+> table and Verilog-AMS `I(<p>)` state ([G.59](appendix_g_scope.md)).
 
 **Dynamic semantics**
 

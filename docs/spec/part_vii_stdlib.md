@@ -79,8 +79,6 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `impl Iterator<T>` | §22.10 | a value only the engine holds (H.7) |
 | `impl Option<T>` | §22.11 | the representation the core gives an option (H.4) |
 
-> **Resolution.** The explicit model of unknowns (Appendix G.72) is stated here before the `std` files hold it: the fences of §22.1 (`Logic`, the operators, `cast`, `same`, `impl Bit`), of §22.3, and of the items that read a carrier directly are ahead of their files, and `std_excerpts` lists each until the file is brought to the text. Where the two differ, this part is the specification and the file is the defect.
-
 > **Resolution.** An implementation **MAY** implement an item natively when the result is observably equal to the definition: same values, same events, same time points, same records.
 
 > **Resolution.** The natures `Bit` (§4), `Electrical`, `Thermal` and `VSignal` (§4) and the module `Short` (§11) are prelude items. Their defining text is in the sections cited; they are not repeated here.
@@ -105,10 +103,10 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `above` | module, result `Event` | §22.2.5 | `cross`, `init` |
 | `absdelta` | module, result `Event` | §22.2.6 | `cross`, `init` |
 | `last_crossing` | module, result `f64` | §22.2.7 | `cross`, `now` |
-| `idt` | module, result `f64` | §22.2.8 | `ddt`, `analysis` |
+| `idt` | module, result `f64` | §22.2.8 | `ddt`, `is_static` |
 | `idtmod` | module, result `f64` | §22.2.9 | `idt`, `cross` |
 | `slew` | module, result `f64` | §22.2.10 | `ddt`, `cross`, `above` |
-| `transition` | module, result `f64` | §22.2.11 | `at`, `after`, `now`, `analysis` |
+| `transition` | module, result `f64` | §22.2.11 | `at`, `after`, `now`, `is_static` |
 | `zi_nd` | module, result `f64` | §22.2.12 | `every`, `delay`, `settle` |
 | `zi_np`, `zi_zd`, `zi_zp` | module, result `f64` | §22.2.13 | `zi_nd` |
 | `laplace_nd`, `laplace_np`, `laplace_zd`, `laplace_zp` | module, result `f64` | §22.2.14 | `ddt`, `State` |
@@ -126,7 +124,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `A2D` | module | §22.4.2 | `above` |
 | `Bidir` | module | §22.4.3 | `others`, `transition`, `above` |
 | `AckWithin`, `Never`, `Stable`, `Setup`, `Hold`, `MinPulse` | module | §22.5.2–§22.5.7 | `require`, `since` |
-| `inertial` | module, result `T` | §22.5.8 | `at`, `now`, `analysis` |
+| `inertial` | module, result `T` | §22.5.8 | `at`, `changed`, `now`, `is_static` |
 | `TribufDelayed` | module | §22.5.9 | `inertial` |
 | `Severity`, `log` | value type, `fn` | §22.6.1 | `emit` |
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
@@ -167,7 +165,7 @@ Codes owned by this part. Conditions that are instances of another part's rule a
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0702` | pattern of `logic` or `matches_bits`, or of a host write of a `Logic<N>` (§23.1 rule 13): a character outside `0 1 x z`, or a length other than `N` | elaboration, host |
+| `E0702` | pattern of `logic` or `matches_bits`, or of a host write of a `Logic<N>` (§23.1 rule 13): a character outside `0 1 x z`, or a length other than `N` | elaboration; host |
 | `E0703` | `table_model` control string not of the form in §22.2.15 | elaboration |
 | `E0704` | `table_model` table: abscissae not strictly increasing, or fewer points than the interpolation degree needs | elaboration |
 | `E0705` | `table_model` input outside the table under extrapolation `E`: a panic (§1 rule 11) with its own code, naming the instance and the `file:line:column` of the call | run |
@@ -711,7 +709,7 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 3. `psd` is read only where the source is a source (§16.2). `flicker_noise` is never evaluated at `freq() == 0`.
 4. Nothing multiplies noise power: a model that wants a multiplicity scales `psd` itself (§8.5).
 
-> **Resolution.** `table` is a param, an array passed to `table_model` by value (§1.4.6). The definition is `noise(table_model(freq(), table, "1C"), name)`: linear interpolation, the end values held outside the table (VAMS 4.6.4.3).
+> **Resolution.** `table` is a param, an array passed to `table_model` by value (§1.4.6). The definition is `noise(table_model(freq(), table, "1C"), name)`: linear interpolation, the end values held outside the table (Verilog-AMS LRM 2.4 §4.6.4.3).
 
 | Result | Equilibrium solve | Transient step | Jump solve | Small-signal sweep |
 | --- | --- | --- | --- | --- |
@@ -978,7 +976,7 @@ Dynamic semantics:
 
 7. With no `ic`, the equilibrium row `x = 0` has a solution only inside a feedback loop. Otherwise the solve fails, naming the instance (§8.3).
 8. When `reset` falls, integration continues from the held value (§15.2.1).
-9. `idt` follows VAMS 4.5.4 with no rule of its own.
+9. `idt` follows Verilog-AMS LRM 2.4 §4.5.4 with no rule of its own.
 
 ```rust,fragment
 analog for Pi { v(outp) +> k1 * v(inp) + k2 * idt(v(inp), 0.0); }
@@ -1097,7 +1095,7 @@ digital for slew {
 2. The pattern is that of §11.2: a switch branch selected by a `Bit`, flipped by located crossings. The result is exact.
 3. Entering a limited mode is a jump in which `pos(y)` is a state and stays (§15.2.1).
 4. When the output catches up with `x`, the reaction re-selects the mode from the current `dx`.
-5. `slew` follows VAMS 4.5.9.
+5. `slew` follows Verilog-AMS LRM 2.4 §4.5.9.
 
 | Result | Equilibrium solve | Transient step | Jump solve | Small-signal sweep |
 | --- | --- | --- | --- | --- |
@@ -1163,7 +1161,7 @@ Dynamic semantics:
 7. `xd` starts at `0.0` and takes the first value of `x` after `td`. The output is already at the value of `x` there (rule 10: an equilibrium solve gives the input), so no ramp starts at the first value; the first change of `xd` after it starts an edge from the current output, as rule 5 says.
 8. The state carriers `y0`, `y1`, `t0` and `dt` start at `0.0`: the output is at rest at `0.0`.
 9. Both corners of every edge are changes of carriers that `analog` reads. The solver lands on them (§17.2).
-10. In an equilibrium solve the result is the input (VAMS 4.5.8). The first edge leaves from there with no ramp.
+10. In an equilibrium solve the result is the input (Verilog-AMS LRM 2.4 §4.5.8). The first edge leaves from there with no ramp.
 11. The seed tests `is_static()`, not `init()`: an input committed at `(0, 1)` is still followed (§22.2.12).
 12. A transient continued under §16.4 keeps `xd`, `t0` and `dt`. An edge in progress finishes.
 
@@ -1248,7 +1246,7 @@ analog<N, D> for zi_nd<N, D> {
 8. The sampled state is seeded by the operating point's `settle`. The seed reads the settled solution, so `t = 0` is consistent.
 9. The seed tests `is_static()`, not `init()`. A flip-flop held in reset commits its `q` at `(0, 1)`, after `init()` has fired.
 10. Around a periodic trajectory the linearization uses the `delay` form (§16.3). This is intended.
-11. `zi_nd` follows VAMS 4.5.12.
+11. `zi_nd` follows Verilog-AMS LRM 2.4 §4.5.12.
 
 | Result | Equilibrium solve | Transient step | Jump solve | Small-signal sweep |
 | --- | --- | --- | --- | --- |
@@ -1319,7 +1317,7 @@ pub module zi_np<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
 }
 ```
 
-1. A root is a pair `(real, imaginary)`. A root `ρ` contributes the factor `1 − ρ·z^−1` (VAMS 4.5.12). The imaginary parts of the product cancel when the roots are conjugate-closed, so the coefficients are the real parts.
+1. A root is a pair `(real, imaginary)`. A root `ρ` contributes the factor `1 − ρ·z^−1` (Verilog-AMS LRM 2.4 §4.5.12). The imaginary parts of the product cancel when the roots are conjugate-closed, so the coefficients are the real parts.
 2. A complex root **MUST** appear with its conjugate. Otherwise the `where` of the param is false: `E0317`.
 3. `num` and `den` follow the convention of `zi_nd` (§22.2.12 rule 1).
 4. Behavior in every analysis is that of the `zi_nd` placed.
@@ -1428,7 +1426,7 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 ```
 
 1. In the `nd` form, `H(s) = Σ num[k]·s^k / Σ den[k]·s^k`, coefficients in ascending powers of `s`.
-2. A root `ρ` contributes the factor `1 − s/ρ`. A root at zero contributes the factor `s` (VAMS 4.5.11).
+2. A root `ρ` contributes the factor `1 − s/ρ`. A root at zero contributes the factor `s` (Verilog-AMS LRM 2.4 §4.5.11).
 3. A complex root **MUST** appear with its conjugate. The leading denominator coefficient of `laplace_nd` **MUST** be non-zero (`den[D - 1] != 0.0`): `den: [1.0, 0.0]` would give `H(s) = s`, improper, with fewer poles than the `D - 1` states of rule 5. A zero leading coefficient (so also a denominator that is identically zero) is an error. Each is a false `where` of the param: `E0317`.
 4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0304`.
 5. The filter is realized with `ddt` on internal `State` nodes, in the controllable canonical form. Its states obey the jump rule (§15.2.1). With `D == 1` there is no state and the result is `num[0] * x / den[0]`.
@@ -1450,7 +1448,7 @@ pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64)
 ```
 
 1. `table` holds `(abscissa, value)` pairs with strictly increasing abscissae. Otherwise `E0704`.
-2. `control` is one interpolation character, then zero, one or two extrapolation characters (VAMS 9.21).
+2. `control` is one interpolation character, then zero, one or two extrapolation characters (Verilog-AMS LRM 2.4 §9.21).
 
 | Position | Character | Meaning |
 | --- | --- | --- |
@@ -1469,7 +1467,7 @@ pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64)
 7. A table is usually a `const` read from a file (§20, §22.6.4).
 8. The end conditions of the splines `2` and `3` are implementation-defined and **MUST** be documented (G.64).
 
-> **Resolution.** `table_model` reads the characters of `control`, so it is `extern "intrinsic"` (§22) and rules 1 to 8 are its contract. It covers one dimension, which is every use in this specification. The control-string table is that of VAMS 9.21 restricted to one dimension.
+> **Resolution.** `table_model` reads the characters of `control`, so it is `extern "intrinsic"` (§22) and rules 1 to 8 are its contract. It covers one dimension, which is every use in this specification. The control-string table is that of Verilog-AMS LRM 2.4 §9.21 restricted to one dimension.
 
 ```rust,fragment
 const IV: [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));

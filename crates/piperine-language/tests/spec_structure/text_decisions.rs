@@ -1,6 +1,7 @@
 //! Scope: the ledger of the text decisions of spec-closure (`tests/support/text_decisions.tsv`). Each row names a decision, the
 //! page of `docs/spec/`, the heading it sits under and the sentence that states it; the guard finds the sentence under the heading and
-//! no sentence the row lists as contradicting it anywhere in the page.
+//! no sentence the row lists as contradicting it anywhere in the page. A row with a sixth cell, a task id, is **held**: the spec is never
+//! ahead of the code, so its sentence must not stand yet, and the task that lands it deletes the cell.
 
 use std::path::Path;
 
@@ -13,6 +14,8 @@ struct TextDecision {
     heading: String,
     sentence: String,
     forbidden: Vec<String>,
+    /// The task whose landing the sentence waits for, when the row is held.
+    held_until: Option<String>,
 }
 
 impl TextDecision {
@@ -22,18 +25,19 @@ impl TextDecision {
         text.lines().filter(|line| !line.starts_with('#') && !line.trim().is_empty()).map(|line| line.trim().to_string()).collect()
     }
 
-    /// The rows of a text of five tab-separated cells per line (the last may be empty); a malformed line fails loud.
+    /// The rows of a text of five or six tab-separated cells per line (the fifth may be empty); a malformed line fails loud.
     fn rows_of(text: &str) -> Vec<TextDecision> {
         text.lines().filter(|line| !line.starts_with('#') && !line.trim().is_empty()).map(Self::parse).collect()
     }
 
-    /// One line: decision, file, heading, sentence, forbidden sentences separated by `;;`.
+    /// One line: decision, file, heading, sentence, forbidden sentences separated by `;;`, and the task that lands a held row.
     fn parse(line: &str) -> TextDecision {
         let cells: Vec<&str> = line.split('\t').collect();
-        assert_eq!(cells.len(), 5, "a row has five cells (decision, file, heading, sentence, forbidden): {line}");
+        assert!((5..=6).contains(&cells.len()), "a row has five cells (decision, file, heading, sentence, forbidden) and may add the task it is held until: {line}");
         assert!(cells[..4].iter().all(|cell| !cell.trim().is_empty()), "a row has an empty decision, file, heading or sentence: {line}");
         let forbidden = cells[4].split(";;").map(str::trim).filter(|sentence| !sentence.is_empty()).map(str::to_string).collect();
-        TextDecision { decision: cells[0].into(), file: cells[1].into(), heading: cells[2].into(), sentence: cells[3].into(), forbidden }
+        let held_until = cells.get(5).map(|cell| cell.trim().to_string()).filter(|cell| !cell.is_empty());
+        TextDecision { decision: cells[0].into(), file: cells[1].into(), heading: cells[2].into(), sentence: cells[3].into(), forbidden, held_until }
     }
 
     /// `text` with every run of whitespace as one space.
@@ -41,8 +45,11 @@ impl TextDecision {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    /// What is wrong with this row against the text of its page, or nothing.
-    fn fault_in(&self, page: &str) -> Option<String> {
+    /// What is wrong with this row against the text of its page, or nothing. `tasks` is the text of the task list.
+    fn fault_in(&self, page: &str, tasks: &str) -> Option<String> {
+        if let Some(task) = &self.held_until {
+            return self.held_fault_in(page, tasks, task);
+        }
         if !page.lines().any(|line| line.starts_with(&self.heading)) {
             return Some(format!("{}: {} has no heading `{}`", self.decision, self.file, self.heading));
         }
@@ -54,6 +61,54 @@ impl TextDecision {
         self.forbidden.iter().find(|sentence| whole.contains(&Self::flat(sentence))).map(|sentence| format!("{}: {} still holds the contradicting sentence: {sentence}", self.decision, self.file))
     }
 
+    /// The text of the task `task` (its heading line down to the next task), or nothing when the list has no such task.
+    fn task_text(tasks: &str, task: &str) -> Option<String> {
+        let heading = format!("#### {task}:");
+        let mut lines = tasks.lines().skip_while(|line| !line.starts_with(&heading));
+        lines.next()?;
+        Some(lines.take_while(|line| !line.starts_with("#### T")).collect::<Vec<_>>().join("\n"))
+    }
+
+    /// What is wrong with a held row: the task `task` does not exist, or its What is not the one of the task that lands this row's text
+    /// (see `receiver_fault`), or the sentence stands before the task that changes the code.
+    fn held_fault_in(&self, page: &str, tasks: &str, task: &str) -> Option<String> {
+        let Some(text) = Self::task_text(tasks, task) else {
+            return Some(format!("{}: the held row names no task `{task}`", self.decision));
+        };
+        let what = text.lines().find(|line| line.starts_with("**What**:")).unwrap_or_default();
+        if let Some(fault) = self.receiver_fault(what) {
+            return Some(format!("{}: the What of {task} {fault}", self.decision));
+        }
+        Self::flat(page).contains(&Self::flat(&self.sentence)).then(|| format!("{}: {} states `{}` before {task} changes the code", self.decision, self.file, self.sentence))
+    }
+
+    /// Why the What `what` is not the one of the task that lands this row's text, or nothing. The receiver says it `Lands` the text,
+    /// held back from phase 0, does not open by saying it lands none of it ("None of"), and names the row's evidence: an error code of
+    /// the sentence or the draft of the row's page (`amendment/<page>`). A task that only says the phrase, or lands another row, is no
+    /// receiver.
+    fn receiver_fault(&self, what: &str) -> Option<&'static str> {
+        let body = what.trim_start_matches("**What**:").trim_start();
+        if body.starts_with("None of") {
+            return Some("says it lands none of the text");
+        }
+        if !what.contains("Lands") || !what.contains("held back from phase 0") {
+            return Some("does not say it lands the text, held back from phase 0");
+        }
+        let draft = format!("amendment/{}", self.file);
+        let names_code = self.codes().iter().any(|code| what.contains(code.as_str()));
+        (!names_code && !what.contains(&draft)).then_some("names neither a code of the row's sentence nor its draft")
+    }
+
+    /// The error and warning codes (`Ennnn`, `Wnnnn`) the row's sentence names.
+    fn codes(&self) -> Vec<String> {
+        let characters: Vec<char> = self.sentence.chars().collect();
+        characters
+            .windows(5)
+            .filter(|window| matches!(window[0], 'E' | 'W') && window[1..].iter().all(char::is_ascii_digit))
+            .map(|window| window.iter().collect())
+            .collect()
+    }
+
     /// The required decisions that no row names.
     fn undecided(rows: &[TextDecision]) -> Vec<String> {
         Self::required().into_iter().filter(|required| !rows.iter().any(|row| row.decision == *required)).collect()
@@ -62,9 +117,10 @@ impl TextDecision {
     /// The faults of every row against the pages of `docs/spec/`.
     fn faults(rows: &[TextDecision]) -> Vec<String> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec");
+        let tasks = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.specs/features/spec-closure/tasks.md")).expect("the task list is readable");
         rows.iter()
             .filter_map(|row| match std::fs::read_to_string(root.join(&row.file)) {
-                Ok(page) => row.fault_in(&page),
+                Ok(page) => row.fault_in(&page, &tasks),
                 Err(error) => Some(format!("{}: {}: {error}", row.decision, row.file)),
             })
             .collect()
@@ -82,10 +138,28 @@ fn text01_ac1_feature_merges_docs_spec_state_text_decisions() {
 #[test]
 fn a_row_finds_its_sentence_and_refuses_a_contradiction() {
     let page = "# Title\n\n## 1. Rules\n\nThe cat sits\non the mat.\n\n## 2. Other\n\nA dog barks.\n";
+    let tasks = concat!(
+        "#### T1: Lands it\n\n**What**: Does it. Lands the text of the rule (draft `amendment/p.md`), held back from phase 0.\n\n",
+        "#### T2: Does not\n\n**What**: Does something else.\n\n",
+        "#### T3: Near\n\n**What**: Nothing held back here.\n\n",
+        "#### T4: Another row\n\n**What**: Lands the text of `E0999` (draft `amendment/q.md`), held back from phase 0.\n\n",
+        "#### T5: None\n\n**What**: None of the page lands here: it lands with T1 (draft `amendment/p.md`), held back from phase 0. Lands nothing.\n\n",
+        "#### T6: By code\n\n**What**: Raises it. Lands the row `E0123`, held back from phase 0.\n",
+    );
     let row = |heading: &str, sentence: &str, forbidden: &str| TextDecision::parse(&format!("X-1\tp.md\t{heading}\t{sentence}\t{forbidden}"));
-    assert_eq!(row("## 1. Rules", "The cat sits on the mat.", "").fault_in(page), None);
-    assert!(row("## 1. Rules", "A dog barks.", "").fault_in(page).is_some_and(|fault| fault.contains("does not hold")), "a sentence under another heading is not found");
-    assert!(row("## 3. Missing", "A dog barks.", "").fault_in(page).is_some_and(|fault| fault.contains("no heading")));
-    assert!(row("## 1. Rules", "The cat sits on the mat.", "A dog barks.").fault_in(page).is_some_and(|fault| fault.contains("contradicting")));
+    assert_eq!(row("## 1. Rules", "The cat sits on the mat.", "").fault_in(page, tasks), None);
+    assert!(row("## 1. Rules", "A dog barks.", "").fault_in(page, tasks).is_some_and(|fault| fault.contains("does not hold")), "a sentence under another heading is not found");
+    assert!(row("## 3. Missing", "A dog barks.", "").fault_in(page, tasks).is_some_and(|fault| fault.contains("no heading")));
+    assert!(row("## 1. Rules", "The cat sits on the mat.", "A dog barks.").fault_in(page, tasks).is_some_and(|fault| fault.contains("contradicting")));
+    let held = |sentence: &str, task: &str| TextDecision::parse(&format!("X-1\tp.md\t## 1. Rules\t{sentence}\t\t{task}"));
+    assert!(held("The cat sits on the mat.", "T1").fault_in(page, tasks).is_some_and(|fault| fault.contains("before T1")), "a held sentence that stands is ahead of its code");
+    assert_eq!(held("A bird sings.", "T1").fault_in(page, tasks), None);
+    assert!(held("A bird sings.", "T99999").fault_in(page, tasks).is_some_and(|fault| fault.contains("names no task")));
+    assert!(held("A bird sings.", "T2").fault_in(page, tasks).is_some_and(|fault| fault.contains("does not say it lands the text")), "a task that does not land the text is not a receiver");
+    assert!(held("A bird sings.", "T3").fault_in(page, tasks).is_some_and(|fault| fault.contains("does not say")), "the phrase must be the one of the What, not a near one");
+    assert!(held("A bird sings.", "T4").fault_in(page, tasks).is_some_and(|fault| fault.contains("names neither")), "a task that lands another row is not this row's receiver");
+    assert!(held("A bird sings.", "T5").fault_in(page, tasks).is_some_and(|fault| fault.contains("lands none")), "a task that says it lands none of the text is no receiver");
+    assert!(held("A bird sings.", "T6").fault_in(page, tasks).is_some_and(|fault| fault.contains("names neither")), "a code the sentence does not name is no evidence");
+    assert_eq!(held("The row `E0123` bites.", "T6").fault_in(page, tasks), None, "the code of the sentence is the evidence");
     assert_eq!(TextDecision::undecided(&[]).len(), TextDecision::required().len());
 }

@@ -1,4 +1,5 @@
 # family	variant	sub-family	outcome	phase
+# The fifth cell is the phase of spec-closure that empties the row (`outside`: re-owned by a feature outside it); the task that empties one of the twenty-one rows no sub-family names is in its outcome cell, in parentheses.
 Value	ArrayExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	ArrayOf	types	implemented or the code of the type rule	4
 Value	ArrayOfCarriersAsFunctionParameter	types	implemented or the code of the type rule	4
@@ -41,7 +42,7 @@ Value	ClosureParameterThatIsNotName	control flow and let forms	implemented; brea
 Value	ClosureThatCapturesWhereFunctionPointerFn	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureWithAnotherNumberOfParametersThan	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	Commit	syntax kinds not typed here	unreachable, deleted	6
-Value	ComparisonOfValuesThatAreNeitherFloatBoolNorInteger	unnamed by any sub-family (design D-1)	E0180	T302
+Value	ComparisonOfValuesThatAreNeitherFloatBoolNorInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	ConstWithoutValue	syntax kinds not typed here	unreachable, deleted	6
 Value	ConstWithoutValueIn	syntax kinds not typed here	unreachable, deleted	6
 Value	Continue	syntax kinds not typed here	unreachable, deleted	6
@@ -78,7 +79,7 @@ Value	GenericParameterReadAsValue	six rows named with their codes	E0161	4
 Value	IfExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	IfLetCondition	syntax kinds not typed here	unreachable, deleted	6
 Value	IndexExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	IndexOfValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180	T302
+Value	IndexOfValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	InferredType	syntax kinds not typed here	unreachable, deleted	6
 Value	InflowOfPortOfModuleThatIs	types	implemented or the code of the type rule	4
 Value	InsideArray	syntax kinds not typed here	unreachable, deleted	6
@@ -86,14 +87,14 @@ Value	InsideModule	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTuple	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6
 Value	IntegerType	syntax kinds not typed here	unreachable, deleted	6
-Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented	T302
+Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	ItemInsideBlock	items in odd positions	implemented	4
 Value	ItemOfChildPlacedInGenerationRead	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorMethodOutsideAppendix	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorThatIsNotChainWrittenWhere	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorTypeWrittenInModel	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	LengthOrBoundThatIsNotInteger	unnamed by any sub-family (design D-1)	E0180	T302
+Value	LengthOrBoundThatIsNotInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	LetElse	syntax kinds not typed here	unreachable, deleted	6
 Value	LetPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	LetStatement	syntax kinds not typed here	unreachable, deleted	6
@@ -110,16 +111,16 @@ Value	Method	syntax kinds not typed here	unreachable, deleted	6
 Value	MethodCall	syntax kinds not typed here	unreachable, deleted	6
 Value	MethodOn	syntax kinds not typed here	unreachable, deleted	6
 Value	MethodOnNatureThatReturnsOption	Option as a pair	implemented (Option an IR enum)	6
-Value	MethodOutsideCatalogue	unnamed by any sub-family (design D-1)	E0161	T302
+Value	MethodOutsideCatalogue	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NameAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	NameOfChildThatIsNotOne	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	NameOfWhichHasFieldsUsedAs	unnamed by any sub-family (design D-1)	E0161	T302
+Value	NameOfWhichHasFieldsUsedAs	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NameWhoseTypeIsNotValueType	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	NameWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
-Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161	T302
+Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NamedArgumentOfConstructor	wrong kind of name (L83)	E0140 (P5.1)	4
 Value	NodeDeclaredInGenerationOfModuleParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180	T302
+Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	NodeOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NodeOrPortReadAsValue	six rows named with their codes	E0180	4
 Value	OfWholeArrayOfCarriersOrOf	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
@@ -155,16 +156,16 @@ Value	ParamOfChildThatNoPlacementValue	reach	implemented; no such item E0161, no
 Value	ParenthesizedExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	PartOfArrayOfGeneratedInstancesAs	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	PathExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	PatternOtherThanNameOrTupleOf	unnamed by any sub-family (design D-1)	implemented	T302
-Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161	T302
+Value	PatternOtherThanNameOrTupleOf	unnamed by any sub-family (design D-1)	implemented (T302)	6
+Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	PlacementUsedAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	PrimitiveWithNoSignatureRow	unnamed by any sub-family (design D-1)	deleted (every primitive has a signature)	T192
+Value	PrimitiveWithNoSignatureRow	unnamed by any sub-family (design D-1)	deleted (every primitive has a signature) (T192)	4
 Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeThatIsNotWrittenWhereIt	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeTypeWrittenInModel	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeWithoutBound	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	E0187	T302
+Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	E0187 (T302)	6
 Value	Return	syntax kinds not typed here	unreachable, deleted	6
 Value	ReturnOutsideFunctionThatReturnsEarly	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ReturnWithNoValueInInlinedFunction	Option as a pair	implemented (Option an IR enum)	6
@@ -180,7 +181,7 @@ Value	StructExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	StructExpressionOfNameThatIsNo	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	StructExpressionThatNamesNeitherStructNor	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	StructItemUsedAsTypeHasCarrier	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	ThatReadsParam	unnamed by any sub-family (design D-1)	implemented (T1)	T302
+Value	ThatReadsParam	unnamed by any sub-family (design D-1)	implemented (T1) (T302)	6
 Value	ThisExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	ThisType	syntax kinds not typed here	unreachable, deleted	6
 Value	TopModuleItsElaborationFailedWithoutDiagnostic	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
@@ -189,7 +190,7 @@ Value	TupleExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	TupleLetComponentThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	TupleLetOfAnotherNumberOfComponents	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	TupleLetWhoseValueIsNotTuple	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	TuplePatternOverValueThatIsNot	unnamed by any sub-family (design D-1)	E0180	T302
+Value	TuplePatternOverValueThatIsNot	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	TupleType	syntax kinds not typed here	unreachable, deleted	6
 Value	Type	syntax kinds not typed here	unreachable, deleted	6
 Value	TypeName	syntax kinds not typed here	unreachable, deleted	6
@@ -204,10 +205,10 @@ Value	UsedAsType	syntax kinds not typed here	unreachable, deleted	6
 Value	UsedAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	ValueInputLeftOutReadAsValue	types	implemented or the code of the type rule	4
 Value	ValueParameterInWhereOfFn	six rows named with their codes	E0188	4
-Value	ValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180	T302
+Value	ValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	VariantOutsideItsEnum	types	implemented or the code of the type rule	4
 Value	WherePayloadHasNoZeroInIr	Option as a pair	implemented (Option an IR enum)	6
-Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318	T302
+Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318 (T302)	6
 Value	WhileLoop	syntax kinds not typed here	unreachable, deleted	6
 Value	WithWidthThatIsNotIntegerLiteral	syntax kinds not typed here	unreachable, deleted	6
 Value	ZipOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -270,11 +271,11 @@ Analog	ForWhoseVariableIsNoNameIn	loops	a run-time loop that makes no structure 
 Analog	FormOfEvent	event forms	implemented	6
 Analog	FormWithNoDerivativeRule	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
 Analog	FunctionOfCalledWithWrongNumberOf	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
-Analog	GeneratedNodeOutsideGenerationThatDeclaresIt	unnamed by any sub-family (design D-1)	implemented (F7.1)	T303
+Analog	GeneratedNodeOutsideGenerationThatDeclaresIt	unnamed by any sub-family (design D-1)	implemented (F7.1) (T303)	6
 Analog	GuardedAcStimWhoseInputBindsLocal	"binds a local" inputs	implemented	6
 Analog	GuardedLimitWhoseInputBindsLocal	"binds a local" inputs	implemented	6
 Analog	IfLetInFnCalledInsideDdx	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
-Analog	IndexOfValueThatIsNoArray	unnamed by any sub-family (design D-1)	E0180	T303
+Analog	IndexOfValueThatIsNoArray	unnamed by any sub-family (design D-1)	E0180 (T303)	6
 Analog	InsideOptionMethod	"binds a local" inputs	implemented	6
 Analog	LetInArgumentOfEvent	"binds a local" inputs	implemented	6
 Analog	LetInDiscretePartOfGuard	"binds a local" inputs	implemented	6
@@ -285,7 +286,7 @@ Analog	LogicCallWhoseTypeIsNotLogic	str readers	implemented; not const E0188; ma
 Analog	LogicOfPatternThatIsNoLiteral	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	MatchesBitsSubjectThatIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	MethodAsEvent	event forms	implemented	6
-Analog	MethodOnThisReceiver	unnamed by any sub-family (design D-1)	E0230	T303
+Analog	MethodOnThisReceiver	unnamed by any sub-family (design D-1)	E0230 (T303)	6
 Analog	NameAsEvent	event forms	implemented	6
 Analog	NameThatIsNotNodeOfThis	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
 Analog	NatureWithoutPotential	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
@@ -302,7 +303,7 @@ Analog	ReceiverThatIsNotCarrierOfThis	node and probe arguments	implemented; misu
 Analog	StatementThatIsNoLetOfName	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
 Analog	TableModelCalledWithOtherThanThree	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	TableModelTableThatIsNotArray	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
-Analog	ThatIsNotConstantOrParam	unnamed by any sub-family (design D-1)	the code of D-3	T228
+Analog	ThatIsNotConstantOrParam	unnamed by any sub-family (design D-1)	E0444 (T228)	5
 Analog	WhileOrLoopInFnCalledInside	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
 Analog	WhoseResultTypeIsNotWrittenArray	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Digital	ArgumentAtArrayPortOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
@@ -331,7 +332,7 @@ Digital	MethodOthersOnThisReceiver	MethodPrev, MethodOthers on this receiver	imp
 Digital	MethodPrevOnThisReceiver	MethodPrev, MethodOthers on this receiver	implemented; no impl E0230, E0224, E0211	8
 Digital	OfConstArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	PartOfNestedArrayOfCarriersAs	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	TargetThatIsNotCarrierOfThis	unnamed by any sub-family (design D-1)	E0222	T343
+Digital	TargetThatIsNotCarrierOfThis	unnamed by any sub-family (design D-1)	E0222 (T343)	8
 Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	WithGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	WithTheseGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8

@@ -3,9 +3,9 @@
 **Status**: draft of phase 0b (T7), read by the review of T21 against the design. Nothing here is in `docs/spec/` yet.
 **Target**: `docs/spec/part_iii_structure.md`. Each entry is the text of the section as it will read; "replaces" names the sentence that
 goes, and a section not mentioned keeps its text. Citations, `P1` to `P5`, `T1` to `T3`, "exception n" and the phase that moves each
-entry into `docs/spec/` (phase 0 for §8 rule 6 and the sections of phases 1 to 3; 5 for §8.1.2, §8.2.5 and §8.3.4; 6 for §8.2.12,
-§8.2.14, §8.3.14, §8.4.1 and §8.4.6; 7 for §8.3, §8.3.12, §8.4.4 and §8.6; 8 for §8.1.1, §8.1.7, §8.1.17 and §8.2.10) are those of
+entry into `docs/spec/` (see **Lands in** below) are those of
 `principles.md` (T4) and of the design's "Spec amendment plan". `Option` types are written `T?`.
+**Lands in** (rewritten by the fix of phase 0, round 3, R3-4: each section lands with the task that changes the code it states; the one list, row by row, is `compat/draft-receivers.md`): phase 0, T26 (§8 rule 6, §8.3.2, `E0353`); T57 (§8.3's instance with a value input); T63 and T287 (§8.1.19); T103 (§8.3.5 and §8.3.6 on `last_accepted`); T121 (§8.1.18, §8.3.7); T204 (§8.1.2, §8.1.21, §8.2.5, §8.3.4 and the stage words); T234 (§8.2.12, §8.2.14, §8.3.14, §8.4.1, §8.4.6); T308 (§8.2.7, §8.3.3, §8.3.6, §8.3.12, the heads of §8.4 and §8.6, §8.4.4, §8.6.1 to §8.6.11); T331 (§8.1.1, §8.1.7, §8.1.17, §8.2.10); T363 (`W0301`); T435 (the `Dram1T1C` declaration).
 
 ---
 

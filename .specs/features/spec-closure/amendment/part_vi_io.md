@@ -5,9 +5,7 @@
 `spec.md` (STRM-01, STRM-02, GEN-01 to GEN-03, SM-03, POS-01, DIAG-03, OWN-02) and the decision entries CD-11, CD-22, CD-68, CD-120, SC-7.
 A citation at the end of a statement names the requirement or decision it states. A sentence with no tag restates the rule before it.
 `Option<T>` is written `T?`.
-**Lands in**: `docs/spec/part_vi_io.md`. The deletion of the `finish` Resolution (SC-7) and the text of rules 2, 4 and 15 land in phase 0
-(D-12); the stream table, `(t, n)` and the warning table land with phase 9; the anonymous component with phase 7; the named `let`s of rule 5
-with phase 1; `include_str` with phase 6.
+**Lands in** (rewritten by the fix of phase 0, round 3, R3-4: each section lands with the task that changes the code it states; the one list, row by row, is `compat/draft-receivers.md`): `docs/spec/part_vi_io.md`. Phase 0, T29: the deletion of the `finish` Resolution (SC-7). Held back: rules 2, 4 and 14 to T383, rule 15's warning record and the intro of §19 to T366, the named `let`s of §21 rule 5 to T53; the syntax, rule 10 and `E0601`, `E0602` to T207 (phase 5); rule 11 and `include_str` to T236 (phase 6); the anonymous component to T309 (phase 7); the stream table, `(t, n)`, §21's streams row and the warning table to T360 (phase 9); §22.9.1 to T123 and T285.
 
 ---
 

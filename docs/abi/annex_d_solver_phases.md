@@ -48,7 +48,7 @@ commit). The digital solver runs the instants due before it, and stops before a 
 that changes a discrete pin an analog function reads, or fires a reaction that reads a continuous
 pin, or fires an `IRREVERSIBLE` reaction or a host waiter. The analog solver attempts the step on
 the values from before the instant. A rejection restores the checkpoint. On acceptance the instant
-runs, its changes are delivered with a restart mode, and the observations are flushed. A `LAST_ACCEPTED` term contributes the real it kept at the last acceptance; at acceptance the solver replaces it with the value its function wrote in the accepted solution (6.1.2). The device is
+runs, its changes are delivered with a restart mode, and the observations are flushed. The device is
 called by the two sub-solvers only, and is never told of a checkpoint, a rejection or a restore.
 
 **A convolution in a transient step.** At the operating point the history of a `CONVOLUTION` term

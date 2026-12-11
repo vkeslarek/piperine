@@ -329,7 +329,7 @@ a signature. A function may declare one **named variadic** parameter (§3.2.11 t
   [EXC-01; exception 5]
 - **§3.2.12** (replaces the second sentence) A bare identifier `name`, written after the arguments that bind the other parameters,
   is a field and means `name: name`, as in a struct expression; it **MUST** come before the named fields of the call, so
-  `log(1.0, q, a: 2.0)` is a call and `log(1.0, a: 2.0, q)` is `E0145`. Any other argument in that position is an error. A name that
+  `log(1.0, q, a: 2.0)` is a call and `log(1.0, a: 2.0, q)` is `E0142` (§3.2.4). Any other argument in that position is an error. A name that
   is an optional parameter binds the parameter. Field names are distinct within one call. [CALL-01; CD-82 item 5, open question 12]
 - **§3.2.16** A call through a closure or a generic `Fn` bound is positional only (§3.2.4). [CALL-01]
 

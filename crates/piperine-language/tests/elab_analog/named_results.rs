@@ -39,3 +39,14 @@ fn sm02_ac2_result_one_instance_read_two_expressions_placer() {
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     assert_eq!(body.limits().len(), 1, "{ir}");
 }
+
+#[test]
+fn a_noise_density_reads_a_limit_result_as_its_argument() {
+    // The named value of a `limit` is read as the bound site inside a `ddx` value only: a `noise` density is evaluated on
+    // its own at a solution, where a `limit` is its argument (§14.7.4), so no `limit` stands outside the `analog` block.
+    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); i(a, gnd) +> y; i(o, gnd) +> white_noise(2.0 * y.abs(), \"shot\");");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert_eq!(ir.check(), Vec::new(), "{ir}");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.limits().len(), 1, "one limiting site, in the analog block: {ir}");
+}
