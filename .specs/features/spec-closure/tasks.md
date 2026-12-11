@@ -2756,7 +2756,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C4 (SM-02 AC 2): `named_results::sm02_ac2_result_one_instance_read_two_expressions_placer` passes (`lang-elab-analog`)
+- [x] C4 (SM-02 AC 2): `named_results::sm02_ac2_result_one_instance_read_two_expressions_placer` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/named_results.rs`
 **Gate**: Build; Run lang-elab-analog

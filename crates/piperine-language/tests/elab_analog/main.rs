@@ -4,5 +4,6 @@
 mod analog;
 mod convolve;
 mod mixed_design;
+mod named_results;
 mod natures;
 mod operators;

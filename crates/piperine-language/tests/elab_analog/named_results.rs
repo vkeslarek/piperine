@@ -1,0 +1,30 @@
+//! Scope: SM-02, a result is a named value: the result of an instance is read by any number of
+//! expressions of its placer and every read is the same value. Each source is a module `M` placed
+//! by `Top`; the expectation is the IR the elaborator builds and that `Ir::check` accepts.
+
+use piperine_language_fixtures::elaboration::SourceElaboration;
+
+/// The sources of the tests.
+struct Sources;
+
+impl Sources {
+    /// The design `M` placed once, whose `analog` block is `body`.
+    fn design(body: &str) -> String {
+        format!("module M(a: Electrical, o: Electrical) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}")
+    }
+}
+
+#[test]
+fn sm02_ac2_result_one_instance_read_two_expressions_placer() {
+    let source = Sources::design("let y = ddt(v(a, gnd)); v(o, gnd) +> y * y; i(a, gnd) +> y;");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert_eq!(ir.check(), Vec::new(), "{ir}");
+    let text = ir.to_string();
+    assert_eq!(text.matches("= derivative D").count(), 1, "one binding for the result, read twice: {text}");
+
+    let limited = Sources::design("let y = limit(v(a, gnd), |n, o| n); v(o, gnd) +> y * y; i(a, gnd) +> y;");
+    let ir = SourceElaboration::ir(&limited, "Top");
+    assert_eq!(ir.check(), Vec::new(), "{ir}");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.limits().len(), 1, "{ir}");
+}
