@@ -3281,7 +3281,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `parser::an_element_of_a_local_is_a_place` passes (`lang-msl`)
+- [x] `parser::an_element_of_a_local_is_a_place` passes (`lang-msl`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/parser.rs`
 **Gate**: Build; Run lang-msl
