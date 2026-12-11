@@ -167,6 +167,8 @@ orchestrator on 2026-12-11 and is for the user to review**. The user's sentences
 - "É mais fácil a entrada não permitir o f64 e sim permitir uma Fn(a, b, c) -> f64 … apenas natures podem entrar na lista de ports e o closure vira um param".
 - "Pq não ter o tipo Electrical e poder aplicar apenas em impl AnalogNature ou algo assim?"
 - "Aí eu passo o Electrical para dentro do closure, ele usa o ddt(a). A mesma coisa para as funções, não pode usar ddt no f64 mas pode em natures".
+- "Cara, ddt sob nature é o que faz sentido. Pensa comigo: na definição da nossa linguagem, nature é quem carrega histórico. Signals carregam natures saca? Então meio que não precisa de entradas na matriz se o estado já está lá".
+- "o ddt é só derivação numérica sob histórico... Era isso que eu tinha falado que tudo é tipo e que operações são sob tipos".
 - "Se for elegante o suficiente, englobe em todos os lugares ok? Eliminar casos de exceção é maravilhoso."
 
 | # | Decision | Requirements |
@@ -177,8 +179,11 @@ orchestrator on 2026-12-11 and is for the user to review**. The user's sentences
 | A4.4 | Multiplicity is the `std` trait `InstanceMultiplicity` a module implements; the simulator applies it. No trait for temperature, and no trait gives a module params | INST-01, SM-22 |
 | A4.5 | A nature is declared `nature N;` and its capabilities are impls of `Discrete<V>`, `Potential<Q>` and `Flow<Q>`; `v`, `i`, `temp`, `pwr` are bounded `std` functions and `access:` is gone; `potential` and `flow` carry bounds | NAME-16, NAME-15, NAME-03, NAME-04, EXC-01 |
 | A4.6 | **CD-2 is reversed.** A generic over a nature is checked in its definition, by its bounds; exception 10 is deleted and twelve remain. The user's sentence of 2026-12-11 ("aplicar apenas em impl AnalogNature") is later than CD-2 and explicit, so it wins | NAME-04, NAME-15, EXC-01 |
-| A4.7 | **Not adopted, and the one point for the user to review on return, against their literal sentence:** `ddt`, `idt` and the other operators keep a value operand. A `ddt` on natures only costs one unknown per nonlinear charge and removes no rule. `std::analog` gains `potential_rate<N: Continuous>(a, b)` for "the derivative of this net" (not `rate`, which is `State`'s flow probe; T464) | CALL-07 |
+| A4.7 | **A value has no memory; a carrier has (decided 2026-12-11 by the orchestrator under the user's delegation; this reverses the "not adopted" this row first recorded).** The user reopened the point, and the sentence "não pode usar ddt no f64 mas pode em natures" is adopted as written. `ddt`, `delay`, `convolve`, `last_accepted`, `cross`, `above`, `absdelta`, `last_crossing` and `limit` take a carrier or a branch, never an `f64`; the six of `std::core` are functions bounded by `N: Continuous`, so a `fn` or a closure that receives a carrier may call them. An expression kept over time is a signal: a signal-flow node whose one potential contribution does not read the node is *explicit* and has no unknown. `idt`, `idtmod`, `slew`, `transition` and the filters keep their operands, each holding its state in a signal of its own. A reaction may read `ddt(q)`. The draft's section 12 holds the reasoning and the scores (Q1 and Q2 answered yes) | HIST-01, HIST-02, SM-18, SM-19, CALL-07, CORE-05 |
 | A4.8 | Not adopted: a type `Analog<T>`, the trait form `impl Analog<Output = T>`, `analog for M` as `impl Analog for M`, a struct as a carrier type | none |
+| A4.9 | Not adopted, each for the reason of the draft's section 12.8: quantities with a dimension (`v(a) * i(b)` of type `Power`), a feature of its own; `+>` as a trait on branch kinds, the statement stays; a noise source as a contributed value of its own type, recorded as the first candidate of a later amendment | none |
+
+**A4.7 and the criteria written before it.** Sub-phase 7d makes the change of A4.7, late in the plan. A criterion of phases 1 to 7c that says "the input of a `ddt`" (or of `delay`, `convolve`, `cross`, `limit`), or writes one of them over an expression, states its rule for the form the language has when its task lands. After 7d the same sentence is read of the signal that carries the expression, and the tests are re-pinned by the tasks of 7d with no assertion changed. Three outcomes change at 7d and are stated in their final form by HIST-01: `ddt` and `cross` over a carrier in a `fn` or a closure are legal (ELAB-06 AC 4 and POS-04 refuse them as placements until then), `ddt` takes no tolerance, and no call of the nine is an instance with a path.
 
 ---
 
@@ -322,14 +327,14 @@ before the redesign of the front end, and their tests are final: a later phase m
 **SM-18. The value at the last accepted time point (SM-SC21; P4.1, P5.4, P3.9).**
 
 **Acceptance Criteria**:
-1. The system SHALL declare in `std::core` the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` on its result, its input admitting at most `continuous` (T1, the row of the inputs of the core modules).
+1. The system SHALL declare in `std::core` the intrinsic function `last_accepted<N: Continuous>(a: N, b: N?) -> f64?` with `#[stage(solve)]` on its result: the potential of the branch at the last accepted time point (amendment A4: a function over a carrier; until sub-phase 7d it is the intrinsic module `last_accepted(x: f64) -> f64?`).
 2. WHEN the analysis has no time (`op`, `dc`, `ac`, `noise`, `sens`) or a transient solves its operating point THEN `last_accepted(x)` SHALL be `None`.
 3. WHEN a transient solves its time point `n ≥ 1` THEN `last_accepted(x)` SHALL be `Some` of the value `x` had at the last solution of point `n − 1`, the operating point being point 0 (so the first step reads the DC solution).
 4. WHEN a step is rejected and retried, or the integrator takes its internal TR stage THEN the value SHALL stay that of the last accepted point, and reading it SHALL NOT make a jump or restart the integrator (§15.2).
-5. WHEN `ddx` is taken of an expression that reads `last_accepted(x)` THEN its tangent SHALL be 0 against every leaf, and its result SHALL have no direct dependence on `x` (§8.3.5), so `let q = charge(last_accepted(q), ..);` is legal feedback.
+5. WHEN `ddx` is taken of an expression that reads `last_accepted(x)` THEN its tangent SHALL be 0 against every leaf, and its result SHALL have no direct dependence on `x` (§8.3.5), so a charge defined from its own last value (`charge(q) +> f(last_accepted(q), ..);`) is legal feedback.
 6. WHEN a transient's sensitivity to a param is computed along the trajectory (§23.3) THEN the sensitivity of `last_accepted(x)` SHALL be that of `x` at the previous accepted point, as for the history of a `delay` term.
-7. IF the input of `last_accepted` is `linearized` THEN the system SHALL report `E0450`, and IF it is placed in a reaction body or a `fn` THEN `E0350`.
-8. WHEN `Mos1`'s Meyer charge is written `q = q₋ + (v − v₋)(c + c₋)/2` with `last_accepted`, starting at `c · v` when it is `None` THEN the `gate_charging` cell of T68 SHALL match ngspice (`mos1load.c` 778-822) within `ToleranceContract`.
+7. IF `last_accepted` is called with an `f64` expression in the place of the carrier THEN the system SHALL report `E0187`, and WHEN a `fn` or a closure that receives a carrier calls it THEN the system SHALL accept it.
+8. WHEN `Mos1`'s Meyer charge is written `q = q₋ + (v − v₋)(c + c₋)/2` with `last_accepted` of the charge signal, of the branch and of the capacitance signal, starting at `c · v` when it is `None` THEN the `gate_charging` cell of T68 SHALL match ngspice (`mos1load.c` 778-822) within `ToleranceContract`.
 
 **SM-19. The behavioural sources take a closure over their control nets (amendment A4).**
 
@@ -338,6 +343,7 @@ before the redesign of the front end, and their tests are final: a later phase m
 2. WHEN `SensingBehavioralVoltageSource(y, gnd, [], [s], [t]) { value: |[], [sp], [sn], _| 2000.0 * i(sp, sn) }` is placed THEN `op`, `dc` and a transient SHALL give the closed-form values of SM-10's test, and `ac` its small-signal gain.
 3. WHEN `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) }` is placed THEN the system SHALL infer `V = 2`, type the closure's parameters from the bound, and force `2 (v(a) − v(b))`.
 4. WHEN a twin of the `B` family runs THEN it SHALL match ngspice within `ToleranceContract`, `tc1`, `tc2`, `reciproctc`, `m` and `reciprocm` included.
+5. WHEN `BehavioralVoltageSource(y, gnd, [a]) { value: |[a], _| 1n * ddt(a) }` runs a transient THEN the result SHALL match ngspice's `B` source with `ddt(v(a))` within `ToleranceContract`, and the design SHALL hold no instance for the `ddt`.
 
 **SM-20. The independent sources take a waveform template (amendment A4).**
 
@@ -512,6 +518,31 @@ other four principles are stated over.
 3. WHEN two continuous natures that implement `Potential<Q>` for one `Q` (and `Flow` for one `Q` where both implement it) are connected THEN the system SHALL accept the connection, and IF their `Q` are two declared types of the same spelling THEN the system SHALL refuse it as it refuses two different natures.
 4. WHEN a design is elaborated with its natures written as impls THEN the quantity name, the units and the `abstol` of every unknown in the IR SHALL equal, bit for bit, those of the same design with its natures written with fields on `main`.
 
+
+**HIST-01. A value has no memory; a carrier has (amendment A4, decision A4.7).**
+
+The value of an expression has no memory. A carrier has: its past in time and its last iterate. An operator that reads
+a memory is a function over a carrier, bounded by the carrier's capability. The discrete side already reads so
+(`changed`, `prev`, `rise`, `fall` are methods of the carrier) and does not change.
+
+**Acceptance Criteria**:
+1. The system SHALL declare `ddt`, `delay`, `last_accepted` and `convolve` in `std::core` as intrinsic functions whose first parameters are a carrier of a nature `N: Continuous` and an optional second one for a branch, and a call of one SHALL place nothing: the design SHALL hold no instance and no path for it.
+2. IF one of them is called with an `f64` expression in the place of the carrier (`ddt(c * v(p, n))`) THEN the system SHALL report `E0187`, the help naming the signal that replaces the expression.
+3. WHEN a `fn` or a closure that receives a carrier calls `ddt` on it and is called in an `analog` block THEN the system SHALL check, elaborate and run it, and SHALL NOT report `E0350`.
+4. WHEN two reads of `ddt(q)` stand in one module THEN they SHALL read one history, kept for the node.
+5. The truncation test of a `ddt` SHALL use the `ABSTOL` of the potential of the node's nature, and IF `ddt` is given a tolerance argument THEN the system SHALL refuse the call by the one argument rule (CALL-01).
+6. The system SHALL declare `cross` and `limit` in `std::core` as intrinsic functions over a carrier of a nature `N: Continuous` and `above`, `absdelta` and `last_crossing` in `std::analog` over one; IF one of the five is called with an `f64` expression in the place of the carrier THEN the system SHALL report `E0187`; WHEN `on cross(inp, inn)` and `limit(vbe, pnjlim)` over `signal vbe` are elaborated THEN the crossing and the limit of the IR SHALL equal those of `cross(v(inp) - v(inn))` and `limit(polarity * v(b, e), pnjlim)` on `main`; and IF `cross` is read where `a.rise()` of a discrete carrier is refused THEN the system SHALL report the code `rise()` gets there.
+
+**HIST-02. An expression kept over time is a signal, and an explicit node has no unknown (amendment A4, decision A4.7).**
+
+**Acceptance Criteria**:
+1. WHEN a signal-flow node has one potential contribution that does not depend on the node's own potential within the solve (§8.3.5), and only its own module reads it THEN the system SHALL hold no unknown and no matrix row for it, and a read of its potential SHALL be the value of that expression.
+2. WHEN such a node is defined from `last_accepted` of itself THEN the system SHALL accept it as explicit, and IF the contribution reads the node's own potential within the solve THEN the node SHALL keep its unknown, as on `main`.
+3. WHEN a module is written with a signal and `ddt` of it THEN its IR SHALL equal, term for term, the IR of the module written `ddt(expr)` on `main`, for the capacitor (`charge(q) +> capacitance * v(p, n); i(p, n) +> ddt(q);`), the inductor and a nonlinear junction charge.
+4. WHEN the host names an explicit node THEN it SHALL read its value at the accepted solution, under the signal's path.
+5. WHEN a reaction reads `ddt(q)` THEN it SHALL read the derivative at the instant its event fired.
+6. The system SHALL declare in `std::analog` the signal-flow natures `Charge`, `Flux` and `Tracked` (impls of `Potential<Coulomb>`, `Potential<Weber>` and `Potential<Value>`, no `Flow`) and the probe functions `charge` and `flux`, and `idt`, `idtmod`, `slew`, `transition`, the `laplace_*` and the `zi_*` SHALL keep the operands they have on `main`.
+
 **Independent Test**: `piperine check` over `std` alone passes with `BUILTINS`, `CORE_NAMES` and
 `CARRIER_METHOD_NAMES` deleted, and with no rule of the compiler that names `Option`; one test from source per AC.
 
@@ -626,7 +657,7 @@ the argument at each call."
 **Acceptance Criteria**:
 1. WHEN a closure whose body probes only its own parameters and otherwise reads only params and constants (`|a: Electrical, b: Electrical| k * v(a, b)`) is bound to a param THEN the system SHALL accept it, and a call of it in `analog` with nodes SHALL have stage `continuous`.
 2. IF such a closure probes a node it captured THEN the system SHALL report `E0321`, and IF it reads `now()` THEN `E0323`.
-3. WHEN a module with a result is bound where a param of type `F: Fn(..) -> R` is asked THEN the device's call of the param SHALL be a placement, and a `ddt` in the placed module SHALL integrate as it does placed by hand.
+3. WHEN a module with a result is bound where a param of type `F: Fn(..) -> R` is asked THEN the device's call of the param SHALL be a placement, and an `idt` in the placed module SHALL integrate as it does placed by hand.
 4. WHEN a closure over a discrete carrier parameter (`|d: Bit, en: Bit| d && en`) is bound to a param and called in a `digital` block THEN the system SHALL accept it, its content stage `const` and the call's stage `discrete`.
 
 **Independent Test**: each probe of the model (`m4`, `q1c`, `e1`, `mem`, `c1`, `c2`, `c2b`, `q3`, `r1`, `l1` to `l3`,
@@ -691,7 +722,7 @@ definition, a guard, a reaction, `analog` and under `ddx`, so that no position h
 
 **Acceptance Criteria**:
 1. WHEN an `if` or `match` whose arm makes structure has a `const` condition THEN the system SHALL elaborate the arm taken alone: the other arms SHALL be type-checked, make no instance, declare no item and run no reaction.
-2. WHEN `let y = if N > 2 { ddt(x) } else { 0.0 };` is elaborated with `N = 1` THEN the design SHALL hold no `ddt` instance.
+2. WHEN `let y = if N > 2 { idt(x) } else { 0.0 };` is elaborated with `N = 1` THEN the design SHALL hold no `idt` instance.
 3. IF the condition of an `if` or the range of a `for` at the statement level of a module body or of a `digital` block is later than `const` THEN the system SHALL report `E0340`.
 
 **EVAL-07. Limits and termination (P3.8; old Q3).**
@@ -794,7 +825,7 @@ what each position admits, so that "may I write this here" has one answer and on
 **POS-03. The `discrete`, `analysis` and `solve` rows of T1 (CD-20, CD-21, CD-38).**
 
 **Acceptance Criteria**:
-1. IF a definition, an anonymous definition or the delay of its `after` is later than `discrete` (`y = ddt(1.0) > 0.5 after 1n;`, a read of `gmin()`) THEN the system SHALL report `E0336`.
+1. IF a definition, an anonymous definition or the delay of its `after` is later than `discrete` (`y = idt(1.0) > 0.5 after 1n;`, a read of `gmin()`) THEN the system SHALL report `E0336`.
 2. IF the argument of an `in` port is later than `discrete` THEN the system SHALL report `E0316`.
 3. IF the argument of `at` is later than `discrete`, written there or through an operand THEN the system SHALL report `E0442`.
 4. IF the `td` of a `delay` whose `max` is left out is later than `analysis` THEN the system SHALL report `E0452`, and WHEN `max` is given THEN a varying `td` SHALL be legal.
@@ -827,8 +858,8 @@ bind their arguments the same way, and every placement to be an instance with a 
 **Acceptance Criteria**:
 1. WHEN a function, a method written `x.f(..)` or `T::f(x, ..)`, a constructor, a core primitive or a placement is called THEN the system SHALL bind arguments positionally, then the optional parameters (the maximal trailing run of parameters whose type implements `Omittable`) by name or left out, a named argument skipping earlier optional ones.
 2. WHEN an optional parameter is left out THEN its value SHALL be `Omittable::omitted()`, which is `None` for `T?`; `Option` SHALL be the one `std` type that implements `Omittable`.
-3. WHEN an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it THEN the system SHALL pass `Lift::lift(x)` (`ddt(x, 1e-9)` passes `Some(1e-9)`); `impl<T> Lift<T> for Option<T>` SHALL be the one `std` impl.
-4. WHEN an argument unifies with its parameter's type THEN the system SHALL pass it as it is and SHALL NOT lift it (`ddt(x, Some(1e-9))`; `None` for an `Option<T>` parameter is `None`).
+3. WHEN an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it THEN the system SHALL pass `Lift::lift(x)` (`idt(x, 0.0)` passes `Some(0.0)`); `impl<T> Lift<T> for Option<T>` SHALL be the one `std` impl.
+4. WHEN an argument unifies with its parameter's type THEN the system SHALL pass it as it is and SHALL NOT lift it (`idt(x, Some(0.0))`; `None` for an `Option<T>` parameter is `None`).
 5. The system SHALL consult `Lift` only for an argument of a call, a connection of a placement and a value of a param block, once and never in a chain, and SHALL NOT consult it for a receiver, an operand of an operator or of `?`, a `let`, a result or a field.
 6. IF the parameter's type is a bare type parameter THEN the argument SHALL bind it and no lift SHALL be tried; IF two impls `P: Lift<U>` accept one argument THEN the system SHALL report `E0181`, and IF none does and the types differ THEN `E0180`.
 7. IF a named argument is given to a function value (`fn` pointer, `Fn` bound, closure) or to a constructor THEN the system SHALL report `E0140`, and an omitted argument there SHALL be `E0141`.
@@ -876,8 +907,8 @@ bind their arguments the same way, and every placement to be an instance with a 
 **Acceptance Criteria**:
 1. WHEN an operator is placed THEN the system SHALL elaborate each operand in the placer, a placement inside the operand being an instance of the placer.
 2. WHEN an operand reads a param of the placer and the host `set`s that param THEN the next solve SHALL read the new value, and the param SHALL stay settable.
-3. WHEN an operator's body places a `ddt` or an `idt` of an operand THEN the history SHALL belong to the operator's instance, under its path, one per instance.
-4. WHEN `ddt(e)` or `idt(e)` is called with `e` any `f64` expression at most `continuous` THEN the system SHALL accept it and SHALL add no unknown for `e`, and `potential_rate(p, n)` of `std::analog` SHALL equal `ddt(potential(p, n))`.
+3. WHEN an operator's body keeps the past of an operand, by an `idt` of it or by a signal of its own that carries it THEN the history SHALL belong to the operator's instance, under its path, one per instance.
+4. WHEN `idt(e)` is called with `e` any `f64` expression at most `continuous` THEN the system SHALL accept it and SHALL add no unknown for `e`, and `ddt(p, n)` SHALL be the time derivative of `potential(p, n)`.
 
 **INST-01. Multiplicity is applied by the simulator (amendment A4).**
 
@@ -1153,7 +1184,7 @@ that runs give the results the spec states.
 **CORE-05. The solvers (CD-104, L62, §4.7-c).**
 
 **Acceptance Criteria**:
-1. WHEN `cross(e)` has no `etol` THEN its default SHALL be the `abstol` of the quantity of the probes `e` reads when they are all of one quantity, else the session default.
+1. WHEN `cross(a, b)` has no `etol` THEN its default SHALL be the `ABSTOL` of the potential of the nature of `a` (amendment A4: the operand is a carrier, so the quantity is one by construction and the case "else the session default" of CD-104 has no program).
 2. IF a `switch` branch joins two floating nodes with an undriven control THEN the solve SHALL fail with `E0503` and SHALL NOT panic.
 3. WHEN a `dc` sweep runs a design with a record stream THEN the system SHALL deliver the records, one group per point.
 
@@ -1282,8 +1313,8 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | A function parameter, a closure parameter, a loop variable or a pattern binding named `gnd` (probes `g3`, `g7`) | the model's extension of SC-9; open question 4 | NAME-05 |
 | A named argument in a call of a closure (`f(x: n)`, the name ignored today) | CD-28, `E0140` | CALL-01 |
 | `alias D = ddt {};` | CD-33, `E0380`; open question 2 | CALL-05 |
-| A `fn` that places a module: `fn ev(x: f64) -> Event { cross(x) }` used in `on ev(..)` | CD-37, `E0350` | POS-04 |
-| A continuous definition: `y = ddt(1.0) > 0.5 after 1n;` | CD-38, `E0336` | POS-03 |
+| A `fn` that places a module: `fn acc(x: f64) -> f64 { idt(x) }` called in an `analog` block | CD-37, `E0350` | POS-04 |
+| A continuous definition: `y = idt(1.0) > 0.5 after 1n;` | CD-38, `E0336` | POS-03 |
 | Forms that pass today's constancy check of `delay` and `convolve` without being shown constant | CD-21, `E0452`, `E0458` | POS-03, SM-08 |
 | An initial value on a body node that an ideal source contradicts | CD-7, `E0503` | OWN-02 |
 | `= value` on a continuous port or on a bundle port | CD-87, `E0311`, `E0264` | OWN-02 |
@@ -1300,6 +1331,12 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | The placements of the sources of `std::spice` as written on `main`: `VoltageSource {}(a, gnd, None)`, `CurrentSource {}(a, gnd, pulse { .. }())`, `BehavioralVoltageSource {}(y, gnd, 2.0 * v(a))`; the waveform is a template param and the expression a closure param | amendment A4 | SM-19, SM-20 |
 | A probe or a carrier method on a value of type `N: Nature` in a generic module (`Short<N: Nature>` with `potential(a, b)`); the author writes the bound `Continuous`, `Conservative`, `Potential<Q>`, `Flow<Q>` or `Discrete<V>` | amendment A4 (CD-2 reversed), `E0187` | NAME-04, NAME-15 |
 | Two natures connected because their quantity names are spelt alike while each declares its own quantity; a quantity is a declared type and the two natures name one | amendment A4 | NAME-16 |
+| `ddt` of an expression (`ddt(c * v(p, n))`, `ddt(l * i(p, n))`); the author declares a signal, contributes the expression to it and reads `ddt` of the signal (`signal q: Charge; charge(q) +> c * v(p, n); i(p, n) +> ddt(q);`), and `ddt(v(a))` is written `ddt(a)` | amendment A4 (A4.7), `E0187` | HIST-01 |
+| `delay` of an expression (`delay(2.0 * v(a), td)`); the same rewrite, `delay(v(a), td)` being `delay(a, td)` | amendment A4 (A4.7), `E0187` | HIST-01 |
+| `convolve` of an expression; the same rewrite | amendment A4 (A4.7), `E0187` | HIST-01 |
+| `cross`, `above`, `absdelta` and `last_crossing` of an expression (`on cross(v(inp) - threshold)`); `cross(v(inp) - v(inn))` is written `cross(inp, inn)`, and any other expression is contributed to a signal first | amendment A4 (A4.7), `E0187` | HIST-01 |
+| `limit` of an expression (`limit(polarity * v(b, e), pnjlim)`); `limit(v(a, k), f)` is written `limit(a, k, f)`, and any other expression is contributed to a signal first | amendment A4 (A4.7), `E0187` | HIST-01 |
+| The tolerance argument of `ddt` (`ddt(x, 1e-9)`); the tolerance is the `ABSTOL` of the nature of the signal | amendment A4 (A4.7) | HIST-01 |
 
 ### Runs today, behaves otherwise after
 
@@ -1316,10 +1353,11 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | The code of a diagnostic, for a program refused before and after: `E0122` becomes the code of the position; `E0443` for a `cross` or `at` placed in a reaction body becomes `E0350` (probe `cr`); `E0210` for an `analysis`-stage read in an initial value becomes `E0323`; `!` on an `Event`, or a `bool` on the left of `&&` with an `Event` on the right, outside a guard and a reaction body: `E0440` becomes `E0180`; `?` in a function whose result type is not an `Option`: `E0185` becomes `E0180` | P4.4, P2.7, SC-12, amendments A1 and A2 | STAGE-03, ELAB-06, POS-02, NAME-11, NAME-12 |
 | A single root file named by a keyword (`module.msl`): `E0171` today, the crate `module_` after | H18; open question 21 | CORE-03 |
 | A device of `std::spice` that implements `InstanceMultiplicity` reports its named `let`s per copy where it reported totals, at `m` other than 1; node potentials and port flows do not move | amendment A4 | INST-01, SM-22 |
+| A signal-flow signal whose one driver does not read it is no unknown of the solve: it leaves the count of unknowns and the convergence test, and reads the same value. A `ddt`, a `delay`, a `convolve`, a `cross` and a `limit` are no instances: their `#[k]` paths leave the instance list, and a `cross` read in a `fn` or a reaction body gets the code an edge of a discrete carrier gets there, no longer `E0350` | amendment A4 (A4.7) | HIST-01, HIST-02 |
 
 ### Refused today, legal after, with no decision behind it
 
-Each of the first six removes an exception (open question 14); the seventh row is the user's amendments of 2026-12-11 and the last is amendment A4.
+Each of the first six removes an exception (open question 14); the seventh row is the user's amendments of 2026-12-11 and the last two are amendment A4.
 
 | Change | Required by | Requirement |
 | --- | --- | --- |
@@ -1331,6 +1369,7 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today) | P1.9, P1.10 | NAME-06 |
 | `T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift` | amendments A1 to A3 | NAME-11 to NAME-13, CALL-01 |
 | A closure that takes carriers and probes them (a parameter `a: Electrical` and the body `v(a)`), in an `analog` block and as the value of a param; a param of closure type called in `analog`; a model's own impl of `Potential<Q>`, `Flow<Q>`, `Discrete<V>` or `InstanceMultiplicity`, and its own probe function | amendment A4 | ELAB-12, ELAB-13, NAME-16, NAME-15, INST-01 |
+| `ddt`, `delay`, `last_accepted`, `convolve`, `cross` and `limit` over a carrier in a `fn` or a closure: `fn rate_of(a: Electrical) -> f64 { ddt(a) }`, and a closure over a control net that calls `ddt` as the `value` of a behavioural source (`E0350` today) | amendment A4 (A4.7) | HIST-01, SM-19 |
 
 ### Not a change
 
@@ -1347,9 +1386,10 @@ guard with `!en.changed()`, a `bool` `&&` or `||` that must not evaluate its rig
 function that returns one, every call that leaves out a trailing `Option<T>` parameter or passes a `T` or an
 `Option<T>` for one, an `Option<T>` param with no default (it is `None`), and the levels of a carried `Option<T>`
 run as today, because `bool`, `Event` and `Option` implement the traits that now state them. No `Option<T>` in
-`std`, the Book, the tests or `std::spice` has to be rewritten as `T?`; the two spellings are one type. `delay(x, td, max: m)` with a varying `td` stays legal. A param that alone
+`std`, the Book, the tests or `std::spice` has to be rewritten as `T?`; the two spellings are one type. A `delay` with a `max` and a varying `td` stays legal. A param that alone
 selects a branch kind is structural and stays so. Which params are structural stays as today, with the one relaxation
-listed above. Amendment A4 changes no call of an operator: `ddt(x)`, `idt(x, 0.0)` and `slew(v(a), 1M, 1M)` are written and run as today.
+listed above. Amendment A4 changes no call of an operator that holds its own state: `idt(x, 0.0)`, `idtmod`, `slew(v(a), 1M, 1M)`, `transition` and the filters are written and run as today.
+An edge of a discrete carrier (`a.rise()`, `a.changed()`, `a.prev()`) is written and runs as today.
 Every probe call (`v(a, b)`, `i(p, n)`, `temp(t)`) is written as today and reads the same value.
 An `in` port given a discrete expression makes the anonymous definition it makes today.
 A design with no `impl` of `InstanceMultiplicity` runs as today, and `multiplicity()` still reads the run's value.
@@ -1515,7 +1555,7 @@ to a task: `tasks.md` is not written before approval.
 | SM-15 | P1: The device library is unblocked | 1, then 6 | Pending |
 | SM-16 | P1: The device library is unblocked | 2 | Pending |
 | SM-17 | P1: The device library is unblocked | 3, then 6 | Pending |
-| SM-18 | P1: The device library is unblocked | 2 | Pending |
+| SM-18 | P1: The device library is unblocked | 2, then 7 | Pending |
 | SM-19 | P1: The device library is unblocked | 7 | Pending |
 | SM-20 | P1: The device library is unblocked | 7 | Pending |
 | SM-21 | P1: The device library is unblocked | 4 | Pending |
@@ -1536,6 +1576,8 @@ to a task: `tasks.md` is not written before approval.
 | NAME-14 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-15 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-16 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| HIST-01 | P1: A name is a keyword or a declaration (P1) | 7 | Pending |
+| HIST-02 | P1: A name is a keyword or a declaration (P1) | 7 | Pending |
 | ELAB-01 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-02 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-03 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
@@ -1619,7 +1661,7 @@ to a task: `tasks.md` is not written before approval.
 | COMPAT-01 | P1: Changes to programs accepted today | every phase | Pending |
 | COMPAT-02 | P1: Changes to programs accepted today | every phase | Pending |
 
-**Coverage:** 120 requirements, 423 acceptance criteria (amendment A4 added 12 requirements and 47 criteria); 0 mapped to tasks (spec and design only).
+**Coverage:** 122 requirements, 436 acceptance criteria (amendment A4 added 14 requirements and 60 criteria, two and thirteen of them by its decision A4.7); 0 mapped to tasks (spec and design only).
 
 ---
 ## Dependencies and size
@@ -1633,7 +1675,7 @@ to a task: `tasks.md` is not written before approval.
   `std`), `piperine-ir`, `piperine-plan`, `piperine-transpile`, `piperine-abi`, the three solver crates,
   `piperine-api`, `piperine-cli`, the guards, the Book, `GAPS.md`, `ROADMAP.md`, `.specs/STATE.md`.
 - **Size:** twelve phases (0 to 11): two XL, four L, the rest S or M (design, "Phase plan"). The design estimates 270 to
-  530 tasks, 40 to 65 of them work written and later replaced (design, "Rework"); `tasks.md` has 484 tasks in
+  530 tasks, 40 to 65 of them work written and later replaced (design, "Rework"); `tasks.md` has 500 tasks in
   phases 0 to 14 (the design's twelve, then two Fable reviews and the final verification).
 
 ## Sources

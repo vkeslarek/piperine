@@ -126,7 +126,7 @@ a shell.
   - `src/types/value/operators.rs`: an operator is typed as the call of its trait function, `||` and `&&` with the
     right operand as a closure and `?` as `Try::branch` (P1.16, P1.17); the type lists go. An `Event` in a guard or a
     reaction body takes the second rank of the lookup as a reference does (P2.8).
-  - `std/core.msl`: the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` (SM-18).
+  - `std/core.msl`: the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` (SM-18); a function over a carrier from sub-phase 7d (amendment A4, A4.7).
   - `piperine-ir`: a function's name includes its trait (CD-18).
 - **Interfaces** (new):
   - `MethodLookup::candidates(receiver: &CheckedType, name: &str, calling_crate: CrateId) -> Ranked` where `Ranked` is
@@ -240,9 +240,8 @@ a shell.
 ### Amendment A4. Devices, operands, constants, multiplicity, natures by capability
 
 Decided on 2026-12-11 by the orchestrator under the user's delegation; the draft of record is
-`amendment/a4-devices-and-instances.md` (its sections 8 and 9.9 hold the decisions, and the one point left for the
-user's review: `ddt` keeps a value operand). It adds no principle. It restates three statements and deletes one
-exception.
+`amendment/a4-devices-and-instances.md` (its sections 8, 9.9 and 12.11 hold the decisions). It adds no principle. It restates three statements, deletes one
+exception, and by its decision A4.7 adds one statement: a value has no memory; a carrier has.
 
 - **Placed or called (P5.4).** A module with no result is placed: its list is a port list and names the carriers it
   is wired to; a value type there is `E0324`. A module with a result is called: its list is an argument list, and
@@ -300,16 +299,62 @@ exception.
   at most one `Q` and only with `Potential` (`E0201`). A quantity is a declared type (a unit struct). `v`, `i`, `temp`,
   `pwr` are functions; `access:` and the quantity keys are gone, with `E0205` and `E0206` (an unsatisfied bound is
   `E0187`). A generic over a nature is checked once, in its definition (CD-2 reversed). `Short<N: Continuous>`.
-  `std::analog` gains `potential_rate<N: Continuous>(a, b) -> f64 { ddt(potential(a, b)) }` (not `rate`, which stays
-  `State`'s flow probe; T464), and its `State` is written by capability like the natures of `std::carriers`.
+  The `State` of `std::analog` is written by capability like the natures of `std::carriers`. (The helper
+  `potential_rate` of the first draft is withdrawn: `ddt(a, b)` is the derivative of a net, below.)
   - **Location**: `src/msl/parser/msl.rs` and `src/pom/` (the bodiless declaration), `src/types/carrier/` (a nature's
     kind from its impls; identity by `Q`), `src/elaboration/` (units and `abstol` from the impls' constants),
     `std/core.msl`, `std/carriers.msl`.
   - **Deleted**: the `nature_field` grammar and the quantity block; the access-alias table and its lookup "by the
     nature of `a`"; the per-instantiation check of a generic over `N: Nature`; the engine impls of `Discrete<V>` and
     `Conservative`.
-- **Not adopted**: a type `Analog<T>`; the trait form `impl Analog<Output = T>`; `ddt` on natures only (one unknown per
-  nonlinear charge, no rule removed); `analog for M` as `impl Analog for M`; a struct as a carrier type.
+- **A value has no memory; a carrier has** (HIST-01, HIST-02; decision A4.7, which reverses the first "no"; the
+  draft's section 12). The value of an expression has no memory. A carrier has: its past in time and its last
+  iterate. An operator that reads a memory is a function over a carrier, bounded by the carrier's capability:
+
+  ```rust
+  pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: N?) -> f64;
+  pub extern "intrinsic" fn delay<N: Continuous>(a: N, td: f64, max: f64?) -> f64;
+  pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N, b: N?) -> f64?;
+  pub extern "intrinsic" fn cross<N: Continuous>(a: N, b: N?, ttol: f64?, etol: f64?) -> Event;
+  ```
+
+  `convolve` and `limit` likewise; `above`, `absdelta` and `last_crossing` of `std::analog` take a carrier. Each reads
+  and places nothing, so T1 admits it where it admits a probe and a `fn` or a closure that receives a carrier may call
+  it. An `f64` in the place of the carrier is an unsatisfied bound (`E0187`). The tolerance of a state is the `ABSTOL`
+  of its nature; `ddt` takes none. No trait `History`: every continuous carrier has a past, so the bound is
+  `Continuous`. The discrete side already reads so (`changed`, `prev`, `rise`, `fall`) and does not change.
+
+  An expression kept over time is a signal. `std::analog` gains the signal-flow natures `Charge`, `Flux` and `Tracked`
+  and the probes `charge` and `flux`. A signal-flow node whose one potential contribution does not depend on the
+  node's own potential within the solve (the test of §8.3.5 that `E0353` uses) is **explicit**: its potential is that
+  expression, and the solver holds no unknown for it when only its module reads it. `ddt(q)` of it lowers to the
+  `TIME_DERIVATIVE` term of the expression, `delay` and `convolve` to their terms, `cross` and `limit` to the crossing
+  and the limit of it (ABI §6): the IR is the one `ddt(expr)` gives on `main`, so no ngspice number moves. An explicit
+  node connected to an instance compiled apart gets an unknown from the plan, as fusion is the plan's choice.
+
+  `idt`, `idtmod`, `slew`, `transition`, the `laplace_*` and the `zi_*` keep their operands: each holds its state in a
+  signal of its own and reads its operand now. A module that needs the past of an operand makes it a signal of its
+  own, so the history is the instance's by ownership. Decision 4 of the draft's section 8 stands: the line is placed
+  against called, and `E0324` keeps its sentence. The intrinsic modules of `std::core` with a result go from eight to
+  two (`at`, `noise`).
+
+  A reaction may read `ddt(q)`: the derivative at the instant its event fired. The rate of a term is not in the
+  solution vector; T496 verifies whether a reaction reaches it and, if not, adds the read to ABI §6 and to the analog
+  solver.
+  - **Location**: `std/core.msl`, `std/analog.msl`; `src/types/` (the six typed as functions over `N: Continuous`);
+    `src/elaboration/` (the explicit nodes of a body, the substitution of the defining expression, one history per
+    node); `docs/abi/part_ii_tables.md` and `crates/piperine-analog-solver` only if T496 finds the read missing.
+  - **Deleted**: six intrinsic modules with a value operand and the anonymous instance and path of each call;
+    `E0350` for them in a `fn` or a closure; the `abstol` argument of `ddt`; the helper `potential_rate`; the rows of
+    T1 for "the other inputs of the core modules" that existed for `ddt`, `delay` and `cross`.
+  - **Order**: sub-phase 7d. Until then the nine take values as on `main`, and phase 2c writes `last_accepted` over a
+    value (Rework, below). The sites are rewritten in two steps so the tree builds at every commit: each expression
+    becomes a signal read through its probe (`ddt(charge(q))`, legal before and after the explicit-node rule), then one
+    commit per family changes the declarations and drops the probe (`ddt(q)`).
+- **Not adopted**: a type `Analog<T>`; the trait form `impl Analog<Output = T>`; `analog for M` as `impl Analog for M`;
+  a struct as a carrier type; quantities with a dimension (`v(a) * i(b)` of type `Power`: a feature of its own);
+  `+>` as a trait on branch kinds (the statement stays; after NAME-15 its target is already checked by a bound); a
+  noise source as a contributed value of its own type (the first candidate of a later amendment).
 
 ### Decided fixes
 
@@ -432,10 +477,11 @@ The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`). T
 | new `W0101`, `W0501` | `x as T` with `x: T`; a non-finite value of a `cross` expression |
 | new `W0301` | a connected `in` port discards its `= value` (open question 18 (b)) |
 | new `E0324` | a parameter of a value type in the port list of a module with no result (amendment A4) |
+| `E0187`, `E0350` (amendment A4, A4.7) | `E0187` is also the code of an `f64` where `ddt`, `delay`, `convolve`, `last_accepted`, `cross`, `above`, `absdelta`, `last_crossing` or `limit` asks a carrier. `E0350` no longer names these: they place nothing |
 
 The new codes of this map (nine before amendment A4 added `E0324`) are free in `docs/spec/`, `docs/abi/`, `crates/`, `GAPS.md`, the Book and `STATE.md` (critic,
 rounds 2 and 9; `W0301` was in the model as the code of open question 18). SM-18 adds no code: `last_accepted` uses
-`E0450` and `E0350` like every core module.
+`E0450` and `E0350` like every core module, and from sub-phase 7d `E0187` like every function over a carrier (A4.7).
 
 ---
 
@@ -517,7 +563,7 @@ Where an exception could become "a type plus a `std` trait":
 | 12 | Stays | Decided (CD-64), confirmed by the user's note on question 27 |
 | 13 | Stays | Decided (SC-9); a prelude declaration would be the trait-free form, declined in open question 2 |
 
-`last_accepted` (SM-18) adds no exception: it is an intrinsic module of `std` with `#[stage(solve)]` on its result;
+`last_accepted` (SM-18) adds no exception: it is an intrinsic item of `std` (a module in phase 2, a function over a carrier from sub-phase 7d) with `#[stage(solve)]` on its result;
 its tangent 0 follows from its stage (P3.9: a value fixed during the solve has no tangent), and the legal feedback
 through it follows from §8.3.5 with P5.4, because a result fixed during a solve has no direct dependence on its input.
 The one fact of the engine is its body, as for every intrinsic module (exception 4).
@@ -641,7 +687,7 @@ what it covers. Sizes: S under 10 tasks, M 10 to 25, L 25 to 50, XL above.
 | 4 | **P1 with the checker half of P5.** Intrinsic structs and traits in `std`, `gnd`, the carrier traits, lookup with `E0164`, identity-only language items (`BUILTINS`, `CORE_NAMES`, `CARRIER_METHOD_NAMES` deleted; CD-30, CD-74). The one binder (CD-14, 28, 102) and expected types (CD-49, 50, 52, 57, 69, 71, 76; D-5). Operators as trait functions, `\|\|` and `&&` as `LogicalOr` and `LogicalAnd` with `E0440` retired (A1, D-16), `?` as `Try` (A2, D-17), `Option` an ordinary enum, `T?`, `Omittable` and `Lift` in the binder (A3, D-18), `As<T>`, associated constants, structural derive, `str` order, `Zero`, `IntoIterator`, Appendix H typed from signatures, the trait in the IR function name (CD-18), the Rust survey. F6. CD-15, 16, 25, 27, 29, 31, 36, 47, 48, 53, 56, 60, 66, 81, 93, 95. **Amendment A4:** the constants of `std` and of `std::spice` (NAME-14, SM-21); natures by capability: the bodiless `nature`, `Potential<Q>`, `Flow<Q>`, `Continuous`, the bounded probes, the kind of a nature from its impls, the migration of every nature declaration, a generic over a nature checked in its definition (NAME-15, NAME-16; exception 10 deleted) | 0; 2 for float `%` | XL |
 | 5 | **P4.** The stage inference and T1 as data; `#[stage]`; `FunctionClass`, `judge_core_place`, continuity and the event slot removed; `E0122` retired; CD-2, 20, 21, 37, 38, 64, 67, 85, 88, and the classification half of CD-65 | 4 | M |
 | 6 | **P3 and P2 together: the evaluator.** Known value and residual, the classes of P3.3, leaf sets with selector and environment, specialisation, the three limits, `Option` as an IR enum; the constant evaluator, the five inliners and the three language-side `ddx` files deleted. It lands by position family, each step deleting the old path of that family: const contexts (the `Constant` family to 0; CD-1, 17, 26, 46, 54, 55, 72, 73, 75; the equality target); the unroller reads a structural param (the other half of CD-65); reactions and definitions (`Pattern`, `EventFunction`; CD-51, 61, 70, 77, 78); `analog`; the body. Between steps a table says which family calls the evaluator; it shrinks to nothing. **Amendment A4:** a closure param called in `analog`, its environment recomputed at a host `set`, a read through a parameter is not content (ELAB-12, ELAB-13) | 2, 3, 4, 5 | XL (the largest) |
-| 7 | **The rest of P5, and F7.** Instances without hoisting rules, a `const` choice elaborates one arm (P3.7), anonymous names by written position (CD-11, 120), templates and alias (CD-33, 34, 35, 62), generated arrays and reach (CD-3, 63, 84; L76, L87, L94 to L96). **Amendment A4:** a device's port list holds carriers (`E0324`, CALL-06, CALL-07), instance multiplicity (INST-01), and in `std::spice` the behavioural sources as closures, the independent sources with a waveform template and the adoption of `InstanceMultiplicity` (SM-19, SM-20, SM-22) | 6 | L |
+| 7 | **The rest of P5, and F7.** Instances without hoisting rules, a `const` choice elaborates one arm (P3.7), anonymous names by written position (CD-11, 120), templates and alias (CD-33, 34, 35, 62), generated arrays and reach (CD-3, 63, 84; L76, L87, L94 to L96). **Amendment A4:** a device's port list holds carriers (`E0324`, CALL-06, CALL-07), instance multiplicity (INST-01), and in `std::spice` the behavioural sources as closures, the independent sources with a waveform template and the adoption of `InstanceMultiplicity` (SM-19, SM-20, SM-22). **A4.7, last (sub-phase 7d):** a value has no memory: the explicit nodes, `Charge`, `Flux` and `Tracked`, every site of the nine operators rewritten over a signal, then their declarations as functions over a carrier, and `ddt` read in a reaction (HIST-01, HIST-02) | 6 | L |
 | 8 | **T2, F2, F3.** Drives and initial values (CD-7, 32, 58, 87, 126), arrays of carriers (the `Digital` family to 0), `where` on signals and on a module at a host `set`, `expect` removed, `SFix`/`UFix` in `std` with the buck's PID rewritten | 4, 7 | L |
 | 9 | **F4, F5.** Warnings (CD-80, 100; `W0301` of CD-32), lexer and parser fixes (CD-39 to 44, 97, 111), diagnostics (CD-82, 83, 91, 103, 108), global streams and `(t, n)` in records (CD-22, 68); the refusal table reaches its end state and the guard pins it | 5, 7, 8 | M |
 | 10 | **F9.** Owner, solvers, ABI, the host rows in scope: CD-4, 5, 6, 8, 9, 10, 12, 13, 23, 24, 45, 79, 86, 89, 90, 94, 98 to 101, 104, SC-31; L62, §4.7-c; H3, H5, H9 (text), H16, H17, H18 | 9 | L |
@@ -687,6 +733,7 @@ of landing P1 before it.
 | The stage inference reading closures and events from today's checked forms | 5 | 6 | S: the reader; the inference stays |
 | The family table of phase 6 | 6 | 6 | S, gone at the end of the phase |
 | Amendment A4: SM-10 and SM-11 on today's sources (T56, T57, T66 to T68: a device with a value input, `VoltageSource { .. }(a, gnd, None)`); a nature with fields read as the impls its fields stand for, while both forms parse | 1, 4 | 4, 7 | S: the fixtures' sources are re-pinned once by the tasks of SM-19 and SM-20, and the bridge from fields to impls goes with the task that refuses a nature with a body. The tests stay |
+| Amendment A4, A4.7: `last_accepted` declared, typed and lowered as an intrinsic module over a value (T97, T101, T103, T105, T106); `ddt`, `delay`, `convolve`, `cross` and `limit` over values in every fixture written before 7d | 2, and 1 to 7c | 7 | S for the declaration and the position rule of `last_accepted`; the term kind, the solver and the tangent are final. The fixtures are rewritten once by T492 to T495 and their probes dropped by T497 and T498. The tests stay |
 | Goldens: every path with `$`; the H4 paths of phase 1 that go through an anonymous instance; every record golden (CD-68) | 1 | 7, 9 | re-pins, each done once |
 
 About 40 to 65 tasks in all: 25 to 40 in phases 1 to 3, 10 to 15 in phase 4, 5 to 10 for the reader of phase 5, the
@@ -710,7 +757,7 @@ on the branch is never ahead of the code by more than the phase in progress, and
 | 4 | Part I: §1.1 Resolution (`u8::MAX`), §1.3.7 (discriminants), §1.4.5 (`As`), §1.5.1 to §1.5.5 and §1.5.23 (operators by trait), §3 rule 10, §3.1.3, §3.1.7, §3.4.2, §3.7.7, §3.7.8 (lookup), §3.2.2 to §3.2.16 (one argument rule), §1.2.12, §1.4.4 (expected types), §3.3.4 list; Part II: §4 rule 11, §5.2.7, the per-method "applies to" lists (`part_ii_carriers.md:211`, `:295`, `:351`, `:353`, `:433`), `gnd` (`:410`, `:435`); Part IV §14 rule 1; Appendix A contextual keywords and rule 8; Appendix H: H.10 (rule 5 reversed, the operator traits), the method signatures, §22.9.1; Part VII `part_vii_stdlib.md:2518`; rows `E0131`, `E0132`, `E0134`, `E0164`, `E0189`, `E0457`, `E0162`, `E0182`, `E0125`. Amendments A1 to A3: §13 rules 1, 2, 9, 14 and the definition of an event position; §1.8.14 (`?`); §2's `Option` row (a consequence of the derived-enum rule); §3.2.2 to §3.2.10 (`Omittable`, `Lift`); §8.3.7; Appendix B (the type form `T?`); H.4 and H.10 (`LogicalOr`, `LogicalAnd`, `Try`, `ControlFlow`, `Omittable`, `Lift`); rows `E0440`, `E0185`. **A4** (each section's receiver is in `compat/draft-receivers.md`): Part I §1 constants table; Part II §4 (rewritten), §6 probe table and rules 4, 10; Part IV §11 (`Short`); Part VII §22 constants, §22.2.2, §22.13 rule 5, `std::carriers`; A.1 and A.4 (the words of a nature field leave), B.3.2 (`nature_decl`), B.1.1 and B.1.2 (the counts); H.2; Appendix I.2; rows `E0201`, `E0204`, `E0205`, `E0206` |
 | 5 | Part I §3 rule 0, the class table, rule 6, §3.1.4; Appendix B.2.1 to B.2.3 (become the print of T1); Part IV §14 "Allowed in" column, rules 3 to 5, §14.2.1; §8.2.5 and its four restatements; §8.3.4 table; §8.1.2 (structural params by T1); rows `E0122`, `E0450`, `E0601`, `E0318`, `E0304`, `E0336`, `E0442`, `E0452`, `E0458` |
 | 6 | Part I §1.2.9, §1.4.7, §1.5.11, §3 rule 7, §3.1.5, §3.1.6, §3.9.3, §3.9.4 (`const fn` leaves); Part II §7 rule 9; Part III §8.2.7, §8.2.12, §8.2.14, §8.3.14, §8.4.1, §8.4.6; Part IV §13 rule 8, §14 rule 9; Part VI `include_str` (`part_vi_io.md:168`); Appendix B.2.3; Appendix C.1.1 ("an implementation may inline" becomes a note) and C.2 (the three limits, the equality exposures); Appendix H `:191`, `:256`; rows `E0133`, `E0188`, `E0126`, `E0106`, `E0441`, `E0443`, `E0610`, `E0611`, `E0112`, `E0606`. **A4:** Part I §3 rule 7 (a closure parameter is a handle too), Part III §8.1.19 (the environment of a bound closure at a `set`), §8.4 (the example of a device that takes a closure) |
-| 7 | Part III §8.3.6, §8.3.12 (hoisting leaves the normative text), §8.4.4, §8.6.2 to §8.6.11 (alias), §8.2.7 (generated arrays, gaps); Part VI §21 rules 1 to 3 (the anonymous component); rows `E0361`, `E0380`, `E0382`, `E0342`, `E0343`. **A4:** Part III §8 syntax, §8.1 intro and table, §8.1.4 (placed or called), §8.1.5 to §8.1.25 and §8.3 ("operand"), §8.1.14, §8.5.3, §8.5.5; Part I §3 rule 13, §3.3; Part II §6 rule 17; Part IV §11 rules 3, 5, 13, §14; Part VI §21 rule 8; Part VII §22.8, §22.13 rules 10, 11 and the new rule on closures and templates; B.2.1 row 20; G.54 and the new G entry; H.8; Appendix I.5 and `std::spice::multiplicity`; row `E0324` |
+| 7 | Part III §8.3.6, §8.3.12 (hoisting leaves the normative text), §8.4.4, §8.6.2 to §8.6.11 (alias), §8.2.7 (generated arrays, gaps); Part VI §21 rules 1 to 3 (the anonymous component); rows `E0361`, `E0380`, `E0382`, `E0342`, `E0343`. **A4:** Part III §8 syntax, §8.1 intro and table, §8.1.4 (placed or called), §8.1.5 to §8.1.25 and §8.3 ("operand"), §8.1.14, §8.5.3, §8.5.5; Part I §3 rule 13, §3.3; Part II §6 rule 17; Part IV §11 rules 3, 5, 13, §14; Part VI §21 rule 8; Part VII §22.8, §22.13 rules 10, 11 and the new rule on closures and templates; B.2.1 row 20; G.54 and the new G entry; H.8; Appendix I.5 and `std::spice::multiplicity`; row `E0324`. **A4.7:** Part II §5.3 (history), §6 rule 2 and the new rule of the explicit node; Part IV §13 (`cross`), §14 table, §14.5 to §14.7, §14.9, §14.14, §18 (`limit`); Part VII §22.2 (`Charge`, `Flux`, `Tracked`, `above`, `absdelta`, `last_crossing`) and §22.8; B.2.1; Appendix C; ABI §6 if T496 adds the read of a term's rate |
 | 8 | Part I §3.3.4; Part II §5.2 (drives, T2), §7 rule 10; Part III §8.1.1, §8.1.7, §8.1.17, §8.2.10 (the target table becomes T2); Part VII (`SFix`, `UFix`); Appendix G (G1, G2 recorded); H (`Option::expect` leaves); rows `E0231`, `E0311`, `E0264`, `E0223`, `E0338`, `E0802` |
 | 9 | Part VI §19 (global streams, `(t, n)`), §22.9; Appendix A (lexer rules), B (parser rules), A.4 (attribute forms); the warning tables (`W0101`, `W0301`, `W0501`); rows `E0605`, `E0607`, `E0900`, `E0904`, `E0204` |
 | 10 | Part V §15 steps 2 to 3, §16, §17.3 (`etol`), T2 to T4 rounding, `E0502`; Part VIII §23 (run keys `ttol`, `dt_min`; `set` and `where`); ABI §2.5, §5.3, §7.1, §9.2, §10, §13 |
