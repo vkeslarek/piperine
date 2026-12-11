@@ -7,11 +7,11 @@ branch, with the task that landed it) or the **one** task whose What lands it, h
 between tasks names each part once. This table is the one list; the design's "Spec amendment plan" summarises it by phase,
 and each draft's "Lands in" line points here. "landed (no change)" is an entry the draft restates as `docs/` already reads.
 
-`principles.md` (P1 to P5, T1 to T3, the thirteen exceptions, the grammar items, the definitions, the code map) states no text
+`principles.md` (P1 to P5, T1 to T3, the twelve exceptions (thirteen before A4), the grammar items, the definitions, the code map) states no text
 of its own: each statement lands through the section its *Lands in* names, which is a row below. T1 lands as B.2.1 (T206).
 `d3-cross-tolerances.md` settles D-3; its rows are below.
 
-Counts (a4-devices-and-instances.md 40, in its own table at the end): part_i_values.md 84, part_ii_carriers.md 30, part_iii_structure.md 45, part_iv_behavior.md 89, part_v_execution.md 27, part_vi_io.md 49, d3-cross-tolerances.md 4, part_vii_stdlib.md 26, part_viii_host.md 10, appendix_a_lexical.md 20, appendix_b_grammar.md 39, appendix_c_implementation.md 13, appendix_g_scope.md 29, appendix_h_library.md 24, abi.md 21, index.md 22, galleries.md 6; 538 rows.
+Counts (a4-devices-and-instances.md 42, in its own table at the end): part_i_values.md 84, part_ii_carriers.md 30, part_iii_structure.md 45, part_iv_behavior.md 89, part_v_execution.md 27, part_vi_io.md 49, d3-cross-tolerances.md 4, part_vii_stdlib.md 26, part_viii_host.md 10, appendix_a_lexical.md 20, appendix_b_grammar.md 39, appendix_c_implementation.md 13, appendix_g_scope.md 29, appendix_h_library.md 24, abi.md 21, index.md 22, galleries.md 6; 538 rows.
 
 ## `part_i_values.md`
 
@@ -106,7 +106,7 @@ Counts (a4-devices-and-instances.md 40, in its own table at the end): part_i_val
 
 | Section | Receiver |
 | --- | --- |
-| §4 rule 11 | T120 |
+| §4 rule 11 | superseded by amendment A4 (T464): not landed; T475 lands A4's rule 11 (`a4-devices-and-instances.md` 11.34, 11.35) |
 | §4 rule 13 | landed (T25; true of today's code: `nature_rules.rs`) |
 | §5.1.5 | T65 (the first two sentences); T330 (the rest) |
 | §5.1.7 | T120 |
@@ -652,7 +652,7 @@ Amendment A4, decided on 2026-12-11 after phase 0 closed. "§4" and "§9.6" are 
 | §4 §8.3 intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13, §8.3.18 ("operand"; the expression is elaborated in the placer) | T313 |
 | §4 §8.4: the example of a device that takes an expression (a closure param over control ports) | T476 |
 | §4 §8.4: the example of a device that takes a thing with memory (a module bound to the `Fn` param) | T481 |
-| §4 §8.5.3 (a module that implements `InstanceMultiplicity` is scaled), §8.5.5 | T479 |
+| §4 §8.5.3 (a module that implements `InstanceMultiplicity` is scaled), §8.5.5, §8.5.6 (new: applied by the simulator) | T479 |
 | §4 Part I §1 constants table | T466 |
 | §4 Part I §3 rule 13, §3.3 ("operand") | T484 |
 | §4 Part II §6 rule 17 (the two probe rows of the multiplicity table) | T479 |
@@ -679,6 +679,8 @@ Amendment A4, decided on 2026-12-11 after phase 0 closed. "§4" and "§9.6" are 
 | §9.6 Part II §4 rule 11 (the bounds); §6 probe table, rules 4 and 10; row `E0206` (retired) | T475 |
 | §9.6 Part I §3 rule 7 (a closure parameter likewise); the sentence of P2.6 on a read through a parameter | T478 |
 | §9.6 Part IV §11: `Short<N: Continuous>` | T472 |
-| §9.6 Part VII §22: `std::carriers` by capability; the row of `rate` | T472 |
-| §9.6 Appendix A.4 (the quantity keys leave); B.1 (`nature_decl`, `nature_field` deleted) | T474 |
+| §9.6 Part VII §22: `std::carriers` by capability; §22.2.1 `State` by capability; the row of `potential_rate` | T472 |
+| §9.6 Appendix A.1 and A.4 (the words of a nature field leave); B.3.2 (`nature_decl`, `nature_field` deleted); B.1.1 and B.1.2 (the counts) | T474 |
 | §4 `amendment/principles.md` and `design.md`; §9.6 design (P1.4, P1.5, P2.6, the exceptions) | applied 2026-12-11 to `design.md` and `spec.md`; `principles.md` carries a note at its head and states no text of its own |
+| T464: "value input" reads "operand" in every other sentence of `docs/spec/`, `docs/abi/` and the phase-0 drafts (11.41); §8.5.7 and the row `E0370`; §23.1 rule 1 and the row `E0811` | T484 |
+| T464: the capability traits in §22.8.1, the bounded `potential` and `flow` in §22.8.2 and §14.1, the index of §22, the contribution target of §11 and the sentence on probe functions of §14 (11.42) | T475 |

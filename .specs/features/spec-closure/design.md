@@ -300,7 +300,8 @@ exception.
   at most one `Q` and only with `Potential` (`E0201`). A quantity is a declared type (a unit struct). `v`, `i`, `temp`,
   `pwr` are functions; `access:` and the quantity keys are gone, with `E0205` and `E0206` (an unsatisfied bound is
   `E0187`). A generic over a nature is checked once, in its definition (CD-2 reversed). `Short<N: Continuous>`.
-  `std::analog` gains `rate<N: Continuous>(a, b) -> f64 { ddt(potential(a, b)) }`.
+  `std::analog` gains `potential_rate<N: Continuous>(a, b) -> f64 { ddt(potential(a, b)) }` (not `rate`, which stays
+  `State`'s flow probe; T464), and its `State` is written by capability like the natures of `std::carriers`.
   - **Location**: `src/msl/parser/msl.rs` and `src/pom/` (the bodiless declaration), `src/types/carrier/` (a nature's
     kind from its impls; identity by `Q`), `src/elaboration/` (units and `abstol` from the impls' constants),
     `std/core.msl`, `std/carriers.msl`.
@@ -386,8 +387,8 @@ definition, a commit and a connection of an array of carriers are those of each 
 
 ### T3. Closed tables kept as they are
 
-The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`); the quantity keys of a nature
-(`access`, `units`, `abstol`, each at most once: `E0204`).
+The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`). The quantity keys of a nature (`access`,
+`units`, `abstol`) left with amendment A4: `UNITS` and `ABSTOL` are associated constants of an `impl`.
 
 ---
 
@@ -432,7 +433,7 @@ The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`); t
 | new `W0301` | a connected `in` port discards its `= value` (open question 18 (b)) |
 | new `E0324` | a parameter of a value type in the port list of a module with no result (amendment A4) |
 
-The nine new codes are free in `docs/spec/`, `docs/abi/`, `crates/`, `GAPS.md`, the Book and `STATE.md` (critic,
+The new codes of this map (nine before amendment A4 added `E0324`) are free in `docs/spec/`, `docs/abi/`, `crates/`, `GAPS.md`, the Book and `STATE.md` (critic,
 rounds 2 and 9; `W0301` was in the model as the code of open question 18). SM-18 adds no code: `last_accepted` uses
 `E0450` and `E0350` like every core module.
 
@@ -525,7 +526,7 @@ Kept as **grammar** (11): `analog`/`digital` contextual before `for` or `<`; `pa
 what the path resolves to; `nature`, `module`, `alias` and behavior blocks at namespace scope; a behavior block repeats
 its module's generics; `after` only on a definition or a commit; the place of a definition or commit takes no
 parentheses; the left side of `+>` is a probe call; the Rust forms of B.3.6 with their own messages; the attribute
-table and the quantity keys (T3); the path keywords; the type form `T?` for `Option<T>`, with `x as T?` read as
+table (T3); the path keywords; the type form `T?` for `Option<T>`, with `x as T?` read as
 `(x as T)?`.
 
 Kept as **definitions** (14): a dependency's name against an item; a module, a unit struct and an alias occupy both
@@ -706,7 +707,7 @@ on the branch is never ahead of the code by more than the phase in progress, and
 | Phase | Sections of `docs/spec/` (and `docs/abi/`) |
 | --- | --- |
 | 0 | Text only: §0.3 (`Pnnnn`), `index.md` (SC-6), §15.1 and §0.5 row 11 (SC-1), §19 Resolution (SC-7), §7 production (SC-10), §8 rule 6 (SC-11), §3.6.10, §3.2.12, H.8 rule 8 (CD-95), A.6 (CD-96), Part VII (CD-106 to CD-110, SC-15 to SC-17), Part VIII table (CD-105, SC-4), Appendices A and B (SC-14, 19, 20, 21, 27), Appendix C (SC-8, X2, C.2.1 rows of CD-119), Appendix G (SC-5), galleries (SC-22, 24, 25), SC-28 to SC-30. ABI: CD-112, the bullets of CD-117, CD-140, the text leaf of Part I waits for T285, and CD-113, CD-114, CD-115, CD-116, CD-98, CD-79 and CD-4 for the phase 10 code tasks (T398, T409, T410, T412). For phases 1 to 3 (written and reviewed in phase 0, landed by the code task that holds each, never by phase 0): §21 (named `let`s, rule 5), §8.3.5 and §14.7 (a result read many times), §14.2.3 amendment (the tangent rule replaces the list of forms), Appendix H derivative column, §3.9 and §1.2 (lengths over const generics), §14 inputs of `noise` and `convolve`, the T1 rows "bound param value" and "initial value"; for SM-10 to SM-18 (2026-12-11): §8.3 (an instance with a value input is named, SM-11), §1.5.12 (an element of a local array is a place), §14.6 and §13 rule 11 (value forms in an event argument; their stage wording lands with T205, phase 5), H.6 (float `%`), a new §14.15 `last_accepted` and its row of §8.3.6, the ABI's term kind and Annex C row (D-19) |
-| 4 | Part I: §1.1 Resolution (`u8::MAX`), §1.3.7 (discriminants), §1.4.5 (`As`), §1.5.1 to §1.5.5 and §1.5.23 (operators by trait), §3 rule 10, §3.1.3, §3.1.7, §3.4.2, §3.7.7, §3.7.8 (lookup), §3.2.2 to §3.2.16 (one argument rule), §1.2.12, §1.4.4 (expected types), §3.3.4 list; Part II: §4 rule 11, §5.2.7, the per-method "applies to" lists (`part_ii_carriers.md:211`, `:295`, `:351`, `:353`, `:433`), `gnd` (`:410`, `:435`); Part IV §14 rule 1; Appendix A contextual keywords and rule 8; Appendix H: H.10 (rule 5 reversed, the operator traits), the method signatures, §22.9.1; Part VII `part_vii_stdlib.md:2518`; rows `E0131`, `E0132`, `E0134`, `E0164`, `E0189`, `E0457`, `E0162`, `E0182`, `E0125`. Amendments A1 to A3: §13 rules 1, 2, 9, 14 and the definition of an event position; §1.8.14 (`?`); §2's `Option` row (a consequence of the derived-enum rule); §3.2.2 to §3.2.10 (`Omittable`, `Lift`); §8.3.7; Appendix B (the type form `T?`); H.4 and H.10 (`LogicalOr`, `LogicalAnd`, `Try`, `ControlFlow`, `Omittable`, `Lift`); rows `E0440`, `E0185`. **A4** (each section's receiver is in `compat/draft-receivers.md`): Part I §1 constants table; Part II §4 (rewritten), §6 probe table and rules 4, 10; Part IV §11 (`Short`); Part VII §22 constants, §22.2.2, §22.13 rule 5, `std::carriers`; A.4 (the quantity keys leave), B.1 (`nature_decl`); H.2; Appendix I.2; rows `E0201`, `E0204`, `E0205`, `E0206` |
+| 4 | Part I: §1.1 Resolution (`u8::MAX`), §1.3.7 (discriminants), §1.4.5 (`As`), §1.5.1 to §1.5.5 and §1.5.23 (operators by trait), §3 rule 10, §3.1.3, §3.1.7, §3.4.2, §3.7.7, §3.7.8 (lookup), §3.2.2 to §3.2.16 (one argument rule), §1.2.12, §1.4.4 (expected types), §3.3.4 list; Part II: §4 rule 11, §5.2.7, the per-method "applies to" lists (`part_ii_carriers.md:211`, `:295`, `:351`, `:353`, `:433`), `gnd` (`:410`, `:435`); Part IV §14 rule 1; Appendix A contextual keywords and rule 8; Appendix H: H.10 (rule 5 reversed, the operator traits), the method signatures, §22.9.1; Part VII `part_vii_stdlib.md:2518`; rows `E0131`, `E0132`, `E0134`, `E0164`, `E0189`, `E0457`, `E0162`, `E0182`, `E0125`. Amendments A1 to A3: §13 rules 1, 2, 9, 14 and the definition of an event position; §1.8.14 (`?`); §2's `Option` row (a consequence of the derived-enum rule); §3.2.2 to §3.2.10 (`Omittable`, `Lift`); §8.3.7; Appendix B (the type form `T?`); H.4 and H.10 (`LogicalOr`, `LogicalAnd`, `Try`, `ControlFlow`, `Omittable`, `Lift`); rows `E0440`, `E0185`. **A4** (each section's receiver is in `compat/draft-receivers.md`): Part I §1 constants table; Part II §4 (rewritten), §6 probe table and rules 4, 10; Part IV §11 (`Short`); Part VII §22 constants, §22.2.2, §22.13 rule 5, `std::carriers`; A.1 and A.4 (the words of a nature field leave), B.3.2 (`nature_decl`), B.1.1 and B.1.2 (the counts); H.2; Appendix I.2; rows `E0201`, `E0204`, `E0205`, `E0206` |
 | 5 | Part I §3 rule 0, the class table, rule 6, §3.1.4; Appendix B.2.1 to B.2.3 (become the print of T1); Part IV §14 "Allowed in" column, rules 3 to 5, §14.2.1; §8.2.5 and its four restatements; §8.3.4 table; §8.1.2 (structural params by T1); rows `E0122`, `E0450`, `E0601`, `E0318`, `E0304`, `E0336`, `E0442`, `E0452`, `E0458` |
 | 6 | Part I §1.2.9, §1.4.7, §1.5.11, §3 rule 7, §3.1.5, §3.1.6, §3.9.3, §3.9.4 (`const fn` leaves); Part II §7 rule 9; Part III §8.2.7, §8.2.12, §8.2.14, §8.3.14, §8.4.1, §8.4.6; Part IV §13 rule 8, §14 rule 9; Part VI `include_str` (`part_vi_io.md:168`); Appendix B.2.3; Appendix C.1.1 ("an implementation may inline" becomes a note) and C.2 (the three limits, the equality exposures); Appendix H `:191`, `:256`; rows `E0133`, `E0188`, `E0126`, `E0106`, `E0441`, `E0443`, `E0610`, `E0611`, `E0112`, `E0606`. **A4:** Part I §3 rule 7 (a closure parameter is a handle too), Part III §8.1.19 (the environment of a bound closure at a `set`), §8.4 (the example of a device that takes a closure) |
 | 7 | Part III §8.3.6, §8.3.12 (hoisting leaves the normative text), §8.4.4, §8.6.2 to §8.6.11 (alias), §8.2.7 (generated arrays, gaps); Part VI §21 rules 1 to 3 (the anonymous component); rows `E0361`, `E0380`, `E0382`, `E0342`, `E0343`. **A4:** Part III §8 syntax, §8.1 intro and table, §8.1.4 (placed or called), §8.1.5 to §8.1.25 and §8.3 ("operand"), §8.1.14, §8.5.3, §8.5.5; Part I §3 rule 13, §3.3; Part II §6 rule 17; Part IV §11 rules 3, 5, 13, §14; Part VI §21 rule 8; Part VII §22.8, §22.13 rules 10, 11 and the new rule on closures and templates; B.2.1 row 20; G.54 and the new G entry; H.8; Appendix I.5 and `std::spice::multiplicity`; row `E0324` |

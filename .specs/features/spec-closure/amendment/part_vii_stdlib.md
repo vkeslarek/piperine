@@ -618,7 +618,7 @@ receiver with no impl keeps its code: `E0230` (`changed`, `prev` on a node), `E0
 `Changes<V>` to a param name (§5.3.1) and to a field or element of a discrete carrier. [NAME-04; CD-2, CD-66]
 
 The functions and modules, with their stages (the namespaces `solve`, `analog` and `structure` stay as names and carry no
-meaning, rule 7):
+meaning, rule 2):
 
 ```rust
 /// `Some` of the run's temperature in kelvin when the run set it, else `None` (§14.4).

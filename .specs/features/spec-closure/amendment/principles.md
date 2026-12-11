@@ -433,7 +433,7 @@ Appendix B.2.3, C.1.1, C.2, H (the derivative column); the rows `E0104`, `E0105`
    table of positions, which replaces B.2.1 to B.2.3; `POSITIONS` in `piperine-language` is the same table as Rust data, held
    to B.2.1 by a guard. [STAGE-03]
 4. **One position, one code.** An expression that exceeds its position has the code of the position, whether it is written
-   there or reached through a function, a `let` or a value input; the message names the chain. `E0122` is retired: each of
+   there or reached through a function, a `let` or an operand; the message names the chain. `E0122` is retired: each of
    its cases is the code of a position. The same excess in two positions has two codes ("not `const`" is `E0188` in an array
    length and `E0340` in a generation bound). A function of an `impl` on a module (§3.1.4) is a function like any, with a
    template as `self`: it reads what its call site admits, and the sentence "a function that probes is `E0122`" goes.
@@ -453,7 +453,7 @@ Appendix B.2.3, C.1.1, C.2, H (the derivative column); the rows `E0104`, `E0105`
    definition is not circular. This sentence replaces the list of readers of §8.1.2; every reader of that list is a `const`
    row of T1, the default of a later param included (a default is computed once, at elaboration). One reader is not of this
    kind and is kept as today (exception 11): a param that alone selects the kind of a branch (§11 rule 3). [STAGE-05; CD-65]
-7. Only the `analog` block admits `linearized`, and only as written there: a body `let`, a value input, a definition, a
+7. Only the `analog` block admits `linearized`, and only as written there: a body `let`, an operand, a definition, a
    reaction and the body of a `fn` admit at most `continuous` (`E0450`). By the order alone a `fn` called inside `analog`
    could hold a `ddx`; T1's `fn` row excludes it (exception 12). [STAGE-06; CD-64]
 
@@ -538,7 +538,7 @@ POS-01 to POS-04]
 | 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes (P2.5) (dagger) | `const` | no | n/a | `E0351` (places), `E0416` (contributes) |
 | 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
-| 20 | body `let`; argument of an operand; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` (reworded: "an expression of stage `linearized` outside `analog`, written there or reached through a function") |
+| 20 | body `let`; operand of a module with a result; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` (reworded: "an expression of stage `linearized` outside `analog`, written there or reached through a function") |
 | 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
 | 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
 | 23 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
@@ -584,8 +584,9 @@ param it reads, the first commit of the analysis is checked like any commit (D-8
 
 ### T3. Closed tables kept as they are
 
-The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`); the quantity keys of a nature (`access`, `units`,
-`abstol`, each at most once: `E0204`). [SC-14; CD-103]
+The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`). The quantity keys of a nature (`access`, `units`,
+`abstol`) left with A4: a quantity is a type and its `UNITS` and `ABSTOL` are associated constants of an `impl` (§4 rule 5). [SC-14;
+CD-103; NAME-16]
 
 ---
 
@@ -630,7 +631,7 @@ Each is stated in Appendix A or B or in the section of its form, not as a rule o
 6. The place of a definition or commit takes no parentheses (EX-S-75; §12).
 7. The left side of `+>` is a probe call (EX-S-80; §11).
 8. The Rust forms of B.3.6 each have their own message (EX-S-95; B.3.6).
-9. The attribute table and the quantity keys are closed (T3; EX-S-96, EX-C-12, EX-C-13).
+9. The attribute table is closed (T3; EX-S-96, EX-C-12, EX-C-13). The quantity keys were closed too until A4 removed them.
 10. The path keywords (EX-C-9; A.1).
 11. The type form `T?` is `Option<T>` in every type position, and `x as T?` is read as `(x as T)?` (P1.18; NAME-13 AC 3, AC 4; B.3).
 
