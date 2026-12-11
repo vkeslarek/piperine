@@ -320,7 +320,9 @@ impl<'a> CompileGates<'a> {
             .iter()
             .map(|series| {
                 let case = format!("{series}1000000");
-                let figure = format!("limit_bytes={} peak_bytes={}", self.memory.limit_bytes.map_or("none".to_string(), |v| v.to_string()), self.memory.peak_bytes.map_or("none".to_string(), |v| v.to_string()));
+                // `peak_bytes` is the whole group's (both cases share the one control group); `peak_kb` is this case's own process
+                let own = self.results.measured(&case).map_or("none".to_string(), |measurement| measurement.peak_kibibytes.to_string());
+                let figure = format!("limit_bytes={} peak_bytes={} peak_kb={own}", self.memory.limit_bytes.map_or("none".to_string(), |v| v.to_string()), self.memory.peak_bytes.map_or("none".to_string(), |v| v.to_string()));
                 let verdict = match (self.memory.limit_bytes, self.memory.is_gate_group(), self.results.measured(&case)) {
                     (None, ..) => GateVerdict::Skipped("no memory limit".to_string()),
                     (Some(_), false, _) => GateVerdict::Skipped(format!("the memory limit is over {} GiB", MemoryLimit::GATE_BYTES >> 30)),
@@ -505,7 +507,7 @@ mod tests {
     fn outside_a_limited_group_the_memory_gate_is_skipped() {
         // FS-P6.2: no memory limit skips the gate with that reason; a limit of 16 GiB passes a case that completed; a case that did not fails
         let mut results = CaseResults::default();
-        results.record("flops1000000", CaseResult::Measured(Results::measurement("flops", 1_000_000, 100.0, 1.0)));
+        results.record("flops1000000", CaseResult::Measured(CompileMeasurement { peak_kibibytes: 1234, ..Results::measurement("flops", 1_000_000, 100.0, 1.0) }));
         results.record("grid1000000", CaseResult::Failed("killed by signal 9 after 90 s".to_string()));
         let unlimited = CompileGates::new(&results, MemoryLimit::none()).all();
         let skipped = Results::of(&unlimited, "FS-P6.2", "flops1000000");
@@ -516,6 +518,8 @@ mod tests {
         assert_eq!(Results::of(&judged, "FS-P6.2", "flops1000000")[0].verdict, GateVerdict::Pass);
         assert_eq!(Results::of(&judged, "FS-P6.2", "grid1000000")[0].verdict, GateVerdict::Fail, "a case killed for memory is a failure with its size");
         assert!(Results::of(&judged, "FS-P6.2", "flops1000000")[0].figure.as_deref().is_some_and(|figure| figure.contains("peak_bytes=4000000000")), "the peak prints");
+        assert!(Results::of(&judged, "FS-P6.2", "flops1000000")[0].figure.as_deref().is_some_and(|figure| figure.ends_with("peak_kb=1234")), "the case's own peak prints beside the group's");
+        assert!(Results::of(&judged, "FS-P6.2", "grid1000000")[0].figure.as_deref().is_some_and(|figure| figure.ends_with("peak_kb=none")), "a case with no measurement has no peak of its own");
     }
 
     #[test]
