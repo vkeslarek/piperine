@@ -59,7 +59,9 @@ alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? (
   default), module bounds (`C: Fn(P)`, §8.4) and const generics. A `where` after the port list
   constrains const generics and **MUST** hold at elaboration.
 - **§8 rule 5** A module and all its behavior blocks **MUST** be in one file (§3.4).
-- **§8 rule 6** A module has no `impl`. What its blocks share is a named expression of its body (§8.2).
+- **§8 rule 6** The behavior blocks of a module are not an `impl`; what they share is a named
+  expression of the body (§8.2). A module takes `impl` as [§3.1.4](part_i_values.md#31-impl)
+  says, `impl Tr for M { .. }` and an inherent `impl M { .. }`, and so does an alias (§8.6.2).
 
 > **Resolution.** §8 rule 3 makes the correspondence between `-> T` and the trailing expression
 > mandatory in both directions. The source design states only that the result is the last expression.
@@ -134,7 +136,11 @@ argument, a generation range or condition, an array length, a param default and 
   carriers. A module **MUST NOT** write an `in` port (§5.2).
 - **§8.1.7** `= expr` in a port is the first commit of this module's drive of that port (§5.2). It
   is allowed on an `out` port and on a port of a resolved nature. It is an error on an `in` port, a
-  value input, a bundle port and a port of a continuous nature.
+  value input, a bundle port and a port of a continuous nature. It is an expression of stage
+  `param` over constants, const generics and the module's params wherever the body declares
+  them, as the `where` of a module reads them (§8.1.1): `out q: Bit<T> = reset` with
+  `reset: T;` in the body is legal. It is `E0210` when it reads a carrier or a probe, and
+  `E0323` when it reads an `analysis`-stage function.
 - **§8.1.8** Every port **MUST** be connected at every instance, except a trailing value input of
   type `Option<T>`, which reads `None` when left out (§3.2). A carrier port is never optional.
 - **§8.1.9** Connections are positional. After them, optional value inputs **MAY** be passed by
@@ -184,7 +190,12 @@ argument, a generation range or condition, an array length, a param default and 
   call rule of §3.2: a left-out `Option` param is `None`, and a `T` given for `Option<T>` is `Some`.
   A name **MUST** be a param of the module and **MUST NOT** repeat.
 - **§8.1.19** A bound value is an expression over the parent's params, constants and const
-  generics. It **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result.
+  generics (stage `param`). It **MUST NOT** read a carrier, a probe, the environment (§14.4)
+  or an instance result. A value later than `param` is `E0321`, and `E0323` when what it reads
+  is an `analysis`-stage function. A bound value of an elaboration-value type is legal when
+  its content stage is at most `param`: a text, a template, a closure over params and
+  constants; a closure that probes and a reference are no param values (`E0321`), a reference
+  being passed by a port.
 - **§8.1.20** Params **MUST** be declared at the top level of the body, never inside generation.
 - **§8.1.21** The environment functions of §14.4 **MUST NOT** appear in a const context.
 
@@ -487,6 +498,13 @@ module Tran<W: Nature + Resolve<Driven>>(a: W, b: W, in en: Bit) {
 A module may take value inputs and have a result; then it can be placed inside an expression. Every
 operator with state is written this way: derivatives, integrators, filters, crossings.
 
+**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is
+written and elaborated, as a statement, bound by a `let`, or inside an expression. **An instance
+with a value input is named like any other**: bound by a `let` it has the `let`'s name, and
+`i(v1)` and `v1.dc` are read and swept by the host as for a module with no value input;
+whatever an implementation fuses (Appendix C), the path and the branch currents of the instance
+are kept in the metadata, and the host is never answered `E0801` for them.
+
 An **instance** is one elaborated copy of a module, with its own signals, state and params. A
 **placement** is a syntactic occurrence of the `instance` production: a module name, or a template
 value (§8.4), called with connections.
@@ -496,7 +514,8 @@ value (§8.4), called with connections.
 - **§8.3.1** **A value input is a `let` written by the caller.** `x: f64` in a port list names, at
   each instance, the expression the caller wrote there. The module reads it under the rule of `let`
   (§8.2.25).
-- **§8.3.2** **The result is a `let` read by the caller.** It is the last expression of the body.
+- **§8.3.2** **The result is a `let` read by the caller**, a named value: the placer may read
+  it any number of times and every read is the same value. It is the last expression of the body.
   It **MAY** have any value type, `Event` included. It sees every name of the body.
 - **§8.3.3** **Every placement is one instance**, per elaborated copy of the enclosing module and
   per unrolled iteration. A body **MAY** name one, `let acc = idt(v(a));`; then `acc` reads its
@@ -523,10 +542,13 @@ value (§8.4), called with connections.
   the module's own carriers goes through unknowns of the module, so an instance **MAY** read its own
   result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A cycle of
   named expressions, value inputs and results in which every result has a direct dependence on the
-  input it is entered by closes a loop with no unknown in it: an elaboration error.
-- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross` and `at` are
+  input it is entered by closes a loop with no unknown in it (`E0353`). The result of
+  `last_accepted(x)` has stage `solve` and **no direct dependence on `x`**, so
+  `let q = charge(last_accepted(q), ..);` is legal feedback.
+- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross`, `at` and `last_accepted` are
   modules with a result implemented by the simulator (§14). They follow §8.3.1–§8.3.5 and no others.
-  The result of each has a direct dependence on its value inputs.
+  The result of each has a direct dependence on its value inputs, except `last_accepted`, whose
+  result has the stage `solve` and none (§14.15).
 - **§8.3.7** Arguments follow §3.2. Connections and value inputs are positional, in port-list
   order. Trailing `Option` value inputs **MAY** be left out or passed by name.
 - **§8.3.8** A name in an argument expression resolves in the caller's scope. The environment it
