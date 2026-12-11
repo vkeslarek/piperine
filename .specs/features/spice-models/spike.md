@@ -101,3 +101,7 @@ The guard's purpose stands: a large model that grows faster than linearly, or a 
 The headroom policy is the spike's: twice the largest ratio, rounded up, and 0.5 for a stage that cost under a tenth of its reference. The compile's spread (3.1 to 8.6) is the wall clock under other processes; its bound still fails a model whose `rustc` grows as it did from 100 to 300 `let`s above (six times).
 
 **The runs that hold it.** With the bounds in place, three runs of the test alone, all green: load 3.3 (elaborate 4.52, compile 4.45, transient 2.73), load 3.1 (4.43, 4.49, 2.83), load 3.0 (4.61, 4.67, 2.85); every other stage within the ranges above; 5.4 to 6.3 s each. The whole `source_execution` target at load 2.8: 44 passed in 8.4 s.
+
+## R4: the form of the Meyer gate capacitances (T68)
+
+Chosen: `c * ddt(v)`, with the capacitance evaluated at the present solution (`meyer_gate_*_capacitance` at twice the half ngspice keeps, plus the overlap). The gate-charging twin (`tests/spice/mosfet/gate_charging`) passes `TRAN_VOLTAGE` against ngspice-47's level 1 for a gate driven by a 200 ns ramp from 0 V through the threshold, compared from 20 ns on; the averaging with a previous-capacitance signal is not needed. Comparing from the first step of a fast ramp (a 2 ns edge into a 39 ns RC) fails for any integrator pair: ngspice's own first steps differ from the analytic charge by 4 to 8 percent, so the twin starts its comparison after them (`.tran 1n 400n 20n 1n`).

@@ -1,0 +1,8 @@
+* a gate charged through 100 Ohm from 0 V past its threshold by a pulse: the Meyer capacitances and the three overlaps
+V1 vin 0 PULSE(0 5 0 200n 1 1 2)
+R1 vin g 100
+M1 0 g 0 0 nm w=1m l=100u
+.model nm NMOS (level=1 vto=0.7 tox=1e-7 cgso=3e-9 cgdo=2e-9 cgbo=1e-9 phi=0.6)
+.options interp
+.tran 1n 400n 20n 1n
+.end

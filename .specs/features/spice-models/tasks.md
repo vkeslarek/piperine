@@ -2001,15 +2001,17 @@ The first nonlinear device, and the functions every junction of every later mode
 **Executor**: Opus
 
 **Done when**:
-- [ ] each function equals its C original on a grid
-- [ ] the gate-charging twin passes `TRAN_VOLTAGE` with the form chosen, and spike.md records which
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] each function equals its C original on a grid
+- [x] the gate-charging twin passes `TRAN_VOLTAGE` with the form chosen, and spike.md records which
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/mosfet/`
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Shared MOS parts: Meyer capacitances, bulk junctions`
+
+**Done (T68)**: `std/spice/mosfet/meyer.msl`: `meyer_gate_source_capacitance`, `meyer_gate_drain_capacitance`, `meyer_gate_bulk_capacitance` (the halves `DEVqmeyer` keeps), `limit_drain_source_voltage` (`DEVlimvds`), `limit_gate_source_voltage` (`DEVfetlim`), `bulk_junction_current`, `bulk_junction_charge`, `bulk_junction_capacitance` (area and perimeter parts, over `std::spice::junction`), `overlap_capacitance`, `resistance_conductance`, `sheet_conductance`; each equals its C original to 1e-12 relative on the 4556-row grid of `tests/spice/mosfet/functions` (`reference.c`, `grid.tsv`). R4 is decided in spike.md: `c * ddt(v)`; `gate_charging` (a gate through 100 Ohm, a 200 ns ramp across the threshold) passes `TRAN_VOLTAGE`. The module is a set of functions, so it has no params and no polarity; the one smoke twin is the n-channel gate, and the p-channel sign belongs to T69. `FunctionGrid` moved from `diode.rs` to `function_grid.rs`, shared by both families; the coverage gate accepts a matrix with no module.
 
 #### T69: `Mos1`
 

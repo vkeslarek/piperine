@@ -1,1 +1,5 @@
-//! The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
+//! The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). The parts they share are delivered.
+
+pub mod meyer;
+
+pub use meyer::{bulk_junction_capacitance, bulk_junction_charge, bulk_junction_current, limit_drain_source_voltage, limit_gate_source_voltage, meyer_gate_bulk_capacitance, meyer_gate_drain_capacitance, meyer_gate_source_capacitance, overlap_capacitance, resistance_conductance, sheet_conductance};

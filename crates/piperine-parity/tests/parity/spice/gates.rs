@@ -142,7 +142,7 @@ fn a_model_with_a_twin_that_sets_every_param_has_no_uncovered_param() {
 struct CoverageCeilings;
 
 impl CoverageCeilings {
-    /// The rows of the table: the matrix directory below `tests/spice`, its modules and its ceiling.
+    /// The rows of the table: the matrix directory below `tests/spice`, its modules (none for a matrix of shared functions) and its ceiling.
     fn rows() -> Vec<(String, Vec<String>, usize)> {
         let path = MatrixTree::root().join("coverage.tsv");
         let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -150,7 +150,7 @@ impl CoverageCeilings {
             .skip(1)
             .filter(|line| !line.trim().is_empty())
             .map(|line| line.split('\t').collect::<Vec<_>>())
-            .map(|cells| (cells[0].to_string(), cells[1].split(',').map(str::to_string).collect(), cells[2].parse().expect("a ceiling is a number")))
+            .map(|cells| (cells[0].to_string(), cells[1].split(',').filter(|name| !name.is_empty()).map(str::to_string).collect(), cells[2].parse().expect("a ceiling is a number")))
             .collect()
     }
 

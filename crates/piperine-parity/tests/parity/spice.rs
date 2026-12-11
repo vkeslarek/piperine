@@ -3,7 +3,9 @@
 
 mod controlled;
 mod diode;
+mod function_grid;
 mod gates;
+mod mosfet;
 mod bipolar;
 mod line;
 mod passive;

@@ -9,3 +9,4 @@ controlled/linear	VoltageControlledVoltageSource,VoltageControlledCurrentSource,
 line/lossless	LosslessTransmissionLine	0
 diode/currents	Diode	0
 bipolar/currents	Bjt	44
+mosfet/gate_charging		0

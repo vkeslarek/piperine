@@ -73,6 +73,8 @@ Files this library derives from:
 - src/spicelib/devices/isrc/isrcload.c
 - src/spicelib/devices/isrc/isrcpar.c
 - src/spicelib/devices/isrc/isrctemp.c
+- src/spicelib/devices/mos1/mos1load.c
+- src/spicelib/devices/mos1/mos1temp.c
 - src/spicelib/devices/res/restemp.c
 - src/spicelib/devices/tra/traacld.c
 - src/spicelib/devices/tra/traload.c

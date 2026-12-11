@@ -780,17 +780,35 @@ The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
 ## I.27 `std::spice::mosfet`
 
-The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
+The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). The parts they share are delivered.
 
-## I.28 `std::spice::bsim`
+## I.28 `std::spice::mosfet::meyer`
+
+The parts every MOS transistor of `std::spice` shares: the Meyer gate capacitances, the limiting of the gate and drain voltages, the current and the depletion charge of a bulk junction with its area and perimeter, the overlap capacitances and the drain and source conductances. Each is a pure function that restates lines of `devsup.c`, `mos1load.c` or `mos1temp.c`, in their order; a device passes its own parameters.
+
+| Function | Meaning |
+| --- | --- |
+| `fn meyer_gate_source_capacitance(vgs: f64, vgd: f64, von: f64, vdsat: f64, phi: f64, cox: f64) -> f64` | Half of the gate-source capacitance of the Meyer model, which ngspice averages with the one of the previous time point and adds to the overlap capacitance. `vgs` and `vgd` are the gate voltages against the source and the drain, `von` the threshold, `vdsat` the saturation voltage, `phi` the surface potential and `cox` the oxide capacitance. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVqmeyer`); see `std/spice/NOTICE`. |
+| `fn meyer_gate_drain_capacitance(vgs: f64, vgd: f64, von: f64, vdsat: f64, phi: f64, cox: f64) -> f64` | Half of the gate-drain capacitance of the Meyer model; the arguments are those of `meyer_gate_source_capacitance`. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVqmeyer`); see `std/spice/NOTICE`. |
+| `fn meyer_gate_bulk_capacitance(vgs: f64, von: f64, phi: f64, cox: f64) -> f64` | Half of the gate-bulk capacitance of the Meyer model; the arguments are those of `meyer_gate_source_capacitance`. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVqmeyer`); see `std/spice/NOTICE`. |
+| `fn limit_drain_source_voltage(new: f64, old: f64) -> f64` | The per-iteration limiting of the drain-source voltage: above 3.5 V it may rise to three times `old` plus 2 and fall to 2, below it rise to 4 and fall to -0.5. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVlimvds`); see `std/spice/NOTICE`. |
+| `fn limit_gate_source_voltage(new: f64, old: f64, threshold: f64) -> f64` | The per-iteration limiting of the gate voltage against the threshold `threshold` (`vto`): the change is bounded in each region of the device. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVfetlim`); see `std/spice/NOTICE`. |
+| `fn bulk_junction_current(voltage: f64, saturation: f64, thermal: f64, gmin: f64) -> f64` | The current of a bulk junction at `voltage`, with the thermal voltage `thermal`, the saturation current `saturation` and the shunt `gmin`: the reverse form `gmin v - is` below `-3 vt` and the exponential cut at `MAX_EXP_ARG` above. From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`; see `std/spice/NOTICE`. |
+| `fn bulk_junction_charge(voltage: f64, bottom: f64, side: f64, potential: f64, bottom_grading: f64, side_grading: f64, coefficient: f64) -> f64` | The depletion charge of a bulk junction at `voltage`: its bottom part of zero-bias capacitance `bottom` and grading `bottom_grading` and its sidewall part of `side` and `side_grading`, both of potential `potential` and linearized above `coefficient * potential`. From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`, `mos1temp.c`; see `std/spice/NOTICE`. |
+| `fn bulk_junction_capacitance(voltage: f64, bottom: f64, side: f64, potential: f64, bottom_grading: f64, side_grading: f64, coefficient: f64) -> f64` | The depletion capacitance of a bulk junction at `voltage`; the arguments are those of `bulk_junction_charge`. From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`, `mos1temp.c`; see `std/spice/NOTICE`. |
+| `fn overlap_capacitance(factor: f64, size: f64, multiplier: f64) -> f64` | A gate overlap capacitance: the factor of the model per unit of `size` (the width, or the effective length for the gate and the bulk), times the size and the multiplier. From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`; see `std/spice/NOTICE`. |
+| `fn resistance_conductance(resistance: f64, multiplier: f64) -> f64` | The conductance of a series resistance given by its value: the multiplier over the resistance, zero for a resistance of zero. From ngspice-47 `src/spicelib/devices/mos1/mos1temp.c`; see `std/spice/NOTICE`. |
+| `fn sheet_conductance(sheet_resistance: f64, squares: f64, multiplier: f64) -> f64` | The conductance of a series resistance given by the sheet resistance and the squares of the diffusion: the multiplier over their product, zero when the sheet resistance or the squares are zero. From ngspice-47 `src/spicelib/devices/mos1/mos1temp.c`; see `std/spice/NOTICE`. |
+
+## I.29 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.29 `std::spice::soi`
+## I.30 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.30 `std::spice::hisim`
+## I.31 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
 

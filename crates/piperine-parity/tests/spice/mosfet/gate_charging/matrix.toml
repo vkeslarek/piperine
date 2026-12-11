@@ -1,0 +1,9 @@
+# The parity matrix of the gate charging of the MOS transistors (design §6.2): the Meyer capacitances of the shared parts of
+# `std::spice::mosfet` against ngspice-47's level 1, a gate charged through a resistor with its drain, source and bulk at ground.
+
+[[cell]]
+condition = "a gate charged from 0 V through the threshold, the Meyer capacitances and the overlaps"
+analysis = "tran"
+case = "gate_charging"
+quantities = ["v(g)"]
+contract = "TRAN_VOLTAGE"
