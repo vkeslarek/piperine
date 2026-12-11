@@ -140,7 +140,7 @@ fn sm07_ac1_sens_asks_derivative_param_through_instance_convolution() {
 }
 
 #[test]
-fn the_adjoint_through_a_convolution_names_the_instance_whose_steady_gain_it_differenced() {
+fn the_adjoint_through_a_convolution_names_the_instance_whose_steady_gain_it_steps() {
     // the adjoint takes `∂F/∂gain` from the instance's own stamps: the kernel functions declare no partial (ABI §7.3,
     // condition 4), so the steady gain is a central difference, and the instance is named among the fallback users
     // rather than reported analytic; the derivative is the same 12

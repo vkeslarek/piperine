@@ -113,8 +113,8 @@ fn sm03_ac2_path_names_let_nested_block_let_elaboration() {
     }
 }
 
-/// The named `let`s of every type with `Repr`, of the `analog` block and of a body with no `analog` block (SM-03 AC 1,
-/// V-4): `H` binds a `bool`, an `i32`, a struct, an array and a unit enum at the top level of its block and a tuple in its
+/// The named `let`s of every type with `Repr`, of the `analog` block and of a body with no `analog` block (§21 rule 5 and
+/// §21 rule 6): `H` binds a `bool`, an `i32`, a struct, an array and a unit enum at the top level of its block and a tuple in its
 /// body; `Wrap` has no `analog` block and binds `w = r / 2` beside the `H` it places. `Top` holds `a` at 1.5 V.
 const TYPED_SOURCE: &str = "#[derive(Repr, PartialEq)]
 struct Pt { x: f64, n: i32 }
