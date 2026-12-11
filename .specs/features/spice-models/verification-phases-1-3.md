@@ -107,3 +107,68 @@ doc comment says "in the operating point of a transient"); converged values are 
    edge of the merged `l`/`nt` of `GeometricInductor`: in ngspice an instance `nt` beats a model `l`; a single param cannot
    say that (informational).
 6. **T34's header** (`256106ab5`) is 86 characters, over 72; noted only.
+
+## Round 2 (fix commits `4c909501b..54e952a6f`, head `54e952a6f`, 2026-12-11)
+
+**Verdict**: FAIL. F1, F2, F4 to F7, F9 and F10 are closed; F3 and F8 are partly closed; R2-1 to R2-6 are new.
+
+### Runs at `54e952a6f` (5G no-swap scope, cores 4-11, ngspice-47 via `PIPERINE_NGSPICE`)
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` (5G scope) | 4 min 10 s, 0 warnings, 0 errors |
+| `cargo test -p piperine-parity --test parity spice::` (default threads) | **killed by the OOM killer at the 5G cap** after 33 tests had passed, during `the_waveforms_match_ngspice_in_every_cell_of_their_matrix` (R2-6) |
+| the same test alone, `--test-threads=1` | passed, 62 s, maximum resident set **5.2 GB** |
+| `spice::` with that test skipped | 34 passed |
+| `piperine-parity --lib`; `piperine-language --test std`; every target of `piperine-repository-guards` | 63; 97; all passed |
+
+### The round-1 findings
+
+| Finding | At `54e952a6f` | Closed |
+| --- | --- | --- |
+| F1 coverage gate | `every_matrix_of_the_tree_sets_the_params_of_its_modules_up_to_its_ceiling` reads each module's params from the POM and the `name:` of its MSL twins, against `tests/spice/coverage.tsv`; every matrix but `scaffold` has a row. Ceilings are 0 except `source/waveform` 3 (`rtsam`, `rtscapt`, `rtsemt`), and T36's box is unchecked for it. Two weak points: a `name:` in a comment counts, and "set to a non-default value" (design §6.4) is not checked | `49199c664` |
+| F2 `dc` beside `TRNOISE`/`TRRANDOM` | a `dc` param on both waveforms, with the cells `noise_dc` and `random_dc` against ngspice. The translation trap stays: `VoltageSource { dc: Some(1.0) }(.., Some(transient_noise { .. }()))` still drops the offset in a transient. The doc of `VoltageSource::dc` should say so | `1f07a9f46` |
+| F3 random sources against ngspice | the cells now compare with ngspice's samples. The bound is `RandomStatistics::STANDARD_ERRORS = 6.0`, written in `harmonics.rs`, while each cell names `contract = "NOISE"`, which `compare_statistics` no longer reads (item 1) | partly, `b17b49df6` |
+| F4 GAPS L104 | the row is gone and the 1/f part is built; its factor is fitted (items 2 and 3, R2-1) | `a8c1ac618` |
+| F5 SC10 | the need row is written; T37's box is unchecked; T38's reasons cite SC10 | `4c909501b`, `54e952a6f` |
+| F6 need rows | SC11 to SC16 are written, with the refusal texts. The source-stepping reason names T48 | `4c909501b` |
+| F7 `where` tests | `tests/std/spice_where.rs` covers 16 params plus PWL length and the flicker ranges, each refused (`E0317`) and allowed. It asserts the code, not that the message names the param | `b0881ced5` |
+| F8 the line | `uic_start` (seeds 0.2 and 0.3, not the operating point, against ngspice `uic` up to 90 ns) proves the seeding. The step is held to the exact ramp over 0 to 40 ns. **The short is not:** `short_cosine` is checked for `index in 1..100` at 0.2 ns, that is up to 19.8 ns, and the reflection returns at `2 td` = 20.14 ns. Only the operating point and the incident wave are held, which any termination would give in that window except through the DC divider | partly, `d6068fd09` |
+| F9 baseline probes | SC3, SC4, SC5, SC6 and SC9 re-run as written | `4c909501b` |
+| F10 statistics test | two independent seeds of 2^20 samples pass; twice the variance and a smoothed (coloured) sequence fail | `b17b49df6` |
+
+### New findings
+
+| Finding | Evidence | Fix | Closed |
+| --- | --- | --- | --- |
+| R2-1 The 1/f factor `1 + nalpha` is fitted to an ngspice-47 defect | `1-f-code.c` lines 77-78 (FFTW path, which this oracle takes: its log says "32778 1/f noise values", not a power of two) multiply the in-place r2c outputs as `hfa[i]*wfa[i] - hfa[i+1]*wfa[i+1]`, while complex `i` is stored at `[2i]`, `[2i+1]`, so neighbouring real and imaginary parts are mixed. Measured: ngspice's band power over Kasdin's closed form `namp^2 / |2 sin(w/2)|^nalpha` is 1.5, 1.9 and 2.3 at `nalpha` 0.6, 1 and 1.5, with the top bands lower. A numpy replica of lines 77-78 gives 1.47-1.49, 1.9-2.0 and 2.0-2.4, top band 1.35, 1.63, 1.88. The correct product gives 1.00 (0.8-0.9 at 1.5 from truncation). The library's bank without the fitted factor is at 0.86-0.99 of the closed form in the four lowest bands | per the spec ("ngspice's bugs"): drop the fitted factor and derive the bank from Kasdin's definition, `S(w) = namp^2 / |2 sin(w/2)|^nalpha`. Record the deviation with `1-f-code.c:77-78` and the measurement, and inform the user. Assert Piperine's value: a deterministic test of the bank's PSD against the closed form in all six bands, plus a statistical test of the output against it. The ngspice cells become a recorded deviation | |
+| R2-2 Only the lowest four of six bands are compared for 1/f | `RandomStatistics::LOWEST_BANDS`; the top two differ by 10-30%. Part of that is R2-1 (the defect's top band falls to 1.35-1.88 of Kasdin). Part is the bank itself: poles up to 8 rad/sample target `w^-nalpha`, not `|2 sin(w/2)|^-nalpha`, and it is 0.77 of the closed form in band 5 at 0.6. For `nalpha < 1` most of the variance is in those two bands | after R2-1, set the section weights against the discrete target (a least-squares fit to the closed form, which is derivation and not fitting to the oracle) and hold all six bands | |
+| R2-3 A statistics cell names a contract it does not apply | the seven `stat_*` cells say `contract = "NOISE"`; `compare_statistics` ignores `self.run.contract` and uses six standard errors (item 1) | as item 1 decides; until then the walker refuses `NOISE` on a `statistics(...)` or `spectrum(...)` quantity | |
+| R2-4 No ngspice cell for Poisson or for the telegraph | `stat_*` covers gaussian, uniform, exponential, white and 1/f. `TRRANDOM` type 4 and `rtsam`/`rtscapt`/`rtsemt` are held only by the analytic test (the telegraph mean as 0.667 +- 0.25) | a `stat_poisson` cell and a telegraph cell against ngspice: mean, variance and the Lorentzian spectrum. Then lower the waveform ceiling to 0 | |
+| R2-5 The behavioural source's stepping factor disagrees with its doc | `behavioral.msl` applies `source_scale()` in every analysis; its `///` and `asrcload.c` apply it in `MODETRANOP` only. `VoltageSource` omits `srcFact` in a transient's operating point (`vsrcload.c:469`) | guard with `analysis(Transient) && is_static()` as ngspice does; add the factor to the sources' transient operating point. Converged values do not move | |
+| R2-6 The waveform matrix needs about 5 GB | at the 5G cap `spice::` is OOM-killed, and alone the test peaks at 5.2 GB RSS. The 32768-step transients of the seven `stat_*` cells, with the 20 unrolled flicker sections, run in one test while the others run beside it. A `cargo test --workspace` on 24 GB, beside another lane, is at risk | split the statistics cells into a matrix of their own (one test each), bound their memory (read the samples at print points without keeping every step), and report the peak in the task note | |
+
+### The implementer's open items
+
+1. **A statistical bound outside `ToleranceContract`.** Yes, it is a hidden tolerance as written. `STANDARD_ERRORS = 6.0` is a numeric bound in `harmonics.rs`, CLAUDE.md makes `ToleranceContract` the only place one is written, and SPM-28 says "an existing constant and no other bound". The cells also claim `NOISE`. The bound itself is sound, though: two independent draws can meet no relative tolerance, and a bound in standard errors is a false-alarm rate (about 1e-9 per statistic), not an accuracy. **Recommendation:** add a new class, not a retune. No existing constant changes; a new one, e.g. `ToleranceContract::STATISTICAL`, holds the number of standard errors with its rationale, and the statistics cells name it. This adds a contract, which SPM-28's "existing constants" and design §6.1 do not allow, so it is a spec amendment for the user to approve (code rule 1). Until then, FAIL, and the cells should not name `NOISE` (R2-3).
+2. **Lowest four bands only.** FAIL (R2-2). The top two bands are where a shallow 1/f keeps its power. Their 10-30% gap is partly the ngspice defect (R2-1) and partly the bank's target `w^-nalpha` against the discrete `|2 sin(w/2)|^-nalpha`. **Fix:** derive the bank against the discrete closed form and hold all six bands against it.
+3. **The fitted `1 + nalpha`.** Not acceptable; it must be derived. The factor is not a property of Kasdin's algorithm: the correct algorithm gives 1. It reproduces the indexing defect of `1-f-code.c:77-78` in the FFTW build of ngspice-47 (R2-1). The non-FFTW build, which uses Green's FFT and a power-of-two length, would give another number, so the fit also ties the library to one build option of the oracle. **Fix:** follow the spec's rule for an ngspice defect (record, inform, assert Piperine's value against the derivation).
+4. **Telegraph uncovered, ceiling 3.** Honestly marked open (T36's box unchecked), so not hidden, but not acceptable at T36's close: design §6.4 wants the ceiling at 0 at the model's closure. **Fix:** a telegraph cell against ngspice by its statistics (mean `rtsam · rtsemt / (rtscapt + rtsemt)`, variance, Lorentzian spectrum), and Poisson too (R2-4). Then ceiling 0.
+5. **T37 sensed current on SC10.** Acceptable: the box is unchecked, the need row is written with the refusal text and its first task, and T37 and T38 stay open on it, which is the user's rule. Not a FAIL of this round.
+6. **Coverage gate reads MSL twins, not positional `.cir` values.** Acceptable. The MSL twin is where the library's param names live, and every twin mirrors its `.cir`, so reading `name:` in the MSL is the right source. Two small fixes: skip `//` comments, and check that the value differs from the param's default (design §6.4: "a non-default value").
+7. **`srcFact` and `source_scale()`.** A small fidelity and doc defect; it does not block, but fix it now (R2-5). The behavioural source's code contradicts its own `///`. The converged values are equal, so no twin can see it, and the fix is two guards.
+
+### Per task at `54e952a6f`
+
+| Task | Verdict |
+| --- | --- |
+| T152 | PASS (F9 closed) |
+| T153 | PASS |
+| T154, T155 | PASS (F10 closed) |
+| T20, T23, T26, T30, T31, T33, T34, T40, T43 | PASS |
+| T24, T27, T32 | PASS (F1 closed; T27's `dc` and waveform cases now have cells) |
+| T25 | PASS (the four DC cases have cells; F2 fixed by the waveform's `dc`) |
+| T35 | FAIL: R2-1 (fitted factor), R2-2, item 1. Its open box is honest |
+| T36 | FAIL: R2-3, R2-4, ceiling 3 (honestly open) |
+| T37, T38 | open on SC10, honestly marked; R2-5 for T37's code |
+| T44 | FAIL: the short is not held past `2 td` (F8) |
