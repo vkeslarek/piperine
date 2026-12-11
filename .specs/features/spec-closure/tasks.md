@@ -3262,7 +3262,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C25 (SM-12 AC 1): `carrier_elements::sm12_ac1_signal_history_bit_f64_4_read_history` passes (`transpile-analog`)
+- [x] C25 (SM-12 AC 1): `carrier_elements::sm12_ac1_signal_history_bit_f64_4_read_history` passes (`transpile-analog`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/analog/carrier_elements.rs`
 **Gate**: Build; Run transpile-analog

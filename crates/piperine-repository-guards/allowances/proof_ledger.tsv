@@ -199,7 +199,6 @@ spec-closure	C246	run lang-types-carriers names no test drives::own01_ac2_one_ca
 spec-closure	C247	run lang-elab-digital names no test drives::own01_ac3_nature_has_resolve_instantiation_generic_nature_included
 spec-closure	C248	run lang-types-carriers names no test drives::own01_ac4_direction_written_port_no_one_driver_port
 spec-closure	C249	run lang-elab-digital names no test carrier_arrays::own01_ac5_initial_value_definition_commit_connection_written_array
-spec-closure	C25	run transpile-analog names no test carrier_elements::sm12_ac1_signal_history_bit_f64_4_read_history
 spec-closure	C250	run lang-elab-digital names no test initial_values::own02_ac1_drive_has_no_initial_value_start_default
 spec-closure	C251	run lang-elab-digital names no test initial_values::own02_ac2_carrier_driven_undelayed_definition_need_no_initial
 spec-closure	C252	run lang-elab-digital names no test drives::own02_ac3_module_holds_no_drive_resolved_carrier_give
