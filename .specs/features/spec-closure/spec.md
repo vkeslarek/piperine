@@ -1488,8 +1488,9 @@ to a task: `tasks.md` is not written before approval.
   §2.5, §5.3, §7.1, §9.2, §10, §13), `crates/piperine-language` (`msl`, `pom`, `types`, `elaboration`, `refusal`,
   `std`), `piperine-ir`, `piperine-plan`, `piperine-transpile`, `piperine-abi`, the three solver crates,
   `piperine-api`, `piperine-cli`, the guards, the Book, `GAPS.md`, `ROADMAP.md`, `.specs/STATE.md`.
-- **Size:** twelve phases (0 to 11): two XL, four L, the rest S or M (design, "Phase plan"). The design gives no task
-  count; the model's estimate of the work written and later replaced is 30 to 50 tasks.
+- **Size:** twelve phases (0 to 11): two XL, four L, the rest S or M (design, "Phase plan"). The design estimates 270 to
+  530 tasks, 40 to 65 of them work written and later replaced (design, "Rework"); `tasks.md` has 462 tasks in
+  phases 0 to 14 (the design's twelve, then two Fable reviews and the final verification).
 
 ## Sources
 
