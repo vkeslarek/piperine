@@ -189,3 +189,31 @@ fn an_option_param_read_in_the_closure_of_a_limit_is_read_at_both_reals() {
         assert_eq!(out.jacobian, [1.0, -1.0], "PROPOSED against a and k");
     }
 }
+
+/// A module whose `cross` watch reads an `Option` param (SC18): the watch's block is generic over the real and is called at
+/// `RealDual`, like the closure of a `limit`.
+struct OptionWatch;
+
+impl OptionWatch {
+    /// `Watch`: the crossed expression is `v(a) - level`, `level` an `Option<f64>` param read through `unwrap_or`.
+    const SOURCE: &'static str = "\
+module Watch(a: Electrical) { level: Option<f64>; }
+digital for Watch {
+    on cross(v(a) - level.unwrap_or(0.5)) { emit(\"trip\", v: v(a)); }
+}
+module Top() { signal x: Electrical; let w = Watch { level: 0.25 }(x); }
+";
+}
+
+#[test]
+fn an_option_param_read_by_a_cross_watch_is_read_at_both_reals() {
+    let bodies = CompiledBodies::of(SourceElaboration::ir(OptionWatch::SOURCE, "Top"));
+    let d = bodies.instance("Watch");
+    let k = LimitFunctions::index(d.shape(), "cross:0");
+    let option = |value: Option<f64>| value.map_or_else(|| vec![0u8; 9], |v| [vec![1u8], v.to_le_bytes().to_vec()].concat());
+    for (level, taken) in [(Some(0.25), 0.25), (None, 0.5)] {
+        let out = Written::eval(&d, k, &[Reads::real(0.75), option(level)], None).expect("cross");
+        assert_eq!(out.real(0), 0.75 - taken, "the watch reads level {level:?}");
+        assert_eq!(out.jacobian, [1.0], "the watch against a");
+    }
+}
