@@ -486,3 +486,114 @@ Fix: delete the duplicate line, and rewrite those headers as `amendment/abi.md`'
 | R2-7 | `2d8755661` | closed for the items it named: rule 15 to T366 alone, `E0802` to T348, the ABI to T398/T409/T410/T412, C.2.3 and G.38 per item to T444; T335, T397, T441 hold nothing. New double receivers found elsewhere (R3-2) |
 | R2-8 | `61caddf9c` | **not closed in effect**: H1 to H4 bite, H5 and H6 pass (R3-3) |
 | R2-9 | `2d8755661` | closed for the passages restored (Parts I, III, IV, VI, ABI and the 15 held rows); design lines 85 and 622 agree. The SM-02 passages remain (R3-1) |
+
+## Round 4
+
+**Verifier**: Opus, independent; it wrote none of phase 0, of its fixes or of lane X's code.
+**Head verified**: `b8e38b14b` on `sc-0-fix` (the fixes `3b502aaa1`, `116982349`, `eee143b33`, `585f93ac5`, `44d8d70bd`, `da0fb0034`, `a70481671`, `b8e38b14b` after `2a0ec60f6`), in a detached worktree; base `c4cb78069`. Phase 1a's code (`48733608a`, T48 to T55) is judged by its own verifier; here only as the backing of phase-0 text.
+
+**Verdict: PASS.** R3-1 to R3-4 are closed. Nothing in `docs/` is ahead of the code at the head: every doubtful passage was run. The targets are green and the build has 0 warnings. Four minor findings remain (R4-1 to R4-4). None puts text ahead of the code or loses a section. They are bookkeeping of the plan, to fold into the next commit that touches `tasks.md` or the guard.
+
+### Runs
+
+`CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify0d`, one at a time, each in `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`.
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | exit 0, 0 `warning`/`error` lines |
+| `piperine-repository-guards`, every target, `--no-fail-fast` | all green: lib 93, repoint 0, authoring 2, boundaries 27, documentation 29, naming 5, ownership 5, proof_ledger 4, structure 5, suite 41, worklists 9 |
+| `piperine-language --test spec_structure` / `msl` / `std` / `refusals` / `pom` | ok, 38 / 120 / 93 / 10 / 300 |
+| `validate_tasks.py` | 0 errors, 0 warnings |
+| scratch `sm02.msl`, `op`: `let y = limit(v(p, n), \|new, old\| new); i(p, n) +> y; i(p, n) +> ddx(y * y, v(p, n));` at 1 V | runs, `i(Bench.s) = -3` (= 1 + 2): no `P0004` (round 3's run gave it) |
+| scratch `result.msl`: a user module `Scale(x: f64) -> f64` placed once, its result read by two contributions | runs, `-6` (= 2 + 4) |
+| scratch `result2.msl`: a module whose result is a `limit`, read plainly and under `ddx` | runs, `-3` |
+| scratch `exc2_ok.msl`: a port of a user nature `Elec2` (quantities `Voltage`, `Current`) on an `Electrical` node | runs, `-1e-3` |
+| the same with the potential renamed `Volts` | `E0251`, "a node of another nature" |
+| a `Bit<bool>` signal on an `in` port of a user `Bit2<bool>` / of `Bit<u8>` / of `Bit` | `E0251` / `E0251` / ok |
+| `m.inflow()` on an internal node / `p.inflow()` on a port | `E0243` / no diagnostic |
+
+### R3-1 to R3-4
+
+- **R3-1.** Lane X's merge (`3b502aaa1`) brings T48 to T50. My runs above show that §8.3.2 and §14.7.2a are now backed by code. The two passages that remain ahead are restored to `c4cb78069` (`116982349`):
+  - §14.7.5's reaction clause, held to T274;
+  - the C.1.2 row of `let` and value inputs, held to T56.
+
+  Both have held rows. The paragraph counts "Five of the six". `48733608a` narrows the bound site to `ddx` values. That fits §14.7.2a: there is one site, and noise and delay read the argument at a solution, as §14.7.4 says. The fix took another route than round 3's (held rows to T48 and T49), and it is sound because the code landed first.
+- **R3-2.** `compat/draft-receivers.md` has 538 rows, and the per-draft counts match its header. A script (kept outside the repo) found:
+  - no duplicate (draft, section) row and no empty receiver;
+  - every named task exists;
+  - every multi-task cell is a split whose parts are qualified ("T123; T332 (`SFix`, `UFix`); T97 (`last_accepted`)").
+
+  I read 72 rows by hand against the What of their receiver: every row whose section the script did not find literally in that What. I also read about 15 "landed" rows against `docs/`, so about 87 rows were spot-checked across all 17 drafts. A reverse pass (each What against the table) found one disagreement (R4-1). The R3-2 items are all placed: the 45 sections, ABI Entry 6 (T409; design lines 557, 628 and 631 agree), `E0459` (T85 alone), and G1/G2 (T333 alone).
+- **R3-3.** H5 and H6 now fail (below).
+- **R3-4.** T166 has one `**Where**`. The "Lands in" lines of Parts III, IV and VI and of Appendices C and G name each receiver and point at the table. The ABI draft names Entries 6 and 8.
+
+### The sweep of `c4cb78069..HEAD -- docs/`
+
+Since round 3's head (`a798b4620`), `docs/` changed in four files. `GAPS.md` drops L102, which is phase 1a's T55 and judged by its verifier.
+- `appendix_c_implementation.md`: the C.1.2 row restored, "Five of the six" (R3-1; see R4-3).
+- `part_iv_behavior.md`: §14.7.5 restored to `c4cb78069`.
+- `part_ii_carriers.md`: the statements of exceptions 2 (§4 rule 13) and 9 (§6 rule 5). Both were run (table above). `NatureRules::compatible` (`types/analog/nature_rules.rs:52`) connects by identity, or by potential and flow quantity names. `types/analog/analog.rs:49` raises `E0243`. The numbering matches design.md's list "Exceptions that remain (13)".
+- `part_iii_structure.md`: §8.5.2 cites §22.2.2, where `multiplicity` is (`part_vii_stdlib.md:666`).
+
+The rest of the range equals what round 3 swept, and its checks still hold. §0.5 row 7 equals `c4cb78069`.
+
+### Mutations of the held-row guard
+
+Each mutation was applied, the `spec_structure` binary was run with `text01_ac1`, and the file was restored. The tree was clean after the last.
+
+| # | Mutation | Result |
+| --- | --- | --- |
+| H5 | CD-105's held cell `T348` set to `T85` | FAIL, "names neither a code of the row's sentence nor its draft" (bites) |
+| H6 | the same set to `T335` | FAIL, "says it lands none of the text" (bites) |
+| H10 | "Lands" removed from T274's What | FAIL (bites) |
+| H11 | the draft name removed from T56's What (its row has no code) | FAIL (bites) |
+| H12 | T274's What opens "None of" | FAIL (bites) |
+| H13 | the held §14.7.5 clause written into Part IV | FAIL, "states … before T274" (bites) |
+| H7 | SM-16's cell `T84` set to `T94` (both name `amendment/appendix_h_library.md`) | **passes** (R4-4) |
+| H8 | SM-01's cell `T59` set to `T60` (same page) | **passes** (R4-4) |
+| H9 | SM-05's cell `T94` set to `T106` (same page) | **passes** (R4-4) |
+
+### The moves
+
+| Item | Judgement |
+| --- | --- |
+| §0.5 row 7 to T234 | sound: T49 hands it over (its "every read in one context" is a body `let`, P5.4, phase 6); T234 lands it with the glossary row "named value"; `index.md` row 7 equals `c4cb78069` |
+| D3 to T124 | sound: T124 names the D3 row and the draft; `gnd` as a contextual keyword is phase 4 |
+| D9 to T361 | sound: T361 names it (attribute docs, CD-43, phase 9) |
+| G.73's Where and D13 to T206 | sound: both cite B.2.3, which T206 writes |
+| G.72's `Logic<N>`/`Resolve` sentence to T120 | sound: T120 names it; G.72's status Closed stays landed |
+| T35's What | names all five hand-overs |
+
+### Findings of round 4
+
+**R4-1 (minor). `E0457` of Part IV's table has two receivers.**
+- The table gives "§14 Errors row E0457" (line 241) and "§6 Errors (E0243, E0457)" (line 133) to T120.
+- T120's What names neither code.
+- T122's What lands "the row `E0457` of §14 rule 1, which Part IV's table holds".
+
+Fix: set line 241 to T122. Mark line 133 "landed (no change)": the Part II draft keeps `E0243` as written and points `E0457` at Part IV's table. Otherwise name the row in T120 and drop it from T122.
+
+**R4-2 (minor). Two `last_accepted` rows have no receiver in a What.**
+- The table gives T97 the `last_accepted` row of Part VII Entry 1 (the tables of sources and of the engine) and of Entry 2 (the Index).
+- T123's What excludes both and defers them to T97.
+- T97's What names only §22.8's listing and §22.8.5.
+
+Fix: add both rows to T97's What.
+
+**R4-3 (minor). C.1.2's paragraph names four tests for five rows.** "Five of the six rows … run, and each is held by a test:" lists the resolved drives, the switch branch, the landing and integer ticks. The `limit` row with a user `f` is the fifth. It runs (`std/analog.msl:34` `limexp` uses a closure `f`; the diode twins run it) but is not named. This was in the paragraph at round 3 too.
+
+Fix: name its test, for example a diode twin of `piperine-parity` that reaches `limexp`.
+
+**R4-4 (minor). The held-row guard does not tell two receivers of one draft apart.** H7 to H9 pass: a held cell moved to another receiver that names the same `amendment/<page>` is accepted. The fix met R3-3 as round 3 wrote it, so this is a residual, not a regression.
+
+Fix (optional): also require the What to name the row's section label (§n.m, `H.n`, `C.n`) or a code of the row. Or record that same-draft swaps are outside the guard.
+
+### Closed
+
+| Finding | Closed by | Judgement |
+| --- | --- | --- |
+| R3-1 | `3b502aaa1` (T48 to T50) + `116982349` | closed: §8.3.2 and §14.7.2a are backed by the code (scratch runs, no `P0004`); §14.7.5's clause and the C.1.2 row are restored to `c4cb78069` and held to T274 and T56 with held rows; T26, T27, T34 and design line 557 agree |
+| R3-2 | `44d8d70bd` | closed: one table of 538 rows, no duplicate or empty row, every task exists; about 87 rows spot-checked; ABI Entry 6 to T409, `E0459` to T85 alone, G1/G2 to T333 alone, the EXC-01 statements landed and true of today's code. One table/What disagreement remains (R4-1), and two rows are missing from T97's What (R4-2) |
+| R3-3 | `eee143b33` | closed: H5 and H6 fail, as do H10 to H13; same-draft swaps pass (R4-4) |
+| R3-4 | `da0fb0034` | closed: one `Where` in T166; the five drafts' "Lands in" lines name their receivers; the Part IV draft gives §14.6's stage to T205 |
