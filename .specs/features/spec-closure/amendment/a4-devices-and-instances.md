@@ -2134,3 +2134,430 @@ Found by T464: 11.34 and 11.35 state the traits and the bounds in Part II, and n
   declared by its nature (§4)".
 
 [NAME-15 AC 1 to AC 3, NAME-16; N2, N3]
+
+---
+
+## 12. N6 reopened: a past belongs to a carrier (`ddt` on natures, and the general rule)
+
+Added 2026-12-11. The user reopened decision N6 of section 9.9, overrode its "no", and then widened it:
+
+7. "Cara, ddt sob nature é o que faz sentido. Pensa comigo: na definição da nossa linguagem, nature é quem carrega
+   histórico. Signals carregam natures saca? Então meio que não precisa de entradas na matriz se o estado já está lá".
+8. "o ddt é só derivação numérica sob histórico... Era isso que eu tinha falado que tudo é tipo e que operações são
+   sob tipos".
+
+This section designs that, as N6'. It is a recommendation, not yet decided. `spec.md`, `design.md` and `tasks.md` are
+not touched by it. Nothing in it was prototyped.
+
+### 12.0 Decision-ready summary
+
+**The rule.** *The value of an expression has no memory. A carrier has: its past in time and its last iterate. An
+operator that reads a memory is a function over a carrier, bounded by the carrier's capability.*
+
+| # | Proposal | Recommendation | Score |
+| --- | --- | --- | --- |
+| H1 | `ddt`, `delay`, `convolve` and `last_accepted` take a carrier (or a branch), never an `f64`; they are functions bounded by `N: Continuous`, as `potential` and `flow` are | **Adopt, everywhere** | 87 |
+| H2 | Being functions, they place nothing: a `fn` or a closure that receives a carrier may call them. The user's sentence 5 holds as written | **Adopt, everywhere** | 86 |
+| H3 | A charge is a signal-flow signal with one potential contribution. Such a node is *explicit*: no unknown, no matrix row; the solver keeps its history as the state of a term, as it does today | **Adopt, everywhere** | 86 |
+| H4 | The tolerance of a state is the `ABSTOL` of its nature; `ddt` loses its `abstol` argument | **Adopt** | 90 |
+| H5 | `cross`, `above`, `absdelta`, `last_crossing` (they compare two successive solutions) and `limit` (it reads the last Newton iterate) take a carrier too | **Adopt, so the rule has no exception. Question Q1** | 80 |
+| H6 | `idt`, `idtmod`, `slew`, `transition`, `laplace_*`, `zi_*` keep their operands: each already holds its state in a signal of its own, and reads its operand only now | **Keep** | 88 |
+| H7 | The digital side already obeys the rule (`changed`, `prev`, `rise`, `fall` are methods of the carrier); no change | **Keep** | 90 |
+| H8 | No trait `History`: every continuous carrier has a past, so the bound is `Continuous`; every discrete one has `prev` | **No new trait** | 88 |
+| H9 | Decision 4 of section 8 (a module with a result takes operands) **stands**; the distinction placed against called does not vanish, and `E0324` keeps its sentence | **Keep** | 88 |
+| H10 | `ddt(q)` read in a reaction body | **Allow. Question Q2** | 78 |
+| H11 | Placement: A4, a new sub-phase 7d; phase 2c (`last_accepted`) proceeds as written and is re-pinned | **7d** | 85 |
+| E1 | Quantities with dimension (`v(a) * i(b)` of type `Power`) | **Not in spec-closure** | 90 |
+| E2 | `+>` as a trait on branch kinds | **Keep the statement** | 86 |
+| E3 | A noise source as a value of its own type, contributed | **Not now; a candidate for A5** | 85 |
+
+**My earlier "no" rested on a wrong cost.** Form A of section 9.5 gave each charge a matrix unknown. A `ddt` is a
+contribution *term* with the operator `TIME_DERIVATIVE`, whose history and truncation test the analog solver
+already keeps (ABI §6: "differentiates the value in time, keeps its history, and tests truncation against
+`state_tolerance`"). It is ngspice's state vector. A charge held by a signal needs no row.
+
+**What it buys.** The core's intrinsic modules with a result go from 8 to 2 (`at`, `noise`). Each of the six that
+leave was a hidden anonymous instance with a path, refused in a `fn` and a closure (`E0350`); as functions over a
+carrier they are legal there. The analog side then reads as the digital side already does. **None of the twelve
+exceptions dies and none is added.**
+
+**What it costs.** A migration larger than the one of natures: about 830 call sites in the repository, of which
+about 620 take an expression today and gain a signal and a contribution each (12.9). `std::spice` on `main` has 4
+`ddt` sites; the semiconductor charges are not written yet.
+
+**Q1 (H5, 80).** Do `cross` and `limit` follow the rule? *Recommended: yes.* Otherwise the rule reads "a value has
+no past, except for `cross`; no last iterate, except for `limit`". The cost is about 335 of the 620 sites.
+`on cross(v(inp) - v(inn))` becomes `on cross(inp, inn)`; a threshold becomes a named signal. The alternative is H1
+to H4 alone, with `cross` and `limit` listed as the two operators that keep a value.
+
+**Q2 (H10, 78).** May a reaction read `ddt(q)`? *Recommended: yes*, with one task that adds a read of a term's
+rate to the ABI if a reaction cannot reach it today. The alternative is to refuse the four in a reaction body,
+which needs a rule T1 does not have.
+
+### 12.1 What exists today
+
+- `ddt` is `extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64` (`std/core.msl`). Each call is a
+  placement: an anonymous instance that owns one history. It may not stand in a `fn` or a closure (`E0350`).
+  `delay`, `convolve`, `limit`, `cross` and `last_accepted` (SM-18) are intrinsic modules of the same kind.
+- `idt` is not intrinsic. It is MSL: `signal y: S; flow(y) +> ddt(potential(y)) - x;` with `S = State`
+  (`std/analog.msl`). Its state is already a signal, and that signal is a real unknown with a row. `slew`,
+  `laplace_nd` and `zi_nd` are written the same way over `signal y: State`.
+- `State` has a potential (`pos`) and a flow (`rate`): a node with a row. `VSignal` has a potential only: a
+  **signal-flow** nature. A signal-flow node has exactly one potential driver (§6 rule 2, `E0242`, `E0413`) and is
+  today an unknown with the row "potential = driver".
+- On the digital side `changed()` and `prev()` are methods of the carrier (kept S13 of `std/lib.msl`), and `rise()`
+  and `fall()` are written over them in `impl Bit`. A discrete *expression* has neither.
+- In the ABI a time derivative is a term, not an unknown; so are a delay and a convolution (ABI §6, the table of
+  `term_operator`). A crossing and a limit have tables of their own.
+
+### 12.2 The model
+
+**H1, H2. Functions over a carrier.** In `std::core`, beside `potential` and `flow`:
+
+```rust
+/// The time derivative of the potential of the branch from `a` to `b`, `b` left out the reference.
+pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: N?) -> f64;
+/// That potential as it was `td` ago.
+pub extern "intrinsic" fn delay<N: Continuous>(a: N, td: f64, max: f64?) -> f64;
+/// That potential at the last accepted time point.
+pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N) -> f64?;
+/// That potential convolved with a kernel over its accepted history (the other parameters as today).
+pub extern "intrinsic" fn convolve<N: Continuous, K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(a: N, …) -> f64;
+```
+
+- They read; they place nothing. Their stage is `continuous`, like a probe's, so T1 admits them where it admits a
+  probe. `|[a], _| 1n * ddt(a)` is a legal `value:` of a behavioural source: ngspice's `ddt()` in a `B` source.
+- The state belongs to the node, not to a call site. Two `ddt(q)` in one module read one history. There is no
+  `ddt#[k]` instance and no path for one.
+- `ddt(2.0 * v(a))` is refused: an `f64` does not satisfy `N: Continuous`. The code is `E0187`, the code of every
+  unsatisfied bound. No new code.
+- The form is a function, not a method `q.ddt()`: a branch has two carriers, and the probes it stands beside are
+  functions (N2). One spelling for the analog side.
+- H4: `state_tolerance` is the `ABSTOL` of the node's `Potential<Q>` impl. The nine sites that pass `abstol` today
+  move the number to a nature.
+- H8: no trait `History`. A trait with the same implementors as `Continuous` would be a second name for it.
+
+**H3. A charge is a signal.** `std::analog` gains three signal-flow natures and their probes:
+
+```rust
+pub struct Coulomb;  pub struct Weber;
+pub nature Charge;   impl Potential<Coulomb> for Charge { const UNITS: str = "C";  const ABSTOL: f64 = 1e-14; }
+pub nature Flux;     impl Potential<Weber> for Flux     { const UNITS: str = "Wb"; const ABSTOL: f64 = 1e-14; }
+pub nature Tracked;  impl Potential<Value> for Tracked  { const ABSTOL: f64 = 1e-6; }   // any value kept over time
+pub fn charge<N: Potential<Coulomb>>(a: N, b: N?) -> f64 { potential(a, b) }
+pub fn flux<N: Potential<Weber>>(a: N, b: N?) -> f64 { potential(a, b) }
+```
+
+A model declares the signal, contributes its value once, and reads its derivative. None of that is a new form:
+the signal, the potential contribution to a signal-flow node and the one-driver rule are §5, §11 and §6 rule 2.
+A `let` names a value at an instant; a `signal` names a value over time.
+
+**The explicit node.** One rule is added, in §6 beside rule 2:
+
+> A signal-flow node whose potential contribution does not depend on the node's own potential within the solve
+> (§8.3.5) is **explicit**: its potential is that expression. The solver holds no unknown for an explicit node that
+> only its own module reads. `ddt`, `delay`, `last_accepted` and `convolve` of it read the history the solver keeps
+> for it.
+
+This is the rule that makes the user's sentence 7 true. The dependence test is the one `E0353` already uses;
+`last_accepted(q)` does not depend on `q` within the solve, so a charge defined from its own last value is
+explicit. A node that reads itself keeps its unknown, as today. An explicit node connected to a port of an
+instance compiled apart gets an unknown from the plan; the meaning is the same and the choice is the plan's, as
+fusion is (CALL-03 AC 2).
+
+### 12.3 Each operator under the rule
+
+| Operator | Memory it reads | Fits | New form | The operand becomes |
+| --- | --- | --- | --- | --- |
+| `ddt` | the time history of its value | yes | `ddt(a, b?)`, a function, `N: Continuous` | a carrier or a branch; an expression is first a signal |
+| `delay` (Verilog-A's `absdelay`; MSL has the one name) | the same | yes | `delay(a, td, max?)` | the same; `td` and `max` stay values |
+| `convolve` | the same | yes | `convolve(a, …)` | the same |
+| `last_accepted` (SM-18) | the last accepted point | yes | `last_accepted(a) -> f64?`, a function. Not a method, for one spelling | a carrier; the Meyer form needs a signal for the previous capacitance |
+| `cross`, `above`, `absdelta` | the previous solution | yes (H5, Q1) | `cross(a, b?, ttol?, etol?) -> Event`; `above`, `absdelta` the same | a carrier or a branch. It is the analog `rise()`: an event made from a carrier's past, as `clk.rise()` is |
+| `last_crossing` | the time of the last crossing | yes, through `cross` | `last_crossing(a, b?)`; stays a module, it owns a `Bit<f64>` | a carrier |
+| `limit` | the last Newton iterate | yes, under "memory" (H5, Q1) | `limit(a, b?, f, seed?)`, a function | a carrier or a branch; `type * v(b, e)` becomes a signal `vbe` |
+| `idt`, `idtmod` | none of its operand; the past of its own `y` | already a signal inside | unchanged at the call site; inside, `ddt(y)` for `ddt(potential(y))` | stays a value, with `ic` and `reset`; windup is in the operand |
+| `slew` | `ddt` of its operand | inside | unchanged at the call site; inside it binds the operand to an explicit `signal xin: Tracked` | stays a value |
+| `transition` | the events of `in x: Bit<f64>` | already a carrier | unchanged | already a discrete carrier |
+| `laplace_*`, `zi_*` | the past of their own signals, and `delay` of them | already signals inside | unchanged | stays a value |
+| `prev`, `changed`, `rise`, `fall` (the edges) | the previous value of a discrete carrier | already methods of the carrier | unchanged (H7) | already a carrier |
+| `noise`, `at`, `init` | none | not concerned | unchanged | |
+
+H6 in one sentence: a module that needs the past of an operand makes it a signal of its own, so the history is
+the instance's by ownership of the signal, and CALL-07 AC 3 needs no rule of its own.
+
+H7: S13 keeps `changed`, `prev`, `others` and `inflow` as built-in names because they also apply to a param and to
+a node port. Moving `prev` and `changed` to `Discrete<V>` would leave S13 with the same sentence for the rest, so
+it is not proposed.
+
+### 12.4 The forms, written out
+
+**Linear capacitor.**
+
+```rust
+pub module Capacitor(p: Electrical, n: Electrical) { capacitance: f64; signal q: Charge; }
+analog for Capacitor {
+    charge(q) +> capacitance * v(p, n);
+    i(p, n) +> ddt(q);
+}
+```
+
+`q` is explicit: no unknown. The lowered term is `TIME_DERIVATIVE` of `capacitance * v(p, n)`, the term today's
+`ddt(capacitance * v(p, n))` lowers to. `capacitance * ddt(p, n)` is legal too, but it differentiates `v` and then
+multiplies, which is not ngspice's order, so `std::spice` writes the charge.
+
+**Inductor.** `signal phi: Flux; flux(phi) +> inductance * i(p, n); v(p, n) +> ddt(phi);`. The unknown is the
+flow of the potential branch, as today; `phi` is explicit.
+
+**Nonlinear junction charge.**
+
+```rust
+signal qj: Charge;
+charge(qj) +> junction_charge(v(ai, k), cj0, vj, m, fc) + tt * current;
+i(ai, k) +> current + ddt(qj);
+```
+
+One signal, no unknown; the Jacobian entry is `∂qj/∂v` from the expression, by the one evaluator.
+
+**Meyer** (SM-18 AC 8), per terminal pair:
+
+```rust
+signal qgs: Charge;  signal cgs: Tracked;
+potential(cgs) +> meyer_cgs(vgs, vgd, von, vdsat);
+charge(qgs) +> match last_accepted(qgs) {
+    None => potential(cgs) * v(g, s),
+    Some(q0) => q0 + (v(g, s) - last_accepted(g, s).unwrap_or(v(g, s)))
+                   * (potential(cgs) + last_accepted(cgs).unwrap_or(potential(cgs))) / 2.0,
+};
+i(g, s) +> ddt(qgs);
+```
+
+Both signals are explicit. Six signals for the three pairs, no unknown; each is a thing the host can name, as
+ngspice's `@m1[cgs]` is. (`last_accepted(g, s)` of a branch is written here; the write-out settles whether
+`last_accepted` takes the optional second carrier as `ddt` does. It should.)
+
+**`idt` with windup.** Unchanged: `let xi = idt(ki * v(e) + kt * windup(kp * v(e) + xi, lo, hi));`. `y` reads
+itself through its row, so it keeps its unknown, as today.
+
+**`ddt` inside a B-source.** `BehavioralVoltageSource(y, gnd, [a]) { value: |[a], _| 1n * ddt(a) }`. Legal by H2;
+no module is placed.
+
+**A comparator** (Q1). `on cross(inp, inn) { out <- true; }` for `on cross(v(inp) - v(inn))`; with a threshold,
+`signal over: Tracked; potential(over) +> v(inp) - threshold;` and `on cross(over)`.
+
+**A junction limit** (Q1). `signal vbe: Tracked; potential(vbe) +> polarity * v(b, e); let vl = limit(vbe, pnjlim);`.
+ngspice keeps the same `vbe` in its state vector.
+
+### 12.5 Mechanics
+
+- **Elaboration.** The only new work below the checker: find the explicit nodes of a body; substitute the defining
+  expression where the node's potential is read; lower `ddt(q)` to the `TIME_DERIVATIVE` term of that expression
+  with its partials, and `cross(q)` and `limit(q, f)` to today's crossing and limit rows of it. One history per
+  node, shared by its readers.
+- **IR, plan, ABI, solvers.** No change: the IR's term kinds and the ABI's
+  `term_operator::{TIME_DERIVATIVE, DELAY, CONVOLUTION}` (ABI §6) are what these lower to today. Acceptance appends
+  to the history, a rejected step restores it; the truncation test and the TR-BDF2 companion are the solver's and
+  do not move. `last_accepted` keeps the term kind of D-19.
+- **Parity.** The IR of a model in the new form must equal, term for term, the IR of the same model written
+  `ddt(expr)` today. A test holds that (HIST-02 AC 3). Given it, no ngspice number can move.
+- **The host.** An explicit node is read like a named `let` (SM-03): its value at the accepted solution.
+- **A reaction that reads `ddt(q)` (Q2).** A probe in a reaction reads the solution at the instant of the event;
+  the rate of a term is not in the solution vector. I did not verify whether a reaction can reach a value the
+  `analog` block computed. If not, the ABI needs a read of a term's rate at the accepted point.
+
+### 12.6 What it does to decision 4
+
+Decision 4 of section 8: "A module with a result keeps operands, typed as a function's parameters are; the line is
+placed against called, not a type."
+
+- It **stands**. The 123 declarations with a result do not reduce to pure functions plus devices. `idt`, `slew`,
+  `transition`, `laplace_*`, `zi_*`, `white_noise` and every user module of the kind are devices that are
+  *called*: each places signals of its own and gives a read of one. Taking the call form away would turn
+  `idt(x)` into a placed integrator with a closure for `x`, which is worse at every one of its 52 call sites.
+- What changes is which declarations are in the class. The core's intrinsic modules with a result go from 8
+  (`cross`, `at`, `ddt`, `delay`, `limit`, `noise`, `convolve`, `last_accepted`) to 2 (`at`, `noise`); 4 if Q1 is
+  answered no. `last_crossing`, `above` and `absdelta` change their first parameter to a carrier.
+- An **operand** gets simpler: it is a value read now. No operand has a past, so T1's row for "the other inputs of
+  the core modules" loses the cases that existed for `ddt`, `delay` and `cross`, and CALL-07 AC 3 follows from who
+  owns the signal.
+- `E0324` keeps its sentence and its two replacements (a param; a result). M1 and M3 keep theirs.
+
+### 12.7 What dies, what is added, requirements
+
+Dies: six intrinsic modules with a value operand (four if Q1 is no) and the anonymous instance and path of each
+call; `E0350` for them in a `fn` or a closure; `ddt`'s `abstol` argument; the helper `rate` / `potential_rate` of
+section 9.5 (`ddt(a, b)` is it); CALL-07 AC 4 as written; the design's "flattening of a contribution to find
+`ddt`". Added: one statement (the rule of 12.0), the explicit-node rule, three natures and two probes in `std`.
+Exceptions: twelve before, twelve after; exception 8 (`delay` with no `max`) is unchanged.
+
+**HIST-01. A value has no memory.**
+1. The system SHALL declare `ddt`, `delay`, `last_accepted`, `convolve`, `cross` and `limit` in `std::core` as functions whose first parameters are carriers of a nature `N: Continuous`.
+2. IF one of them is called with an `f64` expression in the place of the carrier THEN the system SHALL report `E0187`.
+3. WHEN a `fn` or a closure that receives a carrier calls `ddt` on it and is called in an `analog` block THEN the system SHALL check, elaborate and run it, and SHALL NOT report `E0350`.
+4. WHEN two reads of `ddt(q)` stand in one module THEN they SHALL read one history.
+5. The truncation test of a `ddt` SHALL use the `ABSTOL` of the potential of the node's nature.
+
+**HIST-02. An explicit node has no unknown.**
+1. WHEN a signal-flow node has one potential contribution that does not depend on the node's own potential within the solve, and only its module reads it THEN the system SHALL hold no unknown for it.
+2. WHEN such a node is defined from `last_accepted` of itself THEN the system SHALL accept it as explicit.
+3. WHEN a module is written with a signal and `ddt`, `cross` or `limit` of it THEN its IR SHALL equal, term for term, the IR of the module written over the expression on `main`, for the capacitor, the inductor, a nonlinear junction charge, a comparator and a limited junction.
+4. WHEN the host names an explicit node THEN it SHALL read its value at the accepted solution.
+5. WHEN a reaction reads `ddt(q)` THEN it SHALL read the derivative at the instant its event fired.
+
+Amended: SM-18 AC 1, 5, 7 and 8 (`last_accepted` takes a carrier; AC 7's `E0350` goes), CALL-07 AC 3 and AC 4,
+SM-19 (a closure may call `ddt`), ELAB-13 AC 3, NAME-15 (the probes gain `charge`, `flux`), T1's row of the core
+modules' inputs, D3 (`d3-cross-tolerances.md`: the tolerances stay arguments of `cross`).
+
+### 12.8 Three further ideas, briefly
+
+**E1. Quantities with dimension.** With N1, `Voltage` and `Current` are unit structs, so `v(a)` could give a
+`Quantity<Voltage>` and `v(a) * i(b)` a `Power`. The product's type needs either associated types on `Mul` (MSL
+has none, `E0903`) or a quantity type with exponents as const parameters and arithmetic on them in a return type.
+Then every literal, param, model equation and `exp(v / vt)` in `std`, `std::spice`, the Book and the tests carries
+a dimension: thousands of lines, and a new diagnostic family. It removes no exception of the list. It is a
+feature of its own, with its own spec. **Not in spec-closure** (90).
+
+**E2. `+>` as a trait on branch kinds.** After N2 the target of a contribution is already checked by a bound: the
+probe named on the left exists only for a nature with that capability. What stays special is that `+>` is a
+statement whose left side is a probe call. Making it a trait needs a *place* type for a branch that also reads as
+an `f64`, which is a concept added to remove none; the 2 093 `+>` sites would not change spelling. Rust keeps
+assignment a statement for the same reason. **Keep the statement** (86).
+
+**E3. Noise as a contributed value.** Today `noise(psd)` is an `f64` that is zero outside a noise sweep. A type
+`Noise` contributed to a branch (`i(a, b) +> Noise::white(psd)`) would say what it is, and `noise` would stop
+being an intrinsic module, leaving `at` alone. It needs the right side of `+>` to take a second type, which is E2's
+machinery or a second statement rule, and it touches 112 sites and InstanceMultiplicity's noise scaling (INST-01).
+It is elegant but it is not a closure of anything refused or contradictory today. **Not now; record it as the
+first candidate of A5** (85 for not now).
+
+### 12.9 Impact on the tasks
+
+Call sites, counted on `sc-0e` (regular expressions; approximate):
+
+| | all | take a bare probe today | take an expression | in `std` | in the Book |
+| --- | --- | --- | --- | --- | --- |
+| `ddt(` | 285 | 43 | 242 | 7 (11 on `main`, 4 in `std::spice`) | 32 |
+| `delay(` | 80 | | most | 3 | 3 |
+| `convolve(` | 41 | | most | 0 | 9 |
+| `cross(`, `above(` (Q1) | 277 | 38 | 239 | 16 | 34 |
+| `limit(` (Q1) | 144 | 49 | 95 | 1 | 2 |
+| `idt(` (unchanged) | 52 | | | | |
+
+A bare-probe site loses the probe (`ddt(v(a))` becomes `ddt(a)`). An expression site becomes a signal, a
+contribution and a read. Compatibility rows: an expression operand of these six is accepted today and refused
+after (`E0187`); `ddt` over a carrier in a closure or a `fn` is refused today and legal after.
+
+New tasks, as sub-phase **7d, "A past belongs to a carrier"**, after 7c and before phase 8:
+
+| Task | Lane | What | Requirement |
+| --- | --- | --- | --- |
+| N6'-1, N6'-2 | text, review | This section written out as the sections will read (§6, §13, §14.5 to §14.7, §14.9, §14.14, §18, §22.2, B.2.1, Appendix C), then reviewed | TEXT-01 |
+| N6'-3 | `std` | `core.msl`: the six functions; `analog.msl`: `Charge`, `Flux`, `Tracked`, `charge`, `flux`; `idt`, `slew`, `laplace_*`, `zi_*`, `above`, `absdelta`, `last_crossing` on the new form | HIST-01 AC 1 |
+| N6'-4 | checker | The six typed as functions over `N: Continuous`; an `f64` is `E0187`; legal in a `fn` and a closure | HIST-01 AC 2, 3 |
+| N6'-5 | elaboration (Opus) | Explicit nodes: the test, the substitution, one history per node | HIST-02 AC 1, 2; HIST-01 AC 4 |
+| N6'-6 | elaboration | The lowering to today's terms, crossings and limits; `state_tolerance` from `ABSTOL`; the IR-equality test | HIST-02 AC 3; HIST-01 AC 5 |
+| N6'-7 | `piperine-api` | An explicit node read by the host | HIST-02 AC 4 |
+| N6'-8 | elaboration; ABI and analog solver if needed (Opus) | `ddt` read in a reaction | HIST-02 AC 5 |
+| N6'-9 | `std::spice` | Capacitor and inductor as charge and flux; every junction limit over a signal; the twins must not move | HIST-02 AC 3 |
+| N6'-10, N6'-11, N6'-12 | tests and ledgers | The migration outside `std`: the crates' tests and fixtures; `tests/` and `examples/`; `docs/spec` and `docs/pom` | COMPAT-01 |
+| N6'-13 | the Book | The Book's sites (about 80), under the review gate | TEXT-03 |
+
+Fourteen tasks; ten if Q1 is answered no, with N6'-10 to N6'-12 about half the size.
+
+Amended: T95 to T107 (phase 2c, `last_accepted`) proceed as written with a value operand and are marked
+**Rework**; N6'-3 changes the declaration and N6'-9 re-pins the Meyer fixture. T313 loses CALL-07 AC 4. T472 loses
+the helper `rate`. T481 gains the `ddt` closure case. T485 (the Book) is read with N6'-13. T463 and T464 gain this
+section. Removed: none. Phases 0a to 0d, lane X and phases 4 to 6 are not touched.
+
+`spice-models`: its semiconductor charges are not written yet. If 7d lands first they are written once, in the
+new form: three lines per charge. If they are written first, each family's task rewrites them once: the BJT has
+five charges, MOS1 with Meyer six signals. The 6 `limit(` sites of `std::spice` on `main` are rewritten by N6'-9
+if Q1 is answered yes.
+
+Parity risk: low. HIST-02 AC 3 holds the IR equal before any twin runs. The new risk is the substitution pass of
+N6'-5, which is why it is an Opus task with the IR test as its gate.
+
+### 12.10 Confidence
+
+| # | Decision | Score | Basis |
+| --- | --- | --- | --- |
+| 37 | H1: the four time-history readers take a carrier | 87 | The ABI's terms already hold the history; the digital side has the same rule |
+| 38 | H2: functions, callable in a `fn` and a closure | 86 | The state is the node's, so no instance is needed |
+| 39 | H3: the explicit node | 86 | Written for seven forms; the dependence test exists (§8.3.5) |
+| 40 | H4: tolerance from the nature | 90 | One field, filled from one constant; nine sites pass `abstol` |
+| 41 | H5: `cross` and `limit` too | 80 | Consistent, but 335 sites gain a signal. **Q1** |
+| 42 | H6: `idt`, `slew`, `transition`, the filters keep operands | 88 | Each was read in `std/analog.msl`: its state is a signal of its own |
+| 43 | H7, H8: the digital side unchanged; no trait `History` | 88 | `values.msl`, kept S13 |
+| 44 | H9: decision 4 stands | 88 | 12.6 |
+| 45 | H10: `ddt` in a reaction | 78 | Mechanism not verified. **Q2** |
+| 46 | H11: sub-phase 7d; phase 2c as written | 85 | 2c is in flight; closures need the evaluator of phase 6 |
+| 47 | E1, E2, E3: not in A4 | 85 to 90 | 12.8 |
+
+Not verified: that an explicit node needs no ABI change (read from ABI §6 and Annex D, not run); that the
+crossing and limit tables accept the substituted expression unchanged; the split between bare probes and
+expressions; the exact signatures where an optional second carrier precedes other parameters.
+
+### 12.11 Decided
+
+Decided 2026-12-11 by the orchestrator under the user's delegation, on the criteria of elegance, fewer exceptions
+and applying the rule everywhere.
+
+- **H1 to H4 and H6 to H11 are adopted as recommended.** The user's sentence 5 ("não pode usar ddt no f64 mas pode em
+  natures") is adopted as written. This reverses the "no" of N6 in section 9.9 and the row A4.7 as spec.md first
+  recorded it.
+- **Q1: yes.** `cross`, `above`, `absdelta`, `last_crossing` and `limit` follow the rule, so it carries no named
+  exception.
+- **Q2: yes.** A reaction may read `ddt(q)`. One task, on Opus, verifies the mechanism and, if the read is missing,
+  adds a read of a term's rate to ABI §6 and Annex C.
+- **E1 to E3 as recommended:** quantities with a dimension are not in spec-closure; `+>` stays a statement; noise as
+  a contributed value is not adopted now and is the first candidate of a later amendment.
+
+---
+
+## 13. Section 12 applied: the ids in spec.md and tasks.md
+
+Applied on 2026-12-11 to `spec.md`, `design.md`, `tasks.md`, `compat/draft-receivers.md`, `compat_ledger.tsv` and the
+proof allowances. Where this section and section 12 differ, this section and the three documents win.
+
+| Section 12 | Applied as |
+| --- | --- |
+| The rule; H1, H2, H4, H5 | HIST-01 (six criteria, C438 to C443); decision A4.7 of spec.md, which replaces the first text of that row |
+| H3, H10, the natures of `std::analog` | HIST-02 (six criteria, C444 to C449) |
+| `ddt` inside a B-source | SM-19 AC 5 (C450) |
+| "Amended: SM-18 AC 1, 5, 7, 8" | Reworded in place; C33 and C39 move from T97 and T105 to T497; C37 and C40 stay with T103 and T106, marked Rework |
+| "CALL-07 AC 3 and AC 4" | Kept as two criteria, restated: AC 3 by ownership of the signal, AC 4 for `idt` and for `ddt(p, n)`; C431 moves from T313 to T497 |
+| The helper `rate` / `potential_rate` | Withdrawn from T472, from design.md and from the receivers table; T486 strikes it from entry 11.38 |
+| N6'-1, N6'-2 | T486, T487, in sub-phase 0e. T463 and T464 had closed, so they are not amended |
+| N6'-5, N6'-6 (first half) | T488 (Opus) |
+| N6'-7 | T489 |
+| N6'-3 (the natures, the bodies of `std`) | T490 |
+| N6'-9 | T491 |
+| N6'-10 to N6'-12 | T492, T493, T494 |
+| N6'-13 | T495 (the listings, in 7d); T485 keeps the prose, in 11b |
+| N6'-8, the ABI half | T496 (Opus) |
+| N6'-3, N6'-4, N6'-6 (the declarations, the checker, the lowering) | T497 (Opus) for `ddt`, `delay`, `convolve`, `last_accepted`; T498 (Opus) for `cross`, `above`, `absdelta`, `last_crossing`, `limit` (Q1) |
+| N6'-8, from source | T499 (Opus) |
+| The Meyer cell and the B-source `ddt`, in the final form | T500 |
+| The close of the sub-phase | T501; T328 (phase 8) and T485 (the Book) wait for it |
+
+What the application found and section 12 did not say:
+
+1. **Two steps per site, not one.** A module `ddt(x: f64)` and a function `ddt(a: N)` cannot be declared together, so
+   the declarations change in one commit per family (T497, T498). To keep those commits mechanical, T490 to T495
+   first rewrite every expression site over a signal read through its probe (`ddt(charge(q))`), which is legal
+   before and after the explicit-node rule; the two commits then drop the probe.
+2. **CORE-05 AC 1 gets simpler.** The default `etol` of `cross` was "the `abstol` of the quantity of the probes `e`
+   reads when they are all of one quantity, else the session default" (CD-104, the user's answer (a) to question 25).
+   With a carrier for operand the quantity is one by construction, so the criterion reads "the `ABSTOL` of the
+   nature of `a`" and the second half has no program. This restates an answer of the user and is for their review.
+3. **Criteria of phases 1 to 7c are not reworded** where they say "the input of a `ddt`" or write an operator over
+   an expression: their tasks land before 7d, in the form the language then has. spec.md states the reading under
+   A4.7, and tasks.md repeats it. Seven examples that would be false at the end were changed to `idt`: POS-03 AC 1 and
+   its compatibility row, the compatibility row of a `fn` that places a module, CALL-01 AC 3 and AC 4, EVAL-06 AC 2,
+   ELAB-13 AC 3.
+4. **`cross` in a `fn` or a reaction body.** As a function it places nothing, so `E0350` no longer names it. HIST-01
+   AC 6 says it gets the code an edge of a discrete carrier (`a.rise()`) gets in the same position; T486 names that
+   code and T487 checks it against T1.
+5. **Phase 2c runs as written.** `last_accepted` is declared over a value there, because `N: Continuous` is written
+   in phase 4. Five of its thirteen tasks are marked Rework (T97, T101, T103, T105, T106); the other eight are final.
+6. T486 writes its text as **section 14** of this draft.

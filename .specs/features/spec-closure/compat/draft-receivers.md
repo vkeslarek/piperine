@@ -679,8 +679,28 @@ Amendment A4, decided on 2026-12-11 after phase 0 closed. "§4" and "§9.6" are 
 | §9.6 Part II §4 rule 11 (the bounds); §6 probe table, rules 4 and 10; row `E0206` (retired) | T475 |
 | §9.6 Part I §3 rule 7 (a closure parameter likewise); the sentence of P2.6 on a read through a parameter | T478 |
 | §9.6 Part IV §11: `Short<N: Continuous>` | T472 |
-| §9.6 Part VII §22: `std::carriers` by capability; §22.2.1 `State` by capability; the row of `potential_rate` | T472 |
+| §9.6 Part VII §22: `std::carriers` by capability; §22.2.1 `State` by capability (the row of `potential_rate` is withdrawn by decision A4.7; T486 strikes it from the entry 11.38) | T472 |
 | §9.6 Appendix A.1 and A.4 (the words of a nature field leave); B.3.2 (`nature_decl`, `nature_field` deleted); B.1.1 and B.1.2 (the counts) | T474 |
 | §4 `amendment/principles.md` and `design.md`; §9.6 design (P1.4, P1.5, P2.6, the exceptions) | applied 2026-12-11 to `design.md` and `spec.md`; `principles.md` carries a note at its head and states no text of its own |
 | T464: "value input" reads "operand" in every other sentence of `docs/spec/`, `docs/abi/` and the phase-0 drafts (11.41); §8.5.7 and the row `E0370`; §23.1 rule 1 and the row `E0811` | T484 |
 | T464: the capability traits in §22.8.1, the bounded `potential` and `flow` in §22.8.2 and §14.1, the index of §22, the contribution target of §11 and the sentence on probe functions of §14 (11.42) | T475 |
+
+### Decision A4.7 of amendment A4: a value has no memory
+
+Decided on 2026-12-11, after T464 had closed. "§12" is section 12 of the draft; T486 writes each row out as the section will read (the draft's section 14) and T487 reviews it. Each code task below says in its What that it lands the text, "held back from phase 0".
+
+| Section | Receiver |
+| --- | --- |
+| §12 Part II §6 rule 2 and the new rule beside it (the explicit node: no unknown for a signal-flow node whose one driver does not read it); Appendix C (the plan gives an unknown to an explicit node connected to an instance compiled apart) | T488 |
+| §12 Part VII §22.2: the natures `Charge`, `Flux`, `Tracked`, the quantities `Coulomb` and `Weber`, the probes `charge` and `flux` | T490 |
+| §12 Part II §5.3 (the past of a continuous carrier; a value has none) | T497 |
+| §12 Part IV §14 table (the rows of `ddt`, `delay`, `convolve`, `last_accepted`: functions over a carrier), §14.5, §14.6, §14.14, §14.15; the tolerance of a state is the `ABSTOL` of its nature | T497 |
+| §12 Part VII §22.8: the declarations of `ddt`, `delay`, `convolve` and `last_accepted` in the listing of the core | T497 |
+| §12 Appendix B.2.1 (T1): the row of "the other inputs of the core modules" without `ddt`, `delay`, `convolve`, `cross` and `limit`; a function over a carrier stands where a probe stands | T497 |
+| §12 Part IV §13 (`cross` over a carrier or a branch; where it is read, and the code where it is not), §14.9 | T498 |
+| §12 Part IV §14.7 and §18 (`limit` over a carrier or a branch) | T498 |
+| §12 Part VII §22.2 (`above`, `absdelta`, `last_crossing` over a carrier) and §22.8 (the declarations of `cross` and `limit`) | T498 |
+| §12 Part V §17.3: the default `etol` of `cross` is the `ABSTOL` of the nature of its carrier (CORE-05 AC 1 reworded) | T413 |
+| §12 the read of `ddt` in a reaction body (Part IV §12, the reads of a reaction) | T499 |
+| §12 ABI §6 and Annex C: the rate of a term read at an accepted point, only if T496 finds the read missing | T496 writes it in `docs/abi/` in its own commit; no draft text |
+| §12 the examples of `docs/spec/`, `docs/pom/` and the galleries that write one of the nine over an expression | T494 (examples only; no normative sentence) |

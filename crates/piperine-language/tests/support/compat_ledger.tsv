@@ -6,8 +6,8 @@ refused-after	4d		A port, a signal, a `let` or a param named `gnd` (probes `g4`,
 refused-after	4d		A function parameter, a closure parameter, a loop variable or a pattern binding named `gnd` (probes `g3`, `g7`)
 refused-after	4f		A named argument in a call of a closure (`f(x: n)`, the name ignored today)
 refused-after	7c		`alias D = ddt {};`
-refused-after	5b		A `fn` that places a module: `fn ev(x: f64) -> Event { cross(x) }` used in `on ev(..)`
-refused-after	5b		A continuous definition: `y = ddt(1.0) > 0.5 after 1n;`
+refused-after	5b		A `fn` that places a module: `fn acc(x: f64) -> f64 { idt(x) }` called in an `analog` block
+refused-after	5b		A continuous definition: `y = idt(1.0) > 0.5 after 1n;`
 refused-after	5c		Forms that pass today's constancy check of `delay` and `convolve` without being shown constant
 refused-after	8a		An initial value on a body node that an ideal source contradicts
 refused-after	8a		`= value` on a continuous port or on a bundle port
@@ -60,7 +60,7 @@ not-a-change	6b		every call that leaves out a trailing `Option<T>` parameter or 
 not-a-change	6b		an `Option<T>` param with no default (it is `None`)
 not-a-change	6b		the levels of a carried `Option<T>` run as today, because `bool`, `Event` and `Option` implement the traits that now state them.
 not-a-change	6b		No `Option<T>` in `std`, the Book, the tests or `std::spice` has to be rewritten as `T?`; the two spellings are one type.
-not-a-change	6b		`delay(x, td, max: m)` with a varying `td` stays legal.
+not-a-change	6b		A `delay` with a `max` and a varying `td` stays legal.
 not-a-change	6b		A param that alone selects a branch kind is structural and stays so.
 not-a-change	6b		Which params are structural stays as today, with the one relaxation listed above.
 not-a-change	1a		The IR check that a `limit` or `ac_stim` site is used by one expression is removed (SM-02); it is an internal IR invariant and no program accepted or refused today changes.
@@ -73,7 +73,17 @@ refused-after	4e		A probe or a carrier method on a value of type `N: Nature` in 
 refused-after	4e		Two natures connected because their quantity names are spelt alike while each declares its own quantity; a quantity is a declared type and the two natures name one
 behaves-otherwise	7c		A device of `std::spice` that implements `InstanceMultiplicity` reports its named `let`s per copy where it reported totals, at `m` other than 1; node potentials and port flows do not move
 legal-after	4c;6f;7a		A closure that takes carriers and probes them (a parameter `a: Electrical` and the body `v(a)`), in an `analog` block and as the value of a param; a param of closure type called in `analog`; a model's own impl of `Potential<Q>`, `Flow<Q>`, `Discrete<V>` or `InstanceMultiplicity`, and its own probe function
-not-a-change	7a		Amendment A4 changes no call of an operator: `ddt(x)`, `idt(x, 0.0)` and `slew(v(a), 1M, 1M)` are written and run as today.
+not-a-change	7a		Amendment A4 changes no call of an operator that holds its own state: `idt(x, 0.0)`, `idtmod`, `slew(v(a), 1M, 1M)`, `transition` and the filters are written and run as today.
 not-a-change	4c		Every probe call (`v(a, b)`, `i(p, n)`, `temp(t)`) is written as today and reads the same value.
 not-a-change	7a		An `in` port given a discrete expression makes the anonymous definition it makes today.
 not-a-change	7a		A design with no `impl` of `InstanceMultiplicity` runs as today, and `multiplicity()` still reads the run's value.
+# amendment A4, decision A4.7 (a value has no memory; decided 2026-12-11); the tests are filled by the tasks of sub-phase 7d
+refused-after	7d		`ddt` of an expression (`ddt(c * v(p, n))`, `ddt(l * i(p, n))`); the author declares a signal, contributes the expression to it and reads `ddt` of the signal (`signal q: Charge; charge(q) +> c * v(p, n); i(p, n) +> ddt(q);`), and `ddt(v(a))` is written `ddt(a)`
+refused-after	7d		`delay` of an expression (`delay(2.0 * v(a), td)`); the same rewrite, `delay(v(a), td)` being `delay(a, td)`
+refused-after	7d		`convolve` of an expression; the same rewrite
+refused-after	7d		`cross`, `above`, `absdelta` and `last_crossing` of an expression (`on cross(v(inp) - threshold)`); `cross(v(inp) - v(inn))` is written `cross(inp, inn)`, and any other expression is contributed to a signal first
+refused-after	7d		`limit` of an expression (`limit(polarity * v(b, e), pnjlim)`); `limit(v(a, k), f)` is written `limit(a, k, f)`, and any other expression is contributed to a signal first
+refused-after	7d		The tolerance argument of `ddt` (`ddt(x, 1e-9)`); the tolerance is the `ABSTOL` of the nature of the signal
+behaves-otherwise	7d		A signal-flow signal whose one driver does not read it is no unknown of the solve: it leaves the count of unknowns and the convergence test, and reads the same value. A `ddt`, a `delay`, a `convolve`, a `cross` and a `limit` are no instances: their `#[k]` paths leave the instance list, and a `cross` read in a `fn` or a reaction body gets the code an edge of a discrete carrier gets there, no longer `E0350`
+legal-after	7d		`ddt`, `delay`, `last_accepted`, `convolve`, `cross` and `limit` over a carrier in a `fn` or a closure: `fn rate_of(a: Electrical) -> f64 { ddt(a) }`, and a closure over a control net that calls `ddt` as the `value` of a behavioural source (`E0350` today)
+not-a-change	7d		An edge of a discrete carrier (`a.rise()`, `a.changed()`, `a.prev()`) is written and runs as today.
