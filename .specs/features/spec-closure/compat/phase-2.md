@@ -63,3 +63,11 @@ All six changes are accepted. Each is a refusal by name of a form the spec state
 checked at T107. The refusal ledger row `OperatorRemainder` moves from phase 6 to phase 2, because T92 runs `%` on `f64`; T92
 changes its phase cell. The Book row and claim `language~20712686` change with T92/T93, and the Book review gate applies at the
 feature's merge.
+
+## Refused today, legal after
+
+Each row is a refusal by name of a form the spec states as legal, added by the task that changes the pin, in the same commit as the re-pin (the ruling above); T107 checks the table.
+
+| Change | Required by | Requirement |
+| --- | --- | --- |
+| `%` of two `f64` (`P0001` "operator `%` is not supported yet" today) checks as the truncated remainder with the sign of the dividend (§1.5.22): `a % 2.0` in a function body gives `["E0180"]` and no `P0001` (`types_values/values.rs::an_unsupported_form_does_not_hide_an_independent_error`). The refusal ledger row `Value OperatorRemainder` moves from phase 6 to phase 2 | T92 | SM-16 |

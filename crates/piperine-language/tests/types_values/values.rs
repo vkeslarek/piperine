@@ -257,9 +257,8 @@ fn an_unsupported_form_does_not_hide_an_independent_error() {
     // A last statement that is not itself refused leaves the missing result its own error,
     // whatever it holds that is refused.
     let (src, d) = CheckedSource::body_diagnostics("fn f(a: f64) -> f64 { a % 2.0; }", "let z = f(1.0);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180", "P0001"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "{ a % 2.0; }");
-    assert_eq!(CheckedSource::snippet(&src, &d[1]), "a % 2.0");
 }
 
 #[test]

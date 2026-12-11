@@ -958,7 +958,7 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// The Rust operator `op` prints as and how strongly it binds; `real` is a real in an `R`
-    /// context, which has no remainder, bit or shift operator (§12 of the analog subset).
+    /// context, which has no bit or shift operator (§12 of the analog subset).
     pub(super) fn operator(&self, e: ExpressionId, op: BinaryOp, real: bool) -> Result<(&'static str, Precedence), TranspileError> {
         Ok(match op {
             BinaryOp::Add => ("+", Precedence::Add),
@@ -973,13 +973,13 @@ impl<'a> ExpressionPrinter<'a> {
             BinaryOp::Ne => ("!=", Precedence::Compare),
             BinaryOp::And => ("&&", Precedence::And),
             BinaryOp::Or => ("||", Precedence::Or),
-            BinaryOp::Rem if !real => ("%", Precedence::Mul),
+            BinaryOp::Rem => ("%", Precedence::Mul),
             BinaryOp::BitAnd if !real => ("&", Precedence::BitAnd),
             BinaryOp::BitOr if !real => ("|", Precedence::BitOr),
             BinaryOp::BitXor if !real => ("^", Precedence::BitXor),
             BinaryOp::Shl if !real => ("<<", Precedence::Shift),
             BinaryOp::Shr if !real => (">>", Precedence::Shift),
-            BinaryOp::Rem | BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor | BinaryOp::Shl | BinaryOp::Shr => {
+            BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor | BinaryOp::Shl | BinaryOp::Shr => {
                 return Err(self.unsupported(e, &format!("the operator {op:?} on a real in analog code")));
             }
         })

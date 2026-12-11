@@ -3,12 +3,12 @@
 //! differentiable reads of one function, a fixed array, with the formulas of dual numbers
 //! component by component.
 
-use core::ops::{Add, Div, Mul, Neg, Sub};
+use core::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
 /// A number analog code computes with: a plain `f64`, or a value with its tangent. It owns no
 /// borrow (`'static`), so a function value over it is an `Rc<dyn Fn(R) -> R>` a function can return.
 pub trait RuntimeReal:
-    'static + Copy + Default + PartialEq + PartialOrd + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Neg<Output = Self>
+    'static + Copy + Default + PartialEq + PartialOrd + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Rem<Output = Self> + Neg<Output = Self>
 {
     /// A value with no dependence on any read.
     fn constant(v: f64) -> Self;
@@ -491,6 +491,15 @@ impl<const N: usize> Div for RealDual<N> {
     fn div(self, rhs: RealDual<N>) -> RealDual<N> {
         let q = self.value / rhs.value;
         RealDual { value: q, derivatives: self.combine(1.0 / rhs.value, rhs, -q / rhs.value) }
+    }
+}
+
+impl<const N: usize> Rem for RealDual<N> {
+    type Output = RealDual<N>;
+    /// The remainder of the division truncated toward zero (§1.5.22): `a - b * trunc(a / b)`, so the
+    /// tangent is `da - db * trunc(a / b)`.
+    fn rem(self, rhs: RealDual<N>) -> RealDual<N> {
+        RealDual { value: self.value % rhs.value, derivatives: self.combine(1.0, rhs, -(self.value / rhs.value).trunc()) }
     }
 }
 

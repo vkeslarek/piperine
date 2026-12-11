@@ -123,6 +123,19 @@ fn the_right_operand_picks_the_impl() {
 }
 
 #[test]
+fn float_remainder_checks() {
+    // SM-16, §1.5.22: `%` of two `f64` is typed `f64` and is no refusal, between literals, locals and calls alike
+    let body = "let a = 7.5 % 2.0; let x: f64 = 9.0; let b = x % a; let c = (x + 1.0) % (a - 0.5);";
+    for name in ["a", "b", "c"] {
+        assert_eq!(CheckedSource::local_types("", body, &[name]), [CheckedType::F64], "`{name}` is an `f64`");
+    }
+    CheckedSource::assert_clean(&CheckedSource::source("fn rest(a: f64, b: f64) -> f64 { a % b }", "let r = rest(7.5, 2.0);"));
+    // an `f64` against an integer is still a mismatch, `E0180`
+    let (_, found) = CheckedSource::body_diagnostics("", "let x: f64 = 1.0; let m = x % 2_u4;");
+    assert_eq!(CheckedSource::codes(&found), ["E0180"]);
+}
+
+#[test]
 fn an_operator_without_an_impl_is_e0180() {
     // H.10 rule 1: `Quad` has no `Shr`, no `BitAnd<bool>`: the operator is `E0180` naming the type and the trait
     Subject::STAND_IN.assert_refused("", "let a = q >> 1;", "E0180", &["`Quad`", "Shr"]);
