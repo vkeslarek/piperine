@@ -11,7 +11,7 @@ cccs	controlled	1	CurrentControlledCurrentSource
 ccvs	controlled	1	CurrentControlledVoltageSource
 sw	switch	3	
 csw	switch	3	
-tra	line	3	
+tra	line	3	LosslessTransmissionLine
 urc	line	4	
 txl	line	10	
 cpl	line	10	

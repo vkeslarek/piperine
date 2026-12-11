@@ -1,0 +1,15 @@
+//! Twin of `matched.cir`: a matched line: the sine arrives after one delay with no reflection.
+mod devices;
+use devices::*;
+use std::spice::line::LosslessTransmissionLine;
+use std::spice::source::{VoltageSource, sine};
+
+module Matched() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource { }(s, gnd, Some(sine { vo: 0.0, va: 1.0, freq: 2M, phase: 90.0 }()));
+    let rs = Resistor { r: 50.0 }(s, a);
+    let t1 = LosslessTransmissionLine { z0: 50.0, td: Some(100.07n) }(a, gnd, b, gnd);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}

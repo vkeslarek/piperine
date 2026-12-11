@@ -1,0 +1,41 @@
+# The parity matrix of the lossless line (design §6.2): the library's LosslessTransmissionLine against ngspice-47.
+
+[[cell]]
+condition = "a matched line: the sine arrives after one delay with no reflection"
+analysis = "tran"
+case = "matched"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an open end: the reflection doubles the sine"
+analysis = "tran"
+case = "open_end"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a load of 20 ohms reflects the sine inverted"
+analysis = "tran"
+case = "low_load"
+quantities = ["v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the delay from f and nl"
+analysis = "tran"
+case = "frequency_and_length"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a load of 150 ohms on a 50 ohm line"
+analysis = "tran"
+case = "mismatch"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a shorted end"
+analysis = "tran"
+reason = "with the end shorted by 1 milliohm the node a moves by about 1e-4 V and ngspice-47 is 3 to 10 percent off the exact value there (-1.538e-4 against the exact -1.379e-4 at 0.2 ns, checked against the analytic half of the source's change), so the contract's floor of 1e-6 V cannot hold a comparison; the 20 ohm cell holds the reflection of a low load instead"

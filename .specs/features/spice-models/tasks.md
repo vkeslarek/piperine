@@ -1450,16 +1450,18 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] `td` from `f` and `nl` equals ngspice's
-- [ ] a matched line shows no reflection; an open one doubles the step
-- [ ] AC is `exp(−jω·td)`
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] `td` from `f` and `nl` equals ngspice's
+- [x] a matched line shows no reflection; an open one doubles the step
+- [x] AC is `exp(−jω·td)`
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/line/`
 **Gate**: Build; Run parity-line; Run stdlib
 **Commit**: `feat(std): spice LosslessTransmissionLine`
+
+**Done (T43)**: `line/lossless.msl`: `LosslessTransmissionLine` by the method of characteristics with `delay` (`v - z0 i` of each end is `v + z0 i` of the other `td` ago), `td` or `nl / f`, the four initial conditions as the wave before one delay. Five smoke twins pass against ngspice-47 with a cosine drive of 2 MHz (matched: no reflection, open end, a load of 20 ohms, `f` with `nl`, a mismatch of 150 ohms); the 1 mOhm short is a recorded reason. Findings: a hard-cornered step does not compare under TRAN_VOLTAGE (ngspice interpolates its history of a corner by a quadratic: 2.4 mV off at a 10 ns rise, 0.2 ns early at the start of a 100 ns one), nor does a sine that starts with a slope (a corner at time 0); the cosine drive has none. `i(...)` as a value is not needed here (the line reads its own branches). AC and the initial conditions are T44's.
 
 #### T44: Parity matrix: the lossless line
 

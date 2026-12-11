@@ -1,0 +1,39 @@
+// Derived from ngspice-47: src/spicelib/devices/tra/traacld.c, src/spicelib/devices/tra/traload.c, src/spicelib/devices/tra/trasetup.c, src/spicelib/devices/tra/tratemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The lossless transmission line of ngspice (`T`).
+
+/// A lossless line by the method of characteristics: the wave that leaves each end, `v - z0 i` with `i` into the line, is the
+/// wave that entered the other end `td` ago, `v + z0 i`. In AC the transfer is `exp(-jω td)`; in DC the two ends are
+/// one node and their currents are opposite. The delay is `td`, else `nl / f`.
+/// From ngspice-47 `src/spicelib/devices/tra/traacld.c, src/spicelib/devices/tra/traload.c, src/spicelib/devices/tra/trasetup.c, src/spicelib/devices/tra/tratemp.c`; see `std/spice/NOTICE`.
+pub module LosslessTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
+    /// Characteristic impedance [Ω] (ngspice: `z0`, `zo`).
+    z0: f64 where z0 > 0.0;
+    /// Transmission delay [s]; left out, `nl / f`.
+    td: Option<f64> where td.is_none() || td.unwrap_or(1.0) > 0.0;
+    /// Frequency at which `nl` is given [Hz].
+    f: f64 = 1e9 where f > 0.0;
+    /// Normalized length at `f`, in wavelengths.
+    nl: f64 = 0.25 where nl > 0.0;
+    /// Initial voltage at end 1 [V]: given, any of the four, the wave that arrives before one delay is the one the initial
+    /// conditions say (`v + z0 i` of the far end), the held start of ngspice's `uic`.
+    v1: Option<f64>;
+    /// Initial current at end 1 [A].
+    i1: Option<f64>;
+    /// Initial voltage at end 2 [V].
+    v2: Option<f64>;
+    /// Initial current at end 2 [A].
+    i2: Option<f64>;
+}
+
+analog for LosslessTransmissionLine {
+    let delay_time = td.unwrap_or(nl / f);
+    let seeded = v1.is_some() || i1.is_some() || v2.is_some() || i2.is_some();
+    let seed_one = v2.unwrap_or(0.0) + z0 * i2.unwrap_or(0.0);
+    let seed_two = v1.unwrap_or(0.0) + z0 * i1.unwrap_or(0.0);
+    let from_two = if seeded && now() < delay_time { seed_one } else { delay(v(p2, n2) + z0 * i(p2, n2), delay_time, None) };
+    let from_one = if seeded && now() < delay_time { seed_two } else { delay(v(p1, n1) + z0 * i(p1, n1), delay_time, None) };
+    v(p1, n1) +> z0 * i(p1, n1) + from_two;
+    v(p2, n2) +> z0 * i(p2, n2) + from_one;
+}

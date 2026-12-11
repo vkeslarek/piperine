@@ -13,7 +13,7 @@ use crate::msl::parser::{ParseResult, SourceParser};
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
-pub(crate) const EMBEDDED: [(&str, &str); 43] = [
+pub(crate) const EMBEDDED: [(&str, &str); 44] = [
     ("std/lib.msl", include_str!("../../std/lib.msl")),
     ("std/constants.msl", include_str!("../../std/constants.msl")),
     ("std/carriers.msl", include_str!("../../std/carriers.msl")),
@@ -49,6 +49,7 @@ pub(crate) const EMBEDDED: [(&str, &str); 43] = [
     ("std/spice/controlled/current_controlled_voltage_source.msl", include_str!("../../std/spice/controlled/current_controlled_voltage_source.msl")),
     ("std/spice/switch/mod.msl", include_str!("../../std/spice/switch/mod.msl")),
     ("std/spice/line/mod.msl", include_str!("../../std/spice/line/mod.msl")),
+    ("std/spice/line/lossless.msl", include_str!("../../std/spice/line/lossless.msl")),
     ("std/spice/diode/mod.msl", include_str!("../../std/spice/diode/mod.msl")),
     ("std/spice/bipolar/mod.msl", include_str!("../../std/spice/bipolar/mod.msl")),
     ("std/spice/jfet/mod.msl", include_str!("../../std/spice/jfet/mod.msl")),

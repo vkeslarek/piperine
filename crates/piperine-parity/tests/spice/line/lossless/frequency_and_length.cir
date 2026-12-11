@@ -1,0 +1,8 @@
+* the delay from f and nl
+V1 s 0 SIN(0 1 2Meg 0 0 90)
+Rs s a 50
+T1 a 0 b 0 Z0=50 F=5Meg NL=0.5
+Rl b 0 1G
+.options interp
+.tran 1n 1u 0 1n
+.end

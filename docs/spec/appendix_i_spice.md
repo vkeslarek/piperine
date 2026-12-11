@@ -481,37 +481,63 @@ The SPICE switch: the voltage- and current-controlled switches (S, W). No module
 
 ## I.18 `std::spice::line`
 
-The SPICE line: the transmission lines (T, O, Y, P, U). No module is delivered yet.
+The SPICE line: the transmission lines (T, O, Y, P, U). The lossless line is delivered.
 
-## I.19 `std::spice::diode`
+## I.19 `std::spice::line::lossless`
+
+The lossless transmission line of ngspice (`T`).
+
+### `LosslessTransmissionLine`
+
+A lossless line by the method of characteristics: the wave that leaves each end, `v - z0 i` with `i` into the line, is the wave that entered the other end `td` ago, `v + z0 i`. In AC the transfer is `exp(-jω td)`; in DC the two ends are one node and their currents are opposite. The delay is `td`, else `nl / f`. From ngspice-47 `src/spicelib/devices/tra/traacld.c, src/spicelib/devices/tra/traload.c, src/spicelib/devices/tra/trasetup.c, src/spicelib/devices/tra/tratemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p1` | `Electrical` |
+| `n1` | `Electrical` |
+| `p2` | `Electrical` |
+| `n2` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `z0` | `f64` | required | `z0 > 0.0` | Characteristic impedance [Ω] (ngspice: `z0`, `zo`). |
+| `td` | `Option<f64>` | required | `td.is_none() \|\| td.unwrap_or(1.0) > 0.0` | Transmission delay [s]; left out, `nl / f`. |
+| `f` | `f64` | `1e9` | `f > 0.0` | Frequency at which `nl` is given [Hz]. |
+| `nl` | `f64` | `0.25` | `nl > 0.0` | Normalized length at `f`, in wavelengths. |
+| `v1` | `Option<f64>` | required | — | Initial voltage at end 1 [V]: given, any of the four, the wave that arrives before one delay is the one the initial conditions say (`v + z0 i` of the far end), the held start of ngspice's `uic`. |
+| `i1` | `Option<f64>` | required | — | Initial current at end 1 [A]. |
+| `v2` | `Option<f64>` | required | — | Initial voltage at end 2 [V]. |
+| `i2` | `Option<f64>` | required | — | Initial current at end 2 [A]. |
+
+## I.20 `std::spice::diode`
 
 The SPICE diode: the diodes (D). No module is delivered yet.
 
-## I.20 `std::spice::bipolar`
+## I.21 `std::spice::bipolar`
 
 The SPICE bipolar: the bipolar transistors (Q). No module is delivered yet.
 
-## I.21 `std::spice::jfet`
+## I.22 `std::spice::jfet`
 
 The SPICE jfet: the junction field-effect transistors (J). No module is delivered yet.
 
-## I.22 `std::spice::mesfet`
+## I.23 `std::spice::mesfet`
 
 The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
-## I.23 `std::spice::mosfet`
+## I.24 `std::spice::mosfet`
 
 The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
 
-## I.24 `std::spice::bsim`
+## I.25 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.25 `std::spice::soi`
+## I.26 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.26 `std::spice::hisim`
+## I.27 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
 
