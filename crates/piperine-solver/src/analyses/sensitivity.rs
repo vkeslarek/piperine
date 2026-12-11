@@ -21,7 +21,7 @@ use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinI
 use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification};
 use piperine_abi::shape::view::ShapeView;
-use piperine_analog_solver::device::SolveEnvironment;
+use piperine_analog_solver::device::{Assembly, SolveEnvironment};
 use piperine_digital_solver::net::DigitalNetId;
 use crate::circuit::bind::{BindBound, BoundNet};
 use crate::circuit::bind_pins::BindShapePins;
@@ -50,6 +50,9 @@ pub enum SensitivityEngine {
     Analytic,
     /// Stamp perturbation at the operating point — no declared path reaches a term.
     StampPerturbation,
+    /// The declared partials, and a central difference of the steady gain of a `CONVOLUTION` term whose kernel
+    /// functions declare none (ABI §7.3, condition 4): analytic but for that one difference.
+    SteadyGainDifference,
 }
 
 /// The collected `∂F/∂param` for one request: residual-shaped stamps plus the
@@ -65,10 +68,6 @@ pub struct ParamDerivative {
     /// Method used to obtain the derivative.
     pub engine: SensitivityEngine,
 }
-
-/// Relative finite-difference step for the stamp-perturbation fallback
-/// (absolute fallback when the parameter value is ~0). Mirrors `.sens`.
-const DP_REL: f64 = 1e-6;
 
 
 /// Collects `∂F/∂param` per request, recording which elements used the
@@ -97,7 +96,8 @@ impl<'a> ParamStampCollector<'a> {
     /// The finite-difference step for a parameter of `value`.
     fn step(value: f64) -> f64 {
         let base = value.abs().max(1e-12);
-        (DP_REL * base).max(1e-12)
+        // the one relative step of every difference of a param's derivative (`.sens`'s); absolute when the value is ~0
+        (Assembly::RELATIVE_DIFFERENCE_STEP * base).max(1e-12)
     }
 
     /// Build `node index → AnalogReference` from the netlist's references, so the
@@ -220,10 +220,12 @@ impl<'a> ParamStampCollector<'a> {
     }
 
     /// The analytic derivative: the declared partials chained from the param's net to every pin it reaches, handed to
-    /// each instance's `param_stamps`. Empty when no declared path reaches a term.
-    fn analytic_stamps(bound: &mut BindBound, net: DigitalNetId, op: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>> {
+    /// each instance's `param_stamps`; empty when no declared path reaches a term. With it, the paths of the instances
+    /// whose steady gain of a `CONVOLUTION` term was differenced (`Assembly::differences_steady_gain`).
+    fn analytic_stamps(bound: &mut BindBound, net: DigitalNetId, op: &[f64], amb: SolveEnvironment) -> Result<(Vec<Stamp<AnalogReference, f64>>, Vec<String>)> {
         let derivs = Self::net_derivatives(bound, net)?;
         let mut stamps = Vec::new();
+        let mut differenced = Vec::new();
         for j in 0..bound.names.instances.len() {
             let wrt: Vec<(DiscretePinIndex, f64)> = bound.names.pins[j]
                 .discrete
@@ -236,9 +238,12 @@ impl<'a> ParamStampCollector<'a> {
                 .collect();
             if !wrt.is_empty() {
                 stamps.extend(bound.analog.param_stamps(j, &wrt, op, amb)?);
+                if bound.analog.differences_steady_gain(j, &wrt) {
+                    differenced.push(bound.names.instances[j].clone());
+                }
             }
         }
-        Ok(stamps)
+        Ok((stamps, differenced))
     }
 
     /// The derivative of every net's bytes with respect to the param on `net`: 1 on the
@@ -375,14 +380,12 @@ impl<'a> ParamStampCollector<'a> {
         let amb = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
 
         if !self.force_fallback {
-            let stamps = Self::analytic_stamps(bound, net, op, amb)?;
+            let (stamps, differenced) = Self::analytic_stamps(bound, net, op, amb)?;
             if !stamps.is_empty() {
-                return Ok(ParamDerivative {
-                    label: req.label.clone(),
-                    param: req.param.clone(),
-                    stamps,
-                    engine: SensitivityEngine::Analytic,
-                });
+                // an instance whose steady gain was differenced is named as a fallback user, never reported analytic
+                let engine = if differenced.is_empty() { SensitivityEngine::Analytic } else { SensitivityEngine::SteadyGainDifference };
+                self.fallback_users.extend(differenced);
+                return Ok(ParamDerivative { label: req.label.clone(), param: req.param.clone(), stamps, engine });
             }
         }
 
