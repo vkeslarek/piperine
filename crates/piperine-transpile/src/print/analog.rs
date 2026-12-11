@@ -32,7 +32,7 @@ use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
-use chunks::BlockChunks;
+use chunks::{BlockChunks, BlockParts};
 use param_only::ParamOnlyLets;
 use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
@@ -623,17 +623,24 @@ impl<'a> AnalogPrinter<'a> {
         let mut lines = states.lines.clone();
         // the input, time and bound of every delay site, outside every condition too (§14 rule 9)
         lines.extend(delays.lines.iter().cloned());
-        let (units, defined) = match &self.sums {
-            Some(sums) => (vec![self.structured_lines(sums, slice)?], BTreeSet::new()),
-            None => self.shadowed_lines(slice)?,
+        // the structured form declares its sums and flags before the statements and checks `E0418` after them
+        let (units, defined, declared, mut tail) = match &self.sums {
+            Some(sums) => {
+                lines.extend(sums.declarations());
+                let declared = sums.declared().into_iter().map(|(name, rust_type)| (name, rust_type.to_string())).collect();
+                (self.structured_lines(slice)?, BTreeSet::new(), declared, sums.exclusivity_checks(&Self::exclusive()))
+            }
+            None => {
+                let (units, defined) = self.shadowed_lines(slice)?;
+                (units, defined, Vec::new(), Vec::new())
+            }
         };
-        let mut tail = Vec::new();
         let outputs = self.outputs(f, &defined, &mut tail)?;
         tail.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
         // a block over the bound is printed in runs, each a function of its own (`chunks.rs`)
-        if self.sums.is_none() && units.len() > self.block_bound {
+        if units.len() > self.block_bound {
             let named: Vec<(String, String)> = params.iter().filter_map(|param| param.split_once(": ").map(|(name, ty)| (name.to_string(), ty.to_string()))).collect();
-            let block = BlockChunks::new(self, &named, &lines, &units, &tail)?;
+            let block = BlockChunks::new(self, &BlockParts { params: &named, declared: &declared, prelude: &lines, units: &units, tail: &tail })?;
             t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
             return block.print(t);
         }
@@ -694,16 +701,11 @@ impl<'a> AnalogPrinter<'a> {
         Ok((lines, defined))
     }
 
-    /// The lines of a block with a nested contribution or a switch branch (`ContributionSums`):
-    /// the accumulators, the slice as written (every contribution an addition to its sum where it
-    /// stands), and the `E0418` checks.
-    fn structured_lines(&self, sums: &ContributionSums, slice: &Slice) -> Result<Vec<String>, TranspileError> {
-        let mut lines = sums.declarations();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
-        lines.extend(sums.exclusivity_checks(&Self::exclusive()));
-        Ok(lines)
+    /// The statements of a block with a nested contribution or a switch branch (`ContributionSums`), each as its
+    /// lines: the slice as written, every contribution an addition to its sum where it stands. The accumulators before
+    /// them and the `E0418` checks after them are printed by `terms_block`.
+    fn structured_lines(&self, slice: &Slice) -> Result<Vec<Vec<String>>, TranspileError> {
+        slice.statements.iter().map(|id| Ok(vec![self.values.statement(*id)?])).collect()
     }
 
     /// The value of each term `f` writes, in the plan's write order. `defined` holds the sums the

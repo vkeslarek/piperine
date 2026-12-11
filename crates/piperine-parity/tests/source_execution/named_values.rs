@@ -5,7 +5,8 @@
 
 use std::path::PathBuf;
 
-use piperine_parity::project::{ParityProject, Running};
+use piperine_parity::project::{ParityProject, ProjectRejection, Running};
+use piperine_transpile::print::BlockChunks;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, ParamValue, TransientAnalysisOptions};
 
 /// The devices the benches of the tests place: a resistor, a level with a unit AC stimulus, a potential that follows a
@@ -20,14 +21,14 @@ analog for Drive { v(o) +> x; }
 ";
 
 /// A design written to a file of its own, with the `let`s bound or inlined.
-struct TwinDesign {
+pub(super) struct TwinDesign {
     /// The directory that holds the source.
     directory: tempfile::TempDir,
 }
 
 impl TwinDesign {
     /// The design of `text` after the shared devices.
-    fn new(text: &str) -> TwinDesign {
+    pub(super) fn new(text: &str) -> TwinDesign {
         let directory = tempfile::tempdir().expect("a directory for the design");
         std::fs::write(directory.path().join("twin.msl"), format!("{DEVICES}\n{text}")).expect("the design is written");
         TwinDesign { directory }
@@ -35,8 +36,14 @@ impl TwinDesign {
 
     /// The bench `Bench` of the design, compiled and bound.
     fn running(&self) -> Running {
+        self.running_at(BlockChunks::BOUND).unwrap_or_else(|rejection| panic!("{rejection}"))
+    }
+
+    /// The bench `Bench` of the design, compiled with its `terms` blocks printed in runs of `bound`, and bound; or the
+    /// stage that refused it.
+    pub(super) fn running_at(&self, bound: usize) -> Result<Running, ProjectRejection> {
         let path: PathBuf = self.directory.path().join("twin.msl");
-        ParityProject::new(&path).compile("Bench").unwrap_or_else(|rejection| panic!("{rejection}"))
+        ParityProject::new(&path).compile_with_block_bound("Bench", bound)
     }
 }
 
@@ -80,17 +87,17 @@ impl ReadTwice {
 }
 
 /// The values of the nodes `o` and `q` of a bench at every analysis, as bits.
-struct TwinRun;
+pub(super) struct TwinRun;
 
 impl TwinRun {
     /// The node `Bench.<name>`.
-    fn node(running: &Running, name: &str) -> NodeIdentifier {
+    pub(super) fn node(running: &Running, name: &str) -> NodeIdentifier {
         NodeIdentifier::Anonymous(running.ir.node_at(&format!("Bench.{name}")).unwrap_or_else(|| panic!("a node {name}")).id().index())
     }
 
     /// The bits of `v(o)` and `v(q)` at the operating point, at each point of a DC sweep of the source, at each frequency
     /// of an AC sweep (real and imaginary parts) and at each step of a transient, with each step's time.
-    fn bits(mut running: Running) -> Vec<(String, u64)> {
+    pub(super) fn bits(mut running: Running) -> Vec<(String, u64)> {
         let (o, q) = (Self::node(&running, "o"), Self::node(&running, "q"));
         let mut out = Vec::new();
         let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");

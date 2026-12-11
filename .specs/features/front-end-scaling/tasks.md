@@ -1395,14 +1395,16 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `a_split_block_runs_bit_for_bit_as_the_unsplit_one` gains a body with a contribution under an `if`, a trace and a switch branch
-- [ ] new test: `a_split_switch_branch_raises_e0418_as_the_unsplit_one`
-- [ ] Gate check passes: golden (`Run source`)
+- [x] `a_split_block_runs_bit_for_bit_as_the_unsplit_one` gains a body with a contribution under an `if`, a trace and a switch branch
+- [x] new test: `a_split_switch_branch_raises_e0418_as_the_unsplit_one`
+- [x] Gate check passes: golden (`Run source`)
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): the structured analog block is split over its sums`
+
+**Done (T52)**: the structured form is split as the shadowed one. Its sums and flags (`ContributionSums::declared`) are declared before the runs, and each run that names one takes it and gives it back (`mut`). The `E0418` checks stay in `terms_block` after the last run, where the unsplit block has them. So no run raises a fault and none returns a `Result`; the check still reads `exclusive_` at the iterate alone. Under the bound the text is the text of today (the declarations, the statements, the checks, in that order). `a_split_block_runs_bit_for_bit_as_the_unsplit_one` gains `StructuredBlock::runs_bit_for_bit` (`source_execution/block_chunks.rs`): a block of 40 links with a contribution under an `if`, an `emit` trace, a `ddt` and a switch branch on a bit input, at a bound of 6 and unbounded, with the branch a potential and a flow. New test `a_split_switch_branch_raises_e0418_as_the_unsplit_one`. Gate: golden, `Run source`, `source_behavior`, transpile, guards.
 
 ---
 

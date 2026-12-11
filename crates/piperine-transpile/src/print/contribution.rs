@@ -166,6 +166,20 @@ impl ContributionSums {
     /// The `let mut` lines that start every accumulator at zero and every flag of a switch branch
     /// at `false`, in branch order.
     pub fn declarations(&self) -> Vec<String> {
+        self.declared()
+            .into_iter()
+            .map(|(name, rust_type)| match rust_type {
+                // A flag every arm of an `if`/`else` sets (`if c { v +> 1.0 } else { v +> 2.0 }`) is never read at
+                // `false`: the start value is still the one an untaken path reads.
+                "bool" => format!("#[allow(unused_assignments)] let mut {name} = false;"),
+                _ => format!("let mut {name} = R::constant(0.0);"),
+            })
+            .collect()
+    }
+
+    /// The mutable variables `declarations` declares, each with its Rust type (`R` for a sum, `bool` for a flag), in
+    /// the order it declares them.
+    pub fn declared(&self) -> Vec<(String, &'static str)> {
         let mut lines = Vec::new();
         for (b, (_, received)) in self.branches.iter().enumerate() {
             let b = b as u32;
@@ -176,14 +190,12 @@ impl ContributionSums {
             ];
             for (held, quantity, operator) in sums {
                 if held {
-                    lines.push(format!("let mut {} = R::constant(0.0);", self.sum(b, quantity, operator)));
+                    lines.push((self.sum(b, quantity, operator), "R"));
                 }
             }
             for (held, quantity) in [(received.potential, QuantityRole::Potential), (received.flow, QuantityRole::Flow)] {
                 if let Some(flag) = self.flag(b, quantity).filter(|_| held) {
-                    // A flag every arm of an `if`/`else` sets (`if c { v +> 1.0 } else { v +> 2.0 }`) is never
-                    // read at `false`: the start value is still the one an untaken path reads.
-                    lines.push(format!("#[allow(unused_assignments)] let mut {flag} = false;"));
+                    lines.push((flag, "bool"));
                 }
             }
         }

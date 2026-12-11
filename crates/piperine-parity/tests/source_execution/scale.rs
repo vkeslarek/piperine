@@ -26,6 +26,8 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::marginal_cost::{MarginalCost, SeriesPoint};
 use piperine_parity::probe::OutputProbe;
 use piperine_parity::project::ParityProject;
+
+use super::block_chunks::StructuredBlock;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, CircuitInstance, NodeIdentifier, ParamValue, TransientAnalysisOptions};
 use piperine_transpile::{Compiled, Transpiler};
 
@@ -1001,6 +1003,8 @@ impl ScaleBits {
 fn a_split_block_runs_bit_for_bit_as_the_unsplit_one() {
     // FS-24 (FS-P7 AC 6): the one-chain model with its block printed in runs of 8 and printed whole runs an operating
     // point, a DC sweep, an AC sweep and a transient to the same bits
+    // and the structured form: a contribution under an `if`, a trace, a `ddt` and a switch branch
+    StructuredBlock::runs_bit_for_bit();
     let (split, unsplit) = (ScaleBits::of(8), ScaleBits::of(usize::MAX));
     assert_eq!(split.len(), unsplit.len(), "the same points");
     for ((name, bits), (twin_name, twin_bits)) in split.iter().zip(&unsplit) {

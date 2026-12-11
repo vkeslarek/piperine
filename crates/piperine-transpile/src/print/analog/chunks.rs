@@ -19,6 +19,21 @@ use crate::print::Text;
 
 use super::AnalogPrinter;
 
+/// What `terms_block` prints, in the parts a split keeps apart.
+pub struct BlockParts<'p> {
+    /// The parameters of `terms_block`: each name with its Rust type.
+    pub params: &'p [(String, String)],
+    /// The mutable variables the prelude declares (the sums and flags of the structured form): each name with its Rust
+    /// type.
+    pub declared: &'p [(String, String)],
+    /// The lines before the statements: the states of the derivative and delay sites, the declarations.
+    pub prelude: &'p [String],
+    /// The statements, each as its lines.
+    pub units: &'p [Vec<String>],
+    /// The lines after the statements: the `E0418` checks and the terms array.
+    pub tail: &'p [String],
+}
+
 /// The runs of a `terms_block` over the bound, and what each takes and gives.
 pub struct BlockChunks {
     /// The lines before the runs: the states of the derivative and delay sites.
@@ -74,10 +89,13 @@ impl BlockChunks {
     /// (measured on the compact model of the scale spike: 50, 200 and 800 statements, the cheapest that moves no small device).
     pub const BOUND: usize = 200;
 
-    /// The runs of the block of `printer` whose parameters are `params` (name and type), whose prelude is `prelude`,
-    /// whose statements are `units` (each its lines) and whose tail is `tail`, at `printer`'s bound.
-    pub fn new(printer: &AnalogPrinter<'_>, params: &[(String, String)], prelude: &[String], units: &[Vec<String>], tail: &[String]) -> Result<BlockChunks, TranspileError> {
-        let known = Self::known_names(printer, params, prelude)?;
+    /// The runs of the block of `printer` printed as `parts`, at `printer`'s bound.
+    pub fn new(printer: &AnalogPrinter<'_>, parts: &BlockParts<'_>) -> Result<BlockChunks, TranspileError> {
+        let BlockParts { params, declared, prelude, units, tail } = *parts;
+        let mut known = Self::known_names(printer, params, prelude)?;
+        for (name, rust_type) in declared {
+            known.insert(name.clone(), KnownName { rust_type: rust_type.clone(), mutable: true });
+        }
         let bound = printer.block_bound.max(1);
         let groups: Vec<Vec<String>> = units.chunks(bound).map(|run| run.iter().flatten().cloned().collect()).collect();
         let named: Vec<BTreeSet<String>> = groups.iter().map(|lines| Self::names_in(lines, &known)).collect();
