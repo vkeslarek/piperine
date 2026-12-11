@@ -390,3 +390,26 @@ fn a_design_without_rows_loads_with_an_empty_table() {
     let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
     assert!(compiled.circuit().is_ok(), "the library built with the empty table loads and binds");
 }
+
+// FS-P7 AC 13 (T46): a cold open prints the design once: the print that keys the cache is the text `rustc` builds, and
+// the compile prints nothing again; the text the build wrote is the text the first print gave
+#[test]
+fn a_cold_open_prints_the_design_once() {
+    let root = tempfile::tempdir().unwrap();
+    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let mut b = IrBuilder::new();
+    let body = Devices::resistor(&mut b);
+    let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
+    let transpiler = Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(transpiler.prints(), 0, "planning prints nothing");
+    let source = transpiler.source().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(transpiler.prints(), 1, "the print of an open");
+    let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!compiled.report().cache_hit, "a cold open builds");
+    assert_eq!(transpiler.prints(), 1, "the build takes the text the open printed");
+    assert_eq!(std::fs::read_to_string(compiled.source_path()).unwrap(), source, "rustc built the printed text");
+    // a transpiler whose first act is the compile prints once too
+    let fresh = Transpiler::new(Arc::new(transpiler.ir().clone())).unwrap_or_else(|e| panic!("{e}"));
+    fresh.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(fresh.prints(), 1, "the compile's own print");
+}

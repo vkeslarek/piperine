@@ -4,7 +4,8 @@
 //! design is compiled once, before the first one.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
@@ -33,6 +34,10 @@ pub struct Transpiler {
     pub(crate) derived: DerivePlan,
     /// How long planning the bodies took, carried into every `CompiledReport` this transpiler makes.
     planned: Duration,
+    /// The design as printed by the first print that succeeded: the text the cache is keyed by and `rustc` builds.
+    printed: OnceLock<PrintedDesign>,
+    /// How many times the design was printed (`Transpiler::prints`).
+    prints: AtomicUsize,
 }
 
 impl Transpiler {
@@ -59,7 +64,7 @@ impl Transpiler {
         }
         let units = FusedUnits::of(&ir, &plans);
         let derived = DerivePlan::of(&ir);
-        Ok(Transpiler { ir, plans, units, derived, planned: planning.elapsed() })
+        Ok(Transpiler { ir, plans, units, derived, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0) })
     }
 
     /// The design's fusion plan: the domains whose units the library holds, after the bodies' own modules, and where
@@ -157,9 +162,21 @@ impl Transpiler {
     }
 
     /// The design as its Rust source and the table file the source brings in (`tables.bin`); the same `Ir` always
-    /// gives the same bytes of both.
+    /// gives the same bytes of both. The design is printed once: a later call, and the compile, take the text the first
+    /// one printed.
     pub fn printed(&self) -> Result<PrintedDesign, TranspileError> {
-        LibraryPrinter::printed(&self.ir, &self.plans, Some(&self.units), &self.derived)
+        if let Some(printed) = self.printed.get() {
+            return Ok(printed.clone());
+        }
+        self.prints.fetch_add(1, Ordering::Relaxed);
+        let printed = LibraryPrinter::printed(&self.ir, &self.plans, Some(&self.units), &self.derived)?;
+        Ok(self.printed.get_or_init(|| printed).clone())
+    }
+
+    /// How many times this transpiler has printed the design: one after the first [`Transpiler::source`],
+    /// [`Transpiler::printed`] or compile, whatever follows.
+    pub fn prints(&self) -> usize {
+        self.prints.load(Ordering::Relaxed)
     }
 
     /// Compiles the design with the compiler `settings` names, through the cache at

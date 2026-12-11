@@ -71,9 +71,9 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 126 | 93 | 1 | 3841 | 27 |
 | `piperine-solver` | 7 | 315 | 40 | 1 | 10331 | 1 |
-| `piperine-transpile` | 6 | 187 | 78 | 1 | 12034 | 60 |
+| `piperine-transpile` | 6 | 188 | 78 | 1 | 12057 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **83** | **4388** | **625** | **6** | **144999** | **1377** |
+| **total** | **83** | **4389** | **625** | **6** | **145022** | **1377** |
 
 ## Difference
 
@@ -102,9 +102,9 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +1 | +57 | +27 |
 | `piperine-solver` | -49 | -29 | -2 |
-| `piperine-transpile` | -23 | +70 | -85 |
+| `piperine-transpile` | -23 | +71 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-299** | **+260** | **-825** |
+| **total** | **-299** | **+261** | **-825** |
 
 The suite is 80 targets, not 382, with 3 958 integration tests, not 4 128, the unit tests rising from 339 to 400 (tests that
 moved into `src/`), and 6 targets of three tests or fewer, not 92. The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

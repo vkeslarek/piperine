@@ -1216,15 +1216,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_cold_open_prints_the_design_once`
-- [ ] `a_design_printed_twice_is_the_same_bytes` (T19) passes unedited
-- [ ] `gains.md` gains this task's row
-- [ ] Gate check passes: golden
+- [x] new test: `a_cold_open_prints_the_design_once`
+- [x] `a_design_printed_twice_is_the_same_bytes` (T19) passes unedited
+- [x] `gains.md` gains this task's row
+- [x] Gate check passes: golden
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): a design is printed once per open`
+
+**Done (T46)**: `Transpiler` keeps the first `PrintedDesign` in a `OnceLock`, and the compile reads that copy; `Transpiler::prints` counts the prints. Test `a_cold_open_prints_the_design_once`; `a_design_printed_twice_is_the_same_bytes` passes unedited. Gain: the compile no longer prints the design a second time, so the compile stage's own thread time falls by one print (300 `let`s, back to back: 0.047 s → 0.017 s). At 3 000 `let`s that saves one more print stage, 4.3 s on today's machine. Gate: golden and every target of `piperine-transpile` pass.
 
 ---
 

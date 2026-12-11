@@ -896,3 +896,5 @@ the 24 GB machine alone; processor seconds (`rustc`'s for the compile) and peaks
 | T45 | 300 | print (s) | 0.045 | 0.036 | T45 |
 | T45 | 1 000 | print (s), before and after run back to back | 1.302 | 1.392 | T45 |
 | T45 | 3 000 | print (s), before and after run back to back | 6.559 | 4.304 | T45 |
+| T46 | 300 | compile stage, own thread (s): the second print gone, back to back | 0.047 | 0.017 | T46 |
+| T46 | 300, 1 000, 3 000 | prints per cold open (`Transpiler::prints`) | 2 | 1 | T46 |
