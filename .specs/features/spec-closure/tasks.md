@@ -2279,7 +2279,7 @@ T461 -> T462
 
 #### T26: Land phase 0's share of `part_iii_structure.md`
 
-**What**: Landed in `docs/spec/part_iii_structure.md`: §8 rule 6 (SC-11), §8.3.2 (the result is a named value read many times, SM-02, whose code is T48 and T49) and the code `E0353` in §8.3.5. Held back from phase 0 to the task that changes the code: §8.3's paragraph on an instance with a value input to T57 (SM-11), §8.3.5 and §8.3.6 on `last_accepted` to T103 (SM-18). The T1 rows "bound param value" and "initial value" are phase 5's. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Landed in `docs/spec/part_iii_structure.md`: §8 rule 6 (SC-11), §8.3.2 (the result is a named value read many times, SM-02, whose code T48 to T50 is on the branch) and the code `E0353` in §8.3.5. Held back from phase 0 to the task that changes the code: §8.3's paragraph on an instance with a value input to T57 (SM-11), §8.3.5 and §8.3.6 on `last_accepted` to T103 (SM-18). The T1 rows "bound param value" and "initial value" are phase 5's. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/part_iii_structure.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -2300,7 +2300,7 @@ T461 -> T462
 
 #### T27: Land phase 0's share of `part_iv_behavior.md`
 
-**What**: Landed in `docs/spec/part_iv_behavior.md`: §14.7.2a and §14.7.5 (the result of a `limit` is a named value, SM-02), §14.4.6 (SC-30) and the Verilog-AMS citations. Held back from phase 0 to the task that changes the code: §14.2.3 (the tangent rule) to T94 and its `E0459` row to T85, the noise density of §14.8.1 to T59, §14.14.12 to T60, §14.15 and its row of the §14 table to T106. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Landed in `docs/spec/part_iv_behavior.md`: §14.7.2a (the result of a `limit` is a named value read many times, one limiting site, `ddx` through it, SM-02, whose code T48 to T50 is on the branch), §14.4.6 (SC-30) and the Verilog-AMS citations. Held back from phase 0 to the task that changes the code: §14.7.5's clause that a `limit` result read in a reaction is `x` and no error to T274, §14.2.3 (the tangent rule) to T94 and its `E0459` row to T85, the noise density of §14.8.1 to T59, §14.14.12 to T60, §14.15 and its row of the §14 table to T106. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/part_iv_behavior.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -2447,7 +2447,7 @@ T461 -> T462
 
 #### T34: Land phase 0's share of `appendix_c_implementation.md`
 
-**What**: Move from the reviewed draft into `docs/spec/appendix_c_implementation.md`: SC-8, X2, the C.2.1 rows of CD-119. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Move from the reviewed draft into `docs/spec/appendix_c_implementation.md`: SC-8, X2, the C.2.1 rows of CD-119. Held back from phase 0 to the task that changes the code: the C.1.2 row "`let` and value inputs" (an instance with its own path, fused or not by the plan) to T56, so five of the six rows that said "gap (G.6)" run. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/appendix_c_implementation.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -2890,7 +2890,7 @@ T461 -> T462
 
 #### T56: SM-11: an instance with a value input keeps its path when fused
 
-**What**: A placement of a module with a value input gets an instance with its own path in the IR (today elaboration hoists it with no body and no instance, `elaboration/structure/hoist.rs`, so `i(v1)` is `E0801`), and `FusionPlan` keeps that path and the instance's branch currents in the metadata whatever it fuses (D-20); no `E0801` for them. (Amended 2026-12-11 by the orchestrator: T56 as first written assumed the instance existed at fusion; lane Y's probe showed it is hoisted away, so the elaboration change is part of this task. Phase 7's hoisting rules build on it.)
+**What**: A placement of a module with a value input gets an instance with its own path in the IR (today elaboration hoists it with no body and no instance, `elaboration/structure/hoist.rs`, so `i(v1)` is `E0801`), and `FusionPlan` keeps that path and the instance's branch currents in the metadata whatever it fuses (D-20); no `E0801` for them. (Amended 2026-12-11 by the orchestrator: T56 as first written assumed the instance existed at fusion; lane Y's probe showed it is hoisted away, so the elaboration change is part of this task. Phase 7's hoisting rules build on it.) Lands the text of the Appendix C.1.2 row "`let` and value inputs" (an instance with its own path whose result is a named value, read any number of times with the same value; fused or not by the plan; draft `amendment/appendix_c_implementation.md`), held back from phase 0, and the C.1.2 paragraph then counts six rows of six.
 **Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`, `crates/piperine-plan/src/fusion/` (the metadata the plan keeps)
 **Depends on**: T47, T52
 **Requirement**: SM-11
@@ -7242,7 +7242,7 @@ T461 -> T462
 
 #### T274: A `limit` result in a reaction
 
-**What**: The result of a `limit` read in a reaction is `x`, the unlimited value.
+**What**: The result of a `limit` read in a reaction is `x`, the unlimited value. Lands the text of Part IV §14.7.5's clause that a `limit` result read in a reaction is `x` and no error (draft `amendment/part_iv_behavior.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/elaboration/digital/limits.rs`
 **Depends on**: T269
 **Requirement**: EVAL-05

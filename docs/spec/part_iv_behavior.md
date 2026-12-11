@@ -1001,7 +1001,7 @@ how far Newton moves `x` per iteration. §18 defines it; it changes the path, ne
 - **§14.7.3** State: the last value returned. A jump leaves it untouched (§15.2.5).
 - **§14.7.4** An active instance vetoes convergence (§17.1.3, §18 rule 5). An instance whose result is
   not read in an iteration is inactive in it and keeps its state.
-- **§14.7.5** Read in a reaction or an event argument, the result is `x`: a `limit` result read in a reaction is `x` and no error.
+- **§14.7.5** Read in a reaction or an event argument, the result is `x`.
 
 > **Resolution.** §14.7.4, second sentence: a `limit` under an untaken branch cannot hold a solve
 > open.
