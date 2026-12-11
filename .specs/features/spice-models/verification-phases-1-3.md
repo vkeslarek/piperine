@@ -248,3 +248,74 @@ doc comment says "in the operating point of a transient"); converged values are 
 | T36 | PASS on its criteria (Poisson and telegraph against ngspice, six bands, `STATISTICAL`, ceilings 0), subject to the user's confirmation of `STATISTICAL`. R3-3 (an untested refusal) and R3-5 (wording) to fix |
 | T37, T38 | open on SC10, honestly marked; R2-5 closed in code, question 6 to strengthen |
 | R2-6 | partly open: serialise the statistics tests |
+
+## Round 4 (fix commits `d638d4b58..2ee04439c`, head `2ee04439c`, 2026-12-11)
+
+**Verdict: PASS.** Every round-3 item and R2-6 is closed. I judged each from the code, the tests and my own numbers, not from the implementer's notes. Every commit header of `ed0bdf2da..2ee04439c` passes `check_commit.py`.
+
+### Runs at `2ee04439c` (5G no-swap scope, cores 4-11, ngspice-47 via `PIPERINE_NGSPICE`, one at a time)
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p piperine-parity --test parity spice::` at the **default** thread count | 47 passed, 32.5 s, peak RSS 1.58 GB (R2-6 closed) |
+| `cargo test -p piperine-parity --lib` | 66 passed |
+| `cargo test -p piperine-language --test std` | 100 passed |
+| `cargo test -p piperine-repository-guards` | all targets passed, 0 failed |
+| `cargo test -p piperine-solver --lib` | 40 passed |
+| the bank's density, computed independently (Python, the library's formulas) | below |
+
+### Per item
+
+| Item | Verdict | Evidence |
+| --- | --- | --- |
+| R3-1 `FLICKER_BANK` bound | PASS | details below the table |
+| R3-2 band error under a steep spectrum | PASS | details below the table |
+| R3-3 untested refusal | PASS | `scaffold.rs`: `a_statistics_quantity_under_a_point_contract_is_refused` (statistics under `NOISE`) and `a_point_quantity_under_the_statistical_contract_is_refused` (a point under `STATISTICAL`, and a spectrum under `TRAN_VOLTAGE`). Each walks a one-cell copy of the model against the real oracle and asserts the refusal text |
+| R3-4 class by prose | PASS | the `ContractClass { Point, Statistical }` field; `is_statistical` reads it. The unit test builds a contract with `STATISTICAL`'s rationale but the `Point` class and asserts it is not statistical; every other constant is `Point` |
+| R3-5 telegraph mean and wording | PASS | `assert_correlated_consistent` holds the mean within 6 SE of `sqrt(S(0)/N)`, with `S(0)` the mean bin of band 0; that is right for the telegraph, flat below its corner at about 0.5 rad, over band 0's top at about 0.1 rad. A mutation test exists (a correlated run shifted by 0.05 fails, naming the mean). The T36 text now says what is compared |
+| R2-6 memory | PASS | the `LONG_RUN` mutex serialises the 32768-sample runs, and `Reentry::LastStep` keeps no per-step state. The whole `spice::` group passes at default threads in the 5G scope with a peak of 1.58 GB |
+| R2-5 stepping | PASS | details below the table |
+
+**R3-1, `FLICKER_BANK` bound.**
+- **The derivation.** I recomputed the bank (24 sections, `FLICKER_MARGIN` 50, `FLICKER_TOP` 400, end factors `1/(1-e^(-(2-a)h))` and `1/(1-e^(-a h))`). I evaluated it from the angle of `nfmin` to π, over `nfmin·nt` in [1e-7, 0.49] and α in [0.01, 1.99].
+  - The worst error is 4.7e-4, at `nfmin·nt` = 1e-7, α 1.99, h = 1.051.
+  - That is under the rationale's sum of 7.7e-4: the spacing term by Poisson summation ≤ 3.4e-4 at h = 1.05, the low lump ≤ 50^-2, the high lump ≤ (2/400)^(2+a).
+  - All three terms are written in the rationale and in the `///` of `flicker_end_factor` and `flicker_deviation`. The 1e-3 is a derived figure, rounded up.
+- **The `where` on `nfmin`.** It refuses `nfmin·nt` < 1e-7 or ≥ 0.5 with E0317. `spice_where.rs` holds 0.05 Hz and 500 kHz refused and 0.1 Hz, 30 Hz and 499 kHz accepted, at `nt` 1 µs.
+- **The test** (`the_flicker_bank_has_the_closed_form_density_from_the_angle_of_nfmin_to_pi`): two floors (the runs' 30 Hz and the widest allowed), five exponents (0.1 to 1.9), two angles per octave from the floor to π, plus the lowest eight bins of a run, each held at 1e-3.
+  - The old bank fails it: −70% at the run's lowest bin and 3.3% at w ≥ 0.1 (round 3), both far over 1e-3.
+- **Below `nfmin`.** The doc says the density is not held there and bends to flat under `nfmin/50`. My numbers agree: −0.1% at a tenth of the floor angle (α 0.6), −32% at a fiftieth (α 1.5).
+  - This is the documented flat region under the user's own `nfmin`, which is the spectrum's stated lower limit, so it is not silent.
+
+**R3-2, band error under a steep spectrum.**
+- **The error estimate.** The Hann periodogram's band error is `sqrt(35/18 · Σ E_k²)`, where 35/18 = 1 + 2(2/3)² + 2(1/6)², the window's neighbour correlations.
+  - By Cauchy-Schwarz it is an upper bound, exact for a locally flat band.
+  - Under a steep density it takes the error of the few bins that carry the band: band 0's 6 SE is 58%, 142% and 318% of the band at α 0.6, 1 and 1.5, against the old 53% for all.
+  - So band 0 of a noisy run now honestly holds almost nothing at α ≥ 1, and `a_steep_band_has_the_error_of_its_few_strong_bins` states that.
+  - The low bins are held deterministically instead, by the density test of R3-1, which reads the lowest eight bins at 1e-3. That is the right split.
+- **The bin count.** `the_bands_of_the_closed_form_count_every_bin_of_their_band` fixes the 256-for-512 miscount.
+- **What a mutation does.** By expected values, the noisy spectrum test fails an amplitude error of about 10% in power or more (the band-5 bound is 9.3%). It does not fail an exponent error of 0.1 by itself (the most it moves a band is 5.6% in band 5); the density test fails that by a factor of 60.
+- **The white bands.** Their bound is now `sqrt(35/18)` times the rectangular one. That is the window's real variance and is derived, not a retune.
+
+**R2-5, stepping.**
+- **The twin.** `tests/spice/source/stepping/scaled.msl` puts each of the six sources on its own node: DC, waveform and expression, voltage and current.
+- **The behavioural test.** `the_sources_step_in_a_transient_operating_point_and_their_dc_elsewhere` solves the DC and the transient operating point at scale 1 and at 0.5, through `DcSolver::set_source_scale`.
+  - It expects, derived by hand from `vsrcload.c` 82/469 and `asrcload.c` 58: at 0.5 in DC only the given DCs halve; in the transient operating point everything halves.
+  - It would fail on the round-2 behaviour (the behavioural sources stepping in a DC) and on a missing guard.
+- **The text scan** now also covers `CurrentSource`, and it says it is the guard, not the proof.
+
+### Other checks
+
+- **No assertion weakened.** `spice_where` only adds values. The five-angle density test is replaced by a superset over more floors, exponents and angles at a 40 times tighter bound. The telegraph's analytic mean test is unchanged. The band bounds change only by the derived Hann factor.
+- **No tolerance retuned** but `FLICKER_BANK` (0.04 → 1e-3, derived). The nine point constants are unchanged apart from the new `class` field.
+- **Note (not a FAIL):** `piperine-solver` changed: `DcSolver` and `HomotopyDriver` are exported from the prelude, and two `pub` fields of `DcSolver` got doc comments. No behaviour moved, but `tasks.md` says no model-phase task changes a solver. The user may want to know this API surface was widened for a test.
+- **Note:** the user still has to confirm `STATISTICAL` and `FLICKER_BANK` (SPM-28 amendment, "pending user confirmation").
+
+### Per task at `2ee04439c`
+
+| Task | Verdict |
+| --- | --- |
+| T152, T153, T154, T155, T20, T23-T27, T30-T34, T40, T43, T44 | PASS |
+| T35 | PASS (R3-1, R3-2 closed), subject to the user confirming `FLICKER_BANK` and `STATISTICAL` |
+| T36 | PASS (R3-3, R3-4, R3-5 closed), subject to the user confirming `STATISTICAL` |
+| T37, T38 | open on SC10, honestly marked; R2-5 closed with a behavioural test |
