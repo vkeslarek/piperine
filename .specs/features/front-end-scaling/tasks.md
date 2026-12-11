@@ -1066,19 +1066,22 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `profile-1m.md` holds the tables; every site has a closing task
-- [ ] Gate check passes: bench-heavy
+- [x] `profile-1m.md` holds the tables; every site has a closing task
+- [x] Gate check passes: bench-heavy
 
 **Tests**: none
 **Gate**: bench-heavy
 
 **Commit**: `docs(specs): the profile of a 1 000 000 open and what it names`
 
+**Done (T36)**: `profile-1m.md`. In the 5 GiB scope `grid1000000` completes (cold 15.7 s, group peak 4.43 GiB, resident 4 128 bytes per element), `flops1000000` is killed in the load (the parse) and `genflops1000000` in the bind; in a 14 GiB scope they complete in 86 s and 35 s, group peaks 10.5 GB and 13.6 GB. Every stage is linear from 100 000 (9.6 to 13 times for 10 times): no time site. What fails is memory: the front end of `flops` (load 6.3 GB, elaboration 8.4 GB of heap), the unfused bind of `genflops` (9.2 kB per element, V20), and what `grid` keeps (FS-P6.5). Decision: the profile is taken by attaching gdb to the running case (gdb outside the scope), and the shares leave out the elaborate stage, which the attach stalls for about 8 s.
+
 ---
 
 #### T37: The sites the 1 000 000 profile names
 
 **What**: Close each site T36 lists, by the rules of `design.md` §2, and mark it `closed by T37` in `profile-1m.md`. More than three unrelated sites become new tasks in this phase, before T38. If T36 names nothing, this task is closed by a commit that marks it and says so.
+**Rewritten by T36**: T36 names no time site: the six functions over 3 % whose share grew at 1 000 000 (`profile-1m.md`, rows 1 to 6) grew because the wait on `rustc` took less of the open; their stages are linear (10 to 12 times for 10 times the elements). T37 is closed by a marking commit (`docs(specs)`) that changes no code. What fails at 1 000 000 is memory (FS-P6.2 for `flops` and `genflops`, FS-P6.5 for the three), held by `memory.md` M4 and M5 and `rustc`'s peak on the table: each is beyond T37's three sites and is recorded for the user with its owner (`profile-1m.md`, § What fails at 1 000 000); no new task is opened in this phase for them (decision: a holder is a design change of the front end or of the fusion, not a lookup).
 **Where**: `crates/piperine-{language,ir,plan,transpile,api}/src/**`, `.specs/features/front-end-scaling/profile-1m.md`
 **Depends on**: T36
 **Requirement**: FS-20
