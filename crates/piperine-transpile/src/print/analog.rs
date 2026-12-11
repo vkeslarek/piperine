@@ -18,6 +18,7 @@
 pub mod limit;
 pub mod site;
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
@@ -41,6 +42,9 @@ pub struct AnalogPrinter<'a> {
     /// The accumulators of the structured form of `terms_block`; `None` for a body whose
     /// contributions are all top-level statements and that has no switch branch.
     pub(crate) sums: Option<ContributionSums>,
+    /// The type items of the design, built at the first composite param the printer reads and
+    /// kept for the rest: a real param never builds them.
+    type_items: OnceCell<TypeItems<'a>>,
 }
 
 /// What a slice of the `analog` block holds: its top-level statements in source order, and the
@@ -63,7 +67,7 @@ impl<'a> AnalogPrinter<'a> {
             Some(sums) => values.with_contribution_sums(sums.clone()),
             None => values,
         };
-        AnalogPrinter { ir: body.ir(), body, plan, values, sums }
+        AnalogPrinter { ir: body.ir(), body, plan, values, sums, type_items: OnceCell::new() }
     }
 
     /// The names of the analog read forms of `body`'s expression printers: each site's output, pin or input variable.
@@ -412,8 +416,22 @@ impl<'a> AnalogPrinter<'a> {
     fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
         let (PlanSource::Param(p) | PlanSource::ParamPrevious(p)) = s else { return None };
         let ty = &self.body.params().get(p as usize)?.value_type;
-        let items = TypeItems::new(self.body.ir());
-        (self.body.ir().is_composite_value(ty) && items.holds_real(ty)).then(|| RealLift::new(self.body.ir(), &items).expression(ty, name, &format!("RealDual<{slots}>"), 0))
+        if !self.body.ir().is_composite_value(ty) {
+            return None;
+        }
+        let items = self.type_items();
+        items.holds_real(ty).then(|| RealLift::new(self.body.ir(), items).expression(ty, name, &format!("RealDual<{slots}>"), 0))
+    }
+
+    /// The type items of the design, built once per printer at the first read that needs them.
+    fn type_items(&self) -> &TypeItems<'a> {
+        self.type_items.get_or_init(|| TypeItems::new(self.body.ir()))
+    }
+
+    /// How many tables of type items the printer has built: none until a composite param or a unit
+    /// enum param is read, then one.
+    pub fn type_item_tables(&self) -> usize {
+        usize::from(self.type_items.get().is_some())
     }
 
     /// Whether a generic block takes read `s` as it is rather than as a `RuntimeReal` (so it is no
@@ -459,7 +477,7 @@ impl<'a> AnalogPrinter<'a> {
                 Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(ty)?, cx, i)),
                 // a composite param is the bytes of a composite pin, and a unit enum param its tag's
                 Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => {
-                    let concrete = RealLift::new(self.body.ir(), &TypeItems::new(self.body.ir())).concrete_type(ty);
+                    let concrete = RealLift::new(self.body.ir(), self.type_items()).concrete_type(ty);
                     format!("let {name} = {};", FrameAccess::pin(&concrete, cx, i))
                 }
                 _ => format!("let {name} = {};", FrameAccess::real(cx, i)),

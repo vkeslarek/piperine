@@ -127,3 +127,4 @@ crates/piperine-transpile/src/print/text.rs::Text::characters_walked	kept: the d
 crates/piperine-parity/src/digital_session.rs::BenchSession::open_with	kept: the compile bench target (`compile_bench`, test = false) opens a case against a cache of its own
 crates/piperine-parity/src/digital_session.rs::BenchSession::time_until	kept: the compile bench target opens a case up to one stage and no further
 crates/piperine-parity/src/bench.rs::Bench::load_into	kept: the bench test that must see a build (`the_rust_bench_runs_loaded_modules`) hands the settings of a cache that holds no design (test-suite-speed T4)
+crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	kept: the diagnostic count of the type item tables a printer built, which proves a body of real params builds none and a composite param one (front-end-scaling T55)

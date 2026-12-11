@@ -1241,15 +1241,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_body_of_real_params_prints_without_the_type_items` (a body of 200 `f64` params: no table built; a body with a composite param that holds a real: one)
-- [ ] every existing target of `piperine-transpile` passes unedited
-- [ ] `gains.md` gains this task's row (the print stage at 3, 10 and 30 chains)
-- [ ] Gate check passes: golden, compact (3, 10; 30 up to the print)
+- [x] new test: `a_body_of_real_params_prints_without_the_type_items` (a body of 200 `f64` params: no table built; a body with a composite param that holds a real: one)
+- [x] every existing target of `piperine-transpile` passes unedited
+- [x] `gains.md` gains this task's row (the print stage at 3, 10 and 30 chains)
+- [x] Gate check passes: golden, compact (3, 10; 30 up to the print)
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): a real param is read without the type items`
+
+**Done (T55)**: `AnalogPrinter::lifted` first asks whether the param is composite. The type items are a `OnceCell` of the printer, built at the first composite or unit-enum param, and `decode` reads the same cell; `AnalogPrinter::type_item_tables` reports whether the table was built (verdict row in `worklists/test_only_items.tsv`). Test `a_body_of_real_params_prints_without_the_type_items`. Gains (back to back, 4 GiB scope): print at 1 000 `let`s 1.99 s → 0.12 s; at 3 000 6.17 s → 0.37 s (−94 %). Gate: golden and every target of `piperine-transpile` pass unedited; compact at 3 chains as at T46, and at 10 and 30 chains up to the print.
 
 ---
 
