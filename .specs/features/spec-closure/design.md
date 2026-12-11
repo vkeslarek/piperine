@@ -313,7 +313,7 @@ exception, and by its decision A4.7 adds one statement: a value has no memory; a
 
   ```rust
   pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: N?) -> f64;
-  pub extern "intrinsic" fn delay<N: Continuous>(a: N, td: f64, max: f64?) -> f64;
+  pub extern "intrinsic" fn delay<N: Continuous>(a: N, td: f64, max: f64?, b: N?) -> f64;
   pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N, b: N?) -> f64?;
   pub extern "intrinsic" fn cross<N: Continuous>(a: N, b: N?, ttol: f64?, etol: f64?) -> Event;
   ```
@@ -446,7 +446,7 @@ The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`). T
 | `E0132`, `E0134` | retired: an `impl` on a nature or a bundle is an `impl` like any |
 | `E0361` | retired: a template value takes a block |
 | `E0440` | retired (amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body have no impl, `E0180` |
-| `E0443` | retired: in `analog` the placement is legal; in a reaction body it is `E0350` |
+| `E0443` | retired: an `at` in `analog` is a placement like any; in a reaction body or a `fn` it is `E0350`; `cross` places nothing (A4.7: §13 rules 10 and 22) |
 | `E0610` | retired; `E0611` reworded ("not a `str` known at elaboration") |
 | `E0205`, `E0206` | retired (amendment A4): a probe name is a declared function, and a probe on a nature without the capability is an unsatisfied bound, `E0187`. `E0201` is reworded (a nature that implements both `Discrete` and `Potential`, neither, two of one, or `Flow` without `Potential`); `E0204` keeps the `ABSTOL` that is not positive |
 | `E0125` | gains `trait` among what `extern "intrinsic"` marks, and `#[stage]` outside `std` |

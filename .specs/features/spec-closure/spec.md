@@ -1335,7 +1335,7 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | `delay` of an expression (`delay(2.0 * v(a), td)`); the same rewrite, `delay(v(a), td)` being `delay(a, td)` | amendment A4 (A4.7), `E0187` | HIST-01 |
 | `convolve` of an expression; the same rewrite | amendment A4 (A4.7), `E0187` | HIST-01 |
 | `cross`, `above`, `absdelta` and `last_crossing` of an expression (`on cross(v(inp) - threshold)`); `cross(v(inp) - v(inn))` is written `cross(inp, inn)`, and any other expression is contributed to a signal first | amendment A4 (A4.7), `E0187` | HIST-01 |
-| `limit` of an expression (`limit(polarity * v(b, e), pnjlim)`); `limit(v(a, k), f)` is written `limit(a, k, f)`, and any other expression is contributed to a signal first | amendment A4 (A4.7), `E0187` | HIST-01 |
+| `limit` of an expression (`limit(polarity * v(b, e), pnjlim)`); `limit(v(a, k), f)` is written `limit(a, f, b: k)`, and any other expression is contributed to a signal first | amendment A4 (A4.7), `E0187` | HIST-01 |
 | The tolerance argument of `ddt` (`ddt(x, 1e-9)`); the tolerance is the `ABSTOL` of the nature of the signal | amendment A4 (A4.7) | HIST-01 |
 
 ### Runs today, behaves otherwise after

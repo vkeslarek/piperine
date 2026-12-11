@@ -206,3 +206,77 @@ that rewords it; the exception list reads twelve.
 - The exception list reads twelve in principles.md, design.md, 11.34 and 11.40, with row 10 kept as "deleted" so the numbers hold.
 
 The validators pass after these edits: `validate_spec.py spec.md` and `validate_tasks.py tasks.md` report 0 errors and 0 warnings.
+
+---
+
+# T487: Review of decision A4.7's text
+
+**Reviewer**: lane `p0e2-review` (Opus). It wrote none of section 14 of `a4-devices-and-instances.md`.
+**Read**: section 14 (entries 14.1 to 14.14 and its preface) against `spec.md` (HIST-01, HIST-02, SM-18, SM-19, CALL-07, CORE-05 and
+the A4 requirements), `design.md` ("A value has no memory; a carrier has"), sections 11, 12 and 13 of the draft, `principles.md` (P1
+to P5, T1, the exceptions, the code map) and every other draft of this folder; where an entry says how `docs/` will read, the
+sections of `docs/spec/` it changes.
+**Rule checked**: no entry contradicts a draft that phase 0 or T464 reviewed; every sentence of those drafts that writes `ddt`,
+`delay`, `convolve`, `cross` or `limit` over an expression (or as a module) is named with the entry that rewords it; T1 has one row
+per position; the exception list reads twelve.
+**Result**: 17 findings, each closed by the edit named below, none open. The six points the author left for the reader are ruled in
+section 2.
+
+## 1. Findings
+
+| # | Draft | Finding | Edit that closed it |
+|---|---|---|---|
+| 1 | a4 14 preface, 14.9 | `absdelta(a, b: N?, delta)` with "a single node passes `None` for `b`, which §3.2.8 makes positional": §3.2.8 (exception 1) makes `None` written for an `H?` of a reference `E0180`, so a `b` followed by a required `delta` could never be left out. And `b: N?` as a port of `above`, `absdelta`, `last_crossing` contradicts §8.1.8 and exception 1, "a carrier port is never optional" | The three modules take one carrier and no `b` (HIST-01 AC 6 declares them "over one" carrier; receivers row 9 says "over a carrier"); a branch is a signal first (§13 rule 12). The preface's third bullet is replaced by that paragraph; 14.9's listings and rules are rewritten; the `None` sentence goes. No rule is stated and no exception is reworded |
+| 2 | a4 14 preface, 14.7, 14.9 | With one carrier, a positional tolerance after `a` binds `b` (`E0180`): `above`'s body `cross(a, b, ttol, etol)` would no longer type, and `cross(over, 1p)` reads as a branch | The preface and §13 rule 12 say the tolerances are passed by name with one carrier (`cross(over, ttol: 1p)`); `above` calls `cross(a, ttol: ttol, etol: etol)` |
+| 3 | spec "Changes to programs" row of `limit`, `compat_ledger.tsv`, design | The row wrote `limit(v(a, k), f)` as `limit(a, k, f)`, which binds `k` to `f`: `b` is last (14 preface). design.md's listing of `delay` had no `b`, against HIST-01 AC 1 and 14.4 | Both rows read `limit(a, f, b: k)`; design.md's `delay` gains `b: N?` |
+| 4 | a4 14.8 (§14.7.2a), 14.1 (§6 rule 19) | "Equal calls are one site" asked a `==` of `f`, which a closure has not (P2.11). Rule 19 said `cross` and `limit` read "one history for the node", against §14.7.2a (one last value per site) and §14.9 (one state per crossing) | §14.7.2a defines equal calls (same branch, same leaf of `f` with its captured values, same `seed`), evaluates a site once per iteration, and states that sharing is not observable. Rule 19 keeps the one history for `ddt`, `delay`, `last_accepted`, `convolve` and points `cross` and `limit` to their own state. §14.7.6 says the old value is the site's last result |
+| 5 | a4 14.8 (§18 rule 3) | "`x̂_k` replaces the potential of `a` in the rest of the expression" would limit every other read of the branch, a new semantics that HIST-01 AC 6 (the IR equals `main`'s) refuses | Rule 3 reads "`x̂_k` is the result of the call: it stands where the call stands, and a read of the branch's potential elsewhere in the expression is not limited" |
+| 6 | a4 14.8 (§18 examples, §14.7.5) | The second example of §18 (`Nmos1`, two `limit(v(x, s), ..)` sites) was not covered. The `Diode` declared a `signal vj: Tracked` for `v(ai, k)`, a bare probe, which 14.13's own rule rewrites by dropping the probe. §14.7.5 still said "the result is `x`" | `Nmos1` reads `limit(g, .., b: s)` and `limit(d, limvds, b: s)`; the `Diode` reads `limit(ai, .., vcrit, b: k)` with no `vj`; §14.7.5 reads "the potential of the branch" |
+| 7 | a4 14.7 (§13 rule 22) | (Author's point 3.) `E0441` is right: it is rule 2's and P2.8's code for an `Event` read as a `bool` outside a guard and a reaction body, and adds no exception. But the heading "where `cross` is refused, it gets the code `a.rise()` gets" is false where only `cross` is refused by its stage: a definition (T1 row 12, `E0336`) and the argument of `at` (row 14, `E0442`) admit `discrete`, not `continuous`. And "it fired in this microstep" for a `cross` read only in a reaction body needed the crossing to be located | The heading reads "where `a.rise()` is refused, `cross` gets the code `a.rise()` gets", the stage case is stated with its codes (P4.4), and the rule and §14.9 say every crossing written in a design, in a `fn` or a reaction body included, is located |
+| 8 | a4 14.7; part_iv §13 rule 21 and its Resolution, T1 row 17, the `Window` example | Rule 21 was called "unchanged" while its text says "of the intrinsic module" and "a value input"; its Resolution and T1 row 17 say "module". The `Window` example of the Part IV draft writes `cross(v(inp) - 0.5, ttol, etol)`, an expression with positional tolerances | 14.7 gives rule 21 and the Resolution with "function"; 14.6 gives row 17's parenthesis; 14.7 gives `Window` with `signal over: Tracked` and named tolerances, and its `E0444` sentence |
+| 9 | a4 14.4 (§14 errors, §14.5.2, §14.5.5, the capacitor) | "A tolerance given to `ddt` is `E0141`" holds only for a third argument: `ddt(q, 1e-9)` binds `b` (`E0180`), `ddt(q, abstol: 1e-9)` is `E0140`. `abstol` was `ddt`'s second argument, not its third. §14.5.5 wrote `ddt(n)` of a noise result, an expression | Each case is given with its code of the one argument rule (HIST-01 AC 5); "second argument"; §14.5.5 reads `ddt(q)` of a node whose expression carries a noise result |
+| 10 | a4 14.4 (§14 rules 3, 5, 9) | On top of the Part IV draft, the entry dropped rule 3's "its result is a named value (P5.4)", rule 9's arms and operands, and rule 5's bound "at most `continuous` (T1 row 20; `E0450`)" for the arguments other than the carrier, the loss T464's finding 4 had closed | The three sentences are restored; rule 5 names `noise`'s operand and the arguments other than the carrier, with rows 14, 15, 17, 19 and 20 |
+| 11 | a4 14.6 (T1 row 20) | The cell listed `at`'s argument (row 14), `td` (row 15 when `max` is left out) and `delta` (an operand of a module, not an argument of a function), so a position stood in two rows; it called the carrier "row 21's identity", which is a connection | The cell lists the arguments other than the carrier and other than rows 15, 17 and 19 (`td` with `max`, `max`, `f`, `seed`) and `noise`'s `psd`; the carrier is a reference read as a probe's (P2.8), in no row; the `analog` block (row 23) is named. One row per position, 24 rows |
+| 12 | a4 14.14 item 3; 11.8, 11.10, 11.15, 11.27, 11.32 | (Author's point 4.) The list missed 11.8's "derivatives … crossings" (§8.3's first paragraph), 11.10's "A closure has no memory (`E0350`)", 11.15's Resolution and 11.27's reason cell ("`ddt` on natures would add one unknown"), and named 11.32, which holds no `value:` example | 11.8, 11.10 and 11.27 are edited in place with text true before and after 7d (`idt` for the operand examples, as ELAB-13 AC 3 and CALL-07 AC 3 read); 11.15's final text is given; 11.32 is dropped from the list |
+| 13 | part_i §3.2.3, §3.2.10; principles P2.6, P2.7, P4.5, P5.1, code map; design code map; part_iii §8.3.4 to §8.3.6; part_iv; part_v; part_vii; appendix_c, appendix_g, appendix_h; galleries F.3; abi; d3 | The task asks every sentence of the other drafts that writes one of the nine over an expression to be named; section 14 named none outside section 11. Among them, `ddt(x, 1e-9)` is the example of `Lift` in three drafts and is refused after 7d; §8.3.6 says "the core is modules too" for all eight; P2.7 makes `cross` a placement, `E0350` in a reaction body; `let q = charge(last_accepted(q), ..)` reads the past of a `let` and uses `charge`, now a probe | 14.14 item 4 names each with its final text or entry and the 7d task that lands it. Edited in place where the text holds before and after: the `Lift` example reads `idt(x, 0.5)` (Part I, P5.1, H), G entry 3 says "a core primitive", design.md's `E0443` row. principles.md's head note folds A4.7 as it folds A4 |
+| 14 | a4 14.11 | §12.1.5's added sentence cited "§14.8.5's parallel", the rule of `noise`, which is no function over a carrier | It cites §14 rule 7, §14.5.4, §14.7.5, §14.14.9 and §14.15.9 |
+| 15 | a4 14.1 (§6 rule 2) | "A node no nature of which declares `flow`": after A4 a nature declares no field | "implements `Flow<Q>` (§4)" |
+| 16 | a4 14.9 | `analog for absdelta` and `digital for last_crossing` bound no `N`; a behaviour block repeats its module's generics (grammar item 4; T464 finding 9) | `analog<N> for absdelta<N>`, `digital<N> for absdelta<N>`, `digital<N> for last_crossing<N>` |
+| 17 | a4 14.4 (the table) | The row of `cross` wrote `ttol, etol` without their types and gave no stage for the result | `cross(a, b: N?, ttol: f64?, etol: f64?)`, `continuous`, the tolerances at most `param` (T1 row 17) |
+
+## 2. Rulings on the author's points
+
+1. **The placement of `b`.** Confirmed for the six functions of `std::core`: §3.2.7 (an optional parameter followed by a required one
+   is positional) and §3.2.8 (an `H?` of a reference has no expression, exception 1) give it with no rule of its own, since together
+   they make a `b` with a required parameter after it impossible to leave out. So `b` is second where all after it are optional
+   (`ddt`, `last_accepted`, `cross`) and last, passed by name, otherwise (`delay`, `limit`, `convolve`): `delay(a, td, b: n)`,
+   `limit(vbe, pnjlim)`. Refuted for the third bullet (`absdelta(a, None, 1m)` is `E0180`): findings 1 to 3. HIST-01 AC 1's
+   "whose first parameters are a carrier … and an optional second one" is read as "the first parameter is a carrier, and there is an
+   optional second carrier"; for `delay` and `convolve` that second carrier is last. No edit of spec.md: the criterion names the
+   parameters, and T497's test checks `a` first and a `b: N?`. This reading is for the user's review.
+2. **A limiting site is the pair of a carrier branch and `f` (with its `seed`).** Accepted: a site's value is a function of the
+   carrier's iterate, `f`, `seed` and its own last value, so two equal calls evolve alike and merging them is not observable. Made
+   precise without a `==` on closures (finding 4); §18 rule 3 corrected (finding 5).
+3. **§13 rule 22, `E0441`.** Checked against T1 rows 12, 14, 20, 22 and 24, P2.8 and P4.4, and the exception list: `E0441` is the code
+   `a.rise()` gets where an `Event` is read as a `bool` outside a guard or a reaction body, and the rule adds no exception. HIST-01
+   AC 6's last clause is met. The heading is narrowed to that direction (finding 7).
+4. **The sentences of section 11 listed by 14.14.** 11.16 and 11.25 are right; 11.8, 11.10, 11.15 and 11.27 were incomplete and 11.32
+   was spurious (finding 12); the other drafts are named in 14.14 item 4 (finding 13).
+5. **An optional carrier port `b: N?` in a module with a result.** The spec does not allow it: §8.1.8 says "a carrier port is never
+   optional" and exception 1 says the same. Of the two options, changing the signatures is the one consistent with P1 to P5 with
+   fewer exceptions: stating the rule would reword exception 1 and §8.1.8 into "never, except in a module with a result", and would
+   still leave `absdelta`'s `b`, followed by the required `delta`, impossible to leave out. HIST-01 AC 6 already says "over one".
+   So `above`, `absdelta` and `last_crossing` take one carrier (finding 1).
+6. **The withdrawal of 14.14 item 2.** The author is right: 11.26 is the line of G.54 and holds no sentence of CALL-07 AC 4; the
+   sentence "`ddt(e)` and `idt(e)` take any `f64` expression …" was 11.16's last sentence of §14 rule 5, and it is withdrawn there.
+   T486's What in tasks.md keeps "11.26" as the record of the task as it was given.
+
+## 3. Counts
+
+T1 keeps 24 rows, one per position (finding 11). The exceptions stay twelve: §6 rule 19 (the explicit node) says what the solver
+holds, not a meaning; §14 rule 3a follows P1.4 and P5.1; §13 rule 22 is rule 2 and P2.8 applied to `cross`; finding 1 states no
+rule and rewords no exception. Exception 8 (`delay` with no `max`) is unchanged. The core's intrinsic modules with a result go from
+eight to two (`at`, `noise`). 14.10's restatement of CORE-05 AC 1 (the user's answer (a) to question 25) stays for the user's
+review, as 14.10 says.
+
+The validators pass after these edits: `validate_spec.py spec.md` and `validate_tasks.py tasks.md` report 0 errors and 0 warnings.

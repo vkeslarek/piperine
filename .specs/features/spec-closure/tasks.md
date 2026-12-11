@@ -2888,7 +2888,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] review.md lists every finding on decision A4.7 with the edit that closed it and no finding open
+- [x] review.md lists every finding on decision A4.7 with the edit that closed it and no finding open
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T487 judges the text against the design
 **Gate**: Build

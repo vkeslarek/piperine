@@ -82,7 +82,7 @@ refused-after	7d		`ddt` of an expression (`ddt(c * v(p, n))`, `ddt(l * i(p, n))`
 refused-after	7d		`delay` of an expression (`delay(2.0 * v(a), td)`); the same rewrite, `delay(v(a), td)` being `delay(a, td)`
 refused-after	7d		`convolve` of an expression; the same rewrite
 refused-after	7d		`cross`, `above`, `absdelta` and `last_crossing` of an expression (`on cross(v(inp) - threshold)`); `cross(v(inp) - v(inn))` is written `cross(inp, inn)`, and any other expression is contributed to a signal first
-refused-after	7d		`limit` of an expression (`limit(polarity * v(b, e), pnjlim)`); `limit(v(a, k), f)` is written `limit(a, k, f)`, and any other expression is contributed to a signal first
+refused-after	7d		`limit` of an expression (`limit(polarity * v(b, e), pnjlim)`); `limit(v(a, k), f)` is written `limit(a, f, b: k)`, and any other expression is contributed to a signal first
 refused-after	7d		The tolerance argument of `ddt` (`ddt(x, 1e-9)`); the tolerance is the `ABSTOL` of the nature of the signal
 behaves-otherwise	7d		A signal-flow signal whose one driver does not read it is no unknown of the solve: it leaves the count of unknowns and the convergence test, and reads the same value. A `ddt`, a `delay`, a `convolve`, a `cross` and a `limit` are no instances: their `#[k]` paths leave the instance list, and a `cross` read in a `fn` or a reaction body gets the code an edge of a discrete carrier gets there, no longer `E0350`
 legal-after	7d		`ddt`, `delay`, `last_accepted`, `convolve`, `cross` and `limit` over a carrier in a `fn` or a closure: `fn rate_of(a: Electrical) -> f64 { ddt(a) }`, and a closure over a control net that calls `ddt` as the `value` of a behavioural source (`E0350` today)
