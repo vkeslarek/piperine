@@ -1,0 +1,39 @@
+# The oracle: ngspice-47 (T153)
+
+Source: `~/Git/ngspice-47`, tag `ngspice-47`, commit `a80f6e3` (kept pristine). The build ran on a local clone (`/var/tmp/ngspice-47-src`), out of tree, in `/var/tmp/ngspice-47-build`, installed into `~/.local/opt/ngspice-47` without `sudo`.
+
+## Tools built for it
+
+| Tool | Version | Tarball sha256 |
+| --- | --- | --- |
+| GNU Bison | 3.8.2 (`~/.local/opt/bison`) | `9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2` |
+| flex | 2.6.4 (`~/.local/opt/flex`) | `e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995` |
+
+The build ran with `PATH` led by `~/.local/opt/flex/bin:~/.local/opt/bison/bin` and `BISON_PKGDATADIR=~/.local/opt/bison/share/bison`.
+
+## Configure line
+
+`--prefix=$HOME/.local/opt/ngspice-47 --disable-debug --with-x=no --with-readline=no --enable-xspice --disable-osdi --disable-openmp` (KLU was enabled by configure).
+
+**Deviation from the T153 text:** the task says `--disable-xspice`. With it, ngspice-47 does not compile (`cktsopt.c: 'OPT_ENH_RSHUNT' undeclared`, an upstream defect), so the build uses `--enable-xspice`. The XSPICE build needs flex (`ifs_lex.c`). No parity target uses a code model.
+
+## Result
+
+`~/.local/opt/ngspice-47/bin/ngspice --version` prints `ngspice-47`; the binary's sha256 is `7d7b1c908eb0896aab95fb15e0040b55699e24006eecc170f8c7d2b73e804af1`. The system package (`/usr/bin/ngspice`, 44.2, KLU) is untouched.
+
+## Proof that 44.2 and 47 agree
+
+| Run | ngspice-44.2 | ngspice-47 (`PIPERINE_NGSPICE`) |
+| --- | --- | --- |
+| `cargo test -p piperine-parity` (every target) | all pre-existing targets pass; the 10 new `spice::scaffold` real-oracle tests fail by the version gate, as designed | every target passes, 0 failed |
+| `cargo test -p piperine --test scenarios` | 26 passed | 26 passed |
+
+No quantity passes on one release and fails on the other. No tolerance was touched.
+
+## The link: NOT installed
+
+`~/.local/bin/ngspice` is not made. The agent that ran this was refused the `ln -s` by the permission check of its session, and does not work around a refusal. To select ngspice-47 as the default oracle, run once:
+
+    ln -s ~/.local/opt/ngspice-47/bin/ngspice ~/.local/bin/ngspice
+
+Until then every 47 run sets `PIPERINE_NGSPICE=$HOME/.local/opt/ngspice-47/bin/ngspice`. To undo: remove the link; delete `~/.local/opt/ngspice-47`.
