@@ -263,17 +263,18 @@ fn an_instance_with_wrong_arity_is_named() {
     assert_eq!(hits[0].item, "instance Divider.r2");
 }
 
+/// A result is a named value (SM-02): one `ac_stim` site read by two expressions checks clean.
 #[test]
-fn a_misplaced_or_duplicated_site_is_named() {
-    // A site used twice: the first real of `Everything` becomes a second `ac_stim` of site 0.
+fn a_result_read_by_two_expressions_checks() {
     let mut v = Corpus::value();
     let reals = Json::expressions(&v, "Real");
     Json::set_kind(&mut v, reals[0], json!({"Stimulus": {"site": 0, "magnitude": reals[1], "phase": null}}));
     let broken = Json::broken(v);
-    let hits = Entries::with(&broken, "ac_stim site 0 is used by 2");
-    assert_eq!(hits.len(), 1, "{broken:?}");
-    assert_eq!(hits[0].item, "body Everything");
+    assert_eq!(Entries::with(&broken, "ac_stim site").len(), 0, "{broken:?}");
+}
 
+#[test]
+fn a_misplaced_or_duplicated_site_is_named() {
     // A site under an `if`.
     let mut v = Corpus::value();
     let reals = Json::expressions(&v, "Real");
@@ -282,9 +283,8 @@ fn a_misplaced_or_duplicated_site_is_named() {
     Json::set_kind(&mut v, then, json!({"Stimulus": {"site": 0, "magnitude": reals[1], "phase": null}}));
     let broken = Json::broken(v);
     // An `ac_stim` under an `if` is placed correctly (analog-structure, AS-06): the entry this test
-    // used to read is gone. What remains is the second use of site 0.
+    // used to read is gone.
     assert_eq!(Entries::with(&broken, "under an `if`").len(), 0, "{broken:?}");
-    assert_eq!(Entries::with(&broken, "ac_stim site 0 is used by 2").len(), 1, "{broken:?}");
 
     // A site in a closure.
     let mut v = Corpus::value();

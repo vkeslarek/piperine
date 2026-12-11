@@ -2736,8 +2736,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `check::a_result_read_by_two_expressions_checks` passes (`ir-model`)
-- [ ] `cargo test -p piperine-transpile` passes (R-6: no other code leaned on the check)
+- [x] `check::a_result_read_by_two_expressions_checks` passes (`ir-model`)
+- [x] `cargo test -p piperine-transpile` passes (R-6: no other code leaned on the check)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/check.rs`
 **Gate**: Build; Run ir-model

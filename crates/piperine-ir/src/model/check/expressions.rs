@@ -2,7 +2,6 @@
 //! of its expression, the type its form gives and that it stands where its form may, then queues the
 //! steps of its operands. An expression met again while it is being walked is a cycle.
 
-use std::collections::BTreeSet;
 
 use super::TypeCheck;
 use super::walk::{CodeWalk, ExpressionVisit, WalkPosition, WalkStep};
@@ -361,7 +360,7 @@ impl<'a> TypeCheck<'a> {
                 self.want(walk, s, &ValueType::F64, "seed of a `limit`");
             }
         }
-        self.site(walk, visit.id, &visit.origin, "limit", site, visit.position);
+        self.site(walk, &visit.origin, "limit", site, visit.position);
         walk.pending.push(WalkStep::Expression(x, visit.position));
         walk.pending.push(WalkStep::Expression(f, visit.position));
         walk.pending.extend(seed.iter().map(|s| WalkStep::Expression(*s, visit.position)));
@@ -377,7 +376,7 @@ impl<'a> TypeCheck<'a> {
                 self.want(walk, p, &ValueType::F64, "phase of an `ac_stim`");
             }
         }
-        self.site(walk, visit.id, &visit.origin, "ac_stim", site, visit.position);
+        self.site(walk, &visit.origin, "ac_stim", site, visit.position);
         walk.pending.push(WalkStep::Expression(mag, visit.position));
         walk.pending.extend(phase.iter().map(|p| WalkStep::Expression(*p, visit.position)));
     }
@@ -742,9 +741,9 @@ impl<'a> TypeCheck<'a> {
         walk.pending.extend(args.iter().map(|a| WalkStep::Expression(*a, visit.position)));
     }
 
-    /// A `limit` (`kind` "limit") or `ac_stim` site used by expression `user`: placement in this
-    /// position, range, and the distinct expressions that use it.
-    fn site(&mut self, walk: &mut CodeWalk, user: ExpressionId, origin: &IrOrigin, kind: &str, site: u32, position: WalkPosition) {
+    /// A `limit` (`kind` "limit") or `ac_stim` site read here: placement in this position and
+    /// range. A result is a named value, so any number of expressions may read one site (SM-02).
+    fn site(&mut self, walk: &mut CodeWalk, origin: &IrOrigin, kind: &str, site: u32, position: WalkPosition) {
         let count = if kind == "limit" { walk.owner.limits } else { walk.owner.stimulus_sites };
         if !walk.owner.analog && !(kind == "ac_stim" && walk.owner.value_input) {
             self.wrong(walk, origin.clone(), format!("{kind} outside the analog block of a body"));
@@ -765,10 +764,5 @@ impl<'a> TypeCheck<'a> {
                 (true, true) | (false, false) => {}
             }
         }
-        let users = if kind == "limit" { &mut walk.limit_users } else { &mut walk.stimulus_users };
-        if users.len() < count {
-            users.resize(count, BTreeSet::new());
-        }
-        users[site as usize].insert(user);
     }
 }

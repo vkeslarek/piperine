@@ -10,7 +10,6 @@ use crate::model::{BodyData, BranchKind, CarrierRole, FunctionData, Ir, IrOrigin
 /// What names and bounds the code being walked.
 pub(super) struct Owner {
     pub(super) item: String,
-    pub(super) origin: IrOrigin,
     pub(super) locals: Vec<ValueType>,
     /// Which locals the source declared `let mut`, parallel to `locals`: only these are assigned.
     pub(super) mutable: Vec<bool>,
@@ -69,7 +68,6 @@ impl Owner {
     pub(super) fn of_body(ir: &Ir, body: &BodyData, analog: bool, item: String) -> Owner {
         Owner {
             item,
-            origin: body.origin.clone(),
             locals: body.locals.iter().map(|l| l.value_type.clone()).collect(),
             mutable: body.locals.iter().map(|l| l.mutable).collect(),
             result: ValueType::Unit,
@@ -106,7 +104,6 @@ impl Owner {
     pub(super) fn of_function(function: &FunctionData) -> Owner {
         Owner {
             item: format!("function {}", function.name),
-            origin: function.origin.clone(),
             locals: function.locals.iter().map(|l| l.value_type.clone()).collect(),
             mutable: function.locals.iter().map(|l| l.mutable).collect(),
             result: function.return_type.clone(),
@@ -149,9 +146,6 @@ impl Owner {
 /// The state of one walk: one owner's code, every root of it sharing the memo.
 pub(super) struct CodeWalk {
     pub(super) owner: Owner,
-    /// The distinct expressions that use each `limit` / `ac_stim` site.
-    pub(super) limit_users: Vec<BTreeSet<ExpressionId>>,
-    pub(super) stimulus_users: Vec<BTreeSet<ExpressionId>>,
     /// Locals bound in the scope being walked (a `let` after its init until its block ends,
     /// closure parameters in the closure's body, function parameters throughout).
     pub(super) bound: Vec<bool>,
@@ -182,8 +176,6 @@ impl CodeWalk {
         }
         let mut walk = CodeWalk {
             owner,
-            limit_users: Vec::new(),
-            stimulus_users: Vec::new(),
             bound: slots,
             scope: 0,
             scopes: HashMap::new(),

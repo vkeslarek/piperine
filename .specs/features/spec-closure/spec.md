@@ -1219,7 +1219,7 @@ function that returns one, every call that leaves out a trailing `Option<T>` par
 run as today, because `bool`, `Event` and `Option` implement the traits that now state them. No `Option<T>` in
 `std`, the Book, the tests or `std::spice` has to be rewritten as `T?`; the two spellings are one type. `delay(x, td, max: m)` with a varying `td` stays legal. A param that alone
 selects a branch kind is structural and stays so. Which params are structural stays as today, with the one relaxation
-listed above.
+listed above. The IR check that a `limit` or `ac_stim` site is used by one expression is removed (SM-02); it is an internal IR invariant and no program accepted or refused today changes.
 
 ---
 
