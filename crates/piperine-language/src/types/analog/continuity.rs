@@ -113,6 +113,11 @@ impl AnalogTyping<'_, '_> {
             BodyExpressionKind::Call { callee, class, .. } => {
                 if let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind {
                     match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                        // an intrinsic whose declaration names the stage of its result (`#[stage(S)]`) has that stage, whatever
+                        // its arguments are
+                        Some(PomResolution::Declaration(f)) if self.state.design.declared_stage(f).is_some() => {
+                            return self.state.design.declared_stage(f).is_some_and(|stage| stage.reads_the_solve());
+                        }
                         // a core function of `std::core::solve` reads the solve (§14.4.2); `analysis(Analysis::Dc)` and the
                         // other kinds are constant during an analysis (§14.4.1)
                         Some(PomResolution::Declaration(f)) if self.state.design.core_function_class(f).is_some() => {

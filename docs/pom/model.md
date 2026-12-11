@@ -1409,6 +1409,22 @@ Where a core function of `std/core.msl` may be called (§14 table, "Allowed in")
 | `Solve` | — | Declared in `std::core::solve`: reads the solve, so a call is continuous and solve-reading (§14.4.2, §3). |
 | `Analog` | — | Declared in `std::core::analog`: allowed in `analog` alone (§14.2.1, §14.3.1). |
 
+### `DeclaredStage`
+
+*enum* in `src/pom/declared_stage.rs`.
+
+The stage `#[stage(S)]` on an `extern "intrinsic"` item gives to its result (Appendix A.1), read from the attribute as written by `Design::declared_stage(declaration)`; nothing is stored. `DeclaredStage::named(name)` spells a stage and `reads_the_solve()` is true for `Solve`, `Continuous` and `Linearized`.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `Const` | — | Known at elaboration. |
+| `Param` | — | Fixed once per run. |
+| `Analysis` | — | Fixed by the analysis in progress. |
+| `Discrete` | — | Changes at discrete events only. |
+| `Solve` | — | Read from the solve. |
+| `Continuous` | — | A continuous quantity. |
+| `Linearized` | — | A continuous quantity with a small-signal linearization. |
+
 ### `StandardLibrary`
 
 *struct* in `src/pom/standard_library.rs`.
