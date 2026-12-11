@@ -162,6 +162,7 @@ The forms of the language and of the core the models need and `main` does not ha
 | **SC15** | A `let`, an `if` or a `match` in the argument of `at(...)` | `P0001` "a `let` in the argument of an event is not supported yet" | the corners of `pulse`, `piecewise_linear` (T33, T34): the next time is a signal the reaction re-arms | T33 | none |
 | **SC16** | The `%` operator on `f64` | `P0001` "operator `%` is not supported yet" | the repeat of `piecewise_linear` (T34): `floor` is written | T34 | none |
 | **SC17** | A function of the library that calls a method (`.sin()`, `.ln()`), evaluated in the param value of a placed module, or a method in a `const` expression of a twin | `P0001` "this method in a const expression in a param value of a placed module is not supported yet" | the density of the bank of 1/f sections is read by an analog block of a twin (the twin `FlickerRun::density_source` of `tests/parity/spice/source.rs` writes) and its values are literals | T35 | none |
+| **SC18** | An `Option` param read inside the closure of a `limit`, directly or through a body `let` the closure reads (`temp` through `device_kelvin`, `bv`, `ns`, `m`) | `rustc` refuses the generated source (a transpiler defect, no code): `E0308` "expected `Option<RealDual<2>>`, found `Option<f64>`" at the call of the generated `..._limit_block`, which takes its `Option` captures as `Option<R>` and is called with `Option<f64>`. Minimal: `module D(a: Electrical, k: Electrical) { is: f64 = 1e-14; bv: Option<f64>; }` with `let cap = bv.unwrap_or(10.0); let vd = limit(v(a, k), \|new, old\| pnjlim(new, old, 0.0259 + 0.0 * cap, vcrit), vcrit);`; the same module without `cap` in the closure runs | every model that limits a junction voltage and reads `temp` (every one: the closure reads `vte`, which reads `device_kelvin(temp, dtemp)`): `dio`, `bjt`, `vbic`, `hicum2`, `jfet`, `jfet2`, `mes`, `mos*`, `vdmos`, every BSIM, SOI and HiSIM model | T48 | none |
 
 **Needs from `front-end-scaling`** (performance of the front end and of the generated code; its phase 7, `compact-model-scale`, on `feature/front-end-scaling`, T43 to T55 of its tasks.md):
 
@@ -1584,6 +1585,9 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/diode/`
 **Gate**: Build; Run parity-diode; Run stdlib
 **Commit**: `feat(std): spice Diode: currents and temperature`
+
+**Blocked (T48)**: stopped at the first open of the module, on need SC18 (`## Needs from spec-closure`): a `limit` whose closure reads an `Option` param, which `temp`, `bv`, `ns`, `nbv`, `m` and `eg` of the `Diode` do, is refused by `rustc` (a transpiler defect). Nothing is written around it and nothing is committed. The module as designed (the equations of `dioload.c` by region, the temperature update through `std::spice::junction`, the series resistances with their nodes, the separate sidewall diode, `ic` by §16 H7) was run, in a copy whose `Option` params are plain `f64` (the only change), against ngspice-47 in four operating points (forward with `rs`, `ikf`, `isr`; breakdown with `ikr`, `isr`; a separate sidewall with `ns`, `rsw`, `rs`, `jtun` and `area`; hot with `tlev` 2, `bv`, `tcv`) and agrees to 3e-6 at worst; the draft and its four benches are kept in `/var/tmp/spice-models-drafts/` for the task to resume from when SC18 is on `main`.
+
 
 #### T49: `Diode`: charge, noise, reported quantities
 
