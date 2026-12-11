@@ -69,7 +69,7 @@ ngspice: element `Z`, `.model ... nmf|pmf level=2|3|4` (`mesa/`). The Ytterdal M
 | `sigma0` | `sigma0` | `f64 = 0.081` | — | Threshold voltage coefficient. | default | none |
 | `vsigmat` | `vsigmat` | `f64 = 1.01` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `vsigma` | `vsigma` | `f64 = 0.1` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
-| `mu` | `mu` | `f64 = 0.23` | cm^2/(V s) | Mobility. | default | none |
+| `mu` | `mu` | `f64 = 0.23` | m^2/(V s) | Mobility. | default | none |
 | `theta` | `theta` | `f64 = 0.0` | 1/V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `mu1` | `mu1` | `f64 = 0.0` | cm^2/(V s) | Second mobility parameter. | default | none |
 | `mu2` | `mu2` | `f64 = 0.0` | cm^2/(V s) | Third mobility parameter. | default | none |
@@ -122,7 +122,7 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=5` (`hfet1/`). The Cappy HFE
 | `lambda` | `lambda` | `f64 = 0.15` | 1/V | Output conductance parameter. | default | none |
 | `rd` | `rd` | `f64 = 0.0` | Ω | Drain ohmic resistance. | default | none |
 | `rs` | `rs` | `f64 = 0.0` | Ω | Source ohmic resistance. | default | none |
-| `rg` | `rg` | `Option<f64>` | Ω | Gate ohmic resistance. | option | none |
+| `rg` | `rg` | `f64 = 0.0` | Ω | Gate ohmic resistance. | default (the setup does not set it: ngspice zero-allocates the model and reads `rg != 0`, `hfettemp.c` 36, `hfetsetup.c` 295; a card without it is 0) | none |
 | `rdi` | `rdi` | `f64 = 0.0` | Ω | Drain ohmic resistance. | default | none |
 | `rsi` | `rsi` | `f64 = 0.0` | Ω | Source ohmic resistance. | default | none |
 | `rgs` | `rgs` | `f64 = 90.0` | Ω | Gate-source ohmic resistance. | default | none |
@@ -136,7 +136,7 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=5` (`hfet1/`). The Cappy HFE
 | `sigma0` | `sigma0` | `f64 = 0.057` | — | Threshold voltage coefficient. | default | none |
 | `vsigmat` | `vsigmat` | `f64 = 0.3` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `vsigma` | `vsigma` | `f64 = 0.1` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
-| `mu` | `mu` | `Option<f64>` | cm^2/(V s) | Mobility. | computed (`hfetsetup.c`: `0.4 for Nhfet, 0.03 for Phfet`) | none |
+| `mu` | `mu` | `Option<f64>` | m^2/(V s) | Mobility. | computed (`hfetsetup.c`: `0.4 for Nhfet, 0.03 for Phfet`) | none |
 | `di` | `di` | `f64 = 4e-08` | m | Depth of device. | default | none |
 | `delta` | `delta` | `f64 = 3.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `vs` | `vs` | `Option<f64>` | m/s | Saturation velocity. | computed (`hfetsetup.c`: `1.5e5 for Nhfet, 0.8e5 for Phfet`) | none |
@@ -179,9 +179,9 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=5` (`hfet1/`). The Cappy HFE
 | `ggr` | `ggr` | `f64 = 40.0` | S | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `del` | `del` | `f64 = 0.04` | m | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `gatemod` | `gatemod` | `i32 = 0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (the setup does not set it: ngspice zero-allocates the model, `hfetload.c` 275 reads `gatemod == 0`; there is no error for a card without it) | none |
-| `klambda` | `klambda` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfetsetup.c`) | none |
-| `kmu` | `kmu` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfetsetup.c`) | none |
-| `kvto` | `kvto` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfetsetup.c`) | none |
+| `klambda` | `klambda` | `f64 = 0.0` | 1/(V K) | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfetsetup.c`) | none |
+| `kmu` | `kmu` | `f64 = 0.0` | m^2/(V s K) | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfetsetup.c`) | none |
+| `kvto` | `kvto` | `f64 = 0.0` | V/K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfetsetup.c`) | none |
 
 ## `Hfet2(d, g, s)`
 
@@ -211,14 +211,14 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=6` (`hfet2/`). The HFET with
 | `gamma` | `gamma` | `f64 = 3.0` | V^0.5 | Knee shape parameter. | default (set by `hfet2setup.c`) | none |
 | `ggr` | `ggr` | `f64 = 0.0` | S | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
 | `js` | `js` | `f64 = 0.0` | A/m^2 | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
-| `klambda` | `klambda` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
-| `kmu` | `kmu` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
+| `klambda` | `klambda` | `f64 = 0.0` | 1/(V K) | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
+| `kmu` | `kmu` | `f64 = 0.0` | m^2/(V s K) | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
 | `knmax` | `knmax` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
-| `kvto` | `kvto` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
+| `kvto` | `kvto` | `f64 = 0.0` | V/K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
 | `lambda` | `lambda` | `f64 = 0.15` | 1/V | Output conductance parameter. | default (set by `hfet2setup.c`) | none |
 | `m_knee` | `m` | `f64 = 3.0` | — | Knee shape parameter. | default (set by `hfet2setup.c`) | none |
 | `mc` | `mc` | `f64 = 3.0` | — | Knee shape parameter. | default (set by `hfet2setup.c`) | none |
-| `mu` | `mu` | `Option<f64>` | cm^2/(V s) | Mobility. | computed (`hfet2setup.c`: `0.4 for Nhfet, 0.03 for Phfet`) | none |
+| `mu` | `mu` | `Option<f64>` | m^2/(V s) | Mobility. | computed (`hfet2setup.c`: `0.4 for Nhfet, 0.03 for Phfet`) | none |
 | `n` | `n` | `f64 = 5.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
 | `nmax` | `nmax` | `f64 = 2e16` | 1/m^2 | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
 | `p` | `p` | `f64 = 1.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |

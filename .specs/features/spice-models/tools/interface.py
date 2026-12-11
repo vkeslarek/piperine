@@ -54,6 +54,11 @@ z:- zeta:- zs:- temp:°C dtemp:K ic-vds:V ic-vgs:V icvds:V icvgs:V icvbs:V icvbe
 DEVICE_UNITS = {
     "mos1.tcv": "-", "bjt.tf": "s", "bjt.td": "s", "mes.alpha": "1/V", "mesa.alpha": "1/V", "hfet1.p": "-", "jfet.b": "-", "jfet2.xi": "-",
     "jfet.vtotc": "V/K", "jfet2.vtotc": "V/K", "jfet.tcv": "V/K", "bjt.vo": "V", "bjt.vq": "V", "bjt.ptf": "deg", "mesa.td": "K", "mesa.ts": "K",
+    # the mobility of the MESA and HFET devices is in SI (`hfettemp.c` 80: `GCHI0 = CHARGE * W * TMU / L`), and the temperature
+    # coefficients follow from `TMU = MU - KMU * dT` and the like
+    "mesa.mu": "m^2/(V s)", "hfet1.mu": "m^2/(V s)", "hfet2.mu": "m^2/(V s)",
+    "hfet1.kmu": "m^2/(V s K)", "hfet2.kmu": "m^2/(V s K)", "hfet1.kvto": "V/K", "hfet2.kvto": "V/K",
+    "hfet1.klambda": "1/(V K)", "hfet2.klambda": "1/(V K)",
 }
 
 
@@ -68,7 +73,7 @@ SETUP_FILES = {
 }
 
 # the parameters whose card the setup never defaults: ngspice zero-allocates the model, so a card without them reads 0
-ZERO_ALLOCATED = {("hfet1", "gatemod")}
+ZERO_ALLOCATED = {("hfet1", "gatemod"), ("hfet1", "rg")}
 
 
 def setup_defaults(key):
@@ -218,6 +223,8 @@ def declare_from_setup(device, row, table, name):
     defaults), or None when the row is not one: the setup's constant is the default (design 3.4 rule 1); a default that
     depends on the polarity or on the run stays an `Option`, with the setup's text in the given-ness."""
     text = setup_default(device, row, table)
+    if (device.key, row.ngspice) == ("hfet1", "rg") and text is None and row.given != "default":
+        return name, "`f64 = 0.0`", "default (the setup does not set it: ngspice zero-allocates the model and reads `rg != 0`, `hfettemp.c` 36, `hfetsetup.c` 295; a card without it is 0)", "none"
     if (device.key, row.ngspice) in ZERO_ALLOCATED and text is None and row.given != "default":
         return name, "`i32 = 0`", "default (the setup does not set it: ngspice zero-allocates the model, `hfetload.c` 275 reads `gatemod == 0`; there is no error for a card without it)", "none"
     if text is None or row.given == "default":
