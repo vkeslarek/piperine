@@ -1,0 +1,14 @@
+//! Twin of `multiplier_reciprocal.cir`: a multiplier that divides.
+mod devices;
+use devices::*;
+use std::spice::source::{BehavioralVoltageSource, VoltageSource};
+
+module MultiplierReciprocal() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 2.0 }(a, gnd);
+    let v2 = Source { dc: 3.0 }(b, gnd);
+    let b1 = BehavioralVoltageSource { m: Some(4.0), reciprocm: true }(r#out, gnd, v(a, gnd) * v(b, gnd));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

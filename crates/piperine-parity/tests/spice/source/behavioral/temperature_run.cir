@@ -1,0 +1,8 @@
+* coefficients under the run temperature of 60 C
+V1 a 0 DC 2
+V2 b 0 DC 3
+B1 out 0 V=v(a)*v(b) tc1=0.002 tc2=0.00003
+R1 out 0 1000
+.options temp=60
+.op
+.end

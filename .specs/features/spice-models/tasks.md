@@ -1340,15 +1340,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every cell of the matrix has a twin or a recorded reason
-- [ ] the parameter-coverage gate lists no param of these modules
-- [ ] three temperatures and one `tnom` other than 27 °C are covered
-- [ ] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
-- [ ] `contract.rs` is unchanged
+- [x] every cell of the matrix has a twin or a recorded reason
+- [x] the parameter-coverage gate lists no param of these modules
+- [x] three temperatures and one `tnom` other than 27 °C are covered
+- [x] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
+- [x] `contract.rs` is unchanged
 
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-source; Run gates
 **Commit**: `test(parity): spice the behavioural sources matrix`
+
+**Done (T38)**: `tests/spice/source/behavioral/`: 12 twin cells pass against ngspice-47 (product, nonlinear, polynomial, a current source, AC around a bias, the temperature factor under the run at 60 and -20 C, under an instance temperature of 80 C and under dtemp over a run at 50 C, `reciproctc`, `m`, `reciprocm`) and 3 recorded reasons (tnom does not exist for B; an expression over a sensed current in the operating point and in AC). Finding for the user: a flow probe read in the value input of a placement (`i(vin, mid)`) is P0001 and `i(vs)` of an instance is E0333, so an expression over a branch current has no twin and T37's AC criterion for a sensed current is not provable until the front end reads a flow there; no workaround written, no GAPS row added (the phase close says GAPS gains none: it needs a row for this, to decide at T39).
 
 #### T39: Book and close: phase 2
 
