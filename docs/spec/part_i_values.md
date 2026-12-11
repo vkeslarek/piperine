@@ -202,11 +202,16 @@ type           ::= path
   field and `(T)` is `T`. The fields are read as `.0`, `.1`, …, and the tuple expression
   `(a, b)` builds one. Two tuple types are the same type when their fields are, in order.
 - **§1.2.3** An array type `[T; N]` has `N` elements of type `T`. `N` is a const expression of
-  an integer type, known and not negative. The length is part of the type: `[f64; 2]` and
-  `[f64; 3]` are different types.
+  an integer type, known and not negative, over literals, constants, const generics and the
+  operators of [§1.5](#15-expressions): `[f64; N * (N + 1) / 2]` is a type. The length is part
+  of the type: `[f64; 2]` and `[f64; 3]` are different types. Two lengths are the same type
+  when they evaluate equal at an instantiation; inside a generic definition, where they have no
+  value, they are the same when they are the same expression token for token (`N + N` and
+  `2 * N` are not). A length that depends on itself, or on the type it is part of, is `E0188`
+  and the message names the chain.
 - **§1.2.4** An array expression is a list `[a, b, c]`, whose elements have one type, or a
   repetition `[x; N]`, which evaluates `x` once and holds `N` copies of it. In `[x; N]`,
-  `N` is a const expression.
+  `N` is a const expression (§1.2.3).
 - **§1.2.5** Every run of elements is an array, and its length is part of its type: there is
   no slice type. A function over arrays of any length takes the length as a const parameter,
   `fn sum<const N: usize>(xs: [f64; N]) -> f64` ([§3.8](#38-generics-and-bounds)). A part of
@@ -514,7 +519,9 @@ The table gives the operators from the tightest binding to the loosest.
   [Appendix H](appendix_h_library.md), H.6, and `a..b` and `a..=b` over an integer type are
   iterators (H.7).
 - **§1.5.12** An assignment `place = value` has the type `()`. A **place** is a local, a field
-  of a place, or an element of a place. A **local** is a name bound by a `let`, or by the
+  of a place, or an element of a place, **an element of a local array included** (`out[k] = x;`
+  with `out` a local array is an assignment of one element: it does not change the other
+  elements and is legal in a `fn`). A **local** is a name bound by a `let`, or by the
   pattern of a `match` arm, of an `if let`, of a `while let` or of a `for`. Every local is a
   place: no marker makes it one. A carrier, a param, a `const`, a body `let` of a module
   ([§8.2.12](part_iii_structure.md#82-the-body)), a parameter of a function or of a closure,
@@ -1087,12 +1094,15 @@ only reference a function holds, and it is not a value.
   (trait `impl`s included, rule 9), then the methods of the value it reads.
 - **§3.1.8** An `impl` on a nature with a defaulted type argument and no argument list is the
   `impl` of the default: `impl Bit` is `impl Bit<bool>`.
-- **§3.1.9** `impl Trait for Type` is accepted for a value type and for a nature. For a
-  nature, `self`, where a function has one, is a handle (rule 1), and the `impl` holds exactly
-  the items of the trait. A trait that a nature implements is a **capability** of every
-  carrier of that nature ([§3.7.13](#37-traits)): `Resolve` is the capability of taking
-  several drives ([§4](part_ii_carriers.md#4-natures) rule 8). `impl Trait for` a bundle is
-  `E0134`.
+- **§3.1.9** `impl Trait for Type` is accepted for a value type, a nature and a bundle, and
+  for a module type ([§3.7.4](#37-traits)): the three statements say the same. For a nature,
+  `self`, where a function has one, is a reference (rule 1), and the `impl` holds exactly the
+  items of the trait. A trait that a nature implements is a **capability** of every carrier of
+  that nature ([§3.7.13](#37-traits)): `Resolve` is the capability of taking several drives
+  ([§4](part_ii_carriers.md#4-natures) rule 8). `impl Trait for` a bundle is an `impl` like
+  any; the codes that refused an item of an `impl` on a nature or a bundle, and `impl Trait for` a
+  bundle, are retired ([Appendix G](appendix_g_scope.md)). An `impl` holds any item its trait or its type allows,
+  so an associated `const` of a nature is legal.
 - **§3.1.10** On a value type, `self` is a copy of the receiver
   ([§1.4.6](#14-typing-inference-and-conversion)) and, like every parameter, not a place
   ([§1.5.12](#15-expressions)). A method that changes a value returns the new one, and the
@@ -1105,19 +1115,8 @@ only reference a function holds, and it is not a value.
 > user crate although `Thermal` is a `std` nature (§3.1's own example). A trait `impl` on a nature
 > keeps the orphan rule of [§3.7.7](#37-traits): the trait or the nature is the crate's.
 
-> **Resolution.** An `impl` on a value type may hold associated `const` items
-> ([§3.9](#39-constants)), read as `Type::NAME` (`Logic::Z`,
-> [§22.1](part_vii_stdlib.md#221-values-and-bit)). On a nature or bundle an `impl` holds
-> functions only (`E0132`).
-
 > **Resolution.** Rules 5–9 define the handle and the lookup order, which the design uses
 > (`clk.rise()`, `ipk.max(x)`, `w.s`) without stating.
-
-> **Resolution.** An earlier revision refused every trait `impl` on a nature (`E0134`) because a
-> trait function's `self` was taken to be a copy of a value and a bound to stand for a value
-> type. A handle (rule 1) answers the first, and a parameter bound by `Nature`
-> ([§3.8.2](#38-generics-and-bounds)) may carry a further bound, `W: Nature + Resolve<Driven>`,
-> that the nature's `impl`s satisfy. Only a bundle, which is not a carrier, keeps the refusal.
 
 > **Resolution.** Rule 10 gives a method no way to change its receiver in place. A parameter
 > that could be assigned would make `fn bump(self) { self.count += 1; }` legal and silent: the
@@ -1129,9 +1128,8 @@ only reference a function holds, and it is not a value.
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0131` | a method named `changed`, `prev`, `others` or `inflow` | elaboration |
-| `E0132` | an item other than a function in an `impl` on a nature or bundle | elaboration |
 | `E0133` | a handle returned, stored in a value, or written through; an `if`, `match` or block whose result is a node chosen by what the run computes (§1.4.7) | elaboration |
-| `E0134` | `impl Trait for` a bundle | elaboration |
+| `E0134` | retired by §3.1.9: `impl Trait for` a bundle is accepted; kept until Appendix G lists it as retired | elaboration |
 
 **Examples**
 
@@ -1181,8 +1179,9 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 - **§3.2.12** In a call of such a function, a named argument `name: value` that names no
   optional parameter (§3.2.9) is a **field**, and so is a bare identifier `name` written after
   the arguments that bind the other parameters: it means `name: name`, as in a struct expression
-  ([§1.3](#13-structs-and-enums)). Any other argument in that position is an error. A name that is an
-  optional parameter binds the parameter. Field names are distinct within one call.
+  ([§1.3](#13-structs-and-enums)); it **MUST** come before the named fields of the call, so
+  `log(1.0, q, a: 2.0)` is a call and `log(1.0, a: 2.0, q)` is `E0145`. Any other argument in
+  that position is an error. A name that is an optional parameter binds the parameter. Field names are distinct within one call.
 - **§3.2.13** The fields of one call form an **anonymous record type**: its field names in the
   order written, each with the type of its value. `F` is that type at that call. It is fixed at
   compilation; there is no map and no dynamic value. Each field's type **MUST** implement
@@ -1216,7 +1215,7 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 | `E0142` | a positional argument after a named one | parse |
 | `E0143` | a default value or a `...` parameter in a function signature, or a second `fn` of the same name in one namespace (an overload) | parse |
 | `E0144` | a named variadic that is not the last parameter, or whose type is not a type parameter of its function bounded by `RecordFields` (§3.2.11) | elaboration |
-| `E0145` | an argument in the field position that is neither `name: value` nor an identifier; `..name` of a name that is no named variadic, after which another argument follows, or passed to a function that declares none; a named variadic read other than by `..name` (§3.2.12, §3.2.15) | elaboration |
+| `E0145` | an argument in the field position that is neither `name: value` nor an identifier, or a bare identifier after a named field; `..name` of a name that is no named variadic, after which another argument follows, or passed to a function that declares none; a named variadic read other than by `..name` (§3.2.12, §3.2.15) | elaboration |
 
 A field name written twice in one call is `E0604`, and a field whose type does not implement
 `RecordValue` is `E0606` ([§19](part_vi_io.md#19-streams-and-checks)).
@@ -1521,8 +1520,8 @@ A **package** is a directory with a manifest. It holds one crate.
 - **§3.6.4** A package name and a dependency name are identifiers (A.1) that are no keyword of
   the language and not `std`. The package name is the crate's name. A single root file that is no package names its crate
   by its file stem, each character that is no letter, digit or `_` replaced by `_` and a `_`
-  before a leading digit; a stem that is then a keyword or `std` is `E0171`, and the crate is
-  named with a `_` appended.
+  before a leading digit; a stem that is then a keyword or `std` names the crate `<stem>_`
+  (`module.msl` is the crate `module_`), with no error.
 - **§3.6.5** A version is `MAJOR.MINOR.PATCH`, three decimal integers.
 - **§3.6.6** A **dependency** is an entry of `[dependencies]`; its key is the dependency name.
   It has exactly one source: `path` or `git`.
@@ -1535,8 +1534,9 @@ A **package** is a directory with a manifest. It holds one crate.
 - **§3.6.9** `version` is a requirement the located package's version **MUST** satisfy
   (`E0173`), in one of the forms of the requirement table.
 - **§3.6.10** Two dependencies that locate the same package (one directory; one repository at
-  one commit) name the same crate. A repository URL is compared without a trailing `/` and a
-  trailing `.git`, so one repository spelled two ways is one repository.
+  one commit) name the same crate. A remote repository URL is compared without a trailing `/`
+  and a trailing `.git`, so one repository spelled two ways is one repository; a local path is
+  compared as a directory.
 - **§3.6.11** Dependencies are followed transitively. The graph **MUST NOT** hold a cycle
   (`E0174`).
 - **§3.6.12** A crate is reached through a dependency and in no other way: an implementation
@@ -1587,7 +1587,7 @@ Requirement table (a requirement admits the versions that keep its leftmost non-
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0170` | a package directory without `Piperine.toml`, or a manifest that is not UTF-8 or not valid TOML | package |
-| `E0171` | a manifest entry rules 3 to 9 do not allow: an unknown table or key, a missing `name` or `version`, a value of the wrong type, a name that breaks rule 4, a version or requirement of another form, a dependency without exactly one source, a `branch`, `tag` or `rev` beside another or beside `path`, a `rev` that is not 7 to 40 hexadecimal digits, a root file stem that rule 4 forbids | package |
+| `E0171` | a manifest entry rules 3 to 9 do not allow: an unknown table or key, a missing `name` or `version`, a value of the wrong type, a name that breaks rule 4, a version or requirement of another form, a dependency without exactly one source, a `branch`, `tag` or `rev` beside another or beside `path`, a `rev` that is not 7 to 40 hexadecimal digits | package |
 | `E0172` | a dependency that cannot be located: a `path` with no manifest, a repository that cannot be fetched, a reference the repository does not hold | package |
 | `E0173` | a located package that is not the one asked for: another name, or a version that does not satisfy `version` | package |
 | `E0174` | a cycle among the dependencies | package |
@@ -1676,7 +1676,6 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 | --- | --- | --- |
 | `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4) | elaboration |
 | `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8) | elaboration |
-| [§3.1](#31-impl) | `impl Tr for` a bundle (`E0134`) | elaboration |
 
 **Examples**
 
@@ -1805,7 +1804,8 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
   holds only what rule 2 allows. It may also be called outside a const context, with the same
   result.
 - **§3.9.5** A constant may refer to constants declared after it. A constant **MUST NOT**
-  depend on itself.
+  depend on itself, directly or through a function it calls (`const A: usize = B + 1; const B:
+  usize = A + 1;` is `E0188`, the message naming the chain).
 - **§3.9.6** A use of a constant is a copy of its value. A constant has no storage and is not
   a place ([§1.5.12](#15-expressions)).
 
