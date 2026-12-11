@@ -562,6 +562,7 @@ impl ValueLowering<'_, '_, '_> {
             (_, Some(Callee::Intrinsic(intrinsic))) => self.lower_intrinsic(scope, expr, intrinsic, args, origin),
             (_, None) if self.state.types.default_of(expr).is_some() => Some(self.emit(Expression::Default(ty.clone()), ty, origin)),
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_declaration(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
+            (_, None) if scope.digital.no_locals && let Some(expanded) = self.expand_closure_call(scope, expr, args) => expanded,
             (_, None) if let Some(decl) = self.called_local(scope, expr) => self.lower_value_call(scope, expr, decl, args, origin),
             // a callee that is an expression whose value is a function (`(|y: f64| y * 2.0)(x)`, `doubler()(x)`, `(twice)(x)`)
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && self.is_function_valued(*callee) => {

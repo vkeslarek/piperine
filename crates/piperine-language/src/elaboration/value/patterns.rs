@@ -284,6 +284,14 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.state.locator.origin(scope.values.file, node.span);
         let value = match &node.kind {
             BodyPatternKind::Wild => return Some(PatternTest::when(present)),
+            // a value input of an analog operator holds no local: a new name takes the payload read again, and `bind_names` makes
+            // the name stand for it
+            BodyPatternKind::Identifier { binding, resolution: PomResolution::Unresolved, sub: None, .. } if scope.analog.value_input => {
+                let payload = self.read_pair(scope, subject, true, origin.clone())?;
+                let mut found = PatternTest::when(present);
+                found.bindings.push((*binding, payload));
+                return Some(found);
+            }
             BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, sub: None, .. } => {
                 self.refuse(scope.values.file, node.span, PatternForm::BindingInsideSomeInDefinition);
                 return None;
@@ -365,9 +373,15 @@ impl ValueLowering<'_, '_, '_> {
     /// value) that `binding_lets` writes where the names are read. `None` after a diagnostic.
     pub(super) fn bind_names(&mut self, scope: &mut ElaboratorScope, bindings: &[(DeclarationId, LoweredExpr)]) -> Option<Vec<(u32, LoweredExpr)>> {
         if scope.digital.no_locals && !bindings.is_empty() {
-            let span = self.state.design.declaration_data(bindings[0].0).span;
-            self.refuse(scope.values.file, span, PatternForm::NameBoundByPatternInDefinition);
-            return None;
+            // a scope that holds no locals reads each name as the value it is bound to; an `Option` name has two halves and a
+            // local for each, so it is refused there
+            if let Some((decl, _)) = bindings.iter().find(|(_, value)| matches!(self.type_of(*value), ValueType::Option(_))) {
+                let span = self.state.design.declaration_data(*decl).span;
+                self.refuse(scope.values.file, span, PatternForm::NameBoundByPatternInDefinition);
+                return None;
+            }
+            scope.analog.values.extend(bindings.iter().copied());
+            return Some(Vec::new());
         }
         let mut names = Vec::with_capacity(bindings.len());
         for (decl, value) in bindings {

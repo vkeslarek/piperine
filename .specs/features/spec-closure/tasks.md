@@ -3167,7 +3167,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C17 (SM-08 AC 1): `convolve::sm08_ac1_input_x_steady_convolve_calls_closure_binds` passes (`lang-elab-analog`)
+- [x] C17 (SM-08 AC 1): `convolve::sm08_ac1_input_x_steady_convolve_calls_closure_binds` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/convolve.rs`
 **Gate**: Build; Run lang-elab-analog

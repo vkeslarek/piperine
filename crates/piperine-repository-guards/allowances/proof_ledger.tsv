@@ -110,7 +110,6 @@ spec-closure	C166	run lang-elab-values names no test values::eval05_ac5_item_dec
 spec-closure	C167	run lang-elab-digital names no test results::eval05_ac6_result_limit_read_reaction_give_x_unlimited
 spec-closure	C168	run lang-elab-structure names no test choices::eval06_ac1_match_whose_arm_makes_structure_has_const
 spec-closure	C169	run lang-elab-structure names no test choices::eval06_ac2_let_y_n_2_ddt_x_else
-spec-closure	C17	run lang-elab-analog names no test convolve::sm08_ac1_input_x_steady_convolve_calls_closure_binds
 spec-closure	C170	run lang-elab-structure names no test choices::eval06_ac3_condition_range_statement_level_module_body_digital
 spec-closure	C171	run lang-elab-values names no test evaluation::eval07_ac1_required_evaluation_passes_step_limit_appendix_c
 spec-closure	C172	run lang-elab-structure names no test instances::eval07_ac2_nesting_instances_passes_instance_depth_limit_c

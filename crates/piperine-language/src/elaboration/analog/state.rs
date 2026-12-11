@@ -62,7 +62,7 @@ pub(in crate::elaboration) struct AnalogScope {
     /// Code a primitive evaluates on its own, outside every statement of the `analog` block (a `noise` density, a
     /// `delay` input, a `ddt` state): an `ac_stim` read there is also a statement of the block, which is where the
     /// stimulus site is written (`analog.rs`).
-    pub(super) value_input: bool,
+    pub(in crate::elaboration) value_input: bool,
     /// Code that is differentiated symbolically (a `ddx` value): a `fn` called there is expanded where it stands
     /// (`expansion.rs`), not called.
     pub(in crate::elaboration) differentiated: bool,

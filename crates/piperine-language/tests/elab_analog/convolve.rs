@@ -98,30 +98,27 @@ fn a_tolerance_that_is_not_a_constant_or_a_param_is_p0001() {
 }
 
 #[test]
-fn a_closure_inside_the_input_of_a_convolve_is_p0001() {
-    // the input is lowered on its own, as a `delay`'s is, where a local has no place (GAPS.md L103)
+fn a_closure_inside_the_input_of_a_convolve_is_one_site() {
+    // SM-08 (was `P0001`, GAPS.md L103): the input is lowered in the scope of its block, so a closure called in it is
+    // the closure's body where the call stands, and the call is the one site it writes
     let src = ConvolveDesign::design(&format!("v(o, gnd) +> convolve((|q: f64| q * 2.0)(v(a, gnd)), {KERNEL}, 1.0, {RESPONSE});"));
-    let (codes, messages) = ConvolveDesign::refused(&src);
-    assert_eq!(codes, ["P0001"], "{messages:?}");
-    assert!(messages[0].contains("a closure or an `Option` binding inside a `convolve` input"), "{}", messages[0]);
+    let ir = SourceElaboration::ir(&src, "Top");
+    assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{src}");
 }
 
 #[test]
-fn an_option_binding_or_a_closure_inside_the_input_or_the_steady_gain_of_a_convolve_is_p0001() {
-    // the same refusal family by name (GAPS.md L103): the input and the `steady` are lowered on their own, where a local has no
-    // place; a closure meets the `convolve` refusal, an `Option` binding the refusal of a binding inside `Some` in a definition
-    const CLOSURE: &str = "a closure or an `Option` binding inside a `convolve` input";
-    const BINDING: &str = "a binding inside `Some` in a definition";
+fn an_option_binding_or_a_closure_inside_the_input_or_the_steady_gain_of_a_convolve_is_one_site() {
+    // SM-08 (was `P0001`, GAPS.md L103): an `Option` bound by a `match` in the input or in the `steady` gain, and a closure
+    // called in the `steady` gain, elaborate to the one site each design writes
     let option = "match simparam(\"gain\") { Some(g) => g, None => 1.0 }";
-    let refused = [
-        (format!("v(o, gnd) +> convolve(v(a, gnd) * {option}, {KERNEL}, 1.0, {RESPONSE});"), BINDING),
-        (format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, {option}, {RESPONSE});"), BINDING),
-        (format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, (|q: f64| q * 2.0)(1.0), {RESPONSE});"), CLOSURE),
-    ];
-    for (body, name) in refused {
-        let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::design(&body));
-        assert_eq!(codes, ["P0001"], "{body} {messages:?}");
-        assert!(messages[0].contains(name), "{body}: {}", messages[0]);
+    for body in [
+        format!("v(o, gnd) +> convolve(v(a, gnd) * {option}, {KERNEL}, 1.0, {RESPONSE});"),
+        format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, {option}, {RESPONSE});"),
+        format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, (|q: f64| q * 2.0)(1.0), {RESPONSE});"),
+    ] {
+        let src = ConvolveDesign::design(&body);
+        let ir = SourceElaboration::ir(&src, "Top");
+        assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{body}");
     }
 }
 
@@ -132,4 +129,18 @@ fn a_convolve_in_a_loop_whose_count_does_not_fold_is_e0416() {
     let (codes, messages) = ConvolveDesign::refused(&src);
     assert_eq!(codes, ["E0416"], "{messages:?}");
     assert!(messages[0].contains("a `convolve`"), "{}", messages[0]);
+}
+
+#[test]
+fn sm08_ac1_input_x_steady_convolve_calls_closure_binds() {
+    // SM-08 AC 1: the input `x` and the `steady` of a `convolve` call a closure bound by a `let` and read an `Option`
+    // param bound by a `match`; each design elaborates to the one site it writes, with no `P0001`.
+    let closure = ConvolveDesign::design(&format!("let gain = |x: f64| 2.0 * x; v(o, gnd) +> convolve(gain(v(a, gnd)), {KERNEL}, gain(0.5), {RESPONSE});"));
+    let ir = SourceElaboration::ir(&closure, "Top");
+    assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{closure}");
+    let bound = "module M(a: Electrical, o: Electrical) { tau: f64 = 1m; scale: Option<f64>; }\nanalog for M { v(o, gnd) +> convolve(match scale { Some(k) => k * v(a, gnd), None => v(a, gnd) }, KERNEL_, match scale { Some(k) => k, None => 1.0 }, RESPONSE_); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { scale: Some(3.0) }(a, o); }"
+        .replace("KERNEL_", KERNEL)
+        .replace("RESPONSE_", RESPONSE);
+    let ir = SourceElaboration::ir(&bound, "Top");
+    assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{bound}");
 }
