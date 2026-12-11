@@ -489,13 +489,6 @@ module Tran<W: Nature + Resolve<Driven>>(a: W, b: W, in en: Bit) {
 A module may take value inputs and have a result; then it can be placed inside an expression. Every
 operator with state is written this way: derivatives, integrators, filters, crossings.
 
-**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is
-written and elaborated, as a statement, bound by a `let`, or inside an expression. **An instance
-with a value input is named like any other**: bound by a `let` it has the `let`'s name, and
-`i(v1)` and `v1.dc` are read and swept by the host as for a module with no value input;
-whatever an implementation fuses (Appendix C), the path and the branch currents of the instance
-are kept in the metadata, and the host is never answered `E0801` for them.
-
 An **instance** is one elaborated copy of a module, with its own signals, state and params. A
 **placement** is a syntactic occurrence of the `instance` production: a module name, or a template
 value (§8.4), called with connections.
@@ -533,13 +526,10 @@ value (§8.4), called with connections.
   the module's own carriers goes through unknowns of the module, so an instance **MAY** read its own
   result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A cycle of
   named expressions, value inputs and results in which every result has a direct dependence on the
-  input it is entered by closes a loop with no unknown in it (`E0353`). The result of
-  `last_accepted(x)` has **no direct dependence on `x`**, so
-  `let q = charge(last_accepted(q), ..);` is legal feedback.
-- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross`, `at` and `last_accepted` are
+  input it is entered by closes a loop with no unknown in it (`E0353`).
+- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross` and `at` are
   modules with a result implemented by the simulator (§14). They follow §8.3.1–§8.3.5 and no others.
-  The result of each has a direct dependence on its value inputs, except `last_accepted`, whose
-  result has none (§14.15).
+  The result of each has a direct dependence on its value inputs.
 - **§8.3.7** Arguments follow §3.2. Connections and value inputs are positional, in port-list
   order. Trailing `Option` value inputs **MAY** be left out or passed by name.
 - **§8.3.8** A name in an argument expression resolves in the caller's scope. The environment it

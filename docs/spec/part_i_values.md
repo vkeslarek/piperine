@@ -202,16 +202,11 @@ type           ::= path
   field and `(T)` is `T`. The fields are read as `.0`, `.1`, …, and the tuple expression
   `(a, b)` builds one. Two tuple types are the same type when their fields are, in order.
 - **§1.2.3** An array type `[T; N]` has `N` elements of type `T`. `N` is a const expression of
-  an integer type, known and not negative, over literals, constants, const generics and the
-  operators of [§1.5](#15-expressions): `[f64; N * (N + 1) / 2]` is a type. The length is part
-  of the type: `[f64; 2]` and `[f64; 3]` are different types. Two lengths are the same type
-  when they evaluate equal at an instantiation; inside a generic definition, where they have no
-  value, they are the same when they are the same expression token for token (`N + N` and
-  `2 * N` are not). A length that depends on itself, or on the type it is part of, is `E0188`
-  and the message names the chain.
+  an integer type, known and not negative. The length is part of the type: `[f64; 2]` and
+  `[f64; 3]` are different types.
 - **§1.2.4** An array expression is a list `[a, b, c]`, whose elements have one type, or a
   repetition `[x; N]`, which evaluates `x` once and holds `N` copies of it. In `[x; N]`,
-  `N` is a const expression (§1.2.3).
+  `N` is a const expression.
 - **§1.2.5** Every run of elements is an array, and its length is part of its type: there is
   no slice type. A function over arrays of any length takes the length as a const parameter,
   `fn sum<const N: usize>(xs: [f64; N]) -> f64` ([§3.8](#38-generics-and-bounds)). A part of
@@ -519,9 +514,7 @@ The table gives the operators from the tightest binding to the loosest.
   [Appendix H](appendix_h_library.md), H.6, and `a..b` and `a..=b` over an integer type are
   iterators (H.7).
 - **§1.5.12** An assignment `place = value` has the type `()`. A **place** is a local, a field
-  of a place, or an element of a place, **an element of a local array included** (`out[k] = x;`
-  with `out` a local array is an assignment of one element: it does not change the other
-  elements and is legal in a `fn`). A **local** is a name bound by a `let`, or by the
+  of a place, or an element of a place. A **local** is a name bound by a `let`, or by the
   pattern of a `match` arm, of an `if let`, of a `while let` or of a `for`. Every local is a
   place: no marker makes it one. A carrier, a param, a `const`, a body `let` of a module
   ([§8.2.12](part_iii_structure.md#82-the-body)), a parameter of a function or of a closure,
@@ -1813,8 +1806,7 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
   holds only what rule 2 allows. It may also be called outside a const context, with the same
   result.
 - **§3.9.5** A constant may refer to constants declared after it. A constant **MUST NOT**
-  depend on itself, directly or through a function it calls (`const A: usize = B + 1; const B:
-  usize = A + 1;` is `E0188`, the message naming the chain).
+  depend on itself.
 - **§3.9.6** A use of a constant is a copy of its value. A constant has no storage and is not
   a place ([§1.5.12](#15-expressions)).
 

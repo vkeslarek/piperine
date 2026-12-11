@@ -225,14 +225,8 @@ A **path** is the hierarchical name of an item of the elaborated design:
    blocks alike, then in unrolling order.
 4. Metadata does not change during a run. A `set` of a structural param makes the host
    re-elaborate (§8.1.2), which produces new metadata.
-5. `pub` decides what other models may use (§8.2). The host can observe everything: every item of the
-   metadata, `pub` or not. A **named `let`** is such an item: the host reads `Top.g.id` when `id` is a
-   `let` at the top level of the body or of an `analog` block of `g`, of a type with `Repr`; its value is
-   the one at the accepted solution (rule 6). A path that names a `let` of a nested block, or of an
-   elaboration-value type, is `E0801`. A `let` of an `analog` block that has the name of a param, a port,
-   a signal or a body `let` of its module does not rename the item: the item of the body keeps the path
-   and the shadowing `let` is not listed; one block that binds a name twice lists it once, with the value
-   of its last binding. The `///` text of a quantity of a nature, a reaction, a definition and a generation is
+5. `pub` decides what other models may use (§8.2). The host can observe everything.
+   The `///` text of a quantity of a nature, a reaction, a definition and a generation is
    metadata, read in comment order; the docs of a statement are kept in the tree and have no
    other effect (A.4).
 
@@ -243,7 +237,7 @@ A **path** is the hierarchical name of an item of the elaborated design:
 | ports | the port list | `list` |
 | public items | `pub` | `list`, probe |
 | every node, branch, carrier, drive and instance | the elaborated netlist | probe and record by path, read-only |
-| operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`; an OSDI model's opvars (§8.5) | `get` after an analysis |
+| operating-point variables | every named `let` of `analog` (§11 rule 6); an OSDI model's opvars (§8.5) | `get` after an analysis |
 | streams and checks | every `emit` site, with field names and types (§19) | `list`, subscribe before the run |
 | gradients | every gradient param | `∂(record)/∂p` after an analysis (§23.3) |
 

@@ -123,7 +123,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | --- | --- | --- | --- |
 | 0a | Ground | T1–T3 | 3 |
 | 0b | The amendment, drafted | T4–T21 | 18 |
-| 0c | Text-only entries and the sections of phases 1 to 3, landed | T22–T42 | 21 |
+| 0c | Text-only entries, landed | T22–T42 | 21 |
 | 0d | Guards over the texts | T43–T46 | 4 |
 | 1a | Device needs: results, metadata, solver | T47–T57 | 11 |
 | 1b | Device needs on today's lowering | T58–T75 | 18 |
@@ -254,9 +254,9 @@ T20 -> T21
 
 **Merge point 0b**: after T21, every lane of 0b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
-### Phase 0c: Text-only entries and the sections of phases 1 to 3, landed
+### Phase 0c: Text-only entries, landed
 
-Each task moves one file's share of the reviewed amendment into `docs/spec/` or `docs/abi/`: the text-only decisions and the sections phases 1 to 3 implement. The sections of phases 4 to 11 stay in the drafts until their phase opens.
+Each task moves one file's share of the reviewed amendment into `docs/spec/` or `docs/abi/`: the text-only decisions, whose code is the text itself. The sections of phases 1 to 3 stay in the drafts until the task that changes their code lands them (each such task says "held back from phase 0"); those of phases 4 to 11 are moved by their phase's first text task.
 
 ```
 starts: T22, T40, T41, T42
@@ -416,6 +416,7 @@ starts: T58, T60, T62, T64, T66, T69, T70, T72, T73, T74
 T47 -> T58
 T58 -> T59
 T47 -> T60
+T55 -> T60
 T60 -> T61
 T47 -> T62
 T62 -> T63
@@ -497,13 +498,17 @@ T76 -> T92
 T92 -> T93
 T93 -> T94
 T84 -> T94
+T85 -> T94
+T88 -> T94
+T89 -> T94
+T91 -> T94
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: checker | T85, T92 | — |
 | front end: elaboration | T86, T87, T88, T90, T91, T93 | T92 |
-| piperine-ir | T89, T94 | T93 |
+| piperine-ir | T89, T94 | T85, T93 |
 
 **Merge point 2b**: after T94, every lane of 2b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -528,6 +533,7 @@ T100 -> T104
 T97 -> T105
 T103 -> T106
 T104 -> T106
+T105 -> T106
 T81 -> T107
 T82 -> T107
 T85 -> T107
@@ -551,7 +557,7 @@ T105 -> T107
 | front end: elaboration | T101 | T97, T98 |
 | piperine-transpile | T102 | T101 |
 | piperine-ir | T103 | T102 |
-| piperine-parity | T106 | T103, T104 |
+| piperine-parity | T106 | T103, T104, T105 |
 | front-end tests and ledgers | T107 | T105, T106 |
 
 **Merge point 2c**: after T107, every lane of 2c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
@@ -2185,7 +2191,7 @@ T461 -> T462
 
 ---
 
-### Phase 0c: Text-only entries and the sections of phases 1 to 3, landed
+### Phase 0c: Text-only entries, landed
 
 #### T22: Owners of the codes written before their code
 
@@ -2230,7 +2236,7 @@ T461 -> T462
 
 #### T24: Land phase 0's share of `part_i_values.md`
 
-**What**: Move from the reviewed draft into `docs/spec/part_i_values.md`: §3.6.4 and the `E0171` row (H18), §3.6.10, §3.2.12, §3.1.9 (CD-82); for phases 1 to 3: §1.2 and §3.9 (lengths over const generics), §1.5.12 (an element of a local array is a place). Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Landed in `docs/spec/part_i_values.md`: §3.6.10, §3.2.12 (a bare field after a named one is `E0142`, the parser's code), and `await` beside `async` in §1 rule 2 and the `E0101` row. Held back from phase 0 to the task that changes the code: §3.6.4 and the `E0171` row to T408 (H18), §3.1.9 and the retirement of `E0132` and `E0134` to T166 (CD-82), the `E0164` row to T154, §1.2.3 and §1.2.4 to T112 and T244, §3.9.5 to T244 (lengths over const generics, SM-06), §1.5.12 to T71 (SM-12). Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/part_i_values.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -2272,7 +2278,7 @@ T461 -> T462
 
 #### T26: Land phase 0's share of `part_iii_structure.md`
 
-**What**: Move from the reviewed draft into `docs/spec/part_iii_structure.md`: §8 rule 6 (SC-11); for phases 1 to 3: §8.3.5 (a result read many times), §8.3 (an instance with a value input is named), the row of `last_accepted` in §8.3.6, the T1 rows "bound param value" and "initial value". Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Landed in `docs/spec/part_iii_structure.md`: §8 rule 6 (SC-11), §8.3.2 (the result is a named value read many times, SM-02, whose code is T48 and T49) and the code `E0353` in §8.3.5. Held back from phase 0 to the task that changes the code: §8.3's paragraph on an instance with a value input to T57 (SM-11), §8.3.5 and §8.3.6 on `last_accepted` to T103 (SM-18). The T1 rows "bound param value" and "initial value" are phase 5's. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/part_iii_structure.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -2293,7 +2299,7 @@ T461 -> T462
 
 #### T27: Land phase 0's share of `part_iv_behavior.md`
 
-**What**: Move from the reviewed draft into `docs/spec/part_iv_behavior.md`: for phases 1 to 3: §14.7, §14.2.3 (the tangent rule), the inputs of `noise` and `convolve`, §14.6 and §13 rule 11 (value forms in an event argument), §14.15 `last_accepted`. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Landed in `docs/spec/part_iv_behavior.md`: §14.7.2a and §14.7.5 (the result of a `limit` is a named value, SM-02), §14.4.6 (SC-30) and the Verilog-AMS citations. Held back from phase 0 to the task that changes the code: §14.2.3 (the tangent rule) to T94 and its `E0459` row to T85, the noise density of §14.8.1 to T59, §14.14.12 to T60, §14.15 and its row of the §14 table to T106. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/part_iv_behavior.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -2335,7 +2341,7 @@ T461 -> T462
 
 #### T29: Land phase 0's share of `part_vi_io.md`
 
-**What**: Move from the reviewed draft into `docs/spec/part_vi_io.md`: §19 resolution (SC-7), rules 2, 4, 15 (D-12); §21 rule 5, named `let`s (SM-03, D-14). Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Landed in `docs/spec/part_vi_io.md`: the retirement of the §19 Resolution that restated `finish` (SC-7). Held back from phase 0 to the task that changes the code: rules 2, 4 and 14 of §19 to T383 and rule 15 with the intro sentence to T366 (D-12), §21 rule 5 and the row "operating-point variables" to T53 (SM-03, D-14). Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/part_vi_io.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -2461,7 +2467,7 @@ T461 -> T462
 
 #### T35: Land phase 0's share of `appendix_g_scope.md`
 
-**What**: Move from the reviewed draft into `docs/spec/appendix_g_scope.md`: SC-5; G.67 and G.68 closed. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Landed in `docs/spec/appendix_g_scope.md`: SC-5 (G.21 Closed, G.38 retitled, G.72 Closed, the Verilog-AMS edition) with G.67 and G.68 left Open. Held back from phase 0 to the task that changes the code: G.67 closed to T154 and G.68 closed to T303, G.38's paragraph "Per item, what runs" to T444. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/appendix_g_scope.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -2482,7 +2488,7 @@ T461 -> T462
 
 #### T36: Land phase 0's share of `appendix_h_library.md`
 
-**What**: Move from the reviewed draft into `docs/spec/appendix_h_library.md`: H.8 rule 8 (CD-95); for phases 1 to 3: the derivative column, H.6 (float `%`). Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Landed in `docs/spec/appendix_h_library.md`: H.8 rule 8 (CD-95). Held back from phase 0 to the task that changes the code: the derivative column to T84 and H.6 rule 11 (float `%`) to T94. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/appendix_h_library.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -2566,7 +2572,7 @@ T461 -> T462
 
 #### T40: Land the ABI text of Part I
 
-**What**: Move into `docs/abi/part_i_packaging.md` the text leaf of a record field and the layout of an enum without `Repr` as a record field, and the CD-112 to CD-117 and CD-140 sentences that fall in Part I.
+**What**: Land the ABI text of Part I that the contract of today states. The text leaf of a record field and the layout of an enum without `Repr` as a record field (`TEXT` among the leaves, §1.7) are held back from phase 0 to T285, which adds the leaf to `piperine-abi`; no sentence of CD-112 to CD-117 or CD-140 falls in Part I, so nothing lands in `docs/abi/part_i_packaging.md`.
 **Where**: `docs/abi/part_i_packaging.md`
 **Depends on**: T21
 **Requirement**: TEXT-02
@@ -2586,7 +2592,7 @@ T461 -> T462
 
 #### T41: Land the ABI text of Parts II and III
 
-**What**: Move into `docs/abi/part_ii_tables.md` the CD-112 to CD-117 and CD-140 sentences that fall in the tables, and `analysis(Static)` read as `is_static()` wherever the ABI writes it.
+**What**: Move into `docs/abi/part_ii_tables.md` and `docs/abi/part_iii_code.md` the sentences the contract of today states: the first-field encoding of the session nets (the bullets of CD-117), CD-112's rule on the message of §8.1.4 and CD-140, and `analysis(Static)` read as `is_static()` wherever the ABI writes it. Held back from phase 0 to the task that changes the code: CD-79 to T410, CD-98 to T412, CD-4 to T398, CD-24, CD-113, CD-115 and CD-116 to T409.
 **Where**: `docs/abi/part_ii_tables.md`
 **Depends on**: T21
 **Requirement**: TEXT-02
@@ -2606,7 +2612,7 @@ T461 -> T462
 
 #### T42: Land the term kind of `last_accepted` (D-19)
 
-**What**: Move into `docs/abi/annex_c_runtime_areas.md` the term kind beside the delay and convolution histories: one `f64` per instance, the value at the last accepted point, absent before the first, updated at acceptance only.
+**What**: Hold the term kind of `last_accepted` (D-19): nothing lands in `docs/abi/` here. Its text (the `LAST_ACCEPTED` operator, §6.1.2, the row of the term histories in Annex C and the sentence of Annex D) is held back from phase 0 to T104, the last task that changes the code of the term.
 **Where**: `docs/abi/annex_c_runtime_areas.md`
 **Depends on**: T21
 **Requirement**: SM-18
@@ -2825,7 +2831,7 @@ T461 -> T462
 
 #### T53: SM-03: the host reads an operating-point variable by path
 
-**What**: `Session` resolves `Top.g.id` to an observable `let` and gives its value at the accepted solution as a table column and in a record; a nested or elaboration-value `let` is `E0801`.
+**What**: `Session` resolves `Top.g.id` to an observable `let` and gives its value at the accepted solution as a table column and in a record; a nested or elaboration-value `let` is `E0801`. Lands the text of Part VI §21 rule 5 (the named `let`s the host observes; a nested one is `E0801`) and the row "operating-point variables" of its table (SM-03, D-14; draft `amendment/part_vi_io.md`), held back from phase 0.
 **Where**: `crates/piperine-api/src/session/observables.rs`
 **Depends on**: T52
 **Requirement**: SM-03
@@ -2902,7 +2908,7 @@ T461 -> T462
 
 #### T57: SM-11: the host reads, sweeps and names it
 
-**What**: The host reads `i(v1)`, sweeps `v1.dc` in a `dc` analysis and names `v1` as the input of a transfer, for `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);`.
+**What**: The host reads `i(v1)`, sweeps `v1.dc` in a `dc` analysis and names `v1` as the input of a transfer, for `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);`. Lands the text of Part III §8.3's paragraph that a placement is an instance and that an instance with a value input is named like any other (SM-11, D-20; draft `amendment/part_iii_structure.md`), held back from phase 0.
 **Where**: `crates/piperine-api/src/session/instances.rs`
 **Depends on**: T56
 **Requirement**: SM-11
@@ -2943,7 +2949,7 @@ T461 -> T462
 
 #### T59: SM-01: `if let` and `multiplicity()` in a `noise` density
 
-**What**: The density binds an `Option` with `if let` and reads `multiplicity()`, on today's pair lowering of `Option`; every design of SM-01 compiles with no `rustc` error and no `P0001`.
+**What**: The density binds an `Option` with `if let` and reads `multiplicity()`, on today's pair lowering of `Option`; every design of SM-01 compiles with no `rustc` error and no `P0001`. Lands the text of Part IV §14.8.1 (any expression of its type is legal in a `noise` density; draft `amendment/part_iv_behavior.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/elaboration/analog/noise_options.rs`
 **Depends on**: T58
 **Requirement**: SM-01
@@ -2964,9 +2970,9 @@ T461 -> T462
 
 #### T60: SM-08: a closure or an `Option` in a `convolve` input
 
-**What**: Lower the input `x` and the `steady` of a `convolve` in the scope of the block (`analog/convolutions.rs:71` and its two siblings): a closure call, an `Option` binding.
+**What**: Lower the input `x` and the `steady` of a `convolve` in the scope of the block (`analog/convolutions.rs:71` and its two siblings): a closure call, an `Option` binding. Lands the text of Part IV §14.14.12 (a closure or an `Option` in the input and the `steady`, and the sensitivity of a param through a convolution that T55 assembles; draft `amendment/part_iv_behavior.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/elaboration/analog/convolutions.rs`
-**Depends on**: T47
+**Depends on**: T47, T55
 **Requirement**: SM-08
 **Touches**: front end
 **Rework**: replaced in phase 6 (design, "Rework"): the lowering goes, the tests stay
@@ -3182,7 +3188,7 @@ T461 -> T462
 
 #### T71: SM-12: assign the element
 
-**What**: Elaboration lowers the element assignment of T70 and the compiled design writes the element.
+**What**: Elaboration lowers the element assignment of T70 and the compiled design writes the element. Lands the text of Part I §1.5.12 (an element of a local array is a place; draft `amendment/part_i_values.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/elaboration/value/assignments.rs`
 **Depends on**: T70
 **Requirement**: SM-12
@@ -3438,7 +3444,7 @@ T461 -> T462
 
 #### T84: A derivative row for every `f64` method
 
-**What**: Every `f64` method of Appendix H has a derivative row in the differentiator, `rem_euclid` included; a form with no row is a named error, never a silent 0.
+**What**: Every `f64` method of Appendix H has a derivative row in the differentiator, `rem_euclid` included; a form with no row is a named error, never a silent 0. Lands the derivative column of Appendix H.2 with the sentence that introduces it (draft `amendment/appendix_h_library.md`), held back from phase 0.
 **Where**: `crates/piperine-ir/src/differentiate/methods.rs`
 **Depends on**: T79
 **Requirement**: EVAL-08
@@ -3459,7 +3465,7 @@ T461 -> T462
 
 #### T85: `E0459`: a tangent through a function pointer
 
-**What**: Report `E0459` when an argument whose tangent is not identically zero passes through a call of a `fn` pointer under `ddx`; its row leaves `code_owners.tsv`.
+**What**: Report `E0459` when an argument whose tangent is not identically zero passes through a call of a `fn` pointer under `ddx`; Lands the `E0459` row of the error table of Part IV (§14.2.3), with no row of `code_owners.tsv` and no entry of GAPS §10, because the code is raised in the same commit, held back from phase 0.
 **Where**: `crates/piperine-language/src/types/analog/derivatives.rs`
 **Depends on**: T79
 **Requirement**: EVAL-08, CODE-01
@@ -3638,9 +3644,9 @@ T461 -> T462
 
 #### T94: SM-16: the derivative of float `%`
 
-**What**: The derivative rows of `%` and `rem_euclid`: `∂a − ∂b · trunc(a / b)`; SM-16's three positions agree.
+**What**: The derivative rows of `%` and `rem_euclid`: `∂a − ∂b · trunc(a / b)`; SM-16's three positions agree. Lands the text of Part IV §14.2.3 (the tangent rule of the leaves, the shapes, the statements, the function, the unit and the one refusal, with the tangent of `a % b`, without the parenthesis on `last_accepted`, which lands with T103) and of Appendix H.6 rule 11 (float `%`; drafts `amendment/part_iv_behavior.md`, `amendment/appendix_h_library.md`), held back from phase 0.
 **Where**: `crates/piperine-ir/src/differentiate/remainder.rs`
-**Depends on**: T93, T84
+**Depends on**: T93, T84, T85, T88, T89, T91
 **Requirement**: SM-16
 **Touches**: IR (the differentiator)
 **Executor**: Sonnet
@@ -3814,7 +3820,7 @@ T461 -> T462
 
 #### T103: Tangent 0, no direct dependence
 
-**What**: A read of `last_accepted(x)` has tangent 0 against every leaf, and its result has no direct dependence on `x` (§8.3.5), so `let q = charge(last_accepted(q), ..);` is legal feedback.
+**What**: A read of `last_accepted(x)` has tangent 0 against every leaf, and its result has no direct dependence on `x` (§8.3.5), so `let q = charge(last_accepted(q), ..);` is legal feedback. Lands the text of Part III §8.3.5 and §8.3.6 on `last_accepted` (the result has no direct dependence on `x`, the exception of the core list) and the parenthesis on `last_accepted(x)` in the leaves of Part IV §14.2.3 (draft `amendment/part_iii_structure.md`), held back from phase 0.
 **Where**: `crates/piperine-ir/src/differentiate/stage_leaves.rs`
 **Depends on**: T102, T80
 **Requirement**: SM-18
@@ -3833,7 +3839,7 @@ T461 -> T462
 
 #### T104: The sensitivity along a trajectory
 
-**What**: In a transient sensitivity (§23.3) the sensitivity of `last_accepted(x)` is that of `x` at the previous accepted point, as for a `delay` history.
+**What**: In a transient sensitivity (§23.3) the sensitivity of `last_accepted(x)` is that of `x` at the previous accepted point, as for a `delay` history. Lands the ABI text of the last-accepted term: `LAST_ACCEPTED` among the term operators (Part II §6.1, its row and its term of the equation), the new §6.1.2, the row of the term histories in Annex C and the sentence of Annex D (D-19, SM-18; draft `amendment/abi.md`, Entries 4 and 11), held back from phase 0.
 **Where**: `crates/piperine-solver/src/analyses/trajectory_sensitivity.rs`
 **Depends on**: T100
 **Requirement**: SM-18
@@ -3872,9 +3878,9 @@ T461 -> T462
 
 #### T106: The Meyer charge against ngspice
 
-**What**: A `Mos1` Meyer gate charge `q = q₋ + (v − v₋)(c + c₋)/2` written with `last_accepted`, starting at `c · v` on `None`, matches ngspice (`mos1load.c` 778-822) in the `gate_charging` cell of `spice-models`' T68, under `ToleranceContract`.
+**What**: A `Mos1` Meyer gate charge `q = q₋ + (v − v₋)(c + c₋)/2` written with `last_accepted`, starting at `c · v` on `None`, matches ngspice (`mos1load.c` 778-822) in the `gate_charging` cell of `spice-models`' T68, under `ToleranceContract`. Lands the text of Part IV §14.15 and its row of the §14 table (draft `amendment/part_iv_behavior.md`), held back from phase 0.
 **Where**: `crates/piperine-parity/tests/source_behavior/last_accepted.rs`
-**Depends on**: T103, T104
+**Depends on**: T103, T104, T105
 **Requirement**: SM-18
 **Touches**: SOLVER (proof)
 **Executor**: Opus
@@ -3991,7 +3997,7 @@ T461 -> T462
 
 #### T112: SM-06: elaborate a computed-length param
 
-**What**: Elaboration lifts the refusal of a composite param of a computed length on today's param lowering; the module of T109 with six values runs.
+**What**: Elaboration lifts the refusal of a composite param of a computed length on today's param lowering; the module of T109 with six values runs. Lands the text of Part I §1.2.3 and §1.2.4 (a length over literals, constants, const generics and operators; two lengths are one type when they evaluate equal, or are the same expression in a generic definition), without the sentence on a length that depends on itself, which lands with T244 (draft `amendment/part_i_values.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/elaboration/structure/params.rs`
 **Depends on**: T109
 **Requirement**: SM-06
@@ -6635,7 +6641,7 @@ T461 -> T462
 
 #### T244: Demand-driven order
 
-**What**: A const position is typed, then evaluated, the evaluation demanding the check of what it calls; the checker calls the same evaluator for a length or a const argument and keeps what it learns in `Types` or a side table; a demand that reaches itself is `E0188` naming the chain.
+**What**: A const position is typed, then evaluated, the evaluation demanding the check of what it calls; the checker calls the same evaluator for a length or a const argument and keeps what it learns in `Types` or a side table; a demand that reaches itself is `E0188` naming the chain. Lands the sentences of Part I §1.2.3 and §3.9.5 on a length or a constant that depends on itself (`E0188`, the message naming the chain; draft `amendment/part_i_values.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/evaluation/demand.rs`
 **Depends on**: T241
 **Requirement**: EVAL-02
@@ -7456,7 +7462,7 @@ T461 -> T462
 
 #### T285: The text leaf of a record in the ABI
 
-**What**: The record layout of `piperine-abi` gains the text leaf of Part I (T40) and the tag and leaves of an enum without `Repr`.
+**What**: The record layout of `piperine-abi` gains the text leaf of Part I (T40) and the tag and leaves of an enum without `Repr`. Lands the ABI text of Part I: `TEXT` among the leaves and the new §1.7, the text leaf and the layout of an enum without `Repr` as a record field (draft `amendment/abi.md`, Entry 1), held back from phase 0.
 **Where**: `crates/piperine-abi/src/records.rs`
 **Depends on**: T284
 **Requirement**: ELAB-08
@@ -8473,7 +8479,7 @@ T461 -> T462
 
 #### T335: Phase 8's sections of `part_viii_host.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_viii_host.md` the sections phase 8 implements: row `E0802` (a `set` that fails a `where`). A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: None of Part VIII lands here: the row `E0802` lands with T348, which raises it, held back from phase 0. This task checks that `docs/spec/part_viii_host.md` holds no such row before T348.
 **Where**: `docs/spec/part_viii_host.md`
 **Depends on**: T328
 **Requirement**: TEXT-01
@@ -8733,7 +8739,7 @@ T461 -> T462
 
 #### T348: `E0802`: a `set` re-checks every `where` it reaches
 
-**What**: `piperine-api` re-checks at every `set` the param's `where` and the `where` of each module that reads it, for a scalar param and a leaf of a composite one, with or without a device pin, in the derivation plan.
+**What**: `piperine-api` re-checks at every `set` the param's `where` and the `where` of each module that reads it, for a scalar param and a leaf of a composite one, with or without a device pin, in the derivation plan. Lands the row `E0802` of the error table of Part VIII (a `set` that fails a `where`; draft `amendment/part_viii_host.md`), with no row of `code_owners.tsv`, because the code is raised in the same commit, held back from phase 0.
 **Where**: `crates/piperine-api/src/params/where_checks.rs`
 **Depends on**: T347
 **Requirement**: CHK-01
@@ -9427,7 +9433,7 @@ T461 -> T462
 
 #### T383: The simulator's own records on `sim`
 
-**What**: A `force` record and a run-time warning are written on `sim`. Lands the text of Part VI §19 rules 2, 4, 14 and 15 (the simulator's own records, a warning and `force`/`release`, go to `sim`; draft `amendment/part_vi_io.md`), held back from phase 0.
+**What**: A `force` record is written on `sim`; the run-time warning is T366's. Lands the text of Part VI §19 rules 2, 4 and 14 (the simulator's own records, `force`/`release`, go to `sim`; draft `amendment/part_vi_io.md`), held back from phase 0.
 **Where**: `crates/piperine-api/src/records/sim.rs`
 **Depends on**: T379, T366
 **Requirement**: STRM-01
@@ -9709,7 +9715,7 @@ T461 -> T462
 
 #### T397: Phase 10's sections of `part_iii_code.md`
 
-**What**: Move from the reviewed amendment into `docs/abi/part_iii_code.md` the sections phase 10 implements: ABI §2.5, §5.3, §7.1, §9.2, §10, §13 (and the `Pod` row of `annex_f_previous_contract.md`, CD-116). A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of ABI §2.5 (the long form of an array parameter, CD-79), §5.3's `known` field (CD-98), §7.5 and §9.2 (commit sites in source order, CD-4), §7.1's `WHOLE_ARRAY` sentence on `DISCRETE_PIN_CHANGED` and the check list of Part III (V1 to V4, CD-24; draft `amendment/abi.md`, Entries 2, 3, 5, 7, 9), and CD-113, CD-115, CD-116, held back from phase 0.
+**What**: None of ABI §2.5, §5.3, §7.1, §7.5, §9.2, §10 and §13 lands here: each sentence lands with the code task that changes what it states (T398, T409, T410, T412), held back from phase 0. This task checks that `docs/abi/` holds none of them before its code.
 **Where**: `docs/abi/part_iii_code.md`
 **Depends on**: T394
 **Requirement**: TEXT-02
@@ -9729,7 +9735,7 @@ T461 -> T462
 
 #### T398: The last commit in source order wins
 
-**What**: Commit sites are numbered in source order over the body (ABI §9.2); two reactions committing one signal at one instant leave the later one's value.
+**What**: Commit sites are numbered in source order over the body (ABI §9.2); two reactions committing one signal at one instant leave the later one's value. Lands the ABI text of §7.5 and §9.2 (commit sites in source order, CD-4; draft `amendment/abi.md`, Entry 7), held back from phase 0.
 **Where**: `crates/piperine-transpile/src/print/digital/commit_sites.rs`
 **Depends on**: T395, T396, T397
 **Requirement**: CORE-01
@@ -9943,7 +9949,7 @@ T461 -> T462
 
 #### T409: Refuse invalid devices at load
 
-**What**: The owner refuses, naming the rule, `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of a facet, a `size` that differs from the structure read, a default shape that fails validation.
+**What**: The owner refuses, naming the rule, `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of a facet, a `size` that differs from the structure read, a default shape that fails validation. Lands the ABI text of §7.1's `WHOLE_ARRAY` sentence on `DISCRETE_PIN_CHANGED` and the check list of Part III (V1 to V4, CD-24), of §10 (V7(d), CD-113, CD-45, CD-99, CD-101) and of §13's row for a shape refused against the default shape (CD-115), and the wording of CD-116 (the `Pod` row of Annex F, the forms `ABI §m, §n` and `ABI §m and §n` that the citation guard reads, and the comments of `piperine-abi` that cite a wrong section; draft `amendment/abi.md`, Entries 5, 9, 10 and 12), held back from phase 0.
 **Where**: `crates/piperine-abi/src/validate.rs`
 **Depends on**: T397
 **Requirement**: CORE-04
@@ -9962,7 +9968,7 @@ T461 -> T462
 
 #### T410: The long form of an array parameter
 
-**What**: The thunk accepts one value per element of an array parameter (ABI §2.5); if no owner path can produce it, the task shows the evidence and the ABI strikes the form instead (open question 10).
+**What**: The thunk accepts one value per element of an array parameter (ABI §2.5); if no owner path can produce it, the task shows the evidence and the ABI strikes the form instead (open question 10). Lands the ABI text of §2.5 (the long form of an array parameter, CD-79) and the row of §13 for a `ParameterValue` of a size §2.5 does not allow (draft `amendment/abi.md`, Entries 2 and 10), held back from phase 0.
 **Where**: `crates/piperine-abi/src/thunk.rs`
 **Depends on**: T409
 **Requirement**: CORE-04
@@ -10000,7 +10006,7 @@ T461 -> T462
 
 #### T412: Known flags of `SESSION_PARAMETER` pins
 
-**What**: The solver recognises a known-flag layout field as ABI §5.3 states, for `SESSION_PARAMETER` pins alone.
+**What**: The solver recognises a known-flag layout field as ABI §5.3 states, for `SESSION_PARAMETER` pins alone. Lands the ABI text of §5.3's `known` field (CD-98; draft `amendment/abi.md`, Entry 3), held back from phase 0.
 **Where**: `crates/piperine-solver/src/circuit/session_parameters.rs`
 **Depends on**: T409
 **Requirement**: CORE-04
@@ -10558,7 +10564,7 @@ T461 -> T462
 
 #### T441: Phase 11's sections of `appendix_c_implementation.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/appendix_c_implementation.md` the sections phase 11 implements: C.2.3 per item what runs, naming the test. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of Appendix C.2.3 per item what runs, with its ledger `per_item.tsv` and its guard (draft `amendment/appendix_c_implementation.md`), held back from phase 0.
+**What**: None of Appendix C lands here: C.2.3 per item lands with T444, which writes its ledger and its guard, held back from phase 0. This task checks that `docs/spec/appendix_c_implementation.md` holds no such paragraph before T444.
 **Where**: `docs/spec/appendix_c_implementation.md`
 **Depends on**: T417
 **Requirement**: TEXT-01
@@ -10579,7 +10585,7 @@ T461 -> T462
 
 #### T442: Phase 11's sections of `appendix_g_scope.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/appendix_g_scope.md` the sections phase 11 implements: G.38 per item, the twelve `VAMS x.y` citations naming the LRM edition, G1 and G2. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of Appendix G.38's "Per item, what runs" paragraph (draft `amendment/appendix_g_scope.md`); the twelve Verilog-AMS citations and G.67, G.68 are not here: the citations landed in phase 0 and the two closures with T154 and T303, held back from phase 0.
+**What**: Move from the reviewed amendment into `docs/spec/appendix_g_scope.md` the sections phase 11 implements: G1 and G2. G.38's "Per item, what runs" paragraph lands with T444, which writes its ledger and its guard, held back from phase 0; the twelve Verilog-AMS citations landed in phase 0, and G.67 and G.68 land with T154 and T303. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
 **Where**: `docs/spec/appendix_g_scope.md`
 **Depends on**: T417
 **Requirement**: TEXT-01
@@ -10621,7 +10627,7 @@ T461 -> T462
 
 #### T444: C.2.3 and G.38 say what runs
 
-**What**: A ledger row per item of C.2.3 and G.38 names its test; a guard checks the test exists; the twelve citations name the edition.
+**What**: A ledger row per item of C.2.3 and G.38 names its test; a guard checks the test exists. Lands the text of Appendix C.2.3 per item what runs and of Appendix G.38's "Per item, what runs" paragraph, with the ledger `per_item.tsv` and its guard (drafts `amendment/appendix_c_implementation.md`, `amendment/appendix_g_scope.md`), held back from phase 0.
 **Where**: `crates/piperine-language/tests/support/per_item.tsv`
 **Depends on**: T441, T442, T443
 **Requirement**: PROOF-03

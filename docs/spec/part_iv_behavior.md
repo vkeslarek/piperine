@@ -752,7 +752,6 @@ library (§22), written in the language over this section.
 | `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | the same | 14.6 |
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | the same | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | the same | 14.8 |
-| `last_accepted(x)` | module, result `Option<f64>` | `x` at the last accepted time point | the same; its result is read wherever the solve may be | 14.15 |
 | `convolve(x, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>)` | module | `x` convolved with a kernel over its accepted history | the same | 14.14 |
 | `cross`, `at` | module, result `Event` | located and scheduled events (§13) | event positions | 14.9 |
 | `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | event positions | 14.9 |
@@ -813,7 +812,6 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`) | run |
 | `E0457` | `gnd`, `Nature` or `str` redefined by a model (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady` or `response` of `convolve` that reads what is not constant during an analysis (§14.14.1) | elaboration |
-| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body (`E0350`) | elaboration |
@@ -853,30 +851,21 @@ entering the module at its port `p`.
   reads (Appendix B.2.2, note ²).
 - **§14.2.2** The second argument **MUST** be a probe call: a potential or a flow of a branch of
   this module. `p.inflow()` is not accepted.
-- **§14.2.3** **`ddx` is the forward tangent of the residual.** One rule gives the derivative of every form.
-  - *The leaves.* A probe of the same branch contributes 1, the reversed branch −1; any other probe, a value of the environment
-    (`now()`, a param, a carrier read) and the result of any other instance are constant; `limit` is transparent (§18 rule 3);
-    the flow of a branch that has no potential contribution is a probe like any other, contributing 1 against itself; a value fixed
-    during the solve (`last_accepted(x)` included) has the tangent 0.
-  - *The tangent of a value* against a leaf has the shape of the value over its `f64` parts: an `f64` for an `f64`; a struct,
-    tuple, array, enum or `Option<f64>` of tangents for a composite; for an elaboration value, the tangent of its environment;
-    nothing for an integer, a `bool`, a text or a float of another width, which are constant. A conversion out of `f64` is a
-    rounding function whose derivative, 0, is declared in the derivative column of Appendix H. No form yields a silent 0.
-  - *The tangent of a statement* is a statement beside it, under the same control flow: `let x = e` gains `let dx = de`; `x = e` gains
-    `dx = de`; a pattern binds the tangents of what it binds; a loop, `break`, `continue` and an early `return` run as written. A
-    `while`, a `loop`, an `if let`, a `let` of a pattern, an assignment to a field or an element, an array read by an index and a
-    call made for its effect are differentiated like any other form.
-  - *The tangent of a function* `f` is the function `f'(args, dargs)` whose body is the tangent of `f`'s body, one per
-    instantiation of `f`, made once. A call `f(a)` under a `ddx` becomes `f'(a, da)`: the body runs once, so a function that emits a
-    trace emits once. A recursive `f` has a recursive `f'`.
-  - *The unit.* `ddx(e, p)` reads `de` where it stands, so the tangent statements of the statement prefix of the enclosing `analog`
-    block, and of the body `let`s it reads, exist for the leaf `p`. A value input is the placer's expression, read where the instance
-    reads it, so it is differentiated as written.
-  - *The one refusal.* A call through a `fn` pointer has no `f'` to name. If any argument's tangent is not identically zero it is
-    `E0459`; otherwise its tangent is 0. A callee that is an elaboration value is dispatched first and each leaf has its `f'`.
+- **§14.2.3** The derivative is symbolic. A probe of the same branch contributes 1, the reversed
+  branch −1. A probe of any other branch is held constant. `limit` is transparent (§18 rule 3). The
+  result of any other instance is held constant.
 
-  The result of an instance is a named value read any number of times (§8.3.5), so the `limit` inside `e` and inside `de` is one
-  site. `a % b` has the tangent `da − db · trunc(a / b)` (Appendix H.6).
+  > **Amendment (approved 2026-11-23).** A `fn` called in `e` is differentiated through its body,
+  > run symbolically. These forms are differentiated: a `let` of a name, an assignment, an `if` (an
+  > early `return` in its branch included), a `for` over a range whose bounds are constant in the
+  > analysis, a recursion whose decisions are constant in the analysis, a parameter of type
+  > `Option`, `str` or a handle, a method, a generic function, and a struct or tuple written out and
+  > read by field. A `while`, a `loop`, a `break`, a `continue`, a `for` whose bounds are not
+  > constant, an `if let`, a `let` of a pattern, an assignment to a field or an element, an array
+  > read by an index, and a call made for its effect have no finite symbolic reading and are
+  > `P0001` (GAPS L74). The flow of a branch the module gives no potential contribution is a probe
+  > like any other: it contributes 1 against itself; a derivative that still reads the value of
+  > that flow is `P0001` until a solve reads such a flow (GAPS L73).
 
 > **Resolution.** §14.2.3 defines the derivative over probe leaves. `ddx(v(g) - v(s), v(g, s))` is
 > therefore 0: the two single-node probes are other branches.
@@ -1024,10 +1013,8 @@ how far Newton moves `x` per iteration. §18 defines it; it changes the path, ne
 
 **Static semantics**
 
-- **§14.8.1** `psd` is a value input and **MAY** read `freq()`. Any expression of its type is legal there: a call of a `fn`, a
-  `let` that calls one, an `if let` that binds an `Option`, and `multiplicity()`. It is lowered in the block's scope
-  like every value input, so a noise density written through a function gives the same density as the expression written inline.
-  `name` is a `str` known at elaboration; it only groups sources in reports.
+- **§14.8.1** `psd` is a value input and **MAY** read `freq()`. `name` is a string literal; it
+  only groups sources in reports.
 - **§14.8.2** Correlation is instance identity (§11.1.8).
 
 **Dynamic semantics.** Per solve: the `noise` row of §16.2. In `Noise`, `psd` is evaluated at
@@ -1160,56 +1147,8 @@ analog for Lowpass { v(b) +> y; }
   nothing more recent than `T` ago; a model caps its step with `bound_step` where its accuracy needs it.
 - **§14.14.11** A value of `second_integral`, `steady` or `response` that is not finite fails the solve (`E0507`),
   naming the instance.
-- **§14.14.12** The input `x` and the `steady` may call a closure or bind an `Option`; the result is the value the same expression gives
-  written inline. A param's derivative through a convolution is the finite difference within `ToleranceContract` (`sens`).
 
 > **Resolution.** §14.14.6 is how a convolution with a kernel that has no finite-state form is evaluated by a
 > circuit simulator's lossy line: the signal is piecewise linear between accepted points and the kernel's integrals
 > are the model's, in closed form. `ddt`, `delay` and `laplace_*` are the special cases a model prefers when its
 > kernel has a state, a single lag, or finitely many states.
-
-### 14.15 `last_accepted`
-
-`module last_accepted(x: f64) -> Option<f64>` is `x` as it stood at the last accepted time point, a state of the module.
-
-**Static semantics**
-
-- **§14.15.1** `x` is a value input: an `f64` expression (§14 rule 5). A `linearized` input is `E0450`. The result is read in a body
-  `let`, a value input or an `analog` statement, and not in a definition or the argument of `at` (`E0336`, `E0442`).
-- **§14.15.2** It is a core module (§14 rule 3): placed in a reaction body or in a `fn` it is `E0350`. A `fn` that calls it is callable
-  only where a module is placed.
-- **§14.15.3** The result has **no direct dependence** on `x` (§8.3.5): the result is the value of a previous point, so a model that reads
-  its own accepted past is not a loop with no unknown. `let q = charge(last_accepted(q), ..);` is legal feedback.
-- **§14.15.4** For `ddx` the tangent of `last_accepted(x)` against every leaf is 0, a value fixed during the solve (§14.2.3).
-
-**Dynamic semantics**
-
-- **§14.15.5** In an analysis without time (`op`, `dc`, `ac`, `noise`, `sens`) and in the operating point that a transient solves, the
-  result is `None`.
-- **§14.15.6** In a transient, at its time point `n ≥ 1`, the result is `Some` of the value `x` had at the last solution of the time point
-  `n − 1`, the operating point being point 0: the first step reads the DC solution.
-- **§14.15.7** The value is updated only when a step is **accepted** (§17.2.4), and is restored by a rejected one (§14 rule 8). A step that
-  is rejected and retried, and the internal TR stage of the integrator, read the value of the last accepted point. Reading it makes no
-  jump and does not restart the integrator (§15.2).
-- **§14.15.8** Along a trajectory, the sensitivity of `last_accepted(x)` to a param is that of `x` at the previous accepted point, as for
-  the history of a `delay` term (§23.3).
-- **§14.15.9** Read in a reaction or an event argument, the result is the value read in the solution at `t` (§14 rule 7).
-- **§14.15.10** A jump solve lies inside the instant of its time point and accepts nothing, so it reads what the step of that point reads.
-
-```rust
-/// The Meyer gate charge as ngspice's `mos1load.c` steps it: the charge moves by the average capacitance times the voltage step.
-module GateCharge(g: Electrical, s: Electrical) {
-    c: f64 = 1p;
-    let vgs = v(g, s);
-    let q = match (last_accepted(q), last_accepted(vgs)) {
-        (Some(q0), Some(v0)) => q0 + (vgs - v0) * c,   // a later point
-        _ => c * vgs,                                   // the operating point: None
-    };
-}
-analog for GateCharge { i(g, s) +> ddt(q); }
-```
-
-`q` reads itself through `last_accepted`, which §14.15.3 allows.
-
-> **Resolution.** `last_accepted` is a module because it keeps state, as `delay` does, and its result is `Option<f64>` because "no
-> previous point" is a value the model branches on. It adds no code: it uses `E0450` and `E0350` like every core module.

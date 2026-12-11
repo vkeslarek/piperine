@@ -46,42 +46,40 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 `fN` and `Float<N>` for `N` in {16, 32, 64, 128}. The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl<const N: usize> Float<N>`.
 
-Every `f64` method has its derivative in the last column. `dx` is the tangent of `self`; `da`, `db`, `dd`, `ds` those of the arguments of the same name; "against `p`" is understood: the tangent is taken against one leaf at a time (the tangent rule of Part IV §14.2.3). A derivative is a statement beside the value, under the same control flow. **A method is not added to this table without its derivative**, and no method yields a silent 0: where the tangent is 0, the cell says 0 and the reason is stated by the rule. The column belongs to `f64`: a float of another width, an integer and a `bool` are constant under `ddx`. The rounding and sign functions (`floor`, `ceil`, `round`, `trunc`, `signum`) have derivative 0, and so has a conversion out of `f64` (`as` to an integer, to `f32`, `f16` or `f128`).
-
-| Name | Signature | Note | Derivative |
-| --- | --- | --- | --- |
-| `abs` | `fn abs(self) -> Self` |  | `signum(x) · dx` |
-| `sqrt` | `fn sqrt(self) -> Self` | NaN below zero | `dx / (2 · sqrt(x))` |
-| `powf` | `fn powf(self, e: Self) -> Self` |  | `e · x.powf(e - 1.0) · dx + ln(x) · x.powf(e) · de`; the second term is present only when `de` is not identically 0 |
-| `powi` | `fn powi(self, e: i32) -> Self` |  | `e · x.powi(e - 1) · dx` |
-| `exp` | `fn exp(self) -> Self` |  | `exp(x) · dx` |
-| `ln` | `fn ln(self) -> Self` |  | `dx / x` |
-| `log10` | `fn log10(self) -> Self` |  | `dx / (x · ln(10.0))` |
-| `log2` | `fn log2(self) -> Self` |  | `dx / (x · ln(2.0))` |
-| `sin` | `fn sin(self) -> Self` |  | `cos(x) · dx` |
-| `cos` | `fn cos(self) -> Self` |  | `-sin(x) · dx` |
-| `tan` | `fn tan(self) -> Self` |  | `dx / cos(x)²` |
-| `asin` | `fn asin(self) -> Self` |  | `dx / sqrt(1.0 - x²)` |
-| `acos` | `fn acos(self) -> Self` |  | `-dx / sqrt(1.0 - x²)` |
-| `atan` | `fn atan(self) -> Self` |  | `dx / (1.0 + x²)` |
-| `atan2` | `fn atan2(self, x: Self) -> Self` |  | with `y = self`: `(x · dy - y · dx) / (x² + y²)` |
-| `sinh` | `fn sinh(self) -> Self` |  | `cosh(x) · dx` |
-| `cosh` | `fn cosh(self) -> Self` |  | `sinh(x) · dx` |
-| `tanh` | `fn tanh(self) -> Self` |  | `(1.0 - tanh(x)²) · dx` |
-| `floor` | `fn floor(self) -> Self` |  | `0` |
-| `ceil` | `fn ceil(self) -> Self` |  | `0` |
-| `round` | `fn round(self) -> Self` |  | `0` |
-| `trunc` | `fn trunc(self) -> Self` |  | `0` |
-| `fract` | `fn fract(self) -> Self` |  | `dx` |
-| `min` | `fn min(self, o: Self) -> Self` |  | the tangent of the operand the result is (`dx` on a tie) |
-| `max` | `fn max(self, o: Self) -> Self` |  | the tangent of the operand the result is (`dx` on a tie) |
-| `clamp` | `fn clamp(self, lo: Self, hi: Self) -> Self` | panics if `lo > hi` | `dx` inside `[lo, hi]`, `dlo` below, `dhi` above |
-| `signum` | `fn signum(self) -> Self` |  | `0` |
-| `rem_euclid` | `fn rem_euclid(self, d: Self) -> Self` |  | `dx - dd · signum(d) · floor(x / abs(d))` |
-| `hypot` | `fn hypot(self, o: Self) -> Self` |  | `(x · dx + o · do) / hypot(x, o)` |
-| `is_nan` | `fn is_nan(self) -> bool` |  | none: a `bool` is constant |
-| `is_finite` | `fn is_finite(self) -> bool` |  | none |
-| `is_infinite` | `fn is_infinite(self) -> bool` |  | none |
+| Name | Signature | Note |
+| --- | --- | --- |
+| `abs` | `fn abs(self) -> Self` |  |
+| `sqrt` | `fn sqrt(self) -> Self` | NaN below zero |
+| `powf` | `fn powf(self, e: Self) -> Self` |  |
+| `powi` | `fn powi(self, e: i32) -> Self` |  |
+| `exp` | `fn exp(self) -> Self` |  |
+| `ln` | `fn ln(self) -> Self` |  |
+| `log10` | `fn log10(self) -> Self` |  |
+| `log2` | `fn log2(self) -> Self` |  |
+| `sin` | `fn sin(self) -> Self` |  |
+| `cos` | `fn cos(self) -> Self` |  |
+| `tan` | `fn tan(self) -> Self` |  |
+| `asin` | `fn asin(self) -> Self` |  |
+| `acos` | `fn acos(self) -> Self` |  |
+| `atan` | `fn atan(self) -> Self` |  |
+| `atan2` | `fn atan2(self, x: Self) -> Self` |  |
+| `sinh` | `fn sinh(self) -> Self` |  |
+| `cosh` | `fn cosh(self) -> Self` |  |
+| `tanh` | `fn tanh(self) -> Self` |  |
+| `floor` | `fn floor(self) -> Self` |  |
+| `ceil` | `fn ceil(self) -> Self` |  |
+| `round` | `fn round(self) -> Self` |  |
+| `trunc` | `fn trunc(self) -> Self` |  |
+| `fract` | `fn fract(self) -> Self` |  |
+| `min` | `fn min(self, o: Self) -> Self` |  |
+| `max` | `fn max(self, o: Self) -> Self` |  |
+| `clamp` | `fn clamp(self, lo: Self, hi: Self) -> Self` | panics if `lo > hi` |
+| `signum` | `fn signum(self) -> Self` |  |
+| `rem_euclid` | `fn rem_euclid(self, d: Self) -> Self` |  |
+| `hypot` | `fn hypot(self, o: Self) -> Self` |  |
+| `is_nan` | `fn is_nan(self) -> bool` |  |
+| `is_finite` | `fn is_finite(self) -> bool` |  |
+| `is_infinite` | `fn is_infinite(self) -> bool` |  |
 
 **Dynamic semantics**
 
@@ -95,7 +93,6 @@ Every `f64` method has its derivative in the last column. `dx` is the tangent of
 8. `y.atan2(x)` is the angle of the point `(x, y)`, from `-π` to `π`. `x.hypot(y)` is the square root of `x² + y²`, computed without overflow in the squares.
 9. `rem_euclid` is the remainder `r = x - d · q`, with `q` the integer that makes `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
 10. `is_nan` is true for NaN. `is_infinite` is true for the two infinities. `is_finite` is true for every other value.
-11. **Float `%`.** `a % b` on floats is the remainder of the division truncated toward zero: `a - b · trunc(a / b)`, with the sign of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the remainder operator of §1.5 on each of the four float widths, and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`.
 
 ## H.3 `bool`
 
