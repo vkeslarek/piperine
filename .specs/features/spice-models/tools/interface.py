@@ -158,7 +158,9 @@ POLARITY = {
 
 def declare(device, row, table):
     """The `(type and default, given-ness, where)` of a row, and the name the param takes."""
-    name = RENAMES.get((device.key, row.ngspice), row.msl)
+    name = RENAMES.get((device.key, row.ngspice), row.msl) if table == "model" or row.ngspice in ("as", "ps") else row.msl
+    if row.ngspice == "as" and table == "instance":
+        name = "as_"
     ngspice, typ, default = row.ngspice, row.typ, row.default
     note = {"default": "default", "computed default": "computed", "given-ness read": "option", "unresolved": "option", "flag": "flag"}[row.given]
     if typ == "flag":
@@ -224,6 +226,8 @@ def section(device, module, ports, intro, extra_rows=()):
     if keyword:
         enum, variants = keyword
         body.insert(2, f"| `polarity` | {', '.join(f'`{k}`' for k in device.keywords)} | `{enum} = {enum}::{variants[0]}` | — | The type keyword of the model card: {', '.join(f'`{k}`' for k in device.keywords)}. | default (ngspice has no default: the card names one) | none |")
+    if device.key == "mesa":
+        body.insert(3, "| `level` | `level` | `MesaLevel = MesaLevel::Level2` | — | The MESA level: 2, 3 or 4, one table for the three. | default (ngspice: 2) | none |")
     body.extend(extra_rows)
     out.extend(body)
     out.append("")
@@ -247,6 +251,8 @@ def exclusions(devices):
         if any(r.typ == "real vector" for r in rows):
             out.append(f"| `ic` (the vector of initial conditions) | {device.key} | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |")
         names = {r.ngspice for r in rows}
+        if device.key == "mesa":
+            names.discard("level")
         if names & {"level", "version", "vers", "vref"}:
             out.append(f"| {', '.join('`%s`' % n for n in sorted(names & {'level', 'version', 'vers', 'vref'}))} | {device.key} | `level-version`: the module |")
         if device.keywords:
@@ -266,6 +272,7 @@ INTROS = {
     "hfet1": "ngspice: element `Z`, `.model ... nhfet|phfet level=5` (`hfet1/`). The Cappy HFET with the dual-junction gate: `m1d`, `m2d`, `m1s`, `m2s` are the exponents of the gate-drain and gate-source junctions.",
     "hfet2": "ngspice: element `Z`, `.model ... nhfet|phfet level=6` (`hfet2/`). The HFET with a charge-control channel of its own; its parameter table is not `Hfet1`'s.",
     "bjt": "ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon model with the extensions of ngspice (`nkf`, the quasi-saturation set `rco`, `vo`, `gamma`, `qco`, the temperature coefficients). The substrate is a port (`s`, design 3.1 rule 5); `rc`, `re`, `rb` above zero give the internal collector, emitter and base nodes, and the substrate junction hangs from the collector or from the base by `subs`.",
+    "vdmos": "ngspice: element `M`, `.model ... vdmos|vdmosn|vdmosp` (`vdmos/`). The power MOSFET on the level-1 channel with the body diode, the gate-drain and drain-source capacitances and the quasi-saturation of the drift region. Ports `d, g, s`; `VdmosSelfHeating` below adds the thermal ports `tj, tcase`.",
     "mos1": "ngspice: element `M`, `.model ... nmos|pmos level=1` (`mos1/`). Shichman-Hodges with the Meyer gate capacitances; `rd`, `rs` (or `rsh` with `nrd`, `nrs`) give the internal drain and source nodes.",
     "mos2": "ngspice: element `M`, `level=2` (`mos2/`). The Grove-Frohman model with the saturation voltage from the solution of a quartic, the narrow-channel and short-channel corrections, and the Meyer capacitances.",
     "mos3": "ngspice: element `M`, `level=3` (`mos3/`). The semi-empirical short-channel model: `eta`, `theta`, `kappa`, `delta` and the Meyer capacitances.",
@@ -274,18 +281,20 @@ INTROS = {
 }
 
 PORTS = {"jfet": "d: Electrical, g: Electrical, s: Electrical", "bjt": "c: Electrical, b: Electrical, e: Electrical, s: Electrical", "mos": "d: Electrical, g: Electrical, s: Electrical, b: Electrical"}
-MODULES = {"jfet": "Jfet", "jfet2": "Jfet2", "mes": "Mesfet", "mesa": "Mesa", "hfet1": "Hfet1", "hfet2": "Hfet2", "bjt": "Bjt", "mos1": "Mos1", "mos2": "Mos2", "mos3": "Mos3", "mos6": "Mos6", "mos9": "Mos9"}
+MODULES = {"vdmos": "Vdmos", "jfet": "Jfet", "jfet2": "Jfet2", "mes": "Mesfet", "mesa": "Mesa", "hfet1": "Hfet1", "hfet2": "Hfet2", "bjt": "Bjt", "mos1": "Mos1", "mos2": "Mos2", "mos3": "Mos3", "mos6": "Mos6", "mos9": "Mos9"}
 
 PAGES = {
     "jfet": {"title": "jfet", "namespace": "std::spice::jfet", "devices": ["jfet", "jfet2"], "source": "jfet", "task": "T55"},
-    "mesfet": {"title": "mesfet", "namespace": "std::spice::mesfet", "devices": ["mes"], "source": "mesfet", "task": "T55"},
+    "mesfet": {"title": "mesfet", "namespace": "std::spice::mesfet", "devices": ["mes", "mesa", "hfet1", "hfet2"], "source": "mesfet", "task": "T55"},
     "bipolar": {"title": "bipolar", "namespace": "std::spice::bipolar", "devices": ["bjt"], "source": "bipolar", "task": "T62"},
-    "mosfet": {"title": "mosfet", "namespace": "std::spice::mosfet", "devices": ["mos1", "mos2", "mos3", "mos6", "mos9"], "source": "mosfet", "task": "T67"},
+    "mosfet": {"title": "mosfet", "namespace": "std::spice::mosfet", "devices": ["mos1", "mos2", "mos3", "mos6", "mos9", "vdmos"], "source": "mosfet", "task": "T67"},
 }
 
 
 def ports_of(key):
     """The ports of a module of the device `key`."""
+    if key == "vdmos":
+        return PORTS["jfet"]
     if key.startswith("mos"):
         return PORTS["mos"]
     return PORTS["bjt"] if key == "bjt" else PORTS["jfet"]
@@ -301,6 +310,9 @@ def render(name, notes):
     for device in chosen:
         text, skipped = section(device, MODULES[device.key], ports_of(device.key), INTROS[device.key])
         out.extend(text)
+        if device.key == "vdmos":
+            out.extend(["## `VdmosSelfHeating(d, g, s, tj, tcase)`", "",
+                        "The same params as `Vdmos` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It computes the temperature from `device_kelvin(...) + potential(tj)` and gives the dissipated power to `tj`; `rthjc`, `rthca`, `cthj`, `rth_ext`, `derating` are the thermal network of the model and are read by this module only.", ""])
     out.extend(exclusions(chosen))
     out.append("## Decisions taken")
     out.append("")
@@ -326,15 +338,19 @@ FAMILY_NOTES = {
         "**`Jfet2` is a module of its own** (design 3.1 rule 1: `level=2` selects another table). The Parker-Skellern equations are `Jfet2`'s; its params `hfe1`, `hfe2`, `hfg1`, `hfg2`, `lfg1`, `lfg2`, `acgam` have no description in ngspice's table and are the coefficients of `jfet2load.c` that the model task names.",
         "**`vtotc`, `betatce` and `xti` are `Option<f64>`**: `jfettemp.c` reads their given-ness (`vtotc` given selects `vto + vtotc ΔT` over `vto - tcv ΔT`; `betatce` given selects `beta 1.01^(betatce ΔT)` over `beta (T / tnom)^bex`; `xti` given adds the `pow` term).",
     ],
-    "mesfet": [
-        "**`area` is an instance param** as in the JFET; ngspice's alias `m` of `area` for the MESFET is not a param (design 3.2 rule 1).",
-    ],
     "bipolar": [
         "**`subs` is `Option<i32>`**: left out it is 1 (vertical) for an `npn` and -1 (lateral) for a `pnp`; any other value is replaced by that default, as `bjtsetup.c` does (design 3.5 rule 2).",
         "**`areab` and `areac`** are `Option<f64>`, left out the emitter `area`.",
         "**The quasi-saturation set `rco`, `vo`, `gamma`, `qco`, `vg`, `cn`, `d`** is part of this module; ngspice enables it by `rco` above zero.",
     ],
+    "mesfet": [
+        "**`area` is an instance param** as in the JFET; ngspice's alias `m` of `area` for the MESFET is not a param (design 3.2 rule 1).",
+        "**`Mesa` carries `level` as the enum `MesaLevel`** (levels 2, 3, 4 share one table, design 3.1 rule 2); the params of level-specific equations are `Option` or defaulted as the map says and the model task lists, per level, which it reads.",
+        "**`m` of `Mesa`, `Hfet1`, `Hfet2` is the model's knee exponent and is `m_knee`**; the instance `m` is the multiplier (design 3.2 rule 2).",
+        "**`Hfet1` and `Hfet2` are modules of their own**: ngspice's levels 5 and 6 have different tables. `Hfet1`'s `gatemod` is an `i32` selector.",
+    ],
     "mosfet": [
+        "**`Vdmos` has the model `m` renamed `mj`** (the body-diode grading) and keeps the instance `m` as the multiplier; its `vdmos`, `vdmosn`, `vdmosp` keywords are the enum `VdmosPolarity`.",
         "**Which of `vto`, `kp`, `gamma`, `phi` is computed when left out**, per level (`mos*temp.c`, `mos*setup.c`): `phi` from `nsub` (and `tox`), `gamma` from `nsub` and `tox`, `kp` from `u0` and `tox`, `vto` from `nsub`, `tox`, `nss`, `tpg`; each is `Option<f64>` and the body computes it in ngspice's order.",
         "**The model's `ps` of level 6 is `ps_sat`** and the instance `ps` is the source perimeter (design 3.2 rule 2); `as` is `as_`.",
         "**`l` and `w` are `Option<f64>`**: left out they are ngspice's built-in `defl` and `defw` (100 µm), written in the body (design 3.4 rule 6); `ad` and `as_` are `Option<f64>`, left out 0.",
