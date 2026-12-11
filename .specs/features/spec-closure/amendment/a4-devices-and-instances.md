@@ -1,8 +1,9 @@
-# Amendment A4: how an expression enters a module; constants; instance settings
+# Amendment A4: devices, operands, constants and instance multiplicity
 
-**Status: draft for the user's review, 2026-12-11.** Nothing here is applied: `spec.md`, `design.md`, `tasks.md` and
-`docs/spec/` are unchanged. One refinement pass, iterated three times on the user's words of the day. Every decision
-carries a confidence index (section 7); what is the user's to decide is in section 8.
+**Status: decided 2026-12-11.** The four open decisions of the draft were decided on 2026-12-11 by the orchestrator
+under the user's delegation ("Tu está no comando"); each is recorded in section 8 with its reasoning. Every decision
+of section 7 is at 85 or more. Nothing here is applied yet: `spec.md`, `design.md`, `tasks.md` and `docs/spec/` are
+unchanged, and the orchestrator applies this file after the lane that is rewriting `tasks.md` has merged.
 
 The user's words, in order:
 
@@ -14,7 +15,7 @@ The user's words, in order:
    avaliação e passar o v(a) v(b) i(a, b) para o closure. Isso não modifica a linguagem mas cria a restrição que
    apenas natures podem entrar na lista de ports e o closure vira um param".
 
-The file keeps its name (`a4-analog-type.md`) although the lead option no longer adds a type.
+The file was first named `a4-analog-type.md`; no type is added, so it was renamed.
 
 ## Summary
 
@@ -23,20 +24,18 @@ The file keeps its name (`a4-analog-type.md`) although the lead option no longer
   with the probes of its own ports. No new type, no new rule of evaluation. A value type in such a port list is a
   new error, `E0324`.
 - **(d) cannot be the whole rule.** `ddt`, `idt`, `limit`, `noise`, `slew`, `cross` and some twenty more are modules
-  whose input is a value input: `ddt(c * v(p, n))`. With no value input at all they have no MSL signature. Three precise
-  cases are in section 1.3. What becomes of the input of an **operator** (a module with a result) is the one question
-  that blocks A4 (question 1). The recommendation is the smallest change: an operator keeps its **operands**, typed
-  and staged as a function's parameters are, and read by name as P5.4 already says.
-- **`Analog<T>` as a nominal type and the trait form `impl Analog<Output = T>` are both set aside.** They are scored
-  in section 1.2; the nominal type survives only as option (ii) of question 1, specified in section 1.6 so that
-  either answer can be applied without another round.
+  whose input is an expression: `ddt(c * v(p, n))`. With no such input they have no MSL signature. Three precise
+  cases are in section 1.3. **Decided: a module with a result keeps its operands**, typed and staged as a function's
+  parameters are. The line falls between what is *placed* and what is *called*, and it is not a type.
+- **`Analog<T>` as a nominal type and the trait form `impl Analog<Output = T>` are both rejected.** They are scored
+  in section 1.2; section 1.6 keeps the specification of the nominal type as a record of what was not chosen.
 - **Constants**: `std::constants` gains the physical constants with full-word names and CODATA 2018 digits; the math
   constants become associated constants of the float types; `std::spice::constants` keeps only what has ngspice's
   digits. `Q`, `K_B`, `EPS0` and `E` are renamed.
-- **Instance settings**: two `std` traits a module implements, `InstanceMultiplicity` and `InstanceTemperature`. The
-  elaborator folds each down the instance tree. Multiplicity is applied by the simulator (flows and noise), not by
-  the model. ngspice's `m` is four different rules, so each `std::spice` device adopts the trait only where ngspice's
-  code is that rule, and a twin at `m ≠ 1` decides.
+- **Instance multiplicity**: one `std` trait a module implements, `InstanceMultiplicity`. The simulator applies it
+  (flows and noise), not the model. ngspice's `m` is four different rules, so each `std::spice` device adopts the
+  trait only where ngspice's code is that rule, and a twin at `m = 3` decides.
+- **Temperature does not change.** No trait is added: `temperature()` and `device_kelvin` stay as they are.
 - **Nothing running now changes.** SM-02 and T48 to T54 are untouched. T56 and T57 can be released as written, marked
   Rework. The device restriction and the library's migration land in phase 7, after phase 6 gives closure params.
 
@@ -108,20 +107,33 @@ over control ports) or a result. *(the user's (d))*
 probes of its own ports. The closure is a bound param value: its content stage is at most `param` (P2.10), so it
 captures params and constants of the placer and nothing else. Nothing new is needed; ELAB-09 already gives the param.
 
-**M3. An operator keeps operands** *(recommended answer to question 1)*. A module with a result may list, after its
-carrier ports, parameters of value types: its **operands**. An operand is bound by the one argument rule (P5.1), may
-be optional (`Omittable`), is typed as a function's parameter is, and takes the stage its T1 row admits (`continuous`,
-or what `#[stage]` says on an intrinsic). It is read by name: the instance reads the placer's expression (P5.4,
-unchanged). §8.1.4's sentence "any value type makes a value input" is replaced by M1 and M3; "value input" as a kind
-of port is gone, and the T1 row is renamed "operand of an operator".
+**M3. A module with a result is called, and its operands are the arguments of the call** *(decided, section 8)*.
+A module with a result may list, after its carrier ports, parameters of value types: its **operands**. An operand is
+bound by the one argument rule (P5.1), may be optional (`Omittable`), is typed as a function's parameter is, and takes
+the stage its T1 row admits (`continuous`, or what `#[stage]` says on an intrinsic). At each evaluation that reads
+it, it is a value carried with its partials, exactly as the argument of `exp(x)` is. The instance reads the placer's
+expression (P5.4, unchanged), so the value is the one the expression has in the reader's context.
+
+The sentence the spec gets, in §8.1.4, so that this does not read as an exception:
+
+> **A module with no result is placed: its list is a port list, and names the carriers it is wired to. A module with
+> a result is called: its list is an argument list, and after its carrier ports it takes operands, bound and typed as
+> the arguments of a function are (§3.2).**
+
+Checked against the principles. P5.1 already binds "a function, a method, a constructor, a core primitive and a
+placement" by one rule, so an operand is an argument under the rule that exists. P5.3 still makes the call an
+instance with a path. P5.4's first sentence becomes "an operand is a connection"; its content does not change. P4
+is untouched: the operand's row of T1 keeps its stage. P1 to P3 are not involved. The thirteen exceptions stay
+thirteen: `E0324` is the error of the sentence above (a value type in a port list), as `E0302` is the error of "a
+module without `-> T` ends with no expression"; neither is a rule for one form. "Value input" as a kind of port is
+gone, and the T1 row is renamed "operand of a module with a result".
 
 **M4. A result stays what SM-02 made it**: a named value of the instance, read any number of times. SM-02 and T48 to
 T54 do not change.
 
 **M5. The stage is not in the type.** P4 is unchanged: every expression has a type and a stage. Inside an `analog`
 block or a `fn`, `x + v(a, b)` has the type `f64` and the stage `continuous`: at one iterate it is a number, with a
-tangent. What is "not a number" is the expression that crosses into a device, and M1 and M2 remove it from the port
-list.
+tangent. The user's objection was to a number in a device's port list, the structural side; M1 and M2 remove it there.
 
 What each part of the brief becomes under this model:
 
@@ -181,28 +193,35 @@ places nothing), so there is one place for state.
 result (checked: `analog.msl`, `monitor.msl`, `convert.msl`, `nets.msl`, `core.msl`). In `std::spice`, four:
 
 ```rust
-/// What a behavioural source hands to its expression.
-pub struct BehavioralInputs<const V: usize, const I: usize> {
-    /// The potentials of `controls`, each to the reference.
-    pub v: [f64; V],
-    /// The flows of the sensing branches.
-    pub i: [f64; I],
-    /// The time of the solve; the device's temperature in degrees Celsius; the frequency of the sweep point.
+/// What a behavioural source's expression may read besides its controls (ngspice: `time`, `temper`, `hertz`).
+pub struct BehavioralEnvironment {
+    /// The time of the solve [s].
     pub time: f64,
+    /// The device's temperature [°C].
     pub temper: f64,
+    /// The frequency of the sweep point [Hz].
     pub hertz: f64,
 }
 
-pub module BehavioralVoltageSource<const V: usize, const I: usize, F: Fn(BehavioralInputs<V, I>) -> f64>(
+/// A voltage that is an expression of node voltages.
+pub module BehavioralVoltageSource<const V: usize, F: Fn([f64; V], BehavioralEnvironment) -> f64>(
     p: Electrical, n: Electrical,
     controls: [Electrical; V],
-    sense_p: [Electrical; I], sense_n: [Electrical; I],
 ) {
     /// The expression (ngspice: `v=`).
     value: F;
     // tc1, tc2, reciproctc, m, reciprocm, temp, dtemp as today
 }
-// BehavioralCurrentSource: the same list, `value: F` (ngspice: `i=`).
+
+/// The same, with branch currents: each `(sense_p[k], sense_n[k])` is a short the device owns, whose flow is read.
+pub module SensingBehavioralVoltageSource<const V: usize, const I: usize, F: Fn([f64; V], [f64; I], BehavioralEnvironment) -> f64>(
+    p: Electrical, n: Electrical,
+    controls: [Electrical; V],
+    sense_p: [Electrical; I], sense_n: [Electrical; I],
+) {
+    value: F;
+}
+// BehavioralCurrentSource and SensingBehavioralCurrentSource: the same lists, `value: F` (ngspice: `i=`).
 
 pub module VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical, n: Electrical) {
     /// The transient waveform: a template of `pulse`, `sine`, …; left out, none.
@@ -213,7 +232,9 @@ pub module VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical,
 ```
 
 `time`, `temper` and `hertz` are arguments because ngspice's `B` expressions read them and a bound param value may
-not (point 3). The waveform is a template param because it has state and events (`pulse` holds three signals and a
+not (point 3). The sensing form is a module of its own because a port is never optional: §22.13 rule 7 already says
+that a list of terminals a device accepts is a module. The four modules share one function for the factor of
+`asrcload.c`. The waveform is a template param because it has state and events (`pulse` holds three signals and a
 `digital` block): a closure cannot be one, and a template is how a stateful thing is a param (§8.4). `Waveform` is a
 trait of `std::spice::source` with one constant, `GIVEN: bool`, so that the source knows whether to fall back to
 `dc`. The fallback if a generic default of template type does not check when phase 7c lands is a node port,
@@ -222,19 +243,41 @@ no other.
 
 The compatibility rows are in section 6.
 
-**7. The call site.** ngspice: `B1 out 0 V = 2*v(a)*i(vin)`.
+**7. The call site.** ngspice: `B1 out 0 V = 2*v(a)*i(vin)`, and the common case `B2 out 0 V = 2*(v(a) - v(b))`.
 
 ```rust,fragment
 // today
 let b1 = BehavioralVoltageSource {}(y, gnd, 2.0 * v(a) * i(vin_p, vin_n));
-// (d)
-let b1 = BehavioralVoltageSource(y, gnd, [a], [vin_p], [vin_n]) { value: |x| 2.0 * x.v[0] * x.i[0] };
+let b2 = BehavioralVoltageSource {}(y, gnd, 2.0 * (v(a) - v(b)));
+// (d), final form
+let b1 = SensingBehavioralVoltageSource(y, gnd, [a], [vin_p], [vin_n]) { value: |[a], [vin], _| 2.0 * a * vin };
+let b2 = BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * (a - b) };
 ```
 
-Longer by the two lists. What it buys: the device names what it reads, so its terminals and its Jacobian columns
-are in its signature. What it costs, said plainly:
+**The lighter form, found inside (d) with no new concept.** The first draft handed the closure one struct
+(`|x| 2.0 * x.v[0] * x.i[0]`). Three things lighten it, each a rule the language has:
 
-- a differential control is two entries and a subtraction (`x.v[0] - x.v[1]`);
+- **The closure's parameters are array patterns**, so the controls are named where they are used: `|[a, b], _|`. A
+  closure parameter takes an irrefutable pattern (§1.6), an array pattern of the array's length is one (EVAL-05
+  AC 2), and its type comes from the `Fn` bound (CALL-02 AC 1). The expression then reads as ngspice's does.
+- **`V` and `I` are inferred** from the array arguments (CALL-02 AC 2): no `::<1, 1>`.
+- **The sensing lists are a second module**, so the common case carries no empty `[]`, `[]` (§22.13 rule 7).
+
+What was tried and does not work:
+
+- *Named control ports through a bundle.* The closure would take the bundle and probe its fields (`|c| 2.0 *
+  v(c.a)`). A closure that probes has content stage `continuous`, and a bound param value admits `param` (P2.10,
+  `E0321`). Letting it through is exactly the value input (d) removes.
+- *Named arguments of the closure.* A call through a closure is positional (§3.2.16, `E0140`); and the names would
+  have to be declared by the module, which cannot know them.
+- *Dropping the environment argument.* ngspice's expressions read `time`, `temper` and `hertz`; without the argument
+  those sources are not expressible. It costs `, _` where it is not read.
+
+So the form above is the lightest (d) allows. It stays longer than today's by the list of controls, and that list is
+what (d) is for: the device's terminals are in its placement.
+
+What it costs, said plainly:
+
 - a current is sensed in series, so the netlist gains a pair of ports where ngspice names a source;
 - `B1 y 0 V = ddt(v(a)) * 1n` needs a helper node in the placer (`signal d: State;` and `v(d) +> ddt(v(a));`), then
   `d` as a control: a closure places nothing. It is expressible; it is one node more than today.
@@ -252,10 +295,9 @@ inside an array"); a closure parameter is not typed from the bound (`E0181`). Al
 closes (ELAB-09 in phase 6, ELAB-06 AC 1 in phase 6, CALL-02 AC 1 in phase 4). So "(d) does not change the language"
 holds of the amended spec, and (d) cannot run before phase 6. The plan of section 6 follows from that.
 
-### 1.6 Option (ii) of question 1, specified: `Analog<T>` for operands
+### 1.6 Not chosen: `Analog<T>` for operands
 
-Only if the user wants the type of an operand to say that it is an expression. It is the correct form of option
-(a), and it adds no principle statement:
+Kept as a record. It is the correct form of option (a), and it was not chosen (section 8, decision 4):
 
 - `pub extern "intrinsic" struct Analog<T = f64>;` in `std::core`, in the prelude. It has no `Repr`, so it is an
   elaboration value by P2.1: its **leaf** is the site of the argument, its **environment** what the argument
@@ -272,7 +314,7 @@ Only if the user wants the type of an operand to say that it is an expression. I
   (`last_accepted -> f64?` is already the second kind).
 - Cost: 123 operator declarations and their documentation change spelling; SM-03's "a `let` of a type with `Repr`"
   must name `Analog<T>` too; ELAB-07 AC 1 gains one reference kind. T48 to T54 need a second pass for the result
-  type. This is why (i) is recommended.
+  type.
 
 ---
 
@@ -356,28 +398,21 @@ the parallel rule as a capability, and `std::spice` uses it exactly where ngspic
 
 ### 3.2 The capability
 
-Two traits in `std::core`, in the prelude. A module opts in by implementing one.
+One trait in `std::core`, in the prelude. A module opts in by implementing it.
 
 ```rust
 /// A module whose instance stands for `count` identical copies side by side, their matching nodes joined.
 pub trait InstanceMultiplicity {
     fn count(self) -> f64;
 }
-
-/// A module whose instance sets the temperature that its own blocks and its children read.
-pub trait InstanceTemperature {
-    /// The temperature, in kelvin, of this instance, given the temperature around it.
-    fn kelvin(self, surrounding: f64?) -> f64?;
-}
 ```
 
 `self` is the template (§3.1.4): the function reads the module's params, and it is judged at stage `analysis` (it
-may read `simparam`). The engine consults the two traits at the instance boundary, as the binder consults `Omittable`
-and `Lift` and `?` consults `Try`; the link is by declaration identity (P1.7).
+may read `simparam`). The engine consults the trait at the instance boundary, as the binder consults `Omittable` and
+`Lift` and `?` consults `Try`; the link is by declaration identity (P1.7).
 
-**Multiplicity: applied by the simulator.** The effective multiplicity `M` of an instance is the product of `count`
-over itself and every ancestor that implements the trait. The instance then behaves as `M` copies with matching
-nodes joined:
+**Applied by the simulator.** The effective multiplicity `M` of an instance is the product of `count` over itself
+and every ancestor that implements the trait. The instance then behaves as `M` copies with matching nodes joined:
 
 | On | What the simulator does |
 | --- | --- |
@@ -393,38 +428,35 @@ It is done by the elaborator when it builds the IR of each instance (a factor on
 no change to the ABI, the plan or the solvers, and the POM is not touched. `M` is an `analysis`-stage value; a param
 it reads stays settable.
 
-**Temperature: folded, read by the model.** `temperature()` in an instance is the fold of `kelvin` from the run's
-temperature down the instance tree: each module that implements the trait transforms what it inherits, for itself
-and for its children. A module that implements neither trait is unaffected, and `temperature()` in a design with no
-impl is the run's temperature, as today. §8.3.8 already calls it "the caller's temperature".
-
 **What this is not.** No name is implicit: §8.5.1 stays true (`m`, `dtemp` are ordinary names), and a placement that
 binds a param the module does not declare is still `E0320`. The decision of 2026-11-23 withdrew implicit params and
-automatic scaling together; A4 brings back the scaling and the per-instance temperature as an opt-in a model writes,
-and leaves the implicit params withdrawn. That it reverses half of that decision is question 3.
+automatic scaling together; A4 brings back the scaling as an opt-in a model writes, and leaves the implicit params
+withdrawn (decided, section 8).
 
 **The run's `multiplicity`** (the session parameter, `multiplicity()`) is unchanged: a value a `count` may read.
+
+**Temperature: no change** (decided, section 8). A trait `InstanceTemperature`, folded down the tree in the same
+way, was drafted and dropped: it removes no line from a model, and a `dtemp` on a block that heats what is under it
+was not asked for. `temperature()` stays the run's temperature in every instance (§8.5.2), and a device of
+`std::spice` keeps calling `std::spice::temperature::device_kelvin(temp, dtemp)`.
 
 ### 3.3 How `std::spice` simplifies, honestly
 
 ```rust
-// std::spice::instance, shared by every device
+// std::spice::multiplicity, shared by every device that adopts the trait
 pub fn parallel_count(m: f64?) -> f64 { m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY) }
-pub fn instance_kelvin(temp: f64?, dtemp: f64, surrounding: f64?) -> f64 { … }   // today's device_kelvin
 
 // in a model
-impl InstanceTemperature for Bjt { fn kelvin(self, surrounding: f64?) -> f64? { Some(instance_kelvin(self.temp, self.dtemp, surrounding)) } }
 impl InstanceMultiplicity for Bjt { fn count(self) -> f64 { parallel_count(self.m) } }
 ```
 
 - `Bjt` loses `let multiplier = …;` and eight `multiplier *` factors (`bjt.msl:449`, `:622` to `:720`). The noise of
   a device that implements the trait cannot be scaled wrongly or forgotten. The capacitors, `VCCS` and
   `CurrentSource` lose their factor.
-- Every model reads `temperature()` and none calls a helper with two params.
 - **What does not shrink**: the declarations `temp`, `dtemp`, `m` stay in each model, three lines with their
-  documentation. They are the model's catalogue (Appendix I prints them; ngspice's own tables repeat them). Removing
-  them needs a way for a trait to give a module params, which is a new concept of the language. It is not proposed
-  (question 4).
+  documentation, and so does the call of `device_kelvin`. The declarations are the model's catalogue (Appendix I
+  prints them; ngspice's own tables repeat them). Removing them needs a way for a trait to give a module params, a
+  new concept of the language; it is not added (decided, section 8).
 
 **Who adopts `InstanceMultiplicity`**, and how parity is kept:
 
@@ -437,41 +469,39 @@ impl InstanceMultiplicity for Bjt { fn count(self) -> f64 { parallel_count(self.
 | `CurrentControlledCurrentSource` | no | its sensing branch is its own, and the parallel rule would read one copy's share of the control |
 
 The gate is a twin: a device adopts the trait only if its parity twin at `m = 3` stays inside `ToleranceContract`,
-which is not edited. A device that fails it keeps ngspice's rule by hand and the table gains its reason. Every
-device adopts `InstanceTemperature`: `instance_kelvin` is today's `device_kelvin` with the run's temperature as an
-argument, so no number moves.
+which is not edited. A device that fails it keeps ngspice's rule by hand and the table gains its reason.
 
 ---
 
 ## 4. Spec changes
 
-Under the recommended answers. Each row is text the orchestrator moves in its phase.
+Under the decisions of section 8. Each row is text the orchestrator moves in its phase.
 
 | Part, section | Change |
 | --- | --- |
 | Part III §8 syntax | the `port` production: `( sigtype \| type )` stays in the grammar; the comment "a value type: a value input" becomes "a value type: an operand, in a module with a result (§8.1.4)" |
 | §8.1 intro and table | the row "value input" becomes "operand: `x: f64`, in a module with `-> T` only; an expression (§8.3)" |
-| §8.1.4 | rewritten: a nature, an array of natures or a bundle type makes a carrier or bundle port; a value type makes an **operand** and is legal only in a module with a result; in a module with no result it is `E0324` |
+| §8.1.4 | rewritten with the sentence of M3 (section 1.4): a module with no result is placed and its list names carriers; a module with a result is called and takes operands after its carrier ports. A value type in the list of a module with no result is `E0324` |
 | §8.1.5, §8.1.7, §8.1.8, §8.1.9, §8.1.13, §8.1.25 | "value input" becomes "operand" |
 | §8.1.14 | `E0811` is said of an operator placed as the top |
 | §8.1.19 | adds: a bound closure's environment is recomputed at a host `set` of a param it captured (§8.1.23); the leaf is fixed |
 | §8.1 errors | new row `E0324`: a value type in the port list of a module with no result |
 | §8.3 intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13, §8.3.18 | "value input" becomes "operand"; §8.3.1 adds that the expression is elaborated in the placer and reads the placer's names as a closure over the body would (P2.2), its stage its content stage (P2.6). The paragraph "an instance with a value input is named like any other" is said of an operator bound by a `let` |
 | §8.4 | new example: a device that takes an expression (a closure param over control ports) and one that takes a stateful thing (a template param) |
-| §8.5 | retitled "Instance settings and extern modules". §8.5.2 and §8.5.3 rewritten for the two traits and the fold; the multiplicity table of 3.2; §8.5.5 shows the `impl` instead of the body `let`. §8.5.1 and §8.5.4 stay |
+| §8.5 | §8.5.3 ("nothing scales or offsets a model") is rewritten: a module that implements `InstanceMultiplicity` is scaled, by the table of 3.2; §8.5.5 shows the `impl` beside the body `let`. §8.5.1, §8.5.2 (temperature and `multiplicity()` are the run's) and §8.5.4 stay |
 | Part I §1 constants table (`part_i_values.md:80` to `:101`) | the table of 2.2 |
 | Part I §3 rule 13, §3.3 | "a value input" becomes "an operand" |
 | Part II §6 rule 17 | "no probe is scaled by a multiplicity" becomes the two probe rows of 3.2 |
 | Part IV §11 rule 3, rule 5, rule 13 | "value inputs" becomes "operands" |
-| §14 table, rule 5; §14.1.6; §14.4.6; §14.8 | "value inputs" becomes "operands"; §14.1.6 and the noise rule (`part_vii_stdlib.md:712`) cite §8.5 for the scaling; §14.4 says `temperature()` is the instance's |
+| §14 table, rule 5; §14.1.6; §14.4.6; §14.8 | "value inputs" becomes "operands"; §14.1.6 and the noise rule (`part_vii_stdlib.md:712`) cite §8.5 for the scaling; §14.4 is unchanged |
 | Part VI §21 rule 8 (`part_vi_io.md:260`) | reworded: the settings are no params; `m` is a param where a model declares it |
 | Part VII §22 constants; §22.2.2 (`vt`) | the new names |
-| §22.8 | the two traits |
-| §22.13 rules 5, 10, 11 | rule 5: what `std::spice::constants` keeps (2.3); rule 10: every device implements `InstanceTemperature`; rule 11: the adoption table of 3.3. New rule: a device takes an expression as a closure param and a waveform as a template param |
-| Appendix B.2.1 (T1) | the row "argument of a value input" is renamed "operand of an operator"; no stage moves |
-| Appendix G | G.54 gains the line "2026-12-11, A4: the scaling and the per-instance temperature return as traits a module implements; the implicit params stay withdrawn"; a new entry records why a type for every continuous value and the trait form were rejected (1.2) |
-| Appendix H | H.2 gains the math constants; H.8 the two traits |
-| Appendix I | regenerated from the sources: I.2 shrinks, I.3 becomes `std::spice::instance`, I.5 shows the new source signatures |
+| §22.8 | the trait `InstanceMultiplicity` |
+| §22.13 rules 5, 10, 11 | rule 5: what `std::spice::constants` keeps (2.3); rule 10 unchanged; rule 11: the adoption table of 3.3. New rule: a device takes an expression as a closure param over its control ports (with a sensing module where it reads currents) and a waveform as a template param |
+| Appendix B.2.1 (T1) | the row "argument of a value input" is renamed "operand of a module with a result"; no stage moves |
+| Appendix G | G.54 gains the line "2026-12-11, A4: the scaling returns as a trait a module implements; the implicit params stay withdrawn and the temperature stays the run's"; a new entry records why a type for every continuous value and the trait form were rejected (1.2) |
+| Appendix H | H.2 gains the math constants; H.8 the trait |
+| Appendix I | regenerated from the sources: I.2 shrinks, `std::spice::multiplicity` is added, I.5 shows the new source signatures |
 | `amendment/principles.md` | P5.4's first sentence: "An operand is a connection"; P2.10 gains the sentence on the environment (point 3 of 1.5); T1 row 20 renamed; the code map gains `E0324` |
 | `design.md` | P5: "an instance with a value input keeps its path" is said of an operator; the Rework table gains the T56/T57 row |
 
@@ -504,9 +534,10 @@ New ids continue the scheme by subject. One EARS sentence per line.
 
 **SM-19. The behavioural sources take a closure (A4).**
 
-1. The system SHALL declare `BehavioralVoltageSource` and `BehavioralCurrentSource` with `controls`, `sense_p`, `sense_n` and the param `value: F`, `F: Fn(BehavioralInputs<V, I>) -> f64`, each sensing branch a short the device owns.
-2. WHEN `BehavioralVoltageSource(y, gnd, [], [s], [t]) { value: |x| 2000.0 * x.i[0] }` is placed THEN `op`, `dc` and a transient SHALL give the closed-form values of SM-10's test, and `ac` its small-signal gain.
-3. WHEN a twin of the `B` family runs THEN it SHALL match ngspice within `ToleranceContract`, `tc1`, `tc2`, `reciproctc`, `m` and `reciprocm` included.
+1. The system SHALL declare `BehavioralVoltageSource` and `BehavioralCurrentSource` with `controls` and the param `value: F`, `F: Fn([f64; V], BehavioralEnvironment) -> f64`, and `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `controls`, `sense_p`, `sense_n` and `F: Fn([f64; V], [f64; I], BehavioralEnvironment) -> f64`, each sensing branch a short the device owns.
+2. WHEN `SensingBehavioralVoltageSource(y, gnd, [], [s], [t]) { value: |[], [i], _| 2000.0 * i }` is placed THEN `op`, `dc` and a transient SHALL give the closed-form values of SM-10's test, and `ac` its small-signal gain.
+3. WHEN `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * (a - b) }` is placed THEN the system SHALL infer `V = 2`, type the closure's parameters from the bound, and force `2 (v(a) − v(b))`.
+4. WHEN a twin of the `B` family runs THEN it SHALL match ngspice within `ToleranceContract`, `tc1`, `tc2`, `reciproctc`, `m` and `reciprocm` included.
 
 **SM-20. The independent sources take a waveform template (A4).**
 
@@ -536,16 +567,11 @@ New ids continue the scheme by subject. One EARS sentence per line.
 5. WHEN `count` reads a param and the host `set`s it THEN the next analysis SHALL use the new value.
 6. IF `count` is not finite or not positive in a run THEN the analysis SHALL fail with `E0105` naming the instance.
 
-**INST-02. Temperature is folded down the instance tree (A4).**
-
-1. WHEN a module implements `InstanceTemperature` THEN `temperature()` in its blocks and in every instance under it SHALL be `kelvin(self, t)`, `t` the temperature around it.
-2. WHEN no module of a design implements the trait THEN `temperature()` SHALL be the run's temperature in every instance.
-
 **SM-22. The devices of `std::spice` use the traits (A4).**
 
 1. WHEN a device of the adoption table of section 3.3 is run at `m = 3` THEN its twin SHALL match ngspice within `ToleranceContract`.
 2. The system SHALL hold, for every device that does not implement `InstanceMultiplicity`, a row of §22.13 rule 11 with the reason.
-3. WHEN the parity suite runs after every device implements `InstanceTemperature` THEN no number SHALL move.
+3. WHEN the parity suite runs at `m = 1` after the adoption THEN no number SHALL move.
 
 **Amended.**
 
@@ -573,7 +599,7 @@ moves. Lane X continues.
 | T56, T57 (SM-11) | released as written, marked **Rework**: the fixture's source is re-pinned by A4-12. T56's metadata rule stays needed for an operator bound by a `let` |
 | T66 to T68 (SM-10) | proceed as written on today's lowering; the B-source fixture is re-pinned by A4-11 |
 | Phase 7's hoisting tasks (T310, T312) | proceed as written: operators stay instances with a path |
-| T313 "A value input is a connection" | amended: "An operand is a connection; a device has none". It adds `E0324` and CALL-06, CALL-07 |
+| T313 "A value input is a connection" | amended: "An operand is an argument of a call; a module with no result has none". It adds `E0324` and CALL-06, CALL-07 |
 
 **New tasks.**
 
@@ -587,11 +613,11 @@ moves. Lane X continues.
 | A4-6 | 6f, front end (after the ELAB-09 task) | A closure param called in `analog` with probes: partials, `ddx`, `E0350` in the body. Executor: Opus | ELAB-12 AC 1, 2, 5 |
 | A4-7 | 6f, front end and `piperine-api` | The environment of a bound closure is recomputed at a host `set`; the captured param stays settable | ELAB-12 AC 3, 4 |
 | A4-8 | 7a, front end (with T313) | `E0324`; operands by CALL-01; the census of the 57 device declarations, each fixture rewritten or pinned as refused | CALL-06, CALL-07 |
-| A4-9 | 7a, front end | The instance settings: the two traits in `std::core`, the fold in the elaborator, the factors on contributions and densities. Executor: Opus | INST-01, INST-02 |
+| A4-9 | 7a, front end | Instance multiplicity: the trait in `std::core`, the product down the instance tree, the factors on contributions and densities. Executor: Opus | INST-01 |
 | A4-10 | 7a, `piperine-parity` | The equivalence test (count `M` against `M` instances) in `op`, `ac`, transient and `noise` | INST-01 AC 4 |
-| A4-11 | 7c, `std::spice` | The behavioural sources in closure form; SM-10's and the `B` family's fixtures re-pinned | SM-19 |
+| A4-11 | 7c, `std::spice` | The four behavioural sources in closure form; SM-10's and the `B` family's fixtures re-pinned | SM-19 |
 | A4-12 | 7c, `std::spice` (after templates) | The independent sources with a waveform template; every twin that places one; SM-11's fixture re-pinned; the sample-for-sample test | SM-20 |
-| A4-13 | 7c, `std::spice` | `std::spice::instance`; each device implements `InstanceTemperature`; the adoption table by the `m = 3` twins | SM-22 |
+| A4-13 | 7c, `std::spice` | `std::spice::multiplicity`; each device of the adoption table implements `InstanceMultiplicity`, by its `m = 3` twin | SM-22 |
 | A4-14 | 11b, Book | The Book's listings: constants, the one device with a value input, the sources; under the Book review gate | TEXT-01 |
 
 `spice-models` resumes after the merge point with the sources and the `B` sources in today's form. Its remaining
@@ -604,8 +630,8 @@ call sites of two families, re-pinned once.
 | --- | --- | --- |
 | Accepted today, refused after | A value type in the port list of a module with no result (`module Amp(p: Electrical, gain: f64)`, `BehavioralVoltageSource(p, n, value: f64)`): `E0324`; the author writes a param | CALL-06 |
 | Accepted today, refused after | `VoltageSource {}(a, gnd, None)`, `CurrentSource {}(a, gnd, pulse { … }())` and both `Behavioral…Source` placements: the signatures of `std::spice` changed | SM-19, SM-20 |
-| Removed from the language | The prelude names `Q`, `K_B`, `EPS0`, `E`; `std::spice::constants::{PI, EULER_NUMBER, ROOT_TWO, LOG10_E, LOG2_E, SPEED_OF_LIGHT, CELSIUS_TO_KELVIN}`; `std::spice::temperature::device_kelvin` | NAME-14, SM-21, SM-22 |
-| Runs today, behaves otherwise after | None by A4 itself: a design with no `impl` of the two traits runs as today, and `multiplicity()` is unchanged. A `std::spice` device that adopts `InstanceMultiplicity` reports its named `let`s per copy where it reported totals | INST-01, SM-22 |
+| Removed from the language | The prelude names `Q`, `K_B`, `EPS0`, `E`; `std::spice::constants::{PI, EULER_NUMBER, ROOT_TWO, LOG10_E, LOG2_E, SPEED_OF_LIGHT, CELSIUS_TO_KELVIN}` | NAME-14, SM-21 |
+| Runs today, behaves otherwise after | None by A4 itself: a design with no `impl` of the trait runs as today, and `multiplicity()` is unchanged. A `std::spice` device that adopts `InstanceMultiplicity` reports its named `let`s per copy where it reported totals | INST-01, SM-22 |
 | Not a change | Every operator and its call sites (`ddt(x)`, `idt(x, 0.0)`, `slew(v(a), 1M, 1M)`); every `in` port given an expression; every result | CALL-07, COMPAT-02 |
 
 The last "behaves otherwise" row needs the user's word under COMPAT-01 only if a device's reported `let` is pinned by
@@ -615,69 +641,69 @@ a parity test at `m ≠ 1`; A4-13 checks and, where one is, keeps the total by a
 
 ## 7. Confidence
 
-A decision is high at 85 or more. Below that, the alternative and what settles it.
+Final scores, after the decisions of section 8. A decision is high at 85 or more; every one is.
 
-| # | Decision | Confidence | If under 85: alternative, and what settles it |
+| # | Decision | Confidence | Note |
 | --- | --- | --- | --- |
-| 1 | A device's port list holds carriers; a value type there is `E0324` (the user's (d)) | 92 | |
+| 1 | A module with no result lists carriers only; a value type there is `E0324` (the user's (d)) | 92 | |
 | 2 | An expression enters a device as a closure param fed with the probes of its ports | 90 | |
-| 3 | (d) cannot be the rule for operators: C1 to C3 | 95 | |
-| 4 | An operator keeps operands, typed as a function's parameters are, no new type (question 1, option i) | 78 | (ii) `Analog<T>` for operands, section 1.6; (iii) explicit closures; (iv) no operands. **The user's answer to question 1** |
+| 3 | (d) cannot be the rule for a module with a result: C1 to C3 | 95 | |
+| 4 | A module with a result keeps operands, typed as a function's parameters are; the line is placed against called, not a type | 90 | decided (i); was 78 |
 | 5 | A nominal `Analog<T>` for every continuous value is rejected | 93 | |
 | 6 | The trait form (b) is rejected | 93 | |
-| 7 | The stage stays out of the type; P4 unchanged | 88 | |
+| 7 | The stage stays out of the type; P4 unchanged | 90 | follows from 4 |
 | 8 | A current is sensed through a branch the device owns | 90 | |
 | 9 | A captured param re-evaluates at a host `set`; the leaf is fixed; the param is not structural | 86 | |
 | 10 | Partials and `ddx` through a closure param by EVAL-08 AC 2 and AC 3; AC 9 kept for operands | 90 | |
 | 11 | Results stay; SM-02 and T48 to T54 unchanged | 95 | |
 | 12 | T56, T57 and T66 to T68 released as written, as Rework; the restriction lands in phase 7 with its replacement | 87 | |
-| 13 | A waveform is a template param of the source | 85 | The written fallback (a `State` node port, two modules) is decided by A4-12's first test, not by taste |
-| 14 | `BehavioralInputs` carries `time`, `temper`, `hertz` as arguments | 85 | |
+| 13 | A waveform is a template param of the source | 85 | the fallback (a `State` node port) is decided by A4-12's first test |
+| 14 | The B-source form: array-pattern closure parameters, an environment argument, a sensing module of its own | 88 | the lighter form; three alternatives tried and ruled out (1.5 point 7) |
 | 15 | The physical constants, their names and digits (2.2) | 88 | |
-| 16 | `Q`, `K_B`, `EPS0`, `E` are removed, not kept as second names | 80 | Keep them one release with a warning. **The user's answer to question 2** |
+| 16 | `Q`, `K_B`, `EPS0`, `E` are removed at once, with the new name in the error | 92 | decided; was 80 |
 | 17 | The math constants are associated constants of the float types | 86 | |
 | 18 | `std::spice::constants` keeps the nine of 2.3; seven leave, held by a bit test | 92 | |
-| 19 | Multiplicity is a trait a module implements; the simulator scales flows and noise; the product goes down the tree | 85 | It reverses half of the decision of 2026-11-23: **question 3** |
+| 19 | Multiplicity is a trait a module implements; the simulator scales flows and noise; the product goes down the tree | 90 | decided (a) yes; was 85 |
 | 20 | The scaling is done by the elaborator on the IR; no ABI, plan or solver change | 85 | |
 | 21 | Each `std::spice` device adopts it only where ngspice's code is the parallel rule; the `m = 3` twin decides | 90 | |
-| 22 | Temperature is a second trait, folded the same way | 80 | Leave temperature as a function (`device_kelvin`) and add no trait: it removes no line from a model and its gain is the hierarchy alone. **Question 3** |
-| 23 | The declarations `temp`, `dtemp`, `m` stay in each model | 82 | A trait that gives a module params. **Question 4** |
-| 24 | The run's `multiplicity()` is unchanged | 85 | |
+| 22 | No `InstanceTemperature` trait; `temperature()` and `device_kelvin` unchanged | 93 | decided (b) no; the drafted trait was at 80 |
+| 23 | The declarations `temp`, `dtemp`, `m` stay in each model; no trait gives a module params | 92 | decided; was 82 |
+| 24 | The run's `multiplicity()` is unchanged | 87 | |
 
-What raised the numbers in this pass: the census of 180 declarations (decisions 1, 3, 4); the three probes on
-`main`'s binary (2, 12); ngspice-47's sources for eight devices (19, 21); the bit checks of the constants (15, 18);
-the nine points of (d) worked against `std::spice`'s own files (8, 13, 14).
+What raised the numbers: the census of 180 declarations (decisions 1, 3, 4); the three probes on `main`'s binary
+(2, 12); ngspice-47's sources for eight devices (19, 21); the bit checks of the constants (15, 18); the nine points
+of (d) worked against `std::spice`'s own files (8, 13, 14); the four decisions of section 8 (4, 16, 19, 22, 23).
 
-**Still under 85, each waiting on one answer:** 4 (question 1), 16 (question 2), 22 (question 3), 23 (question 4).
+**Under 85: none.** No question is open.
 
 ---
 
-## 8. Questions for the user
+## 8. Decisions
 
-**1. The input of an operator.** Your option (d) removes value inputs. It fits every device, and A4 adopts it for
-them. It does not fit `ddt(c * v(p, n))`, `idt(ki * v(e) + xi)` and the diode's `limit(v(ai, k), |new, old| …)`
-(section 1.3): these are modules whose input is the expression. Which do you want for a module with a result?
+Each was a question of the draft. **Decided 2026-12-11 by the orchestrator under the user's delegation** ("Tu está no
+comando"), for the user to review.
 
-- (i) It keeps its operands, typed like a function's parameters (`module slew(x: f64, …) -> f64`). No new type, no
-  call site changes. `x: f64` still appears, in an operator's argument list only, where it reads as it does in a `fn`.
-- (ii) The same, with the type saying it: `module slew(x: Analog, …) -> Analog` (section 1.6). One `std` type; 123
-  declarations respelled; the call sites unchanged.
-- (iii) Explicit closures: `ddt(|| c * v(p, n))`, read `x()`. No new concept; about 1 100 call sites change.
-- (iv) No operands at all: operators take nodes, and every intermediate value becomes a node.
+**1. The input of a module with a result: option (i).** It keeps its operands, typed like a function's parameters
+(`module slew(x: f64, …) -> f64`). *Decided 2026-12-11 by the orchestrator under the user's delegation.*
 
-**Recommendation: (i).** If "no `f64` as an input, anywhere" is the point, then (ii).
+The reasoning. An operator is called inside an evaluation; it is not placed in the structure. At each call its
+operand is a value, carried with its partials, exactly like the argument of `exp(x)`. The user's objection ("x +
+v(a, b) não é um número") was to a device's port list, the structural side, and (d) fixes that side. So the line
+falls between placed and called, and it is not a type. The spec says it in one sentence (M3, section 1.4), which is
+a statement of P5 and no exception. Not chosen: (ii) `Analog<T>` for operands (section 1.6), (iii) explicit closures
+at about 1 100 call sites, (iv) nodes only.
 
-**2. The old constant names.** `Q`, `K_B`, `EPS0` and `E` become `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`,
-`ELECTRIC_CONSTANT` and `EULER_NUMBER`. Remove the short names at once (a loud error with the new name in the help),
-or keep them for a while with a warning? **Recommendation: remove.**
+**2. The old constant names: removed at once.** `Q`, `K_B`, `EPS0` and `E` are gone with no transition period; a use
+of one is a loud error whose help names `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT` or
+`EULER_NUMBER`. *Decided 2026-12-11 by the orchestrator under the user's delegation.*
 
-**3. Instance settings reverse half of 2026-11-23.** That day you withdrew implicit `m` and `dtemp` and the automatic
-scaling ("nothing scales or offsets a model"). A4 keeps the implicit params withdrawn and brings back (a) the scaling
-by the simulator for a module that implements `InstanceMultiplicity`, and (b) a per-instance temperature for a module
-that implements `InstanceTemperature`. Confirm each. **Recommendation: (a) yes. (b) yes, knowing that it removes no
-line from a `std::spice` model: its gain is that a `dtemp` on a block heats everything under it.** If you want only
-fewer lines, say no to (b).
+**3. Instance settings.** *Decided 2026-12-11 by the orchestrator under the user's delegation.*
 
-**4. The three declarations.** `temp`, `dtemp` and `m` stay declared in every model. Removing them needs a trait
-that gives a module params (`impl SpiceInstance for Diode {}` and the three appear). That is a new concept of the
-language, against "isso não modifica a linguagem". **Recommendation: do not add it.**
+- (a) **Yes**: `InstanceMultiplicity`, with the scaling done by the simulator, adopted per device by ngspice's own
+  rule and checked by the `m = 3` twins. This reverses, for a module that opts in, the half of the decision of
+  2026-11-23 that said nothing scales a model; the implicit params stay withdrawn.
+- (b) **No** `InstanceTemperature` trait. It removes no line, and a hierarchical `dtemp` is not asked for: fewer
+  concepts. `device_kelvin` and `temperature()` stay as they are.
+
+**4. The three declarations stay.** No trait gives a module params: `temp`, `dtemp` and `m` are declared in each
+model. *Decided 2026-12-11 by the orchestrator under the user's delegation.*
