@@ -10,4 +10,4 @@ pub use current_source::CurrentSource;
 
 pub mod waveform;
 
-pub use waveform::{exponential, pulse, sine};
+pub use waveform::{amplitude_modulated, exponential, frequency_modulated, piecewise_linear, pulse, sine};

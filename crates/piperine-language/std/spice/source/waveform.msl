@@ -122,3 +122,176 @@ analog for exponential {
     let fall = (v1 - v2) * (1.0 - (-(now() - td2) / tau2).exp());
     potential(y) +> match stage { 0 => v1, 1 => v1 + rise, _ => v1 + rise + fall };
 }
+
+/// Whether the times of a list of corners increase (`vsrcpar.c` refuses a list that does not).
+fn corners_increase<const N: usize>(points: [(f64, f64); N]) -> bool {
+    let increasing = true;
+    for k in 1..N {
+        if points[k].0 <= points[k - 1].0 {
+            increasing = false;
+        }
+    }
+    increasing
+}
+
+/// The value of a list of corners at the time `t` of its own clock: the first value up to the first time, the last after
+/// the last, a straight line between (`vsrcload.c`).
+fn corners_value<const N: usize>(points: [(f64, f64); N], t: f64) -> f64 {
+    let value = points[N - 1].1;
+    if t <= points[0].0 {
+        value = points[0].1;
+    } else {
+        for k in 1..N {
+            if t > points[k - 1].0 && t <= points[k].0 {
+                let (t0, y0) = points[k - 1];
+                let (t1, y1) = points[k];
+                value = y0 + (y1 - y0) * (t - t0) / (t1 - t0);
+            }
+        }
+    }
+    value
+}
+
+/// Whether `t` is the time of a corner of the list other than the last: the places a repeat can begin (`vsrcpar.c`).
+fn corners_hold_time<const N: usize>(points: [(f64, f64); N], t: f64) -> bool {
+    let held = false;
+    for k in 0..N - 1 {
+        if points[k].0 == t {
+            held = true;
+        }
+    }
+    held
+}
+
+/// The index of the corner at time `t`, 0 when there is none.
+fn corner_at_time<const N: usize>(points: [(f64, f64); N], t: f64) -> usize {
+    let found = 0;
+    for k in 0..N {
+        if points[k].0 == t {
+            found = k;
+        }
+    }
+    found
+}
+
+/// The time, on the clock of the source, of the `c`th corner passed: the list in its order, then, when it repeats from
+/// the corner `head`, the corners after `head` again, shifted by one length of the repeat for each turn.
+fn corner_time<const N: usize>(points: [(f64, f64); N], head: usize, c: usize) -> f64 {
+    let per_turn = N - 1 - head;
+    let turn = if c < N { 0 } else { (c - N) / per_turn + 1 };
+    let index = if c < N { c } else { head + 1 + (c - N) % per_turn };
+    points[index].0 + turn as f64 * (points[N - 1].0 - points[head].0)
+}
+
+/// A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value
+/// after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is
+/// a time point.
+/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+pub module piecewise_linear<const N: usize>() -> f64 where N >= 2 {
+    /// The corners, time and value (ngspice: the list), the times increasing.
+    points: [(f64, f64); N] where corners_increase(points);
+    /// Repeat from this time of the list, one of its times but the last (ngspice: `r`); left out, no repeat.
+    r: Option<f64> where r.is_none() || corners_hold_time(points, r.unwrap_or(0.0));
+    /// Delay of the whole list [s] (ngspice: `td`).
+    td: f64 = 0.0;
+    signal corner: Bit<u32> = 0;
+    signal due: Bit<f64> = td + points[0].0;
+    signal more: Bit = true;
+    signal y: State;
+    potential(y)
+}
+
+digital<N> for piecewise_linear<N> {
+    on at(due) && more {
+        let next = corner as usize + 1;
+        let head = corner_at_time(points, r.unwrap_or(points[0].0));
+        corner <- next as u32;
+        due <- td + corner_time(points, head, next);
+        more <- r.is_some() || next < N;
+    }
+}
+
+analog<N> for piecewise_linear<N> {
+    let end = points[N - 1].0;
+    let head = r.unwrap_or(end);
+    let span = end - head;
+    let elapsed = now() - td;
+    let wrapped = if r.is_some() && elapsed > end { head + (elapsed - head) - span * ((elapsed - head) / span).floor() } else { elapsed };
+    potential(y) +> corners_value(points, wrapped);
+}
+
+/// A carrier modulated in frequency: `vo + va sin(2 pi fc (t - td) + phasec + mdi sin(2 pi fm (t - td) + phasem))` after
+/// `td`, 0 before it. `mdi` is limited to `fc / fm` and not below 0. `td` is a time point.
+/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+pub module frequency_modulated() -> f64 {
+    /// Offset [V or A] (ngspice: `vo`).
+    vo: f64;
+    /// Amplitude [V or A] (ngspice: `va`).
+    va: f64;
+    /// Carrier frequency [Hz] (ngspice: `fc`; 5 over the stop time when left out).
+    fc: f64;
+    /// Modulation index (ngspice: `mdi`).
+    mdi: f64 = 90.0;
+    /// Signal frequency [Hz] (ngspice: `fm`; 500 over the stop time when 0).
+    fm: f64 where fm != 0.0;
+    /// Delay [s] (ngspice: `td`).
+    td: f64 = 0.0;
+    /// Phase of the signal [degrees] (ngspice: `phasem`).
+    phasem: f64 = 0.0;
+    /// Phase of the carrier [degrees] (ngspice: `phasec`).
+    phasec: f64 = 0.0;
+    signal begun: Bit = false;
+    signal y: State;
+    potential(y)
+}
+
+digital for frequency_modulated {
+    on at(td) {
+        begun <- true;
+    }
+}
+
+analog for frequency_modulated {
+    let elapsed = now() - td;
+    let index = mdi.min(fc / fm).max(0.0);
+    let carrier = 2.0 * PI * fc * elapsed + phasec * PI / 180.0;
+    let signal_phase = 2.0 * PI * fm * elapsed + phasem * PI / 180.0;
+    potential(y) +> if begun && elapsed > 0.0 { vo + va * (carrier + index * signal_phase.sin()).sin() } else { 0.0 };
+}
+
+/// A carrier modulated in amplitude: `vo + (vmo + vma sin(2 pi fm (t - td) + phasem)) sin(2 pi fc (t - td) + phasec)`
+/// after `td`, 0 before it. `td` is a time point.
+/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+pub module amplitude_modulated() -> f64 {
+    /// Offset [V or A] (ngspice: `vo`).
+    vo: f64;
+    /// Modulation offset [V or A] (ngspice: `vmo`).
+    vmo: f64;
+    /// Modulation amplitude [V or A] (ngspice: `vma`).
+    vma: f64 = 1.0;
+    /// Signal frequency [Hz] (ngspice: `fm`; 5 over the stop time when left out).
+    fm: f64;
+    /// Carrier frequency [Hz] (ngspice: `fc`; 500 over the stop time when left out).
+    fc: f64;
+    /// Delay [s] (ngspice: `td`).
+    td: f64 = 0.0;
+    /// Phase of the signal [degrees] (ngspice: `phasem`).
+    phasem: f64 = 0.0;
+    /// Phase of the carrier [degrees] (ngspice: `phasec`).
+    phasec: f64 = 0.0;
+    signal begun: Bit = false;
+    signal y: State;
+    potential(y)
+}
+
+digital for amplitude_modulated {
+    on at(td) {
+        begun <- true;
+    }
+}
+
+analog for amplitude_modulated {
+    let elapsed = now() - td;
+    let modulation = vmo + vma * (2.0 * PI * fm * elapsed + phasem * PI / 180.0).sin();
+    potential(y) +> if begun && elapsed > 0.0 { vo + modulation * (2.0 * PI * fc * elapsed + phasec * PI / 180.0).sin() } else { 0.0 };
+}

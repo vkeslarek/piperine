@@ -1,0 +1,12 @@
+//! Twin of `pwl_repeat_all.cir`: a list that repeats whole.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, amplitude_modulated, frequency_modulated, piecewise_linear};
+
+module PwlRepeatAll() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(vin, gnd, Some(piecewise_linear::<3> { points: [(0.0, 0.0), (1u, 1.5), (3.013u, -0.5)], r: Some(0.0) }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

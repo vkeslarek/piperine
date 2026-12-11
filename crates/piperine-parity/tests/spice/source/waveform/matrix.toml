@@ -27,3 +27,45 @@ analysis = "tran"
 case = "exponential_pair"
 quantities = ["v(out)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a piecewise-linear list that ends and holds"
+analysis = "tran"
+case = "pwl_once"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a delayed list that repeats from its second corner"
+analysis = "tran"
+case = "pwl_delayed_repeat"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a list that repeats whole"
+analysis = "tran"
+case = "pwl_repeat_all"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a frequency-modulated carrier"
+analysis = "tran"
+case = "frequency_modulated"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a modulation index above fc/fm is limited to it"
+analysis = "tran"
+case = "frequency_modulated_limited"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an amplitude-modulated carrier"
+analysis = "tran"
+case = "amplitude_modulated"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"

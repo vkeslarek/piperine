@@ -1237,15 +1237,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] a PWL corner is a time point; times not increasing are refused
-- [ ] `r` repeats from the given time as ngspice does
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] a PWL corner is a time point; times not increasing are refused
+- [x] `r` repeats from the given time as ngspice does
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/source/`
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice Waveforms piecewise_linear, frequency_modulated, amplitude_modulated`
+
+**Done (T34)**: `piecewise_linear<const N>` (corner time points through a re-armed `due`; times not increasing, and an `r` that is not a time of the list but the last, refused by `where` on the params; `r` repeats as `vsrcload.c` does), `frequency_modulated` (mdi limited to fc/fm and not below 0) and `amplitude_modulated`; 0 before `td` as ngspice. Six twin cells pass against ngspice-47 (PWL once, delayed with repeat, repeat from 0; SFFM, limited mdi 50 to 5; AM). Findings: an instance of a const-generic module is written `piecewise_linear::<N> { .. }()`; `%` on `f64` is refused P0001 (the repeat uses `floor`); `let mut` is E0903. The twins put PWL delays off the 50 ns print grid, because at an exact multiple of the repeat length ngspice's `floor(time/period)` rounds either way; carriers are kept at 100 kHz because piperine's tick rounding of `now()` shows as a few ps of timing error, which is a few uV per MV/s of slope against a 1 uV floor.
 
 #### T35: Waveforms `transient_noise`, `transient_random`
 

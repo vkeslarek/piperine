@@ -266,6 +266,55 @@ A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t 
 | `td2` | `f64` | required | `td2 >= td1` | Fall delay [s] (ngspice: `td2`; `td1` plus the print step when 0). |
 | `tau2` | `f64` | required | `tau2 > 0.0` | Fall time constant [s] (ngspice: `tau2`; the print step when 0). |
 
+### `piecewise_linear`
+
+A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is a time point. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `points` | `[(f64, f64); N]` | required | `corners_increase(points)` | The corners, time and value (ngspice: the list), the times increasing. |
+| `r` | `Option<f64>` | required | `r.is_none() \|\| corners_hold_time(points, r.unwrap_or(0.0))` | Repeat from this time of the list, one of its times but the last (ngspice: `r`); left out, no repeat. |
+| `td` | `f64` | `0.0` | — | Delay of the whole list [s] (ngspice: `td`). |
+
+### `frequency_modulated`
+
+A carrier modulated in frequency: `vo + va sin(2 pi fc (t - td) + phasec + mdi sin(2 pi fm (t - td) + phasem))` after `td`, 0 before it. `mdi` is limited to `fc / fm` and not below 0. `td` is a time point. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `vo` | `f64` | required | — | Offset [V or A] (ngspice: `vo`). |
+| `va` | `f64` | required | — | Amplitude [V or A] (ngspice: `va`). |
+| `fc` | `f64` | required | — | Carrier frequency [Hz] (ngspice: `fc`; 5 over the stop time when left out). |
+| `mdi` | `f64` | `90.0` | — | Modulation index (ngspice: `mdi`). |
+| `fm` | `f64` | required | `fm != 0.0` | Signal frequency [Hz] (ngspice: `fm`; 500 over the stop time when 0). |
+| `td` | `f64` | `0.0` | — | Delay [s] (ngspice: `td`). |
+| `phasem` | `f64` | `0.0` | — | Phase of the signal [degrees] (ngspice: `phasem`). |
+| `phasec` | `f64` | `0.0` | — | Phase of the carrier [degrees] (ngspice: `phasec`). |
+
+### `amplitude_modulated`
+
+A carrier modulated in amplitude: `vo + (vmo + vma sin(2 pi fm (t - td) + phasem)) sin(2 pi fc (t - td) + phasec)` after `td`, 0 before it. `td` is a time point. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `vo` | `f64` | required | — | Offset [V or A] (ngspice: `vo`). |
+| `vmo` | `f64` | required | — | Modulation offset [V or A] (ngspice: `vmo`). |
+| `vma` | `f64` | `1.0` | — | Modulation amplitude [V or A] (ngspice: `vma`). |
+| `fm` | `f64` | required | — | Signal frequency [Hz] (ngspice: `fm`; 5 over the stop time when left out). |
+| `fc` | `f64` | required | — | Carrier frequency [Hz] (ngspice: `fc`; 500 over the stop time when left out). |
+| `td` | `f64` | `0.0` | — | Delay [s] (ngspice: `td`). |
+| `phasem` | `f64` | `0.0` | — | Phase of the signal [degrees] (ngspice: `phasem`). |
+| `phasec` | `f64` | `0.0` | — | Phase of the carrier [degrees] (ngspice: `phasec`). |
+
 ## I.11 `std::spice::controlled`
 
 The SPICE controlled: the linear controlled sources (E, G, F, H). All four are delivered.
