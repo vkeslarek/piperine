@@ -2496,3 +2496,68 @@ N6'-5, which is why it is an Opus task with the IR test as its gate.
 Not verified: that an explicit node needs no ABI change (read from ABI §6 and Annex D, not run); that the
 crossing and limit tables accept the substituted expression unchanged; the split between bare probes and
 expressions; the exact signatures where an optional second carrier precedes other parameters.
+
+### 12.11 Decided
+
+Decided 2026-12-11 by the orchestrator under the user's delegation, on the criteria of elegance, fewer exceptions
+and applying the rule everywhere.
+
+- **H1 to H4 and H6 to H11 are adopted as recommended.** The user's sentence 5 ("não pode usar ddt no f64 mas pode em
+  natures") is adopted as written. This reverses the "no" of N6 in section 9.9 and the row A4.7 as spec.md first
+  recorded it.
+- **Q1: yes.** `cross`, `above`, `absdelta`, `last_crossing` and `limit` follow the rule, so it carries no named
+  exception.
+- **Q2: yes.** A reaction may read `ddt(q)`. One task, on Opus, verifies the mechanism and, if the read is missing,
+  adds a read of a term's rate to ABI §6 and Annex C.
+- **E1 to E3 as recommended:** quantities with a dimension are not in spec-closure; `+>` stays a statement; noise as
+  a contributed value is not adopted now and is the first candidate of a later amendment.
+
+---
+
+## 13. Section 12 applied: the ids in spec.md and tasks.md
+
+Applied on 2026-12-11 to `spec.md`, `design.md`, `tasks.md`, `compat/draft-receivers.md`, `compat_ledger.tsv` and the
+proof allowances. Where this section and section 12 differ, this section and the three documents win.
+
+| Section 12 | Applied as |
+| --- | --- |
+| The rule; H1, H2, H4, H5 | HIST-01 (six criteria, C438 to C443); decision A4.7 of spec.md, which replaces the first text of that row |
+| H3, H10, the natures of `std::analog` | HIST-02 (six criteria, C444 to C449) |
+| `ddt` inside a B-source | SM-19 AC 5 (C450) |
+| "Amended: SM-18 AC 1, 5, 7, 8" | Reworded in place; C33 and C39 move from T97 and T105 to T497; C37 and C40 stay with T103 and T106, marked Rework |
+| "CALL-07 AC 3 and AC 4" | Kept as two criteria, restated: AC 3 by ownership of the signal, AC 4 for `idt` and for `ddt(p, n)`; C431 moves from T313 to T497 |
+| The helper `rate` / `potential_rate` | Withdrawn from T472, from design.md and from the receivers table; T486 strikes it from entry 11.38 |
+| N6'-1, N6'-2 | T486, T487, in sub-phase 0e. T463 and T464 had closed, so they are not amended |
+| N6'-5, N6'-6 (first half) | T488 (Opus) |
+| N6'-7 | T489 |
+| N6'-3 (the natures, the bodies of `std`) | T490 |
+| N6'-9 | T491 |
+| N6'-10 to N6'-12 | T492, T493, T494 |
+| N6'-13 | T495 (the listings, in 7d); T485 keeps the prose, in 11b |
+| N6'-8, the ABI half | T496 (Opus) |
+| N6'-3, N6'-4, N6'-6 (the declarations, the checker, the lowering) | T497 (Opus) for `ddt`, `delay`, `convolve`, `last_accepted`; T498 (Opus) for `cross`, `above`, `absdelta`, `last_crossing`, `limit` (Q1) |
+| N6'-8, from source | T499 (Opus) |
+| The Meyer cell and the B-source `ddt`, in the final form | T500 |
+| The close of the sub-phase | T501; T328 (phase 8) and T485 (the Book) wait for it |
+
+What the application found and section 12 did not say:
+
+1. **Two steps per site, not one.** A module `ddt(x: f64)` and a function `ddt(a: N)` cannot be declared together, so
+   the declarations change in one commit per family (T497, T498). To keep those commits mechanical, T490 to T495
+   first rewrite every expression site over a signal read through its probe (`ddt(charge(q))`), which is legal
+   before and after the explicit-node rule; the two commits then drop the probe.
+2. **CORE-05 AC 1 gets simpler.** The default `etol` of `cross` was "the `abstol` of the quantity of the probes `e`
+   reads when they are all of one quantity, else the session default" (CD-104, the user's answer (a) to question 25).
+   With a carrier for operand the quantity is one by construction, so the criterion reads "the `ABSTOL` of the
+   nature of `a`" and the second half has no program. This restates an answer of the user and is for their review.
+3. **Criteria of phases 1 to 7c are not reworded** where they say "the input of a `ddt`" or write an operator over
+   an expression: their tasks land before 7d, in the form the language then has. spec.md states the reading under
+   A4.7, and tasks.md repeats it. Seven examples that would be false at the end were changed to `idt`: POS-03 AC 1 and
+   its compatibility row, the compatibility row of a `fn` that places a module, CALL-01 AC 3 and AC 4, EVAL-06 AC 2,
+   ELAB-13 AC 3.
+4. **`cross` in a `fn` or a reaction body.** As a function it places nothing, so `E0350` no longer names it. HIST-01
+   AC 6 says it gets the code an edge of a discrete carrier (`a.rise()`) gets in the same position; T486 names that
+   code and T487 checks it against T1.
+5. **Phase 2c runs as written.** `last_accepted` is declared over a value there, because `N: Continuous` is written
+   in phase 4. Five of its thirteen tasks are marked Rework (T97, T101, T103, T105, T106); the other eight are final.
+6. T486 writes its text as **section 14** of this draft.
