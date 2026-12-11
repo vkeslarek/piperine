@@ -161,7 +161,9 @@ a abstração correta". Each amendment removes rules the compiler stated for one
 
 The draft of record is `amendment/a4-devices-and-instances.md`; its sections 8 and 9.9 hold each decision with its
 reasoning. The user was away and had delegated ("Tu está no comando"), so **every decision below was taken by the
-orchestrator on 2026-12-11 and is for the user to review**. The user's sentences that started it:
+orchestrator on 2026-12-11; the user reviewed and approved them all the same day: "Ok, aceito tudo"** (this also
+approves the V-3 ruling of phase 1a, the reversal of CD-2 and the restated default `etol` of CORE-05 AC 1). The user's
+sentences that started it:
 
 - "Eu não consigo pensar que ele seja um f64 … tudo é tipo e x + v(a, b) não é um número afinal das contas!"
 - "É mais fácil a entrada não permitir o f64 e sim permitir uma Fn(a, b, c) -> f64 … apenas natures podem entrar na lista de ports e o closure vira um param".
