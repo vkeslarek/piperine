@@ -52,9 +52,9 @@ contract = "DC_VOLTAGE"
 [[cell]]
 condition = "source stepping"
 analysis = "op"
-reason = "the circuit that needs source stepping is a junction circuit (the first one that fails plain Newton is a diode with its series resistor, phase 4); until the diode is in the library there is no twin of it that does not use a device of the cell's own"
+reason = "the circuit that needs source stepping is a junction circuit (the first one that fails plain Newton is a diode with its series resistor, whose currents are T48); until the diode is in the library there is no twin of it that does not use a device of the cell's own"
 
 [[cell]]
 condition = "a swept source"
 analysis = "dc"
-reason = "the walker sweeps an instance of the twin by its name, and a module with a value input (VoltageSource, CurrentSource) is not an instance of the IR: E0801 'no instance of that path' (GAPS: reported by spice-models T25)"
+reason = "the walker sweeps an instance of the twin by its name, and a module with a value input (VoltageSource, CurrentSource) is not an instance of the IR: E0801 'no instance of that path' (need SC11 of tasks.md, first task T25)"

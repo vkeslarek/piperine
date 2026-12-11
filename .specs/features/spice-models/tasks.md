@@ -154,6 +154,13 @@ The forms of the language and of the core the models need and `main` does not ha
 | **SC7** | The derivative of a result against a param through a `CONVOLUTION` term | the analog solver's error "a parameter's derivative through a CONVOLUTION term is not computed yet (GAPS.md L102)" | no parity cell (ngspice has no sensitivity for `ltra`); the host's `sens` and gradients over a param of a `LossyTransmissionLine` (N20) | none blocked | L102 (owner written as `spice-models` T150: handed over) |
 | **SC8** | A closure or an `Option` binding inside the input or the `steady` of a `convolve` | `P0001` "a closure or an `Option` binding inside a `convolve` input" | no model as designed (the line's inputs are port quantities); it is the same cause as SC1 and is handed over with it | none blocked | L103 (owner written as `spice-models` T151: handed over) |
 | **SC9** | A carrier's initial value given by a pattern over an enum param: `signal state: Bit = match initial { SwitchInitial::On => true, SwitchInitial::Off => false };` | `P0001` "a carrier's initial value that reads a param"; `= initial == SwitchInitial::On` on an enum that derives `PartialEq` runs, and so does a `bool` param | the switches' `initial`. **Not blocking**: T41 writes the `==` form, which is the language as it is | none blocked | none (L97 is its neighbour) |
+| **SC10** | A flow probe read as a value in the value input of a placement: `BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))` | `P0001` "flow probe read as a value is not supported yet"; `i(vs)` of an instance is `E0333` (§8.2.14, the spec) | `BehavioralVoltageSource`, `BehavioralCurrentSource` over a sensed current: the criterion "an expression over a sensed current linearizes in AC" of T37 and the two reason cells of T38 | T37 | none (`RefusalOwner::Unswept` in `refusal/forms.rs`) |
+| **SC11** | A module with a value input is an instance of the IR: `i(v1)`, a DC sweep and a `.tf` input that name `VoltageSource { dc: Some(1.0) }(a, gnd, None)` | `i(v1)` is `E0801` "no instance of that path"; `Bench::source` panics "no instance" | the sweep and `.tf` cells of the library's sources (T27 reason), every twin that reads the current of a library source (same family as SC3) | T25 | none |
+| **SC12** | An array carrier read in `analog` and an index assignment: `signal history: Bit<[f64; 4]>` read as `history[k]`; `out[k] = x` in a `fn` | the generated source is refused by `rustc` (`E0277`, `f64: Div<R>`); the assignment is `E0900` | the memory of a 1/f source of `transient_noise` (T35) as a filter bank over an array; scalar carriers are used meanwhile | T35 | none |
+| **SC13** | A `ddt` state under an `if` over a module-level `let` that calls a function or reads an `Option` | `P0001` "a closure or an `Option` binding inside a `ddt` state"; or `rustc` "cannot find function" | `Capacitor`, `Inductor`: the lets are written in the `analog` block and `m` stays outside the `ddt` (T23) | T23 | none |
+| **SC14** | `Option::unwrap()` without a guard in the same expression | `rustc` refuses the generated source ("cannot find `Unwrap` in `runtime`"); `unwrap_or` runs | every `Option` param read as a value (T23, T25): `unwrap_or` is written | T23 | none |
+| **SC15** | A `let`, an `if` or a `match` in the argument of `at(...)` | `P0001` "a `let` in the argument of an event is not supported yet" | the corners of `pulse`, `piecewise_linear` (T33, T34): the next time is a signal the reaction re-arms | T33 | none |
+| **SC16** | The `%` operator on `f64` | `P0001` "operator `%` is not supported yet" | the repeat of `piecewise_linear` (T34): `floor` is written | T34 | none |
 
 **Needs from `front-end-scaling`** (performance of the front end and of the generated code; its phase 7, `compact-model-scale`, on `feature/front-end-scaling`, T43 to T55 of its tasks.md):
 
@@ -167,7 +174,7 @@ The forms of the language and of the core the models need and `main` does not ha
 | Phase | Runs now | Waits for |
 | --- | --- | --- |
 | 1 | T152, T153, T154; the pages (T20); the capacitors (T23, T24); the sources and the controlled sources (T25, T26, T27) | SC1 for the resistors (T21, T22), and so T28 and the close (T29); SC3 for the Book's "Reading it back" |
-| 2 | everything but its close: T30 to T38 and T155 (no model of it has a noise source or a `limit`) | the close (T39): phase 1's close, SC3 |
+| 2 | everything but its close: T30 to T38 and T155 (no model of it has a noise source or a `limit`) | SC10 for the sensed current of T37 and T38 (they stay open on it); the close (T39): phase 1's close, SC3 |
 | 3 | the pages (T40); the lossless line (T43, T44) | SC1 for the switches (T41, T42); the close (T45): SC3 |
 | 4 | the pages (T46); the junction functions and the diode's currents (T47, T48), if their first open passes the memory scope (else F1) | SC1, SC2, SC3 for the rest of the diode (T49, T50, T51) and what stands on it (the URC line's diode variant, T52, T53); the close (T54) |
 | 5 | the pages (T55) | phase 4's close; SC1, SC2, SC3 for `Jfet`, `Jfet2`, `Mesfet` (T56 to T60) |
@@ -1320,7 +1327,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 
 **Done when**:
 - [x] the temperature factor multiplies or divides as `reciproctc` says
-- [x] an expression over a voltage and over a sensed current both linearize in AC
+- [ ] an expression over a voltage and over a sensed current both linearize in AC (open on SC10: the sensed current is refused)
 - [x] every param has its `///` (meaning, unit, ngspice name where it differs)
 - [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
 - [x] one smoke twin per polarity or variant passes

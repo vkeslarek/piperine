@@ -70,8 +70,10 @@ Refused probes, re-run with the binary built at this commit (`piperine run <file
 | SC1 | `multiplicity()` or a `match` on an `Option` inside a noise density | P0001 "a closure or an `Option` binding inside a `noise` density is not supported yet"; "a binding inside `Some` in a definition is not supported yet" |
 | SC1 | `device_kelvin(temp, dtemp)` bound by a `let`, then `white_noise(4 k T / r)` | **runs** (the form the resistor needs when the temperature is read first) |
 | SC2 | `limit` with a closure limiter and a `ddx` of the result | P0004 "limit site 0 is used by 2 expressions" |
-| SC4 | `laplace_nd` over a coefficient that reads a param | E0321 |
-| SC6 | `[Electrical; N]` ports | P0001 "a `node of nature Electrical` inside an array is not supported yet" |
-| SC9 | a `signal` statement in a `digital` block outside a reaction | E0434 |
+| SC3 | `--print Top.m1.id`, a named `let` of an `analog` block of an instance | E0801 "`Top.m1.id` names nothing in the design: no node, net, param or `i(<instance>)` of that path" |
+| SC4 | `v(n, gnd) +> laplace_nd::<1, 2> { num: [1.0], den: [1.0, tau] }(v(p, gnd))`, `tau` a param of the placing module | P0001 "a param value of a placed module that reads a param is not supported yet" (the row's text; an earlier probe with a `let` read gave E0321) |
+| SC5 | `ddx` of a `fn` whose body has a `while` | P0001 "a `while` or `loop` in a `fn` called inside a `ddx`: it has no finite symbolic reading is not supported yet" |
+| SC6 | `l: [f64; N * (N + 1) / 2]` as a param of a module placed with `M::<2> { l: [1.0, 2.0, 3.0] }` | P0001 "a composite value of a type that has no value type in a param value is not supported yet" (the `[Electrical; N]` ports probe of the first pass is another form, P0001 "a `node of nature Electrical` inside an array", and is not this row) |
+| SC9 | `signal state: Bit = match initial { Init::On => true, Init::Off => false };` with `initial` an enum param | P0001 "a carrier's initial value that reads a param is not supported yet" (the `signal` in a `digital` block of the first pass was E0434, another form) |
 
 No refused row is delivered. SC1 is partly open: the resistor's own form (probe 3) runs, the forms that read the multiplicity or an `Option` in the density do not.
