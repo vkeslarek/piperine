@@ -234,9 +234,9 @@ fn limexp_checks_with_its_closure_bindings() {
 }
 
 /// The embedded standard library with the `#[stage(S)]` attribute written on a core module.
-struct StagedCore;
+struct MarkedCore;
 
-impl StagedCore {
+impl MarkedCore {
     /// The line of `ddt` in `core.msl`, which names no stage.
     const DDT: &'static str = "pub extern \"intrinsic\" module ddt(";
 
@@ -245,7 +245,7 @@ impl StagedCore {
         let mut builder = Design::builder();
         for path in piperine_language::pom::StandardLibrary::paths() {
             let text = piperine_language::pom::StandardLibrary::file(path).expect("an embedded file");
-            let text = if path == "std/core.msl" { text.replacen(StagedCore::DDT, &format!("{attribute} {}", StagedCore::DDT), 1) } else { text.to_string() };
+            let text = if path == "std/core.msl" { text.replacen(MarkedCore::DDT, &format!("{attribute} {}", MarkedCore::DDT), 1) } else { text.to_string() };
             builder = builder.std_source(path.trim_start_matches("std/"), text);
         }
         let design = builder.source("top.msl", src).build();
@@ -258,10 +258,10 @@ impl StagedCore {
 fn a_declared_stage_is_the_result_stage() {
     // `at` takes a discrete time (§13 rule 11). A result declared `#[stage(solve)]` reads the solve, whatever the argument is
     let src = "module Top() { let e = at(ddt(1.0, None)); }";
-    let found = StagedCore::diagnostics("#[stage(solve)]", src);
+    let found = MarkedCore::diagnostics("#[stage(solve)]", src);
     assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
     // a result declared `#[stage(param)]` is discrete, whatever the argument is
     let src = "module Top(p: Electrical) { let e = at(ddt(v(p), None)); }";
-    let found = StagedCore::diagnostics("#[stage(param)]", src);
+    let found = MarkedCore::diagnostics("#[stage(param)]", src);
     assert!(found.is_empty(), "{found:?}");
 }

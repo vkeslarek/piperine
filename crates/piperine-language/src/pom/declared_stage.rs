@@ -23,18 +23,20 @@ pub enum DeclaredStage {
 }
 
 impl DeclaredStage {
-    /// The stage a name spells, `None` for a name that is no stage.
+    /// Every stage, from the earliest to the latest.
+    const ALL: [DeclaredStage; 7] = [
+        DeclaredStage::Const,
+        DeclaredStage::Param,
+        DeclaredStage::Analysis,
+        DeclaredStage::Discrete,
+        DeclaredStage::Solve,
+        DeclaredStage::Continuous,
+        DeclaredStage::Linearized,
+    ];
+
+    /// The stage a name spells (a variant's name in lower case), `None` for a name that is no stage.
     pub fn named(name: &str) -> Option<DeclaredStage> {
-        Some(match name {
-            "const" => DeclaredStage::Const,
-            "param" => DeclaredStage::Param,
-            "analysis" => DeclaredStage::Analysis,
-            "discrete" => DeclaredStage::Discrete,
-            "solve" => DeclaredStage::Solve,
-            "continuous" => DeclaredStage::Continuous,
-            "linearized" => DeclaredStage::Linearized,
-            _ => return None,
-        })
+        Self::ALL.into_iter().find(|stage| format!("{stage:?}").eq_ignore_ascii_case(name))
     }
 
     /// Whether a value of this stage reads the solve: `solve`, `continuous` and `linearized` (§8.2).

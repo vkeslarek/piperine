@@ -7107,7 +7107,7 @@ digital for Watchdog {
 <tr><td><code>cross</code>, <code>at</code>, <code>settle</code></td><td>In <code>std::core</code>: the located and the scheduled event, two modules with an <code>Event</code> result, and the event of the settle phase, a function you call: <code>on settle() { … }</code>.</td></tr>
 <tr><td><code>potential</code>, <code>flow</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code></td><td>In <code>std::core::solve</code>: the two probes, and the time, the frequency, the continuation variables and the equilibrium test of the solve.</td></tr>
 <tr><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>In <code>std::core::analog</code>: the partial derivative, the small-signal stimulus and the cap on the next time step.</td></tr>
-<tr><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>convolve</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome; <code>convolve</code> takes two closures, the kernel's second integral and its frequency response, described in the next part.</td></tr>
+<tr><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>convolve</code>, <code>last_accepted</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome; <code>convolve</code> takes two closures, the kernel's second integral and its frequency response, described in the next part. <code>last_accepted(x)</code> is <code>x</code> at the last accepted time point of a transient, and <code>None</code> where no time point precedes.</td></tr>
 <tr><td><code>Probe</code></td><td>What the second argument of <code>ddx</code> is: a probe call of a branch of the module.</td></tr>
 </tbody></table></div>
 
@@ -7200,6 +7200,7 @@ analog for Lowpass { v(b) +> y; }</pre>
 <tr><td><code>limit</code></td><td>Bounds the Newton step.</td></tr>
 <tr><td><code>noise</code></td><td>A noise source of a noise sweep.</td></tr>
 <tr><td><code>convolve</code></td><td>Keeps the history a convolution reads and weighs it by the kernel.</td></tr>
+<tr><td><code>last_accepted</code></td><td>Keeps the value its input had at the last accepted time point.</td></tr>
 <tr><td><code>emit</code></td><td>Writes a record to a stream.</td></tr>
 <tr><td><code>finish</code></td><td>Writes the reserved stream <code>sim</code>.</td></tr>
 <tr><td><code>check</code></td><td>Writes the reserved stream <code>checks</code>.</td></tr>
