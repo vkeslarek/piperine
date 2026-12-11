@@ -311,7 +311,7 @@ impl ModuleTyping<'_, '_> {
         self.connections(expr, module, args, file);
         self.state.generics.replace_placement_substitution(outer);
         self.state.modules.placing.pop();
-        self.param_block(&fields, substitution.as_ref());
+        self.param_block(&fields, substitution.as_ref(), true);
         let placed = self.placement_type(module)?;
         Some(substitution.map_or(placed.clone(), |substitution| substitution.apply(&placed)))
     }
@@ -716,11 +716,10 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// `{ name: value }` of a placement: each value against the declared type of its param.
-    pub(super) fn param_block(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>) {
+    /// `{ name: value }` of a placement or a template (`placement` tells which): each value against the declared type of its param.
+    pub(super) fn param_block(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>, placement: bool) {
         for field in fields {
             self.no_placement_in(field.value);
-            self.require_param_stage(field.value);
             let param = match field.resolution {
                 PomResolution::Declaration(d) => match &self.state.design.declaration_data(d).kind {
                     DeclarationKind::Param(p) => Some(p.value_type),
@@ -730,6 +729,10 @@ impl ModuleTyping<'_, '_> {
             };
             // a param of a generic module's type `T` takes the type the placement gave `T`
             let declared = param.and_then(|t| self.expressions().lower_type(t)).map(|ty| substitution.map_or(ty.clone(), |given| given.apply(&ty)));
+            // a value of a placement is fixed at stage `param`; a template is judged as one (§8.4.6, `E0362`)
+            if placement && !matches!(declared, Some(CheckedType::Module(_))) {
+                self.require_param_stage(field.value);
+            }
             match declared {
                 Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Module(_))) => self.expressions().check(field.value, &ty),
                 // a value of `T` bound to an `Option<T>` param is `Some` of it (§3.2.3, PI-03 AC 2)
@@ -747,7 +750,7 @@ impl ModuleTyping<'_, '_> {
 }
 
 impl ModuleTyping<'_, '_> {
-    /// A bound param value is fixed at stage `param` (§8.1.19, SM-04): it reads the parent's params, constants and const generics.
+    /// A bound param value is fixed at stage `param` (§8.1.19): it reads the parent's params, constants and const generics.
     /// What it reads that is later is `E0321` (a port, a signal or a probe), and an `analysis`-stage function is `E0323`.
     fn require_param_stage(&mut self, value: BodyExpressionId) {
         if let Some(read) = self.runtime_read(value) {
