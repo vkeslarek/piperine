@@ -20,10 +20,10 @@ Types referenced: `Tx` (§2), `Stream<T>` (§7), `Logic` (§22.1), `Driven`, `Pu
 
 ## E.1 Flip-flop with asynchronous reset
 
-**Purpose.** A register of any `Repr` type with an active-low asynchronous reset.
+**Purpose.** A register of any `Repr` type with an active-low asynchronous reset. The model needs no `Default`.
 
 ```rust
-module Dff<T: Repr + Default>(in clk: Bit, in rst_n: Bit, in d: Bit<T>, out q: Bit<T>) {
+module Dff<T: Repr>(in clk: Bit, in rst_n: Bit, in d: Bit<T>, out q: Bit<T> = reset) {
     reset: T;
 }
 
@@ -42,9 +42,9 @@ digital<T> for Dff<T> {
 
 | Aspect | Trace |
 | --- | --- |
-| Drives | `Dff` holds the one drive of `q`, written by commits (§5.2). `q` has no initial value and starts at `Default::default()` of `T`, which is why `T` is bound by `Default`. |
+| Drives | `Dff` holds the one drive of `q`, written by commits (§5.2). `q` has the initial value `reset`, committed at `(0, 0)`, so `T` needs no `Default`. |
 | Events | `a || b` fires when either fires; the reaction runs once even when both do (§13 rule 1). |
-| Reset low from the start | `rst_n` starts low and `changed()` fires at `(0, 0)`, but `fall()` does not: `prev()` is the initial value, so a carrier that starts low has not fallen (§13 rule 6, §22.1). A model that must reset at the start writes `init()`. |
+| Reset low from the start | `rst_n` starts low and `changed()` fires at `(0, 0)`, but `fall()` does not: `prev()` is the initial value, so a carrier that starts low has not fallen (§13 rule 6, §22.1). A model that must reset at the start writes `init()`. The first commit of `reset` is a change, so `q.changed()` fires at `(0, 0)`. |
 | Clock high from the start | `clk.rise()` does not fire at `(0, 0)`: a clock that starts high has not risen (§22.1). The first edge is the first change after the start. |
 | Clock edge at `(t, n)` | The reaction reads `rst_n` and `d` as settled at microstep `n` (§12.1.1). The commit applies at `(t, n + 1)`. |
 | `d` changing with the edge | A `d` committed for the same microstep as the edge is already applied when the reaction reads it. A `d` committed by a reaction of that microstep is seen at the next edge. |
@@ -54,7 +54,7 @@ digital<T> for Dff<T> {
 
 ## E.2 Latches
 
-**Purpose.** A level-sensitive latch as a reaction, and a set-reset latch as two delayed
+**Purpose.** A level-sensitive latch of any `Repr` type that has a `Default`, as a reaction, and a set-reset latch as two delayed
 definitions with no reaction.
 
 ```rust
@@ -84,6 +84,7 @@ module SrLatch(in s: Bit, in r: Bit, out q: Bit = false, out qn: Bit = true) {
 | Transparent | Each change of `d` while `en` is high reaches `q` one microstep later. |
 | Closing | `en` falling runs the reaction with `en` low: no commit. `q` keeps the last value committed. |
 | `en` falls as `d` changes | Both are applied before the reaction reads (§12.1.1). `en` reads low, so the new `d` is not taken. The outcome is defined, not a race. |
+| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `Z`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
 
 **Semantics walkthrough: `SrLatch`.**
 
@@ -150,6 +151,8 @@ digital<T, N> for Delay<T, N> {
 > **Resolution.** `where N >= 1` is added to `Delay` (§8.1, const-generic constraint). With
 > `N == 0` the definition `q = r[N - 1]` has no element to read.
 
+`Delay` is a delay line of `N` clock edges of a type with a `Default`.
+
 **Semantics walkthrough: `MacPipe`.**
 
 | Aspect | Trace |
@@ -168,6 +171,7 @@ digital<T, N> for Delay<T, N> {
 | The loop | The `for` in the reaction is a value-level loop with a constant bound. Every `r[k − 1]` is the old value, so the array shifts by one. |
 | Output | `q` settles in the microstep where `r[N − 1]` applies, before that microstep's reactions (§8.2.1). |
 | Start | `q` holds `Default::default()` of `T` until `N` edges have passed. |
+| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `Z`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
 
 ## E.4 State machine with an enum
 
@@ -268,7 +272,7 @@ digital for Ram {
 
 ## E.6 Stream register slice
 
-**Purpose.** One pipeline stage of a valid/ready stream. It registers `valid` and `data`; `ready`
+**Purpose.** One pipeline stage of a valid/ready stream of a payload with a `Default`. It registers `valid` and `data`; `ready`
 passes through combinationally.
 
 ```rust
@@ -305,6 +309,7 @@ digital<T> for Slice<T> {
 | Stalled | `full` and not `tx.ready`: `rx.ready` is false, no reaction fires. |
 | Exclusive guards | The two reactions never fire together, so no level of `full` is written twice. If they did, source order would decide (§12.1.2). |
 | Chains | `rx.ready` depends on `tx.ready`. A chain of slices is a chain of definitions that settles in one microstep, in dependency order (§8.2.1). |
+| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `Z`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
 
 ## E.7 Open-drain interrupt line
 

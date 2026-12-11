@@ -5,7 +5,7 @@ A conforming implementation meets Parts I–VIII. It need not use AIR, nor the a
 
 > **Resolution.** The design does not state the status of this appendix. It is informative, because Part V is defined as "what every simulator guarantees" and this appendix as how one implementation meets it.
 
-Where the reference implementation does not yet meet a guarantee, the row says so and cites Appendix G.6.
+Where the reference implementation does not yet meet a guarantee, the row says so and cites Appendix G.6, which lists only what `GAPS.md` lists.
 
 ## C.1 Lowering to AIR
 
@@ -30,25 +30,27 @@ Structure is resolved at elaboration, and every function is inlined. AIR v2 ther
 | param with `where` | param metadata, checked in `setup` | |
 | live `set`, `on p.changed()` | `live` param, `on change` region | |
 | `signal x: Bit<T> = v;` | digital state with `v`, or `Default::default()`, committed at `(0, 0)` | |
-| a carrier whose nature implements `Resolve` | one state slot per drive and a combinational cell calling `resolve` | gap (G.6) |
+| a carrier whose nature implements `Resolve` | one state slot per drive and a combinational cell calling `resolve` | |
 | `prev()` | one previous value per carrier, allocated on first commit | |
 | node, `= v` | internal node; Newton's starting value, and a hold during a transient's operating point | |
 | `=` defining a discrete carrier | a combinational cell, evaluated in topological order; a loop among resolved drives is one strongly connected component, relaxed from empty | |
 | `=` with `after`, `<-` with `after` | a delayed commit in a transport queue per statement and level | |
-| `let` and value inputs | inlined at each read; their instances hoisted to the module | gap (G.6) |
+| `let` and value inputs | an instance with its own path whose result is a named value, read any number of times with the same value; fused or not by the plan | |
 | `analog for M` | `iter` region | |
 | `+>` | `+=` contribution, split into resistive and reactive parts | |
-| switch branch | a branch whose kind is chosen per solve | gap (G.6) |
+| switch branch | a branch whose kind is chosen per solve | |
 | the jump (§15.2) | no solve of its own: the transient step that reads the change | |
-| `limit(x, f, seed)` | limited probe with previous-iteration state, seed and RHS correction | gap for user `f` (G.6) |
+| `limit(x, f, seed)` | limited probe with previous-iteration state, seed and RHS correction; a user `f` is a closure that the evaluator specialises | |
 | reaction, `<-` | sequential `on` region, commit | |
 | `settle` | the region of that name; its commits are queued for microstep 0 of the next accepted time point (§15) | |
-| `at`, `cross` | scheduled and located events | landing is a gap (G.6) |
-| event times as integer ticks (§15) | integer time in the event queue | gap (G.6) |
+| `at`, `cross` | scheduled and located events | |
+| event times as integer ticks (§15) | integer time in the event queue | |
 | `bound_step` | step-control operation | |
 | `emit` | stream emit | |
 | `extern "osdi" module` | foreign (OSDI) instance | |
 | `extern "cosim" module` | a digital region that calls the foreign step function | |
+
+A row carries a status only when `GAPS.md` lists the refusal. The six rows that said "gap (G.6)" run, and each is held by a test: `Tran` on nets of a `Resolve<Driven>` nature by `source_carriers` of `piperine-parity` (the resolved drives); a switch branch by the `switch` target of `source_behavior` (`a_switch_changes_kind_at_the_step_after_the_instant`); a landing that is located again by `source_execution`'s `landings` target (`a_crossing_whose_landing_does_not_cross_is_located_again_and_fires`); event times as integer ticks by `buck_closed_loop`, which counts them.
 
 Notes on single rows:
 
@@ -56,12 +58,12 @@ Notes on single rows:
 2. **Transport queue.** The queue is per statement and per level, because a commit removes only pending commits of the same statement to that level (§12.1.4).
 3. **Contributions.** The reactive part of a contribution is what lies under `ddt`. Its argument is a state of the jump rule (§15.2.1).
 4. **Switch branches.** When the selector depends on params only, the kind is fixed at elaboration and a zero-potential branch merges its nodes (§11 rule 3). Otherwise the branch keeps its flow as an unknown of the solve and the kind is chosen per solve.
-6. **`settle` commits.** The solver reads them before it takes the step, so the solve that arrives at the next time point already uses them (§15).
-7. **Records.** An `emit` record travels as a commit to a quiet pin: it is delivered stamped with the instant it was made and adds no microstep (§19 rule 1).
+5. **`settle` commits.** The solver reads them before it takes the step, so the solve that arrives at the next time point already uses them (§15).
+6. **Records.** An `emit` record travels as a commit to a quiet pin: it is delivered stamped with the instant it was made and adds no microstep (§19 rule 1).
 
 ## C.2 Reference implementation
 
-How the Piperine solver meets Part V. Every number is a default the host may change.
+How the Piperine solver meets Part V. Every number is a default; the host may change those that have a run key (the run keys of §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`), and a transient request's `max_step`; the other numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise.
 
 The device contract the solver runs against is the device ABI of [`docs/abi/`](../abi/index.md).
 
@@ -75,12 +77,12 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | truncation error (§17.2) | TR-BDF2 (a trapezoidal stage over `γh`, then BDF2 over `(1 − γ)h`, `γ = 2 − √2`); error by Milne's device over the `ddt` states (§15.2 rule 1), each normalized as ngspice's `CKTterr` does (the larger of the step times `abstol + reltol·max|i|` and `reltol·max(|q|, chgtol)`), the worst against `trtol` 7, with no component skipped for the asymmetry of its two differences; a circuit with no state has no truncation limit; a step that ends on a landing and reads no jump is tested like any other; the step that reads a jump is tested with a first-order estimate taken from its own two backward-Euler stages (`jump_lte`), against the same `trtol`, and a step that fails is rejected and retaken at an eighth | |
 | step control (§17.2) | PI controller, `h · (1/lte)^p`, `p = kp + ki · (lte − lte_prev)/lte`, `kp` 0.7, `ki` 0.4, growth clamped to \[0.2, 1.5\]; a rejected step is divided by 8; a step that falls to `min_time_step` after a larger attempt failed (Newton or the error test) is retaken there once; Newton failing at an attempt already at `min_time_step` ends the run with `E0508` (`E0504` when the step reads a delivery), and the error test failing there accepts the step and counts it | |
 | time points (§17.2) | a reachability set computed once at elaboration marks the reactions that can touch the analog side; the look-ahead runs each scheduled instant under a sub-checkpoint and lands on it only when a carrier `analog` reads changed or a firing reaction reads a continuous pin (the dynamic test); in a design with a reaction on `settle`, a host waiter or a host probe at that time it lands on every time point rule 2 gives (the reachability set), as does the solver's reference mode (`TimePointRule::Declared`); as-if: no model can observe a landing that is skipped | |
-| restart (§15.2) | the previous derivative is dropped for one trapezoidal stage (`prev_time_step = 0` in `device_deliver`; `TrBdf2::stage_coefficients`: backward Euler over the `γh` sub-step; the step that reads a delivered jump (`sets_just_applied`) also runs its second stage as backward Euler over the whole step (`Stage::jump`, `TrBdf2::jump_coefficients`: `(1/h, 0, −1/h)`), and the trapezoidal stage of the step after it subtracts the stored derivative of that step (`History::current_back(1)`) instead of re-deriving it with the BDF2 coefficients, as ngspice runs the step after a breakpoint at order 1 (`dctran.c`)) in the step that reads a delivered change (`Restart::Integrator`: the first step after an instant that changed a carrier or a param `analog` reads, and the step that arrives after a settle commit), after an applied host `set` (`Restart::IntegratorSmall`), and in the first step after the operating point (`prev_time_step` starts at 0) (rule 6's four restarts, and no other); a landing at which nothing `analog` reads changed restarts nothing; the step that reads a delivered change or a host `set` is at most `0.1·min(last step, gap to the next scheduled time point)`, first order (ngspice `dctran.c`); the step size restarts at a tenth of the last step (`HOST_RESTART_FRACTION` 0.1), floored at the minimum step, after a host `set` only; every other case keeps the controller's proposal (`propose_time_step`, `sets_just_applied`) | |
+| restart (§15.2) | the previous derivative is dropped for one trapezoidal stage (`prev_time_step = 0` in `device_deliver`; `TrBdf2::stage_coefficients`: backward Euler over the `γh` sub-step; the step that reads a delivered jump (`sets_just_applied`) also runs its second stage as backward Euler over the whole step (`TrBdf2::jump_coefficients`: `(1/h, 0, −1/h)`), and the trapezoidal stage of the step after it subtracts the stored derivative of that step (`History::current_back(1)`) instead of re-deriving it with the BDF2 coefficients, as ngspice runs the step after a breakpoint at order 1 (`dctran.c`)) in the step that reads a delivered change (`Restart::Integrator`: the first step after an instant that changed a carrier or a param `analog` reads, and the step that arrives after a settle commit), after an applied host `set` (`Restart::IntegratorSmall`), and in the first step after the operating point (`prev_time_step` starts at 0) (rule 6's four restarts, and no other); a landing at which nothing `analog` reads changed restarts nothing; the step that reads a delivered change or a host `set` is at most `0.1·min(last step, gap to the next scheduled time point)`, first order (ngspice `dctran.c`); the step size restarts at a tenth of the last step (`HOST_RESTART_FRACTION` 0.1), floored at the minimum step, after a host `set` only; every other case keeps the controller's proposal (`propose_time_step`, `sets_just_applied`) | |
 | rollback (§17.2) | one event queue (scheduled commits restored, `at` times and breakpoints re-polled, step bounds and crossings discarded and re-emitted), with the digital state, device state and analog history checkpointed per step | |
 | crossings (§17.3) | after a converged step that reads no jump, each `cross` that went from `≤ 0` to `> 0` is within tolerance when `e < etol` or the step's end exceeds its estimated crossing by at most `ttol`; the estimate is the secant of the step's last two attempts past the crossing when it falls inside the bracket, else the secant of the bracketing pair; otherwise the step is retaken to the earliest estimate rounded up to a tick, and a retake that lands before the crossing is accepted as an ordinary step. A step of a few ticks can move no state by half a unit in the last place (at 1 fs, 25 µA into 1 mF moves 0.9 V by 2.5e-17 V a tick), so a landing one tick after a missed one can miss again with the same solution, step after step: from a landing that missed again, a crossing of a watch it was meant for whose estimate lies within that watch's `ttol` of it is landed at the latest tick within `ttol` of the estimate, which §17.3's guarantee allows. A design with a `cross` steps on the tick grid | |
 | limiting (§18) | ngspice `pnjlim`, `fetlim`, `limvds`; an instance is active while `abs(x̂ − x) > 1e-6 + 1e-4 · abs(x)`; when a limited branch potential becomes node potentials, the minus node moves and the plus node stays, unless the minus node is `gnd` | |
 | analyses the host builds (§16.3, §16.4) | continuation keeps the checkpoint of the last accepted step; periodic steady state by shooting over continued transients | the periodic small-signal and noise linearization is not implemented (G.6, G.37) |
-| temperature | `temperature` 300.15 K | |
+| temperature | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` | |
 | integer width limit (§1 rule 5) | the width of `UInt<N>` and `Int<N>` is any const expression `1 <= N <= 2^32 - 1`: the width is held in 32 bits by the IR and the ABI (`count` of a `U64` field, `ceil(N/64)`). A wider integer is `E0103` naming this limit. The limit bounds the representation, not the stack: an `Int<1000000>` value is 125 KiB | |
 | `table_model` splines (§22.2.15 rule 8, G.64) | the coefficients are computed once per table. Control `3`: a cubic spline with the not-a-knot end conditions (the third derivative is continuous at the second and the last-but-one sample, so the first two segments, and the last two, are one cubic). Control `2`: a quadratic spline whose first segment is the parabola through the first three samples, each later segment taking the value and the slope of the one before at their shared sample. The derivative at a sample is the slope of the segment on its right; at the last sample, the slope of the segment on its left | |
 
@@ -99,7 +101,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | `gmin` | 1e-12 S | §16 step 3 |
 | hold conductance | 10¹² S | §16 |
 | `trtol` | 7 | §17.2.1 |
-| default `ttol` of `cross` | 1 ps | §17.3 rule 2 |
+| default `ttol` of `cross` | 1 ps; the run key is `ttol` | §17.3 rule 2 |
 | default `etol` of `cross` | the potential `abstol`, 1 µV | §17.3 rule 2 |
 | step controller | `kp` 0.7, `ki` 0.4, growth in \[0.2, 1.5\], rejection ÷ 8 | §17.2 |
 | restart step after a delivered change or a host `set` | at most 0.1 of the smaller of the last step and the gap to the next scheduled time point; after a host `set` also a tenth of the last step, floored at the minimum step; the step is tested with the first-order estimate, retaken at an eighth | §15.2.6 |
@@ -107,7 +109,11 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | step to the stop | a step whose end lies within two ticks short of the stop ends at the stop (the remainder would be a step of a tick or two, integrated as noise); the smallest `CAP` of the last accepted solution still bounds it | §17.2.2 |
 | step at the floor | one retake at `min_time_step` after a larger attempt failed; Newton failing at the floor, `E0508`; the error test failing at the floor, accepted and counted | §17.2 |
 | limiting activity | `abs(x̂ − x) > 1e-6 + 1e-4 · abs(x)` | §18 rule 5 |
-| `temperature` | 300.15 K | §14 |
+| iterations of Newton's method in one solve | 500; the run key is none. The next iteration ends the solve with `E0505` at an operating point and `E0508` in a step | §16 step 4, §17.1 |
+| minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
+| maximum time step | the stop time divided by 100; a transient request's `max_step` changes it (no run key) | §17.2 |
+| budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
+| `temperature` | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` | §14 |
 
 ### C.2.2 What the defaults may not change
 
@@ -116,15 +122,16 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 3. A rejected step leaves carriers, pending events, instance state and the analog history unchanged (§17.2.3).
 4. The step floor follows ngspice's `dctran.c` exactly ("Timestep too small"): a failed attempt whose smaller step would be at or under `min_time_step` is retaken at `min_time_step` once; an attempt already at `min_time_step` that fails Newton ends the run with `E0508` (`E0504` when the step reads a delivery), with no retry when the controller's proposal reached the floor by itself. An attempt at `min_time_step` that converges but fails the truncation error is accepted and counted (`floor_accepts`): nothing smaller is allowed, and ngspice's own estimator, which does not rise as the step falls, accepts the discontinuities this one cannot lower (a source computed from the time, a hard step across a capacitor), so failing them would fail circuits ngspice completes. The floor is the only place §17.2.1 is relaxed, and it is reported.
 
-### C.2.3 Conformance set
+### C.2.3 Conformance set, per item what runs
 
-The standard library and the galleries are parsed and resolved by the POM front end, and nothing is executed: no module is type-checked, elaborated or run (Appendix G.38).
-The first compiler pass **SHOULD** run the following as its conformance set:
+The standard library and the galleries are parsed and resolved by the POM front end, type-checked and elaborated; each item below says what runs and names the test that holds it. The ledger `per_item.tsv` of `piperine-language`'s `spec_structure` target lists one row per item and a guard checks that the test exists.
 
-| Item | Exercises |
-| --- | --- |
-| `transition` (§22.2.11) | `after` in a definition, `at` re-arming, `is_static()` seeding, tie order (§12.1.2) |
-| `zi_nd` (§22.2.12) | `settle` commits, a switch branch selected by the environment, `delay` in small-signal |
-| `inertial` (§22.5.8) | `at` re-armed by a carrier, generic results |
-| `Tran` on nets of a `Resolve<Driven>` nature (§22.3.7) | relaxation of loops among resolved drives (§8.2.3). **Runs:** the compiler elaborates and runs it, and `piperine-parity`'s `source_nets` holds it |
-| the trace of §15.1 | microstep order: commits, definitions, reactions |
+| Item | Exercises | What runs | Held by |
+| --- | --- | --- | --- |
+| `transition` (§22.2.11) | `after` in a definition, `at` re-arming, `is_static()` seeding, tie order (§12.1.2) | **Runs**: the stdlib module is hoisted into the buck's switch and the gate driver | `buck_power` of `piperine-parity` (`the_gate_driver_delays_and_interlocks`, `the_power_switch_ramps_its_conductance_in_switching_time`) |
+| `zi_nd` (§22.2.12) | `settle` commits, a switch branch selected by the environment, `delay` in small-signal | **Runs** the transient form (`zi_nd::<1, 1>` over a difference equation) and refuses an unpaired pole | `source_stdlib` of `piperine-parity` (`the_zi_family_follows_its_difference_equation`, `an_unpaired_zi_pole_is_refused`) |
+| `inertial` (§22.5.8) | `at` re-armed by a carrier, generic results | **Runs**, and refuses a type with no `Default` (`E0187`) | `source_stdlib` (`inertial_delays_and_swallows_short_pulses`, `inertial_at_a_type_without_default_is_refused`) |
+| `Tran` on nets of a `Resolve<Driven>` nature (§22.3.7) | relaxation of loops among resolved drives (§8.2.3) | **Runs**: the compiler elaborates and runs it | `source_carriers` of `piperine-parity` (`nets.rs`: `tran_drives_each_side_with_the_others_of_the_other`; `resolved.rs` for the drives) |
+| the trace of §15.1 | microstep order: the instants, the applied values, the reactions, in the solve-then-react order of §15.1 and `index.md` §0.5 | **Runs from source** | `trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list` of `piperine-solver`'s `protocol` target (T440) |
+
+The row for `zi_nd` states what the test holds and no more: the small-signal `delay` form is held by the periodic small-signal row of "analyses the host builds" (C.2), which `GAPS.md` lists as not implemented (G.6, G.37), so it is not a claim of this table.

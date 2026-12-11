@@ -44,7 +44,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | source search paths (`-I`) | a dependency named in the manifest (§3.6 rule 12) |
 | a package registry | `path` and `git` dependencies (§3.6 rule 7) |
 
-**Highest impact:** G.6 (the implementation gaps), G.8 (import), G.21 (lossy lines), G.22 (load-dependent delay).
+**Highest impact:** G.6 (the implementation gaps), G.8 (import), G.22 (load-dependent delay).
 
 ## Summary
 
@@ -65,7 +65,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.17 | The top module | Provisional |
 | G.19 | Depth of history | Provisional |
 | G.20 | Reductions | Open |
-| G.21 | Lossy lines and measured responses | Open |
+| G.21 | Lossy lines and measured responses | Closed |
 | G.22 | Load-dependent delay | Open |
 | G.23 | Bit fields on values | Open |
 | G.24 | Frequency-domain post-processing | Provisional |
@@ -76,7 +76,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.35 | Continuing after `finish` | Open |
 | G.36 | Flags of a periodic analysis | Open |
 | G.37 | Periodic small-signal: no traced example, no implementation | Open |
-| G.38 | Nothing has been compiled | Closed |
+| G.38 | What runs: the library, the galleries and the conformance set | Closed |
 | G.39 | Size of the addition | Open |
 | G.40–G.44, D1–D17 | Closed in this specification (one table; D4 is G.38) | Closed |
 | G.45–G.48 | Flagged resolutions (one table) | Flagged |
@@ -84,12 +84,12 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.64 | Implementation-defined numerics: spline end conditions; `normal` is fixed | Resolved provisionally |
 | G.65 | The `"cosim"` interface | Closed |
 | G.66 | Session parameter names of `simparam` | Open |
-| G.67 | Two blanket traits with one method name | Open |
-| G.68 | `Tran` passed to `analysis` names a module | Open |
+| G.67 | Two blanket traits with one method name | Closed |
+| G.68 | `Tran` passed to `analysis` names a module | Closed |
 | G.69 | Implementation-defined float results: the bits of a NaN, the last place of the elementary functions | Resolved provisionally |
 | G.70 | The rules of the value language that were formerly taken from Rust | Resolved provisionally |
 | G.71 | Value semantics: no reference, no move, no `mut` | Closed |
-| G.72 | Explicit unknowns: no value carries a flag; `Logic`, `Option` and `Default` say what a type may hold; the implementation meets it but for the `Resolve` trait and the library nets, which `resolved-nets` brings (`GAPS.md` L21) | Implementation |
+| G.72 | Explicit unknowns: no value carries a flag; `Logic`, `Option` and `Default` say what a type may hold; the implementation meets it in every layer | Closed |
 | G.73 | Aliases: a module with some params bound, under a name | Closed |
 
 ## Open items
@@ -120,15 +120,9 @@ Alternatives under consideration: a named result port, or `-> name: T`.
 
 | Gap | Defined in |
 | --- | --- |
-| switch branches | §11 rule 2 |
-| the explicit model of unknowns | G.72 |
-| resolved natures | §4, §5.2 |
-| user `limit` functions | §18 |
-| integer time | §15 |
-| value inputs and results | §8.3 |
 | the periodic small-signal linearization | §16.3 |
 
-Appendix C marks each affected row.
+Appendix C marks the affected row (the periodic small-signal and noise linearization, C.2).
 
 ### G.8 Import
 
@@ -196,13 +190,8 @@ An explicit signal per reduction (§19) is plain but verbose. Stdlib modules wit
 
 ### G.21 Lossy lines and measured responses
 
-**Status: Open.**
-Lossy and coupled lines (SPICE `O`, `Y`, `P`) and S-parameter blocks need a convolution over the input's history.
-
-| Option | Effect |
-| --- | --- |
-| rational fitting into `laplace_zp` (§22.2.14) | stdlib only; accuracy is that of the fit |
-| a core `convolve(x, h, tmax)` | one more core primitive; changes the count of Appendix B.1 |
+**Status: Closed.**
+Lossy and coupled lines (SPICE `O`, `Y`, `P`) and S-parameter blocks need a convolution over the input's history. The core module `convolve` (§14.14) is that convolution: its argument convolved with a kernel over the history it accepts. Closed by `convolve`. Rational fitting into `laplace_zp` (§22.2.14) stays a library technique, with the accuracy of the fit.
 
 ### G.22 Load-dependent delay
 
@@ -287,16 +276,16 @@ The exception is stated only in the "the model sees" column of §16.3. The table
 The periodic small-signal and noise analyses are defined by §11.1, §16.3 and §23.3.4. No gallery model traces one, and the reference implementation has none (Appendix C.2, G.6).
 A traced example is wanted so that the definition is exercised. `SampleHold` (§12.1) under a periodic small-signal analysis is the candidate: it must show its zero-order-hold response.
 
-### G.38 Nothing has been compiled
+### G.38 What runs: the library, the galleries and the conformance set
 
 **Status: Closed.**
-The standard library is source: `crates/piperine-language/std/*.msl` compile with zero diagnostics in the POM, and Part VII's fences are excerpts of them (§22). Two guards keep that true. `std_excerpts` ties each Part VII fence to its `std` file and each `std` item to a fence. `std_galleries` builds the 20 gallery fences of Appendices D, E and F against the embedded library and requires no diagnostic, a sound design and no unresolved member.
-What the gates prove is a front end: the library and the galleries are parsed and resolved, and nothing is type-checked, elaborated or executed. The conformance set for the first compiler pass is in Appendix C.2.3: `transition`, `zi_nd`, `inertial`, relaxation of `Tran` on nets of a `Resolve<Driven>` nature, and the trace of §15.1. Of these, `Tran` on nets of a `Resolve<Driven>` nature runs: the compiler elaborates it and the digital engine relaxes its loops (`source_nets` in `piperine-parity`).
+The standard library is source: `crates/piperine-language/std/*.msl` compile with zero diagnostics, and Part VII's fences are excerpts of them (§22). Two guards keep that true. `std_excerpts` ties each Part VII fence to its `std` file and each `std` item to a fence. `std_galleries` builds the 20 gallery fences of Appendices D, E and F against the embedded library and requires no diagnostic, a sound design and no unresolved member.
+**Per item, what runs.** The conformance set of Appendix C.2.3 says for each of its five items whether it runs and names the test that holds it: `transition` (the buck's gate driver and switch, `buck_power`), `zi_nd` (`source_stdlib`, the transient form), `inertial` (`source_stdlib`), `Tran` on nets of a `Resolve<Driven>` nature (`source_carriers`) and the trace of §15.1 (`trace_15_1` of `piperine-solver`). The ledger `per_item.tsv` carries the same rows and a guard checks that each test exists.
 
 ### G.39 Size of the addition
 
 **Status: Open.** No action is planned.
-The language has 58 mixed-signal constructs beside its value language (Appendix B.1), for 11 concepts (§0). No further construct has been found that can be removed without a model paying for it.
+The language has 60 mixed-signal constructs beside its value language (Appendix B.1), for 11 concepts (§0). No further construct has been found that can be removed without a model paying for it.
 
 ## Flagged resolutions
 
@@ -323,7 +312,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | G.58 | §11 rule 3 | the selector rule also binds the flow contributions of a potential-capable branch; a probed short is not merged | extends the rule, with one exception clause |
 | G.59 | §6 rule 5 | `p.inflow()` includes the branches of child instances that end on `p` | the design says "this module's branches" |
 | G.60 | §15 T2, §15 T3 | a half-tick tie rounds to the later tick; a positive delay that rounds to no advance is the next microstep | observable at half-tick delays |
-| G.61 | A.1, §1 | an unlisted attribute is an error; `char` and every lifetime are dropped | closes the token classes and the attribute set (A.1, A.8) |
+| G.61 | A.1, §1 | an unlisted attribute is `E0904`; `char` and every lifetime are dropped | closes the token classes and the attribute set (A.1, A.8) |
 | G.62 | §1 | `usize` and `isize` are 64 bits on every platform | a fixed width, whatever the machine; needed for §0.1.1 |
 | G.63 | §23.1 | a `force` on a node is a potential source to `gnd`; a host action answering an event is due at `(t, n + 1)` | new host semantics |
 
@@ -343,18 +332,6 @@ In force: the contract of §8.5, and §8.5.16 (a step receives and commits the b
 
 **Status: Open.**
 `simparam(name)` (§14.4) reads a session parameter as an `Option<f64>`. This specification names none, so no name is portable between hosts.
-
-### G.67 Two blanket traits with one method name
-
-**Status: Open.**
-A method call on a carrier links a trait method through a blanket `impl<T: Repr> Tr for T` of a trait in scope at the call (§22, STD-06). No section gives a code for two traits in scope that both have the method name.
-In force: the first in declaration order links, with no diagnostic. For review: report an ambiguity.
-
-### G.68 `Tran` passed to `analysis` names a module
-
-**Status: Open.**
-`Transient` is the analysis kind (§22.3.7); `Tran` is the module that places a transmission gate in `std::nets`. Name resolution links `Tran` written as the argument of `analysis` to that module without a diagnostic, because the POM has no type checking: an argument of `analysis` is not required to be an `Analysis` value.
-In force: the specification spells the kind `Transient` everywhere. A later type pass (msl-typeck) should reject a module as the argument of `analysis`.
 
 ### G.69 Implementation-defined float results
 
@@ -397,7 +374,7 @@ Provisional note, for review: that a parameter is not a place (§1.5.12, §3.1.1
 
 ### G.72 Explicit unknowns
 
-**Status: Implementation.** Decided (2026-11-21, user: "Não acho que unknown deveria ser algo implícito, deveria ser algo EXPLICITO"; rules R1 to R10 of the feature `explicit-unknowns`): no value carries a hidden known flag. What a type may hold is what its declaration says.
+**Status: Closed.** Decided (2026-11-21, user: "Não acho que unknown deveria ser algo implícito, deveria ser algo EXPLICITO"; rules R1 to R10 of the feature `explicit-unknowns`): no value carries a hidden known flag. What a type may hold is what its declaration says.
 In force: §1 rule 13, §2, §3.1.9, §3.3, §3.7.13, §4 rules 1, 2, 6, 8 and 15, §5.1 to §5.3, §8.2.3, §13 rules 1 and 6, §19, §23.1 rule 9, §22.1, §22.3, Appendix H.8 and H.10.
 
 This revision removes these special cases of earlier ones:
@@ -417,7 +394,7 @@ This revision removes these special cases of earlier ones:
 
 Four codes are retired: `E0150`, `E0151` (§3.3), `E0906` and `E0908` (A.3). `E0134` is narrowed to a bundle, `E0187` gains the three `Default` conditions, `E0220` names the nature and `Resolve`, and `E0225` and `E0511` are new. Items G.28, G.29, G.45, G.46, G.55 and G.57 closed with the model they concerned.
 
-The reference implementation meets this item in every layer: it carries no known byte in its IR, its plan, its layouts, its generated code or its device contract (the contract is major 1, minor 0, edited in place), runs no merge, writes no `maybe`, and stops a loop that does not settle with `E0511`. `Logic<N>`, `logic`, `matches_bits` and the operator traits that write them are library source (`std/logic.msl`, phase B). The edges of `Bit<Logic>` (§22.1.5) are `impl Bit<Logic>` in `std/values.msl`. What it does not yet hold is the `Resolve` trait with the library nets, which `resolved-nets` brings (`GAPS.md` L21): the fences of §22.3 that `std_excerpts` lists as ahead of `std` are those.
+The reference implementation meets this item in every layer: it carries no known byte in its IR, its plan, its layouts, its generated code or its device contract (the contract is major 1, minor 0, edited in place), runs no merge, writes no `maybe`, and stops a loop that does not settle with `E0511`. `Logic<N>`, `logic`, `matches_bits` and the operator traits that write them are library source (`std/logic.msl`). The edges of `Bit<Logic>` (§22.1.5) are `impl Bit<Logic>` in `std/values.msl`. The `Resolve` trait and the library nets run (C.2.3). The reference implementation meets this item in every layer.
 For review: that no primitive numeric type implements `Default`, which differs from Rust on purpose (§3.3.4); and that a rise is a change that ends at true, so a carrier that starts high has not risen (§22.1.5).
 
 ### G.73 Aliases
@@ -437,13 +414,15 @@ The keyword is `alias`, not `template`: a template is already a value, complete 
 | G.42 | How the solve tables read in a periodic analysis | the small-signal column is taken at each point of the trajectory, with `now()` its time. `zi_nd` is in its `delay` form there, on purpose. | §16.2, §16.3 |
 | G.43 | A hold that agrees with a potential contribution on the same node | always an error: a hold is a potential source, and a loop of potential contributions is singular whether or not the values agree | §16 |
 | G.44 | Host actions between two runs of a continued transient; the old stop time | a host `set` or drive is a commit collected at the resume instant. The old stop time remains a time point. | §16.4.1 |
+| G.67 | Two blanket traits in scope with one method name | method lookup is two ranks (the inherent `impl`s of the receiver's type, then the traits implemented for it, the trait in scope or not); two candidates in one rank are `E0164` naming both, and the call is written by path (`Tr::f(x)`), which chooses the nature's impl first and the value's after. The first-in-declaration-order rule and the "report an ambiguity" review note are gone | §3.7.8, §3.1.7, `E0164` |
+| G.68 | `Tran` passed to `analysis` names a module | `analysis` takes an `Analysis` value (§11.1.1); `Tran`, a module of `std::nets`, written as its argument is a type error, `E0180`, naming the expected type `Analysis` and the module found. The kind stays spelled `Transient` (S3) | §14.4, §11.1.1, §1.4.4 (expected types), `E0180` |
 | D1 | Which forms a reader of Rust would expect are not in the language | Appendix B.3.6 is the complete list of what is removed: type aliases, associated types, `static` items, trait-bound `where`, `impl Trait`, qualified paths, restricted `pub(..)`, loop labels, pattern parameters, references and the markers `mut`, `ref` and `move` (V1, V2). In: function-pointer types `fn(T) -> U` and a negative literal as a const generic argument. | B.3.6, §1 rule 2, A.1 |
 | D2 | Which library names exist | a closed catalogue, every item of it declared in the standard library (§22.7 to §22.12): numeric methods of floats and integers, `Option` combinators, arrays, ranges, ten iterator adaptors, derivable traits. Everything else is `E0161`. (Superseded as "without a declaration" by S4 to S6, index.md §0.11: the names are `std` declarations since the method catalogue was declared.) | Appendix H, §3.4.2 |
 | D3 | `gnd`, `Nature` and `str` | core names, in the built-in table, that no declaration can define. | §6 rule 11, §3.4.2, A.1 rule 7 |
 | D5 | Duplicate names, colliding imports, ambiguous globs | `E0162`, with these rules: one name per table per namespace; an item or an explicit `use` beats a glob; two globs are an error only when the name is used. | §3.4.7, §3.4.8, §3.4.9 |
 | D6 | Generic names of a behavior block | the block repeats the module's generic names in the same order and introduces none of its own. | §10 rule 6, B.3.3 item 14 |
 | D7 | `&` in argument position | superseded by V1: no position takes a borrow, an argument is the value, and `E0102` is retired. | §1 rule 2, §3.2 |
-| D8 | What `E0910` counts | nesting only (delimiters, blocks, unary and type nesting) up to 256 levels; flat chains of binary operators, methods and `else if` arms have a separate bound of 4096 links. | A.6 |
+| D8 | What `E0910` counts | nesting up to 256 levels (delimiters, blocks, unary and type nesting) and 4096 chain links summed over the tokens of one statement, the links of the conditions of `else if` arms included (CD-96). | A.6 |
 | D9 | Where docs and attributes may be written | before every item, field, variant, `match` arm and statement, and before reactions, definitions, generation and nature quantities; the docs of a quantity and of a reaction are metadata, those of a statement are kept and ignored. | A.4, §21 |
 | D10 | Identifier patterns | a plain identifier pattern that resolves to a constant, a unit variant or a unit struct is that path, not a binding. | §1 rule 14 |
 | D11 | Structural checks the elaborator reports | `E0320`, `E0140`, `E0370`, `E0201` and `E0263` are reported under the specification's codes, at name resolution. | §8.5.7, §3.2.9, §8.4, §4, B.3.3 |
