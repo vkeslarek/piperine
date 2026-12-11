@@ -40,7 +40,7 @@ bundle they are written on an element or a field: `lines[k].changed()`; applied 
 Two receivers are not a nature type, so the engine gives their impl of `Changes<V>`: a param name (§5.3.1) and a field or element of a
 discrete carrier. [NAME-04; CD-66]
 
-**§5.1.8** (new, T1 row 11) A signal may carry a `where`: `signal level: Bit<u8> where level < 200 = 0;`. It is a `bool` expression of
+**§5.1.8** (new, T1 row 11) A signal may carry a `where`: `signal code: Bit<u8> = 0 where code <= 168;`. It is a `bool` expression of
 stage `param`: it reads the committed value and what a param `where` reads (`E0318` when it reads later). It is checked at **each
 commit** to the carrier, in the run, and a commit that makes it false is `E0231`; a false initial value is `E0231` at elaboration.
 After a host `set` of a param the `where` reads, the first commit of the analysis is checked like any commit. [CHK-01; CD-13, CD-86,
@@ -168,14 +168,11 @@ continuous nature or a value input, T2 row 6) is in `part_iii_structure.md` (T7)
 
 ## What this draft could not settle (for the review, T21)
 
-1. **§5.1.8, the grammar of the signal `where`.** The design says F2 changes "grammar and POM for a signal `where`" (F2) and
-   Appendix B is a phase-9 text; the draft writes the form `signal x: T where cond = init;` with the `where` before the `=`. The
-   order (`where` before or after `= expr`) is not in the design; Appendix B decides it and this entry must follow.
-2. **§5.2.3, an `in` port connected by an instance.** The design (T2, row 4) says "a connection gives the value and the `= value`
+1. **§5.2.3, an `in` port connected by an instance.** The design (T2, row 4) says "a connection gives the value and the `= value`
    is discarded, with the warning `W0301`". The draft states it in §5.2.3; Part III §8.1.7 states the port side (T7). The two must
    say it once each, from the same row.
-3. **`E0338` sits in Part III's error table** but the task names it for this file; the review may move the row to
+2. **`E0338` sits in Part III's error table** but the task names it for this file; the review may move the row to
    `part_iii_structure.md` and keep a cross reference here.
-4. **§7 rule 9, "a bundle is no param value (`E0321`)".** Follows from P2.10 ("a reference is no param value"); the old rule said a
+3. **§7 rule 9, "a bundle is no param value (`E0321`)".** Follows from P2.10 ("a reference is no param value"); the old rule said a
    bundle may not be a param type at all. The draft reads P2.10 literally: the param is legal as a type and refused at its bound
    value. Whether a param of bundle type with a default is refused at its declaration (T1 row 7, `E0321`) is the same code.
