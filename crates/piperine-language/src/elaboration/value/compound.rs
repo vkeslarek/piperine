@@ -289,7 +289,8 @@ impl ValueLowering<'_, '_, '_> {
     /// body's own frame, the constant its placement bound in a hoisted module's (`hoist.rs`). `None`
     /// when `decl` is no param of the scope.
     fn option_param_read(&mut self, scope: &ElaboratorScope, decl: DeclarationId, payload: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
-        if !matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_)) {
+        // a value input of an instance that keeps its own body is a param of it too (`hoist.rs`)
+        if !matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_) | DeclarationKind::Port(_)) {
             return None;
         }
         let packed = ValueType::Option(Box::new(payload.clone()));

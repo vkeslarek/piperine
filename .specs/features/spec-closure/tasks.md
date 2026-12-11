@@ -3084,7 +3084,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C24 (SM-11 AC 2): `fusion_names::sm11_ac2_keep_path_branch_currents_instance_value_input` passes (`plan-circuit`)
+- [x] C24 (SM-11 AC 2): `fusion_names::sm11_ac2_keep_path_branch_currents_instance_value_input` passes (`plan-circuit`)
 
 **Tests**: unit: `crates/piperine-plan/tests/circuit/fusion_names.rs`
 **Gate**: Build; Run plan-circuit
@@ -3104,7 +3104,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C23 (SM-11 AC 1): `value_input_instances::sm11_ac1_let_v1_voltagesource_dc_some_1_0` passes (`api-session`)
+- [x] C23 (SM-11 AC 1): `value_input_instances::sm11_ac1_let_voltage_source_dc_some_1_0` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/value_input_instances.rs`
 **Gate**: Build; Run api-session
@@ -8429,7 +8429,7 @@ T461 -> T462
 
 #### T310: Every placement is an instance
 
-**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go.
+**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`). Closes `GAPS.md` L104: `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801` becomes the read of `i(b1)`.
 **Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`
 **Depends on**: T308, T309
 **Requirement**: CALL-03
@@ -12000,7 +12000,7 @@ Proof: run parity-behavior | test flow_inputs::sm10_ac1_value_input_placement_re
 Proof: run parity-behavior | test flow_inputs::sm10_ac2_ac_runs_such_design_source_linearized_sensed ... ok
 
 **C23** - WHEN `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);` is placed THEN the host SHALL read `i(v1)`, sweep `v1.dc` in a `dc` analysis and name `v1` as the input of a transfer, as for any other module (SM-20 AC 2 restates this for the source's final signature). (SM-11, AC 1)
-Proof: run api-session | test value_input_instances::sm11_ac1_let_v1_voltagesource_dc_some_1_0 ... ok
+Proof: run api-session | test value_input_instances::sm11_ac1_let_voltage_source_dc_some_1_0 ... ok
 
 **C24** - The system SHALL keep the path and the branch currents of an operator bound by a `let`, and of a device that still lists a value type before CALL-06 lands, in the metadata whatever the plan fuses, and SHALL NOT report `E0801` for them. (SM-11, AC 2)
 Proof: run plan-circuit | test fusion_names::sm11_ac2_keep_path_branch_currents_instance_value_input ... ok

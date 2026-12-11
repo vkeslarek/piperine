@@ -384,7 +384,8 @@ impl DigitalLowering<'_, '_, '_> {
                 Some(PomResolution::Declaration(decl)) => match self.structure().input_of(scope, decl) {
                     Some(None) => false,
                     Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.digital().constant_or_param(scope, given))).unwrap_or(false),
-                    None => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_) | DeclarationKind::Const(_)),
+                    // a value input of an instance that keeps its own body is a param of it (`hoist.rs`)
+                    None => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_) | DeclarationKind::Const(_)) || (scope.values.frame == 0 && scope.values.params.contains_key(&decl)),
                 },
                 _ => false,
             },

@@ -430,6 +430,8 @@ impl ValueLowering<'_, '_, '_> {
                 self.refuse(scope.values.file, span, ValueForm::ValueInputLeftOutReadAsValue);
                 None
             }
+            // a value input of an instance that keeps its own body: the param it is (`hoist.rs`)
+            (None, None) if scope.values.frame == 0 && let Some(index) = scope.values.params.get(&decl).copied() => Some(self.emit(Expression::Param(index), ty, origin)),
             // an array of carriers of length 0 read whole is the empty array (§1.2.3)
             (None, None) if self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) => Some(self.emit(Expression::Array(Vec::new()), ty, origin)),
             (None, None) => {

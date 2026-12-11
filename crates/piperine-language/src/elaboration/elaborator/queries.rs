@@ -182,11 +182,11 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.generation_loops(decl).iter().map_while(|generation| ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
     }
 
-    /// The module `call` places when that module is hoisted: one with a result or with a value input. A call through a param of
-    /// a generic type bounded by `Fn(..)` (`s(5.0)` with `s: C`) places the module of the template the param holds in the frame
-    /// being lowered.
+    /// The module `call` places when that module is hoisted: one with a result or with a value input, unless the placement keeps
+    /// an instance of its own (`PlacementWithInstance`). A call through a param of a generic type bounded by `Fn(..)` (`s(5.0)`
+    /// with `s: C`) places the module of the template the param holds in the frame being lowered.
     pub(in crate::elaboration) fn hoisted_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
-        self.placed_module(call, self.state.constants.frame_params()).filter(|m| self.is_hoisted(*m))
+        self.placed_module(call, self.state.constants.frame_params()).filter(|m| self.is_hoisted(*m) && !crate::elaboration::structure::hoist::PlacementWithInstance::new(self.state.design, self.state.types).keeps_instance(call, *m))
     }
 
     /// The value a module-body `let` binding stands for: the whole value of an identifier
@@ -227,8 +227,9 @@ impl<'d, 't> Elaboration<'d, 't> {
         keys.get(*via).and_then(|number| self.state.constants.templates().get(number)).map(|template| template.module)
     }
 
-    /// Whether a placement of `module` is hoisted into the body that places it (Appendix C.1.1): it
-    /// declares a result or takes a value input. Every other module keeps its own body.
+    /// Whether a placement of `module` may be hoisted into the body that places it (Appendix C.1.1): it
+    /// declares a result or takes a value input. Every other module keeps its own body; so does a placement of a module with a
+    /// value input that keeps an instance (`hoist.rs`).
     pub(in crate::elaboration) fn is_hoisted(&self, module: DeclarationId) -> bool {
         let data = self.state.design.declaration_data(module);
         matches!(&data.kind, DeclarationKind::Module(m) if m.return_type.is_some()) || data.children.iter().any(|c| self.is_value_input(*c))

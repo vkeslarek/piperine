@@ -16,8 +16,8 @@ impl<'s> DcSweepRunner<'s> {
         DcSweepRunner { run }
     }
 
-    /// Sets the swept param to `from + k*step` for every k while the point is not past `to`, and
-    /// solves the operating point at each.
+    /// Sets the swept param to `from + k*step` (`Some` of it for an `Option` param) for every k while the point is not past
+    /// `to`, and solves the operating point at each.
     pub(super) fn solve(self, from: f64, to: f64, step: f64) -> Result<Table, Failure> {
         let AnalysisRun { session, mut circuit, design, .. } = self.run;
         let swept = session.swept.as_ref().ok_or_else(|| Failure::Backend("a dc run resolved no param to sweep".into()))?;
@@ -27,7 +27,7 @@ impl<'s> DcSweepRunner<'s> {
         let mut points = Vec::with_capacity(count);
         for k in 0..count {
             let value = from + k as f64 * step;
-            Session::set_param(&mut session.params, &session.compiled, &mut circuit, swept, value)?;
+            Session::set_swept(&mut session.params, &session.compiled, &mut circuit, &design, swept, value)?;
             let result = circuit
                 .dc(session.context.clone())
                 // the settle commits of a point land at the next one (§15 S6)

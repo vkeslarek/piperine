@@ -114,7 +114,28 @@ impl StructureLowering<'_, '_, '_> {
             };
             plans.push(ParamPlan { declaration: param, name, default, default_over_params, where_: p.where_ });
         }
+        // a value input of an instance that keeps its own body is a param of it, after the module's own (`hoist.rs`)
+        for input in self.value_inputs_of(module) {
+            plans.extend(self.value_input_plan(input));
+        }
         plans
+    }
+
+    /// The plan of the value input `input` as a param of an instance that keeps its own body (`hoist.rs`): named as the port,
+    /// with no `where`; an `Option` input left out holds `None`, any other has no default.
+    fn value_input_plan(&mut self, input: DeclarationId) -> Option<ParamPlan> {
+        let data = self.state.design.declaration_data(input).clone();
+        let DeclarationKind::Port(port) = &data.kind else { return None };
+        let written = self.typed_written(port.value_type)?;
+        let default = match &written {
+            crate::types::CheckedType::Option(_) => {
+                let stored = self.values().stored_type(&written)?;
+                self.digital().default_constant(&written, &stored)
+            }
+            _ => None,
+        };
+        let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        Some(ParamPlan { declaration: input, name, default, default_over_params: None, where_: None })
     }
 
     /// Whether the default `expr` of the param `param` of `module` reads only params declared before `param` (§8.1.16); a
@@ -194,6 +215,13 @@ impl StructureLowering<'_, '_, '_> {
         let mut param_specs = Vec::new();
         for param in &params {
             if let Some(spec) = self.lower_param(&mut scope, module, *param) {
+                param_specs.push(spec);
+            }
+        }
+        // a value input of an instance that keeps its own body is a param of the instance, after the module's own (`hoist.rs`)
+        for (offset, input) in self.value_inputs_of(module).into_iter().enumerate() {
+            scope.values.params.insert(input, (params.len() + offset) as u32);
+            if let Some(spec) = self.lower_value_input_param(module, input) {
                 param_specs.push(spec);
             }
         }
@@ -282,6 +310,22 @@ impl StructureLowering<'_, '_, '_> {
         Some(BodyParam { name: plan.name, value_type: ty, default, check, structural, origin: self.state.locator.declaration(param) })
     }
 
+    /// The value inputs of `module`, in the order of its ports.
+    pub(super) fn value_inputs_of(&self, module: DeclarationId) -> Vec<DeclarationId> {
+        self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && self.is_value_input(*c)).collect()
+    }
+
+    /// The value input `input` of `module` as a param of the body of an instance that keeps its own (`hoist.rs`): typed as the
+    /// port, its default the one its plan holds, with no `where`.
+    fn lower_value_input_param(&mut self, module: DeclarationId, input: DeclarationId) -> Option<BodyParam> {
+        let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.iter().find(|plan| plan.declaration == input)?.clone();
+        let data = self.state.design.declaration_data(input).clone();
+        let DeclarationKind::Port(port) = &data.kind else { return None };
+        let value_type = self.lower_param_type(data.file, port.value_type)?;
+        let structural = self.state.structure.keys.is_key(module, input);
+        Some(BodyParam { name: plan.name, value_type, default: plan.default, check: None, structural, origin: self.state.locator.declaration(input) })
+    }
+
     /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`
     /// (its pin is `{ some, v }`, explicit-unknowns P5), unpacked into its halves where a read needs them.
     fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::BodyTypeId) -> Option<ValueType> {
@@ -330,7 +374,8 @@ impl StructureLowering<'_, '_, '_> {
         children.extend(self.state.structure.generated.elaborated().filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Signal(_))));
         // a bundle port or signal stands for its fields: each leaf is a node or a carrier, the bundle itself neither (`bundles.rs`)
         let children = self.state.design.module_items(&children);
-        let node = |c: &DeclarationId| (self.state.types.carrier(*c).is_none() || self.state.types.node_array(*c).is_some()) && !self.state.design.is_bundle_owner(*c);
+        // a value input is a param of the body, not a node (`hoist.rs`)
+        let node = |c: &DeclarationId| (self.state.types.carrier(*c).is_none() || self.state.types.node_array(*c).is_some()) && !self.state.design.is_bundle_owner(*c) && !self.is_value_input(*c);
         let ports = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && node(c));
         let signals = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && node(c));
         for (decl, role) in ports.map(|d| (d, NodeRole::Port)).chain(signals.map(|d| (d, NodeRole::Signal))).collect::<Vec<_>>() {
