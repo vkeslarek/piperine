@@ -198,3 +198,68 @@ So ngspice's form needs something the language lacks: the value of an analog exp
 | T92 stop | PASS (F8 closed; the RC, RG and LC cases are now runnable work) |
 | T68 | FAIL: F4 open. Its gate-charging box must be unchecked, R4 marked undecided, the 20 ns window withdrawn as proof, and a need row written; the choice between a new primitive in `spec-closure` and a recorded deviation is the user's |
 | `71e96defb` | 74-character header (R2-2), noted; it is pushed, so it is not rewritten |
+
+## Round 3 (fix commits `4aec74389`, `6b2081759`, head `6b2081759`, 2026-12-11)
+
+**Verdict: PASS for R2-1 and for T68's status as open.** One documentation defect is left: the new `gate_operating_point` cell does not test the Meyer parts (R3-1). T68 stays open on SC21, which is the honest state.
+
+### Runs at `6b2081759` (5G no-swap scope, cores 4-11, ngspice-47 via `PIPERINE_NGSPICE`, one at a time)
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 219 passed |
+| `cargo test -p piperine-parity --test parity spice::` | 56 passed |
+| `cargo test -p piperine-parity --lib` | 66 passed |
+| `cargo test -p piperine-language --test std` | 100 passed |
+
+Mutations, each reverted with `git show HEAD:<file> > <file>` (tree clean at the end):
+
+| Change | Result |
+| --- | --- |
+| `meyer.msl`: `meyer_gate_source_capacitance` above threshold (`vgs` 1 V, `vgst` 0.3 V, the branch this cell reaches) divided by 0.003 instead of 3 (1000 times) | **`gate_operating_point` passes** |
+| twin's `devices.msl`: a conductance `gate_source · v(g, s) · 1e9` added beside the `ddt` term | `gate_operating_point / v(g)` fails |
+
+### R2-1 (`mesfet.md`, T77)
+
+Checked against `/var/tmp/ngspice-47-src`:
+- `mu` of Mesa, Hfet1 and Hfet2 is now m^2/(V s). That is right: `hfettemp.c` 80 and `hfet2temp.c` 62 compute `GCHI0 = CHARGE·W·TMU/L`, and `mesatemp.c` 67 computes `gchi0 = CHARGE·W/L·tMu`, all in SI.
+- The temperature coefficients are now right: `klambda` is 1/(V K), `kmu` m^2/(V s K), `kvto` V/K (`hfettemp.c` 71-73, `hfet2temp.c` 50-53: `TLAMBDA = LAMBDA + KLAMBDA·ΔT`, `TMU = MU − KMU·ΔT`, `TVTO = VTO − KVTO·ΔT`).
+- Hfet1's `rg` is `f64 = 0.0` with the zero-allocation reason (`hfettemp.c` 36 reads `rg != 0`).
+- `interface.py` carries the per-device units, so a regeneration keeps them.
+
+**CLOSED** (`4aec74389`). T77: PASS.
+
+### T68's status
+
+| Check | At `6b2081759` |
+| --- | --- |
+| the gate-charging box is unchecked | yes, "open: R4 is not decided; blocked on need SC21, the user's choice between a new primitive and a recorded deviation" |
+| R4 reads "not decided" with the measured numbers | yes. spike.md says it was not decided, says the earlier 20 ns start was a fit, and gives the numbers (RC start 4-8 %, gone by about 4 ns; failures at 19-20 ns, `v(g)` 0.41-0.44 V, 1.2-1.8 times `TRAN_VOLTAGE`) and the two options as the user's |
+| the 20 ns window is gone | yes. The only deck with the transient is `tests/spice/pending/mosfet_gate_charging/gate_charging.cir`, with `.tran 1n 400n 4n 1n` |
+| the twin sits under `tests/spice/pending/`, which no test runs | yes. The directory has no `matrix.toml`, and no test target names `pending` (searched in `tests/parity` and `src`) |
+| the matrix records the transient cell as a `reason` | yes, with SC21, the numbers and the pending directory |
+| SC21 has all six columns and names T69-T75 | yes: the form, the refusal and restart evidence for each existing form (as in round 2), the numbers, "Meyer gate charges of `Mos1` to `Mos9` (T69 to T75)", first task T68, and "none (a form of the language)" with the recorded deviation as the alternative |
+| `oracle.md` states the ~4 ns start | yes. "The oracle's Meyer gate charge" derives the start from the time constant (100 Ohm against the gate capacitance) and says the earlier 20 ns hid the disagreement |
+
+All seven checks pass. T68 is honestly **open on SC21**. The decision stays with the user.
+
+### R3-1: `gate_operating_point` does not test the Meyer parts
+
+The cell compares `v(g)` of a gate held at 1 V through 100 Ohm at the operating point. At DC every capacitance carries no current (`ddt` is 0), so `v(g)` is 1 V whatever `meyer.msl` returns. The 1000-times mutation above passes. The cell fails only on a DC path added to the twin's own wrapper, which is not part of `std::spice::mosfet`. So, judged against the box:
+
+- It is an honest run of box 4: the module elaborates, compiles and solves an operating point against ngspice.
+- As the "passing smoke twin" of box 5 it is tautological for the shared parts. The Done note says "the passing smoke twin is the operating-point cell `gate_operating_point`", which gives it more weight than it carries.
+- Box 5 can still be met honestly, on the ground already accepted for T47: the module is a set of pure functions with no params and no polarity, so its grid (4556 rows against the C, `FUNCTION_GRID`) is its twin. That grid is sensitive: a 0.025 to 0.0251 change fails 240 rows (round 1).
+
+| Finding | Fix | Closed |
+| --- | --- | --- |
+| R3-1 the operating-point cell is called the smoke twin but cannot see the Meyer parts | in the Done note of T68 and the cell's `condition`, say that the cell holds box 4 (elaborate, compile, solve an operating point) and that box 5 rests on the grid, as for T47; or remove the cell. No code change | |
+
+### Per task at `6b2081759`
+
+| Task | Verdict |
+| --- | --- |
+| T77 | PASS (R2-1 closed) |
+| T68 | open on SC21, honestly marked: the status checks PASS. R3-1 (documentation) to fix in the Done note. The remaining criterion waits for the user's choice between a new primitive and a recorded deviation |
+| T46, T47, T48, T55, T62, T63, T67, T89, SC18 fix, T92 stop | PASS (unchanged since round 2) |
