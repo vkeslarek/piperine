@@ -1,5 +1,6 @@
 //! Scope: SM-02, a result is a named value: the result of an instance is read by any number of
-//! expressions of its placer and every read is the same value. Each source is a module `M` placed
+//! expressions of its placer and every read is the same value; `ddx` of an expression that reads
+//! the result of a `limit` takes the `limit` as transparent. Each source is a module `M` placed
 //! by `Top`; the expectation is the IR the elaborator builds and that `Ir::check` accepts.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -12,6 +13,16 @@ impl Sources {
     fn design(body: &str) -> String {
         format!("module M(a: Electrical, o: Electrical) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}")
     }
+}
+
+#[test]
+fn sm02_ac1_ddx_e_p_taken_e_reads_result() {
+    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); v(o, gnd) +> ddx(y * y, v(a, gnd));");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert_eq!(ir.check(), Vec::new(), "{ir}");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.partial_derivatives().len(), 1, "{ir}");
+    assert_eq!(body.limits().len(), 1, "the limit is one site however it is read: {ir}");
 }
 
 #[test]

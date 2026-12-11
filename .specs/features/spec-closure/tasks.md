@@ -2776,7 +2776,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C3 (SM-02 AC 1): `named_results::sm02_ac1_ddx_e_p_taken_e_reads_result` passes (`lang-elab-analog`)
+- [x] C3 (SM-02 AC 1): `named_results::sm02_ac1_ddx_e_p_taken_e_reads_result` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/named_results.rs`
 **Gate**: Build; Run lang-elab-analog

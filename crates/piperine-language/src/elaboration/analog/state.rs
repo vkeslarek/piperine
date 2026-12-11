@@ -49,6 +49,9 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) block_depth: u32,
     /// The name the `let` being lowered gives the `limit` call that is its whole initializer.
     pub(in crate::elaboration) limit_name: Option<(BodyExpressionId, String)>,
+    /// The `let`s bound to the result of a `limit`, each the lowered expression it holds: a read of one in code that
+    /// stands alone (a `ddx` value) is that expression, so the result is one named value and one site (SM-02).
+    pub(in crate::elaboration) limit_results: BTreeMap<DeclarationId, LoweredExpr>,
     /// Code a core primitive evaluates at a converged solution (a `noise` density, a `delay` input): a `limit` there is
     /// its argument, since limiting changes no iterate that has stopped moving (§14.7.4).
     pub(in crate::elaboration) at_solution: bool,
