@@ -1320,21 +1320,24 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `profile-compact.md` holds the table and the sites, each with a closing task
-- [ ] T50 lists its sites or says that nothing is named
-- [ ] Gate check passes: build
+- [x] `profile-compact.md` holds the table and the sites, each with a closing task
+- [x] T50 lists its sites or says that nothing is named
+- [x] Gate check passes: build
 
 **Tests**: none
 **Gate**: build
 
 **Commit**: `docs(specs): the plan's profile of the compact model`
 
+**Done (T49)**: `profile-compact.md`. `perf` is refused on this machine, so the profile is gdb sampling from one attached session, stopping the process every 50 ms: 3 chains over eight runs (6 plan samples), 30 chains in one run (23). Only one function grows: `Body::body_dependencies` (the `DependencyWalk`, reached through `reads_temperature`), 33 % at 3 chains and 87 % at 30; inside it, `finish` 65 %, `Sources::join` 48 %, the `Sources` clone of the memo 22 %. `Ir::check` falls from 67 % to 4 %. The three holders are the walk's tables (memo, locals, value stack). They are named from the walk and the profile, since `HeapCounter` counts no holder. T50 is rewritten for the one site. Decision (AFK): one site, so no new task.
+
 ---
 
 #### T50: The plan's sites the compact profile names
 
 **What**: Close the sites T49 listed in `piperine-plan` (and in `piperine-ir` reading where the plan asks it), by the rules of an index: a keyed table built once, the same answers in the same order, a counter for each "once" claim. Mark each row of `profile-compact.md` closed.
-**Where**: `crates/piperine-plan/src/**`, `crates/piperine-plan/tests/**`, `.specs/features/front-end-scaling/profile-compact.md`
+**Sites (T49)**: one, the dependency walk's abstract values (`crates/piperine-ir/src/model/reading/dependencies/`, `Body::body_dependencies`, 87 % of the plan at 30 chains). A `SourceValue` is a fresh `Sources` of 21 sets, cloned into `WalkScope::memo` for each expression, onto the value stack for each operand and into each bound local, and joined operand by operand (`Sources::join`, `finish`, `binary`). The walk must give the same `BodyDependencies` with a cost per expression that does not grow with what its subtree reads. Either the values share their sets (a value that adds nothing to its operand is that operand's value, held by reference) or an expression's sources are kept once, by id, and read through it. The test compares the keyed answer with the walk of today on the bodies of `piperine-ir-fixtures` and on the compact model.
+**Where**: `crates/piperine-ir/src/model/reading/dependencies/**`, `crates/piperine-ir/tests/**`, `crates/piperine-plan/src/**`, `crates/piperine-plan/tests/**`, `.specs/features/front-end-scaling/profile-compact.md`
 **Depends on**: T49
 **Requirement**: FS-28
 **Executor**: Opus
