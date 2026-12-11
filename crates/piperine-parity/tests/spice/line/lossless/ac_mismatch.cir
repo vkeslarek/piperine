@@ -1,0 +1,7 @@
+* AC of a 150 ohm load, the delay from f and nl
+V1 s 0 DC 0 AC 1
+Rs s a 50
+T1 a 0 b 0 Z0=50 F=25Meg NL=0.25
+Rl b 0 150
+.ac dec 10 1Meg 100Meg
+.end

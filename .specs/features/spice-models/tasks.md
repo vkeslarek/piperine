@@ -1472,15 +1472,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every cell of the matrix has a twin or a recorded reason
-- [ ] the parameter-coverage gate lists no param of these modules
-- [ ] three temperatures and one `tnom` other than 27 °C are covered
-- [ ] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
-- [ ] `contract.rs` is unchanged
+- [x] every cell of the matrix has a twin or a recorded reason
+- [x] the parameter-coverage gate lists no param of these modules
+- [x] three temperatures and one `tnom` other than 27 °C are covered
+- [x] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
+- [x] `contract.rs` is unchanged
 
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-line; Run gates
 **Commit**: `test(parity): spice the lossless line matrix`
+
+**Done (T44)**: `tests/spice/line/lossless/`: 9 twin cells pass against ngspice-47 (matched, open end, a load of 20 ohms, `f` with `nl`, a mismatch of 150 ohms in a cosine-driven transient; AC magnitude and phase of a matched, an open and a mismatched line; initial conditions equal to the operating point) and 4 recorded reasons (the 1 mOhm short: ngspice 3 to 10 percent off at 1e-4 V; initial conditions that differ from the operating point: no `uic` in MSL, §16 H6; a hard step: ngspice's quadratic history interpolation of a corner is 2.4 mV off; temperature and noise: the device has none). `contract.rs` unchanged. Finding for the user: ngspice-47's own delay interpolation puts every transient cell with a corner in the waveform above TRAN_VOLTAGE, so the corner cases (a step into a line) cannot be a cell until the contract or the stimulus changes; I changed the stimulus.
 
 #### T45: Book and close: phase 3
 

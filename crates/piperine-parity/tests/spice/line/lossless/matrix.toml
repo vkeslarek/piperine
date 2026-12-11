@@ -39,3 +39,51 @@ contract = "TRAN_VOLTAGE"
 condition = "a shorted end"
 analysis = "tran"
 reason = "with the end shorted by 1 milliohm the node a moves by about 1e-4 V and ngspice-47 is 3 to 10 percent off the exact value there (-1.538e-4 against the exact -1.379e-4 at 0.2 ns, checked against the analytic half of the source's change), so the contract's floor of 1e-6 V cannot hold a comparison; the 20 ohm cell holds the reflection of a low load instead"
+
+[[cell]]
+condition = "AC magnitude and phase of a matched line (the transfer is exp(-j w td))"
+analysis = "ac"
+case = "ac_matched"
+quantities = ["v(b)", "v(a)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "AC of an open end: the standing wave of a quarter-wave resonance"
+analysis = "ac"
+case = "ac_open"
+quantities = ["v(b)", "v(a)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "AC of a 150 ohm load, the delay from f and nl"
+analysis = "ac"
+case = "ac_mismatch"
+quantities = ["v(b)", "v(a)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "initial conditions equal to the operating point"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "initial conditions that differ from the operating point (the delay_tline netlist)"
+analysis = "tran"
+reason = "ngspice reads `ic` only with `uic`, which starts from the given values without solving; MSL has no `uic` (§16 H6: a held start is a solved, consistent one), so the twin's start would be a different circuit state; the consistent case is the cell above, and the seeded wave is held by the language-level test of the module"
+
+[[cell]]
+condition = "a step into the line"
+analysis = "tran"
+reason = "ngspice-47 interpolates the history of a corner by a quadratic, so it is 2.4 mV off the exact delayed step at a 10 ns rise and 0.2 ns early at the start of a 100 ns one (checked against the exact delay), above TRAN_VOLTAGE; the cosine drive of the cells above has no corner"
+
+[[cell]]
+condition = "three temperatures and a nominal temperature other than 27 C"
+analysis = "op"
+reason = "the lossless line has no temperature parameter and ngspice's tratemp.c computes only td"
+
+[[cell]]
+condition = "noise"
+analysis = "noise"
+reason = "the lossless line has no noise source (models/line.md)"
