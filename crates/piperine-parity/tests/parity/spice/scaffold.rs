@@ -306,3 +306,15 @@ fn two_independent_seeded_waveforms_agree_and_a_louder_or_a_smoothed_one_fails()
     let failed = std::panic::catch_unwind(|| wanted.assert_consistent(&coloured, "smoothed"));
     assert!(failed.is_err(), "a sequence with the same mean and a different spectrum fails on its bands");
 }
+
+#[test]
+fn a_correlated_run_holds_its_mean_by_its_zero_frequency_density_and_a_shifted_one_fails() {
+    let correlated = |seed: u64, shift: f64| -> Vec<f64> { SeededSamples::of(seed, 1 << 20, 1.0).windows(4).map(|window| window.iter().sum::<f64>() / 2.0 + shift).collect() };
+    let wanted = RandomStatistics::of(&correlated(7, 0.0)).expect("statistics");
+    let other = RandomStatistics::of(&correlated(11, 0.0)).expect("statistics");
+    assert_eq!(wanted.assert_correlated_consistent(&other, "correlated"), 1 + RandomStatistics::BANDS);
+    let shifted = RandomStatistics::of(&correlated(11, 0.05)).expect("statistics");
+    let failed = std::panic::catch_unwind(|| wanted.assert_correlated_consistent(&shifted, "shifted"));
+    let text = failed.expect_err("a shifted mean fails").downcast_ref::<String>().cloned().unwrap_or_default();
+    assert!(text.contains("shifted / mean") && text.contains("(correlated)"), "the failure names the fixture and the mean: {text}");
+}

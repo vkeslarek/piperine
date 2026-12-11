@@ -212,6 +212,23 @@ impl RandomStatistics {
         self.bands.len()
     }
 
+    /// Holds the mean and each band of `actual` to `self` as two runs of one correlated process. The mean of `N` samples of
+    /// a stationary process has the variance `S(0) / N` for `N` far over its correlation time, `S(0)` its density per sample
+    /// at zero frequency, which each run estimates as the mean bin of its band 0 (a density flat under the band's top, as a
+    /// telegraph's is under its corner); the mean may differ by `STATISTICAL_STANDARD_ERRORS` standard errors of the
+    /// difference. The number compared.
+    pub fn assert_correlated_consistent(&self, actual: &RandomStatistics, fixture: &str) -> usize {
+        let error = (self.zero_density() / self.count as f64 + actual.zero_density() / actual.count as f64).sqrt();
+        let bound = ToleranceContract::STATISTICAL_STANDARD_ERRORS * error;
+        assert!((self.mean - actual.mean).abs() <= bound, "parity failure: {fixture} / mean: {} against {}, difference over {bound} (correlated)", self.mean, actual.mean);
+        1 + self.assert_spectrum_consistent(actual, fixture)
+    }
+
+    /// The density per sample at zero frequency, estimated as the mean bin of band 0 (bins 1 to `length / 64`).
+    fn zero_density(&self) -> f64 {
+        self.bands[0] / (self.length >> Self::BANDS) as f64
+    }
+
     /// Holds one band within `STATISTICAL_STANDARD_ERRORS` times `error`, the standard error of the difference.
     fn hold_band(band: usize, wanted: f64, got: f64, error: f64, fixture: &str) {
         let bound = ToleranceContract::STATISTICAL_STANDARD_ERRORS * error;

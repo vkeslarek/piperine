@@ -23,8 +23,9 @@ pub enum Quantity {
     Current(String),
     /// `statistics(<quantity>)`: the mean, the variance and the spectrum of the quantity's waveform, for a random source.
     Statistics(Box<Quantity>),
-    /// The spectrum alone of the samples of a correlated random source: its octave bands, with no mean or variance,
-    /// whose error is not that of independent samples.
+    /// The samples of a correlated random source by its spectrum: its octave bands and its mean, the mean's error that of
+    /// a correlated process (`RandomStatistics::assert_correlated_consistent`); no variance, whose error is not that of
+    /// independent samples.
     Spectrum(Box<Quantity>),
 }
 
@@ -455,7 +456,7 @@ impl TransientComparison<'_> {
         let actual = RandomStatistics::of(&twin?)?;
         let name = format!("statistics of {}", quantity.vector());
         let fixture = format!("{} / {name}", self.run.label);
-        Ok(if spectrum_only { wanted.assert_spectrum_consistent(&actual, &fixture) } else { wanted.assert_consistent(&actual, &fixture) })
+        Ok(if spectrum_only { wanted.assert_correlated_consistent(&actual, &fixture) } else { wanted.assert_consistent(&actual, &fixture) })
     }
 }
 
