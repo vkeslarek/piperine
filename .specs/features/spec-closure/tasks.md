@@ -2832,8 +2832,8 @@ T461 -> T462
 
 #### T53: SM-03: the host reads an operating-point variable by path
 
-**What**: `Session` resolves `Top.g.id` to an observable `let` and gives its value at the accepted solution as a table column and in a record; a nested or elaboration-value `let` is `E0801`. (Amended 2026-12-11 by the orchestrator: lane X found no chain carries a named `let` past the IR, so this task builds the whole path: `piperine-plan` declares one operating-point variable per `Observable`; `piperine-transpile` prints the function that writes the let's value at an accepted solution; `piperine-solver` exposes the stored bytes to the host; `piperine-api` resolves the path.) Lands the text of Part VI §21 rule 5 (the named `let`s the host observes; a nested one is `E0801`) and the row "operating-point variables" of its table (SM-03, D-14; draft `amendment/part_vi_io.md`), held back from phase 0.
-**Where**: `crates/piperine-plan/src/plan/authored.rs`, `crates/piperine-transpile/src/` (the observable writer), `crates/piperine-solver/src/` (`watch.rs`), `crates/piperine-api/src/session/observables.rs`
+**What**: `Session` resolves `Top.g.id` to an observable `let` and gives its value at the accepted solution as a table column and in a record; a nested or elaboration-value `let` is `E0801`. (Amended 2026-12-11 by the orchestrator: lane X found no chain carries a named `let` past the IR, so this task builds the whole path: `piperine-plan` declares one operating-point variable per `Observable` (in `plan/authored.rs`); `piperine-transpile` prints the function that writes the let's value at an accepted solution (the observable writer); `piperine-solver` exposes the stored bytes to the host (in `watch.rs`); `piperine-api` resolves the path.) Lands the text of Part VI §21 rule 5 (the named `let`s the host observes; a nested one is `E0801`) and the row "operating-point variables" of its table (SM-03, D-14; draft `amendment/part_vi_io.md`), held back from phase 0.
+**Where**: `crates/piperine-api/src/session/observables.rs`
 **Depends on**: T52
 **Requirement**: SM-03
 **Touches**: plan, transpile, solver, host (api)
