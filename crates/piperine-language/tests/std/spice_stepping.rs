@@ -1,0 +1,37 @@
+//! Scope: where the library's sources apply the factor of source stepping (`source_scale()`): ngspice-47 multiplies by
+//! `CKTsrcFact` in a transient's operating point only (`asrcload.c` line 58 and `vsrcload.c` line 469, `MODETRANOP`), and
+//! the DC value of an independent source in the operating point and the sweep (`vsrcload.c` line 82).
+
+/// The texts of the library files whose use of the stepping factor is held.
+struct SteppingSources;
+
+impl SteppingSources {
+    /// The behavioural sources.
+    const BEHAVIORAL: &'static str = include_str!("../../std/spice/source/behavioral.msl");
+
+    /// The independent voltage source.
+    const VOLTAGE: &'static str = include_str!("../../std/spice/source/voltage_source.msl");
+
+    /// The lines of `text` that call `source_scale()`, code only.
+    fn calls(text: &str) -> Vec<&str> {
+        text.lines().filter(|line| !line.trim_start().starts_with("//") && line.contains("source_scale()")).collect()
+    }
+
+    /// The guard every use of the factor in a transient's waveform or expression is written under.
+    const GUARD: &'static str = "analysis(Analysis::Transient) && is_static()";
+}
+
+#[test]
+fn a_behavioral_source_is_stepped_in_a_transient_operating_point_only() {
+    let calls = SteppingSources::calls(SteppingSources::BEHAVIORAL);
+    assert_eq!(calls.len(), 2, "one use for each of the two sources: {calls:?}");
+    assert!(calls.iter().all(|line| line.contains(SteppingSources::GUARD)), "every use is under the guard of `MODETRANOP`: {calls:?}");
+}
+
+#[test]
+fn a_voltage_source_is_stepped_in_a_transient_operating_point_and_its_dc_elsewhere() {
+    let calls = SteppingSources::calls(SteppingSources::VOLTAGE);
+    assert_eq!(calls.len(), 2, "the DC value of the operating point and the guarded waveform: {calls:?}");
+    assert!(calls.iter().any(|line| line.contains(SteppingSources::GUARD)), "the waveform of a transient steps under the guard: {calls:?}");
+    assert!(calls.iter().any(|line| line.contains("dc.unwrap_or(0.0) * source_scale()")), "the DC value steps outside a transient: {calls:?}");
+}
