@@ -1,4 +1,4 @@
-//! The `psd` of a `noise` is an expression like any (spec-closure SM-01, Part IV §14.8.1): a call of a `fn`, a
+//! The `psd` of a `noise` is an expression like any (Part IV §14.8.1): a call of a `fn`, a
 //! `let` that calls one, an `Option` bound by `if let` and `multiplicity()` give the density the same expression
 //! gives written inline. Each bench is written in `tests/structure/noise_density.msl`: a current noise source of
 //! `3e-18` A^2/Hz into a 1 kohm load, so the output density is `r * sqrt(3e-18)` at every frequency.
