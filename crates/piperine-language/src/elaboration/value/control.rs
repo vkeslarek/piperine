@@ -53,12 +53,12 @@ impl ValueLowering<'_, '_, '_> {
             let origin = self.expression_origin(expr);
             let Some(value) = self.lower_method_call(scope, expr, function, lhs, &[rhs], origin) else { return false };
             out.push(self.statement(Statement::Assign { place, operator: None, value }));
-            self.note_reassignment(scope, lhs, op, rhs, true);
+            self.note_assignment(scope, lhs, op, rhs, true);
             return true;
         }
         let Some(value) = self.lower_expression(scope, rhs) else { return false };
         out.push(self.statement(Statement::Assign { place, operator: op.map(Self::binary_op), value }));
-        self.note_reassignment(scope, lhs, op, rhs, false);
+        self.note_assignment(scope, lhs, op, rhs, false);
         true
     }
 

@@ -263,7 +263,7 @@ fn an_instance_with_wrong_arity_is_named() {
     assert_eq!(hits[0].item, "instance Divider.r2");
 }
 
-/// A result is a named value (SM-02): one `ac_stim` node read by two parent expressions is one site, and the whole check is clean.
+/// A result is a named value: one `ac_stim` node read by two parent expressions is one site, and the whole check is clean.
 #[test]
 fn a_result_read_by_two_expressions_checks() {
     let clean = Json::broken(Corpus::value());

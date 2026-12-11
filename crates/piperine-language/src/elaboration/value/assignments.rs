@@ -15,7 +15,7 @@ impl ValueLowering<'_, '_, '_> {
     /// Notes the assignment `target op= value` (`op` is `None` for `=`) of the expression `assignment`: the `let` it
     /// assigns holds a new value where code stands alone, or none. `through_method` is an assignment that calls the
     /// operator of a library type.
-    pub(super) fn note_reassignment(&mut self, scope: &mut ElaboratorScope, target: BodyExpressionId, operator: Option<BinaryOperator>, value: BodyExpressionId, through_method: bool) {
+    pub(super) fn note_assignment(&mut self, scope: &mut ElaboratorScope, target: BodyExpressionId, operator: Option<BinaryOperator>, value: BodyExpressionId, through_method: bool) {
         let Some((binding, whole)) = self.assigned_binding(target) else { return };
         if !scope.values.let_sources.contains_key(&binding) {
             return;
@@ -24,11 +24,11 @@ impl ValueLowering<'_, '_, '_> {
         let readable = whole && !through_method && scope.values.loops.is_empty() && scope.analog.nesting == 0 && (scope.values.decisions == 0 || !scope.analog.guards.is_empty());
         match readable.then(|| self.assigned_value(scope, binding, target, operator, value)).flatten() {
             Some(held) => {
-                scope.values.reassigned.insert(binding, held);
+                scope.values.assigned_values.insert(binding, held);
                 scope.values.unreadable.remove(&binding);
             }
             None => {
-                scope.values.reassigned.remove(&binding);
+                scope.values.assigned_values.remove(&binding);
                 scope.values.unreadable.insert(binding);
             }
         }
@@ -88,7 +88,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The value the `let` `binding` holds before the assignment being noted, lowered in `standalone`: the value the
     /// assignments before it left, or its source expression.
     fn value_before(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
-        if let Some(held) = standalone.values.reassigned.get(&binding).copied() {
+        if let Some(held) = standalone.values.assigned_values.get(&binding).copied() {
             return Some(held);
         }
         let source = standalone.values.let_sources.get(&binding).copied()?;

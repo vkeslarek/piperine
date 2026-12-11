@@ -1,4 +1,4 @@
-//! The result of a `limit` read by a `ddx` (§14.2, §14.7, SM-02): the `let` that binds a `limit` call is one named value and
+//! The result of a `limit` read by a `ddx`: the `let` that binds a `limit` call is one named value and
 //! one site, so a `ddx` value reads the one `Limit` node. Its argument may read the locals of the `analog` block, which a
 //! derivative cannot (§14 rule 9): the argument is lowered again where no local is readable, once per node, and `ddx` takes
 //! the derivative of that in place of the argument (`Differentiation::with_limit_arguments`).
