@@ -1,7 +1,7 @@
 * the substrate junction of a lateral pnp, forward biased
 V1 vcc 0 DC -5.0
 V2 vb 0 DC -0.7
-V3 vs 0 DC -0.9
+V3 vs 0 DC -0.2
 R1 vcc c 1000.0
 R2 vb b 1000.0
 R3 vs s 100.0

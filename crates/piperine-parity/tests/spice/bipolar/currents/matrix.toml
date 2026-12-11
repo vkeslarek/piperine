@@ -64,11 +64,25 @@ quantities = ["v(c)", "v(s)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "the substrate current of a lateral pnp, forward biased against the base, read as a current"
+analysis = "op"
+case = "substrate_lateral"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "a pnp whose substrate is vertical by subs"
 analysis = "op"
 case = "substrate_vertical_pnp"
 quantities = ["v(c)", "v(s)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the substrate current of a pnp whose substrate is vertical, forward biased against the collector, read as a current"
+analysis = "op"
+case = "substrate_vertical_pnp"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
 
 [[cell]]
 condition = "the saturation currents by their own areas, given separately, with a multiplier and off"
@@ -118,3 +132,10 @@ analysis = "op"
 case = "temperature_dtemp"
 quantities = ["v(c)", "v(b)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the base-collector leakage conducting in a saturated npn, read as the collector and base currents"
+analysis = "op"
+case = "collector_leakage"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
