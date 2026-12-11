@@ -1,0 +1,29 @@
+# The parity matrix of the waveforms pulse, sine and exponential (design §6.2): each as the value of a voltage source, in a transient against ngspice-47.
+
+[[cell]]
+condition = "a pulse train of three periods"
+analysis = "tran"
+case = "pulse_train"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "one pulse that never repeats"
+analysis = "tran"
+case = "pulse_single"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a delayed damped sine with a phase"
+analysis = "tran"
+case = "sine_damped"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a rise and a fall by exponentials"
+analysis = "tran"
+case = "exponential_pair"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"

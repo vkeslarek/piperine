@@ -1215,16 +1215,18 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] each corner is a time point
-- [ ] the value at every instant equals `vsrcload.c`'s formula
-- [ ] `tr`, `tf` not positive are refused by `where`
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] each corner is a time point
+- [x] the value at every instant equals `vsrcload.c`'s formula
+- [x] `tr`, `tf` not positive are refused by `where`
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/source/`
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice Waveforms pulse, sine, exponential`
+
+**Done (T33)**: `source/waveform.msl`: `pulse`, `sine`, `exponential` as result modules whose value is the trailing input of a source (`Some(pulse { .. }())`). Each corner of the pulse is a time point: the next corner time is a signal `due` the reaction re-arms (a `let` or an `if` in the argument of `at` is refused P0001, so the time is computed in the reaction body). `tr`, `tf`, `tau1`, `tau2` not positive and `td2 < td1` are refused by `where`. Four smoke twins (pulse train, single pulse, damped sine with phase, exponential pair) pass in a transient against ngspice-47. Finding: ngspice-47 has no breakpoint for SIN or EXP (`vsrcacct.c`), so a delay on a print point is a kink it interpolates; the twins put the EXP delays between print points and use a 0.5 ns step for the sine, no contract is edited.
 
 #### T34: Waveforms `piecewise_linear`, `frequency_modulated`, `amplitude_modulated`
 

@@ -68,6 +68,7 @@ Files this library derives from:
 - src/spicelib/devices/vcvs/vcvspar.c
 - src/spicelib/devices/vcvs/vcvssacl.c
 - src/spicelib/devices/vcvs/vcvsset.c
+- src/spicelib/devices/vsrc/vsrcacct.c
 - src/spicelib/devices/vsrc/vsrcacld.c
 - src/spicelib/devices/vsrc/vsrcload.c
 - src/spicelib/devices/vsrc/vsrcpar.c

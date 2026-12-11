@@ -1,0 +1,124 @@
+// Derived from ngspice-47: src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL`, `SFFM`, `AM`, `TRNOISE`, `TRRANDOM`):
+//! each a result module whose value is the third connection of a `VoltageSource` or a `CurrentSource`.
+
+use std::spice::constants::PI;
+
+/// A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `tr`, `v2` for `pw`, a linear fall over
+/// `tf`, repeating every `per`, `np` times. `pw` left out, the pulse does not fall; `per` left out, it does not repeat.
+/// Every corner is a time point: `corner` counts the corners passed and the next is scheduled with `at`.
+/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+pub module pulse() -> f64 {
+    /// Initial value [V or A] (ngspice: `v1`).
+    v1: f64;
+    /// Pulsed value [V or A] (ngspice: `v2`).
+    v2: f64;
+    /// Delay [s] (ngspice: `td`).
+    td: f64 = 0.0;
+    /// Rise time [s] (ngspice: `tr`; the print step when 0 or left out).
+    tr: f64 where tr > 0.0;
+    /// Fall time [s] (ngspice: `tf`; the print step when 0 or left out).
+    tf: f64 where tf > 0.0;
+    /// Pulse width [s] (ngspice: `pw`); left out, the pulse does not fall.
+    pw: Option<f64>;
+    /// Period [s] (ngspice: `per`); left out, the pulse does not repeat.
+    per: Option<f64>;
+    /// Number of pulses (ngspice: `np`, its seventh position); after them the value is `v1`.
+    np: Option<u32>;
+    signal corner: Bit<u32> = 0;
+    signal due: Bit<f64> = td;
+    signal more: Bit = true;
+    signal y: State;
+    potential(y)
+}
+
+digital for pulse {
+    on at(due) && more {
+        let width = pw.unwrap_or(0.0);
+        let next = corner + 1;
+        let last = if pw.is_none() { 2 } else if per.is_none() { 4 } else { np.unwrap_or(1000000000) * 4 };
+        let offset = match next % 4 { 0 => 0.0, 1 => tr, 2 => tr + width, _ => tr + width + tf };
+        corner <- next;
+        due <- td + (next / 4) as f64 * per.unwrap_or(0.0) + offset;
+        more <- next < last;
+    }
+}
+
+analog for pulse {
+    let base = td + (corner / 4) as f64 * per.unwrap_or(0.0);
+    let width = pw.unwrap_or(0.0);
+    let rise = ((now() - base) / tr).clamp(0.0, 1.0);
+    let fall = ((now() - base - tr - width) / tf).clamp(0.0, 1.0);
+    potential(y) +> match corner % 4 { 0 => v1, 1 => v1 + (v2 - v1) * rise, 2 => v2, _ => v2 + (v1 - v2) * fall };
+}
+
+/// A damped sine: `vo + va sin(2 pi freq (t - td) + phase) exp(-(t - td) theta)` after `td`, `vo + va sin(phase)` before.
+/// `td` is a time point.
+/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+pub module sine() -> f64 {
+    /// Offset [V or A] (ngspice: `vo`).
+    vo: f64;
+    /// Amplitude [V or A] (ngspice: `va`).
+    va: f64;
+    /// Frequency [Hz] (ngspice: `freq`; 1 over the stop time when 0 or left out).
+    freq: f64 where freq != 0.0;
+    /// Delay [s] (ngspice: `td`).
+    td: f64 = 0.0;
+    /// Damping factor [1/s] (ngspice: `theta`).
+    theta: f64 = 0.0;
+    /// Phase [degrees] (ngspice: `phase`).
+    phase: f64 = 0.0;
+    signal begun: Bit = false;
+    signal y: State;
+    potential(y)
+}
+
+digital for sine {
+    on at(td) {
+        begun <- true;
+    }
+}
+
+analog for sine {
+    let radians = phase * PI / 180.0;
+    let elapsed = now() - td;
+    potential(y) +> if begun && elapsed > 0.0 { vo + va * (freq * elapsed * 2.0 * PI + radians).sin() * (-elapsed * theta).exp() } else { vo + va * radians.sin() };
+}
+
+/// A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t - td1)/tau1))` until `td2`, then that
+/// plus `(v1 - v2)(1 - e^(-(t - td2)/tau2))`. `td1` and `td2` are time points.
+/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+pub module exponential() -> f64 {
+    /// Initial value [V or A] (ngspice: `v1`).
+    v1: f64;
+    /// Pulsed value [V or A] (ngspice: `v2`).
+    v2: f64;
+    /// Rise delay [s] (ngspice: `td1`; the print step when 0 or left out).
+    td1: f64 = 0.0;
+    /// Rise time constant [s] (ngspice: `tau1`; the print step when 0).
+    tau1: f64 where tau1 > 0.0;
+    /// Fall delay [s] (ngspice: `td2`; `td1` plus the print step when 0).
+    td2: f64 where td2 >= td1;
+    /// Fall time constant [s] (ngspice: `tau2`; the print step when 0).
+    tau2: f64 where tau2 > 0.0;
+    signal stage: Bit<u32> = 0;
+    signal y: State;
+    potential(y)
+}
+
+digital for exponential {
+    on at(td1) {
+        stage <- 1;
+    }
+    on at(td2) {
+        stage <- 2;
+    }
+}
+
+analog for exponential {
+    let rise = (v2 - v1) * (1.0 - (-(now() - td1) / tau1).exp());
+    let fall = (v1 - v2) * (1.0 - (-(now() - td2) / tau2).exp());
+    potential(y) +> match stage { 0 => v1, 1 => v1 + rise, _ => v1 + rise + fall };
+}

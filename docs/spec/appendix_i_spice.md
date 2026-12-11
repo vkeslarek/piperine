@@ -212,11 +212,65 @@ An independent current source; the current flows from `p` through the source to 
 | `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.10 `std::spice::controlled`
+## I.10 `std::spice::source::waveform`
+
+The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL`, `SFFM`, `AM`, `TRNOISE`, `TRRANDOM`): each a result module whose value is the third connection of a `VoltageSource` or a `CurrentSource`.
+
+### `pulse`
+
+A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `tr`, `v2` for `pw`, a linear fall over `tf`, repeating every `per`, `np` times. `pw` left out, the pulse does not fall; `per` left out, it does not repeat. Every corner is a time point: `corner` counts the corners passed and the next is scheduled with `at`. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `v1` | `f64` | required | — | Initial value [V or A] (ngspice: `v1`). |
+| `v2` | `f64` | required | — | Pulsed value [V or A] (ngspice: `v2`). |
+| `td` | `f64` | `0.0` | — | Delay [s] (ngspice: `td`). |
+| `tr` | `f64` | required | `tr > 0.0` | Rise time [s] (ngspice: `tr`; the print step when 0 or left out). |
+| `tf` | `f64` | required | `tf > 0.0` | Fall time [s] (ngspice: `tf`; the print step when 0 or left out). |
+| `pw` | `Option<f64>` | required | — | Pulse width [s] (ngspice: `pw`); left out, the pulse does not fall. |
+| `per` | `Option<f64>` | required | — | Period [s] (ngspice: `per`); left out, the pulse does not repeat. |
+| `np` | `Option<u32>` | required | — | Number of pulses (ngspice: `np`, its seventh position); after them the value is `v1`. |
+
+### `sine`
+
+A damped sine: `vo + va sin(2 pi freq (t - td) + phase) exp(-(t - td) theta)` after `td`, `vo + va sin(phase)` before. `td` is a time point. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `vo` | `f64` | required | — | Offset [V or A] (ngspice: `vo`). |
+| `va` | `f64` | required | — | Amplitude [V or A] (ngspice: `va`). |
+| `freq` | `f64` | required | `freq != 0.0` | Frequency [Hz] (ngspice: `freq`; 1 over the stop time when 0 or left out). |
+| `td` | `f64` | `0.0` | — | Delay [s] (ngspice: `td`). |
+| `theta` | `f64` | `0.0` | — | Damping factor [1/s] (ngspice: `theta`). |
+| `phase` | `f64` | `0.0` | — | Phase [degrees] (ngspice: `phase`). |
+
+### `exponential`
+
+A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t - td1)/tau1))` until `td2`, then that plus `(v1 - v2)(1 - e^(-(t - td2)/tau2))`. `td1` and `td2` are time points. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `v1` | `f64` | required | — | Initial value [V or A] (ngspice: `v1`). |
+| `v2` | `f64` | required | — | Pulsed value [V or A] (ngspice: `v2`). |
+| `td1` | `f64` | `0.0` | — | Rise delay [s] (ngspice: `td1`; the print step when 0 or left out). |
+| `tau1` | `f64` | required | `tau1 > 0.0` | Rise time constant [s] (ngspice: `tau1`; the print step when 0). |
+| `td2` | `f64` | required | `td2 >= td1` | Fall delay [s] (ngspice: `td2`; `td1` plus the print step when 0). |
+| `tau2` | `f64` | required | `tau2 > 0.0` | Fall time constant [s] (ngspice: `tau2`; the print step when 0). |
+
+## I.11 `std::spice::controlled`
 
 The SPICE controlled: the linear controlled sources (E, G, F, H). All four are delivered.
 
-## I.11 `std::spice::controlled::voltage_controlled_voltage_source`
+## I.12 `std::spice::controlled::voltage_controlled_voltage_source`
 
 The voltage-controlled voltage source of ngspice (`E`).
 
@@ -235,7 +289,7 @@ A voltage-controlled voltage source: `v(p, n) = gain * v(cp, cn)`. From ngspice-
 | --- | --- | --- | --- | --- |
 | `gain` | `f64` | required | — | Voltage gain. |
 
-## I.12 `std::spice::controlled::voltage_controlled_current_source`
+## I.13 `std::spice::controlled::voltage_controlled_current_source`
 
 The voltage-controlled current source of ngspice (`G`).
 
@@ -255,7 +309,7 @@ A voltage-controlled current source: the current `m * gain * v(cp, cn)` flows fr
 | `gain` | `f64` | required | — | Transconductance [S]. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.13 `std::spice::controlled::current_controlled_current_source`
+## I.14 `std::spice::controlled::current_controlled_current_source`
 
 The current-controlled current source of ngspice (`F`).
 
@@ -275,7 +329,7 @@ A current-controlled current source: the device owns its sensing branch `(sp, sn
 | `gain` | `f64` | required | — | Current gain. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.14 `std::spice::controlled::current_controlled_voltage_source`
+## I.15 `std::spice::controlled::current_controlled_voltage_source`
 
 The current-controlled voltage source of ngspice (`H`).
 
@@ -294,43 +348,43 @@ A current-controlled voltage source: the device owns its sensing branch `(sp, sn
 | --- | --- | --- | --- | --- |
 | `gain` | `f64` | required | — | Transresistance [ohm]. |
 
-## I.15 `std::spice::switch`
+## I.16 `std::spice::switch`
 
 The SPICE switch: the voltage- and current-controlled switches (S, W). No module is delivered yet.
 
-## I.16 `std::spice::line`
+## I.17 `std::spice::line`
 
 The SPICE line: the transmission lines (T, O, Y, P, U). No module is delivered yet.
 
-## I.17 `std::spice::diode`
+## I.18 `std::spice::diode`
 
 The SPICE diode: the diodes (D). No module is delivered yet.
 
-## I.18 `std::spice::bipolar`
+## I.19 `std::spice::bipolar`
 
 The SPICE bipolar: the bipolar transistors (Q). No module is delivered yet.
 
-## I.19 `std::spice::jfet`
+## I.20 `std::spice::jfet`
 
 The SPICE jfet: the junction field-effect transistors (J). No module is delivered yet.
 
-## I.20 `std::spice::mesfet`
+## I.21 `std::spice::mesfet`
 
 The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
-## I.21 `std::spice::mosfet`
+## I.22 `std::spice::mosfet`
 
 The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
 
-## I.22 `std::spice::bsim`
+## I.23 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.23 `std::spice::soi`
+## I.24 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.24 `std::spice::hisim`
+## I.25 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
 

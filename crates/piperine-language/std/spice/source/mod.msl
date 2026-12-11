@@ -7,3 +7,7 @@ pub mod current_source;
 pub use voltage_source::VoltageSource;
 
 pub use current_source::CurrentSource;
+
+pub mod waveform;
+
+pub use waveform::{exponential, pulse, sine};

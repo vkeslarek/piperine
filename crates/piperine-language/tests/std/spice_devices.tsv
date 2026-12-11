@@ -2,7 +2,7 @@ device	family	phase	modules
 res	passive	1	
 cap	passive	1	Capacitor,SemiconductorCapacitor
 ind	passive	2	Inductor,GeometricInductor,MutualInductor
-vsrc	source	1	VoltageSource
+vsrc	source	1	VoltageSource,pulse,sine,exponential
 isrc	source	1	CurrentSource
 asrc	source	2	
 vcvs	controlled	1	VoltageControlledVoltageSource

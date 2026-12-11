@@ -537,3 +537,4 @@ piperine-parity	parity	the_capacitors_match_ngspice_in_every_cell_of_their_matri
 piperine-parity	parity	the_independent_sources_match_ngspice_in_every_cell_of_their_matrix	kept: asserts every cell of the independent-source matrix passes against ngspice-47; its nearest tests walk the capacitor matrix.
 piperine-parity	parity	the_linear_controlled_sources_match_ngspice_in_every_cell_of_their_matrix	kept: asserts every cell of the linear controlled-source matrix passes against ngspice-47; its nearest tests walk the independent-source matrix.
 piperine-parity	parity	the_inductors_match_ngspice_in_every_cell_of_their_matrix	kept: asserts every cell of the inductor matrix passes against ngspice-47; its nearest test walks the capacitor matrix.
+piperine-parity	parity	the_waveforms_match_ngspice_in_every_cell_of_their_matrix	kept: asserts every cell of the waveform matrix passes against ngspice-47; its nearest test walks the independent source matrix.

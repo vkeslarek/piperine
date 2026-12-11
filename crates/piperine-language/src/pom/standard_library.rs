@@ -13,7 +13,7 @@ use crate::msl::parser::{ParseResult, SourceParser};
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
-pub(crate) const EMBEDDED: [(&str, &str); 41] = [
+pub(crate) const EMBEDDED: [(&str, &str); 42] = [
     ("std/lib.msl", include_str!("../../std/lib.msl")),
     ("std/constants.msl", include_str!("../../std/constants.msl")),
     ("std/carriers.msl", include_str!("../../std/carriers.msl")),
@@ -40,6 +40,7 @@ pub(crate) const EMBEDDED: [(&str, &str); 41] = [
     ("std/spice/source/mod.msl", include_str!("../../std/spice/source/mod.msl")),
     ("std/spice/source/voltage_source.msl", include_str!("../../std/spice/source/voltage_source.msl")),
     ("std/spice/source/current_source.msl", include_str!("../../std/spice/source/current_source.msl")),
+    ("std/spice/source/waveform.msl", include_str!("../../std/spice/source/waveform.msl")),
     ("std/spice/controlled/mod.msl", include_str!("../../std/spice/controlled/mod.msl")),
     ("std/spice/controlled/voltage_controlled_voltage_source.msl", include_str!("../../std/spice/controlled/voltage_controlled_voltage_source.msl")),
     ("std/spice/controlled/voltage_controlled_current_source.msl", include_str!("../../std/spice/controlled/voltage_controlled_current_source.msl")),

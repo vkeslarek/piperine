@@ -28,3 +28,9 @@ fn the_independent_sources_match_ngspice_in_every_cell_of_their_matrix() {
     let (cells, comparisons) = SourceMatrix::walk("independent");
     assert!(cells >= 2 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
+
+#[test]
+fn the_waveforms_match_ngspice_in_every_cell_of_their_matrix() {
+    let (cells, comparisons) = SourceMatrix::walk("waveform");
+    assert!(cells >= 4 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
