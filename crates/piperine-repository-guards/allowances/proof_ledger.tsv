@@ -188,7 +188,6 @@ spec-closure	C236	run lang-elab-structure names no test instances::call04_ac1_in
 spec-closure	C237	run lang-elab-structure names no test instances::call04_ac2_placer_reads_result_instance_several_times_read
 spec-closure	C238	run lang-elab-structure names no test instances::call04_ac3_feedback_through_instance_has_result_depends_input
 spec-closure	C239	run lang-elab-structure names no test templates::call05_ac1_x_p_v_written_x_module_alias
-spec-closure	C24	run plan-circuit names no test fusion_names::sm11_ac2_keep_path_branch_currents_instance_value_input
 spec-closure	C240	run lang-types-modules names no test alias::call05_ac2_impl_attribute_written_alias_accept_module
 spec-closure	C241	run lang-elab-structure names no test templates::call05_ac3_generic_arguments_written_alias_module_no_generic
 spec-closure	C242	run lang-types-modules names no test alias::call05_ac4_alias_declared_check_block_where_declared_under

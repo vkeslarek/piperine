@@ -181,8 +181,13 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     /// Adds the params the caller's argument for the value input `input` reads; `false` when
     /// `input` is no value input of the placement the expression is beneath.
     fn collect_input(&self, input: DeclarationId, depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
-        if depth == 0 || !self.is_value_input(input) {
+        if !self.is_value_input(input) {
             return false;
+        }
+        // a value input read by the body's own module is a param of its instance (`hoist.rs`)
+        if depth == 0 {
+            params.insert(input);
+            return true;
         }
         let call = self.placements[depth - 1];
         let Some(crate::types::Callee::Module(callee)) = self.types.callee(call) else { return false };
@@ -332,7 +337,10 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The params of `module`, in declaration order.
     pub(super) fn params_of(&self, module: DeclarationId) -> Vec<DeclarationId> {
-        self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect()
+        let mut params: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
+        // a value input of an instance that keeps its own body is a param of it, after the module's own (`hoist.rs`)
+        params.extend(self.value_inputs_of(module));
+        params
     }
 
     /// The contributions `module` writes in its `analog` blocks and `analog` blocks of the modules it
@@ -638,6 +646,15 @@ impl StructureLowering<'_, '_, '_> {
             if self.hoisted_callee(*call).is_some() {
                 continue;
             }
+            // a value input that fixes the structure of an instance is fed by the argument at its port (`hoist.rs`)
+            if let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(*call).kind {
+                let ports = self.state.design.declaration_data(child).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_)));
+                for (port, argument) in ports.zip(arguments) {
+                    if self.state.structure.keys.is_key(child, *port) {
+                        out.extend(StructuralParamReads::new(self.state.design, self.state.types).of(argument.value).into_iter().flatten().map(|param| (child, param)));
+                    }
+                }
+            }
             for field in self.placement_fields(*call, child) {
                 let PomResolution::Declaration(given) = field.resolution else { continue };
                 if !self.state.structure.keys.is_key(child, given) {
@@ -667,7 +684,8 @@ impl StructureLowering<'_, '_, '_> {
     /// no value in `values`.
     pub(super) fn request_body(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings) -> Option<(BodyKey, BodyId)> {
         let keys = self.state.structure.keys.of(module).to_vec();
-        if keys.is_empty() && instance.is_none() {
+        // a module with a value input has no body of its own until a placement that keeps an instance asks for it (`hoist.rs`)
+        if keys.is_empty() && instance.is_none() && !self.is_hoisted(module) {
             return Some((BodyKey::unkeyed(module), self.state.structure.body_ids.get(&module).copied()?));
         }
         let mut keyed = Bindings::new();

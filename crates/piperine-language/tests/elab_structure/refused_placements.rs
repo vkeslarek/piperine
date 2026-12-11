@@ -136,16 +136,20 @@ fn a_contribution_in_the_analog_blocks_own_list_still_lowers() {
 }
 
 #[test]
-fn a_value_input_of_a_module_without_a_result_lowers_hoisted() {
-    // analog-structure T27 (AS-08 AC 1): a value input, once refused by name, is lifted: a
-    // module with a value input is hoisted like one with a result. `Amp` has no body of its own; its
-    // `analog` block joins `Top`'s under the placement's name, and the body records it (`hoisted`).
+fn a_value_input_of_a_module_without_a_result_keeps_its_instance() {
+    // analog-structure T27 (AS-08 AC 1), amended by SM-11 (D-20): a value input, once refused by name, is lifted. A placement
+    // of a module with a value input and no result whose input is a param value keeps an instance of its own: `Amp` has its
+    // body, the value input `x` is a param of it after the module's own, and the instance `Top.a` holds the value given.
     let src = "module Amp(x: f64, p: Electrical) { }\nanalog for Amp { v(p) +> x; }\nmodule Top() { signal s: Electrical; let a = Amp(1.0, s); }";
     let ir = SourceElaboration::ir(src, "Top");
-    assert!(ir.bodies().all(|b| b.name() != "Amp"), "a hoisted module gets no body");
+    let amp = ir.bodies().find(|b| b.name() == "Amp").expect("the body Amp");
+    assert_eq!(amp.params().iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["x"]);
+    assert_eq!(amp.contributions().len(), 1, "the contribution is the instance's own");
     let top = ir.bodies().find(|b| b.name() == "Top").expect("the body Top");
-    assert_eq!(top.contributions().len(), 1, "the callee's contribution joins the caller's body");
-    assert_eq!(top.hoisted().iter().map(|h| (h.name.as_str(), h.module.as_str())).collect::<Vec<_>>(), [("a", "Amp")]);
+    assert!(top.contributions().is_empty() && top.hoisted().is_empty(), "nothing joins the caller's body");
+    let instance = ir.instance_at("Top.a").expect("the instance Top.a");
+    assert_eq!(instance.body().name(), "Amp");
+    assert_eq!(instance.params(), [piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0))]);
 }
 
 #[test]

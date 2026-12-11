@@ -3000,7 +3000,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C24 (SM-11 AC 2): `fusion_names::sm11_ac2_keep_path_branch_currents_instance_value_input` passes (`plan-circuit`)
+- [x] C24 (SM-11 AC 2): `fusion_names::sm11_ac2_keep_path_branch_currents_instance_value_input` passes (`plan-circuit`)
 
 **Tests**: unit: `crates/piperine-plan/tests/circuit/fusion_names.rs`
 **Gate**: Build; Run plan-circuit

@@ -15,6 +15,11 @@
 //! caller). A discrete `in` value input (`in x: Bit<f64>`) is a carrier of the
 //! frame driven by the caller's expression, an anonymous definition. `cross` and `at` are core:
 //! a placement of one is an event of the enclosing body, not a frame.
+//! A placement of a module that takes a value input and declares no result keeps an instance of its own, with its own path,
+//! params and branches, when it is written in a module that keeps its own body and each value input it gives is a param value
+//! (literals, consts, the placer's params, `None` and `Some(..)` of one): the instance's body holds each value input as a param
+//! of the instance, after the module's own (Appendix C.1.2, [`PlacementWithInstance`]). Only a placement whose value input reads
+//! what the placer computes (a probe, a carrier, a result) is hoisted, since that value cannot cross the device boundary.
 
 use super::StructureLowering;
 use piperine_ir::{TypeConstant, Drive, ExpressionId as LoweredExpr, Hoisted, NodeRole, StatementId as LoweredStmt};
@@ -26,8 +31,92 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::reach::placement_params::PlacementSite;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
-use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, PortArguments, StructClass};
-use crate::types::Callee;
+use crate::pom::{BehaviorKind, BindingOrigin, CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, LanguageItem, PomResolution, PortArguments, StructClass, SyntaxUnaryOperator};
+use crate::types::{Callee, Types};
+
+/// Whether a placement of a module that takes a value input keeps an instance of its own instead of being hoisted into its
+/// placer (§8.3, Appendix C.1.2): the module declares no result, the placement names it directly in a module that keeps its own body,
+/// and every value input it gives is a param value, which the instance holds as a param.
+pub(in crate::elaboration) struct PlacementWithInstance<'a, 'd> {
+    /// The design the placement is written in.
+    design: &'d Design,
+    /// The checker's tables of the design.
+    types: &'a Types<'d>,
+}
+
+impl<'a, 'd> PlacementWithInstance<'a, 'd> {
+    /// The reader of `design`, checked into `types`.
+    pub(in crate::elaboration) fn new(design: &'d Design, types: &'a Types<'d>) -> Self {
+        PlacementWithInstance { design, types }
+    }
+
+    /// Whether `call`, a placement of `module`, keeps an instance of its own.
+    pub(in crate::elaboration) fn keeps_instance(&self, call: BodyExpressionId, module: DeclarationId) -> bool {
+        let DeclarationKind::Module(data) = &self.design.declaration_data(module).kind else { return false };
+        if data.return_type.is_some() {
+            return false;
+        }
+        let BodyExpressionKind::Call { arguments, class, .. } = &self.design.expression_node(call).kind else { return false };
+        if !matches!(class, CallClass::Instance { module: Some(placed), .. } if *placed == module) {
+            return false;
+        }
+        let Some(placer) = self.placing_module(call) else { return false };
+        if self.takes_value_input(placer) || matches!(&self.design.declaration_data(placer).kind, DeclarationKind::Module(m) if m.return_type.is_some()) {
+            return false;
+        }
+        let ports = self.design.declaration_data(module).children.iter().filter(|c| matches!(self.design.declaration_data(**c).kind, DeclarationKind::Port(_)));
+        ports.zip(arguments).filter(|(port, _)| self.is_value_input(**port)).all(|(_, argument)| self.is_param_value(argument.value))
+    }
+
+    /// Whether `module` takes a value input.
+    fn takes_value_input(&self, module: DeclarationId) -> bool {
+        self.design.declaration_data(module).children.iter().any(|c| self.is_value_input(*c))
+    }
+
+    /// Whether `decl` is a port of a value type.
+    fn is_value_input(&self, decl: DeclarationId) -> bool {
+        super::structural::StructuralParamReads::new(self.design, self.types).is_value_input(decl)
+    }
+
+    /// The module whose body `call` is written in; `None` for a call written in a behavior block.
+    fn placing_module(&self, call: BodyExpressionId) -> Option<DeclarationId> {
+        let mut at = Some(self.design.expression_node(call).owner);
+        while let Some(decl) = at {
+            match self.design.declaration_data(decl).kind {
+                DeclarationKind::Module(_) => return Some(decl),
+                DeclarationKind::Behavior(_) => return None,
+                _ => at = self.design.declaration_data(decl).parent,
+            }
+        }
+        None
+    }
+
+    /// Whether `expr` is a param value: a literal, a const, a variant, a param of the placer, a generation variable, `Some` of
+    /// one, and operators and catalogue methods over them.
+    fn is_param_value(&self, expr: BodyExpressionId) -> bool {
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Literal(_) => true,
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.is_param_value(*inner),
+            BodyExpressionKind::Binary { left, right, .. } => self.is_param_value(*left) && self.is_param_value(*right),
+            BodyExpressionKind::MethodCall { receiver, arguments, .. } if self.types.method(expr).is_some() => self.is_param_value(*receiver) && arguments.iter().all(|a| self.is_param_value(a.value)),
+            BodyExpressionKind::Call { callee, arguments, .. } => self.names(*callee, LanguageItem::OptionSome) && arguments.len() == 1 && arguments.iter().all(|a| self.is_param_value(a.value)),
+            BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
+                    DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Variant(_) => true,
+                    DeclarationKind::Binding(binding) => binding.origin == BindingOrigin::GenerationFor,
+                    _ => false,
+                },
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether `callee` is a path to the language item `item`.
+    fn names(&self, callee: BodyExpressionId, item: LanguageItem) -> bool {
+        matches!(&self.design.expression_node(callee).kind, BodyExpressionKind::Path(path) if self.design.path_node(*path).segments.last().is_some_and(|segment| self.design.language_items().names(segment.resolution, item)))
+    }
+}
 
 /// A hoisted placement as the frame that writes it knows it: the call, and the ordinals of the iteration of the generation
 /// `for`s around it, outermost first (§8.2.23): each iteration of a placement written in generation is a frame of its own.

@@ -152,10 +152,11 @@ impl<'d, 't> Elaboration<'d, 't> {
         if self.analog().refuse_value_inputs(top) {
             return Err(std::mem::take(&mut self.state.diagnostics));
         }
-        // A module with a result or a value input gets no body: it is hoisted into each body that
-        // places it. Its natures are still the IR's before any body.
+        // A module with a result gets no body: it is hoisted into each body that places it. A module with a value input gets a
+        // body only for a placement that keeps an instance of its own (`hoist.rs`), on request. Its natures are still the IR's
+        // before any body.
         let reached: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|d| matches!(&self.state.design.declaration_data(*d).kind, DeclarationKind::Module(_))).collect();
-        let modules: Vec<DeclarationId> = reached.iter().copied().filter(|d| !self.is_hoisted(*d)).collect();
+        let modules: Vec<DeclarationId> = reached.iter().copied().filter(|d| !matches!(&self.state.design.declaration_data(*d).kind, DeclarationKind::Module(m) if m.return_type.is_some())).collect();
         // a generic module has no body of its own: each instance a placement makes is one (`generic_bodies.rs`)
         let with_generic = modules.clone();
         let modules: Vec<DeclarationId> = modules.into_iter().filter(|m| !self.structure().is_generic_module(*m)).collect();
@@ -167,7 +168,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.structure().classify_key_params(&modules);
         // An unkeyed module keeps the id of its place in first-reach order; a keyed module's
         // variants take the ids after them, on request.
-        let unkeyed: Vec<DeclarationId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty()).collect();
+        let unkeyed: Vec<DeclarationId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty() && !self.is_hoisted(*m)).collect();
         self.state.structure.body_ids = unkeyed.iter().enumerate().map(|(k, m)| (*m, BodyId(k as u32))).collect();
         self.state.structure.body_variants = BodyVariants::starting_at(unkeyed.len() as u32);
         self.analog().lower_natures(&reached);
