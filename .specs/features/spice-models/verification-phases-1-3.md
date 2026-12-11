@@ -172,3 +172,79 @@ doc comment says "in the operating point of a transient"); converged values are 
 | T36 | FAIL: R2-3, R2-4, ceiling 3 (honestly open) |
 | T37, T38 | open on SC10, honestly marked; R2-5 for T37's code |
 | T44 | FAIL: the short is not held past `2 td` (F8) |
+
+## Round 3 (fix commits `d2ea3083b`, `b5cd56bfc`, `eb7102da2`, head `eb7102da2`, 2026-12-11)
+
+**Verdict: FAIL**, on T35 only. F8, R2-2, R2-3, R2-4 and R2-5 are closed and the derivation of the bank is right. But the `FLICKER_BANK` bound is a measured worst case, not a derived one. Below the range it is checked on, the bank is silently wrong by up to 70% (R3-1). The band test cannot see that, because its standard error is wrong for a steep spectrum (R3-2).
+
+### Runs at `eb7102da2` (5G no-swap scope, cores 4-11, ngspice-47 via `PIPERINE_NGSPICE`)
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p piperine-parity --test parity spice::` (default threads, 8 cores) | OOM-killed (exit 143) after 38 tests passed (R2-6 partly open) |
+| the five tests left over, `--test-threads=1` (`the_flicker_noise_has_the_closed_form_spectrum`, `the_poisson_…`, `the_telegraph_…`, `the_white_noise_…`, `the_waveforms_match_…`) | 5 passed, 26.7 s; all 43 `spice::` tests pass |
+| `cargo test -p piperine-parity --lib` | 63 passed |
+| `cargo test -p piperine-language --test std` | 99 passed (with `spice_stepping`, `spice_where`) |
+| `cargo test -p piperine-repository-guards` | 93 + 2 + 27 + 28 + 5 + 5 + 4 + 5 + 41 + 9 passed, 0 failed |
+| numeric check of the bank (scratch Python, the library's own widths, poles and deviations) | below |
+
+### The round-2 items
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| F8 shorted line past `2 td` | CLOSED | window 38 ns, past the first reflection at 20.14 ns. The expected wave is derived: the initial backward wave `(rest - Z0 · 1/(Rs+RL))/2` until `2 td`, then `Γ · cos(t - 2td)/2` with `Γ = (RL-Z0)/(RL+Z0)`. 189 points, TRAN_VOLTAGE |
+| R2-1 fitted `1 + nalpha` | CLOSED | the factor is gone. The bank targets Kasdin's `namp²/|2 sin(w/2)|^nalpha`. The ngspice cells are reason cells citing `1-f-code.c:77-78` and `oracle.md`; the twins are held to the closed form |
+| R2-2 four of six bands | CLOSED in code | `assert_spectrum_consistent`, `assert_closed_form` and `assert_consistent` compare all six; `LOWEST_BANDS` is removed. See R3-2 for what band 0 can prove |
+| R2-3 cells name NOISE | CLOSED | the cells name `STATISTICAL`. The bound reads `ToleranceContract::STATISTICAL_STANDARD_ERRORS`; no number is left in `harmonics.rs` |
+| R2-4 no Poisson or telegraph cell | CLOSED | `stat_poisson` (statistics) and `stat_telegraph` (spectrum) run against ngspice; the `source/statistics` ceiling is 0 and `source/waveform` is 0 |
+| R2-5 `srcFact` | CLOSED in code | behavioural sources step under `analysis(Transient) && is_static()`; the voltage and current sources' transient waveforms step in the transient operating point only, and their DC steps outside a transient. The test is a text scan; see item 6 |
+| R2-6 memory | PARTLY OPEN | one test per statistics cell; the transient is read into waveforms, so the steps are no longer cloned. The implementer measured 2.3 GB for telegraph and 1.5 GB for flicker. The `spice::` group at its default thread count still exceeds 5 GB here. Six 1.5-2.3 GB tests at once (about 12 GB) can still meet the 13G gate scope or the 24 GB machine. **Fix:** serialise the statistics and flicker tests, e.g. a `static Mutex<()>` taken in `SourceMatrix::statistics` and `FlickerRun`, or lower their peak |
+| item 6 coverage gate | CLOSED | `without_comments` strips `//`. `defaulted_only` lists a param every twin sets only to its default |
+
+### The questions of this round
+
+1. **`ToleranceContract::STATISTICAL`: sound, with two defects.** The class itself is sound. Two independent seeded runs meet no relative tolerance; a bound in standard errors is a false-alarm rate, the decision is written in spec SPM-28 and design §6.1 as pending user confirmation, and `reltol = abstol = 0` makes a point quantity under it fail loud. Two defects:
+   - **R3-3 (FAIL, small):** the walker refusal `require_contract_class` has no test. Nothing shows that a `statistics(...)` cell under `NOISE` is refused, nor a point under `STATISTICAL`. Add both to `scaffold.rs`, as the other refusals there are held.
+   - **R3-4 (minor):** `is_statistical()` compares the `rationale` strings. A class's identity is its prose, so a reworded or duplicated rationale silently changes which comparison runs. A field or an enum of the class would say what it means.
+2. **`FLICKER_BANK` reltol 0.04: chosen, not derived (R3-1, FAIL).** I evaluated the bank's density from its own widths, poles and deviations (24 sections, widths `2π·30e-6 … 400`, `log_step` 0.633).
+   - **Error over 0.1 ≤ w ≤ π:** 2.94% (α 0.6), 0.23% (α 1), 3.32% (α 1.5). The rationale's 3.3% is a measured maximum, and 0.04 is the next round number above it.
+   - **Where the error comes from:** it is truncation at the two ends, not the spacing.
+     - At α 0.6 the mass above width 400 is missing at high w. Estimate: `(x/400)^α / (α·I)` ≈ 3.6% at x = 2.
+     - At α 1.5 the mass below the lowest width is missing at low w.
+     - The spacing error alone (24 sections against 2400 over the same range, ends at half weight) is ≤ 4.4e-4 over 0.1..π and ≤ 1.6e-3 from 30·w_min.
+     - With the two tails in closed form, the bank matches Kasdin's density to 0.04% (α 0.6), 0.07% (α 1) and 0.15% (α 1.5) from 30·w_min to π. The tails are the mass `K·b_min^(2-α)/(2-α)` as one more Lorentzian at `b_min`, and the white `K·top^(-α)/α`.
+   - **The right way:** add those two end terms, or widen the range by decades, so that no truncation is left. Then derive the bound from the spacing error, bound it, and state it as the class's figure (a few 1e-3). Assert it over the whole band the source claims, from the angle of `nfmin` to π, not at five chosen angles in 0.1..π.
+   - **"Outside 0.1..π the error grows" is a silent inaccuracy, not a refused range.** At α 1.5 the bank is −10.5% at w = 0.01, −33% at w = 0.001 and −70% at the lowest bin of the 32768-sample run (2π/32768). At α 1 it is −8.6% at w = 0.001. Every one of those angles is above `nfmin` (30 Hz ↔ w = 1.9e-4), where the doc says the source has Kasdin's density, and nothing refuses or reports it: it breaks fail-loud (code rule 2) and the doc of `transient_noise`.
+3. **The 1/f derivation: correct.**
+   - An AR(1) section of pole p has density `s²/(1 - 2p cos w + p²)`. With `cos w = 1 - x²/2` this is `s²/(p(x² + b²))`, where `b = (1-p)/√p = 2 sinh(-ln p / 2)`; `flicker_pole` inverts that as `p = exp(-2 asinh(b/2))`.
+   - Weights `c = K b^(2-α) Δ ln b`, summed over `c/(x²+b²)`, approximate `K ∫ b^(1-α)/(x²+b²) db = K x^(-α) I`, with `I = π/(2 sin(πα/2))` for 0 < α < 2. So `K = namp²/I`, `s² = c·p`, and nothing is fitted.
+   - The only approximation is the one in question 2, and it can be removed.
+4. **R3-2 (FAIL, part of T35): the band test cannot hold a steep spectrum.** `hold_band` sets the bound to `6·√(2/bins)` as if every bin of a band carried equal power. Under a 1/f^α density the lowest bins carry the band:
+   - The effective number of independent bins, `(Σ S)² / Σ S²`, of band 0 (bins 1..512) is about 5 at α 1.5 and about 28 at α 1, not 256.
+   - So at α 1.5 the true 6-SE band-0 bound is about 260%, while the test applies 53%. The test can neither fail a 47% deficit nor promise a 1e-9 false-alarm rate. A different seed can fail it at random, or pass a defect at random.
+   - The bank's expected band 0 is in fact 47% under the closed form at α 1.5, and 10% under at α 1. It passes only because 53% > 47%.
+   - Smaller: `hold_band` counts band 0 as 256 bins, but `closed_form_bands` sums 512.
+   - **Fix:** weight the error by the effective bins of the reference density (`√(Σ S²) / Σ S` per band), or compare the bank's deterministic density over the low bins, as fixed in R3-1, rather than a noisy run.
+5. **Telegraph by spectrum, mean analytic: enough, with a wording fix.**
+   - The RTS samples are correlated (τ 3 µs and 6 µs at 1 µs steps), so the independent-sample SE of `assert_consistent` would be wrong for its mean and variance. Spectrum-only is the right comparison.
+   - The six bands carry the variance outside DC, and their shape tests `rtscapt`/`rtsemt` against ngspice's generator.
+   - The mean is held only analytically (2/3 ± 0.25, 4000 samples). That is loose, but it catches a wrong level or sign.
+   - **R3-5 (minor):** `tasks.md` T36 says "mean, variance and the six octave bands … match ngspice's … for … the telegraph", which is not so. Say "the telegraph by its six bands, its mean against `rtsam · rtsemt/(rtscapt+rtsemt)`". Better, compare the mean with ngspice under the correlated SE `√(S(0)/N)`, taken from band 0.
+6. **R2-5 tests scan text: acceptable only as a guard, not as the proof.**
+   - `spice_stepping.rs` fails if the guard's text is removed. It would not fail if `is_static()` meant something other than `MODETRANOP`, or if the factor were applied to the wrong term, so it does not prove the behaviour.
+   - `CurrentSource` is not in it at all.
+   - The analog solver can set the source scale directly (`convergence.rs:324`, "Set the forced-source scale"). A behavioural test can therefore solve a transient's operating point and a DC operating point at scale 0.5, and read each source's value.
+   - Not blocking (the converged values are equal and no twin can see the difference), but add the behavioural test or at least `CurrentSource` to the scan.
+7. **SC17: PASS.** The refusal exists (`refusal/forms.rs:2082`, `MethodInConstExpression`, "this method in a const expression"), and the row names its symptom, the place it meets and its task. It blocks nothing: the twins read `flicker_density` in an analog block with literal constants, which is the language as it is.
+8. **The header of `eb7102da2`** fails `check_commit.py` ("description should start lowercase: 'STATISTICAL class, …'"). Noted only; pushed history is not rewritten.
+
+### Per task at `eb7102da2`
+
+| Task | Verdict |
+| --- | --- |
+| T152, T153, T154, T155, T20, T23-T27, T30-T34, T40, T43 | PASS (unchanged; their cells pass at this head) |
+| T44 | PASS (F8 closed) |
+| T35 | FAIL: R3-1 (the bound is chosen and the bank is silently wrong below 0.1 rad) and R3-2 (the band test cannot see it). The derivation itself is right |
+| T36 | PASS on its criteria (Poisson and telegraph against ngspice, six bands, `STATISTICAL`, ceilings 0), subject to the user's confirmation of `STATISTICAL`. R3-3 (an untested refusal) and R3-5 (wording) to fix |
+| T37, T38 | open on SC10, honestly marked; R2-5 closed in code, question 6 to strengthen |
+| R2-6 | partly open: serialise the statistics tests |
