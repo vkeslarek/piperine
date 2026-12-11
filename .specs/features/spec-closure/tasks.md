@@ -3747,7 +3747,7 @@ T461 -> T462
 
 #### T94: SM-16: the derivative of float `%`
 
-**What**: The derivative rows of `%` and `rem_euclid`: `∂a − ∂b · trunc(a / b)`; SM-16's three positions agree. Lands the text of Part IV §14.2.3 (the tangent rule of the leaves, the shapes, the statements, the function, the unit and the one refusal, with the tangent of `a % b`, without the parenthesis on `last_accepted`, which lands with T103) and of Appendix H.6 rule 11 (float `%`; drafts `amendment/part_iv_behavior.md`, `amendment/appendix_h_library.md`), held back from phase 0.
+**What**: The derivative rows of `%` and `rem_euclid`: `∂a − ∂b · trunc(a / b)`; SM-16's three positions agree. Lands the text of Part IV §14.2.3 (the tangent rule of the leaves, the shapes, the statements, the function, the unit and the one refusal, with the tangent of `a % b`, without the parenthesis on `last_accepted`, which lands with T103) and of Appendix H.2 rule 11 (float `%`; drafts `amendment/part_iv_behavior.md`, `amendment/appendix_h_library.md`), held back from phase 0.
 **Where**: `crates/piperine-ir/src/differentiate/remainder.rs`
 **Depends on**: T93, T84, T85, T88, T89, T91
 **Requirement**: SM-16
@@ -3807,7 +3807,7 @@ T461 -> T462
 
 #### T97: Declare `last_accepted`
 
-**What**: `std/core.msl` declares the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` on its result; its input admits at most `continuous`. Lands the text of Part VII §22.8's declaration of `last_accepted` in the listing of the core and of §22.8.5 from the reviewed amendment (draft `amendment/part_vii_stdlib.md`).
+**What**: `std/core.msl` declares the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` on its result; its input admits at most `continuous`. Lands the text of Part VII §22.8's declaration of `last_accepted` in the listing of the core and of §22.8.5, and the two `last_accepted` rows that T123 leaves to it: the row of Entry 1 (the tables of sources and of the engine) and the row of Entry 2 (the Index), from the reviewed amendment (draft `amendment/part_vii_stdlib.md`).
 **Where**: `crates/piperine-language/std/core.msl`
 **Depends on**: T96
 **Requirement**: SM-18
@@ -9253,7 +9253,7 @@ T461 -> T462
 
 #### T348: `E0802`: a `set` re-checks every `where` it reaches
 
-**What**: `piperine-api` re-checks at every `set` the param's `where` and the `where` of each module that reads it, for a scalar param and a leaf of a composite one, with or without a device pin, in the derivation plan. Lands the row `E0802` of the error table of Part VIII (a `set` that fails a `where`; draft `amendment/part_viii_host.md`), with no row of `code_owners.tsv`, because the code is raised in the same commit, held back from phase 0. It also lands (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) Part VIII's sentence that one condition has one code (`E0802` at a `set`, `E0317` at elaboration, CD-86) and the `E0802` clause of the Resolution of a composite param (draft `amendment/part_viii_host.md`).
+**What**: `piperine-api` re-checks at every `set` the param's `where` and the `where` of each module that reads it, for a scalar param and a leaf of a composite one, with or without a device pin, in the derivation plan. Lands the row `E0802` of the error table of Part VIII (a `set` that fails a `where`; draft `amendment/part_viii_host.md`), with no row of `code_owners.tsv`, because the code is raised in the same commit, held back from phase 0. It also lands (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) Part VIII §23.1's sentence that one condition has one code (`E0802` at a `set`, `E0317` at elaboration, CD-86) and the `E0802` clause of the Resolution of a composite param (draft `amendment/part_viii_host.md`).
 **Where**: `crates/piperine-api/src/params/where_checks.rs`
 **Depends on**: T347
 **Requirement**: CHK-01

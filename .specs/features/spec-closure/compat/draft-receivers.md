@@ -130,7 +130,7 @@ Counts (a4-devices-and-instances.md 40, in its own table at the end): part_i_val
 | §6 rule 11 | T120 |
 | §6 Resolution (gnd, Nature, str) | T120 |
 | §6 rule 5 (statement of exception 9) | landed (T25; true of today's code: `E0243` in `analog.rs`) |
-| §6 Errors (E0243, E0457) | T120 |
+| §6 Errors (E0243, E0457) | landed (no change) |
 | §7 The production | landed (T25) |
 | §7 rule 9 | T233 |
 | §7 rule 10 | T330 |
@@ -238,7 +238,7 @@ Counts (a4-devices-and-instances.md 40, in its own table at the end): part_i_val
 | §14 Errors row E0454 | landed (no change) |
 | §14 Errors row §17 (E0509; E0510 T1 row 17; elaboration for a known value) | T205 |
 | §14 Errors row "§13 rule 21" (E0444) | T205 |
-| §14 Errors row E0457 (item or binding named gnd) | T120 |
+| §14 Errors row E0457 (item or binding named gnd) | T122 |
 | §14 Errors row E0458 (content stage; reltol/abstol; T1 row 19) | T205 |
 | §14 Errors row E0459 (new) | T85 |
 | §14 Errors row §8.3 (E0350, event source included) | T205 |

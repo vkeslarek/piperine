@@ -84,8 +84,9 @@ impl TextDecision {
 
     /// Why the What `what` is not the one of the task that lands this row's text, or nothing. The receiver says it `Lands` the text,
     /// held back from phase 0, does not open by saying it lands none of it ("None of"), and names the row's evidence: an error code of
-    /// the sentence or the draft of the row's page (`amendment/<page>`). A task that only says the phrase, or lands another row, is no
-    /// receiver.
+    /// the sentence, or both the draft of the row's page (`amendment/<page>`) and the section label of the row's heading (`14.2`,
+    /// `H.2`, `C.1.2`). The label tells two receivers of one draft apart. A task that only says the phrase, or lands another row, is
+    /// no receiver.
     fn receiver_fault(&self, what: &str) -> Option<&'static str> {
         let body = what.trim_start_matches("**What**:").trim_start();
         if body.starts_with("None of") {
@@ -94,9 +95,34 @@ impl TextDecision {
         if !what.contains("Lands") || !what.contains("held back from phase 0") {
             return Some("does not say it lands the text, held back from phase 0");
         }
-        let draft = format!("amendment/{}", self.file);
         let names_code = self.codes().iter().any(|code| what.contains(code.as_str()));
-        (!names_code && !what.contains(&draft)).then_some("names neither a code of the row's sentence nor its draft")
+        if names_code {
+            return None;
+        }
+        if !what.contains(&format!("amendment/{}", self.file)) {
+            return Some("names neither a code of the row's sentence nor its draft");
+        }
+        (!self.heading_label().is_some_and(|label| Self::names_label(what, &label))).then_some("names its draft but not the section label of the row's heading")
+    }
+
+    /// The section label of the row's heading: the first word after the `#`s, without its closing dot (`### 14.2 `ddx`` is `14.2`,
+    /// `## 21. Metadata` is `21`, `## H.2 Float types` is `H.2`), or nothing when the heading opens with no label.
+    fn heading_label(&self) -> Option<String> {
+        let word = self.heading.trim_start_matches('#').split_whitespace().next()?;
+        let label = word.trim_end_matches('.');
+        label.chars().next().is_some_and(|first| first.is_ascii_digit() || first.is_ascii_uppercase()).then(|| label.to_string())
+    }
+
+    /// Whether `what` names the section `label` as a whole token: the character before it is neither a letter, a digit nor a dot, and the
+    /// character after is not a letter or a digit, so a subsection counts (`14.2` is found in `§14.2.3`) but `14.2` is not found in `14.25` or `E0314.2`, and `21` not in `E0321`.
+    fn names_label(what: &str, label: &str) -> bool {
+        what.match_indices(label).any(|(start, _)| {
+            let before = what[..start].chars().next_back();
+            let after = what[start + label.len()..].chars().next();
+            let before_ok = before.is_none_or(|character| !character.is_alphanumeric() && character != '.');
+            let after_ok = after.is_none_or(|character| !character.is_alphanumeric());
+            before_ok && after_ok
+        })
     }
 
     /// The error and warning codes (`Ennnn`, `Wnnnn`) the row's sentence names.
@@ -139,12 +165,13 @@ fn text01_ac1_feature_merges_docs_spec_state_text_decisions() {
 fn a_row_finds_its_sentence_and_refuses_a_contradiction() {
     let page = "# Title\n\n## 1. Rules\n\nThe cat sits\non the mat.\n\n## 2. Other\n\nA dog barks.\n";
     let tasks = concat!(
-        "#### T1: Lands it\n\n**What**: Does it. Lands the text of the rule (draft `amendment/p.md`), held back from phase 0.\n\n",
+        "#### T1: Lands it\n\n**What**: Does it. Lands the text of §1 (draft `amendment/p.md`), held back from phase 0.\n\n",
         "#### T2: Does not\n\n**What**: Does something else.\n\n",
         "#### T3: Near\n\n**What**: Nothing held back here.\n\n",
         "#### T4: Another row\n\n**What**: Lands the text of `E0999` (draft `amendment/q.md`), held back from phase 0.\n\n",
         "#### T5: None\n\n**What**: None of the page lands here: it lands with T1 (draft `amendment/p.md`), held back from phase 0. Lands nothing.\n\n",
-        "#### T6: By code\n\n**What**: Raises it. Lands the row `E0123`, held back from phase 0.\n",
+        "#### T6: By code\n\n**What**: Raises it. Lands the row `E0123`, held back from phase 0.\n\n",
+        "#### T7: Same draft, other section\n\n**What**: Lands the text of §2 and of §11.5 (draft `amendment/p.md`), held back from phase 0.\n",
     );
     let row = |heading: &str, sentence: &str, forbidden: &str| TextDecision::parse(&format!("X-1\tp.md\t{heading}\t{sentence}\t{forbidden}"));
     assert_eq!(row("## 1. Rules", "The cat sits on the mat.", "").fault_in(page, tasks), None);
@@ -160,6 +187,7 @@ fn a_row_finds_its_sentence_and_refuses_a_contradiction() {
     assert!(held("A bird sings.", "T4").fault_in(page, tasks).is_some_and(|fault| fault.contains("names neither")), "a task that lands another row is not this row's receiver");
     assert!(held("A bird sings.", "T5").fault_in(page, tasks).is_some_and(|fault| fault.contains("lands none")), "a task that says it lands none of the text is no receiver");
     assert!(held("A bird sings.", "T6").fault_in(page, tasks).is_some_and(|fault| fault.contains("names neither")), "a code the sentence does not name is no evidence");
+    assert!(held("A bird sings.", "T7").fault_in(page, tasks).is_some_and(|fault| fault.contains("not the section label")), "a task that lands another section of the same draft is no receiver");
     assert_eq!(held("The row `E0123` bites.", "T6").fault_in(page, tasks), None, "the code of the sentence is the evidence");
     assert_eq!(TextDecision::undecided(&[]).len(), TextDecision::required().len());
 }

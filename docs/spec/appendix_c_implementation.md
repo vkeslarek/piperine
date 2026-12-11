@@ -50,7 +50,7 @@ Structure is resolved at elaboration, and every function is inlined. AIR v2 ther
 | `extern "osdi" module` | foreign (OSDI) instance | |
 | `extern "cosim" module` | a digital region that calls the foreign step function | |
 
-A row carries a status only when `GAPS.md` lists the refusal. Five of the six rows that said "gap (G.6)" run, and each is held by a test: `Tran` on nets of a `Resolve<Driven>` nature by `source_carriers` of `piperine-parity` (the resolved drives); a switch branch by the `switch` target of `source_behavior` (`a_switch_changes_kind_at_the_step_after_the_instant`); a landing that is located again by `source_execution`'s `landings` target (`a_crossing_whose_landing_does_not_cross_is_located_again_and_fires`); event times as integer ticks by `buck_closed_loop`, which counts them.
+A row carries a status only when `GAPS.md` lists the refusal. Five of the six rows that said "gap (G.6)" run, and each is held by a test: `Tran` on nets of a `Resolve<Driven>` nature by `source_carriers` of `piperine-parity` (the resolved drives); a switch branch by the `switch` target of `source_behavior` (`a_switch_changes_kind_at_the_step_after_the_instant`); a `limit` with a user `f` by the `source_behavior` target of `piperine-parity` (`the_limexp_diode_series_twin_agrees_with_ngspice`, whose `limexp` is a `limit` over a closure `f`, run against ngspice); a landing that is located again by `source_execution`'s `landings` target (`a_crossing_whose_landing_does_not_cross_is_located_again_and_fires`); event times as integer ticks by `buck_closed_loop`, which counts them.
 
 Notes on single rows:
 
