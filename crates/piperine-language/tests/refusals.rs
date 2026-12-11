@@ -226,3 +226,90 @@ fn each_form_words_live_in_one_row() {
         }
     }
 }
+
+/// One row of `tests/support/refusal_ledger.tsv`: where a refused form sits in the design's refusal map.
+struct LedgerRow {
+    family: String,
+    variant: String,
+    sub_family: String,
+    outcome: String,
+    phase: String,
+}
+
+/// The refusal ledger of spec-closure, read from `tests/support/refusal_ledger.tsv`.
+struct RefusalLedger {
+    rows: Vec<LedgerRow>,
+}
+
+impl RefusalLedger {
+    /// The sub-family the design's map leaves unnamed (design item D-1).
+    const UNNAMED: &'static str = "unnamed by any sub-family (design D-1)";
+
+    /// The ledger, read from its file; a malformed line fails loud.
+    fn read() -> RefusalLedger {
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/refusal_ledger.tsv")).expect("the ledger is readable");
+        let rows = text.lines().filter(|line| !line.starts_with('#') && !line.trim().is_empty()).map(RefusalLedger::parse).collect();
+        RefusalLedger { rows }
+    }
+
+    /// One ledger line of five tab-separated cells.
+    fn parse(line: &str) -> LedgerRow {
+        let cells: Vec<&str> = line.split('\t').collect();
+        assert_eq!(cells.len(), 5, "a ledger row has five cells (family, variant, sub-family, outcome, phase): {line}");
+        assert!(cells.iter().all(|cell| !cell.trim().is_empty()), "a ledger row has an empty cell: {line}");
+        LedgerRow { family: cells[0].into(), variant: cells[1].into(), sub_family: cells[2].into(), outcome: cells[3].into(), phase: cells[4].into() }
+    }
+
+    /// The `Family::Variant` key of a form of the table, read off its `Debug` text (`Value(ArrayOf)`).
+    fn key_of(form: &RefusedForm) -> String {
+        let text = format!("{form:?}");
+        let (family, rest) = text.split_once('(').expect("a refused form prints as Family(Variant)");
+        format!("{family}::{}", rest.trim_end_matches(')'))
+    }
+
+    /// How many rows of the table each family declares, in the order of the design's sum.
+    fn family_sums() -> [(&'static str, usize); 9] {
+        [("Value", 212), ("Constant", 99), ("Analog", 70), ("Structure", 41), ("Digital", 31), ("Pattern", 24), ("Item", 24), ("EventFunction", 11), ("Generics", 10)]
+    }
+}
+
+#[test]
+fn the_ledger_names_every_row_of_the_table_once() {
+    let ledger = RefusalLedger::read();
+    let mut ledgered: Vec<String> = ledger.rows.iter().map(|row| format!("{}::{}", row.family, row.variant)).collect();
+    ledgered.sort();
+    let mut table: Vec<String> = RefusalTable::entries().iter().map(|(form, _)| RefusalLedger::key_of(form)).collect();
+    table.sort();
+    let doubled: Vec<&String> = ledgered.windows(2).filter(|pair| pair[0] == pair[1]).map(|pair| &pair[0]).collect();
+    assert!(doubled.is_empty(), "the ledger names these rows twice: {doubled:?}");
+    let missing: Vec<&String> = table.iter().filter(|key| ledgered.binary_search(key).is_err()).collect();
+    assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
+    let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
+    assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
+    assert_eq!(ledger.rows.len(), 522, "the table of spec-closure has 522 rows");
+}
+
+#[test]
+fn the_ledger_sums_match_the_families() {
+    let ledger = RefusalLedger::read();
+    let mut total = 0;
+    for (family, expected) in RefusalLedger::family_sums() {
+        let counted = ledger.rows.iter().filter(|row| row.family == family).count();
+        assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
+        total += counted;
+    }
+    assert_eq!(total, 522, "the nine sums add up to 522 = 212 + 99 + 70 + 41 + 31 + 24 + 24 + 11 + 10");
+}
+
+#[test]
+fn ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub() {
+    let ledger = RefusalLedger::read();
+    let unnamed: Vec<&LedgerRow> = ledger.rows.iter().filter(|row| row.sub_family == RefusalLedger::UNNAMED).collect();
+    assert_eq!(unnamed.len(), 21, "the design lists twenty-one rows no sub-family pattern names");
+    for (family, expected) in [("Value", 16), ("Analog", 4), ("Digital", 1)] {
+        assert_eq!(unnamed.iter().filter(|row| row.family == family).count(), expected, "the unnamed rows of the {family} family");
+    }
+    for row in unnamed {
+        assert!(!row.outcome.is_empty() && !row.phase.is_empty(), "the unnamed row {}::{} has no outcome or no task", row.family, row.variant);
+    }
+}

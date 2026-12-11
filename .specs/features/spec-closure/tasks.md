@@ -1812,9 +1812,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C327 (REF-10 AC 4): `ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub` passes (`lang-refusals`)
-- [ ] `the_ledger_names_every_row_of_the_table_once` passes
-- [ ] `the_ledger_sums_match_the_families` passes
+- [x] C327 (REF-10 AC 4): `ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub` passes (`lang-refusals`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes
+- [x] `the_ledger_sums_match_the_families` passes
 
 **Tests**: integration: `crates/piperine-language/tests/refusals.rs`
 **Gate**: Build; Run lang-refusals

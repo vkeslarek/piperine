@@ -1,0 +1,523 @@
+# family	variant	sub-family	outcome	phase
+Value	ArrayExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	ArrayOf	types	implemented or the code of the type rule	4
+Value	ArrayOfCarriersAsFunctionParameter	types	implemented or the code of the type rule	4
+Value	ArrayOfCarriersAsLetType	types	implemented or the code of the type rule	4
+Value	ArrayRepeatExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	ArrayThatIsNotArrayValue	types	implemented or the code of the type rule	4
+Value	ArrayType	syntax kinds not typed here	unreachable, deleted	6
+Value	AsCast	syntax kinds not typed here	unreachable, deleted	6
+Value	AsStructExpression	types	implemented or the code of the type rule	4
+Value	Assignment	syntax kinds not typed here	unreachable, deleted	6
+Value	AssignmentToFieldOfTypeThatHas	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
+Value	AssignmentToFieldOrElement	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
+Value	AssignmentToLocalThatIsNotMutable	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
+Value	AssignmentToNameThatIsNotLocal	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
+Value	AssignmentToPlaceWhoseTypeHasNo	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
+Value	AssignmentToRangeIndex	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
+Value	BinaryExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	BlockExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	Break	syntax kinds not typed here	unreachable, deleted	6
+Value	BreakContinueOrReturnOutsideLoopOr	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	BreakOutsideLoop	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	BuiltIn	syntax kinds not typed here	unreachable, deleted	6
+Value	BuiltInNameUsedAsValue	syntax kinds not typed here	unreachable, deleted	6
+Value	Call	syntax kinds not typed here	unreachable, deleted	6
+Value	CallOfFunctionWithNoBodyExtern	the four extern rows	re-owned (foreign-models)	outside
+Value	CallOfGenericExternFunction	the four extern rows	re-owned (foreign-models)	outside
+Value	CallOfStructOrVariantWithNamed	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	CallOfThisDeclaration	syntax kinds not typed here	unreachable, deleted	6
+Value	CallOfValueThatIsNotFunction	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	CallOfValueWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
+Value	CallThatIsNotFunctionCall	syntax kinds not typed here	unreachable, deleted	6
+Value	CallTypeCheckerDidNotResolve	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
+Value	CallWhoseArgumentsTypeCheckerDidNot	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
+Value	CalleeWhoseFunctionValueHasNoFunction	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	CarrierOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	Closure	syntax kinds not typed here	unreachable, deleted	6
+Value	ClosureArgumentThatIsNotClosureLiteral	Option as a pair	implemented (Option an IR enum)	6
+Value	ClosureOfMoreThanOneParameter	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	ClosureParameterThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	ClosureThatCapturesWhereFunctionPointerFn	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	ClosureWithAnotherNumberOfParametersThan	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	Commit	syntax kinds not typed here	unreachable, deleted	6
+Value	ComparisonOfValuesThatAreNeitherFloatBoolNorInteger	unnamed by any sub-family (design D-1)	E0180	T302
+Value	ConstWithoutValue	syntax kinds not typed here	unreachable, deleted	6
+Value	ConstWithoutValueIn	syntax kinds not typed here	unreachable, deleted	6
+Value	Continue	syntax kinds not typed here	unreachable, deleted	6
+Value	Contribution	syntax kinds not typed here	unreachable, deleted	6
+Value	DeferredLetOfTypeWithNoZero	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	DeferredLetWhosePatternIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	DriveOfChildCarrierThatIsNot	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	EmptyStatement	syntax kinds not typed here	unreachable, deleted	6
+Value	EnumOfOneVariantWhoseTagHas	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	ExpectWithMessageThatIsNotString	types	implemented or the code of the type rule	4
+Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
+Value	ExpressionTypeCheckerGaveNoValueType	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
+Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
+Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
+Value	FieldAccess	syntax kinds not typed here	unreachable, deleted	6
+Value	FieldAccessThatIsNotItemOf	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	FieldOfChildOfChild	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	FieldOfElementOfArrayOfBundles	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	FieldOfSomethingThatIsNotName	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	FieldOfTypeInValueType	types	implemented or the code of the type rule	4
+Value	FlipType	syntax kinds not typed here	unreachable, deleted	6
+Value	ForLoop	syntax kinds not typed here	unreachable, deleted	6
+Value	ForOverAnythingButArrayRangeOr	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	ForPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	FormOfOptionValue	Option as a pair	implemented (Option an IR enum)	6
+Value	FunctionReturningOptionWhosePayloadHasNo	Option as a pair	implemented (Option an IR enum)	6
+Value	FunctionReturningOptionWithNoTailValue	Option as a pair	implemented (Option an IR enum)	6
+Value	FunctionType	syntax kinds not typed here	unreachable, deleted	6
+Value	FunctionWithOptionParameterOrResultUsed	Option as a pair	implemented (Option an IR enum)	6
+Value	FunctionWithoutBody	syntax kinds not typed here	unreachable, deleted	6
+Value	GenericArgumentsOnWhichHasNoGeneric	types	implemented or the code of the type rule	4
+Value	GenericFunction	syntax kinds not typed here	unreachable, deleted	6
+Value	GenericParameterReadAsValue	six rows named with their codes	E0161	4
+Value	IfExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	IfLetCondition	syntax kinds not typed here	unreachable, deleted	6
+Value	IndexExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	IndexOfValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180	T302
+Value	InferredType	syntax kinds not typed here	unreachable, deleted	6
+Value	InflowOfPortOfModuleThatIs	types	implemented or the code of the type rule	4
+Value	InsideArray	syntax kinds not typed here	unreachable, deleted	6
+Value	InsideModule	syntax kinds not typed here	unreachable, deleted	6
+Value	InsideTuple	syntax kinds not typed here	unreachable, deleted	6
+Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6
+Value	IntegerType	syntax kinds not typed here	unreachable, deleted	6
+Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented	T302
+Value	ItemInsideBlock	items in odd positions	implemented	4
+Value	ItemOfChildPlacedInGenerationRead	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	IteratorMethodOutsideAppendix	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	IteratorThatIsNotChainWrittenWhere	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	IteratorTypeWrittenInModel	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	LengthOrBoundThatIsNotInteger	unnamed by any sub-family (design D-1)	E0180	T302
+Value	LetElse	syntax kinds not typed here	unreachable, deleted	6
+Value	LetPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	LetStatement	syntax kinds not typed here	unreachable, deleted	6
+Value	Literal	syntax kinds not typed here	unreachable, deleted	6
+Value	LiteralExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	Loop	syntax kinds not typed here	unreachable, deleted	6
+Value	LoweredFunctionWithoutBody	syntax kinds not typed here	unreachable, deleted	6
+Value	LoweredMethodCall	syntax kinds not typed here	unreachable, deleted	6
+Value	MalformedExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	MatchExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	MatchExpressionOver	syntax kinds not typed here	unreachable, deleted	6
+Value	MatchWhoseLastArmHasGuard	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	Method	syntax kinds not typed here	unreachable, deleted	6
+Value	MethodCall	syntax kinds not typed here	unreachable, deleted	6
+Value	MethodOn	syntax kinds not typed here	unreachable, deleted	6
+Value	MethodOnNatureThatReturnsOption	Option as a pair	implemented (Option an IR enum)	6
+Value	MethodOutsideCatalogue	unnamed by any sub-family (design D-1)	E0161	T302
+Value	NameAsValue	syntax kinds not typed here	unreachable, deleted	6
+Value	NameOfChildThatIsNotOne	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	NameOfWhichHasFieldsUsedAs	unnamed by any sub-family (design D-1)	E0161	T302
+Value	NameWhoseTypeIsNotValueType	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	NameWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
+Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161	T302
+Value	NamedArgumentOfConstructor	wrong kind of name (L83)	E0140 (P5.1)	4
+Value	NodeDeclaredInGenerationOfModuleParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180	T302
+Value	NodeOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	NodeOrPortReadAsValue	six rows named with their codes	E0180	4
+Value	OfWholeArrayOfCarriersOrOf	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	OperatorAdd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorBitAnd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorBitOr	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorBitXor	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorDivide	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorEqual	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorGreater	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorGreaterOrEqual	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorLess	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorLessOrEqual	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorLogicalAnd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorLogicalOr	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorMultiply	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorNotEqual	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorRemainder	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorShiftLeft	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorShiftRight	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OperatorSubtract	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
+Value	OptionOfConstArgument	Option as a pair	implemented (Option an IR enum)	6
+Value	OptionParameterWhosePayloadHasNoValue	Option as a pair	implemented (Option an IR enum)	6
+Value	OptionParameterWhosePayloadHasNoZero	Option as a pair	implemented (Option an IR enum)	6
+Value	OptionRecordFieldWhosePayloadHasNo	Option as a pair	implemented (Option an IR enum)	6
+Value	OptionWhosePayloadHasNoValueIn	Option as a pair	implemented (Option an IR enum)	6
+Value	OptionWhosePayloadHasNoZeroIn	Option as a pair	implemented (Option an IR enum)	6
+Value	OptionWithoutOneTypeArgument	Option as a pair	implemented (Option an IR enum)	6
+Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 outside a function, E0180 with no Try impl	4
+Value	ParamBlockOnCall	syntax kinds not typed here	unreachable, deleted	6
+Value	ParamOfAnotherModule	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	ParamOfChildThatNoPlacementValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	ParenthesizedExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	PartOfArrayOfGeneratedInstancesAs	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	PathExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	PatternOtherThanNameOrTupleOf	unnamed by any sub-family (design D-1)	implemented	T302
+Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161	T302
+Value	PlacementUsedAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	PrimitiveWithNoSignatureRow	unnamed by any sub-family (design D-1)	deleted (every primitive has a signature)	T192
+Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	RangeThatIsNotWrittenWhereIt	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	RangeTypeWrittenInModel	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	RangeWithoutBound	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	E0187	T302
+Value	Return	syntax kinds not typed here	unreachable, deleted	6
+Value	ReturnOutsideFunctionThatReturnsEarly	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	ReturnWithNoValueInInlinedFunction	Option as a pair	implemented (Option an IR enum)	6
+Value	RevOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	RowReadAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	RowReadAsValueRatherThanAs	Option as a pair	implemented (Option an IR enum)	6
+Value	SelfParameter	syntax kinds not typed here	unreachable, deleted	6
+Value	SignalStatement	syntax kinds not typed here	unreachable, deleted	6
+Value	SimparamNameThatIsNotTextLiteral	types	implemented or the code of the type rule	4
+Value	Statement	syntax kinds not typed here	unreachable, deleted	6
+Value	StrThatIsNotTextAfterInlining	types	implemented or the code of the type rule	4
+Value	StructExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	StructExpressionOfNameThatIsNo	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	StructExpressionThatNamesNeitherStructNor	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	StructItemUsedAsTypeHasCarrier	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	ThatReadsParam	unnamed by any sub-family (design D-1)	implemented (T1)	T302
+Value	ThisExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	ThisType	syntax kinds not typed here	unreachable, deleted	6
+Value	TopModuleItsElaborationFailedWithoutDiagnostic	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
+Value	TryExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	TupleExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	TupleLetComponentThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	TupleLetOfAnotherNumberOfComponents	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	TupleLetWhoseValueIsNotTuple	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	TuplePatternOverValueThatIsNot	unnamed by any sub-family (design D-1)	E0180	T302
+Value	TupleType	syntax kinds not typed here	unreachable, deleted	6
+Value	Type	syntax kinds not typed here	unreachable, deleted	6
+Value	TypeName	syntax kinds not typed here	unreachable, deleted	6
+Value	TypeThatHasNoValueInIr	types	implemented or the code of the type rule	4
+Value	UnaryExpression	syntax kinds not typed here	unreachable, deleted	6
+Value	UnderConditionThatBindsLocal	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
+Value	UnderIfLet	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
+Value	UnderMatchArmWithGuard	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
+Value	UnitType	syntax kinds not typed here	unreachable, deleted	6
+Value	UnresolvedName	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
+Value	UsedAsType	syntax kinds not typed here	unreachable, deleted	6
+Value	UsedAsValue	syntax kinds not typed here	unreachable, deleted	6
+Value	ValueInputLeftOutReadAsValue	types	implemented or the code of the type rule	4
+Value	ValueParameterInWhereOfFn	six rows named with their codes	E0188	4
+Value	ValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180	T302
+Value	VariantOutsideItsEnum	types	implemented or the code of the type rule	4
+Value	WherePayloadHasNoZeroInIr	Option as a pair	implemented (Option an IR enum)	6
+Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318	T302
+Value	WhileLoop	syntax kinds not typed here	unreachable, deleted	6
+Value	WithWidthThatIsNotIntegerLiteral	syntax kinds not typed here	unreachable, deleted	6
+Value	ZipOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Pattern	ArrayPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	AsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	AssignmentToLocalOfTypeOption	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	BindingInsideSomeInDefinition	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	BindingPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	IfLetOfOptionValuesWhoseBlock	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	LetWithPatternAndNoValue	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	LiteralPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	NameAsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	NameBoundByPatternInDefinition	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	OrPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	PathPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	Pattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	PatternInsideSomeInDefinition	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	PatternNamingSomethingThatIsNoStruct	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	PatternOfOption	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	PatternWithFieldsOverValueThatIs	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	RangePattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	RestPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	StructPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	ThisPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	TuplePattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	TupleStructPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Pattern	WildcardPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
+Analog	AnalysisOfSomethingOtherThanAnAnalysisVariant	event forms	implemented	6
+Analog	AssignmentToSomethingThatIsNoName	"binds a local" inputs	implemented	6
+Analog	BoundStepInsideClosureOrOptionMethod	"binds a local" inputs	implemented	6
+Analog	BoundStepUnderConditionWhoseStepBinds	"binds a local" inputs	implemented	6
+Analog	BreakContinueOrNestedWhileInLoop	loops	a run-time loop that makes no structure is lowered as a loop; else E0416, E0351	6
+Analog	BreakContinueOrReturnWithNoValue	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	CallAsEvent	event forms	implemented	6
+Analog	CallInsideDdxThatExpandsToNo	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	ClosureOrOptionBindingInsideDdtState	"binds a local" inputs	implemented	6
+Analog	ClosureOrOptionBindingInsideDelayInput	"binds a local" inputs	implemented	6
+Analog	ClosureOrOptionBindingInsideNoiseDensity	"binds a local" inputs	implemented	6
+Analog	ClosureOrOptionBindingInsideConvolveInput	"binds a local" inputs	implemented	6
+Analog	CommitOutsideReactionBody	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	CompoundAssignmentThroughOperatorOfTypeIn	"binds a local" inputs	implemented	6
+Analog	ContributionOutsideAnalogBlock	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	ContributionTargetThatIsNotProbe	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	ContributionToProbeOfMoreThanTwo	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	CorePrimitive	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
+Analog	DdxWhoseDerivativeReadsValueOfFlow	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	ElseThatIsNoBlockOrIf	"binds a local" inputs	implemented	6
+Analog	EncodeOnValueWhoseLevelCountIs	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
+Analog	EventThatIsNotEventRead	event forms	implemented	6
+Analog	ExpressionStatementThatIsNoAssignmentIf	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	FieldOfElementOfArrayOfBundles	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	FlowProbeOfBranchWithoutPotentialContribution	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	FlowProbeReadAsValue	six rows named with their codes	implemented	6
+Analog	FnCalledInsideDdxThatForksInto	six rows named with their codes	implemented	6
+Analog	FnWithNoValueInsideDdx	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	ForOfMoreThanIterationsIn	loops	a run-time loop that makes no structure is lowered as a loop; else E0416, E0351	6
+Analog	ForThatIsNotOverRangeWith	loops	a run-time loop that makes no structure is lowered as a loop; else E0416, E0351	6
+Analog	ForWhoseBoundsDoNotFoldTo	loops	a run-time loop that makes no structure is lowered as a loop; else E0416, E0351	6
+Analog	ForWhoseVariableIsNoNameIn	loops	a run-time loop that makes no structure is lowered as a loop; else E0416, E0351	6
+Analog	FormOfEvent	event forms	implemented	6
+Analog	FormWithNoDerivativeRule	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	FunctionOfCalledWithWrongNumberOf	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
+Analog	GeneratedNodeOutsideGenerationThatDeclaresIt	unnamed by any sub-family (design D-1)	implemented (F7.1)	T303
+Analog	GuardedAcStimWhoseInputBindsLocal	"binds a local" inputs	implemented	6
+Analog	GuardedLimitWhoseInputBindsLocal	"binds a local" inputs	implemented	6
+Analog	IfLetInFnCalledInsideDdx	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	IndexOfValueThatIsNoArray	unnamed by any sub-family (design D-1)	E0180	T303
+Analog	InsideOptionMethod	"binds a local" inputs	implemented	6
+Analog	LetInArgumentOfEvent	"binds a local" inputs	implemented	6
+Analog	LetInDiscretePartOfGuard	"binds a local" inputs	implemented	6
+Analog	LetInGuardOfHeadSplitPer	"binds a local" inputs	implemented	6
+Analog	LetOfPatternThatIsNoName	"binds a local" inputs	implemented	6
+Analog	LevelCastToTypeThatHasNo	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
+Analog	LogicCallWhoseTypeIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
+Analog	LogicOfPatternThatIsNoLiteral	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
+Analog	MatchesBitsSubjectThatIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
+Analog	MethodAsEvent	event forms	implemented	6
+Analog	MethodOnThisReceiver	unnamed by any sub-family (design D-1)	E0230	T303
+Analog	NameAsEvent	event forms	implemented	6
+Analog	NameThatIsNotNodeOfThis	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	NatureWithoutPotential	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	NodeArgumentThatIsNotName	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	NodeArgumentThatIsNotNode	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	NoiseNameThatIsNotTextLiteral	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
+Analog	ParseTableOrParseHexOutsideConst	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
+Analog	PatternThatIsNotTextKnownWhere	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
+Analog	ProbeOfMoreThanTwoNodes	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	ProbeThroughAccessThatNamesSeveralNatures	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	ProbeThroughThisName	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	ProbeThroughUnresolvedName	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	ReceiverThatIsNotCarrierOfThis	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
+Analog	StatementThatIsNoLetOfName	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	TableModelCalledWithOtherThanThree	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
+Analog	TableModelTableThatIsNotArray	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
+Analog	ThatIsNotConstantOrParam	unnamed by any sub-family (design D-1)	the code of D-3	T228
+Analog	WhileOrLoopInFnCalledInside	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
+Analog	WhoseResultTypeIsNotWrittenArray	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
+Digital	ArgumentAtArrayPortOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	ArrayOfNodesOrPartOfNested	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	ArrayOfResolvedCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	ArrayOfWhoseLengthIsNotConstant	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	CarrierOfSingleVariantEnumItsTag	CarrierOfSingleVariantEnum, CarrierWhoseValueTypeHasNoValue	implemented (single variant), E0112 (no value)	8
+Digital	CarrierWhoseValueTypeHasNoValue	CarrierOfSingleVariantEnum, CarrierWhoseValueTypeHasNoValue	implemented (single variant), E0112 (no value)	8
+Digital	CommitOrDefinitionOfWholeArrayOf	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	DelayedDefinitionOfElementOfArrayOf	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	DriveValue	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
+Digital	ElementOfArrayWhoseLengthIsNot	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	ElementOfValueThatIsNoArray	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	FieldOfBundleThatIsNoCarrier	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
+Digital	FieldOfBundleThatIsNoNode	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
+Digital	FieldOfElementOfArrayOfBundles	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
+Digital	FieldOfTypeThatHasNone	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
+Digital	FieldOfValueThatIsNoTuple	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
+Digital	IndexOfArrayOfCarriersPastIts	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
+Digital	IndexOfArrayOfNodesPastIts	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
+Digital	InitialValueOfArrayOfNodesOther	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	InitialValueOfArrayOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	InitialValueOfNestedArrayOfCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	LetInsideDefinition	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
+Digital	MethodOthersOnThisReceiver	MethodPrev, MethodOthers on this receiver	implemented; no impl E0230, E0224, E0211	8
+Digital	MethodPrevOnThisReceiver	MethodPrev, MethodOthers on this receiver	implemented; no impl E0230, E0224, E0211	8
+Digital	OfConstArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
+Digital	PartOfNestedArrayOfCarriersAs	arrays of carriers	implemented, element by element; a length not const E0188	8
+Digital	TargetThatIsNotCarrierOfThis	unnamed by any sub-family (design D-1)	E0222	T343
+Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
+Digital	WithGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
+Digital	WithTheseGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
+Digital	WithoutItsTypeArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
+Structure	AnalogLoopWhoseVariableIsNotName	generation (L76)	implemented; a gap read E0342	7
+Structure	ArrayOfTemplatesInsideArrayOfTemplates	templates	implemented	7
+Structure	ArrayOfTemplatesThatIsNotArray	templates	implemented	7
+Structure	ArrayOfTemplatesThatIsNotWritten	templates	implemented	7
+Structure	BoolInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
+Structure	CallOfFunctionThatEmitsInsideDdx	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
+Structure	CallOfFunctionWithNoBodyInside	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
+Structure	CallThatLeavesOutArgumentInsideDdx	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
+Structure	CallWhoseArgumentsTypeCheckerDidNot	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
+Structure	ChoiceOfArraysOfTemplatesWithNo	templates	implemented	7
+Structure	CompositeInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
+Structure	CompositeValueOfTypeThatHasNo	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
+Structure	ConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
+Structure	ConstArgumentThatIsNotIntegerOr	const arguments	implemented; wrong type E0180	6
+Structure	ConstArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
+Structure	ExpressionAtOutCarrierPort	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
+Structure	FeedbackOfThroughInstanceWhoseValueIs	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
+Structure	GenerationConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
+Structure	GenerationForOverAnythingButRangeWith	generation (L76)	implemented; a gap read E0342	7
+Structure	GenerationForWhoseVariableIsNotName	generation (L76)	implemented; a gap read E0342	7
+Structure	GenericArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
+Structure	HoistedModuleThatHolds	templates	implemented	7
+Structure	IndexThatIsNotInteger	generation (L76)	implemented; a gap read E0342	7
+Structure	IntegerOrNumberWidthInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
+Structure	ItemDeclaredInGenerationIfThatNot	templates	implemented	7
+Structure	LetDeclaredInGenerationIfThatNot	templates	implemented	7
+Structure	LetInParamValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
+Structure	LetOfChildWhoseTypeIsNot	templates	implemented	7
+Structure	LetWrittenInGenerationReadAsNo	templates	implemented	7
+Structure	ModuleResult	templates	implemented	7
+Structure	ParamOfType	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
+Structure	ParamOfTypeThatHasNoValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
+Structure	PlacementThatSets	templates	implemented	7
+Structure	PlacementThroughTemplateValue	templates	implemented	7
+Structure	PortDefaultValue	templates	implemented	7
+Structure	RecursionReachedFromAnalogWhoseFunctionReturns	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
+Structure	RecursionReachedFromAnalogWithOptionParameter	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
+Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
+Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
+Structure	StringLiteralBoundByLet	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
+Structure	WindowOfArrayOfCarriersAtOut	templates	implemented	7
+Generics	CallOfTraitFunctionWithNoReceiver	all	implemented, or E0161, E0180, E0187, E0904	4
+Generics	DiscriminantOfThatIsNotIntegerLiteral	all	implemented, or E0161, E0180, E0187, E0904	4
+Generics	MethodCallThroughBoundThatNoImpl	all	implemented, or E0161, E0180, E0187, E0904	4
+Generics	MethodOfGenericImplWhoseParametersReceiver	all	implemented, or E0161, E0180, E0187, E0904	4
+Generics	OperatorOtherThanComparisonOnOptions	all	implemented, or E0161, E0180, E0187, E0904	4
+Generics	OptionDefaultWithoutPayloadTypeWrittenAs	all	implemented, or E0161, E0180, E0187, E0904	4
+Generics	PlacementOfGenericModuleWhoseArgumentsChecker	all	implemented, or E0161, E0180, E0187, E0904	4
+Generics	ReprOtherThanSizedInteger	all	implemented, or E0161, E0180, E0187, E0904	4
+Generics	SelfOutsideImplOrTrait	all	implemented, or E0161, E0180, E0187, E0904	4
+Generics	TemplateParameterOfBoundedByFn	all	implemented, or E0161, E0180, E0187, E0904	4
+Constant	ArgumentThatIsNotClosureOrFunction	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ArgumentWithNeitherValueNorFunction	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ArrayLengthThatIsNotNonNegative	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ArrayTooLongToParse	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	AssignmentIntoLocalWithNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	AssignmentToSomethingThatIsNotLocal	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	BoolWhereFloatIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CallOfNameThatIsNotFunction	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	Cast	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CastOfCompositeValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CastOfVariantOutsideItsEnum	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ClosureParameterPatternThatDoesNotMatch	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ClosureThatDoesNotGiveBool	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ComparisonOfFloatAndBool	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CompositeParamInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CompositeValueBoundFromOutsideEvaluation	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CompositeValueInputInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CompositeValueThatDoesNotHaveType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CompositeValueWhereBoolIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CompositeValueWhereFloatIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CompositeValueWhereScalarIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	CompositeValueWithDifferentNumberOfParts	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ConstArgumentOfTemplateThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ConstCompositeOfTypeWithNoConstant	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ConstWithoutValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ContainsOfValueThatIsNotRange	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	DefaultOfThisType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ElementIndexThatIsNotNonNegative	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	EncodeOfValueThatIsNoScalar	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	EncodeThatGivesLevelThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FieldOutOfRange	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FieldPatternThatNamesNoField	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FieldReadOfValueThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FieldStructDoesNotHave	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FieldValueDoesNotHave	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FloatLiteral	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FloatWhereBoolIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ForRangeWhoseBoundsAreNotIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FormInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FormWithNoValueWhereValueIs	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FunctionBodyWithNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	FunctionBoundByPatternThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	GenerationRangeWhoseBoundIsNotInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	GenericArgumentOfTemplateThatIsStill	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	HexImageOfOtherThanIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ImplicitSomeOfValueWithNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	IncludeStrPathWithUndefinedEscape	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	IntegerLiteral	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	IntegerOperatorOutsideIntegerType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	IntegerOperatorOverNonInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	IntegerWhereBoolIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	IntegerWhereFloatIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	IterationOverValueThatIsNotArray	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	LetElseWhoseElseDoesNotLeave	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	Literal	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	LogicPatternThatIsNoLiteral	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	LogicPatternWithCharacterThatNamesNo	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	MatchNoArmOfWhichMatches	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	MethodInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	MethodOfFloat	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	MethodOfFloatOverNonFloat	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	MethodOfInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	MethodOfIntegerOverNonInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	Name	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	NameInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	NumberWidthValueWhereBoolIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	NumberWidthValueWhereFloatIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	Operator	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	OperatorOnFloat	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	OperatorOnIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	OperatorOtherThanComparisonOnCompositeValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	OperatorOverFloatAndAnotherType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	OptionRowInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ParamOfTemplateWhichHasNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ParamTemplateModuleDoesNotHave	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ParsedArrayWhoseLengthIsGenericArgument	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ParserCalledWithOtherThanOneText	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ParserOverThisElementType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ParserWhoseArrayTypeCheckerDidNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	PathPatternThatIsNotConstantOr	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	PatternInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	PatternThatNamesNoStructOrVariant	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	PowByNonConstantExponent	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	PowiByNonConstantExponent	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	RangeIndexBoundThatIsNotNon	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	RangePatternOverValuesThatAreNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	RangeWhoseBoundsAreNotIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	RangeWithNoHighBound	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	RangeWithNoLowBound	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	RefutablePatternInLetWithoutElse	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	RowOutsideAppendixRows	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ShiftByNonInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	StatementInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	StringWithUndefinedEscape	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	StructExpressionThatLeavesFieldOut	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	TextThatIsNoIncludeStrOr	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	TextValueOtherThanIncludeStr	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ThatIsNotCompositeValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ValueBuiltFromNameThatIsNeither	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Item	BehaviorBlock	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	ConstItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	Definition	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	EnumItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	EnumVariant	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	Field	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	FnItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	FunctionParameter	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	GenerationForIf	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	GenericParameter	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	ImplItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	MalformedItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	ModItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	ModuleBodyLet	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	ModuleItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	ModuleParam	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	ModulePort	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	NatureItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	NatureQuantity	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	OnReaction	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	SignalItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	StructItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	TraitItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+Item	UseItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
+EventFunction	CallWhoseArgumentsTypeCheckerDidNot	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	FunctionThatReturnsEventAndHasNo	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	FunctionThatReturnsEventThatDoesNot	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	FunctionThatReturnsEventWithEmptyBody	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	IfLetInFunctionThatReturnsEvent	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	MatchArmWhosePatternBindsNameIn	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	MatchArmWithGuardInFunctionThat	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	MethodThatReturnsEventThatNoImpl	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	StatementThatIsNoLetAssignmentIf	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	StatementThatIsNoLetOfNameBefore	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
+EventFunction	WhileLoopBreakContinueOrReturnWith	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
