@@ -83,6 +83,8 @@ failed targets were re-run.
 
 Re-run of the `Run bench` line only, once, load settled (`LOADAVG bench start 2.54`, `end 1.64`): exit 0, `QUIET bench` printed, `GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.95 <= 1.5 PASS`, `GATE DP all worst of 22: 0 FAIL, 14 PASS, 8 SKIPPED`. `proofs.md` is not edited by hand, so its C31 row still reads `no test ran`; the re-run is recorded here.
 
+Targeted re-run of `Run workspace` (C42) at HEAD `554da64f5`, the only failed target left (C31 passed above; the proof ledger guard and the renamed bench test fixed in `85202ea1a` and `554da64f5`): `cargo test --workspace 2>&1 | tee /dev/stderr | (! grep -qE '^(test result: FAILED|error)') && echo WORKSPACE PASS`, inside `systemd-run --user --scope -p MemoryMax=14G -p MemorySwapMax=0`, ngspice on PATH. Exit 0, `WORKSPACE PASS`, 130 `test result: ok` lines, no `test result: FAILED` and no `error` line. `cargo test -p piperine-repository-guards` fully green before it.
+
 ### Stage 3: the buck stage (10:23 to 10:29)
 
 The four lines of `examples/buck/README.md`, one at a time, each exited 0:
