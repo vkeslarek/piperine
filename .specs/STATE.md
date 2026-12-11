@@ -2130,6 +2130,23 @@ each is marked "superseded by MD-92" in place.
 `ARCHITECTURE.md`, `GAPS.md` and `ROADMAP.md` say one compiled path); the full gate (T41) and the Book review (T42)
 stand before the merge.
 
+### MD-93: "in a record" of SM-03 AC 1 is the host's recording by path
+
+`spec-closure` phase 1a verification (2026-12-11), the reading the verifier accepted and asked to be recorded.
+SM-03 AC 1 asks that a named `let` be readable by `--print`, as a table column and "in a record". An `emit` record
+cannot name a non-`pub` `let` of a child (§8.2), so the record is not an `emit` record: it is the host's recording by
+path, the per-step `Recorder`/`Tap` behind the table and `--csv`, which the §21 table states as "probe and record by
+path".
+
+Rules:
+
+1. An operating-point variable is recorded as any other printed path is: a column of the table of `op`, `dc`, a
+   transient and a periodic orbit, and of the `--csv` file, its value at each accepted solution (§21 rule 6).
+2. No `emit` record carries it; nothing in §19 changes.
+
+**Scope:** `.specs/features/spec-closure/` (SM-03, T53, T54), `piperine-api` (`Recorder`, `Tap`, `Table`).
+**Status:** AFK decision 2026-12-11, ruled by the orchestrator, for the user's review.
+
 ## Handoff Snapshot
 
 ### Feature - `interpreter-removal` (2026-12-10)
