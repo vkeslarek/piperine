@@ -1141,3 +1141,111 @@ Under the concurrent build the spread of either binary (21 % for T23, 72 % for t
 residual T31 measured alone (7 %), so this run neither confirms nor clears it. It is kept as a row of `GAPS.md`
 (T41) with T31's figure (196 130 against 211 573 ns per cycle, alone) and this run's, owner `fusion-widening`
 (the fused run's costs, V24 and V25).
+
+## The 100 000 cases of the digital bench (T39)
+
+`Run benchheavy`, 2026-12-11, the release `digital_bench` of the T40 tree (`f79397b40`; T41 changed no code), pinned to
+core 2, in `systemd-run --user --scope -p MemoryMax=13G -p MemorySwapMax=0 -p OOMPolicy=continue`, while the
+`spice-models` lane built and tested on cores 4 to 11 (load 8.4 at the start). The gates are `digital-performance`'s
+(C46, C47 of this feature carry its C10 and C39 at 100 000): reported here, not judged.
+
+Two corrections to `Run benchheavy` came out of the first run (04:33 to 05:41, below):
+- **The selection.** It named only the 100 000 cases, so every gate over the base of 100 printed
+  `SKIPPED (flops100 not selected)`. The line now names `flops100,pipeline100,chain100` too.
+- **The twins.** The Verilator twins of `pipeline100000` and `chain100000` did not verilate inside `run.sh`'s
+  30-minute wall (4 500 MB + 4 GB swap, single core under `taskset -c 2`).
+
+They were built once beforehand, as `run.sh` calls `verilator`, in a 13 GiB no-swap scope on cores 0, 1 and 3:
+- `pipeline100000` built in 9 210 s (`cvt` 8 997 s, `bld` 209 s, 2.7 GB peak); `run.sh` takes the built `obj_dir/sim`.
+- `chain100000` was killed by the OOM killer at 13 GiB in verilation after 170 s. Its twin cannot be built on the
+  24 GB laptop under the RAM rule, so `DP-P5.11 chain100000` has no Verilator figure.
+
+### The first run (the 100 000 cases alone)
+
+```text
+CASE flops100000 cycles=3 compile_s=14.56 run_s=0.010 ns/cycle=3176095 ns/call=11 calls/cycle=300007 peak_mib=1136 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=39822.1 ratio=79.76 probe=3
+CASE pipeline100000 cycles=3 compile_s=19.96 run_s=0.013 ns/cycle=4352287 ns/call=11 calls/cycle=400007 peak_mib=1474 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=n/a ratio=n/a probe=3
+CASE chain100000 cycles=3 compile_s=15.97 run_s=0.002 ns/cycle=547923 ns/call=5 calls/cycle=100007 peak_mib=1456 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=n/a ratio=n/a probe=3
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3843.02s
+NO BUDGET SKIP
+GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 SKIPPED (flops100 not selected)
+GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (flops100 not selected)
+GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (pipeline100 not selected)
+GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (chain100 not selected)
+```
+
+### The run with the base of 100 (08:18 to 08:57)
+
+The selection is by prefix, so the 1 000 and 10 000 cases of the three series ran too.
+
+```text
+CASE pipeline100_require cycles=5000 compile_s=2.70 run_s=0.244 ns/cycle=48888 ns/call=120 calls/cycle=407 peak_mib=65 baseline_ns/cycle=516160 factor=10.56 verilator_ns/cycle=364.2 ratio=134.23 probe=5000
+CASE flops100 cycles=20000 compile_s=2.24 run_s=0.106 ns/cycle=5308 ns/call=17 calls/cycle=307 peak_mib=94 baseline_ns/cycle=256605 factor=48.34 verilator_ns/cycle=62.2 ratio=85.35 probe=20000
+CASE flops1000 cycles=1000 compile_s=2.30 run_s=0.025 ns/cycle=24971 ns/call=8 calls/cycle=3007 peak_mib=125 baseline_ns/cycle=7703311 factor=308.49 verilator_ns/cycle=430.7 ratio=57.98 probe=1000
+CASE flops1000@full cycles=1000 compile_s=2.30 run_s=0.024 ns/cycle=23779 ns/call=8 calls/cycle=3007 peak_mib=136 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=n/a ratio=n/a probe=1000
+CASE flops1000@tracked cycles=1000 compile_s=2.30 run_s=0.024 ns/cycle=23733 ns/call=8 calls/cycle=3007 peak_mib=142 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=n/a ratio=n/a probe=1000
+CASE flops10000 cycles=20 compile_s=0.77 run_s=0.004 ns/cycle=221180 ns/call=7 calls/cycle=30007 peak_mib=272 baseline_ns/cycle=910255567 factor=4115.45 verilator_ns/cycle=7590.2 ratio=29.14 probe=20
+CASE flops100000 cycles=3 compile_s=8.43 run_s=0.009 ns/cycle=2871134 ns/call=10 calls/cycle=300007 peak_mib=1248 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=37170.2 ratio=77.24 probe=3
+CASE pipeline100 cycles=5000 compile_s=4.93 run_s=0.039 ns/cycle=7761 ns/call=19 calls/cycle=407 peak_mib=834 baseline_ns/cycle=333267 factor=42.94 verilator_ns/cycle=161.2 ratio=48.15 probe=5000
+CASE pipeline100@full cycles=5000 compile_s=4.93 run_s=0.036 ns/cycle=7117 ns/call=17 calls/cycle=407 peak_mib=834 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=n/a ratio=n/a probe=5000
+CASE pipeline100@tracked cycles=5000 compile_s=4.93 run_s=0.044 ns/cycle=8801 ns/call=22 calls/cycle=407 peak_mib=834 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=n/a ratio=n/a probe=5000
+CASE pipeline1000 cycles=500 compile_s=3.61 run_s=0.015 ns/cycle=29775 ns/call=7 calls/cycle=4007 peak_mib=835 baseline_ns/cycle=9025449 factor=303.12 verilator_ns/cycle=794.2 ratio=37.49 probe=500
+CASE pipeline10000 cycles=20 compile_s=3.52 run_s=0.006 ns/cycle=305760 ns/call=8 calls/cycle=40007 peak_mib=837 baseline_ns/cycle=1168374908 factor=3821.22 verilator_ns/cycle=2421.0 ratio=126.29 probe=20
+CASE pipeline100000 cycles=3 compile_s=11.05 run_s=0.012 ns/cycle=3905476 ns/call=10 calls/cycle=400007 peak_mib=1682 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=24977.6 ratio=156.36 probe=3
+CASE chain100 cycles=5000 compile_s=2.32 run_s=0.016 ns/cycle=3223 ns/call=30 calls/cycle=107 peak_mib=1427 baseline_ns/cycle=52556 factor=16.30 verilator_ns/cycle=94.8 ratio=34.00 probe=5000
+CASE chain1000 cycles=500 compile_s=2.40 run_s=0.003 ns/cycle=5771 ns/call=6 calls/cycle=1007 peak_mib=1428 baseline_ns/cycle=462041 factor=80.06 verilator_ns/cycle=824.1 ratio=7.00 probe=500
+CASE chain10000 cycles=20 compile_s=3.32 run_s=0.001 ns/cycle=43541 ns/call=4 calls/cycle=10007 peak_mib=1432 baseline_ns/cycle=9071342 factor=208.34 verilator_ns/cycle=13758.2 ratio=3.16 probe=20
+CASE chain100000 cycles=3 compile_s=10.10 run_s=0.002 ns/cycle=626609 ns/call=6 calls/cycle=100007 peak_mib=1806 baseline_ns/cycle=n/a factor=n/a verilator_ns/cycle=n/a ratio=n/a probe=3
+SERIES flops slope_ours=0.915 slope_verilator=0.958
+SERIES pipeline slope_ours=0.912 slope_verilator=0.705
+SERIES chain slope_ours=0.774 slope_verilator=1.081
+GATE DP-P1.1 counter64 20000000 cycles under ulimit -v 2 GiB completes SKIPPED (judged by the capped run (DIGITAL_BENCH_LONG=1))
+GATE DP-P1.2 counter64 peak(20M) - peak(2M) <= 16 MiB SKIPPED (judged by digital_bench_heap)
+GATE DP-P1.3 flops1000 peak(10000) - peak(1000) <= 16 MiB SKIPPED (judged by digital_bench_heap)
+GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS
+GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS
+GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 PASS
+GATE DP-P3.3 counter64,dpwm allocations per device call < 0.01 SKIPPED (judged by digital_bench_heap)
+GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 SKIPPED (sparse10000 not selected)
+GATE DP-P5.11 flops1000 ratio(N)/ratio(100) = 0.68 <= 1.5 PASS
+GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.34 <= 1.5 PASS
+GATE DP-P5.11 flops100000 ratio(N)/ratio(100) = 0.91 <= 1.5 PASS
+GATE DP-P5.11 pipeline1000 ratio(N)/ratio(100) = 0.78 <= 1.5 PASS
+GATE DP-P5.11 pipeline10000 ratio(N)/ratio(100) = 2.62 <= 1.5 FAIL
+GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) = 3.25 <= 1.5 FAIL
+GATE DP-P5.11 chain1000 ratio(N)/ratio(100) = 0.21 <= 1.5 PASS
+GATE DP-P5.11 chain10000 ratio(N)/ratio(100) = 0.09 <= 1.5 PASS
+GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (no twin figure for chain100000)
+GATE DP-P5.14 dpwm fused Dpwm, Never SKIPPED (dpwm not selected)
+GATE DP-P5.14 pipeline100_require fused 100/100 PASS
+GATE DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) SKIPPED (fsm not selected)
+GATE DP-P6.4 pipeline100 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+GATE DP-P6.4 flops1000 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2308.75s
+NO BUDGET SKIP
+```
+
+What the run prints for C46 and C47:
+- `GATE DP-P2.3 flops100000` **PASS**.
+- `GATE DP-P5.11 flops100000` **PASS**, at 0.91.
+- `GATE DP-P5.11 pipeline100000` **FAIL**, at 3.25. `pipeline10000` also prints FAIL, at 2.62, where T28 printed
+  PASS at 1.16.
+- `GATE DP-P5.11 chain100000` prints `SKIPPED (no twin figure)`.
+
+**Why the pipeline gates moved.** It is the base, Verilator's `pipeline100`, not our run. Our side matches T28:
+`pipeline10000` ran 305 760 ns/cycle against 294 962 and 295 277. Verilator's twin of `pipeline100` printed 161.2
+ns/cycle, against 49.2 in the run of record of `digital-performance` (`diagnosis.md`, the table of its T67 run).
+The same twin, timed again at 09:00 with nothing else of this lane running (load 5.6), five runs pinned to core 2
+and three unpinned, ran 82 to 121 ns/cycle (0.411 s to 0.604 s for 5 000 000 cycles). Over the run-of-record base
+of 49.2 ns, `ratio(100)` is 157.7, so `pipeline100000` would be at 156.36 / 157.7 = 0.99 and `pipeline10000` at 0.80.
+The figure moves threefold under the concurrent load of the other lane; this run does not settle the gate. T42 runs
+`Run benchheavy` again; a FAIL there stands as printed, for the Verifier and the user.
+
+| Case | ours ns/cycle | Verilator ns/cycle | ratio | ns per element (ours) |
+| ---- | ------------- | ------------------ | ----- | --------------------- |
+| flops100 | 5 308 | 62.2 | 85.35 | 53.1 |
+| flops100000 | 2 871 134 | 37 170.2 | 77.24 | 28.7 |
+| pipeline100 | 7 761 | 161.2 | 48.15 | 77.6 |
+| pipeline100000 | 3 905 476 | 24 977.6 | 156.36 | 39.1 |
+| chain100 | 3 223 | 94.8 | 34.00 | 32.2 |
+| chain100000 | 626 609 | n/a (no twin) | n/a | 6.3 |

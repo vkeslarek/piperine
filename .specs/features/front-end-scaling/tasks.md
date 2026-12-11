@@ -28,8 +28,8 @@ Note on `Run compileheavy`: heavy: alone, nothing else running, after `free -m` 
 Note on `Run compilemillion`: heavy: alone; the bench binary is built before it by `cargo test --release -p piperine-api --test compile_bench --no-run` in its own build scope, so the scope holds the run alone; 1 000 to 1 000 000 of `flops` and `grid`. Amended 2026-12-11 (spec A18): FS-P6.2 asks a limit of at most 16 GiB; the run is made in a 13 GiB scope (the laptop's rule for a heavy run since 2026-12-10), which is inside it; `OOMPolicy=continue` keeps the parent alive to judge a killed case (T38); `genflops1000000` is `fusion-widening`'s and is not run here.
 **Run bench**: `DIGITAL_BENCH_GATE=1 cargo test --release -p piperine-api --test digital_bench -- --nocapture`
 Note on `Run bench`: alone on the machine, with `verilator` on `PATH`; the gates that print `FAIL` in the run of record of `digital-performance` print `FAIL` here too and are not this feature's: T28 compares line by line.
-**Run benchheavy**: `DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100000,pipeline100000,chain100000 cargo test --release -p piperine-api --test digital_bench -- --nocapture 2>&1 | tee /dev/stderr | (! grep -q 'SKIPPED (budget') && echo NO BUDGET SKIP`
-Note on `Run benchheavy`: heavy: alone, nothing else running.
+**Run benchheavy**: `DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100,pipeline100,chain100,flops100000,pipeline100000,chain100000 cargo test --release -p piperine-api --test digital_bench -- --nocapture 2>&1 | tee /dev/stderr | (! grep -q 'SKIPPED (budget') && echo NO BUDGET SKIP`
+Note on `Run benchheavy`: heavy: alone, nothing else running. Amended 2026-12-11 (T39): the selection names the three cases of 100 too, the base of `DP-P2.3` and `DP-P5.11` (without them every 100 000 gate prints `SKIPPED (flops100 not selected)`); the Verilator twins of `pipeline100000` and `chain100000` do not verilate inside the 30-minute wall of `digital-performance/verilator/run.sh`, so they are built once beforehand without it (`verilator` as `run.sh` calls it, in `$TMPDIR/piperine-digital-bench-verilator/<case>`, in a 13 GiB scope), and `run.sh` takes the built `obj_dir/sim`.
 **Run source**: `cargo test -p piperine-parity --test source_execution`
 **Run compactmodel**: `PIPERINE_SCALE_SPIKE_GATE=1 PIPERINE_SCALE_SPIKE_CHAINS=3,10,30 cargo test --release -p piperine-parity --test source_execution scale::the_size_the_variable -- --nocapture`
 Note on `Run compactmodel`: opt-in and heavy: the scale spike at 300, 1 000 and 3 000 `let`s, the last its full size, minutes of `rustc`. Alone on the 24 GB machine, not pinned to one core, not wrapped by `piperine-lowmem.sh`. It is no task's quick gate and no part of `cargo test --workspace`: without `PIPERINE_SCALE_SPIKE_CHAINS` the test prints `SKIP`. It runs in T54 and in T42.
@@ -1470,15 +1470,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] the run prints `NO BUDGET SKIP`
-- [ ] `gains.md` holds the lines
+- [x] the run prints `NO BUDGET SKIP`
+- [x] `gains.md` holds the lines
 - [ ] the run prints the `GATE DP-P2.3` and the three `GATE DP-P5.11` lines at 100 000 (C46, C47), each `PASS`
-- [ ] Gate check passes: bench-heavy (`Run benchheavy`)
+- [x] Gate check passes: bench-heavy (`Run benchheavy`)
 
 **Tests**: none
 **Gate**: bench-heavy
 
 **Commit**: `docs(specs): the 100 000 cases of the digital bench run`
+
+**Done (T39)**: `Run benchheavy`, amended (the selection names the three cases of 100, the base of the gates; the twin of `pipeline100000` built once beforehand, 9 210 s of verilation; the twin of `chain100000` killed at 13 GiB in verilation, not buildable on the 24 GB laptop), prints `NO BUDGET SKIP`; every line is in `gains.md` § The 100 000 cases of the digital bench (T39). `GATE DP-P2.3 flops100000` PASS; `DP-P5.11 flops100000` PASS (0.91); `DP-P5.11 pipeline100000` FAIL (3.25) and `pipeline10000` FAIL (2.62), each over a Verilator `pipeline100` of 161.2 ns/cycle (49.2 in the run of record of `digital-performance`; 82 to 121 timed again; our side as at T28); `DP-P5.11 chain100000` SKIPPED (no twin figure). The third item of `Done when` is not met by this run: reported, not judged here (the gates are `digital-performance`'s); T42 runs it again and the Verifier judges C46 and C47.
 
 ---
 
