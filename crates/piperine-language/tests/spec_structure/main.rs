@@ -3,4 +3,5 @@
 
 mod book;
 mod codes;
+mod compatibility;
 mod structure;

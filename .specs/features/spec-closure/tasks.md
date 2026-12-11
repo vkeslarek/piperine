@@ -2695,8 +2695,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
-- [ ] `compatibility::the_ledger_has_a_row_per_row_of_the_spec` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::the_ledger_has_a_row_per_row_of_the_spec` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/spec_structure/compatibility.rs`
 **Gate**: Build; Run lang-spec

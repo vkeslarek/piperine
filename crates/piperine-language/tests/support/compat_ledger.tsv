@@ -1,0 +1,65 @@
+# kind	phase	test	text  (kinds: the four tables of spec.md 'Changes to programs accepted today', and not-a-change; a filled test is `path::function` from the repository root)
+removed	6c		`const fn` (the keyword); `Option::expect`; order on `bool` and `Option<bool>`
+removed	9b		Uppercase radix prefixes, digit-less prefixed literals, long `\u{}`, `(,)`, `1..=`, `S { a, .., }`, `flip flip`, a trailing expression in `analog`, non-canonical tuple indexes
+removed	6c		`None`, `[]` and float literals typed from later uses; sparse or negative discriminants without `#[repr(uN)]`
+refused-after	4d		A port, a signal, a `let` or a param named `gnd` (probes `g4`, `g5`, `g7`); the author renames it (`vss`, `gnd_pin`)
+refused-after	4d		A function parameter, a closure parameter, a loop variable or a pattern binding named `gnd` (probes `g3`, `g7`)
+refused-after	4f		A named argument in a call of a closure (`f(x: n)`, the name ignored today)
+refused-after	7c		`alias D = ddt {};`
+refused-after	5b		A `fn` that places a module: `fn ev(x: f64) -> Event { cross(x) }` used in `on ev(..)`
+refused-after	5b		A continuous definition: `y = ddt(1.0) > 0.5 after 1n;`
+refused-after	5c		Forms that pass today's constancy check of `delay` and `convolve` without being shown constant
+refused-after	8a		An initial value on a body node that an ideal source contradicts
+refused-after	8a		`= value` on a continuous port or on a bundle port
+refused-after	4e		An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature
+refused-after	4e		An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls
+refused-after	9b		`#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice
+refused-after	4e		A private field read, struct expression or struct pattern from outside; an unused declaration with an error
+refused-after	4e		Two traits that both give a method to one receiver (the first in declaration order links silently today). One cause is new: the operator traits put `add`, `sub`, `mul`, `div`, `rem`, `neg`, `lt`, `le`, `gt`, `ge` and `cast` among the trait functions of the number types, `logical_or` and `logical_and` among those of `bool` and `Event`, and `branch`, `omitted` and `lift` among those of `Option`, so a user trait with one of these names implemented for one of these types meets them
+refused-after	4e		Two inherent `impl`s with overlapping headers that declare one function name (probes `d1`, `d3`)
+refused-after	9c		Two sites anywhere in the design that write one stream with a same-named field of different types (`emit("log", msg: 3u8)` beside `std`'s `log(severity, msg: str)`, probe `s1`, legal today because streams are per instance)
+refused-after	8b		A host `set` that fails a param's `where`, in every path
+refused-after	10b		Hand-written devices: `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of a facet, a wrong `size`, an invalid default shape
+behaves-otherwise	7a		An anonymous instance has its own path and params, and its records carry its path (they were its placer's); `<module>$<k>` becomes `<module>#[<k>]`; the default table of `run` hides anonymous instances
+behaves-otherwise	9c		A stream is one for the design, addressed by name, not per instance
+behaves-otherwise	9c		A record carries `t` and `n` (the tick is printed today): every record golden moves
+behaves-otherwise	7b		The instance of an arm not taken by a `const` `if`/`match` does not exist: its reactions no longer run or emit
+behaves-otherwise	9a		`x as T` with `x: T` warns (`W0101`); a non-finite `cross` expression warns (`W0501`); an `in` port whose `= value` a connection discards warns (`W0301`)
+behaves-otherwise	4e		`Tr::f(c)` with `c` a discrete carrier and `Tr` implemented for both the nature and its value calls the nature's impl; today it calls the value's (probe `r2`: `Tw::twice(c)` is 2 today, 1 after, as `c.twice()` already is)
+behaves-otherwise	6b		A param read only by a condition or index that chooses which node a probe reads is structural today and settable after: `info` prints `structural false` and a host `set` stops being `E0803` (probe `q3`). A relaxation
+behaves-otherwise	10a		Results that move because a defect is fixed: commit-site numbering (CD-4), definitions settled before the first solve (CD-5), the discrete side per sweep (CD-6), landing on the tick (CD-8), no `at` in a timeless analysis (CD-9), verdicts by kind (CD-10), `clamp` of NaN (CD-12), the default `etol` (CD-104), stop time rounding (CD-89)
+behaves-otherwise	5b		The code of a diagnostic, for a program refused before and after: `E0122` becomes the code of the position; `E0443` for a `cross` or `at` placed in a reaction body becomes `E0350` (probe `cr`); `E0210` for an `analysis`-stage read in an initial value becomes `E0323`; `!` on an `Event`, or a `bool` on the left of `&&` with an `Event` on the right, outside a guard and a reaction body: `E0440` becomes `E0180`; `?` in a function whose result type is not an `Option`: `E0185` becomes `E0180`
+behaves-otherwise	10b		A single root file named by a keyword (`module.msl`): `E0171` today, the crate `module_` after
+legal-after	4e		A function named `changed`, `prev`, `others` or `inflow` in any `impl`, of a value type too (`E0131` today, probe `o3`); on a nature it hides the carrier method, still called by path
+legal-after	6b		A literal index past the end of a commit target, `xs[7] <- 7;` (`E0104` today, probe `c3`): a panic in the run if reached
+legal-after	4g		`()` as a record field (`E0606` today), as a carried type (`E0112`) and as a field of a `#[derive(Repr)]` struct (`E0110`)
+legal-after	6f		A reference to a discrete carrier bound, passed or returned where the type is written: `let c: Bit<u8> = a;`, `fn pass(c: Bit<u8>) -> Bit<u8>` (`E0133` today, probe `l3`)
+legal-after	6f		A `cross` or an `at` placed in an `analog` block (`E0443` today, probe `ca`)
+legal-after	4e		A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today)
+legal-after	4g		`T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift`
+not-a-change	6b		`ddx`, `ac_stim` and `bound_step` in a body `let`, a value input or a `fn` are refused today and stay refused (CD-64).
+not-a-change	6b		A field or a variant named `gnd` is legal and stays legal;
+not-a-change	6b		an item named `gnd`, a `mod` included, is `E0457` and stays so.
+not-a-change	6b		`Sink(if p > 0.0 { a } else { b })` with `p` a param is legal and stays legal, `p` structural.
+not-a-change	6b		A commit to an element chosen at run time (`mem.msl`)
+not-a-change	6b		an emitted struct or enum with `#[derive(Repr)]` (`rv.msl`)
+not-a-change	6b		`ddx` of a value input (`vi.msl`, 5)
+not-a-change	6b		`ddx` through `as f32` (`f32.msl`, 0)
+not-a-change	6b		an inherent function beside a trait function on a nature (`am.msl`)
+not-a-change	6b		a nature with several `impl Resolve` (`rs1.msl`)
+not-a-change	6b		a `u8` carrier an undelayed definition drives with no initial value (`t1.msl`)
+not-a-change	6b		an unbound `Option<u8>` param (`t3.msl`) run today and run the same after.
+not-a-change	6b		`emit("log", ..)` is legal and stays legal,
+not-a-change	6b		a stream name with a dot (`mylib.trace`), now one flat name (open question 9).
+not-a-change	6b		`on a.rise() || b.rise()`
+not-a-change	6b		`settle() || ev`
+not-a-change	6b		a guard with `!en.changed()`
+not-a-change	6b		a `bool` `&&` or `||` that must not evaluate its right side
+not-a-change	6b		every `?` on an `Option` in a function that returns one
+not-a-change	6b		every call that leaves out a trailing `Option<T>` parameter or passes a `T` or an `Option<T>` for one
+not-a-change	6b		an `Option<T>` param with no default (it is `None`)
+not-a-change	6b		the levels of a carried `Option<T>` run as today, because `bool`, `Event` and `Option` implement the traits that now state them.
+not-a-change	6b		No `Option<T>` in `std`, the Book, the tests or `std::spice` has to be rewritten as `T?`; the two spellings are one type.
+not-a-change	6b		`delay(x, td, max: m)` with a varying `td` stays legal.
+not-a-change	6b		A param that alone selects a branch kind is structural and stays so.
+not-a-change	6b		Which params are structural stays as today, with the one relaxation listed above.
