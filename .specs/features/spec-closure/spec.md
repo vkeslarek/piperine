@@ -1,247 +1,1111 @@
 # Spec Closure Specification
 
-> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 6 in the order of `ROADMAP.md`. Runs together with `conformance`, after `spice-models` phases 0 and 9 (`alias`, `convolve`) so the language and the core are closed in one pass.
+**Status: Draft — awaiting user approval** (written 2026-12-11 while the user was away; nothing here is approved, no
+`tasks.md` exists, and `docs/spec/`, the code, `GAPS.md` and the Book are untouched).
 
-**Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option; exceptions noted where the user decided otherwise)
+This text **replaces** the spec of this feature approved on 2026-11-18 (four questions Q1 to Q4, thirteen requirements
+SC-01 to SC-13). What that approval covered and what becomes of each item is in "The spec this one replaces", below.
+The approval line of the old text is not carried over: it approved another document.
 
-Opened 2026-11-17 from `GAPS.md` (audit of 2026-11-17) at the user's request: "gostaria que
-abrisse feature e escrevesse a spec para todos esses gaps [...] Preciso que TODOS os gaps estejam
-endereçados ok? Principalmente esses que tu listou que limitam a expressividade da linguagem ok?"
-Spec only: no design, no tasks yet.
-
-The specification owes sentences where the code already decided (G4, G5), describes a solver
-that MD-62 replaced (X1) and a conformance state that has moved (X2), and the buck asked for two
-language additions nobody has ruled on (G1, G2). The repository still carries documents of the
-Verilog-AMS and PHDL eras (H13). This feature closes all seven.
-
-## Questions answered (user, 2026-11-18: every recommendation accepted - "Sobre as open questions, vou de aceito todas ok?")
-
-| # | Question | Options | Recommendation |
-| - | -------- | ------- | -------------- |
-| Q1 | G1: does the language gain a fixed-point type? The buck's Q4 PID writes `i32` carriers with the scale in their names (`KP_Q4`) and a named shift (`Q_SHIFT`) (`examples/buck/GAPS.md` G1). | (a) **Adopt a core type**: `SFix<N, F>` and `UFix<N, F>`, `N` total bits, `F` fraction bits, stored as `Int<N>`/`UInt<N>` (so it has `Repr` and an integer ABI leaf); `+`, `-` and comparisons need equal `F` (else `E0106`); `*` gives the sum of widths and of fractions; `as` converts between fixed types, integers and `f64` under Part I §1 rule 1 (SC-04). (b) **A stdlib type** after `composite-values` (structs) and `generics` (`impl` on a value type): methods (`a.mul(b)`) instead of operators, since operator traits are not in Appendix H. (c) **Decline**: Appendix G closes G1 naming the scaled-integer idiom | **(a).** Fixed point is the arithmetic of every digital controller in a mixed-signal loop, which is this language's purpose; (b) reads worse than the `i32` it replaces; the representation reuses the integer path, so the cost is the type checker and `as` |
-| Q2 | G2: does the language gain a ranged integer? The buck wants the setpoint code limited to 0..=168 (`examples/buck/GAPS.md` G2); it writes `d.min(SETPOINT_MAX)` at the one writer and nothing checks the readers. | (a) **Adopt a ranged type** `Ranged<LO, HI>` over the smallest integer that holds the range, whose arithmetic result outside the range is a run fault. (b) **Adopt `where` on a signal**: `signal code: Bit<u8> = 0 where code <= 168;`, the same form as a param's `where` (§8.1.1), checked at every commit; a commit that fails it is a run fault with a new code `E0230` naming the carrier, the value and the writer (SC-06). (c) **Decline**: Appendix G closes G2 naming the idiom (`min` at the writer, a `require` monitor at the readers) | **(b).** One form the language already has for params, applied to carriers; it checks every writer, which is what the buck's complaint is about; no new type, no new arithmetic rule |
-| Q3 | G5: what does a shift by a negative amount do? The provisional rule covers amounts `>= N`; a negative `Int<M>` amount panics in compiled code today (ir-rust F-B9). | (a) **A panic**: `E0105` during a run under known control, `E0104` in a const context. (b) **The other direction**: `x << -k` is `x >> k`. (c) **The amount's bits read as unsigned**: a negative amount is a large one, so the result is that of a shift by `>= N` | **(a).** It is what the code does; a negative shift is a bug in every language that defines it, and (b) hides it |
-| Q4 | H13: what happens to the documents of earlier eras? | (a) **Delete** `SPEC_DEVIATIONS.md`, `CLEANUP_PLAN.md`, `docs/audit/`, `docs/reference/` and `VAMS-LRM-2-4.md`; git history keeps them. (b) **Move** them to `docs/archive/`, each with a one-line banner naming its era. (c) **(a), except `VAMS-LRM-2-4.md`**, which moves to `docs/reference/vams-lrm-2-4.md` with a banner: the MSL spec cites it eleven times (`VAMS 6.3.6`, `VAMS 9.21`, `VAMS 4.5.x`) | **(c).** The citations stay resolvable; everything else has no reader |
-
----
+Written from the converged model `/var/tmp/spec-closure/rounds/model-v9.md` (nine adversarial rounds; the last critic's
+verdict is SATISFACTORY, `critique-v9.md`) with that critique's listed edits applied. The design is `design.md` beside
+this file. A review summary in Portuguese is `/var/tmp/spec-closure/resumo-pt.md`.
 
 ## Problem Statement
 
-`GAPS.md` §5 lists spec holes with a provisional rule and no sentence: `f64 as u10` outside the
-range saturates and maps NaN to 0 (G4), and a shift by `N` or more bits gives the mathematical
-result truncated to `N` bits (G5); the spec says neither. Part V §15 and §15.2 describe a solver
-that runs the microsteps of `t` before solving `t`, and say the device ABI's order "is adopted:
-`solver-abi` implements it and rewrites §15 when it changes the code" (`part_v_execution.md:316`).
-MD-62 changed the code (solve on the left value, then react, then deliver the change with a
-restart); §15, §15.1, §15.2 and the C.2 rows naming `run_digital_at`, `predict_step` and
-`settle_digital` were not rewritten, and nothing compares what a reaction at `(t, 0)` reads with
-the text (X1). Appendix C.2.3 and G.38 say "nothing is executed", but `transition` runs (X2). The
-buck asked for a fixed-point type and a ranged integer and nobody ruled (G1, G2). The first 270
-lines of `ROADMAP.md`, the `STATE.md` handoffs older than `solver-restructure`, `README.md`,
-`docs/index.md` and five Verilog-AMS-era files describe a product that no longer exists (H13).
+The conformance scan found 179 places where the spec, the code, the ABI document and the Book disagree (CD-1 to CD-148,
+SC-1 to SC-31); the user decided each one on 2026-12-10. `GAPS.md` holds 83 open rows, and
+`crates/piperine-language/src/refusal/forms.rs` refuses 522 forms the grammar derives with `P0001`, 496 of them with
+no owner. The user's mandate is binding: "Tem muita coisa tentando ser jogada para os gaps. Eu não aceito isso, tem que
+desenvolver e matar o máximo de coisas agora", and "Temos casos especiais demais na elaboração e na definição da
+linguagem". A census counted 96 special cases in the spec and 68 in the code, in 14 clusters. Fixing the 179 one by one
+would add special cases; this feature replaces the clusters with five principles and then closes every row inside
+them. `spice-models` is blocked on nine of these forms today.
 
 ## Goals
 
-- [ ] Part I states what `as` from a float to an integer type and a shift by any amount give; the compiled backend and the const evaluator agree with it on every probe of `GAPS.md`.
-- [ ] Part V §15, §15.1, §15.2 and the C.2 rows this feature owns describe the order the owner protocol runs, and tests from source pin what a reaction and a step read.
-- [ ] Appendix C.2.3 and G.38 say, per item, what runs and which feature owns what does not.
-- [ ] G1 and G2 are ruled by the user, and the ruling is in the spec (and, if adopted, in the language).
-- [ ] No current document of the repository presents Verilog-AMS, PHDL, Cranelift or a Python bench as Piperine's present.
+- [ ] The language is stated by five principles, three tables and fifteen listed exceptions; the 96 spec and 68 code special cases of the census are each subsumed, kept as grammar or a definition, listed as one of the fifteen, or outside (design, "Exceptions").
+- [ ] Each of the 179 decisions is implemented as decided, made a spec error with a code, or removed from the language by amendment; none is deferred (Coverage).
+- [ ] The 48 `GAPS.md` rows in scope are closed; the 35 outside rows each carry the roadmap feature that owns them.
+- [ ] `refusal/forms.rs` ends with no `Unswept` row and no row owned by this feature; four rows stay, owned by `foreign-models`; `unswept_count.txt` reads 0.
+- [ ] The nine needs of `spice-models` (SM-SC1 to SM-SC9) and H4 run by the end of phase 3, before the redesign of the front end.
+- [ ] Every change to a program accepted on `main` c4cb78069 is listed in this spec and pinned by a test; nothing else changes outcome.
+- [ ] `BUILTINS`, `CORE_NAMES`, `CARRIER_METHOD_NAMES`, `FunctionClass`, the constant evaluator, the five inliners and the hoisting rules are deleted.
 
 ## Out of Scope
 
+The user's rule is that nothing in the language, its elaboration, `std`, the diagnostics and the core semantics is
+deferred. What stays out is what belongs to another roadmap feature of v1 or later; each row keeps or is given that
+owner in `GAPS.md` (PROOF-04). 35 rows.
+
 | Feature | Reason |
 | ------- | ------ |
-| §15.2 rule 6 (the restart step), §16.4, §17.2's Resolution on where the truncation error is measured, the `E0503` to `E0508` rows, and the C.2 rows "convergence", "truncation error", "step control" and "restart", C.2.1, C.2.2 item 4 | `solver-hygiene` (lane C, in flight) rewrites them with its numerics (its design: "Only those sentences"); this feature leaves them to it |
-| G6, unknown integers per value (S6) | `unknown-semantics` |
-| X3, X4, X7, X8, X9 | `host-ii` (in flight) |
-| X5 | `params-and-io` |
-| X6 | `generics` |
-| Making `zi_nd`, `inertial` and `Tran` run (C.2.3's other items) | `analog-operators`, `generics`, `resolved-nets`; this feature makes C.2.3 say so |
-| Rewriting the Macro Decisions MD-01 to MD-49 of `STATE.md` | They are a decision log; H13 names the handoff only |
-| The galleries type-checked or run (U4) | `conformance` |
-| Adding this round's features to `ROADMAP.md`'s queue | The orchestrator does it once for every feature of the round |
+| `host-iii`: H1, H19, H6 | `force`/`release`, waiting for an event, reads at an instant, host sequences, resumable transients: host capabilities, ordered after this feature by the user |
+| `host-analyses`: H2, H14 | S-parameters, Fourier, distortion, more sweep axes; `i(<instance>)` in `transient`, `ac`, `sens` (the `pss` half of H14: `periodic-small-signal`). New analyses, not a read of a value the language defines. In `op`, `dc` and a transient, a model that names the flow in a `let` is read by SM-03 |
+| `sweeps-montecarlo-optimization`: H7, L61 | Monte Carlo and optimization; one elaboration per value of a structural param after `open`. `E0803` is the spec's code today, so nothing is refused wrongly. Which params are structural (CD-65) stays in |
+| `gradients`: H8 | gradients, with `E0807` to `E0809` |
+| `foreign-models`: L12, L33 | `extern "C"` functions and `extern` modules, with `E0123`, `E0124`, `E0371` to `E0374` and the four refusal rows that stay |
+| `lang-server`: B3 | editor tooling |
+| `python-host` (PYH-16): B4 | a binding of H1 and H6, which are `host-iii` |
+| `spice-models`: L100, §4.9-distortion, §4.9-port, §4.9-drive | test tooling of a test-only crate; library params of `std::spice` whose capabilities are H2 and H1 |
+| none, excluded by design: §4.9-D6, §4.9-D7 | third-party device and block libraries (decisions D6, D7); the rows move to Appendix I as scope |
+| `surrogate-models`: V13 | not in v1 |
+| `periodic-small-signal`: V16, H15 | not in v1 |
+| `device-plugins`: V17 | a bench |
+| `digital-performance` follow-up: V18 | memory only; the output is correct |
+| `front-end-scaling`: V19, V27, V28, V29, V30 | performance |
+| `fusion-widening`: V20, V21, V22, V23, V24, V25 | fusion, after v1 |
+| `cli-packages`: H10 | tooling |
+| `extern "C" fn` with `#[derivative]`, `extern` modules | moved out with L12 and L33 |
+| `tasks.md` of this feature | not written until the user approves this spec and the design |
 
 ---
 
 ## Assumptions & Open Questions
 
+Defaults taken where a source settles the point, or where the orchestrator resolved an ambiguous decision in the brief.
+A product decision that is the user's is not here: it is in "Open questions for the user".
+
 | Assumption / decision | Chosen default | Rationale | Confirmed? |
 | --------------------- | -------------- | --------- | ---------- |
-| G4's rule | `f as UInt<N>` / `Int<N>`: round toward zero, then saturate to the type's range; NaN gives 0; `+inf` and `-inf` saturate. Integer to integer: truncate to the low `N` bits, or extend (sign for `Int`, zero for `UInt`) | The provisional rule of `ir-rust` (2026-11-15), as Rust does for its own widths; the integer half restates "truncates or extends" exactly | y - orchestrator (provisional rule written as spec) |
-| G5's rule for amounts `>= N` | `<<` gives 0; `>>` gives 0 on `UInt<N>` and the sign fill (0 or -1) on `Int<N>` | The provisional rule of `ir-rust`; the mathematical result truncated to `N` bits | y - orchestrator |
-| The shift amount's type | Any integer type, independent of the shifted operand's | As in Rust | n - planner |
-| X1's direction | The spec is rewritten to the order the code runs, not the reverse | MD-60 item 4 ("Appendix C.2, §17.1.2 and §15.2 are amended to describe the kept algorithm, not the reverse") and MD-62 item 2 (user: "solve on the left value, then react") | y - user (MD-60, MD-62) |
-| Where X1's facts are proven | New tests from source in `crates/piperine-api/tests/` (a transient through `Session`), plus `spec_text.rs` for each sentence | MD-57; a sentence about execution order needs a run that would fail if it were false | n - planner |
-| C.2.3's form | A table with one row per item: the item, what it exercises, "runs" with the test that runs it or "refused" with the owning feature and `GAPS.md` id; each later feature edits its own row | X2 asks for the truth per item; ownership keeps it true | n - planner |
-| ROADMAP's first 270 lines | Rewritten in MSL terms: the north star kept in substance; each open item kept as a line naming its `GAPS.md` id or feature, or dropped when it has no MSL counterpart; items paused by a decision (the plugin gallery, MD-60 item 5) kept as one "later" line naming the decision | H13; nothing the user still wants is lost silently | n - planner |
-| STATE handoffs | Every handoff below `solver-restructure` (from `lrm-conformance-wave3` down) is removed; `.specs/features/<name>/` keeps each feature's record | They describe the deleted VAMS front end; the feature folders and git hold the history | n - planner |
-| `README.md` and `docs/index.md` | Rewritten for MSL: what the language is, how to run `examples/rc` and `examples/buck`, where the spec, the Book and `GAPS.md` are | "VAMS-era docs" of H13; both open on Verilog-AMS today | n - planner |
+| An empty "Decisão" in the decisions doc | It takes the entry's recommendation (25 entries: CD-142, SC-8 to SC-31) | The user's rule, recorded in `decisions.md` | y - user (rule) |
+| A recommendation staged "refuse now, implement later" (CD-2, 11, 14, 15, 51, 54, 108, SC-5) | The implementing option; the interim refusal is dropped | The user on CD-77: "Implementar TUDO. Sem GAPS." | y - user (CD-77) |
+| Scope boundary | The language, its elaboration, `std`, diagnostics and core semantics are in; the host capabilities H1, H2, H6, H7, H8, H19 and L12, L33, V22, V23, H15 are out | Orchestrator's decisions after rounds 1 and 2 (`BRIEF.md`) | n - orchestrator |
+| H4 moves in | The host reads an operating-point variable by path (SM-03) | It blocks every device's reported-quantity proof; it is a read of a value the language defines | n - orchestrator |
+| T2's "no `= expr`" column | Stated per drive, with the three exemptions the spec keeps: an undelayed definition needs none (§3.3.4), a module with no drive of a resolved carrier gives none (§5.2.3), an `Option<T>` param is `None` (§8.1.17) | `critique-v9` minor 1: the model's cell abbreviated three rules; read literally it refuses programs that run (probes `t1.msl`, `rs1.msl`, `t3.msl`) | n - critic v9, applied |
+| Who gives a param its value | The last of default, alias, placement, host | §21 rule 11; the model's cell had "the placement's block, else an alias, else the host" | n - critic v9, applied |
+| A top `in` port with `= value` and a host value | `= value`, else the host's value, else `Default`, else `E0187` | §23.1 rule 9, unchanged | n - critic v9, applied |
+| `E0605` | Fields of the same name have the same type at every site; sites with disjoint field names are legal | §19 rule 12 and the `E0605` row; the model said "agree on its fields" | n - critic v9, applied |
+| "An instance has its own streams" | Struck: an instance has its path, params and items, and its records carry its path | By F4 there is no stream of an instance | n - critic v9, applied |
+| The initial value of a signal with a `where` | Checked at elaboration (`E0231`); when a host `set` changes a param it reads, the first commit of the analysis is checked like any commit (`E0231`, run) | Old Q2 AC 3 asked for elaboration; the initial value is the first commit (`critique-v9` minor 8) | n - planner |
+| `NamedArgumentOfConstructor` | `E0140` | P5.1 binds a constructor (`critique-v9` minor 5) | n - critic v9, applied |
+| `E0210` to `E0323` for an `analysis`-stage read in an initial value | Listed among the diagnostics whose code moves | `critique-v9` minor 8 | n - critic v9, applied |
+| Requirement ids | New ids by subject (`NAME-`, `ELAB-`, `EVAL-`, …); the old `SC-01` to `SC-13` are retired | They collide with the decision ids SC-1 to SC-31 | n - planner |
+| Old Q3 (a negative shift panics) | Kept: `E0105` in a run, `E0104` in a required evaluation (EVAL-07) | Approved 2026-11-18; the code already does it | y - user (2026-11-18) |
+| Old Q4 (stale documents) | Superseded by what was done: the LRM was deleted too; the twelve bare `VAMS x.y` citations name the edition (PROOF-03) | `gaps.md` §4.2: the files are gone; no file is left to link | n - planner |
+| Project decisions of this feature | Recorded as `MD` entries in `.specs/STATE.md` after approval, never before (last today: MD-92) | The skill's rule: a decision the user did not give is not written | n - planner |
 
-**Open questions:** none - answered 2026-11-18, every recommendation accepted (see the top of this file).
+**Open questions:** 27, pending the user. They are the model's "to confirm" list, in the next section. The spec is not
+approvable until each has an answer; where a default is named the requirements above already follow it.
 
-**Implicit-requirement dimensions.** Medium scope: input validation (SC-01, SC-02: the edge
-values NaN, infinities, amounts `>= N` and negative) and state-transition integrity (SC-07,
-SC-08: what each phase of an instant reads) are covered; remaining dimensions N/A for this
-scope, which edits documents and pins rules the code already follows.
+**Implicit-requirement dimensions** (Complex scope: every dimension resolves).
+
+| Dimension | Resolution |
+| --------- | ---------- |
+| Input validation and bounds | DIAG-01 (the grammar is the boundary), POS-01 to POS-04 (one code per position), EVAL-07 (three limits of C.2) |
+| Failure and partial failure | EVAL-03 and EVAL-07 (`E0104` at elaboration, `E0105` in a run), DIAG-02 (elaboration does not run after a failed check), CORE-05 (a named solver error, never a panic) |
+| Idempotency, retry, duplicates | N/A because the toolchain is a pure function of its sources; the compile cache is keyed by hash and unchanged here |
+| Auth boundaries and rate limits | N/A because there is no principal; the one privilege is `std`'s (`E0125`, NAME-01, NAME-03) |
+| Concurrency and ordering | CORE-01 (source order of commits, definitions settle before the first solve), STRM-01 (a stream is time-ordered) |
+| Data lifecycle | N/A because nothing is stored beyond the compile cache, which this feature does not change |
+| Observability | STRM-02 (`t`, `n`, path in every record), DIAG-03 (warnings as `sim` records), SM-03 (operating-point variables by path) |
+| External-dependency failure | N/A because the only external tool is `rustc`; SM-01 AC 2 forbids generated code it rejects |
+| State-transition integrity | OWN-01, OWN-02 (who drives, what the first value is), CHK-01 (a `where` at every commit and every `set`) |
+
+---
+
+## Open questions for the user
+
+Status of every row: **pending user**. "Default" is what the requirements follow until the answer comes.
+
+| # | Question | Options | Recommendation |
+| - | -------- | ------- | -------------- |
+| 1 | CD-11: the path name of an anonymous instance. Your text asked for `<module>[<k>]` "pois # é permitido em nomes"; the lexer does not allow `#` in an identifier (`msl/lexer.rs:380`), and plain brackets collide with a generated array `let idt` and with `a::Filter`/`b::Filter` | (a) `<module>#[<k>]`, `k` the position as written (default). (b) Keep the spec's `<module>#<k>`, same counting, fix the code's `$`. (c) Plain `<module>[<k>]`; then a `let`, port, param or signal with the module's name in that body is `E0162` (`let delay = delay(x, td);` beside an anonymous `delay(..)` breaks) | (a): the array reading you asked for, with no collision |
+| 2 | Reverse five kept decisions to go from fifteen exceptions to ten? Each is a rule the principles already give | Per item, keep (default) or reverse: CD-102 (`None`/`Some(n)` for an optional reference); CD-33 (`alias D = ddt {};`, accepted today, so keeping it is the break); CD-64 (a `fn` called in `analog` may hold `ddx`); SC-9 (`gnd` an ordinary prelude name a local may shadow, `E0457` gone, no break); CD-2 (a generic over `N: Nature` writes its bound and is checked in its definition) | Keep all five as decided. If you want fewer exceptions, CD-33 and CD-102 are the cheapest to reverse; CD-2 is your own text and is not recommended |
+| 3 | The orchestrator's readings of your ambiguous decisions | Confirm or correct each: CD-16 `str` ordered, `bool` and `Option<bool>` not, `() == ()` valid; CD-26 only the keyword `const fn` goes, `const` items and const generics stay; CD-32 wins over CD-87 and SC-2 (`= value` on an `in` port legal everywhere, discarded when connected); CD-35 an `alias` is a named item that takes `impl` and attributes; CD-49/50 `_` in a `let` and a closure, the type required where ambiguous; CD-51 string-literal and unit-struct patterns implemented (Rust has both); CD-81 `u8::MAX` implemented; CD-80/100 one warning channel; CD-92 `Option::expect` removed everywhere, `unwrap` stays | Confirm all nine |
+| 4 | `gnd`: which declarations named `gnd` are refused (`E0457`). SC-9's list (port, signal, `let`, param) all check today and break | (a) Any item and any binding of a value: also a function or closure parameter, a loop variable, a pattern binding (default). (b) SC-9's four kinds exactly, a list in the rule | (a): one sentence, and a binding that hides the literal has no honest use |
+| 5 | Method lookup and who writes an `impl` on a nature | Confirm each: (a) two trait functions of one name for one receiver are `E0164`, an inherent function wins; (b) CD-27 covers natures, so `impl Bit<bool> { .. }` in a user crate becomes a trait of that crate (breaks the spec's `impl Thermal` example and the handle tests), or natures stay exempt and `E0131` stays (sixteen exceptions); (c) a trait impl is a candidate only in a crate that can see it; (d) two overlapping inherent `impl`s with one function name are `E0162`, or keep today's silent link | All four as modelled |
+| 6 | SC-12: the code for `multiplicity()` in a param default | (a) `E0323` at any depth (default; one position, one code). (b) The recorded default: keep `E0321` and `E0323` and fix the message | (a) |
+| 7 | Operator traits: may a model implement them? SC-26's recorded default was "`PartialOrd` derived only" | (a) User-implementable: `Add` … `Neg`, `PartialOrd` with functions; H.10 rule 5 reversed (default). (b) Declared in `std` but intrinsic: impls in `std` alone | (a); question 8 depends on it |
+| 8 | Old Q1: fixed point. Approved 2026-11-18 as a core type with a literal and `as` | (a) `SFix`/`UFix` as a `std` library written in MSL, `from(0.75)` and `to_f64()`, no literal, no `as` (default). (b) The core type as approved | (a): no compiler rule at all; needs 7 (a) |
+| 9 | CD-22: a dot in a stream name, "apenas como identificação". With streams global the defect that opened CD-22 is gone either way | (a) Refused, `E0607` (default, the recorded option 1). (b) Allowed as a flat name with a separator (`mylib.trace`): one lexical rule | (b): a global name space needs a convention against collisions |
+| 10 | CD-79: ABI §2.5's long form (one value per element of an array parameter) | (a) Implement it in the thunk (default). (b) Strike it from the ABI if the task shows no owner path can produce it | (a), falling to (b) only on that evidence |
+| 11 | CD-15's survey of Rust: integers `abs_diff`, `wrapping_{add,sub,mul}`, `leading_zeros`, `trailing_zeros`, `count_ones`, `rotate_left`, `rotate_right`, `div_euclid`; floats `copysign`, `mul_add`, `to_degrees`, `to_radians`, `div_euclid`, `cbrt`, `exp_m1`, `ln_1p` | (a) All (default). (b) A subset you name. (c) None | (a): each is one `std` declaration with an intrinsic body and a derivative row |
+| 12 | CD-82 item 5: is `log(1.0, a: 2.0, q)` valid, a bare identifier after named fields? | (a) No: §3.2.12 says the bare identifier comes before the named fields, as the parser has it (default, text only). (b) Yes: the parser accepts it anywhere | (a) |
+| 13 | SC-23: the `analog for Dram1T1C` block the entry proposes for Appendix F.3 (`/var/tmp/piperine-conf-doc/sc.md`, SC-23) | (a) That body is the model you meant (default). (b) You give another body | (a), after you read the body |
+| 14 | Four codes retired with no decision behind them, each removing an exception, and the relaxations of P2 | Accept or keep each: `E0131` (the four carrier-method names free in any `impl`; sound only with 5 (b)); `E0443` (a `cross` or `at` placed in `analog`); `E0132`, `E0134` (an `impl` on a nature or a bundle like any). Relaxations: references, iterators, closures, templates and events passed, returned, bound and named as types; a node chosen at run time probed; a text chosen at run time emitted; a run-time recursion in `analog` | Accept all; keeping one puts its exception back |
+| 15 | CD-60: `v(gnd)` | (a) Reads `0.0`, as you wrote (default). (b) Its own error | (a) |
+| 16 | Types of width 0 (`()`, a unit struct, a single-variant enum, `[T; 0]`) as a carried type and a record field. Three of the four run today | (a) All four legal (default). (b) Keep `E0112` and `E0606` for `()` | (a) |
+| 17 | A `const` `if`/`match` over structure elaborates one arm: the instance of the arm not taken no longer exists or runs, and adding a `const` read of a param elsewhere in the module can prune an unrelated `if`. Related: `xs[7] <- 7;` moves from `E0104` to a panic in the run | (a) Accept (default). (b) Accept, plus a warning for a literal index past the end of a commit target. (c) Keep today's behaviour | (a); (b) if you want the old diagnostic back as a warning |
+| 18 | CD-32: warn (`W0301`) when a connected `in` port discards its `= value`? | (a) No warning (default, as modelled). (b) Warn | (b): the entry's own recommendation attached "at least a warning" to option 2 |
+| 19 | New codes | `E0106`, `E0164`, `E0189`, `E0231`, `E0459`, `E0607`, `W0101`, `W0501`; `W0301` only with 18 (b). All free in the spec, the ABI and the code | Confirm the numbers |
+| 20 | H4: which `let`s the host sees | The named `let`s at the top level of a module body and of an `analog` block whose type has `Repr`; a name bound twice is listed once with its last binding; nested and elaboration-value `let`s are not listed. Collision (added from critique v9): an `analog` `let` that shadows a param, port, signal or body `let` (`let rs = rs / m;`) is (a) not listed, the body item keeps the path (default), or (b) an error of metadata | (a): device models write such lines |
+| 21 | Five small host rows kept in: H3 (`ttol` run key), H5 (CD-13), H16 (`dt_min` run key), H17 (stream against signal name), H18 (a root file whose stem is a keyword) | Keep or move out each. H18's fix (changed from the model, whose raw-identifier fix cannot work: `r#extern` is `E0900`): (a) amend §3.6.4, the crate is named `<stem>_` with no error (default); (b) close H18 by statement, `E0171` being what the spec says | Keep all five; H18 (a) |
+| 22 | The stream `log` | (a) Not reserved: `emit("log", ..)` stays legal, and being one stream for the design every site, the Book's included, agrees on the type of same-named fields (default). (b) Reserve `log` for `std`'s `log(..)` | (a) |
+| 23 | A seventh stage, `solve` (`now()`, `is_static()`, `freq()`, `gmin()`, `source_scale()`), below a probe | Confirm. Nothing a model writes changes; it lets T1 state §11 rule 3 | Confirm |
+| 24 | GAPS rows U2 and U9 ("no second implementation") | (a) Closed by statement: one implementation is the design since `interpreter-removal` (MD-92); EVAL-09's test is the standing cross-check (default). (b) Kept open under `conformance` | (a) |
+| 25 | CD-104: the default `etol` of `cross(e)` | (a) The `abstol` of the quantity of the probes `e` reads when they are all of one quantity, else the session default (default). (b) The entry's wording: the probe when `e` is `probe − constant`, a rule on the shape of an argument | (a) |
+| 26 | A text chosen at run time as a record field | (a) Add a text leaf to the ABI's record fields and an index to `EmitField::Text` (default). (b) Refuse a text with more than one leaf at an `emit` (`E0606`) | (a) |
+| 27 | `ddx` through a captured value differentiates (`let k = v(a) * 3.0; let f = \|x: f64\| x * k; ddx(f(2.0), v(a))` is 6). `P0001` today, so nothing moves | Confirm | Confirm |
+
+---
+
+## The spec this one replaces
+
+The spec approved on 2026-11-18 had four questions and thirteen requirements. None had a task or a commit.
+
+| Old item | Approved answer | In this spec |
+| -------- | --------------- | ------------ |
+| Q1 (G1) | A core type `SFix<N, F>`/`UFix<N, F>` with `as` | **Proposed to change**: a `std` library written in MSL (FIX-01). Open question 8; the approval stands until you answer |
+| Q2 (G2) | `where` on a signal, fault `E0230` | Kept as approved (CHK-01). The code is `E0231`: `E0230` was taken since by "`prev()` or `changed()` on a node" |
+| Q3 (G5) | A negative shift amount is a panic | Kept as approved (EVAL-07 AC 5) |
+| Q4 (H13) | Delete the stale documents, move the LRM | Subsumed by what was done: every file is gone, the LRM included. What is left is PROOF-03 AC 4 (the twelve citations name the edition) |
+| SC-01, SC-02 (G4, G5) | The `as` and shift rules in Part I, probes on both backends | The text exists (§1.4.5, §1.5). The probes and edge cases are PROOF-03 AC 1, AC 2 and Edge Cases |
+| SC-03 | G1, G2 recorded in Appendix G and one MD | PROOF-04 AC 2 |
+| SC-04 | Fixed point | FIX-01 (as a library) |
+| SC-05 | Only if Q2 was declined | Superseded |
+| SC-06 | `where` on a signal | CHK-01 |
+| SC-07, SC-08 (X1) | §15 rewritten, tests from source | §15 was rewritten by `fix/idtmod-wrap`; §15.1's trace and `index.md` §0.5 were not (SC-1): PROOF-03 AC 3 |
+| SC-09 (X2) | C.2.3 and G.38 per item | PROOF-03 AC 4 (with SC-8 and SC-5 item 9) |
+| SC-10 to SC-12 (H13) | ROADMAP, STATE, files of earlier eras | Done by other features; PROOF-03 AC 4 closes the remainder |
+| SC-13 | GAPS and ROADMAP no longer list the rows | PROOF-04 AC 1 |
 
 ---
 
 ## User Stories
 
-### P1: The spec says what `as` and a shift give ⭐ MVP
+Every acceptance criterion is one EARS sentence on one line. "The system" is the toolchain: `piperine check`,
+elaboration, the transpiler, the solvers and the host. A code in an AC is the code the diagnostic carries; "run" after
+a code means a failure of the analysis, not of `check`. Probe names (`q3.msl`, `rs1.msl`) are the critic's programs
+cited by the model; each becomes a test. The principle or fix each requirement states is in its heading (P1.5, T1, F4).
 
-**User Story**: As a model author, I want the spec to say what a float-to-integer `as` and a
-large shift give, so that I can rely on the result without reading the transpiler.
+### P1: The device library is unblocked ⭐ MVP
 
-**Why P1**: G4 and G5: the code decided, the spec is silent, and two readings of "truncates" exist.
+**User Story**: As the author of `std::spice`, I want the nine forms `spice-models` needs to run, so that the device
+families of phases 10 to 16 stop waiting on the language.
 
-**SC-01. Float to integer `as` (G4).**
+**Why P1**: `spice-models` is blocked today (its `tasks.md`, "Needs from spec-closure"). These land in phases 1 to 3,
+before the redesign of the front end, and their tests are final: a later phase may replace the lowering, never the test.
 
-**Acceptance Criteria**:
-1. WHEN this feature merges THEN Part I §1 rule 1 SHALL state G4's rule (round toward zero, saturate, NaN to 0, infinities saturate, integer `as` truncates or extends), asserted in `spec_text.rs`.
-2. WHEN a reaction computes `5000.7 as u10`, `-3.9 as u10`, `f64::NAN as i8`, `-200.5 as i8`, `1e300 as i64` and `-0.5 as u8` THEN the compiled backend SHALL give 1023, 0, 0, -128, 9223372036854775807 and 0.
-3. WHEN the same casts are param defaults THEN the const evaluator SHALL give the same values.
-4. WHEN `300u16 as u8` and `-1i8 as u4` and `-1i4 as i8` are computed THEN the system SHALL give 44, 15 and -1.
-
-**SC-02. Shifts (G5).**
+**SM-01. A `noise` density is an expression like any (SM-SC1; P3.6).**
 
 **Acceptance Criteria**:
-1. WHEN this feature merges THEN Part I §1 SHALL state G5's rule and Q3's answer, asserted in `spec_text.rs`.
-2. WHEN `1u8 << 9`, `200u8 >> 8`, `-100i8 >> 9` and `100i8 >> 9` are computed in a reaction THEN the system SHALL give 0, 0, -1 and 0.
-3. WHEN the same shifts are param defaults THEN the const evaluator SHALL give the same values.
-4. WHERE Q3 is answered (a), IF a shift amount is negative under known control during a run THEN the system SHALL fail the analysis with `E0105` naming the shift, the instance and the time.
-5. WHERE Q3 is answered (a), IF a shift amount is negative in a const context THEN the system SHALL report `E0104` naming the shift.
+1. WHEN the `psd` of a `noise` calls a `fn`, reads a `let` that calls one, binds an `Option` with `if let`, or reads `multiplicity()` THEN the system SHALL check, elaborate and run the module, and the `noise` analysis SHALL give the density the same expression gives written inline.
+2. The system SHALL compile every design of AC 1 without a `rustc` error and without `P0001`.
 
-**Independent Test**: One `piperine-transpile` test per probe through a reaction and one
-elaboration test per probe through a param default.
+**SM-02. `ddx` through a `limit`; a result is read many times (SM-SC2; P5.4, P3.9).**
+
+**Acceptance Criteria**:
+1. WHEN `ddx(e, p)` is taken of an `e` that reads the result of a `limit` THEN the system SHALL give the derivative with `limit` transparent, and SHALL NOT report `P0004`.
+2. WHEN the result of one instance is read by two expressions of its placer THEN both reads SHALL be the same value and `Ir::check` SHALL accept the body.
+
+**SM-03. The host reads an operating-point variable by path (SM-SC3, H4; F7.2).**
+
+**Acceptance Criteria**:
+1. WHEN the host names `Top.g.id` and `id` is a named `let` at the top level of the body or of the `analog` block of `g`, of a type with `Repr` THEN `--print`, a table column and a record SHALL give its value at the accepted solution.
+2. IF the path names a `let` of a nested block or a `let` of an elaboration-value type THEN the system SHALL report `E0801`.
+3. WHEN an `analog` `let` has the name of a param, a port, a signal or a body `let` of its module THEN the path SHALL name the item of the body and the shadowing `let` SHALL NOT be listed in the metadata.
+4. WHEN one block binds a name twice THEN the metadata SHALL list it once, with the value of its last binding.
+
+**SM-04. An array param of a placed module reads a param (SM-SC4, L101; T1).**
+
+**Acceptance Criteria**:
+1. WHEN a placement binds an array param with a value that reads a param or a body `let` of the placer (`den: [1.0, r * c]`) THEN the system SHALL elaborate and run it, the value fixed at stage `param`.
+2. IF a bound param value reads anything later than `param` THEN the system SHALL report `E0321`, or `E0323` when what it reads is an `analysis`-stage function.
+
+**SM-05. `ddx` through a `fn` with a loop (SM-SC5, L74; P3.9).**
+
+**Acceptance Criteria**:
+1. WHEN `ddx` is taken through a `fn` whose body has `while`, `loop`, `break`, `continue`, an early `return`, a pattern `let`, `if let`, or a field or element assignment THEN the system SHALL give the forward tangent of the computation as it ran, equal to the closed form the test states.
+2. WHEN that `fn` emits a record THEN the record SHALL be written once per evaluation, not once more for the derivative.
+
+**SM-06. An array length over const generics (SM-SC6; P3.5).**
+
+**Acceptance Criteria**:
+1. WHEN a module with a const generic `N` declares `c: [f64; N * (N + 1) / 2]` and is placed with `N = 3` and six values THEN the system SHALL elaborate and run it.
+2. IF the placement of AC 1 gives five values THEN the system SHALL report `E0180` naming both lengths.
+3. WHILE a length is read inside a generic definition the system SHALL hold two lengths to be the same type only when they are the same expression token for token.
+
+**SM-07. A param's derivative through a convolution (SM-SC7, L102; F9).**
+
+**Acceptance Criteria**:
+1. WHEN `sens` asks the derivative of a param through an instance with a `CONVOLUTION` term THEN the analog solver SHALL return it, equal to the finite difference within `ToleranceContract`, and SHALL NOT fail naming L102.
+
+**SM-08. A closure or an `Option` in a `convolve` input (SM-SC8, L103; P3.6, P2.6).**
+
+**Acceptance Criteria**:
+1. WHEN the input `x` or the `steady` of a `convolve` calls a closure or binds an `Option` THEN the system SHALL check, elaborate and run it.
+2. IF the `second_integral`, the `steady` or the `response` of a `convolve` has a content stage later than `analysis` THEN the system SHALL report `E0458`.
+
+**SM-09. A carrier's initial value by `match` over an enum param (SM-SC9, L97; T1).**
+
+**Acceptance Criteria**:
+1. WHEN the initial value of a carrier is a `match` over an enum param THEN the carrier SHALL start at the value of the arm the param selects.
+2. WHEN an initial value written in generation reads both the loop variable and a param THEN each element SHALL start at its own value.
+
+**Independent Test**: one test from source per AC in the crate it exercises; the nine forms also run as the
+`spice-models` fixtures that asked for them.
 
 ---
 
-### P1: §15 describes the solver that runs ⭐ MVP
+### P1: A name is a keyword or a declaration (P1)
 
-**User Story**: As a reader of the spec, I want §15 to say in which order an instant runs, so
-that I can predict what a reaction and a step read.
+**User Story**: As a model author, I want every name I can write to be a keyword or something declared in a crate I
+can read, so that `std` explains the language and no spelling is special.
 
-**Why P1**: X1. The text contradicts the code on when a change is read, which decides results.
+**Why P1**: it removes the builtin rows, the operator type lists and the carrier-method name list, and it is what the
+other four principles are stated over.
 
-**SC-07. The text of §15 and C.2.**
-
-**Acceptance Criteria**:
-1. WHEN this feature merges THEN §15's time-point procedure SHALL state the owner protocol's order: land on `t` solving on the left value, accept, fire crossings located at `t`, run the instant at `t` whose reactions read the solution at `t`, run the settle phase when `t` is a time point, then deliver what changed with the restart the next step starts from.
-2. WHEN this feature merges THEN invariants I5 and I6, the settle-commit rules S1 to S7, the table "What each kind of code reads" and the trace of §15.1 SHALL agree with that order.
-3. WHEN this feature merges THEN §15.2 SHALL state which step reads a change made at `t` under that order, and the note that begins "This section and §15 describe the present solver" SHALL be gone.
-4. WHEN this feature merges THEN the C.2 rows "microstep loop", "the jump", "time points" and "rollback" SHALL name only functions and types that exist in the solver crates.
-5. The system SHALL hold each sentence SC-07 changes with an assertion in `spec_text.rs`.
-6. The system SHALL leave unedited by SC-07 every sentence the Out of Scope table gives to `solver-hygiene`.
-
-**SC-08. Tests from source pin the order.**
+**NAME-01. Keyword or declaration; intrinsic items (P1.1, P1.2, P1.7, P1.8; SC-18, CD-74).**
 
 **Acceptance Criteria**:
-1. WHEN a reaction runs at `(t, 0)` on an `at(t)` and reads a node THEN it SHALL read the solution at `t`, solved with the discrete values before `t`'s commits.
-2. WHEN a commit due at `t` changes a value `analog` reads THEN the first step after `t` SHALL read it, restarted, and the step that arrives at `t` SHALL NOT.
-3. WHEN a reaction on `settle` runs at a time point THEN it SHALL read the final discrete state of `t` and the solution at `t`.
-4. WHEN the trace of §15.1 (`Front` with a crossing at 10 ns on a clock edge) runs from source THEN its records SHALL list the instants, the applied values and the reactions in the order §15.1's table gives.
-5. WHEN the charge-sharing example of Appendix F.5 runs from source THEN both capacitors SHALL hold 0.25 V at the first step that reads the switch, to the accuracy of that step.
+1. The system SHALL resolve every name of a model to a keyword of Appendix A or to a declaration of a crate, `std` included.
+2. WHEN an item is provided by the engine THEN `std` SHALL declare it `extern "intrinsic"` (a `struct`, a `trait`, a `fn`, a method or a `module`) with its full signature.
+3. IF `extern "intrinsic"` or `#[stage]` is written outside `std` THEN the system SHALL report `E0125`.
+4. WHEN a `std` item is named by its short name, by its full path or through a re-export THEN the system SHALL treat the three as the same item (`potential(n)` and `std::core::solve::potential(n)`).
+5. WHEN a local item or binding has the name of a prelude item (`Nature`, `str`, `bool`, `u8`) THEN the system SHALL shadow the prelude item as §3.4.8 does for any import.
 
-**Independent Test**: `crates/piperine-api/tests/instant_order.rs` (new), one test per AC, each
-asserting values that differ under the other order.
+**NAME-02. The primitive types are `std` structs (P1.3; CD-27).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `bool`, `str`, `Event`, `UInt<const N: usize>`, `Int<const N: usize>` and `Float<const N: usize>` as intrinsic structs of `std::core`.
+2. WHEN a model writes `uN`, `iN`, `fN`, `usize` or `isize` THEN the system SHALL resolve it as the prelude name of `UInt<N>`, `Int<N>`, `Float<N>`, `UInt<64>` or `Int<64>`, and the POM SHALL keep the name as written.
+
+**NAME-03. Intrinsic traits take impls in `std` alone (P1.4; CD-31).**
+
+**Acceptance Criteria**:
+1. IF a crate other than `std` writes an `impl` of an intrinsic trait (`Nature`, `Fn`, `Integer`, `RecordValue`, `TableRow`, `As`, `Changes`, `Shared`, `Conserved`) THEN the system SHALL report `E0187`.
+2. The system SHALL give an engine impl for exactly six traits: `Fn`, `RecordFields`, `Probe`, and `Nature`, `Discrete<V>`, `Conservative` as consequences of a `nature` declaration.
+3. WHEN a tuple, an array, a struct or an enum has every part implementing `RecordValue` THEN the system SHALL accept it as a record field with no `#[derive]` (`(u8, str)`, `[str; 2]`, `Option<str>`, a struct with a text field).
+4. IF a generic parameter list repeats a name THEN the system SHALL report `E0162`.
+5. WHEN a probe call is checked against a `P: Probe` bound THEN the system SHALL take it as the reference to its branch, and anywhere else as its `f64` value, so that `let x = v(a); ddx(e, x)` is `E0451`.
+
+**NAME-04. The carrier methods are trait functions (P1.5; CD-2, CD-66).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `changed`, `prev` in `Changes<V>`, `others` in `Shared<V>` and `inflow` in `Conserved`, implemented in `std` for `N: Discrete<V>`, `N: Resolve<X, V>` and `N: Conservative`.
+2. WHEN `changed()` or `prev()` is called on a field or an element of a discrete carrier, or on a param name THEN the system SHALL accept the call and give the change or the previous value of that part.
+3. IF a carrier method is called on a receiver with no impl THEN the system SHALL report `E0230` (`changed`, `prev` on a node), `E0224` (`others` on a one-driver carrier), `E0243` (`inflow` on what is no port or has no flow) or `E0211` (an array of carriers or a bundle).
+4. WHEN a probe or a carrier method is applied to a value of type `N: Nature` inside a generic module THEN the system SHALL check it at each instantiation, and SHALL report `E0206`, `E0413` or `E0243` at an instantiation whose nature lacks what the use needs.
+5. WHEN a nature has several `impl Resolve<X, V>` THEN a drive SHALL pick its impl by the type it drives, two driven types on one carrier SHALL be `E0225`, and a literal several impls accept SHALL be `E0181`.
+
+**NAME-05. `gnd` is a contextual keyword (P1.6; SC-9, CD-56, CD-60).**
+
+**Acceptance Criteria**:
+1. WHEN `gnd` is read where a value name is read, in a `fn` included THEN the system SHALL take it as the reference node of every continuous nature.
+2. IF an item of any kind, a port, a signal, a `let`, a param, a function or closure parameter, a loop variable or a pattern binding is named `gnd` THEN the system SHALL report `E0457`.
+3. WHEN a struct field or an enum variant is named `gnd` THEN the system SHALL accept it.
+4. WHEN a model writes `v(gnd, a)` THEN the system SHALL give the negated potential of `a`, and WHEN it writes `v(gnd)` THEN the system SHALL give `0.0`.
+5. IF an analog design has a node with no path to `gnd` THEN the operating point SHALL fail with `E0503`.
+
+**NAME-06. Method lookup, stated once (P1.9; CD-30, CD-47, G.67).**
+
+**Acceptance Criteria**:
+1. WHEN `x.f(..)` is called with `x: T` THEN the system SHALL take the first rank that has a candidate: the inherent `impl`s of `T`, then the traits implemented for `T` by an `impl` the calling crate can see, whether or not the trait is in scope.
+2. WHEN `x` is a reference that reads a value of type `V` THEN the system SHALL try the two ranks of the nature first and the two ranks of `V` after.
+3. IF one rank holds two candidates THEN the system SHALL report `E0164` naming both, and `Tr::f(x)` SHALL select one.
+4. IF two inherent `impl`s whose headers overlap (§3.7.6) declare one function name THEN the system SHALL report `E0162` at the second.
+5. WHEN a function named `changed`, `prev`, `others` or `inflow` is declared in an `impl` THEN the system SHALL accept it (`E0131` retired), and on a nature it SHALL hide the carrier method, still callable as `Changes::changed(x)`.
+6. WHEN `encode`, `decode` or `WIDTH` is used on a concrete type that implements `Repr` THEN the system SHALL resolve it by this lookup.
+7. WHEN a trait impl exists in a crate the calling crate does not depend on THEN the system SHALL NOT count it as a candidate.
+
+**NAME-07. Operators are trait functions (P1.10, P1.11; CD-15, CD-16, CD-18, SC-26, S9).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` (each `<Rhs = Self, Out = Self>`) and `PartialOrd::{lt, le, gt, ge}` in `std::traits`, and SHALL type every operator as a call of its trait function.
+2. WHEN a model implements an operator trait for a type of its crate THEN the operator SHALL call that impl in a reaction, in `analog`, in a const context and under `ddx`.
+3. IF an operator is applied to operands with no impl THEN the system SHALL report `E0180` naming the missing impl, and inside a generic body the missing bound.
+4. WHEN `%` is applied to two floats of one width (`f16`, `f32`, `f64`, `f128`) THEN the system SHALL give the truncated remainder, with the derivative `∂a − ∂b · trunc(a / b)`.
+5. WHEN two `str` values are compared with `<`, `<=`, `>` or `>=` THEN the system SHALL order them lexicographically by code point.
+6. IF `<`, `<=`, `>` or `>=` is applied to two `bool` or two `Option<bool>` values THEN the system SHALL report `E0180` naming `PartialOrd`.
+7. WHEN two traits give one type a function of the same name THEN the IR function name SHALL include the trait and both SHALL compile.
+8. IF two impls of one operator differ only in `Out` and the expression has no expected type THEN the system SHALL report `E0181`.
+
+**NAME-08. Structural types derive; width 0 restricts nothing (P1.12; CD-16).**
+
+**Acceptance Criteria**:
+1. WHEN every part of a tuple or an array implements a derivable trait (`PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`, `Debug`, `Default`, `Repr`, `RecordValue`, `TableRow`) THEN the tuple or array SHALL implement it.
+2. The system SHALL give `()` every derivable trait, with a `Repr` of width 0, so that `() == ()` is `true`.
+3. WHEN a type whose `Repr` has width 0 (`()`, a unit struct, a single-variant enum, `[T; 0]`) is a carried type, a record field or a field of a `#[derive(Repr)]` struct THEN the system SHALL accept it, and a field of type `()` SHALL print `()`.
+4. IF `RecordValue` is written in a `#[derive]` THEN the system SHALL report `E0904`.
+
+**NAME-09. Associated constants and Appendix H signatures (P1.13, P1.14; CD-81 item 1, CD-70).**
+
+**Acceptance Criteria**:
+1. The system SHALL resolve `MIN`, `MAX`, `BITS` on the integer types and `EPSILON`, `MIN_POSITIVE`, `MAX`, `MIN`, `INFINITY`, `NEG_INFINITY`, `NAN` on the float types (`u8::MAX`, `f64::EPSILON`).
+2. The system SHALL type every Appendix H method from its declared signature, with no row "typed by contract": `sum` by `Add` and `Zero`, `fold` by the expected type, `zip` by `IntoIterator<T>`, `and_then` by any `Fn` value.
+3. WHEN `parse_table`, `parse_hex`, `table_model`, `logic` or `matches_bits` is called THEN the system SHALL infer its const generics from the expected type and SHALL require its text arguments at stage `const` (`E0188`).
+
+**NAME-10. `as` is the function of an intrinsic trait (P1.15; CD-80).**
+
+**Acceptance Criteria**:
+1. The system SHALL type `x as T` as `As<T>::cast(x)`, with one `std` impl per row of §1.4.5 and an impl of `As<uN>` and `As<iN>` for every enum without fields.
+2. IF `x as T` has no impl THEN the system SHALL report `E0182`.
+3. WHEN `x as T` is written with `x: T` THEN the system SHALL give `x` and the warning `W0101`.
+
+**Independent Test**: `piperine check` over `std` alone passes with `BUILTINS`, `CORE_NAMES` and
+`CARRIER_METHOD_NAMES` deleted; one test from source per AC.
 
 ---
 
-### P1: The conformance set says what runs ⭐ MVP
+### P1: A value with no run-time form is a choice among known leaves (P2)
 
-**User Story**: As a reader of Appendix C, I want C.2.3 and G.38 to say what runs today, so that
-I know which guarantees are proven.
+**User Story**: As a model author, I want closures, texts, templates, iterators, events and references to be ordinary
+values I can bind, pass, return and choose, so that no type has a list of positions of its own.
 
-**Why P1**: X2. "Nothing is executed" is false.
+**Why P1**: it replaces the per-kind rules for "hardware is not a value" and the inliners' special cases, and it is
+half of the evaluator.
 
-**SC-09. C.2.3 and G.38.**
+**ELAB-01. Leaf sets, selector, environment (P2.1, P2.2).**
 
 **Acceptance Criteria**:
-1. WHEN this feature merges THEN C.2.3 SHALL give, for each of `transition`, `zi_nd`, `inertial`, `Tran` on `Wire`s and the trace of §15.1, either "runs" with the test that runs it or "refused" with the owning feature and `GAPS.md` id.
-2. WHEN this feature merges THEN C.2.3 SHALL say "runs" for `transition` and for the §15.1 trace (SC-08 AC 4), and "refused" for `zi_nd` (`analog-operators`, `generics`), `inertial` (`generics`) and `Tran` (`resolved-nets`).
-3. WHEN this feature merges THEN G.38 SHALL say that the library and the galleries are parsed and resolved, which stdlib items run (the list of `GAPS.md` §1), and point at C.2.3 for the conformance set.
-4. The system SHALL hold each row's status with an assertion in `spec_text.rs` that names the test or the feature.
+1. The system SHALL treat a value whose type has no `Repr` and is no `fn` pointer (a `str`, a closure, a template, an instance name, an `Iterator<T>`, an `Event`, a reference, or an aggregate with such a part) as an elaboration value with a finite set of leaves, each leaf a site of the source.
+2. WHEN a closure is reassigned under a run-time `if`, reassigned inside a `while`, chosen by a param the host may set, or wraps itself in a run-time loop (`g = |x: u8| g(x) + i`) THEN the system SHALL run it and give the value the source semantics give (probes `m4.msl`, `q1c.msl`: 31 for `g(10)` at `n = 7`).
+3. WHEN a closure captures a local THEN the system SHALL capture the value the local had when the closure was made (`let k = 1; let f = |x| x + k; k = 5; f(1)` is 2).
+4. IF a call chain through environments passes the call depth of Appendix C.2 THEN the run SHALL fail with `E0105`.
+
+**ELAB-02. A use that reads or calls dispatches (P2.3; CD-70).**
+
+**Acceptance Criteria**:
+1. WHEN an elaboration value chosen at run time is called, read, probed, emitted as a text, named as the probe of `ddx`, or is the target of a commit the module drives THEN the system SHALL dispatch on its selector and evaluate the arguments once, before the dispatch.
+2. WHEN `mem[addr as usize] <- 7;` is written with `addr` a signal THEN the system SHALL commit to the element the index selects.
+3. IF the index of a dispatched commit or read is out of range in the run THEN the run SHALL fail with `E0105`, a literal index (`xs[7] <- 7;`) included.
+4. WHEN a guarded commit `if D > 0 { ys[0] <- acc; }` is elaborated at `D = 0` THEN the system SHALL accept it.
+5. WHEN a commit's selector is not `const` THEN the drive checks `E0220`, `E0221` and `E0222` SHALL count it as a commit of every leaf of its set.
+6. WHEN a param only chooses which node a probe reads (`v(if q > 0.0 { a } else { b })`) THEN the param SHALL stay settable (`structural false`).
+
+**ELAB-03. A use that makes structure needs one leaf (P2.4).**
+
+**Acceptance Criteria**:
+1. IF the template at the head of a placement, a connection, the target of a contribution or of a definition, the head of an `on` or a stream name depends on a value later than `const` THEN the system SHALL report `E0133` naming the use and the value (`E0362` for the template, `E0188` for an index that does not fold).
+2. WHEN `let s = Sink(if p > 0.0 { a } else { b });` is written with `p` a param THEN the system SHALL accept it and `p` SHALL be structural.
+3. IF `Sink(if sig { a } else { a })` is written with `sig` a signal THEN the system SHALL report `E0133`, although both arms name one node.
+
+**ELAB-04. A loop that makes structure is unrolled (P2.5; CD-65).**
+
+**Acceptance Criteria**:
+1. IF the trip count of a loop whose body places, contributes or declares an item is later than `const` THEN the system SHALL report `E0351` (places), `E0416` (contributes) or `E0340` (generation).
+2. WHEN the trip count of such a loop reads a param THEN the system SHALL elaborate the loop and the param SHALL be structural.
+3. WHEN a loop's body places nothing, contributes nothing and declares no item THEN the system SHALL lower it as a run-time loop, whatever its bounds.
+
+**ELAB-05. The content stage (P2.6; CD-67).**
+
+**Acceptance Criteria**:
+1. The system SHALL give an elaboration value the latest stage of its selector, of the values of its environment and of what each leaf reads, a closure's parameters taken as `const`.
+2. WHEN a tolerance of `convolve` or the `max` of `delay` is constant during the analysis but is no literal, param or operator THEN the system SHALL accept it.
+3. IF `|lag| k * v(a)` is given as the `second_integral` of `convolve` THEN the system SHALL report `E0458`.
+
+**ELAB-06. An elaboration value stands wherever a value of its type may (P2.7; CD-61, QC3, L59, L87, L93).**
+
+**Acceptance Criteria**:
+1. WHEN a bundle, an array of carriers, a template, a `str`, a range, an iterator, a closure or an `Event` is bound by a `let`, assigned, passed, returned, stored in an aggregate, matched or chosen by an `if` THEN the system SHALL accept it.
+2. WHEN `Range<T>` or `Iterator<T>` is written as a type in a model THEN the system SHALL accept it.
+3. WHEN `let c = cross(x);` is written in a body and `on c { .. }` in the `digital` block THEN the system SHALL run the reaction at the crossing.
+4. WHEN a `cross` or an `at` is placed in an `analog` block THEN the system SHALL accept it (`E0443` retired), and IF it is placed in a reaction body or a `fn` THEN the system SHALL report `E0350`.
+5. WHEN the closure of `map`, `and_then` or `then` is a value that is no closure literal THEN the system SHALL accept it.
+
+**ELAB-07. Reading a reference (P2.8; CD-76).**
+
+**Acceptance Criteria**:
+1. WHEN a reference to a discrete carrier or to a param stands where the expected type is not its own reference type THEN the system SHALL read its value (`let c = a;` is a `u8`; `id(a)` infers `T = u8`; `a + b` is the operator of the values).
+2. WHEN the position names the reference type (a `let`, a parameter or a result annotated with a nature or bundle type, a parameter bounded by a trait implemented for a nature and not for its value, a connection, the receiver of a carrier method, the target of a commit) THEN the system SHALL keep the reference (`let c: Bit<u8> = a;`).
+3. IF an `Event` is read as a `bool` outside a guard or a reaction body THEN the system SHALL report `E0441`.
+4. WHEN `..` is written as an expression THEN the system SHALL type it `RangeFull`, with `T` from the expected type or from `contains`.
+
+**ELAB-08. `Repr` is the run-time form (P2.9; CD-134).**
+
+**Acceptance Criteria**:
+1. IF an elaboration value is the carried type of a carrier, is committed, or is the payload of a carried value THEN the system SHALL report `E0112` (`E0441` for an `Event`).
+2. WHEN a text chosen at run time is a field of an `emit` (`if m > 3 { "pass" } else { "fail" }`, `fn verdict(m: u8) -> str`) THEN the record SHALL carry the text of the leaf the selector names.
+3. WHEN a record field is an enum without `Repr` (`enum R { T(str), N(u8) }`) THEN the record SHALL carry its tag and the leaves of the variant.
+
+**ELAB-09. A param or a value input of an elaboration-value type (P2.10; L87, L93).**
+
+**Acceptance Criteria**:
+1. WHEN a param has type `str`, a template type or a closure type, or a module has a value input of module type (`module Top(cell: Cell)`) THEN the system SHALL accept it and elaborate the placement through it.
+2. IF the value bound to such a param has a content stage later than `param` (a closure that probes, a reference) THEN the system SHALL report `E0321`.
+3. The system SHALL fix a param of an elaboration-value type at elaboration, and the metadata SHALL list it as not settable by the host.
+
+**ELAB-10. A function pointer is a run-time value (P2.11; L84, L85, §4.7-a, CD-81 item 4).**
+
+**Acceptance Criteria**:
+1. WHEN a function item or a closure that captures nothing stands where `fn(..) -> R` is expected THEN the system SHALL coerce it, and a deferred `let` of that type SHALL be a local like any.
+2. IF a closure that captures stands where `fn(..) -> R` is expected, or two `fn` pointers are compared with `==` THEN the system SHALL report `E0180`, and `Ir::check` SHALL refuse the comparison in a hand-built IR.
+3. IF a `fn` pointer is called before it is assigned THEN the system SHALL report `E0183`.
+
+**ELAB-11. An optional reference has no expression (P2.12; CD-102).**
+
+**Acceptance Criteria**:
+1. IF `None` or `Some(n)` is written for a parameter of type `Option<H>` with `H` a reference type THEN the system SHALL report `E0180`.
+2. WHEN such a parameter is bound by a reference or left out THEN the system SHALL accept the call.
+
+**Independent Test**: each probe of the model (`m4`, `q1c`, `e1`, `mem`, `c1`, `c2`, `c2b`, `q3`, `r1`, `l1` to `l3`,
+`t1`, `o1`) is a test from source with the result the model states.
 
 ---
 
-### P2: The buck's language proposals are ruled
+### P1: One evaluator gives the value language its meaning (P3)
 
-**User Story**: As the designer of the buck, I want a ruling on a fixed-point type and a ranged
-integer, and the language to have them if adopted, so that the PID and the setpoint say what
-they mean.
+**User Story**: As a model author, I want an expression to mean the same thing in a `const`, a param default, a
+definition, a guard, a reaction, `analog` and under `ddx`, so that no position has a sub-language.
 
-**Why P2**: G1 and G2 are language proposals, not defects; the user named expressiveness first,
-so they are specified here rather than parked.
+**Why P1**: it replaces the constant evaluator and the five inliners, empties the `Constant`, `Pattern` and
+`EventFunction` refusal families and most of `Value` and `Analog`.
 
-**SC-03. The ruling is recorded.**
-
-**Acceptance Criteria**:
-1. WHEN the user answers Q1 and Q2 THEN Appendix G SHALL record G1 and G2 as items with the buck's need, the answer and its status (adopted with the section that defines it, or declined with the idiom).
-2. WHEN the user answers THEN `.specs/STATE.md` SHALL record the answers as one `MD-xx` decision.
-
-**SC-04. A fixed-point type, if adopted.**
+**EVAL-01. One semantics, one implementation (P3.1; CD-1, CD-17, CD-46, CD-75, CD-78, L86, L92).**
 
 **Acceptance Criteria**:
-1. WHERE Q1 is answered (a), WHEN a model declares `const KP: SFix<16, 4> = 2.5;` THEN the system SHALL store it as the `Int<16>` value 40.
-2. WHERE Q1 is answered (a), WHEN two fixed values of equal `F` are added THEN the result SHALL be the sum of their integer values with the same `F`, wrapping as `Int<N>` does (§1 rule 6).
-3. WHERE Q1 is answered (a), IF two fixed values of different `F` are added or compared THEN the system SHALL report `E0106` naming both types.
-4. WHERE Q1 is answered (a), WHEN `SFix<N1, F1>` is multiplied by `SFix<N2, F2>` THEN the result SHALL be `SFix<N1 + N2, F1 + F2>` holding the exact product.
-5. WHERE Q1 is answered (a), WHEN a fixed value is converted with `as` to another fixed type, an integer type or `f64` THEN the result SHALL follow Part I §1 rule 1 (SC-01) on the scaled value.
-6. WHERE Q1 is answered (a), WHEN the buck's PID is rewritten with fixed-point types and the run `startup` runs THEN every record of its `checks` stream and every duty word SHALL equal the `i32` version's, bit for bit.
+1. The system SHALL evaluate the value language (expressions, statements, patterns, calls, the methods of Appendix H) with one partial evaluator that every position calls.
+2. WHEN `a[i] += x` is evaluated THEN the index SHALL be evaluated once, and the printer SHALL print it once.
+3. WHEN an integer wider than 64 bits is an array index or a shift amount THEN the system SHALL saturate it and apply the rule of §1 (an index out of range panics, a shift by `N` or more gives the result §1.5 states).
+4. WHEN a `match` over an integer of any width covers every value THEN the system SHALL accept it without a `_` arm.
+5. WHEN `parse_hex` fills an array of integers wider than 64 bits THEN the system SHALL accept it.
+6. The system SHALL represent `Option` in the IR as an ordinary enum (tag and payload), so that `Option<Option<T>>`, a bundle field `Bit<Option<T>>` read as a value and a function with an `Option` parameter used as a value run.
 
-**SC-05. The ranged-integer ruling.**
-
-**Acceptance Criteria**:
-1. WHERE Q2 is answered (c), WHEN this feature merges THEN Appendix G SHALL close G2 naming the idiom of `examples/buck` (`min` at the writer, a `require` at the readers).
-
-**SC-06. A `where` on a signal, if adopted.**
+**EVAL-02. Known value, residual, demand-driven order (P3.2).**
 
 **Acceptance Criteria**:
-1. WHERE Q2 is answered (b), WHEN a model declares `signal code: Bit<u8> = 0 where code <= 168;` and a reaction commits 100 THEN the carrier SHALL hold 100.
-2. WHERE Q2 is answered (b), IF a commit gives the carrier a value for which its `where` is false under known control THEN the system SHALL fail the analysis with `E0230` naming the carrier, the value and the reaction that wrote it.
-3. WHERE Q2 is answered (b), IF the initial value fails the `where` THEN the system SHALL report `E0230` at elaboration naming the carrier and the initial value.
-4. WHERE Q2 is answered (b), IF a signal's `where` reads anything but this carrier, params and constants THEN the system SHALL report `E0318` naming what it reads.
-5. WHERE Q2 is answered (a), WHEN a `Ranged<0, 168>` value is computed outside its range under known control THEN the system SHALL fail the analysis with `E0230` naming the expression.
+1. The system SHALL give, for every expression, a residual IR expression, and a known value exactly where EVAL-03 requires one.
+2. WHEN the checker needs an array length or a const argument THEN it SHALL call the same evaluator in a mode that builds no IR, and what it learns SHALL be kept in `Types` or a side table, never in the POM.
+3. IF a required evaluation reaches itself (`const A: usize = B + 1; const B: usize = A + 1;`) THEN the system SHALL report `E0188` naming the chain.
 
-**Independent Test**: The buck's PID in fixed point against its `i32` run; a ranged setpoint
-written above 168 from a bench.
+**EVAL-03. Required, conditional, specialised, residual (P3.3, P3.4).**
+
+**Acceptance Criteria**:
+1. WHEN a position admits only `const` (a `const` row of T1, a trip count of ELAB-04, a selector of ELAB-03) THEN the system SHALL evaluate it to a known value, and a panic there SHALL be `E0104`.
+2. WHEN the condition of an `if` or `match` whose arm makes structure has stage `const` THEN the system SHALL reduce it, and WHEN its stage is later THEN the system SHALL reduce nothing and every arm SHALL exist.
+3. WHEN a function has an elaboration-value type in its signature THEN the system SHALL specialise it once per tuple of type arguments, const arguments and leaf sets, and SHALL call the memoised specialisation with selectors, environments and `Repr` arguments as run-time arguments.
+4. WHEN an expression is in no required position THEN the system SHALL lower it as written and SHALL NOT substitute a value it could compute (`if run_time { 1 / 0 } else { .. }` panics in the run with `E0105` only if reached).
+5. IF a `[f64; D - 1]` is declared under `if D > 0` whose arms make no structure, at `D = 0` THEN the system SHALL report `E0104`.
+6. WHEN a recursion passes one closure down (`apply(f, k - 1, f(x))`) or wraps it at each level (`grow(|x| f(x) + 1, k - 1)`) THEN the system SHALL elaborate one residual recursive function and run it.
+
+**EVAL-04. A const context is the whole value language (P3.5; CD-26, CD-48, CD-54, CD-55, CD-72, CD-73).**
+
+**Acceptance Criteria**:
+1. WHEN a form or an Appendix H method legal in a reaction is written in a `const`, a param default, a `where`, an array length, a const generic argument, a discriminant or a width THEN the system SHALL evaluate it (`if`, a block, `checked_add`, `bool::then`, the 32 `f64` methods).
+2. IF the keyword `const` is written before `fn` THEN the system SHALL report a parse error `E0900`, and any function whose call the evaluator finishes SHALL be callable in a const context.
+3. WHEN a path that resolves to a `const` item is a const generic argument THEN the system SHALL accept it.
+4. WHEN an enum has explicit discriminants THEN the system SHALL accept sparse or negative ones only under `#[repr(uN)]`, with `N` up to 128, and SHALL report `E0904` above 128.
+
+**EVAL-05. No position has a sub-language (P3.6; CD-51, CD-77, CD-19).**
+
+**Acceptance Criteria**:
+1. WHEN `let`, a pattern, `if let`, a guard, `match`, a loop, `break`, `continue`, `return`, a call of any function or an `Option` binding is written in a definition, a guard, an event argument, a selector, an initial value, a bound param value or an input of a core module THEN the system SHALL accept it, subject to the stage of the position alone.
+2. WHEN a pattern of B.3 (literal, string literal, unit struct, range, or-pattern, `@`, struct, tuple struct, array with one `..`, binding) is written where a pattern is THEN the system SHALL accept it, and IF an array pattern has a second `..` THEN the system SHALL report `E0184`.
+3. WHEN a `for` iterates an array, a range or an iterator with an irrefutable pattern THEN the system SHALL accept it.
+4. IF `break`, `continue` or `return` is written outside its target THEN the system SHALL report `E0185`.
+5. WHEN an item is declared inside a block, a literal has the suffix `usize` or `isize`, or a width is a block THEN the system SHALL accept it.
+6. WHEN the result of a `limit` is read in a reaction THEN the system SHALL give `x`, the unlimited value.
+
+**EVAL-06. A `const` choice over structure elaborates one arm (P3.7).**
+
+**Acceptance Criteria**:
+1. WHEN an `if` or `match` whose arm makes structure has a `const` condition THEN the system SHALL elaborate the arm taken alone: the other arms SHALL be type-checked, make no instance, declare no item and run no reaction.
+2. WHEN `let y = if N > 2 { ddt(x) } else { 0.0 };` is elaborated with `N = 1` THEN the design SHALL hold no `ddt` instance.
+3. IF the condition of an `if` or the range of a `for` at the statement level of a module body or of a `digital` block is later than `const` THEN the system SHALL report `E0340`.
+
+**EVAL-07. Limits and termination (P3.8; old Q3).**
+
+**Acceptance Criteria**:
+1. IF a required evaluation passes the step limit of Appendix C.2, or one function passes the specialisation limit THEN the system SHALL report `E0106`.
+2. IF the nesting of instances passes the instance-depth limit of C.2 THEN the system SHALL report `E0341`.
+3. WHEN a recursion makes no structure, in `analog` included THEN the system SHALL lower it as a residual recursive function.
+4. IF a recursion's body makes structure and its depth is not `const` THEN the system SHALL report `E0126`.
+5. IF a shift amount is negative THEN the system SHALL panic: `E0104` in a required evaluation, `E0105` in a run, naming the shift.
+
+**EVAL-08. `ddx` is the forward tangent of the residual (P3.9; CD-59, L73).**
+
+**Acceptance Criteria**:
+1. The system SHALL compute `ddx(e, p)` as the forward tangent of the residual of `e` against the leaf `p`, with the leaf rule of §14.2.3 unchanged (same branch 1, reversed branch −1, other probes and other instances constant, `limit` transparent).
+2. WHEN `e` reads a struct, a tuple, an array, an enum, an `Option` or a closure that captured an `f64` THEN the tangent SHALL have the shape of the value (`let k = v(a) * 3.0; let f = |x: f64| x * k; ddx(f(2.0), v(a))` is 6).
+3. WHEN a function is called under `ddx` THEN the system SHALL call its tangent function once, which returns the value with its tangent, one tangent function per instantiation.
+4. WHEN `ddx` is applied to a name that holds a `ddx` THEN the system SHALL give the second derivative.
+5. IF an argument with a tangent that is not identically zero passes through a call of a `fn` pointer under `ddx` THEN the system SHALL report `E0459`.
+6. WHEN the flow of a branch with no potential contribution is read THEN the system SHALL give the sum of the module's flow contributions to that branch, and under `ddx` it SHALL be a leaf that contributes 1 against itself.
+7. WHEN `i(b, a)` reads the flow of a potential branch declared `(a, b)` THEN the system SHALL give the negated flow.
+8. The system SHALL give every `f64` method of Appendix H a derivative in a column of H, `a % b` and `a.rem_euclid(b)` included, and SHALL NOT yield a silent 0 for a form it cannot differentiate.
+9. WHEN a value input is differentiated THEN the system SHALL differentiate the placer's expression (`G(v(a) * 5.0, a)` with `ddx(x, v(p))` in `G` is 5).
+
+**EVAL-09. Elaboration equals the run, bit for bit (P3.10; CD-72).**
+
+**Acceptance Criteria**:
+1. WHEN an `f64` method of Appendix H is evaluated at elaboration over the `ShiftGenerator` operands THEN the result SHALL equal, bit for bit, the result of a compiled design on the same machine.
+2. The system SHALL name the three exposures that remain (`powi`, a cached device library under another `libm`, a literal argument folded by the compiler) in Appendix C.
+
+**Independent Test**: the `Constant`, `Pattern` and `EventFunction` families of `refusal/forms.rs` are empty; the
+equality target of EVAL-09 passes; the tangent tests compare against closed forms.
 
 ---
 
-### P2: The repository documents say what is true
+### P1: Every expression has a stage and every position a limit (P4, T1)
 
-**User Story**: As a newcomer, I want the README, the docs index, the roadmap and the state file
-to describe MSL and the current solver, so that I do not learn a retired product first.
+**User Story**: As a model author, I want one ordered list that says when a value is fixed and one table that says
+what each position admits, so that "may I write this here" has one answer and one error code.
 
-**Why P2**: H13; no behavior depends on it, and each stale page misleads.
+**Why P1**: it replaces the five placement matrices, the four function classes and `E0122`.
 
-**SC-10. ROADMAP.md.**
-
-**Acceptance Criteria**:
-1. WHEN this feature merges THEN the part of `ROADMAP.md` above "Out of agent scope" SHALL present no PHDL, no Verilog-AMS front end, no Cranelift JIT and no Python bench as current, checked by a test that greps it.
-2. WHEN this feature merges THEN each open item of those lines SHALL be either kept as a line naming its `GAPS.md` id or feature, kept as a "later" line naming the decision that paused it, or dropped, and the commit message SHALL list the dropped items.
-
-**SC-11. STATE.md.**
+**STAGE-01. One ordered list of stages (P4.1).**
 
 **Acceptance Criteria**:
-1. WHEN this feature merges THEN `.specs/STATE.md`'s Handoff Snapshot SHALL hold no handoff of a feature older than `solver-restructure`, and SHALL name `.specs/features/` and git as where they are.
+1. The system SHALL give every expression a stage on the list `const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized`, the stage of a compound expression being the latest stage of its parts.
+2. The system SHALL classify `temperature()`, `simparam(..)`, `analysis(..)` and `multiplicity()` as `analysis`; a read of a discrete carrier, `prev()`, `others()` as `discrete`; `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` as `solve`; a probe, `inflow()`, `ddt`, `delay`, `limit`, `noise`, `convolve` as `continuous`; `ddx`, `ac_stim`, `bound_step` as `linearized`.
 
-**SC-12. Files of earlier eras.**
-
-**Acceptance Criteria**:
-1. WHERE Q4 is answered (a) or (c), WHEN this feature merges THEN `SPEC_DEVIATIONS.md`, `CLEANUP_PLAN.md`, `docs/audit/` and the two Annex ports of `docs/reference/` SHALL be absent.
-2. WHERE Q4 is answered (a), WHEN this feature merges THEN `VAMS-LRM-2-4.md` SHALL be absent and each `VAMS x.y` citation of `docs/spec/` SHALL name the LRM edition and section without a file link.
-3. WHERE Q4 is answered (c), WHEN this feature merges THEN the LRM SHALL sit at `docs/reference/vams-lrm-2-4.md` under a banner saying it is the informative source of the spec's `VAMS x.y` citations.
-4. WHERE Q4 is answered (b), WHEN this feature merges THEN the five items SHALL sit under `docs/archive/`, each opening with a banner naming its era.
-5. WHEN this feature merges THEN `README.md` and `docs/index.md` SHALL describe MSL, `examples/rc`, `examples/buck`, the spec, the Book and `GAPS.md`, and SHALL present no Verilog-AMS or PHDL front end as current, checked by the test of SC-10 AC 1.
-6. WHEN this feature merges THEN no file of the repository SHALL link to a removed path, checked by a test that resolves every relative Markdown link of the root documents and `docs/`.
-
-**SC-13. Records.**
+**STAGE-02. One effect (P4.2).**
 
 **Acceptance Criteria**:
-1. WHEN this feature merges THEN `GAPS.md` SHALL no longer list G1, G2, G4, G5, X1, X2 and H13, and `ROADMAP.md` SHALL no longer list G1, G2, G4 and G5 under "MSL spec gaps".
+1. The system SHALL track one effect through calls: an expression emits when it calls `emit`, directly or through a function.
+2. IF `emit` is written, or reached through a function, outside a reaction and `analog` THEN the system SHALL report `E0601`.
+
+**STAGE-03. One position, one code (P4.3, P4.4).**
+
+**Acceptance Criteria**:
+1. WHEN an expression exceeds the stage its position admits THEN the system SHALL report the code of the position (POS-01 to POS-04), whether the expression is written there or reached through a function, a `let` or a value input, and the message SHALL name the chain.
+2. The system SHALL NOT raise `E0122`; each of its cases SHALL carry the code of its position.
+3. WHEN a function of an `impl` on a module is called THEN the system SHALL judge what it reads at the call site, like any function.
+
+**STAGE-04. `#[stage]` is the contract of an intrinsic (P4.5).**
+
+**Acceptance Criteria**:
+1. The system SHALL read the stage of an intrinsic's result and the latest stage each of its parameters admits from `#[stage(S)]` on its `std` declaration, and from nowhere else.
+2. WHEN `#[stage]` is left out on an intrinsic item THEN its result SHALL have the latest stage of its arguments.
+3. The system SHALL NOT derive any rule from the namespace (`std::core::{solve, analog, structure}`) an item is declared in.
+
+**STAGE-05. A structural param (P4.6).**
+
+**Acceptance Criteria**:
+1. WHEN a param is read in a position that admits only `const` (a † row of T1) THEN the system SHALL mark it structural, and SHALL NOT mark it for any other read.
+2. WHEN every selector of a branch that has a potential contribution depends on params only THEN those params SHALL be structural (§11 rule 3), as today.
+
+**STAGE-06. `linearized` only as written in `analog` (P4.7; CD-64).**
+
+**Acceptance Criteria**:
+1. IF `ddx`, `ac_stim` or `bound_step` is written in a body `let`, a value input, a definition, a reaction or the body of a `fn` THEN the system SHALL report `E0450`.
+2. WHEN `ddx`, `ac_stim` or `bound_step` is written in a statement of an `analog` block THEN the system SHALL accept it.
+
+**POS-01. The `const` rows of T1.**
+
+**Acceptance Criteria**:
+1. IF the initializer of a `const`, an array length, the bound of a range index, a const generic argument, a discriminant, the `where` of a `fn` or an argument of a `#[stage(const)]` parameter is later than `const` THEN the system SHALL report `E0188`, and a `fn` `where` that is false SHALL be `E0127`.
+2. IF an integer or float width is later than `const` THEN the system SHALL report `E0103`.
+3. IF the stream name of an `emit` is later than `const` THEN the system SHALL report `E0602`, and IF it is no identifier THEN `E0607`.
+4. IF the argument of `include_str` is later than `const` THEN the system SHALL report `E0611`, and WHEN it is `const` THEN `include_str` SHALL be legal wherever an expression is (`E0610` retired).
+5. IF the default of a param is later than `const` THEN the system SHALL report `E0321`, or `E0323` when the excess is an `analysis`-stage read at any depth.
+6. IF a module is placed in a `const` row or in a param position THEN the system SHALL report `E0352`.
+
+**POS-02. The `param` rows of T1 (CD-85, CD-88, SC-12).**
+
+**Acceptance Criteria**:
+1. IF a bound param value (a placement's block, an alias's block, a template) is later than `param` THEN the system SHALL report `E0321`, or `E0323` for an `analysis`-stage read.
+2. IF the `where` of a param reads a later param, a carrier or a probe, or is not `bool` THEN the system SHALL report `E0318`.
+3. WHEN a module `where` reads const generics and params THEN the system SHALL check it at instantiation with `E0304`, for a generic and a non-generic module alike.
+4. IF the initial value of a signal, a port, a bundle field or a node is later than `param` THEN the system SHALL report `E0210`, or `E0323` for an `analysis`-stage read.
+5. IF the `where` of a signal reads anything but the committed value, params and constants THEN the system SHALL report `E0318`.
+
+**POS-03. The `discrete`, `analysis` and `solve` rows of T1 (CD-20, CD-21, CD-38).**
+
+**Acceptance Criteria**:
+1. IF a definition, an anonymous definition or the delay of its `after` is later than `discrete` (`y = ddt(1.0) > 0.5 after 1n;`, a read of `gmin()`) THEN the system SHALL report `E0336`.
+2. IF the argument of an `in` port is later than `discrete` THEN the system SHALL report `E0316`.
+3. IF the argument of `at` is later than `discrete`, written there or through a value input THEN the system SHALL report `E0442`.
+4. IF the `td` of a `delay` whose `max` is left out is later than `analysis` THEN the system SHALL report `E0452`, and WHEN `max` is given THEN a varying `td` SHALL be legal.
+5. IF the selector of a contribution to a branch that has a potential contribution is later than `solve` THEN the system SHALL report `E0414`; two kinds enabled together SHALL be `E0415` at elaboration when every selector is at most `param`, else `E0418` in the run.
+
+**POS-04. The `continuous`, `linearized` and `fn` rows of T1 (CD-37, SC-13).**
+
+**Acceptance Criteria**:
+1. IF a body `let`, the argument of a value input, a result expression, the event head of an `on` or an input of a core module is `linearized` THEN the system SHALL report `E0450`.
+2. IF a module is placed in a reaction body or in the body of a `fn`, a method or a closure, an event source included THEN the system SHALL report `E0350`.
+3. IF an expression stands at an `out` port THEN the system SHALL report `E0314`, and at a carrier port that is no `in` port `E0315`.
+4. IF a site reached from `analog` writes `sim` or `checks` THEN the system SHALL report `E0603`.
+5. IF `<-` or `+>` is written in a block of the wrong kind THEN the system SHALL report `E0404`, in a `fn` `E0121`, and a loose statement in a `digital` block SHALL be `E0434`.
+6. WHEN a function is called THEN its body SHALL admit what the call site admits, at most `continuous`, and an excess SHALL carry the code of the caller's position.
+
+**Independent Test**: one test per row of T1 with an expression one stage too late, written in place and reached
+through a `fn`; both give the row's code.
+
+---
+
+### P1: One rule binds every call, and a placement is an instance (P5)
+
+**User Story**: As a model author, I want a function, a method, a constructor, a core primitive and a placement to
+bind their arguments the same way, and every placement to be an instance with a path.
+
+**Why P1**: it removes "hoisted module" and the separate binders, and gives anonymous instances a path the host reads.
+
+**CALL-01. One argument rule (P5.1; CD-14, CD-28).**
+
+**Acceptance Criteria**:
+1. WHEN a function, a method written `x.f(..)` or `T::f(x, ..)`, a constructor, a core primitive or a placement is called THEN the system SHALL bind arguments positionally, then the trailing run of `Option<T>` parameters by name or left out (`None`), a `T` given for an `Option<T>` parameter being `Some`.
+2. WHEN an `Option<T>` value is given for an `Option<T>` parameter THEN the system SHALL pass it as it is (`ddt(x, Some(1e-9))`).
+3. IF a named argument is given to a function value (`fn` pointer, `Fn` bound, closure) or to a constructor THEN the system SHALL report `E0140`, and an omitted argument there SHALL be `E0141`.
+
+**CALL-02. Expected types flow inward (P5.2; CD-49, CD-50, CD-52, CD-57, CD-69, CD-71).**
+
+**Acceptance Criteria**:
+1. WHEN a literal, `None`, `[]`, `..`, a closure parameter, a generic constructor, a trait function with no `self` (`Default::default()`) or an argument of a generic placement has an expected type THEN the system SHALL check it against that type.
+2. The system SHALL infer generic and const arguments from the arguments, the param block and the expected type (`W::<16>::mk(192)` types the literal as `Int<16>`).
+3. IF the type of `None`, `[]` or a float literal is fixed only by a later use THEN the system SHALL report `E0181`; inference from later uses SHALL stay for the unsuffixed integer literal and the closure parameter.
+4. WHEN `_` is written in the type of a `let`, of a closure or in an expression's generic arguments THEN the system SHALL fill it by AC 1 and AC 2, and IF `_` is written in a signature THEN the system SHALL report `E0181`.
+
+**CALL-03. A placement is an instance (P5.3; CD-11).**
+
+**Acceptance Criteria**:
+1. WHEN `M(conns) { block }` is written as a statement, bound by a `let` or inside an expression, and elaborated THEN the system SHALL create one instance of `M` with its own path, params and items, and its records SHALL carry its path.
+2. The system SHALL NOT refuse or change the meaning of a placement because of how an implementation fuses it into its placer.
+
+**CALL-04. A value input is a connection; a result is a named value (P5.4).**
+
+**Acceptance Criteria**:
+1. WHEN an instance has a value input THEN it SHALL read the argument expression in the placer, at the stage T1 gives it.
+2. WHEN the placer reads the result of an instance several times THEN every read SHALL be the same value.
+3. IF feedback through an instance has a result that depends on its input within one solve or one microstep THEN the system SHALL report `E0353`.
+
+**CALL-05. A template is a module with some params bound; an alias is an item (P5.5, F8; CD-33, CD-34, CD-35, CD-62).**
+
+**Acceptance Criteria**:
+1. WHEN `X { p: v }` is written with `X` a module, an alias or a template value THEN the system SHALL give a template that may be applied again, and `X(conns) { block }` SHALL mean `X { block }(conns)` (`E0361` retired).
+2. WHEN an `impl` or an attribute is written on an `alias` THEN the system SHALL accept it as on a module.
+3. IF generic arguments are written on an alias or a module with no generic list, or do not match its list THEN the system SHALL report `E0187`.
+4. WHEN an alias is declared THEN the system SHALL check its block where it is declared, under the alias's own generics, whether or not a placement uses it.
+5. IF the target of an alias is an intrinsic module, a function, a type or a nature THEN the system SHALL report `E0380`.
+6. The system SHALL store in the POM only the bindings an alias wrote; the chain to its module SHALL be a derived walk.
+
+**Independent Test**: `s.o(2.0)` with an omitted `Option` parameter; an anonymous `idt(x)` whose signals the host
+reads under its own path; `impl` on an alias.
+
+---
+
+### P1: The decided fixes of the language (F1, F2, F4 to F7)
+
+**User Story**: As a model author, I want the decided rules on drives, checks, streams, diagnostics, visibility and
+generated items to be what the tool does.
+
+**Why P1**: each is a user decision of 2026-12-10; none follows from a principle.
+
+**OWN-01. Who drives (T2, F1; CD-58).**
+
+**Acceptance Criteria**:
+1. IF a module defines or commits to a carrier it does not drive THEN the system SHALL report `E0222`.
+2. IF one carrier is driven by both definitions and commits THEN the system SHALL report `E0221`.
+3. WHEN a nature has `Resolve` at an instantiation, a generic nature included THEN the system SHALL give one drive to each module that can name the carrier, the `impl` chosen with the nature's arguments.
+4. IF a direction is written on a port that is no one-driver port THEN the system SHALL report `E0310`.
+5. WHEN an initial value, a definition, a commit or a connection is written for an array of carriers THEN the system SHALL apply it to each element.
+
+**OWN-02. What `= expr` means, per drive (T2; CD-7, CD-32, CD-87, CD-126, SC-2, SC-10).**
+
+**Acceptance Criteria**:
+1. WHEN a drive has no initial value THEN it SHALL start at the `Default` of the driven type, and IF the type has none THEN the system SHALL report `E0187`.
+2. WHEN a carrier is driven by an undelayed definition THEN it SHALL need no initial value (its first evaluation is its first value), and IF an initial value is written on levels such a definition drives THEN the system SHALL report `E0338`.
+3. WHEN a module holds no drive of a resolved carrier THEN it SHALL give that carrier no initial value and need none.
+4. IF an initial value is given by a module that does not hold the drive, or twice THEN the system SHALL report `E0223`.
+5. WHEN an `in` port has `= value` and an instance connects it THEN the connection SHALL give the value and the `= value` SHALL be discarded.
+6. WHEN the top module has an `in` port THEN it SHALL start at its `= value`, else the value the host gave, else `Default`, and IF none exists THEN the analysis SHALL be refused with `E0187` naming the port.
+7. IF `= value` is written on a port of a continuous nature or on a value input THEN the system SHALL report `E0311`, and on a bundle port `E0264`.
+8. IF a node declared in a body has an initial value that a loop of potential sources contradicts THEN the system SHALL report `E0503`.
+9. IF a param has no default and nothing binds it THEN the system SHALL report `E0319`, except a param of type `Option<T>`, which SHALL be `None`.
+10. The system SHALL give a param the last value that bound it, in the order default, alias, placement, host.
+
+**CHK-01. `where` is the one check form (F2; CD-13, CD-86, CD-92, SC-4, G2, old Q2).**
+
+**Acceptance Criteria**:
+1. WHEN a signal is declared `signal code: Bit<u8> = 0 where code <= 168;` and a reaction commits 100 THEN the carrier SHALL hold 100.
+2. IF a commit gives a signal a value for which its `where` is false THEN the analysis SHALL fail with `E0231` naming the carrier, the value and the reaction.
+3. IF the initial value of a signal fails its `where` THEN the system SHALL report `E0231` at elaboration naming the carrier and the value.
+4. IF a host `set` gives a param a value that fails its `where`, or the `where` of a module that reads it, a scalar param and a leaf of a composite param alike, with or without a device pin THEN the system SHALL refuse the `set` with `E0802`.
+5. IF a param fails its `where` at elaboration THEN the system SHALL report `E0317`.
+6. IF a model calls `Option::expect` THEN the system SHALL report `E0161`; `unwrap` SHALL stay.
+
+**STRM-01. Streams are global (F4; CD-22, SC-3, H17).**
+
+**Acceptance Criteria**:
+1. The system SHALL identify a stream by its name alone across the design, its records in time order.
+2. IF two sites anywhere in the design write one stream with a field of the same name and different types THEN the system SHALL report `E0605`, and sites with disjoint field names SHALL be legal.
+3. IF a stream name is no identifier (a name with a dot included, pending open question 9) THEN the system SHALL report `E0607`.
+4. WHEN `--stream <name>` names a stream that is also the name of a signal THEN the system SHALL decode and print the stream.
+5. WHEN the simulator writes a record of its own (a `force` record, a run-time warning) THEN it SHALL write it on `sim`.
+6. WHEN a model writes `emit("log", ..)` THEN the system SHALL accept it; `log` SHALL NOT be reserved.
+
+**STRM-02. What a record carries (F4; CD-68).**
+
+**Acceptance Criteria**:
+1. The system SHALL write in every record the time `t` of its time point, the microstep `n` and the path of the instance that emitted it.
+
+**DIAG-01. The grammar is the boundary (F5; CD-39 to CD-44, CD-97, CD-111).**
+
+**Acceptance Criteria**:
+1. IF a source holds an uppercase radix prefix (`0X`), a prefixed literal with no digit (`0x_`), a `\u{}` with more than six digits or a leading `_`, `(,)`, `1..=`, `S { a, .., }`, `flip flip`, a trailing expression in `analog` or a tuple index that is not canonical (`t.01`) THEN the system SHALL report a parse error (`E0900`, or the code B.3.6 gives the form).
+2. WHEN a doc comment or an attribute is written on `analog for` or `digital for` THEN the system SHALL accept it.
+3. IF an attribute has a form its row of A.4 does not state (`#[doc("x")]`, `#[derive = "Repr"]`) THEN the system SHALL report `E0904`.
+4. IF `q.0 = 1;` is written among the items of a module body THEN the system SHALL report `E0900` "expected a place".
+
+**DIAG-02. `P` codes mean one thing (F5; CD-81, CD-83, CD-118, L83).**
+
+**Acceptance Criteria**:
+1. The system SHALL define the `Pnnnn` codes in §0.3: `P0001` means "valid by the spec, not implemented", a failed invariant is `P0004`.
+2. WHEN a form the spec forbids is written THEN the system SHALL report the spec's code and never `P0001` (the six forms of CD-81 and the four of CD-83: `E0180`, `E0183`, `E0103`, `E0184`, `E0243`, `E0311`, `E0112`, `E0204`).
+3. IF a call names something that is no function, module, struct, variant or local (`E(1.0)` on an enum name) THEN the system SHALL report `E0161` when the path does not resolve to what the position takes and `E0180` when the value is not callable.
+4. IF a trait is used as a type THEN the system SHALL report `E0189`.
+5. WHEN the check of a design fails THEN elaboration SHALL NOT run.
+
+**DIAG-03. Warnings are one channel (F5; CD-80, CD-100).**
+
+**Acceptance Criteria**:
+1. The system SHALL give every diagnostic a severity; a warning SHALL have a code `Wppnn`, be listed in the spec's tables, and change no result and no exit status.
+2. WHERE `--deny-warnings` is given, the system SHALL treat every warning as an error.
+3. WHEN a warning is raised in a run THEN the system SHALL write it as a record on `sim`.
+4. WHEN the expression of a `cross` is not finite THEN the system SHALL raise `W0501`, the crossing SHALL NOT fire and the analysis SHALL continue.
+
+**DIAG-04. Messages (F5, F6; CD-82, CD-91, CD-93, CD-103, CD-108).**
+
+**Acceptance Criteria**:
+1. WHEN the primary span of a diagnostic is in a `std` file THEN the system SHALL print that text and a label at the user's call.
+2. IF a method does not exist on its receiver, `str`, a tuple, `()` and a `fn` pointer included THEN the system SHALL report `E0161`.
+3. IF a quantity key of a nature (`access`, `units`, `abstol`) is written twice THEN the system SHALL report `E0204`.
+4. IF an `extern` declaration has a wrong ABI string or a signature that is not scalar THEN the system SHALL report `E0125`.
+5. WHEN `E0705` is reported for an input file THEN the message SHALL carry `file:line`.
+
+**VIS-01. Visibility at every member access (F6; CD-25).**
+
+**Acceptance Criteria**:
+1. IF a private field is read, written in a struct expression or named in a struct pattern, or a private method or associated item is used, from outside the module that declares it THEN the system SHALL report `E0161`.
+
+**VIS-02. Coherence (F6; CD-27, CD-36, CD-53).**
+
+**Acceptance Criteria**:
+1. IF an inherent `impl` is written outside the crate that declares the type, a nature included, or on a primitive type or a type form outside `std` THEN the system SHALL report `E0187`.
+2. WHEN a crate implements a trait of another crate for its own module, nature or alias THEN the system SHALL accept the `impl`.
+3. IF two impls of one trait apply to some type, defaults applied to their headers first and a derive counted as an impl THEN the system SHALL report `E0187`.
+
+**VIS-03. Every declaration is checked (F6; CD-29).**
+
+**Acceptance Criteria**:
+1. WHEN a crate is checked THEN the system SHALL check every declaration of it, used or not, and report its errors.
+
+**GEN-01. Generated items form arrays (F7.1; CD-3, CD-63, CD-84, L76, L94).**
+
+**Acceptance Criteria**:
+1. WHEN an item is declared under a generation `for` THEN the system SHALL declare an array keyed by iteration (`for k in 0..3 { pub signal q: .. }` declares `q[0..3]`), and the parent SHALL reach `m.q[1]`.
+2. WHEN an inner `if` elaborates the item for some iterations only THEN the array SHALL hold an element for those iterations alone.
+3. IF an element that was not elaborated, or an index out of range, is read with an index known at elaboration THEN the system SHALL report `E0342`, and WHEN the index is known only in the run THEN the run SHALL fail with `E0105`.
+
+**GEN-02. One reach rule (F7.2; L95, L96).**
+
+**Acceptance Criteria**:
+1. WHEN a path `a.b[i].c` goes through named or generated instances to a `pub` item THEN the system SHALL resolve it, whatever kind of item it is and whatever its module places (`v(r.h.n)`, a child's node connected to another placement).
+2. IF the path names an item that is not `pub` THEN the system SHALL report `E0343`, and IF it names no item THEN `E0161`.
+3. The system SHALL let the host reach every item of the metadata, `pub` or not (§21 rule 5).
+
+**GEN-03. The path of an anonymous instance (F7.3; CD-11, CD-120).**
+
+**Acceptance Criteria**:
+1. WHEN a placement has no `let` of its own THEN its path component SHALL be `<module>#[<k>]`, `<module>` the name of the module, alias or template-holding name at its head, and `k` its 0-based position as written among the anonymous placements of that name: the module body first, then the behavior blocks in file order.
+2. WHEN the head of an anonymous placement is no path (`mk()(x)`) THEN `<module>` SHALL be the name of the module its one leaf resolves to.
+3. WHEN an enclosing loop is unrolled THEN the component SHALL append its index, outermost first (`idt#[0][1]`).
+4. WHEN a placement is pruned by EVAL-06 THEN its `k` SHALL stay a gap and the host naming it SHALL get `E0801`.
+5. WHEN `run` prints its default table THEN it SHALL hide the items of anonymous instances.
+
+**CODE-01. The code map (§1.8 of the model; GAPS "codes").**
+
+**Acceptance Criteria**:
+1. The system SHALL NOT raise `E0122`, `E0131`, `E0132`, `E0134`, `E0361`, `E0443` or `E0610`, and the spec's tables SHALL NOT list them.
+2. The system SHALL raise each new code from a source in a test: `E0106`, `E0164`, `E0189`, `E0231`, `E0459`, `E0607`, `W0101`, `W0501`.
+3. The system SHALL raise from a source every code the spec lists, except `E0123`, `E0124`, `E0371` to `E0374` (owner `foreign-models`) and `E0807` to `E0809` (owner `gradients`), each a row of `code_owners.tsv` naming that feature.
+4. The spec SHALL reword the rows `E0125`, `E0126`, `E0133`, `E0162`, `E0188`, `E0210`, `E0304`, `E0318`, `E0380`, `E0382`, `E0441`, `E0450`, `E0457`, `E0601` and `E0611` as the design's code map states.
+
+**EXC-01. Fifteen exceptions, listed (§4 of the model).**
+
+**Acceptance Criteria**:
+1. The spec SHALL state each of the fifteen exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces.
+2. WHEN `e1 || e2` or `e && guard` is written in an event position THEN the system SHALL build an event value, and IF `!` is applied to an event there THEN the system SHALL report `E0440`.
+3. The system SHALL connect discrete natures by name and continuous natures by quantity names.
+
+**Independent Test**: a test per AC; the code guard of `piperine-repository-guards` lists no retired code and every
+new one.
+
+---
+
+### P1: Nothing is refused "not supported yet" (the refusal table)
+
+**User Story**: As a model author, I want every form the grammar derives to run or to be refused with a code of the
+spec, so that `P0001` stops being the answer to a valid program.
+
+**Why P1**: the user's mandate of 2026-12-10 ("Implementar TUDO. Sem GAPS.", CD-77). 522 rows today, 496 `Unswept`.
+
+**REF-01. The `Constant` family, 99 rows (P3.5).**
+
+**Acceptance Criteria**:
+1. WHEN a row of the `Constant` family is reached THEN the system SHALL evaluate the form; a type error SHALL be `E0180`, a failure a panic `E0104`, a run past the bound `E0106`, and the family SHALL be deleted.
+
+**REF-02. The `Pattern` family, 24 rows (P3.6).**
+
+**Acceptance Criteria**:
+1. WHEN a row of the `Pattern` family is reached THEN the system SHALL match the pattern; a pattern over a type it cannot match SHALL be `E0180`, and the family SHALL be deleted.
+
+**REF-03. The `EventFunction` family, 11 rows (P2.2, P2.6; L75).**
+
+**Acceptance Criteria**:
+1. WHEN a function returning `Event` has a guarded or binding `match` arm, `if let`, a loop, `break`, `continue`, a bare `return` or a pattern `let` THEN the system SHALL elaborate it, and IF the head of an `on` has more than one leaf set at run time THEN the system SHALL report `E0133`.
+
+**REF-04. The `Value` family, 212 rows.**
+
+**Acceptance Criteria**:
+1. WHEN a row of the `Value` family names a form the spec makes legal THEN the system SHALL run the form, and WHEN it names a form the spec refuses THEN the system SHALL report the code the design's refusal map gives its sub-family (`E0112`, `E0121`, `E0125`, `E0133`, `E0140`, `E0161`, `E0180`, `E0183`, `E0185`, `E0187`, `E0188`, `E0189`, `E0222`, `E0342`, `E0343`, `E0404`).
+2. The system SHALL keep exactly four rows of the family, `ExternFunction`, `ExternModule`, `CallOfFunctionWithNoBodyExtern` and `CallOfGenericExternFunction`, each owned by `foreign-models` with its GAPS row.
+
+**REF-05. The `Analog` family, 70 rows.**
+
+**Acceptance Criteria**:
+1. WHEN a row of the `Analog` family names a form the spec makes legal THEN the system SHALL run it, and WHEN it names a refusal THEN the system SHALL report the code of its sub-family (`E0141`, `E0180`, `E0188`, `E0206`, `E0244`, `E0351`, `E0410`, `E0413`, `E0416`, `E0451`, `E0459`, `E0702`, `E0703`, `E0706`).
+
+**REF-06. The `Digital` family, 31 rows.**
+
+**Acceptance Criteria**:
+1. WHEN a row of the `Digital` family names an operation on an array of carriers, a `let` in a definition or a carrier of a single-variant enum THEN the system SHALL run it, and WHEN it names a refusal THEN the system SHALL report `E0112`, `E0187`, `E0188`, `E0211`, `E0224`, `E0230`, `E0342` or `E0105` as its sub-family states.
+
+**REF-07. The `Structure` family, 41 rows.**
+
+**Acceptance Criteria**:
+1. WHEN a row of the `Structure` family names a template array, a generated item, an initial value, a param of an elaboration-value type, a const argument or an instance form the spec makes legal THEN the system SHALL run it, and WHEN it names a refusal THEN the system SHALL report `E0126`, `E0180`, `E0210`, `E0311`, `E0314`, `E0342` or `E0353` as its sub-family states.
+
+**REF-08. The `Generics` family, 10 rows.**
+
+**Acceptance Criteria**:
+1. WHEN a row of the `Generics` family is reached THEN the system SHALL run the form (`Default::default()`, a discriminant expression) or report `E0161`, `E0180`, `E0187` or `E0904` as its sub-family states.
+
+**REF-09. The `Item` family, 24 rows.**
+
+**Acceptance Criteria**:
+1. WHEN an item stands where the grammar does not place it THEN the system SHALL report a parse error or `E0383`, `E0121` or `E0303`; value items in a block SHALL be legal, and the family SHALL be deleted.
+
+**REF-10. The end state is guarded (CD-77).**
+
+**Acceptance Criteria**:
+1. The system SHALL hold in `refusal/forms.rs` no row with `RefusalOwner::Unswept` and no row owned by `spec-closure`, and `tests/support/unswept_count.txt` SHALL read 0.
+2. The system SHALL pin by a guard the count and the owner of the rows that stay: four, plus any row the task finds whose text is only about an `extern` function with no body, each owned by `foreign-models`.
+3. WHEN a phase empties a row of the table THEN the same commits SHALL delete the row.
+4. The task breakdown SHALL enumerate, with the outcome of each, the rows no sub-family pattern names (the design lists twenty-one).
+
+**Independent Test**: the guard over `forms.rs`; for each sub-family one test that runs a form and one that shows the
+code of a refusal.
+
+---
+
+### P2: Owner, solver, ABI and host defects are fixed as decided (F9)
+
+**User Story**: As a user of the simulator, I want the decided defects of execution, the ABI and the host fixed, so
+that runs give the results the spec states.
+
+**Why P2**: no language rule is involved; they do not block the redesign and land after it.
+
+**CORE-01. The instant and time (CD-4, CD-5, CD-6, CD-8, CD-9, CD-89, CD-90).**
+
+**Acceptance Criteria**:
+1. WHEN two reactions commit to one signal at one instant THEN the last reaction in source order over the body SHALL win (commit sites numbered in source order; ABI §9.2).
+2. WHEN an operating point is computed THEN the definitions SHALL settle before the first solve, and no `cross` SHALL fire from the unsettled state.
+3. WHEN a `dc` sweep runs THEN the discrete side SHALL start once per sweep, not once per point.
+4. WHEN the step clamp acts at a scheduled reaction THEN the solver SHALL land on the tick, and the reaction SHALL read the solution at that tick.
+5. WHEN an analysis has no time (`op`, `dc`, the operating point of `ac`) THEN no `at` SHALL be armed.
+6. WHEN a stop time lies between two ticks THEN the system SHALL round it by rule T2 of Part V, and IF it is out of range THEN the system SHALL report `E0502`.
+7. WHEN `E0502` is reported THEN it SHALL name the instance, the statement (`at` or commit) and the instant.
+
+**CORE-02. Verdicts and run-time values (CD-10, CD-12, CD-94).**
+
+**Acceptance Criteria**:
+1. WHEN a `cover` is never hit THEN the test SHALL NOT fail for it, and the verdict SHALL count its hits by kind.
+2. WHEN `clamp` is applied to NaN THEN the result SHALL be NaN.
+3. IF `clamp` is called in a reaction with crossed bounds THEN the run SHALL fail with `E0105` and a message of the runtime, not a raw Rust panic.
+
+**CORE-03. Host params and run keys (CD-23, H3, H5, H16, H18).**
+
+**Acceptance Criteria**:
+1. WHEN the host prints a param that is not scalar THEN the system SHALL print it leaf by leaf (`Top.p.x`).
+2. WHEN the host sets a param with no device pin that nothing derives from THEN the system SHALL accept the `set`.
+3. WHERE the run key `ttol` or `dt_min` is given, the system SHALL use it as the session's crossing time tolerance or the transient's minimum step.
+4. WHEN a single root file has a stem that is a keyword or `std` (`module.msl`) THEN the system SHALL name its crate `<stem>_` and SHALL NOT report `E0171`.
+
+**CORE-04. The device ABI (CD-24, CD-45, CD-79, CD-98, CD-99, CD-101, SC-31).**
+
+**Acceptance Criteria**:
+1. IF a device declares `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of one written facet, a `size` that differs from the structure read, or a default shape that fails validation THEN the owner SHALL refuse the device at load or bind, naming the rule.
+2. WHEN a device gives an array parameter one value per element (ABI §2.5, the long form) THEN the thunk SHALL accept it.
+3. WHEN a device has no reactions THEN the default `react` of the trait SHALL return `FAULT`.
+4. The solver SHALL recognise a known-flag layout field by what ABI §5.3 states, for `SESSION_PARAMETER` pins alone.
+
+**CORE-05. The solvers (CD-104, L62, §4.7-c).**
+
+**Acceptance Criteria**:
+1. WHEN `cross(e)` has no `etol` THEN its default SHALL be the `abstol` of the quantity of the probes `e` reads when they are all of one quantity, else the session default.
+2. IF a `switch` branch joins two floating nodes with an undriven control THEN the solve SHALL fail with `E0503` and SHALL NOT panic.
+3. WHEN a `dc` sweep runs a design with a record stream THEN the system SHALL deliver the records, one group per point.
+
+**Independent Test**: one test from source per AC through `Session`; the ABI cases through `piperine-device-fixtures`.
+
+---
+
+### P2: Fixed point is a library (F3)
+
+**User Story**: As the designer of the buck, I want fixed-point types with operators, so that the PID says what it
+means without scale factors in names.
+
+**Why P2**: G1; it rests on the operator traits (NAME-07) and on const expressions in trait arguments (EVAL-04).
+Pending open question 8: the approval of 2026-11-18 was for a core type.
+
+**FIX-01. `SFix` and `UFix` in `std::values` (F3; G1, old Q1).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `SFix<const N: usize, const F: usize>` and `UFix<N, F>` in `std::values` as structs over `Int<N>` and `UInt<N>` with `#[derive(Repr)]`, written in MSL with no intrinsic.
+2. WHEN `SFix::<16, 4>::from(2.5)` is evaluated THEN the value SHALL hold the bits of the `Int<16>` 40, and `to_f64()` SHALL give 2.5.
+3. WHEN two fixed values of equal `N` and `F` are added THEN the result SHALL be the sum of their integer values, wrapping as `Int<N>` does.
+4. IF two fixed values of different `F` are added or compared THEN the system SHALL report `E0180` naming the missing impl.
+5. WHEN `SFix<N, F>` is multiplied by `SFix<M, G>` THEN the result SHALL be `SFix<{N + M}, {F + G}>` holding the exact product.
+6. WHEN the buck's PID is rewritten with fixed-point types and the run `startup` runs THEN every record of its `checks` stream and every duty word SHALL equal the `i32` version's, bit for bit.
+
+**Independent Test**: the buck's PID in fixed point against its `i32` run.
+
+---
+
+### P2: The texts agree with the rules (F10)
+
+**User Story**: As a reader, I want the spec, the ABI document and the Book to say what the tool does.
+
+**Why P2**: text only; the Book part ends at the user's Book review gate.
+
+**TEXT-01. The spec's own contradictions (SC-5 to SC-8, SC-11, SC-14 to SC-17, SC-19 to SC-22, SC-24, SC-25, SC-27 to SC-30; CD-95, CD-96, CD-105 to CD-110, CD-119).**
+
+**Acceptance Criteria**:
+1. WHEN the feature merges THEN `docs/spec/` SHALL state each of the text decisions above as decided, and no two sections SHALL disagree on them.
+2. The system SHALL run `piperine check` over every example of the spec that is marked as a complete program, in a guard (SC-20).
+
+**TEXT-02. The ABI document (CD-112 to CD-117, CD-140).**
+
+**Acceptance Criteria**:
+1. WHEN the feature merges THEN `docs/abi/` SHALL state CD-112 to CD-117 as decided, every `ABI §n.m` citation SHALL resolve (guard), and `analysis(Static)` SHALL read `is_static()`.
+
+**TEXT-03. The Book (CD-121 to CD-148, and what the model changes in its listings).**
+
+**Acceptance Criteria**:
+1. WHEN the feature merges THEN the Book SHALL state CD-121 to CD-148 as decided, SHALL hold no `.expect(`, no per-instance stream and no `$` path, and every listing SHALL keep its row of `tests/book/inventory.tsv`.
+2. WHEN the Book changes THEN the Book and Spec artifacts SHALL be republished and the merge SHALL wait for the user's Book review.
+
+---
+
+### P2: Proof and records
+
+**User Story**: As the maintainer, I want every row this feature claims to close shown closed by a test or a
+statement, and the tracking files rewritten.
+
+**Why P2**: it is the last phase; it cannot start before the rest.
+
+**PROOF-01. Four rows decided by a re-run (L58, §4.7-b, D3, H9).**
+
+**Acceptance Criteria**:
+1. WHEN `AckWithin`, `limvds` as a function value, integers wider than 64 bits through the compiled backend, a source that raises `E0333`, and generation in a module body are run THEN each SHALL pass, and its GAPS row SHALL be closed naming the test.
+
+**PROOF-02. The unproven rows (U1, U3, U4, U6, U8; SC-22 to SC-25).**
+
+**Acceptance Criteria**:
+1. WHEN the feature merges THEN each remaining `.cir` fixture SHALL have an MSL twin under `ToleranceContract`, with no tolerance retuned.
+2. WHEN the feature merges THEN the buck's S1 at 3.3 V and S1b SHALL run, and the galleries of Appendices D, E and F SHALL be checked, elaborated and run, `Dram1T1C` with its `analog` block included.
+3. The system SHALL hold a test from source naming each Part V rule U6 lists (record order in a microstep, tick rounding T2 to T4, `E0502`, `E0506`, a crossing between sweep points, a rejected step leaving no record).
+4. WHEN `ac` runs a design with a digital part, and a `dc` sweep crosses a threshold THEN the results SHALL match the analytic values the tests state.
+
+**PROOF-03. What the old spec still owes (G4, G5, X1, X2, H13, SC-1).**
+
+**Acceptance Criteria**:
+1. WHEN a reaction and a param default compute `5000.7 as u10`, `-3.9 as u10`, `f64::NAN as i8`, `-200.5 as i8`, `1e300 as i64`, `-0.5 as u8`, `300u16 as u8`, `-1i8 as u4`, `-1i4 as i8` THEN both SHALL give 1023, 0, 0, -128, 9223372036854775807, 0, 44, 15 and -1.
+2. WHEN a reaction and a param default compute `1u8 << 9`, `200u8 >> 8`, `-100i8 >> 9`, `100i8 >> 9` and `1u8 << 300u16` THEN both SHALL give 0, 0, -1, 0 and 0.
+3. WHEN the trace of §15.1 runs from source THEN its records SHALL list the instants, the applied values and the reactions in the order §15.1 and `index.md` §0.5 state after their rewrite to the solve-then-react order.
+4. WHEN the feature merges THEN Appendix C.2.3 and G.38 SHALL say per item what runs, naming the test, and the twelve bare `VAMS x.y` citations SHALL name the LRM edition.
+
+**PROOF-04. The records (GAPS, ROADMAP, Appendix G, U2, U9, U11).**
+
+**Acceptance Criteria**:
+1. WHEN the feature merges THEN `GAPS.md` SHALL list no row of the 48 in scope, SHALL give each of the 35 outside rows the owner this spec names, and its counts SHALL match its rows.
+2. WHEN the feature merges THEN Appendix G SHALL record G1 and G2 with the answer, G.67 and G.68 SHALL be closed, and `.specs/STATE.md` SHALL hold the decisions of this feature as `MD` entries.
+3. The system SHALL run the full gate of `CLAUDE.md` once, at final verification.
+
+---
+
+## Changes to programs accepted today
+
+Every program that checks and runs on `main` c4cb78069 and would be refused, or would behave otherwise, after this
+feature. The list is §1.10 of the model: it was made from every "error", "removed" and "fixed" row of the coverage and
+from the critics' probes. It is what was found; COMPAT-01 makes each phase re-check its part against the test suite.
+
+**COMPAT-01. The list is complete and pinned.**
+
+**Acceptance Criteria**:
+1. The system SHALL hold, for every row of the four tables below, a test from source that shows the outcome after the change.
+2. WHEN a phase starts THEN its first task SHALL run the test suite of `main` against the phase's rules and list every test whose outcome changes.
+3. IF a program accepted on `main` changes outcome and is in no row below THEN the phase SHALL stop, add the row to this section and wait for the user's word on it.
+
+**COMPAT-02. What does not change is pinned too.**
+
+**Acceptance Criteria**:
+1. The system SHALL keep the outcome of every program of the "Not a change" list below, each held by a test.
+2. WHILE a closure, an iterator or a text is chosen, assigned or built in a loop at run time, the system SHALL keep running it as today, and a param that chooses one SHALL stay settable.
+
+### Removed from the language
+
+| Change | Required by | Requirement |
+| --- | --- | --- |
+| `const fn` (the keyword); `Option::expect`; order on `bool` and `Option<bool>` | CD-26, CD-92, CD-16 | EVAL-04, CHK-01, NAME-07 |
+| Uppercase radix prefixes, digit-less prefixed literals, long `\u{}`, `(,)`, `1..=`, `S { a, .., }`, `flip flip`, a trailing expression in `analog`, non-canonical tuple indexes | CD-39 to CD-43, CD-111 | DIAG-01 |
+| `None`, `[]` and float literals typed from later uses; sparse or negative discriminants without `#[repr(uN)]` | CD-49, CD-48 | CALL-02, EVAL-04 |
+
+### Accepted today, refused after
+
+| Change | Required by | Requirement |
+| --- | --- | --- |
+| A port, a signal, a `let` or a param named `gnd` (probes `g4`, `g5`, `g7`); the author renames it (`vss`, `gnd_pin`) | SC-9 as decided, `E0457` | NAME-05 |
+| A function parameter, a closure parameter, a loop variable or a pattern binding named `gnd` (probes `g3`, `g7`) | the model's extension of SC-9; open question 4 | NAME-05 |
+| A named argument in a call of a closure (`f(x: n)`, the name ignored today) | CD-28, `E0140` | CALL-01 |
+| `alias D = ddt {};` | CD-33, `E0380`; open question 2 | CALL-05 |
+| A `fn` that places a module: `fn ev(x: f64) -> Event { cross(x) }` used in `on ev(..)` | CD-37, `E0350` | POS-04 |
+| A continuous definition: `y = ddt(1.0) > 0.5 after 1n;` | CD-38, `E0336` | POS-03 |
+| Forms that pass today's constancy check of `delay` and `convolve` without being shown constant | CD-21, `E0452`, `E0458` | POS-03, SM-08 |
+| An initial value on a body node that an ideal source contradicts | CD-7, `E0503` | OWN-02 |
+| `= value` on a continuous port or on a bundle port | CD-87, `E0311`, `E0264` | OWN-02 |
+| An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature | CD-27 applied to natures, `E0187`; open question 5 | VIS-02, NAME-06 |
+| An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls | CD-27, CD-31, CD-35, CD-36; `E0187`, `E0162` | VIS-02, NAME-03, CALL-05 |
+| `#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice | CD-44, CD-103; `E0904`, `E0204` | DIAG-01, DIAG-04 |
+| A private field read, struct expression or struct pattern from outside; an unused declaration with an error | CD-25, CD-29 | VIS-01, VIS-03 |
+| Two traits that both give a method to one receiver (the first in declaration order links silently today). One cause is new: the operator traits put `add`, `sub`, `mul`, `div`, `rem`, `neg`, `lt`, `le`, `gt`, `ge` and `cast` among the trait functions of the number types, so a user trait with one of these names implemented for a number type meets them | G.67 closed, `E0164`; open question 5 | NAME-06, NAME-07 |
+| Two inherent `impl`s with overlapping headers that declare one function name (probes `d1`, `d3`) | `E0162`; no decision behind it; open question 5 (d) | NAME-06 |
+| A stream name with a dot; two sites anywhere in the design that write one stream with a same-named field of different types (`emit("log", msg: 3u8)` beside `std`'s `log(severity, msg: str)`, probe `s1`, legal today because streams are per instance) | CD-22, `E0607`, `E0605` | STRM-01 |
+| A host `set` that fails a param's `where`, in every path | CD-13, CD-86, `E0802` | CHK-01 |
+| Hand-written devices: `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of a facet, a wrong `size`, an invalid default shape | CD-24, CD-45, CD-99, CD-101 | CORE-04 |
+
+### Runs today, behaves otherwise after
+
+| Change | Required by | Requirement |
+| --- | --- | --- |
+| An anonymous instance has its own path and params, and its records carry its path (they were its placer's); `<module>$<k>` becomes `<module>#[<k>]`; the default table of `run` hides anonymous instances | CD-11, CD-120 | CALL-03, GEN-03 |
+| A stream is one for the design, addressed by name, not per instance | CD-22 | STRM-01 |
+| A record carries `t` and `n` (the tick is printed today): every record golden moves | CD-68 | STRM-02 |
+| The instance of an arm not taken by a `const` `if`/`match` does not exist: its reactions no longer run or emit | P3.7; open question 17 | EVAL-06 |
+| `x as T` with `x: T` warns (`W0101`); a non-finite `cross` expression warns (`W0501`) | CD-80, CD-100 | NAME-10, DIAG-03 |
+| `Tr::f(c)` with `c` a discrete carrier and `Tr` implemented for both the nature and its value calls the nature's impl; today it calls the value's (probe `r2`: `Tw::twice(c)` is 2 today, 1 after, as `c.twice()` already is) | P1.9 | NAME-06 |
+| A param read only by a condition or index that chooses which node a probe reads is structural today and settable after: `info` prints `structural false` and a host `set` stops being `E0803` (probe `q3`). A relaxation | P2.3 | ELAB-02 |
+| Results that move because a defect is fixed: commit-site numbering (CD-4), definitions settled before the first solve (CD-5), the discrete side per sweep (CD-6), landing on the tick (CD-8), no `at` in a timeless analysis (CD-9), verdicts by kind (CD-10), `clamp` of NaN (CD-12), the default `etol` (CD-104), stop time rounding (CD-89) | each entry | CORE-01, CORE-02, CORE-05 |
+| The code of a diagnostic, for a program refused before and after: `E0122` becomes the code of the position; `E0443` for a `cross` or `at` placed in a reaction body becomes `E0350` (probe `cr`); `E0210` for an `analysis`-stage read in an initial value becomes `E0323` | P4.4, P2.7, SC-12 | STAGE-03, ELAB-06, POS-02 |
+| A single root file named by a keyword (`module.msl`): `E0171` today, the crate `module_` after | H18; open question 21 | CORE-03 |
+
+### Refused today, legal after, with no decision behind it
+
+Each removes an exception (open question 14).
+
+| Change | Required by | Requirement |
+| --- | --- | --- |
+| A function named `changed`, `prev`, `others` or `inflow` in any `impl`, of a value type too (`E0131` today, probe `o3`); on a nature it hides the carrier method, still called by path | P1.9 | NAME-06 |
+| A literal index past the end of a commit target, `xs[7] <- 7;` (`E0104` today, probe `c3`): a panic in the run if reached | P2.3, CD-70 | ELAB-02 |
+| `()` as a record field (`E0606` today), as a carried type (`E0112`) and as a field of a `#[derive(Repr)]` struct (`E0110`) | P1.12 | NAME-08 |
+| A reference to a discrete carrier bound, passed or returned where the type is written: `let c: Bit<u8> = a;`, `fn pass(c: Bit<u8>) -> Bit<u8>` (`E0133` today, probe `l3`) | P2.8 | ELAB-07 |
+| A `cross` or an `at` placed in an `analog` block (`E0443` today, probe `ca`) | P2.7, T1 | ELAB-06 |
+| A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today) | P1.9, P1.10 | NAME-06 |
+
+### Not a change
+
+`ddx`, `ac_stim` and `bound_step` in a body `let`, a value input or a `fn` are refused today and stay refused (CD-64).
+A field or a variant named `gnd` is legal and stays legal; an item named `gnd`, a `mod` included, is `E0457` and stays
+so. `Sink(if p > 0.0 { a } else { b })` with `p` a param is legal and stays legal, `p` structural. A commit to an
+element chosen at run time (`mem.msl`), an emitted struct or enum with `#[derive(Repr)]` (`rv.msl`), `ddx` of a value
+input (`vi.msl`, 5), `ddx` through `as f32` (`f32.msl`, 0), an inherent function beside a trait function on a nature
+(`am.msl`), a nature with several `impl Resolve` (`rs1.msl`), a `u8` carrier an undelayed definition drives with no
+initial value (`t1.msl`) and an unbound `Option<u8>` param (`t3.msl`) run today and run the same after.
+`emit("log", ..)` is legal and stays legal. `delay(x, td, max: m)` with a varying `td` stays legal. A param that alone
+selects a branch kind is structural and stays so. Which params are structural stays as today, with the one relaxation
+listed above.
 
 ---
 
@@ -250,78 +1114,272 @@ to describe MSL and the current solver, so that I do not learn a retired product
 - WHEN `0.0 as UInt<1>` and `1.9999 as UInt<1>` are computed THEN the system SHALL give 0 and 1.
 - WHEN `-0.0 as i8` is computed THEN the system SHALL give 0.
 - WHEN a shift amount equals `N - 1` THEN the system SHALL give the ordinary shift.
-- WHEN a shift amount is of a wider type than the operand (`1u8 << 300u16`) THEN the system SHALL give 0.
-- IF `solver-hygiene` merges after this feature and rewrites a C.2 row this feature also touched THEN that feature's text SHALL win for its rows (this feature edits none of them).
+- WHEN a generated array has no element (`for k in 0..0 { pub signal q: .. }`) THEN a read `m.q[0]` SHALL be `E0342`.
+- WHEN a module holds two anonymous placements `a::Filter(x)` and `b::Filter(x)` THEN their paths SHALL be `Filter#[0]` and `Filter#[1]`, counted by the last segment.
+- WHEN a body holds `let idt = ..` under a `for` and an anonymous `idt(x)` THEN the paths `idt[0]` and `idt#[0]` SHALL name two different things.
+- IF a recursion's type or const arguments grow at each level THEN the system SHALL stop at the specialisation limit with `E0106`.
+- IF a contribution to a branch reads the flow of that branch and the branch has no potential contribution THEN the system SHALL report `E0353`.
+- WHEN `Tr::f(x)` is written with `x` a carrier and `Tr` implemented for the nature and for its value THEN the system SHALL choose the nature's impl.
+- WHEN a user nature implements `Add` and `a + b` is written on two carriers of it THEN the system SHALL give the result the amendment of phase 0 states for it (design item D-10: the operator as the path form `Add::add(a, b)`, so that it equals `a.add(b)`).
+- IF a library implements a trait with a function `changed` for `Bit<u8>` THEN `x.changed()` in a crate that depends on it SHALL be `E0164`.
 
 ---
 
-## Gaps closed
 
-| GAPS id | Closed by | How |
-| ------- | --------- | --- |
-| G1 fixed-point type | SC-03, SC-04 | ruled by the user (Q1); adopted and implemented, or declined in Appendix G |
-| G2 ranged integer | SC-03, SC-05, SC-06 | ruled by the user (Q2); a `where` on a signal or a ranged type, or declined with the idiom |
-| G4 float to `UInt<N>`/`Int<N>` outside the range | SC-01 | the provisional rule becomes Part I §1 rule 1 |
-| G5 shift by `N` or more | SC-02 | the provisional rule and the negative amount (Q3) become spec text |
-| X1 §15 describes a solver that is gone | SC-07, SC-08 | rewritten to MD-62's order, except the sentences `solver-hygiene` owns; pinned by tests from source |
-| X2 C.2.3 and G.38 say "nothing is executed" | SC-09 | per-item status with owner |
-| H13 stale repository documents | SC-10, SC-11, SC-12 | rewritten, removed or moved (Q4) |
+## Coverage
 
-No error code of `GAPS.md` §10 belongs here. Two codes may be added: `E0230` (Q2 (a) or (b)) and
-the use of `E0106` (from `params-and-io` Q2) for fixed-point mismatches.
+Every decision, every `GAPS.md` row in scope and every family of the refusal table, with the requirement that
+covers it. Where two are named the first states the rule. No row is deferred. The tables are generated and
+checked for completeness (148 CD, 31 SC, 48 rows, 522 refusals); the outside rows are the Out of Scope table.
+How each is resolved (implemented, an error with a code, removed, text, a fixed defect) is §3 of the model,
+carried into the design's phase plan.
+
+### Decisions CD-1 to CD-148
+
+| Id | Requirement | Id | Requirement | Id | Requirement | Id | Requirement |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| CD-1 | EVAL-01 | CD-38 | POS-03 | CD-75 | EVAL-01 | CD-112 | TEXT-02 |
+| CD-2 | NAME-04 | CD-39 | DIAG-01 | CD-76 | ELAB-07, CALL-02 | CD-113 | TEXT-02 |
+| CD-3 | GEN-01 | CD-40 | DIAG-01 | CD-77 | REF-01 to REF-10 | CD-114 | TEXT-02 |
+| CD-4 | CORE-01 | CD-41 | DIAG-01 | CD-78 | EVAL-01 | CD-115 | TEXT-02 |
+| CD-5 | CORE-01 | CD-42 | DIAG-01 | CD-79 | CORE-04 | CD-116 | TEXT-02 |
+| CD-6 | CORE-01 | CD-43 | DIAG-01 | CD-80 | NAME-10, DIAG-03 | CD-117 | TEXT-02 |
+| CD-7 | OWN-02 | CD-44 | DIAG-01 | CD-81 | DIAG-02, NAME-09 | CD-118 | DIAG-02 |
+| CD-8 | CORE-01 | CD-45 | CORE-04 | CD-82 | DIAG-04, DIAG-02 | CD-119 | TEXT-01 |
+| CD-9 | CORE-01 | CD-46 | EVAL-01 | CD-83 | DIAG-02 | CD-120 | GEN-03 |
+| CD-10 | CORE-02 | CD-47 | NAME-06 | CD-84 | GEN-01 | CD-121 | TEXT-03 |
+| CD-11 | CALL-03, GEN-03 | CD-48 | EVAL-04 | CD-85 | POS-02, CHK-01 | CD-122 | TEXT-03 |
+| CD-12 | CORE-02 | CD-49 | CALL-02 | CD-86 | CHK-01 | CD-123 | TEXT-03 |
+| CD-13 | CHK-01 | CD-50 | CALL-02 | CD-87 | OWN-02 | CD-124 | TEXT-03 |
+| CD-14 | CALL-01 | CD-51 | EVAL-05 | CD-88 | POS-02 | CD-125 | TEXT-03, POS-03 |
+| CD-15 | NAME-07 | CD-52 | CALL-02 | CD-89 | CORE-01 | CD-126 | TEXT-03, OWN-02 |
+| CD-16 | NAME-07, NAME-08 | CD-53 | VIS-02 | CD-90 | CORE-01 | CD-127 | TEXT-03 |
+| CD-17 | EVAL-01 | CD-54 | EVAL-04, SM-06 | CD-91 | DIAG-04 | CD-128 | TEXT-03 |
+| CD-18 | NAME-07 | CD-55 | EVAL-04 | CD-92 | CHK-01 | CD-129 | TEXT-03 |
+| CD-19 | EVAL-05, EVAL-08 | CD-56 | NAME-05 | CD-93 | DIAG-04 | CD-130 | TEXT-03 |
+| CD-20 | POS-03 | CD-57 | CALL-02 | CD-94 | CORE-02 | CD-131 | TEXT-03 |
+| CD-21 | POS-03 | CD-58 | OWN-01 | CD-95 | TEXT-01 | CD-132 | TEXT-03 |
+| CD-22 | STRM-01 | CD-59 | EVAL-08 | CD-96 | TEXT-01 | CD-133 | TEXT-03 |
+| CD-23 | CORE-03 | CD-60 | NAME-05 | CD-97 | DIAG-01 | CD-134 | TEXT-03, ELAB-08 |
+| CD-24 | CORE-04 | CD-61 | ELAB-06 | CD-98 | CORE-04 | CD-135 | TEXT-03 |
+| CD-25 | VIS-01 | CD-62 | CALL-05 | CD-99 | CORE-04 | CD-136 | TEXT-03 |
+| CD-26 | EVAL-04 | CD-63 | GEN-01 | CD-100 | DIAG-03 | CD-137 | TEXT-03 |
+| CD-27 | VIS-02 | CD-64 | STAGE-06 | CD-101 | CORE-04 | CD-138 | TEXT-03 |
+| CD-28 | CALL-01 | CD-65 | ELAB-04, STAGE-05 | CD-102 | ELAB-11 | CD-139 | TEXT-03 |
+| CD-29 | VIS-03 | CD-66 | NAME-04 | CD-103 | DIAG-04 | CD-140 | TEXT-03, TEXT-02 |
+| CD-30 | NAME-06 | CD-67 | ELAB-05 | CD-104 | CORE-05 | CD-141 | TEXT-03 |
+| CD-31 | NAME-03 | CD-68 | STRM-02 | CD-105 | TEXT-01 | CD-142 | TEXT-03 |
+| CD-32 | OWN-02 | CD-69 | CALL-02 | CD-106 | TEXT-01 | CD-143 | TEXT-03 |
+| CD-33 | CALL-05 | CD-70 | ELAB-02 | CD-107 | TEXT-01 | CD-144 | TEXT-03 |
+| CD-34 | CALL-05 | CD-71 | CALL-02 | CD-108 | DIAG-04, TEXT-01 | CD-145 | TEXT-03 |
+| CD-35 | CALL-05 | CD-72 | EVAL-04, EVAL-09 | CD-109 | TEXT-01 | CD-146 | TEXT-03 |
+| CD-36 | VIS-02 | CD-73 | EVAL-04 | CD-110 | TEXT-01 | CD-147 | TEXT-03 |
+| CD-37 | POS-04 | CD-74 | NAME-01 | CD-111 | DIAG-01 | CD-148 | TEXT-03 |
+
+### Decisions SC-1 to SC-31
+
+| Id | Requirement | Id | Requirement | Id | Requirement | Id | Requirement |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SC-1 | PROOF-03 | SC-9 | NAME-05 | SC-17 | TEXT-01 | SC-25 | TEXT-01, PROOF-02 |
+| SC-2 | OWN-02 | SC-10 | OWN-02, TEXT-01 | SC-18 | NAME-01 | SC-26 | NAME-07 |
+| SC-3 | STRM-01 | SC-11 | TEXT-01 | SC-19 | TEXT-01 | SC-27 | TEXT-01 |
+| SC-4 | CHK-01 | SC-12 | POS-01, POS-02 | SC-20 | TEXT-01 | SC-28 | TEXT-01 |
+| SC-5 | TEXT-01 | SC-13 | POS-04 | SC-21 | TEXT-01 | SC-29 | TEXT-01 |
+| SC-6 | TEXT-01 | SC-14 | TEXT-01 | SC-22 | TEXT-01, PROOF-02 | SC-30 | TEXT-01 |
+| SC-7 | TEXT-01 | SC-15 | TEXT-01 | SC-23 | PROOF-02 | SC-31 | CORE-04 |
+| SC-8 | TEXT-01, PROOF-03 | SC-16 | TEXT-01 | SC-24 | TEXT-01, PROOF-02 |  |  |
+
+### The needs of `spice-models`
+
+SM-SC1 to SM-SC9 are SM-01 to SM-09, one to one (SM-SC3 is H4).
+
+### `GAPS.md` rows in scope (48)
+
+| Id | Requirement | Id | Requirement | Id | Requirement | Id | Requirement |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L83 | DIAG-02 | L101 | SM-04 | codes | CODE-01 | H13 | PROOF-03 |
+| L84 | ELAB-10 | L73 | EVAL-08 | D3 | PROOF-01 | H16 | CORE-03 |
+| L85 | ELAB-10 | L74 | SM-05 | QC3 | ELAB-06 | H17 | STRM-01 |
+| L86 | EVAL-01 | L75 | REF-03 | G4 | PROOF-03 | H18 | CORE-03 |
+| L92 | EVAL-01 | L102 | SM-07 | G5 | PROOF-03 | U1 | PROOF-02 |
+| L93 | ELAB-09 | L103 | SM-08 | G1 | FIX-01 | U2 | PROOF-04 |
+| L76 | GEN-01 | L58 | PROOF-01 | G2 | CHK-01 | U3 | PROOF-02 |
+| L87 | ELAB-09 | L59 | ELAB-06, CHK-01 | X2 | PROOF-03 | U4 | PROOF-02 |
+| L94 | GEN-01 | L62 | CORE-05 | H3 | CORE-03 | U6 | PROOF-02 |
+| L95 | GEN-02 | §4.7-a | ELAB-10 | H4 | SM-03, GEN-02 | U8 | PROOF-02 |
+| L96 | GEN-02 | §4.7-b | PROOF-01 | H5 | CORE-03 | U9 | PROOF-04 |
+| L97 | SM-09 | §4.7-c | CORE-05 | H9 | PROOF-01 | U11 | PROOF-04 |
+
+### The refusal table (522 rows)
+
+| Family | Rows | Requirement | Carried by |
+| --- | --- | --- | --- |
+| Constant | 99 | REF-01 | EVAL-04 |
+| Pattern | 24 | REF-02 | EVAL-05 |
+| EventFunction | 11 | REF-03 | ELAB-01, ELAB-05 |
+| Value | 212 | REF-04 | EVAL-01, EVAL-05, ELAB-06, GEN-02, DIAG-02 |
+| Analog | 70 | REF-05 | EVAL-08, EVAL-05, STAGE-04 |
+| Digital | 31 | REF-06 | OWN-01, NAME-04, NAME-08 |
+| Structure | 41 | REF-07 | CALL-03, CALL-05, EVAL-06, GEN-01 |
+| Generics | 10 | REF-08 | CALL-02, NAME-06 |
+| Item | 24 | REF-09 | DIAG-01 |
+| **Total** | **522** (496 `Unswept`, 26 with a GAPS owner) | REF-10 | 518 emptied; 4 stay, owned by `foreign-models` |
+
+### Counts
+
+| Set | Total | Covered here | Outside, with its feature |
+| --- | --- | --- | --- |
+| CD decisions | 148 | 148 | 0 |
+| SC decisions | 31 | 31 | 0 |
+| `spice-models` needs | 9 | 9 | 0 |
+| `GAPS.md` open rows | 83 | 48 | 35 |
+| Refusal-table rows | 522 | 518 emptied | 4 re-owned to `foreign-models` |
+| Census of special cases, spec | 96 | 58 subsumed, 7 in part, 29 kept (9 as exceptions, 9 grammar, 11 definitions) | 2 |
+| Census of special cases, code | 68 | 57 subsumed, 10 kept (6 under the exceptions, 4 grammar) | 1 |
 
 ---
-
 ## Requirement Traceability
+
+One row per requirement. "Phase" is the phase of the design's plan that delivers it. Nothing is mapped
+to a task: `tasks.md` is not written before approval.
 
 | Requirement ID | Story | Phase | Status |
 | -------------- | ----- | ----- | ------ |
-| SC-01 | P1: `as` and shifts | - | Pending |
-| SC-02 | P1: `as` and shifts | - | Pending |
-| SC-03 | P2: the buck's proposals | - | Pending |
-| SC-04 | P2: the buck's proposals | - | Pending |
-| SC-05 | P2: the buck's proposals | - | Pending |
-| SC-06 | P2: the buck's proposals | - | Pending |
-| SC-07 | P1: §15 describes the solver that runs | - | Pending |
-| SC-08 | P1: §15 describes the solver that runs | - | Pending |
-| SC-09 | P1: the conformance set says what runs | - | Pending |
-| SC-10 | P2: the repository documents | - | Pending |
-| SC-11 | P2: the repository documents | - | Pending |
-| SC-12 | P2: the repository documents | - | Pending |
-| SC-13 | P2: the repository documents | - | Pending |
+| SM-01 | P1: The device library is unblocked | 1, then 6 | Pending |
+| SM-02 | P1: The device library is unblocked | 1 | Pending |
+| SM-03 | P1: The device library is unblocked | 1 | Pending |
+| SM-04 | P1: The device library is unblocked | 1, then 6 | Pending |
+| SM-05 | P1: The device library is unblocked | 2 | Pending |
+| SM-06 | P1: The device library is unblocked | 3, then 6 | Pending |
+| SM-07 | P1: The device library is unblocked | 1 | Pending |
+| SM-08 | P1: The device library is unblocked | 1, then 6 | Pending |
+| SM-09 | P1: The device library is unblocked | 1, then 6 | Pending |
+| NAME-01 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-02 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-03 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-04 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-05 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-06 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-07 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-08 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-09 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-10 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| ELAB-01 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-02 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-03 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-04 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-05 | P1: A value with no run-time form is a choice among known leaves (P2) | 5 | Pending |
+| ELAB-06 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-07 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-08 | P1: A value with no run-time form is a choice among known leaves (P2) | 0 (ABI text), 6 | Pending |
+| ELAB-09 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-10 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-11 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| EVAL-01 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
+| EVAL-02 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
+| EVAL-03 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
+| EVAL-04 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
+| EVAL-05 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
+| EVAL-06 | P1: One evaluator gives the value language its meaning (P3) | 7 | Pending |
+| EVAL-07 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
+| EVAL-08 | P1: One evaluator gives the value language its meaning (P3) | 2 | Pending |
+| EVAL-09 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
+| STAGE-01 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| STAGE-02 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| STAGE-03 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| STAGE-04 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| STAGE-05 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| STAGE-06 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| POS-01 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| POS-02 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| POS-03 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| POS-04 | P1: Every expression has a stage and every position a limit (P4, T1) | 5 | Pending |
+| CALL-01 | P1: One rule binds every call, and a placement is an instance (P5) | 4 | Pending |
+| CALL-02 | P1: One rule binds every call, and a placement is an instance (P5) | 4 | Pending |
+| CALL-03 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
+| CALL-04 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
+| CALL-05 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
+| OWN-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 8 | Pending |
+| OWN-02 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 8 | Pending |
+| CHK-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 8 | Pending |
+| STRM-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 9 | Pending |
+| STRM-02 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 9 | Pending |
+| DIAG-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 9 | Pending |
+| DIAG-02 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 9 | Pending |
+| DIAG-03 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 9 | Pending |
+| DIAG-04 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 9 | Pending |
+| VIS-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 4 | Pending |
+| VIS-02 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 4 | Pending |
+| VIS-03 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 4 | Pending |
+| GEN-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 7 | Pending |
+| GEN-02 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 7 | Pending |
+| GEN-03 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 7 | Pending |
+| CODE-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 0, closed in 9 | Pending |
+| EXC-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 0 | Pending |
+| REF-01 | P1: Nothing is refused "not supported yet" (the refusal table) | 6 | Pending |
+| REF-02 | P1: Nothing is refused "not supported yet" (the refusal table) | 6 | Pending |
+| REF-03 | P1: Nothing is refused "not supported yet" (the refusal table) | 6 | Pending |
+| REF-04 | P1: Nothing is refused "not supported yet" (the refusal table) | 4 to 9 | Pending |
+| REF-05 | P1: Nothing is refused "not supported yet" (the refusal table) | 2, 5, 6 | Pending |
+| REF-06 | P1: Nothing is refused "not supported yet" (the refusal table) | 8 | Pending |
+| REF-07 | P1: Nothing is refused "not supported yet" (the refusal table) | 7, 8 | Pending |
+| REF-08 | P1: Nothing is refused "not supported yet" (the refusal table) | 4, 6 | Pending |
+| REF-09 | P1: Nothing is refused "not supported yet" (the refusal table) | 9 | Pending |
+| REF-10 | P1: Nothing is refused "not supported yet" (the refusal table) | 9 | Pending |
+| CORE-01 | P2: Owner, solver, ABI and host defects are fixed as decided (F9) | 10 | Pending |
+| CORE-02 | P2: Owner, solver, ABI and host defects are fixed as decided (F9) | 10 | Pending |
+| CORE-03 | P2: Owner, solver, ABI and host defects are fixed as decided (F9) | 10 | Pending |
+| CORE-04 | P2: Owner, solver, ABI and host defects are fixed as decided (F9) | 10 | Pending |
+| CORE-05 | P2: Owner, solver, ABI and host defects are fixed as decided (F9) | 10 | Pending |
+| FIX-01 | P2: Fixed point is a library (F3) | 8 | Pending |
+| TEXT-01 | P2: The texts agree with the rules (F10) | 0 | Pending |
+| TEXT-02 | P2: The texts agree with the rules (F10) | 0 | Pending |
+| TEXT-03 | P2: The texts agree with the rules (F10) | 11 | Pending |
+| PROOF-01 | P2: Proof and records | 11 | Pending |
+| PROOF-02 | P2: Proof and records | 11 | Pending |
+| PROOF-03 | P2: Proof and records | 11 | Pending |
+| PROOF-04 | P2: Proof and records | 11 | Pending |
+| COMPAT-01 | P1: Changes to programs accepted today | every phase | Pending |
+| COMPAT-02 | P1: Changes to programs accepted today | every phase | Pending |
 
-**Coverage:** 13 total, 0 mapped to tasks (spec only).
+**Coverage:** 96 requirements, 336 acceptance criteria; 0 mapped to tasks (spec and design only).
 
 ---
-
 ## Dependencies and size
 
-- **Depends on:** `solver-hygiene` (in flight) for the Part V and C.2 sentences it owns; SC-07
-  should land after it to avoid two rewrites of one section. `params-and-io` for `E0106` (SC-04
-  AC 3). `host-ii` (in flight) for a digital-only transient if SC-08 AC 4 runs `Front` without an
-  analog node (`Front` has no `analog` block: L56).
-- **Touches:** `docs/spec/` Part I §1, Part V §15 to §15.2, Appendix C.2 and C.2.3, Appendix G;
-  `crates/piperine-language/tests/spec_text.rs`; a new `crates/piperine-api/tests/instant_order.rs`;
-  `ROADMAP.md`, `.specs/STATE.md`, `README.md`, `docs/index.md`, `mkdocs.yml`; the removed or
-  moved files of Q4. Under Q1 (a) and Q2 (a) or (b): `piperine-language` (types, elaboration),
-  `piperine-ir`, `piperine-transpile`.
-- **Size:** S if Q1 and Q2 are declined (about 10 tasks: the two rules, §15, C.2.3, documents).
-  M if both are adopted (about 22 tasks: fixed point about 8, signal `where` about 4).
+- **Depends on:** nothing in flight. `main` at c4cb78069 already holds `spice-models` phases 0 and 9 (`alias`,
+  `convolve`). ngspice on `PATH` for the parity targets of the final gate.
+- **Unblocks:** `spice-models` phases 10 to 16 after phase 3 of the design's plan (SM-01 to SM-09); `conformance`,
+  whose rows U1 to U9 this feature closes or re-owns.
+- **Touches:** `docs/spec/` (every Part and Appendices A, B, C, G, H), `docs/abi/` (Parts I and II for the text leaf,
+  §2.5, §5.3, §7.1, §9.2, §10, §13), `crates/piperine-language` (`msl`, `pom`, `types`, `elaboration`, `refusal`,
+  `std`), `piperine-ir`, `piperine-plan`, `piperine-transpile`, `piperine-abi`, the three solver crates,
+  `piperine-api`, `piperine-cli`, the guards, the Book, `GAPS.md`, `ROADMAP.md`, `.specs/STATE.md`.
+- **Size:** twelve phases (0 to 11): two XL, four L, the rest S or M (design, "Phase plan"). The design gives no task
+  count; the model's estimate of the work written and later replaced is 30 to 50 tasks.
 
 ## Sources
 
-- `GAPS.md` §5 (G1, G2, G4, G5, X1, X2), §7 (H13); `examples/buck/GAPS.md` G1, G2, G4, G5.
-- `ROADMAP.md` "MSL spec gaps (spec text owed)".
-- `docs/spec/part_i_values.md` §1; `part_v_execution.md` §15, §15.1, §15.2 (the note at line
-  316); `appendix_c_implementation.md` C.2, C.2.3; `appendix_g_scope.md` G.38.
-- `crates/piperine-solver/src/protocol/transient.rs` lines 1 to 17: the protocol's order.
-- `.specs/STATE.md` MD-57, MD-60 item 4, MD-62 item 2.
-- `.specs/features/solver-hygiene/spec.md` and `design.md` (branch of lane C): the sentences it
-  rewrites.
+- `/var/tmp/spec-closure/rounds/model-v9.md`: the converged model (P1 to P5, T1 to T3, the code map, F1 to F10,
+  §1.10, the coverage matrix, the exceptions, the plan, the 27 items to confirm).
+- `/var/tmp/spec-closure/rounds/critique-v9.md`: the final critic's verdict (SATISFACTORY) and the edits applied here;
+  `critique-v1.md` to `critique-v8.md` hold the probes that decided each rule.
+- `/var/tmp/spec-closure/BRIEF.md`: the user's mandate of 2026-12-10 and the orchestrator's resolutions.
+- `/var/tmp/spec-closure/decisions.md`: the 179 decisions with the user's verbatim text;
+  `/var/tmp/piperine-conf-doc/{t1-2,t3-4,t5-7,sc}.md`: the full entries.
+- `/var/tmp/spec-closure/gaps.md`: the 83 open rows of `GAPS.md`, the 496 `Unswept` refusals and the old spec, item by
+  item. `/var/tmp/spec-closure/exceptions.md`: the census of 96 spec and 68 code special cases.
+- `~/Git/piperine-spice/.specs/features/spice-models/tasks.md`, "Needs from spec-closure": SM-SC1 to SM-SC9.
+- The spec of this feature approved on 2026-11-18 (git history of this file): Q1 to Q4, SC-01 to SC-13.
+- `docs/spec/` at `main` c4cb78069 for every section cited; `.specs/STATE.md` MD-57, MD-60, MD-62, MD-92.
 
 ## Success Criteria
 
-- [ ] The six G4 probes and four G5 probes give the spec's values on the compiled backend and in the const evaluator.
-- [ ] `instant_order.rs` fails if the order of §15 is swapped, and passes as written.
-- [ ] `spec_text.rs` asserts every changed sentence.
-- [ ] A grep of the current documents finds no PHDL, Verilog-AMS front end, Cranelift or Python bench presented as current.
+- [ ] `refusal/forms.rs` holds four rows, each owned by `foreign-models`; `unswept_count.txt` reads 0; the guard pins both.
+- [ ] `piperine check` over `std` passes with `BUILTINS`, `CORE_NAMES`, `CARRIER_METHOD_NAMES`, `FunctionClass`, `elaboration/constants/evaluator*`, the five inliners and the rules of `structure/hoist.rs` deleted.
+- [ ] Every row of "Changes to programs accepted today" has its test, and no other test of `main` changed outcome without a row.
+- [ ] The nine `spice-models` fixtures run at the end of phase 3.
+- [ ] `GAPS.md` lists no row of the 48 in scope; each of the 35 outside rows names its feature.
+- [ ] The spec lists no retired code and raises every listed code from a source, the nine re-owned codes excepted.
+- [ ] The full gate of `CLAUDE.md` passes once at final verification; no tolerance of `ToleranceContract` is retuned.
+- [ ] The Book and Spec artifacts are republished and the user has reviewed the Book.
