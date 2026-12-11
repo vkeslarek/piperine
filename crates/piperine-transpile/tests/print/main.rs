@@ -4,6 +4,7 @@ mod aggregates;
 mod control;
 mod derive;
 mod generics;
+mod param_only;
 mod number_widths;
 mod probe;
 mod tables;

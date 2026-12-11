@@ -16,6 +16,7 @@
 //! `Result` that returns `E0418` (checked at the iterate only, by the `exclusive_` argument).
 
 pub mod limit;
+pub mod param_only;
 pub mod site;
 
 use std::cell::OnceCell;
@@ -30,6 +31,7 @@ use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
+use param_only::ParamOnlyLets;
 use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
 /// Prints the analog functions of one body from its plan.
@@ -523,48 +525,64 @@ impl<'a> AnalogPrinter<'a> {
         let convolutions = ConvolutionPrinter::new(self).states()?;
         delays.lines.extend(convolutions.lines);
         delays.sources.extend(convolutions.sources);
-        let mut used = slice.sources.clone();
+        // the `let`s over params alone are computed once in `terms`, in `f64`; the block reads them (`param_only.rs`)
+        let hoisted = self.param_only_lets(&slice);
+        let block_slice = self.without_param_only(&slice, &hoisted);
+        let mut used: BTreeSet<PlanSource> = BTreeSet::new();
         used.extend(states.sources.iter().copied());
         used.extend(delays.sources.iter().copied());
+        used.extend(self.written_reads(f));
+        // The reads the slice uses, in the plan's order, each with its index in the plan: all of them are decoded, the
+        // block takes those its own statements use.
+        let block_used: BTreeSet<PlanSource> = used.iter().chain(&block_slice.sources).copied().collect();
+        used.extend(slice.sources.iter().copied());
+        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
+        let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| block_used.contains(s)).collect();
+        let call = TermsCall { reads: &reads, block_reads: &block_reads, hoisted: &hoisted };
+        let mut t = Text::new();
+        self.terms_block(&mut t, f, &block_slice, &states, &delays, &call)?;
+        t.line("");
+        self.terms_function(&mut t, k, f, &call)?;
+        let mut text = t.finish();
+        text.pop();
+        Ok(text)
+    }
+
+    /// The reads the writes of `f` ask for besides the slice's: the flow a current term passes on, the pins a
+    /// derivative, delay or convolution term passes on, and the nodes (and a switch branch's own flow) an equation reads.
+    fn written_reads(&self, f: &FunctionPlan) -> BTreeSet<PlanSource> {
+        let mut reads = BTreeSet::new();
         for w in &f.writes {
             match w {
                 PlanTarget::Term(PlanTerm::Current(b)) => {
-                    used.insert(PlanSource::BranchFlow(*b));
+                    reads.insert(PlanSource::BranchFlow(*b));
                 }
                 PlanTarget::Term(PlanTerm::DerivativeRate(k)) => {
-                    used.insert(PlanSource::Derivative(*k));
+                    reads.insert(PlanSource::Derivative(*k));
                 }
                 PlanTarget::Term(PlanTerm::DelayOutput(k)) => {
-                    used.insert(PlanSource::Delay(*k));
+                    reads.insert(PlanSource::Delay(*k));
                 }
                 PlanTarget::Term(PlanTerm::ConvolutionOutput(k)) => {
-                    used.insert(PlanSource::Convolution(*k));
+                    reads.insert(PlanSource::Convolution(*k));
                 }
                 PlanTarget::Term(PlanTerm::Eq(b)) => {
                     if let Some(branch) = self.body.branches().get(*b as usize) {
                         for t in [branch.plus, branch.minus] {
                             if let Terminal::Node(i) = t {
-                                used.insert(PlanSource::Node(i));
+                                reads.insert(PlanSource::Node(i));
                             }
                         }
                         // a switch branch's equations read its own flow pin (design mechanism 2)
                         if branch.kind == BranchKind::Switch {
-                            used.insert(PlanSource::BranchFlow(*b));
+                            reads.insert(PlanSource::BranchFlow(*b));
                         }
                     }
                 }
                 _ => {}
             }
         }
-        // The reads the slice uses, in the plan's order, each with its index in the plan.
-        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
-        let mut t = Text::new();
-        self.terms_block(&mut t, f, &slice, &states, &delays, &reads)?;
-        t.line("");
-        self.terms_function(&mut t, k, f, &reads)?;
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        reads
     }
 
     /// Whether `terms_block` returns a `Result`: a switch branch that receives both quantities
@@ -574,11 +592,12 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// Writes the generic terms block, including state, delay and contribution calculations.
-    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
-        let mut params: Vec<String> = Vec::with_capacity(reads.len());
-        for (_, s) in reads {
+    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, call: &TermsCall<'_>) -> Result<(), TranspileError> {
+        let mut params: Vec<String> = Vec::with_capacity(call.block_reads.len());
+        for (_, s) in call.block_reads {
             params.push(format!("{}: {}", self.read_name(*s), self.block_type(*s)?));
         }
+        params.extend(self.param_only_names(call.hoisted).iter().map(|name| format!("{name}: R")));
         // E0418 is a fault of the solve at the iterate: the evaluation at 0 that gives an affine
         // term its constant and slopes reads every pin as 0 and must not raise it
         if self.block_faults() {
@@ -726,7 +745,8 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// Writes the ABI terms function, evaluating the block and its required partials.
-    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
+    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, terms: &TermsCall<'_>) -> Result<(), TranspileError> {
+        let reads = terms.reads;
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
         let affine = |w: usize| f.affine.get(w).copied().unwrap_or(false);
         let at_iterate = (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
@@ -744,12 +764,15 @@ impl<'a> AnalogPrinter<'a> {
         for (i, s) in reads {
             binds.push(self.decode("cx_", *i, *s)?);
         }
+        binds.extend(self.param_only_lines(terms.hoisted)?);
+        let hoisted = self.param_only_names(terms.hoisted);
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
             }
             let call = |zero: bool| {
-                let mut args: Vec<String> = reads
+                let mut args: Vec<String> = terms
+                    .block_reads
                     .iter()
                     .map(|(i, s)| {
                         let name = &names[*i];
@@ -764,6 +787,7 @@ impl<'a> AnalogPrinter<'a> {
                             format!("RealDual::<{}>::constant({name})", f.slots)
                         }
                     })
+                    .chain(hoisted.iter().map(|name| format!("RealDual::<{}>::constant({name})", f.slots)))
                     .collect();
                 let named = !args.iter().any(|a| a.starts_with("RealDual::"));
                 // E0418 is checked at the iterate, not in the evaluation at 0 (see `terms_block`)
@@ -838,6 +862,17 @@ impl<'a> AnalogPrinter<'a> {
     pub(crate) fn unsupported(&self, form: &str) -> TranspileError {
         TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
+}
+
+/// What `terms` and `terms_block` are printed over: the reads `terms` decodes, those the block takes, and the
+/// param-only `let`s `terms` computes and hands to the block after its reads.
+pub struct TermsCall<'c> {
+    /// The reads the slice uses, with the param-only `let`s, each with its index in the plan.
+    pub reads: &'c [(usize, PlanSource)],
+    /// The reads the block's own statements use.
+    pub block_reads: &'c [(usize, PlanSource)],
+    /// The param-only `let`s.
+    pub hoisted: &'c ParamOnlyLets,
 }
 
 #[cfg(test)]

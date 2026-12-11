@@ -2,8 +2,6 @@
 # front-end-scaling (approved 2026-12-10, not started): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
 front-end-scaling	C53	run source names no test a_split_block_runs_bit_for_bit_as_the_unsplit_one
 front-end-scaling	C54	run transpile names no test the_golden_bodies_print_the_same_split_and_unsplit
-front-end-scaling	C58	run source names no test a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin
-front-end-scaling	C58	run transpile names no test a_param_only_chain_adds_no_line_to_the_generic_function
 front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can judge
 # interpreter-removal (refined 2026-12-10, not started): its proofs name tests its tasks write or rename; each row is deleted as its test lands (the stale check enforces it).
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.

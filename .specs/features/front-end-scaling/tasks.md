@@ -1295,16 +1295,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_param_only_chain_adds_no_line_to_the_generic_function` (two bodies, chains of 10 and 100)
-- [ ] new test: `a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin`
-- [ ] the twins and the integrated tests pass unedited
-- [ ] `gains.md` gains this task's row (the compile stage at 3 and 10 chains)
-- [ ] Gate check passes: golden (`Run source`), compact (3, 10)
+- [x] new test: `a_param_only_chain_adds_no_line_to_the_generic_function` (two bodies, chains of 10 and 100)
+- [x] new test: `a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin`
+- [x] the twins and the integrated tests pass unedited
+- [x] `gains.md` gains this task's row (the compile stage at 3 and 10 chains)
+- [x] Gate check passes: golden (`Run source`), compact (3, 10)
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): a param-only let is computed in f64 once per load`
+
+**Done (T48)**: `print/analog/param_only.rs` (`ParamOnlyLets`). The top-level `let`s of the `terms` slice that bind an immutable real, read only params of a scalar type, constants and earlier such `let`s, and use forms that cannot fault are taken out of `terms_block`. `terms` prints them with the plain printer after it decodes its reads and passes them to the block after its reads as `RealDual::constant`. The block takes only the reads its own statements use (`TermsCall`; `written_reads` was extracted from `terms`, which the long-function guard required). This holds for any such top-level `let`, whether T47 bound it or the author wrote it; it does not depend on where the `let` came from. Tests: `a_param_only_chain_adds_no_line_to_the_generic_function` (chains of 10 and 100: the same block lines) and `a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin` (`sqrt`, `exp`, `ln`, `powf`, a division; op, DC, AC and transient to the bit). Re-pins: none — golden, the twins (`parity`, 65) and `integrated` (42) pass unedited. Gains: 1 000 `let`s compile in 71.7 s and 1 889 MiB (89.9 s and 2 831 MiB at T47); 300 `let`s 7.0 s and 358 MiB against 8.3 s and 410 MiB (means of two rounds run back to back on a noisy machine); the longest function at 1 000 drops from 2 998 to 2 307 lines. Most of the compact model's chains read probes and stay in the block: T51's split is what bounds them.
 
 ---
 

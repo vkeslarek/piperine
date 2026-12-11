@@ -1,6 +1,7 @@
 //! Scope: module-body `let`s an `analog` block reads twice (§8.2, Appendix C.1.1), compiled and run against their
 //! inlined twins: a `let` that cannot fault is computed once and the design runs bit for bit as the twin that writes its
-//! expression at each read; a `let` that can fault, read under conditions, faults where and as the twin does.
+//! expression at each read; a `let` over params alone, computed once in `f64` by `terms`, runs as the twin too; a `let`
+//! that can fault, read under conditions, faults where and as the twin does.
 
 use std::path::PathBuf;
 
@@ -163,6 +164,52 @@ impl FaultingRead {
     }
 }
 
+/// The bench whose device reads a chain of `let`s over its params alone, through the functions a model computes its
+/// constants with (`sqrt`, `exp`, `ln`, `powf`, a division), each link read twice.
+struct ParamOnlyChain;
+
+impl ParamOnlyChain {
+    /// The expressions of the links, each over the params and the link before it (`{}`).
+    const LINKS: [&'static str; 4] = ["g.sqrt() + r / 1000.0", "{} * {} + ({}).exp() * 0.25", "({} + 1.0).ln() * {} - g.powf(1.5)", "{} / ({} * 3.0 + 1.0) + {}"];
+
+    /// The design, with the `let`s (`bound`) or with each read written as its expression.
+    fn text(bound: bool) -> String {
+        let mut lets = Vec::new();
+        let mut previous = String::new();
+        for (index, link) in Self::LINKS.iter().enumerate() {
+            let value = link.replace("{}", &previous);
+            let name = format!("l{index}");
+            if bound {
+                lets.push(format!("let {name} = {value};"));
+                previous = name;
+            } else {
+                previous = format!("({value})");
+            }
+        }
+        format!(
+            "module Device(a: Electrical) {{
+                g: f64 = 2.0;
+                r: f64 = 1500.0;
+                {}
+            }}
+            analog for Device {{
+                i(a, gnd) +> v(a) / ({previous} * 1000.0);
+                i(a, gnd) +> ddt(v(a) * {previous} * 1.0e-12);
+            }}
+            module Bench() {{
+                signal s: Electrical;
+                signal o: Electrical;
+                signal q: Electrical;
+                let source = AcLevel {{ volts: 1.0 }}(s);
+                let series = Resistor {{ r: 1000.0 }}(s, o);
+                let device = Device(o);
+                let load = Resistor {{ r: 1000.0 }}(q, gnd);
+            }}",
+            lets.join(" ")
+        )
+    }
+}
+
 #[test]
 fn a_body_let_read_twice_runs_bit_for_bit_as_its_inlined_twin() {
     // FS-25 (spec A14): `k` and `w` are each read twice by the block, under an `if`, in a `ddt` and in a drive; the
@@ -186,5 +233,20 @@ fn a_faulting_body_let_under_a_condition_faults_as_its_inlined_twin() {
         let inlined = FaultingRead::operating_point(&FaultingRead::text(false, volts));
         assert_eq!(bound, inlined, "at {volts} V the design and its twin end alike");
         assert_eq!(bound.is_err(), volts > 3.0, "at {volts} V: {bound:?}");
+    }
+}
+
+#[test]
+fn a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin() {
+    // FS-26: a chain of `let`s over params alone, through `sqrt`, `exp`, `ln`, `powf` and a division, is computed once
+    // per load in `f64` by `terms`; the design runs an operating point, a DC sweep, an AC sweep and a transient to the
+    // bit of its twin that computes each read as a dual number in the block
+    let bound = TwinDesign::new(&ParamOnlyChain::text(true));
+    let inlined = TwinDesign::new(&ParamOnlyChain::text(false));
+    let (bound, inlined) = (TwinRun::bits(bound.running()), TwinRun::bits(inlined.running()));
+    assert_eq!(bound.len(), inlined.len(), "the same points");
+    for ((name, bits), (twin_name, twin_bits)) in bound.iter().zip(&inlined) {
+        assert_eq!(name, twin_name, "the same point");
+        assert_eq!(bits, twin_bits, "{name}: {} against the twin's {}", f64::from_bits(*bits), f64::from_bits(*twin_bits));
     }
 }

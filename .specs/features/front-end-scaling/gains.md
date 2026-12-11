@@ -905,3 +905,6 @@ the 24 GB machine alone; processor seconds (`rustc`'s for the compile) and peaks
 | T47 | 3 000 | compile, `rustc` | killed at 12 GiB (26 s) | killed at 12 GiB (1 min 37 s, `oom-kill` of the scope) | T47 |
 | T47 | 300 / 1 000 | longest function (lines) | 3 492 / - | 759 / 2 998 | T47 |
 | T47 | 3 000 | elaborate / plan / print (s), not back to back | 1.873 / 2.840 / 0.374 (T55 run) | 0.654 / 1.170 / 0.035 | T47 |
+| T48 | 300 | compile, `rustc` processor (s) / peak (MiB), two rounds back to back, mean | 8.3 / 410 | 7.0 / 358 | T48 |
+| T48 | 1 000 | compile, `rustc` processor (s) / peak (MiB) | 89.9 / 2 831 | 71.7 / 1 889 | T48 |
+| T48 | 300 / 1 000 | longest function (lines) | 759 / 2 998 | 757 / 2 307 | T48 |
