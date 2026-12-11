@@ -56,3 +56,10 @@ The user is asked to rule on the six tests above before T77 starts: either add a
 (forms refused by name today that run after, the classes the 1b rows of T75 added), or amend the tasks. The orchestrator's
 ruling of phase 1 is the precedent: a refusal by name of a form the spec states as legal is a not-yet-supported stub, and its
 change is a row of the "Refused today, legal after" table of its sub-phase, filled when the phase closes (T107).
+
+**Ruling (orchestrator, under the user's delegation, 2026-12-11; the user approved the phase 1 rulings with "Ok, aceito tudo").**
+All six changes are accepted. Each is a refusal by name of a form the spec states as legal. Each becomes a row of the
+"Refused today, legal after" table of phase 2, added by the task that changes the pin, in the same commit as the re-pin, and
+checked at T107. The refusal ledger row `OperatorRemainder` moves from phase 6 to phase 2, because T92 runs `%` on `f64`; T92
+changes its phase cell. The Book row and claim `language~20712686` change with T92/T93, and the Book review gate applies at the
+feature's merge.
