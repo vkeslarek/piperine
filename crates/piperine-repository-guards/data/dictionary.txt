@@ -529,6 +529,7 @@ comparing
 comparison
 comparisons
 compatible
+compatibility
 compilation
 compile
 compiled
@@ -1243,6 +1244,7 @@ fused
 fusing
 fusion
 gain
+gained
 gains
 galleries
 gallery
@@ -1966,6 +1968,7 @@ object
 obligation
 obligations
 observable
+observables
 observation
 observations
 observe
@@ -3150,6 +3153,7 @@ unclosed
 unconditional
 unconnected
 uncovered
+undecided
 undeclared
 undefined
 undelayed

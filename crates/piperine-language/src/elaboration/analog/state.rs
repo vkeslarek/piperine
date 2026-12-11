@@ -54,7 +54,7 @@ pub(in crate::elaboration) struct AnalogScope {
     /// The initializers of the `let`s written directly in the `analog` block being lowered: the ones listed as observables.
     pub(in crate::elaboration) top_level_initializers: BTreeSet<BodyExpressionId>,
     /// The `let`s bound to the result of a `limit`, each the lowered expression it holds: a read of one in code that
-    /// stands alone (a `ddx` value) is that expression, so the result is one named value and one site (SM-02).
+    /// stands alone (a `ddx` value) is that expression, so the result is one named value and one site.
     pub(in crate::elaboration) limit_results: BTreeMap<DeclarationId, LoweredExpr>,
     /// Code a core primitive evaluates at a converged solution (a `noise` density, a `delay` input): a `limit` there is
     /// its argument, since limiting changes no iterate that has stopped moving (§14.7.4).

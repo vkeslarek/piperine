@@ -1,4 +1,4 @@
-//! Scope: SM-02, a result is a named value: the result of an instance is read by any number of
+//! Scope: a result is a named value: the result of an instance is read by any number of
 //! expressions of its placer and every read is the same value; `ddx` of an expression that reads
 //! the result of a `limit` takes the `limit` as transparent. Each source is a module `M` placed
 //! by `Top`; the expectation is the IR the elaborator builds and that `Ir::check` accepts.

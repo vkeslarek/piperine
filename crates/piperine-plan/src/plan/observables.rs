@@ -1,4 +1,4 @@
-//! The operating-point variables of a body (§21 rule 5, ABI §6.5; SM-03): one `F64` row per observable `let`
+//! The operating-point variables of a body (§21 rule 5, ABI §6.5): one `F64` row per observable `let`
 //! (`Body::observables`) of a body with an `analog` block whose value is an `f64`, named by the `let`. The `terms`
 //! function writes each at every evaluation, its value where the block ends; the solver keeps the bytes of the
 //! accepted solution for the host.

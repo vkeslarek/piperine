@@ -1,4 +1,4 @@
-//! The operating-point variables a host names by path (§21 rules 5 and 6; SM-03): `Top.g.id` names the observable
+//! The operating-point variables a host names by path (§21 rules 5 and 6): `Top.g.id` names the observable
 //! `let` `id` of the instance `Top.g`, a `let` at the top level of its body or of its `analog` block (`Body::observables`).
 //! Its value is the one the solver kept at the last accepted solution (ABI §6.5): a row of `op`, a point of `dc`, a step
 //! of a transient. A `let` of a nested block or of a type with no `Repr` is not listed, so its path names nothing

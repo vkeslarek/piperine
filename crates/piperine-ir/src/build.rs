@@ -421,7 +421,7 @@ impl IrBuilder {
         Ok(list.len() as u32 - 1)
     }
 
-    /// Lists the named `let` `observable` of `body` for the host (§21 rule 5; SM-03). A name listed again in its scope takes
+    /// Lists the named `let` `observable` of `body` for the host (§21 rule 5). A name listed again in its scope takes
     /// the new expression, the last binding; an `analog` `let` named as a param, a port, a signal, an array or a body `let`
     /// of the module is not listed (D-14). Returns whether the name is listed.
     pub fn observable(&mut self, body: BodyId, observable: Observable) -> Result<bool, BuildError> {

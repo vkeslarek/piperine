@@ -1,4 +1,4 @@
-//! Scope: the named `let`s of a body in the IR (SM-03): one entry per name with its last
+//! Scope: the named `let`s of a body in the IR (§21 rule 5): one entry per name with its last
 //! binding, and an `analog` `let` that shadows a param, a port, a signal or a body `let`
 //! is not listed (D-14). Each test builds a body by hand and reads its table.
 

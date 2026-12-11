@@ -742,7 +742,7 @@ impl<'a> TypeCheck<'a> {
     }
 
     /// A `limit` (`kind` "limit") or `ac_stim` site read here: placement in this position and
-    /// range. A result is a named value, so any number of expressions may read one site (SM-02).
+    /// range. A result is a named value, so any number of expressions may read one site.
     fn site(&mut self, walk: &mut CodeWalk, origin: &IrOrigin, kind: &str, site: u32, position: WalkPosition) {
         let count = if kind == "limit" { walk.owner.limits } else { walk.owner.stimulus_sites };
         if !walk.owner.analog && !(kind == "ac_stim" && walk.owner.value_input) {

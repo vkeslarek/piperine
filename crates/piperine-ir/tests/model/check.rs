@@ -263,7 +263,7 @@ fn an_instance_with_wrong_arity_is_named() {
     assert_eq!(hits[0].item, "instance Divider.r2");
 }
 
-/// A result is a named value (SM-02): one `ac_stim` site read by two expressions checks clean.
+/// A result is a named value: one `ac_stim` site read by two expressions checks clean.
 #[test]
 fn a_result_read_by_two_expressions_checks() {
     let mut v = Corpus::value();

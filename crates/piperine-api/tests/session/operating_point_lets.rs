@@ -1,4 +1,4 @@
-//! Operating-point variables by path (SM-03, §21 rules 5 and 6): the host names `Top.g.id`, a named `let` at the top
+//! Operating-point variables by path (§21 rules 5 and 6): the host names `Top.g.id`, a named `let` at the top
 //! level of the `analog` block of `g` or of its body, and a table column of `op`, `dc` and `transient` gives its value at
 //! each accepted solution; a path to a `let` of a nested block or of a type with no `Repr` is `E0801`. The device `G`
 //! draws `id = k·v(d, s)²` from the node `a` a source holds at `dc`, so every value has a closed form.

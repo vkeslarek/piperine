@@ -673,25 +673,10 @@ impl<'a> AnalogPrinter<'a> {
         for w in &f.writes {
             let term = match *w {
                 PlanTarget::Term(term) => term,
-                // the `TIME` of a delay's history term: the delay held to its bound (§14.6.4)
-                PlanTarget::DelayTime(k) => {
-                    outputs.push(DelayPrinter::time_value(k));
+                other => {
+                    outputs.push(self.other_output(other)?);
                     continue;
                 }
-                // a trace writes bytes, not a number: its record is in the buffer `terms` copies
-                PlanTarget::Trace(_) => {
-                    outputs.push("R::default()".to_string());
-                    continue;
-                }
-                // an operating-point variable: the value of its `let` where the block ends
-                PlanTarget::OperatingPointVariable(k) => {
-                    let Some(observable) = self.body.observables().get(k as usize) else {
-                        return Err(self.unsupported(&format!("the operating-point variable of observable {k}")));
-                    };
-                    outputs.push(self.values.expression(observable.expression)?);
-                    continue;
-                }
-                _ => return Err(self.unsupported(&format!("the write {w:?} of the terms function"))),
             };
             outputs.push(match term {
                 PlanTerm::Flow(b) => match &self.sums {
@@ -729,6 +714,23 @@ impl<'a> AnalogPrinter<'a> {
             });
         }
         Ok(outputs)
+    }
+
+    /// The value of a write of the terms function that is no term: a delay's `TIME`, a trace's placeholder, an
+    /// operating-point variable's value.
+    fn other_output(&self, w: PlanTarget) -> Result<String, TranspileError> {
+        match w {
+            // the `TIME` of a delay's history term: the delay held to its bound (§14.6.4)
+            PlanTarget::DelayTime(k) => Ok(DelayPrinter::time_value(k)),
+            // a trace writes bytes, not a number: its record is in the buffer `terms` copies
+            PlanTarget::Trace(_) => Ok("R::default()".to_string()),
+            // an operating-point variable: the value of its `let` where the block ends
+            PlanTarget::OperatingPointVariable(k) => match self.body.observables().get(k as usize) {
+                Some(observable) => self.values.expression(observable.expression),
+                None => Err(self.unsupported(&format!("the operating-point variable of observable {k}"))),
+            },
+            _ => Err(self.unsupported(&format!("the write {w:?} of the terms function"))),
+        }
     }
 
     /// Writes the ABI terms function, evaluating the block and its required partials.

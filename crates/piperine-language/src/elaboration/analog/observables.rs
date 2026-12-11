@@ -1,4 +1,4 @@
-//! The named `let`s of a body the host reads by path (§21 rule 5; SM-03): a `let` at the top level of
+//! The named `let`s of a body the host reads by path (§21 rule 5): a `let` at the top level of
 //! the body or of an `analog` block, of a type with `Repr`, listed in the body's table with the
 //! expression that holds its value at the accepted solution. The IR table keeps one entry per name,
 //! with its last binding, and leaves out an `analog` `let` that shadows a param, a port, a signal or

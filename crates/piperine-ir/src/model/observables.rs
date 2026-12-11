@@ -1,4 +1,4 @@
-//! The named `let`s of a body the host reads by path (§21 rule 5, SM-03): one entry per name, with
+//! The named `let`s of a body the host reads by path (§21 rule 5): one entry per name, with
 //! the expression of its last binding, read at the accepted solution.
 
 use serde::{Deserialize, Serialize};
