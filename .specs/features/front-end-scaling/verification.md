@@ -72,6 +72,17 @@ Each re-run was in its own 13G scope, with the full output kept in `/var/tmp/pip
 `proofs.md` is check_proofs' file at `bb23d8987` and was not written again: the gate runs once, and only the
 failed targets were re-run.
 
+### Stage 2 again after the descoping of the giant tiers (11:30 to 11:48, HEAD `59f942d41`, tree clean)
+
+`check_proofs.py front-end-scaling` once, in a 14G no-swap scope, ngspice-47 on PATH, load 1.4 at the start; the giant tiers (`Run benchheavy`, `Run compilemillion`) are read by no check (spec A19). Result: **66 pass, 3 fail**.
+
+| Row | Printed |
+| --- | --- |
+| C31 `run bench / QUIET bench` | fail, `no test ran`: `BUSY bench: load 24.98 to 8.23 (bound 4), 5 cargo or rustc processes at the start` (the load came from outside the run; `Run bench` itself exit 0, every cited `GATE` line `PASS`) |
+| C42 `run workspace / WORKSPACE PASS`, `Run workspace` exit 1 | fail: `piperine-repository-guards` test `every_declared_name_is_words_or_glossary`: `undeclared_words: no allowance holds a finding of this guard ... piperine-api: crates/piperine-api/tests/digital_bench/report.rs::a_roll_up_line_speaks_for_every_gate_of_the_run` (the test added by `7c9a356b8`) |
+
+Re-run of the `Run bench` line only, once, load settled (`LOADAVG bench start 2.54`, `end 1.64`): exit 0, `QUIET bench` printed, `GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.95 <= 1.5 PASS`, `GATE DP all worst of 22: 0 FAIL, 14 PASS, 8 SKIPPED`. `proofs.md` is not edited by hand, so its C31 row still reads `no test ran`; the re-run is recorded here.
+
 ### Stage 3: the buck stage (10:23 to 10:29)
 
 The four lines of `examples/buck/README.md`, one at a time, each exited 0:
