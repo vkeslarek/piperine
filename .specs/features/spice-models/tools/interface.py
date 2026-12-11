@@ -57,6 +57,49 @@ DEVICE_UNITS = {
 }
 
 
+NGSPICE = Path("/var/tmp/ngspice-47-src/src/spicelib/devices")
+
+# the setup file, the model-parameter file, the parameter table, the field prefix of the devices whose setup sets defaults
+SETUP_FILES = {
+    "mes": ("mes/messetup.c", "mes/mesmpar.c", "mes/mes.c", "MES"),
+    "mesa": ("mesa/mesasetup.c", "mesa/mesamparam.c", "mesa/mesa.c", "MESA"),
+    "hfet1": ("hfet1/hfetsetup.c", "hfet1/hfetmpar.c", "hfet1/hfet.c", "HFETA"),
+    "hfet2": ("hfet2/hfet2setup.c", "hfet2/hfet2mpar.c", "hfet2/hfet2.c", "HFET2"),
+}
+
+# the parameters whose card the setup never defaults: ngspice zero-allocates the model, so a card without them reads 0
+ZERO_ALLOCATED = {("hfet1", "gatemod")}
+
+
+def setup_defaults(key):
+    """The default the setup file of device `key` gives each model parameter, as written in C: `{ngspice name: text}`; a
+    default that depends on the polarity is `a for Nhfet, b for Phfet`."""
+    if key not in SETUP_FILES:
+        return {}
+    setup, mpar, table = (NGSPICE / name for name in SETUP_FILES[key][:3])
+    prefix = SETUP_FILES[key][3]
+    constants = {}
+    for match in re.finditer(r'\bIOP\w*\(\s*"(\w+)"\s*,\s*(\w+)', table.read_text()):
+        constants[match.group(2)] = match.group(1)
+    fields = {}
+    for match in re.finditer(r"case\s+(\w+)\s*:\s*(?:\n\s*)?(?:/\*.*?\*/\s*)?[^;]*?\b" + prefix + r"(\w+?)Given\s*=", mpar.read_text()):
+        fields.setdefault(match.group(2).lower(), match.group(1))
+    text = setup.read_text()
+    marks = list(re.finditer(r"if\s*\(\s*!\s*model->" + prefix + r"(\w+?)Given\s*\)", text))
+    found = {}
+    for index, mark in enumerate(marks):
+        end = marks[index + 1].start() if index + 1 < len(marks) else text.find("loop through all the instances", mark.end())
+        chunk = text[mark.end():end if end > 0 else len(text)]
+        if "for (here" in chunk or "for(here" in chunk:
+            chunk = chunk.split("for (here")[0].split("for(here")[0]
+        values = [value.strip() for value in re.findall(r"=\s*([^;=]+);", chunk)]
+        name = constants.get(fields.get(mark.group(1).lower(), ""))
+        if not values or name is None:
+            continue
+        found[name] = values[0] if len(values) == 1 or not re.search(r"NHFET", chunk) else f"{values[0]} for Nhfet, {values[1]} for Phfet"
+    return found
+
+
 class Row:
     """One row of a table of `models/<family>.md`."""
 
@@ -156,11 +199,49 @@ POLARITY = {
 }
 
 
+SETUP_DEFAULTS = {key: setup_defaults(key) for key in SETUP_FILES}
+
+
+def setup_default(device, row, table):
+    """The default the setup file of the device gives a model param, as written in C, or None."""
+    if table != "model" or device.key not in SETUP_DEFAULTS:
+        return None
+    defaults = SETUP_DEFAULTS[device.key]
+    for name in (row.ngspice, "vto" if row.ngspice == "vt0" else row.ngspice):
+        if name in defaults:
+            return defaults[name]
+    return None
+
+
+def declare_from_setup(device, row, table, name):
+    """The declaration of a model param whose default the setup file of the device sets (a row of a device the setup
+    defaults), or None when the row is not one: the setup's constant is the default (design 3.4 rule 1); a default that
+    depends on the polarity or on the run stays an `Option`, with the setup's text in the given-ness."""
+    text = setup_default(device, row, table)
+    if (device.key, row.ngspice) in ZERO_ALLOCATED and text is None and row.given != "default":
+        return name, "`i32 = 0`", "default (the setup does not set it: ngspice zero-allocates the model, `hfetload.c` 275 reads `gatemod == 0`; there is no error for a card without it)", "none"
+    if text is None or row.given == "default":
+        return None
+    product = re.fullmatch(r"([\d.eE+-]+)\*([\d.eE+-]+)", text)
+    if product:
+        text = f"{float(product.group(1))} * {product.group(2)}"
+    file = SETUP_FILES[device.key][0].split("/")[-1]
+    shown = number(text) or (text if product else None)
+    if shown is not None and row.typ == "integer":
+        return name, f"`i32 = {int(float(shown))}`", f"default (set by `{file}`)", "none"
+    if shown is not None:
+        return name, f"`f64 = {shown}`", f"default (set by `{file}`)", "none"
+    return name, "`Option<f64>`", f"computed (`{file}`: `{text}`)", "none"
+
+
 def declare(device, row, table):
     """The `(type and default, given-ness, where)` of a row, and the name the param takes."""
     name = RENAMES.get((device.key, row.ngspice), row.msl) if table == "model" or row.ngspice in ("as", "ps") else row.msl
     if row.ngspice == "as" and table == "instance":
         name = "as_"
+    from_setup = declare_from_setup(device, row, table, name)
+    if from_setup is not None:
+        return from_setup
     ngspice, typ, default = row.ngspice, row.typ, row.default
     note = {"default": "default", "computed default": "computed", "given-ness read": "option", "unresolved": "option", "flag": "flag"}[row.given]
     if typ == "flag":
@@ -198,6 +279,20 @@ def meaning_of(row):
     return text[0].upper() + text[1:] + ("" if text.endswith(".") else ".")
 
 
+# the rows whose unit, meaning or given-ness the generic rules cannot state: what the setup and temperature files do with them
+ROW_OVERRIDES = {
+    ("bjt", "tlev"): {"unit": "—", "meaning": "Selects the law of the temperature dependence of the currents and the gain (`bjttemp.c` 166-290): 0 and 1 the SPICE law, `is` by `exp(factlog)` (the energy gap and `xti`), the gain by `(T/tnom)^xtb` at 0 and by `1 + xtb ΔT` at 1; 3 the power laws `is^(1 + tis1 ΔT + tis2 ΔT²)` (and `tise`, `tisc`, `tiss` for the leakage and substrate currents); the gain by its own `tbf1`, `tbf2`, `tbr1`, `tbr2` when one is given. 2 selects no current law (the gain factor is unset, ngspice reads an unset variable): the module accepts 0, 1 and 3."},
+    ("bjt", "tlevc"): {"unit": "—", "meaning": "Selects the law of the temperature dependence of the junction capacitances and potentials (`bjttemp.c` 260-310): 0 the SPICE law (`pbo`, `gmaold`, `gmanew` of the band-gap factor), 1 the linear laws `cje (1 + cte ΔT)`, `vje - tvje ΔT` (likewise `ctc`, `tvjc`, `cts`, `tvjs`); any other value leaves the capacitances and potentials at their values at `tnom`."},
+    ("bjt", "quasimod"): {"unit": "—", "meaning": "Selects whether the quasi-saturation parameters follow the temperature (`bjttemp.c` 216): 1 gives `rco` (by `cn`), `vo` (by `d`) and `gamma` (by `xti` and the gap `vg`) their temperature laws; any other value keeps them at their values at `tnom`. Its table text in ngspice is a copy of `tlev`'s; it does not enable the quasi-saturation set (`rco` given does)."},
+    ("bjt", "rco"): {"given": "option: given enables the quasi-saturation set (`bjtload.c` 507 reads `BJTintCollResistGiven`); a value under 0.01 is clamped to 0.01 (`bjtsetup.c` 163), so a card without `rco` has no quasi-saturation and the internal collector resistance of 0.01 Ω"},
+    ("mos1", "kp"): {"given": "computed: from `u0` (600 left out) and `tox` as `u0 cox 1e-4` only when `tox` is given and non-zero (`mos1temp.c` 61-70); otherwise 2e-5"},
+    ("mos2", "kp"): {"given": "computed: `tox` is 1e-7 left out (`mos2temp.c` 62), so `u0 cox 1e-4` always (`u0` 600 left out)"},
+    ("mos3", "kp"): {"given": "computed: `tox` is 1e-7 left out (`mos3set.c` 133), so `u0 cox 1e-4` always (`u0` 600 left out)"},
+    ("mos9", "kp"): {"given": "computed: `tox` is 1e-7 left out (`mos9set.c` 133), so `u0 cox 1e-4` always (`u0` 600 left out)"},
+    ("mos6", "kc"): {"given": "computed: `0.5 u0 cox 1e-4` (`u0` 600 left out) only when `tox` is given and non-zero (`mos6temp.c` 60-70); otherwise 5e-5. Level 6 has no `kp`"},
+}
+
+
 def table_of(device, rows, table, extra=()):
     """The markdown lines of the table of a module's params."""
     lines = ["| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |"]
@@ -210,7 +305,10 @@ def table_of(device, rows, table, extra=()):
         unit = unit_of(device.key, row)
         if unit is None:
             unit = "—"
-        lines.append(f"| `{name}` | `{row.ngspice}` | {declaration} | {unit} | {meaning_of(row)} | {given} | {where} |")
+        meaning = meaning_of(row)
+        override = ROW_OVERRIDES.get((device.key, row.ngspice), {})
+        unit, meaning, given = override.get("unit", unit), override.get("meaning", meaning), override.get("given", given)
+        lines.append(f"| `{name}` | `{row.ngspice}` | {declaration} | {unit} | {meaning} | {given} | {where} |")
     return lines, skipped
 
 
@@ -249,7 +347,8 @@ def exclusions(devices):
     for device in devices:
         rows = device.instance + device.model
         if any(r.typ == "real vector" for r in rows):
-            out.append(f"| `ic` (the vector of initial conditions) | {device.key} | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |")
+            icnames = ", ".join(f"`{row.msl}`" for row in device.instance if row.msl.startswith("icv"))
+            out.append(f"| `ic` (the vector of initial conditions) | {device.key} | `ic-vector`: the scalar params {icnames} |")
         names = {r.ngspice for r in rows}
         if device.key == "mesa":
             names.discard("level")
@@ -316,18 +415,29 @@ def render(name, notes):
     out.extend(exclusions(chosen))
     out.append("## Decisions taken")
     out.append("")
-    for index, note in enumerate(COMMON + notes, 1):
+    icnames = ", ".join(f"`{row.msl}`" for row in chosen[0].instance if row.msl.startswith("icv"))
+    common = [note.replace("{example}", EXAMPLE[name]).replace("{icnames}", icnames) for note in COMMON]
+    for index, note in enumerate(common + notes, 1):
         out.append(f"{index}. {note}")
     out.append("")
     return "\n".join(out)
 
 
+# the example of rule 1 each family gives, from its own setup and temperature files
+EXAMPLE = {
+    "jfet": "ngspice's `xti` of the JFET adds a `pow` term only when it is given, so its default of 3 is not a default",
+    "mesfet": "the `phib` of `Mesa` and `Hfet1` is `0.5 q` by the setup, and `tf` is the temperature of the run, so neither is a constant",
+    "bipolar": "ngspice's `rco` enables the quasi-saturation set only when it is given (`bjtload.c` 507), and `subs` is replaced by the polarity's default, so neither is a constant",
+    "mosfet": "ngspice's `kp` is computed from `u0` and `tox` when it is not given, so its default of 2e-5 is not a default",
+}
+
+
 COMMON = [
-    "**A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose \"given\" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): ngspice's `xti` of the JFET, for instance, adds a `pow` term only when it is given, so its default of 3 is not a default; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.",
+    "**A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose \"given\" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): {example}; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.",
     "**Selectors and counts are `i32`**, with the range the model accepts written by the model task as a `where` (design 3.3); flags are `bool`.",
     "**`polarity`** is the enum of ngspice's type keywords, default the first (the n-type); ngspice has no default, the model card always names one (spec 22.13 rule 9).",
     "**`tnom`** is `f64 = 27.0` degrees Celsius, ngspice's built-in nominal temperature (design 3.4 rule 6); `temp` and `dtemp` are as in the passive page (design 3.7 rule 1); `m` is `Option<f64>`, left out `multiplicity()`, else 1 (rule 4).",
-    "**`ic` and its vectors** are the scalar params `icvds`, `icvgs`, ... of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).",
+    "**`ic` and its vectors** are the scalar params {icnames} of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).",
     "**The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.",
     "**Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.",
 ]
@@ -341,17 +451,19 @@ FAMILY_NOTES = {
     "bipolar": [
         "**`subs` is `Option<i32>`**: left out it is 1 (vertical) for an `npn` and -1 (lateral) for a `pnp`; any other value is replaced by that default, as `bjtsetup.c` does (design 3.5 rule 2).",
         "**`areab` and `areac`** are `Option<f64>`, left out the emitter `area`.",
-        "**The quasi-saturation set `rco`, `vo`, `gamma`, `qco`, `vg`, `cn`, `d`** is part of this module; ngspice enables it by `rco` above zero.",
+        "**The quasi-saturation set `rco`, `vo`, `gamma`, `qco`, `vg`, `cn`, `d`** is part of this module; ngspice enables it when `rco` is given (`bjtload.c` 507 reads `BJTintCollResistGiven`; `bjtsetup.c` 163 raises a value under 0.01 to 0.01), so `rco` is an `Option<f64>` and a card that gives it, even as 0, has the set.",
+        "**`tlev` and `tlevc` carry the laws of the temperature equations as `i32`** with no unit: `tlev` 0, 1 and 3 select the laws of the currents and the gain, `tlevc` 0 and 1 those of the junction capacitances and potentials (the table of the rows `tlev`, `tlevc`); `quasimod` selects whether the quasi-saturation set follows the temperature.",
     ],
     "mesfet": [
         "**`area` is an instance param** as in the JFET; ngspice's alias `m` of `area` for the MESFET is not a param (design 3.2 rule 1).",
         "**`Mesa` carries `level` as the enum `MesaLevel`** (levels 2, 3, 4 share one table, design 3.1 rule 2); the params of level-specific equations are `Option` or defaulted as the map says and the model task lists, per level, which it reads.",
         "**`m` of `Mesa`, `Hfet1`, `Hfet2` is the model's knee exponent and is `m_knee`**; the instance `m` is the multiplier (design 3.2 rule 2).",
-        "**`Hfet1` and `Hfet2` are modules of their own**: ngspice's levels 5 and 6 have different tables. `Hfet1`'s `gatemod` is an `i32` selector.",
+        "**`Hfet1` and `Hfet2` are modules of their own**: ngspice's levels 5 and 6 have different tables. `Hfet1`'s `gatemod` is an `i32` selector, 0 when the card does not give it (ngspice zero-allocates the model and `hfetload.c` 275 tests `gatemod == 0`).",
+        "**The defaults the setup sets** (`messetup.c`, `mesasetup.c`, `hfetsetup.c`, `hfet2setup.c`) are read from the C files by the tool (`setup_defaults`): a constant is the param's default and the param is `f64 = value` (design 3.4 rule 1; the table lists each, e.g. `klambda`, `kmu`, `kvto`, `kappa` 0, `eta1` 2, `d2` 0.2 µm); a default that depends on the polarity (`vt0` 0.15 or -0.15, `eta` 1.28 or 1.4, `mu`, `vs` of `Hfet1` and `Hfet2`) or on the run (`tf` the temperature of the run, `tlambda` and `teta0` the sentinel `DBL_MAX` that `mesatemp.c` replaces, `phib` 0.5 q) keeps the `Option<f64>` and the table's given-ness column states the setup's text.",
     ],
     "mosfet": [
         "**`Vdmos` has the model `m` renamed `mj`** (the body-diode grading) and keeps the instance `m` as the multiplier; its `vdmos`, `vdmosn`, `vdmosp` keywords are the enum `VdmosPolarity`.",
-        "**Which of `vto`, `kp`, `gamma`, `phi` is computed when left out**, per level (`mos*temp.c`, `mos*setup.c`): `phi` from `nsub` (and `tox`), `gamma` from `nsub` and `tox`, `kp` from `u0` and `tox`, `vto` from `nsub`, `tox`, `nss`, `tpg`; each is `Option<f64>` and the body computes it in ngspice's order.",
+        "**Which of `vto`, `kp`, `gamma`, `phi` is computed when left out**, per level (`mos*temp.c`, `mos*set.c`); each is `Option<f64>` and the body computes it in ngspice's order. `Mos1`: only when `tox` is given and non-zero (`mos1temp.c` 61): then `kp = u0 cox 1e-4` (`u0` 600 left out) and, when `nsub` is given and above 1.45e16 cm^-3, `phi` from `nsub`, `gamma` from `nsub` and `cox`, `vto` from `phi`, `gamma`, `nss`, `tpg`; with `tox` left out or 0 none is computed and `kp` is 2e-5. `Mos6`: the same, but its transconductance is `kc = 0.5 u0 cox 1e-4` (default 5e-5), and it has no `kp`. `Mos2`, `Mos3`, `Mos9`: `tox` is 1e-7 left out (`mos2temp.c` 62, `mos3set.c` 133, `mos9set.c` 133), so `kp` is always computed from `u0` (600 left out) and `phi`, `gamma`, `vto` from `nsub` when it is given (above 1.45e16 cm^-3, `ni` at the temperature in `Mos3`).",
         "**The model's `ps` of level 6 is `ps_sat`** and the instance `ps` is the source perimeter (design 3.2 rule 2); `as` is `as_`.",
         "**`l` and `w` are `Option<f64>`**: left out they are ngspice's built-in `defl` and `defw` (100 µm), written in the body (design 3.4 rule 6); `ad` and `as_` are `Option<f64>`, left out 0.",
         "**The Meyer capacitances and the bulk junctions** are shared functions of the family (T68); `mjsw` and `cjsw` follow the table.",

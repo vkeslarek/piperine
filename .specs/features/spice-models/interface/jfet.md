@@ -98,20 +98,20 @@ ngspice: element `J`, `.model ... njf|pjf level=2` (`jfet2/`). The Parker-Skelle
 
 | ngspice | Device | Row of design section 3.9 |
 | --- | --- | --- |
-| `ic` (the vector of initial conditions) | jfet | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |
+| `ic` (the vector of initial conditions) | jfet | `ic-vector`: the scalar params `icvds`, `icvgs` |
 | `njf`, `pjf` | jfet | `type-keyword`: the param `polarity` |
 | `sens_*` | jfet | `sens` |
-| `ic` (the vector of initial conditions) | jfet2 | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |
+| `ic` (the vector of initial conditions) | jfet2 | `ic-vector`: the scalar params `icvds`, `icvgs` |
 | `njf`, `pjf` | jfet2 | `type-keyword`: the param `polarity` |
 | `sens_*` | jfet2 | `sens` |
 
 ## Decisions taken
 
-1. **A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose "given" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): ngspice's `xti` of the JFET, for instance, adds a `pow` term only when it is given, so its default of 3 is not a default; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.
+1. **A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose "given" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): ngspice's `xti` of the JFET adds a `pow` term only when it is given, so its default of 3 is not a default; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.
 2. **Selectors and counts are `i32`**, with the range the model accepts written by the model task as a `where` (design 3.3); flags are `bool`.
 3. **`polarity`** is the enum of ngspice's type keywords, default the first (the n-type); ngspice has no default, the model card always names one (spec 22.13 rule 9).
 4. **`tnom`** is `f64 = 27.0` degrees Celsius, ngspice's built-in nominal temperature (design 3.4 rule 6); `temp` and `dtemp` are as in the passive page (design 3.7 rule 1); `m` is `Option<f64>`, left out `multiplicity()`, else 1 (rule 4).
-5. **`ic` and its vectors** are the scalar params `icvds`, `icvgs`, ... of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
+5. **`ic` and its vectors** are the scalar params `icvds`, `icvgs` of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
 6. **The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.
 7. **Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.
 8. **`Jfet2` is a module of its own** (design 3.1 rule 1: `level=2` selects another table). The Parker-Skellern equations are `Jfet2`'s; its params `hfe1`, `hfe2`, `hfg1`, `hfg2`, `lfg1`, `lfg2`, `acgam` have no description in ngspice's table and are the coefficients of `jfet2load.c` that the model task names.

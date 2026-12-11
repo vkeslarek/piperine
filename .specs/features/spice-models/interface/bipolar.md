@@ -64,12 +64,12 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon mo
 | `af` | `af` | `f64 = 1.0` | — | Flicker Noise Exponent. | default | none |
 | `iss` | `iss` | `Option<f64>` | A | Substrate Jct. Saturation Current. | option | none |
 | `ns` | `ns` | `f64 = 1.0` | — | Substrate current emission coefficient. | default | none |
-| `rco` | `rco` | `Option<f64>` | Ω | Intrinsic coll. resistance. | option | none |
+| `rco` | `rco` | `Option<f64>` | Ω | Intrinsic coll. resistance. | option: given enables the quasi-saturation set (`bjtload.c` 507 reads `BJTintCollResistGiven`); a value under 0.01 is clamped to 0.01 (`bjtsetup.c` 163), so a card without `rco` has no quasi-saturation and the internal collector resistance of 0.01 Ω | none |
 | `vo` | `vo` | `f64 = 10.0` | V | Epi drift saturation voltage. | default | none |
 | `gamma` | `gamma` | `f64 = 1e-11` | V^0.5 | Epi doping parameter. | default | none |
 | `qco` | `qco` | `f64 = 0.0` | C | Epi Charge parameter. | default | none |
-| `tlev` | `tlev` | `i32 = 0` | K | Temperature equation selector. | default | the values the model accepts (the model task writes the range) |
-| `tlevc` | `tlevc` | `i32 = 0` | K | Temperature equation selector. | default | the values the model accepts (the model task writes the range) |
+| `tlev` | `tlev` | `i32 = 0` | — | Selects the law of the temperature dependence of the currents and the gain (`bjttemp.c` 166-290): 0 and 1 the SPICE law, `is` by `exp(factlog)` (the energy gap and `xti`), the gain by `(T/tnom)^xtb` at 0 and by `1 + xtb ΔT` at 1; 3 the power laws `is^(1 + tis1 ΔT + tis2 ΔT²)` (and `tise`, `tisc`, `tiss` for the leakage and substrate currents); the gain by its own `tbf1`, `tbf2`, `tbr1`, `tbr2` when one is given. 2 selects no current law (the gain factor is unset, ngspice reads an unset variable): the module accepts 0, 1 and 3. | default | the values the model accepts (the model task writes the range) |
+| `tlevc` | `tlevc` | `i32 = 0` | — | Selects the law of the temperature dependence of the junction capacitances and potentials (`bjttemp.c` 260-310): 0 the SPICE law (`pbo`, `gmaold`, `gmanew` of the band-gap factor), 1 the linear laws `cje (1 + cte ΔT)`, `vje - tvje ΔT` (likewise `ctc`, `tvjc`, `cts`, `tvjs`); any other value leaves the capacitances and potentials at their values at `tnom`. | default | the values the model accepts (the model task writes the range) |
 | `tbf1` | `tbf1` | `Option<f64>` | — | BF 1. temperature coefficient. | option | none |
 | `tbf2` | `tbf2` | `Option<f64>` | — | BF 2. temperature coefficient. | option | none |
 | `tbr1` | `tbr1` | `Option<f64>` | — | BR 1. temperature coefficient. | option | none |
@@ -129,7 +129,7 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon mo
 | `tisc2` | `tisc2` | `f64 = 0.0` | — | ISC 2. temperature coefficient. | default | none |
 | `tiss1` | `tiss1` | `f64 = 0.0` | — | ISS 1. temperature coefficient. | default | none |
 | `tiss2` | `tiss2` | `f64 = 0.0` | — | ISS 2. temperature coefficient. | default | none |
-| `quasimod` | `quasimod` | `i32 = 0` | — | Temperature equation selector. | default | the values the model accepts (the model task writes the range) |
+| `quasimod` | `quasimod` | `i32 = 0` | — | Selects whether the quasi-saturation parameters follow the temperature (`bjttemp.c` 216): 1 gives `rco` (by `cn`), `vo` (by `d`) and `gamma` (by `xti` and the gap `vg`) their temperature laws; any other value keeps them at their values at `tnom`. Its table text in ngspice is a copy of `tlev`'s; it does not enable the quasi-saturation set (`rco` given does). | default | the values the model accepts (the model task writes the range) |
 | `vg` | `vg` | `f64 = 1.206` | V | Energy gap for QS temp. dependency. | default | none |
 | `cn` | `cn` | `Option<f64>` | — | Temperature exponent of RCI. | option | none |
 | `d` | `d` | `Option<f64>` | m | Temperature exponent of VO. | option | none |
@@ -146,19 +146,20 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon mo
 
 | ngspice | Device | Row of design section 3.9 |
 | --- | --- | --- |
-| `ic` (the vector of initial conditions) | bjt | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |
+| `ic` (the vector of initial conditions) | bjt | `ic-vector`: the scalar params `icvbe`, `icvce` |
 | `npn`, `pnp` | bjt | `type-keyword`: the param `polarity` |
 | `sens_*` | bjt | `sens` |
 
 ## Decisions taken
 
-1. **A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose "given" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): ngspice's `xti` of the JFET, for instance, adds a `pow` term only when it is given, so its default of 3 is not a default; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.
+1. **A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose "given" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): ngspice's `rco` enables the quasi-saturation set only when it is given (`bjtload.c` 507), and `subs` is replaced by the polarity's default, so neither is a constant; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.
 2. **Selectors and counts are `i32`**, with the range the model accepts written by the model task as a `where` (design 3.3); flags are `bool`.
 3. **`polarity`** is the enum of ngspice's type keywords, default the first (the n-type); ngspice has no default, the model card always names one (spec 22.13 rule 9).
 4. **`tnom`** is `f64 = 27.0` degrees Celsius, ngspice's built-in nominal temperature (design 3.4 rule 6); `temp` and `dtemp` are as in the passive page (design 3.7 rule 1); `m` is `Option<f64>`, left out `multiplicity()`, else 1 (rule 4).
-5. **`ic` and its vectors** are the scalar params `icvds`, `icvgs`, ... of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
+5. **`ic` and its vectors** are the scalar params `icvbe`, `icvce` of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
 6. **The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.
 7. **Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.
 8. **`subs` is `Option<i32>`**: left out it is 1 (vertical) for an `npn` and -1 (lateral) for a `pnp`; any other value is replaced by that default, as `bjtsetup.c` does (design 3.5 rule 2).
 9. **`areab` and `areac`** are `Option<f64>`, left out the emitter `area`.
-10. **The quasi-saturation set `rco`, `vo`, `gamma`, `qco`, `vg`, `cn`, `d`** is part of this module; ngspice enables it by `rco` above zero.
+10. **The quasi-saturation set `rco`, `vo`, `gamma`, `qco`, `vg`, `cn`, `d`** is part of this module; ngspice enables it when `rco` is given (`bjtload.c` 507 reads `BJTintCollResistGiven`; `bjtsetup.c` 163 raises a value under 0.01 to 0.01), so `rco` is an `Option<f64>` and a card that gives it, even as 0, has the set.
+11. **`tlev` and `tlevc` carry the laws of the temperature equations as `i32`** with no unit: `tlev` 0, 1 and 3 select the laws of the currents and the gain, `tlevc` 0 and 1 those of the junction capacitances and potentials (the table of the rows `tlev`, `tlevc`); `quasimod` selects whether the quasi-saturation set follows the temperature.

@@ -25,7 +25,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=1` (`mos1/`). Shichman-Hodges 
 | `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance temperature difference. | default | none |
 | `vto` | `vto` | `Option<f64>` | V | Threshold voltage. | option | none |
-| `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | option | none |
+| `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | computed: from `u0` (600 left out) and `tox` as `u0 cox 1e-4` only when `tox` is given and non-zero (`mos1temp.c` 61-70); otherwise 2e-5 | none |
 | `gamma` | `gamma` | `Option<f64>` | V^0.5 | Bulk threshold parameter. | option | none |
 | `phi` | `phi` | `Option<f64>` | V | Surface potential. | option | none |
 | `lambda` | `lambda` | `f64 = 0.0` | 1/V | Channel length modulation. | default | none |
@@ -80,7 +80,7 @@ ngspice: element `M`, `level=2` (`mos2/`). The Grove-Frohman model with the satu
 | `temp` | `temp` | `Option<f64>` | °C | Instance operating temperature. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance temperature difference. | default | none |
 | `vto` | `vto` | `Option<f64>` | V | Threshold voltage. | option | none |
-| `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | computed | none |
+| `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | computed: `tox` is 1e-7 left out (`mos2temp.c` 62), so `u0 cox 1e-4` always (`u0` 600 left out) | none |
 | `gamma` | `gamma` | `Option<f64>` | V^0.5 | Bulk threshold parameter. | option | none |
 | `phi` | `phi` | `Option<f64>` | V | Surface potential. | option | none |
 | `lambda` | `lambda` | `f64 = 0.0` | 1/V | Channel length modulation. | default | none |
@@ -142,7 +142,7 @@ ngspice: element `M`, `level=3` (`mos3/`). The semi-empirical short-channel mode
 | `temp` | `temp` | `Option<f64>` | °C | Instance operating temperature. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance temperature difference. | default | none |
 | `vto` | `vto` | `Option<f64>` | V | Threshold voltage. | option | none |
-| `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | option | none |
+| `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | computed: `tox` is 1e-7 left out (`mos3set.c` 133), so `u0 cox 1e-4` always (`u0` 600 left out) | none |
 | `gamma` | `gamma` | `Option<f64>` | V^0.5 | Bulk threshold parameter. | option | none |
 | `phi` | `phi` | `Option<f64>` | V | Surface potential. | option | none |
 | `rd` | `rd` | `Option<f64>` | Ω | Drain ohmic resistance. | option | none |
@@ -212,7 +212,7 @@ ngspice: element `M`, `level=6` (`mos6/`). The N-th power law model; ngspice has
 | `vto` | `vto` | `Option<f64>` | V | Threshold voltage. | option | none |
 | `kv` | `kv` | `f64 = 2.0` | — | Saturation voltage factor. | default | none |
 | `nv` | `nv` | `f64 = 0.5` | — | Saturation voltage coeff. | default | none |
-| `kc` | `kc` | `Option<f64>` | — | Saturation current factor. | option | none |
+| `kc` | `kc` | `Option<f64>` | — | Saturation current factor. | computed: `0.5 u0 cox 1e-4` (`u0` 600 left out) only when `tox` is given and non-zero (`mos6temp.c` 60-70); otherwise 5e-5. Level 6 has no `kp` | none |
 | `nc` | `nc` | `f64 = 1.0` | — | Saturation current coeff. | default | none |
 | `nvth` | `nvth` | `f64 = 0.5` | — | Threshold voltage coeff. | default | none |
 | `gamma` | `gamma` | `Option<f64>` | V^0.5 | Bulk threshold parameter. | option | none |
@@ -269,7 +269,7 @@ ngspice: element `M`, `level=9` (`mos9/`). The modified level-3 model with the M
 | `temp` | `temp` | `Option<f64>` | °C | Instance operating temperature. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance operating temperature difference. | default | none |
 | `vto` | `vto` | `Option<f64>` | V | Threshold voltage. | option | none |
-| `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | option | none |
+| `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | computed: `tox` is 1e-7 left out (`mos9set.c` 133), so `u0 cox 1e-4` always (`u0` 600 left out) | none |
 | `gamma` | `gamma` | `Option<f64>` | V^0.5 | Bulk threshold parameter. | option | none |
 | `phi` | `phi` | `Option<f64>` | V | Surface potential. | option | none |
 | `rd` | `rd` | `Option<f64>` | Ω | Drain ohmic resistance. | option | none |
@@ -397,37 +397,37 @@ The same params as `Vdmos` (the table above, row for row); the module exists bec
 
 | ngspice | Device | Row of design section 3.9 |
 | --- | --- | --- |
-| `ic` (the vector of initial conditions) | mos1 | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |
+| `ic` (the vector of initial conditions) | mos1 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `nmos`, `pmos` | mos1 | `type-keyword`: the param `polarity` |
 | `sens_*` | mos1 | `sens` |
-| `ic` (the vector of initial conditions) | mos2 | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |
+| `ic` (the vector of initial conditions) | mos2 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `nmos`, `pmos` | mos2 | `type-keyword`: the param `polarity` |
 | `sens_*` | mos2 | `sens` |
-| `ic` (the vector of initial conditions) | mos3 | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |
+| `ic` (the vector of initial conditions) | mos3 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `nmos`, `pmos` | mos3 | `type-keyword`: the param `polarity` |
 | `sens_*` | mos3 | `sens` |
-| `ic` (the vector of initial conditions) | mos6 | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |
+| `ic` (the vector of initial conditions) | mos6 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `nmos`, `pmos` | mos6 | `type-keyword`: the param `polarity` |
 | `sens_*` | mos6 | `sens` |
-| `ic` (the vector of initial conditions) | mos9 | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |
+| `ic` (the vector of initial conditions) | mos9 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `nmos`, `pmos` | mos9 | `type-keyword`: the param `polarity` |
 | `sens_*` | mos9 | `sens` |
-| `ic` (the vector of initial conditions) | vdmos | `ic-vector`: the scalar params `icvds`, `icvgs`, ... |
+| `ic` (the vector of initial conditions) | vdmos | `ic-vector`: the scalar params `icvds`, `icvgs` |
 | `vdmosn`, `vdmosp` | vdmos | `type-keyword`: the param `polarity` |
 | `thermal` | vdmos | `thermal-flag`: the `...SelfHeating` module |
 | `sens_*` | vdmos | `sens` |
 
 ## Decisions taken
 
-1. **A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose "given" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): ngspice's `xti` of the JFET, for instance, adds a `pow` term only when it is given, so its default of 3 is not a default; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.
+1. **A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose "given" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): ngspice's `kp` is computed from `u0` and `tox` when it is not given, so its default of 2e-5 is not a default; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.
 2. **Selectors and counts are `i32`**, with the range the model accepts written by the model task as a `where` (design 3.3); flags are `bool`.
 3. **`polarity`** is the enum of ngspice's type keywords, default the first (the n-type); ngspice has no default, the model card always names one (spec 22.13 rule 9).
 4. **`tnom`** is `f64 = 27.0` degrees Celsius, ngspice's built-in nominal temperature (design 3.4 rule 6); `temp` and `dtemp` are as in the passive page (design 3.7 rule 1); `m` is `Option<f64>`, left out `multiplicity()`, else 1 (rule 4).
-5. **`ic` and its vectors** are the scalar params `icvds`, `icvgs`, ... of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
+5. **`ic` and its vectors** are the scalar params `icvds`, `icvgs`, `icvbs` of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
 6. **The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.
 7. **Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.
 8. **`Vdmos` has the model `m` renamed `mj`** (the body-diode grading) and keeps the instance `m` as the multiplier; its `vdmos`, `vdmosn`, `vdmosp` keywords are the enum `VdmosPolarity`.
-9. **Which of `vto`, `kp`, `gamma`, `phi` is computed when left out**, per level (`mos*temp.c`, `mos*setup.c`): `phi` from `nsub` (and `tox`), `gamma` from `nsub` and `tox`, `kp` from `u0` and `tox`, `vto` from `nsub`, `tox`, `nss`, `tpg`; each is `Option<f64>` and the body computes it in ngspice's order.
+9. **Which of `vto`, `kp`, `gamma`, `phi` is computed when left out**, per level (`mos*temp.c`, `mos*set.c`); each is `Option<f64>` and the body computes it in ngspice's order. `Mos1`: only when `tox` is given and non-zero (`mos1temp.c` 61): then `kp = u0 cox 1e-4` (`u0` 600 left out) and, when `nsub` is given and above 1.45e16 cm^-3, `phi` from `nsub`, `gamma` from `nsub` and `cox`, `vto` from `phi`, `gamma`, `nss`, `tpg`; with `tox` left out or 0 none is computed and `kp` is 2e-5. `Mos6`: the same, but its transconductance is `kc = 0.5 u0 cox 1e-4` (default 5e-5), and it has no `kp`. `Mos2`, `Mos3`, `Mos9`: `tox` is 1e-7 left out (`mos2temp.c` 62, `mos3set.c` 133, `mos9set.c` 133), so `kp` is always computed from `u0` (600 left out) and `phi`, `gamma`, `vto` from `nsub` when it is given (above 1.45e16 cm^-3, `ni` at the temperature in `Mos3`).
 10. **The model's `ps` of level 6 is `ps_sat`** and the instance `ps` is the source perimeter (design 3.2 rule 2); `as` is `as_`.
 11. **`l` and `w` are `Option<f64>`**: left out they are ngspice's built-in `defl` and `defw` (100 µm), written in the body (design 3.4 rule 6); `ad` and `as_` are `Option<f64>`, left out 0.
 12. **The Meyer capacitances and the bulk junctions** are shared functions of the family (T68); `mjsw` and `cjsw` follow the table.
