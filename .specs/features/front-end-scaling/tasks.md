@@ -20,15 +20,15 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run api**: `cargo test -p piperine-api`
 **Run fusion**: `cargo test -p piperine-parity --test fusion`
 **Run compileunit**: `cargo test --release -p piperine-api --test compile_bench -- --skip the_compile_bench`
-**Run compile**: `COMPILE_BENCH_GATE=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
-Note on `Run compile`: 1 000 and 10 000 of the six series; alone on the machine, one core pinned (`taskset -c 2`).
-**Run compileheavy**: `COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
+**Run compile**: `cargo test --release -p piperine-api --test compile_bench --no-run && sh .specs/features/front-end-scaling/quiet.sh compile env COMPILE_BENCH_GATE=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
+Note on `Run compile`: 1 000 and 10 000 of the six series; alone on the machine, one core pinned by `quiet.sh` (`taskset -c 2`), under the quiet protocol of Rules.
+**Run compileheavy**: `cargo test --release -p piperine-api --test compile_bench --no-run && sh .specs/features/front-end-scaling/quiet.sh compileheavy env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
 Note on `Run compileheavy`: heavy: alone, nothing else running, after `free -m` shows 5 GB available; 1 000, 10 000 and 100 000 of the six series.
-**Run compilemillion**: `systemd-run --user --scope --quiet -p MemoryMax=13G -p MemorySwapMax=0 -p OOMPolicy=continue env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_MILLION=1 COMPILE_BENCH=flops,grid taskset -c 2 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
+**Run compilemillion**: `cargo test --release -p piperine-api --test compile_bench --no-run && sh .specs/features/front-end-scaling/quiet.sh compilemillion systemd-run --user --scope --quiet -p MemoryMax=13G -p MemorySwapMax=0 -p OOMPolicy=continue env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_MILLION=1 COMPILE_BENCH=flops,grid taskset -c 2 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
 Note on `Run compilemillion`: heavy: alone; the bench binary is built before it by `cargo test --release -p piperine-api --test compile_bench --no-run` in its own build scope, so the scope holds the run alone; 1 000 to 1 000 000 of `flops` and `grid`. Amended 2026-12-11 (spec A18): FS-P6.2 asks a limit of at most 16 GiB; the run is made in a 13 GiB scope (the laptop's rule for a heavy run since 2026-12-10), which is inside it; `OOMPolicy=continue` keeps the parent alive to judge a killed case (T38); `genflops1000000` is `fusion-widening`'s and is not run here.
-**Run bench**: `DIGITAL_BENCH_GATE=1 cargo test --release -p piperine-api --test digital_bench -- --nocapture`
+**Run bench**: `cargo test --release -p piperine-api --test digital_bench --no-run && sh .specs/features/front-end-scaling/quiet.sh bench env DIGITAL_BENCH_GATE=1 cargo test --release -p piperine-api --test digital_bench -- --nocapture`
 Note on `Run bench`: alone on the machine, with `verilator` on `PATH`; the gates that print `FAIL` in the run of record of `digital-performance` print `FAIL` here too and are not this feature's: T28 compares line by line.
-**Run benchheavy**: `DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100,pipeline100,chain100,flops100000,pipeline100000,chain100000 cargo test --release -p piperine-api --test digital_bench -- --nocapture 2>&1 | tee /dev/stderr | (! grep -q 'SKIPPED (budget') && echo NO BUDGET SKIP`
+**Run benchheavy**: `cargo test --release -p piperine-api --test digital_bench --no-run && sh .specs/features/front-end-scaling/quiet.sh benchheavy env DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100,pipeline100,chain100,flops100000,pipeline100000,chain100000 cargo test --release -p piperine-api --test digital_bench -- --nocapture 2>&1 | tee /dev/stderr | (! grep -q 'SKIPPED (budget') && echo NO BUDGET SKIP`
 Note on `Run benchheavy`: heavy: alone, nothing else running. Amended 2026-12-11 (T39): the selection names the three cases of 100 too, the base of `DP-P2.3` and `DP-P5.11` (without them every 100 000 gate prints `SKIPPED (flops100 not selected)`); the Verilator twin of `pipeline100000` does not verilate inside the 30-minute wall of `digital-performance/verilator/run.sh`, so it is built once beforehand without it (`verilator` as `run.sh` calls it, in `$TMPDIR/piperine-digital-bench-verilator/<case>`, in a 13 GiB scope), and `run.sh` takes the built `obj_dir/sim`. The twin of `chain100000` builds with the same flags as `chain100` (no `-fno-dfg`) since the chain is written with one wire per stage (`g[i].y`) and not one array `c[0:N]` (the array was one circular signal and the DFG pass was OOM-killed at 13 GiB, F2): 285 s and 1.5 GB of verilation, `TWIN_BUILD_MEMORY=13G TWIN_BUILD_SWAP=0 sh run.sh <work> chain100,chain100000`.
 **Run source**: `cargo test -p piperine-parity --test source_execution`
 **Run compactmodel**: `PIPERINE_SCALE_SPIKE_GATE=1 PIPERINE_SCALE_SPIKE_CHAINS=3,10,30 cargo test --release -p piperine-parity --test source_execution scale::the_size_the_variable -- --nocapture`
@@ -57,6 +57,7 @@ Rules every task follows (repeated so a worker needs no other file):
 
 - **Environment.** Every cargo command runs as `CARGO_TARGET_DIR=/var/tmp/piperine-target-<lane> TMPDIR=/var/tmp/piperine-tmp-<lane> CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 flock /var/tmp/piperine-cargo.lock /var/tmp/piperine-lowmem.sh 3500M cargo ...`. A release build runs inside the same lock in a bare scope: `systemd-run --user --scope -p MemoryMax=4500M -p MemorySwapMax=4G env CARGO_BUILD_JOBS=1 cargo ...`. Commands run in the foreground, one at a time; never `git stash`; never `git checkout -- .`; never `cargo clean`; never `pkill` by pattern. If `df /var/tmp` shows under 10 GB free, stop and report.
 - **Gate policy.** Per task: the `**Build**` line, `cargo test -p <crate>` for each crate the task touched, and what its `Gate` names. The full suite runs once, in T42.
+- **Quiet protocol (A7, F3).** Every timing Run line (`Run compile`, `Run compileheavy`, `Run compilemillion`, `Run bench`, `Run benchheavy`) is `<its cargo test --no-run, unpinned> && sh .specs/features/front-end-scaling/quiet.sh <label> <command>`. `quiet.sh` pins the command to core 2 (`taskset -c 2`), prints `LOADAVG <label> start` and `end` (`/proc/loadavg`), and prints `QUIET <label>` only when the one-minute load is under 4 at both ends and no `cargo` or `rustc` process ran when it started; otherwise it prints `BUSY <label>: ...`. The proof of a timing check names the `QUIET` line beside its `GATE` line: a gate judged without `QUIET` is not a figure of record. The Verilator base twins are timed best of 5, pinned (`run.sh`). Nothing else runs on the machine while a timing Run line runs, and the target is built before, unpinned, because a build pinned to one core raises the load it is judged by.
 - **Heavy runs.** A bench or profile run is never made beside another job. It is pinned to one core (`taskset -c 2`) inside a `MemoryMax=4500M` scope, except `Run compilemillion`, whose scope is its own. A 100 000 case runs only under `COMPILE_BENCH_HEAVY=1` and a 1 000 000 case only under `COMPILE_BENCH_MILLION=1`, each bounded by `COMPILE_BENCH_BUDGET_S`. No 100 000 or 1 000 000 run is ever started without a bound. A case killed for memory is reported with its size and the stage it reached; it is never dropped from a series and never counted as passed.
 - **A gate is never moved.** No bound of spec.md, no tolerance and no threshold of a gate is edited to make a line print `PASS`. `crates/piperine-parity/src/contract.rs` is not edited. A `FAIL` is fixed in the task that owns its cause, or reported to the user with the figures.
 - **Nothing a run computes changes.** Every record, observation, diagnostic (code, text, position, order), twin golden, parity target, buck target and Book value stays as it is. The only goldens that move are the five transpile goldens, re-pinned exactly in T24 (one item) and T25 (the pins), and the IR and Rust texts of a design that reads a body `let` twice in one function, listed by T43 and re-pinned exactly in T47 and T48 (spec A14). A task that would move anything else stops and reports.
@@ -1583,6 +1584,7 @@ Proof: run cases | test the_compile_series_are_six_and_their_sizes_reach_a_milli
 
 **C8** - Load, check and elaborate add at most 2.0 times more per element in the upper decade, for every series. (FS-08, FS-P2 AC 1)
 Proof: run compileheavy | GATE FS-P2.1 all worst of 18 PASS
+Proof: run compileheavy | QUIET compileheavy
 
 **C9** - The impl index answers what the scan answers, in declaration order. (FS-04, FS-P2 AC 2)
 Proof: run language | test the_impl_index_answers_what_the_scan_answers ... ok
@@ -1613,6 +1615,7 @@ Proof: run language | test a_module_loaded_on_demand_is_in_the_index ... ok
 
 **C18** - Plan, print and bind add at most 2.0 times more per element in the upper decade, for every series. (FS-10, FS-P3 AC 1)
 Proof: run compileheavy | GATE FS-P3.1 all worst of 18 PASS
+Proof: run compileheavy | QUIET compileheavy
 
 **C19** - A place of a fused unit is found by one lookup whatever the unit's size. (FS-11, FS-P3 AC 2)
 Proof: run transpile | test a_place_is_found_by_one_lookup_whatever_the_unit_size ... ok
@@ -1646,22 +1649,26 @@ Proof: run transpile | test a_changed_table_is_another_cache_entry ... ok
 
 **C29** - The build stage of a cold open is at most 8 s at 100 000, for every series. (FS-14, FS-P4 AC 6)
 Proof: run compileheavy | GATE FS-P4.6 all worst of 6 PASS
+Proof: run compileheavy | QUIET compileheavy
 
 **C30** - Every design runs the same fused and unfused with the tables as bytes. (FS-14, FS-P4 AC 7)
 Proof: run fusion | test every_design_runs_the_same_fused_and_unfused ... ok
 
 **C31** - The gates of `digital_bench` that passed in its run of record pass (the line is replaced by T28 with the line its run prints). (FS-16, FS-P4 AC 8)
 Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run bench | QUIET bench
 Corrected 2026-12-11 (T42): the expected line pinned the figure of one run (`= 1.06`), which moves from run to run (T28's note); the proof is the rule and its verdict, every word of the line the bench prints, the figure between them.
 
 **C32** - A cold and a warm open add at most 1.5 times more per element in the upper decade, for every series. (FS-17, FS-P5 AC 1)
 Proof: run compileheavy | GATE FS-P5.1 all worst of 12 PASS
+Proof: run compileheavy | QUIET compileheavy
 
 **C33** - A cold open of 10 000 takes at most 5 s, for every series. (FS-17, FS-P5 AC 2)
 Proof: run compile | GATE FS-P5.2 all worst of 6 PASS
 
 **C34** - A cold open of 100 000 takes at most 30 s and a warm one at most 20 s, for every series. (FS-17, FS-P5 AC 3)
 Proof: run compileheavy | GATE FS-P5.3 all worst of 12 PASS
+Proof: run compileheavy | QUIET compileheavy
 
 **C35** - No site the 100 000 profile names is left open. (FS-17, FS-P5 AC 4)
 Proof: run profileclosed | PROFILE CLOSED
@@ -1671,18 +1678,23 @@ Proof: run benchheavy | NO BUDGET SKIP
 
 **C37** - A cold open of 1 000 000 takes at most 300 s and a warm one at most 200 s, for `flops1000000` and `grid1000000` (amended 2026-12-11, spec A18). (FS-20, FS-P6 AC 1)
 Proof: run compilemillion | GATE FS-P6.1 all worst of 4 PASS
+Proof: run compilemillion | QUIET compilemillion
 
 **C38** - The two 1 000 000 cases open under a memory limit of at most 16 GiB (amended 2026-12-11, spec A18: 5 GiB before). (FS-19, FS-P6 AC 2)
 Proof: run compilemillion | GATE FS-P6.2 all worst of 2 PASS
+Proof: run compilemillion | QUIET compilemillion
 
 **C39** - A cold and a warm open add at most 1.5 times more per element from 100 000 to 1 000 000. (FS-20, FS-P6 AC 3)
 Proof: run compilemillion | GATE FS-P6.3 all worst of 4 PASS
+Proof: run compilemillion | QUIET compilemillion
 
 **C40** - A 1 000 000 case runs 10 cycles and its probe equals the count. (FS-20, FS-P6 AC 4)
 Proof: run compilemillion | GATE FS-P6.4 all worst of 2 PASS
+Proof: run compilemillion | QUIET compilemillion
 
 **C41** - The host holds at most the measured bound per element at the end of a 1 000 000 open (amended 2026-12-11, spec A18: 3 KiB before; the bound is `GateSeries::RESIDENT_BYTES_PER_ELEMENT`, `gains.md` § The FS-P6 amendment). (FS-19, FS-P6 AC 5)
 Proof: run compilemillion | GATE FS-P6.5 all worst of 2 PASS
+Proof: run compilemillion | QUIET compilemillion
 
 **C42** - The full suite passes. (FS-21, FS-NN AC 1)
 Proof: run workspace | WORKSPACE PASS
@@ -1693,17 +1705,20 @@ Proof: run python | test_the_checked_in_table_covers_the_installed_host_surface 
 
 **C44** - A placement through an `alias` costs the front end at most 1.5 times a direct one. (FS-22, FS-NN AC 3)
 Proof: run compileheavy | GATE FS-NN.3 aliasflops front_end_marginal(10000,100000) <= 1.5 * flops PASS
+Proof: run compileheavy | QUIET compileheavy
 
 **C45** - `GAPS.md` V19 is closed. (FS-23, FS-NN AC 4)
 Proof: run gaps | V19 CLOSED
 
 **C46** - The cost per flop update of `flops100000` is at most 1.5 times that of `flops100`: the 100 000 proof of `digital-performance` C10 (DP-10, DP-P2 AC 3), deferred to this feature by `GAPS.md` V19. (FS-18)
 Proof: run benchheavy | GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 PASS
+Proof: run benchheavy | QUIET benchheavy
 
 **C47** - For `flops`, `pipeline` and `chain`, the ratio to Verilator at 100 000 elements is at most 1.5 times the ratio at 100: the 100 000 proofs of `digital-performance` C39 (DP-28, DP-P5 AC 11), deferred to this feature by `GAPS.md` V19. (FS-18)
 Proof: run benchheavy | GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 PASS
 Proof: run benchheavy | GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 PASS
 Proof: run benchheavy | GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 PASS
+Proof: run benchheavy | QUIET benchheavy
 
 **C48** - Elaborate, plan, print and compile add at most 1.5 times more per `let` between 1 000 and 3 000 than between 300 and 1 000. (FS-29, FS-05, FS-P7 AC 1)
 Proof: run compactmodel | GATE FS-P7.1 all stage marginal(1000,3000) <= 1.5 * marginal(300,1000) PASS
