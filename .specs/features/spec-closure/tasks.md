@@ -1833,7 +1833,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] the proposal names one free code, checked free by `codes::every_spec_code_is_raised_or_owned` (`lang-spec`) at the head
+- [x] the proposal names one free code, checked free by `codes::every_spec_code_is_raised_or_owned` (`lang-spec`) at the head
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build; Run lang-spec
