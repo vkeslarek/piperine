@@ -1,4 +1,4 @@
-//! The operating-point variables of a body (§21 rule 5, ABI §6.5; SM-03): one row per observable `let`
+//! The operating-point variables of a body (§21 rule 5, ABI §6.5): one row per observable `let`
 //! (`Body::observables`) of a type with `Repr`, named by the `let` and laid out as a pin of its type holds it
 //! (`PinLayout`). One function of their own, `operating_point`, writes them all, in a body with an `analog` block or
 //! without one: the solver evaluates it at an accepted solution only (ABI Annex D), so a Newton iteration pays nothing

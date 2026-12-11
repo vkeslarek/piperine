@@ -36,7 +36,7 @@ module Top() {
 }
 
 #[test]
-fn an_operating_point_variable_is_written_by_a_function_of_its_own_and_terms_pays_nothing_for_it() {
+fn an_operating_point_variable_is_written_by_a_function_of_its_own_and_terms_reads_nothing_for_it() {
     let ir = ObservedSource::ir();
     let plan = ObservedSource::plan(&ir);
     let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("a terms function");
