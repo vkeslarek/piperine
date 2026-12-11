@@ -50,3 +50,31 @@ fn a_noise_density_reads_a_limit_result_as_its_argument() {
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     assert_eq!(body.limits().len(), 1, "one limiting site, in the analog block: {ir}");
 }
+
+#[test]
+fn sm02_ac1_a_ddx_inside_a_noise_density_reads_the_limit_result_as_its_argument() {
+    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); i(a, gnd) +> y; i(o, gnd) +> white_noise(ddx(y * y, v(a, gnd)).abs(), \"shot\");");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert_eq!(ir.check(), Vec::new(), "{ir}");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.limits().len(), 1, "the limit stands in the analog block only: {ir}");
+}
+
+#[test]
+fn sm02_ac1_a_ddx_inside_a_delay_input_reads_the_limit_result_as_its_argument() {
+    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); i(a, gnd) +> y; v(o, gnd) +> delay(ddx(y * y, v(a, gnd)), 1n);");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert_eq!(ir.check(), Vec::new(), "{ir}");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.limits().len(), 1, "the limit stands in the analog block only: {ir}");
+}
+
+#[test]
+fn sm02_ac1_a_ddx_of_a_limit_result_whose_argument_reads_a_let_elaborates() {
+    let source = Sources::design("let y = v(a, gnd); let z = limit(y * 2.0, |n, o| n); v(o, gnd) +> ddx(z, v(a, gnd));");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert_eq!(ir.check(), Vec::new(), "{ir}");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.limits().len(), 1, "one site: {ir}");
+    assert_eq!(body.partial_derivatives().len(), 1, "{ir}");
+}

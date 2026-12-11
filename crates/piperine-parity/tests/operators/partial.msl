@@ -398,3 +398,16 @@ module FnStructMethodBench() {
     let f = FnStructMethod(a, o, p);
 }
 analog for FnStructMethodBench { v(a, gnd) +> 0.4; }
+
+/// A `limit` whose argument reads another `let`: `z = 2 v(a)` is read by the `ddx` as the one site, `d(z z)/dv = 2 z 2 = 8 v(a)`.
+module LimitOfLocal(a: Electrical, o: Electrical) {}
+analog for LimitOfLocal {
+    let y = v(a, gnd);
+    let z = limit(y * 2.0, |n, o| n);
+    v(o, gnd) +> ddx(z * z, v(a, gnd));
+}
+module LimitOfLocalBench() {
+    signal a: Electrical; signal o: Electrical;
+    let r = LimitOfLocal(a, o);
+}
+analog for LimitOfLocalBench { v(a, gnd) +> 0.7; }

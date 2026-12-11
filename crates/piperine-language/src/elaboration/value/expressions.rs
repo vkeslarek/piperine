@@ -469,9 +469,10 @@ impl ValueLowering<'_, '_, '_> {
             }
             // A block-local `let` in a standalone scope is its source expression (`derivatives.rs`).
             // The result of a `limit` is a named value: a read in a `ddx` value reads the expression the `let` bound, one site
-            // (SM-02). Code evaluated on its own at a solution (a `noise` density, a `delay` input) reads the source, whose
-            // `limit` is its argument there (§14.7.4): the site itself stands only in the `analog` block.
-            None if scope.digital.no_locals && scope.analog.differentiated && scope.analog.limit_results.contains_key(&decl) => scope.analog.limit_results.get(&decl).copied(),
+            // (SM-02), and the derivative of its argument is taken where no local is readable (`results.rs`). Code evaluated on
+            // its own at a solution (a `noise` density, a `delay` input, even inside a `ddx`) reads the source, whose `limit` is
+            // its argument there (§14.7.4): the site itself stands only in the `analog` block.
+            None if scope.digital.no_locals && scope.analog.differentiated && !scope.analog.at_solution && scope.analog.limit_results.contains_key(&decl) => self.analog().bound_limit_result(scope, decl),
             None if scope.digital.no_locals && scope.values.let_sources.contains_key(&decl) => {
                 let source = scope.values.let_sources[&decl];
                 self.lower_expression(scope, source)

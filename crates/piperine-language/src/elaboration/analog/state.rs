@@ -22,6 +22,9 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) looped: BTreeMap<DeclarationId, BTreeSet<BodyExpressionId>>,
     /// The functions on a call cycle (`unroll.rs`).
     pub(in crate::elaboration) cycles: CallCycles,
+    /// For a `limit` node bound to a `let`, the expression its argument is where no local is readable: what a `ddx` reads
+    /// the derivative of in place of the argument, which may read a local of the `analog` block (`results.rs`).
+    pub(in crate::elaboration) limit_tangents: BTreeMap<LoweredExpr, LoweredExpr>,
 }
 
 /// The branch and site context of the analog code being lowered: the `limit`, `ac_stim` and `bound_step` sites, the
@@ -62,7 +65,7 @@ pub(in crate::elaboration) struct AnalogScope {
     /// Code a primitive evaluates on its own, outside every statement of the `analog` block (a `noise` density, a
     /// `delay` input, a `ddt` state): an `ac_stim` read there is also a statement of the block, which is where the
     /// stimulus site is written (`analog.rs`).
-    pub(super) value_input: bool,
+    pub(in crate::elaboration) value_input: bool,
     /// Code that is differentiated symbolically (a `ddx` value): a `fn` called there is expanded where it stands
     /// (`expansion.rs`), not called.
     pub(in crate::elaboration) differentiated: bool,

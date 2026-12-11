@@ -228,3 +228,9 @@ fn ddx_through_a_method_of_a_struct_reads_the_field_of_its_receiver() {
     assert!(Partial::within(7.0, read("o"), 1e-12));
     assert!(Partial::within(9.0, read("p"), 1e-12));
 }
+
+#[test]
+fn ddx_of_a_limit_whose_argument_reads_a_let_is_the_derivative_of_its_argument() {
+    // `z = limit(2 v(a), ..)`: `ddx(z * z, v(a))` is `2 z * 2` = 8 * 0.7
+    assert!(Partial::within(5.6, Partial::output("LimitOfLocalBench"), 1e-12));
+}
