@@ -1,11 +1,11 @@
 # Amendment draft: the principles and the tables
 
-> **Amendment A4 (decided 2026-12-11 by the orchestrator under the user's delegation) is not folded into this file.** Its
-> draft is `a4-devices-and-instances.md`, and `spec.md` and `design.md` carry it. Where they differ from this file, they
-> win: "value input" is "operand" (P5.4, T1 row 20); a device's port list holds carriers (`E0324`); P2.6 gains "a read
-> through a parameter is not content"; P1.4 gives an engine impl to `Nature` alone of the nature traits, the others
-> being impls of `Discrete<V>`, `Potential<Q>`, `Flow<Q>`; the last sentence of P1.5 and exception 10 are deleted (CD-2
-> reversed), so twelve exceptions remain.
+> **Amendment A4 (decided 2026-12-11 by the orchestrator under the user's delegation) is folded into this file** by T463
+> (phase 0e): "value input" is "operand" (P5.4, T1 row 20, T2), a device's port list holds carriers (`E0324`), P2.6 gains
+> "a read through a parameter is not content", P2.10 the environment of a bound closure, P1.4 gives an engine impl to
+> `Nature` alone of the nature traits (the others are impls of `Discrete<V>`, `Potential<Q>`, `Flow<Q>`), the last sentence of
+> P1.5 and exception 10 are deleted (CD-2 reversed), so twelve exceptions remain. The text of each section is
+> `a4-devices-and-instances.md`, section 11; the receivers are the last table of `compat/draft-receivers.md`.
 
 **Status**: draft of phase 0b (T4), read by the review of T21 against the design. Nothing here is in `docs/spec/` yet.
 **Sources**: `design.md` (components, normative tables, code map, exceptions, items D-1 to D-20) and `spec.md`
@@ -18,7 +18,7 @@ sentence with no tag restates the rule before it. "Lands in" names the sections 
 that carry the statements, by the phase of the design's "Spec amendment plan"; the principles are the reading order
 of the amendment, and the spec states each of them in the section that owns the form (EXC-01 AC 1).
 
-**Counts.** 52 statements (P1 18, P2 12, P3 10, P4 7, P5 5), 3 tables (T1 24 rows, T2 7 rows, T3), 13 exceptions,
+**Counts.** 52 statements (P1 18, P2 12, P3 10, P4 7, P5 5), 3 tables (T1 24 rows, T2 7 rows, T3), 12 exceptions (A4 deleted exception 10),
 11 grammar items, 14 definitions, one code map. T1 has 24 rows, not the design's 23: the design counts its table
 before the row owed by D-3, and this draft adds that row (see "T1").
 
@@ -57,8 +57,10 @@ Appendix A (contextual keywords, rule 8), Appendix B (the type form `T?`), Appen
    where no MSL text can: `Fn(A, ..) -> R` (a closure, a function item and, by its port list, a module or an alias);
    `RecordFields` (the anonymous record of one call, §3.2.13); `Probe` (a probe call). A probe call checked against a
    `P: Probe` bound is the reference to the branch it names and is used as P2.3 uses any reference; anywhere else it
-   is its `f64` value, so `let x = v(a);` is an `f64` and `ddx(e, x)` is `E0451`. A `nature` declaration implements
-   `Nature`, and by what it declares `Discrete<V>` (a `value: V`) and `Conservative` (a `flow`). [NAME-03; CD-31, CD-36]
+   is its `f64` value, so `let x = v(a);` is an `f64` and `ddx(e, x)` is `E0451`. A `nature` declaration (`nature N;`, with no body) implements
+   `Nature` and nothing else: what its carriers can do is written as `impl`s of `Discrete<V>`, `Potential<Q>` and `Flow<Q>` in
+   `std` or by the model, and `Continuous` and `Conservative` follow from them by two blanket impls (A4; NAME-16). The engine
+   gives no impl of `Discrete<V>` or `Conservative`. [NAME-03, NAME-16; CD-31, CD-36]
 5. The carrier methods are methods of three intrinsic traits of `std::core`, found by the lookup of P1.9; no impl
    outside `std` (P1.4):
 
@@ -76,9 +78,9 @@ Appendix A (contextual keywords, rule 8), Appendix B (the type form `T?`), Appen
    not a nature type, so the engine gives their impl of `Changes<V>`: a param name (§5.3.1) and a field or element of
    a discrete carrier. `inflow()` needs a port (`E0243`). A receiver with no impl keeps the code the spec has for it:
    `E0230` (`changed`, `prev` on a node), `E0224` (`others` on a one-driver carrier), `E0243`, `E0211` (any of them on
-   an array of carriers or a bundle). On a value whose type is a parameter `N: Nature`, a probe and a carrier method
-   are looked up when `N` is known, at each instantiation, not in the generic definition (exception 10).
-   [NAME-04; CD-2, CD-66]
+   an array of carriers or a bundle). A generic over a nature is checked once, in its definition: a probe asks `N: Continuous`
+   or `N: Conservative` (or `Potential<Q>`, `Flow<Q>`), and a probe on a nature without the capability is an unsatisfied bound,
+   `E0187` (A4 reverses CD-2). [NAME-04, NAME-15; CD-66]
 6. `gnd` is a **contextual keyword**: the literal of the reference node of every continuous nature, wherever a value
    name is read. No item and no binding of a value takes the name: an item of any kind (a `mod` included), a port, a
    signal, a `let`, a param, a function or closure parameter, a loop variable and a pattern binding named `gnd` are
@@ -239,7 +241,11 @@ D-18 is stated in P5.1.
    (`discrete`, `continuous`, `param`); a text alone is `const`. The content stage is the stage of the value: it is what
    P4 propagates and what a position or a `#[stage]` parameter bounds. `fn rise(self) -> Event { self.changed() &&
    !self.prev() && self }` has content stage `discrete`; `cross(v(a) - 1.0)` `continuous`; `|lag| k * v(a)` is
-   `continuous`, so as `second_integral` of `convolve` (`#[stage(analysis)]`) it is `E0458`. [ELAB-05; CD-67]
+   `continuous`, so as `second_integral` of `convolve` (`#[stage(analysis)]`) it is `E0458`. **A read through a parameter is not
+   content.** A probe or a carrier read whose handle is a parameter of the closure has the stage of that parameter, so it is
+   `const` in the content stage and takes the stage of the argument at each call: `|a: Electrical, b: Electrical| k * v(a, b)`
+   has content stage `param` and is a legal param value, and its call in `analog` with nodes is `continuous`. A captured node
+   (`|x| k * v(a)`) and a read of `now()` or `temperature()` stay content (`E0321`, `E0323`). [ELAB-05, ELAB-13; CD-67]
 7. An elaboration value may stand wherever a value of its type may stand: bound by a `let`, assigned, passed,
    returned, stored in an aggregate, matched, chosen by an `if` or `match`, named as a type in a signature. No type has
    a list of positions of its own. An `Event` is made by placing a `cross` or an `at`, and T1 says where a module is
@@ -267,11 +273,13 @@ D-18 is stated in P5.1.
    of the site, and `EmitField::Text` of the IR takes that index; a field that is an enum without `Repr`
    (`enum R { T(str), N(u8) }`) is laid out as its tag and then the leaves of every variant side by side. [ELAB-08;
    CD-134]
-10. A param or a value input of an elaboration-value type is legal. The value bound to such a param is a bound param
+10. A param or an operand of an elaboration-value type is legal. The value bound to such a param is a bound param
     value of T1, so its content stage is at most `param`: a text, a template, a closure over params and constants. A
     closure that probes and a reference are therefore no param values (`E0321`); a reference is passed by a port. By
     P2.9 it is fixed at elaboration: the host has no value of these types to `set`, the metadata lists the param as not
-    settable, and a `set` of it is refused with the code Part VIII's table names (D-15). [ELAB-09; L87, L93, D-15]
+    settable, and a `set` of it is refused with the code Part VIII's table names (D-15). The **environment** of a bound closure (what
+    it captured: params and constants of the placer) is recomputed at a host `set` of a param it captured, and that param stays
+    settable; the leaf is fixed (A4). [ELAB-09, ELAB-12; L87, L93, D-15]
 11. A function pointer `fn(..) -> R` is a run-time value: a selector with no environment. A function item and a closure
     that captures nothing coerce to it; a closure that captures does not (`E0180`). It has no `==` (`E0180`).
     [ELAB-10; L84, L85, CD-81 item 4]
@@ -368,7 +376,7 @@ Appendix B.2.3, C.1.1, C.2, H (the derivative column); the rows `E0104`, `E0105`
      tangent as well. A recursive `f` has a recursive `f'`; a function with a loop has an `f'` with the same loop.
    - *The unit.* `ddx(e, p)` in a block reads `de` where it stands, so the tangent statements of the statement prefix of the
      enclosing `analog` block, and of the body `let`s it reads, exist for the leaf `p`: one set per distinct leaf named by
-     a `ddx` of the block. A value input is the placer's expression, read where the instance reads it (P5.4), so it is
+     a `ddx` of the block. An operand is the placer's expression, read where the instance reads it (P5.4), so it is
      differentiated as written.
    - *Tangent statements are statements.* A second `ddx` over a name that holds a first takes the tangent of the tangent
      statements, by the same rule.
@@ -480,9 +488,9 @@ Appendix C.1.1; the rows `E0140`, `E0141`, `E0181`, `E0361` (retired), `E0380`, 
    (P3.7): as a statement, bound by a `let`, or inside an expression. It has its own path, params, streams and items. Bound by
    a `let`, its name is the `let`'s. Otherwise it is **anonymous**: it has a path component `<module>#[<k>]` the host reads
    and no name a source can write; a model that wants to reach it binds it by a `let`. Whether an implementation fuses an
-   instance into its placer is not a language fact (Appendix C); it is a choice of the plan, and an instance with a value
-   input keeps its path and branch currents. [CALL-03; CD-11, SM-11]
-4. **A value input is a connection** and **a result is a named value.** The instance reads the argument expression in the
+   instance into its placer is not a language fact (Appendix C); it is a choice of the plan, and an instance of an operator
+   keeps its path and branch currents. [CALL-03; CD-11, SM-11]
+4. **An operand is a connection** and **a result is a named value.** *(A module with no result is placed and its list names carriers only, `E0324`; a module with a result is called and takes operands after its carrier ports: A4, CALL-06, CALL-07.)* The instance reads the argument expression in the
    placer, at the stage T1 gives it. Its result is a `let` of the instance: the placer may read it any number of times and
    every read is the same value. Feedback through an instance is legal when the result does not depend on the input within
    one solve or one microstep (§8.3.5, for every instance alike); otherwise `E0353`. [CALL-04; SM-10, SM-18]
@@ -530,7 +538,7 @@ POS-01 to POS-04]
 | 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes (P2.5) (dagger) | `const` | no | n/a | `E0351` (places), `E0416` (contributes) |
 | 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
-| 20 | body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` (reworded: "an expression of stage `linearized` outside `analog`, written there or reached through a function") |
+| 20 | body `let`; argument of an operand; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` (reworded: "an expression of stage `linearized` outside `analog`, written there or reached through a function") |
 | 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
 | 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
 | 23 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
@@ -565,7 +573,7 @@ one table. [OWN-01, OWN-02; CD-7, CD-32, CD-58, CD-87, CD-126, SC-2, SC-10, D-11
 | resolved carrier or port (the nature has `Resolve`, decided per instantiation) | one drive from each module that can name it | the first commit of the declarer's drive | each drive starts at the `Default` of its driven type, else `E0187`; a module that holds no drive gives none and needs none (§5.2.3) |
 | `in` port | the placer | the value when no instance connects it, which is the top; a connection gives the value and the `= value` is discarded, with the warning `W0301` | at the top: `= value`, else the host's value, else `Default`, else `E0187` (§23.1 rule 9) |
 | node declared in a body | contributions of every module that can name it | the initial guess of the solve and the initial condition of the transient; one that a potential loop contradicts is `E0503` | none |
-| port of a continuous nature; value input | the placer's node; an argument | `E0311` | n/a |
+| port of a continuous nature; operand | the placer's node; an argument | `E0311` | n/a |
 | bundle port | by its fields | `E0264` | n/a |
 
 A definition or a commit to what the module does not drive is `E0222`. An initial value given by a module that does not hold the
@@ -581,34 +589,34 @@ The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`); t
 
 ---
 
-## The thirteen exceptions
+## The twelve exceptions (A4: the list keeps its numbers; row 10 is deleted)
 
-Everything the amended spec states that is not a consequence of P1 to P5 or a row of T1 to T3. Five stand only because a decision
-was kept (1, 3, 10, 12, 13); the user kept all five on 2026-12-11. Each is stated in the section named in the last column, and
+Everything the amended spec states that is not a consequence of P1 to P5 or a row of T1 to T3. Four stand only because a decision
+was kept (1, 3, 12, 13; 10 was the fifth and A4 deleted it); the user kept the five on 2026-12-11. Each is stated in the section named in the last column, and
 that section says "exception" in its text (EXC-01 AC 1). The spec states no rule of its own for `||`, `&&`, `?`, `Option` or an
 event position (EXC-01 AC 2): each is the call of a `std` trait (P1.16 to P1.18, P5.1) or a type rule.
 
 | # | Exception | Why no principle absorbs it | Stated in |
 | --- | --- | --- | --- |
 | 1 | An `H?` of a reference has no expression, so a carrier port is never optional (CD-102) | P2 alone would accept `None` and `Some(n)` | §3.2.8 (the optional parameters) |
-| 2 | Discrete natures connect by name, continuous natures by quantity names | Two notions of "same nature"; a definition of the carriers | §4 rule 13 |
+| 2 | Discrete natures connect by identity, continuous natures by the identity of their quantity types (A4) | Two notions of "same nature"; a definition of the carriers | §4 rule 13 |
 | 3 | An alias cannot target an intrinsic module, a function, a type or a nature (`E0380`; CD-33) | P5.5 alone would allow `alias A = ddt {}` | §8.6.2 |
 | 4 | The `std` privilege: `extern "intrinsic"` and `#[stage]` in `std` alone; intrinsic traits take impls in `std` alone; no crate is named `std`; arrays and tuples count as `std`'s for inherent impls; one link table to engine bodies, of which one fact is semantic (the body of `emit` is what "emits") | Something must say where the engine's items are declared | §3 rule 10 and §3.7.7 |
 | 5 | The named variadic `..name: F` with `F: RecordFields` | The one signature form of `emit` | §3.2.11 to §3.2.15 |
-| 6 | Six traits whose impls are not MSL text: `Fn`, `RecordFields`, `Probe`; `Nature`, `Discrete<V>`, `Conservative` from a `nature` declaration. Also `Changes<V>` for a param name and a field or element of a carrier, `As<uN>` for an enum without fields, and `RecordValue` for a struct or enum with no `#[derive]`. The `Probe` impl carries one fact: a probe call against a `Probe` bound is the reference to its branch | No MSL text can write them | §3.7.7 |
+| 6 | Four traits whose impls are not MSL text: `Fn`, `RecordFields`, `Probe`, and `Nature` from a `nature` declaration (A4: `Discrete<V>`, `Potential<Q>`, `Flow<Q>` are impls written in `std` or by the model, and `Continuous` and `Conservative` follow by blanket impls). Also `Changes<V>` for a param name and a field or element of a carrier, `As<uN>` for an enum without fields, and `RecordValue` for a struct or enum with no `#[derive]`. The `Probe` impl carries one fact: a probe call against a `Probe` bound is the reference to its branch | No MSL text can write them | §3.7.7 |
 | 7 | What `std::core` cannot say about its own integers: the prelude answers a family of names (`uN`, `iN`, `fN`), and the header of `UInt` names itself | A declaration cannot quantify over names | §1.1 Resolution and §3.4.8 |
 | 8 | `delay` without `max` needs a `td` constant during an analysis (`E0452`) | The bound on one argument depends on whether another is given | §14.6.2 |
 | 9 | `inflow()` needs a port (`E0243`) | The one condition of a carrier method its trait bound cannot state | §6 rule 5 |
-| 10 | A generic over `N: Nature` is checked at each instantiation for probes and carrier methods (CD-2) | Decided by the user; every other generic is checked in its definition | §4 rule 11 |
+| 10 | *(Deleted by A4, 2026-12-11: CD-2 is reversed. A generic over a nature is checked once, in its definition, by the bounds `Continuous`, `Conservative`, `Potential<Q>`, `Flow<Q>`, `Discrete<V>`; §4 rule 11.)* | | |
 | 11 | A param that alone selects the kind of a branch is structural (§11 rule 3) | No `const` position reads it; kept as today | §8.1.2 |
 | 12 | `ddx`, `ac_stim`, `bound_step` are written in the `analog` block (CD-64) | The stage order alone would let a `fn` called there hold them. The user, on open question 27: "ddx é operador analógico" | §14.2.1 and T1 row 24 |
 | 13 | `gnd` is a contextual keyword that no item and no binding can take (SC-9) | The one name reserved in one name space only | §6 rule 1 and Appendix A |
 
 **What left the list on 2026-12-11** (the lens "a type plus a `std` trait", the user's rule "tudo seja types nessa linguagem … types e
 capabilities é a abstração correta"): the event forms (`E0440`, now P1.16, A1) and the `Option` sugar (now P1.17, P1.18, P5.1, A2 and A3).
-Of the thirteen that stay, none became a type plus a trait: 2 is a definition of type equality; 5 is a binding rule no signature states; 7
-is a family of names; 8 and 11 are stage facts; 9 is a port, which has one type by design; 3, 10, 12 and 13 were declined as trait forms by
-the user.
+Of the twelve that stay, none became a type plus a trait: 2 is a definition of type equality; 5 is a binding rule no signature states; 7
+is a family of names; 8 and 11 are stage facts; 9 is a port, which has one type by design; 3, 12 and 13 were declined as trait forms by
+the user. Exception 10 was deleted on 2026-12-11 (A4): bounds on `Continuous` and `Conservative` state what it said.
 
 ## Grammar kept as grammar (11)
 
@@ -637,7 +645,7 @@ Each is stated in Appendix A or B or in the section of its form, not as a rule o
 7. What a place is (EX-S-28; §1.5.12).
 8. A closure does not call itself (EX-S-30; §1.4.6).
 9. At `(0, 0)` the first commit is a change but `rise()` and `fall()` do not fire (EX-S-55; §5.3).
-10. The top takes no value input (`E0811`; EX-S-59; §23.1).
+10. The top takes no operand: a module with a result named as the top is `E0811`, and a device has none (`E0324`; EX-S-59; §23.1).
 11. The values of `freq()`, `gmin()` and `source_scale()` in a reaction (EX-S-90; §14.4).
 12. The bare name `settle` (EX-S-93; §14.9).
 13. The leaf rule of `ddx` (EX-S-87; §14.2.3, restated by P3.9).
@@ -660,6 +668,9 @@ Changes to the error and warning tables of the spec. [CODE-01; GAPS "codes"]
 | `E0440` | retired (A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body have no impl, `E0180` (P1.16) |
 | `E0443` | retired: in `analog` the placement is legal; in a reaction body it is `E0350` (P2.7) |
 | `E0610` | retired; `E0611` reworded ("not a `str` known at elaboration") |
+| `E0201` | reworded (A4): a nature that implements both `Discrete<V>` and `Potential<Q>`, neither, two of one, or `Flow` without `Potential` |
+| `E0204` | reworded (A4): an `ABSTOL` that is not positive, or a `UNITS` that is not a `str` |
+| `E0205`, `E0206` | retired (A4): a probe name is a declared function, and a probe on a nature without the capability is an unsatisfied bound, `E0187` |
 | `E0125` | gains `trait` among what `extern "intrinsic"` marks, and `#[stage]` outside `std` |
 | `E0126` | narrowed: a recursion whose body makes structure and whose depth is not `const` (P3.8) |
 | `E0133` | row rewritten: structure chosen by a value later than `const` (P2.4) |
@@ -684,6 +695,7 @@ Changes to the error and warning tables of the spec. [CODE-01; GAPS "codes"]
 | new `E0106` | a required evaluation passes the step limit of C.2, or one function passes the specialisation limit (P3.8) |
 | new `E0164` | two candidates of one rank for a method call (closes G.67; P1.9) |
 | new `E0189` | a trait used as a type |
+| new `E0324` | a parameter of a value type in the port list of a module with no result (A4; CALL-06) |
 | new `E0231` | the `where` of a signal is false at a commit (run) or for its initial value (elaboration) |
 | new `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param` (T1 row 17; D-3) |
 | new `E0459` | the first argument of `ddx` depends on the probe through a call of a function pointer (P3.9) |
@@ -691,6 +703,6 @@ Changes to the error and warning tables of the spec. [CODE-01; GAPS "codes"]
 | new `W0101`, `W0501` | `x as T` with `x: T`; a non-finite value of a `cross` expression |
 | new `W0301` | a connected `in` port discards its `= value` (T2) |
 
-The ten new codes are free in `docs/spec/`, `docs/abi/`, `crates/`, `GAPS.md`, the Book and `STATE.md`; `E0444` was checked free at
+The eleven new codes (`E0324`, added by A4, is the eleventh) are free in `docs/spec/`, `docs/abi/`, `crates/`, `GAPS.md`, the Book and `STATE.md`; `E0444` was checked free at
 the head by `d3-cross-tolerances.md` (`E0445` to `E0449` stay free). `last_accepted` adds no code: it uses `E0450` and `E0350` like every
 core module (SM-18).

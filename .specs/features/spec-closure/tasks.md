@@ -2784,7 +2784,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every row of the A4 table of `compat/draft-receivers.md` has its entry in section 11, and section 11 has no entry without a row
+- [x] every row of the A4 table of `compat/draft-receivers.md` has its entry in section 11, and section 11 has no entry without a row
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T464 judges the text
 **Gate**: Build
