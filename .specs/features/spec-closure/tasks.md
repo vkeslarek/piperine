@@ -4131,7 +4131,7 @@ T461 -> T462
 
 #### T119: Phase 4's sections of `part_i_values.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_i_values.md` the sections phase 4 implements: §1.1 resolution, §1.3.7, §1.4.5, §1.5.1 to §1.5.5, §1.5.23, §1.8.14, §3 rule 10, §3.1.3, §3.1.7, §3.4.2, §3.7.7, §3.7.8, §3.2.2 to §3.2.16, §1.2.12, §1.4.4, §3.3.4's list; rows `E0131`, `E0162`, `E0164`, `E0182`, `E0185`, `E0189`, `E0125`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of the sentence of §0.4 rule 3 of `index.md` (NAME-01, CD-74) and of the rows 1 and 10 of its §0.5 (draft `amendment/index.md`), held back from phase 0.
+**What**: Move from the reviewed amendment into `docs/spec/part_i_values.md` the sections phase 4 implements: §1.1 resolution, §1.3.7, §1.4.5, §1.5.1 to §1.5.5, §1.5.23, §1.8.14, §3 rule 10, §3.1.3, §3.1.7, §3.4.2, §3.7.7, §3.7.8, §3.2.2 to §3.2.16, §1.2.12, §1.4.4, §3.3.4's list; rows `E0131`, `E0162`, `E0182`, `E0185`, `E0189`, `E0125` (the `E0164` row lands with T154, which raises it). A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of the sentence of §0.4 rule 3 of `index.md` (NAME-01, CD-74) and of the rows 1 and 10 of its §0.5 (draft `amendment/index.md`), held back from phase 0.
 **Where**: `docs/spec/part_i_values.md`
 **Depends on**: T118
 **Requirement**: TEXT-01
@@ -4830,7 +4830,7 @@ T461 -> T462
 
 #### T154: `E0164`: two candidates of one rank
 
-**What**: Two candidates of one rank are `E0164` naming both; `Tr::f(x)` selects one; G.67 is closed. Its row leaves `code_owners.tsv`. Lands the text of `index.md` §0.10 row 28 (method lookup in ranks, `E0164`; draft `amendment/index.md`) and Appendix G.67 closed (draft `amendment/appendix_g_scope.md`), held back from phase 0.
+**What**: Two candidates of one rank are `E0164` naming both; `Tr::f(x)` selects one; G.67 is closed. Lands the `E0164` row of the error table of Part I (two candidates of one rank in the lookup of a method on a value, §3.7.8), with no row of `code_owners.tsv` and no entry of GAPS §10, because the code is raised in the same commit, and lands the text of `index.md` §0.10 row 28 (method lookup in ranks, `E0164`; draft `amendment/index.md`) and Appendix G.67 closed (draft `amendment/appendix_g_scope.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/types/traits/ambiguity.rs`
 **Depends on**: T152
 **Requirement**: NAME-06, CODE-01
