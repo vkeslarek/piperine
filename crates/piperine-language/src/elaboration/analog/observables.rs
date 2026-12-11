@@ -34,7 +34,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let origin = self.state.locator.declaration(binding);
         let expression = self.emit(Expression::Local(local), value_type, origin.clone());
-        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin });
+        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false });
     }
 
     /// Whether a value of `value_type` has a `Repr`: a number, a `bool`, an integer, and an array, a tuple, an `Option`, a
@@ -72,7 +72,7 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             let Some(name) = self.state.design.declaration_data(child).name.as_ref().map(|name| name.text.clone()) else { continue };
-            listed.push(Observable { name, scope: ObservableScope::Body, expression, origin: self.state.locator.declaration(child) });
+            listed.push(Observable { name, scope: ObservableScope::Body, expression, origin: self.state.locator.declaration(child), observed: false });
         }
         listed
     }

@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_ir::{BranchKind, CarrierRole, ChildValue, Ir};
+use piperine_ir::{BodyId, BranchKind, CarrierRole, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -397,6 +397,7 @@ impl Session {
     pub fn open_announced(project: &ApiProject, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
         let (ir, top, aliases) = Session::elaborate(project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
+        let ir = Session::with_observed(ir, &probes);
         let mut streams = Streams::of(ir.clone());
         Session::refuse_swept_records(spec, &streams)?;
         streams.keep(&spec.streams)?;
@@ -947,6 +948,22 @@ impl Session {
                 message: format!("no top: the crate `{}` holds several modules without ports ({}); name one with `top`", root.name(), several.join(", ")),
             }),
         }
+    }
+
+    /// `ir` with the named `let`s `probes` read marked observed (`Ir::with_observed`), so the device library writes their
+    /// operating-point variables and no other: a design pays for a `let` only when the run reads it (§21 rule 6).
+    fn with_observed(ir: Arc<Ir>, probes: &[Probe]) -> Arc<Ir> {
+        let wanted: Vec<(BodyId, usize)> = probes
+            .iter()
+            .filter_map(|probe| match probe {
+                Probe::Variable { instance, name, .. } => {
+                    let body = ir.instance_at(instance)?.body();
+                    body.observables().iter().position(|observable| observable.name == *name).map(|k| (body.id(), k))
+                }
+                _ => None,
+            })
+            .collect();
+        if wanted.is_empty() { ir } else { Arc::new(ir.with_observed(&wanted)) }
     }
 
     /// The run's `print` entries resolved against `ir` (`E0801` for one that names nothing),

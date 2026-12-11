@@ -34,7 +34,7 @@ impl ObservablePath {
         let body = instance.body();
         let k = body.observables().iter().position(|observable| observable.name == name)?;
         let label = format!("{}.{name}", instance.path());
-        if !BodyPlan::carries_observable(body, k) {
+        if !BodyPlan::can_carry_observable(body, k) {
             let message = format!(
                 "`{label}` is a `let` whose value reads an array carrier: its operating-point variable is written by an analog function, which reads no array (ABI §7.3, condition 3; GAPS.md H20)"
             );

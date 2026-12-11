@@ -36,7 +36,7 @@ impl Shape {
     /// Lists the `let` `name` of `scope` holding `value`; whether it was listed.
     fn list(&mut self, name: &str, scope: ObservableScope, value: f64) -> bool {
         let expression = self.real(value);
-        self.builder.observable(self.body, Observable { name: name.into(), scope, expression, origin: Self::origin() }).expect("body in range")
+        self.builder.observable(self.body, Observable { name: name.into(), scope, expression, origin: Self::origin(), observed: false }).expect("body in range")
     }
 
     /// The names listed, in order, each with the real its expression holds.
@@ -80,7 +80,7 @@ fn an_observable_reads_what_its_expression_reads() {
     // SM-03: the plan declares what the writer of an operating-point variable reads by the body's dependency walk
     let mut shape = Shape::new();
     let gain = shape.builder.expression(Expression::Param(0), ValueType::F64, Shape::origin());
-    let observable = Observable { name: "twice".into(), scope: ObservableScope::Body, expression: gain, origin: Shape::origin() };
+    let observable = Observable { name: "twice".into(), scope: ObservableScope::Body, expression: gain, origin: Shape::origin(), observed: false };
     assert!(shape.builder.observable(shape.body, observable).expect("body in range"));
     let top = Devices::alone(&mut shape.builder, shape.body, "Shape", 1, vec![]);
     let ir: Ir = shape.builder.finish(top);

@@ -56,8 +56,8 @@ impl<'a> TypeItems<'a> {
             for param in body.params() {
                 Self::collect_aggregates(ir, &param.value_type, &mut pinned);
             }
-            for observable in body.observables() {
-                Self::collect_aggregates(ir, ir.expression_type(observable.expression), &mut pinned);
+            for k in piperine_plan::BodyPlan::carried_observables(body) {
+                Self::collect_aggregates(ir, ir.expression_type(body.observables()[k as usize].expression), &mut pinned);
             }
         }
         let mut items = TypeItems { ir, names, optional, lifted, pinned };

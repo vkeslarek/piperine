@@ -1,10 +1,12 @@
 //! The operating-point variables of a body (§21 rule 5, ABI §6.5): one row per observable `let`
-//! (`Body::observables`) of a type with `Repr`, named by the `let` and laid out as a pin of its type holds it
+//! (`Body::observables`) a host asked for (`Observable::observed`, set by `Ir::with_observed`) of a type with `Repr`, named by the `let` and laid out as a pin of its type holds it
 //! (`PinLayout`). One function of their own, `operating_point`, writes them all, in a body with an `analog` block or
 //! without one: the solver evaluates it at an accepted solution only (ABI Annex D), so a Newton iteration pays nothing
 //! for them and `terms` reads and writes what it did before. The solver keeps the bytes of the accepted solution for
 //! the host. An observable whose value reads an array carrier is not carried: an analog function reads no array pin
-//! (ABI §7.3, condition 3), and the host refuses its path by name (`GAPS.md` H19).
+//! (ABI §7.3, condition 3), and the host refuses its path by name (`GAPS.md` H20). A `let` no host reads is not carried:
+//! a design pays for a variable only when a host reads it, so its functions, its fusion and its code are those of the
+//! design with no named `let`.
 
 use piperine_abi::shape::specification::OperatingPointVariableSpecification;
 use piperine_ir::{Body, DependencyTarget as Query, ValueType};
@@ -13,9 +15,14 @@ use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanSource, P
 use crate::pin::PinLayout;
 
 impl BodyPlan {
-    /// Whether observable `k` of `body` is an operating-point variable of its shape: its value has a pin layout and reads
-    /// no array carrier.
+    /// Whether observable `k` of `body` is an operating-point variable of its shape: a host asked for it and it can be one.
     pub fn carries_observable(body: Body<'_>, k: usize) -> bool {
+        body.observables().get(k).is_some_and(|observable| observable.observed) && Self::can_carry_observable(body, k)
+    }
+
+    /// Whether observable `k` of `body` can be an operating-point variable: its value has a pin layout and reads no array
+    /// carrier.
+    pub fn can_carry_observable(body: Body<'_>, k: usize) -> bool {
         let Some(observable) = body.observables().get(k) else { return false };
         PinLayout::in_ir(body.ir(), body.ir().expression_type(observable.expression)).is_some() && !Self::observable_reads_an_array(body, k)
     }
