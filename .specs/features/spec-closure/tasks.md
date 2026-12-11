@@ -3384,7 +3384,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C26 (SM-12 AC 2): `element_assignment::sm12_ac2_out_k_x_written_fn_out_local` passes (`lang-elab-values`)
+- [x] C26 (SM-12 AC 2): `element_assignment::sm12_ac2_out_k_x_written_fn_out_local` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/element_assignment.rs`
 **Gate**: Build; Run lang-elab-values

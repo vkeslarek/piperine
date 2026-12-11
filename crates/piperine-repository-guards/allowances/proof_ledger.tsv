@@ -207,7 +207,6 @@ spec-closure	C256	run lang-types-carriers names no test drives::own02_ac7_value_
 spec-closure	C257	run api-analyses names no test initial_conditions::own02_ac8_node_declared_body_has_initial_value_loop
 spec-closure	C258	run lang-elab-structure names no test bound_params::own02_ac9_param_has_no_default_nothing_binds_report
 spec-closure	C259	run api-params names no test options::own02_ac10_give_param_last_value_bound_order_default
-spec-closure	C26	run lang-elab-values names no test element_assignment::sm12_ac2_out_k_x_written_fn_out_local
 spec-closure	C260	run transpile-digital names no test signal_where::chk01_ac1_signal_declared_signal_code_bit_u8_0
 spec-closure	C261	run transpile-digital names no test signal_where::chk01_ac2_commit_gives_signal_value_where_false_analysis
 spec-closure	C262	run lang-elab-digital names no test signal_where::chk01_ac3_initial_value_signal_fails_where_report_e0231
