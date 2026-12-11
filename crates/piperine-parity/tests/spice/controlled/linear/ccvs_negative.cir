@@ -1,0 +1,8 @@
+* CurrentControlledVoltageSource with a negative gain
+V1 vin 0 DC 1
+Vs vin mid 0
+R1 mid 0 1000
+H1 out 0 Vs -2k
+RL out 0 1000
+.op
+.end

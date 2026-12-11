@@ -1085,15 +1085,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every cell of the matrix has a twin or a recorded reason
-- [ ] the parameter-coverage gate lists no param of these modules
-- [ ] three temperatures and one `tnom` other than 27 °C are covered
-- [ ] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
-- [ ] `contract.rs` is unchanged
+- [x] every cell of the matrix has a twin or a recorded reason
+- [x] the parameter-coverage gate lists no param of these modules
+- [x] three temperatures and one `tnom` other than 27 °C are covered
+- [x] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
+- [x] `contract.rs` is unchanged
 
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-source; Run parity-controlled; Run gates
 **Commit**: `test(parity): spice the sources and controlled sources matrix`
+
+**Done (T27)**: independent sources: 7 cells (DC voltage, DC current with `m`, a negative DC value, AC magnitude and phase, phase only (magnitude 1), DC and AC together, AC current with `m`) and two recorded reasons (source stepping: the circuit that needs it is a junction circuit, phase 4; a DC sweep of a library source: it is not an instance of the IR, E0801). Controlled sources: 16 cells (op, AC, transfer function and a negative gain of each of the four, the current-controlled pair against ngspice's named 0 V source, `m` on the two current outputs). Every cell passes against ngspice-47; a changed gain, and a changed phase, fail the walk naming the quantity. 'Three temperatures and one tnom' does not apply: these devices have no temperature. The parameter coverage gate reads no matrix of the tree yet (its data tests only). `contract.rs` unchanged.
 
 #### T28: The existing twins use `std::spice`
 

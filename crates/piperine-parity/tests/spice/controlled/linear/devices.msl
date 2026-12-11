@@ -8,5 +8,6 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 /// An independent voltage source of a DC value.
 pub module Source(p: Electrical, n: Electrical) {
     dc: f64 = 0.0;
+    ac: f64 = 0.0;
 }
-analog for Source { v(p, n) +> dc; }
+analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
