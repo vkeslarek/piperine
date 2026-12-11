@@ -2826,12 +2826,12 @@ T461 -> T462
 
 #### T53: SM-03: the host reads an operating-point variable by path
 
-**What**: `Session` resolves `Top.g.id` to an observable `let` and gives its value at the accepted solution as a table column and in a record; a nested or elaboration-value `let` is `E0801`.
-**Where**: `crates/piperine-api/src/session/observables.rs`
+**What**: `Session` resolves `Top.g.id` to an observable `let` and gives its value at the accepted solution as a table column and in a record; a nested or elaboration-value `let` is `E0801`. (Amended 2026-12-11 by the orchestrator: lane X found no chain carries a named `let` past the IR, so this task builds the whole path: `piperine-plan` declares one operating-point variable per `Observable`; `piperine-transpile` prints the function that writes the let's value at an accepted solution; `piperine-solver` exposes the stored bytes to the host; `piperine-api` resolves the path.)
+**Where**: `crates/piperine-plan/src/plan/authored.rs`, `crates/piperine-transpile/src/` (the observable writer), `crates/piperine-solver/src/` (`watch.rs`), `crates/piperine-api/src/session/observables.rs`
 **Depends on**: T52
 **Requirement**: SM-03
-**Touches**: host (api)
-**Executor**: Sonnet
+**Touches**: plan, transpile, solver, host (api)
+**Executor**: Opus
 
 **Done when**:
 
