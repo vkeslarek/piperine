@@ -49,6 +49,10 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) block_depth: u32,
     /// The name the `let` being lowered gives the `limit` call that is its whole initializer.
     pub(in crate::elaboration) limit_name: Option<(BodyExpressionId, String)>,
+    /// The named `let`s at the top level of the `analog` blocks met so far, for the host (`observables.rs`).
+    pub(in crate::elaboration) observables: Vec<piperine_ir::Observable>,
+    /// The initializers of the `let`s written directly in the `analog` block being lowered: the ones listed as observables.
+    pub(in crate::elaboration) top_level_initializers: BTreeSet<BodyExpressionId>,
     /// The `let`s bound to the result of a `limit`, each the lowered expression it holds: a read of one in code that
     /// stands alone (a `ddx` value) is that expression, so the result is one named value and one site (SM-02).
     pub(in crate::elaboration) limit_results: BTreeMap<DeclarationId, LoweredExpr>,

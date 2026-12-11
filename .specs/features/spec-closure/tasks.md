@@ -2815,7 +2815,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `observables::a_top_level_let_of_the_analog_block_is_listed` passes (`lang-elab-analog`)
+- [x] `observables::a_top_level_let_of_the_analog_block_is_listed` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/observables.rs`
 **Gate**: Build; Run lang-elab-analog

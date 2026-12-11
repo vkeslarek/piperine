@@ -714,10 +714,12 @@ impl ValueLowering<'_, '_, '_> {
                 scope.values.let_sources.insert(binding, init);
                 let name = self.state.design.declaration_data(binding).name.as_ref().map(|n| n.text.clone());
                 scope.analog.limit_name = name.map(|n| (self.peel_parentheses(init), n));
+                let init_expression = init;
                 let init = self.lower_expression(scope, init);
                 scope.analog.limit_name = None;
                 match (local, init) {
                     (Some(local), Some(init)) => {
+                        self.analog().note_observable(scope, binding, local, init_expression);
                         if matches!(self.state.builder.expression_kind(init), Some(Expression::Limit { .. })) {
                             scope.analog.limit_results.insert(binding, init);
                         }
