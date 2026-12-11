@@ -138,7 +138,8 @@ impl ControlBlock<'_> {
         let mut lines = Vec::new();
         match self.kind {
             AnalysisKind::OperatingPoint => lines.extend(self.printed(card.command_line(), self.quantities.iter().map(|text| format!("print {text}")))),
-            AnalysisKind::DirectCurrentSweep | AnalysisKind::SmallSignal | AnalysisKind::Transient => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.to_string()))),
+            AnalysisKind::DirectCurrentSweep | AnalysisKind::SmallSignal => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.to_string()))),
+            AnalysisKind::Transient => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.strip_prefix("statistics(").and_then(|rest| rest.strip_suffix(')')).unwrap_or(text).to_string()))),
             AnalysisKind::Noise => lines.extend(self.run_then(card.command_line(), self.noise_exports()?)),
             AnalysisKind::Distortion => lines.extend(self.distortion()?),
             AnalysisKind::TransferFunction => lines.extend(self.printed(card.command_line(), ["print all".to_string()])),
@@ -401,7 +402,7 @@ impl TransientComparison<'_> {
             let waveform = self.waveform(quantity, &steps)?;
             let rows = golden.real(&self.run.export(index));
             comparisons += match quantity {
-                Quantity::Statistics(_) => self.compare_statistics(golden, quantity, &waveform, &rows)?,
+                Quantity::Statistics(_) => self.compare_statistics(quantity, &waveform, &rows)?,
                 _ => self.compare_points(golden, quantity, &waveform, &rows)?,
             };
         }
@@ -417,13 +418,14 @@ impl TransientComparison<'_> {
         Ok(rows.len())
     }
 
-    /// The statistics of the twin's waveform at ngspice's print points against those of ngspice's samples.
-    fn compare_statistics(&self, golden: &Golden, quantity: &Quantity, waveform: &Waveform, rows: &[(f64, f64)]) -> Result<usize, String> {
+    /// The statistics of the twin's waveform at ngspice's print points against those of ngspice's samples: two runs of one
+    /// distribution, not two runs of one sequence, so they agree within the standard errors of the estimators.
+    fn compare_statistics(&self, quantity: &Quantity, waveform: &Waveform, rows: &[(f64, f64)]) -> Result<usize, String> {
         let twin: Result<Vec<f64>, String> = rows.iter().map(|(time, _)| waveform.at(*time).ok_or_else(|| format!("{}: the time {time:e} s lies outside the solver's result", self.run.label))).collect();
         let wanted = RandomStatistics::of(&rows.iter().map(|(_, value)| *value).collect::<Vec<f64>>())?;
         let actual = RandomStatistics::of(&twin?)?;
         let name = format!("statistics of {}", quantity.vector());
-        Ok(wanted.assert_against(&actual, self.run.contract, &format!("{} / {name}", self.run.label), golden.version()))
+        Ok(wanted.assert_consistent(&actual, &format!("{} / {name}", self.run.label)))
     }
 }
 

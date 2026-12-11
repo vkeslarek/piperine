@@ -257,3 +257,9 @@ controlled	the family of controlled sources of ngspice (E, G, F, H), std::spice:
 moments	the mean and the variance of a distribution
 behavioral	the family of expression sources of ngspice (B), std::spice::source
 ceilings	the number of params a matrix may leave unset, a ratchet
+kurtosis	the fourth moment over the squared variance, the weight of the tails
+periodogram	the squared magnitude of the transform of a sample sequence at each bin
+butterflies	the paired additions of one stage of a radix-2 transform
+smoothed	made by a moving average, a sequence of a coloured spectrum
+transform	the Fourier transform of a sample sequence
+peaks	is largest

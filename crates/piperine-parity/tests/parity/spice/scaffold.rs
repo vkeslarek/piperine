@@ -257,15 +257,18 @@ impl SeededSamples {
 }
 
 #[test]
-fn two_seeded_waveforms_of_equal_statistics_pass_and_one_of_twice_the_variance_fails() {
-    let wanted = RandomStatistics::of(&SeededSamples::of(7, 8192, 1.0)).expect("statistics");
-    let mut reversed = SeededSamples::of(7, 8192, 1.0);
-    reversed.reverse();
-    let same = RandomStatistics::of(&reversed).expect("statistics");
-    assert_eq!(wanted.assert_against(&same, ToleranceContract::NOISE, "equal", "ngspice-47"), 2 + RandomStatistics::BANDS);
-    let louder = RandomStatistics::of(&SeededSamples::of(7, 8192, 2f64.sqrt())).expect("statistics");
-    let failed = std::panic::catch_unwind(|| wanted.assert_against(&louder, ToleranceContract::NOISE, "louder", "ngspice-47"));
-    let payload = failed.expect_err("twice the variance fails under the contract");
-    let text = payload.downcast_ref::<String>().cloned().unwrap_or_default();
-    assert!(text.contains("louder / variance") || text.contains("louder / mean") , "the failure names the fixture and the statistic: {text}");
+fn two_independent_seeded_waveforms_agree_and_a_louder_or_a_smoothed_one_fails() {
+    let length = 1 << 20;
+    let wanted = RandomStatistics::of(&SeededSamples::of(7, length, 1.0)).expect("statistics");
+    let other = RandomStatistics::of(&SeededSamples::of(11, length, 1.0)).expect("statistics");
+    assert_eq!(wanted.assert_consistent(&other, "independent"), 2 + RandomStatistics::BANDS);
+    let louder = RandomStatistics::of(&SeededSamples::of(11, length, 2f64.sqrt())).expect("statistics");
+    let failed = std::panic::catch_unwind(|| wanted.assert_consistent(&louder, "louder"));
+    let text = failed.expect_err("twice the variance fails").downcast_ref::<String>().cloned().unwrap_or_default();
+    assert!(text.contains("louder / variance"), "the failure names the fixture and the statistic: {text}");
+    let raw = SeededSamples::of(11, length, 1.0);
+    let smoothed: Vec<f64> = raw.windows(4).map(|window| window.iter().sum::<f64>() / 2.0).collect();
+    let coloured = RandomStatistics::of(&smoothed).expect("statistics");
+    let failed = std::panic::catch_unwind(|| wanted.assert_consistent(&coloured, "smoothed"));
+    assert!(failed.is_err(), "a sequence with the same mean and a different spectrum fails on its bands");
 }

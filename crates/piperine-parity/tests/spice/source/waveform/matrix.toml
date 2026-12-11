@@ -92,11 +92,6 @@ quantities = ["v(out)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "transient_noise and transient_random against ngspice's samples"
-analysis = "tran"
-reason = "two independent random sequences agree on their mean, variance and spectrum under NOISE (1e-3) only past about 1e7 samples (the standard error of a variance is sqrt(2/N)), and the harness's band estimator is a direct sum, quadratic in the samples; the moments, the seed and the telegraph are held against their analytic values by `a_random_waveform_has_the_moments_of_its_distribution_and_the_same_seed_gives_the_same_run`"
-
-[[cell]]
 condition = "the 1/f part of transient_noise"
 analysis = "tran"
 reason = "refused by a `where` (GAPS.md L104): ngspice makes it by a Fourier transform of the whole run"
@@ -173,3 +168,31 @@ analysis = "op"
 case = "current_dc_and_pulse_op"
 quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "gaussian samples compared by their statistics"
+analysis = "tran"
+case = "stat_gaussian"
+quantities = ["statistics(v(out))"]
+contract = "NOISE"
+
+[[cell]]
+condition = "uniform samples compared by their statistics"
+analysis = "tran"
+case = "stat_uniform"
+quantities = ["statistics(v(out))"]
+contract = "NOISE"
+
+[[cell]]
+condition = "exponential samples compared by their statistics"
+analysis = "tran"
+case = "stat_exponential"
+quantities = ["statistics(v(out))"]
+contract = "NOISE"
+
+[[cell]]
+condition = "white_noise samples compared by their statistics"
+analysis = "tran"
+case = "stat_white_noise"
+quantities = ["statistics(v(out))"]
+contract = "NOISE"

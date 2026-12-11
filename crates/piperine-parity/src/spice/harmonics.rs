@@ -87,6 +87,9 @@ pub struct RandomStatistics {
     mean: f64,
     variance: f64,
     bands: Vec<f64>,
+    count: usize,
+    length: usize,
+    tail_weight: f64,
 }
 
 impl RandomStatistics {
@@ -103,13 +106,15 @@ impl RandomStatistics {
         let mean = samples.iter().sum::<f64>() / count;
         let variance = samples.iter().map(|value| (value - mean) * (value - mean)).sum::<f64>() / count;
         let centred: Vec<f64> = samples[..length].iter().map(|value| value - mean).collect();
-        Ok(RandomStatistics { mean, variance, bands: Self::band_powers(&centred) })
+        let fourth = samples.iter().map(|value| (value - mean).powi(4)).sum::<f64>() / count;
+        let tail_weight = (fourth / (variance * variance) - 1.0).max(2.0);
+        Ok(RandomStatistics { mean, variance, bands: Self::band_powers(&centred), count: samples.len(), length, tail_weight })
     }
 
     /// The power of the one-sided periodogram of `samples` (a power-of-two count) in octave bands ending at Nyquist.
     fn band_powers(samples: &[f64]) -> Vec<f64> {
         let length = samples.len();
-        let powers: Vec<f64> = (1..=length / 2).map(|bin| Self::bin_power(samples, bin)).collect();
+        let powers = Self::periodogram(samples);
         (0..Self::BANDS)
             .map(|band| {
                 let upper = length / 2 >> (Self::BANDS - 1 - band);
@@ -119,14 +124,77 @@ impl RandomStatistics {
             .collect()
     }
 
-    /// The squared magnitude of the transform of `samples` at `bin`.
-    fn bin_power(samples: &[f64], bin: usize) -> f64 {
-        let length = samples.len() as f64;
-        let (real, imaginary) = samples.iter().enumerate().fold((0.0, 0.0), |(real, imaginary), (index, value)| {
-            let angle = 2.0 * std::f64::consts::PI * (bin * index) as f64 / length;
-            (real + value * angle.cos(), imaginary - value * angle.sin())
-        });
-        real * real + imaginary * imaginary
+    /// The squared magnitude of the transform of `samples` (a power-of-two count) at bins 1 to half the count, by an in-place
+    /// radix-2 transform.
+    fn periodogram(samples: &[f64]) -> Vec<f64> {
+        let length = samples.len();
+        let mut real = samples.to_vec();
+        let mut imaginary = vec![0.0; length];
+        Self::reverse_bits(&mut real, &mut imaginary);
+        let mut span = 2;
+        while span <= length {
+            Self::butterflies(&mut real, &mut imaginary, span);
+            span *= 2;
+        }
+        (1..=length / 2).map(|bin| real[bin % length] * real[bin % length] + imaginary[bin % length] * imaginary[bin % length]).collect()
+    }
+
+    /// Puts the two arrays in bit-reversed index order.
+    fn reverse_bits(real: &mut [f64], imaginary: &mut [f64]) {
+        let length = real.len();
+        let mut target = 0;
+        for index in 1..length {
+            let mut bit = length >> 1;
+            while target & bit != 0 {
+                target ^= bit;
+                bit >>= 1;
+            }
+            target |= bit;
+            if index < target {
+                real.swap(index, target);
+                imaginary.swap(index, target);
+            }
+        }
+    }
+
+    /// One stage of the transform: butterflies over blocks of `span` points.
+    fn butterflies(real: &mut [f64], imaginary: &mut [f64], span: usize) {
+        let half = span / 2;
+        let step = -2.0 * std::f64::consts::PI / span as f64;
+        for start in (0..real.len()).step_by(span) {
+            for offset in 0..half {
+                let (sine, cosine) = (step * offset as f64).sin_cos();
+                let (upper, lower) = (start + offset, start + offset + half);
+                let product_real = real[lower] * cosine - imaginary[lower] * sine;
+                let product_imaginary = real[lower] * sine + imaginary[lower] * cosine;
+                real[lower] = real[upper] - product_real;
+                imaginary[lower] = imaginary[upper] - product_imaginary;
+                real[upper] += product_real;
+                imaginary[upper] += product_imaginary;
+            }
+        }
+    }
+
+    /// How many standard errors two runs of one distribution may differ by: a run of 2^20 samples and a bound of six standard
+    /// errors leave a false failure about once in 10^9 per statistic.
+    pub const STANDARD_ERRORS: f64 = 6.0;
+
+    /// Holds the mean, the variance and each band of `actual` to `self` as two runs of one distribution: each may differ by
+    /// `STANDARD_ERRORS` standard errors of the difference, the errors the estimators have at the length of the runs (the
+    /// periodogram of a band of `m` bins has a relative error of `1/sqrt(m)`). The number compared.
+    pub fn assert_consistent(&self, actual: &RandomStatistics, fixture: &str) -> usize {
+        let count = self.count.min(actual.count) as f64;
+        let held = |name: &str, wanted: f64, got: f64, error: f64| {
+            let bound = Self::STANDARD_ERRORS * error;
+            assert!((wanted - got).abs() <= bound, "parity failure: {fixture} / {name}: {wanted} against {got}, difference over {bound}");
+        };
+        held("mean", self.mean, actual.mean, (self.variance.max(actual.variance) * 2.0 / count).sqrt());
+        held("variance", self.variance, actual.variance, self.variance.max(actual.variance) * (2.0 * self.tail_weight.max(actual.tail_weight) / count).sqrt());
+        for (band, (wanted, got)) in self.bands.iter().zip(&actual.bands).enumerate() {
+            let bins = (self.length / 2 >> (Self::BANDS - band)).max(1) as f64;
+            held(&format!("spectrum band {band}"), *wanted, *got, wanted.max(*got) * (2.0 / bins).sqrt());
+        }
+        2 + self.bands.len()
     }
 
     /// Holds the mean, the variance and each band of `actual` to `self` under `contract`; the number compared.
@@ -197,18 +265,12 @@ mod tests {
     }
 
     #[test]
-    fn two_sequences_of_equal_statistics_pass_and_one_of_twice_the_variance_fails() {
-        let samples = TestSignals::sequence(4096, 1.0);
-        let mut reordered = samples.clone();
-        reordered.reverse();
-        let wanted = RandomStatistics::of(&samples).expect("statistics");
-        let same = RandomStatistics::of(&reordered).expect("statistics");
-        assert_eq!(wanted.assert_against(&wanted, ToleranceContract::NOISE, "equal", "ngspice-47"), 2 + RandomStatistics::BANDS);
-        // a reversed sequence is another sequence with the mean, the variance and the power spectrum of the first
-        assert_eq!(wanted.assert_against(&same, ToleranceContract::NOISE, "reversed", "ngspice-47"), 2 + RandomStatistics::BANDS);
-        let louder = RandomStatistics::of(&TestSignals::sequence(4096, 2f64.sqrt())).expect("statistics");
-        let failed = std::panic::catch_unwind(|| wanted.assert_against(&louder, ToleranceContract::NOISE, "louder", "ngspice-47"));
-        assert!(failed.is_err(), "twice the variance fails under the contract");
+    fn the_transform_of_a_sine_peaks_at_its_frequency() {
+        let samples: Vec<f64> = (0..256).map(|index| (2.0 * std::f64::consts::PI * 8.0 * index as f64 / 256.0).sin()).collect();
+        let powers = RandomStatistics::periodogram(&samples);
+        let peak = powers.iter().enumerate().max_by(|left, right| left.1.total_cmp(right.1)).map(|(index, _)| index + 1);
+        assert_eq!(peak, Some(8));
+        assert!((powers[7] - 128.0 * 128.0).abs() < 1e-6, "{}", powers[7]);
     }
 
     #[test]
