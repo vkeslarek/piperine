@@ -1,0 +1,11 @@
+* a transformer of coupling 0.9 driven by a sine of 100 kHz, in a transient
+V1 vin 0 SIN(0 1 100k)
+R1 vin a 100
+L1 a 0 1m
+L2 b 0 4m
+K1 L1 L2 0.9
+RL b 0 1000
+* both sides take steps of at most 5 ns: at the default maximum step ngspice is 0.35 percent off the exact answer (11.71 mV against 11.668 mV at 5.2 us), its own trapezoid error, and the twin is held to the converged one
+.options interp
+.tran 0.05u 20u 0 5n
+.end

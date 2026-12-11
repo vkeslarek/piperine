@@ -1,0 +1,7 @@
+* a coil under 1 um: no correction factor: an RL divider read at five frequencies per decade
+V1 vin 0 DC 0 AC 1
+R1 vin out 1000
+L1 out 0 lm
+.model lm L(nt=100 mu=1 csect=1e-13 length=5e-7)
+.ac dec 5 1k 10Meg
+.end

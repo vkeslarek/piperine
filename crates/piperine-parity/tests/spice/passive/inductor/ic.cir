@@ -1,0 +1,7 @@
+* an RL charged from an initial current: the inductor current starts at half the final current
+V1 vin 0 DC 1
+R1 vin out 1000
+L1 out 0 1m ic=0.5m
+.options interp
+.tran 0.01u 5u uic
+.end

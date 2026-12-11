@@ -11,3 +11,10 @@ pub module Source(p: Electrical, n: Electrical) {
     ac: f64 = 0.0;
 }
 analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
+
+/// A voltage source whose value is a sine of `amplitude` volts at `frequency` hertz, computed from the clock.
+pub module Tone(p: Electrical, n: Electrical) {
+    amplitude: f64;
+    frequency: f64;
+}
+analog for Tone { v(p, n) +> amplitude * (2.0 * PI * frequency * now()).sin(); }

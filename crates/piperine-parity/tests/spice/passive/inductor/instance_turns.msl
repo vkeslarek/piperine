@@ -1,0 +1,12 @@
+//! Twin of `instance_turns.cir`: the turns given on the instance.
+mod devices;
+use devices::*;
+use std::spice::passive::{GeometricInductor, Inductor};
+
+module InstanceTurns() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let l1 = GeometricInductor { nt: Some(12.0), mu: 30.0, dia: Some(4m), length: 15m }(r#out, gnd);
+}

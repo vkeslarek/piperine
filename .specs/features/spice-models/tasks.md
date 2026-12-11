@@ -1194,15 +1194,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every cell of the matrix has a twin or a recorded reason
-- [ ] the parameter-coverage gate lists no param of these modules
-- [ ] three temperatures and one `tnom` other than 27 °C are covered
-- [ ] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
-- [ ] `contract.rs` is unchanged
+- [x] every cell of the matrix has a twin or a recorded reason
+- [x] the parameter-coverage gate lists no param of these modules
+- [x] three temperatures and one `tnom` other than 27 °C are covered
+- [x] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
+- [x] `contract.rs` is unchanged
 
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-passive; Run gates
 **Commit**: `test(parity): spice the inductors matrix`
+
+**Done (T32)**: `tests/spice/passive/inductor/`: 19 cells, all passing against ngspice-47: value, the instance temperature (60 C), dtemp over `.options temp=50`, a model with `tnom` 30 and coefficients, `m` and `scale`, six solenoid cells that take every branch of Lundin's formula (csect, under 1 um, long, stout, turns on the instance, the geometry with dia), an RLC around resonance, a transformer at k 0.1, 0.9, 1 and -0.7, three windings pairwise, `ic` in a transient and a transformer in a transient. Temperatures 27, 50+10 and 60; `tnom` 30. Decision (finding for the user): at the default settings ngspice-47's own trapezoid integration of the transformer is 0.35 percent off the exact answer (11.71 mV against 11.668 mV at 5.2 us, checked against an RK4 solution and against ngspice itself with a 2 ns maximum step), so the transient cell gives both sides a 5 ns maximum step in its `.tran` card; no contract is edited.
 
 #### T33: Waveforms `pulse`, `sine`, `exponential`
 
